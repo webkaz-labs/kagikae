@@ -50,6 +50,24 @@ func (app *App) reloginChromeProfile(tool, account string) *reloginChromeProfile
 	return profile
 }
 
+func (app *App) previewReloginChromeProfile(ctx context.Context, tool, name string) *reloginChromeProfile {
+	profile := app.reloginChromeProfile(tool, name)
+	if profile != nil || app.Env.GOOS != "darwin" || !dedicatedChromeAccount(tool, name) {
+		return profile
+	}
+	if _, err := dedicatedChromeOwner(ctx, app.Paths, tool, name); err != nil {
+		return nil
+	}
+	marker := filepath.Join(app.Paths.AccountDir(tool, name), dedicatedChromeMarker)
+	if _, _, err := readDedicatedChromeMarker(ctx, marker); !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return &reloginChromeProfile{
+		Directory: "Default", DirectoryStatus: constants.ReloginChromeDirectoryMissing,
+		Dedicated: true, tool: tool, account: name,
+	}
+}
+
 func reloginChromeProfileUnavailable(tool, name string, profile *reloginChromeProfile) *cmdError {
 	if profile != nil && !profile.Dedicated {
 		return errf(constants.ExitUnsafeRefused, "Check the Chrome profile for %s/%s with kae edit.", tool, name).

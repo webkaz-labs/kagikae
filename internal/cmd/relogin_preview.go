@@ -183,7 +183,7 @@ func (app *App) checkReloginPreviewAccount(tool, name string) error {
 func (app *App) reloginPreview(ctx context.Context, tool, name string, target reloginTarget) reloginPreview {
 	report := reloginPreview{
 		SchemaVersion: constants.SchemaVersion, Tool: tool, Account: name,
-		ChromeProfile: app.reloginChromeProfile(tool, name),
+		ChromeProfile: app.previewReloginChromeProfile(ctx, tool, name),
 		Scope:         target.scope, Occupancy: constants.ReloginOccupancyUnknown,
 		Evidence: app.reloginOccupancyEvidence(ctx, tool, name, target),
 		IsolationBusy: target.scope == constants.ReloginScopeIsolated &&

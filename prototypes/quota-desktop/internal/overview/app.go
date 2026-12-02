@@ -99,14 +99,16 @@ type App struct {
 	pinReadFocusRing                 bool
 	managementOrigin                 string
 	managementReloginGuide           bool
+	managementReloginOptionsOpen     bool
 	reloginGuideGeneration           uint64
 	managementBatchRelogin           *batchReloginDemo
 	managementReloginHelpOpen        bool
 	reloginGuideReturnPending        bool
-	reloginGuideFromSummary          bool
+	reloginGuideOrigin               reloginGuideOrigin
 	reloginOverviewOpen              bool
 	reloginOverviewAll               bool
 	browserRelogin                   *browserRelogin
+	savedBrowserApprovals            map[string]*browserRelogin
 	projectAccountReturn             *projectAccountReturn
 	managementScroll                 ui.ScrollState
 	revealSessionKey                 string

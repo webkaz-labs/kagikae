@@ -157,7 +157,7 @@ func (a *App) reloginOverviewList(c *ui.Context, rows []Account) {
 					for _, current := range a.Accounts {
 						if current.key() == row.key() && a.reloginGuideAvailable(current) &&
 							(a.reloginOverviewAll || a.isReloginOverviewCandidate(current)) {
-							a.showReloginGuide(current.key(), true)
+							a.showReloginGuide(current.key(), reloginFromOverviewSummary)
 							return
 						}
 					}

@@ -193,7 +193,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 			label = "reloginBrowserOpenGuide"
 		}
 		actionButton(c, "key", a.text(label), true).OnClick(func() {
-			a.enterReloginGuide(selected.key(), false)
+			a.enterReloginGuide(selected.key(), reloginFromManagement)
 		})
 	}
 	if !a.switchApplying && a.switchResult == nil {
@@ -205,7 +205,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 	t := c.Theme()
 	expiring := row.Credential == "expiring"
 	needsRecovery := row.Tool == "codex" || expiring || row.Credential == "stale" ||
-		row.RequestAuthentication == quotaRequestAuthRejected || a.reloginGuideFromSummary
+		row.RequestAuthentication == quotaRequestAuthRejected || a.reloginGuideOrigin == reloginFromOverviewSummary
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			toolIdentity(c, row.Tool)
@@ -233,14 +233,10 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		}
 		ui.Text(c, a.text("reloginScope")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	})
-	if a.canCopyClaudeGlobalRelogin(row) {
-		a.claudeGlobalReloginView(c, row)
-	}
 	if a.canBrowserRelogin(row) {
-		if row.Tool == "claude" {
-			ui.Text(c, a.text("reloginClaudeVerifyOnly")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		}
 		a.browserReloginView(c, row)
+	} else if a.canCopyClaudeGlobalRelogin(row) {
+		a.claudeGlobalReloginView(c, row)
 	}
 	if !needsRecovery {
 		return

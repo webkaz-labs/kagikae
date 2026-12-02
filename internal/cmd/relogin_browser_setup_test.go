@@ -128,6 +128,13 @@ func TestReloginBrowserSetup(t *testing.T) {
 		t.Fatalf("expected a mapping refusal without launching Chrome: %s%s", out, stderr)
 	}
 	delete(app.Config.Browser.Accounts[constants.ToolCodex], "main")
+	preview := app.reloginPreview(t.Context(), constants.ToolCodex, "main", reloginTarget{scope: constants.ReloginScopeGlobal})
+	if profile := preview.ChromeProfile; profile == nil || !profile.Dedicated || profile.DirectoryStatus != constants.ReloginChromeDirectoryMissing {
+		t.Fatalf("expected a missing dedicated Chrome profile, got %+v", profile)
+	}
+	if app.reloginChromeProfile(constants.ToolCodex, "main") != nil || len(launches) != 0 {
+		t.Fatal("preview provisioned or opened a browser profile")
+	}
 	runSetup(constants.ToolCodex, true, constants.ReloginStatusBrowserSetupPlanned)
 	if _, err := os.Lstat(filepath.Join(dir, dedicatedChromeMarker)); !os.IsNotExist(err) || len(launches) != 0 {
 		t.Fatal("preview wrote a marker or started Chrome")
@@ -220,6 +227,10 @@ func TestReloginBrowserSetupRejectsUnsafeMarker(t *testing.T) {
 	runner.QueryBounded = func(context.Context, string, ...string) (string, int) {
 		t.Fatal("refused setup invoked the browser launcher")
 		return "", constants.ExitOK
+	}
+	preview := app.reloginPreview(t.Context(), constants.ToolClaude, "main", reloginTarget{scope: constants.ReloginScopeGlobal})
+	if profile := preview.ChromeProfile; profile == nil || profile.DirectoryStatus != constants.ReloginChromeUnverified {
+		t.Fatalf("an unsafe marker must remain unverified, got %+v", profile)
 	}
 	code, out, stderr := captureBoth(t, func() int {
 		return runReloginBrowserSetup(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main")

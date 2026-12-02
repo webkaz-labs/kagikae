@@ -188,6 +188,14 @@ const switchBindingsKey = "quick-switch-bindings"
 
 const reloginGuidePrefix = "auth-guide:"
 
+type reloginGuideOrigin int
+
+const (
+	reloginFromOverview reloginGuideOrigin = iota
+	reloginFromOverviewSummary
+	reloginFromManagement
+)
+
 func (a *App) reloginGuideAvailable(row Account) bool {
 	return !a.closed && !a.switchApplying && a.live && a.Reader != nil && a.Manage != nil &&
 		(row.Tool == "claude" || row.Tool == "codex")
@@ -205,23 +213,24 @@ func (a *App) reloginRowWarns(row Account) bool {
 func (a *App) openReloginGuide(key string) {
 	for _, row := range a.visibleAccounts() {
 		if row.key() == key && a.canOpenReloginGuide(row) {
-			a.showReloginGuide(key, false)
+			a.showReloginGuide(key, reloginFromOverview)
 			return
 		}
 	}
 }
 
-func (a *App) showReloginGuide(key string, fromSummary bool) {
+func (a *App) showReloginGuide(key string, origin reloginGuideOrigin) {
 	a.setManagementSection(managementAccount)
-	a.enterReloginGuide(key, fromSummary)
+	a.enterReloginGuide(key, origin)
 	a.Manage()
 }
 
-func (a *App) enterReloginGuide(key string, fromSummary bool) {
+func (a *App) enterReloginGuide(key string, origin reloginGuideOrigin) {
 	a.reloginGuideGeneration++
 	a.managementOrigin = reloginGuidePrefix + key
 	a.managementReloginGuide = true
-	a.reloginGuideFromSummary = fromSummary
+	a.reloginGuideOrigin = origin
+	a.managementReloginOptionsOpen = false
 	a.managementReloginHelpOpen = false
 	a.managementFocusTarget = "management-overview"
 }
@@ -296,14 +305,48 @@ func (a *App) RestoreManagementFocus() {
 	key, fromGuide := strings.CutPrefix(a.managementOrigin, reloginGuidePrefix)
 	a.reloginGuideReturnPending = fromGuide
 	if fromGuide {
-		if a.reloginGuideFromSummary {
+		if a.reloginGuideOrigin == reloginFromOverviewSummary {
 			a.focusTarget = a.reloginSummaryReturnFocus(key)
 		} else {
+			if a.reloginGuideOrigin == reloginFromManagement {
+				a.revealManagementReloginAccount(key)
+			}
 			a.focusTarget = a.reloginGuideFocus(key)
 		}
 	}
-	a.reloginGuideFromSummary = false
+	a.reloginGuideOrigin = reloginFromOverview
 	a.managementOrigin = ""
+}
+
+func (a *App) revealManagementReloginAccount(key string) {
+	for _, row := range a.Accounts {
+		if row.key() != key {
+			continue
+		}
+		if a.quickSwitchOpen {
+			a.backFromQuickSwitch()
+		}
+		if a.reloginOverviewOpen {
+			a.closeReloginOverview()
+		}
+		if a.forecastDetail.event != "" {
+			a.returnToForecast()
+		}
+		if a.forecastOpen {
+			a.toggleForecast()
+		}
+		query := strings.ToLower(strings.TrimSpace(a.accountQuery))
+		if !strings.Contains(strings.ToLower(row.Name), query) {
+			a.accountQuery = ""
+		}
+		if a.filter != "" && a.filter != row.Tool {
+			a.chooseFilter(row.Tool)
+		}
+		a.cancelAccountDetailChecks()
+		a.selected, a.detailOpen = key, false
+		a.revealAccountKey = key
+		return
+	}
 }
 
 func (a *App) reloginGuideFocus(key string) string {

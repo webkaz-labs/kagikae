@@ -20,6 +20,8 @@ const (
 	browserApplyClaude     = "apply-claude"
 	browserSetup           = "setup-browser"
 	claudeSettingsConflict = "claude_settings_conflict"
+	browserPrimaryFocus    = "relogin-browser-primary"
+	browserCancelFocus     = "relogin-browser-cancel"
 )
 
 type browserRelogin struct {
@@ -28,6 +30,7 @@ type browserRelogin struct {
 	done                                     chan struct{}
 	stopping, dedicated, mapped              bool
 	profileReviewed                          bool
+	dedicatedMissing                         bool
 	claudeApplySupported                     bool
 	guide                                    uint64
 	switcher                                 *Switcher
@@ -47,9 +50,16 @@ func (r *browserRelogin) applyMode() string {
 	return ""
 }
 
+func (a *App) browserReloginFor(key string) *browserRelogin {
+	if action := a.browserRelogin; action != nil && action.key == key {
+		return action
+	}
+	return a.savedBrowserApprovals[key]
+}
+
 func (a *App) browserReloginApplyMode(row Account) string {
-	action := a.browserRelogin
-	if action == nil || action.key != row.key() {
+	action := a.browserReloginFor(row.key())
+	if action == nil {
 		return ""
 	}
 	if row.Tool == "claude" && (action.guide != a.reloginGuideGeneration || action.switcher != a.Switcher) {
@@ -73,13 +83,19 @@ func (a *App) canBrowserRelogin(row Account) bool {
 }
 
 func (a *App) startBrowserRelogin(row Account, mode string) {
+	a.runBrowserRelogin(row, mode, false)
+}
+
+func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
+	key := row.key()
 	if a.closed || !a.canBrowserRelogin(row) || a.mutationRunning() ||
-		!a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+row.key() {
+		!a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+key ||
+		(a.savedBrowserApprovals[key] != nil && mode != browserApplyPrepared) {
 		return
 	}
-	action := a.browserRelogin
+	action := a.browserReloginFor(key)
 	guide := a.reloginGuideGeneration
-	mapped := action != nil && action.key == row.key() && action.guide == guide && action.mapped
+	mapped := action != nil && action.guide == guide && action.mapped
 	args := []string{"relogin", row.Tool, row.Name, "--json"}
 	switch mode {
 	case "preview":
@@ -112,8 +128,11 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 		timeout = 20 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	state := &browserRelogin{key: row.key(), mode: mode, cancel: cancel, done: make(chan struct{})}
+	state := &browserRelogin{key: key, mode: mode, cancel: cancel, done: make(chan struct{})}
 	a.browserRelogin = state
+	if mode != "preview" && !automatic {
+		a.managementFocusTarget = browserCancelFocus
+	}
 	switcher, publish := a.Switcher, a.Publish
 	go func() {
 		raw, err := switcher.run(ctx, runner.ReadRequest{Binary: switcher.binary, Dir: filepath.Dir(switcher.binary), Args: args, BrowserRelogin: mode != "preview"})
@@ -133,9 +152,24 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 				return
 			}
 			a.browserRelogin = &result
+			if result.applyMode() == browserApplyPrepared {
+				if a.savedBrowserApprovals == nil {
+					a.savedBrowserApprovals = make(map[string]*browserRelogin)
+				}
+				a.savedBrowserApprovals[key] = &result
+			} else if mode == browserApplyPrepared {
+				delete(a.savedBrowserApprovals, key)
+			}
 			if mode == "apply" && result.status == "reloginBrowserPrepared" && ctx.Err() == nil &&
 				a.Switcher == switcher && a.reloginGuideGeneration == guide {
-				a.startBrowserRelogin(row, browserApplyPrepared)
+				a.runBrowserRelogin(row, browserApplyPrepared, true)
+				if a.browserRelogin != &result {
+					return
+				}
+			}
+			if a.managementReloginGuide && a.reloginGuideGeneration == guide &&
+				a.managementFocusTarget == browserCancelFocus {
+				a.managementFocusTarget = browserPrimaryFocus
 			}
 			if (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared ||
 				result.status == "reloginBrowserClaudeApplied" {
@@ -228,7 +262,7 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		case reply.Reason == "ownership_unverified":
 			result.status = "reloginBrowserOwnerUnknown"
 		case reply.Reason == "browser_profile_unavailable":
-			result.status = "reloginBrowserProfileMissing"
+			result.status = "reloginBrowserProfileUnknown"
 		case reply.Reason == "scope_unavailable":
 			result.status = "reloginBrowserStoreMissing"
 		case reply.Reason == "browser_cleanup_failed":
@@ -247,12 +281,13 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		if reply.Busy != "in_use" && reply.Busy != "unknown" {
 			return result
 		}
-		result.claudeApplySupported = row.Tool == "claude" && reply.ApplySupported &&
-			reply.Status == "" && reply.Code == "" && reply.Reason == "" && reply.Preservation == ""
-		result.profileReviewed = true
+		cleanPreview := reply.Status == "" && reply.Code == "" && reply.Reason == "" && reply.Preservation == ""
+		result.claudeApplySupported = row.Tool == "claude" && reply.ApplySupported && cleanPreview
 		profilePresent := reply.Profile != nil && reply.Profile.Status == "directory_present"
 		if reply.Profile != nil {
+			result.profileReviewed = true
 			result.dedicated = reply.Profile.Dedicated && profilePresent
+			result.dedicatedMissing = cleanPreview && reply.Profile.Dedicated && reply.Profile.Status == "directory_missing"
 			result.mapped = !reply.Profile.Dedicated
 			if result.mapped && len(reply.Profile.Name) <= 64 && safeName.MatchString(reply.Profile.Name) {
 				result.profile = reply.Profile.Name
@@ -266,10 +301,12 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		case row.Tool == "claude" && reply.Reason == claudeSettingsConflict && !reply.ApplySupported &&
 			reply.Status == "" && reply.Code == "" && reply.Preservation == "":
 			result.status = "reloginBrowserClaudeSettingsConflict"
+		case result.dedicatedMissing:
+			result.status = "reloginBrowserProfileMissing"
 		case row.Tool == "claude":
 			result.status = "reloginBrowserClaudeReady"
 		case !result.dedicated && result.profile == "":
-			result.status = "reloginBrowserProfileMissing"
+			result.status = "reloginBrowserProfileUnknown"
 		case reply.Busy == "in_use":
 			result.status = "reloginBrowserReadyInUse"
 		default:
@@ -330,7 +367,9 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
 	if action.mode == browserSetup {
 		cancelKey = "reloginBrowserCancelSetup"
 	}
-	actionButton(c, "close", a.text(cancelKey), true).Disabled(action.stopping).OnClick(func() {
+	actionButton(c.Key(browserCancelFocus), "close", a.text(cancelKey), true).
+		FocusBind(&a.managementFocusTarget, browserCancelFocus).HandleInput(ignoreRepeatedActivation).
+		Disabled(action.stopping).OnClick(func() {
 		action.stopping = true
 		action.cancel()
 	})
@@ -338,28 +377,38 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
 
 func (a *App) browserReloginView(c *ui.Context, row Account) {
 	t := c.Theme()
-	action := a.browserRelogin
+	action := a.browserReloginFor(row.key())
 	if action != nil && action.status == "reloginBrowserSetupMapped" && action.guide != a.reloginGuideGeneration {
 		action = nil
 	}
-	applyMode := ""
-	if action != nil && action.key == row.key() {
+	applyMode := a.browserReloginApplyMode(row)
+	label, mode := "reloginAction", "preview"
+	needsSetup := false
+	if action != nil {
 		if action.cancel != nil {
 			if action.mode == "preview" {
-				ui.Text(c, a.text("reloginBrowserChecking")).Role(ui.RoleStatus)
+				ui.Text(c.Key(browserPrimaryFocus), a.text("reloginBrowserChecking")).Role(ui.RoleStatus).Focusable().
+					FocusBind(&a.managementFocusTarget, browserPrimaryFocus)
 			}
 			return
 		}
 		ui.Text(c, a.text(action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
-		applyMode = a.browserReloginApplyMode(row)
+		if action.mode == "preview" {
+			label = "reloginBrowserReviewAgain"
+			needsSetup = action.dedicatedMissing
+			if !action.dedicated && !needsSetup && action.profile == "" &&
+				action.status != "reloginBrowserProfileUnknown" && action.status != "reloginBrowserMappedFolder" {
+				ui.Text(c, a.text("reloginBrowserProfileUnknown")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+		} else if action.status == "reloginBrowserStopped" || action.status == "reloginBrowserSavedMissing" {
+			label = "reloginBrowserReviewAgain"
+		}
 		switch action.status {
 		case "reloginBrowserReady", "reloginBrowserReadyInUse", "reloginBrowserClaudeReady", "reloginBrowserClaudeInUse", "reloginBrowserMappedFolder":
 			if action.dedicated {
 				ui.Text(c, a.text("reloginBrowserDedicated")).FillWidth()
 			} else if action.profile != "" {
 				ui.Text(c, fmt.Sprintf(a.text("reloginBrowserProfileReviewed"), action.profile)).FillWidth()
-			} else if !action.mapped {
-				ui.Text(c, a.text("reloginBrowserProfileMissing")).FillWidth().TextColor(t.TextMuted)
 			}
 		}
 		switch action.status {
@@ -368,6 +417,8 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 		case "reloginBrowserClaudeReady":
 			if applyMode == browserApplyClaude {
 				ui.Text(c, a.text("reloginBrowserClaudeBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			} else if action.dedicated || action.profile != "" {
+				ui.Text(c, a.text("reloginBrowserClaudePreviewOnly")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
 		case "reloginBrowserClaudeInUse":
 			if action.claudeApplySupported {
@@ -378,29 +429,50 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 			ui.Text(c, "kae preservation restore "+action.preservation).FillWidth().FontSize(t.Rem(.8))
 		}
 	}
+	switch applyMode {
+	case "apply":
+		label, mode = "reloginBrowserStart", applyMode
+	case browserApplyClaude:
+		label, mode = "reloginBrowserContinueChrome", applyMode
+	case browserApplyPrepared:
+		label, mode = "reloginBrowserApplySaved", applyMode
+	}
+	busy := a.mutationRunning()
+	primary := ui.PrimaryButton(c.Key(browserPrimaryFocus), a.text(label)).
+		FocusBind(&a.managementFocusTarget, browserPrimaryFocus).
+		HandleInput(ignoreRepeatedActivation).Disabled(busy).
+		OnClick(func() { a.startBrowserRelogin(row, mode) })
+	if label == "reloginAction" {
+		primary.Description(a.text("reloginBrowserReviewHint"))
+	}
+	setupAvailable := applyMode != browserApplyPrepared && (action == nil || action.guide != a.reloginGuideGeneration || !action.mapped)
+	setup := func() {
+		actionButton(c.Key("relogin-browser-setup"), "settings", a.text("reloginBrowserSetup"), true).
+			Disabled(busy).OnClick(func() { a.startBrowserRelogin(row, browserSetup) })
+	}
+	if setupAvailable && needsSetup {
+		setup()
+	}
+	verifyAvailable := applyMode != browserApplyPrepared
+	copyGlobal := a.canCopyClaudeGlobalRelogin(row)
+	if !verifyAvailable && !setupAvailable && !copyGlobal {
+		return
+	}
+	a.sessionDisclosure(c, "management-relogin-options", a.text("reloginBrowserOptions"), &a.managementReloginOptionsOpen)
+	if !a.managementReloginOptionsOpen {
+		return
+	}
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
-		if row.Tool == "codex" {
-			label, mode := "reloginBrowserReview", "preview"
-			switch applyMode {
-			case "apply":
-				label, mode = "reloginBrowserStart", applyMode
-			case browserApplyPrepared:
-				label, mode = "reloginBrowserApplySaved", applyMode
-			}
-			actionButton(c, "key", a.text(label), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, mode) })
+		if verifyAvailable {
+			actionButton(c, "check", a.text("reloginBrowserVerify"), true).
+				Description(a.text("reloginBrowserVerifyHint")).Disabled(busy).
+				OnClick(func() { a.startBrowserRelogin(row, "verify") })
 		}
-		actionButton(c, "check", a.text("reloginBrowserVerify"), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, "verify") })
-		if row.Tool == "claude" {
-			icon, label, mode := "info", "reloginBrowserReview", "preview"
-			if applyMode == browserApplyClaude {
-				icon, label, mode = "key", "reloginBrowserStart", browserApplyClaude
-			}
-			actionButton(c, icon, a.text(label), true).Disabled(a.mutationRunning()).OnClick(func() { a.startBrowserRelogin(row, mode) })
-		}
-		if applyMode != browserApplyPrepared && (action == nil || action.key != row.key() || action.guide != a.reloginGuideGeneration || !action.mapped) {
-			actionButton(c, "settings", a.text("reloginBrowserSetup"), true).Disabled(a.mutationRunning()).OnClick(func() {
-				a.startBrowserRelogin(row, browserSetup)
-			})
+		if setupAvailable && !needsSetup {
+			setup()
 		}
 	})
+	if copyGlobal {
+		a.claudeGlobalReloginView(c, row)
+	}
 }

@@ -19,11 +19,12 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 		t.Skip("the CLI browser login requires macOS")
 	}
 	for _, tc := range []struct {
-		tool, action, status, occupancy, previewStatus   string
-		setupReason, setupStatus                         string
-		previewExit                                      int
-		prepare, dedicated, mappedMissing, supportsApply bool
-		refusal                                          runner.ReadResult
+		tool, action, status, occupancy, previewStatus            string
+		setupReason, setupStatus, previewReason                   string
+		previewExit                                               int
+		prepare, dedicated, missing, mappedMissing, supportsApply bool
+		omitProfile, unverifiedProfile                            bool
+		refusal                                                   runner.ReadResult
 	}{
 		{tool: "codex", action: "apply", dedicated: true, occupancy: "unknown", previewStatus: "reloginBrowserReady"},
 		{tool: "codex", action: "auto-apply", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true},
@@ -35,6 +36,16 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			tool: "codex", action: "unsupported", status: "reloginBrowserApplyLimited", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true,
 			refusal: runner.ReadResult{ExitCode: 5, Stdout: []byte(`{"schema_version":1,"error_code":"unsupported"}`)},
 		},
+		{
+			tool: "codex", action: "expired", status: "reloginBrowserSavedMissing", occupancy: "unknown", previewStatus: "reloginBrowserReady", prepare: true,
+			refusal: runner.ReadResult{ExitCode: 10, Stdout: []byte(`{"schema_version":1,"error_code":"unsafe_refused","reason":"prepared_login_unavailable"}`)},
+		},
+		{tool: "codex", action: "first-time setup", missing: true, occupancy: "unknown", previewStatus: "reloginBrowserProfileMissing", status: "reloginBrowserVerified"},
+		{tool: "claude", action: "destination missing", previewExit: 7, previewStatus: "reloginBrowserStoreMissing", status: "reloginBrowserEmail"},
+		{tool: "codex", action: "destination missing", previewExit: 7, previewStatus: "reloginBrowserStoreMissing", status: "reloginBrowserVerified"},
+		{tool: "claude", action: "profile omitted", omitProfile: true, occupancy: "unknown", status: "reloginBrowserEmail"},
+		{tool: "codex", action: "profile unverified", unverifiedProfile: true, occupancy: "unknown", status: "reloginBrowserVerified"},
+		{tool: "codex", action: "profile unavailable refusal", previewExit: 10, previewReason: "browser_profile_unavailable", status: "reloginBrowserVerified"},
 		{tool: "codex", action: "verify", status: "reloginBrowserVerified", occupancy: "unknown", previewStatus: "reloginBrowserReady"},
 		{tool: "claude", action: "verify", dedicated: true, status: "reloginBrowserEmail", occupancy: "in_use", previewStatus: "reloginBrowserClaudeInUse"},
 		{tool: "claude", action: "busy", supportsApply: true, status: "reloginBrowserEmail", occupancy: "in_use", previewStatus: "reloginBrowserClaudeInUse"},
@@ -68,26 +79,45 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"tool":%q,"account":"side","status":"browser_setup_opened"}`, tc.tool)}, nil
 				}
 				if slices.Contains(req.Args, "--dry-run") {
+					if slices.Contains(req.Args, "main") {
+						return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"main","scope":"shared-config","occupancy":"unknown"}`)}, nil
+					}
 					if tc.previewExit != 0 {
-						return runner.ReadResult{ExitCode: tc.previewExit, Stdout: []byte(`{"schema_version":1,"reason":"scope_unavailable"}`)}, nil
+						code := "not_found"
+						if tc.previewExit == 10 {
+							code = "unsafe_refused"
+						}
+						reason := tc.previewReason
+						if reason == "" {
+							reason = "scope_unavailable"
+						}
+						return runner.ReadResult{ExitCode: tc.previewExit, Stdout: fmt.Appendf(nil, `{"schema_version":1,"error_code":%q,"reason":%q}`, code, reason)}, nil
 					}
 					profile := `{"alias":"work","directory_status":"directory_present"}`
 					if tc.dedicated {
 						profile = `{"alias":"","directory":"Default","directory_status":"directory_present","dedicated":true}`
 					} else if tc.mappedMissing {
 						profile = `{"alias":"work","directory":"Profile 2","directory_status":"directory_missing"}`
+					} else if tc.missing {
+						profile = `{"alias":"","directory":"Default","directory_status":"directory_missing","dedicated":true}`
+					} else if tc.unverifiedProfile {
+						profile = `{"alias":"","directory":"Default","directory_status":"unverified","dedicated":true}`
+					}
+					profileField := `,"chrome_profile":` + profile
+					if tc.omitProfile {
+						profileField = ""
 					}
 					capability := ""
 					if tc.supportsApply {
 						capability = `,"apply_supported":true`
 					}
-					return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"tool":%q,"account":"side","scope":"shared-config","occupancy":%q,"chrome_profile":%s%s}`, tc.tool, tc.occupancy, profile, capability)}, nil
+					return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"tool":%q,"account":"side","scope":"shared-config","occupancy":%q%s%s}`, tc.tool, tc.occupancy, profileField, capability)}, nil
 				}
 				if slices.Contains(req.Args, "--verify-browser") {
 					if tc.tool == "claude" {
 						return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"claude","account":"side","status":"email_matched"}`)}, nil
 					}
-					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","status":"verified"}`)}, nil
+					return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"tool":"codex","account":%q,"status":"verified"}`, req.Args[2])}, nil
 				}
 				if tc.prepare {
 					if !slices.Contains(req.Args, "--browser-login") {
@@ -103,6 +133,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","scope":"shared-config","preservation_id":"0123456789abcdef0123456789abcdef"}`)}, nil
 			})
 			a.Publish = func(f func()) { published <- f }
+			a.ReturnOverview = func() {}
 			a.cliIntent = false
 			a.managementSection = managementAccount
 			a.ManagementAccount = tc.tool + "/side"
@@ -137,11 +168,27 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			if len(calls) != 0 {
 				t.Fatal("opening the guide started a subprocess")
 			}
-			if !view.HasText(a.text("reloginBrowserVerify")) || view.HasText(a.text("reloginBrowserStart")) ||
-				!view.HasText(a.text("reloginBrowserReview")) {
-				t.Fatal("initial guide actions do not distinguish temporary verification from a reviewed shared login update", view.Texts())
+			confirm := "reloginBrowserStart"
+			if tc.tool == "claude" {
+				confirm = "reloginBrowserContinueChrome"
+			}
+			if view.HasText(a.text("reloginBrowserVerify")) || view.HasText(a.text(confirm)) ||
+				view.HasText(a.text("reloginBrowserSetup")) ||
+				!view.HasText(a.text("reloginAction")) {
+				t.Fatal("initial guide must lead with re-login and keep alternative actions collapsed", view.Texts())
+			}
+			openOptions := func() {
+				t.Helper()
+				options, ok := view.AccessByRole(ui.RoleDisclosure, a.text("reloginBrowserOptions"))
+				if !ok {
+					t.Fatal("missing other sign-in options disclosure", view.Texts())
+				}
+				if !options.Expanded {
+					click("reloginBrowserOptions")
+				}
 			}
 			if tc.dedicated {
+				openOptions()
 				click("reloginBrowserSetup")
 				if !view.HasText(a.text("reloginBrowserOpeningSetup")) ||
 					view.HasText(a.text("reloginBrowserWaiting")) {
@@ -151,47 +198,82 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 				if !view.HasText(a.text("reloginBrowserSetupOpened")) ||
 					view.HasText(a.text("reloginBrowserApplied")) ||
 					view.HasText(a.text("reloginBrowserVerified")) || view.HasText(a.text("reloginBrowserClaudeVerified")) ||
-					!view.HasText(a.text("reloginBrowserVerify")) || !view.HasText(a.text("reloginBrowserReview")) ||
+					!view.HasText(a.text("reloginBrowserVerify")) || !view.HasText(a.text("reloginAction")) ||
 					a.mutationRunning() {
 					t.Fatal("setup should prompt for Chrome sign-in and keep the existing guide actions", view.Texts())
 				}
 			}
 			if tc.setupReason != "" {
+				openOptions()
 				click("reloginBrowserSetup")
 				finish([]string{"relogin", tc.tool, "side", "--json", "--setup-browser"}, true)
 				if !view.HasText(a.text(tc.setupStatus)) || view.HasText(a.text("reloginBrowserSetupOpened")) {
 					t.Fatal("setup did not explain the profile refusal", view.Texts())
 				}
 			}
-			click("reloginBrowserReview")
+			click("reloginAction")
+			if !view.Focused(a.text("reloginBrowserChecking")) {
+				t.Fatal("the pending preview lost keyboard focus")
+			}
 			finish([]string{"relogin", tc.tool, "side", "--json", "--scope", "shared-config", "--dry-run"}, false)
-			if view.HasText("Chrome profile at review: work") != (tc.previewExit == 0 && !tc.dedicated) ||
-				view.HasText(a.text("reloginBrowserDedicated")) != tc.dedicated || !view.HasText(a.text(tc.previewStatus)) {
+			if len(calls) != 0 {
+				t.Fatal("the preview automatically started a browser operation")
+			}
+			mapped := tc.previewExit == 0 && !tc.dedicated && !tc.missing && !tc.omitProfile && !tc.unverifiedProfile
+			if view.HasText("Chrome profile at review: work") != mapped ||
+				view.HasText(a.text("reloginBrowserDedicated")) != tc.dedicated ||
+				tc.previewStatus != "" && !view.HasText(a.text(tc.previewStatus)) {
 				t.Fatal("the guide omitted the reviewed profile")
 			}
-			if tc.tool == "claude" && view.HasText(a.text("reloginBrowserStart")) {
+			if tc.omitProfile || tc.unverifiedProfile || tc.previewReason != "" || tc.action == "destination missing" {
+				if view.HasText(a.text("reloginBrowserSetup")) || view.HasText(a.text(confirm)) ||
+					!strings.Contains(strings.Join(view.Texts(), "\n"), "kae edit") {
+					t.Fatal("uncertain profile evidence promoted setup or omitted mapping guidance", view.Texts())
+				}
+				openOptions()
+				if !view.HasText(a.text("reloginBrowserSetup")) {
+					t.Fatal("uncertain profile evidence lost the advanced setup path", view.Texts())
+				}
+			}
+			if tc.missing {
+				if !view.HasText(a.text("reloginBrowserSetup")) {
+					t.Fatal("explicitly missing dedicated directory did not promote setup", view.Texts())
+				}
+				click("reloginBrowserSetup")
+				finish([]string{"relogin", tc.tool, "side", "--json", "--setup-browser"}, true)
+				if !view.HasText(a.text("reloginBrowserSetupOpened")) ||
+					!view.HasText(a.text("reloginAction")) || view.HasText(a.text(confirm)) {
+					t.Fatal("dedicated setup did not return to re-login without opening provider approval", view.Texts())
+				}
+			}
+			if tc.tool == "claude" && view.HasText(a.text(confirm)) {
 				t.Fatal("Claude preview exposed a saved-login update or omitted its scope", view.Texts())
 			}
 			if tc.supportsApply {
 				a.startBrowserRelogin(Account{Tool: tc.tool, Name: "side"}, browserApplyClaude)
 				if a.mutationRunning() || !view.HasText(a.text("reloginBrowserClaudeCloseSessions")) ||
-					!view.HasText(a.text("reloginBrowserReview")) {
+					!view.HasText(a.text("reloginBrowserReviewAgain")) {
 					t.Fatal("busy Claude preview must block Apply and allow re-review", view.Texts())
 				}
 			}
 			if tc.mappedMissing && (view.HasText(a.text("reloginBrowserStart")) || !view.HasText("Chrome profile at review: work")) {
 				t.Fatal("the unavailable mapping should identify the reviewed profile without enabling an update", view.Texts())
 			}
-			if tc.previewExit == 0 && !tc.dedicated && view.HasText(a.text("reloginBrowserSetup")) {
-				t.Fatal("the guide offered dedicated setup for an explicitly mapped account", view.Texts())
+			if mapped {
+				openOptions()
+				if view.HasText(a.text("reloginBrowserSetup")) {
+					t.Fatal("the guide offered dedicated setup for an explicitly mapped account", view.Texts())
+				}
 			}
 			if tc.action == "mapped-review-unavailable" {
+				openOptions()
 				if view.HasText(a.text("reloginBrowserSetup")) {
 					t.Fatal("a failed review forgot that Chrome is mapped", view.Texts())
 				}
 				a.setManagementSection(managementAccount)
-				a.enterReloginGuide(tc.tool+"/side", false)
+				a.enterReloginGuide(tc.tool+"/side", reloginFromManagement)
 				view.Frame()
+				openOptions()
 				if !view.HasText(a.text("reloginBrowserSetup")) || view.HasText(a.text("reloginBrowserSetupMapped")) {
 					t.Fatal("reopening the guide kept stale Chrome mapping evidence", view.Texts())
 				}
@@ -203,17 +285,65 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 				args := []string{"relogin", "codex", "side", "--json", "--scope", "shared-config"}
 				const restore = "kae preservation restore 0123456789abcdef0123456789abcdef"
 				click("reloginBrowserStart")
+				focus := "reloginBrowserCancel"
+				if tc.action == "auto-apply" {
+					focus = "managementOverview"
+					for range 8 {
+						if view.Focused(a.text(focus)) {
+							break
+						}
+						view.Key(0, ui.KeyTab)
+					}
+					if !view.Focused(a.text(focus)) {
+						t.Fatal("expected Tab from Cancel to move to Back")
+					}
+				}
 				finish(args, true)
 				if tc.prepare {
 					preparedArgs := append(args, "--browser-login", "apply")
 					if !view.HasText(a.text("reloginBrowserApplyingSaved")) || !view.HasText(a.text("reloginBrowserCancel")) {
 						t.Fatal("apply-only progress and cancellation were not visible", view.Texts())
 					}
+					if !view.Focused(a.text(focus)) {
+						t.Fatal("automatic apply did not preserve keyboard focus", view.Texts())
+					}
 					finish(preparedArgs, true)
 					if tc.refusal.ExitCode != 0 {
 						if !a.CanQuit() || !view.HasText(a.text(tc.status)) || view.HasText(a.text("reloginBrowserApplied")) ||
 							view.HasText(a.text("reloginBrowserSetup")) {
 							t.Fatal("the refusal did not stop with the saved approval available", view.Texts())
+						}
+						if tc.action == "expired" {
+							if !view.HasText(a.text("reloginBrowserReviewAgain")) || view.HasText(a.text("reloginBrowserApplySaved")) {
+								t.Fatal("expired approval did not leave a fresh read-only review available", view.Texts())
+							}
+							click("reloginBrowserReviewAgain")
+							finish(append(args, "--dry-run"), false)
+							return
+						}
+						if _, ok := view.AccessByRole(ui.RoleDisclosure, a.text("reloginBrowserOptions")); ok {
+							openOptions()
+						}
+						saved := a.browserRelogin
+						a.startBrowserRelogin(Account{Tool: tc.tool, Name: "side"}, "verify")
+						if view.HasText(a.text("reloginBrowserVerify")) || a.browserRelogin != saved || a.mutationRunning() {
+							t.Fatal("temporary verification could replace the pending saved approval", view.Texts())
+						}
+						if tc.action == "busy" {
+							a.setManagementSection(managementAccount)
+							a.enterReloginGuide("codex/main", reloginFromManagement)
+							view.Frame()
+							click("reloginAction")
+							finish([]string{"relogin", "codex", "main", "--json", "--scope", "shared-config", "--dry-run"}, false)
+							openOptions()
+							click("reloginBrowserVerify")
+							finish([]string{"relogin", "codex", "main", "--json", "--verify-browser"}, true)
+							a.setManagementSection(managementAccount)
+							a.enterReloginGuide("codex/side", reloginFromManagement)
+							view.Frame()
+							if !view.HasText(a.text("reloginBrowserApplySaved")) || !view.HasText(a.text(tc.status)) {
+								t.Fatal("reviewing and verifying another account lost the saved approval", view.Texts())
+							}
 						}
 						click("reloginBrowserApplySaved")
 						finish(preparedArgs, true)
@@ -223,6 +353,10 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					t.Fatal("the guide omitted the updated store or recovery", view.Texts())
 				}
 			} else {
+				openOptions()
+				if tc.action == "legacy-setup-refusal" && !view.HasText(a.text("reloginBrowserClaudePreviewOnly")) {
+					t.Fatal("an older CLI preview did not explain the limited action", view.Texts())
+				}
 				click("reloginBrowserVerify")
 				finish([]string{"relogin", tc.tool, "side", "--json", "--verify-browser"}, true)
 				if !view.HasText(a.text(tc.status)) || view.HasText(a.text("reloginBrowserApplied")) {
@@ -356,12 +490,17 @@ func TestClaudeBrowserApplyFromOverview(t *testing.T) {
 			click(overview, a.text("reloginAction"))
 			click(overview, accountLabel)
 			guide := ui.NewTester(a.ManagementView, 360, 700)
-			click(guide, a.text("reloginBrowserReview"))
+			click(guide, a.text("reloginAction"))
 			expectRequest(true)
 			receiveUpdate(t, updates)()
 			guide.Frame()
-			if !guide.HasText(a.text("reloginBrowserVerify")) || !guide.HasText(a.text("reloginBrowserClaudeBeforeApply")) {
-				t.Fatal("the reviewed guide lost verification or launch-scope guidance", guide.Texts())
+			if guide.HasText(a.text("reloginBrowserVerify")) || !guide.HasText(a.text("reloginBrowserClaudeBeforeApply")) ||
+				!guide.Focused(a.text("reloginBrowserContinueChrome")) {
+				t.Fatal("the reviewed guide did not keep keyboard focus on the explicit browser decision", guide.Texts())
+			}
+			guide.KeyRepeat(0, ui.KeyEnter)
+			if len(requests) != 0 || a.mutationRunning() {
+				t.Fatal("a held key crossed the explicit browser decision")
 			}
 			click(guide, a.text("managementOverview"))
 			overview.Frame()
@@ -370,27 +509,42 @@ func TestClaudeBrowserApplyFromOverview(t *testing.T) {
 			}
 			click(overview, accountLabel)
 			guide.Frame()
-			if guide.HasText(a.text("reloginBrowserStart")) {
+			if guide.HasText(a.text("reloginBrowserContinueChrome")) {
 				t.Fatal("a reopened guide reused the prior preview")
 			}
-			click(guide, a.text("reloginBrowserReview"))
+			click(guide, a.text("reloginAction"))
 			expectRequest(true)
 			receiveUpdate(t, updates)()
 			guide.Frame()
-			click(guide, a.text("reloginBrowserStart"))
+			click(guide, a.text("reloginBrowserContinueChrome"))
 			expectRequest(false)
 			if a.CanQuit() || !guide.HasText(a.text("reloginBrowserUpdating")) {
 				t.Fatal("the pending Apply was not kept active", guide.Texts())
 			}
 			if tc.cancel {
-				click(guide, a.text("reloginBrowserCancel"))
+				if !guide.Focused(a.text("reloginBrowserCancel")) {
+					t.Fatal("browser approval did not focus Cancel", guide.Texts())
+				}
+				guide.Key(0, ui.KeyEnter)
 			}
 			receiveUpdate(t, updates)()
 			guide.Frame()
-			if !a.CanQuit() || !guide.HasText(a.text(tc.want)) || !guide.HasText(a.text("reloginBrowserVerify")) ||
-				guide.HasText(a.text("reloginBrowserStart")) || guide.HasText(a.text("reloginBrowserApplied")) ||
+			if !a.CanQuit() || !guide.HasText(a.text(tc.want)) || guide.HasText(a.text("reloginBrowserVerify")) ||
+				guide.HasText(a.text("reloginBrowserContinueChrome")) || guide.HasText(a.text("reloginBrowserApplied")) ||
 				guide.HasText(a.text("reloginBrowserClaudeApplied")) == tc.cancel {
 				t.Fatal("unexpected final Claude Apply state", guide.Texts())
+			}
+			if tc.cancel {
+				if !guide.Focused(a.text("reloginBrowserReviewAgain")) {
+					t.Fatal("cancel did not restore focus to the read-only retry", guide.Texts())
+				}
+				click(guide, a.text("reloginBrowserReviewAgain"))
+				expectRequest(true)
+				receiveUpdate(t, updates)()
+				guide.Frame()
+				if !guide.HasText(a.text("reloginBrowserContinueChrome")) || a.mutationRunning() {
+					t.Fatal("cancel did not return to an explicit browser decision", guide.Texts())
+				}
 			}
 			click(guide, a.text("managementOverview"))
 			overview.Frame()

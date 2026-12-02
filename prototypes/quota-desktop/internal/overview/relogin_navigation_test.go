@@ -32,11 +32,16 @@ func TestClaudeGlobalReloginGuideCopiesExactScope(t *testing.T) {
 	}
 	guide := ui.NewTester(a.ManagementView, 360, 600)
 	copyLabel := a.text("reloginClaudeGlobalCopy")
+	if runtime.GOOS == "darwin" {
+		if guide.HasText(copyLabel) || guide.HasText(a.text("reloginBrowserVerify")) {
+			t.Fatal("alternate sign-in actions must start collapsed", guide.Texts())
+		}
+		if err := guide.Click(a.text("reloginBrowserOptions")); err != nil || !guide.HasText(a.text("reloginBrowserVerify")) {
+			t.Fatal("temporary Chrome verification must remain a separate action", err, guide.Texts())
+		}
+	}
 	if !guide.HasText(a.text("reloginClaudeGlobal")) {
 		t.Fatal("the copy action needs visible global scope", guide.Texts())
-	}
-	if runtime.GOOS == "darwin" && (!guide.HasText(a.text("reloginClaudeVerifyOnly")) || !guide.HasText(a.text("reloginBrowserVerify"))) {
-		t.Fatal("temporary Chrome verification must remain a separate action", guide.Texts())
 	}
 	guide.SetClipboard("existing")
 	guide.FailClipboard(errors.New("fixture denied copying"))
@@ -72,7 +77,7 @@ func TestClaudeGlobalReloginGuideCopiesExactScope(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a.Accounts = tc.rows
 			if a.managementOrigin != reloginGuidePrefix+tc.key {
-				a.enterReloginGuide(tc.key, false)
+				a.enterReloginGuide(tc.key, reloginFromOverview)
 			}
 			guide.Frame()
 			if guide.HasText(copyLabel) || guide.HasText(a.text("reloginClaudeGlobalCopied")) {
@@ -107,7 +112,7 @@ func TestOverviewRejectedRequestOffersReloginWithFreshCapture(t *testing.T) {
 				t.Fatal(err)
 			}
 			management := ui.NewTester(a.ManagementView, 360, 600)
-			if !management.HasText(a.text("reloginRequestRejected")) || !management.HasText(a.text("reloginBrowserVerify")) {
+			if !management.HasText(a.text("reloginRequestRejected")) || !management.HasText(a.text("reloginAction")) {
 				t.Fatal("rejected request did not lead to the account's browser guide", management.Texts())
 			}
 			if tool == "codex" && (!management.HasText(a.loginStatusDescription(row)) || !management.HasText(a.text("authOK"))) {
@@ -178,9 +183,28 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if a.managementLoading || a.switchApplying || a.switchPlan != previous || a.switchResult != nil || target.Active || a.detailOpen || a.selected != tc.tool+"/main" || a.ManagementAccount != a.selected {
 				t.Fatal("guidance changed overview state or began an operation")
 			}
+			optionsLabel := a.text("reloginBrowserOptions")
+			if runtime.GOOS == "darwin" {
+				primary, hasPrimary := management.AccessByRole(ui.RoleButton, "再ログイン")
+				options, hasOptions := management.AccessByRole(ui.RoleDisclosure, optionsLabel)
+				if !hasPrimary || primary.Description != a.text("reloginBrowserReviewHint") || !hasOptions || options.Expanded ||
+					management.HasText(a.text("reloginBrowserVerify")) || management.HasText(a.text("reloginBrowserSetup")) ||
+					management.HasText(a.text("reloginBrowserStart")) || management.HasText(a.text("reloginBrowserContinueChrome")) {
+					t.Fatal("the guide must lead with re-login and keep optional actions collapsed", management.Texts())
+				}
+			}
 			namePrefix := fmt.Sprintf("%s-%d-ja", tc.tool, tc.width)
 			writeTestPNG(t, os.Getenv("KAE_RELOGIN_GUIDE_RENDER_DIR"), namePrefix+"-overview", overview.Image())
 			writeTestPNG(t, os.Getenv("KAE_RELOGIN_GUIDE_RENDER_DIR"), namePrefix+"-guide", management.Image())
+			if runtime.GOOS == "darwin" {
+				if err := management.Click(optionsLabel); err != nil || !management.HasText(a.text("reloginBrowserVerify")) ||
+					!management.HasText(a.text("reloginBrowserSetup")) {
+					t.Fatal("optional sign-in actions are unavailable after expanding", err, management.Texts())
+				}
+				if err := management.Click(optionsLabel); err != nil {
+					t.Fatal(err)
+				}
+			}
 			helpLabel := a.text("reloginCLIHelp")
 			help, exists := management.AccessByRole(ui.RoleDisclosure, helpLabel)
 			if !exists || help.Expanded || management.HasText(a.text("reloginChecks")) || management.HasText("kae relogin "+tc.tool) {
@@ -246,6 +270,73 @@ func TestReloginGuideNavigation(t *testing.T) {
 				t.Fatal("return did not preserve focus after the saved credential status changed")
 			}
 		})
+	}
+}
+
+func TestDirectManagementReloginBackRevealsAccountOnOverviewActivation(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("navigation started a browser re-login operation")
+		return runner.ReadResult{}, errRead
+	})
+	calls := make(chan runner.ReadRequest, 4)
+	updates := make(chan func(), 4)
+	a.Reader, _ = NewReader(a.Switcher.binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		calls <- req
+		if slices.Equal(req.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+			return runner.ReadResult{Stdout: []byte(accountJSON)}, nil
+		}
+		return runner.ReadResult{ExitCode: 64}, nil
+	})
+	a.Publish = func(f func()) { updates <- f }
+	a.ConfigureAutomaticRenewal(func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("navigation changed automatic renewal")
+		return runner.ReadResult{}, errRead
+	})
+	a.cliIntent, a.overviewStarted = true, true
+	a.Manage = func() {}
+	a.ReturnOverview = func() {
+		a.HideManagement()
+		a.RestoreManagementFocus()
+		a.ActivateOverview()
+	}
+	a.chooseFilter("claude")
+	a.accountQuery = "main"
+	a.setManagementSection(managementAccount)
+	a.ManagementTool, a.ManagementAccount = "codex", "codex/side"
+	guide := ui.NewTester(a.ManagementView, 450, 600)
+	if err := guide.Click(a.text("reloginBrowserOpenGuide")); err != nil {
+		t.Fatal(err, guide.Texts())
+	}
+	if a.browserRelogin != nil || a.loading || a.automaticRenewal.request != nil || len(calls) != 0 {
+		t.Fatal("opening the guide started a CLI read")
+	}
+	guide.Key(0, ui.KeyEscape)
+	activationReads := map[string]bool{
+		"relogin --automatic status --json": true,
+		"ls account --cached-only --json":   true,
+	}
+	for range len(activationReads) {
+		select {
+		case req := <-calls:
+			command := strings.Join(req.Args, " ")
+			if !activationReads[command] || req.BrowserRelogin {
+				t.Fatalf("unexpected activation read: %+v", req)
+			}
+			delete(activationReads, command)
+		case <-time.After(2 * time.Second):
+			t.Fatal("missing normal overview activation read")
+		}
+		receiveUpdate(t, updates)()
+	}
+	overview := ui.NewTester(a.View, 450, 700)
+	if a.selected != "codex/side" || !overview.Focused(a.text("reloginGuide")+" · codex / side") {
+		t.Fatal("Back did not reveal and focus the account selected in Management", overview.Texts())
+	}
+	if len(calls) != 0 || a.browserRelogin != nil {
+		t.Fatal("Back started an extra CLI read or browser re-login operation")
 	}
 }
 

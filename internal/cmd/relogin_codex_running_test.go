@@ -70,6 +70,66 @@ func TestManagedCodexGlobalGrantChecksBothSources(t *testing.T) {
 	}
 }
 
+type managedGrantCompareFunc func(current, source []byte) codex.ManagedLoginGrantRelation
+
+func (compare managedGrantCompareFunc) CompareManagedLoginGrants(current, source []byte) codex.ManagedLoginGrantRelation {
+	return compare(current, source)
+}
+
+func TestManagedCodexGlobalGrantRechecksEffectiveHome(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		recorded bool
+	}{
+		{"with recorded source", true},
+		{"without recorded source", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			alias := filepath.Join(t.TempDir(), "effective-home")
+			effective, replacement := t.TempDir(), t.TempDir()
+			if err := os.Symlink(effective, alias); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(replacement, alias+"-next"); err != nil {
+				t.Fatal(err)
+			}
+			app := testApp(t, map[string]string{"CODEX_HOME": alias})
+			now := app.Now()
+			managed := runningCodexLoginFixture(now, now.Add(time.Hour), "managed", "fixture-managed-token")
+			ordinary := runningCodexLoginFixture(now, now.Add(time.Hour), "ordinary", "fixture-ordinary-token")
+			writeFile(t, filepath.Join(effective, codexSharedAuthFile), string(ordinary))
+			writeFile(t, filepath.Join(replacement, codexSharedAuthFile), string(managed))
+			home := app.codexSharedRunHome("side")
+			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+			if tc.recorded {
+				recorded, err := filepath.EvalSymlinks(t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(recorded, codexSharedAuthFile),
+					string(runningCodexLoginFixture(now, now.Add(time.Hour), "recorded", "fixture-recorded-token")))
+				writeFile(t, filepath.Join(home, codexSharedSourceFile), recorded)
+			}
+			ad := codex.Codex{}
+			if got := app.managedLoginGrantRelationToGlobal(t.Context(), ad, "side", managed); got != codex.ManagedLoginGrantIndependent {
+				t.Fatalf("stable effective alias: got %v, want independent", got)
+			}
+			compare := managedGrantCompareFunc(func(current, source []byte) codex.ManagedLoginGrantRelation {
+				result := ad.CompareManagedLoginGrants(current, source)
+				if bytes.Equal(source, ordinary) {
+					if err := os.Rename(alias+"-next", alias); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return result
+			})
+			if got := app.managedLoginGrantRelationToGlobal(t.Context(), compare, "side", managed); got != codex.ManagedLoginGrantUnverified {
+				t.Fatalf("retargeted effective alias: got %v, want unverified", got)
+			}
+		})
+	}
+}
+
 func TestRunningManagedCodexRelogin(t *testing.T) {
 	for _, tc := range []struct {
 		name         string

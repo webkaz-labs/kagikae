@@ -416,10 +416,11 @@ func (app *App) codexSharedCredentialSpec(ctx context.Context, name string) (art
 	if err != nil || resolved != home || !pathWithin(home, dataRoot) {
 		return artifact.Spec{}, fs.ErrInvalid
 	}
-	realHome, recorded, err := app.codexReloginSourceHome(ctx, home, dataRoot)
+	sourceHome, recorded, err := app.codexReloginSourceHome(ctx, home, dataRoot)
 	if err != nil {
 		return artifact.Spec{}, err
 	}
+	realHome := sourceHome.resolved
 	if err := checkCodexSharedAuthLock(home); err != nil {
 		return artifact.Spec{}, err
 	}
@@ -467,20 +468,37 @@ func (app *App) codexSharedCredentialSpec(ctx context.Context, name string) (art
 	return spec, nil
 }
 
-func (app *App) codexReloginSourceHome(ctx context.Context, home, dataRoot string) (string, bool, error) {
+type codexReloginHomeBinding struct {
+	original, resolved string
+	info               fs.FileInfo
+}
+
+func (binding codexReloginHomeBinding) current() bool {
+	resolved, err := preservationFileTarget(binding.original)
+	if err != nil || resolved != binding.resolved {
+		return false
+	}
+	info, err := os.Stat(binding.original)
+	if binding.info == nil {
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	return err == nil && os.SameFile(binding.info, info)
+}
+
+func (app *App) codexReloginSourceHome(ctx context.Context, home, dataRoot string) (codexReloginHomeBinding, bool, error) {
 	source, err := readCodexPrivateRecord(ctx, filepath.Join(home, codexSharedSourceFile), codexSharedSourceLimit)
 	if errors.Is(err, fs.ErrNotExist) {
 		effective, err := app.codexReloginEffectiveHome(home, dataRoot)
 		return effective, false, err
 	}
 	if err != nil {
-		return "", false, err
+		return codexReloginHomeBinding{}, false, err
 	}
 	resolved, err := resolveCodexReloginSourceHome(source, home, dataRoot, true)
 	return resolved, true, err
 }
 
-func (app *App) codexReloginEffectiveHome(home, dataRoot string) (string, error) {
+func (app *App) codexReloginEffectiveHome(home, dataRoot string) (codexReloginHomeBinding, error) {
 	source := app.realToolHome(constants.ToolCodex)
 	if codexRunHomeCandidate(app.codexSharedPathAt(dataRoot, app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "")), source) {
 		source = filepath.Join(app.Env.Home, ".codex")
@@ -488,19 +506,20 @@ func (app *App) codexReloginEffectiveHome(home, dataRoot string) (string, error)
 	return resolveCodexReloginSourceHome(source, home, dataRoot, false)
 }
 
-func resolveCodexReloginSourceHome(source, home, dataRoot string, recorded bool) (string, error) {
+func resolveCodexReloginSourceHome(source, home, dataRoot string, recorded bool) (codexReloginHomeBinding, error) {
 	absolute, err := filepath.Abs(source)
 	if err != nil || source == "" {
-		return "", fs.ErrInvalid
+		return codexReloginHomeBinding{}, fs.ErrInvalid
 	}
 	resolved, err := preservationFileTarget(absolute)
 	if err != nil || (recorded && resolved != source) || !codexSharedSourceSeparate(resolved, home, dataRoot) {
-		return "", fs.ErrInvalid
+		return codexReloginHomeBinding{}, fs.ErrInvalid
 	}
-	if _, err := codexSharedEntry(resolved, true, false); err != nil && (recorded || !errors.Is(err, fs.ErrNotExist)) {
-		return "", err
+	info, err := codexSharedEntry(resolved, true, false)
+	if err != nil && (recorded || !errors.Is(err, fs.ErrNotExist)) {
+		return codexReloginHomeBinding{}, err
 	}
-	return resolved, nil
+	return codexReloginHomeBinding{original: absolute, resolved: resolved, info: info}, nil
 }
 
 func sharedCodexSameFile(a, b string) bool {

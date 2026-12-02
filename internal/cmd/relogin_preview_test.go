@@ -253,7 +253,22 @@ func TestReloginFromCodexSharedRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	missingLeaf := filepath.Join(rootAlias, "alt", codexSharedRunDir)
+	removedLeaf := filepath.Join(filepath.Dir(filepath.Dir(side)), "alt", codexSharedRunDir)
 	missingCaseFoldedLeaf := filepath.Join(filepath.Dir(filepath.Dir(side)), "alt", ".SHARED-RUN")
+	if err := os.Mkdir(removedLeaf, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	danglingAlias, danglingCaseAlias := filepath.Join(t.TempDir(), "removed-home"), filepath.Join(t.TempDir(), "removed-case-home")
+	for _, link := range []struct{ path, target string }{
+		{danglingAlias, removedLeaf}, {danglingCaseAlias, missingCaseFoldedLeaf},
+	} {
+		if err := os.Symlink(link.target, link.path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Remove(removedLeaf); err != nil {
+		t.Fatal(err)
+	}
 	missingAccount := filepath.Join(rootAlias, "beta", codexSharedRunDir)
 	accountAlias := filepath.Join(t.TempDir(), "account-alias")
 	if err := os.Symlink(filepath.Dir(side), accountAlias); err != nil {
@@ -298,10 +313,14 @@ func TestReloginFromCodexSharedRun(t *testing.T) {
 		{"missing case-folded leaf preview", "codex/alt", missingCaseFoldedLeaf, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
 		{"missing case-folded leaf apply", "codex/alt", missingCaseFoldedLeaf, unbound, []string{"codex", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
 		{"root alias with missing account", "codex/beta", missingAccount, unbound, []string{"codex", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"dangling alias to removed managed leaf", "codex/alt", danglingAlias, bound, []string{"--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"dangling alias to removed case variant", "codex/alt", danglingCaseAlias, unbound, []string{"codex", "--dry-run", "--json"}, constants.ExitUnsafeRefused, "", "", "scope_unavailable"},
+		{"exact missing store", "codex/alt", removedLeaf, bound, []string{"codex", "--dry-run", "--json"}, constants.ExitNotFound, "", "", "scope_unavailable"},
 		{"isolated run home", "codex/side", filepath.Dir(side), unbound, []string{"--dry-run", "--json"}, 0, "main", "global", ""},
 		{"unrelated custom home", "codex/side", t.TempDir(), bound, []string{"--dry-run", "--json"}, 0, "main", "directory", ""},
 		{"missing home", "codex/side", "", unbound, []string{"--dry-run", "--json"}, 0, "main", "global", ""},
-		{"explicit global", "codex/side", side, bound, []string{"codex", "main", "--dry-run", "--scope", "global", "--json"}, 0, "main", "global", ""},
+		{"explicit global", "codex/alt", danglingAlias, bound, []string{"codex", "main", "--dry-run", "--scope", "global", "--json"}, 0, "main", "global", ""},
+		{"explicit directory", "codex/alt", danglingAlias, bound, []string{"codex", "main", "--dry-run", "--scope", "directory", "--json"}, 0, "main", "directory", ""},
 		{"explicit shared-config", "codex/side", app.codexSharedRunHome("side"), bound, []string{"codex", "main", "--dry-run", "--scope", "shared-config", "--json"}, 0, "main", "shared-config", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

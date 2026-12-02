@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -164,28 +165,33 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 	return report, nil
 }
 
-func (app *App) managedLoginGrantRelationToGlobal(ctx context.Context, ad codex.Codex, name string, managed ...[]byte) codex.ManagedLoginGrantRelation {
+func (app *App) managedLoginGrantRelationToGlobal(ctx context.Context, ad interface {
+	CompareManagedLoginGrants(current, source []byte) codex.ManagedLoginGrantRelation
+}, name string, managed ...[]byte,
+) codex.ManagedLoginGrantRelation {
 	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
 	if err != nil {
 		return codex.ManagedLoginGrantUnverified
 	}
 	home := app.codexSharedHomeAt(dataRoot, name)
-	global, recorded, err := app.codexReloginSourceHome(ctx, home, dataRoot)
+	source, recorded, err := app.codexReloginSourceHome(ctx, home, dataRoot)
 	if err != nil || ctx.Err() != nil {
 		return codex.ManagedLoginGrantUnverified
 	}
+	global := source.resolved
 	homes := []string{global}
 	var alias string
+	effective := source
 	if recorded {
-		effective, err := app.codexReloginEffectiveHome(home, dataRoot)
+		effective, err = app.codexReloginEffectiveHome(home, dataRoot)
 		if err != nil {
 			return codex.ManagedLoginGrantUnverified
 		}
-		if effective != global {
-			if sharedCodexSameFile(global, effective) {
-				alias = effective
+		if effective.resolved != global {
+			if source.info != nil && effective.info != nil && os.SameFile(source.info, effective.info) {
+				alias = effective.resolved
 			} else {
-				homes = append(homes, effective)
+				homes = append(homes, effective.resolved)
 			}
 		}
 	}
@@ -227,6 +233,9 @@ func (app *App) managedLoginGrantRelationToGlobal(ctx context.Context, ad codex.
 		if !observed.current(ctx) {
 			return codex.ManagedLoginGrantUnverified
 		}
+	}
+	if !effective.current() {
+		return codex.ManagedLoginGrantUnverified
 	}
 	return relation
 }

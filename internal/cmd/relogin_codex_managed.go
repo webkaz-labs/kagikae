@@ -46,30 +46,34 @@ func (app *App) selectCodexRunHome() (codexRunSelection, error) {
 
 	configuredRoot := app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "")
 	dataRoot, rootErr := filepath.EvalSymlinks(app.Paths.DataDir)
-	classificationRoot := dataRoot
-	if rootErr != nil {
-		classificationRoot = codexRunClassificationPath(app.Paths.DataDir)
-	}
-	canonicalRoot := app.codexSharedPathAt(classificationRoot, configuredRoot)
-	absolute := home
-	if !filepath.IsAbs(home) {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return codexRunSelection{}, err
-		}
-		absolute = cwd + string(filepath.Separator) + home
-	}
-	resolved := codexRunClassificationPath(absolute)
-	absolute = filepath.Clean(absolute)
-	if !codexRunHomeCandidate(configuredRoot, absolute) && !codexRunHomeCandidate(configuredRoot, resolved) &&
-		!codexRunHomeCandidate(canonicalRoot, absolute) && !codexRunHomeCandidate(canonicalRoot, resolved) {
-		return codexRunSelection{}, nil
-	}
-
 	name, codexLabel := strings.CutPrefix(app.Env.Getenv(constants.EnvKaeAccount), constants.ToolCodex+"/")
 	if !codexLabel || !config.ValidFileName(name) || rootErr != nil ||
 		home != app.codexSharedHomeAt(dataRoot, name) {
-		return codexRunSelection{}, errCodexReloginRunContext()
+		absolute := home
+		if !filepath.IsAbs(home) {
+			cwd, err := os.Getwd()
+			if err != nil {
+				return codexRunSelection{}, errCodexReloginRunContext()
+			}
+			absolute = cwd + string(filepath.Separator) + home
+		}
+		resolved, err := filepath.EvalSymlinks(absolute)
+		if err != nil {
+			if codexLabel {
+				return codexRunSelection{}, errCodexReloginRunContext()
+			}
+			resolved = codexRunClassificationPath(absolute)
+		}
+		if rootErr != nil {
+			dataRoot = codexRunClassificationPath(app.Paths.DataDir)
+		}
+		canonicalRoot := app.codexSharedPathAt(dataRoot, configuredRoot)
+		absolute = filepath.Clean(absolute)
+		if codexRunHomeCandidate(configuredRoot, absolute) || codexRunHomeCandidate(configuredRoot, resolved) ||
+			codexRunHomeCandidate(canonicalRoot, absolute) || codexRunHomeCandidate(canonicalRoot, resolved) {
+			return codexRunSelection{}, errCodexReloginRunContext()
+		}
+		return codexRunSelection{}, nil
 	}
 	dir, err := os.OpenFile(home, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if errors.Is(err, fs.ErrNotExist) {

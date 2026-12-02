@@ -4,6 +4,8 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"more than one tool qualifies (%s); run: kae relogin <tool> --dry-run":                     "対象のツールが複数あります（%s）。ツールを指定して kae relogin <tool> --dry-run を実行してください",
+	"relogin preview with --scope requires a tool and account":                                 "--scope でプレビューするにはツールとアカウントを指定してください",
 	"Could not verify turn status on the managed Codex daemon. Retry after its work finishes.": "Codex の管理デーモンでターンの状態を確認できませんでした。作業が終わってから再試行してください。",
 	"Canceled the wait for active Codex turns.":                                                "実行中の Codex ターンの終了待ちをキャンセルしました。",
 	"Timed out waiting for active Codex turns. Retry after they finish.":                       "実行中の Codex ターンの終了待ちがタイムアウトしました。ターンが終わってから再試行してください。",

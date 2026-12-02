@@ -45,6 +45,9 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
+	if explicitTool != "" && !supportsReloginPreview(explicitTool) {
+		return finish(opts, errf(constants.ExitUnsupported, "targeted relogin preview supports Claude and Codex"))
+	}
 	dir, err := cwdAbs()
 	if err != nil {
 		return finish(opts, errResolveCwd(err))
@@ -55,46 +58,94 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 			withReason(constants.ReloginReasonUnavailable))
 	}
 	if exists {
-		tool, err := reloginTool(app, paths.PinID(dir), bound, explicitTool, nil)
+		bound.Accounts = reloginPreviewAccounts(bound.Accounts)
+		tool, err := reloginTool(app, paths.PinID(dir), bound, explicitTool, reloginPreviewPicker)
 		if err != nil {
 			return finish(opts, err)
 		}
-		return runReloginPreview(ctx, app, opts, tool, bound.Accounts[tool], constants.ReloginScopeDirectory)
+		name := bound.Accounts[tool]
+		if err := app.checkReloginPreviewAccount(tool, name); err != nil {
+			return finish(opts, err)
+		}
+		target, err := app.reloginBoundTarget(dir, tool, name, bound)
+		if err != nil || target.scope == "" {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
+				withReason(constants.ReloginReasonUnavailable))
+		}
+		return app.reportReloginPreview(ctx, opts, tool, name, target)
 	}
 	recorded, err := app.loadState()
 	if err != nil {
 		return finish(opts, err)
 	}
-	tool, err := globalReloginTool(recorded.Active, explicitTool, nil)
+	tool, err := globalReloginTool(reloginPreviewAccounts(recorded.Active), explicitTool, reloginPreviewPicker)
 	if err != nil {
 		return finish(opts, err)
 	}
-	return runReloginPreview(ctx, app, opts, tool, recorded.Active[tool], constants.ReloginScopeGlobal)
+	name := recorded.Active[tool]
+	if err := app.checkReloginPreviewAccount(tool, name); err != nil {
+		return finish(opts, err)
+	}
+	target, err := app.reloginGlobalTarget(tool, name, constants.ReloginScopeGlobal, recorded)
+	if err != nil {
+		return finish(opts, err)
+	}
+	return app.reportReloginPreview(ctx, opts, tool, name, target)
+}
+
+func supportsReloginPreview(tool string) bool {
+	return tool == constants.ToolClaude || tool == constants.ToolCodex
+}
+
+func reloginPreviewAccounts(accounts map[string]string) map[string]string {
+	filtered := make(map[string]string, 2)
+	for tool, name := range accounts {
+		if supportsReloginPreview(tool) {
+			filtered[tool] = name
+		}
+	}
+	return filtered
+}
+
+func reloginPreviewPicker(candidates []string) (string, bool, error) {
+	return "", true, errf(constants.ExitUsage,
+		"more than one tool qualifies (%s); run: kae relogin <tool> --dry-run", l10n.List(candidates)).
+		withReason(constants.ReloginReasonToolRequired)
 }
 
 func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, name, scope string) int {
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
-	if tool != constants.ToolClaude && tool != constants.ToolCodex {
-		return finish(opts, errf(constants.ExitUnsupported, "targeted relogin preview supports Claude and Codex"))
+	if err := app.checkReloginPreviewAccount(tool, name); err != nil {
+		return finish(opts, err)
 	}
-	if !config.ValidFileName(name) {
-		return finish(opts, errf(constants.ExitUnsafeRefused, "could not verify a relogin candidate").
-			withReason(constants.ReloginReasonUnavailable))
-	}
-	capture, found, err := account.Load(app.Paths.AccountDir(tool, name))
-	if err != nil {
-		return finish(opts, errf(constants.ExitUnsafeRefused, "cannot verify the registered account"))
-	}
-	if !found || capture.Tool != tool || capture.Name != name {
-		return finish(opts, errf(constants.ExitNotFound, "account %s/%s is not registered", tool, name))
-	}
-
 	target, err := app.resolveReloginTarget(ctx, tool, name, scope)
 	if err != nil {
 		return finish(opts, err)
 	}
+	return app.reportReloginPreview(ctx, opts, tool, name, target)
+}
+
+func (app *App) checkReloginPreviewAccount(tool, name string) error {
+	if !supportsReloginPreview(tool) {
+		return errf(constants.ExitUnsupported, "targeted relogin preview supports Claude and Codex")
+	}
+	if !config.ValidFileName(name) {
+		return errf(constants.ExitUnsafeRefused, "could not verify a relogin candidate").
+			withReason(constants.ReloginReasonUnavailable)
+	}
+	capture, found, err := account.Load(app.Paths.AccountDir(tool, name))
+	if err != nil {
+		return errf(constants.ExitUnsafeRefused, "cannot verify the registered account")
+	}
+	if !found || capture.Tool != tool || capture.Name != name {
+		return errf(constants.ExitNotFound, "account %s/%s is not registered", tool, name)
+	}
+	return nil
+}
+
+func (app *App) reportReloginPreview(ctx context.Context, opts commonOpts, tool, name string, target reloginTarget) int {
 	report := reloginPreview{
 		SchemaVersion: constants.SchemaVersion, Tool: tool, Account: name,
 		ChromeProfile: app.reloginChromeProfile(tool, name),

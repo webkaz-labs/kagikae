@@ -238,18 +238,32 @@ func TestReloginPreviewCommandParsing(t *testing.T) {
 			t.Fatalf("wrong preview from unconfigured CLI: %s", out)
 		}
 	}
-	for _, args := range [][]string{{"--dry-run", "--json"}, {"--json"}} {
-		saveReloginPreviewFixture(t, app, "codex", &state.State{
-			SchemaVersion: constants.SchemaVersion, Active: map[string]string{"codex": "main", "claude": "side"},
-		})
+	saveReloginPreviewFixture(t, app, "codex", &state.State{
+		SchemaVersion: constants.SchemaVersion, Active: map[string]string{"codex": "main", "cursor": "side"},
+	})
+	code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), []string{"--dry-run", "--json"}) })
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	if !strings.Contains(out, `"tool": "codex"`) {
+		t.Fatalf("an active Cursor account must not affect preview selection: %s", out)
+	}
+	saveReloginPreviewFixture(t, app, "codex", &state.State{
+		SchemaVersion: constants.SchemaVersion, Active: map[string]string{"codex": "main", "claude": "side"},
+	})
+	for _, preview := range []bool{true, false} {
+		args := []string{"--json"}
+		if preview {
+			args = append(args, "--dry-run")
+		}
 		code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
 		mustExit(t, constants.ExitUsage, code, out+stderr)
 		var failure struct {
 			SchemaVersion int    `json:"schema_version"`
 			Reason        string `json:"reason"`
+			Message       string `json:"message"`
 		}
 		if stderr != "" || json.Unmarshal([]byte(out), &failure) != nil ||
-			failure.SchemaVersion != 1 || failure.Reason != "relogin_tool_required" {
+			failure.SchemaVersion != 1 || failure.Reason != "relogin_tool_required" ||
+			strings.Contains(failure.Message, "kae relogin <tool> --dry-run") != preview {
 			t.Fatalf("expected the same structured ambiguity in preview and apply, got stdout %s and stderr %s", out, stderr)
 		}
 	}
@@ -269,7 +283,7 @@ main = "work"
 	}
 	writeFile(t, filepath.Join(root, "Profile 2", "Preferences"), canary)
 	writeConfigFile(t, app, applyFixtureConfig+browserConfig)
-	code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+	code, out, stderr = captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
 	mustExit(t, constants.ExitOK, code, out+stderr)
 	var preview reloginPreview
 	wantStatus := "unsupported"

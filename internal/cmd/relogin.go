@@ -176,6 +176,9 @@ func CmdRelogin(ctx context.Context, args []string) int {
 		return runReloginFor(ctx, newApp(opts.ConfigPath), opts, constants.ToolClaude, name, requested)
 	}
 	if scope != nil {
+		if opts.DryRun {
+			return finish(opts, errf(constants.ExitUsage, "relogin preview with --scope requires a tool and account"))
+		}
 		return finish(opts, errf(constants.ExitUsage, "--scope requires --dry-run or a named Claude or Codex relogin"))
 	}
 	if len(positionals) > 1 {

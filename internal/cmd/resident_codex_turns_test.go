@@ -69,6 +69,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 		unknownOwner       bool
 		cancelOnRead       bool
 		lateStatusFailure  bool
+		lateDeadline       bool
 		socketChange       string
 		wantScans          int32
 		wantStatusQueries  int
@@ -82,6 +83,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 		{name: "late unreadable", reason: constants.CodexTurnStatusUnavailable, list: `{"id":2,"error":{"code":-32601,"message":"CONTENT-CANARY"}}`, wantScans: 2, wantStatusQueries: 2},
 		{name: "late unmanaged", reason: constants.CodexTurnStatusUnavailable, lateStatusFailure: true, wantScans: 1, wantStatusQueries: 2},
 		{name: "late canceled", reason: constants.CodexTurnWaitCanceled, cancelOnRead: true, wantScans: 2, wantStatusQueries: 2},
+		{name: "late deadline", reason: constants.CodexTurnStatusUnavailable, lateDeadline: true, wantScans: 1, wantStatusQueries: 2},
 		{name: "late replacement", reason: constants.CodexTurnStatusUnavailable, socketChange: "replaced", wantScans: 1, wantStatusQueries: 1},
 		{name: "late transient replacement", reason: constants.CodexTurnStatusUnavailable, socketChange: "transient", wantScans: 1, wantStatusQueries: 2},
 		{name: "late appearance", reason: constants.CodexTurnStatusUnavailable, socketChange: "appeared"},
@@ -129,15 +131,37 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			statusQuery := f.app.daemonStatusQuery
 			statusCalls := 0
 			transientDials := 0
+			var finalDeadline time.Time
 			f.app.daemonStatusQuery = func(ctx context.Context, env []string, name string, args ...string) (string, int) {
 				statusCalls++
 				if statusCalls == 2 && !lock.ExistingBusy(f.app.Paths.LocksDir(), constants.ToolCodex) {
 					t.Error("late status query ran without the tool lock")
 				}
+				if test.lateDeadline && statusCalls == 2 {
+					var ok bool
+					finalDeadline, ok = ctx.Deadline()
+					if !ok || time.Until(finalDeadline) > 5*time.Second {
+						t.Fatal("final status query did not receive the five-second deadline")
+					}
+				}
 				if test.unknownOwner || (test.lateStatusFailure && statusCalls == 2) {
 					return `{"status":"running","backend":null,"socketPath":"/fixture"}`, 0
 				}
 				return statusQuery(ctx, env, name, args...)
+			}
+			if test.lateDeadline {
+				f.app.dialUnix = func(ctx context.Context, network, address string) (net.Conn, error) {
+					if statusCalls != 2 {
+						return (&net.Dialer{}).DialContext(ctx, network, address)
+					}
+					deadline, ok := ctx.Deadline()
+					if !ok || deadline.After(finalDeadline) {
+						t.Error("final dial outlasted the status query deadline")
+						return nil, context.Canceled
+					}
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
 			}
 			backend, err := f.app.secretBackend()
 			if err != nil {

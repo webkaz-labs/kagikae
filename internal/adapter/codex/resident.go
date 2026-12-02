@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 
 	"golang.org/x/sys/unix"
 
@@ -217,18 +216,27 @@ func ManagedPIDDaemonStatus(output []byte, spec adapter.DaemonSpec) (socket, pid
 // ReadManagedDaemonPID reads the PID in a bounded, same-user stock state file.
 // The official version query validates the record's process identity.
 func ReadManagedDaemonPID(path string) int {
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	dir, err := unix.Open(filepath.Dir(path), unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return 0
+	}
+	defer unix.Close(dir)
+	uid := uint32(os.Geteuid())
+	var parent unix.Stat_t
+	if unix.Fstat(dir, &parent) != nil || parent.Uid != uid || parent.Mode&0o077 != 0 {
+		return 0
+	}
+	// Stock Codex can publish a group-writable PID record under umask 0002.
+	// Open it relative to the verified private directory.
+	fd, err := unix.Openat(dir, filepath.Base(path), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return 0
 	}
 	file := os.NewFile(uintptr(fd), path)
 	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 {
-		return 0
-	}
-	owner, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || int(owner.Uid) != os.Geteuid() {
+	var info unix.Stat_t
+	if unix.Fstat(fd, &info) != nil || info.Mode&unix.S_IFMT != unix.S_IFREG ||
+		info.Uid != uid || info.Nlink != 1 || info.Mode&0o002 != 0 {
 		return 0
 	}
 	const limit = 16 << 10

@@ -6,7 +6,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
@@ -235,6 +238,93 @@ func TestManagedPIDDaemonStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReadManagedDaemonPID(t *testing.T) {
+	const valid = `{"pid":42,"processStartTime":"123456"}`
+	for _, tc := range []struct {
+		name              string
+		fileMode, dirMode os.FileMode
+		record            string
+		want              int
+	}{
+		{"owner only", 0o600, 0o700, valid, 42},
+		{"stock umask 0022", 0o644, 0o700, valid, 42},
+		{"stock umask 0002", 0o664, 0o700, valid, 42},
+		{"world-writable file", 0o666, 0o700, valid, 0},
+		{"group-writable directory", 0o664, 0o770, valid, 0},
+		{"world-writable directory", 0o600, 0o707, valid, 0},
+		{"shared directory", 0o600, 0o755, valid, 0},
+		{"invalid JSON", 0o664, 0o700, valid + "{}", 0},
+		{"invalid PID", 0o664, 0o700, `{"pid":1,"processStartTime":"123456"}`, 0},
+		{"missing start time", 0o664, 0o700, `{"pid":42}`, 0},
+		{"oversized valid JSON", 0o664, 0o700, valid + strings.Repeat(" ", 16<<10), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "daemon.pid")
+			if err := os.WriteFile(path, []byte(tc.record), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, tc.fileMode); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(dir, tc.dirMode); err != nil {
+				t.Fatal(err)
+			}
+			if got := ReadManagedDaemonPID(path); got != tc.want {
+				t.Fatalf("ReadManagedDaemonPID = %d, want %d", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("path aliases and owner", func(t *testing.T) {
+		for _, name := range []string{"file symlink", "directory symlink", "hard link", "FIFO", "outside file owner", "outside directory owner"} {
+			t.Run(name, func(t *testing.T) {
+				root := t.TempDir()
+				dir := filepath.Join(root, "app-server-daemon")
+				if err := os.Mkdir(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				path := filepath.Join(dir, "daemon.pid")
+				if name != "FIFO" {
+					if err := os.WriteFile(path, []byte(valid), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var err error
+				switch name {
+				case "file symlink":
+					link := filepath.Join(dir, "app-server.pid")
+					err = os.Symlink(path, link)
+					path = link
+				case "directory symlink":
+					link := filepath.Join(root, "alias")
+					err = os.Symlink(dir, link)
+					path = filepath.Join(link, filepath.Base(path))
+				case "hard link":
+					err = os.Link(path, filepath.Join(root, "alias.pid"))
+				case "FIFO":
+					err = unix.Mkfifo(path, 0o600)
+				case "outside file owner", "outside directory owner":
+					if os.Geteuid() != 0 {
+						t.Skip("changing file ownership requires root")
+					}
+					if name == "outside directory owner" {
+						err = os.Chown(dir, 1, -1)
+					} else {
+						err = os.Chown(path, 1, -1)
+					}
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := ReadManagedDaemonPID(path); got != 0 {
+					t.Fatalf("ReadManagedDaemonPID = %d, want refusal", got)
+				}
+			})
+		}
+	})
 }
 
 // The restart's report is read from its first JSON object: `status` restarted

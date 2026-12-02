@@ -82,12 +82,17 @@ func (a *App) claudeStatuslineSettings(c *ui.Context) {
 			ui.Text(c, label).Bold()
 		})
 		disclosure.Panel(func() {
+			if a.persistentKaeUnavailable() {
+				a.automaticRenewalFeedback(c, "persistentKaeSetup")
+				return
+			}
 			feedback := ui.Local(ui.Text(c, a.text("claudeStatuslineHint")).FillWidth().FontSize(t.Rem(.8)), "copy", func() string { return "" })
-			binary := a.Reader.binary
 			actionButton(c.Key("copy-claude-statusline"), "copy", a.text("claudeStatuslineCopy"), true).
 				OnClick(func() {
-					// Claude executes the command as shell text. Quote the configured path as one literal word.
-					command := "'" + strings.ReplaceAll(binary, "'", "'\"'\"'") + "' statusline claude"
+					command := a.claudeStatuslineCommand()
+					if command == "" {
+						return
+					}
 					snippet, _ := json.MarshalIndent(map[string]map[string]string{
 						"statusLine": {"type": "command", "command": command},
 					}, "", "  ")
@@ -103,6 +108,25 @@ func (a *App) claudeStatuslineSettings(c *ui.Context) {
 			}
 		}).FillWidth().Gap(t.Space(1))
 	})
+}
+
+func (a *App) claudeStatuslineCommand() string {
+	binary := a.Reader.binary
+	var env []string
+	if p := a.persistentKae; p != nil {
+		if p.unavailable || p.check(p.binary) != nil {
+			p.unavailable = true
+			return ""
+		}
+		binary, env = p.binary, p.statuslineEnv
+	}
+	quote := func(word string) string { return "'" + strings.ReplaceAll(word, "'", "'\"'\"'") + "'" }
+	words := make([]string, 0, len(env)+3)
+	for _, assignment := range env {
+		key, value, _ := strings.Cut(assignment, "=")
+		words = append(words, key+"="+quote(value))
+	}
+	return strings.Join(append(words, quote(binary), "statusline", "claude"), " ")
 }
 
 func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {

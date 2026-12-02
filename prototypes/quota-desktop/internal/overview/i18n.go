@@ -60,6 +60,7 @@ var messages = map[string][2]string{
 	"automaticRenewalReading":     {"Checking renewal settings…", "自動更新の設定を確認中…"},
 	"automaticRenewalSaving":      {"Saving renewal settings…", "自動更新の設定を保存中…"},
 	"automaticRenewalFailed":      {"Could not confirm the renewal setting. Check the setting again.", "自動更新の設定を確認できませんでした。もう一度確認してください。"},
+	"persistentKaeSetup":          {"This feature requires a matching kae at ~/.local/bin/kae. Run mise run install, then reopen the app.", "この機能にはアプリと同じ版の ~/.local/bin/kae が必要です。mise run install を実行し、アプリを開き直してください。"},
 	"automaticRenewalRetry":       {"Check renewal settings", "自動更新の設定を確認"},
 
 	"claudeStatuslineSettings":   {"Claude quota via statusline", "Claude の利用枠連携"},

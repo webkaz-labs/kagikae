@@ -4,6 +4,7 @@ import (
 	"context"
 	json "encoding/json/v2"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -97,6 +98,10 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 	default:
 		return
 	}
+	persistent := a.persistentKae
+	if action != "status" && a.persistentKaeUnavailable() {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), automaticRenewalTimeout)
 	request := &automaticRenewalRequest{action: action, cancel: cancel, done: make(chan struct{})}
 	r.request = request
@@ -110,8 +115,14 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 		run := write
 		if action == "status" {
 			run = runner.SwitchRun(reader.run)
+		} else if persistent != nil {
+			requestArgs.Binary = persistent.binary
+			requestArgs.Dir = filepath.Dir(persistent.binary)
+			run = persistent.runner.SwitchCommand
 		}
 		result, err := run(ctx, requestArgs)
+		stableChanged := action != "status" && persistent != nil && err != nil &&
+			persistent.check(persistent.binary) != nil
 		report, ok := decodeToolAutomaticRenewal(result.Stdout, claude)
 		switch {
 		case ctx.Err() != nil:
@@ -130,16 +141,19 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 				return
 			}
 			r.request = nil
+			if stableChanged {
+				persistent.unavailable = true
+			}
 			// Status only sees the saved opt-out. It cannot confirm job removal.
 			if !r.report.claudeCleanupPending() || ok && action == "disable" && report.status == "disabled" {
-				r.failed = !ok
+				r.failed = !ok && !stableChanged
 				if ok {
 					r.report = report
 				}
 			}
 			if claude {
 				a.restoreClaudeRenewalFocus(r)
-			} else if ok && report.status != "pending" && (a.focusTarget == "renewal-accept" || a.focusTarget == "renewal-decline" || a.focusTarget == "renewal-retry") {
+			} else if (stableChanged || ok && report.status != "pending") && (a.focusTarget == "renewal-accept" || a.focusTarget == "renewal-decline" || a.focusTarget == "renewal-retry") {
 				a.focusTarget = "settings"
 			}
 		})
@@ -217,7 +231,7 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 
 func (a *App) automaticRenewalConsent(c *ui.Context) {
 	r := &a.automaticRenewal
-	if !a.automaticRenewalAvailable() || r.report.status != "pending" {
+	if !a.automaticRenewalAvailable() || r.report.status != "pending" || a.persistentKaeUnavailable() {
 		return
 	}
 	t := c.Theme()
@@ -257,6 +271,9 @@ func (a *App) automaticRenewalSettings(c *ui.Context, busy bool) {
 	r := &a.automaticRenewal
 	ui.Divider(c)
 	ui.Text(c, a.text("automaticRenewal")).Bold()
+	if a.persistentKaeUnavailable() {
+		a.automaticRenewalFeedback(c, "persistentKaeSetup")
+	}
 	switch {
 	case r.writing():
 		a.automaticRenewalFeedback(c, "automaticRenewalSaving")
@@ -270,7 +287,9 @@ func (a *App) automaticRenewalSettings(c *ui.Context, busy bool) {
 	default:
 		switch r.report.status {
 		case "pending":
-			a.automaticRenewalFeedback(c, "automaticRenewalPending")
+			if !a.persistentKaeUnavailable() {
+				a.automaticRenewalFeedback(c, "automaticRenewalPending")
+			}
 		case "unsupported":
 			a.automaticRenewalFeedback(c, "automaticRenewalUnsupported")
 		case "enabled", "disabled":
@@ -284,11 +303,11 @@ func (a *App) automaticRenewalSettings(c *ui.Context, busy bool) {
 			a.automaticRenewalFeedback(c, state)
 			ui.Text(c, a.text("automaticRenewalScope")).FillWidth().FontSize(c.Theme().Rem(.85))
 			a.renewalButton(c.Key("settings-renewal-toggle"), "key", label, "Codex").
-				FocusBind(&a.managementFocusTarget, "settings-renewal-toggle").Disabled(busy).
+				FocusBind(&a.managementFocusTarget, "settings-renewal-toggle").Disabled(busy || a.persistentKaeUnavailable()).
 				OnClick(func() { a.requestAutomaticRenewal(action) })
 			if r.report.status == "enabled" && !r.report.running {
 				a.renewalButton(c.Key("settings-renewal-start"), "refresh", "automaticRenewalStart", "Codex").
-					FocusBind(&a.managementFocusTarget, "settings-renewal-start").Disabled(busy).
+					FocusBind(&a.managementFocusTarget, "settings-renewal-start").Disabled(busy || a.persistentKaeUnavailable()).
 					OnClick(func() { a.requestAutomaticRenewal("enable") })
 			}
 		}

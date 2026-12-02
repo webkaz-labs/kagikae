@@ -1,11 +1,78 @@
 package main
 
 import (
+	"errors"
 	"flag"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
+
+func TestBundledKaeRoots(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, tc := range []struct {
+		name   string
+		values map[string]string
+		want   []string
+	}{
+		{name: "unsealed defaults", want: []string{"", "", "", "", ""}},
+		{name: "sealed roots", values: map[string]string{
+			"KagikaeXDGConfigHome": home + "/config space",
+			"KagikaeXDGDataHome":   home + "/data",
+			"KagikaeXDGStateHome":  home + "/state",
+			"KagikaeXDGRuntimeDir": home + "/run",
+			"KagikaeMiseConfigDir": home + "/mise",
+		}, want: []string{home + "/config space", home + "/data", home + "/state", home + "/run", home + "/mise"}},
+		{
+			name: "optional keys", values: map[string]string{"KagikaeXDGStateHome": home + "/state"},
+			want: []string{"", "", home + "/state", "", ""},
+		},
+		{name: "relative", values: map[string]string{"KagikaeXDGConfigHome": "./config"}},
+		{
+			name: "normalized like the CLI", values: map[string]string{"KagikaeXDGDataHome": home + "/a/../data/"},
+			want: []string{"", home + "/data", "", "", ""},
+		},
+		{name: "empty string", values: map[string]string{"KagikaeXDGStateHome": ""}},
+		{name: "embedded NUL", values: map[string]string{"KagikaeXDGStateHome": home + "/a\x00b"}},
+		{name: "non-string"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			keys := []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "MISE_CONFIG_DIR"}
+			for _, key := range keys {
+				t.Setenv(key, home+"/inherited")
+			}
+			roots, err := readBundledKaeRoots(func(key string) (string, bool, error) {
+				if tc.name == "non-string" {
+					return "", true, errors.New("invalid property list type")
+				}
+				value, present := tc.values[key]
+				return value, present, nil
+			})
+			if tc.want == nil {
+				if err == nil || roots != nil {
+					t.Fatalf("invalid metadata returned %q, %v", roots, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := applyBundledKaeRoots(roots); err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, key := range keys {
+				got = append(got, os.Getenv(key))
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("effective roots = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestUsesBundledKae(t *testing.T) {
 	for _, tc := range []struct {

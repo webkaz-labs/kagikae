@@ -63,6 +63,10 @@ func showBundledKaeFailure(tr func(string, string) string) int {
 	title := tr("The bundled kae could not be verified.", "同梱の kae を検証できませんでした。")
 	detail := tr("Rebuild or replace the app with a complete copy, or launch with --kae-binary and an absolute path to a trusted kae.",
 		"アプリをビルドし直すか、完全なコピーに置き換えてください。信頼できる kae の絶対パスを --kae-binary に指定して起動することもできます。")
+	return showStartupFailure(title, detail, tr("en", "ja"))
+}
+
+func showStartupFailure(title, detail, language string) int {
 	fmt.Fprintln(os.Stderr, title, detail)
 	if runtime.GOOS == "darwin" {
 		mygo.App.SetActivationPolicy(mygo.ActivationPolicyRegular)
@@ -70,7 +74,7 @@ func showBundledKaeFailure(tr func(string, string) string) int {
 			mygo.Dialog.Error(title, detail)
 			mygo.App.Quit()
 		})
-		_ = runNativeApp(tr("en", "ja"))
+		_ = runNativeApp(language)
 	}
 	return 1
 }
@@ -212,12 +216,22 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 		return 2
 	}
 	var checkKae func(string) error
-	if usesBundledKae(bundledKaeSHA256, flags) {
+	bundled := usesBundledKae(bundledKaeSHA256, flags)
+	var bundledRoots []string
+	if bundled {
 		path, check, err := resolveBundledKae(bundledKaeSHA256)
 		if err != nil {
 			return showBundledKaeFailure(tr)
 		}
 		*binary, checkKae = path, check
+		bundledRoots, err = bundledKaeRoots(path)
+		if err != nil || applyBundledKaeRoots(bundledRoots) != nil {
+			return showStartupFailure(
+				tr("The app's XDG paths are invalid.", "アプリの XDG パスが正しくありません。"),
+				tr("Reinstall the app with mise run install.", "mise run install でアプリを入れ直してください。"),
+				tr("en", "ja"),
+			)
+		}
 		home, _ := os.UserHomeDir()
 		if err := os.Setenv("PATH", bundledToolPath(os.Getenv("PATH"), home)); err != nil {
 			fmt.Fprintln(os.Stderr, tr("Could not configure the search path for installed tools.", "インストール済みツールを探すパスを設定できませんでした。"))
@@ -304,17 +318,16 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 	}
 	var callerActivity currentactivity.Config
 	if *binary != "" {
-		handoff := a.QuotaHandoff()
-		handoff.SetExecutableGuard(checkKae)
-		reader, err := overview.NewReader(*binary, handoff.ReadCommand)
-		if err != nil {
+		if err := configureKaeOverview(a, *binary, checkKae, *localQuota); err != nil {
 			fmt.Fprintln(os.Stderr, tr("kae binary must be an absolute clean path", "kae には正規化された絶対パスを指定してください"))
 			return 2
 		}
-		a.ConfigureOverview(reader)
-		if !*localQuota {
-			a.ConfigureAutomaticRenewal(handoff.SwitchCommand)
+		if bundled {
+			home, _ := os.UserHomeDir()
+			path, check := stableKae(home, bundledKaeSHA256)
+			a.ConfigurePersistentKae(path, check, bundledRoots)
 		}
+		handoff := a.QuotaHandoff()
 		switch {
 		case *parentObservation && *sessionListObservation:
 			if !configureClaudeSessionsAndParent(stdin, a) {
@@ -334,8 +347,8 @@ func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overvie
 			}
 			a.ConfigureClaudeSessionSnapshot(report)
 		}
-		a.Switcher, _ = overview.NewSwitcher(*binary, handoff.SwitchCommand)
 		var collector *overview.Collector
+		var err error
 		if *localQuota {
 			collector, err = overview.NewLocalCollector(*binary, handoff.StartLocalOverviewWatch, handoff.ReadWithoutQuotaHandoff)
 		} else {

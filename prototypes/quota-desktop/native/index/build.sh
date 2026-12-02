@@ -56,7 +56,7 @@ kae_helper=""
 if [[ -n "$kae_binary" ]]; then
   kae_helper="$stage/kae"
   cp -- "$kae_binary" "$kae_helper"
-  /usr/bin/codesign --force --sign - "$kae_helper"
+  /usr/bin/codesign --verify --strict "$kae_helper"
   sha_line="$(/usr/bin/shasum -a 256 "$kae_helper")"
   kae_digest="${sha_line%% *}"
   if [[ ! "$kae_digest" =~ ^[a-f0-9]{64}$ ]]; then
@@ -99,7 +99,25 @@ if [[ -n "$topic_helper" ]]; then
 fi
 if [[ -n "$kae_helper" ]]; then
   cp -- "$kae_helper" "$bundle/Contents/Helpers/kae"
-  /usr/libexec/PlistBuddy -c 'Add :KagikaeLocalInstall bool true' "$bundle/Contents/Info.plist"
+  plist="$bundle/Contents/Info.plist"
+  /usr/bin/plutil -insert KagikaeLocalInstall -bool true "$plist"
+  config_root="${XDG_CONFIG_HOME:-}"
+  data_root="${XDG_DATA_HOME:-}"
+  state_root="${XDG_STATE_HOME:-}"
+  if [[ "$config_root" != /* ]]; then config_root="$HOME/.config"; fi
+  if [[ "$data_root" != /* ]]; then data_root="$HOME/.local/share"; fi
+  if [[ "$config_root" != "$HOME/.config" || "$data_root" != "$HOME/.local/share" ||
+        "$state_root" != "$HOME/.local/state" ]]; then
+    /usr/bin/plutil -insert KagikaeXDGConfigHome -string "$config_root" "$plist"
+    /usr/bin/plutil -insert KagikaeXDGDataHome -string "$data_root" "$plist"
+    /usr/bin/plutil -insert KagikaeXDGStateHome -string "$state_root" "$plist"
+  fi
+  if [[ "${XDG_RUNTIME_DIR:-}" == /* ]]; then
+    /usr/bin/plutil -insert KagikaeXDGRuntimeDir -string "$XDG_RUNTIME_DIR" "$plist"
+  fi
+  if [[ "${MISE_CONFIG_DIR:-}" == /* ]]; then
+    /usr/bin/plutil -insert KagikaeMiseConfigDir -string "$MISE_CONFIG_DIR" "$plist"
+  fi
 fi
 /usr/bin/codesign --force --sign - "$bundle"
 /usr/bin/codesign --verify --deep --strict "$bundle"

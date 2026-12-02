@@ -19,7 +19,7 @@ cleanup() {
   fi
   rm -rf -- "$stage"
   if [[ -n "$app_lock" ]]; then
-    rmdir -- "$app_lock"
+    rm -f -- "$app_lock"
   fi
 }
 trap cleanup EXIT
@@ -35,6 +35,7 @@ if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
   mkdir -p -- "$app_parent"
   app_parent="$(cd "$app_parent" && pwd -P)"
   app="$app_parent/kagikae.app"
+  /usr/bin/codesign --force --sign - "$stage/kae"
   app_stage="$(mktemp -d "$app_parent/.kagikae-install.XXXXXXXX")"
   (cd prototypes/quota-desktop && bash native/index/build.sh "$app_stage/build" "$stage/kae") >&2
   bundles=("$app_stage/build/"*.app)
@@ -43,14 +44,20 @@ if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
     exit 1
   fi
   bundle="${bundles[0]}"
+  cmp "$stage/kae" "$bundle/Contents/Helpers/kae"
   candidate_lock="$app_parent/.kagikae-install.lock"
-  if ! mkdir -- "$candidate_lock"; then
+  if [[ -L "$candidate_lock" ]] || ! /usr/bin/shlock -p "$$" -f "$candidate_lock"; then
     printf 'The kagikae app installation could not be locked at %s.\n' "$candidate_lock" >&2
     exit 73
   fi
   app_lock="$candidate_lock"
-  install_mode=new
-  if [[ -e "$app" || -L "$app" ]]; then
+  xcrun --sdk macosx clang -fobjc-arc -Wall -Wextra -Werror -framework AppKit \
+    prototypes/quota-desktop/native/index/install-app.m -o "$stage/install-app"
+  if ! app_identity="$("$stage/install-app" stamp "$app")"; then
+    printf 'Refusing to replace an unrecognized app at %s.\n' "$app" >&2
+    exit 73
+  fi
+  if [[ "${app_identity##*/}" != absent ]]; then
     marker=""
     identifier=""
     if [[ -d "$app" && ! -L "$app" ]]; then
@@ -62,20 +69,31 @@ if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
       printf 'An app already exists at %s. Move it aside or use --cli-only.\n' "$app" >&2
       exit 73
     fi
-    install_mode=replace
   fi
-  xcrun --sdk macosx clang -fobjc-arc -Wall -Wextra -Werror -framework AppKit \
-    prototypes/quota-desktop/native/index/install-app.m -o "$stage/install-app"
+  "$stage/install-app" prepare "$app" "$app_identity"
 fi
 
 mkdir -p "$HOME/.local/bin"
 destination="$(cd "$HOME/.local/bin" && pwd -P)/kae"
 "$stage/kae" __install --yes --source-kind local_build --destination "$destination"
-"$destination" completion --refresh
-
 if [[ -n "$app" ]]; then
-  "$stage/install-app" "$install_mode" "$bundle" "$app"
-  if ! /usr/bin/open -g "$app"; then
-    printf 'kagikae was installed. Open it from ~/Applications in a macOS desktop session.\n' >&2
+  if ! cmp -s "$destination" "$bundle/Contents/Helpers/kae"; then
+    printf 'kae CLI was installed, but its contents differ from the staged app. Rerun mise run install.\n' >&2
+    exit 73
+  fi
+  status=0
+  "$stage/install-app" place "$app" "$app_identity" "$bundle" || status=$?
+  if [[ "$status" -ne 0 ]]; then
+    if [[ "$status" -eq 78 ]]; then
+      app_stage=""
+    fi
+    printf 'kae CLI was installed. The app update could not be confirmed. Rerun mise run install after checking the message above.\n' >&2
+    exit "$status"
+  fi
+  "$stage/install-app" launch "$app" || status=$?
+  if [[ "$status" -ne 0 ]]; then
+    printf 'Both components were installed. Open kagikae from ~/Applications in a macOS desktop session.\n' >&2
+    exit "$status"
   fi
 fi
+"$destination" completion --refresh

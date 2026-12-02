@@ -13,6 +13,7 @@ import (
 
 type App struct {
 	quotaHandoff         runner.QuotaHandoff
+	persistentKae        *persistentKae
 	accountList          ui.ListState
 	historyInvalid       bool
 	cliIntent            bool

@@ -678,9 +678,11 @@ starting an idle-store server, which can renew during startup. The private
 record contains only registered Codex account labels and attempt times
 with a schema version. The watch skips a scheduled request when it cannot
 safely read or durably publish retry evidence. Publication requires syncing
-the state directory after writing the record and persisting any new ancestor
-entries. The record authorizes no credential write by itself. The watch reads
-only saved credential state for Claude.
+user-owned ancestor entries before both creation and replacement, and syncing
+the state directory after writing. The watch defers renewal if a user-owned
+ancestor is writable by another user or group. The record authorizes no
+credential write by itself. The watch reads only saved credential state for
+Claude.
 Browser approval uses an isolated server, including with explicit
 `--browser-login prepare`. Ordinary daemon probes and quota watches retain
 their read-only requests.

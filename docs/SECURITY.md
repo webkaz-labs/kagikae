@@ -699,6 +699,16 @@ lock. It binds canonical kae and Claude executable paths in a private
 plist and validates the worker's running image. A pending plist preserves
 the job's ownership for cleanup. The worker only accepts the binding after
 enable verifies the loaded schedule and publishes the confirmed plist.
+Both forms of the plist use the same serialized byte cap as the reader,
+including the pending marker. Enable takes the canonical kae installation
+lock, then the configuration lock, then the Claude pass lock. It
+revalidates the executable binding under those locks before publishing.
+Uninstall repeats read-only integration discovery under the installation
+lock and holds it through the final receipt and running-image recheck
+and unlink. Disable takes the configuration and pass locks in that order.
+When the Claude plist is missing, cleanup and uninstall require launchd
+to confirm that the label is absent. A loaded label without the plist
+leaves ownership unresolved and blocks both bootout and executable removal.
 The worker runs one
 noninteractive pass with a 45-second context deadline. It reads persisted
 consent and confirms the current plist binding under the pass lock

@@ -222,9 +222,12 @@ API billing.
   [Claude choice and per-user job](CLI.md#automatic-login-maintenance)
   report `renewal_route_unavailable` until the production pass is wired.
   Connect `scheduledClaudeWatchPass` through `scheduledClaudeAutomaticPass`
-  after verifying the supported store and provider prerequisites. The pass
-  must honor cancellation, recheck the supplied guard immediately before
-  each exchange, and leave actions requiring user approval pending.
+  after separate live acceptance verifies the supported store and provider
+  prerequisites. The pass must honor cancellation, recheck the supplied guard
+  immediately before each exchange, and leave actions requiring user
+  approval pending.
+  Accept the one-shot job only after two eligible Claude accounts both
+  receive a turn across separate worker process invocations.
 - **Claude access-token renewal.** The short-lived access token and stored
   subscription sign-in have different deadlines. Ordinary use can renew
   the access token. The [Claude authentication guide](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)

@@ -2119,6 +2119,11 @@ account `main` through `kae run` and reopened its session under account
 `side` through the native `--resume` flag. The resumed request included
 the prior turn and used the destination login. The client denied a
 fixture Bash call under the passed permissions before and after resume.
+The macOS loopback rerun used `kae run --exec --no-prompt --resume
+<session-id> claude side` with its fixture permissions in the shared user
+settings. The resumed request retained the previous turn, used the
+destination credential and still refused the fixture Bash call. The client
+exited normally.
 
 These trials cover account selection, conversation continuity and the
 shared-server and permission cases above. Pane reuse, waiting for a

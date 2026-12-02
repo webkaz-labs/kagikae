@@ -40,7 +40,8 @@ func (r *browserRelogin) applyMode() string {
 	switch r.status {
 	case "reloginBrowserReady", "reloginBrowserReadyInUse":
 		return "apply"
-	case "reloginBrowserPrepared", "reloginBrowserSavedBusy", "reloginBrowserApplyLimited":
+	case "reloginBrowserPrepared", "reloginBrowserSavedBusy", "reloginBrowserApplyLimited",
+		"reloginBrowserSavedInterrupted", "reloginBrowserSavedReadFailed":
 		return browserApplyPrepared
 	case "reloginBrowserClaudeReady":
 		if r.claudeApplySupported && (r.dedicated || r.profile != "") {
@@ -54,7 +55,7 @@ func (a *App) browserReloginFor(key string) *browserRelogin {
 	if action := a.browserRelogin; action != nil && action.key == key {
 		return action
 	}
-	return a.savedBrowserApprovals[key]
+	return a.browserApprovalOutcomes[key]
 }
 
 func (a *App) browserReloginApplyMode(row Account) string {
@@ -88,9 +89,10 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 
 func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 	key := row.key()
+	saved := a.browserApprovalOutcomes[key]
 	if a.closed || !a.canBrowserRelogin(row) || a.mutationRunning() ||
 		!a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+key ||
-		(a.savedBrowserApprovals[key] != nil && mode != browserApplyPrepared) {
+		(saved != nil && (mode != browserApplyPrepared || saved.applyMode() != mode)) {
 		return
 	}
 	action := a.browserReloginFor(key)
@@ -152,13 +154,13 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 				return
 			}
 			a.browserRelogin = &result
-			if result.applyMode() == browserApplyPrepared {
-				if a.savedBrowserApprovals == nil {
-					a.savedBrowserApprovals = make(map[string]*browserRelogin)
+			if result.applyMode() == browserApplyPrepared || result.status == "reloginBrowserApplyUnknown" {
+				if a.browserApprovalOutcomes == nil {
+					a.browserApprovalOutcomes = make(map[string]*browserRelogin)
 				}
-				a.savedBrowserApprovals[key] = &result
+				a.browserApprovalOutcomes[key] = &result
 			} else if mode == browserApplyPrepared {
-				delete(a.savedBrowserApprovals, key)
+				delete(a.browserApprovalOutcomes, key)
 			}
 			if mode == "apply" && result.status == "reloginBrowserPrepared" && ctx.Err() == nil &&
 				a.Switcher == switcher && a.reloginGuideGeneration == guide {
@@ -184,6 +186,8 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 	switch mode {
 	case "preview":
 		result.status = "reloginBrowserPreviewFailed"
+	case browserApplyPrepared:
+		result.status = "reloginBrowserApplyUnknown"
 	case browserSetup:
 		result.status = "reloginBrowserSetupFailed"
 	}
@@ -246,12 +250,22 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 			if validPreservation {
 				result.preservation = reply.Preservation
 			}
-		case mode == browserApplyPrepared && reply.Reason == "prepared_login_unavailable":
+		case mode == browserApplyPrepared && reply.Reason == "prepared_login_retryable":
+			switch {
+			case raw.ExitCode == 130 && reply.Code == "cancelled":
+				result.status = "reloginBrowserSavedInterrupted"
+			case raw.ExitCode == 9 && reply.Code == "secret_store" && reply.Preservation == "":
+				result.status = "reloginBrowserSavedReadFailed"
+			}
+		case mode == browserApplyPrepared && reply.Reason == "prepared_login_unavailable" &&
+			(raw.ExitCode == 7 && reply.Code == "not_found" || raw.ExitCode == 10 && reply.Code == "unsafe_refused"):
 			result.status = "reloginBrowserSavedMissing"
 		case mode == browserApplyPrepared && raw.ExitCode == 4 && reply.Code == "lock_busy":
 			result.status = "reloginBrowserSavedBusy"
 		case mode == browserApplyPrepared && raw.ExitCode == 5 && reply.Code == "unsupported" && reply.Preservation == "":
 			result.status = "reloginBrowserApplyLimited"
+		case mode == browserApplyPrepared:
+			// Without a verified outcome, keep the account in recovery.
 		case mode == browserApplyClaude && row.Tool == "claude" && raw.ExitCode == 10 &&
 			reply.Code == "unsafe_refused" && reply.Reason == claudeSettingsConflict && reply.Preservation == "":
 			result.status = "reloginBrowserClaudeSettingsConflict"
@@ -282,6 +296,7 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 			return result
 		}
 		cleanPreview := reply.Status == "" && reply.Code == "" && reply.Reason == "" && reply.Preservation == ""
+		result.profileReviewed = cleanPreview
 		result.claudeApplySupported = row.Tool == "claude" && reply.ApplySupported && cleanPreview
 		profilePresent := reply.Profile != nil && reply.Profile.Status == "directory_present"
 		if reply.Profile != nil {
@@ -313,6 +328,9 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 			result.status = "reloginBrowserReady"
 		}
 	case "apply", browserApplyPrepared:
+		if mode == browserApplyPrepared && (reply.Code != "" || reply.Reason != "") {
+			return result
+		}
 		switch {
 		case mode == "apply" && reply.Status == "prepared":
 			result.status = "reloginBrowserPrepared"
@@ -421,12 +439,13 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 				ui.Text(c, a.text("reloginBrowserClaudePreviewOnly")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
 		case "reloginBrowserClaudeInUse":
-			if action.claudeApplySupported {
-				ui.Text(c, a.text("reloginBrowserClaudeCloseSessions")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			}
+			ui.Text(c, a.text("reloginBrowserClaudeCloseSessions")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if action.preservation != "" {
 			ui.Text(c, "kae preservation restore "+action.preservation).FillWidth().FontSize(t.Rem(.8))
+		}
+		if action.status == "reloginBrowserApplyUnknown" {
+			return
 		}
 	}
 	switch applyMode {

@@ -366,8 +366,7 @@ type managedBrowserCredential struct {
 	expiresAt time.Time
 }
 
-func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage func(preservationObservation, []byte) (managedBrowserCredential, error)) (managedCodexReloginReport, error) {
-	var report managedCodexReloginReport
+func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage func(preservationObservation, []byte) (managedBrowserCredential, error)) (report managedCodexReloginReport, err error) {
 	origin, spec, err := app.codexSharedPreservationOrigin(ctx, name)
 	if err != nil {
 		return report, err
@@ -394,6 +393,14 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage f
 	staged, err := stage(observed, registered)
 	if err != nil {
 		return report, err
+	}
+	writeAuthorized := false
+	if !staged.expiresAt.IsZero() {
+		defer func() {
+			if err != nil && !writeAuthorized && ctx.Err() != nil && !preparedCodexUnavailable(err) {
+				err = preparedCodexApplyCancelled()
+			}
+		}()
 	}
 	locks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
@@ -428,6 +435,10 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage f
 		if !staged.expiresAt.IsZero() && !app.Now().Before(staged.expiresAt) {
 			return preparedCodexChanged()
 		}
+		if ctx.Err() != nil {
+			return changed
+		}
+		writeAuthorized = true
 		return nil
 	}); err != nil {
 		var commandErr *cmdError

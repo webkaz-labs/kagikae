@@ -33,6 +33,7 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 	}{
 		{"same owner and exact acknowledgement", "confirmed", constants.ExitOK, true},
 		{"unconfirmed acknowledgement consumes approval", "stale", constants.ExitAuthMissing, true},
+		{"cancellation before consumption keeps approval", "cancel-before-consume", constants.ExitCancelled, false},
 		{"unsupported stock version keeps approval", "unsupported", constants.ExitLockBusy, false},
 		{"legacy login without an owner keeps approval for idle apply", "legacy", constants.ExitLockBusy, false},
 		{"stale preparation never reaches the peer", "", constants.ExitUnsafeRefused, false},
@@ -108,8 +109,15 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 			route := pointOfficialQuotaFixtureAtSocket(t, home, socket, os.Getpid(), mode)
 			observeOfficialQuotaFixtureTerminal(t, app, mode, runner.CodexAppServerGeneration(route, os.Getpid()))
 
+			applyCtx := ctx
+			if tc.mode == "cancel-before-consume" {
+				var cancel context.CancelFunc
+				applyCtx, cancel = context.WithCancel(ctx)
+				defer cancel()
+				app.backendForTest = preservationWriteObserver{Backend: backend, observe: cancel}
+			}
 			exit, stdout, stderr := captureBoth(t, func() int {
-				return runPreparedCodexRelogin(ctx, app, commonOpts{Format: formatJSON}, "main", constants.ReloginApply)
+				return runPreparedCodexRelogin(applyCtx, app, commonOpts{Format: formatJSON}, "main", constants.ReloginApply)
 			})
 			if exit != tc.exit {
 				t.Fatalf("prepared apply exit = %d, want %d", exit, tc.exit)
@@ -134,6 +142,9 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 					t.Fatal("unconfirmed adoption did not report its reason and preservation ID")
 				}
 			}
+			if tc.mode == "cancel-before-consume" && report.Reason != constants.ReloginReasonPreparedRetryable {
+				t.Fatal("confirmed cancellation before consumption did not report a retryable reason")
+			}
 			if wantPeer {
 				select {
 				case peerErr := <-peer:
@@ -151,7 +162,7 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 			}
 			after := []byte(readFile(t, target))
 			if !tc.consumed {
-				if !bytes.Equal(after, before) || report.PreservationID != "" {
+				if !bytes.Equal(after, before) || (tc.mode != "cancel-before-consume" && report.PreservationID != "") {
 					t.Fatal("preflight refusal changed the managed store")
 				}
 				return
@@ -375,6 +386,13 @@ func serveStockBrowserFixture(peer *wsrpctest.Peer, mode, oldAccess, newAccess s
 	}
 	if err := send(`{"id":2,"result":` + ownerReply + `}`); err != nil {
 		return err
+	}
+	if mode == "cancel-before-consume" {
+		frame, err := peer.ReadFrame()
+		if errors.Is(err, io.EOF) || err == nil && frame.Op == wsrpctest.OpClose {
+			return nil
+		}
+		return errors.New("cancelled apply continued to the acknowledgement request")
 	}
 	if err := expect(`"id":3,"method":"getAuthStatus","params":{"includeToken":true,"refreshToken":false}`); err != nil {
 		return err

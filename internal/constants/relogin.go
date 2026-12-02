@@ -48,6 +48,7 @@ const (
 	ReloginReasonOwnershipMismatch            = "ownership_mismatch"
 
 	ReloginReasonPreparedUnavailable       = "prepared_login_unavailable"
+	ReloginReasonPreparedRetryable         = "prepared_login_retryable"
 	ReloginReasonManagedRefreshUnconfirmed = "managed_refresh_unconfirmed"
 	ReloginReasonManagedReauthUnconfirmed  = "managed_reauth_unconfirmed"
 

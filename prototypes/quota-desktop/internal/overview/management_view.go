@@ -235,6 +235,9 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 	})
 	if a.canBrowserRelogin(row) {
 		a.browserReloginView(c, row)
+		if action := a.browserReloginFor(row.key()); action != nil && action.status == "reloginBrowserApplyUnknown" {
+			return
+		}
 	} else if a.canCopyClaudeGlobalRelogin(row) {
 		a.claudeGlobalReloginView(c, row)
 	}

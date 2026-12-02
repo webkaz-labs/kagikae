@@ -108,7 +108,7 @@ type App struct {
 	reloginOverviewOpen              bool
 	reloginOverviewAll               bool
 	browserRelogin                   *browserRelogin
-	savedBrowserApprovals            map[string]*browserRelogin
+	browserApprovalOutcomes          map[string]*browserRelogin
 	projectAccountReturn             *projectAccountReturn
 	managementScroll                 ui.ScrollState
 	revealSessionKey                 string

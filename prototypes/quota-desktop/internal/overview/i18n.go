@@ -522,6 +522,9 @@ var messages = map[string][2]string{
 	"reloginBrowserCleanupFailed":   {"The CLI could not finish temporary login cleanup.", "一時ログインの後処理を完了できませんでした"},
 	"reloginBrowserUnsupported":     {"This CLI version cannot verify the browser login.", "このCLIのバージョンではブラウザのログインを確認できません"},
 
+	"reloginBrowserSavedInterrupted": {"Apply was cancelled before updating the login. You can apply the saved approval again.", "認証を更新する前に適用を中止しました。保存済みの承認をもう一度適用できます。"},
+	"reloginBrowserSavedReadFailed":  {"Could not read the saved approval. Try applying it again when the secret store is available.", "保存済みの承認を読み取れませんでした。秘密ストアが利用できるようになったら、もう一度適用してください。"},
+
 	"reloginBrowserClaudeBeforeApply":      {"Approve in the configured Chrome profile. The selected login takes effect the next time you start Claude with kae in shared-config mode.", "設定済みの Chrome プロファイルで承認してください。選択した認証は、次回 kae で Claude を共有設定で起動するときに使われます。"},
 	"reloginBrowserClaudePreviewOnly":      {"This CLI preview can only review the destination. To verify a temporary login, open Other sign-in options.", "この CLI プレビューでは保存先を確認できます。一時ログインの確認は「その他のログイン操作」から行えます。"},
 	"reloginBrowserClaudeCloseSessions":    {"Close Claude sessions using this store, then review the shared login again.", "この保存先を使う Claude セッションを終了し、共有認証の保存先をもう一度確認してください。"},

@@ -40,8 +40,8 @@ func (app *App) tryApplyRunningCodexBrowserLogin(ctx context.Context, name strin
 	return app.applyRunningCodexBrowserLogin(ctx, name, route, observed, capture, expected, managedBrowserCredential{payload: staged}, nil)
 }
 
-func (app *App) applyRunningPreparedCodexLogin(ctx context.Context, store preparedCodexStore, name string, busy error) (managedCodexReloginReport, error) {
-	report := sharedCodexReloginReport(name)
+func (app *App) applyRunningPreparedCodexLogin(ctx context.Context, store preparedCodexStore, name string, busy error) (report managedCodexReloginReport, err error) {
+	report = sharedCodexReloginReport(name)
 	leases, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
 	if err != nil {
 		return report, err
@@ -49,6 +49,12 @@ func (app *App) applyRunningPreparedCodexLogin(ctx context.Context, store prepar
 	defer releaseLocks(leases)
 	ctx, cancel := context.WithTimeout(ctx, managedCodexRefreshTimeout)
 	defer cancel()
+	consumeAttempted := false
+	defer func() {
+		if err != nil && !consumeAttempted && ctx.Err() != nil && !preparedCodexUnavailable(err) {
+			err = preparedCodexApplyCancelled()
+		}
+	}()
 
 	ad := codex.Codex{}
 	route, err := app.codexQuotaRouteForHome(ctx, ad, app.codexSharedRunHome(name), name)
@@ -95,6 +101,10 @@ func (app *App) applyRunningPreparedCodexLogin(ctx context.Context, store prepar
 		return report, busy
 	}
 	consume := func(ctx context.Context) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		consumeAttempted = true
 		if err := store.backend.Delete(ctx, store.key); err != nil {
 			return preparedCodexStoreError()
 		}

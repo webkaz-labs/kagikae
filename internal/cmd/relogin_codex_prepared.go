@@ -83,6 +83,9 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 		}
 		report.Status = constants.ReloginStatusDiscarded
 	case constants.ReloginApply:
+		if ctx.Err() != nil {
+			return report, preparedCodexApplyCancelled()
+		}
 		release, err := app.acquireCodexSharedCredentialLease(name)
 		if err != nil {
 			if exitOf(err) == constants.ExitLockBusy && app.hasRunningCodexReference(name) {
@@ -137,7 +140,7 @@ func (s preparedCodexStore) read(ctx context.Context) (preparedCodexLogin, error
 	var pending preparedCodexLogin
 	raw, found, err := s.backend.Get(ctx, s.key)
 	if err != nil {
-		return pending, preparedCodexStoreError()
+		return pending, preparedCodexStoreError().withReason(constants.ReloginReasonPreparedRetryable)
 	}
 	if !found {
 		return pending, errf(constants.ExitNotFound, "no prepared Codex login. Run relogin with --browser-login prepare first").
@@ -185,7 +188,7 @@ func (app *App) applyPendingManagedCodexLoginUnderLease(ctx context.Context, nam
 }
 
 func (app *App) applyPreparedCodexCredential(ctx context.Context, store preparedCodexStore, name string, browser codexBrowserStaging, pending preparedCodexLogin, pendingErr error) (managedCodexReloginReport, error) {
-	applied := false
+	usingPrepared := false
 	report, err := app.applyManagedCodexLogin(ctx, name, func(observed preservationObservation, capture []byte) (managedBrowserCredential, error) {
 		err := pendingErr
 		if err == nil && !pending.matches(observed, capture, app.Now()) {
@@ -199,7 +202,7 @@ func (app *App) applyPreparedCodexCredential(ctx context.Context, store prepared
 			}
 		}
 		if err == nil {
-			applied = true
+			usingPrepared = true
 			return managedBrowserCredential{pending.Credential, pending.ExpiresAt}, nil
 		}
 		if browser != nil && preparedCodexUnavailable(err) && ctx.Err() == nil {
@@ -208,7 +211,11 @@ func (app *App) applyPreparedCodexCredential(ctx context.Context, store prepared
 		}
 		return managedBrowserCredential{}, err
 	})
-	if err == nil && applied {
+	if err != nil && !usingPrepared && browser == nil && ctx.Err() != nil &&
+		!preparedCodexUnavailable(pendingErr) && !preparedCodexUnavailable(err) {
+		return report, preparedCodexApplyCancelled()
+	}
+	if err == nil && usingPrepared {
 		report.Status = constants.ReloginStatusApplied
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
@@ -321,4 +328,8 @@ func preparedCodexChanged() *cmdError {
 
 func preparedCodexStoreError() *cmdError {
 	return errf(constants.ExitSecretStore, "could not access the prepared Codex login in the secret store")
+}
+
+func preparedCodexApplyCancelled() *cmdError {
+	return errf(constants.ExitCancelled, "relogin cancelled").withReason(constants.ReloginReasonPreparedRetryable)
 }

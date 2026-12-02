@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	json "encoding/json/v2"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
 func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
@@ -70,6 +72,37 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 			if test.action == constants.ReloginApply {
 				held.Release()
 			}
+			if test.name == "apply after closing clients" {
+				backend := testBackend(t, app)
+				key, err := app.preparedCodexSecretKey("main")
+				if err != nil {
+					t.Fatal(err)
+				}
+				assertRetry := func(ctx context.Context, wantExit int) {
+					t.Helper()
+					exit, raw := captureStdout(t, func() int {
+						return runPreparedCodexRelogin(ctx, app, commonOpts{Format: formatJSON}, "main", constants.ReloginApply)
+					})
+					mustExit(t, wantExit, exit, raw)
+					var reply errorReport
+					if err := json.Unmarshal([]byte(raw), &reply); err != nil || reply.OK ||
+						reply.SchemaVersion != constants.SchemaVersion || reply.ErrorCode != constants.ErrorCode(wantExit) ||
+						reply.Reason != constants.ReloginReasonPreparedRetryable || bytes.Contains([]byte(raw), staged) {
+						t.Fatal("apply did not report a redacted, retryable failure")
+					}
+					assertLive(old)
+					if _, found, err := backend.Get(t.Context(), key); err != nil || !found {
+						t.Fatal("pre-write failure did not retain the approval")
+					}
+				}
+				app.backendForTest = preparedReadFailure{Backend: backend, key: key}
+				assertRetry(t.Context(), constants.ExitSecretStore)
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				app.backendForTest = preservationWriteObserver{Backend: backend, observe: cancel}
+				assertRetry(ctx, constants.ExitCancelled)
+				app.backendForTest = backend
+			}
 			expected := old
 			if test.name == "changed live credential" {
 				expected = runningCodexLoginFixture(app.Now(), app.Now().Add(time.Hour), "other-grant", "fixture-other-token")
@@ -108,6 +141,18 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 			}
 		})
 	}
+}
+
+type preparedReadFailure struct {
+	secret.Backend
+	key string
+}
+
+func (b preparedReadFailure) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	if key == b.key {
+		return nil, false, secret.ErrUnavailable
+	}
+	return b.Backend.Get(ctx, key)
 }
 
 func TestPreparedCodexReloginFollowsAccountCleanup(t *testing.T) {

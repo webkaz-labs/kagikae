@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `kae run --resume <thread-uuid> codex <account>` opens the saved
+  conversation without a daemon under the selected file-backed account.
+
 - On macOS, CLI and menu-bar users can opt into background renewal for
   eligible managed Codex logins with `kae relogin --automatic`.
 

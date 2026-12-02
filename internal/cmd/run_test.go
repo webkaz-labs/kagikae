@@ -195,6 +195,26 @@ func TestRunConnectionStatusRejectsInvalidArguments(t *testing.T) {
 	}
 }
 
+func TestRunResumeRejectsConflictingOptions(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"codex", "side", "--resume=-flag"}, "requires a Codex thread UUID"},
+		{[]string{"claude", "side", "--resume", thread}, "requires codex <account>"},
+		{[]string{"-s", "codex", "side", "--resume", thread}, "requires codex <account>"},
+		{[]string{"--terminal-local", "codex", "side", "--resume", thread}, "requires codex <account>"},
+		{[]string{"--connection-status", "codex", "side", "--resume", thread}, "accepts no launch options"},
+		{[]string{"codex", "side", "--resume", thread, "--", "codex"}, "without a child command"},
+	} {
+		code, out := captureStdout(t, func() int { return CmdRun(t.Context(), append([]string{"--json"}, tc.args...)) })
+		if code != constants.ExitUsage || !strings.Contains(out, tc.want) || strings.Contains(out, "-flag") {
+			t.Errorf("%q returned %d and %s", tc.args, code, out)
+		}
+	}
+}
+
 func TestRunAuthTransaction(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()

@@ -54,6 +54,7 @@ kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
 kae run [-s|-i|--env] <profile> -- <cmd...>
                                      # a lone <profile>, as in kae use <profile>
+kae run --resume <thread-uuid> codex <account>
 kae run --connection-status [--pid <pid>] [--thread <uuid>] [--json] codex <account>
 kae env set <tool> <account> KEY=VALUE...          # store env-mode variables
 kae env set <tool> <account> KEY                   # value read from stdin
@@ -759,6 +760,15 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   Unsupported launches fail when `--terminal-local` is explicit. Without
   that flag, `--no-daemon`, `exec` and resume forms outside the supported
   terminal-local route use the exclusive direct connection.
+- `kae run --resume <thread-uuid> codex <account>` opens a saved local
+  conversation with `codex --no-daemon resume <thread-uuid>` using that
+  account's file-backed shared-config store and the shared session records.
+  Finish the current turn and exit the old terminal session first, then run
+  the command from its working directory with the ID shown by Codex.
+  The original process exits normally and the new process can continue the
+  thread. This command uses the account only for the new process. The global
+  account remains selected. The existing direct-account lease and Codex's
+  native resume checks still apply.
 - `--exec` replaces kae with the shared-config child on macOS and Linux
   hosts that can establish a process-exit watcher. The child keeps the
   original PID and terminal. A detached guard holds the launch locks until

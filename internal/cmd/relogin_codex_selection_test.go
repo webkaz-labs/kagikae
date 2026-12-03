@@ -142,7 +142,7 @@ func TestReloginVerifiesCustomCodexSourceFromLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lease()
-	home, err := app.prepareCodexSharedRun(t.Context(), "main", codexTUILaunch{})
+	home, err := app.prepareCodexSharedRun(t.Context(), "main", codexTUILaunch{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

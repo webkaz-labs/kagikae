@@ -231,12 +231,12 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 	if err := ensureCodexTUIStopped(app.codexSharedRunHome(target.Account)); err != nil {
 		return "", nil, err
 	}
-	home, err := app.prepareCodexSharedRun(ctx, target.Account, launch)
+	home, err := app.prepareCodexSharedRun(ctx, target.Account, launch, &fence)
 	if err != nil {
 		return "", nil, err
 	}
-	if fence.lease != nil && (home != fence.home || !fence.current(ctx)) {
-		return "", nil, errReviewedChromeProfileChanged()
+	if !fence.current(ctx) {
+		return "", nil, errCodexStoreFenceChanged()
 	}
 	env := codexTUIEnv(home, target)
 	if terminal {
@@ -286,10 +286,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		return "", nil, err
 	}
 	serverEnv := codexTUIServerEnv(env, terminal, passEnv)
-	leases := append([]*lock.Lock{lease}, lifecycle...)
-	if fence.lease != nil {
-		leases = append(leases, fence.lease)
-	}
+	leases := append(append([]*lock.Lock{lease}, lifecycle...), fence.lease)
 	done, err := runner.StartCodexTUIGuard(ctx, serverEnv, leases, refFile, binary, socket, app.Paths.LocksDir(), setup, clients)
 	if err != nil {
 		created, createdErr := refFile.Stat()

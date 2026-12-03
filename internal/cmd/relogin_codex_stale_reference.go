@@ -18,14 +18,12 @@ import (
 
 type codexStoreFence struct {
 	lease   *lock.Lock
+	data    string
 	home    string
 	current func(context.Context) bool
 }
 
 func (app *App) lockCodexStoreFence(ctx context.Context, name string) (codexStoreFence, error) {
-	if app.Env.GOOS != "darwin" {
-		return codexStoreFence{}, nil
-	}
 	data, err := filepath.EvalSymlinks(app.Paths.DataDir)
 	if err != nil {
 		return codexStoreFence{}, err
@@ -50,14 +48,14 @@ func (app *App) lockCodexStoreFence(ctx context.Context, name string) (codexStor
 		held.Release()
 		return codexStoreFence{}, errReviewedChromeProfileChanged()
 	}
-	return codexStoreFence{lease: held, home: app.codexSharedHomeAt(data, name), current: current}, nil
+	return codexStoreFence{lease: held, data: data, home: app.codexSharedHomeAt(data, name), current: current}, nil
 }
 
 func (app *App) acquireCodexReloginLocks(ctx context.Context, name string, store preparedCodexStore) ([]*lock.Lock, error) {
 	var fence codexStoreFence
 	leases, err := app.acquireCodexSharedCredentialLocksChecked(name, func(home string) error {
 		err := checkCodexSharedCredentialIdle(home)
-		if app.Env.GOOS != "darwin" {
+		if err != nil && app.Env.GOOS != "darwin" {
 			return err
 		}
 		var fenceErr error

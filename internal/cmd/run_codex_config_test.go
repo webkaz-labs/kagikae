@@ -630,7 +630,7 @@ func TestPreparedCodexReloginAppliesAtNextInteractiveLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lease.Release()
-	if _, err := app.prepareCodexSharedRun(ctx, "main", codexTUILaunch{browserLogin: browser}); err != nil {
+	if _, err := app.prepareCodexSharedRun(ctx, "main", codexTUILaunch{browserLogin: browser}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if browserCalls != 1 || readFile(t, auth) != string(newGrant) {

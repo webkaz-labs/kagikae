@@ -66,7 +66,7 @@ func TestCodexStartupCanRenewAnExpiredCaptureBeforeStartingTheServer(t *testing.
 					principal, _ := (codex.Codex{}).CapturedQuotaPrincipal(renewed)
 					return principal, nil
 				},
-			})
+			}, nil)
 			if !seen || readFile(t, source) != string(expired) {
 				t.Fatal("expected a scoped relogin with the global credential unchanged")
 			}
@@ -84,13 +84,45 @@ func TestCodexStartupCanRenewAnExpiredCaptureBeforeStartingTheServer(t *testing.
 	}
 }
 
+func TestCodexSharedLaunchRespectsDataRootLeaseAcrossRuntimes(t *testing.T) {
+	t.Chdir(t.TempDir())
+	app := testApp(t, nil)
+	target := runTarget{Tool: constants.ToolCodex, Account: "side"}
+	home := app.codexSharedRunHome(target.Account)
+	_, reference := seedMissingCodexRuntime(t, home)
+	other := *app
+	other.Paths.RuntimeDir = t.TempDir()
+	fence, err := other.lockCodexStoreFence(t.Context(), target.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fence.lease.Release()
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		t.Fatal("direct launch reached its child while the data-root lease was held")
+		return constants.ExitOK, nil
+	})
+	code, _ := captureStdout(t, func() int {
+		return app.runCodexSharedConfig(t.Context(), commonOpts{Format: formatJSON}, target, []string{"sh", "-c", "codex"})
+	})
+	if code != constants.ExitLockBusy {
+		t.Fatalf("direct launch exit = %d, want lock busy", code)
+	}
+	_, _, client, err := app.connectCodexTUI(t.Context(), target, codexTUILaunch{binary: "codex", terminal: true})
+	if client != nil {
+		client.Release()
+	}
+	if exitOf(err) != constants.ExitLockBusy || readFile(t, filepath.Join(home, codexTUIReference)) != reference {
+		t.Fatalf("terminal launch did not leave the fenced reference intact: %v", err)
+	}
+}
+
 func TestCodexSharedLaunchJoinsStartingEngine(t *testing.T) {
 	t.Chdir(t.TempDir())
 	app := testApp(t, nil)
 	target := runTarget{Tool: constants.ToolCodex, Account: "side"}
 	writeFile(t, filepath.Join(app.Env.Home, ".codex", "auth.json"), codexChatGPTAuth(residentSide, "fixture-token"))
 	mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, target.Tool, target.Account), "")
-	home, err := app.prepareCodexSharedRun(t.Context(), target.Account, codexTUILaunch{})
+	home, err := app.prepareCodexSharedRun(t.Context(), target.Account, codexTUILaunch{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

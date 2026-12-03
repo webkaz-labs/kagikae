@@ -128,19 +128,17 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if err := ensureCodexTUIStopped(app.codexSharedRunHome(target.Account)); err != nil {
 		return finish(opts, err)
 	}
-	home, err := app.prepareCodexSharedRun(ctx, target.Account, codexTUILaunch{})
+	home, err := app.prepareCodexSharedRun(ctx, target.Account, codexTUILaunch{}, &fence)
 	if err != nil {
 		return finish(opts, err)
 	}
-	if fence.lease != nil && (home != fence.home || !fence.current(ctx)) {
-		return finish(opts, errReviewedChromeProfileChanged())
+	if !fence.current(ctx) {
+		return finish(opts, errCodexStoreFenceChanged())
 	}
 	env := []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
 	child = codexChildWithoutDaemon(child)
-	locks := append(lifecycle, runLock)
-	if fence.lease != nil {
-		locks = append(locks, fence.lease)
-	}
+	locks := append(lifecycle, runLock, fence.lease)
+	ctx = runner.WithRunLocks(ctx, locks...)
 	if filepath.Base(child[0]) == constants.ToolCodex {
 		ctx = runner.WithCodexConnection(ctx, app.codexConnectionScope(target.Account), constants.RunConnectionDirect, "", locks...)
 	}
@@ -302,17 +300,32 @@ func codexSharedConfigOverride(override string) (string, error) {
 	}
 }
 
-func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, launch codexTUILaunch) (string, error) {
+func errCodexStoreFenceChanged() error {
+	return errf(constants.ExitUnsafeRefused, "Codex's shared-config store overlaps the shared home or uses redirected paths")
+}
+
+func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, launch codexTUILaunch, fence *codexStoreFence) (string, error) {
 	shared, err := app.codexSharedSourceHome()
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(app.Paths.DataDir, 0o700); err != nil {
-		return "", err
-	}
-	dataRoot, err := filepath.EvalSymlinks(app.Paths.DataDir)
-	if err != nil {
-		return "", err
+	var dataRoot string
+	if fence != nil {
+		if !fence.current(ctx) {
+			return "", errCodexStoreFenceChanged()
+		}
+		dataRoot = fence.data
+		bound := *app
+		bound.Paths.DataDir = dataRoot
+		app = &bound
+	} else {
+		if err := os.MkdirAll(app.Paths.DataDir, 0o700); err != nil {
+			return "", err
+		}
+		dataRoot, err = filepath.EvalSymlinks(app.Paths.DataDir)
+		if err != nil {
+			return "", err
+		}
 	}
 	home := app.codexSharedHomeAt(dataRoot, accountName)
 	relative, err := filepath.Rel(dataRoot, home)
@@ -320,7 +333,7 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 		return "", err
 	}
 	if !codexSharedSourceSeparate(shared, home, dataRoot) {
-		return "", errf(constants.ExitUnsafeRefused, "Codex's shared-config store overlaps the shared home or uses redirected paths")
+		return "", errCodexStoreFenceChanged()
 	}
 	for _, dir := range []string{dataRoot, shared} {
 		if _, err := codexSharedEntry(dir, true, false); err != nil {

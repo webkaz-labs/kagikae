@@ -110,9 +110,14 @@ it requested the credential with interaction disabled. Using the
 scheduled browser path's preflight checks, the diagnostic read the exact
 item's revision, read the sign-in deadline using official `auth status`,
 and confirmed the same revision again. The deadline was outside the renewal
-window. These checks used the existing Keychain settings. They started no
-login or model request. Scheduled renewal and adoption at a due deadline
-remain unverified.
+window. The signed `8bc7cd63` CLI subsequently reported `unconfigured` for
+Claude automatic renewal from a verified directory under the user's home,
+using the bundle's Finder-style executable search order. The temporary
+copy under the world-writable system temp ancestor reported
+`executable_untrusted`. The selected store's direct renewal preview still
+reported `managed_keychain_unverified`. These checks used the existing
+Keychain settings and started no login or model request. Scheduled renewal
+and adoption at a due deadline remain unverified.
 
 ### Scheduled Claude adoption — local provider fixture (2026-12-03)
 
@@ -2560,7 +2565,11 @@ without keyboard focus. The inert CLI received only the selected tool's
 first-use enable or decline request. With a fictional pending browser
 approval, the overview marked the affected account and opened that
 account's re-login guide. Its primary action issued the matching
-`relogin --scope shared-config --dry-run` for both providers.
+`relogin --scope shared-config --dry-run` for both providers. Continuing in
+Chrome passed the reviewed profile identifier alongside the same account
+and scope. The panel displayed completion after each provider's expected
+fixture response and refused a Claude response with Codex preservation
+metadata.
 
 The temporary app opened the panel programmatically and showed the
 management window without requesting focus. The checks cover the native

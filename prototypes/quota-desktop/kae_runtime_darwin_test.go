@@ -25,7 +25,7 @@ case "$*" in
     printf '%s\n' '{"schema_version":1,"status":"unconfigured","running":false}' ;;
   'relogin --automatic accept --json')
     printf '%s\n' '{"schema_version":1,"status":"enabled","running":true}' ;;
-  'relogin --automatic enable claude --json')
+  'relogin --automatic enable-first-use claude --json')
     printf '%s\n' '{"schema_version":1,"status":"active","running":false}' ;;
   *) exit 64 ;;
 esac
@@ -165,7 +165,7 @@ printf '%s\n' "$0|$*|$XDG_CONFIG_HOME|$XDG_DATA_HOME|$XDG_STATE_HOME" >> "$KAE_R
 				wantCalls = append(
 					wantCalls,
 					writeBinary+"|relogin --automatic accept --json|"+effectiveRoots,
-					writeBinary+"|relogin --automatic enable claude --json|"+effectiveRoots,
+					writeBinary+"|relogin --automatic enable-first-use claude --json|"+effectiveRoots,
 				)
 			}
 			// Keep the completed reports visible when Settings would normally refresh them.

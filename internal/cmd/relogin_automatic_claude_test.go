@@ -73,6 +73,24 @@ func TestClaudeAutomaticStatusAndPendingChoice(t *testing.T) {
 		report.Reason != "unsupported_environment" || report.Running || strings.Contains(output, app.Env.Home) {
 		t.Fatalf("isolated CLI status: exit %d, %s (%v)", code, output, err)
 	}
+	for _, tc := range []struct {
+		label string
+		args  []string
+		exit  int
+	}{
+		{"native Claude", []string{"claude", "--json"}, constants.ExitUnsupported},
+		{"text invocation", []string{"claude"}, constants.ExitUsage},
+		{"Codex invocation", []string{"--json"}, constants.ExitUsage},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			code, _ := captureStdout(t, func() int {
+				return CmdRelogin(t.Context(), append([]string{"--automatic", "enable-first-use"}, tc.args...))
+			})
+			if code != tc.exit {
+				t.Fatalf("initial consent exit = %d, want %d", code, tc.exit)
+			}
+		})
+	}
 	t.Setenv("PATH", os.Getenv("PATH"))
 	if code := Root([]string{automaticClaudeServiceCommand, "/trusted/claude"}); code != constants.ExitOK {
 		t.Fatalf("worker outside the login session should exit without an attempt: exit %d", code)

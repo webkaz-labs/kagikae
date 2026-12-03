@@ -204,7 +204,7 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 		action := req.Args[2]
 		claudeCalls <- action
 		switch action {
-		case "enable":
+		case "enable-first-use":
 			status, running = "active", false
 		case "disable":
 			status, running = "disabled", false
@@ -258,7 +258,7 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 	if err := panel.Click(a.text("claudeRenewalEnable")); err != nil {
 		t.Fatal(err)
 	}
-	assertCall("enable")
+	assertCall("enable-first-use")
 	panel.Frame()
 	if !panel.HasText(a.text("claudeRenewalOverview")+" · "+a.text("claudeRenewalScheduled")) ||
 		a.automaticRenewal.report.status != "disabled" || panel.HasText(a.text("claudeRenewalEnable")) {

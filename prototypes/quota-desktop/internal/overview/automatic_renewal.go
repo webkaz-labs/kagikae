@@ -108,13 +108,13 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 	}
 	switch action {
 	case "status":
-	case "accept", "decline":
-		if r.failed || r.report.status != "pending" || a.collectionBusy {
+	case "accept", "decline", claudeRenewalFirstEnable:
+		if action == claudeRenewalFirstEnable && !claude || r.failed || r.report.status != "pending" || a.collectionBusy {
 			return
 		}
 	case "enable":
 		canEnable := r.report.status == "disabled" && !r.report.claudeCleanupPending() ||
-			claude && (r.report.status == "pending" || r.report.status == "job_not_registered") ||
+			claude && r.report.status == "job_not_registered" ||
 			r.report.status == "enabled" && !r.report.running
 		if r.failed || a.collectionBusy || !canEnable {
 			return

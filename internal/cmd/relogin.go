@@ -73,9 +73,10 @@ func cmdRelogin(ctx context.Context, args []string, newApp func(string) *App) in
 	}
 	if automatic != nil {
 		claude := len(positionals) == 1 && positionals[0] == constants.ToolClaude
+		validAction := slices.Contains([]string{"status", "enable", "disable", "accept", "decline"}, *automatic) ||
+			claude && opts.Format == formatJSON && *automatic == claudeAutomaticFirstEnable
 		if opts.DryRun || opts.Yes || watch || due || setupBrowser || deviceCode || verifyBrowser ||
-			browserLogin != nil || scope != nil || len(positionals) != 0 && !claude ||
-			!slices.Contains([]string{"status", "enable", "disable", "accept", "decline"}, *automatic) {
+			browserLogin != nil || scope != nil || len(positionals) != 0 && !claude || !validAction {
 			return finish(opts, errf(constants.ExitUsage, "run: kae relogin --automatic status|enable|disable|accept|decline [claude] [--json]"))
 		}
 		if claude {

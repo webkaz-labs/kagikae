@@ -2192,7 +2192,8 @@ maintenance for registered Codex and Claude accounts when the environment
 supports it and the tool has no saved choice. The menu-bar app uses the same
 setting for each tool. Accepting the prompt registers a background job that
 can run while signed into macOS, including when the menu-bar app is closed.
-Choosing No records the opt-out. To change the choice, use
+Choosing No records the opt-out. A first-use prompt only applies while the
+choice is unset. To change the choice, use
 `kae relogin --automatic enable` or `kae relogin --automatic disable`
 for Codex. Add `claude` after the action for Claude.
 `kae relogin --automatic status` only reads the setting and job status.

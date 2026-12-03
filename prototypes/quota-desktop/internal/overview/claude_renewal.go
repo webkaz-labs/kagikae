@@ -2,7 +2,10 @@ package overview
 
 import "github.com/egoist/mygo/ui"
 
-const claudeRenewalProgressFocus = "claude-renewal-progress"
+const (
+	claudeRenewalProgressFocus = "claude-renewal-progress"
+	claudeRenewalFirstEnable   = "enable-first-use"
+)
 
 func (a *App) claudeRenewalOverview(c *ui.Context) {
 	r := &a.claudeRenewal
@@ -38,7 +41,7 @@ func (a *App) claudeRenewalOverview(c *ui.Context) {
 					FocusBind(&a.focusTarget, "claude-renewal-enable").Disabled(busy).
 					Description(a.text("claudeRenewalConsent")).Tooltip(a.text("claudeRenewalConsent")).
 					HandleInput(ignoreRepeatedActivation).
-					OnClick(func() { a.runClaudeRenewalAction("enable", &a.focusTarget, "claude-renewal-enable") })
+					OnClick(func() { a.runClaudeRenewalAction(claudeRenewalFirstEnable, &a.focusTarget, "claude-renewal-enable") })
 				actionButton(c.Key("claude-renewal-decline"), "close", a.text("claudeRenewalDecline"), true).
 					FocusBind(&a.focusTarget, "claude-renewal-decline").Disabled(busy).
 					HandleInput(ignoreRepeatedActivation).

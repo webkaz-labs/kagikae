@@ -95,6 +95,15 @@ blocked OAuth callbacks and submitted no approval. This establishes
 background page access in these trials. It leaves unattended approval and
 credential adoption unverified.
 
+At `ce969a51`, installed Chrome also completed both callback shapes through
+the background targets against local fixtures. Those profiles used a mock
+Keychain and the callbacks used synthetic login data. Separately, the
+official Claude CLI returned first-party login status and an expiration date
+for the selected shared configuration after interactive re-login. The
+reported directory and account matched the registered selection. This check
+ran without changing Keychain settings. It used `auth status` and did not
+exercise a model request or an unattended credential rotation.
+
 ### Installed Chrome profile selection and Codex browser login setup
 
 These installed-binary checks ran on 2026-11-27 independently of a kagikae

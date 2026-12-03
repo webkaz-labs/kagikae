@@ -326,54 +326,61 @@ func (a *App) automaticRenewalConsent(c *ui.Context) {
 	})
 }
 
-func (a *App) automaticRenewalSettings(c *ui.Context, busy bool) {
-	if !a.automaticRenewalAvailable() {
+func (a *App) codexRenewalSettings(c *ui.Context, busy bool) {
+	t := c.Theme()
+	r := &a.automaticRenewal
+	if r.request == nil && !r.failed && (r.report.status == "" ||
+		r.report.status == "pending" && a.persistentKaeUnavailable()) {
 		return
 	}
-	r := &a.automaticRenewal
-	ui.Divider(c)
-	ui.Text(c, a.text("automaticRenewal")).Bold()
-	if a.persistentKaeUnavailable() {
-		a.automaticRenewalFeedback(c, "persistentKaeSetup")
-	}
-	switch {
-	case r.writing():
-		a.automaticRenewalFeedback(c, "automaticRenewalSaving")
-	case r.request != nil:
-		a.automaticRenewalFeedback(c, "automaticRenewalReading")
-	case r.failed:
-		a.automaticRenewalFeedback(c, "automaticRenewalFailed")
-		a.renewalButton(c.Key("settings-renewal-retry"), "refresh", "automaticRenewalRetry", "Codex").
-			FocusBind(&a.managementFocusTarget, "settings-renewal-retry").Disabled(busy).
-			OnClick(func() { a.requestAutomaticRenewal("status") })
-	default:
-		switch r.report.status {
-		case "pending":
-			if !a.persistentKaeUnavailable() {
-				a.automaticRenewalFeedback(c, "automaticRenewalPending")
-			}
-		case "unsupported":
-			a.automaticRenewalFeedback(c, "automaticRenewalUnsupported")
-		case "enabled", "disabled":
-			action, label, state := "enable", "automaticRenewalEnable", "automaticRenewalOff"
-			if r.report.status == "enabled" {
-				action, label, state = "disable", "automaticRenewalDisable", "automaticRenewalNotRunning"
-				if r.report.running {
-					state = "automaticRenewalOn"
+	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+		ui.Text(c, "Codex").Bold().Role(ui.RoleHeading).Level(3)
+		switch {
+		case r.writing():
+			a.renewalSettingsStatus(c, "automaticRenewalSaving")
+		case r.request != nil:
+			a.renewalSettingsStatus(c, "automaticRenewalReading")
+		case r.failed:
+			a.renewalSettingsStatus(c, "automaticRenewalFailed").Role(ui.RoleAlert).TextColor(t.Warning)
+			a.renewalButton(c.Key("settings-renewal-retry"), "refresh", "automaticRenewalRetry", "Codex").
+				FocusBind(&a.managementFocusTarget, "settings-renewal-retry").Disabled(busy).HandleInput(ignoreRepeatedActivation).
+				OnClick(func() { a.requestAutomaticRenewal("status") })
+		default:
+			switch r.report.status {
+			case "pending":
+				a.renewalSettingsStatus(c, "automaticRenewalPending")
+			case "unsupported":
+				a.renewalSettingsStatus(c, "automaticRenewalUnsupported")
+			case "enabled", "disabled":
+				action, label, state := "enable", "automaticRenewalEnable", "automaticRenewalOff"
+				stopped := r.report.status == "enabled" && !r.report.running
+				if r.report.status == "enabled" {
+					action, label, state = "disable", "automaticRenewalDisable", "automaticRenewalOn"
+					if stopped {
+						state = "automaticRenewalNotRunning"
+					}
+				}
+				status := a.renewalSettingsStatus(c, state)
+				if stopped {
+					status.Role(ui.RoleAlert).TextColor(t.Warning)
+				}
+				a.renewalButton(c.Key("settings-renewal-toggle"), "key", label, "Codex").
+					FocusBind(&a.managementFocusTarget, "settings-renewal-toggle").Disabled(busy || a.persistentKaeUnavailable()).
+					HandleInput(ignoreRepeatedActivation).
+					Description(a.text("automaticRenewalScope")).OnClick(func() { a.requestAutomaticRenewal(action) })
+				if stopped {
+					a.renewalButton(c.Key("settings-renewal-start"), "refresh", "automaticRenewalStart", "Codex").
+						FocusBind(&a.managementFocusTarget, "settings-renewal-start").Disabled(busy || a.persistentKaeUnavailable()).
+						HandleInput(ignoreRepeatedActivation).
+						Description(a.text("automaticRenewalScope")).OnClick(func() { a.requestAutomaticRenewal("enable") })
 				}
 			}
-			a.automaticRenewalFeedback(c, state)
-			ui.Text(c, a.text("automaticRenewalScope")).FillWidth().FontSize(c.Theme().Rem(.85))
-			a.renewalButton(c.Key("settings-renewal-toggle"), "key", label, "Codex").
-				FocusBind(&a.managementFocusTarget, "settings-renewal-toggle").Disabled(busy || a.persistentKaeUnavailable()).
-				OnClick(func() { a.requestAutomaticRenewal(action) })
-			if r.report.status == "enabled" && !r.report.running {
-				a.renewalButton(c.Key("settings-renewal-start"), "refresh", "automaticRenewalStart", "Codex").
-					FocusBind(&a.managementFocusTarget, "settings-renewal-start").Disabled(busy || a.persistentKaeUnavailable()).
-					OnClick(func() { a.requestAutomaticRenewal("enable") })
-			}
 		}
-	}
+	})
+}
+
+func (a *App) renewalSettingsStatus(c *ui.Context, key string) ui.Element {
+	return ui.Text(c, a.text(key)).FontSize(c.Theme().Rem(.85)).Role(ui.RoleStatus)
 }
 
 func (a *App) renewalButton(c *ui.Context, icon, label, provider string) ui.Element {

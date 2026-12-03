@@ -196,6 +196,12 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 					a.Japanese = japanese
 					a.ManagementTool = "codex"
 					a.ManagementAccount = "claude/main"
+					a.accountObservedAt = testNow
+					for i := range a.Accounts {
+						if a.Accounts[i].key() == "codex/side" {
+							a.Accounts[i].Credential = "ok"
+						}
+					}
 					view := func(c *ui.Context) {
 						ui.Column(c).Fill().Children(func() {
 							ui.Text(c, "Synthetic / 架空データ").Padding(8)
@@ -208,6 +214,9 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 					if !ok || !choice.Focusable || choice.Value != a.text("chooseAccount") || choice.Bounds.X < 0 || choice.Bounds.X+choice.Bounds.W > float32(width)+1 {
 						t.Fatal("account choice is missing, not focusable or overflows narrow management", choice)
 					}
+					if choice.Bounds.W > float32(width)*.8 {
+						t.Fatal("account choice stretched across the content", choice.Bounds)
+					}
 					if err := tt.Click(a.text("chooseAccount")); err != nil {
 						t.Fatal(err)
 					}
@@ -216,7 +225,22 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 					if a.ManagementAccount != "codex/side" {
 						t.Fatal("localized account choice failed or overwrote recorded global account")
 					}
+					preview, ok := tt.AccessByRole(ui.RoleButton, a.text("switchPreview"))
+					if !ok || preview.Bounds.W >= float32(width)-24 {
+						t.Fatal("switch preview should fit its label", preview)
+					}
 					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_SELECTION_RENDER_DIR"), name, tt.Image())
+					stamp := a.text("authCheckedAt") + ": " + testNow.Local().Format("2006-01-02 15:04:05 -07:00")
+					if tt.HasText(stamp) || !tt.HasText(a.text("authOK")) {
+						t.Fatal("account status must stay visible with routine timing collapsed")
+					}
+					details := a.text("toolReadingDetails")
+					if err := tt.Click(details); err != nil {
+						t.Fatal(err)
+					}
+					if node, ok := tt.AccessByRole(ui.RoleDisclosure, details); !ok || !node.Expanded || !tt.HasText(stamp) {
+						t.Fatal("expanded credential details omitted the check time", node)
+					}
 					openManagementTab(t, tt, a, "managementTool")
 					if !tt.HasText(a.text("globalRecorded") + ": main") {
 						t.Fatal("localized account choice overwrote recorded selection")
@@ -266,7 +290,7 @@ func managementNavigationFixture(t *testing.T) (*App, *atomic.Int32) {
 	return a, &calls
 }
 
-func TestToolSelectionPrecedesSessions(t *testing.T) {
+func TestToolSelectionAndSessionOrderFollowEntry(t *testing.T) {
 	for _, connected := range []bool{false, true} {
 		t.Run(fmt.Sprintf("connected=%v", connected), func(t *testing.T) {
 			a := testApp()
@@ -280,6 +304,16 @@ func TestToolSelectionPrecedesSessions(t *testing.T) {
 			sessions, ok := tt.Find(a.text("sessionsTitle"))
 			if !found || !ok || global.Y+global.H > sessions.Y {
 				t.Fatal("recorded selection must precede sessions", global, sessions)
+			}
+			if !connected && !tt.HasText(a.text("directoryUnconnected")) {
+				t.Fatal("the missing Codex directory fixture must stay visible with details collapsed")
+			}
+			a.managementOrigin = "sessions-open"
+			tt.Frame()
+			global, found = tt.Find(a.text("globalRecorded") + ": main")
+			sessions, ok = tt.Find(a.text("sessionsTitle"))
+			if !found || !ok || sessions.Y+sessions.H > global.Y {
+				t.Fatal("entering from Sessions must put session information first", sessions, global)
 			}
 		})
 	}
@@ -428,6 +462,10 @@ func TestManagementCollapsedProjectBinding(t *testing.T) {
 			a.setProject(pin.Directory)
 			tt := ui.NewTester(a.ManagementView, width, 900)
 			writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), fmt.Sprintf("selected-pin-%d", width), tt.Image())
+			target, ok := tt.AccessByRole(ui.RolePopUpButton, a.text("pinPreviewTarget"))
+			if !ok || target.Bounds.W >= float32(width)-24 {
+				t.Fatal("project rebind choice should fit its label", target)
+			}
 			if !tt.HasText("固定の内容 · "+filepath.Base(pin.Directory)) || !tt.HasText("ツリーモード / main") || !tt.HasText("codex / side") || !tt.HasText("claude / main") {
 				t.Fatal("collapsed Project omits the recorded mode, profile or accounts")
 			}
@@ -527,6 +565,12 @@ func TestManagementPlacePathsCanBeCopiedWithoutEditingOrIO(t *testing.T) {
 				a.management.Places = []place{{Group: "tool", Kind: "config", Path: path, Exists: true}}
 				tt := ui.NewTester(a.ManagementView, width, 900)
 				openManagementTab(t, tt, a, "managementTool")
+				if tt.HasText(path) {
+					t.Fatal("long location path should be behind the reading details disclosure")
+				}
+				if err := tt.Click(a.text("toolReadingDetails")); err != nil {
+					t.Fatal(err)
+				}
 				if _, ok := tt.Find(path); !ok {
 					t.Fatal("long location path is not rendered")
 				}
@@ -642,10 +686,19 @@ func TestInlineSettingsLayout(t *testing.T) {
 			a.Japanese = true
 			a.requestAppSettings()
 			tt := ui.NewTesterWith(a.ManagementView, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale}})
-			for _, key := range []string{"collectionStart", "collectionClear"} {
-				node, ok := tt.AccessByRole(ui.RoleButton, a.text(key))
+			for _, control := range []struct {
+				key  string
+				role ui.Role
+			}{
+				{"collectionStart", ui.RoleButton},
+				{"collectionDetails", ui.RoleDisclosure},
+			} {
+				node, ok := tt.AccessByRole(control.role, a.text(control.key))
 				if !ok || node.Offscreen || node.Bounds.Y+node.Bounds.H > 500 || node.Bounds.X+node.Bounds.W > float32(width) {
-					t.Fatalf("%s outside %d×500 at scale %.1f: %+v", key, width, scale, node)
+					t.Fatalf("%s outside %d×500 at scale %.1f: %+v", control.key, width, scale, node)
+				}
+				if scale == 1 && node.Bounds.W >= float32(width)-24 {
+					t.Fatalf("%s uses the whole pane at %d×500: %+v", control.key, width, node)
 				}
 			}
 			writeTestPNG(t, os.Getenv("KAE_INLINE_SETTINGS_RENDER_DIR"), fmt.Sprintf("settings-%d-%.1f", width, scale), tt.Image())
@@ -665,17 +718,27 @@ func TestShortcutStatusInAppSettings(t *testing.T) {
 	if tt.HasText(a.text("globalShortcut")) {
 		t.Fatal("shortcut status without launch option")
 	}
-	for _, status := range []ShortcutStatus{ShortcutRegistered, ShortcutAssigned, ShortcutUnassigned, ShortcutFailed, ShortcutWindowOnly} {
+	heading := a.text("globalShortcut")
+	for _, status := range []ShortcutStatus{ShortcutUnassigned, ShortcutFailed, ShortcutWindowOnly} {
 		a.ShortcutStatus = status
 		tt.Frame()
-		if !tt.HasText(a.text("globalShortcut")) || !tt.HasText(a.text(string(status))) {
+		if !tt.HasText(heading) || !tt.HasText(a.text(string(status))) {
 			t.Fatal(status)
 		}
+	}
+	a.ShortcutStatus = ShortcutRegistered
+	tt.Frame()
+	registered := a.text(string(ShortcutRegistered))
+	if node, ok := tt.AccessByRole(ui.RoleDisclosure, heading); !ok || node.Expanded || tt.HasText(registered) {
+		t.Fatal("successful shortcut status should start collapsed", node)
+	}
+	if err := tt.Click(heading); err != nil || !tt.HasText(registered) {
+		t.Fatal("registered shortcut status missing from details", err)
 	}
 	a.ShortcutStatus, a.ShortcutAssignedKeys = ShortcutAssigned, "Ctrl+Alt+."
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleStatus, fmt.Sprintf(a.text("shortcutAssignedKeys"), "Ctrl+Alt+.")); !ok {
-		t.Fatal("assigned accelerator missing from status")
+		t.Fatal("assigned accelerator missing from details")
 	}
 	if calls.Load() != 0 {
 		t.Fatal("shortcut status triggered a read")

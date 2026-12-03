@@ -73,33 +73,38 @@ func claudeRenewalStatus(report automaticRenewalReport) string {
 
 func (a *App) claudeRenewalSettings(c *ui.Context, busy bool) {
 	r := &a.claudeRenewal
-	if !a.automaticRenewalAvailable() || (r.report.status == "" && r.request == nil && !r.failed) {
+	if r.report.status == "" && r.request == nil && !r.failed {
 		return
 	}
-	ui.Divider(c)
-	ui.Text(c, a.text("claudeRenewal")).Bold()
-	switch {
-	case r.request != nil:
-		a.claudeRenewalProgress(c, r, &a.managementFocusTarget)
-	case r.failed:
-		a.automaticRenewalFeedback(c, "automaticRenewalFailed")
-	case r.report.status == "pending" && !a.persistentKaeUnavailable():
-		a.automaticRenewalFeedback(c, "automaticRenewalPending")
-	default:
-		a.automaticRenewalFeedback(c, claudeRenewalStatus(r.report))
-		switch r.report.reason {
-		case "job_cleanup_failed":
-			a.automaticRenewalFeedback(c, "claudeRenewalCleanupPending")
-		case "job_binding_missing", "job_unverified":
-			a.automaticRenewalFeedback(c, "claudeRenewalBindingMissing")
+	t := c.Theme()
+	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+		ui.Text(c, "Claude").Bold().Role(ui.RoleHeading).Level(3)
+		switch {
+		case r.request != nil:
+			a.claudeRenewalProgress(c, r, &a.managementFocusTarget)
+		case r.failed:
+			a.renewalSettingsStatus(c, "automaticRenewalFailed").Role(ui.RoleAlert).TextColor(t.Warning)
+		case r.report.status == "pending" && !a.persistentKaeUnavailable():
+			a.renewalSettingsStatus(c, "automaticRenewalPending")
+		default:
+			status := a.renewalSettingsStatus(c, claudeRenewalStatus(r.report))
+			if r.report.status == "job_not_registered" || r.report.status == "config_missing" {
+				status.Role(ui.RoleAlert).TextColor(t.Warning)
+			}
+			switch r.report.reason {
+			case "job_cleanup_failed":
+				a.automaticRenewalFeedback(c, "claudeRenewalCleanupPending").Role(ui.RoleAlert).TextColor(t.Warning)
+			case "job_binding_missing", "job_unverified":
+				a.automaticRenewalFeedback(c, "claudeRenewalBindingMissing").Role(ui.RoleAlert).TextColor(t.Warning)
+			}
 		}
-	}
-	if action, label := claudeRenewalPrimaryAction(r); action != "" {
-		a.claudeRenewalSettingsAction(c, busy, action, label)
-	}
-	if r.request == nil && !r.failed && r.report.status == "job_not_registered" {
-		a.claudeRenewalSettingsAction(c, busy, "disable", "automaticRenewalDisable")
-	}
+		if action, label := claudeRenewalPrimaryAction(r); action != "" {
+			a.claudeRenewalSettingsAction(c, busy, action, label)
+		}
+		if r.request == nil && !r.failed && r.report.status == "job_not_registered" {
+			a.claudeRenewalSettingsAction(c, busy, "disable", "automaticRenewalDisable")
+		}
+	})
 }
 
 func claudeRenewalPrimaryAction(r *automaticRenewal) (action, label string) {

@@ -187,7 +187,8 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if runtime.GOOS == "darwin" {
 				primary, hasPrimary := management.AccessByRole(ui.RoleButton, "再ログイン")
 				options, hasOptions := management.AccessByRole(ui.RoleDisclosure, optionsLabel)
-				if !hasPrimary || primary.Description != a.text("reloginBrowserReviewHint") || !hasOptions || options.Expanded ||
+				if !hasPrimary || primary.Description != "まず認証の保存先を確認します。" || !management.HasText(primary.Description) ||
+					!hasOptions || options.Expanded ||
 					management.HasText(a.text("reloginBrowserVerify")) || management.HasText(a.text("reloginBrowserSetup")) ||
 					management.HasText(a.text("reloginBrowserStart")) || management.HasText(a.text("reloginBrowserContinueChrome")) {
 					t.Fatal("the guide must lead with re-login and keep optional actions collapsed", management.Texts())

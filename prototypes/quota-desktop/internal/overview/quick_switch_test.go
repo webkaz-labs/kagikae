@@ -31,12 +31,12 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	tt := ui.NewTester(a.View, 450, 500)
 	a.Japanese = true
 	tt.Frame()
-	if _, ok := tt.Access("切替 codex / side (グローバル / 共有モード)"); !ok {
+	if _, ok := tt.Access("切替の確認 codex / side (グローバル / 共有モード)"); !ok || !tt.HasText("グローバル切替の確認") {
 		t.Fatal("Japanese list action omitted the localized scope")
 	}
 	a.Japanese = false
 	tt.Frame()
-	if _, ok := tt.Access("Switch codex / side (Global / shared)"); !ok {
+	if _, ok := tt.Access("Review switch to codex / side (Global / shared)"); !ok || !tt.HasText("Review global switch") {
 		t.Fatal("initial list has no dedicated global switch action")
 	}
 	for _, label := range []string{accountDisclosure(t, tt, "codex / side").Name, a.text("backToAccounts")} {
@@ -47,7 +47,7 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	if len(requests) != 0 || len(updates) != 0 {
 		t.Fatal("ordinary inspection requested a switch")
 	}
-	if err := tt.Click("Switch codex / side (Global / shared)"); err != nil {
+	if err := tt.Click("Review switch to codex / side (Global / shared)"); err != nil {
 		t.Fatal(err)
 	}
 	receiveUpdate(t, updates)()
@@ -177,7 +177,7 @@ func TestQuickSwitchRequiresPreviewForNewEnvironment(t *testing.T) {
 		}
 	}
 
-	click("切替 codex / side (グローバル / 共有モード)")
+	click("切替の確認 codex / side (グローバル / 共有モード)")
 	lateShared := receiveUpdate(t, updates)
 	if request := <-requests; request.Args[1] != "-s" {
 		t.Fatal("initial review did not request shared preview", request)
@@ -711,17 +711,17 @@ func TestQuickSwitchBackRestoresSourceAndRejectsLatePreview(t *testing.T) {
 	if scroll <= 0 {
 		t.Fatal("scroll regression fixture did not scroll")
 	}
-	if err := tt.Click("Switch codex / side (Global / shared)"); err != nil {
+	if err := tt.Click("Review switch to codex / side (Global / shared)"); err != nil {
 		t.Fatal(err)
 	}
 	late := receiveUpdate(t, updates)
 	tt.Key(0, ui.KeyEscape)
 	late()
 	tt.Frame()
-	if a.quickSwitchOpen || a.switchPlan != nil || a.filter != "codex" || a.selected != "codex/main" || !tt.Focused("Switch codex / side (Global / shared)") || math.Abs(float64(a.listScroll.Y-scroll)) > 1 {
+	if a.quickSwitchOpen || a.switchPlan != nil || a.filter != "codex" || a.selected != "codex/main" || !tt.Focused("Review switch to codex / side (Global / shared)") || math.Abs(float64(a.listScroll.Y-scroll)) > 1 {
 		t.Fatal("Escape did not restore the source action or accepted a late preview")
 	}
-	const source = "Switch codex / side (Global / shared)"
+	const source = "Review switch to codex / side (Global / shared)"
 	if err := tt.Click(source); err != nil {
 		t.Fatal(err)
 	}
@@ -749,7 +749,7 @@ func TestQuickSwitchApplyPreservesKeyboardPathDuringReadback(t *testing.T) {
 	a.chooseFilter("codex")
 	a.selected = "codex/main"
 	tt := ui.NewTester(a.View, 360, 500)
-	if err := tt.Click("Switch codex / side (Global / shared)"); err != nil {
+	if err := tt.Click("Review switch to codex / side (Global / shared)"); err != nil {
 		t.Fatal(err)
 	}
 	receiveUpdate(t, updates)()
@@ -849,7 +849,7 @@ func TestQuickSwitchBackAfterSourceDisappears(t *testing.T) {
 				a.reconcile()
 			}
 			tt := ui.NewTester(a.View, 360, 500)
-			if err := tt.Click("Switch codex / side (Global / shared)"); err != nil {
+			if err := tt.Click("Review switch to codex / side (Global / shared)"); err != nil {
 				t.Fatal(err)
 			}
 			receiveUpdate(t, updates)()
@@ -946,7 +946,7 @@ func TestQuickSwitchAnnouncesCompletedPreviewWithoutMovingFocus(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	late()
 	tt.Frame()
-	if got := tt.Announcements(); len(got) != 0 || !tt.Focused("切替 codex / side (グローバル / 共有モード)") {
+	if got := tt.Announcements(); len(got) != 0 || !tt.Focused("切替の確認 codex / side (グローバル / 共有モード)") {
 		t.Fatalf("discarded preview announced or source focus lost: %q", got)
 	}
 

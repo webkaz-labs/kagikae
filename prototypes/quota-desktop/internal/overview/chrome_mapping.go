@@ -140,6 +140,8 @@ func (r chromeMappingReport) selectable(choice string) bool {
 	return choice == ownChromeProfile || slices.Contains(r.Directories, choice)
 }
 
+const chromeMappingOpenKey = "chrome-mapping-open"
+
 func (a *App) chromeMappingView(c *ui.Context, row Account) {
 	if !a.chromeMappingAvailable(row) {
 		return
@@ -148,23 +150,31 @@ func (a *App) chromeMappingView(c *ui.Context, row Account) {
 	state := a.chromeMapping
 	busy := a.mutationRunning()
 	if state == nil || state.key != row.key() {
-		actionButton(c.Key("chrome-mapping-open"), "settings", a.text("chromeMapping"), true).
-			FocusBind(&a.managementFocusTarget, "chrome-mapping-open").Disabled(busy).
+		actionButton(c.Key(chromeMappingOpenKey), "settings", a.text("chromeMapping"), true).
+			FocusBind(&a.managementFocusTarget, chromeMappingOpenKey).Disabled(busy).
 			OnClick(func() {
 				a.requestChromeMapping(row, false)
 				a.managementFocusTarget = "chrome-mapping-close"
 			})
 		return
 	}
-	ui.Column(c.Key("chrome-mapping:" + row.key())).FillWidth().Gap(t.Space(1)).Children(func() {
+	closeEditor := func() {
+		if !a.mutationRunning() {
+			a.chromeMapping = nil
+			a.managementFocusTarget = chromeMappingOpenKey
+		}
+	}
+	section := ui.Column(c.Key("chrome-mapping:" + row.key())).FillWidth().Gap(t.Space(1))
+	section.OnShortcut(0, ui.KeyEscape, func() {
+		if !c.ShortcutRepeated() {
+			closeEditor()
+		}
+	}).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
 			ui.Text(c, a.text("chromeMapping")).Bold().Grow(1)
 			actionButton(c.Key("chrome-mapping-close"), "close", a.text("chromeMappingClose"), false).
 				FocusBind(&a.managementFocusTarget, "chrome-mapping-close").Disabled(busy).
-				OnClick(func() {
-					a.chromeMapping = nil
-					a.managementFocusTarget = "chrome-mapping-open"
-				})
+				OnClick(closeEditor)
 		})
 		if state.status != "" {
 			ui.Text(c, a.text(state.status)).FillWidth().Role(ui.RoleStatus)

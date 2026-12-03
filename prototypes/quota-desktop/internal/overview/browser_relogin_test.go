@@ -258,6 +258,9 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					a.mutationRunning() {
 					t.Fatal("setup should prompt for Chrome sign-in and keep the existing guide actions", view.Texts())
 				}
+				if !view.HasText(a.text("reloginBrowserReviewHint")) {
+					t.Fatal("Chrome setup hid the hint for the first login preview", view.Texts())
+				}
 			}
 			if tc.setupReason != "" {
 				openOptions()
@@ -271,11 +274,17 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			if !view.Focused(a.text("reloginBrowserChecking")) {
 				t.Fatal("the pending preview lost keyboard focus")
 			}
+			if view.HasText(a.text("reloginBrowserReviewHint")) {
+				t.Fatal("the pending preview still shows the initial hint")
+			}
 			finish([]string{"relogin", tc.tool, "side", "--json", "--scope", "shared-config", "--dry-run"}, false)
 			if len(calls) != 0 {
 				t.Fatal("the preview automatically started a browser operation")
 			}
 			mapped := tc.previewExit == 0 && !tc.dedicated && !tc.missing && !tc.omitProfile && !tc.unverifiedProfile
+			if view.HasText(a.text("reloginBrowserReviewHint")) {
+				t.Fatal("the completed preview still shows the initial hint")
+			}
 			if view.HasText("Chrome profile at review: work") != mapped ||
 				view.HasText(a.text("reloginBrowserDedicated")) != tc.dedicated ||
 				tc.previewStatus != "" && !view.HasText(a.text(tc.previewStatus)) {

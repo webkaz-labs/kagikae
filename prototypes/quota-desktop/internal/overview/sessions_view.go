@@ -161,10 +161,7 @@ func (a *App) sessionsView(c *ui.Context) {
 	herdr := a.sessionSource == sessionSourceHerdr
 	ui.Divider(c)
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
-		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-			toolIdentity(c, "codex")
-			ui.Text(c, a.text("sessionsTitle")).Bold()
-		})
+		ui.Text(c, a.text("sessionsTitle")).Bold().Role(ui.RoleHeading).Level(2)
 		a.desktopLinkControl(c)
 		managedResult := !herdr && a.sessions.hasObservation()
 		readKey := "sessions-read"
@@ -194,13 +191,13 @@ func (a *App) sessionsView(c *ui.Context) {
 			})
 		}
 	})
-	if a.managementSessionsEntry() {
-		a.managementGlobalView(c)
-	}
 	if herdr {
 		a.herdrSessionsView(c)
 	} else {
 		a.managedSessionsView(c)
+	}
+	if a.managementSessionsEntry() {
+		a.managementGlobalView(c)
 	}
 	a.sessionSourceDetails(c)
 }
@@ -234,7 +231,7 @@ func (a *App) sessionReadControls(c *ui.Context, herdr bool, readKey string) {
 		}
 		ui.Text(c, notice).FillWidth().FontSize(t.Rem(.85)).TextColor(color).Role(ui.RoleStatus)
 	}
-	actionButton(c.Key(readKey), "refresh", a.text("sessionsRead"), true).
+	actionButton(c.Key(readKey), "refresh", a.text("sessionsRead"), true).AlignSelf(ui.Start).
 		Description(notice).
 		FocusBind(&a.managementFocusTarget, readKey).
 		Disabled(missingCaller || a.sessionLoading || a.sessionRequestBusy() || a.mutationRunning() || a.collectionBusy).

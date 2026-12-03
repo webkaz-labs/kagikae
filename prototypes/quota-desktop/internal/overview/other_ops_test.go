@@ -67,6 +67,9 @@ func TestManagementCollectionFeedbackSurvivesDeleteConfirmation(t *testing.T) {
 			}
 			tt := ui.NewTester(a.ManagementView, 560, 500)
 			openManagementTab(t, tt, a, "managementApp")
+			if err := tt.Click(a.text("collectionDetails")); err != nil {
+				t.Fatal(err)
+			}
 			for _, cancelKey := range []ui.Key{ui.KeyEscape, ui.KeyEnter} {
 				if err := tt.Click(a.text("collectionClear")); err != nil {
 					t.Fatal(err)
@@ -77,6 +80,10 @@ func TestManagementCollectionFeedbackSurvivesDeleteConfirmation(t *testing.T) {
 				tt.Key(0, cancelKey)
 				if a.confirmClearHistory || clearCalls != 0 || a.collectionBusy || !a.collectionEnabled {
 					t.Fatal("canceling history deletion changed collection")
+				}
+				tt.KeyRepeat(0, ui.KeyEnter)
+				if a.confirmClearHistory || clearCalls != 0 || a.collectionBusy || !a.collectionEnabled {
+					t.Fatal("holding Enter after cancellation reopened the dialog or changed collection")
 				}
 			}
 			if err := tt.Click(a.text("collectionClear")); err != nil {
@@ -244,10 +251,10 @@ func TestCollectionForecastHelp(t *testing.T) {
 		}
 		a.setManagementSection(managementApp)
 		tt := ui.NewTesterWith(a.ManagementView, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
-		label, limit := a.text("collectionForecastHelp"), a.text("conditionalPace")
+		label, limit, policy := a.text("collectionDetails"), a.text("conditionalPace"), a.text("collectionPolicy")
 		help, ok := tt.AccessByRole(ui.RoleDisclosure, label)
 		if !ok || !help.Focusable || help.Expanded || help.Description != limit || tt.HasText(limit) ||
-			!tt.HasText(a.collectionStatus()) || !tt.HasText(a.text("collectionPolicy")) || !tt.HasText(a.text(action)) || !tt.HasText(a.text("collectionClear")) {
+			!tt.HasText(a.collectionStatus()) || tt.HasText(policy) || !tt.HasText(a.text(action)) || tt.HasText(a.text("collectionClear")) {
 			t.Fatal("collection controls or forecast limit missing", help)
 		}
 		for i := 0; i < 24 && !help.Focused; i++ {
@@ -259,12 +266,16 @@ func TestCollectionForecastHelp(t *testing.T) {
 		}
 		tt.Key(0, ui.KeySpace)
 		help, _ = tt.AccessByRole(ui.RoleDisclosure, label)
-		if !help.Expanded || !tt.HasText(limit) {
-			t.Fatal("forecast limit missing on activation", help)
+		if !help.Expanded || !tt.HasText(limit) || !tt.HasText(policy) || !tt.HasText(a.text("collectionClear")) {
+			t.Fatal("collection policy or forecast limit missing on activation", help)
+		}
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused(a.text("collectionClear")) {
+			t.Fatal("Tab did not enter the expanded collection details")
 		}
 		tt.Key(0, ui.KeyEscape)
 		help, _ = tt.AccessByRole(ui.RoleDisclosure, label)
-		if help.Expanded || !help.Focused || tt.HasText(limit) || a.collectionEnabled != enabled || a.collectionBusy || a.confirmClearHistory {
+		if help.Expanded || !help.Focused || tt.HasText(limit) || tt.HasText(policy) || a.collectionEnabled != enabled || a.collectionBusy || a.confirmClearHistory {
 			t.Fatal("dismissal lost focus or changed collection", help)
 		}
 	}

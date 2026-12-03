@@ -303,7 +303,7 @@ func (a *App) overviewSourceLabel() string {
 }
 
 func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI bool) {
-	button := actionButtonBase(c, "refresh", label, true).
+	button := actionButtonBase(c, "refresh", label, readCLI && !a.live).
 		Disabled(a.loading || a.mutationRunning() || a.collectionBusy).OnClick(func() { a.refresh(readCLI) })
 	if readCLI {
 		if a.localQuotaOnly() {
@@ -551,7 +551,7 @@ func (a *App) quotaAuthLabel(row Account) (label, description string) {
 	if !deadline.IsZero() {
 		fields = append(fields, a.text("savedAuthDeadline")+": "+deadline.Local().Format("2006-01-02 15:04:05 -07:00"))
 		if state == "expiring" {
-			label = a.text("savedAuthCompactDeadline") + "\n" + deadline.Local().Format("01/02")
+			label = a.text("savedAuthCompactDeadline") + " " + deadline.Local().Format("01/02")
 		}
 	}
 	if checked := a.credentialCheckedLabel(row); checked != "" {
@@ -565,10 +565,6 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	rowKey := row.key()
 	quickTarget, quickEligible := a.switchTargetForAccount(row, false)
 	authEligible := a.canOpenReloginGuide(row)
-	nameWidth := float32(80)
-	if quickEligible || authEligible {
-		nameWidth = 64
-	}
 	label := row.Tool + " / " + row.Name
 	var details []string
 	update := a.quotaRowUpdate(row, now)
@@ -634,57 +630,67 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 			update += a.text("quotaLiveFileCompact")
 		}
 	}
-	container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
+	headingInset := float32(0)
+	for _, visible := range []bool{quickEligible, authEligible} {
+		if visible {
+			headingInset += overviewActionSize + t.Space(1)
+		}
+	}
+	container := ui.Column(c).FillWidth().Radius(t.Radius)
 	if rowKey == a.selected {
 		container.Background(t.SurfaceHover)
 	}
 	container.Children(func() {
-		ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
+		ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).FillWidth().Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
 			FocusBind(&a.focusTarget, "account:"+rowKey).Description(strings.Join(details, " · ")).
 			HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openDetail(rowKey) }).Children(func() {
-			ui.Row(c).FillWidth().Gap(t.Space(1.5)).Children(func() {
-				ui.Column(c).Width(nameWidth).Shrink(0).Gap(t.Space(.5)).Children(func() {
-					ui.Row(c).FillWidth().Gap(t.Space(.75)).Children(func() {
-						if effective {
-							ui.Box(c).Size(5, 5).Radius(2.5).Background(t.Accent).AccessHidden(true)
+			ui.Column(c).FillWidth().Gap(t.Space(.5)).Children(func() {
+				heading := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Padding(0, headingInset, 0, 0)
+				if headingInset > 0 {
+					heading.MinHeight(overviewActionSize)
+				}
+				heading.Children(func() {
+					ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+						ui.Text(c, row.Name).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
+						if marked {
+							ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Children(func() {
+								if effective {
+									ui.Box(c).Size(5, 5).Radius(2.5).Background(t.Accent).AccessHidden(true)
+								}
+								status := ui.Text(c, selectionLabel).FontSize(t.Rem(.75))
+								if effective {
+									status.TextColor(t.Accent).Description(a.text("active"))
+								}
+							})
 						}
-						ui.Text(c, row.Name).Grow(1).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
-						angle := float32(180)
-						if expanded {
-							angle = -90
+						if old && len(windows) > 1 {
+							ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 						}
-						ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
+						if badge != "" && badge != a.text("authUnknown") {
+							color := t.Warning
+							if a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired && !a.reloginApprovalPending(row) {
+								color = t.TextMuted
+							}
+							ui.Text(c, badge).FontSize(t.Rem(.75)).TextColor(color).Tooltip(authDescription)
+						}
 					})
-					if old && len(windows) > 1 {
-						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
+					angle := float32(180)
+					if expanded {
+						angle = -90
 					}
-					if badge != "" {
-						color := t.Warning
-						if a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired && !a.reloginApprovalPending(row) {
-							color = t.TextMuted
-						}
-						ui.Text(c, badge).FillWidth().FontSize(t.Rem(.65)).TextColor(color).Tooltip(authDescription)
-					}
-					if marked {
-						label := ui.Text(c, selectionLabel).FillWidth().FontSize(t.Rem(.7))
-						if effective {
-							label.Description(a.text("active"))
-						}
-					}
+					ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
 				})
-				ui.Column(c).Grow(1).Children(func() {
-					a.accountMeters(c, row, now)
-					if update != "" && !(expanded && row.RequestAuthentication == quotaRequestAuthRejected) {
-						status := ui.Text(c, update).FillWidth().FontSize(t.Rem(.7)).TextColor(t.TextMuted)
-						if sourceHint != "" {
-							status.Tooltip(sourceHint)
-						}
+				a.accountMeters(c, row, now)
+				if update != "" && !(expanded && row.RequestAuthentication == quotaRequestAuthRejected) {
+					status := ui.Text(c, update).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+					if sourceHint != "" {
+						status.Tooltip(sourceHint)
 					}
-				})
+				}
 			})
 		})
 		if quickEligible || authEligible {
-			ui.Column(c).Gap(t.Space(.5)).Shrink(0).Children(func() {
+			ui.Row(c).Absolute().Top(t.Space(1)).Right(t.Space(1.5)).Gap(t.Space(1)).Children(func() {
 				if quickEligible {
 					a.quickSwitchRowAction(c, rowKey, quickTarget)
 				}
@@ -703,10 +709,12 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 	}
 }
 
+const overviewActionSize = 34
+
 func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTarget) {
 	t := c.Theme()
 	label := a.quickSwitchLabel(target)
-	action := ui.ButtonBase(c.Key("quick-switch:"+rowKey)).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Shrink(0).
+	action := ui.ButtonBase(c.Key("quick-switch:"+rowKey)).Label(label).Tooltip(label).Size(overviewActionSize, overviewActionSize).Radius(overviewActionSize/2).Center().Shrink(0).
 		Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).
 		HandleInput(ignoreRepeatedActivation).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.startQuickSwitch(rowKey) })
 	if c.Preferences().HighContrast {
@@ -798,6 +806,9 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 			})
 		} else {
 			ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
+		if !a.live && a.authBadge(*row) == a.text("authUnknown") {
+			ui.Text(c, a.text("authUnknown")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		a.quotaDetail(c, *row, now)
 		a.previousWindows(c, past)

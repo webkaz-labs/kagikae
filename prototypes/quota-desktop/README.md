@@ -87,7 +87,7 @@ for debugging. The [bounded size comparison](../../docs/ACCEPTANCE.md#native-exe
 measures file size and one fictional render, not RAM or startup time.
 
 Startup adds a menu-bar/tray icon without opening a window. Click it to open
-the compact 450×500 account panel; on Linux, use its Open menu item. The
+the compact 450×550 account panel; on Linux, use its Open menu item. The
 default screen uses synthetic `main`/`side` accounts. It makes no account or
 credential reads. Select an account, filter by tool, use Tab and Enter/Space,
 and choose System, Light, or Dark directly in App settings. When the CLI is
@@ -378,10 +378,10 @@ prevent retaining seven full days. See [the CLI collector contract](../../docs/C
 and [history storage](../../docs/DATA-MODEL.md#quota-history).
 
 Settings provides **Stop automatic collection** and **Resume automatic collection**.
-It shows progress, results and preference warnings. The information control
-beside **Automatic collection** explains the estimate or its availability in the
-selected mode. Stop signals the owned child and waits for exit.
-In the default mode **Stop and delete quota history** opens a confirmation with
+It shows progress, results and preference warnings. Open **Collection details**
+for the collection policy and estimate availability in the selected mode.
+Stop signals the owned child and waits for exit.
+In the default mode, **Stop and delete quota history** in those details opens a confirmation with
 Cancel selected by default. Confirmed deletion
 waits for the child to exit before running the fixed
 `kae quota clear --yes --json`, and keeps collection stopped. A failed clear is
@@ -600,7 +600,8 @@ selected project's recorded account and mode with those from the Apply result.
 After an unknown result, reread to see whether the recorded binding matches
 the request while the Apply outcome remains unconfirmed. After a refusal or an
 unknown result, reread before reviewing another change.
-Tool and kae location paths are selectable text. Copy uses the displayed path;
+Expand the reading details in Tool or the configuration location in App to select
+and copy a path. Copy uses the displayed path;
 it does not reread files or change settings.
 The CLI owns binding resolution and path discovery. Kae locations are directories,
 not configuration values or an inferred exact settings file. The places projection
@@ -730,7 +731,7 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 [限定したサイズ比較](../../docs/ACCEPTANCE.md#native-executable-size-and-resident-memory-2026-11-18)は
 ファイルサイズと架空の画面1枚を測ったもので、メモリ使用量や起動時間の改善を示しません。
 
-通常起動ではメニューバーにアイコンだけを追加します。クリックすると450×500の
+通常起動ではメニューバーにアイコンだけを追加します。クリックすると450×550の
 パネルに架空の`main`/`side`を表示します。Linuxではトレイの「概要を開く」を
 使います。`KAE_LANG=ja go run .`で
 日本語表示になります。アプリ設定でシステム・ライト・ダークを直接選べます。
@@ -881,9 +882,9 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 保存形式は[履歴の契約](../../docs/DATA-MODEL.md#quota-history)を参照してください。
 
 アプリ設定の「自動計測を停止」は子プロセスへ停止を求め、終了を待ちます。
-計測操作の進行・結果・設定保存の警告は管理画面に表示します。「自動計測」の横にある
-情報ボタンで、通常モードでは上限の目安が成り立つ条件を、端末内モードでは予測が出ない理由を確認できます。
-通常モードの「停止して使用率の履歴を削除」では「キャンセル」が初期選択です。削除を選ぶと子プロセスの終了を待ち、
+計測操作の進行・結果・設定保存の警告は管理画面に表示します。「計測の詳細」を開くと、計測方針と、
+通常モードでは上限の目安が成り立つ条件を、端末内モードでは予測が出ない理由を確認できます。
+通常モードでは、この詳細にある「停止して使用率の履歴を削除」で確認画面が開きます。「キャンセル」が初期選択です。削除を選ぶと子プロセスの終了を待ち、
 `kae quota clear --yes --json`を実行して
 計測を停止したままにします。削除失敗は失敗と表示し、一覧用の使用量キャッシュは削除しません。
 アプリ終了時も子プロセスの停止と終了を待ちます。停止要求が失敗するか3秒で終了しない場合は
@@ -1023,6 +1024,7 @@ Codex セッションと一致すると、一覧の行の横とセッション�
 取得ボタンの直前に接続時の注意を表示し、取得範囲や観測状態の説明は一覧の下にある「取得元の詳細」で確認できます。
 起動元を対象にした「現在の Codex の記録」は、概要から引き続き開けます。
 「作業先」と「アプリ」は共通の一覧を自動取得します。ツールの場所は作業先の絶対パスが決まると取得します。
+パスをコピーするときは、「ツール」で取得結果の詳細を、「アプリ」で kae の設定場所を開きます。
 CLI の固定一覧は件数と取得状態を残して閉じています。デモでは作業先の概要を表示します。
 一覧を開くと詳しい保存先を確認できます。作業先を選ぶボタンの読み上げ名には完全なパスを含め、
 固定のモードは画面の言語で表示します。一覧を閉じた状態では選択中のパスと完全に一致する

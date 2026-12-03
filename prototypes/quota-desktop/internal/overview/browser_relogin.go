@@ -559,12 +559,14 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 		label, mode = "reloginBrowserApplySaved", applyMode
 	}
 	busy := a.mutationRunning()
-	primary := ui.PrimaryButton(c.Key(browserPrimaryFocus), a.text(label)).
+	primary := ui.PrimaryButton(c.Key(browserPrimaryFocus), a.text(label)).AlignSelf(ui.Start).
 		FocusBind(&a.managementFocusTarget, browserPrimaryFocus).
 		HandleInput(ignoreRepeatedActivation).Disabled(busy).
 		OnClick(func() { a.startBrowserRelogin(row, mode) })
 	if label == "reloginAction" {
-		primary.Description(a.text("reloginBrowserReviewHint"))
+		hint := a.text("reloginBrowserReviewHint")
+		primary.Description(hint)
+		ui.Text(c, hint).FillWidth().FontSize(t.Rem(.85)).AccessHidden(true)
 	}
 	setupAvailable := applyMode != browserApplyPrepared && (action == nil || action.guide != a.reloginGuideGeneration || !action.mapped)
 	setup := func() {

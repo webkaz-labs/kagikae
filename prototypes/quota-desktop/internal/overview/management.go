@@ -601,12 +601,24 @@ func (a *App) ManagementView(c *ui.Context) {
 		lang = "ja"
 		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
 	}
+	demo := !a.managementIsCLI() && !a.standaloneClaudeParent() && a.managementBatchRelogin == nil &&
+		(a.sessionActivity == nil || !a.sessionActivity.fromDesktopLink)
+	notice := ""
+	if demo {
+		if a.switchApplying || a.switchResult != nil {
+			notice = "managementOperation"
+		} else if a.desktopLink.open != nil && a.managementSection == managementTool && a.managementFixtureTool() == "codex" {
+			notice = "managementDemoAccounts"
+		}
+	}
 	ui.Column(c).Fill().Lang(lang).Font(font).Background(t.Background).TextColor(t.Text).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(t.Space(2), t.Space(3), t.Space(1)).Gap(t.Space(2)).Children(func() {
 			ui.Row(c).Grow(1).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				ui.Text(c, a.managementHeading()).Bold().FontSize(t.Rem(1.15)).Role(ui.RoleHeading).Level(1)
 				if a.managementIsCLI() {
 					ui.Text(c, a.text("liveCompact")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(a.text("managementCLI"))
+				} else if demo && notice == "" {
+					ui.Text(c, a.text("managementDemo")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				}
 			})
 			if a.projectAccountReturn != nil {
@@ -617,17 +629,10 @@ func (a *App) ManagementView(c *ui.Context) {
 					FocusBind(&a.managementFocusTarget, "management-overview").OnClick(a.ReturnOverview)
 			}
 		})
-		if !a.managementIsCLI() && !a.standaloneClaudeParent() && a.managementBatchRelogin == nil &&
-			(a.sessionActivity == nil || !a.sessionActivity.fromDesktopLink) {
-			status := "managementDemo"
-			if a.switchApplying || a.switchResult != nil {
-				status = "managementOperation"
-			} else if a.desktopLink.open != nil && a.managementSection == managementTool && a.managementFixtureTool() == "codex" {
-				status = "managementDemoAccounts"
-			}
-			ui.Text(c, a.text(status)).FillWidth().Padding(0, t.Space(3), t.Space(1)).TextColor(t.Warning).FontSize(t.Rem(.85))
+		if notice != "" {
+			ui.Text(c, a.text(notice)).FillWidth().Padding(0, t.Space(3), t.Space(1)).TextColor(t.Warning).FontSize(t.Rem(.85))
 		}
-		if a.Collector != nil {
+		if a.Collector != nil && a.managementCollectionPinned() {
 			role, color := ui.RoleStatus, t.TextMuted
 			if a.collectionWarning || a.collectionState == "clearFailed" || a.collectionState == "prefsFailed" || a.collectionState == "unavailable" {
 				role, color = ui.RoleAlert, t.Warning
@@ -706,6 +711,12 @@ func (a *App) ManagementView(c *ui.Context) {
 	}
 }
 
+func (a *App) managementCollectionPinned() bool {
+	// Keep progress and failures visible while the App tab's settings scroll.
+	return a.managementSection != managementApp || a.collectionWarning || a.collectionBusy ||
+		(a.collectionState != "stopped" && a.collectionState != "demo")
+}
+
 func (a *App) managementSelectedAccount() Account {
 	key := a.ManagementAccount
 	if key == "" && !a.managementIsCLI() {
@@ -721,25 +732,23 @@ func (a *App) managementSelectedAccount() Account {
 
 func (a *App) fixtureBindings(c *ui.Context) {
 	t := c.Theme()
-	a.managementBindingToggle(c, a.text("bindingStorePaths"), &a.managementBindingsOpen)
 	for _, pin := range a.fixture.pins {
-		ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface).Children(func() {
-			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-				ui.Icon(c, actionIcons["folder"]).Size(16, 16)
-				ui.Text(c, pin.directory).Bold().Grow(1)
-				ui.Text(c, a.text("bindingMode:"+pin.mode)).TextColor(t.TextMuted)
-			})
-			ui.Text(c, "claude / "+pin.account).TextColor(t.Accent).FontSize(t.Rem(.85))
-			if !a.managementBindingsOpen {
-				return
-			}
-			ui.Text(c, pin.store).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			status := "pathFixture"
+		projectBindingRow(c, pin.directory, pin.directory, func() {
+			ui.Text(c, "claude / "+pin.account).FontSize(t.Rem(.85))
+			ui.Text(c, "·").TextColor(t.TextMuted).AccessHidden(true)
+			ui.Text(c, a.text("bindingMode:"+pin.mode)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			if pin.missing {
-				status = "missingFixture"
+				ui.Text(c, a.text("missingFixture")).FontSize(t.Rem(.8)).TextColor(t.Warning).Role(ui.RoleStatus)
 			}
-			ui.Text(c, a.text(status)).FontSize(t.Rem(.8)).TextColor(t.Warning)
 		})
+	}
+	a.managementBindingToggle(c, a.text("bindingStorePaths"), &a.managementBindingsOpen)
+	if a.managementBindingsOpen {
+		for _, pin := range a.fixture.pins {
+			ui.Text(c, pin.directory).FontSize(t.Rem(.85)).Bold()
+			ui.Text(c, pin.store).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
+		ui.Text(c, a.text("pathFixture")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
 }
 

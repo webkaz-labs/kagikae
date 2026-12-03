@@ -24,6 +24,9 @@ func TestCodexLiveFileSettingsShowRecordedSelection(t *testing.T) {
 	}}
 	a.setManagementSection(managementApp)
 	tt := ui.NewTester(a.ManagementView, 480, 560)
+	if err := tt.Click(a.text("collectionDetails")); err != nil {
+		t.Fatal(err)
+	}
 	const absent = "No global isolated Codex account selected"
 	const present = "Recorded isolated selection · main"
 	const unknown = "Global selection/mode unknown"
@@ -73,6 +76,12 @@ func TestSharedCodexCollectionKeepsChosenAccountAndOtherRows(t *testing.T) {
 	setAccount("main")
 	tt := ui.NewTester(a.ManagementView, 480, 560)
 	label := fmt.Sprintf(a.text("collectionCodexSharedFile"), "main")
+	if tt.HasText(label) {
+		t.Fatal("shared source choice was visible before opening details")
+	}
+	if err := tt.Click(a.text("collectionDetails")); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
@@ -81,8 +90,11 @@ func TestSharedCodexCollectionKeepsChosenAccountAndOtherRows(t *testing.T) {
 	if node, ok := tt.AccessByRole(ui.RoleCheckBox, label); !ok || !node.Checked || node.Disabled {
 		t.Fatal("selection change must leave the explicit choice visible until cleared")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleStatus, a.text("collectionCodexSharedSelectionChanged")); !ok {
-		t.Fatal("the prior shared account's selection warning is missing")
+	if err := tt.Click(a.text("collectionDetails")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleAlert, a.text("collectionCodexSharedSelectionChanged")); !ok {
+		t.Fatal("closing details hid the prior shared account's selection warning")
 	}
 	if len(a.Accounts) != 2 || !a.Accounts[1].Active || a.Accounts[1].QuotaState != "" {
 		t.Fatal("the other account must stay visible without a watcher error")
@@ -119,6 +131,9 @@ func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 	a.setManagementSection(managementApp)
 	tt := ui.NewTester(a.ManagementView, 480, 560)
 	label := a.text("collectionCodexLiveFile")
+	if err := tt.Click(a.text("collectionDetails")); err != nil {
+		t.Fatal(err)
+	}
 	waitForSettings := func() {
 		for a.collectionBusy {
 			receiveUpdate(t, queue)()
@@ -139,11 +154,11 @@ func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 		if len(started) != 0 || err != nil || persisted != !trial {
 			t.Fatal("the choice alone started collection or changed its preference", err)
 		}
-		// The checkbox precedes the action. Keep this route usable without
-		// a pointer, and keep focus on the same action while it changes label.
-		tt.Key(0, ui.KeyTab)
+		for i := 0; i < 3 && !tt.Focused(a.text("collectionStart")); i++ {
+			tt.Key(ui.Shift, ui.KeyTab)
+		}
 		if !tt.Focused(a.text("collectionStart")) {
-			t.Fatal("resume was not the next keyboard action", tt.Texts())
+			t.Fatal("resume was unreachable from the source choice", tt.Texts())
 		}
 		tt.Key(0, ui.KeyEnter)
 		waitForSettings()
@@ -294,6 +309,12 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	settings := ui.NewTester(a.ManagementView, 450, 500)
 	receiveUpdate(t, queue)()
 	settings.Frame()
+	if settings.HasText(a.text("collectionLocalPolicy")) || settings.HasText(a.text("collectionClear")) {
+		t.Fatal("local-only settings initially show the policy or a history deletion control")
+	}
+	if err := settings.Click(a.text("collectionDetails")); err != nil {
+		t.Fatal(err)
+	}
 	if !settings.HasText(a.text("collectionLocalPolicy")) || settings.HasText(a.text("collectionClear")) {
 		t.Fatal("local-only settings incorrectly offer history deletion")
 	}
@@ -1210,7 +1231,7 @@ func TestForecastSyntheticViews(t *testing.T) {
 					t.Fatal("reached account accessibility invented ETA or lost reset", limit.Description)
 				}
 
-				compactDeadline := a.text("savedAuthCompactDeadline") + "\n" + snapshot.Accounts[0].ReloginBy.Local().Format("01/02")
+				compactDeadline := a.text("savedAuthCompactDeadline") + " " + snapshot.Accounts[0].ReloginBy.Local().Format("01/02")
 				if !tt.HasText(compactDeadline) || !strings.Contains(account.Description, a.text("savedAuthExpiring")) {
 					t.Fatal("compact deadline or recorded expiry classification missing")
 				}

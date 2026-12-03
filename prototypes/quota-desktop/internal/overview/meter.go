@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -230,33 +231,40 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 			Description(a.text(hint)).Tooltip(a.text(hint))
 		return
 	}
-	columns := min(2, len(windows))
-	if c.Preferences().TextScale > 1 {
+	short := slices.IndexFunc(windows, func(w Window) bool { return w.ID == "five_hour" })
+	week := slices.IndexFunc(windows, func(w Window) bool { return w.ID == "seven_day" })
+	columns := 2
+	if c.Preferences().TextScale > 1 || (len(windows) == 1 && short < 0 && week < 0) {
 		columns = 1
 	}
-	ui.Grid(c).FillWidth().Columns(columns).AlignItems(ui.Start).Gap(t.Space(1)).Children(func() {
-		for _, w := range windows {
+	ui.Grid(c).FillWidth().Columns(columns).AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
+		for i, w := range windows {
 			estimate := a.numericForecast(row, w, now)
 			percentByMeter := estimate != "" && columns > 1
-			ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(1)).Padding(t.Space(.5)).Radius(t.Radius).Background(t.Surface).TextColor(t.Text).Children(func() {
+			period := ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.5)).TextColor(t.Text)
+			if columns == 2 {
+				switch i {
+				case short:
+					period.RowStart(1).ColumnStart(1)
+				case week:
+					period.RowStart(1).ColumnStart(2)
+				}
+			}
+			period.Children(func() {
 				header := ui.Row(c).FillWidth().Gap(t.Space(1))
 				if w.Used >= 100 {
 					header.Gap(t.Space(.5))
 				}
 				header.Children(func() {
 					if estimate != "" {
-						ui.Text(c, windowName(w)).FontSize(t.Rem(.68)).TextColor(t.TextMuted)
-						background := t.Accent.Alpha(.12)
-						if c.Preferences().HighContrast {
-							background = t.SurfaceHover
-						}
-						ui.Text(c, estimate).Grow(1).MinWidth(0).Bold().FontSize(t.Rem(.82)).Padding(1, 3).Radius(3).TextColor(t.Text).Background(background).Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
+						ui.Text(c, windowName(w)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+						ui.Text(c, estimate).Grow(1).MinWidth(0).Bold().FontSize(t.Rem(.85)).
+							Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
 					} else {
 						heading := windowName(w)
-						size := t.Rem(.8)
+						size := t.Rem(.85)
 						if w.Used >= 100 && !old {
 							heading += " " + a.text("resetHeading")
-							size = t.Rem(.75)
 						} else if status := a.compactForecastLabel(a.currentForecastState(row, w, now, old)); status != "" {
 							heading += " " + status
 						}
@@ -270,7 +278,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 						}
 					}
 					if old && len(windows) == 1 && w.Used < 100 {
-						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).Shrink(0).TextColor(t.TextMuted).Description(a.text("stale"))
+						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.82)).Shrink(0).TextColor(t.TextMuted).Description(a.text("stale"))
 					}
 					if !percentByMeter {
 						used := usagePercent(w.Used)
@@ -303,7 +311,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 						ui.Text(c, moment).MinWidth(0).TextColor(color)
 					})
 				} else if old && !w.ResetsAt.IsZero() {
-					ui.Row(c).FillWidth().Wrap().Gap(t.Space(.25)).FontSize(t.Rem(.65)).TextColor(t.TextMuted).
+					ui.Row(c).FillWidth().Wrap().Gap(t.Space(.25)).FontSize(t.Rem(.82)).TextColor(t.TextMuted).
 						Description(description).Tooltip(description).Children(func() {
 						ui.Text(c, a.text("recordedReset"))
 						ui.Text(c, a.localResetTime(w.ResetsAt, true)).SingleLine().Shrink(0)
@@ -313,7 +321,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 					if !w.ResetsAt.IsZero() {
 						reset = fmt.Sprintf(a.text("resetAt"), w.ResetsAt.Local().Format("15:04"), a.localWeekday(w.ResetsAt))
 					}
-					ui.Text(c, reset).FontSize(t.Rem(.65)).TextColor(t.TextMuted).Description(description).Tooltip(description)
+					ui.Text(c, reset).FontSize(t.Rem(.82)).TextColor(t.TextMuted).Description(description).Tooltip(description)
 				}
 			})
 		}

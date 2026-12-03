@@ -70,7 +70,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 						ui.Text(c, a.switchScope(intent)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 					})
 				})
-				a.switchModeView(c.Key("quick-switch-mode"), intent, !ok || a.collectionBusy || a.mutationRunning())
+				a.switchModeView(c.Key("quick-switch-mode"), intent, !ok || a.collectionBusy || a.mutationRunning()).FillEqually()
 				if intent.Mode == switchIsolated {
 					a.switchIsolatedImpactView(c)
 				} else {

@@ -653,6 +653,27 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 	}
 }
 
+func TestRemainingAccountPeriodKeepsItsColumn(t *testing.T) {
+	for _, width := range []int{360, 450, 520} {
+		a := testApp()
+		row := a.Accounts[0]
+		pair := row.Usage.Windows
+		view := ui.NewTester(func(c *ui.Context) { a.accountMeters(c, row, a.Now()) }, width, 150)
+		for i, label := range []string{"5h", "7d"} {
+			row.Usage.Windows = pair
+			view.Frame()
+			both, found := view.Find(label)
+			row.Usage.Windows = pair[i : i+1]
+			view.Frame()
+			only, present := view.Find(label)
+			if !found || !present || both.X != only.X || both.W != only.W ||
+				(i == 1 && only.X < float32(width)/2) {
+				t.Fatalf("%dpt %s changed columns: pair=%+v single=%+v", width, label, both, only)
+			}
+		}
+	}
+}
+
 func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 	now := time.Date(2026, 11, 16, 18, 0, 0, 0, time.Local)
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
@@ -711,17 +732,18 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 			}
 			mt := ui.NewTester(a.ManagementView, 820, 650)
 			for _, section := range []struct {
-				label string
-				texts []string
+				label   string
+				details string
+				texts   []string
 			}{
-				{"managementAccount", []string{a.text("managementDemo"), a.authBadge(a.Accounts[1])}},
-				{"managementTool", []string{a.text("globalRecorded") + ": main", a.text("definitionUnconnected")}},
-				{"managementProject", []string{"~/code/side-project", "claude / side", "shared", "isolated", a.text("missingFixture")}},
-				{"managementApp", []string{"~/.config/kagikae/config.toml"}},
+				{"managementAccount", "", []string{a.text("managementDemo"), a.authBadge(a.Accounts[1])}},
+				{"managementTool", "directories", []string{a.text("globalRecorded") + ": main", a.text("definitionUnconnected")}},
+				{"managementProject", "bindingStorePaths", []string{"~/code/side-project", "claude / side", "shared", "isolated", a.text("missingFixture")}},
+				{"managementApp", "settingsLocation", []string{"~/.config/kagikae/config.toml"}},
 			} {
 				openManagementTab(t, mt, a, section.label)
-				if section.label == "managementProject" {
-					if err := mt.Click(a.text("bindingStorePaths")); err != nil {
+				if section.details != "" {
+					if err := mt.Click(a.text(section.details)); err != nil {
 						t.Fatal(err)
 					}
 				}

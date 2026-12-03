@@ -172,7 +172,7 @@ func (a *App) projectPinPreviewView(c *ui.Context) {
 	if !slices.Contains(options, selected) {
 		selected = a.text("pinPreviewTarget")
 	}
-	ui.Select(c.Key("pin-account"), &selected, options).FillWidth().Label(a.text("pinPreviewTarget")).OnChange(func() {
+	ui.Select(c.Key("pin-account"), &selected, options).AlignSelf(ui.Start).MaxWidthPercent(100).Label(a.text("pinPreviewTarget")).OnChange(func() {
 		a.selectPinAccount(selected)
 	})
 	preview := a.pinPreview
@@ -260,7 +260,7 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 		}
 		if plan.ReviewDigest != "" && a.Switcher != nil {
 			description := target.directory + " · " + label + " " + a.text("bindingMode:"+target.mode)
-			actionButtonBase(c.Key(pinApplyFocus), "check", a.text("pinApplyAction"), true).
+			actionButtonBase(c.Key(pinApplyFocus), "check", a.text("pinApplyAction"), true).AlignSelf(ui.Start).
 				Description(description).Tooltip(description).
 				Background(t.Accent.Alpha(.14)).TextColor(t.Accent).
 				Bind(&a.pinApplyControl).

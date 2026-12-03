@@ -235,6 +235,8 @@ Acceptance checks:
   separate from quota collection and the deadline shown for each account.
 - On macOS, **Re-login** is the account guide's primary action for Claude and
   Codex. Opening the guide uses the selected account already in memory.
+  **Re-login** is sized to its label. Before the first preview, the guide
+  explains that this step checks where the login will be saved.
   **Re-login** requests a read-only shared-config preview. The reviewed
   destination and profile precede a separate confirmation to update the login.
   Require the CLI preview's Chrome review identifier for confirmation.
@@ -326,7 +328,7 @@ Acceptance checks:
   collection are separate operations. Definition contents, upstream settings
   values, isolated switching, binding mutation, history charts and ACP
   connections are outside this prototype. Collection controls are app settings.
-- The default panel is approximately 450×500 DIPs. EN/JA light/dark screenshots
+- The default panel is approximately 450×550 DIPs. EN/JA light/dark screenshots
   keep the account list and independent window meters readable at that size.
   Selection expands inline evidence; Back and Escape collapse it and restore
   selected account focus. Management content scrolls to long paths and settings
@@ -462,10 +464,10 @@ ambiguous or a partial inventory has no exact project row.
 Keyboard Apply hands focus to that project's read control. Once the control is
 available again, a fresh key press can reload the project. If the user moves
 focus during Apply, the new position stays in place.
-The Tool tab keeps the current global selection, directory results and their
-availability visible. About account selection expands to explain how project
-bindings and running sessions relate to the global selection. Reading details opens the original scope and timestamp.
-If selection changes, keep the scope warning and original scope visible with
+The Tool tab keeps the current global selection and directory availability visible.
+About account selection explains how project bindings and running sessions
+relate to the global selection. Reading details opens the full paths, original
+scope and timestamp. If selection changes, keep the warning, original scope and time visible with
 the results. Fictional Claude paths open from the Tool directories disclosure.
 
 ## Collection and forecasts
@@ -638,7 +640,9 @@ If the filtered outlook has no events, report unverified reset continuity
 first, then an elapsed estimate from a fresh response, then warmup. Otherwise
 show a common reason when the current windows all report flat usage, unstable
 pace, a reset before the limit or an unknown reset time.
-The period cards use one column at larger text sizes.
+At normal text size the account heading spans both period columns. The 5h
+reading uses the left column and the 7d reading uses the right, including
+when only one survives. Larger text stacks the available periods.
 Account details show the CLI's unavailable reason beside its period. The
 normal watch requests an optional series of observed usage from the CLI. The
 outlook places a small sparkline beside the percentage for estimates, and
@@ -669,8 +673,8 @@ does not calculate a separate forecast.
 
 Settings shows status, cadence and the stop and resume actions in both modes.
 Stop requests termination and waits for the owned child. In the default mode,
-settings also shows retention and the stop-and-delete action. The information
-control explains the conditional pace in the default mode and estimate
+collection details include retention and the stop-and-delete action. The same
+disclosure explains the conditional pace in the default mode and estimate
 availability in local-only mode. Opening the delete confirmation leaves collection
 and history intact until the explicit delete choice. Cancel is the default.
 Delete serializes child exit confirmation before the
@@ -725,7 +729,7 @@ and the watch continues to own the overview. An older CLI without the selection 
 mode unknown. Its shared selection uses a neutral label.
 
 The row's switch action uses a quiet circular opposed-arrow mark, visible without
-hover, with a localized Global switch caption in the provider heading. Its accessible
+hover, with a localized Review global switch caption in the provider heading. Its accessible
 name and tooltip retain the full tool, account and global/shared scope. The
 recorded active-account indicator remains separate from this action. Reclaimed
 width serves account names and quota labels. The review reuses provider artwork

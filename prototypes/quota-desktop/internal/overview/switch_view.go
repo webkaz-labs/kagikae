@@ -26,7 +26,7 @@ func (a *App) switchView(c *ui.Context) {
 	}
 	if ok && !a.switchApplying {
 		ui.Text(c, target.Tool+" / "+target.Account).Bold()
-		a.switchModeView(c.Key("management-switch-mode"), target, a.collectionBusy || a.mutationRunning())
+		a.switchModeView(c.Key("management-switch-mode"), target, a.collectionBusy || a.mutationRunning()).AlignSelf(ui.Start)
 		if target.Mode == switchIsolated {
 			a.switchIsolatedImpactView(c)
 		} else {
@@ -62,7 +62,7 @@ func (a *App) switchView(c *ui.Context) {
 			}
 			context := target.Tool + " / " + target.Account + " · " + a.switchScope(target) + " · " + a.quickSwitchPolicy(target)
 			ui.Text(c, context).FillWidth().Bold().FontSize(t.Rem(.8))
-			apply := ui.PrimaryButton(c.Key("switch-apply"), a.text("switchConfirm")).FillWidth().Description(context).
+			apply := ui.PrimaryButton(c.Key("switch-apply"), a.text("switchConfirm")).AlignSelf(ui.Start).Description(context).
 				Disabled(a.mutationRunning() || a.collectionBusy)
 			apply.OnClick(func() {
 				focused := apply.Focused()
@@ -76,7 +76,7 @@ func (a *App) switchView(c *ui.Context) {
 	a.switchOperationView(c)
 }
 
-func (a *App) switchModeView(c *ui.Context, target switchTarget, disabled bool) {
+func (a *App) switchModeView(c *ui.Context, target switchTarget, disabled bool) ui.Element {
 	t := c.Theme()
 	modes := [...]switchMode{switchShared, switchIsolated}
 	selected := 0
@@ -107,7 +107,7 @@ func (a *App) switchModeView(c *ui.Context, target switchTarget, disabled bool) 
 			})
 		}
 	})
-	parts.Track.FillEqually()
+	return parts.Track
 }
 
 func (a *App) switchScope(target switchTarget) string {
@@ -124,7 +124,7 @@ func (a *App) switchIsolatedImpactView(c *ui.Context) {
 }
 
 func (a *App) switchPreviewButton(c *ui.Context, key string) {
-	button := actionButton(c.Key(key), "activity", a.text("switchPreview"), true).
+	button := actionButton(c.Key(key), "activity", a.text("switchPreview"), true).AlignSelf(ui.Start).
 		Disabled(a.collectionBusy || a.mutationRunning() || a.switchPreviewing).
 		FocusBind(&a.managementFocusTarget, key)
 	button.OnClick(func() {

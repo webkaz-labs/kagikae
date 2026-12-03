@@ -468,7 +468,7 @@ func TestSavedCredentialDeadlinePresentation(t *testing.T) {
 						compactEstimate, savedEstimate = "期限目安", "保存済み認証の期限目安"
 					}
 					for i, day := range []string{"11/18", "11/19"} {
-						if !tt.HasText(compactEstimate + "\n" + day) {
+						if !tt.HasText(compactEstimate + " " + day) {
 							t.Fatalf("recorded deadline absent: %s", day)
 						}
 						node := accountDisclosure(t, tt, a.Accounts[i].Tool+" / "+a.Accounts[i].Name)

@@ -418,34 +418,40 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 		}
 	}
 	openManagementTab(t, tt, a, "managementTool")
-	for _, text := range []string{filepath.Join(root, "side-project", ".claude"), a.text("missing")} {
-		if !tt.HasText(text) {
-			t.Fatalf("tool places omitted %q", text)
-		}
-	}
 	label := a.text("toolReadingDetails")
+	placePath := filepath.Join(root, "side-project", ".claude")
 	scope := a.text("resultScope") + ": claude/side / " + a.Project
 	at := a.text("observed") + ": " + testNow.Format(time.RFC3339)
-	if tt.HasText(scope) || tt.HasText(at) {
-		t.Fatal("matching results expanded provenance by default")
+	if !tt.HasText(a.text("missing")) || tt.HasText(placePath) || tt.HasText(scope) || tt.HasText(at) {
+		t.Fatal("matching results must keep availability visible and exact paths and provenance collapsed")
 	}
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	if node, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok || !node.Expanded || !tt.HasText(scope) || !tt.HasText(at) {
-		t.Fatal("reading details lost the original provenance", node)
+	if node, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok || !node.Expanded || !tt.HasText(placePath) || !tt.HasText(scope) || !tt.HasText(at) {
+		t.Fatal("reading details lost exact paths or original provenance", node)
 	}
-	if err := tt.Click(label); err != nil {
-		t.Fatal(err)
+	if strings.Count(strings.Join(tt.Texts(), "\n"), a.text("missing")) != 1 {
+		t.Fatal("reading details must replace the summary without duplicating the missing status")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if tt.HasText(placePath) || !tt.Focused(label) {
+		t.Fatal("Escape did not collapse reading details and return focus to its disclosure")
 	}
 	openManagementTab(t, tt, a, "managementApp")
+	if tt.HasText(filepath.Join(root, "config-directory")) {
+		t.Fatal("app exposed its configuration directory before disclosure")
+	}
+	if err := tt.Click(a.text("settingsLocation")); err != nil {
+		t.Fatal(err)
+	}
 	if !tt.HasText(filepath.Join(root, "config-directory")) {
 		t.Fatal("app omitted its configuration directory")
 	}
 	openManagementTab(t, tt, a, "managementTool")
 	a.SetManagementAccount("claude/main")
 	tt.Frame()
-	if !a.managementLoading || !tt.HasText(a.text("oldScope")) || !tt.HasText(scope) {
+	if !a.managementLoading || !tt.HasText(a.text("oldScope")) || !tt.HasText(scope) || !tt.HasText(at) {
 		t.Fatal("changing the account in the same project did not revalidate the retained Tool reading")
 	}
 	receiveUpdate(t, updates)()
@@ -457,8 +463,8 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	scope = a.text("resultScope") + ": claude/main / " + a.Project
 	a.setProject(filepath.Join(root, "second"))
 	tt.Frame()
-	if !a.managementLoading || !tt.HasText(a.text("oldScope")) || !tt.HasText(scope) || tt.HasText(at) {
-		t.Fatal("changed project did not keep the previous reading visibly scoped during refresh")
+	if !a.managementLoading || !tt.HasText(a.text("oldScope")) || !tt.HasText(scope) || !tt.HasText(at) {
+		t.Fatal("changed project did not keep the previous reading's scope and time visible during refresh")
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()
@@ -646,6 +652,7 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 }
 
 func TestCLIAccountRowsAndCacheHelp(t *testing.T) {
+	const panelHeight = 550
 	for _, japanese := range []bool{false, true} {
 		for _, dark := range []bool{false, true} {
 			a := testApp()
@@ -660,7 +667,7 @@ func TestCLIAccountRowsAndCacheHelp(t *testing.T) {
 			a.Accounts[0].Credential = "ok"
 			a.Accounts[1].Credential = "expiring"
 			a.Accounts[2].Credential = "stale"
-			tt := ui.NewTesterWith(a.View, 450, 500, ui.TesterOptions{Dark: dark})
+			tt := ui.NewTesterWith(a.View, 450, panelHeight, ui.TesterOptions{Dark: dark})
 			status := a.text("liveCompact") + " / " + a.text("usedCompact")
 			source, ok := tt.Access(status)
 			if !ok || source.Description != a.text("cacheCompact") || tt.HasText(a.text("cacheCompact")) {
@@ -686,7 +693,7 @@ func TestCLIAccountRowsAndCacheHelp(t *testing.T) {
 			}
 			for _, name := range []string{"claude / main", "claude / side", "codex / main", "codex / side", "cursor / main"} {
 				row := accountDisclosure(t, tt, name)
-				if row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y+row.Bounds.H > 500 {
+				if row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y+row.Bounds.H > panelHeight {
 					t.Fatalf("CLI row outside account viewport (ja=%v dark=%v) %s row=%+v", japanese, dark, name, row.Bounds)
 				}
 			}

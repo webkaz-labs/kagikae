@@ -591,7 +591,7 @@ func (a *App) ManagementView(c *ui.Context) {
 	}
 	if a.managementSection == managementProject && a.pinPreview != nil {
 		c.OnShortcut(0, ui.KeyEscape, a.closeProjectPinPreview)
-	} else if a.projectAccountReturn != nil && !a.managementPlanDetails {
+	} else if a.projectAccountReturn != nil && !a.managementPlanDetails && a.chromeMapping == nil {
 		c.OnShortcut(0, ui.KeyEscape, a.returnToProjectAccountOrigin)
 	}
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
@@ -694,15 +694,18 @@ func (a *App) ManagementView(c *ui.Context) {
 			})
 		})
 	})
+	// Escape falls back to the window after an open picker handles it.
 	// Embedded activity views own their own return route, even when focus is
 	// on a management header outside their shortcut scope.
 	if a.claudeParentRead == nil && a.claudeTimelineSelection == nil && a.sessionActivity == nil &&
-		(a.ReturnOverview != nil || a.managementBatchRelogin != nil) {
+		(a.ReturnOverview != nil || a.managementBatchRelogin != nil || a.chromeMapping != nil) {
 		c.OnShortcut(0, ui.KeyEscape, func() {
 			if c.ShortcutRepeated() {
 				return
 			}
-			if a.managementBatchRelogin != nil {
+			if a.chromeMapping != nil {
+				a.closeChromeMapping()
+			} else if a.managementBatchRelogin != nil {
 				a.closeBatchReloginDemo()
 			} else if a.ReturnOverview != nil {
 				a.ReturnOverview()

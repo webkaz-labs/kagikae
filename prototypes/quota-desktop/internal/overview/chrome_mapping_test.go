@@ -44,7 +44,8 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 		"claude/side": {key: "claude/side"},
 	}
 	a.browserRelogin = a.browserApprovalOutcomes[row.key()]
-	view := ui.NewTester(func(c *ui.Context) { a.managementAccountDetails(c, row) }, 450, 500)
+	a.setManagementSection(managementAccount)
+	view := ui.NewTester(a.ManagementView, 820, 720)
 	complete := func(want string) {
 		t.Helper()
 		select {
@@ -70,8 +71,22 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 	if !view.Focused(a.text("chromeMappingClose")) {
 		t.Fatal("opening Chrome mapping did not focus its close action")
 	}
+	picker, ok := view.AccessByRole(ui.RolePopUpButton, mapping)
+	if !ok {
+		t.Fatal("Chrome profile selector is missing")
+	}
+	view.ClickAt(picker.Bounds.X+picker.Bounds.W/2, picker.Bounds.Y+picker.Bounds.H/2)
+	if picker, _ := view.AccessByRole(ui.RolePopUpButton, mapping); !picker.Expanded {
+		t.Fatal("Chrome profile picker did not open")
+	}
 	view.Key(0, ui.KeyEscape)
-	if node, ok := view.AccessByRole(ui.RoleDisclosure, details); !ok || !node.Expanded || a.chromeMapping != nil || !view.Focused(mapping) {
+	if picker, _ := view.AccessByRole(ui.RolePopUpButton, mapping); picker.Expanded || a.chromeMapping == nil || !view.Focused(mapping) {
+		t.Fatal("Escape must close only the picker and retain the editor's focus", picker)
+	}
+	a.projectAccountReturn = &projectAccountReturn{directory: "/code/side-project", tool: "codex", account: "side"}
+	view.Frame()
+	view.Key(0, ui.KeyEscape)
+	if node, ok := view.AccessByRole(ui.RoleDisclosure, details); !ok || !node.Expanded || a.chromeMapping != nil || !view.Focused(mapping) || a.projectAccountReturn == nil {
 		t.Fatal("Escape did not close the inner editor and return focus to its entry", node)
 	}
 	view.Key(0, ui.KeyEscape)
@@ -87,14 +102,14 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 	if err := view.Click(details); err != nil {
 		t.Fatal(err)
 	}
-	if node, ok := view.AccessByRole(ui.RoleDisclosure, details); !ok || node.Expanded || !view.HasText(a.text("readingManagement")) {
-		t.Fatal("collapsing reading details hid the active Chrome mapping read", node)
+	if node, ok := view.AccessByRole(ui.RoleDisclosure, details); !ok || !node.Expanded || !view.HasText(a.text("readingManagement")) {
+		t.Fatal("reading details must remain open while the editor is active", node)
 	}
 	complete("__chrome-profiles codex side")
 	if a.chromeMapping.choice != "Profile 2" {
 		t.Fatal("current profile was not preselected")
 	}
-	picker, ok := view.AccessByRole(ui.RolePopUpButton, a.text("chromeMapping"))
+	picker, ok = view.AccessByRole(ui.RolePopUpButton, a.text("chromeMapping"))
 	if !ok {
 		t.Fatal("Chrome profile selector is missing")
 	}

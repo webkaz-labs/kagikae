@@ -193,7 +193,8 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	if enabled {
 		action = "collectionStop"
 	}
-	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+	a.collectionSettingsSources(c, busy, enabled)
+	ui.Row(c.Key("settings-collection-row")).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 		ui.Text(c, a.text("collectionSettings")).Bold().Role(ui.RoleHeading).Level(2)
 		if !a.managementCollectionPinned() {
 			ui.Text(c, a.collectionStatus()).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
@@ -201,7 +202,7 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 		actionButton(c.Key("settings-collection"), "activity", a.text(action), true).
 			Disabled(busy).HandleInput(ignoreRepeatedActivation).OnClick(func() { a.SetCollectionEnabled(!enabled) })
 	})
-	a.collectionSettingsDetails(c, busy, enabled, localOnly)
+	a.collectionSettingsDetails(c, busy, localOnly)
 	if !localOnly {
 		if busy {
 			a.confirmClearHistory = false
@@ -214,33 +215,37 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	}
 }
 
-func (a *App) collectionSettingsDetails(c *ui.Context, busy, enabled, localOnly bool) {
+func (a *App) collectionSettingsSources(c *ui.Context, busy, enabled bool) {
 	t := c.Theme()
-	policy, helpText := "collectionPolicy", "conditionalPace"
-	if localOnly {
-		policy, helpText = "collectionLocalPolicy", "forecastLocalOnly"
-	}
 	sharedSupported, sharedTarget := a.Collector.codexSharedFileChoice()
 	sharedActive := a.activeSharedCodexAccount()
 	liveSupported, liveSelected := a.Collector.codexLiveFileChoice()
 	showLive := liveSupported && (liveSelected || sharedActive == "" && sharedTarget == "")
 	showShared := sharedSupported && (sharedActive != "" || sharedTarget != "")
+	if showLive {
+		a.collectionLiveFileControl(c, busy, enabled, liveSelected)
+	}
+	if showShared {
+		a.collectionSharedFileControl(c, busy, enabled, sharedActive, sharedTarget)
+	}
 	if showShared && sharedTarget != "" && sharedActive != sharedTarget {
 		ui.Text(c, a.text("collectionCodexSharedSelectionChanged")).FillWidth().FontSize(t.Rem(.8)).
 			TextColor(t.Warning).Role(ui.RoleAlert)
 	}
+	if enabled && (showLive || showShared) {
+		ui.Text(c, a.text("collectionCodexLiveFileStopFirst")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	}
+}
+
+func (a *App) collectionSettingsDetails(c *ui.Context, busy, localOnly bool) {
+	t := c.Theme()
+	policy, helpText := "collectionPolicy", "conditionalPace"
+	if localOnly {
+		policy, helpText = "collectionLocalPolicy", "forecastLocalOnly"
+	}
 	a.settingsDisclosure(c.Key("settings-collection-details"), "settings-collection-details", a.text("collectionDetails"), a.text(helpText), func() {
 		ui.Text(c, a.text(policy)).FillWidth().FontSize(t.Rem(.85))
 		ui.Text(c, a.text(helpText)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		if showLive {
-			a.collectionLiveFileControl(c, busy, enabled, liveSelected)
-		}
-		if showShared {
-			a.collectionSharedFileControl(c, busy, enabled, sharedActive, sharedTarget)
-		}
-		if enabled && (showLive || showShared) {
-			ui.Text(c, a.text("collectionCodexLiveFileStopFirst")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		}
 		if !localOnly {
 			actionButton(c.Key("settings-clear"), "close", a.text("collectionClear"), true).AlignSelf(ui.Start).
 				Disabled(busy).HandleInput(ignoreRepeatedActivation).OnClick(func() { a.confirmClearHistory = true })

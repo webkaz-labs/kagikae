@@ -458,6 +458,7 @@ func TestManagementCollapsedProjectBinding(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			a, calls := managementNavigationFixture(t)
 			a.Japanese = true
+			inventory := a.management
 			pin := a.management.Pins[0]
 			a.setProject(pin.Directory)
 			tt := ui.NewTester(a.ManagementView, width, 900)
@@ -477,6 +478,10 @@ func TestManagementCollapsedProjectBinding(t *testing.T) {
 			const missing = "この取得結果に、選択したパスと完全一致する固定はありません。"
 			if _, ok := tt.AccessByRole(ui.RoleStatus, missing); !ok || !tt.HasText(a.text("partial")) || tt.HasText("ツリーモード / main") || calls.Load() != 0 {
 				t.Fatal("nested project lacked scoped guidance, retained another directory's record or invoked IO", tt.Texts())
+			}
+			if !tt.HasText(a.text("inventoryContext")+": "+inventory.InventoryDir) ||
+				!tt.HasText(a.text("observed")+": "+inventory.ObservedAt.Format(time.RFC3339)) {
+				t.Fatal("retained inventory lacks its original scope and timestamp", tt.Texts())
 			}
 		})
 	}

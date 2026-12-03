@@ -520,8 +520,8 @@ cannot confirm the profile or a first-time Claude destination, look under
 **Other sign-in options** for setup. For an existing profile mapping, check
 the folder and its mapping in `kae edit`.
 Sign in there, close the Chrome window, and choose **Re-login** again.
-To change the browser used next time, open **Chrome profile** in the
-account tab or under the re-login guide's other login actions. Select an
+To change the browser used next time, open **Chrome profile** under
+**Reading details** in Account or **Other sign-in options** in the re-login guide. Select an
 existing Chrome profile or **Dedicated Chrome**, then save.
 
 To set up dedicated Chrome ahead of time or verify a temporary login, open
@@ -984,7 +984,7 @@ CLI が専用プロファイルのフォルダが存在しないと確認した�
 プロファイルや Claude の初回の保存先を確認できない場合は、「その他のログイン操作」から設定できます。
 Chrome プロファイルを紐づけ済みの場合は、フォルダと `kae edit` の紐づけを確認してください。
 Chrome にログインしてウィンドウを閉じ、もう一度「再ログイン」を選んでください。
-次に使う Chrome を変更するには、アカウント画面か再ログイン案内の
+次に使う Chrome を変更するには、アカウント画面の「取得の詳細」か再ログイン案内の
 「その他のログイン操作」から「Chrome プロファイル」を開きます。既存プロファイル
 または「専用 Chrome」を選び、保存します。
 

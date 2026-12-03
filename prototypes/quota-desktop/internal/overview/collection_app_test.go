@@ -24,9 +24,6 @@ func TestCodexLiveFileSettingsShowRecordedSelection(t *testing.T) {
 	}}
 	a.setManagementSection(managementApp)
 	tt := ui.NewTester(a.ManagementView, 480, 560)
-	if err := tt.Click(a.text("collectionDetails")); err != nil {
-		t.Fatal(err)
-	}
 	const absent = "No global isolated Codex account selected"
 	const present = "Recorded isolated selection · main"
 	const unknown = "Global selection/mode unknown"
@@ -76,11 +73,10 @@ func TestSharedCodexCollectionKeepsChosenAccountAndOtherRows(t *testing.T) {
 	setAccount("main")
 	tt := ui.NewTester(a.ManagementView, 480, 560)
 	label := fmt.Sprintf(a.text("collectionCodexSharedFile"), "main")
-	if tt.HasText(label) {
-		t.Fatal("shared source choice was visible before opening details")
-	}
-	if err := tt.Click(a.text("collectionDetails")); err != nil {
-		t.Fatal(err)
+	choice, hasChoice := tt.AccessByRole(ui.RoleCheckBox, label)
+	resume, hasResume := tt.AccessByRole(ui.RoleButton, a.text("collectionStart"))
+	if !hasChoice || !hasResume || choice.Bounds.Y >= resume.Bounds.Y {
+		t.Fatal("shared source must be visible before the collection action", choice, resume)
 	}
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
@@ -90,11 +86,8 @@ func TestSharedCodexCollectionKeepsChosenAccountAndOtherRows(t *testing.T) {
 	if node, ok := tt.AccessByRole(ui.RoleCheckBox, label); !ok || !node.Checked || node.Disabled {
 		t.Fatal("selection change must leave the explicit choice visible until cleared")
 	}
-	if err := tt.Click(a.text("collectionDetails")); err != nil {
-		t.Fatal(err)
-	}
 	if _, ok := tt.AccessByRole(ui.RoleAlert, a.text("collectionCodexSharedSelectionChanged")); !ok {
-		t.Fatal("closing details hid the prior shared account's selection warning")
+		t.Fatal("selection warning must appear with collection details closed")
 	}
 	if len(a.Accounts) != 2 || !a.Accounts[1].Active || a.Accounts[1].QuotaState != "" {
 		t.Fatal("the other account must stay visible without a watcher error")
@@ -131,9 +124,6 @@ func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 	a.setManagementSection(managementApp)
 	tt := ui.NewTester(a.ManagementView, 480, 560)
 	label := a.text("collectionCodexLiveFile")
-	if err := tt.Click(a.text("collectionDetails")); err != nil {
-		t.Fatal(err)
-	}
 	waitForSettings := func() {
 		for a.collectionBusy {
 			receiveUpdate(t, queue)()
@@ -155,7 +145,7 @@ func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 			t.Fatal("the choice alone started collection or changed its preference", err)
 		}
 		for i := 0; i < 3 && !tt.Focused(a.text("collectionStart")); i++ {
-			tt.Key(ui.Shift, ui.KeyTab)
+			tt.Key(0, ui.KeyTab)
 		}
 		if !tt.Focused(a.text("collectionStart")) {
 			t.Fatal("resume was unreachable from the source choice", tt.Texts())

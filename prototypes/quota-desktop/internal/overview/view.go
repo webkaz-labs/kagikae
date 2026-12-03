@@ -659,7 +659,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 								}
 								status := ui.Text(c, selectionLabel).FontSize(t.Rem(.75))
 								if effective {
-									status.TextColor(t.Accent).Description(a.text("active"))
+									status.Description(a.text("active"))
 								}
 							})
 						}

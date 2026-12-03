@@ -263,10 +263,11 @@ func (a *App) managementAccountDetails(c *ui.Context, row Account) {
 	key := "management-account-details:" + row.key()
 	section := ui.Column(c.Key(key)).FillWidth().Gap(t.Space(1))
 	open := ui.Local(section, "open", func() bool { return false })
-	if mapping && a.managementFocusTarget == chromeMappingOpenKey {
+	mappingOpen := a.chromeMapping != nil && a.chromeMapping.key == row.key()
+	if mapping && (mappingOpen || a.managementFocusTarget == chromeMappingOpenKey) {
 		*open = true
 	}
-	if *open {
+	if *open && !mappingOpen {
 		section.OnShortcut(0, ui.KeyEscape, func() {
 			if !c.ShortcutRepeated() {
 				*open = false
@@ -279,8 +280,7 @@ func (a *App) managementAccountDetails(c *ui.Context, row Account) {
 		if *open && checked != "" {
 			ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
-		mappingOpen := a.chromeMapping != nil && a.chromeMapping.key == row.key()
-		if mapping && (*open || mappingOpen) {
+		if mapping && *open {
 			ui.Column(c.Key(chromeMappingOpenKey)).AlignItems(ui.Start).Children(func() { a.chromeMappingView(c, row) })
 		}
 	})
@@ -619,6 +619,10 @@ func (a *App) managementProjectView(c *ui.Context) {
 		stateColor = t.Warning
 	}
 	ui.Text(c, a.text(result.PinsState)).FontSize(t.Rem(.85)).TextColor(stateColor)
+	retained := result.Scope.Project != a.managementScope().Project || a.managementLoading
+	if retained {
+		a.managementInventoryContext(c, result)
+	}
 	open := &a.managementBindingsOpen
 	if fromSwitch {
 		open = &a.switchBindingsOpen
@@ -658,6 +662,9 @@ func (a *App) managementProjectView(c *ui.Context) {
 	}
 	if len(result.Pins) == 0 && result.PinsState != "unavailable" {
 		ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
+	}
+	if !retained {
+		a.managementInventoryContext(c, result)
 	}
 	a.projectBindingDetails(c, result)
 }
@@ -752,7 +759,6 @@ func (a *App) connectedProjectBinding(c *ui.Context, pin binding, compact bool, 
 
 func (a *App) projectBindingDetails(c *ui.Context, result *managementResult) {
 	t := c.Theme()
-	a.managementInventoryContext(c, result)
 	hasStores := false
 	for _, pin := range result.Pins {
 		heading := false

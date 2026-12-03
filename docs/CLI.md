@@ -2400,10 +2400,9 @@ On macOS, an account with a known identity and no configured mapping or dedicate
 profile reports `dedicated: true` with `directory_missing`. A profile that cannot
 be verified is not reported as missing.
 
-On macOS, kae asks Chrome to open browser approval in a background tab in the
-configured profile. Chrome can honor the request when that profile already has
-a normal window with an open tab. Chrome may come to the foreground if it
-needs to open a window or add the first tab.
+On macOS, a sign-in started by the user asks Chrome to show the approval tab
+in the foreground in the selected profile. Scheduled sign-in maintenance
+uses background tabs and leaves any interactive approval for the user to open.
 
 If browser approval is needed, a user-initiated shared-config relogin opens
 a fresh official approval in the account's dedicated Chrome profile. The

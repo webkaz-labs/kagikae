@@ -30,6 +30,7 @@ const (
 	ReloginEvidenceLock       = "kae_lock"
 	ReloginEvidenceConnection = "codex_connection"
 
+	ReloginChromeDedicated        = "dedicated"
 	ReloginChromeDirectoryPresent = "directory_present"
 	ReloginChromeDirectoryMissing = "directory_missing"
 	ReloginChromeUnverified       = "unverified"

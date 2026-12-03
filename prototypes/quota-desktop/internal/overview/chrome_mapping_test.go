@@ -53,8 +53,17 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 	if a.chromeMapping.choice != "Profile 2" {
 		t.Fatal("current profile was not preselected")
 	}
-	a.chromeMapping.choice = ownChromeProfile
-	view.Frame()
+	picker, ok := view.AccessByRole(ui.RolePopUpButton, a.text("chromeMapping"))
+	if !ok {
+		t.Fatal("Chrome profile selector is missing")
+	}
+	view.ClickAt(picker.Bounds.X+picker.Bounds.W/2, picker.Bounds.Y+picker.Bounds.H/2)
+	view.Key(0, ui.KeyUp)
+	view.Key(0, ui.KeyUp)
+	view.Key(0, ui.KeyEnter)
+	if a.chromeMapping.choice != ownChromeProfile {
+		t.Fatal("the keyboard selection was not applied")
+	}
 	if err := view.Click(a.text("chromeMappingSave")); err != nil {
 		t.Fatal(err)
 	}

@@ -22,12 +22,14 @@ var (
 )
 
 type chromeMappingReport struct {
-	Version     int      `json:"schema_version"`
-	Tool        string   `json:"tool"`
-	Account     string   `json:"account"`
-	Selection   string   `json:"selection"`
-	Directories []string `json:"directories"`
-	Revision    string   `json:"selection_revision"`
+	Version                int      `json:"schema_version"`
+	Tool                   string   `json:"tool"`
+	Account                string   `json:"account"`
+	Selection              string   `json:"selection"`
+	Directories            []string `json:"directories"`
+	Revision               string   `json:"selection_revision"`
+	DirectoriesUnavailable bool     `json:"directories_unavailable,omitempty"`
+	MappingReadOnly        bool     `json:"mapping_read_only,omitempty"`
 }
 
 type chromeMapping struct {
@@ -37,6 +39,7 @@ type chromeMapping struct {
 	status  string
 	pending bool
 	saving  bool
+	help    bool
 }
 
 func (a *App) chromeMappingSaving() bool {
@@ -56,7 +59,7 @@ func (a *App) requestChromeMapping(row Account, save bool) {
 	if save {
 		current := a.chromeMapping
 		if current == nil || current.key != row.key() || current.pending || current.report.Revision == "" ||
-			current.choice == current.report.Selection || !current.report.selectable(current.choice) {
+			current.report.MappingReadOnly || current.choice == current.report.Selection || !current.report.selectable(current.choice) {
 			return
 		}
 		*state = *current
@@ -66,8 +69,12 @@ func (a *App) requestChromeMapping(row Account, save bool) {
 	a.chromeMapping = state
 	switcher, publish := a.Switcher, a.Publish
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
+		ctx := context.Background()
+		if !save {
+			readCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			ctx = readCtx
+		}
 		result, err := switcher.run(ctx, runner.ReadRequest{Binary: switcher.binary, Dir: filepath.Dir(switcher.binary), Args: args})
 		report, ok := decodeChromeMapping(row, result, err)
 		publish(func() {
@@ -87,6 +94,7 @@ func (a *App) requestChromeMapping(row Account, save bool) {
 			if save {
 				a.discardBrowserReloginReview()
 				state.status = "chromeMappingSaved"
+				a.readAutomaticRenewal()
 			}
 		})
 	}()
@@ -160,15 +168,27 @@ func (a *App) chromeMappingView(c *ui.Context, row Account) {
 			options = append(options, choice)
 			ui.Text(c, a.text("chromeMappingMissing")).TextColor(t.Warning)
 		}
+		if state.report.DirectoriesUnavailable {
+			ui.Text(c, a.text("chromeMappingScanError")).FillWidth().Role(ui.RoleStatus)
+			actionButton(c.Key("chrome-mapping-reload"), "refresh", a.text("chromeMappingReload"), true).
+				Disabled(busy).OnClick(func() { a.requestChromeMapping(row, false) })
+		}
+		if state.report.MappingReadOnly {
+			ui.Text(c, a.text("chromeMappingReadOnly")).FillWidth().Role(ui.RoleStatus)
+		}
 		ui.Select(c.Key("chrome-mapping-select"), &choice, options).FillWidth().Label(a.text("chromeMapping")).
-			Disabled(busy).OnChange(func() {
+			Description(a.text("chromeMappingIdentifyHint")).Disabled(busy || state.report.MappingReadOnly).OnChange(func() {
 			state.choice = choice
 			if choice == options[0] {
 				state.choice = ownChromeProfile
 			}
 		})
+		a.sessionDisclosure(c, "chrome-mapping-help", a.text("chromeMappingIdentify"), &state.help)
+		if state.help {
+			ui.Text(c, a.text("chromeMappingIdentifyHint")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
 		ui.PrimaryButton(c.Key("chrome-mapping-save"), a.text("chromeMappingSave")).
-			Disabled(busy || state.choice == state.report.Selection || !state.report.selectable(state.choice)).
+			Disabled(busy || state.report.MappingReadOnly || state.choice == state.report.Selection || !state.report.selectable(state.choice)).
 			OnClick(func() { a.requestChromeMapping(row, true) })
 	})
 }

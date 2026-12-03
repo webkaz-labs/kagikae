@@ -545,12 +545,21 @@ func (app *App) editConfig(mutate func(*config.Editor)) error {
 	return app.editConfigChecked(mutate, nil)
 }
 
+var errConfigEditedDuringSave = l10n.Errorf("configuration changed while saving")
+
 func (app *App) editConfigChecked(mutate func(*config.Editor), check func(*config.Config) error) error {
 	data, err := os.ReadFile(app.ConfigPath)
 	if err != nil {
 		return l10n.Errorf("read config for edit: %w", err)
 	}
 	if check != nil {
+		info, err := os.Lstat(app.ConfigPath)
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return errConfigEditedDuringSave
+		}
 		current, _, err := config.Decode(data)
 		if err != nil {
 			return err
@@ -568,7 +577,8 @@ func (app *App) editConfigChecked(mutate func(*config.Editor), check func(*confi
 	if err != nil {
 		return err
 	}
-	if _, _, err := config.Decode(out); err != nil {
+	cfg, _, err := config.Decode(out)
+	if err != nil {
 		return err
 	}
 	if check != nil {
@@ -577,15 +587,11 @@ func (app *App) editConfigChecked(mutate func(*config.Editor), check func(*confi
 			return err
 		}
 		if !bytes.Equal(latest, data) {
-			return errReviewedChromeProfileChanged()
+			return errConfigEditedDuringSave
 		}
 	}
 	if err := patch.WriteFileAtomic(app.ConfigPath, out, 0o600); err != nil {
 		return l10n.Errorf("write config: %w", err)
-	}
-	cfg, _, err := config.Load(app.ConfigPath)
-	if err != nil {
-		return l10n.Errorf("reload config after edit: %w", err)
 	}
 	app.Config = cfg
 	return nil

@@ -35,6 +35,11 @@ func runEdit(ctx context.Context, app *App, opts commonOpts) int {
 	if _, err := os.Stat(app.ConfigPath); os.IsNotExist(err) {
 		return finish(opts, app.errConfigNotFound())
 	}
+	held, err := app.acquireConfigLock()
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer held.Release()
 	editor := app.Env.Getenv("VISUAL")
 	if editor == "" {
 		editor = app.Env.Getenv("EDITOR")

@@ -973,6 +973,8 @@ result: parse or validation problems exit `2` (`invalid_config`) with the
 error, soft issues print as warnings. A missing config exits `7` pointing
 at `kae init`; an editor that exits non-zero is reported with exit `1`
 (the file is left as the editor last saved it; nothing is rolled back).
+Other kae config updates report the lock as busy while the editor is open. Use an editor command that waits for its
+window when it otherwise launches in the background.
 
 ## kae add Semantics
 
@@ -2449,8 +2451,11 @@ the next browser login uses the new selection. The paired native app talks
 to its CLI through `__chrome-profiles <tool> <account>`. The JSON response
 contains `schema_version`, `tool`, `account`, `selection`, `directories`,
 and `selection_revision`. To save, append a directory from the list or
-`dedicated`, followed by the returned revision. The CLI rejects a stale
-selection or a missing profile directory.
+`dedicated`, followed by the returned revision. If existing directories cannot
+be inspected, the response sets `directories_unavailable: true`. For a
+linked config or syntax the comment-preserving editor cannot edit,
+`mapping_read_only: true` directs changes to `kae edit`. The CLI rejects a
+stale selection or a missing profile directory.
 
 `--dry-run` previews the setup without opening Chrome or writing the profile.
 JSON reports `schema_version`, `tool`, `account`, and `status`.

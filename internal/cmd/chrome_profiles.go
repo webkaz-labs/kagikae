@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,15 +16,15 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-const chromeSelectionDedicated = "dedicated"
-
 type chromeProfilesReport struct {
-	SchemaVersion int      `json:"schema_version"`
-	Tool          string   `json:"tool"`
-	Account       string   `json:"account"`
-	Selection     string   `json:"selection"`
-	Directories   []string `json:"directories"`
-	Revision      string   `json:"selection_revision"`
+	SchemaVersion          int      `json:"schema_version"`
+	Tool                   string   `json:"tool"`
+	Account                string   `json:"account"`
+	Selection              string   `json:"selection"`
+	Directories            []string `json:"directories"`
+	Revision               string   `json:"selection_revision"`
+	DirectoriesUnavailable bool     `json:"directories_unavailable,omitempty"`
+	MappingReadOnly        bool     `json:"mapping_read_only,omitempty"`
 }
 
 func cmdChromeProfiles(ctx context.Context, args []string) int {
@@ -46,9 +48,14 @@ func runChromeProfiles(ctx context.Context, app *App, args []string) (chromeProf
 		return chromeProfilesReport{}, errf(constants.ExitUnsupported, "selecting a Chrome profile requires macOS")
 	}
 	if err := app.requireConfigFile(); err != nil {
-		return chromeProfilesReport{}, err
+		return chromeProfilesReport{}, errf(exitOf(err), "Chrome profile settings are unavailable")
 	}
 	if len(args) == 4 {
+		toolLocks, err := app.acquireLocks([]string{tool})
+		if err != nil {
+			return chromeProfilesReport{}, errf(exitOf(err), "Chrome profile settings are unavailable")
+		}
+		defer releaseLocks(toolLocks)
 		held, err := app.acquireConfigLock()
 		if err != nil {
 			return chromeProfilesReport{}, err
@@ -56,7 +63,7 @@ func runChromeProfiles(ctx context.Context, app *App, args []string) (chromeProf
 		defer held.Release()
 		cfg, _, err := config.Load(app.ConfigPath)
 		if err != nil {
-			return chromeProfilesReport{}, err
+			return chromeProfilesReport{}, errf(constants.ExitInvalidConfig, "Chrome profile settings are unavailable")
 		}
 		app.Config = cfg
 	}
@@ -65,15 +72,17 @@ func runChromeProfiles(ctx context.Context, app *App, args []string) (chromeProf
 		return chromeProfilesReport{}, errf(constants.ExitNotFound, "expected a registered Claude or Codex account")
 	}
 	alias := app.configuredChromeAlias(tool, name)
-	selection := chromeSelectionDedicated
+	selection := constants.ReloginChromeDedicated
 	if alias != "" {
 		selection = app.Config.Browser.Profiles[alias].Directory
 	}
 	identity := reloginReviewDigest(metadata.Identity, metadata.ClaudeIdentityDigest, metadata.CapturedAt.String())
+	directories, available := chromeProfileDirectories(app.Env.Home)
 	report := chromeProfilesReport{
 		SchemaVersion: constants.SchemaVersion, Tool: tool, Account: name, Selection: selection,
 		Revision:    reloginReviewDigest(tool, name, alias, selection, identity),
-		Directories: chromeProfileDirectories(app.Env.Home),
+		Directories: directories, DirectoriesUnavailable: !available,
+		MappingReadOnly: !canEditChromeMapping(app.ConfigPath),
 	}
 	if len(args) == 2 {
 		return report, nil
@@ -82,15 +91,18 @@ func runChromeProfiles(ctx context.Context, app *App, args []string) (chromeProf
 	if args[3] != report.Revision {
 		return chromeProfilesReport{}, errReviewedChromeProfileChanged()
 	}
-	if choice == selection {
-		return report, nil
-	}
-	if choice != chromeSelectionDedicated && chromeDirectoryStatus(app.Env.Home, choice) != constants.ReloginChromeDirectoryPresent {
+	if choice != constants.ReloginChromeDedicated && chromeDirectoryStatus(app.Env.Home, choice) != constants.ReloginChromeDirectoryPresent {
 		return chromeProfilesReport{}, errf(constants.ExitUnsafeRefused, "Chrome profile directory is unavailable").
 			withReason(constants.ReloginReasonBrowserProfileUnavailable)
 	}
+	if choice == selection {
+		return report, nil
+	}
+	if report.MappingReadOnly {
+		return chromeProfilesReport{}, errf(constants.ExitUnsafeRefused, "Use kae edit to change this Chrome profile mapping")
+	}
 	alias = ""
-	if choice != chromeSelectionDedicated {
+	if choice != constants.ReloginChromeDedicated {
 		alias = chromeAliasForDirectory(app.Config.Browser, choice)
 	}
 	browser := app.Config.Browser
@@ -98,33 +110,49 @@ func runChromeProfiles(ctx context.Context, app *App, args []string) (chromeProf
 		ed.SetChromeMapping(tool, name, alias, choice)
 	}, func(current *config.Config) error {
 		if !reflect.DeepEqual(browser, current.Browser) {
-			return errReviewedChromeProfileChanged()
+			return errConfigEditedDuringSave
 		}
 		return nil
 	}); err != nil {
-		return chromeProfilesReport{}, err
+		if errors.Is(err, errConfigEditedDuringSave) {
+			return chromeProfilesReport{}, errReviewedChromeProfileChanged()
+		}
+		return chromeProfilesReport{}, errf(exitOf(err), "Could not save the Chrome profile mapping")
 	}
 	report.Selection = choice
 	report.Revision = reloginReviewDigest(tool, name, alias, choice, identity)
 	return report, nil
 }
 
-func chromeProfileDirectories(home string) []string {
+func canEditChromeMapping(path string) bool {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil || resolved != path {
+		return false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	_, err = config.NewEditor(raw)
+	return err == nil
+}
+
+func chromeProfileDirectories(home string) ([]string, bool) {
 	found := []string{}
 	fd, err := openChromeDataDirectory(home)
 	if err != nil {
-		return found
+		return found, errors.Is(err, os.ErrNotExist)
 	}
 	defer unix.Close(fd)
 	readFD, err := unix.Openat(fd, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return found
+		return found, false
 	}
 	root := os.NewFile(uintptr(readFD), "Chrome")
 	defer root.Close()
 	entries, err := root.ReadDir(-1)
 	if err != nil {
-		return found
+		return found, false
 	}
 	for _, entry := range entries {
 		name := entry.Name()
@@ -137,7 +165,7 @@ func chromeProfileDirectories(home string) []string {
 		}
 	}
 	slices.Sort(found)
-	return found
+	return found, true
 }
 
 func chromeAliasForDirectory(settings *config.Browser, directory string) string {

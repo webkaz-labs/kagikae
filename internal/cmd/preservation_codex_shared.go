@@ -40,6 +40,10 @@ func (app *App) acquireCodexSharedCredentialLease(name string) (func(), error) {
 }
 
 func (app *App) acquireCodexSharedCredentialLocks(name string) ([]*lock.Lock, error) {
+	return app.acquireCodexSharedCredentialLocksChecked(name, checkCodexSharedCredentialIdle)
+}
+
+func (app *App) acquireCodexSharedCredentialLocksChecked(name string, check func(string) error) ([]*lock.Lock, error) {
 	if !config.ValidFileName(name) {
 		return nil, errf(constants.ExitUsage, "invalid account name")
 	}
@@ -54,7 +58,7 @@ func (app *App) acquireCodexSharedCredentialLocks(name string) ([]*lock.Lock, er
 		return nil, err
 	}
 	locks := append([]*lock.Lock{lease}, lifecycle...)
-	if err := checkCodexSharedCredentialIdle(app.codexSharedRunHome(name)); err != nil {
+	if err := check(app.codexSharedRunHome(name)); err != nil {
 		releaseLocks(locks)
 		return nil, err
 	}

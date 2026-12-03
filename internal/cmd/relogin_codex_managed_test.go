@@ -29,6 +29,9 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 		code int
 	}{
 		{"apply", constants.ExitOK},
+		{"missing server directory", constants.ExitOK},
+		{"orphaned engine", constants.ExitLockBusy},
+		{"replaced reference", constants.ExitLockBusy},
 		{"apply-missing-auth", constants.ExitOK},
 		{"lease-busy", constants.ExitLockBusy},
 		{"upstream-commit-busy", constants.ExitLockBusy},
@@ -64,6 +67,33 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 			}
 			home := app.codexSharedRunHome("main")
 			live := filepath.Join(home, codexSharedAuthFile)
+			refPath := filepath.Join(home, codexTUIReference)
+			var reference string
+			switch tc.mode {
+			case "missing server directory", "orphaned engine", "replaced reference":
+				serverDir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(serverDir); err != nil {
+					t.Fatal(err)
+				}
+				socket := filepath.Join(serverDir, "app.sock")
+				reference = socket + "\n" + strings.Repeat("a", 64) + "\n" + constants.RunConnectionTerminalLocal
+				writeFile(t, refPath, reference)
+				oldProbe := codexReferenceProcessAbsent
+				t.Cleanup(func() { codexReferenceProcessAbsent = oldProbe })
+				codexReferenceProcessAbsent = func(_ context.Context, path string) bool {
+					if path != socket {
+						t.Fatalf("looked up another server: %q", path)
+					}
+					if tc.mode == "replaced reference" {
+						reference = strings.Replace(reference, strings.Repeat("a", 64), strings.Repeat("b", 64), 1)
+						writeFile(t, refPath, reference)
+					}
+					return tc.mode != "orphaned engine"
+				}
+			}
 			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
 			if tc.mode != "apply-missing-auth" {
 				writeFile(t, live, string(captured))
@@ -132,7 +162,8 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 			report, err := app.reloginManagedCodex(t.Context(), "main",
 				func(ctx context.Context, binary, temp string, env []string, opener func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
 					stagedRoot = temp
-					if tc.mode == "lease-busy" || tc.mode == "global-alias" || tc.mode == "global-auth-alias" || tc.mode == "keychain-capture" || tc.mode == "redirected-auth-lock" {
+					if tc.mode == "lease-busy" || tc.mode == "global-alias" || tc.mode == "global-auth-alias" || tc.mode == "keychain-capture" || tc.mode == "redirected-auth-lock" ||
+						tc.mode == "orphaned engine" || tc.mode == "replaced reference" {
 						t.Fatal("ineligible store reached login")
 					}
 					if l, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName("main")); err == nil {
@@ -160,9 +191,16 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 			if tc.mode == "upstream-commit-busy" && stagedRoot == "" {
 				t.Fatal("expected to reach the final write with the upstream lock held")
 			}
+			if tc.mode == "missing server directory" {
+				if _, err := os.Lstat(refPath); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("stale reference remained: %v", err)
+				}
+			} else if reference != "" && readFile(t, refPath) != reference {
+				t.Fatal("an unverified or replaced reference changed")
+			}
 			want := captured
 			switch tc.mode {
-			case "apply":
+			case "apply", "missing server directory":
 				want = next
 				if report.Scope != constants.ReloginScopeSharedRun || report.PreservationID == "" {
 					t.Fatal("missing scoped preservation receipt")

@@ -98,14 +98,14 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 		if ctx.Err() != nil {
 			return report, preparedCodexApplyCancelled()
 		}
-		release, err := app.acquireCodexSharedCredentialLease(name)
+		leases, err := app.acquireCodexReloginLocks(ctx, name)
 		if err != nil {
 			if exitOf(err) == constants.ExitLockBusy && app.hasRunningCodexReference(name) {
 				return app.applyRunningPreparedCodexLogin(ctx, store, name, err)
 			}
 			return report, err
 		}
-		defer release()
+		defer releaseLocks(leases)
 		return app.applyPreparedCodexLogin(ctx, store, name, nil)
 	}
 	return report, nil

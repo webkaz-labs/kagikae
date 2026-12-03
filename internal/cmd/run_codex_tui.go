@@ -433,14 +433,19 @@ type codexTUIReferenceRecord struct {
 }
 
 func readCodexTUIReference(ctx context.Context, home string) (codexTUIReferenceRecord, error) {
-	const limit = int64(104 + 1 + 2*sha256.Size + 1 + len(constants.RunConnectionTerminalLocal))
-	raw, err := readCodexPrivateRecord(ctx, filepath.Join(home, codexTUIReference), limit)
+	raw, err := readCodexPrivateRecord(ctx, filepath.Join(home, codexTUIReference), int64(codexTUIReferenceLimit))
 	if err != nil {
 		return codexTUIReferenceRecord{}, err
 	}
+	return parseCodexTUIReference(raw), nil
+}
+
+const codexTUIReferenceLimit = 104 + 1 + 2*sha256.Size + 1 + len(constants.RunConnectionTerminalLocal)
+
+func parseCodexTUIReference(raw string) codexTUIReferenceRecord {
 	socket, details, _ := strings.Cut(raw, "\n")
 	key, mode, _ := strings.Cut(details, "\n")
-	return codexTUIReferenceRecord{socket: socket, key: key, mode: mode}, nil
+	return codexTUIReferenceRecord{socket: socket, key: key, mode: mode}
 }
 
 func readCodexPrivateRecord(ctx context.Context, path string, limit int64) (string, error) {

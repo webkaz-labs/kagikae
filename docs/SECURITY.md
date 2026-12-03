@@ -675,9 +675,11 @@ or shared home as a working directory. The command rechecks the store,
 reference and runtime directory. Managed launch preparation opens and
 verifies the private store under the data-root credential lease. It writes
 through the held directory and refuses dispatch if the selected path no
-longer reaches that directory. An unresolved server reference blocks a new
-launch, even when its runtime directory is missing. The data-root lease
-serializes managed launches and reference recovery across runtime directories.
+longer reaches that directory. When the runtime directory is missing, a new
+launch retires the unchanged reference only if the local process check
+confirms that the recorded server is absent. Inconclusive evidence blocks
+launch. The data-root lease serializes managed launches, idle credential
+writers, and reference recovery across runtime directories.
 Device-code login, scheduled
 renewal and restore leave that reference in place. A direct launch outside kae
 can bypass these protections.

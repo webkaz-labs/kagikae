@@ -160,7 +160,8 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 		case action == "status" && result.ExitCode == 64:
 			report, ok = automaticRenewalReport{status: "unsupported"}, true
 		case ok && report.claudeCleanupPending():
-			ok = err == nil && (action == "status" && result.ExitCode == 0 || action == "disable" && result.ExitCode > 0)
+			ok = err == nil && ((action == "status" || action == claudeRenewalFirstEnable) && result.ExitCode == 0 ||
+				action == "disable" && result.ExitCode > 0)
 		default:
 			ok = ok && err == nil && result.ExitCode == 0
 		}

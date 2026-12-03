@@ -41,6 +41,11 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 	if app.automaticReloginEnvironment(constants.ToolClaude) {
 		executable, _ := os.Executable()
 		report, code = app.claudeAutomaticAction(ctx, action, executable, scheduledClaudeAutomaticPass)
+		if action == "status" && report.Status == constants.ReloginAutomaticUnconfigured && report.Reason == "" &&
+			!app.claudeAutomaticExecutablesAvailable(executable) {
+			report.Status = constants.ReloginAutomaticUnsupported
+			report.Reason = constants.ReloginAutomaticExecutableUntrusted
+		}
 	} else {
 		report.Reason = constants.ReloginAutomaticEnvironment
 		if action != "status" {
@@ -65,6 +70,10 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 		reportMessage(report.message())
 	}
 	return code
+}
+
+func (app *App) claudeAutomaticExecutablesAvailable(executable string) bool {
+	return resolveAutomaticExecutable(executable, false) != "" && app.automaticToolExecutable(constants.ToolClaude) != ""
 }
 
 func (report claudeAutomaticReport) message() message {

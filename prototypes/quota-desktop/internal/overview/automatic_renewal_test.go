@@ -320,14 +320,15 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 
 func TestClaudeAutomaticRenewalColdStatusKeepsCleanupPending(t *testing.T) {
 	for _, tc := range []struct {
-		name, reason, feedback string
-		previousCleanup        bool
+		name, reason, feedback        string
+		previousCleanup, staleConsent bool
 	}{
-		{"cold cleanup failure", "job_cleanup_failed", "claudeRenewalCleanupPending", false},
-		{"cold missing binding", "job_binding_missing", "claudeRenewalBindingMissing", false},
-		{"cold unverified job", "job_unverified", "claudeRenewalBindingMissing", false},
-		{"new missing binding", "job_binding_missing", "claudeRenewalBindingMissing", true},
-		{"new unverified job", "job_unverified", "claudeRenewalBindingMissing", true},
+		{"cold cleanup failure", "job_cleanup_failed", "claudeRenewalCleanupPending", false, false},
+		{"cold missing binding", "job_binding_missing", "claudeRenewalBindingMissing", false, false},
+		{"cold unverified job", "job_unverified", "claudeRenewalBindingMissing", false, false},
+		{"new missing binding", "job_binding_missing", "claudeRenewalBindingMissing", true, false},
+		{"new unverified job", "job_unverified", "claudeRenewalBindingMissing", true, false},
+		{"stale consent after disable", "job_cleanup_failed", "claudeRenewalCleanupPending", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
@@ -354,12 +355,25 @@ func TestClaudeAutomaticRenewalColdStatusKeepsCleanupPending(t *testing.T) {
 			}
 			a.ConfigureOverview(reader)
 			a.ConfigureAutomaticRenewal(func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
-				t.Errorf("cold status dispatched a write: %v", req.Args)
+				if tc.staleConsent && reflect.DeepEqual(req.Args, []string{"relogin", "--automatic", "enable-first-use", "claude", "--json"}) {
+					return runner.ReadResult{Stdout: fmt.Appendf(nil,
+						`{"schema_version":1,"status":"disabled","running":false,"reason":%q}`, tc.reason)}, nil
+				}
+				t.Errorf("cold status dispatched an unexpected write: %v", req.Args)
 				return runner.ReadResult{}, errRead
 			})
 			t.Cleanup(a.Close)
 			if tc.previousCleanup {
 				a.claudeRenewal.report = automaticRenewalReport{status: "disabled", reason: "job_cleanup_failed"}
+			}
+			if tc.staleConsent {
+				a.claudeRenewal.report = automaticRenewalReport{status: "pending"}
+				panel := ui.NewTester(a.View, 450, 520)
+				if err := panel.Click(a.text("claudeRenewalEnable")); err != nil {
+					t.Fatal(err)
+				}
+				drainCollection(t, queue, func() bool { return a.claudeRenewal.request == nil })
+				a.Publish = nil
 			}
 			a.setManagementSection(managementApp)
 			drainCollection(t, queue, func() bool {

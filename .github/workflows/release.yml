@@ -85,9 +85,9 @@ jobs:
         run: go run ./scripts/releaseverify --packslip-prepare "$RELEASE_TAG" "$RELEASE_COMMIT" "$RUNNER_TEMP/kae-published"
       - name: Sign the verified archives
         id: packslip
-        # v1.6.0 checks the CLI archive it downloads against the digest map in
+        # The Action checks the CLI archive it downloads against the digest map in
         # this commit, so the SHA pin also pins the signing CLI.
-        uses: jdx/packslip@2af36e792faa28130987c8af509e475c7458405d # v1.6.0; release/v1 schema
+        uses: jdx/packslip@9d5b1c469ba90d26b6dbd0a0162e84a95da524d5 # v1.11.5; release/v1 schema
         with:
           artifacts: ${{ runner.temp }}/kae-published/kae_*.tar.gz
           # Written by --packslip-prepare from the verifier's spec: Linux stays

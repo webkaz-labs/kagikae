@@ -88,15 +88,15 @@ jobs:
       # (source and signer digest are that release.json's source_commit).
       # TestCheckWorkflowSignsWithReleaseSigner keeps PACKSLIP_VERSION equal to
       # signerPackslip, which TestReleaseWorkflowMatchesVerifier ties to the pin's
-      # `# v1.6.0;` comment, and fixes every command below line by line.
+      # `# v1.11.5;` comment, and fixes every command below line by line.
       # github.token only reads public attestations; go test and packslip run
       # without it.
       - name: Signing test
         env:
           GH_TOKEN: ${{ github.token }}
-          PACKSLIP_VERSION: 1.6.0
-          PACKSLIP_SHA256: b57bc18667039138fd23ada4a6b650a6e1d8c4b8c3a6e3695dafc010f8e25537
-          PACKSLIP_SOURCE_COMMIT: 37134cc0968448f4e926052ee412e198fb8d0c54
+          PACKSLIP_VERSION: 1.11.5
+          PACKSLIP_SHA256: 8f69db2646f31a59ccbee65ffd907bd5d0fb7edca772fcdb416d69359ce8630f
+          PACKSLIP_SOURCE_COMMIT: abb59b0244c4aa0a054fed3782e15ba317f69fcb
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/packslip"
@@ -105,7 +105,7 @@ jobs:
           mkdir -p "$dir"
           curl -fsSL --retry 3 -o "$archive" "https://github.com/jdx/packslip/releases/download/v${PACKSLIP_VERSION}/$name.tar.xz"
           echo "$PACKSLIP_SHA256  $archive" | sha256sum -c -
-          # 1.6.0's provenance names this branch, not the tag (docs/RELEASE.md).
+          # The signer's provenance names this branch, not the tag (docs/RELEASE.md).
           # Three tries, 10 s apart, for a transient API or Sigstore failure.
           for attempt in 1 2 3; do
             if gh attestation verify "$archive" --repo jdx/packslip --source-ref refs/heads/release-plz --source-digest "$PACKSLIP_SOURCE_COMMIT" --signer-workflow jdx/packslip/.github/workflows/release.yml --signer-digest "$PACKSLIP_SOURCE_COMMIT" --deny-self-hosted-runners; then

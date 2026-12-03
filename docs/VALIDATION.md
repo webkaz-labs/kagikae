@@ -315,7 +315,7 @@ inside `node_modules` records which).
 
 ## Packslip consumer smoke
 
-Requires mise 2026.9.3 or later and a provenance-verified Packslip 1.6.0 executable
+Requires mise 2026.9.3 or later and a provenance-verified Packslip executable
 on PATH or in `PACKSLIP_BIN`. Packslip stays exactly the release workflow's signer
 version, because the fixture must produce the bundle production publishes; mise is
 a lower bound, and the result's `mise` field records the version exercised. The
@@ -341,8 +341,10 @@ Linux artifacts, and with it both were `gnu`; 1.1.1 gave `gnu` either way), and
 the fixture passed with mise 2026.9.3 and 2026.10.2 signing with Packslip 1.6.0.
 On 2026-10-05, in an Ubuntu 24.04 linux/amd64 container, the signing test passed with
 1.6.0 (the control lost `libc`); 1.1.1 and the fixture were not run there. CI runs the
-signing test with 1.6.0 on linux/amd64 in its `Signing test` step (§ Check retention
-and CI admission).
+signing test with the pinned release signer on linux/amd64 in its `Signing test`
+step (§ Check retention and CI admission). With Packslip 1.11.5, the signing
+test and the fixture passed on macOS arm64 using mise 2026.11.13. The signing
+control still failed on the missing Linux `libc` field.
 The fixture builds the application with `GOPROXY=off` inside the swapped smoke
 HOME, so on a host whose module cache is not already visible there, run
 `go mod download` and export `GOMODCACHE` before the smoke block; the first

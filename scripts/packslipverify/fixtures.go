@@ -26,7 +26,7 @@ const (
 	// signerPackslip matches the release workflow's signer, not the newest
 	// Packslip: the fixture must produce the bundle shape production publishes.
 	// When changing it, run TestSignerCLIStatesSpecLibc with PACKSLIP_BIN set.
-	signerPackslip = "1.6.0"
+	signerPackslip = "1.11.5"
 )
 
 type fixtureServer struct {
@@ -59,6 +59,9 @@ func (f *fixtureServer) handler() *distribution.Fixture {
 		releases = append(releases, r)
 		b, _ := json.Marshal(r)
 		routes[prefix+"/tags/"+tag] = distribution.Response{Body: b}
+		// The fixture publishes only v-prefixed tags. A lookup of the bare
+		// version during fallback must get the same 404 as on GitHub.
+		routes[prefix+"/tags/"+strings.TrimPrefix(tag, "v")] = distribution.Response{Status: 404}
 	}
 	b, _ := json.Marshal(releases)
 	routes[prefix] = distribution.Response{Body: b}

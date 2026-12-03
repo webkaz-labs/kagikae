@@ -192,16 +192,20 @@ func (a automaticReloginAgent) prepare(ctx context.Context, app *App) (automatic
 func (app *App) automaticToolExecutable(tool string) string {
 	path, _ := app.Env.LookPath(tool)
 	for _, candidate := range []string{path, filepath.Join(app.Env.Home, ".local", "bin", tool), filepath.Join("/opt/homebrew/bin", tool), filepath.Join("/usr/local/bin", tool)} {
-		if resolved := resolveAutomaticExecutable(candidate, true); resolved != "" {
-			// The worker has a fixed PATH and need not have a tool manager.
-			if tool == constants.ToolClaude && (filepath.Base(filepath.Dir(candidate)) == "shims" ||
-				filepath.Base(filepath.Dir(resolved)) == "shims" || filepath.Base(resolved) == "mise") {
-				continue
-			}
+		if resolved := resolveAutomaticToolExecutable(candidate, tool); resolved != "" {
 			return resolved
 		}
 	}
 	return ""
+}
+
+func resolveAutomaticToolExecutable(candidate, tool string) string {
+	resolved := resolveAutomaticExecutable(candidate, true)
+	if tool == constants.ToolClaude && (filepath.Base(filepath.Dir(candidate)) == "shims" ||
+		filepath.Base(filepath.Dir(resolved)) == "shims" || filepath.Base(resolved) == "mise") {
+		return ""
+	}
+	return resolved
 }
 
 func (a automaticReloginAgent) replaceCodexBinding(ctx context.Context, app *App, binding, old automaticAgentBinding, replacing bool) error {

@@ -42,7 +42,7 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 		executable, _ := os.Executable()
 		report, code = app.claudeAutomaticAction(ctx, action, executable, scheduledClaudeAutomaticPass)
 		if action == "status" && report.Status == constants.ReloginAutomaticUnconfigured && report.Reason == "" &&
-			!app.claudeAutomaticExecutablesAvailable(executable) {
+			!app.claudeAutomaticExecutablesAvailable(ctx, executable) {
 			report.Status = constants.ReloginAutomaticUnsupported
 			report.Reason = constants.ReloginAutomaticExecutableUntrusted
 		}
@@ -72,8 +72,23 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 	return code
 }
 
-func (app *App) claudeAutomaticExecutablesAvailable(executable string) bool {
-	return resolveAutomaticExecutable(executable, false) != "" && app.automaticToolExecutable(constants.ToolClaude) != ""
+func (app *App) claudeAutomaticExecutablesAvailable(ctx context.Context, executable string) bool {
+	return resolveAutomaticExecutable(executable, false) != "" && app.claudeAutomaticToolExecutable(ctx) != ""
+}
+
+func (app *App) claudeAutomaticToolExecutable(ctx context.Context) string {
+	if direct := app.automaticToolExecutable(constants.ToolClaude); direct != "" {
+		return direct
+	}
+	mise, err := app.Env.LookPath("mise")
+	if err != nil || resolveAutomaticExecutable(mise, true) == "" {
+		return ""
+	}
+	direct, err := app.claudeBrowserExecutable(ctx)
+	if err != nil {
+		return ""
+	}
+	return resolveAutomaticToolExecutable(direct, constants.ToolClaude)
 }
 
 func (report claudeAutomaticReport) message() message {
@@ -211,7 +226,7 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 		}
 	case "enable":
 		binding := automaticAgentBinding{
-			kae: kae, toolPath: app.automaticToolExecutable(constants.ToolClaude),
+			kae: kae, toolPath: app.claudeAutomaticToolExecutable(ctx),
 		}
 		held, err := app.acquireNamedLock(agent.lockName, reloginWatchBusy)
 		if err != nil {

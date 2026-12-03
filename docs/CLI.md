@@ -2225,8 +2225,10 @@ Add `claude` after the action to select Claude's independent choice. The
 Claude job requires the default macOS login home, kagikae roots and Claude
 home, plus trusted installed kae and Claude executables. When available,
 `enable claude` registers a per-user job for one bounded pass every minute.
-Use a direct Claude executable or a symlink to it. If the job is bound to
-another installation, disable it before enabling the new paths.
+The job binds to a trusted Claude executable. For a recognized mise shim,
+kae resolves the installed executable with `mise which claude` before
+registering the job. If the job is bound to another installation, disable
+it before enabling the new paths.
 Enable requires access to the installation lock beside the resolved kae
 executable. Pending and confirmed job plists must each fit in 4,096 bytes
 after XML escaping.

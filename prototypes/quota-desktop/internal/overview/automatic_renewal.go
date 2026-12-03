@@ -136,6 +136,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 	request := &automaticRenewalRequest{action: action, cancel: cancel, done: make(chan struct{})}
 	r.request = request
 	reader, write, publish := a.Reader, r.write, a.Publish
+	usePersistent := persistent != nil && (action != "status" || claude && !persistent.unavailable)
 	go func() {
 		args := []string{"relogin", "--automatic", action}
 		if claude {
@@ -145,14 +146,17 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 		run := write
 		if action == "status" {
 			run = runner.SwitchRun(reader.run)
-		} else if persistent != nil {
+		}
+		if usePersistent {
 			requestArgs.Binary = persistent.binary
 			requestArgs.Dir = filepath.Dir(persistent.binary)
 			run = persistent.runner.SwitchCommand
+			if action == "status" {
+				run = runner.SwitchRun(persistent.runner.ReadCommand)
+			}
 		}
 		result, err := run(ctx, requestArgs)
-		stableChanged := action != "status" && persistent != nil && err != nil &&
-			persistent.check(persistent.binary) != nil
+		stableChanged := usePersistent && err != nil && persistent.check(persistent.binary) != nil
 		report, ok := decodeToolAutomaticRenewal(result.Stdout, claude)
 		switch {
 		case ctx.Err() != nil:

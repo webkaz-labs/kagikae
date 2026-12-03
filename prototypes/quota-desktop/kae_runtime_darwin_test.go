@@ -141,9 +141,13 @@ printf '%s\n' "$0|$*|$XDG_CONFIG_HOME|$XDG_DATA_HOME|$XDG_STATE_HOME" >> "$KAE_R
 			if mode == "stale" {
 				writeFixture(stableBinary, fixture+"# replaced while the app was open\n")
 			}
+			claudeStatusBinary := appBinary
+			if mode == "paired" || mode == "linked-bin" || mode == "stale" {
+				claudeStatusBinary = stableBinary
+			}
 			wantCalls := []string{
 				appBinary + "|relogin --automatic status --json|" + effectiveRoots,
-				appBinary + "|relogin --automatic status claude --json|" + effectiveRoots,
+				claudeStatusBinary + "|relogin --automatic status claude --json|" + effectiveRoots,
 			}
 			persistent := mode == "paired" || mode == "linked-bin" || mode == "explicit"
 			writeBinary := stableBinary

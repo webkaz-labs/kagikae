@@ -279,15 +279,23 @@ func (app *App) preserveAndWriteManagedCodexLogin(ctx context.Context, observed 
 		return "", err
 	}
 	store := app.preservationStore(backend)
-	var payloadDirectory preservation.HeldDirectory
+	var payloadDirectory *preservation.HeldDirectory
 	if fence != nil {
 		if !fence.current(ctx) {
 			return "", errCodexStoreFenceChanged()
 		}
 		if backend.Name() == secret.BackendFile {
-			payloadDirectory = preservation.HeldDirectory{Path: fence.configuredData, Root: fence.dataRoot}
+			payloadDirectory = &preservation.HeldDirectory{}
+			defer func() {
+				if payloadDirectory.Root != nil {
+					payloadDirectory.Root.Close()
+				}
+			}()
 		}
-		store.Backend = codexPreservationBackend{Backend: backend, data: app.Paths.DataDir, root: fence.dataRoot}
+		store.Backend = &codexPreservationBackend{
+			Backend: backend, data: app.Paths.DataDir, configuredData: fence.configuredData,
+			root: fence.dataRoot, payload: payloadDirectory,
+		}
 		dir := store.Dir
 		if pathWithin(dir, app.Paths.DataDir) {
 			dir = app.codexSharedPathAt(fence.data, dir)
@@ -315,14 +323,21 @@ func (app *App) preserveAndWriteManagedCodexLogin(ctx context.Context, observed 
 
 type codexPreservationBackend struct {
 	secret.Backend
-	data string
-	root *os.Root
+	data           string
+	configuredData string
+	root           *os.Root
+	payload        *preservation.HeldDirectory
+	key            string
 }
 
-func (b codexPreservationBackend) bind(key string, mode codexDirMode) (secret.Backend, func(), error) {
+func (b *codexPreservationBackend) bind(key string, mode codexDirMode) (secret.Backend, func(), error) {
 	parent, file := secret.FileBackendParent(b.Backend, key)
 	if !file {
 		return b.Backend, func() {}, nil
+	}
+	if b.payload != nil && key == b.key {
+		backend, err := secret.FileBackendAt(b.Backend, key, b.payload.Root)
+		return backend, func() {}, err
 	}
 	relative, err := filepath.Rel(b.data, parent)
 	if err != nil {
@@ -337,10 +352,15 @@ func (b codexPreservationBackend) bind(key string, mode codexDirMode) (secret.Ba
 		root.Close()
 		return nil, nil, err
 	}
+	if b.payload != nil && mode == createDurableCodexDir {
+		b.key = key
+		*b.payload = preservation.HeldDirectory{Path: filepath.Join(b.configuredData, relative), Root: root}
+		return backend, func() {}, nil
+	}
 	return backend, func() { root.Close() }, nil
 }
 
-func (b codexPreservationBackend) Get(ctx context.Context, key string) ([]byte, bool, error) {
+func (b *codexPreservationBackend) Get(ctx context.Context, key string) ([]byte, bool, error) {
 	backend, closeRoot, err := b.bind(key, openCodexDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
@@ -352,7 +372,7 @@ func (b codexPreservationBackend) Get(ctx context.Context, key string) ([]byte, 
 	return backend.Get(ctx, key)
 }
 
-func (b codexPreservationBackend) Set(ctx context.Context, key string, value []byte) error {
+func (b *codexPreservationBackend) Set(ctx context.Context, key string, value []byte) error {
 	backend, closeRoot, err := b.bind(key, createDurableCodexDir)
 	if err != nil {
 		return err
@@ -361,7 +381,7 @@ func (b codexPreservationBackend) Set(ctx context.Context, key string, value []b
 	return backend.Set(ctx, key, value)
 }
 
-func (b codexPreservationBackend) Delete(ctx context.Context, key string) error {
+func (b *codexPreservationBackend) Delete(ctx context.Context, key string) error {
 	backend, closeRoot, err := b.bind(key, openCodexDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil

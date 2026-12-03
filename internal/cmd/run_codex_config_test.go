@@ -14,6 +14,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
 func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
@@ -610,8 +611,11 @@ func TestPreparedCodexReloginAppliesAtNextInteractiveLaunch(t *testing.T) {
 	for _, replacement := range []string{
 		"unchanged store",
 		"data root replaced during preservation",
+		"payload parent replaced during ready publication",
 		"inventory replaced during ready publication",
 		"inventory replaced during credential write",
+		"inventory replaced by final approval clock",
+		"managed home replaced during final backup read",
 		"ready record no longer visible during credential write",
 	} {
 		t.Run(replacement, func(t *testing.T) {
@@ -672,20 +676,68 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 		}
 		writeFile(t, filepath.Join(home, codexSharedSourceFile), source)
 		data, inventory := app.Paths.DataDir, app.Paths.PreservationsDir()
-		displaced := data
-		if replacement != "data root replaced during preservation" {
-			displaced = inventory
+		backend, err := app.secretBackend()
+		if err != nil {
+			t.Fatal(err)
 		}
-		original := displaced + "-original"
+		store := app.preservationStore(backend)
+		var prior []preservation.Record
+		if replacement == "inventory replaced during credential write" {
+			origin, _, err := app.codexSharedStoreOrigin(ctx, "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, payload := range []string{"fixture-first", "fixture-second", "fixture-third"} {
+				saved, err := store.Save(ctx, origin, []byte(payload), "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				prior = append([]preservation.Record{saved.Record}, prior...)
+			}
+		}
+		displaced := inventory
+		switch replacement {
+		case "data root replaced during preservation":
+			displaced = data
+		case "managed home replaced during final backup read":
+			displaced = home
+		}
 		sync := patch.SyncFile
 		t.Cleanup(func() { patch.SyncFile = sync })
 		replaced := false
+		moveDirectory := func() {
+			if err := os.Rename(displaced, displaced+"-original"); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(displaced, "fixture"), "keep")
+			replaced = true
+		}
+		atFinalWrite := func() bool {
+			_, err := os.Stat(filepath.Join(home, "auth.lock"))
+			return !replaced && err == nil
+		}
+		switch replacement {
+		case "inventory replaced by final approval clock":
+			now := app.Now
+			app.Now = func() time.Time {
+				if atFinalWrite() {
+					moveDirectory()
+				}
+				return now()
+			}
+		case "managed home replaced during final backup read":
+			app.backendForTest = preservationReadHook{Backend: backend, beforeRead: func() {
+				if atFinalWrite() {
+					moveDirectory()
+				}
+			}}
+		}
 		patch.SyncFile = func(f *os.File) error {
 			if replaced {
 				return sync(f)
 			}
 			switch replacement {
-			case "inventory replaced during ready publication":
+			case "inventory replaced during ready publication", "payload parent replaced during ready publication":
 				if filepath.Base(filepath.Dir(f.Name())) != filepath.Base(inventory) {
 					return sync(f)
 				}
@@ -696,26 +748,32 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 				if record.State != constants.PreservationStateReady {
 					return sync(f)
 				}
+				if replacement == "payload parent replaced during ready publication" {
+					var ok bool
+					displaced, ok = secret.FileBackendParent(backend, secret.NSPreservation+"/"+record.ID+"/payload")
+					if !ok {
+						t.Fatal("expected file-backed preservation payload")
+					}
+				}
 			case "inventory replaced during credential write", "ready record no longer visible during credential write":
 				if !strings.HasPrefix(filepath.Base(f.Name()), ".kae-auth-") {
 					return sync(f)
 				}
+			case "inventory replaced by final approval clock", "managed home replaced during final backup read":
+				return sync(f)
 			}
 			if replacement == "ready record no longer visible during credential write" {
 				records, err := preservation.ListRecords(inventory)
 				if err != nil || len(records) != 1 || records[0].State != constants.PreservationStateReady {
 					t.Fatalf("expected one published record: %v, %v", records, err)
 				}
-				if err := os.Rename(filepath.Join(inventory, records[0].ID+".json"), original+".json"); err != nil {
+				if err := os.Rename(filepath.Join(inventory, records[0].ID+".json"), displaced+"-original.json"); err != nil {
 					t.Fatal(err)
 				}
+				replaced = true
 			} else {
-				if err := os.Rename(displaced, original); err != nil {
-					t.Fatal(err)
-				}
-				writeFile(t, filepath.Join(displaced, "fixture"), "keep")
+				moveDirectory()
 			}
-			replaced = true
 			return sync(f)
 		}
 		if replacement == "data root replaced during preservation" {
@@ -728,12 +786,19 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 			defer fence.lease.Release()
 			defer fence.close()
 			report, applied, applyErr := app.applyPendingManagedCodexLoginUnderLease(ctx, "main", fence)
-			if applied || report.PreservationID != "" {
+			keepID := replacement == "managed home replaced during final backup read"
+			if applied || (report.PreservationID != "") != keepID {
 				t.Fatalf("reported an applied approval or a displaced copy: %+v", report)
+			}
+			if keepID {
+				if _, payload, err := store.Load(ctx, report.PreservationID); err != nil || string(payload) != string(old) {
+					t.Fatalf("backup became unavailable after home displacement: %v", err)
+				}
 			}
 			err = applyErr
 		}
 		patch.SyncFile = sync
+		original := displaced + "-original"
 		if !replaced || exitOf(err) != constants.ExitUnsafeRefused || browserCalls != 1 {
 			t.Fatalf("replaced root was not refused during startup: %v (browser calls: %d)", err, browserCalls)
 		}
@@ -744,26 +809,32 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 				t.Fatalf("replacement directory entries = %v, %v", entries, err)
 			}
 		}
-		if displaced == data {
+		switch displaced {
+		case data:
 			auth = app.codexSharedPathAt(original, auth)
+		case home:
+			auth = filepath.Join(original, codexSharedAuthFile)
 		}
 		if got := readFile(t, auth); got != string(old) {
 			t.Fatal("startup applied an approval after its preservation became unavailable")
 		}
-		if displaced == data || strings.HasPrefix(replacement, "inventory replaced") {
+		payloadMoved := replacement == "payload parent replaced during ready publication"
+		if displaced == data || payloadMoved || strings.HasPrefix(replacement, "inventory replaced") {
 			metadata := inventory
 			if displaced == inventory {
 				metadata = original
 			}
 			records, err := preservation.ListRecords(metadata)
-			if err != nil || len(records) != 0 {
-				t.Fatalf("displaced save left metadata behind: %v, %v", records, err)
+			if err != nil || !slices.Equal(records, prior) {
+				t.Fatalf("displaced save changed the prior inventory: %v, %v", records, err)
 			}
 		}
-		if displaced == data {
-			backend, err := app.secretBackend()
-			if err != nil {
-				t.Fatal(err)
+		if displaced == data || payloadMoved {
+			if payloadMoved {
+				entries, err := os.ReadDir(original)
+				if err != nil || len(entries) != 0 {
+					t.Fatalf("displaced payload was left behind: %v, %v", entries, err)
+				}
 			}
 			origin := preservation.Origin{
 				Directory: app.Env.Home, Tool: constants.ToolCodex, BoundAccount: "side",
@@ -782,4 +853,16 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 	if browserCalls != 1 || readFile(t, auth) != string(newGrant) {
 		t.Fatalf("startup failed to apply the approval without reopening the browser, calls = %d", browserCalls)
 	}
+}
+
+type preservationReadHook struct {
+	secret.Backend
+	beforeRead func()
+}
+
+func (b preservationReadHook) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	if strings.HasPrefix(key, secret.NSPreservation+"/") {
+		b.beforeRead()
+	}
+	return b.Backend.Get(ctx, key)
 }

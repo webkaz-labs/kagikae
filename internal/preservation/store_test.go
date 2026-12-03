@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -197,8 +198,11 @@ func TestSaveAndApplyDisplacementCleansOnlyNewRecords(t *testing.T) {
 			ctx := t.Context()
 			s, o := fixture(t, 100)
 			prior := save(t, s, o, "original")
+			save(t, s, o, "second")
+			save(t, s, o, "third")
+			before := records(t, s)
 			moved := s.Dir + "-moved"
-			result, err := s.SaveAndApply(ctx, o, []byte(payload), s.Backend, HeldDirectory{}, func(recheck func() error) error {
+			result, err := s.SaveAndApply(ctx, o, []byte(payload), s.Backend, nil, func(recheck func() error) error {
 				if _, err := s.List(ctx); !errors.Is(err, lock.ErrBusy) {
 					t.Fatalf("inventory lock was released early: %v", err)
 				}
@@ -211,11 +215,11 @@ func TestSaveAndApplyDisplacementCleansOnlyNewRecords(t *testing.T) {
 				t.Fatalf("displaced publication reported as available: %+v %v", result, err)
 			}
 			s.Dir = moved
-			if rs := records(t, s); len(rs) != 1 || rs[0] != prior {
+			if rs := records(t, s); !slices.Equal(rs, before) {
 				t.Fatalf("displacement changed earlier records or left a new one: %+v", rs)
 			}
 			values := s.Backend.(*secrettest.MemBackend).Values
-			if len(values) != 1 || string(values[secretRef(prior.ID)]) != "original" {
+			if len(values) != 3 || string(values[secretRef(prior.ID)]) != "original" {
 				t.Fatal("displacement changed the earlier payload or left a new one")
 			}
 		})
@@ -227,7 +231,7 @@ func TestSaveAndApplyRetainsAmbiguousReservation(t *testing.T) {
 	s, o := fixture(t, 100)
 	backend := &failingBackend{Backend: s.Backend, setAfterWrite: true}
 	s.Backend = backend
-	_, err := s.SaveAndApply(ctx, o, []byte("new"), backend, HeldDirectory{}, func(func() error) error {
+	_, err := s.SaveAndApply(ctx, o, []byte("new"), backend, nil, func(func() error) error {
 		t.Fatal("ambiguous save reached the live write")
 		return nil
 	})

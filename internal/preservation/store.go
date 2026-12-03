@@ -300,7 +300,7 @@ func (s Store) Save(ctx context.Context, origin Origin, data []byte, protectID s
 // SaveAndApply keeps the inventory locked until the caller finishes the live
 // write. The caller must recheck publication within apply at its last
 // authorization point.
-func (s Store) SaveAndApply(ctx context.Context, origin Origin, data []byte, visibleBackend secret.Backend, payloadDirectory HeldDirectory, apply func(recheck func() error) error) (SaveResult, error) {
+func (s Store) SaveAndApply(ctx context.Context, origin Origin, data []byte, visibleBackend secret.Backend, payloadDirectory *HeldDirectory, apply func(recheck func() error) error) (SaveResult, error) {
 	if !validOrigin(origin) {
 		return SaveResult{}, errors.New("invalid preservation origin")
 	}
@@ -327,7 +327,10 @@ func (s Store) SaveAndApply(ctx context.Context, origin Origin, data []byte, vis
 		if err := metadata.check(); err != nil {
 			return err
 		}
-		return payloadDirectory.check()
+		if payloadDirectory != nil {
+			return payloadDirectory.check()
+		}
+		return nil
 	}
 	if err := checkDirectories(); err != nil {
 		return SaveResult{}, err
@@ -351,19 +354,27 @@ func (s Store) SaveAndApply(ctx context.Context, origin Origin, data []byte, vis
 		}
 		return err
 	}
-	saved, err := s.save(ctx, origin, data, "", false, confirm)
-	if err != nil {
-		return SaveResult{}, err
-	}
-	var publicationErr error
-	err = apply(func() error {
-		if publicationErr == nil {
-			publicationErr = confirm(saved)
+	published := false
+	saved, err := s.save(ctx, origin, data, "", false, func(saved SaveResult) error {
+		if err := confirm(saved); err != nil {
+			return err
 		}
-		return publicationErr
+		published = true
+		var publicationErr error
+		applyErr := apply(func() error {
+			if publicationErr == nil {
+				publicationErr = confirm(saved)
+			}
+			published = publicationErr == nil
+			return publicationErr
+		})
+		if publicationErr != nil {
+			return publicationErr
+		}
+		return applyErr
 	})
-	if publicationErr != nil {
-		return SaveResult{}, publicationErr
+	if !published {
+		return SaveResult{}, err
 	}
 	return saved, err
 }

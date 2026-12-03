@@ -475,6 +475,9 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, fence *
 			if targetErr == nil {
 				targetErr = checkAuthorization()
 			}
+			if targetErr == nil && !staged.expiresAt.IsZero() && !app.Now().Before(staged.expiresAt) {
+				targetErr = preparedCodexChanged()
+			}
 			checkedPreservation = true
 			if err := checkPreservation(); err != nil {
 				return err
@@ -485,8 +488,8 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, fence *
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if !staged.expiresAt.IsZero() && !app.Now().Before(staged.expiresAt) {
-				return preparedCodexChanged()
+			if (fence != nil && !fence.current(ctx)) || !observed.source.current(ctx) {
+				return changed
 			}
 			writeAuthorized = true
 			return nil

@@ -33,6 +33,7 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 		{"orphaned engine", constants.ExitLockBusy},
 		{"replaced reference", constants.ExitLockBusy},
 		{"runtime directory reappeared", constants.ExitLockBusy},
+		{"other runtime holds store lease", constants.ExitLockBusy},
 		{"apply-missing-auth", constants.ExitOK},
 		{"lease-busy", constants.ExitLockBusy},
 		{"upstream-commit-busy", constants.ExitLockBusy},
@@ -71,10 +72,22 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 			refPath := filepath.Join(home, codexTUIReference)
 			var reference string
 			switch tc.mode {
-			case "missing server directory", "orphaned engine", "replaced reference", "runtime directory reappeared":
+			case "missing server directory", "orphaned engine", "replaced reference", "runtime directory reappeared", "other runtime holds store lease":
 				var socket string
 				socket, reference = seedMissingCodexRuntime(t, home)
-				app.codexSocketUnusedForTest = func(_ context.Context, path string) bool {
+				if tc.mode == "other runtime holds store lease" {
+					other := *app
+					other.Paths.RuntimeDir = t.TempDir()
+					fence, err := other.lockCodexStoreFence(t.Context(), "main")
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(fence.lease.Release)
+				}
+				app.codexSocketUnusedForTest = func(_ context.Context, path, _ string) bool {
+					if tc.mode == "other runtime holds store lease" {
+						t.Fatal("probe reached an occupied store")
+					}
 					if path != socket {
 						t.Fatalf("looked up another server: %q", path)
 					}

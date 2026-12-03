@@ -196,7 +196,7 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 			}
 			if test.name == "apply after server directory disappears" {
 				socket, _ := seedMissingCodexRuntime(t, home)
-				app.codexSocketUnusedForTest = func(_ context.Context, target string) bool {
+				app.codexSocketUnusedForTest = func(_ context.Context, target, _ string) bool {
 					return target == socket
 				}
 			}

@@ -119,6 +119,11 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 		return finish(opts, err)
 	}
 	defer runLock.Release()
+	fence, err := app.lockCodexStoreFence(ctx, target.Account)
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer fence.lease.Release()
 
 	if err := ensureCodexTUIStopped(app.codexSharedRunHome(target.Account)); err != nil {
 		return finish(opts, err)
@@ -127,9 +132,15 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if err != nil {
 		return finish(opts, err)
 	}
+	if fence.lease != nil && (home != fence.home || !fence.current(ctx)) {
+		return finish(opts, errReviewedChromeProfileChanged())
+	}
 	env := []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
 	child = codexChildWithoutDaemon(child)
 	locks := append(lifecycle, runLock)
+	if fence.lease != nil {
+		locks = append(locks, fence.lease)
+	}
 	if filepath.Base(child[0]) == constants.ToolCodex {
 		ctx = runner.WithCodexConnection(ctx, app.codexConnectionScope(target.Account), constants.RunConnectionDirect, "", locks...)
 	}

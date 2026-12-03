@@ -271,7 +271,7 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 	defer pendingLock.Close()
 	defer store.close()
 
-	leases, err := app.acquireCodexReloginLocks(ctx, name)
+	leases, err := app.acquireCodexReloginLocks(ctx, name, store)
 	if err != nil {
 		if changed := app.recheckCodexRunSelection(ctx, name); changed != nil {
 			return report, changed
@@ -286,7 +286,7 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 		if err != nil || report.Status != constants.ReloginStatusPrepared {
 			return report, err
 		}
-		leases, err := app.acquireCodexReloginLocks(ctx, name)
+		leases, err := app.acquireCodexReloginLocks(ctx, name, store)
 		if err != nil {
 			if changed := app.recheckCodexRunSelection(ctx, name); changed != nil {
 				return report, changed

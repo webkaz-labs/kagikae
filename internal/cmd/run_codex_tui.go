@@ -222,6 +222,11 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		return "", nil, err
 	}
 	defer lease.Close()
+	fence, err := app.lockCodexStoreFence(ctx, target.Account)
+	if err != nil {
+		return "", nil, err
+	}
+	defer fence.lease.Close()
 
 	if err := ensureCodexTUIStopped(app.codexSharedRunHome(target.Account)); err != nil {
 		return "", nil, err
@@ -229,6 +234,9 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 	home, err := app.prepareCodexSharedRun(ctx, target.Account, launch)
 	if err != nil {
 		return "", nil, err
+	}
+	if fence.lease != nil && (home != fence.home || !fence.current(ctx)) {
+		return "", nil, errReviewedChromeProfileChanged()
 	}
 	env := codexTUIEnv(home, target)
 	if terminal {
@@ -246,16 +254,6 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		}
 	}()
 
-	// Publish the reference under the same data-root lock as manual relogin
-	// even if the launcher and the app have different runtime roots.
-	publication, err := app.acquirePreparedCodexLock(ctx, target.Account)
-	if err != nil {
-		return "", nil, err
-	}
-	defer publication.Release()
-	if err := ensureCodexTUIStopped(home); err != nil {
-		return "", nil, err
-	}
 	dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
 	if err != nil {
 		return "", nil, err
@@ -288,7 +286,11 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		return "", nil, err
 	}
 	serverEnv := codexTUIServerEnv(env, terminal, passEnv)
-	done, err := runner.StartCodexTUIGuard(ctx, serverEnv, append([]*lock.Lock{lease}, lifecycle...), refFile, binary, socket, app.Paths.LocksDir(), setup, clients)
+	leases := append([]*lock.Lock{lease}, lifecycle...)
+	if fence.lease != nil {
+		leases = append(leases, fence.lease)
+	}
+	done, err := runner.StartCodexTUIGuard(ctx, serverEnv, leases, refFile, binary, socket, app.Paths.LocksDir(), setup, clients)
 	if err != nil {
 		created, createdErr := refFile.Stat()
 		current, currentErr := os.Lstat(ref)
@@ -298,11 +300,11 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		_ = os.Remove(dir)
 	}
 	_ = refFile.Close()
-	publication.Release()
 	if err != nil {
 		return "", nil, err
 	}
 	lease.Close()
+	fence.lease.Close()
 	if err := waitCodexTUIEngine(ctx, socket, done); err != nil {
 		return "", nil, err
 	}

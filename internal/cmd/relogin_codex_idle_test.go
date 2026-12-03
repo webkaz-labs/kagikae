@@ -94,7 +94,7 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 			case "stale socket reference":
 				_, reference := seedMissingCodexRuntime(t, home)
 				path := filepath.Join(home, codexTUIReference)
-				app.codexSocketUnusedForTest = func(context.Context, string) bool {
+				app.codexSocketUnusedForTest = func(context.Context, string, string) bool {
 					t.Error("scheduled renewal attempted to retire the reference")
 					return true
 				}
@@ -144,7 +144,15 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 					held.Release()
 					t.Fatalf("writer did not hold the pending approval across runtime directories: %v", err)
 				}
-				if len(leases) != 4 || cwd == home {
+				wantLeases := 4
+				if !tc.watch {
+					wantLeases++
+					if fence, err := otherRuntime.lockCodexStoreFence(ctx, "main"); exitOf(err) != constants.ExitLockBusy {
+						fence.lease.Release()
+						t.Fatalf("writer did not hold the data-root credential lease: %v", err)
+					}
+				}
+				if len(leases) != wantLeases || cwd == home {
 					t.Fatal("writer lacks inherited locks or its cwd is the credential store")
 				}
 				if tc.watch {

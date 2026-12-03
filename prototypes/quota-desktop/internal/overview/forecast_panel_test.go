@@ -746,7 +746,7 @@ func TestSharedCodexForecastWaitsForScheduledReading(t *testing.T) {
 	a.applyQuota(snapshot)
 	const pending = "予測は次の定期取得待ち"
 	row := a.Accounts[0]
-	detail := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, a.Now()) }, 360, 500)
+	detail := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, a.Now(), true) }, 360, 500)
 	if !detail.HasText(pending) {
 		t.Fatal("account detail does not explain the shared forecast wait", detail.Texts())
 	}

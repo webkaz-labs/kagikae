@@ -73,12 +73,15 @@ func (a *App) checkSavedAuth(key string) {
 	}()
 }
 
-func (a *App) savedAuthAction(c *ui.Context, key string) {
+func (a *App) savedAuthAction(c *ui.Context, key string, open *bool) {
 	const focus = "check-saved-auth"
 	help := a.text("savedAuthHelp")
 	actionButtonBase(c.Key(focus), "refresh", a.text("savedAuthAction"), true).
 		Shrink(0).Tooltip(help).FocusBind(&a.focusTarget, focus).
-		Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.checkSavedAuth(key) })
+		Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() {
+		*open = true
+		a.checkSavedAuth(key)
+	})
 }
 
 func (a *App) credentialDetail(c *ui.Context, row Account) {
@@ -107,16 +110,10 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 			checked = a.savedCredentialCheckedLabel(check.checkedAt)
 		}
 	}
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-		summary := ui.Text(c, heading+": "+status).FontSize(t.Rem(.8)).TextColor(color)
-		if showingCheck {
-			summary.Role(ui.RoleStatus)
-		}
-		if checkAvailable {
-			summary.Grow(1).Shrink(1).MinWidth(0)
-			a.savedAuthAction(c, row.key())
-		}
-	})
+	summary := ui.Text(c, heading+": "+status).FontSize(t.Rem(.8)).TextColor(color)
+	if showingCheck {
+		summary.Role(ui.RoleStatus)
+	}
 	if deadline != "" {
 		ui.Text(c, deadline).FontSize(t.Rem(.8))
 	}

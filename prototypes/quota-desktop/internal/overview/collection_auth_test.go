@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -112,8 +113,12 @@ func TestQuotaSavedCredentialReplacesManualAndWatch(t *testing.T) {
 			if view.HasText(unknown) || !strings.Contains(node.Description, unknown) || strings.Contains(node.Description, a.text("authCheckedAt")) {
 				t.Fatal("unknown classification should be available without a visible warning or invented check time", node)
 			}
-			if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil || !view.HasText("保存済み認証: "+unknown) {
-				t.Fatal("detail should report that the verdict is unknown", err, view.Texts())
+			if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
+				t.Fatal(err)
+			}
+			openAccountReadingDetails(t, a, view)
+			if !view.HasText("保存済み認証: " + unknown) {
+				t.Fatal("detail should report that the verdict is unknown", view.Texts())
 			}
 		})
 	}
@@ -214,12 +219,14 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 		if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
 			t.Fatal(err)
 		}
-		view.Frame()
+		openAccountReadingDetails(t, a, view)
 		if !view.HasText(a.text("authSnapshot")+": "+a.text("authStale")) ||
 			!view.HasText(a.reloginDeadlineLabel(row)) || !view.HasText(a.text("authSessionState")) {
 			t.Fatal("expanded rejection hid the saved login evidence or running-session status", view.Texts())
 		}
-		if strings.Count(strings.Join(view.Texts(), "\n"), want) != 1 {
+		texts := view.Texts()
+		heading := slices.Index(texts, a.text("details")+": "+row.key())
+		if heading < 0 || strings.Count(strings.Join(texts[heading:], "\n"), want) != 1 {
 			t.Fatal("expanded account repeats or omits the rejection", view.Texts())
 		}
 		if rejection, ok := view.Access(want); !ok ||
@@ -351,8 +358,9 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			if !view.HasText(compact) || !strings.Contains(node.Description, tc.label) {
 				t.Fatal("collapsed account omitted file-login response source", node, view.Texts())
 			}
-			a.detailOpen = true
+			a.openDetail(a.selected)
 			view.Frame()
+			openAccountReadingDetails(t, a, view)
 			if row := a.Accounts[0]; row.QuotaState != tc.state || row.Usage.Observation.At.Format(time.RFC3339) != responseAt {
 				t.Fatalf("trial provenance replaced sample state or time: %+v", row)
 			}
@@ -362,8 +370,8 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 					t.Fatalf("missing detail text %q", want)
 				}
 			}
-			if view.HasText(compact) || view.HasText(a.text("sourceCache")) {
-				t.Fatal("the new reading was also labelled as a remembered reading")
+			if !view.HasText(compact) || view.HasText(a.text("sourceCache")) {
+				t.Fatal("the compact source disappeared or the new reading was labelled as remembered")
 			}
 			unmarked := strings.Replace(raw, marker, "", 1)
 			next, err := decodeQuota([]byte(unmarked))
@@ -424,6 +432,7 @@ func TestQuotaRetainedSavedCredentialKeepsObservation(t *testing.T) {
 			a.selected = a.Accounts[0].key()
 			a.detailOpen = true
 			view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
+			openAccountReadingDetails(t, a, view)
 			checked := "Saved credential checked: " + snapshot.ObservedAt.Local().Format("2006-01-02 15:04:05 -07:00")
 			for _, text := range []string{a.text("authSnapshot") + ": " + a.text("authExpiring"), checked, a.reloginDeadlineLabel(a.Accounts[0])} {
 				if !view.HasText(text) {
@@ -463,9 +472,9 @@ func TestSavedCredentialDeadlinePresentation(t *testing.T) {
 					a.accountObservedAt = testNow
 					a.Manage = func() { t.Fatal("render invoked management") }
 					tt := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: 1.5}})
-					compactEstimate, savedEstimate := "Est. expiry", "Saved expiry estimate"
+					compactEstimate, savedEstimate := "Est.", "Saved expiry estimate"
 					if japanese {
-						compactEstimate, savedEstimate = "期限目安", "保存済み認証の期限目安"
+						compactEstimate, savedEstimate = "目安", "保存済み認証の期限目安"
 					}
 					for i, day := range []string{"11/18", "11/19"} {
 						if !tt.HasText(compactEstimate + " " + day) {
@@ -563,7 +572,7 @@ func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
 			t.Fatal(err)
 		}
 		a.applyQuota(s)
-		label, description := a.quotaAuthLabel(a.Accounts[0])
+		label, description, _ := a.quotaAuthLabel(a.Accounts[0])
 		if label != tc.label || !strings.Contains(description, tc.label) ||
 			!strings.Contains(description, "再ログイン期限は不明") {
 			t.Fatalf("overview=%q, description=%q; want %q with separate saved deadline", label, description, tc.label)

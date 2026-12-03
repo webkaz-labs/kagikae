@@ -274,10 +274,6 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 		}
 	}
 	reading := &a.Accounts[1]
-	details := ui.NewTester(func(c *ui.Context) { a.detail(c, reading, a.Now()) }, 450, 520)
-	if !details.HasText(a.text("sourceLocal")) || !details.HasText(windowName(reading.Usage.Windows[0])+" · 36%") {
-		t.Fatal("local account details lost source or usage")
-	}
 	fileTime := "ファイル更新 " + reading.Usage.ObservedAt.Local().Format("01/02 15:04") + " · 取得時刻不明"
 	for i := 0; i < 25 && !list.Focused(accountDisclosure(t, list, "codex / main").Name); i++ {
 		list.Key(0, ui.KeyTab)
@@ -286,12 +282,16 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 		t.Fatal("keyboard could not reach the local account row")
 	}
 	list.Key(0, ui.KeyEnter)
+	openAccountReadingDetails(t, a, list)
+	if !list.HasText(a.text("sourceLocal")) || !list.HasText(windowName(reading.Usage.Windows[0])+" · 36%") {
+		t.Fatal("local account details lost source or usage")
+	}
 	if !list.HasText(fileTime) {
 		t.Fatal("keyboard-opened details did not show that the reading time is unknown")
 	}
-	writeTestPNG(t, os.Getenv("KAE_QUOTA_STATE_RENDERS"), "local-file-evidence-ja", details.Image())
+	writeTestPNG(t, os.Getenv("KAE_QUOTA_STATE_RENDERS"), "local-file-evidence-ja", list.Image())
 	for _, key := range []string{"quotaRowUnavailable", "responseTimeUnknown", "quotaObservationDetails"} {
-		if details.HasText(a.text(key)) {
+		if list.HasText(a.text(key)) {
 			t.Fatalf("local details showed provider status %q", a.text(key))
 		}
 	}
@@ -353,11 +353,14 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 			if !strings.Contains(node.Description, "記録時刻 ") || list.HasText(short) != tc.stale {
 				t.Fatalf("unexpected account row evidence: %+v; %v", node, list.Texts())
 			}
-			details := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, now) }, 360, 500)
+			a.openDetail(row.key())
+			details := ui.NewTester(a.View, 360, 500)
+			openAccountReadingDetails(t, a, details)
+			scrollToDetailItem(t, a, details, a.text("sourceLocal"))
 			file := mustQuotaTestTime(t, fileTime).Local()
 			node, ok := details.AccessByRole(ui.RoleText, short)
 			wantHelp := "記録時刻 " + recorded.Format(time.RFC3339Nano) + " · ファイル更新 " + file.Format(time.RFC3339Nano)
-			if !details.HasText(short) || !ok || node.Description != wantHelp || strings.Contains(strings.Join(details.Texts(), "\n"), "取得時刻不明") {
+			if !ok || node.Offscreen || node.Description != wantHelp || strings.Contains(strings.Join(details.Texts(), "\n"), "取得時刻不明") {
 				t.Fatalf("unexpected account detail evidence: %+v; %v", node, details.Texts())
 			}
 			if tc.stale {
@@ -1540,19 +1543,15 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 		if err := view.Click(account.Name); err != nil {
 			t.Fatal(err)
 		}
-		short, shortOK = view.Find("上限目安 ~59m")
-		long, longOK = view.Find(tc.compact)
-		used, usedOK = view.Find(usage)
-		bar, barOK = view.Find(row.key() + " 5h " + usage + " " + a.text("used"))
-		account = accountDisclosure(t, view, "claude / main")
-		if !shortOK || !longOK || long.X <= short.X || long.X+long.W > width ||
-			long.Y < account.Bounds.Y || long.Y+long.H > account.Bounds.Y+account.Bounds.H ||
-			!usedOK || !barOK || used.X < bar.X+bar.W || used.X+used.W > long.X || used.Y < short.Y+short.H ||
-			bar.Y+bar.H/2 < used.Y || bar.Y+bar.H/2 > used.Y+used.H || used.Y+used.H > account.Bounds.Y+account.Bounds.H {
-			t.Fatalf("%s: expanded forecast, percentage or meter is misaligned: estimate=%+v status=%+v used=%+v bar=%+v", tc.state, short, long, used, bar)
+		estimate := scrollToDetailItem(t, a, view, "上限目安 ~59m · 5h").Bounds
+		shortCard, ok := view.Find("5h · " + usage)
+		if !ok || shortCard.H <= 0 || estimate.Y+estimate.H <= shortCard.Y || estimate.Y >= shortCard.Y+shortCard.H {
+			t.Fatalf("%s: 5h usage %v and estimate %v are not on the same line", tc.state, shortCard, estimate)
 		}
-		if !view.HasText(a.text("forecast_" + tc.state)) {
-			t.Fatalf("%s: account detail lost its forecast explanation", tc.state)
+		status := scrollToDetailItem(t, a, view, a.text("forecast_"+tc.state)).Bounds
+		longCard, ok := view.Find("7d · 45%")
+		if !ok || longCard.H <= 0 || status.Y+status.H <= longCard.Y || status.Y >= longCard.Y+longCard.H || status.X+status.W > width {
+			t.Fatalf("%s: 7d usage %v and status %v are not on the same line", tc.state, longCard, status)
 		}
 		view.Key(0, ui.KeyEscape)
 	}
@@ -1563,7 +1562,7 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 	if err := view.Click(account.Name); err != nil {
 		t.Fatal(err)
 	}
-	if view.HasText("7d 横ばい") || strings.Contains(account.Description, "7d 横ばい") {
+	if view.HasText(a.text("forecast_flat")) || strings.Contains(account.Description, "7d 横ばい") {
 		t.Fatal("overview applied a status from a different quota period")
 	}
 	view.Key(0, ui.KeyEscape)

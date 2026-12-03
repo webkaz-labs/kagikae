@@ -71,6 +71,7 @@ func TestOfficialQuotaShowsOnlyExplicitMatchingReading(t *testing.T) {
 				t.Fatalf("detail action=%t description=%q calls=%d selected=%q open=%t texts=%q",
 					hasAction, button.Description, len(calls), a.selected, a.detailOpen, view.Texts())
 			}
+			scrollToDetailItem(t, a, view, action)
 			before := accountDisclosure(t, view, "codex / main")
 			if err := view.Click(action); err != nil {
 				t.Fatal(err)
@@ -376,8 +377,8 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 	a.chooseFilter("")
 	a.openDetail("codex/side")
 	view.Frame()
-	if _, available := view.Access(action); available || view.HasText(result) || a.officialQuotaFor(officialClaudeQuotaKey) != nil {
-		t.Fatal("entering Codex detail retained or exposed the separate overview action")
+	if _, available := view.Access(action); !available || view.HasText(result) || a.officialQuotaFor(officialClaudeQuotaKey) != nil {
+		t.Fatal("entering Codex detail hid the Claude action or retained its previous result")
 	}
 	a.back()
 	a.toggleForecast()

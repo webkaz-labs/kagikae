@@ -110,7 +110,7 @@ func (a *App) View(c *ui.Context) {
 		} else if a.forecastOpen {
 			a.toggleForecast()
 		} else if a.detailOpen {
-			a.back()
+			a.closeAccountDrawer(c)
 		} else if a.Dismiss != nil {
 			a.Dismiss()
 		}
@@ -125,18 +125,14 @@ func (a *App) View(c *ui.Context) {
 			ui.Icon(c, actionIcons["mark"]).Size(18, 18).TextColor(t.Accent).AccessHidden(true)
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
 			ui.Toolbar(c, func() {
-				if a.reloginOverviewOpen || forecastAccount != nil || (a.detailOpen && !a.forecastOpen) {
-					back, short, label := a.back, a.text("backAccountsShort"), a.text("backToAccounts")
-					key := "back"
-					if a.reloginOverviewOpen {
-						back = a.closeReloginOverview
-						key = reloginSummaryBackKey
-					} else if forecastAccount != nil {
-						back, short, label = a.returnToForecast, a.text("forecastBackShort"), a.text("forecastBack")
-					}
-					actionButton(c.Key(key), "back", short, true).Label(label).FocusBind(&a.focusTarget, key).OnClick(back)
+				if a.reloginOverviewOpen {
+					actionButton(c.Key(reloginSummaryBackKey), "back", a.text("backAccountsShort"), true).
+						Label(a.text("backToAccounts")).FocusBind(&a.focusTarget, reloginSummaryBackKey).OnClick(a.closeReloginOverview)
+				} else if forecastAccount != nil {
+					actionButton(c.Key("back"), "back", a.text("forecastBackShort"), true).
+						Label(a.text("forecastBack")).FocusBind(&a.focusTarget, "back").OnClick(a.returnToForecast)
 				}
-				showAccounts := !a.detailOpen && !a.forecastOpen && forecastAccount == nil && !a.reloginOverviewOpen
+				showAccounts := !a.forecastOpen && forecastAccount == nil && !a.reloginOverviewOpen
 				if showAccounts {
 					accounts := actionButton(c.Key("accounts-open"), "manage", a.text("accounts"), false).
 						FocusBind(&a.focusTarget, "accounts-open").Disabled(a.Manage == nil || !a.managementEnabled()).
@@ -212,13 +208,60 @@ func (a *App) View(c *ui.Context) {
 		}
 		a.filters(c, providers, now, forecastEvents)
 		if forecastAccount != nil {
-			ui.Scroll(c.Key("forecast-account-detail")).FillWidth().Grow(1).Children(func() { a.detail(c, forecastAccount, now) })
+			ui.Scroll(c.Key("forecast-account-detail")).FillWidth().Grow(1).Children(func() { a.detail(c, forecastAccount, now, true) })
 		} else if a.forecastOpen {
 			a.forecastPanel(c, now, forecastEvents)
 		} else {
-			a.virtualAccounts(c, now, shared)
+			ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
+				a.virtualAccounts(c, now, shared)
+				if a.detailOpen && c.KeyDown(ui.KeyTab) && a.accountList.Handle.FocusWithin(c) {
+					a.cancelAccountDetailChecks()
+					a.detailOpen = false
+				}
+				if a.detailOpen {
+					a.accountDrawer(c, now)
+				}
+			})
 		}
 	})
+}
+
+func (a *App) accountDrawer(c *ui.Context, now time.Time) {
+	for i := range a.Accounts {
+		row := &a.Accounts[i]
+		if row.key() != a.selected {
+			continue
+		}
+		t := c.Theme()
+		panel := ui.Column(c.Key("account-drawer")).Absolute().Left(0).Right(0).
+			HeightPercent(44).MaxHeight(t.Rem(14)).Background(t.Surface).Border(1, t.Border).
+			OnShortcut(0, ui.KeyEscape, func() {
+				if !c.ShortcutRepeated() {
+					a.closeAccountDrawer(c)
+				}
+			})
+		if a.detailAbove {
+			panel.Top(0)
+		} else {
+			panel.Bottom(0)
+		}
+		panel.Children(func() {
+			ui.Box(c).FillWidth().Padding(t.Space(1), t.Space(2)).Shrink(0).
+				Children(func() { a.accountDetailHeading(c, row, true) })
+			ui.Scroll(c.Key("account-detail:" + row.key())).Label(a.text("details")).FillWidth().Grow(1).
+				Children(func() { a.detail(c, row, now, false) })
+		})
+		return
+	}
+}
+
+func (a *App) closeAccountDrawer(c *ui.Context) {
+	a.back()
+	row, list := a.selectedAccountButton.Bounds(c), a.accountList.Bounds(c)
+	if row.H > 0 && row.Y < list.Y+list.H && row.Y+row.H > list.Y {
+		a.revealAccountKey = ""
+		a.selectedAccountButton.FocusWith(ui.FocusOptions{PreventScroll: true}, c)
+	}
 }
 
 func (a *App) visibleSharedClaudeQuota(now time.Time) *Reading {
@@ -454,7 +497,7 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 	t := c.Theme()
 	rows := a.visibleAccounts()
 	refs := make([]overviewRowRef, 0, len(rows)+8)
-	if !a.detailOpen && a.automaticRenewalAvailable() &&
+	if a.automaticRenewalAvailable() &&
 		(a.automaticRenewal.report.status == "pending" || a.claudeRenewal.report.status != "") {
 		refs = append(refs, overviewRowRef{"renewal", ""})
 	}
@@ -555,12 +598,12 @@ func (a *App) providerRow(c *ui.Context, tool string, count int, showSwitchHint 
 	})
 }
 
-func (a *App) quotaAuthLabel(row Account) (label, description string) {
+func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool) {
 	if a.reloginApprovalPending(row) {
-		return a.text("reloginAction"), a.credentialDescription(row)
+		return a.text("reloginAction"), a.credentialDescription(row), false
 	}
 	if a.live && row.Tool == "codex" {
-		return a.codexLoginLabel(row), a.credentialDescription(row)
+		return a.codexLoginLabel(row), a.credentialDescription(row), false
 	}
 	state, deadline := row.Credential, row.ReloginBy
 	if !a.live {
@@ -574,22 +617,23 @@ func (a *App) quotaAuthLabel(row Account) (label, description string) {
 		label = a.text("savedAuthExpiring")
 	default:
 		if a.live {
-			return "", a.credentialDescription(row)
+			return "", a.credentialDescription(row), false
 		}
 		label = a.authBadge(row)
-		return label, label
+		return label, label, false
 	}
 	fields := []string{label}
 	if !deadline.IsZero() {
 		fields = append(fields, a.text("savedAuthDeadline")+": "+deadline.Local().Format("2006-01-02 15:04:05 -07:00"))
 		if state == "expiring" {
+			dated = true
 			label = a.text("savedAuthCompactDeadline") + " " + deadline.Local().Format("01/02")
 		}
 	}
 	if checked := a.credentialCheckedLabel(row); checked != "" {
 		fields = append(fields, checked)
 	}
-	return label, strings.Join(append(fields, a.text("authSessionState")), " · ")
+	return label, strings.Join(append(fields, a.text("authSessionState")), " · "), dated
 }
 
 func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots int) {
@@ -615,7 +659,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		}
 	}
 	label += " · " + a.summary(row, now)
-	badge, authDescription := a.quotaAuthLabel(row)
+	badge, authDescription, dated := a.quotaAuthLabel(row)
 	if authDescription != "" {
 		details = append(details, authDescription)
 	}
@@ -661,15 +705,13 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	if row.LiveFileStatus == quotaLiveFileSampled && !row.quotaResponseAt(now).IsZero() {
 		fileSource := a.text("quotaLiveFileSampled")
 		details = append(details, fileSource)
-		if !expanded {
-			sourceHint = fileSource
-			if update != "" {
-				update += " · "
-			}
-			update += a.text("quotaLiveFileCompact")
+		sourceHint = fileSource
+		if update != "" {
+			update += " · "
 		}
+		update += a.text("quotaLiveFileCompact")
 	}
-	if !expanded && len(windows) == 0 && !expectsOverviewPeriods(row) && update == a.text("quotaRowUnavailable") {
+	if len(windows) == 0 && !expectsOverviewPeriods(row) && update == a.text("quotaRowUnavailable") {
 		update = ""
 	}
 	width, _ := c.Size()
@@ -688,7 +730,19 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		button := ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Basis(0).MinWidth(0).
 			MinHeight(overviewActionSize).Padding(t.Space(.75), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
 			FocusBind(&a.focusTarget, "account:"+rowKey).Description(strings.Join(details, " · ")).
-			HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openDetail(rowKey) })
+			HandleInput(ignoreRepeatedActivation)
+		if rowKey == a.selected {
+			button.Bind(&a.selectedAccountButton)
+		}
+		bounds, list := button.Bounds(), a.accountList.Bounds(c)
+		button.OnClick(func() {
+			if expanded {
+				a.closeAccountDrawer(c)
+				return
+			}
+			a.detailAbove = bounds.Y+bounds.H/2 > list.Y+list.H/2
+			a.openDetail(rowKey)
+		})
 		button.Children(func() {
 			layout := ui.Column(c).FillWidth().Gap(t.Space(.5))
 			if inline {
@@ -697,7 +751,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 			layout.Children(func() {
 				heading := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
 				if inline {
-					heading.Width(t.Rem(6.7)).Shrink(0)
+					heading.Width(t.Rem(10)).Shrink(0)
 				}
 				if largeType {
 					inset := float32(0)
@@ -711,7 +765,13 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					}
 				}
 				heading.Children(func() {
-					ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+					identityLine := ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(t.Space(1))
+					if dated {
+						identityLine.Gap(t.Space(.5))
+					} else {
+						identityLine.Wrap()
+					}
+					identityLine.Children(func() {
 						name := row.Name
 						if !inline {
 							name = identity
@@ -726,7 +786,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 								ui.Text(c, selectionLabel).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 							}
 						}
-						if old && (len(windows) > 1 || (!expanded && len(windows) == 1)) {
+						if old && len(windows) > 0 {
 							ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 						}
 						if badge != "" && badge != a.text("authUnknown") {
@@ -737,7 +797,10 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 							if a.live && badge == a.text("codexLoginSignedIn") {
 								ui.Icon(c, actionIcons["key"]).Size(14, 14).TextColor(t.Success).Label(badge).Tooltip(authDescription)
 							} else {
-								ui.Text(c, badge).FontSize(t.Rem(.75)).TextColor(color).Tooltip(authDescription)
+								status := ui.Text(c, badge).SingleLine().MinWidth(0).MaxWidthPercent(100).FontSize(t.Rem(.75)).TextColor(color).Tooltip(authDescription)
+								if dated {
+									status.Shrink(0)
+								}
 							}
 						}
 					})
@@ -752,12 +815,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					evidence.Grow(1).Basis(0)
 				}
 				evidence.Children(func() {
-					if expanded {
-						a.accountMeters(c, row, now)
-					} else {
-						a.overviewMeters(c, row, now)
-					}
-					if update != "" && !(expanded && row.RequestAuthentication == quotaRequestAuthRejected) {
+					a.overviewMeters(c, row, now)
+					if update != "" {
 						status := ui.Text(c, update).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 						if sourceHint != "" {
 							status.Tooltip(sourceHint)
@@ -787,9 +846,6 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 			})
 		}
 	})
-	if expanded {
-		a.detail(c, &row, now)
-	}
 }
 
 const overviewActionSize = 34
@@ -839,71 +895,129 @@ func (a *App) summary(row Account, now time.Time) string {
 	return out
 }
 
-func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
+func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+		if compact {
+			label := a.text("backToAccounts")
+			actionButtonBase(c.Key("back"), "back", label, false).Shrink(0).Tooltip(label).
+				FocusBind(&a.focusTarget, "back").OnClick(func() { a.closeAccountDrawer(c) })
+		}
+		heading := a.text("details") + ": " + row.key()
+		title := ui.Text(c, heading).Grow(1).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2).FontSize(t.Rem(.95))
+		if compact {
+			title.SingleLine().Tooltip(heading)
+		}
+		label := a.text("manageAccountAction")
+		actionButton(c.Key("detail-manage"), "manage", label, !compact).Shrink(0).
+			FocusBind(&a.focusTarget, "detail-manage").Disabled(!a.managementEnabled()).
+			OnClick(func() { a.requestManagementFor(managementAccount, row.key(), "detail-manage") })
+	})
+}
+
+func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading bool) {
 	t := c.Theme()
 	past := pastWindows(*row, now)
 	ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1.5)).Background(t.Surface).Radius(t.Radius).Children(func() {
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			ui.Text(c, a.text("details")+": "+row.key()).Grow(1).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2).FontSize(t.Rem(.95))
-			actionButtonBase(c.Key("detail-manage"), "manage", a.text("manageAccountAction"), true).FocusBind(&a.focusTarget, "detail-manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagementFor(managementAccount, row.key(), "detail-manage") })
-		})
-		if row.Usage != nil && len(row.Usage.Windows) > 0 {
-			localFile := row.Usage.Source == "local"
-			source := "sourceCache"
-			observedAt := row.Usage.ObservedAt
-			if localFile {
-				source = "sourceLocal"
-			} else if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
-				source = "sourceProvider"
-				observedAt = responseAt
-				if row.LiveFileStatus == quotaLiveFileSampled {
-					source = "quotaLiveFileSampled"
-				}
-			}
-			age := a.text("ageUnknown")
-			instant := ""
-			if !observedAt.IsZero() {
-				local := observedAt.Local()
-				const fullTimeLayout = "2006-01-02 15:04 MST (UTC-07:00)"
-				layout := "01/02 15:04"
-				if len(past) > 0 {
-					layout = fullTimeLayout
-				} else {
-					instant = local.Format(fullTimeLayout)
-				}
-				if !row.Usage.recordedAt().IsZero() {
-					age = a.quotaEvidenceTime(row.Usage, layout)
-					instant = a.quotaRecordingTimeDetails(row.Usage)
-				} else if localFile {
-					age = a.quotaEvidenceTime(row.Usage, layout) + " · " + a.text("ageUnknown")
-				} else {
-					age = a.text("age") + ": " + duration(now.Sub(observedAt)) + " · " + local.Format(layout)
-				}
-			}
-			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-				ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				ageLabel := ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				if instant != "" {
-					ageLabel.Tooltip(instant)
-				}
-				if a.readingStale(*row, now) {
-					ui.Text(c, a.text("stale")).Bold().FontSize(t.Rem(.8)).TextColor(t.Warning)
-				}
-			})
-		} else {
-			ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		if showHeading {
+			a.accountDetailHeading(c, row, false)
 		}
-		if !a.live && a.authBadge(*row) == a.text("authUnknown") {
-			ui.Text(c, a.text("authUnknown")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		if len(currentWindows(*row, now)) == 0 {
+			ui.Text(c, a.summary(*row, now)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		}
 		a.quotaDetail(c, *row, now)
-		a.previousWindows(c, past)
 		a.officialQuotaDetail(c, row.key(), now)
-		if a.live {
-			a.credentialDetail(c, *row)
-			if a.Reader == nil {
-				ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
+		evidence := func() {
+			if row.Usage != nil && len(row.Usage.Windows) > 0 {
+				localFile := row.Usage.Source == "local"
+				source := "sourceCache"
+				observedAt := row.Usage.ObservedAt
+				if localFile {
+					source = "sourceLocal"
+				} else if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
+					source = "sourceProvider"
+					observedAt = responseAt
+					if row.LiveFileStatus == quotaLiveFileSampled {
+						source = "quotaLiveFileSampled"
+					}
+				}
+				age := a.text("ageUnknown")
+				instant := ""
+				if !observedAt.IsZero() {
+					local := observedAt.Local()
+					const fullTimeLayout = "2006-01-02 15:04 MST (UTC-07:00)"
+					layout := "01/02 15:04"
+					if len(past) > 0 {
+						layout = fullTimeLayout
+					} else {
+						instant = local.Format(fullTimeLayout)
+					}
+					if !row.Usage.recordedAt().IsZero() {
+						age = a.quotaEvidenceTime(row.Usage, layout)
+						instant = a.quotaRecordingTimeDetails(row.Usage)
+					} else if localFile {
+						age = a.quotaEvidenceTime(row.Usage, layout) + " · " + a.text("ageUnknown")
+					} else {
+						age = a.text("age") + ": " + duration(now.Sub(observedAt)) + " · " + local.Format(layout)
+					}
+				}
+				ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+					ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+					ageLabel := ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+					if instant != "" {
+						ageLabel.Tooltip(instant)
+					}
+					if a.readingStale(*row, now) {
+						ui.Text(c, a.text("stale")).Bold().FontSize(t.Rem(.8)).TextColor(t.Warning)
+					}
+				})
+			} else {
+				ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+			if !a.live {
+				_, credential, _ := a.quotaAuthLabel(*row)
+				if credential != "" {
+					ui.Text(c, credential).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				}
+			}
+			a.previousWindows(c, past)
+			if a.live {
+				a.credentialDetail(c, *row)
+				if a.Reader == nil {
+					ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
+				}
 			}
 		}
+		if a.forecastDetail.event != "" {
+			evidence()
+			return
+		}
+		key := "account-reading-details:" + row.key()
+		section := ui.Column(c.Key(key)).FillWidth().Gap(t.Space(1))
+		open := ui.Local(section, "open", func() bool { return false })
+		section.Children(func() {
+			if a.savedAuthAvailable(row.key()) {
+				a.savedAuthAction(c, row.key(), open)
+			}
+			disclosure := ui.CollapsibleBase(c, open)
+			label := a.text("accountReadingDetails")
+			trigger := disclosure.Trigger.Label(label).FocusBind(&a.focusTarget, key).
+				AlignItems(ui.Center).Gap(t.Space(1)).Padding(t.Space(1)).Radius(t.Radius)
+			if trigger.Hovered() {
+				trigger.Background(t.SurfaceHover)
+			}
+			trigger.Children(func() {
+				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180 + 90*disclosure.Progress()).AccessHidden(true)
+				ui.Text(c, label).FontSize(t.Rem(.85))
+			})
+			if *open {
+				trigger.OnShortcut(0, ui.KeyEscape, func() {
+					if !c.ShortcutRepeated() {
+						*open = false
+					}
+				})
+			}
+			disclosure.Panel(evidence).FillWidth().Gap(t.Space(1))
+		})
 	})
 }

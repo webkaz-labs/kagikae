@@ -136,6 +136,9 @@ func TestPreviousPeriodPresentationAndFixedComparisons(t *testing.T) {
 					a.previousOpen = true
 				}
 				tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{HighContrast: tc.high, TextScale: tc.scale}})
+				if state == "after" {
+					openAccountReadingDetails(t, a, tt)
+				}
 				if state == "before" {
 					if len(currentWindows(a.Accounts[0], now)) != 1 || tt.HasText(a.text("previousReading")+"100%") {
 						t.Fatal("valid current period hidden")
@@ -223,6 +226,7 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 				if !strings.Contains(node.Description, "5h: 前回の記録 100%") {
 					t.Fatalf("mixed row lost the prior usage from its help: %q", node.Description)
 				}
+				openAccountReadingDetails(t, a, tt)
 				if !tt.HasText("5h · "+a.text("previousReading")+" 100%") || !tt.HasText(short.ResetsAt.Local().Format("2006-01-02 15:04")) {
 					t.Errorf("%dpx: the expired short period lost its recorded reset or historical label", width)
 				}
@@ -322,6 +326,10 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {
 				t.Fatal(err)
 			}
+			if tt.HasText(a.text("sourceCache")) || !tt.HasText(a.text("previousReading")+" · 5h 100% · 7d 84%") {
+				t.Fatal("detail must initially summarize the previous periods", tt.Texts())
+			}
+			openAccountReadingDetails(t, a, tt)
 			texts = strings.Join(tt.Texts(), " ")
 			for _, want := range []string{"2026-11-14", "2026-11-15", "2026-11-16", a.text("sourceCache"), a.text("recordedReset")} {
 				if !strings.Contains(texts, want) {
@@ -329,6 +337,11 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				}
 			}
 			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-details", tt.Image())
+			tt.Key(0, ui.KeyEscape)
+			info, found := tt.AccessByRole(ui.RoleDisclosure, a.text("accountReadingDetails"))
+			if !found || info.Expanded || !info.Focused || !a.detailOpen {
+				t.Fatalf("Escape must close the reading details and retain focus: %+v", info)
+			}
 		})
 	}
 }

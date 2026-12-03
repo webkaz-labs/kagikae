@@ -19,9 +19,6 @@ func (a *App) collectionStatus() string {
 }
 
 func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
-	if row.QuotaState == "" && !a.live {
-		return
-	}
 	t := c.Theme()
 	old := a.readingStale(row, now)
 	reachedObservation := row.QuotaState == "sampled" || a.currentQuotaResponse(row, now)

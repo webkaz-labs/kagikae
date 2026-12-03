@@ -37,7 +37,7 @@ func (a *App) officialQuotaAvailable(key string) bool {
 		return false
 	}
 	if key == officialClaudeQuotaKey {
-		return !a.detailOpen && (a.filter == "" || a.filter == "claude")
+		return a.filter == "" || a.filter == "claude"
 	}
 	return a.detailOpen && a.selected == key && strings.HasPrefix(key, "codex/")
 }

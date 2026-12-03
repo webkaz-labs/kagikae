@@ -127,10 +127,12 @@ has its own panel beside them at wider sizes and below them in a narrow
 layout or with larger text. Review the switch plan to see its impact before
 applying it.
 
-The arrow beside each account name indicates whether its details are open. Select
-a row to see the source, reading age, and any stale label together. Select it again,
-use the **Accounts** arrow, or press Escape to collapse the details and restore
-the selected account.
+Select an account to open its detail panel while keeping the overview rows in
+place. The account row shows a short expiry date when available. Its tooltip
+gives the full estimate. Details start with quota and account actions. Open the
+supporting information for the reading source, age and saved credential status.
+Select the same row again or press Escape to close the detail panel and
+restore focus to the account.
 For a Codex quota record with a timestamp, details show when it was recorded.
 The timestamp's tooltip also shows when the file was updated.
 The overview header reports the overall refresh. Account details group usage and
@@ -767,11 +769,12 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 別のまとまりで、幅が広いと横、狭い場合や文字が大きい場合は下に並びます。
 切替の計画で適用前に影響範囲を確認できます。
 
-アカウント名の横の矢印が詳細の開閉を示します。行を選ぶと、取得元・記録の経過・古い記録の表示を
-まとめて確認できます。Codex の利用枠に時刻の記録があれば「記録時刻」を表示し、そのツールチップで
+アカウントを選ぶと、一覧の行を動かさずに詳細が開きます。期限目安のある行には短い日付を出し、
+ツールチップで日時を確認できます。詳細には利用枠とアカウント操作をまとめ、
+取得元・記録の経過・保存済み認証は必要なときに開いて確認できます。
+Codex の利用枠に時刻の記録があれば「記録時刻」を表示し、そのツールチップで
 ファイル更新時刻も確認できます。記録時刻がない場合は「ファイル更新」と「取得時刻不明」を表示します。
-通常モードでは予測の条件も表示します。同じ行を再選択するか、
-「一覧」の矢印または Escape で閉じます。
+通常モードでは予測の条件も表示します。同じ行を再選択するか Escape で閉じると、元の行にフォーカスが戻ります。
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
 残る場合は、その行を目印にスクロール位置を保ちます。
 実データの対象行には別の「切替」操作があり、同じパネル内で計画確認と実行ができます。

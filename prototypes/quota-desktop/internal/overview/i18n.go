@@ -458,7 +458,7 @@ var messages = map[string][2]string{
 	"savedAuthStale":           {"Saved auth stale", "古い保存認証"},
 	"savedAuthExpiring":        {"Saved auth expiring", "保存認証の期限間近"},
 	"savedAuthDeadline":        {"Saved expiry estimate", "保存済み認証の期限目安"},
-	"savedAuthCompactDeadline": {"Est. expiry", "期限目安"},
+	"savedAuthCompactDeadline": {"Est.", "目安"},
 
 	"claudeQuota":                 {"Claude quota", "Claude の利用枠"},
 	"officialClaudeQuotaAction":   {"Check default Claude Code login quota", "Claude Code の標準ログインの利用枠を取得"},
@@ -640,7 +640,8 @@ var messages = map[string][2]string{
 	"providerAccountCount": {"%d accounts", "%d 件"},
 	"oneProviderAccount":   {"1 account", "1 件"},
 
-	"manageAccountAction": {"Manage account", "アカウント管理"},
+	"accountReadingDetails": {"Reading and login details", "記録と認証"},
+	"manageAccountAction":   {"Manage account", "アカウント管理"},
 
 	"actions":                {"Actions", "操作"},
 	"activityAction":         {"Current Codex records", "現在の Codex の記録"},

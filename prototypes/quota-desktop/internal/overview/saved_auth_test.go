@@ -40,6 +40,34 @@ func savedAuthApp(t *testing.T, run runner.ReadRun) (*App, chan func()) {
 	return a, updates
 }
 
+func scrollToDetailItem(t *testing.T, a *App, view *ui.Tester, label string) ui.AccessInfo {
+	t.Helper()
+	viewport, ok := view.AccessByRole(ui.RoleScroll, a.text("details"))
+	item, found := view.Find(label)
+	if !ok || viewport.Bounds.H <= 0 || !found {
+		t.Fatalf("missing drawer or control %q", label)
+	}
+	x := viewport.Bounds.X + viewport.Bounds.W/2
+	y := viewport.Bounds.Y + viewport.Bounds.H/2
+	view.Scroll(x, y, 0, item.Y+item.H/2-y)
+	view.Frame()
+	target, ok := view.Access(label)
+	if !ok || target.Offscreen {
+		t.Fatalf("drawer did not scroll to %q: %+v", label, target)
+	}
+	return target
+}
+
+func openAccountReadingDetails(t *testing.T, a *App, view *ui.Tester) {
+	t.Helper()
+	label := a.text("accountReadingDetails")
+	scrollToDetailItem(t, a, view, label)
+	if err := view.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	view.Advance(time.Second)
+}
+
 func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) {
 	for _, japanese := range []bool{false, true} {
 		t.Run(fmt.Sprintf("ja=%t", japanese), func(t *testing.T) {
@@ -67,8 +95,8 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 			if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
 				t.Fatal(err)
 			}
-			button, ok := view.Access(action)
-			if !ok || button.Description != a.text("savedAuthHelp") || calls.Load() != 0 || a.savedAuth != nil {
+			button := scrollToDetailItem(t, a, view, action)
+			if button.Description != a.text("savedAuthHelp") || calls.Load() != 0 || a.savedAuth != nil {
 				t.Fatalf("detail did not provide scope help or made an automatic read: %+v", button)
 			}
 			view.Move(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
@@ -171,12 +199,17 @@ func TestExplicitSavedAuthUnavailableAndFailure(t *testing.T) {
 				return runner.ReadResult{ExitCode: tc.exitCode, Stdout: []byte(tc.raw)}, nil
 			})
 			a.openDetail("claude/main")
-			a.checkSavedAuth(a.selected)
+			view := ui.NewTester(a.View, 360, 640)
+			action := a.text("savedAuthAction")
+			scrollToDetailItem(t, a, view, action)
+			if err := view.Click(action); err != nil {
+				t.Fatal(err)
+			}
 			if a.savedAuth == nil || a.savedAuth.status != "savedAuthChecking" {
 				t.Fatal("loading state was skipped")
 			}
 			receiveUpdate(t, updates)()
-			view := ui.NewTester(a.View, 360, 640)
+			view.Frame()
 			if !view.HasText("Saved auth check: "+tc.label) || view.HasText("CANARY") ||
 				view.HasText(a.text("authCheckedAt")+": "+testNow.Local().Format("2006-01-02 15:04:05 -07:00")) != tc.checked ||
 				!a.savedAuth.reloginBy.IsZero() {

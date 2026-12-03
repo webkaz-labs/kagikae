@@ -167,6 +167,8 @@ type App struct {
 	sessionWaitShortcutFocus         bool
 	closed                           bool
 	detailOpen                       bool
+	detailAbove                      bool
+	selectedAccountButton            ui.Handle
 	focusTarget                      string
 	revealAccountKey                 string
 	forecastOpen                     bool

@@ -76,55 +76,69 @@ func switchUsageKey(row Account) switchUsageObservation {
 	return switchUsageObservation{row.key(), row.Usage.displayObservationTime().UTC(), basis}
 }
 
+type quotaUpdate struct {
+	icon, reason, recordingTime string
+}
+
+func (update quotaUpdate) text() string {
+	if update.reason == "" {
+		return update.recordingTime
+	}
+	if update.recordingTime == "" {
+		return update.reason
+	}
+	return update.reason + " · " + update.recordingTime
+}
+
 // Snapshot publication and client response times describe different events,
 // especially when a collector replays a cache.
-func (a *App) quotaRowUpdate(row Account, now time.Time) string {
+func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 	if !a.live {
-		return ""
+		return quotaUpdate{}
 	}
 	hasReading := row.Usage != nil && len(row.Usage.Windows) > 0
 	providerWatch := !a.localQuotaOnly()
-	var state string
+	update := quotaUpdate{icon: "clock"}
 	switch providerLabel := a.providerQuotaStateLabel(row); {
 	case row.RequestAuthentication == quotaRequestAuthRejected:
-		state = a.text("quotaRowAuthRejected")
+		update = quotaUpdate{icon: "warning", reason: a.text("quotaRowAuthRejected")}
 		if hasReading {
 			switch row.Usage.Source {
 			case "local":
-				state += " · " + a.text("quotaRetainedLocal")
+				update.reason += " · " + a.text("quotaRetainedLocal")
 			case "cache":
-				state += " · " + a.text("quotaRetainedCache")
+				update.reason += " · " + a.text("quotaRetainedCache")
 			}
 		}
-		return state
+		return update
 	case row.QuotaState == "pending" && !a.failed && !a.loading && (a.collectionState == "starting" || a.collectionState == "collecting"):
-		state = a.text("quotaRowPending")
+		update = quotaUpdate{icon: "refresh", reason: a.text("quotaRowPending")}
 	case row.QuotaState == "request_failed":
-		state = a.text("quotaRowFailed")
+		update = quotaUpdate{icon: "warning", reason: a.text("quotaRowFailed")}
 	case providerWatch && row.QuotaState == "credential_changed":
-		restarted := a.text("quotaRowCredentialChanged")
+		update = quotaUpdate{icon: "info", reason: a.text("quotaRowCredentialChanged")}
 		if row.Usage != nil && row.Usage.Observation != nil && row.Usage.Observation.Delivery == "cache_replay" {
-			return restarted + " · " + a.text("quotaRowReplay")
+			update.reason += " · " + a.text("quotaRowReplay")
 		}
-		return restarted
+		return update
 	case providerWatch && providerLabel != "":
-		state = providerLabel
+		update.reason = providerLabel
+		if row.QuotaState == "clock_reversed" || row.QuotaState == "unavailable" && !row.quotaRefreshProjection {
+			update.icon = "info"
+		}
 	case a.loading && hasReading:
-		state = a.text("quotaRowRefreshing")
+		update = quotaUpdate{icon: "refresh", reason: a.text("quotaRowRefreshing")}
 	case a.failed && hasReading:
-		state = a.text("quotaRowRefreshFailed")
+		update = quotaUpdate{icon: "warning", reason: a.text("quotaRowRefreshFailed")}
 	default:
 		if !a.readingStale(row, now) || len(currentWindows(row, now)) == 0 {
-			return ""
+			return quotaUpdate{}
 		}
 	}
-	if row.Usage == nil || row.Usage.ObservedAt.IsZero() {
-		return state
+	if row.Usage != nil && !row.Usage.ObservedAt.IsZero() {
+		update.recordingTime = a.quotaEvidenceTime(row.Usage, "01/02 15:04")
 	}
-	if state != "" {
-		state += " · "
-	}
-	return state + a.quotaEvidenceTime(row.Usage, "01/02 15:04")
+	return update
 }
 
 func (a *App) providerQuotaStateLabel(row Account) string {

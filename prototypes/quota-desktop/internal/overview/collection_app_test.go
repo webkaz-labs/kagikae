@@ -350,7 +350,8 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 			recorded := mustQuotaTestTime(t, tc.recordTime).Local()
 			short := "記録時刻 " + recorded.Format("01/02 15:04")
 			node := accountDisclosure(t, list, "codex / main")
-			if !strings.Contains(node.Description, "記録時刻 ") || list.HasText(short) != tc.stale {
+			_, hasIndicator := list.Find(short + " · " + a.text("stale"))
+			if !strings.Contains(node.Description, "記録時刻 ") || hasIndicator != tc.stale {
 				t.Fatalf("unexpected account row evidence: %+v; %v", node, list.Texts())
 			}
 			a.openDetail(row.key())
@@ -1354,9 +1355,32 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 				}
 				want := status + " · " + timeLabel + " " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
 				node := accountDisclosure(t, tt, label)
-				if !strings.Contains(node.Description, want) || !tt.HasText(want) {
+				indicator := want
+				if key == "quotaRowReplay" {
+					indicator += " · " + a.text("stale")
+				}
+				glyph, ok := tt.Find(indicator)
+				if !strings.Contains(node.Description, want) || !ok || glyph.W != 14 {
 					t.Fatalf("%s lacks its own update status and recording time: %q", label, node.Description)
 				}
+			}
+			if tc.name == "en-light" {
+				row := a.Accounts[0]
+				want := "Update pending · Recorded " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
+				glyph, _ := tt.Find(want)
+				tt.Move(glyph.X+glyph.W/2, glyph.Y+glyph.H/2)
+				tt.Advance(time.Second)
+				if strings.Count(strings.Join(tt.Texts(), "\n"), want) != 2 {
+					t.Fatal("hovering over the glyph did not show its update evidence", tt.Texts())
+				}
+				tt.Move(0, 0)
+				a.openDetail(row.key())
+				tt.Frame()
+				openAccountReadingDetails(t, a, tt)
+				if _, ok := tt.AccessByRole(ui.RoleText, want); !ok {
+					t.Fatal("expanded reading details did not show the update evidence", tt.Texts())
+				}
+				a.back()
 			}
 			a.Accounts[0].QuotaState = "sampled"
 			a.Accounts[0].Usage.ObservedAt = testNow
@@ -1367,26 +1391,26 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 			if !strings.Contains(healthy.Description, testNow.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")) {
 				t.Fatal("fresh reading lacks its original recording time", healthy)
 			}
-			if update := a.quotaRowUpdate(first, testNow); update != "" || !tt.HasText(a.text("partial")) {
+			if update := a.quotaRowUpdate(first, testNow).text(); update != "" || !tt.HasText(a.text("partial")) {
 				t.Fatalf("aggregate warning became a row outcome: %q", update)
 			}
 			a.loading = true
-			if !strings.HasPrefix(a.quotaRowUpdate(first, testNow), a.text("quotaRowRefreshing")) {
+			if !strings.HasPrefix(a.quotaRowUpdate(first, testNow).text(), a.text("quotaRowRefreshing")) {
 				t.Fatal("retained reading lacks the ongoing overview refresh context")
 			}
 			a.loading, a.failed = false, true
-			if !strings.HasPrefix(a.quotaRowUpdate(first, testNow), a.text("quotaRowRefreshFailed")) || !strings.HasPrefix(a.quotaRowUpdate(a.Accounts[1], testNow), a.text("quotaRowFailed")) {
+			if !strings.HasPrefix(a.quotaRowUpdate(first, testNow).text(), a.text("quotaRowRefreshFailed")) || !strings.HasPrefix(a.quotaRowUpdate(a.Accounts[1], testNow).text(), a.text("quotaRowFailed")) {
 				t.Fatal("overview and account request failures lost their distinct scopes")
 			}
 			first.Usage = nil
 			for _, loading := range []bool{false, true} {
 				a.loading, a.failed = loading, !loading
-				if got := a.quotaRowUpdate(first, testNow); got != "" {
+				if got := a.quotaRowUpdate(first, testNow).text(); got != "" {
 					t.Fatalf("row without a reading repeated the overview status: %q", got)
 				}
 			}
 			a.Accounts[1].Usage = nil
-			if update := a.quotaRowUpdate(a.Accounts[1], testNow); update != a.text("quotaRowFailed") {
+			if update := a.quotaRowUpdate(a.Accounts[1], testNow).text(); update != a.text("quotaRowFailed") {
 				t.Fatalf("missing reading acquired an observation time: %q", update)
 			}
 		})
@@ -1419,18 +1443,18 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 			if got := a.readingStale(row, snapshot.ObservedAt); got != (tc.phase == "baseline") {
 				t.Fatalf("retained local reading freshness at publication: %v", got)
 			}
-			if tc.state == "unavailable" && !strings.HasPrefix(a.quotaRowUpdate(row, snapshot.ObservedAt), "Automatic update unavailable") {
+			if tc.state == "unavailable" && !strings.HasPrefix(a.quotaRowUpdate(row, snapshot.ObservedAt).text(), "Automatic update unavailable") {
 				t.Fatal("unavailable automatic update obscured the local reading")
 			}
 			if got := a.forecastUnavailableReason(row, row.Usage.Windows[0], snapshot.ObservedAt); got != a.text(tc.reason) {
 				t.Fatalf("%s with empty forecasts: %q", tc.state, got)
 			}
 			if tc.state == "cooldown" || tc.state == "clock_reversed" {
-				if got := a.quotaRowUpdate(row, snapshot.ObservedAt); !strings.HasPrefix(got, a.text(tc.reason)+" · ") {
+				if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); !strings.HasPrefix(got, a.text(tc.reason)+" · ") {
 					t.Fatalf("%s with retained reading: %q", tc.state, got)
 				}
 				row.Usage = nil
-				if got := a.quotaRowUpdate(row, snapshot.ObservedAt); got != a.text(tc.reason) {
+				if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); got != a.text(tc.reason) {
 					t.Fatalf("%s without retained reading: %q", tc.state, got)
 				}
 			}
@@ -1588,7 +1612,7 @@ func TestQuotaReplayWindowShowsUpdateOutcome(t *testing.T) {
 	a := testApp()
 	a.applyQuota(snapshot)
 	a.collectionState = "collecting"
-	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, a.Accounts[0], snapshot.ObservedAt) }, 450, 500)
+	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, a.Accounts[0], snapshot.ObservedAt, false) }, 450, 500)
 	if !tt.HasText("No new provider response") || tt.HasText(a.text("forecast_insufficient_history")) {
 		t.Fatal("window did not report its latest update outcome", tt.Texts())
 	}
@@ -1613,7 +1637,7 @@ func TestQuotaDetailOrdersPeriodsByObservedLimitThenExactEstimate(t *testing.T) 
 	slower, faster := int64(3630), int64(3610)
 	row.Forecasts[0].SecondsToLimit = &slower
 	row.Forecasts = append(row.Forecasts, Forecast{ID: second.ID, Minutes: second.Minutes, State: "numeric", Basis: "client_response", SecondsToLimit: &faster, ResetsAt: second.ResetsAt})
-	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, now) }, 360, 700)
+	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, now, false) }, 360, 700)
 	previousY := float32(-1)
 	for _, w := range []Window{full, otherFull, second, first} {
 		label := fmt.Sprintf("%s · %.0f%%", windowName(w), w.Used)
@@ -1655,7 +1679,7 @@ func TestManualQuotaDetailsKeepPeriodsWithoutForecastClaims(t *testing.T) {
 func TestQuotaDetailKeepsMissingResponseTimeVisible(t *testing.T) {
 	a := testApp()
 	row := Account{Tool: "claude", Name: "main", QuotaState: "sampled", Usage: &Reading{Observation: &Observation{TimeBasis: "unknown"}}}
-	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 360, 500)
+	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 360, 500)
 	if !tt.HasText(a.text("responseTimeUnknown")) || tt.HasText(a.text("quotaObservationDetails")) || tt.HasText(a.text("conditionalPace")) {
 		t.Fatal("missing source time hidden or empty help offered without a period", tt.Texts())
 	}

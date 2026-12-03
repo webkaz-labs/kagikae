@@ -788,12 +788,12 @@ func TestSharedCodexForecastWaitsForScheduledReading(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleStatus, pending); !ok {
 		t.Fatal("local reading after refresh must show a forecast wait", view.Texts())
 	}
-	if got := a.quotaRowUpdate(a.Accounts[0], a.Now()); !strings.Contains(got, pending) {
+	if got := a.quotaRowUpdate(a.Accounts[0], a.Now()).text(); !strings.Contains(got, pending) {
 		t.Fatalf("local refresh row status = %q, want %q", got, pending)
 	}
 	snapshot.RefreshProjection = false
 	apply()
-	if view.HasText(pending) || !strings.Contains(a.quotaRowUpdate(a.Accounts[0], a.Now()), "自動取得できず") {
+	if view.HasText(pending) || !strings.Contains(a.quotaRowUpdate(a.Accounts[0], a.Now()).text(), "自動取得できず") {
 		t.Fatal("an unmarked unavailable scheduled read must preserve the unavailable diagnostic")
 	}
 	snapshot.RefreshProjection = true

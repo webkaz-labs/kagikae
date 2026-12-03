@@ -169,7 +169,7 @@ func TestDemoExpiryEvidenceOpensFromKeyboard(t *testing.T) {
 
 func TestAccountSelectionAndFilter(t *testing.T) {
 	a := testApp()
-	tt := ui.NewTester(a.View, 450, 500)
+	tt := ui.NewTester(a.View, 450, 620)
 	if tt.HasText("Account details") {
 		t.Fatal("default list eagerly shows detail")
 	}
@@ -1308,7 +1308,8 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			a.automaticRenewal.report.status, a.claudeRenewal.report.status = "pending", "pending"
 			deadline := time.Date(2026, 12, 6, 17, 42, 13, 0, time.Local)
 			a.accountObservedAt = testNow
-			neighbors := []string{"beta", "main2", "side"}
+			const longName = "side-project-archive-secondary"
+			neighbors := []string{"beta", "main2", longName}
 			filler := manyAccountRows()[50:]
 			usage := a.Accounts[0].Usage
 			a.Accounts = nil
@@ -1323,17 +1324,17 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			a.Accounts = append(a.Accounts, filler...)
 			a.reconcile()
 			badge := a.text("savedAuthCompactDeadline") + " 12/06"
-			name := "main2"
-			if tc.scale > 1 {
-				name = "claude / main2"
-			}
-			var textW, lineH, nameW float32
+			const name = "main2"
+			var textW, lineH, nameW, prefixW float32
 			view := ui.NewTesterWith(func(c *ui.Context) {
 				a.View(c)
-				nameW, _ = c.MeasureText(0, ui.Span{
+				span := ui.Span{
 					Text: name, Size: c.Theme().Rem(.9), Weight: 700,
 					Font: "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP",
-				})
+				}
+				nameW, _ = c.MeasureText(0, span)
+				span.Text = "side-project-…"
+				prefixW, _ = c.MeasureText(0, span)
 				textW, lineH = c.MeasureText(0, ui.Span{
 					Text: badge, Size: c.Theme().Rem(.75),
 					Font: "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP",
@@ -1360,6 +1361,15 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			badgeBox := bounds(badge)
 			if badgeBox.W+1 < textW || badgeBox.H > lineH+1 {
 				t.Fatalf("expiry badge %q uses %v for a %.1f by %.1f line", badge, badgeBox, textW, lineH)
+			}
+			longBox := bounds(longName)
+			if longBox.W < prefixW {
+				t.Fatalf("long account name has only %.1f DIP at scale %.1f", longBox.W, tc.scale)
+			}
+			view.Move(longBox.X+longBox.W/2, longBox.Y+longBox.H/2)
+			view.Advance(time.Second)
+			if _, ok := view.AccessByRole(ui.RoleTooltip, longName); !ok {
+				t.Fatal("hover did not disclose the exact account name")
 			}
 			nameBox := bounds(name)
 			if nameBox.W+1 < nameW {
@@ -1444,7 +1454,7 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 	}
 }
 
-func TestLowerAccountDisclosureTogglesAtSamePoint(t *testing.T) {
+func TestLowerAccountDetailDismissalPreservesPosition(t *testing.T) {
 	for _, position := range []string{"middle", "end"} {
 		t.Run(position, func(t *testing.T) {
 			a := testApp()
@@ -1477,7 +1487,7 @@ func TestLowerAccountDisclosureTogglesAtSamePoint(t *testing.T) {
 				t.Fatalf("expected a lower account at %s: scroll %.2f, row %q at %v, list %v", position, scroll, lowest.Name, lowest.Bounds, list.Bounds)
 			}
 			x, y := lowest.Bounds.X+lowest.Bounds.W/2, lowest.Bounds.Y+lowest.Bounds.H/2
-			for _, operation := range []string{"open", "toggle", "open", "Escape", "open", "Back"} {
+			for _, operation := range []string{"open", "Escape", "open", "Back"} {
 				expanded := operation == "open"
 				switch operation {
 				case "Escape":
@@ -1490,6 +1500,14 @@ func TestLowerAccountDisclosureTogglesAtSamePoint(t *testing.T) {
 					view.ClickAt(x, y)
 				}
 				view.Frame()
+				if expanded {
+					card, ok := view.AccessByRole(ui.RoleScroll, a.text("details"))
+					b := card.Bounds
+					if !ok || b.Y < list.Bounds.Y+list.Bounds.H/2 || b.Y+b.H >= list.Bounds.Y+list.Bounds.H ||
+						b.X <= list.Bounds.X || b.X+b.W >= list.Bounds.X+list.Bounds.W {
+						t.Fatalf("detail card %v must be inset at the bottom of list %v", b, list.Bounds)
+					}
+				}
 				row, ok := view.AccessByRole(ui.RoleDisclosure, lowest.Name)
 				if !ok || row.Expanded != expanded || row.Bounds != lowest.Bounds || a.listScroll.Y != scroll {
 					t.Fatalf("click (%.1f, %.1f) expecting expanded %t: got %t, bounds %v (was %v), scroll %.2f (was %.2f)",
@@ -1498,7 +1516,8 @@ func TestLowerAccountDisclosureTogglesAtSamePoint(t *testing.T) {
 			}
 			if position == "middle" {
 				view.ClickAt(x, y)
-				view.Scroll(x, y, 0, y-list.Bounds.Y-list.Bounds.H*.25)
+				// Scroll the list through the exposed gutter beside the detail card.
+				view.Scroll(list.Bounds.X+2, y, 0, y-list.Bounds.Y-list.Bounds.H*.25)
 				view.Frame()
 				view.Frame()
 				row, ok := view.AccessByRole(ui.RoleDisclosure, lowest.Name)

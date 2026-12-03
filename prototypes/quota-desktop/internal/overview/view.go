@@ -173,31 +173,12 @@ func (a *App) View(c *ui.Context) {
 			if !a.forecastOpen && forecastAccount == nil && len(reloginAccounts) != 0 {
 				a.reloginOverviewToggle(c, reloginCandidates)
 			}
-			a.overviewRefreshAction(c.Key("refresh"), a.text(refreshName), cliRefresh)
+			a.overviewRefreshAction(c.Key("refresh"), a.text(refreshName), cliRefresh, true)
 			if !a.cliIntent && !a.live && (a.LiveSource != nil || a.Reader != nil) {
-				a.overviewRefreshAction(c.Key("live"), a.text("readCompact"), true)
+				a.overviewRefreshAction(c.Key("live"), a.text("readCompact"), true, false)
 			}
 		})
 
-		if a.loading || a.overviewPending {
-			key := "loading"
-			if a.overviewPending {
-				key = "overviewPending"
-			} else if a.watchRefreshPending {
-				key = "loadingWatchRefresh"
-			}
-			ui.Text(c, a.text(key)).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning).Role(ui.RoleStatus)
-		}
-		if a.accountPartial && a.live {
-			ui.Text(c, a.text("partial")).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning)
-		}
-		if a.failed {
-			key := "failure"
-			if a.cliIntent && !a.live {
-				key = "initialFailure"
-			}
-			ui.Text(c, a.text(key)).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Danger).Role(ui.RoleAlert)
-		}
 		a.quickSwitchStatus(c)
 		a.sessionWaitSummary(c, now)
 		if !a.forecastOpen && forecastAccount == nil {
@@ -233,21 +214,17 @@ func (a *App) accountDrawer(c *ui.Context, now time.Time) {
 			continue
 		}
 		t := c.Theme()
-		panel := ui.Column(c.Key("account-drawer")).Absolute().Left(0).Right(0).
-			HeightPercent(44).MaxHeight(t.Rem(14)).Background(t.Surface).Border(1, t.Border).
+		inset := t.Space(2)
+		panel := ui.Column(c.Key("account-drawer")).Absolute().Left(inset).Right(inset).Bottom(inset).
+			HeightPercent(44).MaxHeight(t.Rem(14)).Radius(t.Radius*2).Clip().
+			Background(t.Surface).Border(1, t.Border).Shadow(0, 2, 10, 0, t.Background.Alpha(.55)).
 			OnShortcut(0, ui.KeyEscape, func() {
 				if !c.ShortcutRepeated() {
 					a.closeAccountDrawer(c)
 				}
 			})
-		list, selected := a.accountList.Bounds(c), a.selectedAccountButton.Bounds(c)
-		if selected.H > 0 && selected.Y+selected.H/2 > list.Y+list.H/2 {
-			panel.Top(0)
-		} else {
-			panel.Bottom(0)
-		}
 		panel.Children(func() {
-			ui.Box(c).FillWidth().Padding(t.Space(1), t.Space(2)).Shrink(0).
+			ui.Box(c).FillWidth().Padding(t.Space(1), t.Space(2)).Shrink(0).Background(t.SurfaceHover).
 				Children(func() { a.accountDetailHeading(c, row, true) })
 			ui.Scroll(c.Key("account-detail:" + row.key())).Label(a.text("details")).FillWidth().Grow(1).
 				Children(func() { a.detail(c, row, now, false) })
@@ -347,27 +324,6 @@ func (a *App) overviewSourceLabel() string {
 		return a.text("localQuotaCompact")
 	}
 	return a.text("liveCompact")
-}
-
-func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI bool) {
-	button := actionButtonBase(c, "refresh", label, readCLI && !a.live).
-		Disabled(a.loading || a.mutationRunning() || a.collectionBusy).OnClick(func() { a.refresh(readCLI) })
-	if readCLI {
-		if a.localQuotaOnly() {
-			button.Tooltip(a.text("localQuotaReadHint"))
-			return
-		}
-		if a.watchOwnsRefresh() {
-			button.Tooltip(a.text("watchRefreshHint"))
-			return
-		}
-		if !a.forecastOpen {
-			button.Tooltip(a.text("cacheHint") + "\n" + a.text("cacheCompact"))
-			return
-		}
-		button.Description(a.text("cacheHint"))
-	}
-	button.Tooltip(label)
 }
 
 func (a *App) overviewProviders(now time.Time) []string {
@@ -641,8 +597,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	label := identity
 	var details []string
 	update := a.quotaRowUpdate(row, now)
-	if update != "" {
-		details = append(details, update)
+	indicator := update.text()
+	if indicator != "" {
+		details = append(details, indicator)
 	}
 	marked := globalMarked(row)
 	effective := marked && row.GlobalMode != "unknown" &&
@@ -680,7 +637,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		details = append(details, previous)
 	} else if len(windows) == 0 && !expectsOverviewPeriods(row) {
 		details = append(details, a.text("quotaUnsupported"))
-	} else if len(windows) > 0 && a.live && !row.Usage.ObservedAt.IsZero() && update == "" {
+	} else if len(windows) > 0 && a.live && !row.Usage.ObservedAt.IsZero() && indicator == "" {
 		details = append(details, a.quotaEvidenceTime(row.Usage, readingTimeLayout))
 	}
 	for _, period := range overviewMissingPeriods(row, windows) {
@@ -690,29 +647,33 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		details = append(details, a.text("claudeSharedOnlyHint"))
 	}
 	expanded := a.detailOpen && rowKey == a.selected
-	sourceHint := ""
 	if a.live && row.RequestAuthentication == quotaRequestAuthRejected && row.Usage != nil &&
 		len(row.Usage.Windows) > 0 && !row.Usage.ObservedAt.IsZero() {
-		sourceHint = a.quotaEvidenceTime(row.Usage, readingTimeLayout)
+		readingTime := a.quotaEvidenceTime(row.Usage, readingTimeLayout)
+		indicator += " · " + readingTime
 		if previous == "" {
-			details = append(details, sourceHint)
+			details = append(details, readingTime)
 		}
 	}
 	if row.LiveFileStatus == quotaLiveFileSampled && !row.quotaResponseAt(now).IsZero() {
 		fileSource := a.text("quotaLiveFileSampled")
 		details = append(details, fileSource)
-		sourceHint = fileSource
-		if update != "" {
-			update += " · "
+		if indicator == "" {
+			indicator = fileSource
+			update.icon = "check"
+		} else {
+			indicator += " · " + fileSource
 		}
-		update += a.text("quotaLiveFileCompact")
 	}
-	if len(windows) == 0 && !expectsOverviewPeriods(row) && update == a.text("quotaRowUnavailable") {
-		update = ""
+	if len(windows) == 0 && !expectsOverviewPeriods(row) && indicator == a.text("quotaRowUnavailable") {
+		indicator = ""
+	}
+	stale := old && len(windows) > 0
+	staleInIndicator := stale && indicator != "" && update.icon == "clock"
+	if staleInIndicator {
+		indicator += " · " + a.text("stale")
 	}
 	width, _ := c.Size()
-	// Keep both periods on a common grid. Large type gets the full row width.
-	inline := width >= 420 && c.Preferences().TextScale <= 1
 	largeType := c.Preferences().TextScale > 1
 	edge := t.Border.Mix(t.Surface, .65)
 	if c.Preferences().HighContrast {
@@ -738,15 +699,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 			a.openDetail(rowKey)
 		})
 		button.Children(func() {
-			layout := ui.Column(c).FillWidth().Gap(t.Space(.5))
-			if inline {
-				layout.Row().AlignItems(ui.Center).Gap(t.Space(2))
-			}
-			layout.Children(func() {
+			ui.Column(c).FillWidth().Gap(t.Space(.5)).Children(func() {
 				heading := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
-				if inline {
-					heading.Width(t.Rem(10)).Shrink(0)
-				}
 				if largeType {
 					inset := float32(0)
 					for _, available := range []bool{quickEligible, authEligible} {
@@ -759,66 +713,59 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					}
 				}
 				heading.Children(func() {
-					identityLine := ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(t.Space(1))
-					if dated {
-						identityLine.Gap(t.Space(.5))
-					} else {
-						identityLine.Wrap()
+					if largeType || width < 420 {
+						ui.Box(c).Label(identity).Tooltip(row.Tool).Shrink(0).Children(func() {
+							if !providerMark(c, row.Tool, 14) {
+								ui.Text(c, row.Tool).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+							}
+						})
 					}
-					identityLine.Children(func() {
-						name := row.Name
-						if !inline {
-							name = identity
+					ui.Text(c, row.Name).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
+					if marked {
+						if effective && row.GlobalMode == "shared" {
+							ui.Box(c).Size(14, 14).Radius(7).Center().Background(t.Accent).Tooltip(selectionLabel).Children(func() {
+								ui.Icon(c, actionIcons["check"]).Size(12, 12).TextColor(t.AccentText).AccessHidden(true)
+							})
+						} else {
+							ui.Icon(c, actionIcons["mark"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(selectionLabel).Tooltip(selectionLabel)
 						}
-						ui.Text(c, name).MinWidth(0).MaxWidthPercent(100).SingleLine().Tooltip(name).Bold().FontSize(t.Rem(.9))
-						if marked {
-							if effective && row.GlobalMode == "shared" {
-								ui.Box(c).Size(14, 14).Radius(7).Center().Background(t.Accent).Tooltip(selectionLabel).Children(func() {
-									ui.Icon(c, actionIcons["check"]).Size(12, 12).TextColor(t.AccentText).AccessHidden(true)
-								})
-							} else {
-								ui.Text(c, selectionLabel).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-							}
+					}
+					if stale && !staleInIndicator {
+						ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(a.text("stale"))
+					}
+					if badge != "" && badge != a.text("authUnknown") {
+						color := t.Warning
+						if a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired && !a.reloginApprovalPending(row) {
+							color = t.TextMuted
 						}
-						if old && len(windows) > 0 {
-							ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+						switch {
+						case dated:
+							ui.Text(c, badge).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(authDescription)
+						case a.live && badge == a.text("codexLoginSignedIn"):
+							ui.Icon(c, actionIcons["key"]).Size(14, 14).TextColor(t.Success).Label(badge).Tooltip(authDescription)
+						case color == t.Warning:
+							ui.Icon(c, actionIcons["warning"]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
+						default:
+							ui.Icon(c, actionIcons["info"]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
 						}
-						if badge != "" && badge != a.text("authUnknown") {
-							color := t.Warning
-							if a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired && !a.reloginApprovalPending(row) {
-								color = t.TextMuted
-							}
-							switch {
-							case dated:
-								ui.Text(c, badge).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(authDescription)
-							case a.live && badge == a.text("codexLoginSignedIn"):
-								ui.Icon(c, actionIcons["key"]).Size(14, 14).TextColor(t.Success).Label(badge).Tooltip(authDescription)
-							case color == t.Warning:
-								ui.Icon(c, actionIcons["warning"]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
-							default:
-								ui.Icon(c, actionIcons["info"]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
-							}
+					}
+					if indicator != "" {
+						color := t.TextMuted
+						if c.Preferences().HighContrast {
+							color = t.Text
+						} else if update.icon == "warning" {
+							color = t.Warning
 						}
-					})
+						ui.Icon(c, actionIcons[update.icon]).Size(14, 14).Shrink(0).TextColor(color).
+							Role(ui.RoleImage).Label(indicator).Tooltip(indicator)
+					}
 					angle := float32(180)
 					if expanded {
 						angle = -90
 					}
 					ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
 				})
-				evidence := ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.5))
-				if inline {
-					evidence.Grow(1).Basis(0)
-				}
-				evidence.Children(func() {
-					a.overviewMeters(c, row, now)
-					if update != "" {
-						status := ui.Text(c, update).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-						if sourceHint != "" {
-							status.Tooltip(sourceHint)
-						}
-					}
-				})
+				a.overviewMeters(c, row, now)
 			})
 		})
 		if actionSlots > 0 {
@@ -881,14 +828,16 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 		if compact {
 			label := a.text("backToAccounts")
-			actionButtonBase(c.Key("back"), "back", label, false).Shrink(0).Tooltip(label).
+			actionButtonBase(c.Key("back"), "close", label, false).Shrink(0).Tooltip(label).
 				FocusBind(&a.focusTarget, "back").OnClick(func() { a.closeAccountDrawer(c) })
 		}
 		heading := a.text("details") + ": " + row.key()
-		title := ui.Text(c, heading).Grow(1).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2).FontSize(t.Rem(.95))
+		title := heading
 		if compact {
-			title.SingleLine().Tooltip(heading)
+			title = row.key()
 		}
+		ui.Text(c, title).Grow(1).Basis(0).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2).
+			Label(heading).Tooltip(row.Name).FontSize(t.Rem(.95))
 		label := a.text("manageAccountAction")
 		actionButton(c.Key("detail-manage"), "manage", label, !compact).Shrink(0).
 			FocusBind(&a.focusTarget, "detail-manage").Disabled(!a.managementEnabled()).
@@ -906,9 +855,12 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 		if len(currentWindows(*row, now)) == 0 {
 			ui.Text(c, a.summary(*row, now)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		}
-		a.quotaDetail(c, *row, now)
+		a.quotaDetail(c, *row, now, !showHeading)
 		a.officialQuotaDetail(c, row.key(), now)
 		evidence := func() {
+			if update := a.quotaRowUpdate(*row, now); update.reason != "" && row.RequestAuthentication != quotaRequestAuthRejected {
+				ui.Text(c, update.text()).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
 			if row.Usage != nil && len(row.Usage.Windows) > 0 {
 				localFile := row.Usage.Source == "local"
 				source := "sourceCache"
@@ -928,7 +880,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 					local := observedAt.Local()
 					const fullTimeLayout = "2006-01-02 15:04 MST (UTC-07:00)"
 					layout := "01/02 15:04"
-					if len(past) > 0 {
+					if len(past) > 0 || row.RequestAuthentication == quotaRequestAuthRejected {
 						layout = fullTimeLayout
 					} else {
 						instant = local.Format(fullTimeLayout)

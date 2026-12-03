@@ -18,7 +18,7 @@ func (a *App) collectionStatus() string {
 	return text
 }
 
-func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
+func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact bool) {
 	t := c.Theme()
 	old := a.readingStale(row, now)
 	reachedObservation := row.QuotaState == "sampled" || a.currentQuotaResponse(row, now)
@@ -103,6 +103,15 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 					} else {
 						reason = a.forecastUnavailableReason(row, w, now)
 					}
+				}
+				if compact && p.eta == 0 {
+					statusIcon, tone := "info", t.TextMuted
+					if row.RequestAuthentication == quotaRequestAuthRejected {
+						statusIcon, tone = "warning", t.Warning
+					}
+					ui.Icon(c, actionIcons[statusIcon]).Size(14, 14).Role(ui.RoleImage).
+						TextColor(tone).Label(reason).Tooltip(reason)
+					return
 				}
 				label := ui.Text(c, reason).FontSize(t.Rem(.8)).TextColor(t.Text)
 				if p.eta > 0 {

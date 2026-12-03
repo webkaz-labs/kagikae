@@ -102,9 +102,10 @@ and the local reset time.
 The search icon or Command+F (Ctrl+F on Windows and Linux) narrows the current
 tool filter by account name. Search uses case-insensitive partial matching.
 Open the row for reset details, reading age and forecasts. Quota tooltips
-show reset information. Older readings keep their stale indicator and neutral
-colors. The effective global account carries an accent marker with a readable
-label. A shared selection shown only from the saved record has a neutral label.
+show reset information. Older readings have a clock icon and neutral colors.
+Automatic update issues have an icon with a description on hover. The effective
+global account carries an accent marker with a readable label. A shared
+selection shown only from the saved record uses a neutral icon.
 Both indicators are separate from inspection selection and running-session
 authentication.
 Tool headings and filters use supplied Claude, OpenAI, GitHub Copilot and Cursor artwork, with
@@ -121,21 +122,26 @@ management action.
 The All filter shows the registered account count. Scroll the Overview to see
 the remaining accounts in tool and account-name order. The count beside each
 tool reflects the current search. Choose **Manage account** in a row’s detail
-heading to inspect that account in Management. The Account view groups the
-selected account and its authentication controls together. Global switching
+heading to inspect that account in Management. The Account view gives the
+selected name room and groups its authentication actions and status icons.
+Open **Reading details** for exact status and timestamps. Global switching
 has its own panel beside them at wider sizes and below them in a narrow
 layout or with larger text. Review the switch plan to see its impact before
 applying it.
 
-Select an account to open its detail panel while keeping the overview rows in
-place. The account row shows a short expiry date when available. Its tooltip
+The overview puts the account name above its quota meters. Hover to read the
+full name when it is shortened. Select an account to open a card at the
+bottom while keeping overview rows in place. A row shows a short expiry date
+when available. Its tooltip
 gives the full estimate. Details start with quota and account actions. Open the
 supporting information for the reading source, age and saved credential status.
-Select the same row again or press Escape to close the detail panel and
+Use the close icon, select the same row again when exposed, or press Escape to
+close the detail card and
 restore focus to the account.
 For a Codex quota record with a timestamp, details show when it was recorded.
 The timestamp's tooltip also shows when the file was updated.
-The overview header reports the overall refresh. Account details group usage and
+The refresh icon stays in place while the overview loads. Hover over it for
+progress or the reason a refresh failed. Account details group usage and
 reset by window. [CLI connection and collection](#cli-connection-and-collection)
 describes the update and estimate information available in each mode.
 As source updates add, remove or resize
@@ -757,25 +763,28 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 現在の枠がすべてリセット済みなら、取得済みの値に「前回」と付きます。観測できた0%には数値と
 メーターが付きます。100%到達時はリセットまでの時間と時刻を表示します。
 行を開くと、リセット・取得時刻・予測を詳しく確認できます。ツールチップにも
-リセット情報が出ます。古い記録はラベルと無彩色で示します。有効なグローバルの
+リセット情報が出ます。古い記録は時計と無彩色で示し、自動更新できない場合は
+状態アイコンのツールチップで理由を確認できます。有効なグローバルの
 アカウントには色付きの印と読み上げラベルが付きます。共有先の記録だけを表示する場合は、
-ラベルで示します。詳しく参照している行と実行中のセッションの認証は別に扱います。
+控えめなアイコンで示します。詳しく参照している行と実行中のセッションの認証は別に扱います。
 ツールの見出しと絞り込みにはClaude・OpenAI・GitHub Copilot・Cursorの配布素材を使い、
 ほかのツールは短い名前で表示します。出典は
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 パネルとメニューバーにはkagikaeの切り替えマークを使います。
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
-行の詳細にある「アカウント管理」で、対象アカウントと認証状態を確認できます。「全体のアカウント切替」は
+行の詳細にある「アカウント管理」で、対象アカウントと認証の状態アイコンを確認できます。
+正確な状態や確認時刻は「取得の詳細」にあります。「全体のアカウント切替」は
 別のまとまりで、幅が広いと横、狭い場合や文字が大きい場合は下に並びます。
 切替の計画で適用前に影響範囲を確認できます。
 
-アカウントを選ぶと、一覧の行を動かさずに詳細が開きます。期限目安のある行には短い日付を出し、
+一覧では利用枠の上に名前を表示し、省略された名前はツールチップで確認できます。
+アカウントを選ぶと、一覧の行を動かさずに下部に詳細カードが開きます。期限目安のある行には短い日付を出し、
 ツールチップで日時を確認できます。詳細には利用枠とアカウント操作をまとめ、
 取得元・記録の経過・保存済み認証は必要なときに開いて確認できます。
 Codex の利用枠に時刻の記録があれば「記録時刻」を表示し、そのツールチップで
 ファイル更新時刻も確認できます。記録時刻がない場合は「ファイル更新」と「取得時刻不明」を表示します。
-通常モードでは予測の条件も表示します。同じ行を再選択するか Escape で閉じると、元の行にフォーカスが戻ります。
+通常モードでは予測の条件も表示します。閉じるアイコン、表示中の同じ行、Escape で閉じると元の行にフォーカスが戻ります。
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
 残る場合は、その行を目印にスクロール位置を保ちます。
 対象の行には「切替」と「再ログイン」のアイコンがあり、カーソルを合わせると操作名と対象が出ます。
@@ -783,7 +792,7 @@ Codex の利用枠に時刻の記録があれば「記録時刻」を表示し�
 概要の「アカウント」は選択中のアカウントを管理画面で開きます。ツールバー内は左右の矢印キーで移動できます。
 フォルダーアイコンの「作業先」は作業先タブを開きます。このウィンドウには、グローバルの選択の記録・作業先の固定・
 ツールの場所・kae の保存先を表示します。管理情報は必要な画面で自動取得し、セッション接続は専用の操作から始めます。
-概要を開くときの記録の再確認は後述します。
+再読み込み中もボタンと一覧の位置を保ち、進行状況や失敗の理由は再読み込みアイコンのツールチップで確認できます。
 デモの認証状態や管理情報は、架空データと明示します。
 内容が収まらない場合はスクロールできます。外側のクリック・一覧でのEscape・
 「隠す」はパネルを隠し、常駐を続けます。アイコンの右クリックメニューから

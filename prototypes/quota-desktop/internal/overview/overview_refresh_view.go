@@ -1,0 +1,66 @@
+package overview
+
+import "github.com/egoist/mygo/ui"
+
+func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI, primary bool) {
+	t := c.Theme()
+	help := label
+	if readCLI {
+		switch {
+		case a.localQuotaOnly():
+			help = a.text("localQuotaReadHint")
+		case a.watchOwnsRefresh():
+			help = a.text("watchRefreshHint")
+		case !a.forecastOpen:
+			help = a.text("cacheHint") + "\n" + a.text("cacheCompact")
+		default:
+			help = label + "\n" + a.text("cacheHint")
+		}
+	}
+	pending := a.loading || a.overviewPending
+	icon, color, status := "refresh", t.TextMuted, ""
+	role := ui.RoleStatus
+	if !primary {
+		icon = "sessions"
+	} else {
+		switch {
+		case a.overviewPending:
+			status = a.text("overviewPending")
+		case a.loading && a.watchRefreshPending:
+			status = a.text("loadingWatchRefresh")
+		case a.loading:
+			status = a.text("loading")
+		case a.failed:
+			key := "failure"
+			if a.cliIntent && !a.live {
+				key = "initialFailure"
+			}
+			icon, color, status, role = "warning", t.Danger, a.text(key), ui.RoleAlert
+		case a.accountPartial && a.live:
+			icon, color, status = "info", t.Warning, a.text("partial")
+		}
+	}
+	if primary && pending {
+		icon, color = "clock", t.Accent
+	}
+	if c.Preferences().HighContrast {
+		color = t.Text
+	}
+	button := ui.ButtonBase(c).Label(label).Description(help).Tooltip(help).Size(overviewActionSize, overviewActionSize).
+		Shrink(0).Center().Radius(overviewActionSize / 2).TextColor(color).
+		Disabled(a.loading || a.mutationRunning() || a.collectionBusy).OnClick(func() { a.refresh(readCLI) })
+	if status != "" {
+		detail := status + "\n" + help
+		button.Description(detail).Tooltip(detail)
+	}
+	if button.Hovered() || pending && primary {
+		button.Background(t.SurfaceHover)
+	}
+	if c.Preferences().HighContrast {
+		button.Border(1, t.Text)
+	}
+	button.Children(func() { ui.Icon(c, actionIcons[icon]).Size(18, 18).AccessHidden(true) })
+	if status != "" {
+		ui.Box(c).Absolute().Size(1, 1).Role(role).Label(status)
+	}
+}

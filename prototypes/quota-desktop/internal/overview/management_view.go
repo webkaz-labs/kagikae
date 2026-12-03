@@ -213,20 +213,16 @@ func (a *App) managementAccountView(c *ui.Context) {
 			a.switchView(c)
 		}
 		managementAccountPanel(c, "manage", a.text("inspectAccount"), t.TextMuted, func() {
-			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-				a.managementToolPicker(c)
-				if a.live {
-					a.managementAccountPicker(c, a.managementTool())
-				}
-			})
+			a.managementToolPicker(c)
+			if a.live {
+				a.managementAccountPicker(c, a.managementTool())
+			}
 			selected := a.managementSelectedAccount()
 			if !a.live || selected.Tool == "" || selected.Tool != a.managementTool() {
 				ui.Text(c, a.text("accountNotRead")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 				return
 			}
-			ui.Divider(c)
 			a.managementAccountStatus(c, selected)
-			a.managementAccountDetails(c, selected)
 		})
 		if !operationFirst {
 			a.switchView(c)
@@ -236,7 +232,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 
 func managementAccountPanel(c *ui.Context, icon, title string, tint ui.Color, body func()) {
 	t := c.Theme()
-	ui.Column(c.Key(icon)).FillWidth().MinWidth(0).Padding(t.Space(2.5)).Gap(t.Space(1.5)).
+	ui.Column(c.Key(icon)).FillWidth().MinWidth(0).Padding(t.Space(2)).Gap(t.Space(1)).
 		Radius(t.Radius).Background(t.Surface).Role(ui.RoleGroup).Label(title).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 			ui.Box(c).Size(22, 22).Center().Radius(t.Radius).Background(t.Surface.Mix(tint, .12)).AccessHidden(true).Children(func() {
@@ -264,7 +260,8 @@ func (a *App) managementAccountPicker(c *ui.Context, tool string) {
 		return
 	}
 	t := c.Theme()
-	ui.Select(c.Key("management-account:"+tool), &choice, options).MinWidth(0).MaxWidth(t.Rem(14)).Label(a.text("inspectAccount")).
+	ui.Select(c.Key("management-account:"+tool), &choice, options).AlignSelf(ui.Start).MinWidth(0).MaxWidthPercent(100).
+		FontSize(t.Rem(.9)).Padding(t.Space(1.5), t.Space(2)).Label(a.text("inspectAccount")).
 		Tooltip(choice).OnChange(func() { a.SetManagementAccount(tool + "/" + choice) })
 }
 
@@ -276,66 +273,39 @@ func (a *App) managementAccountIdentity(c *ui.Context, row Account) {
 	})
 }
 
-func (a *App) managementAccountStatus(c *ui.Context, row Account) {
+func (a *App) managementAccountMarks(c *ui.Context, row Account, saved string) {
 	t := c.Theme()
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
-			if globalMarked(row) {
-				ui.Text(c, a.activeLabel(row)).Bold().FontSize(t.Rem(.85))
-			}
-			if row.Tool == "codex" {
-				color := t.Text
-				switch row.ManagedLogin {
-				case codexLoginSignedIn:
-					color = t.Success
-				case codexLoginRequired:
-					color = t.Warning
-				}
-				ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85)).TextColor(color)
-			}
-			color := t.TextMuted
-			if row.Credential == "stale" || row.Credential == "expiring" {
-				color = t.Warning
-			}
-			saved := ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(row)).FontSize(t.Rem(.85)).TextColor(color)
-			if row.Tool != "codex" {
-				saved.Description(a.text("authSessionState"))
-			}
-			if row.RequestAuthentication == quotaRequestAuthRejected {
-				ui.Text(c, a.text("reloginRequestRejected")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
-			}
-			if a.reloginApprovalPending(row) {
-				ui.Text(c, a.text("reloginBrowserPending")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
-			}
-			if deadline := a.reloginDeadlineLabel(row); deadline != "" {
-				ui.Text(c, deadline).FontSize(t.Rem(.85))
-			}
-			if checked := a.credentialCheckedLabel(row); checked != "" && row.Credential != "ok" {
-				ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			}
-		})
-		if browser := a.canBrowserRelogin(row); browser || a.canCopyClaudeGlobalRelogin(row) || a.canOpenReloginGuide(row) {
-			label := "reloginGuide"
-			if browser {
-				label = "reloginBrowserOpenGuide"
-			}
-			reloginIconButton(c.Key("management-relogin:"+row.key()), a.text(label), a.reloginRowWarns(row)).OnClick(func() {
-				a.enterReloginGuide(row.key(), reloginFromManagement)
-			})
+	mark := func(icon, label string, color ui.Color) {
+		ui.Icon(c, actionIcons[icon]).Size(t.Rem(1.25), t.Rem(1.25)).Role(ui.RoleImage).TextColor(color).Label(label).Tooltip(label)
+	}
+	if globalMarked(row) {
+		ui.Text(c, a.activeLabel(row)).FontSize(t.Rem(.85)).Bold()
+	}
+	if row.Tool == "codex" {
+		icon, color := "info", t.TextMuted
+		switch row.ManagedLogin {
+		case codexLoginSignedIn:
+			icon, color = "key", t.Success
+		case codexLoginRequired:
+			icon, color = "warning", t.Warning
 		}
-	})
+		mark(icon, a.loginStatusDescription(row), color)
+	}
+	icon, color := "info", t.TextMuted
+	switch row.Credential {
+	case "ok":
+		icon, color = "check", t.Success
+	case "stale":
+		icon, color = "warning", t.Warning
+	case "expiring":
+		icon, color = "clock", t.Warning
+	}
+	mark(icon, saved, color)
 }
 
-func (a *App) managementAccountDetails(c *ui.Context, row Account) {
-	checked := ""
-	if row.Credential == "ok" {
-		checked = a.credentialCheckedLabel(row)
-	}
-	mapping := a.chromeMappingAvailable(row)
-	if checked == "" && !mapping {
-		return
-	}
+func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 	t := c.Theme()
+	mapping := a.chromeMappingAvailable(row)
 	key := "management-account-details:" + row.key()
 	section := ui.Column(c.Key(key)).FillWidth().Gap(t.Space(1))
 	open := ui.Local(section, "open", func() bool { return false })
@@ -352,11 +322,38 @@ func (a *App) managementAccountDetails(c *ui.Context, row Account) {
 		})
 	}
 	section.Children(func() {
-		ui.Row(c).AlignSelf(ui.Start).MaxWidthPercent(100).Children(func() {
-			a.sessionDisclosure(c, key, a.text("toolReadingDetails"), open)
+		saved := a.text("authSnapshot") + ": " + a.credentialSummary(row)
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+			a.managementAccountMarks(c, row, saved)
+			if browser := a.canBrowserRelogin(row); browser || a.canCopyClaudeGlobalRelogin(row) || a.canOpenReloginGuide(row) {
+				label := "reloginGuide"
+				if browser {
+					label = "reloginBrowserOpenGuide"
+				}
+				reloginIconButton(c.Key("management-relogin:"+row.key()), a.text(label), a.reloginRowWarns(row)).OnClick(func() {
+					a.enterReloginGuide(row.key(), reloginFromManagement)
+				})
+			}
+			ui.Row(c).MaxWidthPercent(100).Children(func() {
+				a.sessionDisclosure(c, key, a.text("toolReadingDetails"), open)
+			})
 		})
-		if *open && checked != "" {
-			ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		if row.RequestAuthentication == quotaRequestAuthRejected {
+			ui.Text(c, a.text("reloginRequestRejected")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
+		}
+		if a.reloginApprovalPending(row) {
+			ui.Text(c, a.text("reloginBrowserPending")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
+		}
+		if deadline := a.reloginDeadlineLabel(row); deadline != "" {
+			ui.Text(c, deadline).FillWidth().FontSize(t.Rem(.85))
+		}
+		if *open {
+			ui.Text(c, row.Name).FillWidth().Bold()
+			ui.Text(c, a.loginStatusDescription(row)).FillWidth().FontSize(t.Rem(.85))
+			ui.Text(c, saved).FillWidth().FontSize(t.Rem(.85))
+			if checked := a.credentialCheckedLabel(row); checked != "" {
+				ui.Text(c, checked).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
 		}
 		if mapping && *open {
 			ui.Column(c.Key(chromeMappingOpenKey)).AlignItems(ui.Start).Children(func() { a.chromeMappingView(c, row) })
@@ -930,15 +927,17 @@ func (a *App) managementInventoryContext(c *ui.Context, result *managementResult
 
 func (a *App) groupState(c *ui.Context, label, state string) {
 	ui.Divider(c)
-	ui.Text(c, a.text(label)).Bold()
-	if state == "" {
-		return
-	}
-	color := c.Theme().TextMuted
-	if state == "partial" || state == "unavailable" {
-		color = c.Theme().Warning
-	}
-	ui.Text(c, a.text(state)).FontSize(c.Theme().Rem(.85)).TextColor(color)
+	t := c.Theme()
+	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+		ui.Text(c, a.text(label)).Bold()
+		if state != "" {
+			color := t.TextMuted
+			if state == "partial" || state == "unavailable" {
+				color = t.Warning
+			}
+			ui.Text(c, a.text(state)).MaxWidthPercent(100).FontSize(t.Rem(.85)).TextColor(color)
+		}
+	})
 }
 
 func (a *App) placeRows(c *ui.Context, rows []place) {

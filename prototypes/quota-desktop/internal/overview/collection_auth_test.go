@@ -172,9 +172,12 @@ func TestQuotaCredentialChangeExplainsForecastRestart(t *testing.T) {
 			a.applyQuota(snapshot)
 			a.collectionState = "collecting"
 			view := ui.NewTester(a.View, 360, 520)
-			update := a.quotaRowUpdate(a.Accounts[0], snapshot.ObservedAt)
-			if update != tc.want || !view.HasText(tc.want) || !view.HasText("56%") {
+			update := a.quotaRowUpdate(a.Accounts[0], snapshot.ObservedAt).text()
+			if update != tc.want || !view.HasText("56%") {
 				t.Fatalf("update missing or drops the weekly reading: %q", update)
+			}
+			if glyph, ok := view.Find(tc.want); !ok || glyph.W != 14 {
+				t.Fatal("the compact update glyph omitted the reason")
 			}
 			row := accountDisclosure(t, view, "codex / main")
 			if !strings.Contains(row.Description, tc.want) {
@@ -201,20 +204,15 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 	for i, want := range []string{"Quota request rejected (401)", "利用枠の取得時に認証を拒否（401）"} {
 		a.Japanese = i == 1
 		view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
-		if !view.HasText(want) || view.HasText(a.text("quotaRowCredentialChanged")) {
-			t.Fatalf("missing account update %q", want)
-		}
 		cached := []string{"Saved reading", "保存済みの記録"}[i]
 		update := want + " · " + cached
 		description := accountDisclosure(t, view, "claude / main").Description
 		readingTime := a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)")
-		if got := a.quotaRowUpdate(row, snapshot.ObservedAt); got != update ||
-			!view.HasText(update) || !strings.Contains(description, update) ||
-			!strings.Contains(description, readingTime) {
+		glyph, ok := view.Find(update + " · " + readingTime)
+		if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); got != update ||
+			!ok || glyph.W != 14 || view.HasText(a.text("quotaRowCredentialChanged")) ||
+			!strings.Contains(description, update) || !strings.Contains(description, readingTime) {
 			t.Fatalf("collapsed account lacks the saved reading or its original time: %q", description)
-		}
-		if view.HasText(readingTime) {
-			t.Fatal("the collapsed reading time should be available on demand")
 		}
 		if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
 			t.Fatal(err)
@@ -238,11 +236,11 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 		local.Source = "local"
 		rowWithLocal := row
 		rowWithLocal.Usage = &local
-		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt); got != want+" · "+a.text("quotaRetainedLocal") {
+		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt).text(); got != want+" · "+a.text("quotaRetainedLocal") {
 			t.Fatalf("local reading lost its source: %q", got)
 		}
 		rowWithLocal.Usage = nil
-		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt); got != want {
+		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt).text(); got != want {
 			t.Fatalf("rejection without retained reading: %q", got)
 		}
 	}
@@ -353,9 +351,12 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			a.selected = "codex/main"
 			view := ui.NewTester(a.View, 450, 1000)
 			view.Frame()
-			compact := a.text("quotaLiveFileCompact")
 			node := accountDisclosure(t, view, "codex / main")
-			if !view.HasText(compact) || !strings.Contains(node.Description, tc.label) {
+			indicator := tc.label
+			if tc.state == "credential_changed" {
+				indicator = a.text("quotaRowCredentialChanged") + " · " + indicator
+			}
+			if glyph, ok := view.Find(indicator); !ok || glyph.W != 14 || !strings.Contains(node.Description, tc.label) {
 				t.Fatal("collapsed account omitted file-login response source", node, view.Texts())
 			}
 			a.openDetail(a.selected)
@@ -370,8 +371,8 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 					t.Fatalf("missing detail text %q", want)
 				}
 			}
-			if !view.HasText(compact) || view.HasText(a.text("sourceCache")) {
-				t.Fatal("the compact source disappeared or the new reading was labelled as remembered")
+			if view.HasText(a.text("sourceCache")) {
+				t.Fatal("the new reading was labelled as remembered")
 			}
 			unmarked := strings.Replace(raw, marker, "", 1)
 			next, err := decodeQuota([]byte(unmarked))
@@ -410,7 +411,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			}
 			a.detailOpen = false
 			view.Frame()
-			if view.HasText(compact) || strings.Contains(accountDisclosure(t, view, "codex / main").Description, tc.label) {
+			if _, ok := view.Find(indicator); ok || strings.Contains(accountDisclosure(t, view, "codex / main").Description, tc.label) {
 				t.Fatal("unmarked account retained compact file-login source")
 			}
 		})

@@ -129,12 +129,15 @@ Acceptance checks:
   read-only refresh, show the update in progress and retain readings and
   estimates until their original deadlines. Other replacement reads and
   refresh failures label held readings stale.
-  Account details open in a separate panel without reflowing the list. Keep
-  the quota cells and row positions fixed while the panel opens or closes.
+  Give the account name a flexible line of its own. Tooltips and accessible
+  labels retain the complete name and status. Account details open in an
+  inset card at the lower edge without changing the quota cells or row positions.
   A compact date identifies a saved login deadline in the row, with its full
   meaning available to assistive technology and in the tooltip.
-  Selecting the account again or pressing Escape closes its detail and
-  restores row focus. Selecting another account changes the detail in place.
+  Close the card with its close button, Escape, or a second click on the
+  exposed selected row. Focus returns to the row. Selecting another exposed
+  row changes the detail in place. Refresh progress and failure appear at
+  the refresh control with a tooltip and accessibility status.
   Source updates keep the viewport anchor by row identity when that row survives;
   rows above the viewport can be inserted, removed or change height. Account rows
   are built as they enter view, with the framework's overscan; the expanded

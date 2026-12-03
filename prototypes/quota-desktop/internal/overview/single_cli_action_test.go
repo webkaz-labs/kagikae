@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -40,7 +41,7 @@ func TestCLIConnectedStartupUsesOneCLIAction(t *testing.T) {
 					t.Fatalf("connected source label lost cache attribution help: %+v", source)
 				}
 				help := a.text("cacheHint") + "\n" + a.text("cacheCompact")
-				if cli.Description != help {
+				if !strings.HasSuffix(cli.Description, help) {
 					t.Fatalf("single CLI action lost original-reading guidance: got %q want %q", cli.Description, help)
 				}
 				buttonCount := 0

@@ -114,7 +114,8 @@ func TestManagementAccountChoiceIsExplicitAndInvalidatesPlan(t *testing.T) {
 	}
 	a.applySwitch()
 	target, ok := a.switchTarget()
-	if !ok || target.Tool != "codex" || target.Account != "side" || !tt.HasText(a.text("authSnapshot")+": "+a.credentialSummary(a.Accounts[3])) {
+	_, saved := tt.AccessByRole(ui.RoleImage, a.text("authSnapshot")+": "+a.credentialSummary(a.Accounts[3]))
+	if !ok || target.Tool != "codex" || target.Account != "side" || !saved {
 		t.Fatal("inspection, saved authentication and recorded global selection were conflated")
 	}
 	openManagementTab(t, tt, a, "managementTool")
@@ -233,14 +234,16 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 					}
 					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_SELECTION_RENDER_DIR"), name, tt.Image())
 					stamp := a.text("authCheckedAt") + ": " + testNow.Local().Format("2006-01-02 15:04:05 -07:00")
-					if tt.HasText(stamp) || !tt.HasText(a.text("authOK")) {
+					savedLabel := a.text("authSnapshot") + ": " + a.text("authOK")
+					_, saved := tt.AccessByRole(ui.RoleImage, savedLabel)
+					if tt.HasText(stamp) || !saved {
 						t.Fatal("account status must stay visible with routine timing collapsed")
 					}
 					details := a.text("toolReadingDetails")
 					if err := tt.Click(details); err != nil {
 						t.Fatal(err)
 					}
-					if node, ok := tt.AccessByRole(ui.RoleDisclosure, details); !ok || !node.Expanded || !tt.HasText(stamp) {
+					if node, ok := tt.AccessByRole(ui.RoleDisclosure, details); !ok || !node.Expanded || !tt.HasText(stamp) || !tt.HasText(savedLabel) {
 						t.Fatal("expanded credential details omitted the check time", node)
 					}
 					openManagementTab(t, tt, a, "managementTool")

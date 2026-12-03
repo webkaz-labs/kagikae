@@ -266,7 +266,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	a.setManagementSection(managementProject)
 	a.readSessions()
 	receiveUpdate(t, updates)()
-	panel := ui.NewTester(a.View, 360, 500)
+	panel := ui.NewTester(a.View, 360, 400)
 	label := fmt.Sprintf(a.text("sessionWaitSummary"), 4)
 	shortTime := a.text("observed") + " " + observedAt.Local().Format("01/02 15:04")
 	exactTime := a.text("observed") + " " + observedAt.Local().Format(time.RFC3339Nano)

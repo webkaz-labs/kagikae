@@ -129,7 +129,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	a.accountObservedAt = snapshot.ObservedAt
 	a.reconcile()
 	if snapshot.Phase == "complete" && !snapshot.RefreshProjection {
-		a.readAutomaticRenewal()
+		a.refreshAutomaticRenewal()
 	}
 	if scope != a.managementScope() {
 		a.invalidateSessions()

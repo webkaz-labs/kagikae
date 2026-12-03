@@ -76,8 +76,22 @@ func (a *App) reloginApprovalPending(row Account) bool {
 }
 
 func (a *App) readAutomaticRenewal() {
+	if !a.automaticRenewalAvailable() || a.Publish == nil || a.mutationRunning() {
+		return
+	}
+	if a.automaticRenewal.request == nil || a.claudeRenewal.request == nil {
+		a.renewalReadAt = a.Now()
+	}
 	a.requestAutomaticRenewal("status")
 	a.requestToolAutomaticRenewal(&a.claudeRenewal, "status")
+}
+
+func (a *App) refreshAutomaticRenewal() {
+	now := a.Now()
+	elapsed := now.Sub(a.renewalReadAt)
+	if a.renewalReadAt.IsZero() || elapsed < 0 || elapsed >= time.Minute {
+		a.readAutomaticRenewal()
+	}
 }
 
 func (a *App) requestAutomaticRenewal(action string) {

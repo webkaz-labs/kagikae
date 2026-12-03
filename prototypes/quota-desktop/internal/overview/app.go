@@ -41,6 +41,7 @@ type App struct {
 	automaticRenewal     automaticRenewal
 	claudeRenewal        automaticRenewal
 	renewalPresented     bool
+	renewalReadAt        time.Time
 
 	Japanese                         bool
 	Accounts                         []Account

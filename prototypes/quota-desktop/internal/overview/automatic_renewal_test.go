@@ -33,6 +33,43 @@ func TestAutomaticRenewalDecodesPendingBrowserAccounts(t *testing.T) {
 	}
 }
 
+func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
+	app := testApp()
+	app.cliIntent = true
+	app.renewalPresented = true
+	app.renewalReadAt = testNow
+	updates := make(chan func(), 2)
+	app.Publish = func(update func()) { updates <- update }
+	reader, err := NewReader("/fixture/bin/kae", func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		raw := `{"schema_version":1,"status":"enabled","running":true}`
+		if len(request.Args) == 5 && request.Args[3] == "claude" {
+			raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"]}`
+		}
+		return runner.ReadResult{Stdout: []byte(raw)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.ConfigureOverview(reader)
+	app.ConfigureAutomaticRenewal(func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("refocusing attempted an automatic renewal mutation")
+		return runner.ReadResult{}, errRead
+	})
+	t.Cleanup(app.Close)
+
+	app.ActivateOverview()
+	if app.automaticRenewal.request != nil || app.claudeRenewal.request != nil {
+		t.Fatal("refocusing immediately repeated the status reads")
+	}
+	app.Now = func() time.Time { return testNow.Add(time.Minute) }
+	app.ActivateOverview()
+	drainCollection(t, updates, func() bool { return app.automaticRenewal.request == nil && app.claudeRenewal.request == nil })
+	if !reflect.DeepEqual(app.claudeRenewal.report.pendingBrowserAccounts, []string{"side"}) ||
+		len(app.automaticRenewal.report.pendingBrowserAccounts) != 0 {
+		t.Fatal("refocusing did not update the correct provider's pending approval")
+	}
+}
+
 func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {
 	for _, initial := range []string{"accept", "decline"} {
 		t.Run(initial, func(t *testing.T) {

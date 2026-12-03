@@ -45,7 +45,11 @@ func (a *App) StartOverview() {
 // ActivateOverview revalidates saved readings without restarting the owned
 // watch or changing the persisted collection choice.
 func (a *App) ActivateOverview() {
-	a.PresentOverview()
+	if a.renewalPresented {
+		a.refreshAutomaticRenewal()
+	} else {
+		a.PresentOverview()
+	}
 	if a.overviewStarted {
 		a.readForeground(false)
 	}
@@ -128,6 +132,7 @@ func (a *App) readForeground(force bool) {
 				a.live = true
 				a.managementCLI = true
 				a.reconcile()
+				a.refreshAutomaticRenewal()
 				if scope != a.managementScope() {
 					a.invalidateSessions()
 				}

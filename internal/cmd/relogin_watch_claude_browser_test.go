@@ -57,7 +57,7 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 	const approval = "https://claude.ai/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fcallback"
 	starts := stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded, true)
 	var authStatusCalls, loginAttempts int
-	var failStage bool
+	var failStage, observingRevision bool
 	var candidates []string
 	stage := func(ctx context.Context, _ string, _ adapter.Env, candidate string, open func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
 		loginAttempts++
@@ -65,6 +65,9 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 			return claude.BrowserLoginIdentity{}, nil, os.ErrInvalid
 		}
 		candidates = append(candidates, candidate)
+		if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
+			t.Fatalf("authorization rejected the selected store: %v", err)
+		}
 		if err := open(ctx, approval); !errors.Is(err, errScheduledBrowserApproval) {
 			t.Fatalf("expected headless user handoff: %v", err)
 		}
@@ -95,6 +98,14 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 			schedule := &claudeBrowserSchedule{
 				allowed: func(context.Context) bool { return tc.allowed },
 				revision: func(ctx context.Context, _ adapter.Env, store string) (keychain.LoginItemRevision, error) {
+					if observingRevision {
+						return keychain.LoginItemRevision{}, os.ErrInvalid
+					}
+					observingRevision = true
+					defer func() { observingRevision = false }()
+					if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
+						return keychain.LoginItemRevision{}, err
+					}
 					return selectedClaudeBrowserRevision(ctx, worker, store)
 				},
 				deadline: func(_ context.Context, binary string, _ adapter.Env, configDir string) (time.Time, error) {
@@ -129,5 +140,12 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 	revision.Modified = revision.Modified.Add(time.Second)
 	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolClaude); len(rows) != 0 {
 		t.Fatal("a replacement Keychain revision inherited the old browser handoff")
+	}
+	legacy := reloginReviewDigest(profile.dedicatedID, selected)
+	if status := app.reserveWatchBrowser(t.Context(), constants.ToolClaude, name, legacy); status != "" {
+		t.Fatal("could not set up a pre-upgrade browser reservation", status)
+	}
+	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolClaude); len(rows) != 1 || rows[0] != name {
+		t.Fatalf("the pre-upgrade browser handoff was lost: %v", rows)
 	}
 }

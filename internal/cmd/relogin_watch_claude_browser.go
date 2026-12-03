@@ -84,24 +84,31 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, configuredDat
 	if !allowed(ctx) {
 		return nil, time.Time{}, os.ErrInvalid
 	}
+	reservations, err := app.readWatchRetries(ctx, reloginWatchBrowserFile)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, time.Time{}, err
+	}
+	pending := reservations.ClaudeBrowserTarget[name]
+	if pending == reloginReviewDigest(profile.dedicatedID, previous) {
+		return nil, time.Time{}, errScheduledBrowserApproval
+	}
 	revision, err := schedule.observeRevision(ctx, app, previous)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
 	selected := allowed
+	// The selected revision reader checks authorization. Use the context
+	// outside the candidate's guard, so the guard does not re-enter itself.
+	metadataCtx := ctx
 	allowed = func(ctx context.Context) bool {
 		if !selected(ctx) {
 			return false
 		}
-		fresh, err := schedule.revision(ctx, app.Env, previous)
-		return err == nil && fresh == revision
+		fresh, err := schedule.revision(metadataCtx, app.Env, previous)
+		return err == nil && ctx.Err() == nil && fresh == revision
 	}
 	target := claudeWatchBrowserTarget(profile, previous, revision)
-	reservations, err := app.readWatchRetries(ctx, reloginWatchBrowserFile)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, time.Time{}, err
-	}
-	if reservations.ClaudeBrowserTarget[name] == target {
+	if pending == target {
 		return nil, time.Time{}, errScheduledBrowserApproval
 	}
 	now := app.Now()
@@ -155,6 +162,11 @@ func (app *App) claudeBrowserApprovalPending(ctx context.Context, name, target s
 	previous, err := app.selectedClaudeNativeHome(app.Paths.ClaudeSharedRunDir(name))
 	if err != nil || previous == "" {
 		return false
+	}
+	// A legacy reservation bound only to the profile and selected generation.
+	// Preserve its handoff until the user explicitly completes re-login.
+	if target == reloginReviewDigest(profile.dedicatedID, previous) {
+		return true
 	}
 	revision, err := selectedClaudeBrowserRevision(ctx, app, previous)
 	return err == nil && !revision.Modified.IsZero() && claudeWatchBrowserTarget(profile, previous, revision) == target

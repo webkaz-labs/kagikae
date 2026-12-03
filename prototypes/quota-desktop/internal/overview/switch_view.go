@@ -8,9 +8,13 @@ const (
 )
 
 func (a *App) switchView(c *ui.Context) {
+	managementAccountPanel(c, "mark", a.text("switchTitle"), c.Theme().Accent, func() {
+		a.managementSwitchControls(c)
+	})
+}
+
+func (a *App) managementSwitchControls(c *ui.Context) {
 	t := c.Theme()
-	ui.Divider(c)
-	ui.Text(c, a.text("switchTitle")).Bold()
 	if a.quickSwitchTarget != nil && !a.switchApplying {
 		ui.Text(c, a.text("quickSwitchInOverview")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		a.switchOperationView(c)
@@ -28,7 +32,7 @@ func (a *App) switchView(c *ui.Context) {
 	}
 	if ok && !a.switchApplying {
 		a.switchModeView(c.Key("management-switch-mode"), target, a.collectionBusy || a.mutationRunning()).AlignSelf(ui.Start)
-		a.switchPolicyView(c, "switch-restart", target, a.collectionBusy || a.mutationRunning())
+		a.switchPolicyControls(c, "switch-restart", target, a.collectionBusy || a.mutationRunning(), false)
 		if !a.switchPreviewing && (a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed) {
 			a.switchPreviewButton(c, switchPreviewKey)
 		}
@@ -137,6 +141,10 @@ func (a *App) switchPreviewButton(c *ui.Context, key string) {
 }
 
 func (a *App) switchPolicyView(c *ui.Context, key string, target switchTarget, disabled bool) {
+	a.switchPolicyControls(c, key, target, disabled, true)
+}
+
+func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarget, disabled, describeDefault bool) {
 	if target.Mode == switchIsolated {
 		return
 	}
@@ -152,6 +160,8 @@ func (a *App) switchPolicyView(c *ui.Context, key string, target switchTarget, d
 		})
 		if restart {
 			policy = "switchRestartClients"
+		} else if !describeDefault {
+			return
 		}
 	} else if target.Tool == "claude" {
 		policy = "switchRestartUnavailable"

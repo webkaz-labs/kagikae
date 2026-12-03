@@ -49,13 +49,10 @@ Acceptance checks:
   reset countdown and local weekday/time at the same text size. Keep them on one
   line when they fit, and wrap the weekday and time together within its period
   card when space is tight.
-  Current windows below 100% show a compact local reset time with the weekday,
-  such as `リセット 20:12（月）`. The tooltip and accessibility description retain
-  the countdown, full date and time zone.
-  A numeric forecast belongs in the existing duration header, for example
-  `5h · Limit ~1h` / `5h · 上限目安 ~1h`, rather than a separate list row.
-  When windows sit side by side, put the percentage beside the meter in
-  cards with a numeric forecast to keep both values legible.
+  Below 100%, reset details stay in the quota tooltip and account disclosure.
+  The clock shows the next eligible estimate across the filtered list.
+  Per-period forecasts are available in the account's expanded evidence and
+  accessibility description.
   At 100%, retain the reset presentation. An elapsed ETA never becomes a
   fabricated 100% reading.
   Values are never summed or used to rank accounts. Unknown window lengths use
@@ -120,8 +117,9 @@ Acceptance checks:
   100%, while selection and focus retain the desktop accent. High contrast uses
   the platform foreground.
   Stale readings have neutral meters and an explicit inline label; a remembered 100% value says Previous rather than asserting a current limit.
-  A missing reading uses a neutral text label and is announced as unknown in
-  the account row. A measured zero has its period, percentage and meter.
+  A missing period shows a neutral dash in its usual position and is announced
+  as unknown. A measured zero has its period, percentage and meter. Other
+  providers show their reported windows and the scope of quota tracking.
   Meters do not animate or request extra refreshes.
 - Account selection survives refresh when the account remains visible. Changing
   the tool filter or the account-name search picks the first visible account if
@@ -142,8 +140,8 @@ Acceptance checks:
   retain font/spacing metrics, preserve a chosen OS accent and leave high
   contrast unchanged. Semantic status has numerical text as well as color.
 - The panel uses an app-specific static switch mark and one geometric line-icon
-  style for actions. Tool identity keeps its visible name beside a compact
-  identity slot and tool filters use smaller versions beside their names.
+  style for actions. Tool headings pair names with compact provider marks.
+  A filter with a provider mark uses it with an accessible label and tooltip.
   Provider artwork retains its supplied colors and proportions.
   Selection uses a quiet surface, while focus keeps a distinct native
   indicator. The App settings view presents theme choices directly.
@@ -152,8 +150,9 @@ Acceptance checks:
   the section while focus stays in the list. Tab leaves the list without
   starting a read. A switch progress or result shortcut, when present, is
   before the selected section's controls in the Tab order.
-- The recorded global account has an accent dot and a visible Active (global)
-  label, independent of the account selected for inspection. This indicator is
+- The effective shared account uses an accent check mark with a tooltip and
+  accessible label. Other recorded selections keep their mode label, independent
+  of the account selected for inspection. This indicator is
   not a directory binding or evidence of a running session's login. Watch
   snapshots distinguish the shared recorded selection from global isolated
   selection; unknown selection/mode stays explicitly unknown.
@@ -369,6 +368,13 @@ The overview labels updates by their current data source. Settings opens the App
 tab. The Accounts toolbar button opens the Account tab for the Overview selection
 and focuses the tab. The folder button opens Project. The account detail action
 opens Account for the inspected row. Connected views with missing management metadata load it as they open.
+Overview rows keep the expected Claude and Codex quota periods in fixed
+positions. Empty quota cells describe an unavailable measurement and stay
+distinct from a measured zero. Provider identification and account boundaries
+support scanning when the list scrolls. Quota details remain on the inspected row.
+Account management groups identity and authentication separately from global
+switching. These panels use two columns when there is room and stack at smaller
+sizes or with enlarged text. The switch preview owns its impact explanation.
 The toolbar Project entry focuses the directory field in connected mode or the
 storage paths disclosure in the demo. Tab from the directory field reaches the
 explicit read action when it is available.

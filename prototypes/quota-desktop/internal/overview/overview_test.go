@@ -191,7 +191,7 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 		t.Fatal("Tab did not move to the next account")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if a.selected != "cursor/main" || !a.detailOpen || !tt.HasText("No reading") {
+	if a.selected != "cursor/main" || !a.detailOpen || !tt.HasText(a.text("quotaUnsupported")) {
 		t.Fatal("Enter did not open focused account")
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -389,9 +389,13 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 					t.Fatal("missing reading fabricated a numerical meter")
 				}
 				account := accountDisclosure(t, tt, "claude / main")
-				_, hasPlaceholderBar := tt.Find("claude/main Unknown usage")
-				if hasPlaceholderBar || !strings.Contains(account.Description, "Unknown usage") || !tt.HasText("No reading") {
-					t.Fatal("missing reading must be identified without a meter")
+				for _, period := range []string{"5h", "7d"} {
+					if _, found := tt.Find(period); !found || !strings.Contains(account.Description, period+" Unknown usage") {
+						t.Fatalf("missing %s reading lost its period or unknown status: %s", period, account.Description)
+					}
+				}
+				if _, dash := tt.Find("—"); !dash || tt.HasText("0%") {
+					t.Fatalf("missing reading must show a dash without a value: %v", tt.Texts())
 				}
 				before := append([]byte(nil), tt.Image().Pix...)
 				tt.Advance(100 * time.Millisecond)
@@ -420,17 +424,18 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 				t.Fatal("stale value lacks an explicit label")
 			}
 			if test.old || test.loading {
-				if test.used < 100 && !tt.HasText(a.text("staleCompact")) || test.used >= 100 && !tt.HasText(a.text("previous")+"100%") {
-					t.Fatal("stale label is not visible in the period header")
+				stale, found := tt.Find(a.text("staleCompact"))
+				if !found || stale.W <= 0 || stale.Y < account.Bounds.Y || stale.Y+stale.H > account.Bounds.Y+account.Bounds.H ||
+					(test.used >= 100 && !tt.HasText(a.text("previous")+"100%")) {
+					t.Fatalf("stale reading lost its visible status within the account row: %v", stale)
 				}
-				oldHeight := account.Bounds.H
 				observed := row.Usage.ObservedAt
 				row.Usage.ObservedAt = testNow
 				a.loading = false
 				tt.Frame()
 				fresh := accountDisclosure(t, tt, "claude / main")
-				if oldHeight > fresh.Bounds.H+.01 {
-					t.Fatalf("stale label added vertical space: old=%v fresh=%v", oldHeight, fresh.Bounds.H)
+				if tt.HasText(a.text("staleCompact")) || strings.Contains(fresh.Name, a.text("stale")) || tt.HasText(a.text("previous")+"100%") {
+					t.Fatal("fresh reading retained stale status")
 				}
 				row.Usage.ObservedAt = observed
 				a.loading = test.loading
@@ -483,7 +488,6 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 	shortReset, longReset := now.Add(2*time.Hour+12*time.Minute), now.Add(4*time.Hour)
 	for _, japanese := range []bool{false, true} {
 		for _, width := range []int{450, 360} {
-			var ordinaryHeight float32
 			for _, test := range []struct {
 				name                string
 				short, long         float64
@@ -525,14 +529,15 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					}
 					tt := ui.NewTester(a.View, width, 500)
 					account := accountDisclosure(t, tt, "claude / main")
+					var moments []string
 					if test.name == "ordinary windows" || test.third {
-						moments := []string{"Resets at 20:12 (Mon)", "Resets at 22:00 (Mon)"}
+						moments = []string{"Resets at 20:12 (Mon)", "Resets at 22:00 (Mon)"}
 						if japanese {
 							moments = []string{"リセット 20:12（月）", "リセット 22:00（月）"}
 						}
 						for _, moment := range moments {
-							if !tt.HasText(moment) {
-								t.Fatalf("normal reset footer lacks its local weekday and time: %q", moment)
+							if tt.HasText(moment) {
+								t.Fatalf("collapsed row displayed per-period reset detail: %q", moment)
 							}
 						}
 						if !strings.Contains(account.Description, a.text("reset")+" 2h12m") {
@@ -544,50 +549,37 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 						if ok != test.bars[i] {
 							t.Fatalf("window bar presence=%v want=%v: %s", ok, test.bars[i], label)
 						}
-						if ok && (bounds.X < account.Bounds.X || bounds.X+bounds.W > account.Bounds.X+account.Bounds.W) {
+						if ok && (bounds.W <= 0 || bounds.X < account.Bounds.X || bounds.X+bounds.W > account.Bounds.X+account.Bounds.W ||
+							bounds.Y < account.Bounds.Y || bounds.Y+bounds.H > account.Bounds.Y+account.Bounds.H) {
 							t.Fatalf("meter overflowed its account: %s", label)
 						}
-					}
-					if test.name == "ordinary windows" {
-						ordinaryHeight = account.Bounds.H
-					}
-					if (len(test.prominent) > 0 || test.unknown) && (ordinaryHeight == 0 || account.Bounds.H > ordinaryHeight+.01) {
-						t.Fatalf("full reset added vertical space: full=%v normal=%v", account.Bounds.H, ordinaryHeight)
 					}
 					if !strings.Contains(account.Name, test.summary) {
 						t.Fatal("account accessibility lost independent window values")
 					}
-					if (len(test.prominent) > 0 || test.unknown) && !tt.HasText(a.text("resetHeading")) {
-						t.Fatal("full window does not visibly identify reset meaning")
+					resetDates := map[string]string{"2h12m": "(Mon 20:12)", "4h0m": "(Mon 22:00)"}
+					if japanese {
+						resetDates = map[string]string{"2h12m": "（月 20:12）", "4h0m": "（月 22:00）"}
 					}
-					for i, relative := range test.prominent {
-						windowIndex := i
-						if relative == "4h0m" {
-							windowIndex = 1
-						}
-						moment := []string{"Mon 20:12", "Mon 22:00"}[windowIndex]
-						if japanese {
-							moment = []string{"月 20:12", "月 22:00"}[windowIndex]
-						}
-						date := "(" + moment + ")"
-						if japanese {
-							date = "（" + moment + "）"
-						}
-						countdown, countFound := tt.Find(relative)
-						momentBounds, momentFound := tt.Find(date)
-						if !countFound || !momentFound || countdown.H < 12 || math.Abs(float64(countdown.H-momentBounds.H)) > .01 ||
-							math.Abs(float64(countdown.Y-momentBounds.Y)) > .01 || momentBounds.X+momentBounds.W > account.Bounds.X+account.Bounds.W {
-							t.Fatalf("limit reset countdown and local moment lost equal size or compact placement: %+v %+v", countdown, momentBounds)
-						}
+					for _, relative := range test.prominent {
+						period, right := "7d", account.Bounds.X+account.Bounds.W
 						if relative == "2h12m" {
-							nextName := "7d"
-							if test.long >= 100 {
-								nextName += " " + a.text("resetHeading")
-							}
-							next, _ := tt.Find(nextName)
-							if momentBounds.X+momentBounds.W > next.X {
-								t.Fatal("first reset date overlaps the next window")
-							}
+							period = "5h"
+							weekly, _ := tt.Find("7d")
+							right = weekly.X
+						}
+						heading, headingFound := tt.Find(period)
+						countdown, countFound := tt.Find(relative)
+						if !headingFound || !countFound || countdown.W <= 0 || countdown.H < heading.H*.75 ||
+							countdown.X < heading.X || countdown.X+countdown.W > right ||
+							countdown.Y < heading.Y+heading.H || countdown.Y+countdown.H > account.Bounds.Y+account.Bounds.H {
+							t.Fatalf("collapsed countdown %s left the %s cell: heading=%+v countdown=%+v", relative, period, heading, countdown)
+						}
+						moment, found := tt.Find(resetDates[relative])
+						if !found || moment.W <= 0 || math.Abs(float64(moment.H-countdown.H)) > 1 ||
+							moment.X < heading.X || moment.X+moment.W > right ||
+							moment.Y+moment.H > account.Bounds.Y+account.Bounds.H {
+							t.Fatalf("collapsed local reset time %q left the %s cell: %+v", resetDates[relative], period, moment)
 						}
 					}
 					if len(test.prominent) > 0 && !strings.Contains(account.Description, "2026-11-16 20:12") {
@@ -617,8 +609,8 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 						for _, clock := range []string{"20:12", "22:00"} {
 							date := "11/16 " + day + " " + clock
 							recorded = append(recorded, a.text("recordedReset")+" "+date)
-							if !tt.HasText(a.text("recordedReset")) || !tt.HasText(date) {
-								t.Fatalf("stale reset needs its recorded date and weekday: %q", date)
+							if tt.HasText(date) {
+								t.Fatalf("collapsed stale row displayed a recorded reset footer: %q", date)
 							}
 						}
 						if !strings.Contains(account.Name, a.text("stale")) ||
@@ -632,6 +624,32 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					}
 					if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {
 						t.Fatal(err)
+					}
+					account = accountDisclosure(t, tt, "claude / main")
+					for _, moment := range moments {
+						if !tt.HasText(moment) {
+							t.Fatalf("expanded reset footer lacks its local weekday and time: %q", moment)
+						}
+					}
+					if (len(test.prominent) > 0 || test.unknown) && !tt.HasText(a.text("resetHeading")) {
+						t.Fatal("expanded full window lost its reset heading")
+					}
+					for _, relative := range test.prominent {
+						countdown, countFound := tt.Find(relative)
+						moment, momentFound := tt.Find(resetDates[relative])
+						if !countFound || !momentFound || countdown.H < 12 || math.Abs(float64(countdown.H-moment.H)) > .01 ||
+							math.Abs(float64(countdown.Y-moment.Y)) > .01 || moment.X+moment.W > account.Bounds.X+account.Bounds.W {
+							t.Fatalf("expanded reset lost its local time or readable countdown: %+v %+v", countdown, moment)
+						}
+						if relative == "2h12m" {
+							nextName := "7d"
+							if test.long >= 100 {
+								nextName += " " + a.text("resetHeading")
+							}
+							if next, found := tt.Find(nextName); !found || moment.X+moment.W > next.X {
+								t.Fatal("expanded first reset time overlaps the next window")
+							}
+						}
 					}
 					for i, label := range labels {
 						if _, ok := tt.Find(label); ok != test.bars[i] {
@@ -648,7 +666,6 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					}
 				})
 			}
-
 		}
 	}
 }
@@ -689,9 +706,35 @@ func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 		{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: now.Add(2*time.Hour + 12*time.Minute)},
 		{ID: "seven_day", Minutes: 10080, Used: 100, ResetsAt: now.AddDate(0, 0, 3).Add(4 * time.Hour)},
 	}
+	target, eligible := a.switchTargetForAccount(*row, false)
+	if !eligible {
+		t.Fatal("test account cannot use quick switch")
+	}
 	for _, width := range []int{360, 450} {
 		tt := ui.NewTester(a.View, width, 500)
 		account := accountDisclosure(t, tt, "claude / main")
+		action, actionFound := tt.AccessByRole(ui.RoleButton, a.quickSwitchLabel(target))
+		weekly, weeklyFound := tt.Find("7d")
+		if !actionFound || !weeklyFound || action.Offscreen {
+			t.Fatalf("%d DIP collapsed row lost the switch action or weekly cell: action=%t weekly=%t", width, actionFound, weeklyFound)
+		}
+		for _, reset := range []struct {
+			countdown string
+			right     float32
+		}{{"2h12m", weekly.X}, {"3d4h", action.Bounds.X}} {
+			countdown, found := tt.Find(reset.countdown)
+			if !found || countdown.W <= 0 || countdown.X+countdown.W > reset.right || countdown.Y+countdown.H > account.Bounds.Y+account.Bounds.H {
+				t.Fatalf("%d DIP countdown %s overlaps its neighbor: %+v", width, reset.countdown, countdown)
+			}
+		}
+		if !tt.HasText("（月 20:12）") || !tt.HasText("（木 22:00）") ||
+			!strings.Contains(account.Description, "2026-11-16 20:12") || !strings.Contains(account.Description, "2026-11-19 22:00") {
+			t.Fatal("collapsed account lost the full reset dates from its accessible evidence")
+		}
+		if err := tt.Click(account.Name); err != nil {
+			t.Fatal(err)
+		}
+		account = accountDisclosure(t, tt, "claude / main")
 		next, nextFound := tt.Find("7d リセット")
 		if !nextFound {
 			t.Fatal("weekly reset card did not appear")
@@ -709,6 +752,10 @@ func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 			if width == 450 && math.Abs(float64(moment.Y-countdown.Y)) > .01 {
 				t.Fatal("reset wrapped despite space for one line")
 			}
+		}
+		tt.Key(0, ui.KeyEscape)
+		if a.detailOpen {
+			t.Fatal("Escape did not restore the collapsed row")
 		}
 	}
 }

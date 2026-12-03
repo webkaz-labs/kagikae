@@ -225,8 +225,8 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	tt := ui.NewTester(a.View, 360, 420)
 	const clock, jump, event = "上限の見通し", "次の上限目安 ~18m · 7d · claude / main", "claude / main · 7d"
 	button, found := tt.AccessByRole(ui.RoleButton, clock)
-	if !found || !strings.Contains(button.Description, jump) || !tt.HasText("上限 ~18m") {
-		t.Fatal("account list did not show its shortest estimate in the outlook control", button)
+	if !found || !strings.Contains(button.Description, jump) || !tt.HasText("~18m") {
+		t.Fatal("outlook control must expose its shortest estimate visibly", button)
 	}
 	const condition = "今のペースが続く場合"
 	clockTip := jump + "\n" + condition
@@ -293,7 +293,7 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 		t.Fatal(err)
 	}
 	button, found = tt.AccessByRole(ui.RoleButton, clock)
-	if !found || strings.Contains(button.Description, a.text("forecastNext")) || tt.HasText("上限 ~58m") {
+	if !found || strings.Contains(button.Description, a.text("forecastNext")) || tt.HasText("~58m") {
 		t.Fatal("account list showed an estimate outside the tool filter", button)
 	}
 	if !tt.HasText("リセット 2h") || !strings.Contains(button.Description, "codex / alt") || !strings.Contains(button.Description, "7d") {

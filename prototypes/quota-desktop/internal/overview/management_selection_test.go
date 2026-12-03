@@ -165,6 +165,7 @@ func TestManagementAccountChoicePreservesEligibility(t *testing.T) {
 			case "empty":
 				a.Accounts = nil
 			case "other-tool":
+				a.ManagementAccount = ""
 				a.Accounts = []Account{{Tool: "claude", Name: "main"}}
 			case "synthetic", "unread":
 				a.live = false
@@ -248,6 +249,59 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+func TestManagementAccountGrid(t *testing.T) {
+	a, calls := managementNavigationFixture(t)
+	a.Japanese = true
+	a.Manage = func() {}
+	a.ReturnOverview = func() {}
+	a.Publish = func(func()) { t.Fatal("layout started a worker") }
+	a.Collector = &Collector{}
+	a.collectionEnabled = true
+	a.collectionState = "collecting"
+	a.accountObservedAt = testNow
+	a.requestManagementFor(managementAccount, "codex/side", "detail-manage")
+	for i := range a.Accounts {
+		if a.Accounts[i].key() == "codex/side" {
+			a.Accounts[i].ManagedLogin = codexLoginSignedIn
+			a.Accounts[i].Credential = "ok"
+		}
+	}
+
+	view := ui.NewTester(a.ManagementView, 820, 650)
+	for _, size := range []struct {
+		width, height int
+		scale         float32
+		paired        bool
+	}{{820, 650, 1, true}, {1100, 700, 1, true}, {450, 620, 1, false}, {360, 550, 1.5, false}, {820, 650, 1.5, false}} {
+		view.SetSize(size.width, size.height)
+		view.SetPreferences(ui.Preferences{TextScale: size.scale, ReduceMotion: true})
+		view.Frame()
+		target, ok := view.AccessByRole(ui.RoleGroup, a.text("inspectAccount"))
+		operation, found := view.AccessByRole(ui.RoleGroup, a.text("switchTitle"))
+		left, right := target.Bounds, operation.Bounds
+		if !ok || !found || left.W <= 0 || right.W <= 0 {
+			t.Fatalf("%+v: missing target or operation group", size)
+		}
+		if size.paired {
+			if right.X <= left.X+left.W || left.Y != right.Y || left.W != right.W {
+				t.Fatalf("%+v: groups do not share equal columns: %v / %v", size, left, right)
+			}
+		} else if left.X != right.X || right.Y < left.Y+left.H {
+			t.Fatalf("%+v: expected stacked groups: %v / %v", size, left, right)
+		}
+		preview := a.text("switchPreview")
+		button, ok := view.AccessByRole(ui.RoleButton, preview)
+		rect, drawn := view.Find(preview)
+		if !ok || !button.Focusable || button.Disabled || button.Offscreen || !drawn || rect.X < right.X ||
+			rect.X+rect.W > right.X+right.W || rect.Y+rect.H > float32(size.height) {
+			t.Fatalf("%+v: preview is not fully available in the operation group: %+v / %v", size, button, rect)
+		}
+		if a.ManagementAccount != "codex/side" || calls.Load() != 0 {
+			t.Fatal("reflow changed the selection or issued a request")
 		}
 	}
 }

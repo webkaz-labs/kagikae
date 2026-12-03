@@ -757,15 +757,21 @@ func TestOverviewRedrawsWhenForecastExpires(t *testing.T) {
 			tt := newOverviewClockTester(a, initial)
 			row := a.Accounts[0]
 			text := a.numericForecast(row, window, initial)
-			if text == "" || !tt.HasText(text) {
-				t.Fatalf("expected an initial visible forecast: %v", tt.Texts())
+			hasEstimate := func() bool {
+				if tc.outlook {
+					return tt.HasText(text)
+				}
+				return strings.Contains(accountDisclosure(t, tt, "claude / main").Description, text)
+			}
+			if text == "" || !hasEstimate() {
+				t.Fatalf("expected a forecast in the active view: %v", tt.Texts())
 			}
 			tt.Advance(19 * time.Second)
-			if !tt.HasText(text) {
+			if !hasEstimate() {
 				t.Fatal("forecast disappeared before its deadline")
 			}
 			tt.Advance(time.Second)
-			if tt.HasText(text) {
+			if hasEstimate() {
 				t.Fatal("forecast remained visible at its deadline without input")
 			}
 			if !a.Accounts[0].Usage.Observation.At.Equal(responseAt) {
@@ -1205,20 +1211,23 @@ func TestForecastSyntheticViews(t *testing.T) {
 				a.Accounts = append(a.Accounts, reached, Account{Tool: "cursor", Name: "main"})
 				tt := ui.NewTesterWith(a.View, appearance.width, 500, ui.TesterOptions{Dark: appearance.dark, Preferences: appearance.prefs})
 				estimate := a.text("limitEstimate") + " ~1h"
-				badge, found := tt.Find(estimate)
-				if !found || badge.X < 0 || badge.X+badge.W > float32(appearance.width) || !tt.HasText(a.text("resetHeading")) {
-					t.Fatal("forecast/reset heading missing")
+				account := accountDisclosure(t, tt, "claude / main")
+				if badge, found := tt.Find(estimate); found && badge.Y >= account.Bounds.Y && badge.Y < account.Bounds.Y+account.Bounds.H {
+					t.Fatal("forecast appeared inside a collapsed account row")
 				}
 				if tt.HasText(a.text("forecast_insufficient_history")) {
 					t.Fatal("dedicated forecast row appeared in list")
 				}
-				account := accountDisclosure(t, tt, "claude / main")
 				if !strings.Contains(account.Description, "5h "+estimate) || strings.Contains(account.Description, "7d "+a.text("limitEstimate")) || !strings.Contains(account.Description, a.text("conditionalPace")) || !strings.Contains(account.Description, a.text("reset")) {
 					t.Fatal("account accessibility forecast/reset evidence missing", account.Description)
 				}
 				limit := accountDisclosure(t, tt, "codex / side")
 				if strings.Contains(limit.Description, a.text("limitEstimate")) || !strings.Contains(limit.Name, "100%") || !strings.Contains(limit.Description, a.text("reset")) {
 					t.Fatal("reached account accessibility invented ETA or lost reset", limit.Description)
+				}
+				if countdown, found := tt.Find("2h0m"); !found || countdown.X+countdown.W > float32(appearance.width) ||
+					countdown.Y < limit.Bounds.Y || countdown.Y+countdown.H > limit.Bounds.Y+limit.Bounds.H {
+					t.Fatalf("reached account lost its compact reset countdown: %+v", countdown)
 				}
 
 				compactDeadline := a.text("savedAuthCompactDeadline") + " " + snapshot.Accounts[0].ReloginBy.Local().Format("01/02")
@@ -1231,6 +1240,10 @@ func TestForecastSyntheticViews(t *testing.T) {
 				writeTestPNG(t, os.Getenv("KAE_FORECAST_SYNTHETIC_RENDERS"), name, tt.Image())
 				if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {
 					t.Fatal(err)
+				}
+				badge, found := tt.Find(estimate + " · 5h")
+				if !found || badge.X < 0 || badge.X+badge.W > float32(appearance.width) {
+					t.Fatalf("expanded detail lost its 5h forecast action: %+v", badge)
 				}
 				writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), name, tt.Image())
 				label := a.text("quotaObservationDetails")
@@ -1508,24 +1521,35 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 	} {
 		row.Forecasts[1].State = tc.state
 		view.Frame()
-		short, shortOK := view.Find("上限目安 ~59m")
-		long, longOK := view.Find(tc.compact)
+		short, shortOK := view.Find("5h")
+		long, longOK := view.Find("7d")
 		usage := usagePercent(row.Usage.Windows[0].Used)
 		used, usedOK := view.Find(usage)
 		bar, barOK := view.Find(row.key() + " 5h " + usage + " " + a.text("used"))
 		account := accountDisclosure(t, view, "claude / main")
 		if !shortOK || !longOK || long.X <= short.X || long.X+long.W > width ||
 			long.Y < account.Bounds.Y || long.Y+long.H > account.Bounds.Y+account.Bounds.H || !view.HasText("45%") ||
-			!strings.Contains(account.Description, tc.compact) {
+			view.HasText("上限目安 ~59m") || view.HasText(tc.compact) ||
+			!strings.Contains(account.Description, tc.compact) || !strings.Contains(account.Description, "5h 上限目安 ~59m") {
 			t.Fatalf("%s: compact overview lost a meter or its status: short=%+v long=%+v", tc.state, short, long)
 		}
-		if !usedOK || !barOK || used.X < bar.X+bar.W || used.X+used.W > long.X || used.Y < short.Y+short.H ||
-			bar.Y+bar.H/2 < used.Y || bar.Y+bar.H/2 > used.Y+used.H ||
-			used.Y < account.Bounds.Y || used.Y+used.H > account.Bounds.Y+account.Bounds.H {
-			t.Fatalf("%s: forecast card lost its current percentage or progress bar: used=%+v bar=%+v", tc.state, used, bar)
+		if !usedOK || !barOK || used.X <= short.X || used.X+used.W > long.X || used.Y != short.Y ||
+			bar.Y < used.Y+used.H || bar.X+bar.W > long.X || bar.Y+bar.H > account.Bounds.Y+account.Bounds.H {
+			t.Fatalf("%s: compact meter lost its percentage or track alignment: used=%+v bar=%+v", tc.state, used, bar)
 		}
 		if err := view.Click(account.Name); err != nil {
 			t.Fatal(err)
+		}
+		short, shortOK = view.Find("上限目安 ~59m")
+		long, longOK = view.Find(tc.compact)
+		used, usedOK = view.Find(usage)
+		bar, barOK = view.Find(row.key() + " 5h " + usage + " " + a.text("used"))
+		account = accountDisclosure(t, view, "claude / main")
+		if !shortOK || !longOK || long.X <= short.X || long.X+long.W > width ||
+			long.Y < account.Bounds.Y || long.Y+long.H > account.Bounds.Y+account.Bounds.H ||
+			!usedOK || !barOK || used.X < bar.X+bar.W || used.X+used.W > long.X || used.Y < short.Y+short.H ||
+			bar.Y+bar.H/2 < used.Y || bar.Y+bar.H/2 > used.Y+used.H || used.Y+used.H > account.Bounds.Y+account.Bounds.H {
+			t.Fatalf("%s: expanded forecast, percentage or meter is misaligned: estimate=%+v status=%+v used=%+v bar=%+v", tc.state, short, long, used, bar)
 		}
 		if !view.HasText(a.text("forecast_" + tc.state)) {
 			t.Fatalf("%s: account detail lost its forecast explanation", tc.state)
@@ -1535,9 +1559,14 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 	row.Forecasts[1].State = "flat"
 	row.Forecasts[1].ResetsAt = weekly.Add(time.Minute)
 	view.Frame()
-	if view.HasText("7d 横ばい") {
+	account := accountDisclosure(t, view, "claude / main")
+	if err := view.Click(account.Name); err != nil {
+		t.Fatal(err)
+	}
+	if view.HasText("7d 横ばい") || strings.Contains(account.Description, "7d 横ばい") {
 		t.Fatal("overview applied a status from a different quota period")
 	}
+	view.Key(0, ui.KeyEscape)
 	row.Forecasts[1].ResetsAt = weekly
 	a.collectionState = "stopped"
 	view.Frame()

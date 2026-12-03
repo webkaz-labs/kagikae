@@ -11,8 +11,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func compactManagementChoices(c *ui.Context) bool {
+	width, _ := c.Size()
+	return width < c.Theme().Rem(24)
+}
+
 func managementChoice(c *ui.Context, label, icon string, selected, disabled bool) ui.Element {
 	button := ui.ButtonBase(c).Label(label).AccessSelected(selected).Disabled(disabled)
+	if _, known := providerIcons[icon]; known && !selected && compactManagementChoices(c) {
+		button.Tooltip(label).MinWidth(32).MinHeight(32)
+		label = ""
+	}
 	return styleManagementChoice(c, button, label, icon, selected, disabled)
 }
 
@@ -29,7 +38,9 @@ func styleManagementChoice(c *ui.Context, button ui.Element, label, icon string,
 					ui.Icon(c, mark).Size(14, 14).AccessHidden(true)
 				}
 			}
-			ui.Text(c, label).FontSize(t.Rem(.9)).SingleLine()
+			if label != "" {
+				ui.Text(c, label).FontSize(t.Rem(.9)).SingleLine()
+			}
 		})
 		if selected {
 			indicator := t.Accent
@@ -77,7 +88,11 @@ func (a *App) managementTabs(c *ui.Context) (current ui.Element, currentLabel st
 					tab.OnClick(func() { activate(i) })
 				}
 			}
-			styleManagementChoice(c, tab, label, section.icon, i == selected, false)
+			icon := section.icon
+			if i != selected && compactManagementChoices(c) {
+				icon = ""
+			}
+			styleManagementChoice(c, tab, label, icon, i == selected, false)
 		}
 	})
 	return current, currentLabel
@@ -146,7 +161,8 @@ func (a *App) managementAccountView(c *ui.Context) {
 		ui.Text(c, a.text("accountNotRead")).TextColor(t.TextMuted)
 		return
 	}
-	if a.switchApplying || a.switchResult != nil {
+	hasOperation := a.switchApplying || a.switchResult != nil
+	if hasOperation && (!a.managementIsCLI() || a.Reader == nil) {
 		a.switchView(c)
 	}
 	if !a.managementIsCLI() {
@@ -186,23 +202,50 @@ func (a *App) managementAccountView(c *ui.Context) {
 		ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
 		return
 	}
-	ui.Row(c).FillWidth().Wrap().AlignItems(ui.End).Gap(t.Space(2)).Children(func() {
-		a.managementToolPicker(c)
-		if a.live {
-			a.managementAccountPicker(c, a.managementTool())
+	width, _ := c.Size()
+	columns := 1
+	if width >= 640 && c.Preferences().TextScale <= 1 {
+		columns = 2
+	}
+	operationFirst := hasOperation && columns == 1
+	ui.Grid(c).FillWidth().Columns(columns).AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
+		if operationFirst {
+			a.switchView(c)
+		}
+		managementAccountPanel(c, "manage", a.text("inspectAccount"), t.TextMuted, func() {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				a.managementToolPicker(c)
+				if a.live {
+					a.managementAccountPicker(c, a.managementTool())
+				}
+			})
+			selected := a.managementSelectedAccount()
+			if !a.live || selected.Tool == "" || selected.Tool != a.managementTool() {
+				ui.Text(c, a.text("accountNotRead")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+				return
+			}
+			ui.Divider(c)
+			a.managementAccountStatus(c, selected)
+			a.managementAccountDetails(c, selected)
+		})
+		if !operationFirst {
+			a.switchView(c)
 		}
 	})
-	selected := a.managementSelectedAccount()
-	selectedCurrent := a.live && selected.Tool != "" && selected.Tool == a.managementTool()
-	if !selectedCurrent {
-		ui.Text(c, a.text("accountNotRead")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-	} else {
-		a.managementAccountStatus(c, selected)
-		a.managementAccountDetails(c, selected)
-	}
-	if !a.switchApplying && a.switchResult == nil {
-		a.switchView(c)
-	}
+}
+
+func managementAccountPanel(c *ui.Context, icon, title string, tint ui.Color, body func()) {
+	t := c.Theme()
+	ui.Column(c.Key(icon)).FillWidth().MinWidth(0).Padding(t.Space(2.5)).Gap(t.Space(1.5)).
+		Radius(t.Radius).Background(t.Surface).Role(ui.RoleGroup).Label(title).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+			ui.Box(c).Size(22, 22).Center().Radius(t.Radius).Background(t.Surface.Mix(tint, .12)).AccessHidden(true).Children(func() {
+				ui.Icon(c, actionIcons[icon]).Size(15, 15).TextColor(tint).AccessHidden(true)
+			})
+			ui.Text(c, title).Bold().FontSize(t.Rem(.95)).Role(ui.RoleHeading).Level(2)
+		})
+		body()
+	})
 }
 
 func (a *App) managementAccountPicker(c *ui.Context, tool string) {
@@ -221,12 +264,8 @@ func (a *App) managementAccountPicker(c *ui.Context, tool string) {
 		return
 	}
 	t := c.Theme()
-	ui.Column(c).MinWidth(0).AlignItems(ui.Start).Gap(t.Space(.5)).Children(func() {
-		label := a.text("inspectAccount")
-		ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		ui.Select(c.Key("management-account:"+tool), &choice, options).MinWidth(0).MaxWidth(t.Rem(14)).Label(label).
-			Tooltip(choice).OnChange(func() { a.SetManagementAccount(tool + "/" + choice) })
-	})
+	ui.Select(c.Key("management-account:"+tool), &choice, options).MinWidth(0).MaxWidth(t.Rem(14)).Label(a.text("inspectAccount")).
+		Tooltip(choice).OnChange(func() { a.SetManagementAccount(tool + "/" + choice) })
 }
 
 func (a *App) managementAccountIdentity(c *ui.Context, row Account) {
@@ -239,46 +278,49 @@ func (a *App) managementAccountIdentity(c *ui.Context, row Account) {
 
 func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
-		if globalMarked(row) {
-			ui.Text(c, a.activeLabel(row)).Bold().FontSize(t.Rem(.85))
-		}
-		if row.Tool == "codex" {
-			color := t.Text
-			if row.ManagedLogin == codexLoginRequired {
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
+			if globalMarked(row) {
+				ui.Text(c, a.activeLabel(row)).Bold().FontSize(t.Rem(.85))
+			}
+			if row.Tool == "codex" {
+				color := t.Text
+				switch row.ManagedLogin {
+				case codexLoginSignedIn:
+					color = t.Success
+				case codexLoginRequired:
+					color = t.Warning
+				}
+				ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85)).TextColor(color)
+			}
+			color := t.TextMuted
+			if row.Credential == "stale" || row.Credential == "expiring" {
 				color = t.Warning
 			}
-			ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85)).TextColor(color)
-		}
-		color := t.TextMuted
-		if row.Credential == "stale" || row.Credential == "expiring" {
-			color = t.Warning
-		}
-		saved := ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(row)).FontSize(t.Rem(.85)).TextColor(color)
-		if row.Tool != "codex" {
-			saved.Description(a.text("authSessionState"))
-		}
-		if row.RequestAuthentication == quotaRequestAuthRejected {
-			ui.Text(c, a.text("reloginRequestRejected")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
-		}
-		if a.reloginApprovalPending(row) {
-			ui.Text(c, a.text("reloginBrowserPending")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
-		}
-		if deadline := a.reloginDeadlineLabel(row); deadline != "" {
-			ui.Text(c, deadline).FontSize(t.Rem(.85))
-		}
-		if checked := a.credentialCheckedLabel(row); checked != "" && row.Credential != "ok" {
-			ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		}
+			saved := ui.Text(c, a.text("authSnapshot")+": "+a.credentialSummary(row)).FontSize(t.Rem(.85)).TextColor(color)
+			if row.Tool != "codex" {
+				saved.Description(a.text("authSessionState"))
+			}
+			if row.RequestAuthentication == quotaRequestAuthRejected {
+				ui.Text(c, a.text("reloginRequestRejected")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
+			}
+			if a.reloginApprovalPending(row) {
+				ui.Text(c, a.text("reloginBrowserPending")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
+			}
+			if deadline := a.reloginDeadlineLabel(row); deadline != "" {
+				ui.Text(c, deadline).FontSize(t.Rem(.85))
+			}
+			if checked := a.credentialCheckedLabel(row); checked != "" && row.Credential != "ok" {
+				ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+		})
 		if browser := a.canBrowserRelogin(row); browser || a.canCopyClaudeGlobalRelogin(row) || a.canOpenReloginGuide(row) {
-			ui.Row(c).Children(func() {
-				label := "reloginGuide"
-				if browser {
-					label = "reloginBrowserOpenGuide"
-				}
-				actionButton(c, "key", a.text(label), true).OnClick(func() {
-					a.enterReloginGuide(row.key(), reloginFromManagement)
-				})
+			label := "reloginGuide"
+			if browser {
+				label = "reloginBrowserOpenGuide"
+			}
+			reloginIconButton(c.Key("management-relogin:"+row.key()), a.text(label), a.reloginRowWarns(row)).OnClick(func() {
+				a.enterReloginGuide(row.key(), reloginFromManagement)
 			})
 		}
 	})

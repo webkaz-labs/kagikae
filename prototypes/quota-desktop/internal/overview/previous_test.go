@@ -291,12 +291,15 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
 			for _, row := range a.Accounts {
 				node := accountDisclosure(t, tt, row.Tool+" / "+row.Name)
-				if node.Bounds.H <= 0 || node.Bounds.H > 60 || node.Bounds.Y+node.Bounds.H > 500 {
+				if node.Bounds.H <= 0 || node.Bounds.H > 60*tc.scale || node.Bounds.Y+node.Bounds.H > 500 {
 					t.Fatalf("historical row no longer compact/reachable: %s %+v", row.key(), node.Bounds)
 				}
 				summary := "Previous · 5h 100% · 7d 84%"
 				if tc.japanese {
 					summary = "前回の記録 · 5h 100% · 7d 84%"
+				}
+				if !tt.HasText(a.text("previous")+"100%") || !tt.HasText(a.text("previous")+"84%") {
+					t.Fatal("collapsed history lost its previous percentages", tt.Texts())
 				}
 				if want := row.Tool + " / " + row.Name + " · " + summary; node.Name != want {
 					t.Fatalf("previous-only disclosure name = %q, want %q", node.Name, want)

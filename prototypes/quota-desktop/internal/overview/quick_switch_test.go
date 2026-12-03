@@ -27,8 +27,11 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	a.Publish = func(fn func()) { updates <- fn }
 	managed := false
 	a.Manage = func() { managed = true }
+	tt := ui.NewTester(a.View, 360, 1200)
+	if got := strings.Count(strings.Join(tt.Texts(), "\n"), a.text("quickSwitchAction")); got != 2 {
+		t.Fatalf("All view switch captions = %d, want one each for Claude and Codex", got)
+	}
 	a.chooseFilter("codex")
-	tt := ui.NewTester(a.View, 450, 500)
 	a.Japanese = true
 	tt.Frame()
 	if _, ok := tt.Access("切替の確認 codex / side (グローバル / 共有モード)"); !ok || !tt.HasText("グローバル切替の確認") {

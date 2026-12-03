@@ -199,7 +199,7 @@ func usagePercent(used float64) string {
 	return fmt.Sprintf("%.0f%%", used)
 }
 
-func (a *App) meter(c *ui.Context, row Account, w Window, old bool) {
+func (a *App) meter(c *ui.Context, row Account, w Window, old bool) ui.Element {
 	value := usagePercent(w.Used) + " " + a.text("used")
 	owner := row.key()
 	if row.Tool == "claude" && row.Name == "" {
@@ -211,6 +211,139 @@ func (a *App) meter(c *ui.Context, row Account, w Window, old bool) {
 	if old {
 		bar.Description(a.text("stale"))
 	}
+	return bar
+}
+
+func expectsOverviewPeriods(row Account) bool {
+	return row.Tool == "claude" || row.Tool == "codex"
+}
+
+type overviewPeriodSlot struct {
+	id    string
+	index int
+}
+
+func overviewPeriodSlots(row Account, windows []Window) []overviewPeriodSlot {
+	var slots []overviewPeriodSlot
+	if row.Name != "" && expectsOverviewPeriods(row) {
+		for _, id := range []string{"five_hour", "seven_day"} {
+			i := slices.IndexFunc(windows, func(w Window) bool { return w.ID == id })
+			slots = append(slots, overviewPeriodSlot{id, i})
+		}
+	}
+	expected := slots
+	for i, w := range windows {
+		if !slices.ContainsFunc(expected, func(slot overviewPeriodSlot) bool { return slot.index == i }) {
+			slots = append(slots, overviewPeriodSlot{w.ID, i})
+		}
+	}
+	return slots
+}
+
+func overviewMissingPeriods(row Account, windows []Window) []string {
+	var missing []string
+	for _, slot := range overviewPeriodSlots(row, windows) {
+		if slot.index < 0 {
+			missing = append(missing, windowName(Window{ID: slot.id}))
+		}
+	}
+	return missing
+}
+
+func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
+	t := c.Theme()
+	windows := currentWindows(row, now)
+	historical := false
+	if len(windows) == 0 {
+		windows = pastWindows(row, now)
+		historical = len(windows) != 0
+	}
+	slots := overviewPeriodSlots(row, windows)
+	var label, hint string
+	if len(windows) == 0 {
+		switch {
+		case row.Tool == "claude" && row.Name != "" && a.currentSharedClaudeQuota(now) != nil:
+			label, hint = a.text("claudeSharedOnly"), a.text("claudeSharedOnlyHint")
+		case len(slots) == 0:
+			label = a.text("quotaUnsupported")
+			if expectsOverviewPeriods(row) {
+				label, hint = a.text("noReading"), a.text("noReadingHint")
+			}
+			ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(hint)
+			return
+		}
+	}
+	columns := 2
+	if c.Preferences().TextScale > 1 || len(slots) == 1 {
+		columns = 1
+	}
+	layout := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
+	if c.Preferences().TextScale <= 1 && label != "" {
+		layout.Column().AlignItems(ui.Stretch)
+	}
+	layout.Children(func() {
+		old := a.readingStale(row, now)
+		grid := ui.Grid(c).Grow(1).MinWidth(0).Columns(columns).AlignItems(ui.Start).GapX(t.Space(2)).GapY(t.Space(.75))
+		grid.Children(func() {
+			for _, slot := range slots {
+				if slot.index >= 0 {
+					a.overviewMeter(c, row, windows[slot.index], !historical, old, now)
+				} else {
+					a.overviewMeter(c, row, Window{ID: slot.id}, false, old, now)
+				}
+			}
+		})
+		if label != "" {
+			ui.Text(c, label).MaxWidthPercent(40).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(hint).Tooltip(hint)
+		}
+	})
+}
+
+func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old bool, now time.Time) {
+	t := c.Theme()
+	period := windowName(w)
+	value, description, color := "—", a.text("unknown"), t.TextMuted
+	if present {
+		value, description, color = usagePercent(w.Used), a.resetDescription(w, now, old), meterColor(c, w, old)
+		if old && w.Used >= 100 {
+			value = a.text("previous") + value
+		}
+	} else if !w.ResetsAt.IsZero() {
+		value = a.text("previous") + usagePercent(w.Used)
+		description = a.previousWindowText(w)
+	}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
+			caption := ui.Text(c, period).Grow(1).MinWidth(0).SingleLine().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+			if w.ID == "seven_day" {
+				caption.Tooltip(a.text("weeklyPeriod"))
+			}
+			number := ui.Text(c, value).Shrink(0).SingleLine().Bold().FontSize(t.Rem(.85)).TextColor(color).
+				Description(description).Tooltip(description)
+			if !present {
+				number.Padding(0, t.Space(1.5)).Radius(t.Radius).Background(t.SurfaceHover)
+			}
+		})
+		if !present || (old && w.Used >= 100) {
+			return
+		}
+		if w.Used < 100 {
+			a.meter(c, row, w, old).Height(t.Space(.75)).Radius(t.Space(.375)).Tooltip(description)
+			return
+		}
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(color).
+			Bold().FontSize(t.Rem(.85)).
+			Description(description).Tooltip(description).Children(func() {
+			ui.Icon(c, actionIcons["refresh"]).Size(t.Rem(.72), t.Rem(.72)).Shrink(0).IgnoreInput(true).AccessHidden(true)
+			if w.ResetsAt.IsZero() {
+				ui.Text(c, a.text("resetUnknown")).MinWidth(0)
+				return
+			}
+			countdown, moment := a.reachedResetParts(w, now, false)
+			ui.Text(c, countdown).Shrink(0)
+			ui.Text(c, moment).Shrink(0)
+		})
+	})
 }
 
 func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
@@ -218,34 +351,30 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 	windows := currentWindows(row, now)
 	old := a.readingStale(row, now)
 	if len(windows) == 0 {
-		if len(pastWindows(row, now)) > 0 {
-			description := a.previousDescription(row, now, true)
-			ui.Text(c, a.summary(row, now)).FillWidth().SingleLine().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(description).Tooltip(description)
-			return
-		}
-		label, hint := "noReading", "noReadingHint"
-		if row.Tool == "claude" && row.Name != "" && a.currentSharedClaudeQuota(now) != nil {
-			label, hint = "claudeSharedOnly", "claudeSharedOnlyHint"
-		}
-		ui.Text(c, a.text(label)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted).
-			Description(a.text(hint)).Tooltip(a.text(hint))
+		a.overviewMeters(c, row, now)
 		return
 	}
 	short := slices.IndexFunc(windows, func(w Window) bool { return w.ID == "five_hour" })
 	week := slices.IndexFunc(windows, func(w Window) bool { return w.ID == "seven_day" })
 	columns := 2
-	if c.Preferences().TextScale > 1 || (len(windows) == 1 && short < 0 && week < 0) {
+	if c.Preferences().TextScale > 1 || (len(windows) == 1 && short < 0 && week < 0 && (row.Name == "" || !expectsOverviewPeriods(row))) {
 		columns = 1
 	}
 	ui.Grid(c).FillWidth().Columns(columns).AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
-		for i, w := range windows {
+		for _, slot := range overviewPeriodSlots(row, windows) {
+			i := slot.index
+			if i < 0 {
+				a.overviewMeter(c, row, Window{ID: slot.id}, false, old, now)
+				continue
+			}
+			w := windows[i]
 			estimate := a.numericForecast(row, w, now)
 			status := a.compactForecastLabel(a.currentForecastState(row, w, now, old))
 			meterLine := columns == 2 && w.Used < 100 && (i == short || i == week)
 			inlinePeriod := meterLine && estimate == "" && status == "" && !(old && len(windows) == 1)
 			percentByMeter := meterLine || (estimate != "" && columns > 1)
 			period := ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.5)).TextColor(t.Text)
-			if columns == 2 {
+			if columns == 2 && row.Name == "" {
 				switch i {
 				case short:
 					period.RowStart(1).ColumnStart(1)

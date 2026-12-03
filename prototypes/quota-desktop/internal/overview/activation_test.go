@@ -630,12 +630,15 @@ func TestWatchOverviewRefreshKeepsForecastUntilOriginalDeadline(t *testing.T) {
 	view.Frame()
 	row := a.Accounts[0]
 	estimate := a.numericForecast(row, row.Usage.Windows[0], initial)
-	if estimate == "" || !view.HasText(estimate) {
-		t.Fatal("fixture did not have a visible forecast")
+	hasEstimate := func() bool {
+		return strings.Contains(accountDisclosure(t, view, "claude / main").Description, estimate)
+	}
+	if estimate == "" || !hasEstimate() {
+		t.Fatal("fixture omitted the forecast from the account description")
 	}
 	a.refresh(true)
 	view.Frame()
-	if watch.refreshes != 1 || !a.loading || !view.HasText(estimate) || a.readingStale(row, initial) ||
+	if watch.refreshes != 1 || !a.loading || !hasEstimate() || a.readingStale(row, initial) ||
 		!strings.Contains(a.quotaRowUpdate(row, initial), a.text("quotaRowRefreshing")) {
 		t.Fatal("a read-only refresh hid the current forecast or lost its update status")
 	}
@@ -643,7 +646,7 @@ func TestWatchOverviewRefreshKeepsForecastUntilOriginalDeadline(t *testing.T) {
 		t.Fatal("watch refresh status mislabeled held readings")
 	}
 	view.Advance(20 * time.Second)
-	if view.HasText(estimate) || !a.loading {
+	if hasEstimate() || !a.loading {
 		t.Fatal("the pending read extended the forecast deadline")
 	}
 	if got := a.forecastUnavailableReason(row, row.Usage.Windows[0], a.Now()); got != a.text("forecastEstimateElapsed") {

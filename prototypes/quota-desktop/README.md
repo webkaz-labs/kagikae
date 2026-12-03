@@ -92,21 +92,23 @@ default screen uses synthetic `main`/`side` accounts. It makes no account or
 credential reads. Select an account, filter by tool, use Tab and Enter/Space,
 and choose System, Light, or Dark directly in App settings. When the CLI is
 connected and a normal startup window is open, the app can load saved readings
-while waiting for the first watch result. Account rows show a separate duration, used
-percentage for every window. Windows below 100% have a meter; reached-limit windows
-show a labelled countdown and local reset weekday/time. When space is tight, the
-weekday and time move together to the next line in the same window card.
+while waiting for the first watch result. Each outlined account row shows
+its reported quota windows at a glance. Claude and Codex keep the 5h and 7d
+positions visible when a measurement is missing. A dash in a quota cell
+means there is no measurement for that period. When all readings have
+expired, available percentages are labeled as previous readings.
+A measured 0% keeps its number and meter. Reached limits show the time left
+and the local reset time.
 The search icon or Command+F (Ctrl+F on Windows and Linux) narrows the current
 tool filter by account name. Search uses case-insensitive partial matching.
-Below 100%, a current window shows the local reset time and weekday. Its tooltip
-shows the countdown, full date and time zone. Old readings
-use neutral colors with an inline stale label. Missing readings show the label
-“No reading.” When the global mode is known, an accent dot marks the effective
-account with its mode label. A shared selection shown only from the saved record
-has a neutral label. Both indicators are separate from inspection selection and
-running-session authentication.
-Tool identity and filters use supplied Claude, OpenAI and Cursor artwork beside visible
-names, with initial badges for other tools. [Artwork sources](internal/overview/assets/README.md)
+Open the row for reset details, reading age and forecasts. Quota tooltips
+show reset information. Older readings keep their stale indicator and neutral
+colors. The effective global account carries an accent marker with a readable
+label. A shared selection shown only from the saved record has a neutral label.
+Both indicators are separate from inspection selection and running-session
+authentication.
+Tool headings and filters use supplied Claude, OpenAI and Cursor artwork, with
+short labels for other tools. [Artwork sources](internal/overview/assets/README.md)
 record the unmodified files and ownership. The switch mark identifies kagikae
 in the panel and tray. A fresh managed Codex session reading with an approval
 or input wait adds a small mark to the tray icon for up to one minute from
@@ -119,9 +121,11 @@ management action.
 The All filter shows the registered account count. Scroll the Overview to see
 the remaining accounts in tool and account-name order. The count beside each
 tool reflects the current search. Choose **Manage account** in a row’s detail
-heading to inspect that account in Management. Its authentication controls
-sit above the global switch section. Review the switch plan to see its impact
-before applying it.
+heading to inspect that account in Management. The Account view groups the
+selected account and its authentication controls together. Global switching
+has its own panel beside them at wider sizes and below them in a narrow
+layout or with larger text. Review the switch plan to see its impact before
+applying it.
 
 The arrow beside each account name indicates whether its details are open. Select
 a row to see the source, reading age, and any stale label together. Select it again,
@@ -420,12 +424,10 @@ snapshots with the known fields and states, bounded to 1 MiB per line. Raw CLI
 diagnostics are replaced with fixed errors. A stopped or unavailable collector
 marks retained watch readings stale rather than claiming ongoing collection.
 
-In the default mode each usage-window header can show a conditional CLI estimate badge,
-for example `Limit ~1h` / `上限目安 ~1h`, beside its duration. In a two-column
-layout, a card with an estimate shows the current percentage beside its meter.
-Details explain the same-pace condition
-and unavailable states. When a watched window is below its limit and has no
-numeric estimate, hover over its duration to see the reason. The desktop ages
+In the default mode, the Overview clock shows the shortest available CLI
+estimate. Expand an account for estimates, such as `Limit ~1h` / `上限目安 ~1h`,
+and unavailable reasons beside the relevant periods. The estimates assume the
+current pace continues. The desktop ages
 the CLI's ETA from each account's
 client-response time, including collection time before the snapshot; it does not
 calculate a second pace estimate. The CLI can seed a fresh watch from a recent,
@@ -747,20 +749,23 @@ CLI に接続して通常ウィンドウで起動した場合、最初の計測�
 大文字と小文字は区別しません。
 Codexの観測で待機を確認すると、パネルに件数・観測時刻・各行の承認待ちや入力待ちを表示します。
 件数を押すとセッション一覧が開き、待機中の行を選ぶとその観測の詳細が開きます。
-一覧でも期間ごとの使用率を独立して確認できます。100%未満はメーター、100%到達時は
-リセットの見出しと残り時間・曜日付き時刻を表示します。幅が足りない枠では曜日と時刻をまとめて次の行へ送ります。
-現在の記録で 100% 未満の枠は曜日付きの時刻を表示し、残り時間・完全な日時・タイムゾーンはツールチップで確認できます。古い記録は行内のラベルと
-無彩色で示します。利用枠の記録がない行には「記録なし」と表示します。グローバルのモードが確認できる場合は、
-有効なアカウントに色付きの印とラベルが付きます。共有先の記録だけを表示する場合は、
+枠線で区切ったアカウント行で、期間ごとの使用率を確認できます。Claude と Codex では、
+記録が欠けていても5時間枠と週間枠の位置を保ちます。「—」は記録がない枠を示します。
+現在の枠がすべてリセット済みなら、取得済みの値に「前回」と付きます。観測できた0%には数値と
+メーターが付きます。100%到達時はリセットまでの時間と時刻を表示します。
+行を開くと、リセット・取得時刻・予測を詳しく確認できます。ツールチップにも
+リセット情報が出ます。古い記録はラベルと無彩色で示します。有効なグローバルの
+アカウントには色付きの印と読み上げラベルが付きます。共有先の記録だけを表示する場合は、
 ラベルで示します。詳しく参照している行と実行中のセッションの認証は別に扱います。
-ツールの見出しと絞り込みはClaude・OpenAI・Cursorの配布素材と名前で
-識別し、ほかのツールは略字のバッジを使います。出典は
+ツールの見出しと絞り込みにはClaude・OpenAI・Cursorの配布素材を使い、
+ほかのツールは短い名前で表示します。出典は
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 パネルとメニューバーにはkagikaeの切り替えマークを使います。
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
-行を開いて詳細の見出しにある「アカウント管理」を選ぶと、そのアカウントの認証状態を確認できます。
-「全体のアカウント切替」で計画を開くと、適用前に影響範囲を確認できます。
+行の詳細にある「アカウント管理」で、対象アカウントと認証状態を確認できます。「全体のアカウント切替」は
+別のまとまりで、幅が広いと横、狭い場合や文字が大きい場合は下に並びます。
+切替の計画で適用前に影響範囲を確認できます。
 
 アカウント名の横の矢印が詳細の開閉を示します。行を選ぶと、取得元・記録の経過・古い記録の表示を
 まとめて確認できます。Codex の利用枠に時刻の記録があれば「記録時刻」を表示し、そのツールチップで
@@ -924,10 +929,9 @@ CLIの通常のキャッシュ更新や通信が発生しえます。取得失�
 各期間の上限は独立して表示し、アカウント間の残量を合算しません。
 情報がない場合は残量不明です。画像出力とテストは架空データのみを使います。
 
-通常モードでは、期間名の横に「上限目安 ~1h」を色付きのラベルで表示できます。
-枠を横に並べる場合は、予測がある枠のバーの横に現在の使用率を表示します。
-同じペースが続く場合の目安で、リセットまでの時間とは区別します。
-自動計測の結果で使用率が100%未満の枠に数値の目安が出ないときは、期間名にポインタを置くと理由を読めます。
+通常モードでは、概要の時計に最短の上限目安が出ます。行を開くと、期間ごとの
+「上限目安 ~1h」や予測できない理由を確認できます。上限目安は今のペースが
+続く場合の予測です。
 CLIの予測を各アカウントの応答受信時刻から経過した時間で補正し、ほかのアカウントの取得中に
 経過した時間も差し引きます。UI側で別の予測式や保存履歴から計算しません。
 応答時刻が不明・未来・全体の結果時刻より後の場合、キャッシュの再表示、古い予測や過ぎた予測、連続性が不明な結果では
@@ -936,7 +940,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 目安の時間が過ぎても使用率は変えません。
 通常モードのアカウント詳細では「予測と応答の詳細」で、予測の前提と記録された応答時刻を確認できます。
 予測できない理由は該当する期間の横に表示します。展開した見出しにフォーカスしているときは、Escape で先にその詳細を閉じます。
-予測があると一覧の時計に「上限 ~1h」のように最短の目安を表示します。
+予測があると一覧の時計に「~1h」のように最短の目安を表示します。
 ポインタを重ねると、対象のアカウントと利用枠に加え、今のペースが続く場合の目安だと確認できます。
 予測がないときは、端末内モードでも、上限に達した枠のうち最も近いリセットまでの時間を表示します。
 その場合は、ポインタを重ねるとアカウントと利用枠、リセットの月日・曜日・時刻を確認できます。端末内の記録には「記録 100%」が付きます。

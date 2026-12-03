@@ -101,8 +101,18 @@ Keychain and the callbacks used synthetic login data. Separately, the
 official Claude CLI returned first-party login status and an expiration date
 for the selected shared configuration after interactive re-login. The
 reported directory and account matched the registered selection. This check
-ran without changing Keychain settings. It used `auth status` and did not
-exercise a model request or an unattended credential rotation.
+ran without changing Keychain settings.
+
+A read-only diagnostic of the same managed login at `32ce7d5c`
+confirmed the ordinary login Keychain was unlocked and resolved correctly.
+The direct renewal preview stopped at `SecKeychainItemCopyContent` when
+it requested the credential with interaction disabled. Using the
+scheduled browser path's preflight checks, the diagnostic read the exact
+item's revision, read the sign-in deadline using official `auth status`,
+and confirmed the same revision again. The deadline was outside the renewal
+window. These checks used the existing Keychain settings. They started no
+login or model request. Scheduled renewal and adoption at a due deadline
+remain unverified.
 
 ### Installed Chrome profile selection and Codex browser login setup
 

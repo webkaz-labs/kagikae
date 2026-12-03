@@ -1785,6 +1785,12 @@ account has a configured Chrome profile. The same environment applies to the
 process tree when `kae run` selects a Claude login. See
 [Claude Chrome profile](CLI.md#claude-chrome-profile).
 
+Dedicated Chrome setup and visible named browser approval request foreground
+activation after a successful open. The handoff targets the unique running
+Chrome process for the selected data directory and checks which process
+receives keyboard input. An unconfirmed handoff keeps the original open
+request and approval attempt available.
+
 The opencode flow is a provider picker; picking a provider other than the
 OpenAI subscription leaves `/openai` unchanged, so `kae add` correctly
 refuses with `auth_unchanged` (exit 11) — kae switches only the

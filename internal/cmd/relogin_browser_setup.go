@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/patch"
@@ -202,8 +203,7 @@ func runReloginBrowserSetup(ctx context.Context, app *App, opts commonOpts, tool
 		return finish(opts, errf(constants.ExitUnsupported, "dedicated Chrome profiles require macOS"))
 	}
 	if app.configuredChromeAlias(tool, name) != "" {
-		return finish(opts, errf(constants.ExitUnsafeRefused, "%s/%s already has a configured Chrome profile. Remove its mapping with kae edit to use a dedicated profile.", tool, name).
-			withReason(constants.ReloginReasonBrowserProfileConfigured))
+		return finish(opts, errDedicatedChromeSetupMapped(tool, name))
 	}
 	unavailable := errf(constants.ExitUnsafeRefused, "could not verify the dedicated Chrome setup for %s/%s", tool, name).
 		withReason(constants.ReloginReasonBrowserProfileUnavailable)
@@ -232,6 +232,11 @@ func runReloginBrowserSetup(ctx context.Context, app *App, opts commonOpts, tool
 		reportf("Sign in as %s/%s in Chrome. Then run kae relogin %s %s.", tool, name, tool, name)
 	}
 	return constants.ExitOK
+}
+
+func errDedicatedChromeSetupMapped(tool, name string) error {
+	return errf(constants.ExitUnsafeRefused, "%s/%s already has a configured Chrome profile. Remove its mapping with kae edit to use a dedicated profile.", tool, name).
+		withReason(constants.ReloginReasonBrowserProfileConfigured)
 }
 
 // saveDedicatedChromeSelection requires the tool lock and binds a fresh
@@ -394,6 +399,20 @@ func (app *App) openDedicatedChromeSetup(ctx context.Context, tool, name, owner 
 		return err
 	}
 	defer releaseLocks(locks)
+	cfgLock, err := app.acquireConfigLock()
+	if err != nil {
+		return err
+	}
+	defer cfgLock.Release()
+	cfg, _, err := config.Load(app.ConfigPath)
+	if err != nil {
+		return unavailable
+	}
+	fresh := *app
+	fresh.Config = cfg
+	if fresh.configuredChromeAlias(tool, name) != "" {
+		return errDedicatedChromeSetupMapped(tool, name)
+	}
 	current, err := dedicatedChromeOwner(ctx, app.Paths, tool, name)
 	if err != nil || current != owner {
 		return unavailable
@@ -414,7 +433,13 @@ func (app *App) openDedicatedChromeSetup(ctx context.Context, tool, name, owner 
 	if tool == constants.ToolCodex {
 		site = "https://chatgpt.com/"
 	}
-	if err := launchChromeProfile(ctx, dedicatedChromeRoot(app.Paths, id), "Default", site, true); err != nil {
+	profile := fresh.reloginChromeProfile(tool, name)
+	if profile == nil || profile.dedicatedID != id {
+		return unavailable
+	}
+	if err := launchManualDedicatedChrome(ctx, dedicatedChromeRoot(app.Paths, id), site, func(ctx context.Context) bool {
+		return app.reloginProfileStillSelected(profile) && adapter.CheckBrowserLoginAuthorization(ctx) == nil
+	}); err != nil {
 		return errf(constants.ExitUnsupported, "could not open the dedicated Chrome profile").
 			withReason(constants.ReloginReasonBrowserProfileUnavailable)
 	}

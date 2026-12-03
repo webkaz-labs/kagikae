@@ -16,6 +16,10 @@ import (
 )
 
 func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T) {
+	stubChromeForeground(t, func(context.Context, string, func(context.Context) bool) bool {
+		t.Fatal("scheduled renewal requested Chrome foreground")
+		return false
+	})
 	t.Chdir(t.TempDir())
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

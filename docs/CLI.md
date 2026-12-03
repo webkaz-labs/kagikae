@@ -2432,6 +2432,10 @@ Sign in to Claude or ChatGPT in the Chrome window that opens, then run
 `kae relogin <tool> <account>` when you need to renew the tool login.
 Run the setup command again to reopen the dedicated window.
 
+After setup or a visible dedicated-profile approval opens Chrome, kae
+briefly tries to bring that Chrome process to the foreground. An approval
+already in progress can continue if focus cannot be confirmed.
+
 Setup creates one private Chrome data directory for the account. An explicit
 mapping to a regular Chrome profile takes precedence for manual relogin.
 Scheduled browser approval uses an initialized dedicated data directory.

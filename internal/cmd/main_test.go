@@ -83,6 +83,10 @@ func TestMain(m *testing.M) {
 	savedOwnedStdioGroup := runner.RunOwnedStdioGroup
 	savedOwnedProtocolPipeGroup := runner.RunOwnedProtocolPipeGroup
 	savedLeasedStdio := runner.RunLeasedStdio
+	savedChromeForeground := foregroundDedicatedChrome
+	foregroundDedicatedChrome = func(context.Context, string, func(context.Context) bool) bool {
+		return false
+	}
 	runner.Default = cmdTestRunnerGuard{next: savedDefault}
 	runner.RunInteractive = func(_ context.Context, _ []string, name string, args ...string) (int, error) {
 		panicUnstubbedRunner("runner.RunInteractive", name, args)
@@ -138,8 +142,16 @@ func TestMain(m *testing.M) {
 	runner.RunOwnedStdioGroup = savedOwnedStdioGroup
 	runner.RunOwnedProtocolPipeGroup = savedOwnedProtocolPipeGroup
 	runner.RunLeasedStdio = savedLeasedStdio
+	foregroundDedicatedChrome = savedChromeForeground
 	patch.SyncFile, patch.SyncDir = savedSyncFile, savedSyncDir
 	os.Exit(code)
+}
+
+func stubChromeForeground(t *testing.T, focus func(context.Context, string, func(context.Context) bool) bool) {
+	t.Helper()
+	saved := foregroundDedicatedChrome
+	t.Cleanup(func() { foregroundDedicatedChrome = saved })
+	foregroundDedicatedChrome = focus
 }
 
 // tempDirGitWorktree asks the same git binary ensureGitExcluded will ask, from

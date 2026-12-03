@@ -23,7 +23,10 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-const headlessChrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+const (
+	chromeAppBundle  = "/Applications/Google Chrome.app"
+	chromeExecutable = chromeAppBundle + "/Contents/MacOS/Google Chrome"
+)
 
 type headlessReloginHandoff struct{}
 
@@ -390,7 +393,7 @@ func runReloginBrowser(ctx context.Context, launch adapter.Env, root, authURL st
 		}
 		return navigationDenied
 	}
-	err = runner.RunOwnedProtocolPipeGroup(ctx, headlessChrome, root, childEnv, args, func(in io.WriteCloser, out io.Reader) error {
+	err = runner.RunOwnedProtocolPipeGroup(ctx, chromeExecutable, root, childEnv, args, func(in io.WriteCloser, out io.Reader) error {
 		pipe := reloginChromePipe{in: in, out: bufio.NewScanner(out), callback: callback, state: state, backgroundTargets: background}
 		pipe.completeCallback = func(target *url.URL) error {
 			group := runner.OwnedLoginGroup(ctx)

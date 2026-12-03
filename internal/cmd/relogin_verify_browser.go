@@ -394,7 +394,13 @@ func (app *App) openReloginChrome(ctx context.Context, profile *reloginChromePro
 		if err := check(); err != nil {
 			return err
 		}
-		openErr = openDedicatedChromeProfile(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID, url)
+		root, err := verifiedDedicatedChromeRoot(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID)
+		if err != nil {
+			return err
+		}
+		openErr = launchManualDedicatedChrome(ctx, root, url, func(ctx context.Context) bool {
+			return current(ctx) && adapter.CheckBrowserLoginAuthorization(ctx) == nil
+		})
 	} else {
 		openErr = openChromeProfile(ctx, app.Env.Home, profile.Directory, url)
 	}
@@ -421,7 +427,10 @@ func openDedicatedChromeProfile(ctx context.Context, roots paths.Paths, tool, ac
 	if err != nil {
 		return err
 	}
-	return launchChromeProfile(ctx, root, "Default", url, true)
+	return launchManualDedicatedChrome(ctx, root, url, func(ctx context.Context) bool {
+		_, err := verifiedDedicatedChromeRoot(ctx, roots, tool, account, id)
+		return err == nil && adapter.CheckBrowserLoginAuthorization(ctx) == nil
+	})
 }
 
 func (app *App) reloginProfileStillSelected(profile *reloginChromeProfile) bool {
@@ -455,7 +464,7 @@ func openChromeProfile(ctx context.Context, home, directory, url string) error {
 
 func launchChromeProfile(ctx context.Context, root, directory, url string, dedicated bool) error {
 	args := []string{
-		"-n", "-a", "/Applications/Google Chrome.app",
+		"-n", "-a", chromeAppBundle,
 		"--args", "--user-data-dir=" + root, "--profile-directory=" + directory,
 	}
 	if dedicated {

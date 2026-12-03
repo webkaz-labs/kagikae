@@ -709,6 +709,12 @@ matches. Activation and cleanup also check the identity of the generation
 that the official client verified. Scheduled Claude cleanup retains a
 candidate if the observed Keychain item or its revision has changed.
 
+Manual dedicated foreground activation requires a unique live Chrome
+process owned by the current user, with the expected bundle and executable
+and an exact data-directory argument. The lookup parses only the bounded
+argument vector and discards the raw process data without logging it.
+It rechecks process identity before requesting activation by PID.
+
 The background relogin probe runs dedicated Chrome without a startup window
 and creates background tabs using a private DevTools pipe. Its HTTP blocker
 is scoped to that Chrome process. Kae forwards an approved callback

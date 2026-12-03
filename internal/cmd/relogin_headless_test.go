@@ -246,6 +246,14 @@ func TestCodexHeadlessHandoffStartsFreshOfficialLogin(t *testing.T) {
 			oldOpen := runner.QueryBounded
 			t.Cleanup(func() { runner.QueryBounded = oldOpen })
 			windowOpens := 0
+			focusRequests := 0
+			stubChromeForeground(t, func(context.Context, string, func(context.Context) bool) bool {
+				if windowOpens != 1 {
+					t.Fatal("headless attempt requested foreground before the fresh visible approval opened")
+				}
+				focusRequests++
+				return false
+			})
 			runner.QueryBounded = func(_ context.Context, binary string, args ...string) (string, int) {
 				windowOpens++
 				if binary != "/usr/bin/open" || !slices.Contains(args, second) || slices.Contains(args, first) {
@@ -274,6 +282,9 @@ func TestCodexHeadlessHandoffStartsFreshOfficialLogin(t *testing.T) {
 			})
 			if *chromeStarts != 1 {
 				t.Fatalf("headless starts = %d", *chromeStarts)
+			}
+			if focusRequests != windowOpens {
+				t.Fatalf("foreground requests = %d, visible opens = %d", focusRequests, windowOpens)
 			}
 			if tc.groupLeaked {
 				var refusal *cmdError
@@ -322,7 +333,7 @@ func stubHeadlessReloginPipe(t *testing.T, url string, end error, startupTimeout
 	chromeStarts := new(int)
 	runner.RunOwnedProtocolPipeGroup = func(_ context.Context, binary, root string, _ []string, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
 		(*chromeStarts)++
-		if binary != headlessChrome || slices.Contains(args, url) || !slices.Contains(args, "--remote-debugging-pipe") {
+		if binary != chromeExecutable || slices.Contains(args, url) || !slices.Contains(args, "--remote-debugging-pipe") {
 			t.Fatal("headless launch did not use a private pipe")
 		}
 		if slices.Contains(args, "--no-startup-window") != background || slices.Contains(args, "--headless") == background {

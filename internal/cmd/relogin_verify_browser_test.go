@@ -235,20 +235,20 @@ func TestReloginRefusesChangedChromeMappingBeforeOpen(t *testing.T) {
 	}
 }
 
-func TestManualReloginPrefersInitializedDedicatedProfile(t *testing.T) {
+func TestBackgroundReloginUsesInitializedDedicatedProfile(t *testing.T) {
 	env := map[string]string{}
 	app := testApp(t, env)
 	const id = "00112233445566778899aabbccddeeff"
 	prefs := filepath.Join(dedicatedChromeRoot(app.Paths, id), "Default", "Preferences")
-	if app.prefersHeadlessRelogin(id) {
+	if app.allowsBackgroundRelogin(id) {
 		t.Fatal("an empty profile should open in Chrome for its first sign-in")
 	}
 	writeFile(t, prefs, "{}")
-	if !app.prefersHeadlessRelogin(id) {
-		t.Fatal("an initialized profile should be tried headlessly")
+	if !app.allowsBackgroundRelogin(id) {
+		t.Fatal("an initialized profile should be tried in the background")
 	}
 	env["KAE_RELOGIN_HEADLESS"] = "0"
-	if app.prefersHeadlessRelogin(id) {
+	if app.allowsBackgroundRelogin(id) {
 		t.Fatal("the explicit browser override should open Chrome")
 	}
 }

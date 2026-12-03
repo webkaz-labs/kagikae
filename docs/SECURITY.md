@@ -697,8 +697,9 @@ matches. Activation and cleanup also check the identity of the generation
 that the official client verified. Scheduled Claude cleanup retains a
 candidate if the observed Keychain item or its revision has changed.
 
-Headless relogin runs dedicated Chrome with a private DevTools pipe and an
-HTTP blocker scoped to that Chrome process. Kae forwards an approved callback
+The background relogin probe runs dedicated Chrome without a startup window
+and creates background tabs using a private DevTools pipe. Its HTTP blocker
+is scoped to that Chrome process. Kae forwards an approved callback
 from the verified top-level tab to the original loopback address after checking
 the request and the current authorization. On macOS, kae verifies that the
 receiving side of each established TCP connection belongs to the login client's

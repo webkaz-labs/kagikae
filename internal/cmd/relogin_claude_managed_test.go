@@ -340,7 +340,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				if !app.provisionDedicatedChromeSelection(t.Context(), constants.ToolClaude, name) {
 					t.Fatal("could not prepare the dedicated Chrome profile")
 				}
-				stubHeadlessReloginTimeout(t, first, os.ErrDeadlineExceeded)
+				stubHeadlessReloginTimeout(t, first, os.ErrDeadlineExceeded, false)
 				oldOpen := runner.QueryBounded
 				t.Cleanup(func() { runner.QueryBounded = oldOpen })
 				runner.QueryBounded = func(_ context.Context, executable string, args ...string) (string, int) {

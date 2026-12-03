@@ -44,7 +44,7 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 	writeFile(t, filepath.Join(selected, ".claude.json"), `{"oauthAccount":`+record+`}`)
 
 	const approval = "https://claude.ai/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fcallback"
-	starts := stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded)
+	starts := stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded, true)
 	var authStatusCalls, loginAttempts int
 	var failStage bool
 	var candidates []string
@@ -102,6 +102,9 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 	}
 	if _, err := os.Lstat(candidates[0]); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the unapproved candidate survived: %v", err)
+	}
+	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolClaude); len(rows) != 1 || rows[0] != name {
+		t.Fatalf("automatic status lost the Claude browser handoff: %v", rows)
 	}
 	next := 0
 	report, err := app.checkReloginWatchMode(t.Context(), &next, nil, "")

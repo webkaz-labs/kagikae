@@ -239,6 +239,9 @@ Acceptance checks:
   destination and profile precede a separate confirmation to update the login.
   Require the CLI preview's Chrome review identifier for confirmation.
   A change to the reviewed account, store or profile returns the user to review.
+  A verified pending browser approval is surfaced on the matching account row.
+  The confirmed guide offers **Continue in Chrome** for a pending approval.
+  It opens the reviewed profile only after the user's action.
   A prepared Codex approval carries the binding through its separate apply step.
   Keep the primary control's focus through the pending status and the next
   decision. Held Enter or Space must not cross from review into approval.

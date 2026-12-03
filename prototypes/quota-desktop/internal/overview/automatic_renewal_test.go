@@ -14,6 +14,25 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
+func TestAutomaticRenewalDecodesPendingBrowserAccounts(t *testing.T) {
+	for _, tc := range []struct {
+		name, status, accounts string
+		claude, ok             bool
+	}{
+		{"Codex accounts", "enabled", `["main","side"]`, false, true},
+		{"Claude accounts", "active", `["main","side"]`, true, true},
+		{"invalid account", "active", `["../side"]`, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := fmt.Appendf(nil, `{"schema_version":1,"status":%q,"running":true,"pending_browser_accounts":%s}`, tc.status, tc.accounts)
+			report, ok := decodeToolAutomaticRenewal(raw, tc.claude)
+			if ok != tc.ok || ok && !reflect.DeepEqual(report.pendingBrowserAccounts, []string{"main", "side"}) {
+				t.Fatalf("decoded browser handoff = %+v, valid = %v", report, ok)
+			}
+		})
+	}
+}
+
 func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {
 	for _, initial := range []string{"accept", "decline"} {
 		t.Run(initial, func(t *testing.T) {

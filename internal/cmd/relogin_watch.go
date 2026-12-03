@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -325,7 +326,7 @@ func (app *App) watchCodexBrowserRelogin(ctx context.Context, name string, store
 	profileCurrent := func(ctx context.Context) bool {
 		return ctx.Err() == nil && consented != nil && consented() &&
 			profile != nil && profile.Dedicated && app.reloginProfileStillSelected(profile) &&
-			app.prefersHeadlessRelogin(profile.dedicatedID)
+			app.allowsBackgroundRelogin(profile.dedicatedID)
 	}
 	if !profileCurrent(ctx) {
 		return managedCodexReloginReport{}, errScheduledBrowserApproval
@@ -414,6 +415,25 @@ func (app *App) checkPendingCodexReloginForWatch(ctx context.Context, store prep
 		return errReloginWatchPending
 	}
 	return nil
+}
+
+func (app *App) pendingBrowserAccounts(ctx context.Context, tool string) []string {
+	reservations, err := app.readWatchRetries(ctx, reloginWatchBrowserFile)
+	if err != nil {
+		return nil
+	}
+	targets, pending := reservations.BrowserTarget, app.codexBrowserApprovalPending
+	if tool == constants.ToolClaude {
+		targets, pending = reservations.ClaudeBrowserTarget, app.claudeBrowserApprovalPending
+	}
+	var accounts []string
+	for name, target := range targets {
+		if pending(ctx, name, target) {
+			accounts = append(accounts, name)
+		}
+	}
+	slices.Sort(accounts)
+	return accounts
 }
 
 func runningCodexWatchRow(name, status string) reloginWatchRow {

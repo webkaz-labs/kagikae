@@ -198,6 +198,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 			if (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared ||
 				result.status == "reloginBrowserClaudeApplied" {
 				a.readForeground(true)
+				a.readAutomaticRenewal()
 			}
 		})
 	}()
@@ -547,6 +548,9 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 	switch applyMode {
 	case "apply":
 		label, mode = "reloginBrowserStart", applyMode
+		if a.reloginApprovalPending(row) {
+			label = "reloginBrowserContinueChrome"
+		}
 	case browserApplyClaude:
 		label, mode = "reloginBrowserContinueChrome", applyMode
 	case browserApplyPrepared:

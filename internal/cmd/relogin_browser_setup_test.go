@@ -157,7 +157,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 	if err := app.openReloginChrome(t.Context(), profile, approval, true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	assertLaunch(2, root, approval, true)
+	assertLaunch(2, root, approval, false)
 
 	runSetup(constants.ToolClaude, false, constants.ReloginStatusBrowserSetupOpened)
 	claude := app.reloginChromeProfile(constants.ToolClaude, "main")

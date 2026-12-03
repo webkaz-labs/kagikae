@@ -486,7 +486,7 @@ func TestCodexHeadlessWatchRemembersBrowserPending(t *testing.T) {
 	writeFile(t, livePath, string(live))
 
 	const approval = "https://auth.openai.com/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback"
-	chromeStarts := stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded)
+	chromeStarts := stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded, false)
 	consented := true
 	if err := app.openScheduledReloginChrome(t.Context(), app.reloginChromeProfile(constants.ToolCodex, name), approval, &scheduledBrowserRelogin{
 		authorize: func(context.Context) bool { return consented },
@@ -561,8 +561,15 @@ func TestCodexHeadlessWatchRemembersBrowserPending(t *testing.T) {
 	if retries, err := app.readCodexWatchRetries(t.Context()); err != nil || retries.BrowserTarget != nil || retries.ClaudeBrowserTarget != nil {
 		t.Fatalf("browser handoff changed the legacy Codex cooldown schema: %v", err)
 	}
+	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolCodex); len(rows) != 1 || rows[0] != name {
+		t.Fatalf("automatic status lost the Codex browser handoff: %v", rows)
+	}
 	data, err := os.ReadFile(livePath)
 	if err != nil || string(data) != string(live) {
 		t.Fatalf("the existing credential changed without approval: %v", err)
+	}
+	writeFile(t, livePath, string(live)+"\n")
+	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolCodex); len(rows) != 0 {
+		t.Fatal("a changed credential inherited the old browser handoff")
 	}
 }

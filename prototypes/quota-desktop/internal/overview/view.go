@@ -524,6 +524,9 @@ func (a *App) providerRow(c *ui.Context, tool string, switchable bool) {
 }
 
 func (a *App) quotaAuthLabel(row Account) (label, description string) {
+	if a.reloginApprovalPending(row) {
+		return a.text("reloginAction"), a.credentialDescription(row)
+	}
 	if a.live && row.Tool == "codex" {
 		return a.codexLoginLabel(row), a.credentialDescription(row)
 	}
@@ -657,7 +660,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 					}
 					if badge != "" {
 						color := t.Warning
-						if a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired {
+						if a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired && !a.reloginApprovalPending(row) {
 							color = t.TextMuted
 						}
 						ui.Text(c, badge).FillWidth().FontSize(t.Rem(.65)).TextColor(color).Tooltip(authDescription)

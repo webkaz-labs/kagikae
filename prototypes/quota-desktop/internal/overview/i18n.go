@@ -495,6 +495,7 @@ var messages = map[string][2]string{
 	"reloginBrowserReviewAgain":       {"Review login again", "保存先を再確認"},
 	"reloginBrowserStart":             {"Update shared login", "共有実行用認証を更新"},
 	"reloginBrowserContinueChrome":    {"Continue in Chrome", "Chrome で続ける"},
+	"reloginBrowserPending":           {"Browser approval needed", "ブラウザでの承認が必要"},
 	"reloginBrowserOptions":           {"Other sign-in options", "その他のログイン操作"},
 	"reloginBrowserApplySaved":        {"Apply saved approval", "保存済みの承認を適用"},
 	"reloginBrowserSetup":             {"Open dedicated Chrome", "専用 Chrome を開く"},

@@ -2211,7 +2211,10 @@ output or other status and automation invocations. On Linux,
 
 With `--json`, the Codex report has `schema_version`, `status`, and `running`.
 `status` is `pending`, `enabled`, `disabled`, or `unsupported`.
-`running` reports the observed user job. The two first-use actions are
+`running` reports the observed user job. The optional
+`pending_browser_accounts` array lists account names with a recorded browser
+handoff that still matches the selected login and Chrome profile. The Claude
+report uses the same field. The two first-use actions are
 `accept` and `decline`. They apply the choice only while it is pending.
 
 Add `claude` after the action to select Claude's independent choice. The
@@ -2306,10 +2309,11 @@ label does not prove who owns the credential.
 
 The foreground watch opens no browser. With automatic Codex maintenance
 enabled, an idle, verified managed login that needs browser authorization can
-use the account's initialized dedicated Chrome profile headlessly. If the flow
-needs user action, the worker leaves a pending result for named relogin and
-does not retry the same profile and credential after restart. The worker opens
-no interactive window. A failure before navigating to a supported approval
+use the account's initialized dedicated Chrome profile with background tabs
+and no startup window. If the flow needs user action, the worker leaves a
+pending result for named relogin and does not retry the same profile and
+credential after restart. The worker does not activate a browser window.
+A failure before navigating to a supported approval
 page can be retried after the cooldown. Once navigation starts, an
 unconfirmed result keeps the handoff for the same credential and profile.
 Claude applies a fifteen-minute cooldown to due browser login attempts for
@@ -2393,11 +2397,12 @@ configured profile. Chrome can honor the request when that profile already has
 a normal window with an open tab. Chrome may come to the foreground if it
 needs to open a window or add the first tab.
 
-When an existing dedicated profile needs browser reapproval, regular
-shared-config relogin first tries the official login headlessly. If Chrome
-needs user interaction, kae opens a fresh official approval in that same
-profile. First-time setup and explicitly mapped profiles open in Chrome.
-Set `KAE_RELOGIN_HEADLESS=0` to use the Chrome window directly.
+If browser approval is needed, a user-initiated shared-config relogin opens
+a fresh official approval in the account's dedicated Chrome profile. The
+Native overview shows pending accounts and its review opens the same profile.
+An explicitly mapped profile keeps its configured Chrome routing.
+`KAE_RELOGIN_HEADLESS=0` disables the background browser attempt.
+`KAE_RELOGIN_HEADLESS=1` selects the experimental headless attempt.
 
 ### Set up a dedicated Chrome profile
 

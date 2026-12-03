@@ -24,9 +24,10 @@ const (
 )
 
 type automaticReloginReport struct {
-	SchemaVersion int    `json:"schema_version"`
-	Status        string `json:"status"`
-	Running       bool   `json:"running"`
+	SchemaVersion          int      `json:"schema_version"`
+	Status                 string   `json:"status"`
+	Running                bool     `json:"running"`
+	PendingBrowserAccounts []string `json:"pending_browser_accounts,omitempty"`
 }
 
 func (app *App) automaticReloginSupported() bool {
@@ -64,6 +65,7 @@ func (app *App) automaticReloginStatus(ctx context.Context) (automaticReloginRep
 	if app.requireConfigFile() != nil {
 		return report, nil
 	}
+	report.PendingBrowserAccounts = app.pendingBrowserAccounts(ctx, constants.ToolCodex)
 	report.Status = constants.ReloginAutomaticPending
 	switch enabled := app.Config.AutomaticLoginMaintenance; {
 	case enabled == nil:

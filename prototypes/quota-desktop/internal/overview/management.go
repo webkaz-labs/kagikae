@@ -206,7 +206,7 @@ func (a *App) canOpenReloginGuide(row Account) bool {
 }
 
 func (a *App) reloginRowWarns(row Account) bool {
-	return row.Credential == "expiring" || a.canBrowserRelogin(row) &&
+	return a.reloginApprovalPending(row) || row.Credential == "expiring" || a.canBrowserRelogin(row) &&
 		(row.Credential == "stale" || row.RequestAuthentication == quotaRequestAuthRejected)
 }
 
@@ -793,6 +793,9 @@ func (a *App) loginStatusDescription(row Account) string {
 
 func (a *App) credentialDescription(row Account) string {
 	fields := []string{a.text("authSnapshot") + ": " + a.credentialSummary(row)}
+	if a.reloginApprovalPending(row) {
+		fields = append(fields, a.text("reloginBrowserPending"))
+	}
 	if deadline := a.reloginDeadlineLabel(row); deadline != "" {
 		fields = append(fields, deadline)
 	}

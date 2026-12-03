@@ -60,7 +60,7 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, configuredDat
 	profile *reloginChromeProfile, schedule *claudeBrowserSchedule,
 ) (*scheduledBrowserRelogin, time.Time, error) {
 	if ctx.Err() != nil || !schedule.allowed(ctx) || previous == "" || profile == nil ||
-		!profile.Dedicated || !app.reloginProfileStillSelected(profile) || !app.prefersHeadlessRelogin(profile.dedicatedID) {
+		!profile.Dedicated || !app.reloginProfileStillSelected(profile) || !app.allowsBackgroundRelogin(profile.dedicatedID) {
 		return nil, time.Time{}, claudeBrowserNotDue{}
 	}
 	const tool = constants.ToolClaude

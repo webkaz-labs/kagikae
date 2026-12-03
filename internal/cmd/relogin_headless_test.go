@@ -242,7 +242,7 @@ func TestCodexHeadlessHandoffStartsFreshOfficialLogin(t *testing.T) {
 			}
 			const first = "https://auth.openai.com/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback"
 			const second = "https://auth.openai.com/oauth/authorize?state=second&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback"
-			chromeStarts := stubHeadlessReloginPipe(t, first, tc.end, tc.startupTimeout, tc.mismatch)
+			chromeStarts := stubHeadlessReloginPipe(t, first, tc.end, tc.startupTimeout, tc.mismatch, false)
 			oldOpen := runner.QueryBounded
 			t.Cleanup(func() { runner.QueryBounded = oldOpen })
 			windowOpens := 0
@@ -296,13 +296,13 @@ func TestCodexHeadlessHandoffStartsFreshOfficialLogin(t *testing.T) {
 	}
 }
 
-func TestHeadlessReloginPreservesNavigationRefusal(t *testing.T) {
+func TestBackgroundReloginPreservesNavigationRefusal(t *testing.T) {
 	const url = "https://claude.ai/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fcallback"
-	starts := stubHeadlessReloginPipe(t, url, nil, false, false)
+	starts := stubHeadlessReloginPipe(t, url, nil, false, false, true)
 	app := testApp(t, nil)
 	root := t.TempDir()
 	denied := errReviewedChromeProfileChanged()
-	delivered, err := runHeadlessRelogin(t.Context(), app.Env, root, url, false, nil, func() error {
+	delivered, err := runReloginBrowser(t.Context(), app.Env, root, url, false, nil, func() error {
 		return denied
 	})
 	if delivered || !errors.Is(err, denied) || *starts != 1 {
@@ -310,12 +310,12 @@ func TestHeadlessReloginPreservesNavigationRefusal(t *testing.T) {
 	}
 }
 
-func stubHeadlessReloginTimeout(t *testing.T, url string, end error) *int {
+func stubHeadlessReloginTimeout(t *testing.T, url string, end error, background bool) *int {
 	t.Helper()
-	return stubHeadlessReloginPipe(t, url, end, false, false)
+	return stubHeadlessReloginPipe(t, url, end, false, false, background)
 }
 
-func stubHeadlessReloginPipe(t *testing.T, url string, end error, startupTimeout, mismatch bool) *int {
+func stubHeadlessReloginPipe(t *testing.T, url string, end error, startupTimeout, mismatch, background bool) *int {
 	t.Helper()
 	old := runner.RunOwnedProtocolPipeGroup
 	t.Cleanup(func() { runner.RunOwnedProtocolPipeGroup = old })
@@ -324,6 +324,9 @@ func stubHeadlessReloginPipe(t *testing.T, url string, end error, startupTimeout
 		(*chromeStarts)++
 		if binary != headlessChrome || slices.Contains(args, url) || !slices.Contains(args, "--remote-debugging-pipe") {
 			t.Fatal("headless launch did not use a private pipe")
+		}
+		if slices.Contains(args, "--no-startup-window") != background || slices.Contains(args, "--headless") == background {
+			t.Fatal("unexpected Chrome start mode")
 		}
 		root, err := filepath.EvalSymlinks(root)
 		if err != nil {
@@ -365,6 +368,9 @@ func stubHeadlessReloginPipe(t *testing.T, url string, end error, startupTimeout
 		}
 		pipe := headlessFixtureWriter{proxyAddr: proxyAddr}
 		err = exchange(&pipe, headlessFixtureReader{strings.NewReader(strings.Join(frames, "\x00") + "\x00"), end})
+		if strings.Contains(pipe.String(), `"background":true`) != background {
+			t.Fatal("Chrome target activation policy did not match the start mode")
+		}
 		if startupTimeout || mismatch {
 			if strings.Contains(pipe.String(), "Page.navigate") || strings.Contains(pipe.String(), url) {
 				t.Fatal("authorization started before verifying the Chrome profile")

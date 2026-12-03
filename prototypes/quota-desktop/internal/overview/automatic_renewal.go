@@ -5,6 +5,7 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -15,9 +16,10 @@ import (
 const automaticRenewalTimeout = 20 * time.Second
 
 type automaticRenewalReport struct {
-	status  string
-	running bool
-	reason  string
+	status                 string
+	running                bool
+	reason                 string
+	pendingBrowserAccounts []string
 }
 
 func (r automaticRenewalReport) claudeCleanupPending() bool {
@@ -60,6 +62,17 @@ func (a *App) ConfigureAutomaticRenewal(write runner.SwitchRun) {
 
 func (a *App) automaticRenewalAvailable() bool {
 	return !a.closed && a.cliIntent && a.Reader != nil && a.automaticRenewal.write != nil && !a.localQuotaOnly()
+}
+
+func (a *App) reloginApprovalPending(row Account) bool {
+	if !a.canBrowserRelogin(row) {
+		return false
+	}
+	renewal := &a.automaticRenewal
+	if row.Tool == "claude" {
+		renewal = &a.claudeRenewal
+	}
+	return !renewal.failed && slices.Contains(renewal.report.pendingBrowserAccounts, row.Name)
 }
 
 func (a *App) readAutomaticRenewal() {
@@ -161,9 +174,10 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 }
 
 type automaticRenewalWire struct {
-	Schema  int    `json:"schema_version"`
-	Status  string `json:"status"`
-	Running *bool  `json:"running"`
+	Schema                 int      `json:"schema_version"`
+	Status                 string   `json:"status"`
+	Running                *bool    `json:"running"`
+	PendingBrowserAccounts []string `json:"pending_browser_accounts,omitempty"`
 }
 
 func decodeAutomaticRenewal(raw []byte) (automaticRenewalReport, bool) {
@@ -191,6 +205,23 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 	if wire.Schema != 1 || wire.Running == nil {
 		return automaticRenewalReport{}, false
 	}
+	tool := "codex"
+	if claude {
+		tool = "claude"
+	}
+	for _, name := range wire.PendingBrowserAccounts {
+		if !(switchTarget{Tool: tool, Account: name, Mode: switchIsolated}).eligible() {
+			return automaticRenewalReport{}, false
+		}
+	}
+	report, ok := decodeAutomaticRenewalStatus(wire, reason, claude)
+	if ok {
+		report.pendingBrowserAccounts = wire.PendingBrowserAccounts
+	}
+	return report, ok
+}
+
+func decodeAutomaticRenewalStatus(wire automaticRenewalWire, reason string, claude bool) (automaticRenewalReport, bool) {
 	if claude {
 		switch wire.Status {
 		case "unconfigured":

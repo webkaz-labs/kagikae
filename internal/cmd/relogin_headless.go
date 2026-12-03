@@ -30,6 +30,7 @@ type headlessReloginHandoff struct{}
 func (headlessReloginHandoff) Error() string { return os.ErrDeadlineExceeded.Error() }
 
 type reloginChromePipe struct {
+	backgroundTargets  bool
 	in                 io.Writer
 	out                *bufio.Scanner
 	completionDeadline func() error
@@ -337,7 +338,7 @@ func (b *headlessHTTPBlocker) verify(ctx context.Context, pipe *reloginChromePip
 	}
 }
 
-func runHeadlessRelogin(ctx context.Context, launch adapter.Env, root, authURL string, waitForSuccess bool, authorize func(context.Context) bool, beforeNavigate func() error) (delivered bool, err error) {
+func runReloginBrowser(ctx context.Context, launch adapter.Env, root, authURL string, waitForSuccess bool, authorize func(context.Context) bool, beforeNavigate func() error) (delivered bool, err error) {
 	callback, state := headlessReloginCallback(authURL)
 	if callback == nil {
 		return false, nil
@@ -356,13 +357,23 @@ func runHeadlessRelogin(ctx context.Context, launch adapter.Env, root, authURL s
 		return false, err
 	}
 	defer blocker.server.Close()
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	background := launch.Getenv("KAE_RELOGIN_HEADLESS") != "1"
+	budget := 10 * time.Second
+	if background {
+		budget = 22 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	args := []string{
 		"--headless", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
 		"--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-extensions",
 		"--proxy-server=http=" + blocker.address, "--proxy-bypass-list=<-loopback>",
 		"--user-data-dir=" + root, "--profile-directory=Default", "--disk-cache-dir=" + cache, "about:blank",
+	}
+	if background {
+		// The DevTools targets supply the tabs. Avoid launching a foreground window.
+		args[0] = "--no-startup-window"
+		args = args[:len(args)-1]
 	}
 	childEnv := []string{"HOME=" + launch.Home, "PATH=/usr/bin:/bin", "TMPDIR=" + os.TempDir()}
 	for _, name := range []string{"SECURITYSESSIONID", "__CF_USER_TEXT_ENCODING"} {
@@ -380,7 +391,7 @@ func runHeadlessRelogin(ctx context.Context, launch adapter.Env, root, authURL s
 		return navigationDenied
 	}
 	err = runner.RunOwnedProtocolPipeGroup(ctx, headlessChrome, root, childEnv, args, func(in io.WriteCloser, out io.Reader) error {
-		pipe := reloginChromePipe{in: in, out: bufio.NewScanner(out), callback: callback, state: state}
+		pipe := reloginChromePipe{in: in, out: bufio.NewScanner(out), callback: callback, state: state, backgroundTargets: background}
 		pipe.completeCallback = func(target *url.URL) error {
 			group := runner.OwnedLoginGroup(ctx)
 			return completeHeadlessRelogin(ctx, target, waitForSuccess, func(ctx context.Context, conn net.Conn) bool {
@@ -416,6 +427,9 @@ func runHeadlessRelogin(ctx context.Context, launch adapter.Env, root, authURL s
 			profileUnverified = pipe.observedResponse && !waitExpired
 			return err
 		}
+		if background && read.SetReadDeadline(time.Now().Add(15*time.Second)) != nil {
+			return os.ErrInvalid
+		}
 		// Once navigation starts, losing observation can hide callback delivery.
 		navErr := pipe.navigate(authURL, func(session string) error { return blocker.verify(ctx, &pipe, session) }, checkNavigation)
 		uncertain = pipe.started || (pipe.navigating && navErr != nil)
@@ -450,7 +464,11 @@ func runHeadlessRelogin(ctx context.Context, launch adapter.Env, root, authURL s
 
 func (p *reloginChromePipe) attach(url string) (string, error) {
 	var target struct{ TargetID string }
-	if err := p.call("", "Target.createTarget", map[string]any{"url": url}, &target); err != nil {
+	options := map[string]any{"url": url}
+	if p.backgroundTargets {
+		options["background"] = true
+	}
+	if err := p.call("", "Target.createTarget", options, &target); err != nil {
 		return "", err
 	}
 	if target.TargetID == "" {

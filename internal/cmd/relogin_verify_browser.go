@@ -313,7 +313,7 @@ func runIsolatedCodexLogin(ctx context.Context, binary, path string, stage bool,
 func (app *App) openScheduledReloginChrome(ctx context.Context, profile *reloginChromeProfile, url string, schedule *scheduledBrowserRelogin) error {
 	allowed := func(ctx context.Context) bool {
 		return ctx.Err() == nil && schedule.authorize(ctx) && profile != nil && profile.Dedicated &&
-			app.reloginProfileStillSelected(profile) && app.prefersHeadlessRelogin(profile.dedicatedID)
+			app.reloginProfileStillSelected(profile) && app.allowsBackgroundRelogin(profile.dedicatedID)
 	}
 	if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
 		return err
@@ -343,14 +343,14 @@ func (app *App) openScheduledReloginChrome(ctx context.Context, profile *relogin
 		return adapter.CheckBrowserLoginAuthorization(ctx)
 	}
 	// A provider-hosted redirect needs a visible browser. Record that
-	// handoff without launching a headless browser.
+	// handoff without starting a background browser.
 	if callback, _ := headlessReloginCallback(url); callback == nil {
 		if err := reserve(); err != nil {
 			return err
 		}
 		return errScheduledBrowserApproval
 	}
-	delivered, err := runHeadlessRelogin(ctx, app.Env, root, url, profile.tool == constants.ToolCodex, allowed, reserve)
+	delivered, err := runReloginBrowser(ctx, app.Env, root, url, profile.tool == constants.ToolCodex, allowed, reserve)
 	if exitOf(err) == constants.ExitUnsafeRefused {
 		return err
 	}
@@ -378,12 +378,12 @@ func (app *App) openReloginChrome(ctx context.Context, profile *reloginChromePro
 	}
 	var openErr error
 	if profile.Dedicated {
-		if headless && app.prefersHeadlessRelogin(profile.dedicatedID) {
+		if headless && app.Env.Getenv("KAE_RELOGIN_HEADLESS") == "1" {
 			root, err := verifiedDedicatedChromeRoot(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID)
 			if err != nil {
 				return err
 			}
-			delivered, err := runHeadlessRelogin(ctx, app.Env, root, url, profile.tool == constants.ToolCodex, current, check)
+			delivered, err := runReloginBrowser(ctx, app.Env, root, url, profile.tool == constants.ToolCodex, current, check)
 			if delivered || err != nil {
 				return err
 			}
@@ -394,7 +394,7 @@ func (app *App) openReloginChrome(ctx context.Context, profile *reloginChromePro
 		if err := check(); err != nil {
 			return err
 		}
-		openErr = openDedicatedChromeProfile(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID, url)
+		openErr = openDedicatedChromeProfile(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID, url, false)
 	} else {
 		openErr = openChromeProfile(ctx, app.Env.Home, profile.Directory, url)
 	}
@@ -404,25 +404,24 @@ func (app *App) openReloginChrome(ctx context.Context, profile *reloginChromePro
 	return openErr
 }
 
-func (app *App) prefersHeadlessRelogin(id string) bool {
+func (app *App) allowsBackgroundRelogin(id string) bool {
 	switch app.Env.Getenv("KAE_RELOGIN_HEADLESS") {
 	case "1":
 		return true
 	case "0":
 		return false
 	}
-	// The first sign-in in a new profile opens in Chrome. Once Chrome has
-	// initialized the profile, a manual relogin can first try it headlessly.
+	// A scheduled attempt needs a profile that Chrome has already initialized.
 	prefs, err := os.Lstat(filepath.Join(dedicatedChromeRoot(app.Paths, id), "Default", "Preferences"))
 	return err == nil && prefs.Mode().IsRegular()
 }
 
-func openDedicatedChromeProfile(ctx context.Context, roots paths.Paths, tool, account, id, url string) error {
+func openDedicatedChromeProfile(ctx context.Context, roots paths.Paths, tool, account, id, url string, background bool) error {
 	root, err := verifiedDedicatedChromeRoot(ctx, roots, tool, account, id)
 	if err != nil {
 		return err
 	}
-	return launchChromeProfile(ctx, root, "Default", url, true, true)
+	return launchChromeProfile(ctx, root, "Default", url, true, background)
 }
 
 func (app *App) reloginProfileStillSelected(profile *reloginChromeProfile) bool {

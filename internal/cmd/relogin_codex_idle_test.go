@@ -92,7 +92,17 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				}
 				failReloginWatchDirectorySync(t, failDir)
 			case "stale socket reference":
-				writeFile(t, filepath.Join(home, codexTUIReference), "/tmp/kae-codex-tui-nonexistent-fixture/app.sock\n")
+				_, reference := seedMissingCodexRuntime(t, home)
+				path := filepath.Join(home, codexTUIReference)
+				app.codexSocketUnusedForTest = func(context.Context, string) bool {
+					t.Error("scheduled renewal attempted to retire the reference")
+					return true
+				}
+				defer func() {
+					if readFile(t, path) != reference {
+						t.Error("scheduled renewal altered the reference")
+					}
+				}()
 			case "competing daemon":
 				writeFile(t, filepath.Join(home, "app-server-control", "app-server-control.sock"), "")
 			case "prepared":

@@ -246,6 +246,16 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		}
 	}()
 
+	// Publish the reference under the same data-root lock as manual relogin
+	// even if the launcher and the app have different runtime roots.
+	publication, err := app.acquirePreparedCodexLock(ctx, target.Account)
+	if err != nil {
+		return "", nil, err
+	}
+	defer publication.Release()
+	if err := ensureCodexTUIStopped(home); err != nil {
+		return "", nil, err
+	}
 	dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
 	if err != nil {
 		return "", nil, err
@@ -288,6 +298,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		_ = os.Remove(dir)
 	}
 	_ = refFile.Close()
+	publication.Release()
 	if err != nil {
 		return "", nil, err
 	}
@@ -449,11 +460,15 @@ func parseCodexTUIReference(raw string) codexTUIReferenceRecord {
 }
 
 func readCodexPrivateRecord(ctx context.Context, path string, limit int64) (string, error) {
+	var source quotaSourceFile
+	return readCodexPrivateRecordTracked(ctx, &source, path, limit)
+}
+
+func readCodexPrivateRecordTracked(ctx context.Context, source *quotaSourceFile, path string, limit int64) (string, error) {
 	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
 	if err != nil {
 		return "", err
 	}
-	var source quotaSourceFile
 	file, err := source.open(ctx, filepath.Join(parent, filepath.Base(path)), true, nil, false)
 	if err != nil {
 		return "", err

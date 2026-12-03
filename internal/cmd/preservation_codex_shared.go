@@ -67,7 +67,8 @@ func (app *App) acquireCodexSharedCredentialLocksChecked(name string, check func
 
 func checkCodexSharedCredentialIdle(home string) error {
 	// The socket directory can outlive its guard and credential lease. A
-	// relogin or restore leaves recovery of that server to the launch path.
+	// Scheduled renewal and restore leave recovery of that server to the
+	// launch path. Manual relogin has a separate stale reference check.
 	if _, err := os.Lstat(filepath.Join(home, codexTUIReference)); !errors.Is(err, fs.ErrNotExist) {
 		return errf(constants.ExitLockBusy, "the previous Codex shared app-server has not finished cleanup")
 	}
@@ -99,8 +100,13 @@ func (app *App) codexSharedPreservationOrigin(ctx context.Context, name string) 
 }
 
 func (app *App) codexSharedStoreOrigin(ctx context.Context, name string) (preservation.Origin, artifact.Spec, error) {
-	fail := func() (preservation.Origin, artifact.Spec, error) {
-		return preservation.Origin{}, artifact.Spec{}, errf(constants.ExitUnsafeRefused,
+	origin, spec, _, err := app.inspectCodexSharedStore(ctx, name)
+	return origin, spec, err
+}
+
+func (app *App) inspectCodexSharedStore(ctx context.Context, name string) (preservation.Origin, artifact.Spec, fs.FileInfo, error) {
+	fail := func() (preservation.Origin, artifact.Spec, fs.FileInfo, error) {
+		return preservation.Origin{}, artifact.Spec{}, nil, errf(constants.ExitUnsafeRefused,
 			"cannot verify the %s store for %s/%s; use --scope to inspect another store", constants.ReloginScopeSharedRun, constants.ToolCodex, name).
 			withReason(constants.ReloginReasonUnavailable)
 	}
@@ -113,7 +119,7 @@ func (app *App) codexSharedStoreOrigin(ctx context.Context, name string) (preser
 	}
 	spec, err := app.codexSharedCredentialSpec(ctx, name)
 	if unavailable := codexSharedUnavailable(err); unavailable != nil {
-		return preservation.Origin{}, artifact.Spec{}, unavailable
+		return preservation.Origin{}, artifact.Spec{}, nil, unavailable
 	}
 	if err != nil || spec.Target == "" || spec.Kind != constants.KindFile {
 		return fail()
@@ -124,13 +130,13 @@ func (app *App) codexSharedStoreOrigin(ctx context.Context, name string) (preser
 		return fail()
 	}
 	if err := checkCodexRunSelection(ctx, name, home, info); err != nil {
-		return preservation.Origin{}, artifact.Spec{}, err
+		return preservation.Origin{}, artifact.Spec{}, nil, err
 	}
 	return preservation.Origin{
 		Directory: home, Tool: constants.ToolCodex, BoundAccount: name,
 		Mode: constants.ReloginScopeSharedRun, ConfigDir: home,
 		Locator: preservation.Locator{Name: spec.Name, Kind: spec.Kind, Target: spec.Target},
-	}, spec, nil
+	}, spec, info, nil
 }
 
 func (app *App) sharedCodexCapture(ctx context.Context, name string) []byte {

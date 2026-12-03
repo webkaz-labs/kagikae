@@ -32,6 +32,7 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 		{"missing server directory", constants.ExitOK},
 		{"orphaned engine", constants.ExitLockBusy},
 		{"replaced reference", constants.ExitLockBusy},
+		{"runtime directory reappeared", constants.ExitLockBusy},
 		{"apply-missing-auth", constants.ExitOK},
 		{"lease-busy", constants.ExitLockBusy},
 		{"upstream-commit-busy", constants.ExitLockBusy},
@@ -70,26 +71,22 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 			refPath := filepath.Join(home, codexTUIReference)
 			var reference string
 			switch tc.mode {
-			case "missing server directory", "orphaned engine", "replaced reference":
-				serverDir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Remove(serverDir); err != nil {
-					t.Fatal(err)
-				}
-				socket := filepath.Join(serverDir, "app.sock")
-				reference = socket + "\n" + strings.Repeat("a", 64) + "\n" + constants.RunConnectionTerminalLocal
-				writeFile(t, refPath, reference)
-				oldProbe := codexReferenceProcessAbsent
-				t.Cleanup(func() { codexReferenceProcessAbsent = oldProbe })
-				codexReferenceProcessAbsent = func(_ context.Context, path string) bool {
+			case "missing server directory", "orphaned engine", "replaced reference", "runtime directory reappeared":
+				var socket string
+				socket, reference = seedMissingCodexRuntime(t, home)
+				app.codexSocketUnusedForTest = func(_ context.Context, path string) bool {
 					if path != socket {
 						t.Fatalf("looked up another server: %q", path)
 					}
 					if tc.mode == "replaced reference" {
 						reference = strings.Replace(reference, strings.Repeat("a", 64), strings.Repeat("b", 64), 1)
 						writeFile(t, refPath, reference)
+					}
+					if tc.mode == "runtime directory reappeared" {
+						if err := os.Mkdir(filepath.Dir(socket), 0o700); err != nil {
+							t.Fatal(err)
+						}
+						t.Cleanup(func() { _ = os.Remove(filepath.Dir(socket)) })
 					}
 					return tc.mode != "orphaned engine"
 				}
@@ -163,7 +160,7 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 				func(ctx context.Context, binary, temp string, env []string, opener func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
 					stagedRoot = temp
 					if tc.mode == "lease-busy" || tc.mode == "global-alias" || tc.mode == "global-auth-alias" || tc.mode == "keychain-capture" || tc.mode == "redirected-auth-lock" ||
-						tc.mode == "orphaned engine" || tc.mode == "replaced reference" {
+						tc.mode == "orphaned engine" || tc.mode == "replaced reference" || tc.mode == "runtime directory reappeared" {
 						t.Fatal("ineligible store reached login")
 					}
 					if l, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName("main")); err == nil {
@@ -237,6 +234,21 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 			}
 		})
 	}
+}
+
+func seedMissingCodexRuntime(t *testing.T, home string) (socket, reference string) {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	socket = filepath.Join(dir, "app.sock")
+	reference = socket + "\n" + strings.Repeat("a", 64) + "\n" + constants.RunConnectionTerminalLocal
+	writeFile(t, filepath.Join(home, codexTUIReference), reference)
+	return socket, reference
 }
 
 func TestNamedCodexReloginTargetsSharedConfigWithGlobalAccount(t *testing.T) {

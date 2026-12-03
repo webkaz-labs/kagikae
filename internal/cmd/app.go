@@ -118,6 +118,7 @@ type App struct {
 	// production.
 	regenGlobalFragmentForTest        func(map[string]string) error
 	beforeAccountMutationLocksForTest func()
+	codexSocketUnusedForTest          func(context.Context, string) bool
 	afterAccountRmConfigEditForTest   func()
 	// refusalReported holds the per-directory stores whose un-harvested credential the
 	// pin-level pass has already reported, so writeDirCredential's backstop does not say

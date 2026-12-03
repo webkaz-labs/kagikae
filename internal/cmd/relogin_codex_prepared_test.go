@@ -141,6 +141,7 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 		initialApply func(context.Context, *App, commonOpts, string) int
 	}{
 		{"apply after closing clients", constants.ReloginApply, constants.ExitOK, applySaved},
+		{"apply after server directory disappears", constants.ReloginApply, constants.ExitOK, nil},
 		{"named update after closing clients", constants.ReloginApply, constants.ExitOK, runManagedCodexRelogin},
 		{"changed live credential", constants.ReloginApply, constants.ExitUnsafeRefused, nil},
 		{"expired preparation", constants.ReloginApply, constants.ExitUnsafeRefused, nil},
@@ -192,6 +193,12 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 			assertLive(old)
 			if test.action == constants.ReloginApply {
 				held.Release()
+			}
+			if test.name == "apply after server directory disappears" {
+				socket, _ := seedMissingCodexRuntime(t, home)
+				app.codexSocketUnusedForTest = func(_ context.Context, target string) bool {
+					return target == socket
+				}
 			}
 			if test.initialApply != nil {
 				backend := testBackend(t, app)

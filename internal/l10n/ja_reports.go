@@ -324,8 +324,9 @@ var jaReports = map[string]string{
 	"errors found; fix them before switching":                                     "エラーが見つかりました。切り替える前に修正してください",
 	"Check token companion identity over the network (e.g. gh api user)? [y/N]: ": "周辺ツールのトークンのログインを、ネットワークに接続して確認する場合（例: gh api user）は y を入力してください [y/N]: ",
 	// resident_desktop.go: the ChatGPT app's confirmation (docs/L10N-JA.md fixes its short question).
-	"Turn on automatic login maintenance for eligible Codex accounts while signed in to this Mac? [y/N]: ": "この Mac にログインしている間、対応する Codex アカウントの認証を自動更新しますか [y/N]: ",
-	"Quit and relaunch ChatGPT now? Running tasks will be interrupted. [y/N]: ":                            "ChatGPT アプリを終了して再起動しますか（実行中のタスクは中断されます）[y/N]: ",
+	"Turn on automatic login maintenance for eligible Codex accounts while signed in to this Mac? [y/N]: ":  "この Mac にログインしている間、対応する Codex アカウントの認証を自動更新しますか [y/N]: ",
+	"Turn on automatic login maintenance for eligible Claude accounts while signed in to this Mac? [y/N]: ": "この Mac にログインしている間、対応する Claude アカウントの認証を自動更新しますか [y/N]: ",
+	"Quit and relaunch ChatGPT now? Running tasks will be interrupted. [y/N]: ":                             "ChatGPT アプリを終了して再起動しますか（実行中のタスクは中断されます）[y/N]: ",
 	"Config OK: %s": "設定は問題ありません: %s",
 
 	// completion_install.go.

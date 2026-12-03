@@ -280,7 +280,8 @@ prepares its dedicated Chrome profile when it has no browser mapping. Chrome
 stays closed.
 
 On macOS, you can enable [automatic login maintenance](docs/CLI.md#automatic-login-maintenance)
-for eligible Codex accounts from the terminal or the menu-bar app.
+for eligible Codex and Claude accounts from the terminal or the menu-bar app.
+Each tool asks for consent separately.
 
 Use `kae add --no-login` only after verifying the existing live login belongs to
 the account being captured. Stop other sessions using the credential before login.

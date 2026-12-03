@@ -2187,12 +2187,14 @@ to perform a relogin.
 
 ### Automatic login maintenance
 
-On macOS, the interactive bare `kae` command can offer automatic login
-maintenance when a Codex account is registered. The menu-bar app shares
-the same choice. Accept once to run the existing maintenance watch in a
-user background job while signed into macOS, including when the menu-bar
-app is closed. Choosing No records the opt-out. To change the choice, use
-`kae relogin --automatic enable` or `kae relogin --automatic disable`.
+On macOS, the interactive bare `kae` command offers automatic login
+maintenance for registered Codex and Claude accounts when the environment
+supports it and the tool has no saved choice. The menu-bar app uses the same
+setting for each tool. Accepting the prompt registers a background job that
+can run while signed into macOS, including when the menu-bar app is closed.
+Choosing No records the opt-out. To change the choice, use
+`kae relogin --automatic enable` or `kae relogin --automatic disable`
+for Codex. Add `claude` after the action for Claude.
 `kae relogin --automatic status` only reads the setting and job status.
 
 The job uses the same Codex eligibility checks as [Login maintenance watch](#login-maintenance-watch).
@@ -2212,9 +2214,9 @@ output or other status and automation invocations. On Linux,
 With `--json`, the Codex report has `schema_version`, `status`, and `running`.
 `status` is `pending`, `enabled`, `disabled`, or `unsupported`.
 `running` reports the observed user job. Set `KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1`
-on a JSON status read to request the optional
-`pending_browser_accounts` array lists account names with a recorded browser
-handoff that still matches the selected login and Chrome profile. The Claude
+on a JSON status read for the optional `pending_browser_accounts` array.
+It lists accounts whose recorded browser handoff still matches the selected
+login and Chrome profile. The Claude
 report uses the same field. The two first-use actions are
 `accept` and `decline`. They apply the choice only while it is pending.
 

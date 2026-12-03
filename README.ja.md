@@ -151,8 +151,8 @@ Codex の共有実行環境では、`kae relogin` または `kae relogin codex` 
 macOS では `kae relogin <claude|codex> <account> --setup-browser` でアカウント専用の Chrome を開けます。
 `kae relogin <claude|codex> <account> --verify-browser` で、[Claude](docs/CLI.md#claude-browser-login-verification) または [Codex](docs/CLI.md#codex-browser-login-verification) のブラウザーログインを確認できます。
 
-macOS では端末とメニューバーで設定を共有し、対応する Codex の認証を
-[自動更新](docs/CLI.md#automatic-login-maintenance)できます。初回に利用するかを選びます。
+macOS では端末とメニューバーで設定を共有し、対応する Claude と Codex の認証を
+[自動更新](docs/CLI.md#automatic-login-maintenance)できます。初回はツールごとに利用するかを選びます。
 
 codex の管理デーモンは、切替後も前の認証情報を使い続ける場合があります。`kae use`、
 `kae add`、`kae rollback` は、アカウントが食い違うデーモンとアカウントを持たないデーモンを実行の後に自動で再起動し、

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -26,23 +27,50 @@ func (app *App) offerAutomaticRelogin(ctx context.Context, opts commonOpts) {
 	if !ok {
 		return
 	}
-	status, err := app.automaticReloginStatus(ctx)
-	if err != nil || status.Status != constants.ReloginAutomaticPending {
+	input := bufio.NewReader(rw)
+	if status, err := app.automaticReloginStatus(ctx); err == nil && status.Status == constants.ReloginAutomaticPending {
+		if accounts, err := app.reloginDueAccounts(ctx, true, constants.ToolCodex); err == nil && len(accounts) != 0 {
+			action, err := readAutomaticReloginChoice(input, rw, l10n.Sprintf("Turn on automatic login maintenance for eligible Codex accounts while signed in to this Mac? [y/N]: "))
+			if err != nil {
+				return
+			}
+			if action != "" {
+				runAutomaticRelogin(ctx, app, opts, action)
+			}
+		}
+	}
+	if scheduledClaudeAutomaticPass == nil || !app.automaticReloginEnvironment(constants.ToolClaude) ||
+		app.requireConfig() != nil || app.requireConfigFile() != nil || !app.Config.ToolEnabled(constants.ToolClaude) || app.Config.ClaudeAutomaticLoginMaintenance != nil {
 		return
 	}
-	accounts, err := app.reloginDueAccounts(ctx, true, constants.ToolCodex)
+	accounts, err := app.reloginDueAccounts(ctx, true, constants.ToolClaude)
 	if err != nil || len(accounts) == 0 {
 		return
 	}
-	fmt.Fprint(rw, l10n.Sprintf("Turn on automatic login maintenance for eligible Codex accounts while signed in to this Mac? [y/N]: "))
-	line, err := bufio.NewReader(rw).ReadString('\n')
-	if err != nil {
+	action, err := readAutomaticReloginChoice(input, rw, l10n.Sprintf("Turn on automatic login maintenance for eligible Claude accounts while signed in to this Mac? [y/N]: "))
+	if err != nil || action == "" {
 		return
+	}
+	if action == "accept" {
+		action = claudeAutomaticFirstEnable
+	}
+	runClaudeAutomaticRelogin(ctx, app, opts, action)
+}
+
+func readAutomaticReloginChoice(input *bufio.Reader, output io.Writer, prompt string) (string, error) {
+	if _, err := fmt.Fprint(output, prompt); err != nil {
+		return "", err
+	}
+	line, err := input.ReadString('\n')
+	if err != nil {
+		return "", err
 	}
 	switch strings.ToLower(strings.TrimSpace(line)) {
 	case "y", "yes":
-		runAutomaticRelogin(ctx, app, opts, "accept")
+		return "accept", nil
 	case "", "n", "no":
-		runAutomaticRelogin(ctx, app, opts, "decline")
+		return "decline", nil
+	default:
+		return "", nil
 	}
 }

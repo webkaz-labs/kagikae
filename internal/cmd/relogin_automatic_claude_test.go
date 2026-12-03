@@ -136,7 +136,7 @@ func TestClaudeAutomaticEnableDisable(t *testing.T) {
 		return shim, nil
 	}
 	runner.With(launcher, func() {
-		report, code := app.claudeAutomaticAction(t.Context(), "enable", binding.kae, pass)
+		report, code := app.claudeAutomaticAction(t.Context(), claudeAutomaticFirstEnable, binding.kae, pass)
 		if code != 0 || report.Status != "active" || report.Running || !app.claudeAutomaticConsented() {
 			t.Fatalf("enable: %+v (exit %d)", report, code)
 		}
@@ -174,6 +174,10 @@ func TestClaudeAutomaticEnableDisable(t *testing.T) {
 		report, code = app.claudeAutomaticAction(t.Context(), "disable", "", nil)
 		if code != 0 || report.Status != "disabled" || app.claudeAutomaticConsented() {
 			t.Fatalf("disable without a route: %+v (exit %d)", report, code)
+		}
+		report, code = app.claudeAutomaticAction(t.Context(), claudeAutomaticFirstEnable, binding.kae, pass)
+		if code != 0 || report.Status != "disabled" || app.claudeAutomaticConsented() {
+			t.Fatalf("stale first-use approval overrode disable: %+v (exit %d)", report, code)
 		}
 	})
 	if launcher.bootstraps != 1 || launcher.bootouts != 1 || launcher.loaded {

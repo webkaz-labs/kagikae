@@ -17,6 +17,7 @@ import (
 
 const (
 	automaticClaudeServiceCommand = "__relogin-automatic-claude-pass"
+	claudeAutomaticFirstEnable    = "enable-first-use"
 	automaticClaudeWatchLock      = "relogin-watch-claude"
 	automaticClaudePassBudget     = 45 * time.Second
 )
@@ -110,6 +111,10 @@ func (report claudeAutomaticReport) message() message {
 func (app *App) claudeAutomaticAction(ctx context.Context, action, executable string, pass claudeAutomaticPass) (report claudeAutomaticReport, code int) {
 	report.SchemaVersion = constants.SchemaVersion
 	report.Status = constants.ReloginAutomaticUnsupported
+	firstUse := action == claudeAutomaticFirstEnable
+	if firstUse {
+		action = "enable"
+	}
 	if action == "enable" && pass == nil {
 		report.Reason = constants.ReloginAutomaticRouteUnavailable
 		return report, constants.ExitUnsupported
@@ -163,6 +168,9 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 	}
 	current := cfg.ClaudeAutomaticLoginMaintenance
 	agent := newAutomaticClaudeAgent(app.Env.Home)
+	if firstUse && current != nil {
+		return claudeAutomaticStatus(ctx, agent, current, pass), constants.ExitOK
+	}
 	save := func(enabled bool) bool {
 		if current != nil && *current == enabled {
 			return true

@@ -77,9 +77,12 @@ the headless browser did not answer the DevTools pipe. After quitting the
 dedicated Chrome instances, each headless trial verified its profile and
 reached the provider. Each received HTTP 403 before any validated
 loopback callback. The diagnostic build suppressed visible fallback and
-made no managed credential changes. The response did not establish which
-provider check returned 403. Keep manual approval available while this
-remains reproducible.
+made no managed credential changes. A follow-up captured only the
+status and selected header indicators. Both 403 responses carried
+`cf-mitigated: challenge`, which identifies a
+[Cloudflare Challenge Page](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/).
+The evidence identifies the challenge layer. The rule that triggered it
+is unknown. Keep manual approval available while this remains reproducible.
 
 ### Installed Chrome profile selection and Codex browser login setup
 

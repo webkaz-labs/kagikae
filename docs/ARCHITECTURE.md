@@ -459,10 +459,11 @@ then the exclusive account lease before reading or removing the credential.
 Advisory `flock`-based locks per tool under the runtime dir. Lock acquisition
 is non-blocking; a busy lock fails with `lock_busy` (exit 4) instead of
 queueing, because a queued switch could interleave with the other process's
-restore step. The configuration file has an adjacent lock, `config.toml.lock`
-by default. CLI and app processes that share the config use the same lock even
-when their runtime directories differ. Account removal, rename, identity edits
-and Chrome profile changes take the tool lock first, then the config lock.
+restore step. The resolved configuration file has an adjacent lock,
+`config.toml.lock` by default. CLI and app processes that share the config use
+the same lock even when their runtime directories differ. Account removal,
+rename, identity edits and Chrome profile changes take the tool lock first,
+then the config lock.
 Profile edits decide profile existence, last-mapping removal and default protection
 from the current config read under that lock. Dry-run reads current config without
 creating a lock or writing it.

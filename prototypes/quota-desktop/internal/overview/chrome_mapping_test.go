@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,10 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 			`","directories":["Default","Profile 2"],"selection_revision":"` + revision + `"}`)}, nil
 	})
 	a.Publish = func(fn func()) { published <- fn }
+	a.cliIntent = true
+	a.ConfigureAutomaticRenewal(a.Switcher.run)
+	a.claudeRenewal.report.pendingBrowserAccounts = []string{"main", "side"}
+	a.automaticRenewal.report.pendingBrowserAccounts = []string{"side"}
 	a.Japanese = true
 	row := Account{Tool: "claude", Name: "side"}
 	view := ui.NewTester(func(c *ui.Context) { a.chromeMappingView(c, row) }, 450, 500)
@@ -71,6 +76,11 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 		t.Fatal("saving did not own the mutation")
 	}
 	complete("__chrome-profiles claude side dedicated " + revision)
+	if a.automaticRenewal.request != nil || a.claudeRenewal.request != nil ||
+		!slices.Equal(a.claudeRenewal.report.pendingBrowserAccounts, []string{"main"}) ||
+		!slices.Equal(a.automaticRenewal.report.pendingBrowserAccounts, []string{"side"}) {
+		t.Fatal("saving must only invalidate the edited account's cached approval, without an authentication read")
+	}
 	if !view.HasText(a.text("chromeMappingSaved")) || !a.CanQuit() {
 		t.Fatal(view.Texts())
 	}

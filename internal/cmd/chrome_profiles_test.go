@@ -77,13 +77,17 @@ func TestChromeProfileMappingChangesOnlySelectedAccount(t *testing.T) {
 				}
 				return
 			}
-			held, err := app.acquireConfigLock()
+			other := *app
+			other.Paths.RuntimeDir = t.TempDir()
+			other.ConfigPath = filepath.Join(home, "other.toml")
+			if err := os.Symlink(app.ConfigPath, other.ConfigPath); err != nil {
+				t.Fatal(err)
+			}
+			held, err := other.acquireConfigLock()
 			if err != nil {
 				t.Fatal(err)
 			}
-			other := *app
-			other.Paths.RuntimeDir = t.TempDir()
-			_, busy := runChromeProfiles(t.Context(), &other, append(request, constants.ReloginChromeDedicated, read.Revision))
+			_, busy := runChromeProfiles(t.Context(), app, append(request, constants.ReloginChromeDedicated, read.Revision))
 			held.Release()
 			if exitOf(busy) != constants.ExitLockBusy {
 				t.Fatalf("write ignored the config editor lock: %v", busy)

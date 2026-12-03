@@ -388,7 +388,13 @@ func (app *App) acquireIsolationLifecycleLocks(tools []string, shared bool) ([]*
 // acquireConfigLock takes the shared config lock so config.toml edits do not
 // race other kae processes. Released by the caller.
 func (app *App) acquireConfigLock() (*lock.Lock, error) {
-	held, err := lock.Acquire(filepath.Dir(app.ConfigPath), filepath.Base(app.ConfigPath))
+	path, err := filepath.EvalSymlinks(app.ConfigPath)
+	if os.IsNotExist(err) {
+		path = app.ConfigPath
+	} else if err != nil {
+		return nil, err
+	}
+	held, err := lock.Acquire(filepath.Dir(path), filepath.Base(path))
 	if errors.Is(err, lock.ErrBusy) {
 		return nil, errf(constants.ExitLockBusy, "another kae process is editing the config; retry shortly")
 	}

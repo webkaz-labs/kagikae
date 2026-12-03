@@ -672,8 +672,12 @@ Server and before releasing the lease. On macOS, manual managed relogin and
 prepared approval apply can remove a private terminal-local reference when its
 runtime directory is gone and the OS finds no process using its socket path
 or shared home as a working directory. The command rechecks the store,
-reference and runtime directory. A data-root credential lease fences
-new managed launches and reference recovery across runtime directories.
+reference and runtime directory. Managed launch preparation opens and
+verifies the private store under the data-root credential lease. It writes
+through the held directory and refuses dispatch if the selected path no
+longer reaches that directory. An unresolved server reference blocks a new
+launch, even when its runtime directory is missing. The data-root lease
+serializes managed launches and reference recovery across runtime directories.
 Device-code login, scheduled
 renewal and restore leave that reference in place. A direct launch outside kae
 can bypass these protections.

@@ -2642,7 +2642,9 @@ even when the account is also used globally or in a bound directory.
   configured Chrome profile and applies the verified login in the same command.
   On macOS, this command and `--browser-login apply` can clear a leftover
   terminal-local reference when its runtime directory is gone and no process
-  still uses the recorded socket path.
+  still uses the recorded socket path or the shared home as its working
+  directory. If startup reports that the previous server has not finished
+  cleanup, close its clients and run `kae relogin codex <account>`.
   On macOS, an interactive relogin with no browser mapping first prepares a
   dedicated profile. On Linux, or when macOS has no selectable profile or the
   configured directory is missing, device-code approval is available. An unconfirmed

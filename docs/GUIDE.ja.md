@@ -815,8 +815,8 @@ Claude のブラウザ更新と Codex の認証更新では、登録名と時刻
 macOS でバックグラウンド更新がロックを保持している間、端末で実行した定期確認は
 再試行を待つ記録があれば `retry_later`、記録を読み取れなければ `unavailable`、
 それ以外は `automatic` を表示します。
-古い Codex サーバーの参照が停止後も残った場合は、
-`kae run --terminal-local codex <account>` で起動し直して正常終了すると解消できる場合があります。
+macOS で Codex の起動時に前のサーバーの片づけが終わっていないと表示されたら、
+そのアカウントの端末を閉じて `kae relogin codex <account>` を実行してください。
 Claude は保存済み認証の期限目安を通知します。Claude Code が実際に使う認証の終了見込みを
 確認するには、普段 Claude Code を起動する環境で `claude auth status --text` を直接実行します。
 Claude Code 2.1.318 以降では、期限が判明している Claude のサブスクリプション認証に日付が出ます。

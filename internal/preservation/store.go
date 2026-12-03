@@ -383,8 +383,11 @@ func (s Store) SaveAndApply(ctx context.Context, origin Origin, data []byte, vis
 		}
 		if applyErr != nil && !keepBackup && !saved.Duplicate {
 			published = false
-			if err := s.remove(context.WithoutCancel(ctx), saved.Record); err != nil {
-				return errors.Join(applyErr, err)
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			err := s.remove(cleanupCtx, saved.Record)
+			cancel()
+			if err != nil {
+				return fmt.Errorf("%w: could not retract the unused backup: %v", ErrIncomplete, err)
 			}
 		}
 		applied = applyErr == nil

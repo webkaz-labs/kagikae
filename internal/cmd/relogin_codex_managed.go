@@ -517,7 +517,9 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, fence *
 	if observed.live.Present {
 		report.PreservationID, err = app.preserveAndWriteManagedCodexLogin(ctx, observed, fence, func(recheck func(func() error) error) (bool, error) {
 			err := write(recheck)
-			return writeAuthorized || exitOf(err) == constants.ExitSecretStore, err
+			keepBackup := writeAuthorized || exitOf(err) == constants.ExitSecretStore ||
+				errors.Is(err, changed) || !observed.source.current(ctx)
+			return keepBackup, err
 		})
 	} else {
 		err = write(func(authorize func() error) error { return authorize() })

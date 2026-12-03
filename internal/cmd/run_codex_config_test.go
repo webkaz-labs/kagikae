@@ -795,8 +795,14 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 			defer fence.lease.Release()
 			defer fence.close()
 			report, applied, applyErr := app.applyPendingManagedCodexLoginUnderLease(ctx, "main", fence)
-			if applied || report.PreservationID != "" {
+			keepID := replacement == "managed home replaced during final backup read"
+			if applied || (report.PreservationID != "") != keepID {
 				t.Fatalf("reported an applied approval or a displaced copy: %+v", report)
+			}
+			if keepID {
+				if _, payload, err := store.Load(ctx, report.PreservationID); err != nil || string(payload) != string(old) {
+					t.Fatalf("backup became unavailable after home displacement: %v", err)
+				}
 			}
 			err = applyErr
 		}

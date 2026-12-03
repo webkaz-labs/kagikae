@@ -248,7 +248,7 @@ func TestSaveAndApplyRetainsAmbiguousReservation(t *testing.T) {
 }
 
 func TestSaveAndApplySeparatesWriteRefusalAndPruningFailure(t *testing.T) {
-	for _, refuse := range []bool{true, false} {
+	for _, operation := range []string{"refuse", "failed retraction", "failed prune"} {
 		ctx := t.Context()
 		s, o := fixture(t, 100)
 		save(t, s, o, "first")
@@ -258,7 +258,8 @@ func TestSaveAndApplySeparatesWriteRefusalAndPruningFailure(t *testing.T) {
 		backend := &failingBackend{Backend: s.Backend}
 		s.Backend = backend
 		result, err := s.SaveAndApply(ctx, o, []byte("new"), backend, nil, func(recheck func(func() error) error) (bool, error) {
-			if refuse {
+			if operation != "failed prune" {
+				backend.deleteFailure = operation == "failed retraction"
 				return false, lock.ErrBusy
 			}
 			if err := recheck(func() error { return nil }); err != nil {
@@ -267,14 +268,19 @@ func TestSaveAndApplySeparatesWriteRefusalAndPruningFailure(t *testing.T) {
 			backend.deleteFailure = true
 			return true, nil
 		})
-		if refuse {
+		switch operation {
+		case "refuse":
 			if !errors.Is(err, lock.ErrBusy) || result.Record.ID != "" || !slices.Equal(records(t, s), before) {
 				t.Fatalf("declined write changed inventory: %+v %v", result, err)
 			}
-			continue
-		}
-		if err != nil || result.MaintenanceError == nil || result.Record.State != constants.PreservationStateReady {
-			t.Fatalf("prune failure masked a successful write: %+v %v", result, err)
+		case "failed retraction":
+			if !errors.Is(err, ErrIncomplete) || errors.Is(err, lock.ErrBusy) || result.Record.ID != "" {
+				t.Fatalf("retraction failure was not surfaced: %+v %v", result, err)
+			}
+		case "failed prune":
+			if err != nil || result.MaintenanceError == nil || result.Record.State != constants.PreservationStateReady {
+				t.Fatalf("prune failure masked a successful write: %+v %v", result, err)
+			}
 		}
 	}
 }

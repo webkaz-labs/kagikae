@@ -95,20 +95,12 @@ func TestReloginBrowserSetup(t *testing.T) {
 			t.Fatalf("unexpected setup output: %s%s", out, stderr)
 		}
 	}
-	assertLaunch := func(index int, root, site string, background bool) {
+	assertLaunch := func(index int, root, site string) {
 		t.Helper()
-		flag := "-n"
-		if background {
-			flag = "-gn"
-		}
 		want := []string{
-			flag, "-a", "/Applications/Google Chrome.app", "--args",
-			"--user-data-dir=" + root, "--profile-directory=Default", "--no-first-run", "--no-default-browser-check",
+			"-n", "-a", "/Applications/Google Chrome.app", "--args",
+			"--user-data-dir=" + root, "--profile-directory=Default", "--no-first-run", "--no-default-browser-check", site,
 		}
-		if background {
-			want = append(want, "--open-in-background")
-		}
-		want = append(want, site)
 		if index >= len(launches) || !slices.Equal(launches[index], want) {
 			t.Fatalf("expected browser launch %v, got %v", want, launches)
 		}
@@ -145,19 +137,19 @@ func TestReloginBrowserSetup(t *testing.T) {
 		t.Fatal("setup did not select the dedicated Chrome profile")
 	}
 	root := dedicatedChromeRoot(app.Paths, profile.dedicatedID)
-	assertLaunch(0, root, "https://chatgpt.com/", false)
+	assertLaunch(0, root, "https://chatgpt.com/")
 	app.Config.Browser.Accounts[constants.ToolCodex]["main"] = "work"
 	if configured := app.reloginChromeProfile(constants.ToolCodex, "main"); configured == nil || configured.Dedicated {
 		t.Fatal("a configured profile must take precedence over automatic enrollment")
 	}
 	delete(app.Config.Browser.Accounts[constants.ToolCodex], "main")
 	runSetup(constants.ToolCodex, false, constants.ReloginStatusBrowserSetupOpened)
-	assertLaunch(1, root, "https://chatgpt.com/", false)
+	assertLaunch(1, root, "https://chatgpt.com/")
 	const approval = "https://auth.openai.com/authorize?state=fixture-url"
 	if err := app.openReloginChrome(t.Context(), profile, approval, true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	assertLaunch(2, root, approval, false)
+	assertLaunch(2, root, approval)
 
 	runSetup(constants.ToolClaude, false, constants.ReloginStatusBrowserSetupOpened)
 	claude := app.reloginChromeProfile(constants.ToolClaude, "main")
@@ -165,7 +157,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 		t.Fatal("same-name accounts did not get separate browser profiles")
 	}
 	claudeRoot := dedicatedChromeRoot(app.Paths, claude.dedicatedID)
-	assertLaunch(3, claudeRoot, "https://claude.ai/", false)
+	assertLaunch(3, claudeRoot, "https://claude.ai/")
 	t.Setenv("XDG_DATA_HOME", filepath.Dir(app.Paths.DataDir))
 	t.Setenv("HOME", home)
 	for _, entry := range app.claudeLoginBrowserEnv(constants.ToolClaude, "main") {
@@ -177,7 +169,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 	if err := openClaudeLoginProfile(t.Context(), home, directory, claudeApproval); err != nil {
 		t.Fatal(err)
 	}
-	assertLaunch(4, claudeRoot, claudeApproval, true)
+	assertLaunch(4, claudeRoot, claudeApproval)
 
 	defaultProfile := filepath.Join(root, "Default")
 	if err := os.Symlink(claudeRoot, defaultProfile); err != nil {
@@ -201,7 +193,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 	if newRoot := dedicatedChromeRoot(app.Paths, replacement.dedicatedID); newRoot == root {
 		t.Fatal("setup reused a different account's browser data")
 	} else {
-		assertLaunch(5, newRoot, "https://chatgpt.com/", false)
+		assertLaunch(5, newRoot, "https://chatgpt.com/")
 	}
 	if _, err := os.Stat(root); err != nil {
 		t.Fatal("setup removed old browser data", err)

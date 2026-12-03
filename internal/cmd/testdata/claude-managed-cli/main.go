@@ -42,9 +42,9 @@ func main() {
 		return "", "unexpected fixture command", 1
 	}
 	runner.QueryBounded = func(_ context.Context, name string, args ...string) (string, int) {
-		want := []string{"-gn", "-a", "/Applications/Google Chrome.app", "--args",
+		want := []string{"-n", "-a", "/Applications/Google Chrome.app", "--args",
 			"--user-data-dir=" + filepath.Join(home, "Library/Application Support/Google/Chrome"),
-			"--profile-directory=Profile 2", "--open-in-background", authorizeURL}
+			"--profile-directory=Profile 2", authorizeURL}
 		if isLaunch || name != "/usr/bin/open" || !slices.Equal(args, want) {
 			return "", 1
 		}

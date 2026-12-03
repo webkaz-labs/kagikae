@@ -98,7 +98,7 @@ func openClaudeLoginProfile(ctx context.Context, home, selector, url string) err
 		if !ok || !validDedicatedChromeHex(id, dedicatedChromeProfileIDSize) {
 			return os.ErrInvalid
 		}
-		return openDedicatedChromeProfile(ctx, paths.Resolve(os.Getenv, home), constants.ToolClaude, name, id, url, true)
+		return openDedicatedChromeProfile(ctx, paths.Resolve(os.Getenv, home), constants.ToolClaude, name, id, url)
 	}
 	return openChromeProfile(ctx, home, selector, url)
 }

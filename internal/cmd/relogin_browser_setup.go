@@ -414,7 +414,7 @@ func (app *App) openDedicatedChromeSetup(ctx context.Context, tool, name, owner 
 	if tool == constants.ToolCodex {
 		site = "https://chatgpt.com/"
 	}
-	if err := launchChromeProfile(ctx, dedicatedChromeRoot(app.Paths, id), "Default", site, true, false); err != nil {
+	if err := launchChromeProfile(ctx, dedicatedChromeRoot(app.Paths, id), "Default", site, true); err != nil {
 		return errf(constants.ExitUnsupported, "could not open the dedicated Chrome profile").
 			withReason(constants.ReloginReasonBrowserProfileUnavailable)
 	}

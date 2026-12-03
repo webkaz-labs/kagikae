@@ -394,7 +394,7 @@ func (app *App) openReloginChrome(ctx context.Context, profile *reloginChromePro
 		if err := check(); err != nil {
 			return err
 		}
-		openErr = openDedicatedChromeProfile(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID, url, false)
+		openErr = openDedicatedChromeProfile(ctx, app.Paths, profile.tool, profile.account, profile.dedicatedID, url)
 	} else {
 		openErr = openChromeProfile(ctx, app.Env.Home, profile.Directory, url)
 	}
@@ -416,12 +416,12 @@ func (app *App) allowsBackgroundRelogin(id string) bool {
 	return err == nil && prefs.Mode().IsRegular()
 }
 
-func openDedicatedChromeProfile(ctx context.Context, roots paths.Paths, tool, account, id, url string, background bool) error {
+func openDedicatedChromeProfile(ctx context.Context, roots paths.Paths, tool, account, id, url string) error {
 	root, err := verifiedDedicatedChromeRoot(ctx, roots, tool, account, id)
 	if err != nil {
 		return err
 	}
-	return launchChromeProfile(ctx, root, "Default", url, true, background)
+	return launchChromeProfile(ctx, root, "Default", url, true)
 }
 
 func (app *App) reloginProfileStillSelected(profile *reloginChromeProfile) bool {
@@ -450,23 +450,16 @@ func openChromeProfile(ctx context.Context, home, directory, url string) error {
 	if chromeDirectoryStatus(home, directory) != constants.ReloginChromeDirectoryPresent {
 		return os.ErrNotExist
 	}
-	return launchChromeProfile(ctx, filepath.Join(home, reloginChromeDataRoot), directory, url, false, true)
+	return launchChromeProfile(ctx, filepath.Join(home, reloginChromeDataRoot), directory, url, false)
 }
 
-func launchChromeProfile(ctx context.Context, root, directory, url string, dedicated, background bool) error {
-	openFlag := "-n"
-	if background {
-		openFlag = "-gn"
-	}
+func launchChromeProfile(ctx context.Context, root, directory, url string, dedicated bool) error {
 	args := []string{
-		openFlag, "-a", "/Applications/Google Chrome.app",
+		"-n", "-a", "/Applications/Google Chrome.app",
 		"--args", "--user-data-dir=" + root, "--profile-directory=" + directory,
 	}
 	if dedicated {
 		args = append(args, "--no-first-run", "--no-default-browser-check")
-	}
-	if background {
-		args = append(args, "--open-in-background")
 	}
 	openCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()

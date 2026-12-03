@@ -230,9 +230,16 @@ API billing.
   the same challenge. The official client writes the isolated login.
   kae verifies identity and controls adoption into the managed store.
   The [live provider check](ACCEPTANCE.md#dedicated-chrome-callback--live-providers-2026-12-03)
-  verified visible approval for both tools. Headless navigation returned
-  HTTP 403 on both providers. Confirm a provider-supported unattended
-  browser route before counting this fallback as successful renewal.
+  verified interactive approval for both tools and background page access
+  with a non-headless dedicated Chrome. Use a private DevTools pipe to
+  prepare the official page without activating Chrome. Keep the provider's
+  interactive checks in Chrome. If user action is required, persist the
+  handoff and continue on demand in the same profile with a fresh official
+  login. Verify the installed CLI and native menu bar with both tools.
+  Use Claude Code's existing login and normal renewal without asking the
+  user to change Keychain access settings. If a background read cannot
+  verify the selected login, report that result and offer explicit
+  browser sign-in without changing the Keychain access policy.
 - **Claude periodic job acceptance.** Verify the [per-user job](CLI.md#automatic-login-maintenance)
   with a live provider and the ordinary login Keychain. Confirm the selected
   store receives a usable replacement, and that an unavailable profile or an

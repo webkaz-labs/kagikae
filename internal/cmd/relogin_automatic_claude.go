@@ -47,7 +47,8 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 		}
 	}
 	if opts.Format == formatJSON {
-		if code == constants.ExitOK && report.Status != constants.ReloginAutomaticUnsupported {
+		if action == "status" && code == constants.ExitOK && app.requireConfigFile() == nil &&
+			app.Env.Getenv(automaticPendingBrowserEnv) == "1" {
 			report.PendingBrowserAccounts = app.pendingBrowserAccounts(ctx, constants.ToolClaude)
 		}
 		if exit := encodeJSON(report); exit != constants.ExitOK {

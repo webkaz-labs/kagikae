@@ -31,7 +31,7 @@ type browserRelogin struct {
 	cancel                                   context.CancelFunc
 	done                                     chan struct{}
 	stopping, dedicated, mapped              bool
-	profileReviewed                          bool
+	profileReviewed, approvalPending         bool
 	dedicatedMissing, prepareOnRelogin       bool
 	claudeApplySupported                     bool
 	guide                                    uint64
@@ -221,6 +221,7 @@ type browserReloginReply struct {
 		Status           string `json:"directory_status"`
 		Dedicated        bool   `json:"dedicated"`
 		PrepareOnRelogin bool   `json:"prepare_on_relogin"`
+		ApprovalPending  bool   `json:"approval_pending"`
 	} `json:"chrome_profile"`
 	Preservation string         `json:"preservation_id"`
 	OK           jsontext.Value `json:"ok"`
@@ -318,6 +319,7 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		if reply.Profile != nil {
 			result.profileReviewed = true
 			result.dedicated = reply.Profile.Dedicated && profilePresent
+			result.approvalPending = cleanPreview && result.dedicated && result.chromeReview != "" && reply.Profile.ApprovalPending
 			result.dedicatedMissing = cleanPreview && reply.Profile.Dedicated && reply.Profile.Status == "directory_missing"
 			result.prepareOnRelogin = result.dedicatedMissing && reply.Profile.PrepareOnRelogin
 			result.mapped = !reply.Profile.Dedicated
@@ -548,7 +550,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 	switch applyMode {
 	case "apply":
 		label, mode = "reloginBrowserStart", applyMode
-		if a.reloginApprovalPending(row) {
+		if action != nil && action.approvalPending {
 			label = "reloginBrowserContinueChrome"
 		}
 	case browserApplyClaude:

@@ -26,6 +26,7 @@ type reloginChromeProfile struct {
 	DirectoryStatus            string `json:"directory_status"`
 	Dedicated                  bool   `json:"dedicated,omitempty"`
 	PrepareOnRelogin           bool   `json:"prepare_on_relogin,omitempty"`
+	ApprovalPending            bool   `json:"approval_pending,omitempty"`
 	tool, account, dedicatedID string
 }
 

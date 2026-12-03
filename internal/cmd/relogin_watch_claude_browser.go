@@ -2,10 +2,10 @@ package cmd
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"os"
+	"os/user"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -84,7 +84,19 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, configuredDat
 	if !allowed(ctx) {
 		return nil, time.Time{}, os.ErrInvalid
 	}
-	target := claudeWatchBrowserTarget(profile, previous)
+	revision, err := schedule.observeRevision(ctx, app, previous)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	selected := allowed
+	allowed = func(ctx context.Context) bool {
+		if !selected(ctx) {
+			return false
+		}
+		fresh, err := schedule.revision(ctx, app.Env, previous)
+		return err == nil && fresh == revision
+	}
+	target := claudeWatchBrowserTarget(profile, previous, revision)
 	reservations, err := app.readWatchRetries(ctx, reloginWatchBrowserFile)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, time.Time{}, err
@@ -123,18 +135,29 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, configuredDat
 	return &scheduledBrowserRelogin{authorize: allowed, reserve: reserve}, deadline, nil
 }
 
-func claudeWatchBrowserTarget(profile *reloginChromeProfile, generation string) string {
-	hash := sha256.Sum256([]byte(profile.dedicatedID + "\x00" + generation))
-	return hex.EncodeToString(hash[:])
+func claudeWatchBrowserTarget(profile *reloginChromeProfile, generation string, revision keychain.LoginItemRevision) string {
+	return reloginReviewDigest(profile.dedicatedID, generation, hex.EncodeToString(revision.Identity[:]), revision.Modified.UTC().Format(time.RFC3339))
+}
+
+var selectedClaudeBrowserRevision = func(ctx context.Context, app *App, home string) (keychain.LoginItemRevision, error) {
+	login, err := app.ordinaryClaudeLoginUser(ordinaryLoginUID, user.LookupId)
+	if err != nil {
+		return keychain.LoginItemRevision{}, err
+	}
+	return claude.NativeConfigStoreRevision(ctx, app.Env, home, ordinaryLoginKeychainPath(login))
 }
 
 func (app *App) claudeBrowserApprovalPending(ctx context.Context, name, target string) bool {
 	profile := app.reloginChromeProfile(constants.ToolClaude, name)
-	if ctx.Err() != nil || profile == nil || !profile.Dedicated || !app.reloginProfileStillSelected(profile) {
+	if ctx.Err() != nil || profile == nil || !profile.Dedicated || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent || !app.reloginProfileStillSelected(profile) {
 		return false
 	}
 	previous, err := app.selectedClaudeNativeHome(app.Paths.ClaudeSharedRunDir(name))
-	return err == nil && previous != "" && claudeWatchBrowserTarget(profile, previous) == target
+	if err != nil || previous == "" {
+		return false
+	}
+	revision, err := selectedClaudeBrowserRevision(ctx, app, previous)
+	return err == nil && !revision.Modified.IsZero() && claudeWatchBrowserTarget(profile, previous, revision) == target
 }
 
 func claudeScheduledBrowserStatus(err error) string {

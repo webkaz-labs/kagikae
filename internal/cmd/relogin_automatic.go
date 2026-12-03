@@ -21,6 +21,7 @@ import (
 const (
 	automaticReloginServiceCommand = "__relogin-automatic-service"
 	automaticReloginSystemPath     = "/usr/bin:/bin:/usr/sbin:/sbin"
+	automaticPendingBrowserEnv     = "KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS"
 )
 
 type automaticReloginReport struct {
@@ -65,7 +66,6 @@ func (app *App) automaticReloginStatus(ctx context.Context) (automaticReloginRep
 	if app.requireConfigFile() != nil {
 		return report, nil
 	}
-	report.PendingBrowserAccounts = app.pendingBrowserAccounts(ctx, constants.ToolCodex)
 	report.Status = constants.ReloginAutomaticPending
 	switch enabled := app.Config.AutomaticLoginMaintenance; {
 	case enabled == nil:
@@ -92,6 +92,10 @@ func runAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action 
 		return finish(opts, err)
 	}
 	if opts.Format == formatJSON {
+		if action == "status" && report.Status != constants.ReloginAutomaticUnsupported &&
+			app.Env.Getenv(automaticPendingBrowserEnv) == "1" {
+			report.PendingBrowserAccounts = app.pendingBrowserAccounts(ctx, constants.ToolCodex)
+		}
 		return encodeJSON(report)
 	}
 	switch report.Status {

@@ -49,6 +49,17 @@ func (app *App) scheduledClaudeWatchPass(ctx context.Context,
 func scheduledClaudeBrowserPass(ctx context.Context, app *App, allowed func() bool) error {
 	_, err := app.scheduledClaudeAccountPass(ctx, func(context.Context) bool { return allowed() },
 		func(ctx context.Context, pinned *App, configured paths.Paths, acc account.Account, allowed func(context.Context) bool) reloginWatchRow {
+			if stores := pinned.claudeRenewal; stores != nil && stores.namespaceVerified != nil && stores.replacementIdentityVerified != nil {
+				refreshed := pinned.watchManagedClaude(ctx, configured, acc, pinned.Now(), func(ctx context.Context, _ string) bool {
+					return allowed(ctx)
+				})
+				switch refreshed.ManagedRenewalStatus {
+				case constants.ReloginWatchNotDue, constants.ReloginWatchUnavailable:
+					// A subscription deadline can still need a fresh browser login.
+				default:
+					return refreshed
+				}
+			}
 			row := watchClaudeSnapshot(acc.Name, credentialState{})
 			row.Scope = constants.ReloginScopeSharedRun
 			login, err := pinned.ordinaryClaudeLoginUser(ordinaryLoginUID, user.LookupId)

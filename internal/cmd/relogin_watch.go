@@ -391,7 +391,7 @@ func codexWatchBrowserTarget(profile *reloginChromeProfile, live []byte) string 
 
 func (app *App) codexBrowserApprovalPending(ctx context.Context, name, target string) bool {
 	profile := app.reloginChromeProfile(constants.ToolCodex, name)
-	if profile == nil || !profile.Dedicated || !app.reloginProfileStillSelected(profile) {
+	if profile == nil || !profile.Dedicated || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent || !app.reloginProfileStillSelected(profile) {
 		return false
 	}
 	_, spec, err := app.codexSharedStoreOrigin(ctx, name)

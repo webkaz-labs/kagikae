@@ -239,7 +239,7 @@ printf '%s\000' "$1" > "$KAE_CLAUDE_BROWSER_PIPE"
 			opened <- false
 			return
 		}
-		browserCtx, stop := context.WithTimeout(runner.WithOwnedLoginGroup(ctx, group), 10*time.Second)
+		browserCtx, stop := context.WithTimeout(runner.WithOwnedLoginGroup(ctx, group), 25*time.Second)
 		defer stop()
 		ok := open(browserCtx, string(message[:len(message)-1])) == nil && browserCtx.Err() == nil
 		if !ok {

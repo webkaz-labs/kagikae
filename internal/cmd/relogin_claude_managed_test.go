@@ -618,6 +618,9 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 							return currentDeadline.Add(24 * time.Hour), nil
 						},
 						revision: func(_ context.Context, _ adapter.Env, selected string) (keychain.LoginItemRevision, error) {
+							if selected == previous {
+								return keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: started.Add(-time.Minute).Truncate(time.Second)}, nil
+							}
 							if selected != home {
 								t.Fatalf("Keychain check received an unexpected store %q", selected)
 							}

@@ -196,6 +196,10 @@ func (app *App) reloginPreview(ctx context.Context, tool, name string, target re
 	}
 	if target.scope == constants.ReloginScopeSharedRun {
 		report.ChromeReviewID = app.chromeReviewID(ctx, report.ChromeProfile)
+		if report.ChromeReviewID != "" && report.ChromeProfile != nil && report.ChromeProfile.Dedicated &&
+			report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
+			report.ChromeProfile.ApprovalPending = slices.Contains(app.pendingBrowserAccounts(ctx, tool), name)
+		}
 	}
 	if report.Evidence != "" {
 		report.Occupancy = constants.ReloginOccupancyInUse

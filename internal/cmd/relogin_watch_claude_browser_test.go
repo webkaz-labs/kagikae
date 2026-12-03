@@ -12,6 +12,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 )
 
 func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T) {
@@ -43,6 +44,16 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 	writeFile(t, filepath.Join(root, claudeNativeSelectorName), fixtureClaudeNativeStoreName+"\n")
 	writeFile(t, filepath.Join(selected, ".claude.json"), `{"oauthAccount":`+record+`}`)
 
+	originalRevision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: app.Now().Add(-time.Hour).Truncate(time.Second)}
+	revision := originalRevision
+	savedReader := selectedClaudeBrowserRevision
+	t.Cleanup(func() { selectedClaudeBrowserRevision = savedReader })
+	selectedClaudeBrowserRevision = func(_ context.Context, _ *App, candidate string) (keychain.LoginItemRevision, error) {
+		if candidate != selected {
+			t.Fatal("observed revision for the wrong store")
+		}
+		return revision, nil
+	}
 	const approval = "https://claude.ai/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fcallback"
 	starts := stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded, true)
 	var authStatusCalls, loginAttempts int
@@ -83,6 +94,9 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 			worker.Env.LookPath = managedClaudeFixtureLookPath
 			schedule := &claudeBrowserSchedule{
 				allowed: func(context.Context) bool { return tc.allowed },
+				revision: func(ctx context.Context, _ adapter.Env, store string) (keychain.LoginItemRevision, error) {
+					return selectedClaudeBrowserRevision(ctx, worker, store)
+				},
 				deadline: func(_ context.Context, binary string, _ adapter.Env, configDir string) (time.Time, error) {
 					authStatusCalls++
 					if binary != "/fixture/claude" || configDir != selected {
@@ -110,5 +124,10 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 	report, err := app.checkReloginWatchMode(t.Context(), &next, nil, "")
 	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != constants.ReloginWatchReloginNeeded {
 		t.Fatalf("Claude browser handoff was not reported: %+v: %v", report, err)
+	}
+	revision = originalRevision
+	revision.Modified = revision.Modified.Add(time.Second)
+	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolClaude); len(rows) != 0 {
+		t.Fatal("a replacement Keychain revision inherited the old browser handoff")
 	}
 }

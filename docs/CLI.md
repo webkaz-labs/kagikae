@@ -2211,7 +2211,8 @@ output or other status and automation invocations. On Linux,
 
 With `--json`, the Codex report has `schema_version`, `status`, and `running`.
 `status` is `pending`, `enabled`, `disabled`, or `unsupported`.
-`running` reports the observed user job. The optional
+`running` reports the observed user job. Set `KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1`
+on a JSON status read to request the optional
 `pending_browser_accounts` array lists account names with a recorded browser
 handoff that still matches the selected login and Chrome profile. The Claude
 report uses the same field. The two first-use actions are

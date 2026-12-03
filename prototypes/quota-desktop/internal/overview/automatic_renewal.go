@@ -65,7 +65,7 @@ func (a *App) automaticRenewalAvailable() bool {
 }
 
 func (a *App) reloginApprovalPending(row Account) bool {
-	if !a.canBrowserRelogin(row) {
+	if a.localQuotaOnly() || !a.canBrowserRelogin(row) {
 		return false
 	}
 	renewal := &a.automaticRenewal
@@ -161,7 +161,15 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 			if !r.report.claudeCleanupPending() || ok && (report.claudeCleanupPending() || action == "disable" && report.status == "disabled") {
 				r.failed = !ok && !stableChanged
 				if ok {
+					if action != "status" {
+						report.pendingBrowserAccounts = r.report.pendingBrowserAccounts
+					}
 					r.report = report
+				}
+			} else if action == "status" {
+				r.report.pendingBrowserAccounts = report.pendingBrowserAccounts
+				if !ok {
+					r.report.pendingBrowserAccounts = nil
 				}
 			}
 			if claude {

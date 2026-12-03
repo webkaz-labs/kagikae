@@ -60,11 +60,15 @@ func TestClaudeBrowserLoginHandoff(t *testing.T) {
 			if err := os.WriteFile(binary, []byte("#!/bin/bash\n"+tc.child), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			calls := 0
-			err := runClaudeBrowserLogin(ctx, binary, dir, []string{"PATH=/usr/bin:/bin"}, func(_ context.Context, got string) error {
+			err := runClaudeBrowserLogin(ctx, binary, dir, []string{"PATH=/usr/bin:/bin"}, func(browserCtx context.Context, got string) error {
 				calls++
+				start, ok := browserCtx.Deadline()
+				if !ok || time.Until(start) < 22*time.Second {
+					t.Error("official opener does not allow the full background browser observation")
+				}
 				if got != fixtureBrowserAuthorize {
 					t.Error("opener received an unexpected URL")
 				}

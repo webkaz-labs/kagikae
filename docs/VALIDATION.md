@@ -271,9 +271,9 @@ call to this check in that hook.
 `mise run tui-e2e` drives the built `kae` through a pseudo-terminal, which no Go test
 does: the picker draws on `/dev/tty`, so its keys, its erasing and the `kae cd`
 function's use of its exit status are only observable from a terminal. Scenarios
-are `test/tui/run.mjs`; `test/tui/harness.mjs` is the one module that imports
-Microsoft `tui-test`, pinned `0.1.0-beta.5` (never the `latest` tag, which is an older
-release) in `test/tui/package-lock.json` and run under the Node that `mise.toml` pins.
+are `test/tui/run.mjs`. The harness in `test/tui/harness.mjs` imports
+`@microsoft/tui-test` at the version pinned in `test/tui/package.json` and
+`test/tui/package-lock.json`. `mise.toml` pins Node.
 The tasks run `npm ci --ignore-scripts` when `test/tui/node_modules` is missing or
 was installed from a different `package-lock.json` (a stamp copy of the lockfile
 inside `node_modules` records which).

@@ -273,15 +273,19 @@ func writeManagedCodexCredentialAt(ctx context.Context, root *os.Root, observed 
 	return unix.Renameat(dir, tmp, dir, leaf)
 }
 
-func (app *App) preserveManagedCodexLogin(ctx context.Context, observed preservationObservation, fence *codexStoreFence) (preservation.SaveResult, error) {
+func (app *App) preserveAndWriteManagedCodexLogin(ctx context.Context, observed preservationObservation, fence *codexStoreFence, write func(func() error) error) (string, error) {
 	backend, err := app.secretBackend()
 	if err != nil {
-		return preservation.SaveResult{}, err
+		return "", err
 	}
 	store := app.preservationStore(backend)
+	var payloadDirectory preservation.HeldDirectory
 	if fence != nil {
 		if !fence.current(ctx) {
-			return preservation.SaveResult{}, errCodexStoreFenceChanged()
+			return "", errCodexStoreFenceChanged()
+		}
+		if backend.Name() == secret.BackendFile {
+			payloadDirectory = preservation.HeldDirectory{Path: fence.configuredData, Root: fence.dataRoot}
 		}
 		store.Backend = codexPreservationBackend{Backend: backend, data: app.Paths.DataDir, root: fence.dataRoot}
 		dir := store.Dir
@@ -293,20 +297,20 @@ func (app *App) preserveManagedCodexLogin(ctx context.Context, observed preserva
 		if pathWithin(dir, fence.data) {
 			relative, err := filepath.Rel(fence.data, dir)
 			if err != nil {
-				return preservation.SaveResult{}, preservationError(err)
+				return "", preservationError(err)
 			}
 			store.Root, _, err = openCodexRootDir(fence.dataRoot, fence.data, relative, createDurableCodexDir)
 			if err != nil {
-				return preservation.SaveResult{}, preservationError(err)
+				return "", preservationError(err)
 			}
 			defer store.Root.Close()
 		}
 	}
-	result, err := store.Save(ctx, observed.origin, observed.live.Data, "")
-	if err != nil {
-		return result, preservationError(err)
+	result, err := store.SaveAndApply(ctx, observed.origin, observed.live.Data, backend, payloadDirectory, write)
+	if err != nil && !errors.Is(err, preservation.ErrDisplaced) {
+		err = preservationError(err)
 	}
-	return result, nil
+	return result.Record.ID, err
 }
 
 type codexPreservationBackend struct {

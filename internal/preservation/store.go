@@ -31,6 +31,7 @@ var (
 	ErrQuota      = l10n.Errorf("preservation payload budget exceeded")
 	ErrNotFound   = l10n.Errorf("preservation record not found")
 	ErrIncomplete = l10n.Errorf("preservation inventory needs repair")
+	ErrDisplaced  = errors.New("preservation directory was displaced")
 	ErrInvalidID  = l10n.Errorf("invalid preservation id")
 	ErrProtected  = l10n.Errorf("preservation retention would delete the selected restore record")
 	idPattern     = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -87,6 +88,27 @@ type Store struct {
 	LockDir    string
 	Backend    secret.Backend
 	LimitBytes int64
+}
+
+// HeldDirectory pairs a configured path with the directory held for I/O.
+type HeldDirectory struct {
+	Path string
+	Root *os.Root
+}
+
+func (d HeldDirectory) check() error {
+	if d.Root == nil {
+		return nil
+	}
+	held, err := d.Root.Stat(".")
+	if err != nil {
+		return err
+	}
+	current, err := os.Stat(d.Path)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !os.SameFile(held, current) {
+		return ErrDisplaced
+	}
+	return err
 }
 
 func (s Store) acquire() (*lock.Lock, error) {
@@ -272,10 +294,81 @@ func (s Store) Save(ctx context.Context, origin Origin, data []byte, protectID s
 		return result, err
 	}
 	defer l.Release()
-	return s.save(ctx, origin, data, protectID, false)
+	return s.save(ctx, origin, data, protectID, false, nil)
 }
 
-func (s Store) save(ctx context.Context, origin Origin, data []byte, protectID string, checkOnly bool) (SaveResult, error) {
+// SaveAndApply keeps the inventory locked until the caller finishes the live
+// write. The caller must recheck publication within apply at its last
+// authorization point.
+func (s Store) SaveAndApply(ctx context.Context, origin Origin, data []byte, visibleBackend secret.Backend, payloadDirectory HeldDirectory, apply func(recheck func() error) error) (SaveResult, error) {
+	if !validOrigin(origin) {
+		return SaveResult{}, errors.New("invalid preservation origin")
+	}
+	l, err := s.acquire()
+	if err != nil {
+		return SaveResult{}, err
+	}
+	defer l.Release()
+	if err := ctx.Err(); err != nil {
+		return SaveResult{}, err
+	}
+	if s.Root == nil {
+		if err := patch.MkdirAllDurable(s.Dir, 0o700); err != nil {
+			return SaveResult{}, err
+		}
+		s.Root, err = os.OpenRoot(s.Dir)
+		if err != nil {
+			return SaveResult{}, err
+		}
+		defer s.Root.Close()
+	}
+	metadata := HeldDirectory{Path: s.Dir, Root: s.Root}
+	checkDirectories := func() error {
+		if err := metadata.check(); err != nil {
+			return err
+		}
+		return payloadDirectory.check()
+	}
+	if err := checkDirectories(); err != nil {
+		return SaveResult{}, err
+	}
+	visible := Store{Dir: s.Dir, Backend: visibleBackend}
+	confirm := func(saved SaveResult) error {
+		err := checkDirectories()
+		if err == nil {
+			record, _, loadErr := visible.load(ctx, saved.Record.ID)
+			err = checkDirectories()
+			if err == nil && (loadErr != nil || record != saved.Record) {
+				return ErrIncomplete
+			}
+		}
+		// A moved directory is affirmative evidence. An ambiguous read leaves
+		// the reservation intact, and a duplicate belongs to an earlier save.
+		if errors.Is(err, ErrDisplaced) && !saved.Duplicate {
+			if cleanupErr := s.remove(ctx, saved.Record); cleanupErr != nil {
+				return errors.Join(ErrIncomplete, cleanupErr)
+			}
+		}
+		return err
+	}
+	saved, err := s.save(ctx, origin, data, "", false, confirm)
+	if err != nil {
+		return SaveResult{}, err
+	}
+	var publicationErr error
+	err = apply(func() error {
+		if publicationErr == nil {
+			publicationErr = confirm(saved)
+		}
+		return publicationErr
+	})
+	if publicationErr != nil {
+		return SaveResult{}, publicationErr
+	}
+	return saved, err
+}
+
+func (s Store) save(ctx context.Context, origin Origin, data []byte, protectID string, checkOnly bool, confirm func(SaveResult) error) (SaveResult, error) {
 	var result SaveResult
 	if err := ctx.Err(); err != nil {
 		return result, err
@@ -340,6 +433,11 @@ func (s Store) save(ctx context.Context, origin Origin, data []byte, protectID s
 			if checkOnly {
 				return result, nil
 			}
+			if confirm != nil {
+				if err := confirm(result); err != nil {
+					return result, err
+				}
+			}
 			for _, r := range victims {
 				if err := s.remove(ctx, r); err != nil {
 					return result, err
@@ -403,6 +501,11 @@ func (s Store) save(ctx context.Context, origin Origin, data []byte, protectID s
 		return result, err
 	}
 	result.Record = r
+	if confirm != nil {
+		if err := confirm(result); err != nil {
+			return result, err
+		}
+	}
 	for _, victim := range victims {
 		if err := s.remove(ctx, victim); err != nil {
 			return result, err
@@ -477,7 +580,7 @@ func (r *RestoreSession) SaveCurrent(data []byte) (SaveResult, error) {
 	if !r.active {
 		return SaveResult{}, errors.New("preservation restore session is closed")
 	}
-	return r.store.save(r.ctx, r.origin, data, r.id, false)
+	return r.store.save(r.ctx, r.origin, data, r.id, false, nil)
 }
 
 // CheckCurrent runs the same quota, integrity and protected-retention admission
@@ -487,7 +590,7 @@ func (r *RestoreSession) CheckCurrent(data []byte) error {
 	if !r.active {
 		return errors.New("preservation restore session is closed")
 	}
-	_, err := r.store.save(r.ctx, r.origin, data, r.id, true)
+	_, err := r.store.save(r.ctx, r.origin, data, r.id, true, nil)
 	return err
 }
 

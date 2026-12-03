@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/preservation"
 )
 
 type managedCodexReloginReport struct {
@@ -457,40 +458,66 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, fence *
 		app.recheckPreservationObservation(ctx, observed) != nil {
 		return report, changed
 	}
-	if observed.live.Present {
-		saved, err := app.preserveManagedCodexLogin(ctx, observed, fence)
-		if err != nil {
-			return report, err
+	write := func(checkPreservation func() error) error {
+		targetErr := checkAuthorization()
+		if targetErr == nil && app.recheckPreservationObservation(ctx, observed) != nil {
+			targetErr = changed
 		}
-		report.PreservationID = saved.Record.ID
-	}
-	if err := checkAuthorization(); err != nil {
-		return report, err
-	}
-	if app.recheckPreservationObservation(ctx, observed) != nil {
-		return report, changed
-	}
-	if err := writeManagedCodexCredentialAt(ctx, root, observed.source, staged.payload, func() error {
-		if err := app.recheckPreservationObservation(ctx, observed); err != nil {
-			return err
+		if targetErr != nil {
+			if err := checkPreservation(); err != nil {
+				return err
+			}
+			return targetErr
 		}
-		if err := checkAuthorization(); err != nil {
-			return err
+		checkedPreservation := false
+		err := writeManagedCodexCredentialAt(ctx, root, observed.source, staged.payload, func() error {
+			targetErr := app.recheckPreservationObservation(ctx, observed)
+			if targetErr == nil {
+				targetErr = checkAuthorization()
+			}
+			checkedPreservation = true
+			if err := checkPreservation(); err != nil {
+				return err
+			}
+			if targetErr != nil {
+				return targetErr
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if !staged.expiresAt.IsZero() && !app.Now().Before(staged.expiresAt) {
+				return preparedCodexChanged()
+			}
+			writeAuthorized = true
+			return nil
+		})
+		if err == nil {
+			return nil
 		}
-		if !staged.expiresAt.IsZero() && !app.Now().Before(staged.expiresAt) {
-			return preparedCodexChanged()
+		if !checkedPreservation {
+			if err := checkPreservation(); err != nil {
+				return err
+			}
 		}
-		writeAuthorized = true
-		return nil
-	}); err != nil {
 		var commandErr *cmdError
 		if errors.As(err, &commandErr) {
-			return report, commandErr
+			return commandErr
 		}
 		if errors.Is(err, errPreservationCredentialChanged) || errors.Is(err, errPreservationMappingChanged) {
-			return report, changed
+			return changed
 		}
-		return report, errf(constants.ExitSecretStore, "could not confirm the Codex shared-config credential update; preserved copies remain available")
+		return errf(constants.ExitSecretStore, "could not confirm the Codex shared-config credential update; preserved copies remain available")
+	}
+	if observed.live.Present {
+		report.PreservationID, err = app.preserveAndWriteManagedCodexLogin(ctx, observed, fence, write)
+	} else {
+		err = write(func() error { return nil })
+	}
+	if errors.Is(err, preservation.ErrDisplaced) {
+		return report, changed
+	}
+	if err != nil {
+		return report, err
 	}
 	result := sharedCodexReloginReport(name)
 	result.PreservationID = report.PreservationID

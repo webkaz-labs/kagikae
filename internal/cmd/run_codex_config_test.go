@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/preservation"
 )
 
 func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
@@ -606,17 +607,26 @@ func TestRunCodexSharedConfigDetectsSupersededCapturedRefresh(t *testing.T) {
 }
 
 func TestPreparedCodexReloginAppliesAtNextInteractiveLaunch(t *testing.T) {
-	t.Run("unchanged store", func(t *testing.T) {
-		testPreparedCodexReloginAtLaunch(t, false)
-	})
-	t.Run("data root replaced during preservation", func(t *testing.T) {
-		testPreparedCodexReloginAtLaunch(t, true)
-	})
+	for _, replacement := range []string{
+		"unchanged store",
+		"data root replaced during preservation",
+		"inventory replaced during ready publication",
+		"inventory replaced during credential write",
+		"ready record no longer visible during credential write",
+	} {
+		t.Run(replacement, func(t *testing.T) {
+			testPreparedCodexReloginAtLaunch(t, replacement)
+		})
+	}
 }
 
-func testPreparedCodexReloginAtLaunch(t *testing.T, replace bool) {
+func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
+	t.Helper()
 	t.Chdir(t.TempDir())
 	app := testApp(t, nil)
+	if strings.HasPrefix(replacement, "inventory replaced") {
+		app.Paths.StateDir = filepath.Join(app.Paths.DataDir, "nested-state")
+	}
 	ctx := t.Context()
 	configureBrowserVerificationFixture(t, app)
 	writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
@@ -655,39 +665,114 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replace bool) {
 		t.Fatal(err)
 	}
 	defer lease.Release()
-	if replace {
+	if replacement != "unchanged store" {
 		source, err := app.codexSharedSourceHome()
 		if err != nil {
 			t.Fatal(err)
 		}
 		writeFile(t, filepath.Join(home, codexSharedSourceFile), source)
-		data := app.Paths.DataDir
-		original := data + "-original"
+		data, inventory := app.Paths.DataDir, app.Paths.PreservationsDir()
+		displaced := data
+		if replacement != "data root replaced during preservation" {
+			displaced = inventory
+		}
+		original := displaced + "-original"
 		sync := patch.SyncFile
 		t.Cleanup(func() { patch.SyncFile = sync })
 		replaced := false
 		patch.SyncFile = func(f *os.File) error {
-			if !replaced {
-				if err := os.Rename(data, original); err != nil {
+			if replaced {
+				return sync(f)
+			}
+			switch replacement {
+			case "inventory replaced during ready publication":
+				if filepath.Base(filepath.Dir(f.Name())) != filepath.Base(inventory) {
+					return sync(f)
+				}
+				var record preservation.Record
+				if err := json.Unmarshal([]byte(readFile(t, f.Name())), &record); err != nil {
 					t.Fatal(err)
 				}
-				writeFile(t, filepath.Join(data, "fixture"), "keep")
-				replaced = true
+				if record.State != constants.PreservationStateReady {
+					return sync(f)
+				}
+			case "inventory replaced during credential write", "ready record no longer visible during credential write":
+				if !strings.HasPrefix(filepath.Base(f.Name()), ".kae-auth-") {
+					return sync(f)
+				}
 			}
+			if replacement == "ready record no longer visible during credential write" {
+				records, err := preservation.ListRecords(inventory)
+				if err != nil || len(records) != 1 || records[0].State != constants.PreservationStateReady {
+					t.Fatalf("expected one published record: %v, %v", records, err)
+				}
+				if err := os.Rename(filepath.Join(inventory, records[0].ID+".json"), original+".json"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := os.Rename(displaced, original); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(displaced, "fixture"), "keep")
+			}
+			replaced = true
 			return sync(f)
 		}
-		_, err = prepareCodexSharedRunFixture(t, app, "main", codexTUILaunch{browserLogin: browser})
+		if replacement == "data root replaced during preservation" {
+			_, err = prepareCodexSharedRunFixture(t, app, "main", codexTUILaunch{browserLogin: browser})
+		} else {
+			fence, lockErr := app.lockCodexStoreFence(ctx, "main")
+			if lockErr != nil {
+				t.Fatal(lockErr)
+			}
+			defer fence.lease.Release()
+			defer fence.close()
+			report, applied, applyErr := app.applyPendingManagedCodexLoginUnderLease(ctx, "main", fence)
+			if applied || report.PreservationID != "" {
+				t.Fatalf("reported an applied approval or a displaced copy: %+v", report)
+			}
+			err = applyErr
+		}
+		patch.SyncFile = sync
 		if !replaced || exitOf(err) != constants.ExitUnsafeRefused || browserCalls != 1 {
 			t.Fatalf("replaced root was not refused during startup: %v (browser calls: %d)", err, browserCalls)
 		}
-		entries, err := os.ReadDir(data)
-		if err != nil || len(entries) != 1 || entries[0].Name() != "fixture" ||
-			readFile(t, filepath.Join(data, "fixture")) != "keep" {
-			t.Fatalf("replacement data root entries = %v, %v", entries, err)
+		if replacement != "ready record no longer visible during credential write" {
+			entries, err := os.ReadDir(displaced)
+			if err != nil || len(entries) != 1 || entries[0].Name() != "fixture" ||
+				readFile(t, filepath.Join(displaced, "fixture")) != "keep" {
+				t.Fatalf("replacement directory entries = %v, %v", entries, err)
+			}
 		}
-		movedAuth := app.codexSharedPathAt(original, auth)
-		if got := readFile(t, movedAuth); got != string(old) {
-			t.Fatal("startup applied an approval after the data root changed")
+		if displaced == data {
+			auth = app.codexSharedPathAt(original, auth)
+		}
+		if got := readFile(t, auth); got != string(old) {
+			t.Fatal("startup applied an approval after its preservation became unavailable")
+		}
+		if displaced == data || strings.HasPrefix(replacement, "inventory replaced") {
+			metadata := inventory
+			if displaced == inventory {
+				metadata = original
+			}
+			records, err := preservation.ListRecords(metadata)
+			if err != nil || len(records) != 0 {
+				t.Fatalf("displaced save left metadata behind: %v, %v", records, err)
+			}
+		}
+		if displaced == data {
+			backend, err := app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			origin := preservation.Origin{
+				Directory: app.Env.Home, Tool: constants.ToolCodex, BoundAccount: "side",
+				Mode: constants.ReloginScopeSharedRun, ConfigDir: app.Env.Home,
+				Locator: preservation.Locator{Name: "credential", Kind: constants.KindFile, Target: auth},
+			}
+			if _, err := app.preservationStore(backend).Save(ctx, origin, []byte("fixture-other"), ""); err != nil {
+				t.Fatalf("displaced save blocked the next origin: %v", err)
+			}
 		}
 		return
 	}

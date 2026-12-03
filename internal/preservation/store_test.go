@@ -191,6 +191,58 @@ func TestInterruptedWritesRemainVisibleAndCharged(t *testing.T) {
 	}
 }
 
+func TestSaveAndApplyDisplacementCleansOnlyNewRecords(t *testing.T) {
+	for _, payload := range []string{"original", "new"} {
+		t.Run(payload, func(t *testing.T) {
+			ctx := t.Context()
+			s, o := fixture(t, 100)
+			prior := save(t, s, o, "original")
+			moved := s.Dir + "-moved"
+			result, err := s.SaveAndApply(ctx, o, []byte(payload), s.Backend, HeldDirectory{}, func(recheck func() error) error {
+				if _, err := s.List(ctx); !errors.Is(err, lock.ErrBusy) {
+					t.Fatalf("inventory lock was released early: %v", err)
+				}
+				if err := os.Rename(s.Dir, moved); err != nil {
+					t.Fatal(err)
+				}
+				return recheck()
+			})
+			if !errors.Is(err, ErrDisplaced) || result.Record.ID != "" {
+				t.Fatalf("displaced publication reported as available: %+v %v", result, err)
+			}
+			s.Dir = moved
+			if rs := records(t, s); len(rs) != 1 || rs[0] != prior {
+				t.Fatalf("displacement changed earlier records or left a new one: %+v", rs)
+			}
+			values := s.Backend.(*secrettest.MemBackend).Values
+			if len(values) != 1 || string(values[secretRef(prior.ID)]) != "original" {
+				t.Fatal("displacement changed the earlier payload or left a new one")
+			}
+		})
+	}
+}
+
+func TestSaveAndApplyRetainsAmbiguousReservation(t *testing.T) {
+	ctx := t.Context()
+	s, o := fixture(t, 100)
+	backend := &failingBackend{Backend: s.Backend, setAfterWrite: true}
+	s.Backend = backend
+	_, err := s.SaveAndApply(ctx, o, []byte("new"), backend, HeldDirectory{}, func(func() error) error {
+		t.Fatal("ambiguous save reached the live write")
+		return nil
+	})
+	if err == nil {
+		t.Fatal("ambiguous save succeeded")
+	}
+	rs := records(t, s)
+	if len(rs) != 1 || rs[0].State != constants.PreservationStatePending {
+		t.Fatalf("ambiguous save released its reservation: %+v", rs)
+	}
+	if data, found, err := backend.Get(ctx, secretRef(rs[0].ID)); err != nil || !found || string(data) != "new" {
+		t.Fatalf("ambiguous save lost its payload: found = %t, err = %v", found, err)
+	}
+}
+
 func TestCorruptPayloadAndInvalidIDFailClosed(t *testing.T) {
 	s, o := fixture(t, 100)
 	r := save(t, s, o, "safe")

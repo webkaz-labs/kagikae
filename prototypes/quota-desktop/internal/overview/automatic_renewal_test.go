@@ -537,6 +537,11 @@ func TestAutomaticRenewalPresentationAndProviderRetries(t *testing.T) {
 			t.Fatalf("missing scoped retry focus for %s", tc.provider)
 		}
 		panel.KeyDown(tc.key)
+		if tc.key == ui.KeySpace {
+			panel.KeyRepeat(0, tc.key)
+			assertCalls()
+			panel.KeyUp(tc.key)
+		}
 		if tc.provider == "Claude" && !panel.Focused(a.text("automaticRenewalReading")) {
 			t.Fatal("Claude retry lost focus while reading")
 		}
@@ -546,9 +551,13 @@ func TestAutomaticRenewalPresentationAndProviderRetries(t *testing.T) {
 			if !panel.Focused(a.text("claudeRenewalEnable")) {
 				t.Fatal("retry-to-pending did not focus Claude Enable")
 			}
-			panel.KeyRepeat(0, tc.key)
+			if tc.key != ui.KeySpace {
+				panel.KeyRepeat(0, tc.key)
+			}
 		}
-		panel.KeyUp(tc.key)
+		if tc.key != ui.KeySpace {
+			panel.KeyUp(tc.key)
+		}
 		if tc.provider == "Claude" && (a.claudeRenewal.request != nil || !panel.Focused(a.text("claudeRenewalEnable"))) {
 			t.Fatalf("holding %v after retry activated Claude consent", tc.key)
 		}

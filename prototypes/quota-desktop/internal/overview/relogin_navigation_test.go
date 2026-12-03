@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -159,7 +160,8 @@ func TestReloginGuideNavigation(t *testing.T) {
 			name := tc.tool + " / side"
 			label := a.text("reloginGuide") + " · " + name
 			access, ok := overview.AccessByRole(ui.RoleButton, label)
-			if !ok || !access.Focusable || access.Offscreen || access.Bounds.W != 34 || access.Bounds.H != 34 ||
+			if !ok || !access.Focusable || access.Offscreen ||
+				math.Abs(float64(access.Bounds.W)-34) > .01 || math.Abs(float64(access.Bounds.H)-34) > .01 ||
 				access.Bounds.X+access.Bounds.W > float32(tc.width) {
 				t.Fatal("re-login icon is not fully visible or keyboard focusable", access)
 			}

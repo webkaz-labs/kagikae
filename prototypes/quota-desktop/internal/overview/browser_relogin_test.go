@@ -622,11 +622,20 @@ func TestClaudeBrowserApplyFromOverview(t *testing.T) {
 				t.Fatal("could not focus review with the keyboard", guide.Texts())
 			}
 			guide.KeyDown(tc.key)
+			if tc.key == ui.KeySpace {
+				guide.KeyRepeat(0, tc.key)
+				if len(requests) != 0 || a.mutationRunning() {
+					t.Fatal("holding Space opened or applied a login before release")
+				}
+				guide.KeyUp(tc.key)
+			}
 			expectRequest(true)
 			receiveUpdate(t, updates)()
 			guide.Frame()
-			guide.KeyRepeat(0, tc.key)
-			guide.KeyUp(tc.key)
+			if tc.key != ui.KeySpace {
+				guide.KeyRepeat(0, tc.key)
+				guide.KeyUp(tc.key)
+			}
 			if len(requests) != 0 || a.mutationRunning() || !guide.Focused(a.text("reloginBrowserContinueChrome")) {
 				t.Fatal("a held key crossed the explicit browser decision", guide.Texts())
 			}

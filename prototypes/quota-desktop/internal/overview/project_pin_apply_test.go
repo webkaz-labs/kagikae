@@ -539,7 +539,17 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 				t.Fatal("held Apply key started a reread after refusal")
 			}
 			tt.KeyUp(tc.key)
+			if a.managementLoading {
+				t.Fatal("releasing the held Apply key activated Reread after refusal")
+			}
 			tt.KeyDown(tc.key)
+			if tc.key == ui.KeySpace {
+				tt.KeyRepeat(0, tc.key)
+				if a.managementLoading {
+					t.Fatal("Space started rereading before release")
+				}
+				tt.KeyUp(tc.key)
+			}
 			if !a.managementLoading {
 				t.Fatal("a fresh key did not activate Reread project binding after refusal")
 			}
@@ -551,11 +561,13 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 			if ordinary, ok := tt.AccessByRole(ui.RoleButton, a.text("readManagement")); !ok || strings.Contains(ordinary.Description, a.text("pinRefused")) {
 				t.Fatal("ordinary read kept the previous refusal description")
 			}
-			tt.KeyRepeat(0, tc.key)
-			if a.managementLoading {
-				t.Fatal("held Reread key started a second read after recovery")
+			if tc.key == ui.KeyEnter {
+				tt.KeyRepeat(0, tc.key)
+				if a.managementLoading {
+					t.Fatal("held Reread key started a second read after recovery")
+				}
+				tt.KeyUp(tc.key)
 			}
-			tt.KeyUp(tc.key)
 		})
 	}
 }

@@ -51,7 +51,7 @@ by hand — the tag does it.
    with a grouped changelog, and attests the archives named by the release
    checksum manifest. A separate `packslip` job then downloads these published
    assets for the exact tag and source commit, verifies their provenance and
-   signs their release/v1 metadata with the Packslip 1.6.0 Action. The workflow
+   signs their release/v1 metadata with the Packslip 1.11.5 Action. The workflow
    owns the full Action commit pin, and that Action checks the CLI archive it
    downloads against the digest map in the pinned commit, so the pin also fixes
    the signing CLI. The signer stays an exact pin and changes only in its own
@@ -95,8 +95,8 @@ by hand — the tag does it.
    still checks the signer. Upstream's 1.2.0 through 1.6.0 release notes state
    that 1.x keeps the release/v1 format, so the verifier need not match the
    signer. Verify a downloaded Packslip with `gh attestation verify <archive>
-   --repo jdx/packslip` first; Packslip 1.6.0's build provenance names
-   `refs/heads/release-plz` rather than the tag (observed 2026-10-05), so do not
+   --repo jdx/packslip` first. The pinned signer's build provenance names
+   `refs/heads/release-plz` rather than the tag, so do not
    require `--source-ref refs/tags/vX.Y.Z` for it. The installer receives only
    the verified assets through a non-forwarding curl fixture; its HTTP transport
    is not tested by this command. JSON `status` is `success`, `failed`, or

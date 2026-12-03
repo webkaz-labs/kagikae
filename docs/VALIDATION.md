@@ -271,9 +271,12 @@ call to this check in that hook.
 `mise run tui-e2e` drives the built `kae` through a pseudo-terminal, which no Go test
 does: the picker draws on `/dev/tty`, so its keys, its erasing and the `kae cd`
 function's use of its exit status are only observable from a terminal. Scenarios
-are `test/tui/run.mjs`; `test/tui/harness.mjs` is the one module that imports
-Microsoft `tui-test`, pinned `0.1.0-beta.5` (never the `latest` tag, which is an older
-release) in `test/tui/package-lock.json` and run under the Node that `mise.toml` pins.
+are `test/tui/run.mjs`. The harness in `test/tui/harness.mjs` imports
+`@microsoft/tui-test` at the version pinned in `test/tui/package.json` and
+`test/tui/package-lock.json`. `mise.toml` pins Node.
+The official Linux Node binary requires `libatomic` at runtime. On a minimal
+Linux host, install the distribution's `libatomic` or `libatomic1` package
+before running the validation gate or the PTY suite.
 The tasks run `npm ci --ignore-scripts` when `test/tui/node_modules` is missing or
 was installed from a different `package-lock.json` (a stamp copy of the lockfile
 inside `node_modules` records which).
@@ -315,7 +318,7 @@ inside `node_modules` records which).
 
 ## Packslip consumer smoke
 
-Requires mise 2026.9.3 or later and a provenance-verified Packslip 1.6.0 executable
+Requires mise 2026.9.3 or later and a provenance-verified Packslip executable
 on PATH or in `PACKSLIP_BIN`. Packslip stays exactly the release workflow's signer
 version, because the fixture must produce the bundle production publishes; mise is
 a lower bound, and the result's `mise` field records the version exercised. The
@@ -341,8 +344,10 @@ Linux artifacts, and with it both were `gnu`; 1.1.1 gave `gnu` either way), and
 the fixture passed with mise 2026.9.3 and 2026.10.2 signing with Packslip 1.6.0.
 On 2026-10-05, in an Ubuntu 24.04 linux/amd64 container, the signing test passed with
 1.6.0 (the control lost `libc`); 1.1.1 and the fixture were not run there. CI runs the
-signing test with 1.6.0 on linux/amd64 in its `Signing test` step (§ Check retention
-and CI admission).
+signing test with the pinned release signer on linux/amd64 in its `Signing test`
+step (§ Check retention and CI admission). With Packslip 1.11.5, the signing
+test and the fixture passed on macOS arm64 using mise 2026.11.13. The signing
+control still failed on the missing Linux `libc` field.
 The fixture builds the application with `GOPROXY=off` inside the swapped smoke
 HOME, so on a host whose module cache is not already visible there, run
 `go mod download` and export `GOMODCACHE` before the smoke block; the first

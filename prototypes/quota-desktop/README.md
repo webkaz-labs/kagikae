@@ -1,6 +1,6 @@
 # Native quota prototype
 
-A separate Go module using MyGo **v0.10.0**, with native Go views and no web
+A separate Go module using MyGo **v0.11.1**, with native Go views and no web
 frontend. It is a reviewable prototype, outside the released `kae` binary and
 its dependency graph. See [DESIGN.md](DESIGN.md) for visual and interaction
 acceptance.
@@ -60,10 +60,10 @@ go build -o /tmp/kagikae-quota-desktop .
 
 Use MyGo's bundle builder for external macOS accessibility checks. The
 prototype's `mygo.json` sets the bundle identity. This build writes a locally
-signed app under the specified output directory. [MyGo distribution guide](https://github.com/egoist/mygo/blob/v0.10.0/docs/distribution.md#macos)
+signed app under the specified output directory. [MyGo distribution guide](https://github.com/egoist/mygo/blob/v0.11.1/docs/distribution.md#macos)
 
 ```sh
-go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build -skip-dmg -skip-notarize -sign - -o /tmp/kagikae-app
+go run github.com/egoist/mygo/cmd/mygo@v0.11.1 build -skip-dmg -skip-notarize -sign - -o /tmp/kagikae-app
 KAE_LANG=ja '/tmp/kagikae-app/darwin-arm64/kagikae Quota Prototype.app/Contents/MacOS/kagikae Quota Prototype' --window
 ```
 
@@ -719,7 +719,7 @@ by [../../scripts/smoke-env.sh](../../scripts/smoke-env.sh).
 
 ## 日本語
 
-MyGo v0.10.0のネイティブUIを使う、独立したGoモジュールの試作です。
+MyGo v0.11.1のネイティブUIを使う、独立したGoモジュールの試作です。
 小さい実行ファイルが必要なら、このディレクトリで別のコピーを作れます。
 
 ```sh

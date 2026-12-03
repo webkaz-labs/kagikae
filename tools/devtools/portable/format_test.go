@@ -43,10 +43,10 @@ set -eu
 [ "$GOPATH" = "$FIXTURE_GO_PATH" ] || exit 97
 case "$*" in
   'list -m') printf 'example.com/fixture\n' ;;
-  'run mvdan.cc/gofumpt@v0.10.0 -l .')
+  'run mvdan.cc/gofumpt@v0.12.0 -l .')
     if [ "$FORMAT_CASE" = tool-error ]; then exit 17; fi
     if [ "$FORMAT_CASE" = format ]; then printf 'main.go\n'; fi ;;
-  'run golang.org/x/tools/cmd/goimports@v0.46.0 -local example.com/fixture -l .')
+  'run golang.org/x/tools/cmd/goimports@v0.53.0 -local example.com/fixture -l .')
     if [ "$FORMAT_CASE" = imports ]; then printf 'main.go\n'; fi ;;
   *) printf 'unexpected argv: %s\n' "$*" >&2; exit 94 ;;
 esac

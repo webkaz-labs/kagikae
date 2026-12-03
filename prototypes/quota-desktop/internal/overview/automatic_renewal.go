@@ -189,6 +189,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 					r.report = report
 				}
 			} else if action == "status" {
+				r.failed = !ok
 				r.report.pendingBrowserAccounts = report.pendingBrowserAccounts
 				if !ok {
 					r.report.pendingBrowserAccounts = nil

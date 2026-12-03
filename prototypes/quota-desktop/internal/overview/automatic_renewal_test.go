@@ -320,15 +320,16 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 
 func TestClaudeAutomaticRenewalColdStatusKeepsCleanupPending(t *testing.T) {
 	for _, tc := range []struct {
-		name, reason, feedback        string
-		previousCleanup, staleConsent bool
+		name, reason, feedback                    string
+		previousCleanup, staleConsent, readFailed bool
 	}{
-		{"cold cleanup failure", "job_cleanup_failed", "claudeRenewalCleanupPending", false, false},
-		{"cold missing binding", "job_binding_missing", "claudeRenewalBindingMissing", false, false},
-		{"cold unverified job", "job_unverified", "claudeRenewalBindingMissing", false, false},
-		{"new missing binding", "job_binding_missing", "claudeRenewalBindingMissing", true, false},
-		{"new unverified job", "job_unverified", "claudeRenewalBindingMissing", true, false},
-		{"stale consent after disable", "job_cleanup_failed", "claudeRenewalCleanupPending", false, true},
+		{"cold cleanup failure", "job_cleanup_failed", "claudeRenewalCleanupPending", false, false, false},
+		{"cold missing binding", "job_binding_missing", "claudeRenewalBindingMissing", false, false, false},
+		{"cold unverified job", "job_unverified", "claudeRenewalBindingMissing", false, false, false},
+		{"new missing binding", "job_binding_missing", "claudeRenewalBindingMissing", true, false, false},
+		{"new unverified job", "job_unverified", "claudeRenewalBindingMissing", true, false, false},
+		{"stale consent after disable", "job_cleanup_failed", "claudeRenewalCleanupPending", false, true, false},
+		{"cleanup with failed status read", "job_cleanup_failed", "automaticRenewalFailed", true, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
@@ -339,6 +340,9 @@ func TestClaudeAutomaticRenewalColdStatusKeepsCleanupPending(t *testing.T) {
 				case reflect.DeepEqual(req.Args, []string{"relogin", "--automatic", "status", "--json"}):
 					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"status":"unsupported","running":false}`)}, nil
 				case reflect.DeepEqual(req.Args, []string{"relogin", "--automatic", "status", "claude", "--json"}):
+					if tc.readFailed {
+						return runner.ReadResult{ExitCode: -1}, errRead
+					}
 					return runner.ReadResult{Stdout: fmt.Appendf(nil,
 						`{"schema_version":1,"status":"disabled","running":false,"reason":%q}`, tc.reason)}, nil
 				case reflect.DeepEqual(req.Args, []string{"ls", "pin", "--json"}):
@@ -380,6 +384,15 @@ func TestClaudeAutomaticRenewalColdStatusKeepsCleanupPending(t *testing.T) {
 				return a.claudeRenewal.request == nil && a.automaticRenewal.request == nil
 			})
 			settings := ui.NewTester(a.ManagementView, 820, 650)
+			if tc.readFailed {
+				if r := a.claudeRenewal; !r.failed || r.report.reason != tc.reason || !settings.HasText(a.text(tc.feedback)) {
+					t.Fatalf("failed status hid the retry or lost cleanup: %+v, %v", r.report, settings.Texts())
+				}
+				if _, ok := settings.AccessByRole(ui.RoleButton, "Claude: Check renewal settings"); !ok {
+					t.Fatal("status retry is missing")
+				}
+				return
+			}
 			_, off := settings.AccessByRole(ui.RoleStatus, a.text("claudeRenewalOff"))
 			if r := a.claudeRenewal; r.failed || !off || r.report.reason != tc.reason || !settings.HasText(a.text(tc.feedback)) {
 				t.Fatalf("expected Claude off with pending cleanup, got %+v and %v", r.report, settings.Texts())

@@ -56,6 +56,31 @@ covers browser routing and callback handling with synthetic credentials.
 Real-provider sign-in, macOS login Keychain adoption, and scheduled
 renewal remain separate acceptance checks.
 
+### Dedicated Chrome callback — live providers (2026-12-03)
+
+On macOS with Chrome 158.0.8127.89, the `6b0a308b` candidate
+automatically prepared a dedicated profile for Claude Code 2.1.332.
+Operator approval applied the new Claude shared-config login. A second
+official login handed off to the same profile and applied after approval.
+The managed renewal preview still returned `managed_keychain_unverified`
+for a silent Keychain read.
+
+A separate Codex 0.173.0 trial prepared a dedicated profile and verified
+the official sign-in against the registered user and workspace in an
+isolated store. It discarded the new login after verification. Chrome's
+background launch needed the operator's dedicated browser instance
+brought forward before approval.
+
+A diagnostic build of the same candidate emitted only stages and HTTP
+status. With the Claude profile occupied by its normal Chrome process,
+the headless browser did not answer the DevTools pipe. After quitting the
+dedicated Chrome instances, each headless trial verified its profile and
+reached the provider. Each received HTTP 403 before any validated
+loopback callback. The diagnostic build suppressed visible fallback and
+made no managed credential changes. The response did not establish which
+provider check returned 403. Keep manual approval available while this
+remains reproducible.
+
 ### Installed Chrome profile selection and Codex browser login setup
 
 These installed-binary checks ran on 2026-11-27 independently of a kagikae

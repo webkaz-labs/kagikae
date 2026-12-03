@@ -229,6 +229,10 @@ API billing.
   that needs user action persists the result so another pass does not reopen
   the same challenge. The official client writes the isolated login.
   kae verifies identity and controls adoption into the managed store.
+  The [live provider check](ACCEPTANCE.md#dedicated-chrome-callback--live-providers-2026-12-03)
+  verified visible approval for both tools. Headless navigation returned
+  HTTP 403 on both providers. Confirm a provider-supported unattended
+  browser route before counting this fallback as successful renewal.
 - **Claude periodic job acceptance.** Verify the [per-user job](CLI.md#automatic-login-maintenance)
   with a live provider and the ordinary login Keychain. Confirm the selected
   store receives a usable replacement, and that an unavailable profile or an

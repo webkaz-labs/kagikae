@@ -198,7 +198,7 @@ func (app *App) reloginPreview(ctx context.Context, tool, name string, target re
 		report.ChromeReviewID = app.chromeReviewID(ctx, report.ChromeProfile)
 		if report.ChromeReviewID != "" && report.ChromeProfile != nil && report.ChromeProfile.Dedicated &&
 			report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
-			report.ChromeProfile.ApprovalPending = slices.Contains(app.pendingBrowserAccounts(ctx, tool), name)
+			report.ChromeProfile.ApprovalPending = len(app.pendingBrowserAccounts(ctx, tool, name)) != 0
 		}
 	}
 	if report.Evidence != "" {

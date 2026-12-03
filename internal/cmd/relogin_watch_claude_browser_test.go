@@ -128,7 +128,7 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 	if _, err := os.Lstat(candidates[0]); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the unapproved candidate survived: %v", err)
 	}
-	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolClaude); len(rows) != 1 || rows[0] != name {
+	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolClaude, ""); len(rows) != 1 || rows[0] != name {
 		t.Fatalf("automatic status lost the Claude browser handoff: %v", rows)
 	}
 	next := 0
@@ -136,16 +136,44 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != constants.ReloginWatchReloginNeeded {
 		t.Fatalf("Claude browser handoff was not reported: %+v: %v", report, err)
 	}
+	other := capture
+	other.Name = "side"
+	if err := account.Save(app.Paths.AccountDir(other.Tool, other.Name), other); err != nil {
+		t.Fatal(err)
+	}
+	if !app.provisionDedicatedChromeSelection(t.Context(), other.Tool, other.Name) {
+		t.Fatal("could not prepare the other dedicated profile")
+	}
+	otherProfile := app.reloginChromeProfile(other.Tool, other.Name)
+	writeFile(t, filepath.Join(dedicatedChromeRoot(app.Paths, otherProfile.dedicatedID), "Default", "Preferences"), "{}")
+	otherRoot := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(other.Name))
+	writeFile(t, filepath.Join(otherRoot, claudeNativeSelectorName), fixtureClaudeNativeStoreName+"\n")
+	writeFile(t, filepath.Join(otherRoot, fixtureClaudeNativeStoreName, ".claude.json"), `{"oauthAccount":`+record+`}`)
+	if status := app.reserveWatchBrowser(t.Context(), other.Tool, other.Name, claudeWatchBrowserTarget(otherProfile, filepath.Join(otherRoot, fixtureClaudeNativeStoreName), originalRevision)); status != "" {
+		t.Fatal("could not reserve the other browser handoff", status)
+	}
+	// The revision reader above fails if a named preview accesses the other login.
+	preview := app.reloginPreview(t.Context(), capture.Tool, name, reloginTarget{scope: constants.ReloginScopeSharedRun})
+	if preview.ChromeProfile == nil || !preview.ChromeProfile.ApprovalPending {
+		t.Fatal("the named preview lost its pending browser approval")
+	}
 	revision = originalRevision
 	revision.Modified = revision.Modified.Add(time.Second)
-	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolClaude); len(rows) != 0 {
+	selectedReader := selectedClaudeBrowserRevision
+	selectedClaudeBrowserRevision = func(ctx context.Context, app *App, candidate string) (keychain.LoginItemRevision, error) {
+		if candidate == filepath.Join(otherRoot, fixtureClaudeNativeStoreName) {
+			return keychain.LoginItemRevision{}, os.ErrNotExist
+		}
+		return selectedReader(ctx, app, candidate)
+	}
+	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolClaude, ""); len(rows) != 0 {
 		t.Fatal("a replacement Keychain revision inherited the old browser handoff")
 	}
 	legacy := reloginReviewDigest(profile.dedicatedID, selected)
 	if status := app.reserveWatchBrowser(t.Context(), constants.ToolClaude, name, legacy); status != "" {
 		t.Fatal("could not set up a pre-upgrade browser reservation", status)
 	}
-	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolClaude); len(rows) != 1 || rows[0] != name {
+	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolClaude, ""); len(rows) != 1 || rows[0] != name {
 		t.Fatalf("the pre-upgrade browser handoff was lost: %v", rows)
 	}
 }

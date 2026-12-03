@@ -94,7 +94,7 @@ func runAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action 
 	if opts.Format == formatJSON {
 		if action == "status" && report.Status != constants.ReloginAutomaticUnsupported &&
 			app.Env.Getenv(automaticPendingBrowserEnv) == "1" {
-			report.PendingBrowserAccounts = app.pendingBrowserAccounts(ctx, constants.ToolCodex)
+			report.PendingBrowserAccounts = app.pendingBrowserAccounts(ctx, constants.ToolCodex, "")
 		}
 		return encodeJSON(report)
 	}

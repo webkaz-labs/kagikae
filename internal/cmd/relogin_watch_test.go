@@ -561,7 +561,7 @@ func TestCodexHeadlessWatchRemembersBrowserPending(t *testing.T) {
 	if retries, err := app.readCodexWatchRetries(t.Context()); err != nil || retries.BrowserTarget != nil || retries.ClaudeBrowserTarget != nil {
 		t.Fatalf("browser handoff changed the legacy Codex cooldown schema: %v", err)
 	}
-	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolCodex); len(rows) != 1 || rows[0] != name {
+	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolCodex, ""); len(rows) != 1 || rows[0] != name {
 		t.Fatalf("automatic status lost the Codex browser handoff: %v", rows)
 	}
 	data, err := os.ReadFile(livePath)
@@ -569,7 +569,7 @@ func TestCodexHeadlessWatchRemembersBrowserPending(t *testing.T) {
 		t.Fatalf("the existing credential changed without approval: %v", err)
 	}
 	writeFile(t, livePath, string(live)+"\n")
-	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolCodex); len(rows) != 0 {
+	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolCodex, ""); len(rows) != 0 {
 		t.Fatal("a changed credential inherited the old browser handoff")
 	}
 }

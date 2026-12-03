@@ -49,7 +49,7 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 	if opts.Format == formatJSON {
 		if action == "status" && code == constants.ExitOK && app.requireConfigFile() == nil &&
 			app.Env.Getenv(automaticPendingBrowserEnv) == "1" {
-			report.PendingBrowserAccounts = app.pendingBrowserAccounts(ctx, constants.ToolClaude)
+			report.PendingBrowserAccounts = app.pendingBrowserAccounts(ctx, constants.ToolClaude, "")
 		}
 		if exit := encodeJSON(report); exit != constants.ExitOK {
 			return exit

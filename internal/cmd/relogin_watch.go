@@ -417,7 +417,7 @@ func (app *App) checkPendingCodexReloginForWatch(ctx context.Context, store prep
 	return nil
 }
 
-func (app *App) pendingBrowserAccounts(ctx context.Context, tool string) []string {
+func (app *App) pendingBrowserAccounts(ctx context.Context, tool, onlyAccount string) []string {
 	reservations, err := app.readWatchRetries(ctx, reloginWatchBrowserFile)
 	if err != nil {
 		return nil
@@ -425,6 +425,12 @@ func (app *App) pendingBrowserAccounts(ctx context.Context, tool string) []strin
 	targets, pending := reservations.BrowserTarget, app.codexBrowserApprovalPending
 	if tool == constants.ToolClaude {
 		targets, pending = reservations.ClaudeBrowserTarget, app.claudeBrowserApprovalPending
+	}
+	if onlyAccount != "" {
+		if target, ok := targets[onlyAccount]; ok && pending(ctx, onlyAccount, target) {
+			return []string{onlyAccount}
+		}
+		return nil
 	}
 	var accounts []string
 	for name, target := range targets {

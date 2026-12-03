@@ -277,6 +277,9 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, 
 			label := a.text("claudeQuota")
 			if reading != nil {
 				label = a.text("sharedClaudeQuota")
+				if collapsible {
+					label = a.text("sharedClaudeQuotaCompact")
+				}
 			}
 			if reading != nil {
 				description := a.text("sharedClaudeQuotaExplanation") + " · " + a.text("ageUnknown")
@@ -294,7 +297,7 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, 
 								angle = -90
 							}
 							ui.Icon(c, actionIcons["back"]).Size(10, 10).Rotate(angle).AccessHidden(true)
-							ui.Text(c, a.text("sharedClaudeQuotaCompact")).FontSize(t.Rem(.78))
+							ui.Text(c, label).FontSize(t.Rem(.78))
 						})
 					})
 				} else {

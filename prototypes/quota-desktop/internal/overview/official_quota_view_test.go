@@ -346,7 +346,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 	view.Frame()
 	const result = "5h · 87%"
 	if !view.HasText(a.text("officialClaudeQuotaResult")) || !view.HasText(result) ||
-		!view.HasText(a.text("sharedClaudeQuota")) || accountDisclosure(t, view, "claude / main").Name != account.Name ||
+		!view.HasText(a.text("sharedClaudeQuotaCompact")) || accountDisclosure(t, view, "claude / main").Name != account.Name ||
 		a.Accounts[0].Usage != nil || a.sharedClaudeUsage != local || !reflect.DeepEqual(a.limitEvents(testNow), forecast) ||
 		!view.Focused(action) {
 		t.Fatalf("official reading changed local usage, account, reset, or focus: %q", view.Texts())

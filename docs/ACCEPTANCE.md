@@ -114,6 +114,18 @@ window. These checks used the existing Keychain settings. They started no
 login or model request. Scheduled renewal and adoption at a due deadline
 remain unverified.
 
+### Scheduled Claude adoption — local provider fixture (2026-12-03)
+
+At candidate `8bc7cd63`, a Go test overlay extended the scheduled success
+case of `TestManagedClaudeReloginSelectsOnlyVerifiedStore`. Installed Chrome
+158.0.8127.89 started with no startup window, using a disposable dedicated
+profile and its mock Keychain. The scheduled browser route delivered one
+validated callback to the loopback listener. The managed renewal then
+selected the new store after matching the fixture identity and observing a
+later deadline and stable credential revision. This trial used a local
+authorization page and simulated Claude status and Keychain responses.
+Unattended renewal with a real Claude account remains an acceptance check.
+
 ### Installed Chrome profile selection and Codex browser login setup
 
 These installed-binary checks ran on 2026-11-27 independently of a kagikae

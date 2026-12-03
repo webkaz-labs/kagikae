@@ -322,7 +322,9 @@ func (app *App) preserveAndWriteManagedCodexLogin(ctx context.Context, observed 
 	if result.MaintenanceError != nil {
 		warnf("Codex login was updated, but older preserved copies could not be pruned.")
 	}
-	if err != nil && !errors.Is(err, preservation.ErrDisplaced) {
+	if errors.Is(err, preservation.ErrIncomplete) {
+		err = errors.Join(preservationError(err), preservation.ErrIncomplete)
+	} else if err != nil && !errors.Is(err, preservation.ErrDisplaced) {
 		err = preservationError(err)
 	}
 	return result.Record.ID, err

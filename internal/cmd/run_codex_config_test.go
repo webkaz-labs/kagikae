@@ -616,6 +616,7 @@ func TestPreparedCodexReloginAppliesAtNextInteractiveLaunch(t *testing.T) {
 		"inventory replaced during credential write",
 		"inventory replaced by final approval clock",
 		"approval expired during final backup read",
+		"cancelled cleanup failure",
 		"managed home replaced during final backup read",
 		"ready record no longer visible during credential write",
 	} {
@@ -632,7 +633,8 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 	if strings.HasPrefix(replacement, "inventory replaced") {
 		app.Paths.StateDir = filepath.Join(app.Paths.DataDir, "nested-state")
 	}
-	ctx := t.Context()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 	configureBrowserVerificationFixture(t, app)
 	writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
 	captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
@@ -732,14 +734,21 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 					moveDirectory()
 				}
 			}}
-		case "approval expired during final backup read":
-			app.backendForTest = preservationReadHook{Backend: backend, beforeRead: func() {
+		case "approval expired during final backup read", "cancelled cleanup failure":
+			hook := preservationReadHook{Backend: backend, beforeRead: func() {
 				if atFinalWrite() {
 					future := app.Now().Add(time.Hour)
 					app.Now = func() time.Time { return future }
 					replaced = true
 				}
 			}}
+			if replacement == "cancelled cleanup failure" {
+				hook.delete = func() error {
+					cancel()
+					return os.ErrPermission
+				}
+			}
+			app.backendForTest = hook
 		}
 		patch.SyncFile = func(f *os.File) error {
 			if replaced {
@@ -768,7 +777,7 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 				if !strings.HasPrefix(filepath.Base(f.Name()), ".kae-auth-") {
 					return sync(f)
 				}
-			case "inventory replaced by final approval clock", "managed home replaced during final backup read", "approval expired during final backup read":
+			case "inventory replaced by final approval clock", "managed home replaced during final backup read", "approval expired during final backup read", "cancelled cleanup failure":
 				return sync(f)
 			}
 			if replacement == "ready record no longer visible during credential write" {
@@ -807,6 +816,14 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 			err = applyErr
 		}
 		patch.SyncFile = sync
+		if replacement == "cancelled cleanup failure" {
+			records, inventoryErr := preservation.ListRecords(inventory)
+			if !replaced || ctx.Err() == nil || err == nil || !strings.Contains(err.Error(), "preservation inventory is incomplete") ||
+				readFile(t, auth) != string(old) || inventoryErr != nil || len(records) != 1 || records[0].State != constants.PreservationStateDeleting {
+				t.Fatalf("cancelled cleanup did not report the incomplete inventory: %v, %v", err, inventoryErr)
+			}
+			return
+		}
 		if replacement == "approval expired during final backup read" {
 			records, inventoryErr := preservation.ListRecords(inventory)
 			if !replaced || err != nil || browserCalls != 1 || readFile(t, auth) != string(old) ||
@@ -875,6 +892,14 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 type preservationReadHook struct {
 	secret.Backend
 	beforeRead func()
+	delete     func() error
+}
+
+func (b preservationReadHook) Delete(ctx context.Context, key string) error {
+	if b.delete != nil && strings.HasPrefix(key, secret.NSPreservation+"/") {
+		return b.delete()
+	}
+	return b.Backend.Delete(ctx, key)
 }
 
 func (b preservationReadHook) Get(ctx context.Context, key string) ([]byte, bool, error) {

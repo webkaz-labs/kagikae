@@ -438,7 +438,7 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, fence *
 	writeAuthorized := false
 	if !staged.expiresAt.IsZero() {
 		defer func() {
-			if err != nil && !writeAuthorized && ctx.Err() != nil && !preparedCodexUnavailable(err) {
+			if err != nil && !writeAuthorized && ctx.Err() != nil && !preparedCodexUnavailable(err) && !errors.Is(err, preservation.ErrIncomplete) {
 				err = preparedCodexApplyCancelled()
 			}
 		}()

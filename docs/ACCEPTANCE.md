@@ -1828,6 +1828,17 @@ exchange. The next normal managed launch completed a synthetic turn with
 the rotated token and made no additional exchange. The saved capture and
 global fixture login remained byte-identical.
 
+A repeat with signed CLI `8bc7cd63` and the scheduled trial's stock
+Codex 0.172.0 used the loopback provider with fictional credentials.
+The first JSON report in each case matched the scheduled trial's account,
+scope, and status checks. A healthy token made no provider request.
+A temporary provider failure preserved the credential, and a new watch
+process honored the saved retry interval. Once eligible, one exchange
+renewed the managed login. The next managed launch used that login
+without a second exchange. The saved capture and global fixture
+credential stayed byte-identical. This repeat used a disposable store
+and made no changes to the scheduled live trial.
+
 #### Browser approval on a running Codex App Server
 
 On 2026-12-01, stock Codex 0.172.0 ran in a temporary home with a

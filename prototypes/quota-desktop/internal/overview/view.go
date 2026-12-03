@@ -836,8 +836,11 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 		if compact {
 			title = row.key()
 		}
-		ui.Text(c, title).Grow(1).Basis(0).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2).
+		name := ui.Text(c, title).Grow(1).Basis(0).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2).
 			Label(heading).Tooltip(row.Name).FontSize(t.Rem(.95))
+		if compact {
+			name.MaxLines(2)
+		}
 		label := a.text("manageAccountAction")
 		actionButton(c.Key("detail-manage"), "manage", label, !compact).Shrink(0).
 			FocusBind(&a.focusTarget, "detail-manage").Disabled(!a.managementEnabled()).

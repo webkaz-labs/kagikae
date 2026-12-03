@@ -167,6 +167,37 @@ func TestDemoExpiryEvidenceOpensFromKeyboard(t *testing.T) {
 	}
 }
 
+func TestLongAccountDetailLeavesRoomForQuotaAtMinimumSize(t *testing.T) {
+	app := testApp()
+	app.Japanese = true
+	name := strings.Repeat("WWWWWWW-", 7) + "WWWWWWWW"
+	app.Accounts = app.Accounts[:1]
+	app.Accounts[0].Name = name
+	app.reconcile()
+	view := ui.NewTesterWith(app.View, 360, 420, ui.TesterOptions{
+		Preferences: ui.Preferences{TextScale: 1.5, ReduceMotion: true},
+	})
+	account := accountDisclosure(t, view, "claude / "+name)
+	if err := view.Click(account.Name); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := view.AccessByRole(ui.RoleHeading, app.text("details")+": claude/"+name); !ok {
+		t.Fatal("full account name is missing from the accessible heading")
+	}
+	body, ok := view.AccessByRole(ui.RoleScroll, app.text("details"))
+	if !ok || body.Bounds.H < 55 {
+		t.Fatalf("the account heading crowded out the detail body: %v", body.Bounds)
+	}
+	if first, ok := view.AccessByRole(ui.RoleHeading, "5h · 16%"); !ok || first.Offscreen {
+		t.Fatal("first quota reading is hidden")
+	}
+	view.Scroll(body.Bounds.X+body.Bounds.W/2, body.Bounds.Y+body.Bounds.H/2, 0, 60)
+	view.Frame()
+	if second, ok := view.AccessByRole(ui.RoleHeading, "7d · 95%"); !ok || second.Offscreen {
+		t.Fatal("scrolling cannot reach the second quota reading")
+	}
+}
+
 func TestAccountSelectionAndFilter(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.View, 450, 620)

@@ -668,12 +668,14 @@ change a bound credential store; stop sessions using that credential before
 relogin or restore. For a Codex `shared-config` store, the credential lease
 excludes managed client launches and the detached app-server. During cleanup,
 the guard removes its own unchanged private reference after reaping the App
-Server and before releasing the lease. An explicit Codex relogin can remove a
-private reference under the exclusive lease when its runtime directory is gone
-and the OS process check finds no process still using its socket path. It
-rechecks the reference and runtime directory before removal. Scheduled renewal
-and restore leave that reference in place. A direct launch outside kae can bypass
-these protections.
+Server and before releasing the lease. On macOS, manual managed relogin and
+prepared approval apply can remove a private terminal-local reference when its
+runtime directory is gone and the OS process check finds no process using its
+socket path. The command rechecks the store, reference and runtime directory.
+The data-root prepared-login lock serializes removal against publication by
+kae launchers with different runtime directories. Device-code login, scheduled
+renewal and restore leave that reference in place. A direct launch outside kae
+can bypass these protections.
 
 Relogin inferred from a Codex shared-config launch verifies the same canonical
 directory and filesystem identity under the exclusive credential lease or the

@@ -145,6 +145,21 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 	if a.browserRelogin != uncertain || a.browserApprovalOutcomes[row.key()] != uncertain {
 		t.Fatal("changing the profile cleared the recovery guard for an unconfirmed credential write")
 	}
+	returnedToOverview := false
+	a.ReturnOverview = func() { returnedToOverview = true }
+	retainedEditor := a.chromeMapping
+	reader := a.Reader
+	a.Reader = nil // The fixture has no App settings inventory runner.
+	a.projectAccountReturn = nil
+	a.managementSection = managementApp
+	view.Frame()
+	view.Key(0, ui.KeyEscape)
+	if !returnedToOverview || a.chromeMapping != retainedEditor {
+		t.Fatal("a hidden Chrome editor intercepted Escape in App settings")
+	}
+	a.Reader = reader
+	a.managementSection = managementAccount
+	view.Frame()
 	closeButton, ok := view.AccessByRole(ui.RoleButton, a.text("chromeMappingClose"))
 	if !ok {
 		t.Fatal("the editor's close action disappeared with reading details collapsed")

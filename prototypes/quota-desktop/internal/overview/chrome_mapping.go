@@ -165,6 +165,12 @@ func (a *App) chromeMappingView(c *ui.Context, row Account) {
 			})
 		return
 	}
+	// The picker popup gets Escape before this window-level fallback.
+	c.OnWindowShortcut(0, ui.KeyEscape, func() {
+		if !c.ShortcutRepeated() {
+			a.closeChromeMapping()
+		}
+	})
 	section := ui.Column(c.Key("chrome-mapping:" + row.key())).FillWidth().Gap(t.Space(1))
 	section.Children(func() {
 		ui.Row(c).FillWidth().Children(func() {

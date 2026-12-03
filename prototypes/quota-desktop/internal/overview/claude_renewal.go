@@ -9,51 +9,53 @@ const (
 
 func (a *App) claudeRenewalOverview(c *ui.Context) {
 	r := &a.claudeRenewal
-	if !a.automaticRenewalAvailable() || r.report.status == "" {
+	if !a.automaticRenewalAvailable() || r.report.status != "pending" || a.persistentKaeUnavailable() {
 		return
 	}
 	t := c.Theme()
-	if r.report.status == "pending" {
-		if a.persistentKaeUnavailable() {
+	ui.Column(c.Key("claude-renewal-consent")).FillWidth().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).
+		Background(t.Surface).Children(func() {
+		ui.Text(c, a.text("claudeRenewal")).Bold()
+		switch {
+		case r.request != nil:
+			a.claudeRenewalProgress(c, r, &a.focusTarget)
+			return
+		case r.failed:
+			a.automaticRenewalFeedback(c, "automaticRenewalFailed")
+			a.renewalButton(c.Key("claude-renewal-retry"), "refresh", "automaticRenewalRetry", "Claude").
+				FocusBind(&a.focusTarget, "claude-renewal-retry").Disabled(a.mutationRunning()).
+				HandleInput(ignoreRepeatedActivation).
+				OnClick(func() { a.runClaudeRenewalAction("status", &a.focusTarget, "claude-renewal-retry") })
 			return
 		}
-		ui.Column(c.Key("claude-renewal-consent")).FillWidth().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1)).
-			Background(t.Surface).Children(func() {
-			ui.Text(c, a.text("claudeRenewal")).Bold()
-			switch {
-			case r.request != nil:
-				a.claudeRenewalProgress(c, r, &a.focusTarget)
-				return
-			case r.failed:
-				a.automaticRenewalFeedback(c, "automaticRenewalFailed")
-				a.renewalButton(c.Key("claude-renewal-retry"), "refresh", "automaticRenewalRetry", "Claude").
-					FocusBind(&a.focusTarget, "claude-renewal-retry").Disabled(a.mutationRunning()).
-					HandleInput(ignoreRepeatedActivation).
-					OnClick(func() { a.runClaudeRenewalAction("status", &a.focusTarget, "claude-renewal-retry") })
-				return
-			}
-			if a.automaticRenewal.report.status != "pending" {
-				ui.Text(c, a.text("claudeRenewalConsent")).FillWidth().FontSize(t.Rem(.85))
-			}
-			busy := a.mutationRunning() || a.collectionBusy
-			ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
-				actionButton(c.Key("claude-renewal-enable"), "key", a.text("claudeRenewalEnable"), true).
-					FocusBind(&a.focusTarget, "claude-renewal-enable").Disabled(busy).
-					Description(a.text("claudeRenewalConsent")).Tooltip(a.text("claudeRenewalConsent")).
-					HandleInput(ignoreRepeatedActivation).
-					OnClick(func() { a.runClaudeRenewalAction(claudeRenewalFirstEnable, &a.focusTarget, "claude-renewal-enable") })
-				actionButton(c.Key("claude-renewal-decline"), "close", a.text("claudeRenewalDecline"), true).
-					FocusBind(&a.focusTarget, "claude-renewal-decline").Disabled(busy).
-					HandleInput(ignoreRepeatedActivation).
-					OnClick(func() { a.runClaudeRenewalAction("decline", &a.focusTarget, "claude-renewal-decline") })
-			})
+		if a.automaticRenewal.report.status != "pending" {
+			ui.Text(c, a.text("claudeRenewalConsent")).FillWidth().FontSize(t.Rem(.85))
+		}
+		busy := a.mutationRunning() || a.collectionBusy
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
+			actionButton(c.Key("claude-renewal-enable"), "key", a.text("claudeRenewalEnable"), true).
+				FocusBind(&a.focusTarget, "claude-renewal-enable").Disabled(busy).
+				Description(a.text("claudeRenewalConsent")).Tooltip(a.text("claudeRenewalConsent")).
+				HandleInput(ignoreRepeatedActivation).
+				OnClick(func() { a.runClaudeRenewalAction(claudeRenewalFirstEnable, &a.focusTarget, "claude-renewal-enable") })
+			actionButton(c.Key("claude-renewal-decline"), "close", a.text("claudeRenewalDecline"), true).
+				FocusBind(&a.focusTarget, "claude-renewal-decline").Disabled(busy).
+				HandleInput(ignoreRepeatedActivation).
+				OnClick(func() { a.runClaudeRenewalAction("decline", &a.focusTarget, "claude-renewal-decline") })
 		})
-		return
+	})
+}
+
+func (a *App) claudeRenewalOverviewStatus() string {
+	r := &a.claudeRenewal
+	if !a.automaticRenewalAvailable() || r.report.status == "" || r.report.status == "pending" {
+		return ""
 	}
-	if status := claudeRenewalStatus(r.report); !r.failed && status != "claudeRenewalUnavailable" {
-		ui.Text(c.Key("claude-renewal-status"), a.text("claudeRenewalOverview")+" · "+a.text(status)).
-			Padding(0, t.Space(2), t.Space(1)).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+	status := claudeRenewalStatus(r.report)
+	if r.failed {
+		status = "automaticRenewalFailed"
 	}
+	return a.text("claudeRenewalOverview") + " · " + a.text(status)
 }
 
 func claudeRenewalStatus(report automaticRenewalReport) string {
@@ -76,28 +78,24 @@ func (a *App) claudeRenewalSettings(c *ui.Context, busy bool) {
 	if r.report.status == "" && r.request == nil && !r.failed {
 		return
 	}
-	t := c.Theme()
-	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-		ui.Text(c, "Claude").Bold().Role(ui.RoleHeading).Level(3)
+	settingsRow(c.Key("settings-renewal-claude-row"), "Claude", 3, func() {
 		switch {
 		case r.request != nil:
 			a.claudeRenewalProgress(c, r, &a.managementFocusTarget)
 		case r.failed:
-			a.renewalSettingsStatus(c, "automaticRenewalFailed").Role(ui.RoleAlert).TextColor(t.Warning)
+			a.renewalSettingsStatus(c, "automaticRenewalFailed")
 		case r.report.status == "pending" && !a.persistentKaeUnavailable():
 			a.renewalSettingsStatus(c, "automaticRenewalPending")
 		default:
-			status := a.renewalSettingsStatus(c, claudeRenewalStatus(r.report))
-			if r.report.status == "job_not_registered" || r.report.status == "config_missing" {
-				status.Role(ui.RoleAlert).TextColor(t.Warning)
-			}
+			a.renewalSettingsStatus(c, claudeRenewalStatus(r.report))
 			switch r.report.reason {
 			case "job_cleanup_failed":
-				a.automaticRenewalFeedback(c, "claudeRenewalCleanupPending").Role(ui.RoleAlert).TextColor(t.Warning)
+				a.renewalSettingsStatus(c, "claudeRenewalCleanupPending")
 			case "job_binding_missing", "job_unverified":
-				a.automaticRenewalFeedback(c, "claudeRenewalBindingMissing").Role(ui.RoleAlert).TextColor(t.Warning)
+				a.renewalSettingsStatus(c, "claudeRenewalBindingMissing")
 			}
 		}
+	}, func() {
 		if action, label := claudeRenewalPrimaryAction(r); action != "" {
 			a.claudeRenewalSettingsAction(c, busy, action, label)
 		}
@@ -130,8 +128,11 @@ func claudeRenewalPrimaryAction(r *automaticRenewal) (action, label string) {
 
 func (a *App) claudeRenewalSettingsAction(c *ui.Context, busy bool, action, label string) {
 	key, icon := "settings-claude-renewal-"+action, "key"
-	if action == "status" || label == "claudeRenewalRegister" {
+	switch {
+	case action == "status" || label == "claudeRenewalRegister":
 		icon = "refresh"
+	case action == "disable":
+		icon = "close"
 	}
 	button := a.renewalButton(c.Key(key), icon, label, "Claude").FocusBind(&a.managementFocusTarget, key).
 		Disabled(busy || action != "status" && a.persistentKaeUnavailable()).HandleInput(ignoreRepeatedActivation).

@@ -922,7 +922,11 @@ func TestShortcutStatusInAppSettings(t *testing.T) {
 	for _, status := range []ShortcutStatus{ShortcutUnassigned, ShortcutFailed, ShortcutWindowOnly} {
 		a.ShortcutStatus = status
 		tt.Frame()
-		if !tt.HasText(heading) || !tt.HasText(a.text(string(status))) {
+		role := ui.RoleAlert
+		if status == ShortcutWindowOnly {
+			role = ui.RoleStatus
+		}
+		if state, ok := tt.AccessByRole(role, a.text(string(status))); !ok || !tt.HasText(heading) || (role == ui.RoleAlert && !state.Focusable) {
 			t.Fatal(status)
 		}
 	}

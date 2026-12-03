@@ -41,6 +41,14 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	if !ok {
 		t.Fatal("initial list has no dedicated global switch action")
 	}
+	for _, state := range []struct{ loading, failed bool }{{true, false}, {false, true}, {false, false}} {
+		a.loading, a.failed = state.loading, state.failed
+		tt.Frame()
+		action, found := tt.AccessByRole(ui.RoleButton, switchLabel)
+		if !found || action.Bounds != switchAction.Bounds || action.Disabled != (state.loading || state.failed) {
+			t.Fatalf("refresh state %+v moved the switch action from %v to %v or changed its availability (disabled=%t)", state, switchAction.Bounds, action.Bounds, action.Disabled)
+		}
+	}
 	tt.Move(switchAction.Bounds.X+switchAction.Bounds.W/2, switchAction.Bounds.Y+switchAction.Bounds.H/2)
 	tt.Advance(time.Second)
 	if !tt.HasText(switchLabel) {

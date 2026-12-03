@@ -21,8 +21,7 @@ const (
 
 func (a *App) appSettingsControls(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		ui.Text(c, a.text("theme")).Bold().Role(ui.RoleHeading).Level(2)
+	settingsRow(c.Key("settings-appearance-row"), a.text("theme"), 2, nil, func() {
 		ui.RadioGroup(c, func() {
 			for index, key := range []string{"system", "light", "dark"} {
 				choice := ui.Radio(c.Key(key), &a.ThemeIndex, index, a.text(key))
@@ -37,14 +36,14 @@ func (a *App) appSettingsControls(c *ui.Context) {
 	})
 	ui.Divider(c)
 	busy := a.mutationRunning() || a.collectionBusy
-	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		ui.Text(c, a.text("overviewSource")).Bold().Role(ui.RoleHeading).Level(2)
-		ui.Text(c, a.overviewSourceLabel()).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	settingsRow(c.Key("settings-source-row"), a.text("overviewSource"), 2, func() {
+		ui.Text(c, a.overviewSourceLabel()).MinWidth(0).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+	}, func() {
 		if a.cliIntent || a.live || a.managementCLI {
-			actionButton(c.Key("settings-demo"), "refresh", a.text("useDemo"), true).Disabled(busy).OnClick(func() { a.refresh(false) })
+			managementIconAction(c.Key("settings-demo"), "mark", a.text("useDemo")).Disabled(busy).OnClick(func() { a.refresh(false) })
 		}
 		if !a.live && (a.LiveSource != nil || a.Reader != nil) {
-			actionButton(c.Key("settings-cli"), "refresh", a.text("readCompact"), true).Disabled(a.loading || busy).OnClick(func() { a.refresh(true) })
+			managementIconAction(c.Key("settings-cli"), "sessions", a.text("readCompact")).Disabled(a.loading || busy).OnClick(func() { a.refresh(true) })
 		}
 	})
 	if a.Collector != nil {
@@ -67,6 +66,46 @@ func (a *App) appSettingsControls(c *ui.Context) {
 	}
 }
 
+func settingsRow(c *ui.Context, label string, level int, status, controls func()) {
+	t := c.Theme()
+	width, _ := c.Size()
+	wide := width >= 640 && c.Preferences().TextScale <= 1
+	row := ui.Grid(c).FillWidth().AlignItems(ui.Center).GapX(t.Space(2)).GapY(t.Space(.5))
+	if wide {
+		row.ColumnTracks(ui.Fixed(152), ui.Fixed(192), ui.Fr(1))
+	} else {
+		row.ColumnTracks(ui.FitContent(), ui.Fr(1))
+	}
+	row.Children(func() {
+		ui.Text(c, label).Bold().MinWidth(0).Role(ui.RoleHeading).Level(level)
+		if status != nil {
+			ui.Column(c.Key("status")).MinWidth(0).Gap(t.Space(.5)).Children(status)
+		}
+		actions := ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1))
+		if wide {
+			actions.ColumnStart(3)
+		} else {
+			actions.ColumnStart(1).RowStart(2).ColumnSpan(-1)
+		}
+		actions.Children(controls)
+	})
+}
+
+func settingsStatus(c *ui.Context, full, label, icon string, color ui.Color, role ui.Role) {
+	t := c.Theme()
+	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(t.Space(1)).Role(role).Label(full)
+	if label != full {
+		row.Tooltip(full).Focusable()
+	}
+	row.Children(func() {
+		ui.Icon(c, actionIcons[icon]).Size(t.Rem(1), t.Rem(1)).Shrink(0).TextColor(color).AccessHidden(true)
+		text := ui.Text(c, label).Grow(1).MinWidth(0).FontSize(t.Rem(.85)).AccessHidden(true)
+		if role == ui.RoleAlert {
+			text.TextColor(color)
+		}
+	})
+}
+
 func (a *App) shortcutSettings(c *ui.Context) {
 	t := c.Theme()
 	label := a.text("globalShortcut")
@@ -75,29 +114,38 @@ func (a *App) shortcutSettings(c *ui.Context) {
 		message = fmt.Sprintf(a.text("shortcutAssignedKeys"), a.ShortcutAssignedKeys)
 	}
 	if a.ShortcutStatus == ShortcutRegistered || a.ShortcutStatus == ShortcutAssigned {
-		a.settingsDisclosure(c.Key("settings-shortcut"), "settings-shortcut", label, "", func() {
+		a.settingsDisclosure(c.Key("settings-shortcut"), "settings-shortcut", label, message, func() {
 			ui.Text(c, message).FillWidth().FontSize(t.Rem(.85)).Role(ui.RoleStatus)
 		})
 		return
 	}
 	ui.Text(c, label).Bold().Role(ui.RoleHeading).Level(2)
-	status := ui.Text(c, message).FillWidth().FontSize(t.Rem(.85)).Role(ui.RoleStatus)
-	if a.ShortcutStatus == ShortcutFailed || a.ShortcutStatus == ShortcutUnassigned {
-		status.Role(ui.RoleAlert).TextColor(t.Warning)
+	switch a.ShortcutStatus {
+	case ShortcutFailed:
+		settingsStatus(c, message, a.text("shortcutFailedBrief"), "warning", t.Warning, ui.RoleAlert)
+	case ShortcutUnassigned:
+		settingsStatus(c, message, a.text("shortcutUnassignedBrief"), "warning", t.Warning, ui.RoleAlert)
+	default:
+		settingsStatus(c, message, message, "info", t.TextMuted, ui.RoleStatus)
 	}
 }
 
 func (a *App) renewalSettings(c *ui.Context, busy bool) {
 	t := c.Theme()
 	ui.Divider(c)
-	ui.Text(c, a.text("automaticRenewal")).Bold().Role(ui.RoleHeading).Level(2)
-	switch {
-	case a.persistentKaeUnavailable():
+	unavailable := a.persistentKaeUnavailable()
+	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+		ui.Text(c, a.text("automaticRenewal")).Bold().Role(ui.RoleHeading).Level(2)
+		if !unavailable {
+			ui.Box(c.Key("settings-renewal-scope")).Size(24, 24).Shrink(0).Center().Radius(t.Radius).
+				Role(ui.RoleImage).Label(a.text("settingsRenewalHelp")).Tooltip(a.text("settingsRenewalScope")).Focusable().
+				Children(func() {
+					ui.Icon(c, actionIcons["info"]).Size(16, 16).TextColor(t.TextMuted).AccessHidden(true)
+				})
+		}
+	})
+	if unavailable {
 		a.automaticRenewalFeedback(c, "persistentKaeSetup").Role(ui.RoleAlert).TextColor(t.Warning)
-	case a.automaticRenewal.report.status == "enabled", a.automaticRenewal.report.status == "disabled",
-		a.claudeRenewal.report.status == "active", a.claudeRenewal.report.status == "disabled",
-		a.claudeRenewal.report.status == "job_not_registered":
-		ui.Text(c, a.text("settingsRenewalScope")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	}
 	a.codexRenewalSettings(c, busy)
 	a.claudeRenewalSettings(c, busy)
@@ -142,7 +190,7 @@ func (a *App) claudeStatuslineSettings(c *ui.Context) {
 		}
 		feedback := ui.Local(hint, "copy", func() string { return "" })
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-			actionButton(c.Key("copy-claude-statusline"), "copy", a.text("claudeStatuslineCopy"), true).
+			managementIconAction(c.Key("copy-claude-statusline"), "copy", a.text("claudeStatuslineCopy")).
 				OnClick(func() {
 					command := a.claudeStatuslineCommand()
 					if command == "" {
@@ -189,17 +237,19 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	ui.Divider(c)
 	localOnly := a.localQuotaOnly()
 	enabled := a.collectionActive()
-	action := "collectionStart"
+	action, icon := "collectionStart", "play"
 	if enabled {
-		action = "collectionStop"
+		action, icon = "collectionStop", "pause"
 	}
 	a.collectionSettingsSources(c, busy, enabled)
-	ui.Row(c.Key("settings-collection-row")).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		ui.Text(c, a.text("collectionSettings")).Bold().Role(ui.RoleHeading).Level(2)
-		if !a.managementCollectionPinned() {
-			ui.Text(c, a.collectionStatus()).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+	var status func()
+	if !a.managementCollectionPinned() {
+		status = func() {
+			ui.Text(c, a.collectionStatus()).MinWidth(0).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
-		actionButton(c.Key("settings-collection"), "activity", a.text(action), true).
+	}
+	settingsRow(c.Key("settings-collection-row"), a.text("collectionSettings"), 2, status, func() {
+		managementIconAction(c.Key("settings-collection"), icon, a.text(action)).
 			Disabled(busy).HandleInput(ignoreRepeatedActivation).OnClick(func() { a.SetCollectionEnabled(!enabled) })
 	})
 	a.collectionSettingsDetails(c, busy, localOnly)

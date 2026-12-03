@@ -215,7 +215,7 @@ func (a *App) switchAccountTarget(key string, restart bool) (switchTarget, bool)
 }
 
 func (a *App) switchTargetForAccount(row Account, restart bool) (switchTarget, bool) {
-	if !a.live || a.Switcher == nil || a.loading || a.failed {
+	if !a.live || a.Switcher == nil {
 		return switchTarget{}, false
 	}
 	target := switchTarget{Tool: row.Tool, Account: row.Name, Restart: restart}

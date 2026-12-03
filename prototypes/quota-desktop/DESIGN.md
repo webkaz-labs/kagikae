@@ -229,8 +229,9 @@ Acceptance checks:
   off controls after confirmation. If renewal is on and the watcher is
   stopped, Settings offers to start it. The renewal setting is absent in demo and
   local-only mode. For a CLI that supports scheduled Claude renewal, the overview
-  also shows the separate Claude choice and its schedule. A verified schedule
-  displays as scheduled between passes. If registration is missing, Settings
+  presents a choice until consent is recorded. Afterward the Settings icon's
+  tooltip shows the Claude status. Settings shows a verified schedule between
+  passes and, if registration is missing,
   offers to register the job. A disable result or a successful status read can
   report a saved Claude opt-out with cleanup pending. Settings shows renewal
   as off and offers to retry disable. Only a successful disable clears pending

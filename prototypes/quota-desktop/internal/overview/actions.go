@@ -25,6 +25,8 @@ var actionIcons = func() map[string]*ui.SVG {
 		"check":    "m5 12 4 4L19 6",
 		"copy":     "M9 8h11v13H9zM15 8V3H4v13h5",
 		"refresh":  "M20 11a8 8 0 1 0-2 7M20 4v7h-7",
+		"play":     "M8 5l12 7-12 7z",
+		"pause":    "M9 5v14m6-14v14",
 		"settings": "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M10 15v6",
 		"manage":   "M4 5h16v14H4zM4 9h16M10 9v10",
 		"info":     "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v6m0-10h.01",
@@ -57,6 +59,11 @@ func actionButtonBase(c *ui.Context, icon, label string, showText bool) ui.Eleme
 }
 
 const overviewActionSize = 34
+
+func managementIconAction(c *ui.Context, icon, label string) ui.Element {
+	return actionButtonBase(c, icon, label, false).Tooltip(label).
+		Size(overviewActionSize, overviewActionSize).Shrink(0).Padding(0).Center()
+}
 
 func accountAction(c *ui.Context, icon, label string, warning, disabled bool) ui.Element {
 	t := c.Theme()

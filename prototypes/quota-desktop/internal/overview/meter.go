@@ -273,28 +273,19 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 		historical = len(windows) != 0
 	}
 	slots := overviewPeriodSlots(row, windows)
-	var label, hint string
-	if len(windows) == 0 {
-		switch {
-		case row.Tool == "claude" && row.Name != "" && a.currentSharedClaudeQuota(now) != nil:
-			label, hint = a.text("claudeSharedOnly"), a.text("claudeSharedOnlyHint")
-		case len(slots) == 0:
-			label = a.text("quotaUnsupported")
-			if expectsOverviewPeriods(row) {
-				label, hint = a.text("noReading"), a.text("noReadingHint")
-			}
-			ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(hint)
-			return
+	if len(windows) == 0 && len(slots) == 0 {
+		label, hint := a.text("quotaUnsupported"), ""
+		if expectsOverviewPeriods(row) {
+			label, hint = a.text("noReading"), a.text("noReadingHint")
 		}
+		ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(hint)
+		return
 	}
 	columns := 2
 	if c.Preferences().TextScale > 1 || len(slots) == 1 {
 		columns = 1
 	}
 	layout := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
-	if c.Preferences().TextScale <= 1 && label != "" {
-		layout.Column().AlignItems(ui.Stretch)
-	}
 	layout.Children(func() {
 		old := a.readingStale(row, now)
 		grid := ui.Grid(c).Grow(1).MinWidth(0).Columns(columns).AlignItems(ui.Start).GapX(t.Space(2)).GapY(t.Space(.75))
@@ -307,9 +298,6 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 				}
 			}
 		})
-		if label != "" {
-			ui.Text(c, label).MaxWidthPercent(40).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(hint).Tooltip(hint)
-		}
 	})
 }
 
@@ -338,7 +326,7 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 				number.Padding(0, t.Space(1.5)).Radius(t.Radius).Background(t.SurfaceHover)
 			}
 		})
-		if !present || (old && w.Used >= 100) {
+		if !present {
 			return
 		}
 		if w.Used < 100 {
@@ -354,7 +342,10 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 				return
 			}
 			countdown, moment := a.reachedResetParts(w, now, false)
-			ui.Text(c, countdown).Shrink(0)
+			timer := ui.Text(c, countdown).Shrink(0)
+			if old {
+				timer.Opacity(0).AccessHidden(true)
+			}
 			ui.Text(c, moment).Shrink(0)
 		})
 	})

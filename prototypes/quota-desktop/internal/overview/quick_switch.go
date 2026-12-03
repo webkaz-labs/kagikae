@@ -51,7 +51,7 @@ func (a *App) backFromQuickSwitch() {
 	for _, row := range a.visibleAccounts() {
 		if row.key() == a.quickSwitchSource {
 			a.focusTarget = "account:" + a.quickSwitchSource
-			if _, ok := a.switchTargetForAccount(row, false); ok && !a.collectionBusy && !a.mutationRunning() {
+			if _, ok := a.switchTargetForAccount(row, false); ok && !a.quickSwitchDisabled() {
 				a.focusTarget = "quick-switch:" + a.quickSwitchSource
 			}
 			return
@@ -61,6 +61,10 @@ func (a *App) backFromQuickSwitch() {
 	if a.accountSearchOpen {
 		a.focusTarget = "account-query"
 	}
+}
+
+func (a *App) quickSwitchDisabled() bool {
+	return a.loading || a.failed || a.mutationRunning() || a.collectionBusy
 }
 
 func (a *App) cancelQuickSwitchRead() {

@@ -871,8 +871,9 @@ func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
 	a.applyQuota(quotaSnapshot{SharedClaudeUsage: reading, ObservedAt: testNow})
 	a.Accounts = []Account{{Tool: "claude", Name: "main"}}
 	a.collectionState = "collecting"
-	meters := ui.NewTester(func(c *ui.Context) { a.accountMeters(c, a.Accounts[0], testNow) }, 450, 150)
-	if !meters.HasText(a.text("claudeSharedOnly")) || meters.HasText("100%") {
+	meters := ui.NewTester(func(c *ui.Context) { a.accountRow(c, a.Accounts[0], testNow, 0) }, 450, 150)
+	row := accountDisclosure(t, meters, "claude / main")
+	if !strings.Contains(row.Description, a.text("claudeSharedOnlyHint")) || meters.HasText("100%") {
 		t.Fatal("an account without a reading should point to shared data without inheriting its percentage")
 	}
 	a.forecastOpen = true

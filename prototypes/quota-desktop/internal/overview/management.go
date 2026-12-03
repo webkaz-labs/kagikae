@@ -624,11 +624,24 @@ func (a *App) ManagementView(c *ui.Context) {
 				}
 			})
 			if a.projectAccountReturn != nil {
-				actionButton(c.Key(projectAccountBackFocus), "back", a.text("projectAccountBack"), true).
+				back := managementIconAction(c.Key(projectAccountBackFocus), "back", a.text("projectAccountBack")).
 					FocusBind(&a.managementFocusTarget, projectAccountBackFocus).HandleInput(ignoreRepeatedActivation).OnClick(a.returnToProjectAccountOrigin)
+				back.OnShortcut(0, ui.KeyEscape, func() {
+					if c.ShortcutRepeated() {
+						return
+					}
+					if a.managementPlanDetails {
+						a.closeManagementPlanDetails()
+					} else {
+						a.returnToProjectAccountOrigin()
+					}
+				})
 			} else if a.ReturnOverview != nil {
-				actionButton(c.Key("management-overview"), "back", a.text("managementOverview"), true).
+				back := managementIconAction(c.Key("management-overview"), "back", a.text("managementOverview")).
 					FocusBind(&a.managementFocusTarget, "management-overview").OnClick(a.ReturnOverview)
+				if a.managementPlanDetails {
+					back.OnShortcut(0, ui.KeyEscape, a.closeManagementPlanDetails)
+				}
 			}
 		})
 		if notice != "" {

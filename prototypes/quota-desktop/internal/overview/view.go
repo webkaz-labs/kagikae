@@ -147,7 +147,12 @@ func (a *App) View(c *ui.Context) {
 				if !a.managementEnabled() {
 					manage.Description(a.text("managementUnconnected"))
 				}
-				actionButton(c.Key("settings"), "settings", a.text("settingsAction"), false).FocusBind(&a.focusTarget, "settings").Disabled(a.Manage == nil).OnClick(a.requestAppSettings)
+				settings := actionButton(c.Key("settings"), "settings", a.text("settingsAction"), false).
+					FocusBind(&a.focusTarget, "settings").Disabled(a.Manage == nil).OnClick(a.requestAppSettings)
+				if status := a.claudeRenewalOverviewStatus(); status != "" {
+					help := a.text("settingsAction") + "\n" + status
+					settings.Description(help).Tooltip(help)
+				}
 				if a.Dismiss != nil {
 					actionButton(c.Key("hide"), "close", a.text("hide"), false).Tooltip(a.text("hide")).OnClick(a.Dismiss)
 				}
@@ -274,9 +279,9 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, 
 				label = a.text("sharedClaudeQuota")
 			}
 			if reading != nil {
-				description := a.text("ageUnknown")
+				description := a.text("sharedClaudeQuotaExplanation") + " · " + a.text("ageUnknown")
 				if !reading.ObservedAt.IsZero() {
-					description = a.quotaEvidenceTime(reading, "01/02 15:04") + " · " + description
+					description += " · " + a.quotaEvidenceTime(reading, "01/02 15:04")
 				}
 				if collapsible {
 					ui.ButtonBase(c.Key(sharedClaudeDisclosureKey)).Role(ui.RoleDisclosure).Label(label).
@@ -289,7 +294,7 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, 
 								angle = -90
 							}
 							ui.Icon(c, actionIcons["back"]).Size(10, 10).Rotate(angle).AccessHidden(true)
-							ui.Text(c, label).FontSize(t.Rem(.78))
+							ui.Text(c, a.text("sharedClaudeQuotaCompact")).FontSize(t.Rem(.78))
 						})
 					})
 				} else {
@@ -455,7 +460,7 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 	rows := a.visibleAccounts()
 	refs := make([]overviewRowRef, 0, len(rows)+8)
 	if a.automaticRenewalAvailable() &&
-		(a.automaticRenewal.report.status == "pending" || a.claudeRenewal.report.status != "") {
+		(a.automaticRenewal.report.status == "pending" || a.claudeRenewal.report.status == "pending") {
 		refs = append(refs, overviewRowRef{"renewal", ""})
 	}
 	counts := make(map[string]int)
@@ -643,7 +648,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	for _, period := range overviewMissingPeriods(row, windows) {
 		details = append(details, period+" "+a.text("unknown"))
 	}
-	if len(windows) == 0 && row.Tool == "claude" && a.currentSharedClaudeQuota(now) != nil {
+	sharedOnly := len(windows) == 0 && row.Tool == "claude" && a.currentSharedClaudeQuota(now) != nil
+	if sharedOnly {
 		details = append(details, a.text("claudeSharedOnlyHint"))
 	}
 	expanded := a.detailOpen && rowKey == a.selected
@@ -759,6 +765,10 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 						ui.Icon(c, actionIcons[update.icon]).Size(14, 14).Shrink(0).TextColor(color).
 							Role(ui.RoleImage).Label(indicator).Tooltip(indicator)
 					}
+					if sharedOnly {
+						ui.Icon(c, actionIcons["info"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).
+							Role(ui.RoleImage).Label(a.text("claudeSharedOnly")).Tooltip(a.text("claudeSharedOnlyHint"))
+					}
 					angle := float32(180)
 					if expanded {
 						angle = -90
@@ -793,7 +803,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 
 func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTarget) {
 	label := a.quickSwitchLabel(target)
-	accountAction(c.Key("quick-switch:"+rowKey), "mark", label, false, a.mutationRunning() || a.collectionBusy).
+	accountAction(c.Key("quick-switch:"+rowKey), "mark", label, false, a.quickSwitchDisabled()).
 		FocusBind(&a.focusTarget, "quick-switch:"+rowKey).HandleInput(ignoreRepeatedActivation).
 		OnClick(func() { a.startQuickSwitch(rowKey) })
 }

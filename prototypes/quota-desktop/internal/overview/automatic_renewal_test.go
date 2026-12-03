@@ -150,7 +150,7 @@ func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {
 			assertCall("status")
 			settings := ui.NewTester(a.ManagementView, 820, 650)
 			if initial == "accept" {
-				if !settings.HasText(a.text("automaticRenewalNotRunning")) {
+				if _, ok := settings.AccessByRole(ui.RoleAlert, a.text("automaticRenewalNotRunning")); !ok {
 					t.Fatalf("enabled preference did not show the stopped watcher: %v", settings.Texts())
 				}
 				if err := settings.Click(a.text("automaticRenewalStart")); err != nil {
@@ -163,7 +163,7 @@ func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {
 			if initial == "decline" {
 				toggle, label, wanted = "enable", enable, a.text("automaticRenewalOff")
 			}
-			if !settings.HasText(wanted) {
+			if _, ok := settings.AccessByRole(ui.RoleStatus, wanted); !ok {
 				t.Fatalf("setting did not show %s: %v", wanted, settings.Texts())
 			}
 			if err := settings.Click(label); err != nil {
@@ -260,7 +260,9 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 	}
 	assertCall("enable-first-use")
 	panel.Frame()
-	if !panel.HasText(a.text("claudeRenewalOverview")+" · "+a.text("claudeRenewalScheduled")) ||
+	renewalStatus := a.text("claudeRenewalOverview") + " · " + a.text("claudeRenewalScheduled")
+	settingsButton, settingsFound := panel.AccessByRole(ui.RoleButton, a.text("settingsAction"))
+	if panel.HasText(renewalStatus) || !settingsFound || !strings.Contains(settingsButton.Description, renewalStatus) ||
 		a.automaticRenewal.report.status != "disabled" || panel.HasText(a.text("claudeRenewalEnable")) {
 		t.Fatalf("expected scheduled Claude renewal and unchanged Codex consent: %v", panel.Texts())
 	}
@@ -272,8 +274,9 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 	disable := "Claude: Turn off automatic renewal"
 	enable := "Claude: Enable automatic renewal"
 	retry := "Claude: Retry turning off"
-	if !settings.HasText("Scheduled") || settings.HasText(a.text("claudeRenewalRegister")) ||
-		settings.HasText(a.text("automaticRenewalNotRunning")) || !settings.Focused(disable) {
+	_, scheduled := settings.AccessByRole(ui.RoleStatus, a.text("claudeRenewalScheduled"))
+	_, stopped := settings.AccessByRole(ui.RoleAlert, a.text("automaticRenewalNotRunning"))
+	if !scheduled || settings.HasText(a.text("claudeRenewalRegister")) || stopped || !settings.Focused(disable) {
 		t.Fatalf("expected focused Claude Disable and no registration recovery for an idle job: %v", settings.Texts())
 	}
 	if node, ok := settings.AccessByRole(ui.RoleButton, disable); !ok || !node.Focused {
@@ -285,8 +288,9 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 	}
 	assertCall("disable")
 	settings.Frame()
-	if a.claudeRenewal.report.reason != "job_cleanup_failed" || !settings.HasText(a.text("automaticRenewalOff")) ||
-		!settings.HasText(a.text("claudeRenewalCleanupPending")) || !settings.Focused(retry) {
+	_, off := settings.AccessByRole(ui.RoleStatus, a.text("claudeRenewalOff"))
+	_, cleanup := settings.AccessByRole(ui.RoleAlert, a.text("claudeRenewalCleanupPending"))
+	if a.claudeRenewal.report.reason != "job_cleanup_failed" || !off || !cleanup || !settings.Focused(retry) {
 		t.Fatalf("expected a revoked choice and focused disable retry: %v", settings.Texts())
 	}
 	a.setManagementSection(managementApp)
@@ -384,8 +388,9 @@ func TestClaudeAutomaticRenewalColdStatusKeepsCleanupPending(t *testing.T) {
 				return a.claudeRenewal.request == nil && a.automaticRenewal.request == nil
 			})
 			settings := ui.NewTester(a.ManagementView, 820, 650)
+			_, feedback := settings.AccessByRole(ui.RoleAlert, a.text(tc.feedback))
 			if tc.readFailed {
-				if r := a.claudeRenewal; !r.failed || r.report.reason != tc.reason || !settings.HasText(a.text(tc.feedback)) {
+				if r := a.claudeRenewal; !r.failed || r.report.reason != tc.reason || !feedback {
 					t.Fatalf("failed status hid the retry or lost cleanup: %+v, %v", r.report, settings.Texts())
 				}
 				if _, ok := settings.AccessByRole(ui.RoleButton, "Claude: Check renewal settings"); !ok {
@@ -394,7 +399,7 @@ func TestClaudeAutomaticRenewalColdStatusKeepsCleanupPending(t *testing.T) {
 				return
 			}
 			_, off := settings.AccessByRole(ui.RoleStatus, a.text("claudeRenewalOff"))
-			if r := a.claudeRenewal; r.failed || !off || r.report.reason != tc.reason || !settings.HasText(a.text(tc.feedback)) {
+			if r := a.claudeRenewal; r.failed || !off || r.report.reason != tc.reason || !feedback {
 				t.Fatalf("expected Claude off with pending cleanup, got %+v and %v", r.report, settings.Texts())
 			}
 			if _, ok := settings.AccessByRole(ui.RoleButton, "Claude: Retry turning off"); !ok {
@@ -644,5 +649,70 @@ func TestAutomaticRenewalRejectsNonExactReportsAndKeepsLocalModeInert(t *testing
 	a.setManagementSection(managementApp)
 	if a.automaticRenewal.request != nil || a.automaticRenewalAvailable() {
 		t.Fatal("local-only mode enabled automatic renewal controls or I/O")
+	}
+}
+
+func TestSettingsRenewalActionAlignment(t *testing.T) {
+	for _, size := range []struct {
+		width   int
+		scale   float32
+		stacked bool
+	}{{820, 1, false}, {360, 1.5, true}} {
+		t.Run(fmt.Sprintf("%d-%.1f", size.width, size.scale), func(t *testing.T) {
+			a, calls := managementNavigationFixture(t)
+			a.Japanese, a.cliIntent = true, true
+			a.Collector = &Collector{}
+			a.collectionState = "stopped"
+			a.ConfigureAutomaticRenewal(runner.SwitchRun(a.Reader.run))
+			a.automaticRenewal.report = automaticRenewalReport{status: "enabled", running: true}
+			a.claudeRenewal.report.status = "active"
+			a.managementSection = managementApp
+			view := ui.NewTesterWith(a.ManagementView, size.width, 1000, ui.TesterOptions{
+				Preferences: ui.Preferences{TextScale: size.scale, ReduceMotion: true},
+			})
+			var first ui.Rect
+			for _, provider := range []string{"Codex", "Claude"} {
+				heading, ok := view.AccessByRole(ui.RoleHeading, provider)
+				name := fmt.Sprintf(a.text("automaticRenewalActionName"), provider, a.text("automaticRenewalDisable"))
+				action, found := view.AccessByRole(ui.RoleButton, name)
+				if !ok || !found || action.Offscreen || action.Bounds.X < 0 || action.Bounds.X+action.Bounds.W > float32(size.width) {
+					t.Fatalf("unreachable %s setting: heading=%+v action=%+v", provider, heading, action)
+				}
+				if provider == "Claude" && first.X != action.Bounds.X {
+					t.Fatalf("actions start at different positions: Codex=%+v Claude=%+v", first, action.Bounds)
+				}
+				if size.stacked && action.Bounds.Y < heading.Bounds.Y+heading.Bounds.H {
+					t.Fatalf("%s action overlaps its label row at large text: heading=%+v action=%+v", provider, heading.Bounds, action.Bounds)
+				}
+				first = action.Bounds
+			}
+			if !size.stacked {
+				full := a.text("automaticRenewalOn")
+				status, ok := view.AccessByRole(ui.RoleStatus, full)
+				_, expanded := view.AccessByRole(ui.RoleTooltip, full)
+				if !ok || expanded || view.HasText(a.text("settingsRenewalScope")) {
+					t.Fatalf("expected a compact watcher status with accessible detail: %+v", status)
+				}
+				view.Move(status.Bounds.X+status.Bounds.W/2, status.Bounds.Y+status.Bounds.H/2)
+				view.Advance(time.Second)
+				if _, shown := view.AccessByRole(ui.RoleTooltip, full); !shown {
+					t.Fatal("hovering the watcher status did not reveal its full text")
+				}
+				for _, key := range []string{"useDemo", "collectionStart", "collectionStop"} {
+					if key == "collectionStop" {
+						a.collectionEnabled = true
+						a.collectionState = "collecting"
+						view.Frame()
+					}
+					button, ok := view.AccessByRole(ui.RoleButton, a.text(key))
+					if !ok || button.Bounds.X != first.X {
+						t.Fatalf("%s starts outside the action column: %+v, want x=%v", key, button, first.X)
+					}
+				}
+			}
+			if calls.Load() != 0 {
+				t.Fatal("rendering Settings issued a request")
+			}
+		})
 	}
 }

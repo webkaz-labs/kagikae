@@ -13,6 +13,11 @@ func (a *App) switchView(c *ui.Context) {
 	})
 }
 
+func (a *App) closeManagementPlanDetails() {
+	a.managementPlanDetails = false
+	a.managementFocusTarget = switchPreviewKey
+}
+
 func (a *App) managementSwitchControls(c *ui.Context) {
 	t := c.Theme()
 	if a.quickSwitchTarget != nil && !a.switchApplying {
@@ -57,10 +62,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 			a.switchResidentView(c, plan, false)
 			a.sessionDisclosure(c, switchPreviewKey, a.text("quickSwitchDetails"), &a.managementPlanDetails)
 			if a.managementPlanDetails {
-				c.OnWindowShortcut(0, ui.KeyEscape, func() {
-					a.managementPlanDetails = false
-					a.managementFocusTarget = switchPreviewKey
-				})
+				c.OnWindowShortcut(0, ui.KeyEscape, a.closeManagementPlanDetails)
 				ui.Text(c, a.text("switchAdvisory")).FillWidth().FontSize(t.Rem(.8))
 				a.switchPlanActions(c, plan)
 				a.switchPreviewButton(c, "switch-preview-repeat")

@@ -911,12 +911,20 @@ func (a *App) managementAppView(c *ui.Context) {
 }
 
 func (a *App) managementRefreshControl(c *ui.Context) {
-	if a.managementLoading {
-		ui.Text(c, a.text("readingManagement")).Role(ui.RoleStatus)
-	}
 	pinReadback := a.managementSection == managementTool && a.currentProjectPinOperation() != nil
-	actionButton(c, "refresh", a.text("refreshManagement"), true).AlignSelf(ui.Start).Disabled(!a.canReadManagement() || a.managementLoading || pinReadback).
-		OnClick(func() { a.readVisibleManagement(c, true) })
+	ui.Box(c).AlignSelf(ui.Start).Children(func() {
+		icon := "refresh"
+		if a.managementLoading {
+			icon = "clock"
+			ui.Box(c).Absolute().Size(1, 1).Role(ui.RoleStatus).Label(a.text("readingManagement"))
+		}
+		button := managementIconAction(c, icon, a.text("refreshManagement")).
+			Disabled(!a.canReadManagement() || a.managementLoading || pinReadback).
+			OnClick(func() { a.readVisibleManagement(c, true) })
+		if a.managementLoading {
+			button.Description(a.text("readingManagement")).Tooltip(a.text("readingManagement"))
+		}
+	})
 }
 
 func (a *App) managementInventoryContext(c *ui.Context, result *managementResult) {

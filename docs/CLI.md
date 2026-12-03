@@ -2640,6 +2640,8 @@ even when the account is also used globally or in a bound directory.
   App Server and the same managed store. The server is stopped before the
   command releases its lease. If a fresh approval is needed, macOS opens the
   configured Chrome profile and applies the verified login in the same command.
+  An explicit relogin can clear a leftover App Server reference when its runtime
+  directory is gone and no process still uses the recorded socket path.
   On macOS, an interactive relogin with no browser mapping first prepares a
   dedicated profile. On Linux, or when macOS has no selectable profile or the
   configured directory is missing, device-code approval is available. An unconfirmed

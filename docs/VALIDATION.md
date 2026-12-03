@@ -274,6 +274,9 @@ function's use of its exit status are only observable from a terminal. Scenarios
 are `test/tui/run.mjs`. The harness in `test/tui/harness.mjs` imports
 `@microsoft/tui-test` at the version pinned in `test/tui/package.json` and
 `test/tui/package-lock.json`. `mise.toml` pins Node.
+The official Linux Node binary requires `libatomic` at runtime. On a minimal
+Linux host, install the distribution's `libatomic` or `libatomic1` package
+before running the validation gate or the PTY suite.
 The tasks run `npm ci --ignore-scripts` when `test/tui/node_modules` is missing or
 was installed from a different `package-lock.json` (a stamp copy of the lockfile
 inside `node_modules` records which).

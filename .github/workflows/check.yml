@@ -30,12 +30,11 @@ jobs:
       - name: Install zsh
         run: sudo apt-get update && sudo apt-get install -y zsh
 
-      # The picker PTY suite runs the built kae under zsh. The Node version is the
-      # one mise.toml pins; setup-node cannot read mise.toml, so change both together.
+      # The picker PTY suite runs the built kae under zsh.
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.14.0
+          node-version-file: mise.toml
           cache: npm
           cache-dependency-path: test/tui/package-lock.json
 

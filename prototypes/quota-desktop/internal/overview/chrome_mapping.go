@@ -92,10 +92,20 @@ func (a *App) requestChromeMapping(row Account, save bool) {
 			}
 			state.report, state.choice, state.status = report, report.Selection, ""
 			if save {
-				a.discardBrowserReloginReview()
+				if action := a.browserRelogin; action != nil && action.key == state.key {
+					if action.cancel != nil {
+						action.cancel()
+					}
+					a.browserRelogin = nil
+				}
+				delete(a.browserApprovalOutcomes, state.key)
 				renewal := &a.automaticRenewal
 				if row.Tool == "claude" {
 					renewal = &a.claudeRenewal
+				}
+				if request := renewal.request; request != nil && request.action == "status" {
+					request.cancel()
+					renewal.request = nil
 				}
 				renewal.report.pendingBrowserAccounts = slices.DeleteFunc(renewal.report.pendingBrowserAccounts, func(name string) bool {
 					return name == row.Name

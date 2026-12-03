@@ -36,6 +36,14 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 	a.automaticRenewal.report.pendingBrowserAccounts = []string{"side"}
 	a.Japanese = true
 	row := Account{Tool: "claude", Name: "side"}
+	statusCtx, cancelStatus := context.WithCancel(t.Context())
+	defer cancelStatus()
+	a.claudeRenewal.request = &automaticRenewalRequest{action: "status", cancel: cancelStatus}
+	a.browserApprovalOutcomes = map[string]*browserRelogin{
+		row.key():    {key: row.key()},
+		"codex/side": {key: "codex/side"},
+	}
+	a.browserRelogin = a.browserApprovalOutcomes[row.key()]
 	view := ui.NewTester(func(c *ui.Context) { a.chromeMappingView(c, row) }, 450, 500)
 	complete := func(want string) {
 		t.Helper()
@@ -76,7 +84,8 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 		t.Fatal("saving did not own the mutation")
 	}
 	complete("__chrome-profiles claude side dedicated " + revision)
-	if a.automaticRenewal.request != nil || a.claudeRenewal.request != nil ||
+	if a.automaticRenewal.request != nil || a.claudeRenewal.request != nil || statusCtx.Err() != context.Canceled ||
+		a.browserRelogin != nil || a.browserApprovalOutcomes[row.key()] != nil || a.browserApprovalOutcomes["codex/side"] == nil ||
 		!slices.Equal(a.claudeRenewal.report.pendingBrowserAccounts, []string{"main"}) ||
 		!slices.Equal(a.automaticRenewal.report.pendingBrowserAccounts, []string{"side"}) {
 		t.Fatal("saving must only invalidate the edited account's cached approval, without an authentication read")

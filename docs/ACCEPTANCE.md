@@ -84,6 +84,17 @@ status and selected header indicators. Both 403 responses carried
 The evidence identifies the challenge layer. The rule that triggered it
 is unknown. Keep manual approval available while this remains reproducible.
 
+A separate observation-only trial started Chrome without headless mode,
+with no startup window and background CDP targets. Both dedicated
+profiles matched. Codex reached an HTTP 200 document without a challenge
+header. Claude's first attempt yielded no observed provider response in
+the original interval. A longer observation reached the authorization
+document with HTTP 200 and no challenge header. No Chrome activation
+event was observed during any of the three attempts. The diagnostic
+blocked OAuth callbacks and submitted no approval. This establishes
+background page access in these trials. It leaves unattended approval and
+credential adoption unverified.
+
 ### Installed Chrome profile selection and Codex browser login setup
 
 These installed-binary checks ran on 2026-11-27 independently of a kagikae

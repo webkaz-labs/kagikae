@@ -2432,8 +2432,12 @@ Sign in to Claude or ChatGPT in the Chrome window that opens, then run
 Run the setup command again to reopen the dedicated window.
 
 Setup creates one private Chrome data directory for the account. An explicit
-Chrome mapping takes precedence. To opt into a dedicated profile for a mapped
-account, remove that account's mapping in `kae edit` first.
+mapping to a regular Chrome profile takes precedence for manual relogin.
+Scheduled browser approval uses an initialized dedicated data directory.
+Chrome limits remote debugging in its
+[default data directory](https://developer.chrome.com/blog/remote-debugging-port).
+To opt into a dedicated profile for a mapped account, remove that account's
+mapping in `kae edit` first.
 Subsequent browser approvals use the dedicated window, including Claude
 `/login` in a new account-specific `kae run` process. Other accounts keep
 their existing Chrome setup.

@@ -387,7 +387,8 @@ var messages = map[string][2]string{
 	"residentInitialDaemonCheck":         {"Initial daemon check", "常駐処理の初回確認"},
 
 	"managementOperation":         {"Synthetic reference data below. The separately labelled CLI operation is not part of the demo.", "下の参照情報は架空データです。別記した CLI の操作はデモとは独立しています。"},
-	"switchTitle":                 {"Switch account globally", "グローバルのアカウント切替"},
+	"switchTitle":                 {"Switch account globally", "全体のアカウント切替"},
+	"switchToolUnsupported":       {"This tool does not support global switching.", "このツールは全体の切替に対応していません。"},
 	"switchNameUnsupported":       {"Switching is unavailable for this account name.", "この名前での切替には対応していません。"},
 	"switchUnavailable":           {"Read the live account inventory and select a Claude or Codex account to review a switch.", "CLI のアカウント一覧を取得し、Claude または Codex のアカウントを選ぶと切替を確認できます。"},
 	"switchImpact":                {"Replaces real-home credentials and removes this tool's global isolation. Project bindings stay unchanged; running sessions may keep their previous account.", "実ホームの認証情報を置き換え、このツールのグローバルな独立環境を解除します。作業先の固定はそのままです。実行中のセッションは元のアカウントを使う場合があります。"},
@@ -438,7 +439,7 @@ var messages = map[string][2]string{
 	"resetHeading":     {"Reset", "リセット"},
 	"recordedReset":    {"Recorded reset", "記録上のリセット"},
 	"useDemo":          {"Use synthetic demo", "架空のデモに切替"},
-	"inspectAccount":   {"Inspect account", "確認するアカウント"},
+	"inspectAccount":   {"Inspect account", "対象アカウント"},
 	"chooseAccount":    {"Choose an account", "アカウントを選択"},
 	"accountNotRead":   {"Select a loaded account to see its recorded authentication status.", "取得済みのアカウントを選ぶと、記録上の認証状態を確認できます。"},
 	"authOK":           {"CLI: ok", "CLI 判定: ok"},
@@ -636,7 +637,11 @@ var messages = map[string][2]string{
 	"managementProject":    {"Project", "作業先"},
 	"projectAccountBack":   {"Back to Project", "作業先に戻る"},
 	"managementApp":        {"App", "アプリ"},
-	"manageAccountAction":  {"Manage account...", "アカウントを管理..."},
+
+	"providerAccountCount": {"%d accounts", "%d 件"},
+	"oneProviderAccount":   {"1 account", "1 件"},
+
+	"manageAccountAction": {"Manage account", "アカウント管理"},
 
 	"actions":                {"Actions", "操作"},
 	"activityAction":         {"Current Codex records", "現在の Codex の記録"},

@@ -346,7 +346,7 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 				t.Fatalf("record time changed refresh or failed to govern UI freshness/outlook")
 			}
 
-			list := ui.NewTester(func(c *ui.Context) { a.accountRow(c, row, now) }, 360, 500)
+			list := ui.NewTester(func(c *ui.Context) { a.accountRow(c, row, now, 0) }, 360, 500)
 			recorded := mustQuotaTestTime(t, tc.recordTime).Local()
 			short := "記録時刻 " + recorded.Format("01/02 15:04")
 			node := accountDisclosure(t, list, "codex / main")

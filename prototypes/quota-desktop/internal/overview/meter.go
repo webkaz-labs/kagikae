@@ -240,7 +240,10 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 	ui.Grid(c).FillWidth().Columns(columns).AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
 		for i, w := range windows {
 			estimate := a.numericForecast(row, w, now)
-			percentByMeter := estimate != "" && columns > 1
+			status := a.compactForecastLabel(a.currentForecastState(row, w, now, old))
+			meterLine := columns == 2 && w.Used < 100 && (i == short || i == week)
+			inlinePeriod := meterLine && estimate == "" && status == "" && !(old && len(windows) == 1)
+			percentByMeter := meterLine || (estimate != "" && columns > 1)
 			period := ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.5)).TextColor(t.Text)
 			if columns == 2 {
 				switch i {
@@ -251,47 +254,58 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 				}
 			}
 			period.Children(func() {
-				header := ui.Row(c).FillWidth().Gap(t.Space(1))
-				if w.Used >= 100 {
-					header.Gap(t.Space(.5))
+				periodLabel := func(text string) ui.Element {
+					label := ui.Text(c, text).MinWidth(0).FontSize(t.Rem(.85))
+					if w.Used < 100 {
+						label.SingleLine()
+						if a.live && !a.localQuotaOnly() && row.QuotaState != "" {
+							label.Tooltip(a.text("limitEstimate") + " · " + a.forecastUnavailableReason(row, w, now))
+						}
+					}
+					return label
 				}
-				header.Children(func() {
-					if estimate != "" {
-						ui.Text(c, windowName(w)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-						ui.Text(c, estimate).Grow(1).MinWidth(0).Bold().FontSize(t.Rem(.85)).
-							Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
-					} else {
-						heading := windowName(w)
-						size := t.Rem(.85)
-						if w.Used >= 100 && !old {
-							heading += " " + a.text("resetHeading")
-						} else if status := a.compactForecastLabel(a.currentForecastState(row, w, now, old)); status != "" {
-							heading += " " + status
-						}
-						label := ui.Text(c, heading).Grow(1).MinWidth(0).FontSize(size)
-						if w.Used < 100 {
-							label.SingleLine()
-						}
-						if w.Used < 100 && a.live && !a.localQuotaOnly() && row.QuotaState != "" {
-							reason := a.text("limitEstimate") + " · " + a.forecastUnavailableReason(row, w, now)
-							label.Tooltip(reason)
-						}
+				if !inlinePeriod {
+					header := ui.Row(c).FillWidth().Gap(t.Space(1))
+					if w.Used >= 100 {
+						header.Gap(t.Space(.5))
 					}
-					if old && len(windows) == 1 && w.Used < 100 {
-						ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.82)).Shrink(0).TextColor(t.TextMuted).Description(a.text("stale"))
-					}
-					if !percentByMeter {
-						used := usagePercent(w.Used)
-						if old && w.Used >= 100 {
-							used = a.text("previous") + used
+					header.Children(func() {
+						if estimate != "" {
+							ui.Text(c, windowName(w)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+							ui.Text(c, estimate).Grow(1).MinWidth(0).Bold().FontSize(t.Rem(.85)).
+								Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
+						} else {
+							heading := windowName(w)
+							if w.Used >= 100 && !old {
+								heading += " " + a.text("resetHeading")
+							} else if status != "" {
+								heading += " " + status
+							}
+							periodLabel(heading).Grow(1)
 						}
-						ui.Text(c, used).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
-					}
-				})
+						if old && len(windows) == 1 && w.Used < 100 {
+							ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.82)).Shrink(0).TextColor(t.TextMuted).Description(a.text("stale"))
+						}
+						if !percentByMeter {
+							used := usagePercent(w.Used)
+							if old && w.Used >= 100 {
+								used = a.text("previous") + used
+							}
+							ui.Text(c, used).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
+						}
+					})
+				}
 				if percentByMeter {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.75)).Children(func() {
+						if meterLine {
+							if inlinePeriod {
+								periodLabel(windowName(w)).Width(t.Rem(1.45)).Shrink(0)
+							} else {
+								ui.Box(c).Width(t.Rem(1.45)).Shrink(0).AccessHidden(true)
+							}
+						}
 						ui.Box(c).Grow(1).MinWidth(0).Children(func() { a.meter(c, row, w, old) })
-						ui.Text(c, usagePercent(w.Used)).Shrink(0).Bold().FontSize(t.Rem(.8)).
+						ui.Text(c, usagePercent(w.Used)).Width(t.Rem(2.9)).TextAlign(ui.End).Shrink(0).Bold().FontSize(t.Rem(.8)).
 							TextColor(meterColor(c, w, old)).AccessHidden(true)
 					})
 				} else if w.Used < 100 {
@@ -321,7 +335,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 					if !w.ResetsAt.IsZero() {
 						reset = fmt.Sprintf(a.text("resetAt"), w.ResetsAt.Local().Format("15:04"), a.localWeekday(w.ResetsAt))
 					}
-					ui.Text(c, reset).FontSize(t.Rem(.82)).TextColor(t.TextMuted).Description(description).Tooltip(description)
+					ui.Text(c, reset).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Description(description).Tooltip(description)
 				}
 			})
 		}

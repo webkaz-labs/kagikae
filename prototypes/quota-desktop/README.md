@@ -87,7 +87,7 @@ for debugging. The [bounded size comparison](../../docs/ACCEPTANCE.md#native-exe
 measures file size and one fictional render, not RAM or startup time.
 
 Startup adds a menu-bar/tray icon without opening a window. Click it to open
-the compact 450×550 account panel; on Linux, use its Open menu item. The
+the compact 450×620 account panel; on Linux, use its Open menu item. The
 default screen uses synthetic `main`/`side` accounts. It makes no account or
 credential reads. Select an account, filter by tool, use Tab and Enter/Space,
 and choose System, Light, or Dark directly in App settings. When the CLI is
@@ -116,6 +116,13 @@ row to open its observed session detail. An expired or
 invalidated observation clears the mark. Read session status using the explicit
 management action.
 
+The All filter shows the registered account count. Scroll the Overview to see
+the remaining accounts in tool and account-name order. The count beside each
+tool reflects the current search. Choose **Manage account** in a row’s detail
+heading to inspect that account in Management. Its authentication controls
+sit above the global switch section. Review the switch plan to see its impact
+before applying it.
+
 The arrow beside each account name indicates whether its details are open. Select
 a row to see the source, reading age, and any stale label together. Select it again,
 use the **Accounts** arrow, or press Escape to collapse the details and restore
@@ -128,8 +135,8 @@ describes the update and estimate information available in each mode.
 As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
 Eligible live rows have a separate **Switch** action. Review and Apply stay in
-the compact panel. **Project** opens the
-management window on the directory bindings tab. The window also shows recorded
+the compact panel. **Accounts** opens the Account tab for the selected account.
+Use Left and Right within the toolbar. The **Project** folder icon opens the directory bindings tab. The window also shows recorded
 global selection, tool places and kae locations. Local management metadata loads in the relevant views. Session
 connections have explicit controls. Demo authentication and management
 examples stay labelled synthetic.
@@ -566,7 +573,7 @@ The management window has Account, Tool, Project and App tabs. With a tab in
 focus, use the arrow keys, Home or End to change sections. Account shows
 authentication and switch details. Tool shows the recorded global selection,
 tool locations and Codex sessions. Project holds the shared binding inventory
-and a refresh control. The overview Project button opens that tab. App holds appearance, collection and source controls and
+and a refresh control. The overview folder button opens that tab. App holds appearance, collection and source controls and
 kae locations. The overview Settings button opens App settings and focuses its
 settings control. Connected Project and App views load their shared inventories
 automatically. Tool places load after you select an absolute project directory.
@@ -731,7 +738,7 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 [限定したサイズ比較](../../docs/ACCEPTANCE.md#native-executable-size-and-resident-memory-2026-11-18)は
 ファイルサイズと架空の画面1枚を測ったもので、メモリ使用量や起動時間の改善を示しません。
 
-通常起動ではメニューバーにアイコンだけを追加します。クリックすると450×550の
+通常起動ではメニューバーにアイコンだけを追加します。クリックすると450×620の
 パネルに架空の`main`/`side`を表示します。Linuxではトレイの「概要を開く」を
 使います。`KAE_LANG=ja go run .`で
 日本語表示になります。アプリ設定でシステム・ライト・ダークを直接選べます。
@@ -750,6 +757,11 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 識別し、ほかのツールは略字のバッジを使います。出典は
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 パネルとメニューバーにはkagikaeの切り替えマークを使います。
+「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
+一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
+行を開いて詳細の見出しにある「アカウント管理」を選ぶと、そのアカウントの認証状態を確認できます。
+「全体のアカウント切替」で計画を開くと、適用前に影響範囲を確認できます。
+
 アカウント名の横の矢印が詳細の開閉を示します。行を選ぶと、取得元・記録の経過・古い記録の表示を
 まとめて確認できます。Codex の利用枠に時刻の記録があれば「記録時刻」を表示し、そのツールチップで
 ファイル更新時刻も確認できます。記録時刻がない場合は「ファイル更新」と「取得時刻不明」を表示します。
@@ -758,7 +770,8 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
 残る場合は、その行を目印にスクロール位置を保ちます。
 実データの対象行には別の「切替」操作があり、同じパネル内で計画確認と実行ができます。
-概要の「作業先」は管理ウィンドウの作業先タブを開きます。このウィンドウには、グローバルの選択の記録・作業先の固定・
+概要の「アカウント」は選択中のアカウントを管理画面で開きます。ツールバー内は左右の矢印キーで移動できます。
+フォルダーアイコンの「作業先」は作業先タブを開きます。このウィンドウには、グローバルの選択の記録・作業先の固定・
 ツールの場所・kae の保存先を表示します。管理情報は必要な画面で自動取得し、セッション接続は専用の操作から始めます。
 概要を開くときの記録の再確認は後述します。
 デモの認証状態や管理情報は、架空データと明示します。

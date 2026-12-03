@@ -111,8 +111,12 @@ Acceptance checks:
   Reuse the account list's no-match wording. Pending, loading and failed states
   keep their existing status messages without a second empty-state explanation.
 - Account rows include compact meters for every available window, with its
-  duration and numerical used percentage. The list supports comparison without
-  opening each detail. Meters use semantic colors below 80%, from 80% and at
+  duration and numerical used percentage. The All filter gives the inventory count. Each tool heading gives its
+  matching account count. Scroll the list to reach every matching account.
+  At standard text size, the 5h and 7d columns share meter positions across
+  accounts, including rows with a forecast or an extra action. At narrower
+  widths, put the name above the meters. At larger text sizes, give each
+  period its own line. Meters use semantic colors below 80%, from 80% and at
   100%, while selection and focus retain the desktop accent. High contrast uses
   the platform foreground.
   Stale readings have neutral meters and an explicit inline label; a remembered 100% value says Previous rather than asserting a current limit.
@@ -175,7 +179,7 @@ Acceptance checks:
   gives reset times, reading provenance, credential status and forecast details
   when available. Previous usage appears in help when the name summarizes
   current windows. Group the source, reading age and stale label in a wrapping
-  row above the detail fields. The management action opens a normal window for
+  row above the detail fields. The compact management action beside the detail heading opens a normal window for
   the selected account, global recorded selection, directory bindings, tool
   places and kae locations.
   Recorded global selection and a directory's binding stay distinct.
@@ -227,7 +231,8 @@ Acceptance checks:
   cleanup in the app.
   When only Claude consent is pending, show its scope and background effect
   alongside the choices at compact width. When both choices are pending,
-  show the short shared background note. Each renewal action has an accessible
+  show the short shared background note. Keep these choices in the scrolling
+  list so they remain reachable at large text sizes alongside the account rows. Each renewal action has an accessible
   name that identifies its provider, and retry checks only that provider.
   Claude actions keep keyboard focus on progress and return it to the resulting
   control if the user has not moved focus. Holding Enter or Space through
@@ -328,7 +333,7 @@ Acceptance checks:
   collection are separate operations. Definition contents, upstream settings
   values, isolated switching, binding mutation, history charts and ACP
   connections are outside this prototype. Collection controls are app settings.
-- The default panel is approximately 450×550 DIPs. EN/JA light/dark screenshots
+- The default panel is approximately 450×620 DIPs. EN/JA light/dark screenshots
   keep the account list and independent window meters readable at that size.
   Selection expands inline evidence; Back and Escape collapse it and restore
   selected account focus. Management content scrolls to long paths and settings
@@ -361,8 +366,9 @@ preference storage and operational limits. The next slices follow
 ## Operation navigation and feedback
 
 The overview labels updates by their current data source. Settings opens the App
-tab, the labelled Project toolbar action opens Project, and account details opens the
-Account tab for the selected row. Connected views with missing management metadata load it as they open.
+tab. The Accounts toolbar button opens the Account tab for the Overview selection
+and focuses the tab. The folder button opens Project. The account detail action
+opens Account for the inspected row. Connected views with missing management metadata load it as they open.
 The toolbar Project entry focuses the directory field in connected mode or the
 storage paths disclosure in the demo. Tab from the directory field reaches the
 explicit read action when it is available.

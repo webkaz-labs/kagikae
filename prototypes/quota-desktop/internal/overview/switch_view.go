@@ -21,17 +21,13 @@ func (a *App) switchView(c *ui.Context) {
 		reason := "switchUnavailable"
 		if target.Tool == "claude" || target.Tool == "codex" {
 			reason = "switchNameUnsupported"
+		} else if target.Tool != "" {
+			reason = "switchToolUnsupported"
 		}
 		ui.Text(c, a.text(reason)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	}
 	if ok && !a.switchApplying {
-		ui.Text(c, target.Tool+" / "+target.Account).Bold()
 		a.switchModeView(c.Key("management-switch-mode"), target, a.collectionBusy || a.mutationRunning()).AlignSelf(ui.Start)
-		if target.Mode == switchIsolated {
-			a.switchIsolatedImpactView(c)
-		} else {
-			ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
-		}
 		a.switchPolicyView(c, "switch-restart", target, a.collectionBusy || a.mutationRunning())
 		if !a.switchPreviewing && (a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed) {
 			a.switchPreviewButton(c, switchPreviewKey)
@@ -48,6 +44,11 @@ func (a *App) switchView(c *ui.Context) {
 				a.switchReasonView(c, plan.ErrorCode)
 			})
 		} else {
+			if target.Mode == switchIsolated {
+				a.switchIsolatedImpactView(c)
+			} else {
+				ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
+			}
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			a.switchResidentView(c, plan, false)
 			a.sessionDisclosure(c, switchPreviewKey, a.text("quickSwitchDetails"), &a.managementPlanDetails)

@@ -25,7 +25,9 @@ func styleManagementChoice(c *ui.Context, button ui.Element, label, icon string,
 	return button.Children(func() {
 		ui.Row(c).Gap(t.Space(1)).Children(func() {
 			if !providerMark(c, icon, 14) {
-				ui.Icon(c, actionIcons[icon]).Size(14, 14).AccessHidden(true)
+				if mark := actionIcons[icon]; mark != nil {
+					ui.Icon(c, mark).Size(14, 14).AccessHidden(true)
+				}
 			}
 			ui.Text(c, label).FontSize(t.Rem(.9)).SingleLine()
 		})
@@ -91,8 +93,39 @@ func (a *App) managementScopeHelp(c *ui.Context) {
 
 func (a *App) managementToolPicker(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Wrap().Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("managementTool")).Children(func() {
-		for _, tool := range []string{"claude", "codex"} {
+	group := ui.Row(c).Wrap().MinWidth(0).Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("managementTool"))
+	if a.managementSection == managementAccount {
+		group.FocusGroup(ui.Horizontal | ui.Vertical)
+	}
+	group.Children(func() {
+		choices := []string{"claude", "codex"}
+		if a.managementSection == managementAccount && a.live {
+			rows := visible(a.Accounts, "")
+			for _, row := range rows {
+				if !slices.Contains(choices, row.Tool) {
+					choices = append(choices, row.Tool)
+				}
+			}
+			tool := a.ManagementTool
+			if tool == "" {
+				tool, _, _ = strings.Cut(a.ManagementAccount, "/")
+			}
+			accountRemoved := a.ManagementTool == "" && a.ManagementAccount != "" && !slices.ContainsFunc(rows, func(row Account) bool {
+				return row.key() == a.ManagementAccount
+			})
+			if accountRemoved || (tool != "" && !slices.Contains(choices, tool)) {
+				fallback := choices[0]
+				if slices.ContainsFunc(rows, func(row Account) bool { return row.Tool == tool }) {
+					fallback = tool
+				} else if len(rows) > 0 {
+					fallback = rows[0].Tool
+				}
+				a.SetManagementAccount("")
+				a.ManagementTool = fallback
+				a.managementFocusTarget = "management-tool:" + fallback
+			}
+		}
+		for _, tool := range choices {
 			key := "management-tool:" + tool
 			managementChoice(c.Key(key), tool, tool, a.managementTool() == tool, false).
 				FocusBind(&a.managementFocusTarget, key).OnClick(func() { a.setManagementTool(tool) })
@@ -113,7 +146,6 @@ func (a *App) managementAccountView(c *ui.Context) {
 		ui.Text(c, a.text("accountNotRead")).TextColor(t.TextMuted)
 		return
 	}
-	selected := a.managementSelectedAccount()
 	if a.switchApplying || a.switchResult != nil {
 		a.switchView(c)
 	}
@@ -128,6 +160,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 			demo.View(c)
 			return
 		}
+		selected := a.managementSelectedAccount()
 		if selected.Tool == "" {
 			ui.Text(c, a.text("accountNotRead")).TextColor(t.TextMuted)
 		} else {
@@ -153,36 +186,35 @@ func (a *App) managementAccountView(c *ui.Context) {
 		ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
 		return
 	}
-	tool := a.managementTool()
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.End).Gap(t.Space(2)).Children(func() {
 		a.managementToolPicker(c)
 		if a.live {
-			a.managementAccountPicker(c, tool)
+			a.managementAccountPicker(c, a.managementTool())
 		}
 	})
-	selectedCurrent := a.live && selected.Tool != "" && selected.Tool == tool
+	selected := a.managementSelectedAccount()
+	selectedCurrent := a.live && selected.Tool != "" && selected.Tool == a.managementTool()
 	if !selectedCurrent {
 		ui.Text(c, a.text("accountNotRead")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	} else {
 		a.managementAccountStatus(c, selected)
+		a.managementAccountDetails(c, selected)
 	}
 	if !a.switchApplying && a.switchResult == nil {
 		a.switchView(c)
 	}
-	if selectedCurrent {
-		a.managementAccountDetails(c, selected)
-	}
 }
 
 func (a *App) managementAccountPicker(c *ui.Context, tool string) {
+	if tool == "" {
+		return
+	}
 	var options []string
 	choice := a.text("chooseAccount")
-	for _, row := range a.Accounts {
-		if row.Tool == tool {
-			options = append(options, row.Name)
-			if row.key() == a.ManagementAccount {
-				choice = row.Name
-			}
+	for _, row := range visible(a.Accounts, tool) {
+		options = append(options, row.Name)
+		if row.key() == a.ManagementAccount {
+			choice = row.Name
 		}
 	}
 	if len(options) == 0 {
@@ -208,7 +240,9 @@ func (a *App) managementAccountIdentity(c *ui.Context, row Account) {
 func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
-		a.managementAccountIdentity(c, row)
+		if globalMarked(row) {
+			ui.Text(c, a.activeLabel(row)).Bold().FontSize(t.Rem(.85))
+		}
 		if row.Tool == "codex" {
 			color := t.Text
 			if row.ManagedLogin == codexLoginRequired {
@@ -236,7 +270,7 @@ func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 		if checked := a.credentialCheckedLabel(row); checked != "" && row.Credential != "ok" {
 			ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
-		if browser := a.canBrowserRelogin(row); browser || a.canCopyClaudeGlobalRelogin(row) {
+		if browser := a.canBrowserRelogin(row); browser || a.canCopyClaudeGlobalRelogin(row) || a.canOpenReloginGuide(row) {
 			ui.Row(c).Children(func() {
 				label := "reloginGuide"
 				if browser {
@@ -276,7 +310,9 @@ func (a *App) managementAccountDetails(c *ui.Context, row Account) {
 		})
 	}
 	section.Children(func() {
-		a.sessionDisclosure(c, key, a.text("toolReadingDetails"), open)
+		ui.Row(c).AlignSelf(ui.Start).MaxWidthPercent(100).Children(func() {
+			a.sessionDisclosure(c, key, a.text("toolReadingDetails"), open)
+		})
 		if *open && checked != "" {
 			ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}

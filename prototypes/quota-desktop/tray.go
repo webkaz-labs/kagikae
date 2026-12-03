@@ -15,7 +15,7 @@ import (
 
 const (
 	panelWidth  = 450
-	panelHeight = 550
+	panelHeight = 620
 )
 
 type desktopShell struct {

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -288,6 +289,143 @@ func managementNavigationFixture(t *testing.T) (*App, *atomic.Int32) {
 	a.management.Places = []place{{Group: "tool", Kind: "config", Path: filepath.Join(root, "tool-config"), Exists: true, InEffect: true}, {Group: "tool", Kind: "sessions", Path: filepath.Join(root, "tool-sessions")}}
 	a.management.Kae = []place{{Group: "kae", Kind: "config", Path: filepath.Join(root, "kae-config"), Exists: true}, {Group: "kae", Kind: "data", Path: filepath.Join(root, "kae-data")}}
 	return a, &calls
+}
+
+func TestOverviewAccountsToolbarNavigation(t *testing.T) {
+	for _, tc := range []struct {
+		locale, accounts string
+	}{
+		{"en", "Accounts"},
+		{"ja", "アカウント"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			a, calls := managementNavigationFixture(t)
+			a.Japanese = tc.locale == "ja"
+			a.chooseFilter("claude")
+			a.openDetail("claude/main")
+			a.back()
+			opened := false
+			a.Manage = func() { opened = true }
+			a.Dismiss = func() {}
+			a.ReturnOverview = func() {
+				opened = false
+				a.CloseManagement()
+				a.RestoreManagementFocus()
+			}
+			const width, height = 360, 500
+			options := ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}}
+			overview := ui.NewTesterWith(a.View, width, height, options)
+			node, ok := overview.AccessByRole(ui.RoleButton, tc.accounts)
+			b := node.Bounds
+			if !ok || !overview.HasText(tc.accounts) || !node.Focusable || node.Disabled || node.Offscreen || b.X < 0 || b.Y < 0 || b.X+b.W > width || b.Y+b.H > height {
+				t.Fatalf("Accounts toolbar action is unavailable at %d×%d and 1.5× text scale: %+v", width, height, node)
+			}
+			for i := 0; i < 12 && !overview.Focused(tc.accounts); i++ {
+				overview.Key(0, ui.KeyTab)
+			}
+			if !overview.Focused(tc.accounts) {
+				t.Fatal("Accounts is not keyboard reachable")
+			}
+			overview.Key(0, ui.KeyEnter)
+			if !opened || a.ManagementAccount != "claude/main" {
+				t.Fatal("Accounts did not open management for the selected overview account", a.ManagementAccount)
+			}
+			management := ui.NewTesterWith(a.ManagementView, width, height, options)
+			tab, ok := management.AccessByRole(ui.RoleTab, a.text("managementAccount"))
+			if !ok || !tab.Selected || !tab.Focused {
+				t.Fatal("Accounts did not select and focus the Account tab", tab)
+			}
+			choice, ok := management.AccessByRole(ui.RolePopUpButton, a.text("inspectAccount"))
+			if !ok || choice.Value != "main" || a.managementLoading || calls.Load() != 0 {
+				t.Fatal("Accounts did not show the selected account without starting a read", choice)
+			}
+			management.Key(0, ui.KeyEscape)
+			overview.Frame()
+			if opened || !overview.Focused(tc.accounts) || a.selected != "claude/main" || a.filter != "claude" || a.detailOpen {
+				t.Fatal("return did not restore Accounts focus and the selected overview context")
+			}
+		})
+	}
+}
+
+func TestOverviewAccountsEmptySearchRequiresExplicitPick(t *testing.T) {
+	a, calls := managementNavigationFixture(t)
+	a.SetManagementAccount("codex/side")
+	a.chooseFilter("claude")
+	a.accountQuery = "no match"
+	a.reconcile()
+	opened := false
+	a.Manage = func() { opened = true }
+	overview := ui.NewTester(a.View, 560, 650)
+	if err := overview.Click(a.text("accounts")); err != nil || !opened {
+		t.Fatal("empty search lost the Accounts discovery path", err)
+	}
+	management := ui.NewTester(a.ManagementView, 560, 650)
+	if _, ok := a.switchTarget(); ok || management.HasText(a.text("switchPreview")) || a.ManagementAccount != "" {
+		t.Fatal("empty search reused the previous management account")
+	}
+	if err := management.Click("claude"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.switchTarget(); ok {
+		t.Fatal("provider selection chose an account")
+	}
+	if err := management.Click(a.text("chooseAccount")); err != nil {
+		t.Fatal(err)
+	}
+	management.Key(0, ui.KeyEnd)
+	management.Key(0, ui.KeyEnter)
+	if a.ManagementAccount != "claude/side" || calls.Load() != 0 {
+		t.Fatal("explicit pick failed or invoked IO", a.ManagementAccount, calls.Load())
+	}
+}
+
+func TestManagementRefreshRemovesFocusedProvider(t *testing.T) {
+	for _, tc := range []struct {
+		tool, fallback          string
+		focusDetails, removeAll bool
+	}{
+		{"cursor", "claude", false, true},
+		{"cursor", "claude", true, true},
+		{"claude", "claude", true, false},
+		{"codex", "codex", true, false},
+		{"codex", "claude", true, true},
+	} {
+		t.Run(fmt.Sprintf("%s-to-%s/details=%v", tc.tool, tc.fallback, tc.focusDetails), func(t *testing.T) {
+			a, calls := managementNavigationFixture(t)
+			a.SetManagementAccount("claude/main")
+			if tc.focusDetails {
+				a.SetManagementAccount(tc.tool + "/main")
+				a.accountObservedAt = testNow
+				for i := range a.Accounts {
+					a.Accounts[i].Credential = "ok"
+				}
+			}
+			a.setManagementSection(managementAccount)
+			view := ui.NewTester(a.ManagementView, 560, 650)
+			label := tc.tool
+			if tc.focusDetails {
+				label = a.text("toolReadingDetails")
+			}
+			if err := view.Click(label); err != nil || !view.Focused(label) {
+				t.Fatal("could not focus", label, err)
+			}
+			a.Accounts = slices.DeleteFunc(a.Accounts, func(row Account) bool { return row.Tool == tc.tool && (tc.removeAll || row.Name == "main") })
+			a.reconcile()
+			view.Frame()
+			provider, ok := view.AccessByRole(ui.RoleButton, tc.fallback)
+			if !ok || !provider.Checked || !provider.Focused || a.ManagementAccount != "" {
+				t.Fatalf("replacement provider selected=%v focused=%v tool=%q account=%q focus=%q", provider.Checked, provider.Focused, a.ManagementTool, a.ManagementAccount, a.managementFocusTarget)
+			}
+			view.Key(0, ui.KeyTab)
+			if !view.Focused(a.text("inspectAccount")) || !view.HasText(a.text("chooseAccount")) {
+				t.Fatal("replacement provider lacks a reachable neutral account picker")
+			}
+			if _, ok := a.switchTarget(); ok || calls.Load() != 0 {
+				t.Fatal("inventory replacement enabled a stale switch or invoked IO")
+			}
+		})
+	}
 }
 
 func TestToolSelectionAndSessionOrderFollowEntry(t *testing.T) {

@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -135,9 +136,18 @@ func (a *App) View(c *ui.Context) {
 					}
 					actionButton(c.Key(key), "back", short, true).Label(label).FocusBind(&a.focusTarget, key).OnClick(back)
 				}
+				showAccounts := !a.detailOpen && !a.forecastOpen && forecastAccount == nil && !a.reloginOverviewOpen
+				if showAccounts {
+					accounts := actionButton(c.Key("accounts-open"), "manage", a.text("accounts"), true).
+						FocusBind(&a.focusTarget, "accounts-open").Disabled(a.Manage == nil || !a.managementEnabled()).
+						OnClick(func() { a.requestManagement(managementAccount) })
+					if !a.managementEnabled() {
+						accounts.Description(a.text("managementUnconnected"))
+					}
+				}
 				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
 				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), true).FocusBind(&a.focusTarget, "sessions-open").Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
-				manage := actionButton(c.Key("manage"), "manage", a.text("managementProject"), true).FocusBind(&a.focusTarget, "manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementProject) })
+				manage := actionButton(c.Key("manage"), "folder", a.text("managementProject"), !showAccounts).FocusBind(&a.focusTarget, "manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementProject) })
 				if !a.managementEnabled() {
 					manage.Description(a.text("managementUnconnected"))
 				}
@@ -172,14 +182,7 @@ func (a *App) View(c *ui.Context) {
 				a.overviewRefreshAction(c.Key("live"), a.text("readCompact"), true)
 			}
 		})
-		if !a.reloginOverviewOpen && !a.forecastOpen && forecastAccount == nil && !a.detailOpen {
-			if a.automaticRenewalAvailable() && a.automaticRenewal.report.status == "pending" && a.claudeRenewal.report.status == "pending" {
-				ui.Text(c.Key("renewal-background-note"), a.text("automaticRenewalBackground")).
-					FillWidth().Padding(0, t.Space(2)).FontSize(t.Rem(.85))
-			}
-			a.automaticRenewalConsent(c)
-			a.claudeRenewalOverview(c)
-		}
+
 		if a.loading || a.overviewPending {
 			key := "loading"
 			if a.overviewPending {
@@ -361,8 +364,14 @@ func (a *App) filters(c *ui.Context, providers []string, now time.Time, events [
 						})
 					}
 					ui.Text(c, label)
+					if tool == "" && len(a.Accounts) != 0 {
+						ui.Text(c, fmt.Sprint(len(a.Accounts))).TextColor(t.TextMuted)
+					}
 				})
 			})
+			if tool == "" {
+				button.Description(a.accountCountLabel(len(a.Accounts)))
+			}
 			if a.filter == tool {
 				button.Background(t.SurfaceHover).TextColor(t.Accent)
 			} else {
@@ -449,15 +458,30 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 	t := c.Theme()
 	rows := a.visibleAccounts()
 	refs := make([]overviewRowRef, 0, len(rows)+8)
+	if !a.detailOpen && a.automaticRenewalAvailable() &&
+		(a.automaticRenewal.report.status == "pending" || a.claudeRenewal.report.status != "") {
+		refs = append(refs, overviewRowRef{"renewal", ""})
+	}
+	counts := make(map[string]int)
 	switchable := make(map[string]bool)
+	accountIndex := make(map[string]int, len(rows))
+	actionSlots := 0
 	last := ""
 	showShared := shared != nil || a.officialQuotaAvailable(officialClaudeQuotaKey)
 	sharedInClaudeGroup := false
-	for _, row := range rows {
+	for i, row := range rows {
+		counts[row.Tool]++
 		key := row.key()
+		accountIndex[key] = i
+		slots := 0
 		if _, ok := a.switchTargetForAccount(row, false); ok {
 			switchable[row.Tool] = true
+			slots++
 		}
+		if a.canOpenReloginGuide(row) {
+			slots++
+		}
+		actionSlots = max(actionSlots, slots)
 		if row.Tool != last {
 			if last == "claude" && showShared {
 				refs = append(refs, overviewRowRef{"shared-claude", ""})
@@ -489,15 +513,17 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 		ref := refs[i]
 		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 			switch ref.kind {
-			case "provider":
-				a.providerRow(c, ref.key, switchable[ref.key])
-			case "account":
-				for _, row := range a.Accounts {
-					if row.key() == ref.key {
-						a.accountRow(c, row, now)
-						break
-					}
+			case "renewal":
+				if a.automaticRenewal.report.status == "pending" && a.claudeRenewal.report.status == "pending" {
+					ui.Text(c.Key("renewal-background-note"), a.text("automaticRenewalBackground")).
+						FillWidth().FontSize(t.Rem(.85))
 				}
+				a.automaticRenewalConsent(c)
+				a.claudeRenewalOverview(c)
+			case "provider":
+				a.providerRow(c, ref.key, counts[ref.key], switchable[ref.key])
+			case "account":
+				a.accountRow(c, rows[accountIndex[ref.key]], now, actionSlots)
 			case "shared-claude":
 				a.sharedClaudeQuota(c, shared, now, sharedInClaudeGroup)
 			case "empty":
@@ -513,10 +539,19 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 	}).Label(a.text("accounts")).TrackScroll(&a.listScroll).Grow(1).FillWidth().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1))
 }
 
-func (a *App) providerRow(c *ui.Context, tool string, switchable bool) {
+func (a *App) accountCountLabel(count int) string {
+	if count == 1 {
+		return a.text("oneProviderAccount")
+	}
+	return fmt.Sprintf(a.text("providerAccountCount"), count)
+}
+
+func (a *App) providerRow(c *ui.Context, tool string, count int, switchable bool) {
 	t := c.Theme()
-	ui.Row(c).FillWidth().Gap(t.Space(1)).Children(func() {
-		ui.Column(c).Grow(1).Children(func() { toolIdentity(c, tool) })
+	countLabel := a.accountCountLabel(count)
+	ui.Row(c).FillWidth().Gap(t.Space(1)).Role(ui.RoleHeading).Level(2).Label(tool + " · " + countLabel).Children(func() {
+		toolIdentity(c, tool)
+		ui.Text(c, countLabel).Grow(1).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		if switchable {
 			ui.Text(c, a.text("quickSwitchAction")).Shrink(0).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
 		}
@@ -560,12 +595,13 @@ func (a *App) quotaAuthLabel(row Account) (label, description string) {
 	return label, strings.Join(append(fields, a.text("authSessionState")), " · ")
 }
 
-func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
+func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots int) {
 	t := c.Theme()
 	rowKey := row.key()
 	quickTarget, quickEligible := a.switchTargetForAccount(row, false)
 	authEligible := a.canOpenReloginGuide(row)
-	label := row.Tool + " / " + row.Name
+	identity := row.Tool + " / " + row.Name
+	label := identity
 	var details []string
 	update := a.quotaRowUpdate(row, now)
 	if update != "" {
@@ -630,28 +666,47 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 			update += a.text("quotaLiveFileCompact")
 		}
 	}
-	headingInset := float32(0)
-	for _, visible := range []bool{quickEligible, authEligible} {
-		if visible {
-			headingInset += overviewActionSize + t.Space(1)
-		}
-	}
-	container := ui.Column(c).FillWidth().Radius(t.Radius)
+	width, _ := c.Size()
+	// Keep both periods on a common grid. Large type gets the full row width.
+	inline := width >= 420 && c.Preferences().TextScale <= 1
+	largeType := c.Preferences().TextScale > 1
+	container := ui.Row(c).FillWidth().AlignItems(ui.Center).Radius(t.Radius)
 	if rowKey == a.selected {
 		container.Background(t.SurfaceHover)
 	}
 	container.Children(func() {
-		ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).FillWidth().Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
+		button := ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Basis(0).MinWidth(0).
+			Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
 			FocusBind(&a.focusTarget, "account:"+rowKey).Description(strings.Join(details, " · ")).
-			HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openDetail(rowKey) }).Children(func() {
-			ui.Column(c).FillWidth().Gap(t.Space(.5)).Children(func() {
-				heading := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Padding(0, headingInset, 0, 0)
-				if headingInset > 0 {
-					heading.MinHeight(overviewActionSize)
+			HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openDetail(rowKey) })
+		button.Children(func() {
+			layout := ui.Column(c).FillWidth().Gap(t.Space(.5))
+			if inline {
+				layout.Row().AlignItems(ui.Center).Gap(t.Space(2))
+			}
+			layout.Children(func() {
+				heading := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
+				if inline {
+					heading.Width(t.Rem(6)).Shrink(0)
+				}
+				if largeType {
+					inset := float32(0)
+					for _, available := range []bool{quickEligible, authEligible} {
+						if available {
+							inset += overviewActionSize + t.Space(1)
+						}
+					}
+					if inset > 0 {
+						heading.MinHeight(overviewActionSize).Padding(0, inset, 0, 0)
+					}
 				}
 				heading.Children(func() {
 					ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-						ui.Text(c, row.Name).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
+						name := row.Name
+						if !inline {
+							name = identity
+						}
+						ui.Text(c, name).MinWidth(0).MaxWidthPercent(100).SingleLine().Tooltip(name).Bold().FontSize(t.Rem(.9))
 						if marked {
 							ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Children(func() {
 								if effective {
@@ -659,7 +714,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 								}
 								status := ui.Text(c, selectionLabel).FontSize(t.Rem(.75))
 								if effective {
-									status.Description(a.text("active"))
+									status.Bold().Description(a.text("active"))
 								}
 							})
 						}
@@ -680,17 +735,29 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 					}
 					ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
 				})
-				a.accountMeters(c, row, now)
-				if update != "" && !(expanded && row.RequestAuthentication == quotaRequestAuthRejected) {
-					status := ui.Text(c, update).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-					if sourceHint != "" {
-						status.Tooltip(sourceHint)
-					}
+				evidence := ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.5))
+				if inline {
+					evidence.Grow(1).Basis(0)
 				}
+				evidence.Children(func() {
+					a.accountMeters(c, row, now)
+					if update != "" && !(expanded && row.RequestAuthentication == quotaRequestAuthRejected) {
+						status := ui.Text(c, update).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+						if sourceHint != "" {
+							status.Tooltip(sourceHint)
+						}
+					}
+				})
 			})
 		})
-		if quickEligible || authEligible {
-			ui.Row(c).Absolute().Top(t.Space(1)).Right(t.Space(1.5)).Gap(t.Space(1)).Children(func() {
+		if actionSlots > 0 {
+			actions := ui.Row(c).Shrink(0).Gap(t.Space(.5)).Padding(0, t.Space(1))
+			if largeType {
+				actions.Absolute().Top(t.Space(1)).Right(t.Space(1))
+			} else {
+				actions.Width(float32(actionSlots)*overviewActionSize + float32(actionSlots-1)*t.Space(.5) + t.Space(2))
+			}
+			actions.Children(func() {
 				if quickEligible {
 					a.quickSwitchRowAction(c, rowKey, quickTarget)
 				}
@@ -760,7 +827,10 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 	t := c.Theme()
 	past := pastWindows(*row, now)
 	ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1.5)).Background(t.Surface).Radius(t.Radius).Children(func() {
-		ui.Text(c, a.text("details")+": "+row.key()).Bold().Role(ui.RoleHeading).Level(2).FontSize(t.Rem(.85))
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			ui.Text(c, a.text("details")+": "+row.key()).Grow(1).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2).FontSize(t.Rem(.95))
+			actionButtonBase(c.Key("detail-manage"), "manage", a.text("manageAccountAction"), true).FocusBind(&a.focusTarget, "detail-manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagementFor(managementAccount, row.key(), "detail-manage") })
+		})
 		if row.Usage != nil && len(row.Usage.Windows) > 0 {
 			localFile := row.Usage.Source == "local"
 			source := "sourceCache"
@@ -819,6 +889,5 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time) {
 				ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
 			}
 		}
-		actionButton(c.Key("detail-manage"), "manage", a.text("manageAccountAction"), true).FocusBind(&a.focusTarget, "detail-manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagementFor(managementAccount, row.key()) })
 	})
 }

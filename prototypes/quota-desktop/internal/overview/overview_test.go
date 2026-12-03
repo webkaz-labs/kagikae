@@ -849,7 +849,8 @@ func accountDisclosure(t *testing.T, tt *ui.Tester, identity string) ui.AccessIn
 
 func accountViewportTop(t *testing.T, a *App, tt *ui.Tester, key string) float32 {
 	t.Helper()
-	viewport, ok := tt.Find(a.text("accounts"))
+	list, ok := tt.AccessByRole(ui.RoleList, a.text("accounts"))
+	viewport := list.Bounds
 	if !ok || viewport.H <= 0 {
 		t.Fatal("account viewport is unavailable")
 	}
@@ -862,7 +863,8 @@ func accountViewportTop(t *testing.T, a *App, tt *ui.Tester, key string) float32
 
 func firstWholeAccountInViewport(t *testing.T, a *App, tt *ui.Tester) string {
 	t.Helper()
-	viewport, ok := tt.Find(a.text("accounts"))
+	list, ok := tt.AccessByRole(ui.RoleList, a.text("accounts"))
+	viewport := list.Bounds
 	if !ok || viewport.H <= 0 {
 		t.Fatal("account viewport is unavailable")
 	}
@@ -896,8 +898,8 @@ func TestAccountViewportSurvivesRefresh(t *testing.T) {
 					a.reconcile()
 					options := ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale, ReduceMotion: true}}
 					tt := ui.NewTesterWith(a.View, width, 500, options)
-					viewport, _ := tt.Find(a.text("accounts"))
-					tt.Scroll(float32(width)/2, viewport.Y+30, 0, 500.375)
+					list, _ := tt.AccessByRole(ui.RoleList, a.text("accounts"))
+					tt.Scroll(float32(width)/2, list.Bounds.Y+30, 0, 500.375)
 					key := firstWholeAccountInViewport(t, a, tt)
 					top := accountViewportTop(t, a, tt, key)
 					selected := a.selected
@@ -1002,8 +1004,8 @@ func TestQuickSwitchBackPreservesAccountViewport(t *testing.T) {
 	if calls.Load() != 0 || a.detailOpen || a.selected != "codex/alt00" {
 		t.Fatal("inspection initiated an operation or failed to collapse")
 	}
-	viewport, _ := tt.Find(a.text("accounts"))
-	tt.Scroll(180, viewport.Y+30, 0, 500.375)
+	list, _ := tt.AccessByRole(ui.RoleList, a.text("accounts"))
+	tt.Scroll(180, list.Bounds.Y+30, 0, 500.375)
 	key := firstWholeAccountInViewport(t, a, tt)
 	top := accountViewportTop(t, a, tt, key)
 	selected := a.selected
@@ -1136,5 +1138,83 @@ func TestOverviewAccountSearch(t *testing.T) {
 	}
 	if calls.Load() != 0 || a.filter != "codex" || a.ManagementAccount != "claude/main" || a.ManagementTool != "claude" || !reflect.DeepEqual(a.Accounts, before) {
 		t.Fatal("search changed source or management state")
+	}
+}
+
+func TestOverviewComparesWindowsAcrossAccountActions(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Fatal("comparison invoked the switch runner")
+		return runner.ReadResult{}, errRead
+	})
+	a.Japanese = true
+	a.Manage = func() {}
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := snapshot.Accounts[0]
+	other.Tool, other.Forecasts = "codex", nil
+	snapshot.Accounts = append(snapshot.Accounts, other)
+	a.applyQuota(snapshot)
+	a.Now = func() time.Time { return snapshot.ObservedAt }
+	a.collectionState = "collecting"
+	for _, width := range []int{360, 450} {
+		view := ui.NewTester(a.View, width, 550)
+		// A forecast adds a heading; the Codex re-login action adds a button.
+		// Neither should change the scale of the 5h meter.
+		first, ok := view.Find("claude/main 5h 30% " + a.text("used"))
+		second, found := view.Find("codex/main 5h 30% " + a.text("used"))
+		if !ok || !found || first.W <= 0 || math.Abs(float64(first.X-second.X)) > 1 || math.Abs(float64(first.W-second.W)) > 1 {
+			t.Fatalf("width %d has inconsistent meter bounds: Claude %v, Codex %v", width, first, second)
+		}
+	}
+}
+
+func TestAccountScrollWithPendingRenewalAtLargeType(t *testing.T) {
+	rejectIO := func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Fatal("scrolling the inventory started an operation")
+		return runner.ReadResult{}, errRead
+	}
+	a := switchApp(t, rejectIO)
+	a.cliIntent, a.Japanese = true, true
+	a.ConfigureAutomaticRenewal(rejectIO)
+	a.automaticRenewal.report.status, a.claudeRenewal.report.status = "pending", "pending"
+	for _, tool := range []string{"agy", "copilot", "opencode"} {
+		a.Accounts = append(a.Accounts, Account{Tool: tool, Name: "side"})
+	}
+	view := ui.NewTesterWith(a.View, 360, 420, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+	list, ok := view.AccessByRole(ui.RoleList, a.text("accounts"))
+	viewport := list.Bounds
+	if !ok || viewport.H <= 0 {
+		t.Fatal("first-use controls displaced the account list", viewport)
+	}
+	view.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, 10000)
+	view.Frame()
+	row := accountDisclosure(t, view, "opencode / side")
+	if row.Offscreen || row.Bounds.H == 0 {
+		t.Fatal("last registered account is unreachable with renewal choices pending", row)
+	}
+}
+
+func TestStackedAccountsShowProviderAfterScrolling(t *testing.T) {
+	a := testApp()
+	a.Accounts = nil
+	for _, tool := range []string{"claude", "codex", "cursor"} {
+		for _, name := range []string{"alt", "beta", "main", "side"} {
+			a.Accounts = append(a.Accounts, Account{Tool: tool, Name: name})
+		}
+	}
+	a.reconcile()
+	view := ui.NewTesterWith(a.View, 360, 550, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{TextScale: 1.5}})
+	list, _ := view.AccessByRole(ui.RoleList, a.text("accounts"))
+	view.Scroll(180, list.Bounds.Y+list.Bounds.H/2, 0, 10000)
+	view.Frame()
+	for _, identity := range []string{"cursor / main", "cursor / side"} {
+		row := accountDisclosure(t, view, identity)
+		heading, ok := view.Find(identity)
+		if !ok || heading.W <= 0 || heading.H <= 0 || heading.Y < max(row.Bounds.Y, list.Bounds.Y) ||
+			heading.Y+heading.H > min(row.Bounds.Y+row.Bounds.H, list.Bounds.Y+list.Bounds.H) {
+			t.Errorf("%q heading %v missing from visible row %v", identity, heading, row.Bounds)
+		}
 	}
 }

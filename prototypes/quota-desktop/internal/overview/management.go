@@ -157,10 +157,14 @@ func (a *App) returnToProjectAccountOrigin() {
 }
 
 func (a *App) requestManagement(section managementSection) {
-	a.requestManagementFor(section, a.selected)
+	origin := "manage"
+	if section == managementAccount {
+		origin = "accounts-open"
+	}
+	a.requestManagementFor(section, a.selected, origin)
 }
 
-func (a *App) requestManagementFor(section managementSection, account string) {
+func (a *App) requestManagementFor(section managementSection, account, origin string) {
 	if !a.managementEnabled() {
 		return
 	}
@@ -168,11 +172,11 @@ func (a *App) requestManagementFor(section managementSection, account string) {
 		a.SetManagementAccount(account)
 	}
 	a.setManagementSection(section)
-	a.managementOrigin = "manage"
-	switch section {
-	case managementAccount:
-		a.managementOrigin = "detail-manage"
-	case managementProject:
+	a.managementOrigin = origin
+	switch origin {
+	case "accounts-open":
+		a.managementFocusTarget = "managementAccount"
+	case "manage":
 		if !a.managementIsCLI() {
 			a.managementFocusTarget = "management-bindings"
 		} else if a.Reader != nil {

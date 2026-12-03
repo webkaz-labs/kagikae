@@ -181,7 +181,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 			}
 			// Update the cleanup reason while waiting for disable to confirm removal.
 			if !r.report.claudeCleanupPending() || ok && (report.claudeCleanupPending() || action == "disable" && report.status == "disabled") {
-				r.failed = !ok && !stableChanged
+				r.failed = !ok && (!stableChanged || action == "status")
 				if ok {
 					if action != "status" {
 						report.pendingBrowserAccounts = r.report.pendingBrowserAccounts

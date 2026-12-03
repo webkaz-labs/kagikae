@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -80,11 +81,19 @@ func (app *App) claudeAutomaticToolExecutable(ctx context.Context) string {
 	if direct := app.automaticToolExecutable(constants.ToolClaude); direct != "" {
 		return direct
 	}
-	mise, err := app.Env.LookPath("mise")
-	if err != nil || resolveAutomaticExecutable(mise, true) == "" {
+	shim, err := app.claudeBrowserPath()
+	if err != nil || filepath.Base(filepath.Dir(shim)) != "shims" {
 		return ""
 	}
-	direct, err := app.claudeBrowserExecutable(ctx)
+	mise, err := app.Env.LookPath("mise")
+	if err != nil {
+		return ""
+	}
+	mise = resolveAutomaticExecutable(mise, true)
+	if mise == "" {
+		return ""
+	}
+	direct, err := resolveClaudeMiseShim(ctx, shim, mise)
 	if err != nil {
 		return ""
 	}

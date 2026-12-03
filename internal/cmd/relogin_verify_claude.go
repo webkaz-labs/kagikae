@@ -164,13 +164,17 @@ func (app *App) claudeBrowserExecutable(ctx context.Context) (string, error) {
 	if filepath.Base(filepath.Dir(binary)) != "shims" {
 		return binary, nil
 	}
-	shim, err := os.Stat(binary)
-	if err != nil {
-		return "", err
-	}
 	mise, err := app.Env.LookPath("mise")
 	if err != nil || !filepath.IsAbs(mise) {
 		return binary, nil
+	}
+	return resolveClaudeMiseShim(ctx, binary, mise)
+}
+
+func resolveClaudeMiseShim(ctx context.Context, binary, mise string) (string, error) {
+	shim, err := os.Stat(binary)
+	if err != nil {
+		return "", err
 	}
 	miseInfo, err := os.Stat(mise)
 	if err != nil || !os.SameFile(shim, miseInfo) {

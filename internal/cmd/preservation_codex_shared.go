@@ -18,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
 func (app *App) acquirePreservationOriginLease(origin preservation.Origin) (func(), error) {
@@ -40,36 +41,53 @@ func (app *App) acquireCodexSharedCredentialLease(name string) (func(), error) {
 }
 
 func (app *App) acquireCodexSharedCredentialLocks(name string) ([]*lock.Lock, error) {
-	return app.acquireCodexSharedCredentialLocksChecked(name, checkCodexSharedCredentialIdle)
+	locks, fence, err := app.acquireCodexSharedCredentialLocksChecked(context.Background(), name, func(fence *codexStoreFence) error {
+		return checkCodexSharedCredentialIdleAt(fence.homeRoot, fence.home)
+	})
+	if err == nil {
+		fence.close()
+	}
+	return locks, err
 }
 
-func (app *App) acquireCodexSharedCredentialLocksChecked(name string, check func(string) error) ([]*lock.Lock, error) {
+func (app *App) acquireCodexSharedCredentialLocksChecked(ctx context.Context, name string, check func(*codexStoreFence) error) ([]*lock.Lock, *codexStoreFence, error) {
 	if !config.ValidFileName(name) {
-		return nil, errf(constants.ExitUsage, "invalid account name")
+		return nil, nil, errf(constants.ExitUsage, "invalid account name")
 	}
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	lease, err := app.acquireNamedLock(codexSharedRunLockName(name),
 		"another Codex shared-config run is using %s; retry after it exits", name)
 	if err != nil {
 		releaseLocks(lifecycle)
-		return nil, err
+		return nil, nil, err
 	}
 	locks := append([]*lock.Lock{lease}, lifecycle...)
-	if err := check(app.codexSharedRunHome(name)); err != nil {
+	fence, err := app.lockCodexStoreFence(ctx, name)
+	if err != nil {
 		releaseLocks(locks)
-		return nil, err
+		return nil, nil, err
 	}
-	return locks, nil
+	locks = append(locks, fence.lease)
+	if err := check(fence); err != nil {
+		fence.close()
+		releaseLocks(locks)
+		return nil, nil, err
+	}
+	return locks, fence, nil
 }
 
 func checkCodexSharedCredentialIdle(home string) error {
-	// The socket directory can outlive its guard and credential lease. A
+	return checkCodexSharedCredentialIdleAt(nil, home)
+}
+
+func checkCodexSharedCredentialIdleAt(root *os.Root, home string) error {
+	// The socket directory can outlive its guard and credential lease.
 	// Scheduled renewal and restore leave recovery of that server to the
 	// launch path. Manual relogin has a separate stale reference check.
-	if _, err := os.Lstat(filepath.Join(home, codexTUIReference)); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := codexSharedLstat(root, filepath.Join(home, codexTUIReference)); !errors.Is(err, fs.ErrNotExist) {
 		return errf(constants.ExitLockBusy, "the previous Codex shared app-server has not finished cleanup")
 	}
 	return nil
@@ -160,11 +178,30 @@ func (app *App) sharedCodexRestoreMatches(ctx context.Context, name string, payl
 }
 
 func writeManagedCodexCredential(ctx context.Context, observed *quotaSourceFile, payload []byte, recheck func() error) error {
-	dir, parent, err := observed.openParent(ctx, observed.path)
-	if err != nil {
-		return err
+	return writeManagedCodexCredentialAt(ctx, nil, observed, payload, recheck)
+}
+
+func writeManagedCodexCredentialAt(ctx context.Context, root *os.Root, observed *quotaSourceFile, payload []byte, recheck func() error) error {
+	var dir int
+	var parent unix.Stat_t
+	if root != nil {
+		held, err := root.Open(".")
+		if err != nil {
+			return err
+		}
+		defer held.Close()
+		dir = int(held.Fd())
+		if err := unix.Fstat(dir, &parent); err != nil {
+			return err
+		}
+	} else {
+		var err error
+		dir, parent, err = observed.openParent(ctx, observed.path)
+		if err != nil {
+			return err
+		}
+		defer unix.Close(dir)
 	}
-	defer unix.Close(dir)
 	if parent.Dev != observed.dir.Dev || parent.Ino != observed.dir.Ino {
 		return errPreservationMappingChanged
 	}
@@ -221,7 +258,7 @@ func writeManagedCodexCredential(ctx context.Context, observed *quotaSourceFile,
 		return err
 	}
 	lockPath := filepath.Join(filepath.Dir(observed.path), lockName)
-	currentLock, err := os.Lstat(lockPath)
+	currentLock, err := codexSharedLstat(root, lockPath)
 	if err != nil || !os.SameFile(info, currentLock) || checkCodexSharedEntry(lockName, currentLock, false, false) != nil {
 		return errPreservationMappingChanged
 	}
@@ -234,4 +271,100 @@ func writeManagedCodexCredential(ctx context.Context, observed *quotaSourceFile,
 		return errPreservationCredentialChanged
 	}
 	return unix.Renameat(dir, tmp, dir, leaf)
+}
+
+func (app *App) preserveManagedCodexLogin(ctx context.Context, observed preservationObservation, fence *codexStoreFence) (preservation.SaveResult, error) {
+	backend, err := app.secretBackend()
+	if err != nil {
+		return preservation.SaveResult{}, err
+	}
+	store := app.preservationStore(backend)
+	if fence != nil {
+		if !fence.current(ctx) {
+			return preservation.SaveResult{}, errCodexStoreFenceChanged()
+		}
+		store.Backend = codexPreservationBackend{Backend: backend, data: app.Paths.DataDir, root: fence.dataRoot}
+		dir := store.Dir
+		if pathWithin(dir, app.Paths.DataDir) {
+			dir = app.codexSharedPathAt(fence.data, dir)
+		} else {
+			dir = codexRunClassificationPath(dir)
+		}
+		if pathWithin(dir, fence.data) {
+			relative, err := filepath.Rel(fence.data, dir)
+			if err != nil {
+				return preservation.SaveResult{}, preservationError(err)
+			}
+			store.Root, _, err = openCodexRootDir(fence.dataRoot, fence.data, relative, createDurableCodexDir)
+			if err != nil {
+				return preservation.SaveResult{}, preservationError(err)
+			}
+			defer store.Root.Close()
+		}
+	}
+	result, err := store.Save(ctx, observed.origin, observed.live.Data, "")
+	if err != nil {
+		return result, preservationError(err)
+	}
+	return result, nil
+}
+
+type codexPreservationBackend struct {
+	secret.Backend
+	data string
+	root *os.Root
+}
+
+func (b codexPreservationBackend) bind(key string, mode codexDirMode) (secret.Backend, func(), error) {
+	parent, file := secret.FileBackendParent(b.Backend, key)
+	if !file {
+		return b.Backend, func() {}, nil
+	}
+	relative, err := filepath.Rel(b.data, parent)
+	if err != nil {
+		return nil, nil, err
+	}
+	root, _, err := openCodexRootDir(b.root, b.data, relative, mode)
+	if err != nil {
+		return nil, nil, err
+	}
+	backend, err := secret.FileBackendAt(b.Backend, key, root)
+	if err != nil {
+		root.Close()
+		return nil, nil, err
+	}
+	return backend, func() { root.Close() }, nil
+}
+
+func (b codexPreservationBackend) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	backend, closeRoot, err := b.bind(key, openCodexDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	defer closeRoot()
+	return backend.Get(ctx, key)
+}
+
+func (b codexPreservationBackend) Set(ctx context.Context, key string, value []byte) error {
+	backend, closeRoot, err := b.bind(key, createDurableCodexDir)
+	if err != nil {
+		return err
+	}
+	defer closeRoot()
+	return backend.Set(ctx, key, value)
+}
+
+func (b codexPreservationBackend) Delete(ctx context.Context, key string) error {
+	backend, closeRoot, err := b.bind(key, openCodexDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer closeRoot()
+	return backend.Delete(ctx, key)
 }

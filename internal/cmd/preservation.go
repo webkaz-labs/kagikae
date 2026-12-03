@@ -37,9 +37,20 @@ type preservationObservation struct {
 }
 
 func readPreservationObservation(ctx context.Context, origin preservation.Origin, spec artifact.Spec) (preservationObservation, error) {
+	return readPreservationObservationAt(ctx, origin, spec, nil)
+}
+
+func readPreservationObservationAt(ctx context.Context, origin preservation.Origin, spec artifact.Spec, root *os.Root) (preservationObservation, error) {
 	if origin.Mode == constants.ReloginScopeSharedRun {
 		var source quotaSourceFile
-		data, err := source.read(ctx, spec.Target, true)
+		var data []byte
+		var err error
+		if root == nil {
+			data, err = source.read(ctx, spec.Target, true)
+		} else {
+			file, openErr := source.openInRoot(ctx, root, spec.Target, true, false)
+			data, err = source.readOpened(ctx, file, openErr)
+		}
 		if errors.Is(err, fs.ErrNotExist) {
 			return preservationObservation{origin: origin, spec: spec, source: &source}, nil
 		}

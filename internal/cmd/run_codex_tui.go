@@ -206,7 +206,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 				if err := app.checkLinkedCodexSharedInstructions(home); err != nil {
 					return "", nil, err
 				}
-				if err := app.checkCodexSharedAuth(ctx, target.Account, home, false); err != nil {
+				if err := app.checkCodexSharedAuth(ctx, target.Account, home, nil); err != nil {
 					return "", nil, err
 				}
 				return socket, codexTUIEnv(home, target), nil
@@ -227,11 +227,8 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		return "", nil, err
 	}
 	defer fence.lease.Close()
-
-	if err := ensureCodexTUIStopped(app.codexSharedRunHome(target.Account)); err != nil {
-		return "", nil, err
-	}
-	home, err := app.prepareCodexSharedRun(ctx, target.Account, launch, &fence)
+	defer fence.close()
+	home, err := app.prepareCodexSharedRun(ctx, target.Account, launch, fence)
 	if err != nil {
 		return "", nil, err
 	}
@@ -240,7 +237,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 	}
 	env := codexTUIEnv(home, target)
 	if terminal {
-		if _, err := os.Lstat(filepath.Join(home, "environments.toml")); !errors.Is(err, fs.ErrNotExist) {
+		if _, err := fence.homeRoot.Lstat("environments.toml"); !errors.Is(err, fs.ErrNotExist) {
 			return "", nil, codexEnvironmentsError()
 		}
 	}
@@ -259,16 +256,11 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		return "", nil, err
 	}
 	socket := filepath.Join(dir, "app.sock")
-	ref := filepath.Join(home, codexTUIReference)
-	if err := os.Remove(ref); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		_ = os.Remove(dir)
-		return "", nil, err
-	}
 	var key string
 	if terminal {
 		manifest := codexTUITerminalManifest(socket, binary, passEnv)
 		key = codexTUIHash(manifest)
-		if err := patch.WriteFileAtomic(filepath.Join(home, codexTUIEnvReference), []byte(manifest), 0o600); err != nil {
+		if err := patch.WriteFileAtomicRoot(fence.homeRoot, codexTUIEnvReference, []byte(manifest), 0o600); err != nil {
 			_ = os.Remove(dir)
 			return "", nil, err
 		}
@@ -276,28 +268,42 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		key = codexTUIEnvKey(socket, binary)
 	}
 	value := socket + "\n" + key + "\n" + codexTUIRoute(terminal)
-	if err := patch.WriteFileAtomicNew(ref, []byte(value), 0o600); err != nil {
+	if err := patch.WriteFileAtomicNewRoot(fence.homeRoot, codexTUIReference, []byte(value), 0o600); err != nil {
 		_ = os.Remove(dir)
 		return "", nil, err
 	}
-	refFile, err := os.OpenFile(ref, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	refFile, err := fence.homeRoot.OpenFile(codexTUIReference, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		_ = os.Remove(dir)
 		return "", nil, err
 	}
+	defer refFile.Close()
+	cleanup := func() {
+		defer os.Remove(dir)
+		created, createdErr := refFile.Stat()
+		buf := make([]byte, len(value)+1)
+		n, readErr := refFile.ReadAt(buf, 0)
+		current, currentErr := fence.homeRoot.Lstat(codexTUIReference)
+		if createdErr == nil && currentErr == nil && os.SameFile(created, current) &&
+			readErr == io.EOF && string(buf[:n]) == value {
+			_ = fence.homeRoot.Remove(codexTUIReference)
+		}
+	}
+	homeFile, err := fence.homeRoot.Open(".")
+	if err != nil {
+		cleanup()
+		return "", nil, err
+	}
+	defer homeFile.Close()
 	serverEnv := codexTUIServerEnv(env, terminal, passEnv)
 	leases := append(append([]*lock.Lock{lease}, lifecycle...), fence.lease)
-	done, err := runner.StartCodexTUIGuard(ctx, serverEnv, leases, refFile, binary, socket, app.Paths.LocksDir(), setup, clients)
-	if err != nil {
-		created, createdErr := refFile.Stat()
-		current, currentErr := os.Lstat(ref)
-		if createdErr == nil && currentErr == nil && os.SameFile(created, current) {
-			_ = os.Remove(ref)
-		}
-		_ = os.Remove(dir)
+	if !fence.current(ctx) {
+		cleanup()
+		return "", nil, errCodexStoreFenceChanged()
 	}
-	_ = refFile.Close()
+	done, err := runner.StartCodexTUIGuard(ctx, serverEnv, leases, homeFile, refFile, binary, socket, app.Paths.LocksDir(), setup, clients)
 	if err != nil {
+		cleanup()
 		return "", nil, err
 	}
 	lease.Close()
@@ -472,6 +478,10 @@ func readCodexPrivateRecordTracked(ctx context.Context, source *quotaSourceFile,
 	if err != nil {
 		return "", err
 	}
+	return readOpenedCodexPrivateRecord(ctx, source, file, limit)
+}
+
+func readOpenedCodexPrivateRecord(ctx context.Context, source *quotaSourceFile, file *os.File, limit int64) (string, error) {
 	defer file.Close()
 	if source.file.Size > limit {
 		return "", fs.ErrInvalid
@@ -491,12 +501,22 @@ func readCodexTUIConnection(home string) (key, mode string, err error) {
 	return ref.key, ref.mode, err
 }
 
-func ensureCodexTUIStopped(home string) error {
-	socket, err := readCodexTUIDir(home)
+func ensureCodexTUIStopped(ctx context.Context, fence *codexStoreFence) error {
+	if !fence.current(ctx) {
+		return errCodexStoreFenceChanged()
+	}
+	if fence.homeRoot == nil {
+		return nil
+	}
+	var source quotaSourceFile
+	raw, err := fence.readReference(ctx, &source)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if err == nil && recoverCodexTUIDir(socket) {
+	socket := parseCodexTUIReference(raw).socket
+	if err == nil && validateCodexTUIDir(socket) == nil &&
+		source.current(ctx) && fence.current(ctx) && recoverCodexTUIDir(socket) &&
+		fence.removeReferenceAfterRuntimeGone(ctx, socket, &source, fence.current) {
 		return nil
 	}
 	return errf(constants.ExitLockBusy, "the previous Codex shared app-server has not finished cleanup")

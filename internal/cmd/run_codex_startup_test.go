@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
@@ -48,7 +51,7 @@ func TestCodexStartupCanRenewAnExpiredCaptureBeforeStartingTheServer(t *testing.
 			renewed, _ := quotaLiveLogin(user, user, workspace, app.Now().Add(time.Hour))
 			next := strings.TrimSuffix(string(renewed), "}}") + `,"refresh_token":"fixture-renewed"}}`
 			seen := false
-			home, err := app.prepareCodexSharedRun(ctx, "main", codexTUILaunch{
+			home, err := prepareCodexSharedRunFixture(t, app, "main", codexTUILaunch{
 				binary: selectedCodex,
 				browserLogin: func(_ context.Context, binary, temp string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
 					if binary != selectedCodex {
@@ -66,7 +69,7 @@ func TestCodexStartupCanRenewAnExpiredCaptureBeforeStartingTheServer(t *testing.
 					principal, _ := (codex.Codex{}).CapturedQuotaPrincipal(renewed)
 					return principal, nil
 				},
-			}, nil)
+			})
 			if !seen || readFile(t, source) != string(expired) {
 				t.Fatal("expected a scoped relogin with the global credential unchanged")
 			}
@@ -92,28 +95,43 @@ func TestCodexSharedLaunchRespectsDataRootLeaseAcrossRuntimes(t *testing.T) {
 	_, reference := seedMissingCodexRuntime(t, home)
 	other := *app
 	other.Paths.RuntimeDir = t.TempDir()
+	other.Paths.DataDir = filepath.Join(t.TempDir(), "data-alias")
+	if err := os.Symlink(app.Paths.DataDir, other.Paths.DataDir); err != nil {
+		t.Fatal(err)
+	}
 	fence, err := other.lockCodexStoreFence(t.Context(), target.Account)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer fence.lease.Release()
-	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-		t.Fatal("direct launch reached its child while the data-root lease was held")
-		return constants.ExitOK, nil
-	})
-	code, _ := captureStdout(t, func() int {
-		return app.runCodexSharedConfig(t.Context(), commonOpts{Format: formatJSON}, target, []string{"sh", "-c", "codex"})
-	})
-	if code != constants.ExitLockBusy {
-		t.Fatalf("direct launch exit = %d, want lock busy", code)
-	}
-	_, _, client, err := app.connectCodexTUI(t.Context(), target, codexTUILaunch{binary: "codex", terminal: true})
-	if client != nil {
+	defer fence.close()
+	assertBlocked := func(t *testing.T) {
+		t.Helper()
+		withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+			t.Fatal("direct launch reached its child with an unresolved server reference")
+			return constants.ExitOK, nil
+		})
+		code, _ := captureStdout(t, func() int {
+			return app.runCodexSharedConfig(t.Context(), commonOpts{Format: formatJSON}, target, []string{"sh", "-c", "codex"})
+		})
+		if code != constants.ExitLockBusy || readFile(t, filepath.Join(home, codexTUIReference)) != reference {
+			t.Fatalf("direct launch did not leave the reference intact: exit %d", code)
+		}
+		_, _, client, err := app.connectCodexTUI(t.Context(), target, codexTUILaunch{binary: "codex", terminal: true})
 		client.Release()
+		if exitOf(err) != constants.ExitLockBusy || readFile(t, filepath.Join(home, codexTUIReference)) != reference {
+			t.Fatalf("terminal launch did not leave the reference intact: %v", err)
+		}
 	}
-	if exitOf(err) != constants.ExitLockBusy || readFile(t, filepath.Join(home, codexTUIReference)) != reference {
-		t.Fatalf("terminal launch did not leave the fenced reference intact: %v", err)
-	}
+	t.Run("data root lease held in another runtime", assertBlocked)
+	fence.lease.Release()
+	t.Run("runtime directory missing with no process evidence", func(t *testing.T) {
+		app.codexSocketUnusedForTest = func(context.Context, string, string) bool {
+			t.Fatal("startup reached the manual recovery process probe")
+			return false
+		}
+		assertBlocked(t)
+	})
 }
 
 func TestCodexSharedLaunchJoinsStartingEngine(t *testing.T) {
@@ -122,7 +140,7 @@ func TestCodexSharedLaunchJoinsStartingEngine(t *testing.T) {
 	target := runTarget{Tool: constants.ToolCodex, Account: "side"}
 	writeFile(t, filepath.Join(app.Env.Home, ".codex", "auth.json"), codexChatGPTAuth(residentSide, "fixture-token"))
 	mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, target.Tool, target.Account), "")
-	home, err := app.prepareCodexSharedRun(t.Context(), target.Account, codexTUILaunch{}, nil)
+	home, err := prepareCodexSharedRunFixture(t, app, target.Account, codexTUILaunch{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,5 +202,100 @@ func TestCodexSharedLaunchJoinsStartingEngine(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal("join did not observe the published listener")
+	}
+}
+
+func prepareCodexSharedRunFixture(t *testing.T, app *App, name string, launch codexTUILaunch) (string, error) {
+	t.Helper()
+	fence, err := app.lockCodexStoreFence(t.Context(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fence.lease.Release()
+	defer fence.close()
+	return app.prepareCodexSharedRun(t.Context(), name, launch, fence)
+}
+
+func TestCodexStartupDoesNotWriteToReplacementHome(t *testing.T) {
+	for _, route := range []string{"before links", "direct bootstrap", "terminal-local manifest"} {
+		t.Run(route, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			app := testApp(t, nil)
+			target := runTarget{Tool: constants.ToolCodex, Account: "main"}
+			now := app.Now()
+			payload := runningCodexLoginFixture(now, now.Add(time.Hour), "fixture-grant", "fixture-token")
+			writeFile(t, filepath.Join(app.Env.Home, ".codex", codexSharedAuthFile), string(payload))
+			mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, target.Tool, target.Account), "")
+			home := app.codexSharedRunHome(target.Account)
+			original := home + "-original"
+			replaced := false
+			replace := func() {
+				t.Helper()
+				if replaced {
+					return
+				}
+				if err := os.Rename(home, original); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(home, "fixture"), "keep")
+				replaced = true
+			}
+			switch route {
+			case "before links":
+				writeFile(t, filepath.Join(home, "original"), "keep")
+				getenv := app.Env.Getenv
+				app.Env.Getenv = func(name string) string {
+					if name == "CODEX_HOME" {
+						replace()
+					}
+					return getenv(name)
+				}
+				_, err := prepareCodexSharedRunFixture(t, app, target.Account, codexTUILaunch{})
+				if exitOf(err) != constants.ExitUnsafeRefused {
+					t.Fatalf("preparation error = %v, want unsafe refusal", err)
+				}
+			case "direct bootstrap":
+				app.Now = func() time.Time {
+					replace()
+					return now
+				}
+				withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+					t.Fatal("dispatched with a replacement home")
+					return 0, nil
+				})
+				code, _ := captureStdout(t, func() int {
+					return app.runCodexSharedConfig(t.Context(), commonOpts{Format: formatJSON}, target, []string{"sh", "-c", "codex"})
+				})
+				if code != constants.ExitUnsafeRefused {
+					t.Fatalf("exit = %d, want unsafe refusal", code)
+				}
+			case "terminal-local manifest":
+				if _, err := prepareCodexSharedRunFixture(t, app, target.Account, codexTUILaunch{}); err != nil {
+					t.Fatal(err)
+				}
+				sync := patch.SyncFile
+				t.Cleanup(func() { patch.SyncFile = sync })
+				patch.SyncFile = func(f *os.File) error {
+					replace()
+					return sync(f)
+				}
+				_, _, client, err := app.connectCodexTUI(t.Context(), target, codexTUILaunch{binary: "codex", terminal: true})
+				client.Release()
+				if exitOf(err) != constants.ExitUnsafeRefused {
+					t.Fatalf("startup error = %v, want unsafe refusal", err)
+				}
+				if _, err := os.Stat(filepath.Join(original, codexTUIEnvReference)); err != nil {
+					t.Fatalf("manifest was not published through the held home: %v", err)
+				}
+				if _, err := os.Lstat(filepath.Join(original, codexTUIReference)); !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("refused startup left a reference: %v", err)
+				}
+			}
+			entries, err := os.ReadDir(home)
+			if !replaced || err != nil || len(entries) != 1 || entries[0].Name() != "fixture" ||
+				readFile(t, filepath.Join(home, "fixture")) != "keep" {
+				t.Fatalf("replacement entries = %v, %v", entries, err)
+			}
+		})
 	}
 }

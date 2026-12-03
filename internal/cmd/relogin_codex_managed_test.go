@@ -83,6 +83,7 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 						t.Fatal(err)
 					}
 					t.Cleanup(fence.lease.Release)
+					t.Cleanup(fence.close)
 				}
 				app.codexSocketUnusedForTest = func(_ context.Context, path, _ string) bool {
 					if tc.mode == "other runtime holds store lease" {

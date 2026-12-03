@@ -124,16 +124,10 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 		return finish(opts, err)
 	}
 	defer fence.lease.Release()
-
-	if err := ensureCodexTUIStopped(app.codexSharedRunHome(target.Account)); err != nil {
-		return finish(opts, err)
-	}
-	home, err := app.prepareCodexSharedRun(ctx, target.Account, codexTUILaunch{}, &fence)
+	defer fence.close()
+	home, err := app.prepareCodexSharedRun(ctx, target.Account, codexTUILaunch{}, fence)
 	if err != nil {
 		return finish(opts, err)
-	}
-	if !fence.current(ctx) {
-		return finish(opts, errCodexStoreFenceChanged())
 	}
 	env := []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
 	child = codexChildWithoutDaemon(child)
@@ -141,6 +135,9 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	ctx = runner.WithRunLocks(ctx, locks...)
 	if filepath.Base(child[0]) == constants.ToolCodex {
 		ctx = runner.WithCodexConnection(ctx, app.codexConnectionScope(target.Account), constants.RunConnectionDirect, "", locks...)
+	}
+	if !fence.current(ctx) {
+		return finish(opts, errCodexStoreFenceChanged())
 	}
 	return launchSharedConfigChild(ctx, opts, env, locks, child)
 }
@@ -305,56 +302,42 @@ func errCodexStoreFenceChanged() error {
 }
 
 func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, launch codexTUILaunch, fence *codexStoreFence) (string, error) {
+	if err := ensureCodexTUIStopped(ctx, fence); err != nil {
+		return "", err
+	}
 	shared, err := app.codexSharedSourceHome()
 	if err != nil {
 		return "", err
 	}
-	var dataRoot string
-	if fence != nil {
-		if !fence.current(ctx) {
-			return "", errCodexStoreFenceChanged()
-		}
-		dataRoot = fence.data
-		bound := *app
-		bound.Paths.DataDir = dataRoot
-		app = &bound
-	} else {
-		if err := os.MkdirAll(app.Paths.DataDir, 0o700); err != nil {
-			return "", err
-		}
-		dataRoot, err = filepath.EvalSymlinks(app.Paths.DataDir)
-		if err != nil {
-			return "", err
-		}
+	home := fence.home
+	if !codexSharedSourceSeparate(shared, home, fence.data) || !fence.current(ctx) {
+		return "", errCodexStoreFenceChanged()
 	}
-	home := app.codexSharedHomeAt(dataRoot, accountName)
-	relative, err := filepath.Rel(dataRoot, home)
+	sharedRoot, err := openCodexRoot(shared)
 	if err != nil {
 		return "", err
 	}
-	if !codexSharedSourceSeparate(shared, home, dataRoot) {
-		return "", errCodexStoreFenceChanged()
-	}
-	for _, dir := range []string{dataRoot, shared} {
-		if _, err := codexSharedEntry(dir, true, false); err != nil {
+	defer sharedRoot.Close()
+	if fence.homeRoot == nil {
+		if err := fence.bindHome(ctx, accountName, createCodexHome); err != nil {
 			return "", err
 		}
 	}
-	if err := prepareCodexPrivateHome(dataRoot, relative); err != nil {
-		return "", err
-	}
+	bound := *app
+	bound.Paths.DataDir = fence.data
+	app = &bound
 	if err := checkCodexProjectSettings(ctx); err != nil {
 		return "", err
 	}
-	if err := app.linkCodexSharedItems(ctx, home, shared); err != nil {
+	if err := app.linkCodexSharedItems(ctx, fence.homeRoot, home, sharedRoot, shared); err != nil {
 		return "", err
 	}
-	if err := recordCodexSharedSource(ctx, home, shared); err != nil {
+	if err := recordCodexSharedSource(ctx, fence.homeRoot, home, shared); err != nil {
 		return "", err
 	}
 	if launch.browserLogin != nil {
 		applyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		report, applied, err := app.applyPendingManagedCodexLoginUnderLease(applyCtx, accountName)
+		report, applied, err := app.applyPendingManagedCodexLoginUnderLease(applyCtx, accountName, fence)
 		cancel()
 		if applied {
 			printManagedCodexRelogin(report)
@@ -362,26 +345,32 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 			warnf("Could not apply a saved Codex browser approval at startup. Run kae relogin codex %s to review it.", accountName)
 		}
 	}
-	if err := app.checkCodexSharedAuth(ctx, accountName, home, true); err != nil {
-		if err := app.recoverCodexSharedLaunchLogin(ctx, accountName, err, launch); err != nil {
+	if !fence.current(ctx) {
+		return "", errCodexStoreFenceChanged()
+	}
+	if err := app.checkCodexSharedAuth(ctx, accountName, home, fence.homeRoot); err != nil {
+		if err := app.recoverCodexSharedLaunchLogin(ctx, accountName, err, launch, fence); err != nil {
 			return "", err
 		}
 	}
 	return home, nil
 }
 
-func (app *App) recoverCodexSharedLaunchLogin(ctx context.Context, accountName string, startupErr error, launch codexTUILaunch) error {
+func (app *App) recoverCodexSharedLaunchLogin(ctx context.Context, accountName string, startupErr error, launch codexTUILaunch, fence *codexStoreFence) error {
 	var failure *cmdError
 	if launch.browserLogin == nil || !errors.As(startupErr, &failure) || failure.exit != constants.ExitAuthMissing ||
 		(failure.reason != constants.RunReasonCodexSharedRefreshConflict && failure.reason != constants.RunReasonCodexSharedLoginRequired) {
 		return startupErr
+	}
+	if !fence.current(ctx) {
+		return errCodexStoreFenceChanged()
 	}
 	profile := app.reloginChromeProfile(constants.ToolCodex, accountName)
 	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
 		return startupErr
 	}
 	infof("The Codex login for %s needs renewal. Approve in Chrome to continue launching Codex.", accountName)
-	report, err := app.reloginManagedCodexUnderLease(ctx, accountName, launch.binary, launch.browserLogin)
+	report, err := app.reloginManagedCodexUnderLease(ctx, accountName, launch.binary, launch.browserLogin, fence)
 	if err != nil {
 		return err
 	}
@@ -402,9 +391,13 @@ func (app *App) codexSharedSourceHome() (string, error) {
 
 const codexSharedSourceLimit = 4096
 
-func recordCodexSharedSource(ctx context.Context, home, shared string) error {
-	path := filepath.Join(home, codexSharedSourceFile)
-	recorded, err := readCodexPrivateRecord(ctx, path, codexSharedSourceLimit)
+func recordCodexSharedSource(ctx context.Context, root *os.Root, home, shared string) error {
+	var source quotaSourceFile
+	file, err := source.openInRoot(ctx, root, filepath.Join(home, codexSharedSourceFile), true, false)
+	var recorded string
+	if err == nil {
+		recorded, err = readOpenedCodexPrivateRecord(ctx, &source, file, codexSharedSourceLimit)
+	}
 	if err == nil && recorded == shared {
 		return nil
 	}
@@ -414,7 +407,7 @@ func recordCodexSharedSource(ctx context.Context, home, shared string) error {
 	if len(shared) > codexSharedSourceLimit {
 		return fs.ErrInvalid
 	}
-	return patch.WriteFileAtomic(path, []byte(shared), patch.CredentialFileMode)
+	return patch.WriteFileAtomicRoot(root, codexSharedSourceFile, []byte(shared), patch.CredentialFileMode)
 }
 
 func codexSharedSourceSeparate(source, home, dataRoot string) bool {
@@ -434,28 +427,12 @@ func codexSharedPathWithin(dir, root string) bool {
 	return false
 }
 
-func prepareCodexPrivateHome(root, relative string) error {
-	for part := range strings.SplitSeq(relative, string(filepath.Separator)) {
-		root = filepath.Join(root, part)
-		if err := os.Mkdir(root, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-			return err
-		}
-		if _, err := codexSharedEntry(root, true, false); err != nil {
-			return err
-		}
-	}
-	info, err := os.Lstat(root)
-	if err != nil {
-		return err
-	}
-	if info.Mode().Perm()&0o077 != 0 {
-		return errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", root)
-	}
-	return nil
+func codexSharedEntry(path string, dir, private bool) (fs.FileInfo, error) {
+	return codexSharedEntryAt(nil, path, dir, private)
 }
 
-func codexSharedEntry(path string, dir, private bool) (fs.FileInfo, error) {
-	info, err := os.Lstat(path)
+func codexSharedEntryAt(root *os.Root, path string, dir, private bool) (fs.FileInfo, error) {
+	info, err := codexSharedLstat(root, path)
 	if err != nil {
 		return nil, err
 	}
@@ -463,6 +440,13 @@ func codexSharedEntry(path string, dir, private bool) (fs.FileInfo, error) {
 		return nil, err
 	}
 	return info, nil
+}
+
+func codexSharedLstat(root *os.Root, path string) (fs.FileInfo, error) {
+	if root != nil {
+		return root.Lstat(filepath.Base(path))
+	}
+	return os.Lstat(path)
 }
 
 func checkCodexSharedEntry(path string, info fs.FileInfo, dir, private bool) error {
@@ -506,7 +490,16 @@ func checkCodexSharedSettings(ctx context.Context, path string) error {
 	return err
 }
 
+func checkCodexSharedSettingsAt(ctx context.Context, root *os.Root, path string) error {
+	_, err := codexSharedFileSpecAt(ctx, filepath.Dir(path), path, nil, root)
+	return err
+}
+
 func codexSharedFileSpec(ctx context.Context, home, settings string, file *quotaSourceFile) (artifact.Spec, error) {
+	return codexSharedFileSpecAt(ctx, home, settings, file, nil)
+}
+
+func codexSharedFileSpecAt(ctx context.Context, home, settings string, file *quotaSourceFile, root *os.Root) (artifact.Spec, error) {
 	env := adapter.Env{Getenv: func(name string) string {
 		if name == isolationEnvVar(constants.ToolCodex) {
 			return home
@@ -514,7 +507,7 @@ func codexSharedFileSpec(ctx context.Context, home, settings string, file *quota
 		return ""
 	}}
 	spec, err := (codex.Codex{}).LocalFileCredentialSpec(env, func(string) ([]byte, error) {
-		info, err := os.Lstat(settings)
+		info, err := codexSharedLstat(root, settings)
 		if err == nil && info.Mode()&os.ModeSymlink != 0 {
 			return nil, codexSharedSymlinkRefused(settings)
 		}
@@ -525,7 +518,13 @@ func codexSharedFileSpec(ctx context.Context, home, settings string, file *quota
 		if reader == nil {
 			reader = &quotaSourceFile{}
 		}
-		content, err := reader.read(ctx, settings, false)
+		var content []byte
+		if root != nil {
+			f, openErr := reader.openInRoot(ctx, root, settings, false, false)
+			content, err = reader.readOpened(ctx, f, openErr)
+		} else {
+			content, err = reader.read(ctx, settings, false)
+		}
 		if file != nil && errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
@@ -566,19 +565,19 @@ func codexSharedSettingsAllowed(content []byte) bool {
 	return true
 }
 
-func (app *App) linkCodexSharedItems(ctx context.Context, home, shared string) error {
+func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string) error {
 	denied := app.bondDenylistItems(constants.ToolCodex)
 	intended := map[string]bool{}
 	for _, item := range codexSharedItems {
 		source := filepath.Join(shared, item.name)
 		destination := filepath.Join(home, item.name)
 
-		dest, destErr := os.Lstat(destination)
+		dest, destErr := root.Lstat(item.name)
 		if destErr != nil && !errors.Is(destErr, fs.ErrNotExist) {
 			return destErr
 		}
 		if destErr == nil && dest.Mode()&os.ModeSymlink != 0 {
-			link, err := os.Readlink(destination)
+			link, err := root.Readlink(item.name)
 			if err != nil {
 				return err
 			}
@@ -586,17 +585,17 @@ func (app *App) linkCodexSharedItems(ctx context.Context, home, shared string) e
 				return codexSharedSymlinkRefused(destination)
 			}
 			if slices.Contains(denied, item.name) {
-				if err := os.Remove(destination); err != nil {
+				if err := root.Remove(item.name); err != nil {
 					return err
 				}
 				continue
 			}
 		} else if destErr == nil {
-			if _, err := codexSharedEntry(destination, item.dir, false); err != nil {
+			if err := checkCodexSharedEntry(destination, dest, item.dir, false); err != nil {
 				return err
 			}
 			if item.name == codexSharedConfigFile {
-				if err := checkCodexSharedSettings(ctx, destination); err != nil {
+				if err := checkCodexSharedSettingsAt(ctx, root, destination); err != nil {
 					return err
 				}
 			}
@@ -610,17 +609,17 @@ func (app *App) linkCodexSharedItems(ctx context.Context, home, shared string) e
 		case codexSharedInstructionsFile, codexSharedInstructionOverride:
 			err = app.checkCodexSharedInstructionSource(source)
 		default:
-			_, err = codexSharedEntry(source, item.dir, false)
+			_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
 		}
 		if errors.Is(err, fs.ErrNotExist) && (item.name == "sessions" || item.name == "archived_sessions") {
-			if err := os.Mkdir(source, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			if err := sharedRoot.Mkdir(item.name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 				return err
 			}
-			_, err = codexSharedEntry(source, item.dir, false)
+			_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
 		}
 		if errors.Is(err, fs.ErrNotExist) {
 			if destErr == nil {
-				if err := os.Remove(destination); err != nil {
+				if err := root.Remove(item.name); err != nil {
 					return err
 				}
 			}
@@ -630,17 +629,19 @@ func (app *App) linkCodexSharedItems(ctx context.Context, home, shared string) e
 			return err
 		}
 		if item.name == codexSharedConfigFile {
-			if err := checkCodexSharedSettings(ctx, source); err != nil {
+			if err := checkCodexSharedSettingsAt(ctx, sharedRoot, source); err != nil {
 				return err
 			}
 		}
 		intended[item.name] = true
-		if err := linkSharedItem(source, destination); err != nil {
-			return err
+		if errors.Is(destErr, fs.ErrNotExist) {
+			if err := root.Symlink(source, item.name); err != nil {
+				return err
+			}
 		}
 	}
 
-	entries, err := os.ReadDir(home)
+	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return err
 	}
@@ -653,36 +654,45 @@ func (app *App) linkCodexSharedItems(ctx context.Context, home, shared string) e
 }
 
 func checkCodexSharedAuthLock(home string) error {
-	_, err := codexSharedEntry(filepath.Join(home, "auth.lock"), false, false)
+	return checkCodexSharedAuthLockAt(nil, home)
+}
+
+func checkCodexSharedAuthLockAt(root *os.Root, home string) error {
+	_, err := codexSharedEntryAt(root, filepath.Join(home, "auth.lock"), false, false)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	return err
 }
 
-func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home string, bootstrap bool) error {
+func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home string, root *os.Root) error {
 	auth := filepath.Join(home, codexSharedAuthFile)
 	marker := filepath.Join(home, codexSharedSeededFile)
-	if err := checkCodexSharedAuthLock(home); err != nil {
+	if err := checkCodexSharedAuthLockAt(root, home); err != nil {
 		return err
 	}
-	_, seedErr := codexSharedEntry(marker, false, true)
+	_, seedErr := codexSharedEntryAt(root, marker, false, true)
 	if seedErr != nil && !errors.Is(seedErr, fs.ErrNotExist) {
 		return seedErr
 	}
-	_, authErr := codexSharedEntry(auth, false, true)
+	_, authErr := codexSharedEntryAt(root, auth, false, true)
 	var private []byte
 	var privateFile quotaSourceFile
 	switch {
 	case authErr == nil:
 		var err error
-		private, err = privateFile.read(ctx, auth, true)
+		if root != nil {
+			file, openErr := privateFile.openInRoot(ctx, root, auth, true, false)
+			private, err = privateFile.readOpened(ctx, file, openErr)
+		} else {
+			private, err = privateFile.read(ctx, auth, true)
+		}
 		if err != nil || !codexSharedAuthAllowed(private) {
 			return errf(constants.ExitUnsafeRefused, "unsupported Codex authentication file in %s", home)
 		}
 	case !errors.Is(authErr, fs.ErrNotExist):
 		return authErr
-	case seedErr == nil || !bootstrap:
+	case seedErr == nil || root == nil:
 		return errf(constants.ExitAuthMissing, "Codex's private auth.json is missing in %s; log in there before retrying --shared-config", home).
 			withReason(constants.RunReasonCodexSharedLoginRequired)
 	}
@@ -710,8 +720,8 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 	}
 	loginFreshness := ad.Freshness(credential)
 	if !loginFreshness.ExpiresAt.IsZero() && !app.Now().Before(loginFreshness.ExpiresAt) && !loginFreshness.HasRefresh {
-		if bootstrap && seedErr != nil {
-			if err := patch.WriteFileAtomic(marker, nil, patch.CredentialFileMode); err != nil {
+		if root != nil && seedErr != nil {
+			if err := patch.WriteFileAtomicNewRoot(root, codexSharedSeededFile, nil, patch.CredentialFileMode); err != nil {
 				return err
 			}
 		}
@@ -721,12 +731,12 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 	refreshConflict := loginFreshness.HasRefresh && orderable(loginFreshness) && !app.Now().Before(loginFreshness.ExpiresAt) &&
 		app.newerCodexSharedSourceLogin(ctx, ad, credential, saved, loginFreshness)
 	if refreshConflict && private == nil {
-		_, err := os.Lstat(auth)
+		_, err := codexSharedLstat(root, auth)
 		refreshConflict = errors.Is(err, fs.ErrNotExist)
 	}
 	if refreshConflict && (private == nil || privateFile.current(ctx)) {
-		if bootstrap && seedErr != nil {
-			if err := patch.WriteFileAtomic(marker, nil, patch.CredentialFileMode); err != nil {
+		if root != nil && seedErr != nil {
+			if err := patch.WriteFileAtomicNewRoot(root, codexSharedSeededFile, nil, patch.CredentialFileMode); err != nil {
 				return err
 			}
 		}
@@ -734,16 +744,16 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 			"Codex shared-config login for %s has expired and the global store has a newer login. The refresh token may have rotated. Close its clients and run kae relogin codex %s", accountName, accountName).
 			withReason(constants.RunReasonCodexSharedRefreshConflict)
 	}
-	if !bootstrap {
+	if root == nil {
 		return nil
 	}
 	if private == nil {
-		if err := bootstrapCodexSharedAuth(auth, saved); err != nil {
+		if err := bootstrapCodexSharedAuth(root, auth, saved); err != nil {
 			return err
 		}
 	}
 	if seedErr != nil {
-		return patch.WriteFileAtomic(marker, nil, patch.CredentialFileMode)
+		return patch.WriteFileAtomicNewRoot(root, codexSharedSeededFile, nil, patch.CredentialFileMode)
 	}
 	return nil
 }
@@ -778,8 +788,8 @@ func (app *App) newerCodexSharedSourceLogin(ctx context.Context, ad codex.Codex,
 	return err == nil && currentHome == home && settings.current(ctx) && file.current(ctx)
 }
 
-func bootstrapCodexSharedAuth(path string, payload []byte) error {
-	if err := patch.WriteFileAtomicNew(path, payload, patch.CredentialFileMode); err != nil {
+func bootstrapCodexSharedAuth(root *os.Root, path string, payload []byte) error {
+	if err := patch.WriteFileAtomicNewRoot(root, codexSharedAuthFile, payload, patch.CredentialFileMode); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return errf(constants.ExitUnsafeRefused, "Codex authentication appeared while preparing %s; retry --shared-config", path)
 		}

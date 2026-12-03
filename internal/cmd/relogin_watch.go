@@ -331,7 +331,7 @@ func (app *App) watchCodexBrowserRelogin(ctx context.Context, name string, store
 	if !profileCurrent(ctx) {
 		return managedCodexReloginReport{}, errScheduledBrowserApproval
 	}
-	return app.applyManagedCodexLogin(ctx, name, func(observed preservationObservation, capture []byte) (managedBrowserCredential, error) {
+	return app.applyManagedCodexLogin(ctx, name, nil, func(observed preservationObservation, capture []byte) (managedBrowserCredential, error) {
 		authorize := func(ctx context.Context) bool {
 			return profileCurrent(ctx) && (store.backend == nil ||
 				app.checkPendingCodexReloginForWatch(ctx, store, observed.source, observed.live.Data, capture) == nil)

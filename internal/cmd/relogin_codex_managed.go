@@ -271,7 +271,7 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 	defer pendingLock.Close()
 	defer store.close()
 
-	leases, err := app.acquireCodexReloginLocks(ctx, name, store)
+	leases, fence, err := app.acquireCodexReloginLocks(ctx, name, store)
 	if err != nil {
 		if changed := app.recheckCodexRunSelection(ctx, name); changed != nil {
 			return report, changed
@@ -286,7 +286,7 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 		if err != nil || report.Status != constants.ReloginStatusPrepared {
 			return report, err
 		}
-		leases, err := app.acquireCodexReloginLocks(ctx, name, store)
+		leases, fence, err := app.acquireCodexReloginLocks(ctx, name, store)
 		if err != nil {
 			if changed := app.recheckCodexRunSelection(ctx, name); changed != nil {
 				return report, changed
@@ -297,6 +297,8 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 			return report, err
 		}
 		defer releaseLocks(leases)
+		defer fence.close()
+		store.fence = fence
 		if err := app.recheckCodexRunSelection(ctx, name); err != nil {
 			return report, err
 		}
@@ -305,6 +307,8 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 	for _, lease := range leases {
 		defer lease.Close()
 	}
+	defer fence.close()
+	store.fence = fence
 	if err := app.recheckCodexRunSelection(ctx, name); err != nil {
 		return report, err
 	}
@@ -340,7 +344,7 @@ func (app *App) reloginManagedCodexStaging(ctx context.Context, name string, sta
 		return report, errf(constants.ExitAuthMissing, "The Codex shared-config store requires sign-in. Run kae relogin codex %s from an interactive terminal.", name).
 			withReason(constants.ReloginReasonDeviceCodeRequired)
 	}
-	report, err = app.applyManagedCodexLogin(ctx, name, func(preservationObservation, []byte) (managedBrowserCredential, error) {
+	report, err = app.applyManagedCodexLogin(ctx, name, fence, func(preservationObservation, []byte) (managedBrowserCredential, error) {
 		return store.stage(ctx, name, stage)
 	})
 	if err == nil {
@@ -373,8 +377,8 @@ func (app *App) hasRunningCodexReference(name string) bool {
 	return err == nil
 }
 
-func (app *App) reloginManagedCodexUnderLease(ctx context.Context, name, binary string, run codexBrowserVerification) (managedCodexReloginReport, error) {
-	return app.applyManagedCodexLogin(ctx, name, func(preservationObservation, []byte) (managedBrowserCredential, error) {
+func (app *App) reloginManagedCodexUnderLease(ctx context.Context, name, binary string, run codexBrowserVerification, fence *codexStoreFence) (managedCodexReloginReport, error) {
+	return app.applyManagedCodexLogin(ctx, name, fence, func(preservationObservation, []byte) (managedBrowserCredential, error) {
 		return app.codexBrowserRelogin(ctx, name, binary, run, codexBrowserLoginOptions{stage: true})
 	})
 }
@@ -386,12 +390,19 @@ type managedBrowserCredential struct {
 	browserReview string
 }
 
-func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage func(preservationObservation, []byte) (managedBrowserCredential, error)) (report managedCodexReloginReport, err error) {
+func (app *App) applyManagedCodexLogin(ctx context.Context, name string, fence *codexStoreFence, stage func(preservationObservation, []byte) (managedBrowserCredential, error)) (report managedCodexReloginReport, err error) {
 	origin, spec, err := app.codexSharedPreservationOrigin(ctx, name)
 	if err != nil {
 		return report, err
 	}
-	observed, err := readPreservationObservation(ctx, origin, spec)
+	var root *os.Root
+	if fence != nil {
+		if origin.ConfigDir != fence.home || !fence.current(ctx) {
+			return report, errCodexStoreFenceChanged()
+		}
+		root = fence.homeRoot
+	}
+	observed, err := readPreservationObservationAt(ctx, origin, spec, root)
 	if err != nil {
 		return report, app.unpreservableCredential(spec)
 	}
@@ -418,7 +429,7 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage f
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if staged.authorize != nil && !staged.authorize(ctx) {
+		if fence != nil && !fence.current(ctx) || staged.authorize != nil && !staged.authorize(ctx) {
 			return errReviewedChromeProfileChanged()
 		}
 		return nil
@@ -447,13 +458,9 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage f
 		return report, changed
 	}
 	if observed.live.Present {
-		backend, err := app.secretBackend()
+		saved, err := app.preserveManagedCodexLogin(ctx, observed, fence)
 		if err != nil {
 			return report, err
-		}
-		saved, err := app.preservationStore(backend).Save(ctx, observed.origin, observed.live.Data, "")
-		if err != nil {
-			return report, preservationError(err)
 		}
 		report.PreservationID = saved.Record.ID
 	}
@@ -463,7 +470,7 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, stage f
 	if app.recheckPreservationObservation(ctx, observed) != nil {
 		return report, changed
 	}
-	if err := writeManagedCodexCredential(ctx, observed.source, staged.payload, func() error {
+	if err := writeManagedCodexCredentialAt(ctx, root, observed.source, staged.payload, func() error {
 		if err := app.recheckPreservationObservation(ctx, observed); err != nil {
 			return err
 		}

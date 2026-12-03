@@ -280,6 +280,10 @@ func (file *quotaSourceFile) read(ctx context.Context, path string, private bool
 
 func (file *quotaSourceFile) readInParent(ctx context.Context, path string, private bool, expectedParent *unix.Stat_t) ([]byte, error) {
 	f, err := file.open(ctx, path, private, expectedParent, false)
+	return file.readOpened(ctx, f, err)
+}
+
+func (file *quotaSourceFile) readOpened(ctx context.Context, f *os.File, err error) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -311,9 +315,27 @@ func (file *quotaSourceFile) open(ctx context.Context, path string, private bool
 	if expectedParent != nil && (parent.Dev != expectedParent.Dev || parent.Ino != expectedParent.Ino) {
 		return nil, quotaSourceBindingChanged
 	}
+	return file.openAt(ctx, dir, parent, private, createLock)
+}
+
+func (file *quotaSourceFile) openInRoot(ctx context.Context, root *os.Root, path string, private, createLock bool) (*os.File, error) {
+	file.path = path
+	dir, err := root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	var parent unix.Stat_t
+	if err := unix.Fstat(int(dir.Fd()), &parent); err != nil || !quotaSourceParentOwned(parent) {
+		return nil, quotaSourceUnsafe
+	}
+	return file.openAt(ctx, int(dir.Fd()), parent, private, createLock)
+}
+
+func (file *quotaSourceFile) openAt(ctx context.Context, dir int, parent unix.Stat_t, private, createLock bool) (*os.File, error) {
 	file.dir = parent
-	leaf := filepath.Base(path)
-	err = unix.Fstatat(dir, leaf, &file.file, unix.AT_SYMLINK_NOFOLLOW)
+	leaf := filepath.Base(file.path)
+	err := unix.Fstatat(dir, leaf, &file.file, unix.AT_SYMLINK_NOFOLLOW)
 	if createLock && errors.Is(err, fs.ErrNotExist) {
 		if err := ctx.Err(); err != nil {
 			return nil, err

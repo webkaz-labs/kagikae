@@ -35,7 +35,17 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	unavailable := errf(constants.ExitLockBusy, "Could not verify exclusive access to the idle Codex shared-config store. Close its clients and retry.").
 		withReason(constants.ReloginReasonUnavailable)
 	var original quotaSourceFile
-	before, readErr := original.read(ctx, spec.Target, true)
+	var before []byte
+	var readErr error
+	if store.fence == nil {
+		before, readErr = original.read(ctx, spec.Target, true)
+	} else {
+		if origin.ConfigDir != store.fence.home || store.check(ctx) != nil {
+			return report, unavailable
+		}
+		f, openErr := original.openInRoot(ctx, store.fence.homeRoot, spec.Target, true, false)
+		before, readErr = original.readOpened(ctx, f, openErr)
+	}
 	missing := errors.Is(readErr, fs.ErrNotExist)
 	principal, coherent := ad.CapturedQuotaPrincipal(before)
 	ownership := errf(constants.ExitUnsafeRefused, "Could not verify an independent login for the idle Codex shared-config store.").
@@ -59,7 +69,8 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	}
 	mappingCurrent := func() bool {
 		currentOrigin, currentSpec, err := app.codexSharedPreservationOrigin(ctx, name)
-		return err == nil && currentOrigin == origin && currentSpec.Target == spec.Target && ctx.Err() == nil
+		return err == nil && currentOrigin == origin && currentSpec.Target == spec.Target &&
+			ctx.Err() == nil && (store.fence == nil || store.check(ctx) == nil)
 	}
 	current := func() bool {
 		return mappingCurrent() && original.current(ctx) &&

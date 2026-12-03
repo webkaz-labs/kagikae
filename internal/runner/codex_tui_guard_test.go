@@ -22,9 +22,12 @@ import (
 const codexTUIGuardFixturePeer = "KAE_TEST_CODEX_TUI_GUARD_PEER"
 
 func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
-	for _, fixture := range []string{"original", "replacement", "rewritten", "malformed"} {
+	for _, fixture := range []string{"original", "replacement", "rewritten", "malformed", "home replaced"} {
 		t.Run(fixture, func(t *testing.T) {
-			home := t.TempDir()
+			home := filepath.Join(t.TempDir(), "home")
+			if err := os.Mkdir(home, 0o700); err != nil {
+				t.Fatal(err)
+			}
 			cwd := t.TempDir()
 			dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
 			if err != nil {
@@ -61,6 +64,11 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer ref.Close()
+			homeFile, err := os.Open(home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer homeFile.Close()
 			lease, err := lock.Acquire(cwd, "fixture-writer")
 			if err != nil {
 				t.Fatal(err)
@@ -77,7 +85,7 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			env := []string{"HOME=" + home, "CODEX_HOME=" + home, codexTUIGuardFixturePeer + "=" + control, "KAE_TEST_CODEX_TUI_LOCK_DIR=" + cwd}
-			done, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, ref, binary, socket, cwd, "fixture-setup", "fixture-clients")
+			done, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, homeFile, ref, binary, socket, cwd, "fixture-setup", "fixture-clients")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,6 +112,23 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 				if err := os.Rename(replacement, reference); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if fixture == "home replaced" {
+				original := filepath.Join(cwd, "original-home")
+				if err := os.Rename(home, original); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(home, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(reference, []byte(value), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					if _, err := os.Lstat(filepath.Join(original, CodexTUIReferenceFile)); !errors.Is(err, fs.ErrNotExist) {
+						t.Errorf("guard did not clear reference through held home: %v", err)
+					}
+				})
 			}
 			client.Release()
 

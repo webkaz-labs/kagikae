@@ -137,15 +137,15 @@ func TestReloginVerifiesCustomCodexSourceFromLaunch(t *testing.T) {
 	}
 	env["CODEX_HOME"] = source
 	writeFile(t, filepath.Join(source, codexSharedConfigFile), "cli_auth_credentials_store = \"file\"\n")
+	home, err := prepareCodexSharedRunFixture(t, app, "main", codexTUILaunch{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	lease, err := app.acquireCodexSharedCredentialLease("main")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer lease()
-	home, err := app.prepareCodexSharedRun(t.Context(), "main", codexTUILaunch{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if got := readFile(t, filepath.Join(home, codexSharedSourceFile)); got != source {
 		t.Fatal("launch did not record the resolved source")
 	}

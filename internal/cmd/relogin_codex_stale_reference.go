@@ -6,99 +6,248 @@ import (
 	"encoding/hex"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
-	"syscall"
+	"strings"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 type codexStoreFence struct {
-	lease   *lock.Lock
-	data    string
-	home    string
-	current func(context.Context) bool
+	lease                      *lock.Lock
+	configuredData, data, home string
+	dataRoot, homeRoot         *os.Root
+	homeInfo                   fs.FileInfo
+	source                     quotaSourceFile
 }
 
-func (app *App) lockCodexStoreFence(ctx context.Context, name string) (codexStoreFence, error) {
-	data, err := filepath.EvalSymlinks(app.Paths.DataDir)
-	if err != nil {
-		return codexStoreFence{}, err
+func (f *codexStoreFence) close() {
+	if f.homeRoot != nil {
+		f.homeRoot.Close()
 	}
-	var source quotaSourceFile
-	file, err := source.open(ctx, lock.Path(data, codexSharedRunLockName(name)), true, nil, true)
-	if err != nil {
-		return codexStoreFence{}, err
-	}
-	held, err := lock.AcquireFile(file)
-	if errors.Is(err, lock.ErrBusy) {
-		return codexStoreFence{}, errf(constants.ExitLockBusy, "another Codex shared-config run is using %s; retry after it exits", name)
-	}
-	if err != nil {
-		return codexStoreFence{}, err
-	}
-	current := func(ctx context.Context) bool {
-		selected, err := filepath.EvalSymlinks(app.Paths.DataDir)
-		return err == nil && selected == data && source.current(ctx) && ctx.Err() == nil
-	}
-	if !current(ctx) {
-		held.Release()
-		return codexStoreFence{}, errReviewedChromeProfileChanged()
-	}
-	return codexStoreFence{lease: held, data: data, home: app.codexSharedHomeAt(data, name), current: current}, nil
+	f.dataRoot.Close()
 }
 
-func (app *App) acquireCodexReloginLocks(ctx context.Context, name string, store preparedCodexStore) ([]*lock.Lock, error) {
-	var fence codexStoreFence
-	leases, err := app.acquireCodexSharedCredentialLocksChecked(name, func(home string) error {
-		err := checkCodexSharedCredentialIdle(home)
-		if err != nil && app.Env.GOOS != "darwin" {
-			return err
-		}
-		var fenceErr error
-		fence, fenceErr = app.lockCodexStoreFence(ctx, name)
-		if fenceErr != nil {
-			return fenceErr
-		}
-		current := func(ctx context.Context) bool { return fence.current(ctx) && store.check(ctx) == nil }
-		if err == nil {
-			resolved, resolveErr := filepath.EvalSymlinks(home)
-			if resolveErr != nil || resolved != fence.home || !current(ctx) {
-				return errReviewedChromeProfileChanged()
-			}
-			return nil
-		}
-		origin, _, info, scopeErr := app.inspectCodexSharedStore(ctx, name)
-		if scopeErr != nil || origin.ConfigDir != fence.home || !current(ctx) ||
-			!app.retireOrphanedCodexReference(ctx, origin.ConfigDir, info, current) {
-			return err
-		}
-		return checkCodexSharedCredentialIdle(home)
-	})
-	if err != nil {
-		fence.lease.Release()
-	} else if fence.lease != nil {
-		leases = append(leases, fence.lease)
-	}
-	return leases, err
-}
-
-// The caller holds the credential and data-root publication leases. A remaining runtime
-// directory can hold a live engine or PID evidence, so leave it to the
-// launcher's recovery path. Missing runtime files alone cannot rule out an
-// engine that survived its guard and lost its socket directory.
-func (app *App) retireOrphanedCodexReference(ctx context.Context, home string, info fs.FileInfo, scopeCurrent func(context.Context) bool) bool {
-	identity, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
+func (f *codexStoreFence) current(ctx context.Context) bool {
+	selected, err := filepath.EvalSymlinks(f.configuredData)
+	if err != nil || selected != f.data || ctx.Err() != nil || !f.source.current(ctx) {
 		return false
 	}
-	path := filepath.Join(home, codexTUIReference)
+	if f.homeRoot == nil {
+		return true
+	}
+	path, err := filepath.EvalSymlinks(f.home)
+	if err != nil || path != f.home {
+		return false
+	}
+	info, err := codexSharedEntry(f.home, true, false)
+	return err == nil && info.Mode().Perm()&0o077 == 0 && os.SameFile(f.homeInfo, info)
+}
+
+func (app *App) lockCodexStoreFence(ctx context.Context, name string) (*codexStoreFence, error) {
+	data, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	root, err := openCodexRoot(data)
+	if err != nil {
+		return nil, err
+	}
+	fence := &codexStoreFence{configuredData: app.Paths.DataDir, data: data, home: app.codexSharedHomeAt(data, name), dataRoot: root}
+	file, err := fence.source.openInRoot(ctx, root, lock.Path(data, codexSharedRunLockName(name)), true, true)
+	if err != nil {
+		fence.close()
+		return nil, err
+	}
+	fence.lease, err = lock.AcquireFile(file)
+	if err != nil {
+		fence.close()
+		if errors.Is(err, lock.ErrBusy) {
+			err = errf(constants.ExitLockBusy, "another Codex shared-config run is using %s; retry after it exits", name)
+		}
+		return nil, err
+	}
+	if !fence.current(ctx) {
+		fence.lease.Release()
+		fence.close()
+		return nil, errCodexStoreFenceChanged()
+	}
+	if err := fence.bindHome(ctx, name, openCodexDir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		fence.lease.Release()
+		fence.close()
+		return nil, err
+	}
+	return fence, nil
+}
+
+func openCodexRoot(path string) (*os.Root, error) {
+	expected, err := codexSharedEntry(path, true, false)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	info, err := root.Stat(".")
+	if err != nil || !os.SameFile(info, expected) {
+		root.Close()
+		return nil, errCodexStoreFenceChanged()
+	}
+	return root, nil
+}
+
+func (f *codexStoreFence) bindHome(ctx context.Context, name string, mode codexDirMode) error {
+	if _, selected := ctx.Value(codexRunSelectionKey{}).(codexRunSelection); mode == createCodexHome && selected {
+		return errCodexReloginRunContext()
+	}
+	relative, err := filepath.Rel(f.data, f.home)
+	if err != nil {
+		return err
+	}
+	root, info, err := openCodexRootDir(f.dataRoot, f.data, relative, mode)
+	if err != nil {
+		return err
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		root.Close()
+		return errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", f.home)
+	}
+	if err := checkCodexRunSelection(ctx, name, f.home, info); err != nil {
+		root.Close()
+		return err
+	}
+	f.homeRoot, f.homeInfo = root, info
+	if !f.current(ctx) {
+		return errCodexStoreFenceChanged()
+	}
+	return nil
+}
+
+type codexDirMode int
+
+const (
+	openCodexDir codexDirMode = iota
+	createCodexDir
+	createDurableCodexDir
+	createCodexHome
+)
+
+func openCodexRootDir(anchor *os.Root, base, relative string, mode codexDirMode) (*os.Root, fs.FileInfo, error) {
+	if !filepath.IsLocal(relative) || relative == "." {
+		return nil, nil, fs.ErrInvalid
+	}
+	root := anchor
+	var info fs.FileInfo
+	parts := strings.Split(relative, string(filepath.Separator))
+	for i, leaf := range parts {
+		base = filepath.Join(base, leaf)
+		step := mode
+		if mode == createCodexHome && i < len(parts)-1 {
+			step = createCodexDir
+		}
+		next, opened, err := openCodexChildDir(root, base, leaf, step)
+		if root != anchor {
+			root.Close()
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		root, info = next, opened
+	}
+	return root, info, nil
+}
+
+func openCodexChildDir(parent *os.Root, path, leaf string, mode codexDirMode) (*os.Root, fs.FileInfo, error) {
+	expected, err := parent.Lstat(leaf)
+	if mode == createCodexHome && err == nil {
+		return nil, nil, errCodexStoreFenceChanged()
+	}
+	if errors.Is(err, fs.ErrNotExist) && mode != openCodexDir {
+		dir, openErr := parent.Open(".")
+		if openErr != nil {
+			return nil, nil, openErr
+		}
+		defer dir.Close()
+		created, createErr := createReviewedPrivateDir(int(dir.Fd()), leaf)
+		switch {
+		case createErr == nil:
+			defer created.Close()
+			expected, err = created.Stat()
+			if err != nil {
+				return nil, nil, err
+			}
+		case errors.Is(createErr, fs.ErrExist) && mode == createCodexHome:
+			return nil, nil, errCodexStoreFenceChanged()
+		case errors.Is(createErr, fs.ErrExist):
+			expected, err = parent.Lstat(leaf)
+			if err != nil {
+				return nil, nil, err
+			}
+		default:
+			return nil, nil, createErr
+		}
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := checkCodexSharedEntry(path, expected, true, false); err != nil {
+		return nil, nil, err
+	}
+	if mode == createDurableCodexDir {
+		if err := patch.SyncRoot(parent); err != nil {
+			return nil, nil, err
+		}
+	}
+	root, err := parent.OpenRoot(leaf)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := root.Stat(".")
+	if err != nil || !os.SameFile(info, expected) {
+		root.Close()
+		return nil, nil, errCodexStoreFenceChanged()
+	}
+	return root, info, nil
+}
+
+func (app *App) acquireCodexReloginLocks(ctx context.Context, name string, store preparedCodexStore) ([]*lock.Lock, *codexStoreFence, error) {
+	return app.acquireCodexSharedCredentialLocksChecked(ctx, name, func(fence *codexStoreFence) error {
+		if fence.homeRoot == nil {
+			return errf(constants.ExitNotFound, "the %s store is unavailable for %s/%s", constants.ReloginScopeSharedRun, constants.ToolCodex, name).
+				withReason(constants.ReloginReasonUnavailable)
+		}
+		current := func(ctx context.Context) bool { return fence.current(ctx) && store.check(ctx) == nil }
+		if !current(ctx) {
+			return errReviewedChromeProfileChanged()
+		}
+		err := checkCodexSharedCredentialIdleAt(fence.homeRoot, fence.home)
+		if err == nil || app.Env.GOOS != "darwin" {
+			return err
+		}
+		origin, _, info, scopeErr := app.inspectCodexSharedStore(ctx, name)
+		if scopeErr != nil || origin.ConfigDir != fence.home || !os.SameFile(info, fence.homeInfo) ||
+			!current(ctx) || !app.retireOrphanedCodexReference(ctx, fence, current) {
+			return err
+		}
+		if !current(ctx) {
+			return errReviewedChromeProfileChanged()
+		}
+		return checkCodexSharedCredentialIdleAt(fence.homeRoot, fence.home)
+	})
+}
+
+// A remaining runtime directory can hold a live engine or PID evidence.
+// Missing runtime files alone cannot rule out a surviving engine.
+func (app *App) retireOrphanedCodexReference(ctx context.Context, fence *codexStoreFence, scopeCurrent func(context.Context) bool) bool {
 	var source quotaSourceFile
-	raw, err := readCodexPrivateRecordTracked(ctx, &source, path, int64(codexTUIReferenceLimit))
-	if err != nil || int64(source.dir.Dev) != int64(identity.Dev) || source.dir.Ino != identity.Ino {
+	raw, err := fence.readReference(ctx, &source)
+	if err != nil {
 		return false
 	}
 	ref := parseCodexTUIReference(raw)
@@ -112,17 +261,30 @@ func (app *App) retireOrphanedCodexReference(ctx context.Context, home string, i
 	if app.codexSocketUnusedForTest != nil {
 		processAbsent = app.codexSocketUnusedForTest
 	}
-	if !processAbsent(ctx, ref.socket, home) {
+	if !processAbsent(ctx, ref.socket, fence.home) {
 		return false
 	}
-	dir, parent, err := source.openParent(ctx, path)
+	return fence.removeReferenceAfterRuntimeGone(ctx, ref.socket, &source, scopeCurrent)
+}
+
+func (f *codexStoreFence) readReference(ctx context.Context, source *quotaSourceFile) (string, error) {
+	path := filepath.Join(f.home, codexTUIReference)
+	file, err := source.openInRoot(ctx, f.homeRoot, path, true, false)
+	if err != nil {
+		return "", err
+	}
+	return readOpenedCodexPrivateRecord(ctx, source, file, int64(codexTUIReferenceLimit))
+}
+
+func (f *codexStoreFence) removeReferenceAfterRuntimeGone(ctx context.Context, socket string, source *quotaSourceFile, scopeCurrent func(context.Context) bool) bool {
+	dir, err := f.homeRoot.Open(".")
 	if err != nil {
 		return false
 	}
-	defer unix.Close(dir)
+	defer dir.Close()
 	var current unix.Stat_t
-	return scopeCurrent(ctx) && parent.Dev == source.dir.Dev && parent.Ino == source.dir.Ino &&
-		unix.Fstatat(dir, codexTUIReference, &current, unix.AT_SYMLINK_NOFOLLOW) == nil &&
-		sameQuotaSourceFile(current, source.file) && errors.Is(validateCodexTUIDir(ref.socket), fs.ErrNotExist) &&
-		unix.Unlinkat(dir, codexTUIReference, 0) == nil
+	return scopeCurrent(ctx) &&
+		unix.Fstatat(int(dir.Fd()), codexTUIReference, &current, unix.AT_SYMLINK_NOFOLLOW) == nil &&
+		sameQuotaSourceFile(current, source.file) && errors.Is(validateCodexTUIDir(socket), fs.ErrNotExist) &&
+		f.homeRoot.Remove(codexTUIReference) == nil
 }

@@ -93,7 +93,7 @@ func (b rootedFileBackend) Set(ctx context.Context, key string, value []byte) er
 	if err := patch.WriteFileAtomicRoot(b.root, b.leaf, []byte(encodePayload(value)), 0o600); err != nil {
 		return err
 	}
-	return b.sync()
+	return patch.SyncRoot(b.root)
 }
 
 func (b rootedFileBackend) Delete(ctx context.Context, key string) error {
@@ -106,16 +106,7 @@ func (b rootedFileBackend) Delete(ctx context.Context, key string) error {
 	if err := b.root.Remove(b.leaf); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return b.sync()
-}
-
-func (b rootedFileBackend) sync() error {
-	dir, err := b.root.Open(".")
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
+	return patch.SyncRoot(b.root)
 }
 
 func (b fileBackend) Get(_ context.Context, key string) ([]byte, bool, error) {

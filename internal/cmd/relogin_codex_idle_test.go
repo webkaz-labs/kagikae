@@ -144,14 +144,14 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 					held.Release()
 					t.Fatalf("writer did not hold the pending approval across runtime directories: %v", err)
 				}
-				wantLeases := 4
-				if !tc.watch {
-					wantLeases++
-					if fence, err := otherRuntime.lockCodexStoreFence(ctx, "main"); exitOf(err) != constants.ExitLockBusy {
+				if fence, err := otherRuntime.lockCodexStoreFence(ctx, "main"); exitOf(err) != constants.ExitLockBusy {
+					if fence != nil {
 						fence.lease.Release()
-						t.Fatalf("writer did not hold the data-root credential lease: %v", err)
+						fence.close()
 					}
+					t.Fatalf("writer did not hold the data-root credential lease: %v", err)
 				}
+				const wantLeases = 5
 				if len(leases) != wantLeases || cwd == home {
 					t.Fatal("writer lacks inherited locks or its cwd is the credential store")
 				}

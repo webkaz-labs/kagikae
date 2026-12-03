@@ -32,8 +32,8 @@ const CodexTUIStartupTimeout = 5 * time.Minute
 
 // StartCodexTUIGuard detaches the account server from the launching terminal.
 // The caller holds the setup lock until the engine PID is published. The guard
-// inherits the credential and lifecycle leases and the published reference file.
-func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, ref *os.File, binary, socket, lockDir, setup, clients string) (<-chan error, error) {
+// inherits the credential and lifecycle leases, managed home and reference file.
+func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, home, ref *os.File, binary, socket, lockDir, setup, clients string) (<-chan error, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -54,7 +54,7 @@ func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, 
 	for _, lease := range leases {
 		guard.ExtraFiles = append(guard.ExtraFiles, lease.GuardFile())
 	}
-	guard.ExtraFiles = append(guard.ExtraFiles, ref)
+	guard.ExtraFiles = append(guard.ExtraFiles, home, ref)
 	setExtraEnv(guard, env)
 	if err := guard.Start(); err != nil {
 		return nil, err
@@ -87,7 +87,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 		_ = lease.Close()
 		return 1, true
 	}
-	for fd := 3; fd <= 3+count; fd++ {
+	for fd := 3; fd <= 4+count; fd++ {
 		syscall.CloseOnExec(fd)
 	}
 	defer lease.Close()
@@ -98,32 +98,46 @@ func CodexTUIGuard(args []string) (int, bool) {
 	}
 	pidPath := filepath.Join(socketDir, CodexTUIProcessFile)
 	home := os.Getenv("CODEX_HOME")
-	refPath := filepath.Join(home, CodexTUIReferenceFile)
-	ref := os.NewFile(uintptr(3+count), refPath)
-	original, record := captureCodexTUIReference(ref, refPath, socket)
+	homeFile := os.NewFile(uintptr(3+count), home)
+	defer homeFile.Close()
+	ref := os.NewFile(uintptr(4+count), CodexTUIReferenceFile)
 	if ref != nil {
 		defer ref.Close()
 	}
+	homeInfo, err := homeFile.Stat()
+	if err != nil || !homeInfo.IsDir() || !privateCodexConnectionEntry(homeInfo, homeInfo.Mode().Perm()) ||
+		homeInfo.Mode().Perm()&0o077 != 0 || !filepath.IsAbs(home) {
+		return 1, true
+	}
+	homeFD := int(homeFile.Fd())
+	original, record := captureCodexTUIReference(homeFD, ref, socket)
 	var gate, idle *lock.Lock
-	var reaped bool
+	var engineStopped bool
 	defer func() {
 		_ = os.Remove(socket)
 		_ = os.Remove(pidPath)
-		if err := os.Remove(socketDir); err == nil && reaped && original != nil {
-			retireCodexTUIReference(refPath, original, record)
+		if err := os.Remove(socketDir); err == nil && engineStopped && original != nil {
+			retireCodexTUIReference(homeFD, original, record)
 		}
 		_ = lease.Close()
 		idle.Release()
 		gate.Release()
 	}()
+	currentHome, err := os.Lstat(home)
+	if err != nil || !os.SameFile(homeInfo, currentHome) {
+		engineStopped = true
+		return 1, true
+	}
 	engine := exec.Command(bin, "app-server", "--listen", "unix://"+socket)
 	engine.Dir = home
 	if err := engine.Start(); err != nil {
+		engineStopped = true
 		return 1, true
 	}
 	if err := os.WriteFile(pidPath, []byte(strconv.Itoa(engine.Process.Pid)), 0o600); err != nil {
 		_ = engine.Process.Kill()
 		_ = engine.Wait()
+		engineStopped = engine.ProcessState != nil
 		return 1, true
 	}
 	startupDeadline := time.Now().Add(CodexTUIStartupTimeout)
@@ -135,10 +149,10 @@ func CodexTUIGuard(args []string) (int, bool) {
 	for {
 		select {
 		case err := <-done:
+			engineStopped = engine.ProcessState != nil
 			if err != nil {
 				return 1, true
 			}
-			reaped = engine.ProcessState != nil
 			return 0, true
 		case <-ticker.C:
 			listenerPublished = listenerPublished || codexTUIListenerPublished(socket)
@@ -164,21 +178,21 @@ func CodexTUIGuard(args []string) (int, bool) {
 				<-done
 			}
 			timer.Stop()
-			reaped = engine.ProcessState != nil
+			engineStopped = engine.ProcessState != nil
 			return 0, true
 		}
 	}
 }
 
-func captureCodexTUIReference(ref *os.File, path, socket string) (os.FileInfo, []byte) {
-	if ref == nil || !filepath.IsAbs(path) {
+func captureCodexTUIReference(homeFD int, ref *os.File, socket string) (os.FileInfo, []byte) {
+	if ref == nil {
 		return nil, nil
 	}
 	original, err := ref.Stat()
 	if err != nil {
 		return nil, nil
 	}
-	current, err := openPrivateCodexFile(path, unix.O_RDONLY)
+	current, err := openPrivateCodexFileAt(homeFD, CodexTUIReferenceFile, unix.O_RDONLY)
 	if err != nil {
 		return nil, nil
 	}
@@ -207,8 +221,8 @@ func captureCodexTUIReference(ref *os.File, path, socket string) (os.FileInfo, [
 
 // The guard still holds the exclusive credential lease, so another managed
 // launcher cannot publish a replacement between validation and removal.
-func retireCodexTUIReference(path string, original os.FileInfo, record []byte) {
-	current, err := openPrivateCodexFile(path, unix.O_RDONLY)
+func retireCodexTUIReference(homeFD int, original os.FileInfo, record []byte) {
+	current, err := openPrivateCodexFileAt(homeFD, CodexTUIReferenceFile, unix.O_RDONLY)
 	if err != nil {
 		return
 	}
@@ -222,9 +236,12 @@ func retireCodexTUIReference(path string, original os.FileInfo, record []byte) {
 	if err != io.EOF || !bytes.Equal(buf[:n], record) {
 		return
 	}
-	info, err := os.Lstat(path)
-	if err == nil && info.Mode() == 0o600 && os.SameFile(opened, info) {
-		_ = os.Remove(path)
+	expected := opened.Sys().(*syscall.Stat_t)
+	var info unix.Stat_t
+	if unix.Fstatat(homeFD, CodexTUIReferenceFile, &info, unix.AT_SYMLINK_NOFOLLOW) == nil &&
+		info.Dev == expected.Dev && info.Ino == expected.Ino && info.Mode == unix.S_IFREG|0o600 &&
+		info.Nlink == 1 && int(info.Uid) == os.Geteuid() {
+		_ = unix.Unlinkat(homeFD, CodexTUIReferenceFile, 0)
 	}
 }
 

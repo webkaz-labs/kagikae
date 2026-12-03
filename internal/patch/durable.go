@@ -21,6 +21,15 @@ var SyncDir = func(path string) error {
 	return errors.Join(f.Sync(), f.Close())
 }
 
+// SyncRoot acknowledges mutations of a held directory.
+func SyncRoot(root *os.Root) error {
+	dir, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	return errors.Join(dir.Sync(), dir.Close())
+}
+
 // MkdirAllDurable creates directories top-down, syncing each entry's parent before
 // descending. It also syncs the nearest existing directory's parent: that entry
 // may remain from an earlier call whose sync failed. It does not walk and sync

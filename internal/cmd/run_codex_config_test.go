@@ -12,6 +12,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 )
 
 func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
@@ -416,7 +417,17 @@ func TestCodexSharedInstructionLinkRecheckedForRunningServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	makeCodexInstructionSymlink(t, shared, "instructions.md")
-	if err := app.linkCodexSharedItems(t.Context(), home, shared); err != nil {
+	homeRoot, err := openCodexRoot(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer homeRoot.Close()
+	sharedRoot, err := openCodexRoot(shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sharedRoot.Close()
+	if err := app.linkCodexSharedItems(t.Context(), homeRoot, home, sharedRoot, shared); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.checkLinkedCodexSharedInstructions(home); err != nil {
@@ -447,7 +458,12 @@ func TestBootstrapCodexSharedAuthDoesNotReplaceExistingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "auth.json")
 	const current = "fixture-current"
 	writeFile(t, path, current)
-	err := bootstrapCodexSharedAuth(path, []byte("fixture-older"))
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	err = bootstrapCodexSharedAuth(root, path, []byte("fixture-older"))
 	if exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("unexpected bootstrap error: %v", err)
 	}
@@ -590,6 +606,15 @@ func TestRunCodexSharedConfigDetectsSupersededCapturedRefresh(t *testing.T) {
 }
 
 func TestPreparedCodexReloginAppliesAtNextInteractiveLaunch(t *testing.T) {
+	t.Run("unchanged store", func(t *testing.T) {
+		testPreparedCodexReloginAtLaunch(t, false)
+	})
+	t.Run("data root replaced during preservation", func(t *testing.T) {
+		testPreparedCodexReloginAtLaunch(t, true)
+	})
+}
+
+func testPreparedCodexReloginAtLaunch(t *testing.T, replace bool) {
 	t.Chdir(t.TempDir())
 	app := testApp(t, nil)
 	ctx := t.Context()
@@ -630,7 +655,43 @@ func TestPreparedCodexReloginAppliesAtNextInteractiveLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lease.Release()
-	if _, err := app.prepareCodexSharedRun(ctx, "main", codexTUILaunch{browserLogin: browser}, nil); err != nil {
+	if replace {
+		source, err := app.codexSharedSourceHome()
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(home, codexSharedSourceFile), source)
+		data := app.Paths.DataDir
+		original := data + "-original"
+		sync := patch.SyncFile
+		t.Cleanup(func() { patch.SyncFile = sync })
+		replaced := false
+		patch.SyncFile = func(f *os.File) error {
+			if !replaced {
+				if err := os.Rename(data, original); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(data, "fixture"), "keep")
+				replaced = true
+			}
+			return sync(f)
+		}
+		_, err = prepareCodexSharedRunFixture(t, app, "main", codexTUILaunch{browserLogin: browser})
+		if !replaced || exitOf(err) != constants.ExitUnsafeRefused || browserCalls != 1 {
+			t.Fatalf("replaced root was not refused during startup: %v (browser calls: %d)", err, browserCalls)
+		}
+		entries, err := os.ReadDir(data)
+		if err != nil || len(entries) != 1 || entries[0].Name() != "fixture" ||
+			readFile(t, filepath.Join(data, "fixture")) != "keep" {
+			t.Fatalf("replacement data root entries = %v, %v", entries, err)
+		}
+		movedAuth := app.codexSharedPathAt(original, auth)
+		if got := readFile(t, movedAuth); got != string(old) {
+			t.Fatal("startup applied an approval after the data root changed")
+		}
+		return
+	}
+	if _, err := prepareCodexSharedRunFixture(t, app, "main", codexTUILaunch{browserLogin: browser}); err != nil {
 		t.Fatal(err)
 	}
 	if browserCalls != 1 || readFile(t, auth) != string(newGrant) {

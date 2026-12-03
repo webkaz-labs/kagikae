@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -82,6 +83,7 @@ type SaveResult struct {
 // binding lock must acquire it before entering Store, never in the reverse order.
 type Store struct {
 	Dir        string
+	Root       *os.Root
 	LockDir    string
 	Backend    secret.Backend
 	LimitBytes int64
@@ -109,7 +111,11 @@ func validRecord(r Record) bool {
 }
 
 func (s Store) inventory() ([]Record, error) {
-	entries, err := os.ReadDir(s.Dir)
+	metadata := os.DirFS(s.Dir)
+	if s.Root != nil {
+		metadata = s.Root.FS()
+	}
+	entries, err := fs.ReadDir(metadata, ".")
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -126,7 +132,7 @@ func (s Store) inventory() ([]Record, error) {
 		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
 			return nil, fmt.Errorf("%w: unexpected metadata entry", ErrIncomplete)
 		}
-		data, err := os.ReadFile(filepath.Join(s.Dir, entry.Name()))
+		data, err := fs.ReadFile(metadata, entry.Name())
 		if err != nil {
 			return nil, err
 		}
@@ -220,17 +226,31 @@ func (s Store) load(ctx context.Context, id string) (Record, []byte, error) {
 }
 
 func (s Store) publish(r Record) error {
-	if err := patch.MkdirAllDurable(s.Dir, 0o700); err != nil {
-		return err
-	}
 	data, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
-	if err := patch.WriteFileAtomic(filepath.Join(s.Dir, r.ID+".json"), data, 0o600); err != nil {
+	leaf := r.ID + ".json"
+	if s.Root != nil {
+		if err := patch.WriteFileAtomicRoot(s.Root, leaf, data, 0o600); err != nil {
+			return err
+		}
+		return patch.SyncRoot(s.Root)
+	}
+	if err := patch.MkdirAllDurable(s.Dir, 0o700); err != nil {
+		return err
+	}
+	if err := patch.WriteFileAtomic(filepath.Join(s.Dir, leaf), data, 0o600); err != nil {
 		return err
 	}
 	return patch.SyncDir(s.Dir)
+}
+
+func (s Store) stat(leaf string) (fs.FileInfo, error) {
+	if s.Root != nil {
+		return s.Root.Lstat(leaf)
+	}
+	return os.Lstat(filepath.Join(s.Dir, leaf))
 }
 
 // Save deduplicates exact origin and payload bytes. Capacity admission includes
@@ -359,7 +379,7 @@ func (s Store) save(ctx context.Context, origin Origin, data []byte, protectID s
 	}
 	r := Record{SchemaVersion: 1, ID: hex.EncodeToString(random[:]), CreatedAt: now, Origin: origin, Size: int64(len(data)), Digest: digest(data), State: constants.PreservationStatePending}
 	// Guard the astronomically unlikely collision rather than overwrite evidence.
-	if _, err := os.Lstat(filepath.Join(s.Dir, r.ID+".json")); err == nil {
+	if _, err := s.stat(r.ID + ".json"); err == nil {
 		return result, errors.New("preservation id collision")
 	} else if !os.IsNotExist(err) {
 		return result, err
@@ -402,7 +422,14 @@ func (s Store) remove(ctx context.Context, r Record) error {
 	if err := s.Backend.Delete(ctx, secretRef(r.ID)); err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(s.Dir, r.ID+".json")); err != nil {
+	leaf := r.ID + ".json"
+	if s.Root != nil {
+		if err := s.Root.Remove(leaf); err != nil {
+			return err
+		}
+		return patch.SyncRoot(s.Root)
+	}
+	if err := os.Remove(filepath.Join(s.Dir, leaf)); err != nil {
 		return err
 	}
 	return patch.SyncDir(s.Dir)

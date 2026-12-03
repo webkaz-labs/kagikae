@@ -50,6 +50,22 @@ func writeFileAtomic(path string, data []byte, mode fs.FileMode, publish func(st
 
 // WriteFileAtomicRoot replaces a leaf through the held directory during the entire write.
 func WriteFileAtomicRoot(root *os.Root, leaf string, data []byte, mode fs.FileMode) error {
+	return writeFileAtomicRoot(root, leaf, data, mode, root.Rename)
+}
+
+// WriteFileAtomicNewRoot publishes a complete file without replacing an existing leaf.
+func WriteFileAtomicNewRoot(root *os.Root, leaf string, data []byte, mode fs.FileMode) error {
+	dir, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return writeFileAtomicRoot(root, leaf, data, mode, func(from, to string) error {
+		return RenameNewAt(int(dir.Fd()), from, to)
+	})
+}
+
+func writeFileAtomicRoot(root *os.Root, leaf string, data []byte, mode fs.FileMode, publish func(string, string) error) error {
 	if filepath.Base(leaf) != leaf || !filepath.IsLocal(leaf) || leaf == "." {
 		return fs.ErrInvalid
 	}
@@ -62,7 +78,7 @@ func WriteFileAtomicRoot(root *os.Root, leaf string, data []byte, mode fs.FileMo
 	if err := flushAtomicFile(tmp, data, mode); err != nil {
 		return err
 	}
-	return root.Rename(name, leaf)
+	return publish(name, leaf)
 }
 
 func flushAtomicFile(tmp *os.File, data []byte, mode fs.FileMode) error {

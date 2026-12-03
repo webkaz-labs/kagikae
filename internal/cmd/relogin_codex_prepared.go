@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/config"
@@ -98,7 +96,7 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 		if ctx.Err() != nil {
 			return report, preparedCodexApplyCancelled()
 		}
-		leases, err := app.acquireCodexReloginLocks(ctx, name, store)
+		leases, fence, err := app.acquireCodexReloginLocks(ctx, name, store)
 		if err != nil {
 			if exitOf(err) == constants.ExitLockBusy && app.hasRunningCodexReference(name) {
 				return app.applyRunningPreparedCodexLogin(ctx, store, name, err)
@@ -106,6 +104,8 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 			return report, err
 		}
 		defer releaseLocks(leases)
+		defer fence.close()
+		store.fence = fence
 		return app.applyPreparedCodexLogin(ctx, store, name, nil)
 	}
 	return report, nil
@@ -116,6 +116,7 @@ type preparedCodexStore struct {
 	key      string
 	current  func(context.Context) bool
 	fileRoot *os.Root
+	fence    *codexStoreFence
 }
 
 func (s preparedCodexStore) close() {
@@ -128,7 +129,7 @@ func (s preparedCodexStore) check(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s.current != nil && !s.current(ctx) {
+	if s.fence != nil && !s.fence.current(ctx) || s.current != nil && !s.current(ctx) {
 		return errReviewedChromeProfileChanged()
 	}
 	return nil
@@ -206,11 +207,30 @@ func (s preparedCodexStore) delete(ctx context.Context) error {
 }
 
 func (app *App) lockPreparedCodexStore(ctx context.Context, name string) (preparedCodexStore, *lock.Lock, error) {
-	dataDir, err := filepath.EvalSymlinks(app.Paths.DataDir)
-	if err != nil {
-		return preparedCodexStore{}, nil, preparedCodexStoreError()
+	return app.lockPreparedCodexStoreAt(ctx, name, nil)
+}
+
+func (app *App) lockPreparedCodexStoreAt(ctx context.Context, name string, fence *codexStoreFence) (preparedCodexStore, *lock.Lock, error) {
+	var dataDir string
+	var root *os.Root
+	if fence == nil {
+		var err error
+		dataDir, err = filepath.EvalSymlinks(app.Paths.DataDir)
+		if err != nil {
+			return preparedCodexStore{}, nil, preparedCodexStoreError()
+		}
+		root, err = openCodexRoot(dataDir)
+		if err != nil {
+			return preparedCodexStore{}, nil, preparedCodexStoreError()
+		}
+		defer root.Close()
+	} else {
+		if !fence.current(ctx) {
+			return preparedCodexStore{}, nil, errCodexStoreFenceChanged()
+		}
+		dataDir, root = fence.data, fence.dataRoot
 	}
-	pendingLock, source, err := acquirePreparedCodexLockAt(ctx, dataDir, name)
+	pendingLock, source, err := acquirePreparedCodexLockAt(ctx, dataDir, name, root)
 	if err != nil {
 		return preparedCodexStore{}, nil, err
 	}
@@ -223,17 +243,18 @@ func (app *App) lockPreparedCodexStore(ctx context.Context, name string) (prepar
 	}
 	var fileStoreCurrent func() bool
 	if parent, ok := secret.FileBackendParent(store.backend, store.key); ok {
-		store.fileRoot, fileStoreCurrent, err = scoped.bindPreparedCodexFileParent(dataDir, parent)
+		store.fileRoot, fileStoreCurrent, err = bindPreparedCodexFileParent(dataDir, parent, root)
 		if err != nil {
 			pendingLock.Release()
 			return preparedCodexStore{}, nil, err
 		}
 	}
+	store.fence = fence
 	store.current = func(ctx context.Context) bool {
 		current, err := filepath.EvalSymlinks(app.Paths.DataDir)
 		return err == nil && current == dataDir && source.current(ctx) && (fileStoreCurrent == nil || fileStoreCurrent())
 	}
-	if !store.current(ctx) {
+	if store.check(ctx) != nil {
 		store.close()
 		pendingLock.Release()
 		return preparedCodexStore{}, nil, errReviewedChromeProfileChanged()
@@ -241,41 +262,26 @@ func (app *App) lockPreparedCodexStore(ctx context.Context, name string) (prepar
 	return store, pendingLock, nil
 }
 
-func (app *App) bindPreparedCodexFileParent(dataDir, parent string) (*os.Root, func() bool, error) {
+func bindPreparedCodexFileParent(dataDir, parent string, anchor *os.Root) (*os.Root, func() bool, error) {
 	relative, err := filepath.Rel(dataDir, parent)
-	if err != nil || !filepath.IsLocal(relative) || relative == "." {
-		return nil, nil, preparedCodexStoreError()
-	}
-	dir, err := app.openClaudeNativeRoot(dataDir, relative, true)
 	if err != nil {
 		return nil, nil, preparedCodexStoreError()
 	}
-	defer dir.Close()
-	var initial unix.Stat_t
-	if !statPrivateClaudeNativeDir(dir, &initial) {
-		return nil, nil, preparedCodexStoreError()
-	}
-	info, err := dir.Stat()
+	root, info, err := openCodexRootDir(anchor, dataDir, relative, createCodexDir)
 	if err != nil {
 		return nil, nil, preparedCodexStoreError()
 	}
-	root, err := os.OpenRoot(parent)
-	if err != nil {
-		return nil, nil, preparedCodexStoreError()
-	}
-	opened, err := root.Stat(".")
-	if err != nil || !os.SameFile(info, opened) {
+	if info.Mode() != os.ModeDir|0o700 {
 		root.Close()
 		return nil, nil, preparedCodexStoreError()
 	}
 	return root, func() bool {
-		current, err := app.openClaudeNativeRoot(dataDir, relative, false)
-		if err != nil {
+		path, err := filepath.EvalSymlinks(parent)
+		if err != nil || path != parent {
 			return false
 		}
-		defer current.Close()
-		var observed unix.Stat_t
-		return statPrivateClaudeNativeDir(current, &observed) && initial.Dev == observed.Dev && initial.Ino == observed.Ino
+		current, err := codexSharedEntry(parent, true, false)
+		return err == nil && current.Mode() == os.ModeDir|0o700 && os.SameFile(info, current)
 	}, nil
 }
 
@@ -296,18 +302,25 @@ func (app *App) acquirePreparedCodexLock(ctx context.Context, name string) (*loc
 	if err != nil {
 		return nil, preparedCodexStoreError()
 	}
-	held, _, err := acquirePreparedCodexLockAt(ctx, dataDir, name)
+	held, _, err := acquirePreparedCodexLockAt(ctx, dataDir, name, nil)
 	return held, err
 }
 
-func acquirePreparedCodexLockAt(ctx context.Context, dataDir, name string) (*lock.Lock, *quotaSourceFile, error) {
+func acquirePreparedCodexLockAt(ctx context.Context, dataDir, name string, root *os.Root) (*lock.Lock, *quotaSourceFile, error) {
 	if !config.ValidFileName(name) {
 		return nil, nil, errf(constants.ExitUsage, "invalid account name")
 	}
 	// The data directory identifies the approval even if clients use
 	// different XDG_RUNTIME_DIR values.
 	var source quotaSourceFile
-	file, err := source.open(ctx, lock.Path(dataDir, "codex-prepared-login-"+name), true, nil, true)
+	path := lock.Path(dataDir, "codex-prepared-login-"+name)
+	var file *os.File
+	var err error
+	if root == nil {
+		file, err = source.open(ctx, path, true, nil, true)
+	} else {
+		file, err = source.openInRoot(ctx, root, path, true, true)
+	}
 	if err != nil {
 		return nil, nil, preparedCodexStoreError()
 	}
@@ -380,9 +393,9 @@ func (app *App) applyPreparedCodexLogin(ctx context.Context, store preparedCodex
 	return app.applyPreparedCodexCredential(ctx, store, name, browser, pending, pendingErr)
 }
 
-func (app *App) applyPendingManagedCodexLoginUnderLease(ctx context.Context, name string) (managedCodexReloginReport, bool, error) {
+func (app *App) applyPendingManagedCodexLoginUnderLease(ctx context.Context, name string, fence *codexStoreFence) (managedCodexReloginReport, bool, error) {
 	var report managedCodexReloginReport
-	store, pendingLock, err := app.lockPreparedCodexStore(ctx, name)
+	store, pendingLock, err := app.lockPreparedCodexStoreAt(ctx, name, fence)
 	if err != nil {
 		return report, false, err
 	}
@@ -404,7 +417,7 @@ func (app *App) applyPendingManagedCodexLoginUnderLease(ctx context.Context, nam
 
 func (app *App) applyPreparedCodexCredential(ctx context.Context, store preparedCodexStore, name string, browser codexBrowserStaging, pending preparedCodexLogin, pendingErr error) (managedCodexReloginReport, error) {
 	usingPrepared := false
-	report, err := app.applyManagedCodexLogin(ctx, name, func(observed preservationObservation, capture []byte) (managedBrowserCredential, error) {
+	report, err := app.applyManagedCodexLogin(ctx, name, store.fence, func(observed preservationObservation, capture []byte) (managedBrowserCredential, error) {
 		err := pendingErr
 		if err == nil && !pending.matches(observed, capture, app.Now()) {
 			err = preparedCodexChanged()

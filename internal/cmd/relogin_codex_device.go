@@ -65,7 +65,7 @@ func (app *App) reloginManagedCodexDeviceCode(ctx context.Context, name string, 
 	if err != nil {
 		return report, err
 	}
-	report, err = app.applyManagedCodexLogin(ctx, name, func(_ preservationObservation, capture []byte) (managedBrowserCredential, error) {
+	report, err = app.applyManagedCodexLogin(ctx, name, nil, func(_ preservationObservation, capture []byte) (managedBrowserCredential, error) {
 		principal, payload, err := runIsolatedCodexLogin(ctx, binary, app.Env.Getenv("PATH"), true, run)
 		if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
 			return managedBrowserCredential{}, errCodexBrowserCleanup()

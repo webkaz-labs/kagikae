@@ -331,7 +331,11 @@ func checkCodexConnectionDir(path string) error {
 }
 
 func openPrivateCodexFile(path string, flags int) (*os.File, error) {
-	fd, err := unix.Open(path, flags|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
+	return openPrivateCodexFileAt(unix.AT_FDCWD, path, flags)
+}
+
+func openPrivateCodexFileAt(parent int, path string, flags int) (*os.File, error) {
+	fd, err := unix.Openat(parent, path, flags|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err
 	}

@@ -92,13 +92,15 @@ func (a *App) requestChromeMapping(row Account, save bool) {
 			}
 			state.report, state.choice, state.status = report, report.Selection, ""
 			if save {
-				if action := a.browserRelogin; action != nil && action.key == state.key {
+				if action := a.browserRelogin; action != nil && action.key == state.key && action.status != "reloginBrowserApplyUnknown" {
 					if action.cancel != nil {
 						action.cancel()
 					}
 					a.browserRelogin = nil
 				}
-				delete(a.browserApprovalOutcomes, state.key)
+				if outcome := a.browserApprovalOutcomes[state.key]; outcome != nil && outcome.status != "reloginBrowserApplyUnknown" {
+					delete(a.browserApprovalOutcomes, state.key)
+				}
 				renewal := &a.automaticRenewal
 				if row.Tool == "claude" {
 					renewal = &a.claudeRenewal

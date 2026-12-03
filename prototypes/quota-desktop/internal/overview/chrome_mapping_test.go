@@ -24,24 +24,24 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 		requests <- req
 		choice := "Profile 2"
 		if len(req.Args) == 5 {
-			choice = "dedicated"
+			choice = req.Args[3]
 		}
-		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"claude","account":"side","selection":"` + choice +
+		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"side","selection":"` + choice +
 			`","directories":["Default","Profile 2"],"selection_revision":"` + revision + `"}`)}, nil
 	})
 	a.Publish = func(fn func()) { published <- fn }
 	a.cliIntent = true
 	a.ConfigureAutomaticRenewal(a.Switcher.run)
-	a.claudeRenewal.report.pendingBrowserAccounts = []string{"main", "side"}
-	a.automaticRenewal.report.pendingBrowserAccounts = []string{"side"}
+	a.automaticRenewal.report.pendingBrowserAccounts = []string{"main", "side"}
+	a.claudeRenewal.report.pendingBrowserAccounts = []string{"side"}
 	a.Japanese = true
-	row := Account{Tool: "claude", Name: "side"}
+	row := Account{Tool: "codex", Name: "side"}
 	statusCtx, cancelStatus := context.WithCancel(t.Context())
 	defer cancelStatus()
-	a.claudeRenewal.request = &automaticRenewalRequest{action: "status", cancel: cancelStatus}
+	a.automaticRenewal.request = &automaticRenewalRequest{action: "status", cancel: cancelStatus}
 	a.browserApprovalOutcomes = map[string]*browserRelogin{
-		row.key():    {key: row.key()},
-		"codex/side": {key: "codex/side"},
+		row.key():     {key: row.key(), status: "reloginBrowserPrepared", preparedID: "fixture"},
+		"claude/side": {key: "claude/side"},
 	}
 	a.browserRelogin = a.browserApprovalOutcomes[row.key()]
 	view := ui.NewTester(func(c *ui.Context) { a.chromeMappingView(c, row) }, 450, 500)
@@ -62,7 +62,7 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 	if err := view.Click(a.text("chromeMapping")); err != nil {
 		t.Fatal(err)
 	}
-	complete("__chrome-profiles claude side")
+	complete("__chrome-profiles codex side")
 	if a.chromeMapping.choice != "Profile 2" {
 		t.Fatal("current profile was not preselected")
 	}
@@ -83,14 +83,23 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 	if a.CanQuit() {
 		t.Fatal("saving did not own the mutation")
 	}
-	complete("__chrome-profiles claude side dedicated " + revision)
+	complete("__chrome-profiles codex side dedicated " + revision)
 	if a.automaticRenewal.request != nil || a.claudeRenewal.request != nil || statusCtx.Err() != context.Canceled ||
-		a.browserRelogin != nil || a.browserApprovalOutcomes[row.key()] != nil || a.browserApprovalOutcomes["codex/side"] == nil ||
-		!slices.Equal(a.claudeRenewal.report.pendingBrowserAccounts, []string{"main"}) ||
-		!slices.Equal(a.automaticRenewal.report.pendingBrowserAccounts, []string{"side"}) {
+		a.browserRelogin != nil || a.browserApprovalOutcomes[row.key()] != nil || a.browserApprovalOutcomes["claude/side"] == nil ||
+		!slices.Equal(a.automaticRenewal.report.pendingBrowserAccounts, []string{"main"}) ||
+		!slices.Equal(a.claudeRenewal.report.pendingBrowserAccounts, []string{"side"}) {
 		t.Fatal("saving must only invalidate the edited account's cached approval, without an authentication read")
 	}
 	if !view.HasText(a.text("chromeMappingSaved")) || !a.CanQuit() {
 		t.Fatal(view.Texts())
+	}
+	uncertain := &browserRelogin{key: row.key(), status: "reloginBrowserApplyUnknown", preservation: "fixture"}
+	a.browserRelogin = uncertain
+	a.browserApprovalOutcomes[row.key()] = uncertain
+	a.chromeMapping.choice = "Default"
+	a.requestChromeMapping(row, true)
+	complete("__chrome-profiles codex side Default " + revision)
+	if a.browserRelogin != uncertain || a.browserApprovalOutcomes[row.key()] != uncertain {
+		t.Fatal("changing the profile cleared the recovery guard for an unconfirmed credential write")
 	}
 }

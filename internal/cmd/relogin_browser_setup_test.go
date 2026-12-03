@@ -12,6 +12,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
@@ -190,8 +191,13 @@ func TestReloginBrowserSetup(t *testing.T) {
 		t.Setenv(name, value)
 	}
 	const claudeApproval = "https://claude.ai/oauth/authorize?state=fixture-url"
-	directory, _, _ := strings.Cut(os.Getenv(claudeChromeProfileEnv), "\n")
-	if err := openClaudeLoginProfile(t.Context(), home, directory, claudeApproval); err != nil {
+	metadata := os.Getenv(claudeChromeProfileEnv)
+	directory, _, _ := strings.Cut(metadata, "\n")
+	configPath, matched := strings.CutPrefix(os.Getenv(claudeChromeFocusEnv), metadata+"\n")
+	if !matched || configPath != app.ConfigPath {
+		t.Fatal("the delegated login did not inherit its config path")
+	}
+	if err := openClaudeLoginProfile(t.Context(), home, directory, claudeApproval, configPath); err != nil {
 		t.Fatal(err)
 	}
 	assertLaunch(4, claudeRoot, claudeApproval)
@@ -252,6 +258,23 @@ func TestReloginBrowserSetup(t *testing.T) {
 		!handedOff || len(launches) != 9 || !slices.Equal(foregroundRoots, append(wantForeground, replacementRoot)) ||
 		!slices.Equal(foregroundAllowed, []bool{true, true, true, true, true, true, false}) {
 		t.Fatal("post-open authorization change did not suppress activation while keeping browser handoff")
+	}
+	if err := os.MkdirAll(filepath.Dir(app.ConfigPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(app.ConfigPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.editConfig(func(ed *config.Editor) {
+		ed.SetChromeMapping(constants.ToolClaude, "main", "work", "Profile 2")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := openClaudeLoginProfile(t.Context(), home, directory, claudeApproval, configPath); err != nil {
+		t.Fatal(err)
+	}
+	if len(foregroundAllowed) != 8 || foregroundAllowed[7] {
+		t.Fatal("a running Claude delegate retained focus permission for the old mapping")
 	}
 }
 

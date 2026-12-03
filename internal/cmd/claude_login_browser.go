@@ -18,6 +18,7 @@ import (
 
 const (
 	claudeChromeProfileEnv      = "KAE_CLAUDE_CHROME_LOGIN_PROFILE"
+	claudeChromeFocusEnv        = "KAE_CLAUDE_CHROME_FOCUS_CONFIG"
 	claudeDedicatedChromePrefix = "dedicated:"
 )
 
@@ -35,8 +36,10 @@ func (app *App) claudeLoginBrowserEnv(tool, account string) []string {
 		return app.clearClaudeLoginBrowserEnv(tool)
 	}
 	selector := profile.Directory
+	var configPath string
 	if profile.Dedicated {
 		selector = claudeDedicatedChromePrefix + account + ":" + profile.dedicatedID
+		configPath, _ = filepath.Abs(app.ConfigPath)
 		if profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
 			warnf("Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", tool, account)
 		}
@@ -45,27 +48,40 @@ func (app *App) claudeLoginBrowserEnv(tool, account string) []string {
 	}
 	// Record which opener belongs to the mapping so nested launches can drop it
 	// without dropping a user override, even when they use different kae binaries.
-	return []string{"BROWSER=" + executable, claudeChromeProfileEnv + "=" + selector + "\n" + executable}
+	metadata := selector + "\n" + executable
+	env := []string{"BROWSER=" + executable, claudeChromeProfileEnv + "=" + metadata}
+	if configPath != "" {
+		env = append(env, claudeChromeFocusEnv+"="+metadata+"\n"+configPath)
+	} else if app.Env.Getenv(claudeChromeFocusEnv) != "" {
+		env = append(env, claudeChromeFocusEnv)
+	}
+	return env
 }
 
 func (app *App) clearClaudeLoginBrowserEnv(tool string) []string {
 	if tool != constants.ToolClaude || app.Env.GOOS != "darwin" {
 		return nil
 	}
+	var env []string
+	if app.Env.Getenv(claudeChromeFocusEnv) != "" {
+		env = append(env, claudeChromeFocusEnv)
+	}
 	_, opener, ok := strings.Cut(app.Env.Getenv(claudeChromeProfileEnv), "\n")
 	if !ok {
-		return nil
+		return env
 	}
+	env = append(env, claudeChromeProfileEnv)
 	if app.Env.Getenv("BROWSER") == opener {
-		return []string{claudeChromeProfileEnv, "BROWSER"}
+		env = append(env, "BROWSER")
 	}
-	return []string{claudeChromeProfileEnv}
+	return env
 }
 
 // claudeBrowserRequest handles the one-URL invocation Claude makes through
 // BROWSER, including after kae run has replaced itself with the Claude process.
 func claudeBrowserRequest(ctx context.Context, args []string) (int, bool) {
-	directory, _, mapped := strings.Cut(os.Getenv(claudeChromeProfileEnv), "\n")
+	metadata := os.Getenv(claudeChromeProfileEnv)
+	directory, _, mapped := strings.Cut(metadata, "\n")
 	if runtime.GOOS != "darwin" || !mapped || len(args) != 1 ||
 		!strings.Contains(args[0], "://") {
 		return 0, false
@@ -80,7 +96,11 @@ func claudeBrowserRequest(ctx context.Context, args []string) (int, bool) {
 	}
 	if claude.IsBrowserLoginURL(link) {
 		home, err := os.UserHomeDir()
-		if err != nil || openClaudeLoginProfile(ctx, home, directory, raw) != nil {
+		configPath, matched := strings.CutPrefix(os.Getenv(claudeChromeFocusEnv), metadata+"\n")
+		if !matched {
+			configPath = ""
+		}
+		if err != nil || openClaudeLoginProfile(ctx, home, directory, raw, configPath) != nil {
 			warnf("could not open the selected Chrome profile for Claude login")
 			return constants.ExitUnsupported, true
 		}
@@ -92,13 +112,13 @@ func claudeBrowserRequest(ctx context.Context, args []string) (int, bool) {
 	return code, true
 }
 
-func openClaudeLoginProfile(ctx context.Context, home, selector, url string) error {
+func openClaudeLoginProfile(ctx context.Context, home, selector, url, configPath string) error {
 	if dedicated, ok := strings.CutPrefix(selector, claudeDedicatedChromePrefix); ok {
 		name, id, ok := strings.Cut(dedicated, ":")
 		if !ok || !validDedicatedChromeHex(id, dedicatedChromeProfileIDSize) {
 			return os.ErrInvalid
 		}
-		return openDedicatedChromeProfile(ctx, paths.Resolve(os.Getenv, home), constants.ToolClaude, name, id, url)
+		return openDedicatedChromeProfile(ctx, paths.Resolve(os.Getenv, home), constants.ToolClaude, name, id, url, configPath)
 	}
 	return openChromeProfile(ctx, home, selector, url)
 }

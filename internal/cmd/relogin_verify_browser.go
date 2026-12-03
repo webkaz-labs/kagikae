@@ -422,14 +422,18 @@ func (app *App) allowsBackgroundRelogin(id string) bool {
 	return err == nil && prefs.Mode().IsRegular()
 }
 
-func openDedicatedChromeProfile(ctx context.Context, roots paths.Paths, tool, account, id, url string) error {
-	root, err := verifiedDedicatedChromeRoot(ctx, roots, tool, account, id)
-	if err != nil {
-		return err
+func openDedicatedChromeProfile(ctx context.Context, roots paths.Paths, tool, account, id, url, configPath string) error {
+	profile := dedicatedChromeProfile(ctx, roots, tool, account)
+	if profile == nil || profile.dedicatedID != id || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
+		return os.ErrNotExist
 	}
+	root := dedicatedChromeRoot(roots, id)
+	if !filepath.IsAbs(configPath) {
+		return launchChromeProfile(ctx, root, "Default", url, true)
+	}
+	app := App{Paths: roots, ConfigPath: configPath, Env: adapter.Env{GOOS: "darwin"}}
 	return launchManualDedicatedChrome(ctx, root, url, func(ctx context.Context) bool {
-		_, err := verifiedDedicatedChromeRoot(ctx, roots, tool, account, id)
-		return err == nil && adapter.CheckBrowserLoginAuthorization(ctx) == nil
+		return app.reloginProfileStillSelected(profile) && adapter.CheckBrowserLoginAuthorization(ctx) == nil
 	})
 }
 

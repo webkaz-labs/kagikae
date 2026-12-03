@@ -202,14 +202,14 @@ func TestSaveAndApplyDisplacementCleansOnlyNewRecords(t *testing.T) {
 			save(t, s, o, "third")
 			before := records(t, s)
 			moved := s.Dir + "-moved"
-			result, err := s.SaveAndApply(ctx, o, []byte(payload), s.Backend, nil, func(recheck func() error) error {
+			result, err := s.SaveAndApply(ctx, o, []byte(payload), s.Backend, nil, func(recheck func(func() error) error) (bool, error) {
 				if _, err := s.List(ctx); !errors.Is(err, lock.ErrBusy) {
 					t.Fatalf("inventory lock was released early: %v", err)
 				}
 				if err := os.Rename(s.Dir, moved); err != nil {
 					t.Fatal(err)
 				}
-				return recheck()
+				return false, recheck(func() error { return nil })
 			})
 			if !errors.Is(err, ErrDisplaced) || result.Record.ID != "" {
 				t.Fatalf("displaced publication reported as available: %+v %v", result, err)
@@ -231,9 +231,9 @@ func TestSaveAndApplyRetainsAmbiguousReservation(t *testing.T) {
 	s, o := fixture(t, 100)
 	backend := &failingBackend{Backend: s.Backend, setAfterWrite: true}
 	s.Backend = backend
-	_, err := s.SaveAndApply(ctx, o, []byte("new"), backend, nil, func(func() error) error {
+	_, err := s.SaveAndApply(ctx, o, []byte("new"), backend, nil, func(func(func() error) error) (bool, error) {
 		t.Fatal("ambiguous save reached the live write")
-		return nil
+		return false, nil
 	})
 	if err == nil {
 		t.Fatal("ambiguous save succeeded")
@@ -244,6 +244,38 @@ func TestSaveAndApplyRetainsAmbiguousReservation(t *testing.T) {
 	}
 	if data, found, err := backend.Get(ctx, secretRef(rs[0].ID)); err != nil || !found || string(data) != "new" {
 		t.Fatalf("ambiguous save lost its payload: found = %t, err = %v", found, err)
+	}
+}
+
+func TestSaveAndApplySeparatesWriteRefusalAndPruningFailure(t *testing.T) {
+	for _, refuse := range []bool{true, false} {
+		ctx := t.Context()
+		s, o := fixture(t, 100)
+		save(t, s, o, "first")
+		save(t, s, o, "second")
+		save(t, s, o, "third")
+		before := records(t, s)
+		backend := &failingBackend{Backend: s.Backend}
+		s.Backend = backend
+		result, err := s.SaveAndApply(ctx, o, []byte("new"), backend, nil, func(recheck func(func() error) error) (bool, error) {
+			if refuse {
+				return false, lock.ErrBusy
+			}
+			if err := recheck(func() error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			backend.deleteFailure = true
+			return true, nil
+		})
+		if refuse {
+			if !errors.Is(err, lock.ErrBusy) || result.Record.ID != "" || !slices.Equal(records(t, s), before) {
+				t.Fatalf("declined write changed inventory: %+v %v", result, err)
+			}
+			continue
+		}
+		if err != nil || result.MaintenanceError == nil || result.Record.State != constants.PreservationStateReady {
+			t.Fatalf("prune failure masked a successful write: %+v %v", result, err)
+		}
 	}
 }
 

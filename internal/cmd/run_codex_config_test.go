@@ -615,6 +615,7 @@ func TestPreparedCodexReloginAppliesAtNextInteractiveLaunch(t *testing.T) {
 		"inventory replaced during ready publication",
 		"inventory replaced during credential write",
 		"inventory replaced by final approval clock",
+		"approval expired during final backup read",
 		"managed home replaced during final backup read",
 		"ready record no longer visible during credential write",
 	} {
@@ -731,6 +732,14 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 					moveDirectory()
 				}
 			}}
+		case "approval expired during final backup read":
+			app.backendForTest = preservationReadHook{Backend: backend, beforeRead: func() {
+				if atFinalWrite() {
+					future := app.Now().Add(time.Hour)
+					app.Now = func() time.Time { return future }
+					replaced = true
+				}
+			}}
 		}
 		patch.SyncFile = func(f *os.File) error {
 			if replaced {
@@ -759,7 +768,7 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 				if !strings.HasPrefix(filepath.Base(f.Name()), ".kae-auth-") {
 					return sync(f)
 				}
-			case "inventory replaced by final approval clock", "managed home replaced during final backup read":
+			case "inventory replaced by final approval clock", "managed home replaced during final backup read", "approval expired during final backup read":
 				return sync(f)
 			}
 			if replacement == "ready record no longer visible during credential write" {
@@ -786,18 +795,20 @@ func testPreparedCodexReloginAtLaunch(t *testing.T, replacement string) {
 			defer fence.lease.Release()
 			defer fence.close()
 			report, applied, applyErr := app.applyPendingManagedCodexLoginUnderLease(ctx, "main", fence)
-			keepID := replacement == "managed home replaced during final backup read"
-			if applied || (report.PreservationID != "") != keepID {
+			if applied || report.PreservationID != "" {
 				t.Fatalf("reported an applied approval or a displaced copy: %+v", report)
-			}
-			if keepID {
-				if _, payload, err := store.Load(ctx, report.PreservationID); err != nil || string(payload) != string(old) {
-					t.Fatalf("backup became unavailable after home displacement: %v", err)
-				}
 			}
 			err = applyErr
 		}
 		patch.SyncFile = sync
+		if replacement == "approval expired during final backup read" {
+			records, inventoryErr := preservation.ListRecords(inventory)
+			if !replaced || err != nil || browserCalls != 1 || readFile(t, auth) != string(old) ||
+				inventoryErr != nil || len(records) != 0 {
+				t.Fatalf("expired approval changed the live credential or inventory: %v, %v", err, inventoryErr)
+			}
+			return
+		}
 		original := displaced + "-original"
 		if !replaced || exitOf(err) != constants.ExitUnsafeRefused || browserCalls != 1 {
 			t.Fatalf("replaced root was not refused during startup: %v (browser calls: %d)", err, browserCalls)

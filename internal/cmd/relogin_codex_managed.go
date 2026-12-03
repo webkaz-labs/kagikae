@@ -458,13 +458,14 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, fence *
 		app.recheckPreservationObservation(ctx, observed) != nil {
 		return report, changed
 	}
-	write := func(checkPreservation func() error) error {
+	checkOnly := func() error { return nil }
+	write := func(checkPreservation func(func() error) error) error {
 		targetErr := checkAuthorization()
 		if targetErr == nil && app.recheckPreservationObservation(ctx, observed) != nil {
 			targetErr = changed
 		}
 		if targetErr != nil {
-			if err := checkPreservation(); err != nil {
+			if err := checkPreservation(checkOnly); err != nil {
 				return err
 			}
 			return targetErr
@@ -475,21 +476,23 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, fence *
 			if targetErr == nil {
 				targetErr = checkAuthorization()
 			}
-			if targetErr == nil && !staged.expiresAt.IsZero() && !app.Now().Before(staged.expiresAt) {
-				targetErr = preparedCodexChanged()
-			}
 			checkedPreservation = true
-			if err := checkPreservation(); err != nil {
+			if err := checkPreservation(func() error {
+				if targetErr != nil {
+					return targetErr
+				}
+				if !staged.expiresAt.IsZero() && !app.Now().Before(staged.expiresAt) {
+					return preparedCodexChanged()
+				}
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if (fence != nil && !fence.current(ctx)) || !observed.source.current(ctx) {
+					return changed
+				}
+				return nil
+			}); err != nil {
 				return err
-			}
-			if targetErr != nil {
-				return targetErr
-			}
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if (fence != nil && !fence.current(ctx)) || !observed.source.current(ctx) {
-				return changed
 			}
 			writeAuthorized = true
 			return nil
@@ -498,7 +501,7 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, fence *
 			return nil
 		}
 		if !checkedPreservation {
-			if err := checkPreservation(); err != nil {
+			if err := checkPreservation(checkOnly); err != nil {
 				return err
 			}
 		}
@@ -512,9 +515,12 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, fence *
 		return errf(constants.ExitSecretStore, "could not confirm the Codex shared-config credential update; preserved copies remain available")
 	}
 	if observed.live.Present {
-		report.PreservationID, err = app.preserveAndWriteManagedCodexLogin(ctx, observed, fence, write)
+		report.PreservationID, err = app.preserveAndWriteManagedCodexLogin(ctx, observed, fence, func(recheck func(func() error) error) (bool, error) {
+			err := write(recheck)
+			return writeAuthorized || exitOf(err) == constants.ExitSecretStore, err
+		})
 	} else {
-		err = write(func() error { return nil })
+		err = write(func(authorize func() error) error { return authorize() })
 	}
 	if errors.Is(err, preservation.ErrDisplaced) {
 		return report, changed

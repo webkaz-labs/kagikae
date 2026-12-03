@@ -273,19 +273,23 @@ func writeManagedCodexCredentialAt(ctx context.Context, root *os.Root, observed 
 	return unix.Renameat(dir, tmp, dir, leaf)
 }
 
-func (app *App) preserveAndWriteManagedCodexLogin(ctx context.Context, observed preservationObservation, fence *codexStoreFence, write func(func() error) error) (string, error) {
+func (app *App) preserveAndWriteManagedCodexLogin(ctx context.Context, observed preservationObservation, fence *codexStoreFence, write func(func(func() error) error) (bool, error)) (string, error) {
 	backend, err := app.secretBackend()
 	if err != nil {
 		return "", err
 	}
 	store := app.preservationStore(backend)
 	var payloadDirectory *preservation.HeldDirectory
+	var payloadDirectories []*preservation.HeldDirectory
 	if fence != nil {
 		if !fence.current(ctx) {
 			return "", errCodexStoreFenceChanged()
 		}
 		if backend.Name() == secret.BackendFile {
 			payloadDirectory = &preservation.HeldDirectory{}
+			payloadDirectories = []*preservation.HeldDirectory{
+				{Path: fence.configuredData, Root: fence.dataRoot}, payloadDirectory,
+			}
 			defer func() {
 				if payloadDirectory.Root != nil {
 					payloadDirectory.Root.Close()
@@ -314,7 +318,10 @@ func (app *App) preserveAndWriteManagedCodexLogin(ctx context.Context, observed 
 			defer store.Root.Close()
 		}
 	}
-	result, err := store.SaveAndApply(ctx, observed.origin, observed.live.Data, backend, payloadDirectory, write)
+	result, err := store.SaveAndApply(ctx, observed.origin, observed.live.Data, backend, payloadDirectories, write)
+	if result.MaintenanceError != nil {
+		warnf("Codex login was updated, but older preserved copies could not be pruned.")
+	}
 	if err != nil && !errors.Is(err, preservation.ErrDisplaced) {
 		err = preservationError(err)
 	}

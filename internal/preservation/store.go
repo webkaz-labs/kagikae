@@ -75,9 +75,10 @@ type Record struct {
 }
 
 type SaveResult struct {
-	Record    Record
-	Duplicate bool
-	Removed   []string
+	Record           Record
+	Duplicate        bool
+	Removed          []string
+	MaintenanceError error
 }
 
 // Store serializes every operation with one advisory lock. A command holding a
@@ -297,10 +298,10 @@ func (s Store) Save(ctx context.Context, origin Origin, data []byte, protectID s
 	return s.save(ctx, origin, data, protectID, false, nil)
 }
 
-// SaveAndApply keeps the inventory locked until the caller finishes the live
-// write. The caller must recheck publication within apply at its last
-// authorization point.
-func (s Store) SaveAndApply(ctx context.Context, origin Origin, data []byte, visibleBackend secret.Backend, payloadDirectory *HeldDirectory, apply func(recheck func() error) error) (SaveResult, error) {
+// SaveAndApply keeps the inventory locked through the live write. The caller
+// runs final authorization inside recheck and reports whether a failed write
+// needs to retain its recovery copy.
+func (s Store) SaveAndApply(ctx context.Context, origin Origin, data []byte, visibleBackend secret.Backend, payloadDirectories []*HeldDirectory, apply func(recheck func(authorize func() error) error) (bool, error)) (SaveResult, error) {
 	if !validOrigin(origin) {
 		return SaveResult{}, errors.New("invalid preservation origin")
 	}
@@ -327,8 +328,10 @@ func (s Store) SaveAndApply(ctx context.Context, origin Origin, data []byte, vis
 		if err := metadata.check(); err != nil {
 			return err
 		}
-		if payloadDirectory != nil {
-			return payloadDirectory.check()
+		for _, directory := range payloadDirectories {
+			if err := directory.check(); err != nil {
+				return err
+			}
 		}
 		return nil
 	}
@@ -336,10 +339,13 @@ func (s Store) SaveAndApply(ctx context.Context, origin Origin, data []byte, vis
 		return SaveResult{}, err
 	}
 	visible := Store{Dir: s.Dir, Backend: visibleBackend}
-	confirm := func(saved SaveResult) error {
+	confirm := func(saved SaveResult, authorize func()) error {
 		err := checkDirectories()
 		if err == nil {
 			record, _, loadErr := visible.load(ctx, saved.Record.ID)
+			if loadErr == nil && record == saved.Record && authorize != nil {
+				authorize()
+			}
 			err = checkDirectories()
 			if err == nil && (loadErr != nil || record != saved.Record) {
 				return ErrIncomplete
@@ -354,27 +360,42 @@ func (s Store) SaveAndApply(ctx context.Context, origin Origin, data []byte, vis
 		}
 		return err
 	}
-	published := false
+	published, applied := false, false
 	saved, err := s.save(ctx, origin, data, "", false, func(saved SaveResult) error {
-		if err := confirm(saved); err != nil {
+		if err := confirm(saved, nil); err != nil {
 			return err
 		}
 		published = true
 		var publicationErr error
-		applyErr := apply(func() error {
+		keepBackup, applyErr := apply(func(authorize func() error) error {
+			var authorizationErr error
 			if publicationErr == nil {
-				publicationErr = confirm(saved)
+				publicationErr = confirm(saved, func() { authorizationErr = authorize() })
 			}
 			published = publicationErr == nil
-			return publicationErr
+			if publicationErr != nil {
+				return publicationErr
+			}
+			return authorizationErr
 		})
 		if publicationErr != nil {
 			return publicationErr
 		}
+		if applyErr != nil && !keepBackup && !saved.Duplicate {
+			published = false
+			if err := s.remove(context.WithoutCancel(ctx), saved.Record); err != nil {
+				return errors.Join(applyErr, err)
+			}
+		}
+		applied = applyErr == nil
 		return applyErr
 	})
 	if !published {
 		return SaveResult{}, err
+	}
+	if applied && err != nil {
+		saved.MaintenanceError = err
+		return saved, nil
 	}
 	return saved, err
 }

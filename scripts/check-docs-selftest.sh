@@ -97,7 +97,7 @@ check() {
   local name="$1" want="$2" got="$3" unwanted="${4:-}"
   cases=$((cases + 1))
   needles+=("$want")
-  if ! printf '%s' "$got" | grep -Fq "$want"; then
+  if ! grep -Fq -- "$want" <<< "$got"; then
     printf 'FAIL  %s\n      wanted the message: %s\n      got: %s\n' "$name" "$want" "$got" >&2
     failures=$((failures + 1))
     return
@@ -108,7 +108,7 @@ check() {
   # print the complaint *and* the success line and exit 0, and every case here still held.
   # Global rather than per-case because a new case inherits it, where a per-case flag is
   # something a new case can simply forget.
-  if [ "$want" != "$OK_LINE" ] && printf '%s' "$got" | grep -Fq "$OK_LINE"; then
+  if [ "$want" != "$OK_LINE" ] && grep -Fq -- "$OK_LINE" <<< "$got"; then
     printf 'FAIL  %s\n      the wanted complaint appeared beside the success line: %s\n' "$name" "$got" >&2
     failures=$((failures + 1))
     return
@@ -116,7 +116,7 @@ check() {
   # Per-case, because "this message must NOT appear" is a claim about one fixture rather
   # than a rule every case shares: a diagnosis can be correct and still name the wrong
   # cause.
-  if [ -n "$unwanted" ] && printf '%s' "$got" | grep -Fq "$unwanted"; then
+  if [ -n "$unwanted" ] && grep -Fq -- "$unwanted" <<< "$got"; then
     printf 'FAIL  %s\n      this message should not have appeared: %s\n      got: %s\n' "$name" "$unwanted" "$got" >&2
     failures=$((failures + 1))
     return
@@ -216,6 +216,11 @@ stub_extractor() {
 dir=$(fixture baseline)
 out=$(run_check "$dir")
 check 'the working tree passes' "$OK_LINE" "$out"
+
+mkdir -p "$dir/test/tui/node_modules/package"
+printf '[Upstream documentation](missing.md)\n' > "$dir/test/tui/node_modules/package/README.md"
+out=$(run_check "$dir")
+check 'installed npm documentation is ignored' "$OK_LINE" "$out"
 
 # 2. The link predicate. No floor reaches this: the count rises, and stays above 50.
 dir=$(fixture brokenlink)
@@ -594,7 +599,7 @@ while read -r const want; do
     exit 1
   fi
 done <<'CONSTS'
-OK_LINE 4
+OK_LINE 5
 ROOT_DOC_MSG 3
 CONSTS
 
@@ -602,7 +607,7 @@ CONSTS
 # let a case be added and then silently deleted back to the count before it. Adding a case
 # has to bump this, and that is the point. Written without naming either count, because the
 # sentence that did name them was left behind by the first bump.
-EXPECTED_CASES=23
+EXPECTED_CASES=24
 if [ "$cases" -ne "$EXPECTED_CASES" ]; then
   printf 'check-docs-selftest: %s case(s) ran, expected %s\n' "$cases" "$EXPECTED_CASES" >&2
   exit 1

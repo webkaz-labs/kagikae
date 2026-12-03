@@ -539,7 +539,13 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 				t.Fatal("held Apply key started a reread after refusal")
 			}
 			tt.KeyUp(tc.key)
+			if a.managementLoading {
+				t.Fatal("releasing the held Apply key activated Reread after refusal")
+			}
 			tt.KeyDown(tc.key)
+			if tc.key == ui.KeySpace {
+				tt.KeyUp(tc.key)
+			}
 			if !a.managementLoading {
 				t.Fatal("a fresh key did not activate Reread project binding after refusal")
 			}

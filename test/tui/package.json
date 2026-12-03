@@ -4,6 +4,6 @@
   "type": "module",
   "description": "Built-binary PTY tests for the kae picker; see docs/VALIDATION.md",
   "dependencies": {
-    "@microsoft/tui-test": "0.1.0-beta.5"
+    "@microsoft/tui-test": "0.1.1"
   }
 }

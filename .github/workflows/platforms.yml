@@ -38,18 +38,18 @@ jobs:
             goarch: arm64
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
 
-      # setup-go v6 (src/cache-restore.ts) keys its cache as
+      # setup-go (src/cache-restore.ts) keys its cache as
       # `setup-go-${platform}-${arch}-${linuxVersion}go-${versionSpec}-${fileHash}`:
       # runner OS, architecture, the Linux image, the go.mod version spec and the
       # go.sum hash, with no restore keys. The two platforms therefore never restore
       # each other's build or module cache, and the restored module cache is what the
       # build below resolves from.
       - name: Setup Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true

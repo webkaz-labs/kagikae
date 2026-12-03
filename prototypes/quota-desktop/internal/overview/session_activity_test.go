@@ -196,13 +196,16 @@ func TestManagedDetailOpensActivityOnlyForTheBoundThread(t *testing.T) {
 		t.Fatal("the matching detail did not show the caller's activity")
 	}
 	view.KeyDown(ui.KeySpace)
+	view.KeyRepeat(0, ui.KeySpace)
+	if closes != 0 || a.sessionActivity == nil {
+		t.Fatal("holding Space activated Back before release")
+	}
+	view.KeyUp(ui.KeySpace)
 	if closes != 1 || a.sessionActivity != nil || !view.Focused(label) {
 		t.Fatal("Back did not dispose the caller activity and restore its opener")
 	}
-	view.KeyRepeat(0, ui.KeySpace)
-	view.KeyUp(ui.KeySpace)
-	if opens != 1 || a.sessionActivity != nil || !view.Focused(label) {
-		t.Fatal("holding Space on Back reopened the activity")
+	if opens != 1 {
+		t.Fatal("releasing Space on Back reopened the activity")
 	}
 	view.Frame()
 	view.Key(0, ui.KeyEscape)

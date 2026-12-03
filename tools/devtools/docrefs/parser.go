@@ -197,11 +197,9 @@ import (
 	"strings"
 )
 
-// Both halves prune the same two, which is one of the things merging them bought. Not a
-// `git ls-files` enumeration, for a measured reason: that was the first form here and it
-// fails inside the selftest's fixture, which is a plain copy of the tracked tree and not a
-// repository.
-var skipDirs = map[string]bool{".git": true, "dist": true}
+// Both checks prune Git metadata, build output and installed npm dependencies.
+// The selftest runs on a plain copy without Git metadata.
+var skipDirs = map[string]bool{".git": true, "dist": true, "node_modules": true}
 
 // Two types, and the second reason is the one that constrains this rather than the
 // first. Citations live in markdown and in Go comments today — that is measured. But a

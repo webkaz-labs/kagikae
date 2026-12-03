@@ -136,7 +136,10 @@ check_domain_index() {
   done <<CHILDREN
 $children
 CHILDREN
-  if find "docs/$domain" -mindepth 2 -type f -print -quit | grep -q .; then
+  local nested
+  nested=$(find "docs/$domain" -mindepth 2 -type f -print -quit) ||
+    fail "walking docs/$domain failed, so its hierarchy was not checked"
+  if [ -n "$nested" ]; then
     fail "docs/$domain is deeper than the standard's one-level domain hierarchy"
   fi
 }
@@ -186,7 +189,7 @@ while IFS= read -r doc; do
     continue
   fi
   docs_checked=$((docs_checked + 1))
-  if ! printf '%s\n' "$map_targets" | grep -Fxq "$doc"; then
+  if ! grep -Fxq -- "$doc" <<< "$map_targets"; then
     fail "$doc is not listed in AGENTS.md's Documentation Map"
   fi
 done <<DOCS

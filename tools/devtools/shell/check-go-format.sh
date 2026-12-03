@@ -16,8 +16,8 @@ elif [ "$#" -ne 0 ]; then
   exit 2
 fi
 module_path="$(go list -m)"
-gofumpt_files="$(go run mvdan.cc/gofumpt@v0.10.0 -l .)"
-goimports_files="$(go run golang.org/x/tools/cmd/goimports@v0.46.0 -local "$module_path" -l .)"
+gofumpt_files="$(go run mvdan.cc/gofumpt@v0.12.0 -l .)"
+goimports_files="$(go run golang.org/x/tools/cmd/goimports@v0.53.0 -local "$module_path" -l .)"
 if [ -n "$gofumpt_files" ]; then
   printf 'go format check failed; run gofumpt on:\n%s\n' "$gofumpt_files" >&2
   exit 1

@@ -513,11 +513,19 @@ func ensureCodexTUIStopped(ctx context.Context, fence *codexStoreFence) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	socket := parseCodexTUIReference(raw).socket
-	if err == nil && validateCodexTUIDir(socket) == nil &&
-		source.current(ctx) && fence.current(ctx) && recoverCodexTUIDir(socket) &&
-		fence.removeReferenceAfterRuntimeGone(ctx, socket, &source, fence.current) {
-		return nil
+	if err == nil {
+		socket := parseCodexTUIReference(raw).socket
+		switch err := validateCodexTUIDir(socket); {
+		case err == nil:
+			if source.current(ctx) && fence.current(ctx) && recoverCodexTUIDir(socket) &&
+				fence.removeReferenceAfterRuntimeGone(ctx, socket, &source, fence.current) {
+				return nil
+			}
+		case errors.Is(err, fs.ErrNotExist):
+			if fence.retireOrphanedReference(ctx, raw, &source, fence.current) {
+				return nil
+			}
+		}
 	}
 	return errf(constants.ExitLockBusy, "the previous Codex shared app-server has not finished cleanup")
 }

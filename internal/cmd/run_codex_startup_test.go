@@ -91,8 +91,12 @@ func TestCodexSharedLaunchRespectsDataRootLeaseAcrossRuntimes(t *testing.T) {
 	t.Chdir(t.TempDir())
 	app := testApp(t, nil)
 	target := runTarget{Tool: constants.ToolCodex, Account: "side"}
-	home := app.codexSharedRunHome(target.Account)
-	_, reference := seedMissingCodexRuntime(t, home)
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", codexSharedAuthFile), codexChatGPTAuth(residentSide, "fixture-token"))
+	mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, target.Tool, target.Account), "")
+	home, err := prepareCodexSharedRunFixture(t, app, target.Account, codexTUILaunch{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	other := *app
 	other.Paths.RuntimeDir = t.TempDir()
 	other.Paths.DataDir = filepath.Join(t.TempDir(), "data-alias")
@@ -105,33 +109,121 @@ func TestCodexSharedLaunchRespectsDataRootLeaseAcrossRuntimes(t *testing.T) {
 	}
 	defer fence.lease.Release()
 	defer fence.close()
-	assertBlocked := func(t *testing.T) {
-		t.Helper()
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		t.Fatal("direct launch reached its child while another runtime held the lease")
+		return constants.ExitOK, nil
+	})
+	code, _ := captureStdout(t, func() int {
+		return app.runCodexSharedConfig(t.Context(), commonOpts{Format: formatJSON}, target, []string{"sh", "-c", "codex"})
+	})
+	if code != constants.ExitLockBusy {
+		t.Fatalf("direct launch exit = %d, want lock busy", code)
+	}
+	binary := filepath.Join(t.TempDir(), "missing-codex")
+	_, _, client, err := app.connectCodexTUI(t.Context(), target, codexTUILaunch{binary: binary, terminal: true})
+	client.Release()
+	if exitOf(err) != constants.ExitLockBusy {
+		t.Fatalf("terminal launch error = %v, want lock busy", err)
+	}
+	if _, err := os.Lstat(filepath.Join(home, codexTUIReference)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("lease contention left a server reference: %v", err)
+	}
+}
+
+func TestCodexStartupRecoversMissingRuntime(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, platform := range []string{"darwin", "linux"} {
+		for _, mode := range []string{constants.RunConnectionShared, constants.RunConnectionTerminalLocal} {
+			for _, route := range []string{constants.RunConnectionDirect, constants.RunConnectionShared, constants.RunConnectionTerminalLocal} {
+				t.Run(platform+"/"+mode+"/"+route, func(t *testing.T) {
+					testCodexStartupRecovery(t, platform, mode, route)
+				})
+			}
+		}
+	}
+}
+
+func testCodexStartupRecovery(t *testing.T, platform, mode, route string) {
+	t.Helper()
+	app := testApp(t, nil)
+	app.Env.GOOS = platform
+	target := runTarget{Tool: constants.ToolCodex, Account: "side"}
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", codexSharedAuthFile), codexChatGPTAuth(residentSide, "fixture-token"))
+	mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, target.Tool, target.Account), "")
+	home, err := prepareCodexSharedRunFixture(t, app, target.Account, codexTUILaunch{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket, reference := seedMissingCodexRuntime(t, home)
+	ref := filepath.Join(home, codexTUIReference)
+	writeFile(t, ref, strings.TrimSuffix(reference, constants.RunConnectionTerminalLocal)+mode)
+	probed := false
+	app.codexSocketUnusedForTest = func(_ context.Context, gotSocket, gotHome string) bool {
+		if gotSocket != socket || gotHome != home {
+			t.Fatalf("probe scope = %q, %q, want %q, %q", gotSocket, gotHome, socket, home)
+		}
+		probed = true
+		return true
+	}
+	if route == constants.RunConnectionDirect {
 		withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-			t.Fatal("direct launch reached its child with an unresolved server reference")
 			return constants.ExitOK, nil
 		})
 		code, _ := captureStdout(t, func() int {
 			return app.runCodexSharedConfig(t.Context(), commonOpts{Format: formatJSON}, target, []string{"sh", "-c", "codex"})
 		})
-		if code != constants.ExitLockBusy || readFile(t, filepath.Join(home, codexTUIReference)) != reference {
-			t.Fatalf("direct launch did not leave the reference intact: exit %d", code)
+		if code != constants.ExitOK {
+			t.Fatalf("direct launch exit = %d", code)
 		}
-		_, _, client, err := app.connectCodexTUI(t.Context(), target, codexTUILaunch{binary: "codex", terminal: true})
+	} else {
+		binary := filepath.Join(t.TempDir(), "missing-codex")
+		_, _, client, err := app.connectCodexTUI(t.Context(), target, codexTUILaunch{binary: binary, terminal: route == constants.RunConnectionTerminalLocal})
 		client.Release()
-		if exitOf(err) != constants.ExitLockBusy || readFile(t, filepath.Join(home, codexTUIReference)) != reference {
-			t.Fatalf("terminal launch did not leave the reference intact: %v", err)
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("app-server launch did not reach executable lookup: %v", err)
 		}
 	}
-	t.Run("data root lease held in another runtime", assertBlocked)
-	fence.lease.Release()
-	t.Run("runtime directory missing with no process evidence", func(t *testing.T) {
-		app.codexSocketUnusedForTest = func(context.Context, string, string) bool {
-			t.Fatal("startup reached the manual recovery process probe")
-			return false
-		}
-		assertBlocked(t)
-	})
+	if _, err := os.Lstat(ref); !probed || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("reference was not retired after the probe: probed = %t, stat = %v", probed, err)
+	}
+}
+
+func TestCodexStartupPreservesUnresolvedReference(t *testing.T) {
+	for _, situation := range []string{"process absence unproven", "reference rewritten", "runtime reappeared", "malformed reference"} {
+		t.Run(situation, func(t *testing.T) {
+			app := testApp(t, nil)
+			home := app.codexSharedRunHome("side")
+			socket, reference := seedMissingCodexRuntime(t, home)
+			ref := filepath.Join(home, codexTUIReference)
+			if situation == "malformed reference" {
+				reference = socket + "\n"
+				writeFile(t, ref, reference)
+			}
+			probed := false
+			app.codexSocketUnusedForTest = func(context.Context, string, string) bool {
+				probed = true
+				switch situation {
+				case "reference rewritten":
+					reference = strings.Replace(reference, strings.Repeat("a", 64), strings.Repeat("b", 64), 1)
+					writeFile(t, ref, reference)
+				case "runtime reappeared":
+					dir := filepath.Dir(socket)
+					if err := os.Mkdir(dir, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = os.Remove(dir) })
+				}
+				return situation != "process absence unproven"
+			}
+			_, err := prepareCodexSharedRunFixture(t, app, "side", codexTUILaunch{})
+			if exitOf(err) != constants.ExitLockBusy || readFile(t, ref) != reference {
+				t.Fatalf("launch did not preserve the unresolved reference: %v", err)
+			}
+			if probed != (situation != "malformed reference") {
+				t.Fatalf("unexpected process probe state: %t", probed)
+			}
+		})
+	}
 }
 
 func TestCodexSharedLaunchJoinsStartingEngine(t *testing.T) {

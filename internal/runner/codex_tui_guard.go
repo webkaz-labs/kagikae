@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -116,7 +118,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 	defer func() {
 		_ = os.Remove(socket)
 		_ = os.Remove(pidPath)
-		if err := os.Remove(socketDir); err == nil && engineStopped && original != nil {
+		if err := os.Remove(socketDir); (err == nil || errors.Is(err, fs.ErrNotExist)) && engineStopped && original != nil {
 			retireCodexTUIReference(homeFD, original, record)
 		}
 		_ = lease.Close()

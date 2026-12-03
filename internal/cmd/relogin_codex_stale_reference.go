@@ -24,6 +24,7 @@ type codexStoreFence struct {
 	dataRoot, homeRoot         *os.Root
 	homeInfo                   fs.FileInfo
 	source                     quotaSourceFile
+	socketUnused               func(context.Context, string, string) bool
 }
 
 func (f *codexStoreFence) close() {
@@ -59,6 +60,10 @@ func (app *App) lockCodexStoreFence(ctx context.Context, name string) (*codexSto
 		return nil, err
 	}
 	fence := &codexStoreFence{configuredData: app.Paths.DataDir, data: data, home: app.codexSharedHomeAt(data, name), dataRoot: root}
+	fence.socketUnused = runner.CodexSocketUnused
+	if app.codexSocketUnusedForTest != nil {
+		fence.socketUnused = app.codexSocketUnusedForTest
+	}
 	file, err := fence.source.openInRoot(ctx, root, lock.Path(data, codexSharedRunLockName(name)), true, true)
 	if err != nil {
 		fence.close()
@@ -231,8 +236,13 @@ func (app *App) acquireCodexReloginLocks(ctx context.Context, name string, store
 			return err
 		}
 		origin, _, info, scopeErr := app.inspectCodexSharedStore(ctx, name)
-		if scopeErr != nil || origin.ConfigDir != fence.home || !os.SameFile(info, fence.homeInfo) ||
-			!current(ctx) || !app.retireOrphanedCodexReference(ctx, fence, current) {
+		if scopeErr != nil || origin.ConfigDir != fence.home || !os.SameFile(info, fence.homeInfo) || !current(ctx) {
+			return err
+		}
+		var source quotaSourceFile
+		raw, readErr := fence.readReference(ctx, &source)
+		if readErr != nil || parseCodexTUIReference(raw).mode != constants.RunConnectionTerminalLocal ||
+			!fence.retireOrphanedReference(ctx, raw, &source, current) {
 			return err
 		}
 		if !current(ctx) {
@@ -244,27 +254,17 @@ func (app *App) acquireCodexReloginLocks(ctx context.Context, name string, store
 
 // A remaining runtime directory can hold a live engine or PID evidence.
 // Missing runtime files alone cannot rule out a surviving engine.
-func (app *App) retireOrphanedCodexReference(ctx context.Context, fence *codexStoreFence, scopeCurrent func(context.Context) bool) bool {
-	var source quotaSourceFile
-	raw, err := fence.readReference(ctx, &source)
-	if err != nil {
-		return false
-	}
+func (f *codexStoreFence) retireOrphanedReference(ctx context.Context, raw string, source *quotaSourceFile, scopeCurrent func(context.Context) bool) bool {
 	ref := parseCodexTUIReference(raw)
 	key, err := hex.DecodeString(ref.key)
-	if err != nil || len(key) != sha256.Size || ref.mode != constants.RunConnectionTerminalLocal ||
+	if err != nil || len(key) != sha256.Size ||
+		(ref.mode != constants.RunConnectionTerminalLocal && ref.mode != constants.RunConnectionShared) ||
 		raw != ref.socket+"\n"+ref.key+"\n"+ref.mode ||
 		filepath.Clean(ref.socket) != ref.socket || !errors.Is(validateCodexTUIDir(ref.socket), fs.ErrNotExist) {
 		return false
 	}
-	processAbsent := runner.CodexSocketUnused
-	if app.codexSocketUnusedForTest != nil {
-		processAbsent = app.codexSocketUnusedForTest
-	}
-	if !processAbsent(ctx, ref.socket, fence.home) {
-		return false
-	}
-	return fence.removeReferenceAfterRuntimeGone(ctx, ref.socket, &source, scopeCurrent)
+	return scopeCurrent(ctx) && source.current(ctx) && f.socketUnused(ctx, ref.socket, f.home) &&
+		f.removeReferenceAfterRuntimeGone(ctx, ref.socket, source, scopeCurrent)
 }
 
 func (f *codexStoreFence) readReference(ctx context.Context, source *quotaSourceFile) (string, error) {
@@ -286,5 +286,5 @@ func (f *codexStoreFence) removeReferenceAfterRuntimeGone(ctx context.Context, s
 	return scopeCurrent(ctx) &&
 		unix.Fstatat(int(dir.Fd()), codexTUIReference, &current, unix.AT_SYMLINK_NOFOLLOW) == nil &&
 		sameQuotaSourceFile(current, source.file) && errors.Is(validateCodexTUIDir(socket), fs.ErrNotExist) &&
-		f.homeRoot.Remove(codexTUIReference) == nil
+		ctx.Err() == nil && f.homeRoot.Remove(codexTUIReference) == nil
 }

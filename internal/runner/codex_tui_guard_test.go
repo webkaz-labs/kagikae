@@ -22,8 +22,19 @@ import (
 const codexTUIGuardFixturePeer = "KAE_TEST_CODEX_TUI_GUARD_PEER"
 
 func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
-	for _, fixture := range []string{"original", "replacement", "rewritten", "malformed", "home replaced"} {
-		t.Run(fixture, func(t *testing.T) {
+	for _, fixture := range []struct {
+		name, reference string
+		runtimeGone     bool
+	}{
+		{name: "original", reference: "original"},
+		{name: "replacement", reference: "replacement"},
+		{name: "rewritten", reference: "rewritten"},
+		{name: "malformed", reference: "malformed"},
+		{name: "home replaced", reference: "home replaced"},
+		{name: "runtime gone", reference: "original", runtimeGone: true},
+		{name: "replacement and runtime gone", reference: "replacement", runtimeGone: true},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
 			home := filepath.Join(t.TempDir(), "home")
 			if err := os.Mkdir(home, 0o700); err != nil {
 				t.Fatal(err)
@@ -53,7 +64,7 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 			socket := filepath.Join(dir, "app.sock")
 			reference := filepath.Join(home, CodexTUIReferenceFile)
 			value := socket + "\n" + strings.Repeat("ab", 32) + "\nterminal-local"
-			if fixture == "malformed" {
+			if fixture.reference == "malformed" {
 				value = socket + "\n"
 			}
 			if err := os.WriteFile(reference, []byte(value), 0o600); err != nil {
@@ -85,6 +96,9 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			env := []string{"HOME=" + home, "CODEX_HOME=" + home, codexTUIGuardFixturePeer + "=" + control, "KAE_TEST_CODEX_TUI_LOCK_DIR=" + cwd}
+			if fixture.runtimeGone {
+				env = append(env, "KAE_TEST_CODEX_TUI_REMOVE_RUNTIME=1")
+			}
 			done, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, homeFile, ref, binary, socket, cwd, "fixture-setup", "fixture-clients")
 			if err != nil {
 				t.Fatal(err)
@@ -98,13 +112,13 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 			if err := conn.SetDeadline(deadline); err != nil {
 				t.Fatal(err)
 			}
-			if fixture == "rewritten" {
+			if fixture.reference == "rewritten" {
 				value = socket + "\n" + strings.Repeat("cd", 32) + "\nterminal-local"
 				if err := os.WriteFile(reference, []byte(value), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if fixture == "replacement" {
+			if fixture.reference == "replacement" {
 				replacement := filepath.Join(home, "replacement")
 				if err := os.WriteFile(replacement, []byte(value), 0o600); err != nil {
 					t.Fatal(err)
@@ -113,7 +127,7 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if fixture == "home replaced" {
+			if fixture.reference == "home replaced" {
 				original := filepath.Join(cwd, "original-home")
 				if err := os.Rename(home, original); err != nil {
 					t.Fatal(err)
@@ -147,12 +161,12 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 			if !errors.Is(statCodexTUIGuardFixture(dir), fs.ErrNotExist) {
 				t.Fatal("socket directory still exists after shutdown")
 			}
-			if got, err := os.ReadFile(reference); fixture == "original" {
+			if got, err := os.ReadFile(reference); fixture.reference == "original" {
 				if !errors.Is(err, fs.ErrNotExist) {
 					t.Fatalf("reaped engine's reference remains: %v", err)
 				}
 			} else if err != nil || string(got) != value {
-				t.Fatalf("guard did not preserve %s record: %q, %v", fixture, got, err)
+				t.Fatalf("guard did not preserve %s record: %q, %v", fixture.reference, got, err)
 			}
 		})
 	}
@@ -182,6 +196,11 @@ func runCodexTUIGuardFixture(args []string) int {
 	case <-ctx.Done():
 	case <-time.After(10 * time.Second):
 		return 1
+	}
+	if os.Getenv("KAE_TEST_CODEX_TUI_REMOVE_RUNTIME") == "1" {
+		if err := os.RemoveAll(filepath.Dir(path)); err != nil {
+			return 1
+		}
 	}
 	if statCodexTUIGuardFixture(CodexTUIReferenceFile) != nil ||
 		!lock.ExistingBusy(os.Getenv("KAE_TEST_CODEX_TUI_LOCK_DIR"), "fixture-writer") {

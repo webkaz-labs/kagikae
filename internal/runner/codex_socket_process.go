@@ -11,13 +11,17 @@ import (
 	"time"
 )
 
-// CodexSocketUnused checks the local macOS process list without returning
+// CodexSocketUnused checks the local process list without returning
 // process arguments. A failed or unsupported query cannot prove absence.
 func CodexSocketUnused(ctx context.Context, socket, home string) bool {
-	if runtime.GOOS != "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
+		return probeCodexSocketUnused(ctx, socket, home, (*exec.Cmd).Run)
+	case "linux":
+		return probeCodexProcSocketUnused(ctx, "/proc", socket, home, os.Geteuid())
+	default:
 		return false
 	}
-	return probeCodexSocketUnused(ctx, socket, home, (*exec.Cmd).Run)
 }
 
 func probeCodexSocketUnused(ctx context.Context, socket, home string, run func(*exec.Cmd) error) bool {

@@ -338,9 +338,9 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			}
 			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-details", tt.Image())
 			tt.Key(0, ui.KeyEscape)
-			info, found := tt.AccessByRole(ui.RoleDisclosure, a.text("accountReadingDetails"))
-			if !found || info.Expanded || !info.Focused || !a.detailOpen {
-				t.Fatalf("Escape must close the reading details and retain focus: %+v", info)
+			account := accountDisclosure(t, tt, "claude / main")
+			if a.detailOpen || account.Expanded || !account.Focused {
+				t.Fatalf("Escape must close the detail panel and restore row focus: %+v", account)
 			}
 		})
 	}

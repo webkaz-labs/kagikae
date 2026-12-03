@@ -161,6 +161,10 @@ func TestDemoExpiryEvidenceOpensFromKeyboard(t *testing.T) {
 	if !found || age.Description != observed.Format("2006-01-02 15:04 MST (UTC-07:00)") {
 		t.Fatal("reading age lost its full accessible timestamp", age)
 	}
+	view.Key(0, ui.KeyEscape)
+	if a.detailOpen || !view.Focused(account.Name) {
+		t.Fatal("Escape from the expanded evidence did not restore account focus")
+	}
 }
 
 func TestAccountSelectionAndFilter(t *testing.T) {
@@ -1473,6 +1477,29 @@ func TestLowerAccountDisclosureTogglesAtSamePoint(t *testing.T) {
 				if !ok || row.Expanded != expanded || row.Bounds != lowest.Bounds || a.listScroll.Y != scroll {
 					t.Fatalf("click (%.1f, %.1f) expecting expanded %t: got %t, bounds %v (was %v), scroll %.2f (was %.2f)",
 						x, y, expanded, row.Expanded, row.Bounds, lowest.Bounds, a.listScroll.Y, scroll)
+				}
+			}
+			if position == "middle" {
+				view.ClickAt(x, y)
+				view.Scroll(x, y, 0, y-list.Bounds.Y-list.Bounds.H*.25)
+				view.Frame()
+				view.Frame()
+				row, ok := view.AccessByRole(ui.RoleDisclosure, lowest.Name)
+				if !ok || !row.Expanded || row.Bounds.Y >= list.Bounds.Y+list.Bounds.H/2 {
+					t.Fatalf("expected selected account in the upper half after scroll: %+v", row)
+				}
+				view.SetSize(450, 620)
+				view.Frame()
+				view.Frame()
+				row, ok = view.AccessByRole(ui.RoleDisclosure, lowest.Name)
+				if !ok || !row.Expanded || row.Offscreen {
+					t.Fatalf("selected account became unavailable on resize: %+v", row)
+				}
+				scroll := a.listScroll.Y
+				view.ClickAt(x, row.Bounds.Y+row.Bounds.H/2)
+				view.Frame()
+				if a.detailOpen || a.listScroll.Y != scroll || !view.Focused(row.Name) {
+					t.Fatalf("drawer covered the scrolled selection or moved the list: open=%t, scroll=%.2f (was %.2f)", a.detailOpen, a.listScroll.Y, scroll)
 				}
 			}
 		})

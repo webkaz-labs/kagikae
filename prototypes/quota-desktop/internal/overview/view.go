@@ -240,7 +240,8 @@ func (a *App) accountDrawer(c *ui.Context, now time.Time) {
 					a.closeAccountDrawer(c)
 				}
 			})
-		if a.detailAbove {
+		list, selected := a.accountList.Bounds(c), a.selectedAccountButton.Bounds(c)
+		if selected.H > 0 && selected.Y+selected.H/2 > list.Y+list.H/2 {
 			panel.Top(0)
 		} else {
 			panel.Bottom(0)
@@ -734,13 +735,11 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		if rowKey == a.selected {
 			button.Bind(&a.selectedAccountButton)
 		}
-		bounds, list := button.Bounds(), a.accountList.Bounds(c)
 		button.OnClick(func() {
 			if expanded {
 				a.closeAccountDrawer(c)
 				return
 			}
-			a.detailAbove = bounds.Y+bounds.H/2 > list.Y+list.H/2
 			a.openDetail(rowKey)
 		})
 		button.Children(func() {
@@ -1012,8 +1011,13 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 			})
 			if *open {
 				trigger.OnShortcut(0, ui.KeyEscape, func() {
-					if !c.ShortcutRepeated() {
+					if c.ShortcutRepeated() {
+						return
+					}
+					if showHeading {
 						*open = false
+					} else {
+						a.closeAccountDrawer(c)
 					}
 				})
 			}

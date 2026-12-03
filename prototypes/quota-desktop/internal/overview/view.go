@@ -142,14 +142,14 @@ func (a *App) View(c *ui.Context) {
 					}
 				}
 				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
-				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), !showAccounts).FocusBind(&a.focusTarget, "sessions-open").Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
-				manage := actionButton(c.Key("manage"), "folder", a.text("managementProject"), !showAccounts).FocusBind(&a.focusTarget, "manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementProject) })
+				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), false).FocusBind(&a.focusTarget, "sessions-open").Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
+				manage := actionButton(c.Key("manage"), "folder", a.text("managementProject"), false).FocusBind(&a.focusTarget, "manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementProject) })
 				if !a.managementEnabled() {
 					manage.Description(a.text("managementUnconnected"))
 				}
 				actionButton(c.Key("settings"), "settings", a.text("settingsAction"), false).FocusBind(&a.focusTarget, "settings").Disabled(a.Manage == nil).OnClick(a.requestAppSettings)
 				if a.Dismiss != nil {
-					actionButton(c.Key("hide"), "close", a.text("hide"), false).OnClick(a.Dismiss)
+					actionButton(c.Key("hide"), "close", a.text("hide"), false).Tooltip(a.text("hide")).OnClick(a.Dismiss)
 				}
 			}).Label(a.text("actions"))
 		})
@@ -505,7 +505,6 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 	counts := make(map[string]int)
 	accountIndex := make(map[string]int, len(rows))
 	actionSlots := 0
-	switchable := make(map[string]bool)
 	last := ""
 	showShared := shared != nil || a.officialQuotaAvailable(officialClaudeQuotaKey)
 	sharedInClaudeGroup := false
@@ -515,7 +514,6 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 		accountIndex[key] = i
 		slots := 0
 		if _, ok := a.switchTargetForAccount(row, false); ok {
-			switchable[row.Tool] = true
 			slots++
 		}
 		if a.canOpenReloginGuide(row) {
@@ -561,7 +559,7 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 				a.automaticRenewalConsent(c)
 				a.claudeRenewalOverview(c)
 			case "provider":
-				a.providerRow(c, ref.key, counts[ref.key], switchable[ref.key])
+				a.providerRow(c, ref.key, counts[ref.key])
 			case "account":
 				a.accountRow(c, rows[accountIndex[ref.key]], now, actionSlots)
 			case "shared-claude":
@@ -586,16 +584,13 @@ func (a *App) accountCountLabel(count int) string {
 	return fmt.Sprintf(a.text("providerAccountCount"), count)
 }
 
-func (a *App) providerRow(c *ui.Context, tool string, count int, showSwitchHint bool) {
+func (a *App) providerRow(c *ui.Context, tool string, count int) {
 	t := c.Theme()
 	countLabel := a.accountCountLabel(count)
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Role(ui.RoleHeading).Level(2).Label(tool + " · " + countLabel).Children(func() {
 		toolIdentity(c, tool)
 		ui.Text(c, fmt.Sprint(count)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		ui.Box(c).Grow(1).Height(1).Background(t.Border.Alpha(.4)).AccessHidden(true)
-		if showSwitchHint {
-			ui.Text(c, a.text("quickSwitchAction")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-		}
 	})
 }
 
@@ -793,13 +788,15 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 							if a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired && !a.reloginApprovalPending(row) {
 								color = t.TextMuted
 							}
-							if a.live && badge == a.text("codexLoginSignedIn") {
+							switch {
+							case dated:
+								ui.Text(c, badge).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(authDescription)
+							case a.live && badge == a.text("codexLoginSignedIn"):
 								ui.Icon(c, actionIcons["key"]).Size(14, 14).TextColor(t.Success).Label(badge).Tooltip(authDescription)
-							} else {
-								status := ui.Text(c, badge).SingleLine().MinWidth(0).MaxWidthPercent(100).FontSize(t.Rem(.75)).TextColor(color).Tooltip(authDescription)
-								if dated {
-									status.Shrink(0)
-								}
+							case color == t.Warning:
+								ui.Icon(c, actionIcons["warning"]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
+							default:
+								ui.Icon(c, actionIcons["info"]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
 							}
 						}
 					})
@@ -847,26 +844,11 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	})
 }
 
-const overviewActionSize = 34
-
 func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTarget) {
-	t := c.Theme()
 	label := a.quickSwitchLabel(target)
-	action := ui.ButtonBase(c.Key("quick-switch:"+rowKey)).Label(label).Tooltip(label).Size(overviewActionSize, overviewActionSize).Radius(overviewActionSize/2).Center().Shrink(0).
-		Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).
-		HandleInput(ignoreRepeatedActivation).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.startQuickSwitch(rowKey) })
-	if c.Preferences().HighContrast {
-		action.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
-	} else if a.mutationRunning() || a.collectionBusy {
-		action.Background(t.SurfaceHover).TextColor(t.TextMuted)
-	} else if action.Pressed() {
-		action.Background(t.Accent.Alpha(.25))
-	} else if action.Hovered() {
-		action.Background(t.Accent.Alpha(.18))
-	}
-	action.Children(func() {
-		ui.Icon(c, actionIcons["mark"]).Size(18, 18).AccessHidden(true)
-	})
+	accountAction(c.Key("quick-switch:"+rowKey), "mark", label, false, a.mutationRunning() || a.collectionBusy).
+		FocusBind(&a.focusTarget, "quick-switch:"+rowKey).HandleInput(ignoreRepeatedActivation).
+		OnClick(func() { a.startQuickSwitch(rowKey) })
 }
 
 func (a *App) summary(row Account, now time.Time) string {

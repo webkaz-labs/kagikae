@@ -111,7 +111,6 @@ var messages = map[string][2]string{
 	"previousOverview":                   {"Previous overview", "前回の概要"},
 	"previousReading":                    {"Previous", "前回の記録"},
 	"previousScope":                      {"Recorded names and usage only; current login and capacity are unknown.", "記録時の名前と使用率です。現在のログイン先や残量は不明です。"},
-	"quickSwitchAction":                  {"Review global switch", "グローバル切替の確認"},
 	"quickSwitchLabel":                   {"Review switch to", "切替の確認"},
 	"quickSwitchTitle":                   {"Switch account", "アカウント切替"},
 	"quickSwitchBack":                    {"Accounts", "一覧に戻る"},

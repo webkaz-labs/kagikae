@@ -103,18 +103,7 @@ func (a *App) closeReloginOverview() {
 }
 
 func reloginIconButton(c *ui.Context, label string, warning bool) ui.Element {
-	t := c.Theme()
-	button := actionButton(c, "key", label, false).Size(34, 34).Shrink(0).Padding(0).Center()
-	if warning {
-		button.Background(t.Warning.Alpha(.12)).TextColor(t.Warning).Border(1, t.Warning)
-	}
-	if c.Preferences().HighContrast {
-		button.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
-		if warning {
-			button.Background(t.Text).TextColor(t.Surface)
-		}
-	}
-	return button
+	return accountAction(c, "key", label, warning, false)
 }
 
 func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {

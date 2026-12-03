@@ -56,6 +56,34 @@ func actionButtonBase(c *ui.Context, icon, label string, showText bool) ui.Eleme
 	})
 }
 
+const overviewActionSize = 34
+
+func accountAction(c *ui.Context, icon, label string, warning, disabled bool) ui.Element {
+	t := c.Theme()
+	tone := t.Accent
+	if warning {
+		tone = t.Warning
+	}
+	button := ui.ButtonBase(c).Label(label).Tooltip(label).Size(overviewActionSize, overviewActionSize).
+		Radius(overviewActionSize / 2).Center().Shrink(0).Disabled(disabled).
+		Background(tone.Alpha(.1)).TextColor(tone)
+	switch {
+	case c.Preferences().HighContrast:
+		button.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
+		if warning {
+			button.Background(t.Text).TextColor(t.Surface)
+		}
+	case disabled:
+		button.Background(t.SurfaceHover).TextColor(t.TextMuted)
+	case button.Pressed():
+		button.Background(tone.Alpha(.25))
+	case button.Hovered():
+		button.Background(tone.Alpha(.18))
+	}
+	button.Children(func() { ui.Icon(c, actionIcons[icon]).Size(18, 18).AccessHidden(true) })
+	return button
+}
+
 func toolIdentity(c *ui.Context, tool string) {
 	t := c.Theme()
 	initial := tool

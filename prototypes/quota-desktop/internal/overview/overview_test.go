@@ -1253,6 +1253,9 @@ func TestAccountScrollWithPendingRenewalAtLargeType(t *testing.T) {
 		a.Accounts = append(a.Accounts, Account{Tool: tool, Name: "side"})
 	}
 	view := ui.NewTesterWith(a.View, 360, 420, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+	if _, ok := view.AccessByRole(ui.RoleButton, "copilot"); !ok {
+		t.Fatal("Copilot icon filter lost its accessible name")
+	}
 	list, ok := view.AccessByRole(ui.RoleList, a.text("accounts"))
 	viewport := list.Bounds
 	if !ok || viewport.H <= 0 {
@@ -1377,6 +1380,15 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			}
 			view.Move(0, 0)
 			geometry := map[string]ui.Rect{badge: badgeBox}
+			toolbar := map[string]ui.Rect{}
+			for _, key := range []string{"accounts", "activityAction", "sessionsAction", "managementProject", "settingsAction"} {
+				label := a.text(key)
+				button, ok := view.AccessByRole(ui.RoleButton, label)
+				if !ok || button.Bounds.W == 0 {
+					t.Fatalf("missing overview toolbar button %q", label)
+				}
+				toolbar[label] = button.Bounds
+			}
 			for _, name := range neighbors {
 				r := accountDisclosure(t, view, "claude / "+name)
 				if math.Abs(float64(row.Bounds.H-r.Bounds.H)) > 1 {
@@ -1413,6 +1425,11 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 				for label, before := range geometry {
 					if after := bounds(label); after != before {
 						t.Fatalf("step %d moved %q from %v to %v", i, label, before, after)
+					}
+				}
+				for label, before := range toolbar {
+					if button, ok := view.AccessByRole(ui.RoleButton, label); !ok || button.Bounds != before {
+						t.Fatalf("step %d moved toolbar button %q from %v to %v", i, label, before, button.Bounds)
 					}
 				}
 			}

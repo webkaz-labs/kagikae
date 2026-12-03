@@ -15,6 +15,10 @@ Official sources, retrieved 2026-11-16:
   represented as a separately verified Codex-specific logo.
 - Cursor: [official brand page](https://cursor.com/en-US/brand) and
   [supplied brand archive](https://ptht05hbb1ssoooe.public.blob.vercel-storage.com/assets/brand/cursor-brand-assets.zip).
+- GitHub Copilot: [Primer Octicons v19.21.2](https://github.com/primer/octicons/blob/v19.21.2/icons/copilot-16.svg).
+  The [Octicons license](octicons-LICENSE.txt) accompanies the source. See
+  [GitHub's brand guidelines](https://brand.github.com/). The UI uses the
+  system foreground for the monochrome icon.
 
 Third-party marks remain their respective owners' property. Their linked usage
 terms are separate from the repository's code license.
@@ -28,3 +32,4 @@ terms are separate from the repository's code license.
 | `openai-white-monoblossom.svg` | `b94ea61d860fae6f82f43571f36f17111fcf5d348e8e9cc22ae4b441c7560011` |
 | `cursor-cube-2d-light.svg` | `c483c02f78eb2619778fdd959e72a9adfac4844854472cd2653d4cbfd60e4d71` |
 | `cursor-cube-2d-dark.svg` | `cd0e3e5d8991a4cdd4577f8896cd063105207665165c73e25a1ff918dd367eb7` |
+| `copilot-16.svg` | `b5bfc7d50d1ec20a03e696f27fae38faa5376dcce0d6f2c49f25b3462d2a8e9b` |

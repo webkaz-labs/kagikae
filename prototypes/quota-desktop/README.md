@@ -107,7 +107,7 @@ colors. The effective global account carries an accent marker with a readable
 label. A shared selection shown only from the saved record has a neutral label.
 Both indicators are separate from inspection selection and running-session
 authentication.
-Tool headings and filters use supplied Claude, OpenAI and Cursor artwork, with
+Tool headings and filters use supplied Claude, OpenAI, GitHub Copilot and Cursor artwork, with
 short labels for other tools. [Artwork sources](internal/overview/assets/README.md)
 record the unmodified files and ownership. The switch mark identifies kagikae
 in the panel and tray. A fresh managed Codex session reading with an approval
@@ -140,7 +140,8 @@ reset by window. [CLI connection and collection](#cli-connection-and-collection)
 describes the update and estimate information available in each mode.
 As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
-Eligible live rows have a separate **Switch** action. Review and Apply stay in
+Eligible live rows have a separate **Switch** icon. Hover over Switch or Re-login
+to see the named action and account. Review and Apply stay in
 the compact panel. **Accounts** opens the Account tab for the selected account.
 Use Left and Right within the toolbar. The **Project** folder icon opens the directory bindings tab. The window also shows recorded
 global selection, tool places and kae locations. Local management metadata loads in the relevant views. Session
@@ -759,7 +760,7 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 リセット情報が出ます。古い記録はラベルと無彩色で示します。有効なグローバルの
 アカウントには色付きの印と読み上げラベルが付きます。共有先の記録だけを表示する場合は、
 ラベルで示します。詳しく参照している行と実行中のセッションの認証は別に扱います。
-ツールの見出しと絞り込みにはClaude・OpenAI・Cursorの配布素材を使い、
+ツールの見出しと絞り込みにはClaude・OpenAI・GitHub Copilot・Cursorの配布素材を使い、
 ほかのツールは短い名前で表示します。出典は
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 パネルとメニューバーにはkagikaeの切り替えマークを使います。
@@ -777,7 +778,8 @@ Codex の利用枠に時刻の記録があれば「記録時刻」を表示し�
 通常モードでは予測の条件も表示します。同じ行を再選択するか Escape で閉じると、元の行にフォーカスが戻ります。
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
 残る場合は、その行を目印にスクロール位置を保ちます。
-実データの対象行には別の「切替」操作があり、同じパネル内で計画確認と実行ができます。
+対象の行には「切替」と「再ログイン」のアイコンがあり、カーソルを合わせると操作名と対象が出ます。
+切替は同じパネル内で計画確認と実行ができます。
 概要の「アカウント」は選択中のアカウントを管理画面で開きます。ツールバー内は左右の矢印キーで移動できます。
 フォルダーアイコンの「作業先」は作業先タブを開きます。このウィンドウには、グローバルの選択の記録・作業先の固定・
 ツールの場所・kae の保存先を表示します。管理情報は必要な画面で自動取得し、セッション接続は専用の操作から始めます。

@@ -28,20 +28,25 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	managed := false
 	a.Manage = func() { managed = true }
 	tt := ui.NewTester(a.View, 360, 1200)
-	if got := strings.Count(strings.Join(tt.Texts(), "\n"), a.text("quickSwitchAction")); got != 2 {
-		t.Fatalf("All view switch captions = %d, want one each for Claude and Codex", got)
-	}
 	a.chooseFilter("codex")
 	a.Japanese = true
 	tt.Frame()
-	if _, ok := tt.Access("切替の確認 codex / side (グローバル / 共有モード)"); !ok || !tt.HasText("グローバル切替の確認") {
+	if _, ok := tt.Access("切替の確認 codex / side (グローバル / 共有モード)"); !ok {
 		t.Fatal("Japanese list action omitted the localized scope")
 	}
 	a.Japanese = false
 	tt.Frame()
-	if _, ok := tt.Access("Review switch to codex / side (Global / shared)"); !ok || !tt.HasText("Review global switch") {
+	switchLabel := "Review switch to codex / side (Global / shared)"
+	switchAction, ok := tt.Access(switchLabel)
+	if !ok {
 		t.Fatal("initial list has no dedicated global switch action")
 	}
+	tt.Move(switchAction.Bounds.X+switchAction.Bounds.W/2, switchAction.Bounds.Y+switchAction.Bounds.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText(switchLabel) {
+		t.Fatal("global switch scope is missing from the icon tooltip")
+	}
+	tt.Move(0, 0)
 	for _, label := range []string{accountDisclosure(t, tt, "codex / side").Name, a.text("backToAccounts")} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)

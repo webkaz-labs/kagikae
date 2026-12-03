@@ -2442,6 +2442,16 @@ Subsequent browser approvals use the dedicated window, including Claude
 `/login` in a new account-specific `kae run` process. Other accounts keep
 their existing Chrome setup.
 
+To change an account's selection in the native app, open **Chrome profile**
+in its account or re-login guide, choose an existing verified Chrome
+directory or **Dedicated Chrome**, and save. This edits the browser mapping;
+the next browser login uses the new selection. The paired native app talks
+to its CLI through `__chrome-profiles <tool> <account>`. The JSON response
+contains `schema_version`, `tool`, `account`, `selection`, `directories`,
+and `selection_revision`. To save, append a directory from the list or
+`dedicated`, followed by the returned revision. The CLI rejects a stale
+selection or a missing profile directory.
+
 `--dry-run` previews the setup without opening Chrome or writing the profile.
 JSON reports `schema_version`, `tool`, `account`, and `status`.
 The status is `browser_setup_opened` after sending the open request to Chrome

@@ -4,6 +4,11 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"expected a tool and account, optionally with a Chrome profile selection and revision": "ツールとアカウントを指定してください。Chrome プロファイルと設定の確認値も指定できます",
+	"expected a registered Claude or Codex account":                                        "登録済みの Claude または Codex アカウントを指定してください",
+	"selecting a Chrome profile requires macOS":                                            "Chrome プロファイルの選択には macOS が必要です",
+	"Chrome profile directory is unavailable":                                              "Chrome プロファイルのフォルダを利用できません",
+
 	"run: kae relogin claude <account> --renew-managed --yes or --dry-run":                      "使い方: kae relogin claude <account> --renew-managed --yes または --dry-run",
 	"managed Claude Keychain renewal requires macOS":                                            "管理対象の Claude キーチェーン認証のリフレッシュには macOS が必要です",
 	"cannot verify a silent read of the selected Claude login from the ordinary login Keychain": "通常のログインキーチェーンから、選択した Claude 認証を確認画面なしで読み取れるか確認できません",

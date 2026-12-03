@@ -120,6 +120,11 @@ func Load(path string) (*Config, []l10n.Msg, error) {
 	if err != nil {
 		return nil, nil, l10n.Errorf("read config: %w", err)
 	}
+	return Decode(data)
+}
+
+// Decode validates a configuration before it is published.
+func Decode(data []byte) (*Config, []l10n.Msg, error) {
 	cfg := Default()
 	meta, err := toml.Decode(string(data), cfg)
 	if err != nil {

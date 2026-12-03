@@ -196,6 +196,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 			a.enterReloginGuide(selected.key(), reloginFromManagement)
 		})
 	}
+	a.chromeMappingView(c, selected)
 	if !a.switchApplying && a.switchResult == nil {
 		a.switchView(c)
 	}

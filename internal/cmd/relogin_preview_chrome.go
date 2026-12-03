@@ -234,26 +234,12 @@ func chromeDirectoryStatus(home, directory string) string {
 	if !filepath.IsAbs(home) || !config.ValidChromeDirectory(directory) {
 		return constants.ReloginChromeUnverified
 	}
-	flags := unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
-	if runtime.GOOS == "darwin" {
-		// Darwin fcntl.h O_SEARCH. The pinned x/sys version does not expose it.
-		const darwinSearch = 0x40100000
-		flags |= darwinSearch
+	fd, err := openChromeDataDirectory(home)
+	if errors.Is(err, fs.ErrNotExist) {
+		return constants.ReloginChromeDirectoryMissing
 	}
-	fd, err := unix.Open(home, flags, 0)
 	if err != nil {
 		return constants.ReloginChromeUnverified
-	}
-	for _, part := range strings.Split(reloginChromeDataRoot, "/") {
-		next, err := unix.Openat(fd, part, flags, 0)
-		unix.Close(fd)
-		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return constants.ReloginChromeDirectoryMissing
-			}
-			return constants.ReloginChromeUnverified
-		}
-		fd = next
 	}
 	defer unix.Close(fd)
 	var st unix.Stat_t
@@ -265,6 +251,31 @@ func chromeDirectoryStatus(home, directory string) string {
 		return constants.ReloginChromeUnverified
 	}
 	return constants.ReloginChromeDirectoryPresent
+}
+
+func openChromeDataDirectory(home string) (int, error) {
+	if !filepath.IsAbs(home) {
+		return -1, os.ErrInvalid
+	}
+	flags := unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	if runtime.GOOS == "darwin" {
+		// Darwin fcntl.h O_SEARCH. The pinned x/sys version does not expose it.
+		const darwinSearch = 0x40100000
+		flags |= darwinSearch
+	}
+	fd, err := unix.Open(home, flags, 0)
+	if err != nil {
+		return -1, err
+	}
+	for _, part := range strings.Split(reloginChromeDataRoot, "/") {
+		next, err := unix.Openat(fd, part, flags, 0)
+		unix.Close(fd)
+		if err != nil {
+			return -1, err
+		}
+		fd = next
+	}
+	return fd, nil
 }
 
 func (p reloginChromeProfile) print() {

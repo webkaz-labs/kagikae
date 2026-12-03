@@ -182,3 +182,43 @@ func (e *Editor) setAutomaticLoginMaintenance(key string, enabled bool) {
 	}
 	e.doc.Global.Items = append(e.doc.Global.Items, &parser.KeyValue{Name: parser.Key{key}, Value: val})
 }
+
+// SetChromeMapping changes one account's mapping. An empty alias selects its
+// dedicated profile and retains any configured shared aliases.
+func (e *Editor) SetChromeMapping(tool, account, alias, directory string) {
+	if alias == "" {
+		e.doc.First("browser", "accounts", tool, account).Remove()
+		return
+	}
+	if e.doc.First("browser", "profiles", alias, "directory") == nil {
+		e.setChromeMappingValue([]string{"browser", "profiles", alias}, "directory", directory)
+	}
+	e.setChromeMappingValue([]string{"browser", "accounts", tool}, account, alias)
+}
+
+func (e *Editor) setChromeMappingValue(section []string, key, value string) {
+	val := parser.MustValue(strconv.Quote(value))
+	if cur := e.doc.First(append(section, key)...); cur != nil && cur.IsMapping() {
+		val.Trailer = cur.Value.Trailer
+		cur.Value = val
+		return
+	}
+	for depth := len(section); depth > 0; depth-- {
+		parent := e.doc.First(section[:depth]...)
+		if parent == nil {
+			continue
+		}
+		relative := append(append(parser.Key{}, section[depth:]...), key)
+		kv := &parser.KeyValue{Name: relative, Value: val}
+		if parent.IsSection() {
+			transform.InsertMapping(parent.Section, kv, false)
+		} else if inline, ok := parent.Value.X.(parser.Inline); ok {
+			parent.Value.X = append(inline, kv)
+		}
+		return
+	}
+	if e.doc.Global == nil {
+		e.doc.Global = &tomledit.Section{}
+	}
+	e.doc.Global.Items = append(e.doc.Global.Items, &parser.KeyValue{Name: parser.Key(append(section, key)), Value: val})
+}

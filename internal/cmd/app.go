@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -541,9 +542,22 @@ func saveSyncedStateAndFragment(previous, next *state.State,
 // the config lock. This is the single config-mutation seam shared by
 // account rm/rename and the kae profile commands.
 func (app *App) editConfig(mutate func(*config.Editor)) error {
+	return app.editConfigChecked(mutate, nil)
+}
+
+func (app *App) editConfigChecked(mutate func(*config.Editor), check func(*config.Config) error) error {
 	data, err := os.ReadFile(app.ConfigPath)
 	if err != nil {
 		return l10n.Errorf("read config for edit: %w", err)
+	}
+	if check != nil {
+		current, _, err := config.Decode(data)
+		if err != nil {
+			return err
+		}
+		if err := check(current); err != nil {
+			return err
+		}
 	}
 	ed, err := config.NewEditor(data)
 	if err != nil {
@@ -553,6 +567,18 @@ func (app *App) editConfig(mutate func(*config.Editor)) error {
 	out, err := ed.Bytes()
 	if err != nil {
 		return err
+	}
+	if _, _, err := config.Decode(out); err != nil {
+		return err
+	}
+	if check != nil {
+		latest, err := os.ReadFile(app.ConfigPath)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(latest, data) {
+			return errReviewedChromeProfileChanged()
+		}
 	}
 	if err := patch.WriteFileAtomic(app.ConfigPath, out, 0o600); err != nil {
 		return l10n.Errorf("write config: %w", err)

@@ -593,6 +593,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 			setup()
 		}
 	})
+	a.chromeMappingView(c, row)
 	if copyGlobal {
 		a.claudeGlobalReloginView(c, row)
 	}

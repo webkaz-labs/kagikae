@@ -112,6 +112,7 @@ type App struct {
 	reloginOverviewOpen              bool
 	reloginOverviewAll               bool
 	browserRelogin                   *browserRelogin
+	chromeMapping                    *chromeMapping
 	browserApprovalOutcomes          map[string]*browserRelogin
 	projectAccountReturn             *projectAccountReturn
 	managementScroll                 ui.ScrollState

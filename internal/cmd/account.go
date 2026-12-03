@@ -711,7 +711,12 @@ func buildAccountSetIdentity(app *App, opts commonOpts, tool, accountName, value
 		return nil, err
 	}
 	defer releaseLocks(locks)
-	// Load under the lock so a concurrent capture is not clobbered.
+	cfgLock, err := app.acquireConfigLock()
+	if err != nil {
+		return nil, err
+	}
+	defer cfgLock.Release()
+	// Load under the locks so a concurrent capture or profile edit is coordinated.
 	acc, found, err := account.Load(dir)
 	if err != nil {
 		return nil, err

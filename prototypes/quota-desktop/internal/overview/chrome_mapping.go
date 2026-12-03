@@ -94,7 +94,6 @@ func (a *App) requestChromeMapping(row Account, save bool) {
 			if save {
 				a.discardBrowserReloginReview()
 				state.status = "chromeMappingSaved"
-				a.readAutomaticRenewal()
 			}
 		})
 	}()

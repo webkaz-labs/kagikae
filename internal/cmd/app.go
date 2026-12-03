@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path/filepath"
 	"runtime"
 	"time"
 
@@ -275,7 +276,6 @@ func (app *App) enabledTools() []string {
 // tool's lock with an unrelated critical section — guarded by
 // TestNonToolLockNamesDoNotCollideWithTools.
 const (
-	lockNameConfig          = "config"
 	lockNameState           = "state"
 	lockNameIsolationPrefix = "isolation-"
 )
@@ -388,7 +388,11 @@ func (app *App) acquireIsolationLifecycleLocks(tools []string, shared bool) ([]*
 // acquireConfigLock takes the shared config lock so config.toml edits do not
 // race other kae processes. Released by the caller.
 func (app *App) acquireConfigLock() (*lock.Lock, error) {
-	return app.acquireNamedLock(lockNameConfig, "another kae process is editing the config; retry shortly")
+	held, err := lock.Acquire(filepath.Dir(app.ConfigPath), filepath.Base(app.ConfigPath))
+	if errors.Is(err, lock.ErrBusy) {
+		return nil, errf(constants.ExitLockBusy, "another kae process is editing the config; retry shortly")
+	}
+	return held, err
 }
 
 // mutateState is the single seam for state.json writes: take the state lock,

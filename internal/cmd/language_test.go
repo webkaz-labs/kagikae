@@ -336,7 +336,7 @@ func stageOneCases(t *testing.T) []stageOneCase {
 		{
 			name: "lock busy",
 			run: func(t *testing.T) (int, string) {
-				held, err := lock.Acquire(busy.Paths.LocksDir(), lockNameConfig)
+				held, err := busy.acquireConfigLock()
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -46,7 +46,7 @@ func TestClaudeDriverGetenvPrecedence(t *testing.T) {
 // spurious lock_busy, or as two writers to state.json that both think they hold
 // it.
 func TestNonToolLockNamesDoNotCollideWithTools(t *testing.T) {
-	for _, name := range []string{lockNameConfig, lockNameState, lockNameIsolationPrefix} {
+	for _, name := range []string{lockNameState, lockNameIsolationPrefix} {
 		if constants.IsTool(name) {
 			t.Errorf("lock name %q is also a tool id; give it a name no tool can take", name)
 		}

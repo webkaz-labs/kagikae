@@ -58,7 +58,7 @@ func runChromeProfiles(ctx context.Context, app *App, args []string) (chromeProf
 		defer releaseLocks(toolLocks)
 		held, err := app.acquireConfigLock()
 		if err != nil {
-			return chromeProfilesReport{}, err
+			return chromeProfilesReport{}, errf(exitOf(err), "Chrome profile settings are unavailable")
 		}
 		defer held.Release()
 		cfg, _, err := config.Load(app.ConfigPath)

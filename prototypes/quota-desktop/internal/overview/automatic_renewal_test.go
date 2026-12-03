@@ -36,8 +36,6 @@ func TestAutomaticRenewalDecodesPendingBrowserAccounts(t *testing.T) {
 func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	app := testApp()
 	app.cliIntent = true
-	app.renewalPresented = true
-	app.renewalReadAt = testNow
 	updates := make(chan func(), 2)
 	app.Publish = func(update func()) { updates <- update }
 	reader, err := NewReader("/fixture/bin/kae", func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
@@ -57,6 +55,12 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	})
 	t.Cleanup(app.Close)
 
+	app.refreshAutomaticRenewal()
+	if app.automaticRenewal.request != nil || app.claudeRenewal.request != nil {
+		t.Fatal("cached data refresh started a renewal read while the tray was hidden")
+	}
+	app.renewalPresented = true
+	app.renewalReadAt = testNow
 	app.ActivateOverview()
 	if app.automaticRenewal.request != nil || app.claudeRenewal.request != nil {
 		t.Fatal("refocusing immediately repeated the status reads")

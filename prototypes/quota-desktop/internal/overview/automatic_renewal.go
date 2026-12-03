@@ -87,6 +87,9 @@ func (a *App) readAutomaticRenewal() {
 }
 
 func (a *App) refreshAutomaticRenewal() {
+	if !a.renewalPresented {
+		return
+	}
 	now := a.Now()
 	elapsed := now.Sub(a.renewalReadAt)
 	if a.renewalReadAt.IsZero() || elapsed < 0 || elapsed >= time.Minute {

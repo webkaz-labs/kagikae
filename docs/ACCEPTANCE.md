@@ -2552,6 +2552,22 @@ kept the percentage and recorded reset for each. The English and Japanese
 aged one window before the other and kept the per-window marker until both
 were stale. Ageing the result issued no further CLI request.
 
+### Native renewal consent and pending-account review (2026-12-03)
+
+The macOS fixture at `8bc7cd63` used the MyGo v0.10.0 automation plugin on
+a private Unix socket. A temporary build showed the Japanese tray panel
+without keyboard focus. The inert CLI received only the selected tool's
+first-use enable or decline request. With a fictional pending browser
+approval, the overview marked the affected account and opened that
+account's re-login guide. Its primary action issued the matching
+`relogin --scope shared-config --dry-run` for both providers.
+
+The temporary app opened the panel programmatically and showed the
+management window without requesting focus. The checks cover the native
+controls and CLI routing with synthetic responses. Opening the shipped
+tray item, saving live consent, and completing a live renewal from that
+build remain separate checks.
+
 ### Native account attribution and switch clarity
 
 Japanese and English fixture renders at 360 and 450 px put the unverified

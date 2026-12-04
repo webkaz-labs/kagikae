@@ -52,6 +52,19 @@ func (a *App) menuBarQuotaSettings(c *ui.Context) {
 			}).Row().Wrap().Label(label)
 			if mode == menuBarQuotaActive || mode == menuBarQuotaFixed {
 				a.menuBarQuotaPicker(row, mode, current)
+				if mode == current.Mode {
+					colored := a.menuBarQuotaColored
+					ui.RadioGroup(row.Key("settings-menu-bar-quota-style"), func() {
+						for _, option := range [...]struct {
+							colored bool
+							label   string
+						}{{false, "menuBarQuotaMonochrome"}, {true, "menuBarQuotaColor"}} {
+							ui.Radio(row.Key(option.label), &colored, option.colored, a.text(option.label)).
+								FocusBind(&a.managementFocusTarget, option.label).
+								OnChange(func() { a.saveMenuBarQuota(a.menuBarQuotaTarget, colored) })
+						}
+					}).Row().Wrap().Label(a.text("menuBarQuotaStyle"))
+				}
 			}
 		})
 	})

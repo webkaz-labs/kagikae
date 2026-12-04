@@ -167,6 +167,8 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		a.ConfigureOverviewAppearance(overview.DefaultOverviewAppearancePreferences())
 		a.ConfigureMenuBarQuota(overview.DefaultMenuBarQuotaPreferences())
 		a.MenuBarQuotaChanged = s.trayStatus.update
+		mygo.App.OnQuit(s.tray.OnAppearanceChange(s.trayStatus.update))
+		mygo.App.OnQuit(mygo.Theme.OnUpdated(s.trayStatus.update))
 	}
 	s.trayStatus.update()
 	mygo.App.OnWindowAllClosed(func() {})

@@ -49,7 +49,7 @@ func TestMenuBarQuotaSettings(t *testing.T) {
 	click("codex/main")
 	checkChoice("グローバル", "codex/main")
 	active := a.MenuBarQuota().Periods
-	if active != [2]MenuBarQuotaGauge{{true, 4}, {true, 2}} {
+	if active != [2]MenuBarQuotaGauge{{true, 34}, {true, 62}} {
 		t.Fatalf("global mode did not show the selected account's quota: %v", active)
 	}
 
@@ -114,6 +114,40 @@ func TestMenuBarQuotaSettings(t *testing.T) {
 		if info.Mode().Perm() != want {
 			t.Errorf("%s has permissions %o, want %o", path, info.Mode().Perm(), want)
 		}
+	}
+}
+
+func TestMenuBarQuotaColorPersistsIndependentlyOfAccount(t *testing.T) {
+	a := New(true)
+	prefs := MenuBarQuotaPreferences{Path: filepath.Join(t.TempDir(), "menu-bar-quota.json")}
+	legacy := `{"schema_version":1,"mode":"fixed","tool":"codex","account":"main"}`
+	if err := os.WriteFile(prefs.Path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureMenuBarQuota(prefs)
+	target := menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "codex", Account: "main"}
+	a.managementSection = managementApp
+	view := ui.NewTester(a.ManagementView, 820, 650)
+	choice, ok := view.AccessByRole(ui.RoleRadio, "白黒")
+	if !ok || !choice.Checked || a.MenuBarQuota().Colored {
+		t.Fatal("legacy preference did not default to monochrome")
+	}
+	notifications := 0
+	a.MenuBarQuotaChanged = func() { notifications++ }
+	if err := view.Click("カラー"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.MenuBarQuota().Colored || a.menuBarQuotaTarget != target || notifications != 1 {
+		t.Fatal("changing color changed the target or did not update the tray")
+	}
+	a.setMenuBarQuotaTarget(menuBarQuotaTarget{Mode: menuBarQuotaLogo})
+	if a.MenuBarQuota().Colored {
+		t.Fatal("logo-only mode used the gauge color")
+	}
+	a.setMenuBarQuotaTarget(menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: "codex"})
+	a.ConfigureMenuBarQuota(prefs)
+	if !a.MenuBarQuota().Colored || a.menuBarQuotaTarget.Mode != menuBarQuotaActive {
+		t.Fatal("changing the target or reloading lost the saved color")
 	}
 }
 
@@ -202,12 +236,12 @@ func TestMenuBarQuotaEffectiveSelection(t *testing.T) {
 		want [2]MenuBarQuotaGauge
 		desc string
 	}{
-		{"shared", func(a *App) {}, [2]MenuBarQuotaGauge{{true, 1}, {}}, "codex/main"},
+		{"shared", func(a *App) {}, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, "codex/main"},
 		{"isolated", func(a *App) {
 			for i := range a.Accounts {
 				a.Accounts[i].setGlobalSelection(map[string]string{"codex": "side"})
 			}
-		}, [2]MenuBarQuotaGauge{{}, {true, 5}}, "codex/side"},
+		}, [2]MenuBarQuotaGauge{{}, {true, 0}}, "codex/side"},
 		{"ambiguous shared", func(a *App) { a.Accounts[1].Active = true }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
 		{"unknown mode", func(a *App) {
 			for i := range a.Accounts {
@@ -217,11 +251,11 @@ func TestMenuBarQuotaEffectiveSelection(t *testing.T) {
 		{"failed CLI", func(a *App) { a.failed = true }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
 		{"CLI intent", func(a *App) { a.live, a.cliIntent = false, true }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
 		{"connected demo view", func(a *App) { a.live, a.Reader = false, &Reader{} }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
-		{"demo", func(a *App) { a.live = false }, [2]MenuBarQuotaGauge{{true, 1}, {}}, "Demo · codex/main"},
+		{"demo", func(a *App) { a.live = false }, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, "Demo · codex/main"},
 		{"pre-switch", func(a *App) { a.switchUsageAfter = now }, [2]MenuBarQuotaGauge{}, "codex/main · Unknown"},
 		{"fixed", func(a *App) {
 			a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "codex", Account: "side"}
-		}, [2]MenuBarQuotaGauge{{}, {true, 5}}, "codex/side"},
+		}, [2]MenuBarQuotaGauge{{}, {true, 0}}, "codex/side"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			candidate := New(false)
@@ -250,7 +284,8 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 	a.Collector = &Collector{}
 	a.collectionState = "stopped"
 	got := a.MenuBarQuota()
-	if got.Periods != [2]MenuBarQuotaGauge{{true, 1}, {true, 0}} || !got.NextChange.Equal(short.ResetsAt) ||
+	if got.Periods != [2]MenuBarQuotaGauge{{true, 99.99}, {true, 100}} || !got.NextChange.Equal(short.ResetsAt) ||
+		!strings.Contains(got.Description, "5h <100% used · 7d 100% used") ||
 		!strings.Contains(got.Description, "Collection off") {
 		t.Fatalf("stopped collection lost valid readings or reset boundary: %+v", got)
 	}
@@ -266,13 +301,13 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			reading.Windows = tc.windows
 			got := a.MenuBarQuota()
-			if got.Periods != [2]MenuBarQuotaGauge{{}, {true, 0}} || !got.NextChange.Equal(now.Add(9*time.Minute)) {
+			if got.Periods != [2]MenuBarQuotaGauge{{}, {true, 100}} || !got.NextChange.Equal(now.Add(9*time.Minute)) {
 				t.Fatalf("bad 5h window affected 7d: %+v", got)
 			}
 		})
 	}
 	reading.Windows = []Window{{ID: "five_hour", Used: 100}, long}
-	if got := a.MenuBarQuota(); got.Periods != [2]MenuBarQuotaGauge{{true, 0}, {true, 0}} ||
+	if got := a.MenuBarQuota(); got.Periods != [2]MenuBarQuotaGauge{{true, 100}, {true, 100}} ||
 		!got.NextChange.Equal(now.Add(9*time.Minute)) {
 		t.Fatalf("exhausted window with unknown reset lost its freshness deadline: %+v", got)
 	}
@@ -302,6 +337,13 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 	reading.Observation = &Observation{Delivery: "local_file", TimeBasis: "unknown", RecordedAt: quotaRecordTime{now.Add(-10 * time.Minute)}}
 	if got := a.MenuBarQuota(); !got.NextChange.IsZero() || got.Periods != [2]MenuBarQuotaGauge{} {
 		t.Fatalf("recent file timestamp revived old quota record: %+v", got)
+	}
+
+	reading.ObservedAt = now.Add(-time.Minute)
+	reading.Observation.RecordedAt = quotaRecordTime{reading.ObservedAt.Add(900 * time.Millisecond)}
+	reading.Windows = []Window{{ID: "five_hour", Used: 50, ResetsAt: now.Add(time.Hour)}}
+	if got := a.MenuBarQuota(); !got.NextChange.Equal(now.Add(9 * time.Minute)) {
+		t.Fatalf("an exact record must not extend its file's freshness: %+v", got)
 	}
 }
 

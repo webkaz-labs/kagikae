@@ -772,16 +772,22 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 							}
 						})
 					}
-					ui.Text(c, row.Name).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
+					marker := ui.Box(c).Size(14, 14).Shrink(0).Center()
 					if marked {
-						if effective && row.GlobalMode == "shared" {
-							ui.Box(c).Size(14, 14).Radius(7).Center().Background(t.Accent).Tooltip(selectionLabel).Children(func() {
-								ui.Icon(c, actionIcons["check"]).Size(12, 12).TextColor(t.AccentText).AccessHidden(true)
-							})
-						} else {
-							ui.Icon(c, actionIcons["mark"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(selectionLabel).Tooltip(selectionLabel)
-						}
+						marker.Tooltip(selectionLabel)
+						marker.Children(func() {
+							if effective && row.GlobalMode == "shared" {
+								ui.Box(c).Size(14, 14).Radius(7).Center().Background(t.Accent).AccessHidden(true).Children(func() {
+									ui.Icon(c, actionIcons["check"]).Size(12, 12).TextColor(t.AccentText)
+								})
+							} else {
+								ui.Icon(c, actionIcons["mark"]).Size(14, 14).TextColor(t.TextMuted).Label(selectionLabel)
+							}
+						})
+					} else {
+						marker.AccessHidden(true)
 					}
+					ui.Text(c, row.Name).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
 					if stale && !staleInIndicator {
 						ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(a.text("stale"))
 					}

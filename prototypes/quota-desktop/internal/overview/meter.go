@@ -197,10 +197,14 @@ func meterColor(c *ui.Context, w Window, old bool) ui.Color {
 	if old {
 		return t.TextMuted
 	}
-	if w.Used >= 100 {
+	return quotaUsageColor(t, w.Used)
+}
+
+func quotaUsageColor(t *ui.Theme, used float64) ui.Color {
+	if used >= 100 {
 		return t.Danger
 	}
-	if w.Used >= 80 {
+	if used >= 80 {
 		return t.Warning
 	}
 	return t.Success

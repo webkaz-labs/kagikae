@@ -3,7 +3,6 @@ package overview
 import (
 	"bytes"
 	"fmt"
-	"image"
 	"image/png"
 	"strings"
 
@@ -16,7 +15,7 @@ const (
 	menuBarHeight = 18
 	menuBarWidth  = 46
 	menuBarScale  = 2
-	quotaSegments = 5
+	quotaBarWidth = 26
 )
 
 var appMark = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">` + keyKPath + `</svg>`))
@@ -27,50 +26,70 @@ func AppMark(c *ui.Context, size float32) ui.Element {
 
 // MarkPNG renders the logo-only menu-bar template.
 func MarkPNG(waiting bool) ([]byte, error) {
-	return menuBarPNG(menuBarHeight, waiting, [2]bool{}, [2]int{})
+	return menuBarPNG(menuBarHeight, waiting, [2]MenuBarQuotaGauge{}, nil)
 }
 
-// MenuBarQuotaPNG renders remaining quota in two rows, 5h above 7d.
-func MenuBarQuotaPNG(waiting bool, known [2]bool, filled [2]int) ([]byte, error) {
-	return menuBarPNG(menuBarWidth, waiting, known, filled)
+// MenuBarQuotaPNG renders remaining quota with the five-hour bar above the seven-day bar.
+func MenuBarQuotaPNG(waiting bool, periods [2]MenuBarQuotaGauge, colored, dark bool) ([]byte, error) {
+	var palette *ui.Theme
+	if colored {
+		base := ui.LightTheme()
+		if dark {
+			base = ui.DarkTheme()
+		}
+		palette = nativeTheme(base, ui.Preferences{})
+	}
+	return menuBarPNG(menuBarWidth, waiting, periods, palette)
 }
 
-func menuBarPNG(width int, waiting bool, known [2]bool, filled [2]int) ([]byte, error) {
-	var out bytes.Buffer
-	err := png.Encode(&out, renderMenuBar(width, waiting, known, filled, menuBarScale))
-	return out.Bytes(), err
-}
-
-func renderMenuBar(width int, waiting bool, known [2]bool, filled [2]int, scale int) *image.RGBA {
+func menuBarPNG(width int, waiting bool, periods [2]MenuBarQuotaGauge, palette *ui.Theme) ([]byte, error) {
 	var svg strings.Builder
-	fmt.Fprintf(&svg, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" fill="currentColor">`, width, menuBarHeight)
+	ink := "currentColor"
+	if palette != nil {
+		ink = svgColor(palette.Text)
+	}
+	fmt.Fprintf(&svg, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" fill="%s">`, width, menuBarHeight, ink)
 	svg.WriteString(`<g transform="translate(-.5 1) scale(.76)">` + keyKPath + `</g>`)
 	if waiting {
 		svg.WriteString(`<circle cx="14.5" cy="2.75" r="2"/>`)
 	}
 	if width == menuBarWidth {
-		for row, hasReading := range known {
-			writeQuotaGauge(&svg, 3+8*row, hasReading, min(max(filled[row], 0), quotaSegments))
+		for i, period := range periods {
+			writeQuotaGauge(&svg, 3+8*i, period, ink, palette)
 		}
 	}
 	svg.WriteString(`</svg>`)
-	return ui.MustParseSVG([]byte(svg.String())).Image(width*scale, menuBarHeight*scale, nil)
+	img := ui.MustParseSVG([]byte(svg.String())).Image(width*menuBarScale, menuBarHeight*menuBarScale, nil)
+	var out bytes.Buffer
+	err := png.Encode(&out, img)
+	return out.Bytes(), err
 }
 
-func writeQuotaGauge(svg *strings.Builder, y int, known bool, filled int) {
-	for segment := range quotaSegments {
-		x := 18 + 6*segment
-		fmt.Fprintf(svg, `<g transform="translate(%d %d)">`, x, y)
-		switch {
-		case !known:
-			svg.WriteString(`<path fill-rule="evenodd" d="M0 0h4v4H0zM1 1h2v2H1z"/>`)
-		case filled == 0 && segment == 0:
-			svg.WriteString(`<path d="M.5 .5l3 3m0-3-3 3" fill="none" stroke="currentColor" stroke-width="1.4"/>`)
-		case segment < filled:
-			svg.WriteString(`<rect width="4" height="4"/>`)
-		default:
-			svg.WriteString(`<rect y="2" width="4" height="1"/>`)
-		}
-		svg.WriteString(`</g>`)
+func svgColor(c ui.Color) string {
+	return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+}
+
+func writeQuotaGauge(svg *strings.Builder, y int, period MenuBarQuotaGauge, ink string, palette *ui.Theme) {
+	fmt.Fprintf(svg, `<g transform="translate(18 %d)">`, y)
+	used := min(max(period.Used, 0), 100)
+	color := ink
+	if period.Known && palette != nil {
+		color = svgColor(quotaUsageColor(palette, used))
 	}
+	trackStart := float64(quotaBarWidth)
+	switch {
+	case !period.Known:
+		fmt.Fprintf(svg, `<rect x=".5" y=".5" width="%d" height="3" rx="1.5" fill="none" stroke="%s" stroke-opacity=".65"/>`, quotaBarWidth-1, ink)
+	case used == 100:
+		fmt.Fprintf(svg, `<path d="M.5 .5l3 3m0-3-3 3" fill="none" stroke="%s" stroke-width="1.4"/>`, color)
+		trackStart = 6
+	default:
+		width := max(1.5, float64(quotaBarWidth)*(100-used)/100)
+		fmt.Fprintf(svg, `<rect width="%.2f" height="4" rx="1" fill="%s"/>`, width, color)
+		trackStart = width
+	}
+	if width := quotaBarWidth - trackStart; width >= 1 {
+		fmt.Fprintf(svg, `<rect x="%.2f" y="1.5" width="%.2f" height="1" rx=".5" opacity=".45"/>`, trackStart, width)
+	}
+	svg.WriteString(`</g>`)
 }

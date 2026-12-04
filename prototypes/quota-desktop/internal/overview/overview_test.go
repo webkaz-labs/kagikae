@@ -198,6 +198,26 @@ func TestLongAccountDetailLeavesRoomForQuotaAtMinimumSize(t *testing.T) {
 	}
 }
 
+func TestOverviewGlobalMarkKeepsAccountNamesAligned(t *testing.T) {
+	a := testApp()
+	a.Accounts = []Account{
+		{Tool: "codex", Name: "main", Active: true, GlobalMode: "shared"},
+		{Tool: "codex", Name: "side", GlobalMode: "shared"},
+	}
+	a.Japanese = true
+	for _, width := range []int{360, 450} {
+		view := ui.NewTester(a.View, width, 620)
+		main, mainOK := view.Find("main")
+		side, sideOK := view.Find("side")
+		if !mainOK || !sideOK || main.X != side.X {
+			t.Fatalf("name positions differ at %d: %v %v", width, main, side)
+		}
+		if !strings.Contains(accountDisclosure(t, view, "codex / main").Name, "全体で有効") {
+			t.Fatal("the row lost its announced global status")
+		}
+	}
+}
+
 func TestAccountSelectionAndFilter(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.View, 450, 620)

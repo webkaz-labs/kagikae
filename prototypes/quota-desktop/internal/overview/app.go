@@ -20,6 +20,7 @@ type App struct {
 	menuBarQuotaTarget       menuBarQuotaTarget
 	menuBarQuotaDraft        menuBarQuotaMode
 	menuBarQuotaNotice       string
+	menuBarQuotaColored      bool
 
 	quotaHandoff         runner.QuotaHandoff
 	persistentKae        *persistentKae

@@ -9,14 +9,13 @@ import (
 )
 
 type trayStatusIcon struct {
-	waiting, quota bool
-	known          [2]bool
-	filled         [2]int
+	waiting, quota, colored, dark bool
+	periods                       [2]overview.MenuBarQuotaGauge
 }
 
 func (i trayStatusIcon) png() ([]byte, error) {
 	if i.quota {
-		return overview.MenuBarQuotaPNG(i.waiting, i.known, i.filled)
+		return overview.MenuBarQuotaPNG(i.waiting, i.periods, i.colored, i.dark)
 	}
 	return overview.MarkPNG(i.waiting)
 }
@@ -39,13 +38,13 @@ func (s *desktopTrayStatus) update() {
 		return
 	}
 	quota := s.app.MenuBarQuota()
-	icon := trayStatusIcon{waiting: s.waiting, quota: quota.Enabled}
-	for i, period := range quota.Periods {
-		icon.known[i] = period.Known
-		icon.filled[i] = period.Filled
+	icon := trayStatusIcon{waiting: s.waiting, quota: quota.Enabled, periods: quota.Periods}
+	if quota.Colored && !mygo.Theme.Preferences().HighContrast {
+		icon.colored = true
+		icon.dark = s.tray.Dark()
 	}
 	if icon != s.icon {
-		if bitmap, err := icon.png(); err == nil && s.tray.SetIcon(bitmap, true) == nil {
+		if bitmap, err := icon.png(); err == nil && s.tray.SetIcon(bitmap, !icon.colored) == nil {
 			s.icon = icon
 		}
 	}

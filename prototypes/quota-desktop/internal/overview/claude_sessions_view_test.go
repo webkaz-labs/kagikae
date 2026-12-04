@@ -36,7 +36,7 @@ func TestClaudeSessionListPilot(t *testing.T) {
 		"Claude セッションのスナップショット",
 		"標準入力から取り込み",
 		"設定ルートは未確認です。セッションのログイン先は不明です。",
-		"取り込み時刻  " + at.Local().Format(time.RFC3339),
+		"取り込み時刻  " + at.Local().Format("2006-01-02 15:04:05"),
 	} {
 		bounds, ok := tt.Find(label)
 		if !ok || bounds.X < 0 || bounds.X+bounds.W > 361 || bounds.Y < 0 || bounds.Y+bounds.H > 400 {
@@ -351,7 +351,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 		t.Helper()
 		at := demoClaudeSessionView().ObservedAt.Local()
 		short := "観測時刻 " + at.Format("01/02 15:04")
-		if node, ok := tt.AccessByRole(ui.RoleGroup, short); !ok || node.Description != "観測時刻 "+at.Format(time.RFC3339Nano) {
+		if node, ok := tt.AccessByRole(ui.RoleGroup, short); !ok || node.Description != "観測時刻 "+at.Format("2006-01-02 15:04:05.999999999") {
 			t.Fatal("timeline lost exact observation time", node)
 		}
 		for _, label := range []string{"管理", "side-project", "待機中（プロセスの報告）", short} {
@@ -387,7 +387,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	}
 	at := demoClaudeSessionView().ObservedAt.Add(-time.Minute).Local()
 	if node, ok := tt.AccessByRole(ui.RoleGroup, "観測時刻 "+at.Format("01/02 15:04")); !ok ||
-		node.Description != "観測時刻 "+at.Format(time.RFC3339Nano) ||
+		node.Description != "観測時刻 "+at.Format("2006-01-02 15:04:05.999999999") ||
 		!tt.HasText(a.text("sessionsStale")) || !tt.HasText(a.text("claudeStatusIdle")) {
 		t.Fatal("the alternate source lost its own time or freshness", tt.Texts())
 	}
@@ -425,7 +425,8 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !tt.Focused("戻る") || !tt.HasText("session_id: "+savedRef.ID) ||
-		!tt.HasText("original_time: 2026-11-17T05:31:01Z") || !tt.HasText("observed_at: 2026-11-17T05:34:00Z") {
+		!tt.HasText("original_time: "+time.Date(2026, 11, 17, 5, 31, 1, 0, time.UTC).Local().Format("2006-01-02 15:04:05")) ||
+		!tt.HasText("observed_at: "+time.Date(2026, 11, 17, 5, 34, 0, 0, time.UTC).Local().Format("2006-01-02 15:04:05")) {
 		t.Fatal("saved detail lost its identity, focus or time provenance", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -1159,7 +1160,7 @@ func TestClaudeSessionObservationViews(t *testing.T) {
 						t.Fatal("observation details are not reachable by keyboard")
 					}
 					tt.Key(0, ui.KeySpace)
-					if !tt.HasText(a.text("observed")+"  "+now.Local().Format(time.RFC3339)) || !tt.HasText(a.text("claudeSessionsAuth")) {
+					if !tt.HasText(a.text("observed")+"  "+now.Local().Format("2006-01-02 15:04:05")) || !tt.HasText(a.text("claudeSessionsAuth")) {
 						t.Fatal("observation details omitted source time or login limits")
 					}
 				}

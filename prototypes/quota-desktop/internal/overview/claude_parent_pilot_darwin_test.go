@@ -54,7 +54,7 @@ func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
 	}
 	group := "Reads ×2 · " + claudeSavedClock(*first.OccurredAt, at) + " – " + claudeSavedClock(*second.OccurredAt, at)
 	recordLabel := func(event activity.Event, result string) string {
-		return "Read, Recorded " + event.OccurredAt.Format(time.RFC3339Nano) + ", " + result
+		return "Read, Recorded " + event.OccurredAt.Local().Format("2006-01-02 15:04:05.999999999") + ", " + result
 	}
 	if _, ok := view.AccessByRole(ui.RoleDisclosure, group); !ok {
 		t.Fatal("consecutive recorded read responses were not grouped")
@@ -90,7 +90,7 @@ func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
 	if !firstFound || !secondFound || !firstDisclosure.Expanded || !searchDisclosure.Expanded || !view.Focused(searchGroup) {
 		t.Fatal("opening a later group unexpectedly collapsed an earlier group or moved focus")
 	}
-	if !strings.Contains(searchDisclosure.Description, searchLast.OccurredAt.Format(time.RFC3339Nano)) {
+	if !strings.Contains(searchDisclosure.Description, searchLast.OccurredAt.Local().Format("2006-01-02 15:04:05.999999999")) {
 		t.Fatal("same-second summary lost the exact time of its last record")
 	}
 	view.Key(ui.Shift, ui.KeyTab)
@@ -149,7 +149,7 @@ func TestClaudeParentObservationAgesWhileSavedActivityIsOpen(t *testing.T) {
 		t.Fatal("saved activity was not published")
 	}
 	view.Frame()
-	const record = "Edit, Recorded 2026-11-21T02:01:00Z, Response recorded"
+	record := "Edit, Recorded " + expectedLocalTime(t, "2026-11-21T02:01:00Z") + ", Response recorded"
 	if _, ok := view.AccessByRole(ui.RoleGroup, record); !ok || view.HasText(a.text("sessionsStale")) {
 		t.Fatal("recent observation or saved record missing before expiry")
 	}
@@ -200,7 +200,7 @@ func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
 				end.finish(a)
 				fn()
 				view.Frame()
-				if a.claudeParentRead != nil || len(owner.rows) != 0 || len(owner.pending.rows) != 0 || strings.Contains(fmt.Sprint(view.AccessAll()), at.Format(time.RFC3339Nano)) {
+				if a.claudeParentRead != nil || len(owner.rows) != 0 || len(owner.pending.rows) != 0 || strings.Contains(fmt.Sprint(view.AccessAll()), "Edit, Recorded "+at.Local().Format("2006-01-02 15:04:05.999999999")) {
 					t.Fatal("dismissed activity was published")
 				}
 			case <-time.After(3 * time.Second):
@@ -248,7 +248,7 @@ func TestClaudeParentRowsPrecedeLongProof(t *testing.T) {
 					t.Fatal("stage did not publish")
 				}
 			}
-			const record = "Edit, Recorded 2026-11-21T02:01:00Z, Response recorded"
+			record := "Edit, Recorded " + expectedLocalTime(t, "2026-11-21T02:01:00Z") + ", Response recorded"
 			click("Claude parent session")
 			click("Open saved activity")
 			deliver()
@@ -329,7 +329,7 @@ func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 	}
 	view.Frame()
 	button, ok = view.AccessByRole(ui.RoleButton, open)
-	if !ok || button.Disabled || strings.Contains(fmt.Sprint(view.AccessAll()), at.Format(time.RFC3339Nano)) {
+	if !ok || button.Disabled || strings.Contains(fmt.Sprint(view.AccessAll()), "Edit, Recorded "+at.Local().Format("2006-01-02 15:04:05.999999999")) {
 		t.Fatal("drained reader did not re-enable Open, or published stale activity")
 	}
 	if row, ok := view.AccessByRole(ui.RoleDisclosure, "Claude parent session"); !ok || !row.Focused {
@@ -346,7 +346,7 @@ func TestClaudeParentPilotReopenWaitsForReader(t *testing.T) {
 		t.Fatal("reopened reader did not publish")
 	}
 	view.Frame()
-	if !strings.Contains(fmt.Sprint(view.AccessAll()), at.Format(time.RFC3339Nano)) {
+	if !strings.Contains(fmt.Sprint(view.AccessAll()), "Edit, Recorded "+at.Local().Format("2006-01-02 15:04:05.999999999")) {
 		t.Fatal("reopened activity missing")
 	}
 }

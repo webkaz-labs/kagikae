@@ -129,7 +129,7 @@ func TestDemoExpiryEvidenceOpensFromKeyboard(t *testing.T) {
 	a := testApp()
 	view := ui.NewTesterWith(a.View, 450, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	account := accountDisclosure(t, view, "claude / side")
-	deadline := testNow.Add(48 * time.Hour).Local().Format("2006-01-02 15:04:05 -07:00")
+	deadline := testNow.Add(48 * time.Hour).Local().Format("2006-01-02 15:04:05")
 	if !strings.Contains(account.Description, deadline) {
 		t.Fatal("missing saved expiry estimate in row help", account.Description)
 	}
@@ -158,7 +158,7 @@ func TestDemoExpiryEvidenceOpensFromKeyboard(t *testing.T) {
 	}
 	observed := testNow.Add(-22 * time.Minute).Local()
 	age, found := view.Access(a.text("age") + ": 22m · " + observed.Format("01/02 15:04"))
-	if !found || age.Description != observed.Format("2006-01-02 15:04 MST (UTC-07:00)") {
+	if !found || age.Description != observed.Format("2006-01-02 15:04") {
 		t.Fatal("reading age lost its full accessible timestamp", age)
 	}
 	view.Key(0, ui.KeyEscape)
@@ -658,8 +658,8 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					if len(test.prominent) > 0 && !strings.Contains(account.Description, "2026-11-16 20:12") {
 						t.Fatal("reset description lost full local datetime")
 					}
-					if len(test.prominent) > 0 && !strings.Contains(account.Description, "UTC") {
-						t.Fatal("reset description lost full local datetime/timezone")
+					if len(test.prominent) > 0 && strings.Contains(account.Description, "UTC") {
+						t.Fatal("reset description includes a timezone offset")
 					}
 					if test.unknown && (!tt.HasText(a.text("resetUnknown")) || tt.HasText("11/16 20:12") || tt.HasText("2h12m")) {
 						t.Fatal("unknown reset fabricated countdown or datetime")
@@ -1411,8 +1411,8 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			}
 			row := accountDisclosure(t, view, "claude / main2")
 			full := strings.Join([]string{
-				a.text("savedAuthExpiring"), a.text("savedAuthDeadline") + ": " + deadline.Format("2006-01-02 15:04:05 -07:00"),
-				a.text("authCheckedAt") + ": " + testNow.Local().Format("2006-01-02 15:04:05 -07:00"), a.text("authSessionState"),
+				a.text("savedAuthExpiring"), a.text("savedAuthDeadline") + ": " + deadline.Format("2006-01-02 15:04:05"),
+				a.text("authCheckedAt") + ": " + testNow.Local().Format("2006-01-02 15:04:05"), a.text("authSessionState"),
 			}, " · ")
 			view.Move(badgeBox.X+badgeBox.W/2, badgeBox.Y+badgeBox.H/2)
 			view.Advance(time.Second)
@@ -1571,4 +1571,9 @@ func TestLowerAccountDetailDismissalPreservesPosition(t *testing.T) {
 			}
 		})
 	}
+}
+
+func expectedLocalTime(t *testing.T, value string) string {
+	t.Helper()
+	return mustQuotaTestTime(t, value).Local().Format("2006-01-02 15:04:05.999999999")
 }

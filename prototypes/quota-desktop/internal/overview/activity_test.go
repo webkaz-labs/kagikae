@@ -274,7 +274,8 @@ func TestActivityDisclosureMetadataAndEscapeFocus(t *testing.T) {
 	if err := tt.Click(rowLabel); err != nil {
 		t.Fatal(err)
 	}
-	if a.selected == nil || !tt.Focused("Back") || !tt.HasText("original_time: 2026-11-17T14:32:00+09:00") {
+	local := time.Date(2026, 11, 17, 5, 32, 0, 0, time.UTC).Local().Format("2006-01-02 15:04:05")
+	if a.selected == nil || !tt.Focused("Back") || !tt.HasText("original_time: "+local) {
 		t.Fatal("metadata route or focus not preserved")
 	}
 	writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "metadata-en-light", tt.Image())
@@ -595,7 +596,8 @@ func TestActivityCompactBoundsAndRenders(t *testing.T) {
 					t.Fatalf("critical status outside compact viewport: %+v viewport=%+v", node.Bounds, viewport.Bounds)
 				}
 			}
-			if !tt.HasText(a.text("Recorded 14:33", "記録 14:33")) {
+			clock := time.Date(2026, 11, 17, 5, 33, 0, 0, time.UTC).Local().Format("15:04")
+			if !tt.HasText(a.text("Recorded "+clock, "記録 "+clock)) {
 				t.Fatal("parent event time missing its record label")
 			}
 			if tc.width == 360 {

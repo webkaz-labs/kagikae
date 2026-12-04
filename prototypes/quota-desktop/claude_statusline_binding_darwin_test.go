@@ -200,11 +200,11 @@ func TestClaudeStandaloneStatuslineParentStartRoute(t *testing.T) {
 				}
 				view.Frame()
 				assertPilotPrivate(t, view)
-				if _, ok := view.AccessByRole(ui.RoleGroup, "Command, Recorded 2026-11-21T02:02:00Z, Tool error recorded"); !ok ||
+				if _, ok := view.AccessByRole(ui.RoleGroup, "Command, Recorded "+expectedPilotLocalTime(t, "2026-11-21T02:02:00Z")+", Tool error recorded"); !ok ||
 					view.HasText("Edit") || view.HasText("Subagents") || view.HasText("Subagent links unverified") {
 					t.Fatal(view.Texts())
 				}
-				if _, ok := view.AccessByRole(ui.RoleGroup, "Subagent delegation, Recorded 2026-11-21T02:02:04Z, Launch recorded · Outcome unknown"); !ok {
+				if _, ok := view.AccessByRole(ui.RoleGroup, "Subagent delegation, Recorded "+expectedPilotLocalTime(t, "2026-11-21T02:02:04Z")+", Launch recorded · Outcome unknown"); !ok {
 					t.Fatal("fixture did not expose the recorded parent delegation")
 				}
 				pilotClick(t, view, "Back to Claude sessions")

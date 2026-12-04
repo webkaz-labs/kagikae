@@ -146,7 +146,7 @@ func TestSavedCredentialListTimePrecedesQueuedPresentation(t *testing.T) {
 			apply := receiveUpdate(t, queue)
 			a.Now = func() time.Time { return testNow.Add(time.Hour) }
 			apply()
-			want := "Saved credential checked: " + testNow.Local().Format("2006-01-02 15:04:05 -07:00")
+			want := "Saved credential checked: " + testNow.Local().Format("2006-01-02 15:04:05")
 			if len(a.Accounts) == 0 || a.credentialCheckedLabel(a.Accounts[0]) != want {
 				t.Fatal("saved credential should use the list's completion time", a.accountObservedAt)
 			}
@@ -207,7 +207,7 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 		cached := []string{"Saved reading", "保存済みの記録"}[i]
 		update := want + " · " + cached
 		description := accountDisclosure(t, view, "claude / main").Description
-		readingTime := a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)")
+		readingTime := a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04")
 		glyph, ok := view.Find(update + " · " + readingTime)
 		if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); got != update ||
 			!ok || glyph.W != 14 || view.HasText(a.text("quotaRowCredentialChanged")) ||
@@ -228,7 +228,7 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 			t.Fatal("expanded account repeats or omits the rejection", view.Texts())
 		}
 		if rejection, ok := view.Access(want); !ok ||
-			!strings.Contains(rejection.Description, snapshot.ObservedAt.Local().Format("2006-01-02 15:04:05 -07:00")) {
+			!strings.Contains(rejection.Description, snapshot.ObservedAt.Local().Format("2006-01-02 15:04:05")) {
 			t.Fatalf("expanded rejection lacks the snapshot time: %+v", rejection)
 		}
 		a.detailOpen = false
@@ -247,7 +247,7 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 	a.Now = func() time.Time { return row.Usage.Windows[0].ResetsAt.Add(time.Minute) }
 	view := ui.NewTester(a.View, 360, 520)
 	description := accountDisclosure(t, view, "claude / main").Description
-	if stamp := a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)"); strings.Count(description, stamp) != 1 {
+	if stamp := a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04"); strings.Count(description, stamp) != 1 {
 		t.Fatalf("previous-period timestamp should be read once: %q", description)
 	}
 
@@ -434,7 +434,7 @@ func TestQuotaRetainedSavedCredentialKeepsObservation(t *testing.T) {
 			a.detailOpen = true
 			view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
 			openAccountReadingDetails(t, a, view)
-			checked := "Saved credential checked: " + snapshot.ObservedAt.Local().Format("2006-01-02 15:04:05 -07:00")
+			checked := "Saved credential checked: " + snapshot.ObservedAt.Local().Format("2006-01-02 15:04:05")
 			for _, text := range []string{a.text("authSnapshot") + ": " + a.text("authExpiring"), checked, a.reloginDeadlineLabel(a.Accounts[0])} {
 				if !view.HasText(text) {
 					t.Fatal("saved observation lost its scope/time", text)
@@ -484,7 +484,7 @@ func TestSavedCredentialDeadlinePresentation(t *testing.T) {
 						node := accountDisclosure(t, tt, a.Accounts[i].Tool+" / "+a.Accounts[i].Name)
 						t.Logf("ROW index=%d bounds=%+v visible=%t", i, node.Bounds, node.Bounds.Y+node.Bounds.H <= 500)
 						if !strings.Contains(node.Description, savedEstimate) ||
-							!strings.Contains(node.Description, a.Accounts[i].ReloginBy.Local().Format("2006-01-02 15:04:05 -07:00")) ||
+							!strings.Contains(node.Description, a.Accounts[i].ReloginBy.Local().Format("2006-01-02 15:04:05")) ||
 							!strings.Contains(node.Description, a.text("savedAuthExpiring")) || !strings.Contains(node.Description, a.credentialCheckedLabel(a.Accounts[i])) {
 							t.Fatal("deadline inaccessible", node)
 						}
@@ -509,7 +509,7 @@ func TestRecordedCredentialDeadlineLocalInstant(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := a.reloginDeadlineLabel(Account{Credential: "expiring", ReloginBy: instant})
-		if got != "Saved expiry estimate: 2026-11-19 03:30:00 +09:00" {
+		if got != "Saved expiry estimate: 2026-11-19 03:30:00" {
 			t.Fatal(got)
 		}
 	}

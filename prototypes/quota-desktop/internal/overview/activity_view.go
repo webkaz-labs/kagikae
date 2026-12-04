@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -650,7 +649,7 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 		return
 	}
 	ref := selection.Session.Ref
-	fields := []string{"source: " + ref.Source, "identity_kind: " + ref.Kind, "session_id: " + ref.ID, "kind: " + string(row.Kind), "operation: " + string(row.Operation), "phase: " + string(row.Phase), "actor_ref: " + row.ActorRef, "turn_id: " + row.TurnID, "action_id: " + row.ActionID, "original_time: " + activityTime(row.OccurredAt), "observed_at: " + row.ObservedAt.Format("2006-01-02T15:04:05Z07:00")}
+	fields := []string{"source: " + ref.Source, "identity_kind: " + ref.Kind, "session_id: " + ref.ID, "kind: " + string(row.Kind), "operation: " + string(row.Operation), "phase: " + string(row.Phase), "actor_ref: " + row.ActorRef, "turn_id: " + row.TurnID, "action_id: " + row.ActionID, "original_time: " + activityTime(row.OccurredAt), "observed_at: " + row.ObservedAt.Local().Format(localDateTimeSeconds)}
 	if selection.Session.Parent != nil {
 		fields = append(fields, "parent_source: "+selection.Session.Parent.Source, "parent_identity_kind: "+selection.Session.Parent.Kind, "parent_id: "+selection.Session.Parent.ID)
 	}
@@ -680,10 +679,10 @@ func (a *ActivityPreview) currentMetadataView(c *ui.Context) {
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		recordTime := a.text("Record time unknown", "記録時刻不明")
 		if row.OccurredAt != nil {
-			recordTime = a.text("Record time: ", "記録時刻: ") + row.OccurredAt.Format(time.RFC3339)
+			recordTime = a.text("Record time: ", "記録時刻: ") + row.OccurredAt.Local().Format(localDateTimeSeconds)
 		}
 		ui.Text(c, recordTime).FillWidth().FontSize(t.Rem(.82))
-		ui.Text(c, a.text("Observed at: ", "観測時刻: ")+row.ObservedAt.Format(time.RFC3339)).FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+		ui.Text(c, a.text("Observed at: ", "観測時刻: ")+row.ObservedAt.Local().Format(localDateTimeSeconds)).FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted)
 	})
 	ui.Text(c, a.text("Actual login: unknown", "実際のログイン: 不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 	ui.Text(c, a.text("Source trial · execution times unknown", "取得元の試行・実行時刻は不明")).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)

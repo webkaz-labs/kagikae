@@ -131,8 +131,8 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 			}
 			for _, want := range []string{
 				a.text("savedAuthResult") + ": " + a.text("authExpiring"),
-				a.text("savedAuthDeadline") + ": " + time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04:05 -07:00"),
-				a.text("authCheckedAt") + ": " + testNow.Local().Format("2006-01-02 15:04:05 -07:00"),
+				a.text("savedAuthDeadline") + ": " + time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04:05"),
+				a.text("authCheckedAt") + ": " + testNow.Local().Format("2006-01-02 15:04:05"),
 			} {
 				if !view.HasText(want) {
 					t.Fatalf("historical detail missing %q from %q", want, view.Texts())
@@ -211,7 +211,7 @@ func TestExplicitSavedAuthUnavailableAndFailure(t *testing.T) {
 			receiveUpdate(t, updates)()
 			view.Frame()
 			if !view.HasText("Saved auth check: "+tc.label) || view.HasText("CANARY") ||
-				view.HasText(a.text("authCheckedAt")+": "+testNow.Local().Format("2006-01-02 15:04:05 -07:00")) != tc.checked ||
+				view.HasText(a.text("authCheckedAt")+": "+testNow.Local().Format("2006-01-02 15:04:05")) != tc.checked ||
 				!a.savedAuth.reloginBy.IsZero() {
 				t.Fatal("incorrect or unsafe saved read state", view.Texts())
 			}

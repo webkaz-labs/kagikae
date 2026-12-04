@@ -83,7 +83,7 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 			if !view.HasText("Reading the selected saved record") {
 				t.Fatal("asynchronous reading state is missing")
 			}
-			const childGroup = "Read, Recorded 2026-11-21T02:01:01Z, Response recorded"
+			childGroup := "Read, Recorded " + expectedLocalTime(t, "2026-11-21T02:01:01Z") + ", Response recorded"
 			var queued func()
 			if tc.resultQueued {
 				release()
@@ -138,7 +138,7 @@ func TestClaudeDirectChildRejectsLatePublication(t *testing.T) {
 				queued()
 			}
 			view.Frame()
-			const parentGroup = "Command, Recorded 2026-11-21T02:01:00Z, Tool error recorded"
+			parentGroup := "Command, Recorded " + expectedLocalTime(t, "2026-11-21T02:01:00Z") + ", Tool error recorded"
 			_, childVisible := view.AccessByRole(ui.RoleGroup, childGroup)
 			_, parentVisible := view.AccessByRole(ui.RoleGroup, parentGroup)
 			if childVisible || parentVisible != tc.parentVisible || a.claudeChildWorker != nil ||

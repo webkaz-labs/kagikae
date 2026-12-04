@@ -423,7 +423,7 @@ func TestHerdrSessionActivityKeepsDistinctReportedLocations(t *testing.T) {
 			receiveUpdate(t, updates)()
 			tt := ui.NewTester(a.ManagementView, 560, 650)
 			at := a.herdrSessions.ObservedAt.Local()
-			if node, ok := tt.AccessByRole(ui.RoleGroup, "Observed "+at.Format("01/02 15:04")); !ok || node.Description != "Observed "+at.Format(time.RFC3339Nano) {
+			if node, ok := tt.AccessByRole(ui.RoleGroup, "Observed "+at.Format("01/02 15:04")); !ok || node.Description != "Observed "+at.Format("2006-01-02 15:04:05.999999999") {
 				t.Fatal("embedded observation time lost its accessible timestamp", node)
 			}
 			const herdrLocation = "Herdr-reported directory: side-project"

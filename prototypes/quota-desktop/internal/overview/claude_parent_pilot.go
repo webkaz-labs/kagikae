@@ -476,13 +476,13 @@ func (a *App) claudeSavedRecordView(c *ui.Context, record claudeParentRecord, ob
 	t := c.Theme()
 	operation, result := a.text("claudeParentOp:"+string(record.operation)), a.text(record.result)
 	recorded := a.text("claudeParentRecorded")
-	exact := recorded + " " + record.at.Format(time.RFC3339Nano)
+	exact := recorded + " " + record.at.Local().Format(localDateTimePrecise)
 	row := ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Role(ui.RoleGroup).
 		Label(operation + ", " + exact + ", " + result)
 	var request string
 	if !record.requestAt.IsZero() {
 		request = a.text("claudeParentDelegationRequest")
-		requestDetail := request + " " + record.requestAt.Format(time.RFC3339Nano)
+		requestDetail := request + " " + record.requestAt.Local().Format(localDateTimePrecise)
 		row.Description(requestDetail)
 		exact += "\n" + requestDetail
 	}
@@ -502,7 +502,7 @@ func (a *App) claudeSavedRecordView(c *ui.Context, record claudeParentRecord, ob
 func claudeSavedClock(at, observed time.Time) string {
 	at, observed = at.Local(), observed.Local()
 	if at.Year() != observed.Year() {
-		return at.Format("2006-01-02 15:04:05")
+		return at.Format(localDateTimeSeconds)
 	}
 	if at.YearDay() != observed.YearDay() {
 		return at.Format("01/02 15:04:05")
@@ -518,9 +518,9 @@ func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, obs
 	if end := claudeSavedClock(last, observedAt); end != span {
 		span += " – " + end
 	}
-	exact := a.text("claudeParentRecorded") + " " + first.Format(time.RFC3339Nano)
+	exact := a.text("claudeParentRecorded") + " " + first.Local().Format(localDateTimePrecise)
 	if !first.Equal(last) {
-		exact += " – " + last.Format(time.RFC3339Nano)
+		exact += " – " + last.Local().Format(localDateTimePrecise)
 	}
 	key := c.Key("claude-saved-group-" + strconv.Itoa(index))
 	open := (*expanded)[index]
@@ -551,8 +551,8 @@ func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, obs
 
 func (a *App) claudeDirectLaunchSummary(at time.Time) (visible, exact string) {
 	launch := a.text("claudeParentDelegationLaunch") + " · "
-	return launch + at.Local().Format("2006-01-02 15:04:05"),
-		launch + at.Format(time.RFC3339Nano) + " · " + a.text("claudeDirectLaunchSource")
+	return launch + at.Local().Format(localDateTimeSeconds),
+		launch + at.Local().Format(localDateTimePrecise) + " · " + a.text("claudeDirectLaunchSource")
 }
 
 func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {

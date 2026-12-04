@@ -125,7 +125,7 @@ func (a *App) View(c *ui.Context) {
 		}
 		a.quickSwitchPreviewNotice(c)
 		if a.quickSwitchOpen {
-			overviewAppearanceSection(c, background, true, func() { a.quickSwitchView(c) })
+			overviewAppearanceSection(c, background, true, func() { a.quickSwitchView(c, background) })
 			return
 		}
 		header := ui.Row(c).FillWidth().Wrap().Padding(t.Space(2)).Gap(t.Space(1.5))
@@ -215,15 +215,15 @@ func (a *App) View(c *ui.Context) {
 					a.detailOpen = false
 				}
 				if a.detailOpen {
-					a.accountDrawer(c, now)
+					a.accountDrawer(c, background, now)
 				}
 			})
 		}
 	})
-	a.commandPalette(c, showAccounts, len(reloginAccounts) != 0)
+	a.commandPalette(c, background, showAccounts, len(reloginAccounts) != 0)
 }
 
-func (a *App) accountDrawer(c *ui.Context, now time.Time) {
+func (a *App) accountDrawer(c *ui.Context, background OverviewBackground, now time.Time) {
 	for i := range a.Accounts {
 		row := &a.Accounts[i]
 		if row.key() != a.selected {
@@ -231,16 +231,21 @@ func (a *App) accountDrawer(c *ui.Context, now time.Time) {
 		}
 		t := c.Theme()
 		inset := t.Space(2)
+		fill, edge := overviewRaisedSurface(c, background)
 		panel := ui.Column(c.Key("account-drawer")).Absolute().Left(inset).Right(inset).Bottom(inset).
 			HeightPercent(44).MaxHeight(t.Rem(14)).Radius(t.Radius*2).Clip().
-			Background(t.Surface).Border(1, t.Border).Shadow(0, 2, 10, 0, t.Background.Alpha(.55)).
+			Background(fill).Border(1, edge).Shadow(0, 2, 10, 0, t.Background.Alpha(.55)).
 			OnShortcut(0, ui.KeyEscape, func() {
 				if !c.ShortcutRepeated() {
 					a.closeAccountDrawer(c)
 				}
 			})
+		headingFill := t.SurfaceHover
+		if !c.Preferences().HighContrast {
+			headingFill = headingFill.Alpha(.50)
+		}
 		panel.Children(func() {
-			ui.Box(c).FillWidth().Padding(t.Space(1), t.Space(2)).Shrink(0).Background(t.SurfaceHover).
+			ui.Box(c).FillWidth().Padding(t.Space(1), t.Space(2)).Shrink(0).Background(headingFill).
 				Children(func() { a.accountDetailHeading(c, row, true) })
 			ui.Scroll(c.Key("account-detail:" + row.key())).Label(a.text("details")).FillWidth().Grow(1).
 				Children(func() { a.detail(c, row, now, false) })
@@ -601,7 +606,7 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 	}
 	fields := []string{label}
 	if !deadline.IsZero() {
-		fields = append(fields, a.text("savedAuthDeadline")+": "+deadline.Local().Format("2006-01-02 15:04:05 -07:00"))
+		fields = append(fields, a.text("savedAuthDeadline")+": "+deadline.Local().Format(localDateTimeSeconds))
 		if state == "expiring" {
 			dated = true
 			label = a.text("savedAuthCompactDeadline") + " " + deadline.Local().Format("01/02")
@@ -656,7 +661,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	if hasForecast {
 		details = append(details, a.text("conditionalPace"))
 	}
-	const readingTimeLayout = "2006-01-02 15:04 MST (UTC-07:00)"
+	const readingTimeLayout = localDateTimeMinutes
 	previous := a.previousDescription(row, now, len(windows) > 0)
 	if previous != "" {
 		details = append(details, previous)
@@ -932,7 +937,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 				instant := ""
 				if !observedAt.IsZero() {
 					local := observedAt.Local()
-					const fullTimeLayout = "2006-01-02 15:04 MST (UTC-07:00)"
+					const fullTimeLayout = localDateTimeMinutes
 					layout := "01/02 15:04"
 					if len(past) > 0 || row.RequestAuthentication == quotaRequestAuthRejected {
 						layout = fullTimeLayout

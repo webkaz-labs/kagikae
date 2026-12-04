@@ -233,7 +233,7 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 						t.Fatal("switch preview should fit its label", preview)
 					}
 					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_SELECTION_RENDER_DIR"), name, tt.Image())
-					stamp := a.text("authCheckedAt") + ": " + testNow.Local().Format("2006-01-02 15:04:05 -07:00")
+					stamp := a.text("authCheckedAt") + ": " + testNow.Local().Format("2006-01-02 15:04:05")
 					savedLabel := a.text("authSnapshot") + ": " + a.text("authOK")
 					_, saved := tt.AccessByRole(ui.RoleImage, savedLabel)
 					if tt.HasText(stamp) || !saved {
@@ -675,7 +675,7 @@ func TestManagementCollapsedProjectBinding(t *testing.T) {
 				t.Fatal("nested project lacked scoped guidance, retained another directory's record or invoked IO", tt.Texts())
 			}
 			if !tt.HasText(a.text("inventoryContext")+": "+inventory.InventoryDir) ||
-				!tt.HasText(a.text("observed")+": "+inventory.ObservedAt.Format(time.RFC3339)) {
+				!tt.HasText(a.text("observed")+": "+inventory.ObservedAt.Local().Format("2006-01-02 15:04:05")) {
 				t.Fatal("retained inventory lacks its original scope and timestamp", tt.Texts())
 			}
 		})

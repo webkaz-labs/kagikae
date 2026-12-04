@@ -151,7 +151,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			target.Credential = "expiring"
 			target.ReloginBy = time.Date(2026, 11, 20, 17, 48, 21, 0, time.Local)
 			a.accountObservedAt = testNow
-			checked := "保存済み認証の確認時刻: " + testNow.Local().Format("2006-01-02 15:04:05 -07:00")
+			checked := "保存済み認証の確認時刻: " + testNow.Local().Format("2006-01-02 15:04:05")
 			opened := false
 			a.Manage = func() { opened = true }
 			a.ReturnOverview = func() { opened = false; a.RestoreManagementFocus() }

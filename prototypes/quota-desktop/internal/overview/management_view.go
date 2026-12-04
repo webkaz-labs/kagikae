@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -610,7 +609,7 @@ func (a *App) managementToolProvenance(c *ui.Context, result *managementResult) 
 		scopeLabel += " / " + result.Scope.Project
 	}
 	ui.Text(c, a.text("resultScope")+": "+scopeLabel).FillWidth().Bold().FontSize(t.Rem(.85))
-	ui.Text(c, a.text("observed")+": "+result.ObservedAt.Format(time.RFC3339)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	ui.Text(c, a.text("observed")+": "+result.ObservedAt.Local().Format(localDateTimeSeconds)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 }
 
 func (a *App) managementGlobalView(c *ui.Context) {
@@ -929,7 +928,7 @@ func (a *App) managementRefreshControl(c *ui.Context) {
 
 func (a *App) managementInventoryContext(c *ui.Context, result *managementResult) {
 	t := c.Theme()
-	ui.Text(c, a.text("observed")+": "+result.ObservedAt.Format(time.RFC3339)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	ui.Text(c, a.text("observed")+": "+result.ObservedAt.Local().Format(localDateTimeSeconds)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	ui.Text(c, a.text("inventoryContext")+": "+result.InventoryDir).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 }
 

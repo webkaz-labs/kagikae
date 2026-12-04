@@ -175,8 +175,8 @@ func TestClaudeParentPilotStartRoute(t *testing.T) {
 				const disclosure = "Claude parent session"
 				const open = "Open saved activity"
 				const status = "Busy (process report)"
-				const start = "2026-11-21T02:01:00.123456789Z"
-				const end = "2026-11-21T02:02:00Z"
+				start := expectedPilotLocalTime(t, "2026-11-21T02:01:00.123456789Z")
+				end := expectedPilotLocalTime(t, "2026-11-21T02:02:00Z")
 				node, ok := view.AccessByRole(ui.RoleDisclosure, disclosure)
 				if !ok || node.Expanded || view.HasText(open) || !view.HasText(status) ||
 					!view.HasText("Herdr observation") || a.Reader != nil || a.Collector != nil {
@@ -339,4 +339,13 @@ func rejectPilotStart(t *testing.T) func(*overview.App, func(string, string) str
 		t.Fatal("invalid pilot requested a native launch")
 		return nil
 	}
+}
+
+func expectedPilotLocalTime(t *testing.T, value string) string {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at.Local().Format("2006-01-02 15:04:05.999999999")
 }

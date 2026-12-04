@@ -421,7 +421,7 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	label := a.text("toolReadingDetails")
 	placePath := filepath.Join(root, "side-project", ".claude")
 	scope := a.text("resultScope") + ": claude/side / " + a.Project
-	at := a.text("observed") + ": " + testNow.Format(time.RFC3339)
+	at := a.text("observed") + ": " + testNow.Local().Format("2006-01-02 15:04:05")
 	if !tt.HasText(a.text("missing")) || tt.HasText(placePath) || tt.HasText(scope) || tt.HasText(at) {
 		t.Fatal("matching results must keep availability visible and exact paths and provenance collapsed")
 	}

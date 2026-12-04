@@ -127,9 +127,32 @@ func overviewGlassRow(c *ui.Context, selected bool) {
 		Material(glass.Glass{Tint: tint})
 }
 
-func overviewDarkBackground() ui.Color { return ui.RGBA(13, 18, 28, .73) }
+var (
+	overviewDarkTint  = ui.RGB(13, 18, 28)
+	overviewGlassTint = ui.RGB(12, 18, 30)
+)
 
-func overviewGlassShade() ui.Color { return ui.RGBA(12, 18, 30, .54) }
+func overviewDarkBackground() ui.Color { return overviewDarkTint.Alpha(.73) }
+
+func overviewGlassShade() ui.Color { return overviewGlassTint.Alpha(.54) }
+
+func overviewRaisedSurface(c *ui.Context, background OverviewBackground) (fill, edge ui.Color) {
+	t := c.Theme()
+	if c.Preferences().HighContrast {
+		return t.Surface, t.Border
+	}
+	edge = t.Border.Mix(t.Surface, .65)
+	switch background {
+	case OverviewTranslucent:
+		return t.Surface.Alpha(.98), edge
+	case OverviewWhiteText:
+		return overviewDarkTint.Mix(t.Surface, .35).Alpha(.98), edge
+	case OverviewGlass:
+		return overviewGlassTint.Mix(t.Surface, .65).Alpha(.97), edge
+	default:
+		return t.Surface, edge
+	}
+}
 
 func overviewTextSurface(e ui.Element, background OverviewBackground) ui.Element {
 	if background == OverviewGlass {

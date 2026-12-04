@@ -193,7 +193,7 @@ func (a *App) readingEvidence(c *ui.Context, record PreviousOverviewRecord) {
 	if usage.Source == "local" {
 		source = "sourceLocal"
 	}
-	const layout = "2006-01-02 15:04 MST (UTC-07:00)"
+	const layout = localDateTimeMinutes
 	text := a.text(source) + " · " + a.text("ageUnknown")
 	if !usage.ObservedAt.IsZero() {
 		text = a.text(source) + " · " + a.quotaEvidenceTime(&usage, layout)
@@ -224,7 +224,7 @@ func (a *App) previousDescription(row Account, now time.Time, includeUsage bool)
 		}
 	}
 	if !row.Usage.ObservedAt.IsZero() {
-		description += " · " + a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04 MST (UTC-07:00)")
+		description += " · " + a.quotaEvidenceTime(row.Usage, localDateTimeMinutes)
 	}
 	return description
 }

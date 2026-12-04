@@ -98,7 +98,7 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 	presented = true
 	openManagementTab(t, view, a, "claudeTimeline")
 	deliver(view)
-	const record = "Edit, Recorded 2026-11-16T09:00:00Z, Response recorded"
+	record := "Edit, Recorded " + expectedLocalTime(t, "2026-11-16T09:00:00Z") + ", Response recorded"
 	if _, ok := view.AccessByRole(ui.RoleGroup, record); !ok {
 		t.Fatal("saved activity unavailable in resident Claude", view.Texts())
 	}

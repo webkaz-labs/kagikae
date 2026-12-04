@@ -128,7 +128,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 	if at.IsZero() || at.After(now) || reading.ObservedAt.IsZero() || reading.ObservedAt.After(now) {
 		return status
 	}
-	const layout = "2006-01-02 15:04:05"
+	const layout = localDateTimeSeconds
 	evidenceTime := a.quotaEvidenceTime(reading, layout)
 	if observation := reading.Observation; observation != nil && observation.Delivery == "remote_response" {
 		if !observation.hasResponseBy(now) || (!row.QuotaObservedAt.IsZero() &&

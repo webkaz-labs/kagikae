@@ -172,7 +172,7 @@ func (a *App) quotaObservationDetails(c *ui.Context, hasPeriods bool, row Accoun
 	t := c.Theme()
 	stamp := ""
 	if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
-		stamp = a.text("clientResponseTime") + ": " + responseAt.Local().Format("2006-01-02 15:04:05 MST (UTC-07:00)")
+		stamp = a.text("clientResponseTime") + ": " + responseAt.Local().Format(localDateTimeSeconds)
 	} else if row.Usage != nil && row.Usage.Observation != nil {
 		ui.Text(c, a.text("responseTimeUnknown")).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 	}

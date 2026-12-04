@@ -49,7 +49,7 @@ func TestCurrentProjectionAllowlistAndRecordSemantics(t *testing.T) {
 	}
 	a.selected = &activitySelection{CurrentKey: activityRowKey(projection.Session.Ref, projection.Rows[0])}
 	tt = ui.NewTester(a.View, 450, 700)
-	if !tt.HasText("コマンド / 呼出の記録") || !tt.HasText("記録時刻: 2026-11-17T12:00:00Z") || !tt.HasText("実行時刻は不明") || tt.HasText("session_id: current") {
+	if !tt.HasText("コマンド / 呼出の記録") || !tt.HasText("記録時刻: "+expectedLocalTime(t, "2026-11-17T12:00:00Z")) || !tt.HasText("実行時刻は不明") || tt.HasText("session_id: current") {
 		t.Fatal("restricted metadata view missing")
 	}
 	if got := activityTopicInput(projection); len(got.Events) != 0 {

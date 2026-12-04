@@ -85,14 +85,14 @@ func TestPreviousOverviewKeepsCodexQuotaRecordingTime(t *testing.T) {
 	if err := tt.Click(a.text("previousOverview")); err != nil {
 		t.Fatal(err)
 	}
-	const layout = "2006-01-02 15:04 MST (UTC-07:00)"
+	const layout = "2006-01-02 15:04"
 	want := "記録時刻 " + recorded.Local().Format(layout)
 	if !tt.HasText("前回の概要 · "+testNow.Local().Format("01/02 15:04")) ||
 		!tt.HasText(want) || !tt.HasText("前回の記録 100%") || a.Accounts[0].Usage != nil {
 		t.Fatalf("previous snapshot did not keep the original record time independently: %v", tt.Texts())
 	}
-	recordLabel := "記録時刻 " + recorded.Local().Format(time.RFC3339Nano)
-	fileLabel := "ファイル更新 " + fileUpdated.Local().Format(time.RFC3339Nano)
+	recordLabel := "記録時刻 " + recorded.Local().Format("2006-01-02 15:04:05.999999999")
+	fileLabel := "ファイル更新 " + fileUpdated.Local().Format("2006-01-02 15:04:05.999999999")
 	for _, node := range tt.AccessAll() {
 		if strings.Contains(node.Name, want) &&
 			strings.Contains(node.Description, recordLabel) && strings.Contains(node.Description, fileLabel) {

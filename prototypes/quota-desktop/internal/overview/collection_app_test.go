@@ -360,7 +360,7 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 			scrollToDetailItem(t, a, details, a.text("sourceLocal"))
 			file := mustQuotaTestTime(t, fileTime).Local()
 			node, ok := details.AccessByRole(ui.RoleText, short)
-			wantHelp := "記録時刻 " + recorded.Format(time.RFC3339Nano) + " · ファイル更新 " + file.Format(time.RFC3339Nano)
+			wantHelp := "記録時刻 " + recorded.Local().Format("2006-01-02 15:04:05.999999999") + " · ファイル更新 " + file.Local().Format("2006-01-02 15:04:05.999999999")
 			if !ok || node.Offscreen || node.Description != wantHelp || strings.Contains(strings.Join(details.Texts(), "\n"), "取得時刻不明") {
 				t.Fatalf("unexpected account detail evidence: %+v; %v", node, details.Texts())
 			}
@@ -1269,7 +1269,7 @@ func TestForecastSyntheticViews(t *testing.T) {
 					t.Fatal("quota details not reachable by Tab")
 				}
 				tt.Key(0, ui.KeySpace)
-				stamp := snapshot.Accounts[0].Usage.Observation.At.Local().Format("2006-01-02 15:04:05 MST (UTC-07:00)")
+				stamp := snapshot.Accounts[0].Usage.Observation.At.Local().Format("2006-01-02 15:04:05")
 				if !tt.HasText(a.text("conditionalPace")) || !tt.HasText(a.text("clientResponseTime")+": "+stamp) {
 					t.Fatal("details lost the estimate condition or exact response time")
 				}
@@ -1394,7 +1394,7 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 			tt.Frame()
 			first := a.Accounts[0]
 			healthy := accountDisclosure(t, tt, first.Tool+" / "+first.Name)
-			if !strings.Contains(healthy.Description, testNow.Local().Format("2006-01-02 15:04 MST (UTC-07:00)")) {
+			if !strings.Contains(healthy.Description, testNow.Local().Format("2006-01-02 15:04")) {
 				t.Fatal("fresh reading lacks its original recording time", healthy)
 			}
 			if update := a.quotaRowUpdate(first, testNow).text(); update != "" || !tt.HasText(a.text("partial")) {

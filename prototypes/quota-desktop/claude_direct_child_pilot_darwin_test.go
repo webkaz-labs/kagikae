@@ -65,14 +65,14 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 			}
 			descriptor := strings.Replace(pilotDescriptor(root, pilotParentID, pilotParentID), `{"observation":`, `{"project_label":"side-project","observation":`, 1)
 			code := runPrototype([]string{"--claude-parent-pilot"}, strings.NewReader(descriptor), func(a *overview.App, _ func(string, string) string) error {
-				const (
+				var (
 					parentTitle  = "Saved Claude activity"
 					disclosure   = "Subagents"
 					openFirst    = "Open saved activity for subagent 1"
 					openSelected = "Open saved activity for subagent 2"
 					childTitle   = "Subagent 2 · Saved activity"
-					parentRecord = "Read, Recorded 2026-11-21T02:02:07Z, Tool error recorded"
-					childRecord  = "Read, Recorded 2026-11-21T02:03:02Z, Response recorded"
+					parentRecord = "Read, Recorded " + expectedPilotLocalTime(t, "2026-11-21T02:02:07Z") + ", Tool error recorded"
+					childRecord  = "Read, Recorded " + expectedPilotLocalTime(t, "2026-11-21T02:03:02Z") + ", Response recorded"
 				)
 				callbacks := make(chan func(), 1)
 				a.Publish = func(fn func()) { callbacks <- fn }
@@ -93,15 +93,15 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 				if tc.prefix != "" && !tc.aboveCap {
 					publish() // The long read also publishes its recent rows.
 				}
-				const (
+				var (
 					delegation    = "Subagent delegation, Recorded "
-					firstLaunch   = delegation + "2026-11-21T02:02:04Z, Launch recorded · Outcome unknown"
-					firstRequest  = "Request recorded 2026-11-21T02:02:01Z"
-					secondRequest = delegation + "2026-11-21T02:02:05Z, Request recorded"
-					secondLaunch  = delegation + "2026-11-21T02:02:08Z, Launch recorded · Outcome unknown"
+					firstLaunch   = delegation + expectedPilotLocalTime(t, "2026-11-21T02:02:04Z") + ", Launch recorded · Outcome unknown"
+					firstRequest  = "Request recorded " + expectedPilotLocalTime(t, "2026-11-21T02:02:01Z")
+					secondRequest = delegation + expectedPilotLocalTime(t, "2026-11-21T02:02:05Z") + ", Request recorded"
+					secondLaunch  = delegation + expectedPilotLocalTime(t, "2026-11-21T02:02:08Z") + ", Launch recorded · Outcome unknown"
 				)
 				merged, mergedOK := view.AccessByRole(ui.RoleGroup, firstLaunch)
-				_, duplicatedRequest := view.AccessByRole(ui.RoleGroup, delegation+"2026-11-21T02:02:01Z, Request recorded")
+				_, duplicatedRequest := view.AccessByRole(ui.RoleGroup, delegation+expectedPilotLocalTime(t, "2026-11-21T02:02:01Z")+", Request recorded")
 				request, requestOK := view.AccessByRole(ui.RoleGroup, secondRequest)
 				intervening, readOK := view.AccessByRole(ui.RoleGroup, parentRecord)
 				launch, launchOK := view.AccessByRole(ui.RoleGroup, secondLaunch)

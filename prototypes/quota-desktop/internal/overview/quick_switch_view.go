@@ -31,15 +31,16 @@ func (a *App) quickSwitchPreviewNotice(c *ui.Context) {
 	})
 }
 
-func (a *App) quickSwitchView(c *ui.Context) {
+func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 	t := c.Theme()
+	fill, edge := overviewRaisedSurface(c, background)
 	var intent switchTarget
 	if a.quickSwitchTarget != nil {
 		intent = *a.quickSwitchTarget
 		intent.Restart = intent.Restart && intent.managedRestart()
 	}
-	ui.Row(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(2)).Children(func() {
-		back := actionButton(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack"), true).
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(t.Space(2)).Gap(t.Space(1.5)).Children(func() {
+		back := actionButton(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack"), false).Tooltip(a.text("quickSwitchBack")).
 			FocusBind(&a.focusTarget, quickSwitchBackKey).HandleInput(a.quickSwitchBackInput).OnClick(a.backFromQuickSwitch)
 		if !back.Focused() || !c.KeyDown(ui.KeySpace) {
 			a.quickSwitchBackSpaceDown = false
@@ -50,7 +51,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 		} else if a.quickSwitchTarget == nil && a.switchResult != nil {
 			title = "quickSwitchResultTitle"
 		}
-		ui.Text(c, a.text(title)).Grow(1).Bold().Role(ui.RoleHeading).Level(1)
+		ui.Text(c, a.text(title)).Grow(1).Bold().FontSize(t.Rem(1.05)).Role(ui.RoleHeading).Level(1)
 	})
 	ui.Scroll(c.Key("quick-switch-content")).TrackScroll(&a.quickSwitchScroll).Grow(1).FillWidth().Children(func() {
 		ui.Column(c).FillWidth().Padding(0, t.Space(3), t.Space(2)).Gap(t.Space(2)).Children(func() {
@@ -62,7 +63,7 @@ func (a *App) quickSwitchView(c *ui.Context) {
 				return
 			}
 			target, ok := a.switchTarget()
-			ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).Children(func() {
+			ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1.5)).Radius(t.Radius*2).Background(fill).Border(1, edge).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 					providerMark(c, intent.Tool, 24)
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {

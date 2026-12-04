@@ -311,8 +311,9 @@ func (a *ActivityPreview) timeLabel(row activity.Row) string {
 
 func (a *ActivityPreview) timeLabelWithClock(row activity.Row, clock string) string {
 	if row.OccurredAt != nil {
+		recorded := row.OccurredAt.Local()
 		if a.current != nil || a.scenario == "claude-saved" {
-			recorded, observed := row.OccurredAt.Local(), row.ObservedAt.Local()
+			observed := row.ObservedAt.Local()
 			layout := clock
 			switch {
 			case observed.IsZero() || recorded.Year() != observed.Year():
@@ -322,12 +323,9 @@ func (a *ActivityPreview) timeLabelWithClock(row activity.Row, clock string) str
 			}
 			return a.text("Recorded ", "記録 ") + recorded.Format(layout)
 		}
-		return row.OccurredAt.Format(clock)
+		return recorded.Format(clock)
 	}
-	observed := row.ObservedAt
-	if a.current != nil || a.scenario == "claude-saved" || row.Kind == activity.SessionState {
-		observed = observed.Local()
-	}
+	observed := row.ObservedAt.Local()
 	return a.text("Observed "+observed.Format(clock), observed.Format(clock)+" に観測")
 }
 
@@ -335,7 +333,7 @@ func activityTime(value *time.Time) string {
 	if value == nil {
 		return "unknown"
 	}
-	return value.Format(time.RFC3339Nano)
+	return value.Local().Format(localDateTimePrecise)
 }
 
 func latestProjectedActivityRow(projection activity.Projection) activity.Row {

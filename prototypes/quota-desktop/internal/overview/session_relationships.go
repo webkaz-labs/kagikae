@@ -3,7 +3,6 @@ package overview
 import (
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -99,7 +98,7 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 		observation := managedSession(child, report.ObservedAt, row.stale)
 		key := sessionChildKey(child.ThreadID)
 		label := fmt.Sprintf(a.text("sessionChild"), child.ThreadID)
-		description := a.sessionStatusDescription(observation) + " · " + a.sessionObservationLabel(observation.observed, time.RFC3339Nano)
+		description := a.sessionStatusDescription(observation) + " · " + a.sessionObservationLabel(observation.observed, localDateTimePrecise)
 		shortID := report.threadIDLabel(child.ThreadID)
 		title, tooltip := shortID, child.ThreadID
 		if observation.cwd != nil {

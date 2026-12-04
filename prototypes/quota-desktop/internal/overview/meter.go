@@ -185,8 +185,8 @@ func (a *App) quotaEvidenceTime(reading *Reading, layout string) string {
 }
 
 func (a *App) quotaRecordingTimeDetails(reading *Reading) string {
-	return a.quotaEvidenceTime(reading, time.RFC3339Nano) + " · " +
-		a.text("quotaFileUpdated") + " " + reading.ObservedAt.Local().Format(time.RFC3339Nano)
+	return a.quotaEvidenceTime(reading, localDateTimePrecise) + " · " +
+		a.text("quotaFileUpdated") + " " + reading.ObservedAt.Local().Format(localDateTimePrecise)
 }
 
 func meterColor(c *ui.Context, w Window, old bool) ui.Color {
@@ -513,7 +513,7 @@ func (a *App) recordedResetDescription(reset time.Time) string {
 }
 
 func (a *App) fullResetTime(reset time.Time) string {
-	return reset.Local().Format("2006-01-02 15:04 MST (UTC-07:00)") + " " + a.localWeekday(reset)
+	return reset.Local().Format(localDateTimeMinutes) + " " + a.localWeekday(reset)
 }
 
 func (a *App) localWeekday(instant time.Time) string {

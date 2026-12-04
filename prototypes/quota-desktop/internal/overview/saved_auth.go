@@ -125,7 +125,7 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 	if row.RequestAuthentication == quotaRequestAuthRejected {
 		rejection := ui.Text(c, a.text("quotaRowAuthRejected")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.Warning)
 		if !row.QuotaObservedAt.IsZero() {
-			stamp := a.text("quotaAuthSnapshotTime") + " · " + row.QuotaObservedAt.Local().Format("2006-01-02 15:04:05 -07:00")
+			stamp := a.text("quotaAuthSnapshotTime") + " · " + row.QuotaObservedAt.Local().Format(localDateTimeSeconds)
 			rejection.Description(stamp).Tooltip(stamp)
 		}
 	}

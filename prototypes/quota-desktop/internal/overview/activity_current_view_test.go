@@ -144,7 +144,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 				t.Fatal(err)
 			}
 			path, pathOK := tt.Find("作業ディレクトリ: /code/side-project")
-			observedTime, observedOK := tt.Find("観測時刻: " + observed.Format(time.RFC3339))
+			observedTime, observedOK := tt.Find("観測時刻: " + observed.Local().Format("2006-01-02 15:04:05"))
 			back, backOK := tt.AccessByRole(ui.RoleButton, "戻る")
 			if !pathOK || !observedOK || !backOK || back.Bounds.W >= float32(tc.width)/3 || path.Y >= observedTime.Y || !tt.HasText("コマンド / 応答の記録") || !tt.Focused("戻る") {
 				t.Fatal("latest detail lost its working location or record", tt.Texts())
@@ -262,8 +262,8 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 				t.Fatal(err)
 			}
 			header, ok := tt.AccessByRole(ui.RoleHeading, "コマンド / 呼出の記録")
-			recordTime, timed := tt.Find("記録時刻: " + recorded.Format(time.RFC3339))
-			collectionTime, seen := tt.Find("観測時刻: " + at.Format(time.RFC3339))
+			recordTime, timed := tt.Find("記録時刻: " + recorded.Local().Format("2006-01-02 15:04:05"))
+			collectionTime, seen := tt.Find("観測時刻: " + at.Local().Format("2006-01-02 15:04:05"))
 			if !ok || !timed || !seen || header.Bounds.Y >= recordTime.Y || recordTime.Y >= collectionTime.Y || header.Bounds.X+header.Bounds.W > float32(width) {
 				t.Fatal("timed request heading or original time missing", header, recordTime)
 			}
@@ -279,8 +279,8 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 			}
 			header, ok = tt.AccessByRole(ui.RoleHeading, "コマンド / 応答の記録")
 			missing, unknown := tt.Find("記録時刻不明")
-			observed, seen := tt.Find("観測時刻: " + at.Format(time.RFC3339))
-			if !ok || !unknown || !seen || header.Bounds.Y >= missing.Y || missing.Y >= observed.Y || observed.X+observed.W > float32(width) || tt.HasText("記録時刻: "+at.Format(time.RFC3339)) || tt.HasText("記録時刻: "+recorded.Format(time.RFC3339)) {
+			observed, seen := tt.Find("観測時刻: " + at.Local().Format("2006-01-02 15:04:05"))
+			if !ok || !unknown || !seen || header.Bounds.Y >= missing.Y || missing.Y >= observed.Y || observed.X+observed.W > float32(width) || tt.HasText("記録時刻: "+at.Local().Format("2006-01-02 15:04:05")) || tt.HasText("記録時刻: "+recorded.Local().Format("2006-01-02 15:04:05")) {
 				t.Fatal("untimed response confused record time and observation time", header, missing, observed)
 			}
 			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("detail-response-missing-time-%d", width), tt.Image())

@@ -269,7 +269,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	panel := ui.NewTester(a.View, 360, 400)
 	label := fmt.Sprintf(a.text("sessionWaitSummary"), 4)
 	shortTime := a.text("observed") + " " + observedAt.Local().Format("01/02 15:04")
-	exactTime := a.text("observed") + " " + observedAt.Local().Format(time.RFC3339Nano)
+	exactTime := a.text("observed") + " " + observedAt.Local().Format("2006-01-02 15:04:05.999999999")
 	if node, ok := panel.Access(shortTime); !ok || node.Description != exactTime {
 		t.Fatalf("compact wait summary omitted observation time: %v %+v, want %q", ok, node, exactTime)
 	}
@@ -864,7 +864,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	}
 	observationLabel := a.text("observed") + " " + observed.Local().Format("01/02 15:04")
 	childNode, found := view.AccessByRole(ui.RoleButton, child)
-	expectedChildDescription := "Waiting for user input · Active · Observed " + observed.Local().Format(time.RFC3339Nano) + " · /fixture/side-project/imports"
+	expectedChildDescription := "Waiting for user input · Active · Observed " + observed.Local().Format("2006-01-02 15:04:05.999999999") + " · /fixture/side-project/imports"
 	if a.sessionDetail.threadID != "thread-main" || !view.HasText(a.text("sessionFlag:waiting_on_user_input")) ||
 		!view.HasText(observationLabel) || !view.HasText("imports") || !found || childNode.Description != expectedChildDescription || view.HasText("thread-unrelated") {
 		t.Fatal("child metadata did not retain parent, status, time and exact membership")

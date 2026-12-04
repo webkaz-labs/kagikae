@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui/command"
 )
 
-func (a *App) commandPalette(c *ui.Context, showAccounts, canReviewRelogin bool) {
+func (a *App) commandPalette(c *ui.Context, background OverviewBackground, showAccounts, canReviewRelogin bool) {
 	if c.WindowHidden() || a.quickSwitchOpen {
 		a.palette.Open = false
 	} else if !a.palette.Open && !c.FocusTakesText() && c.Shortcut(ui.Cmd, ui.KeyK) && !c.ShortcutRepeated() {
@@ -26,7 +26,7 @@ func (a *App) commandPalette(c *ui.Context, showAccounts, canReviewRelogin bool)
 		a.palette.Label = a.text("commandPalette")
 		a.palette.Placeholder = a.text("commandSearch")
 		a.palette.EmptyText = a.text("commandEmpty")
-		a.palette.Height = 192
+		a.palette.Width, a.palette.Height = 392, 192
 		if showAccounts {
 			items = append(items, command.Item{ID: "outlook", Title: a.text("forecastOverview")})
 		}
@@ -56,7 +56,17 @@ func (a *App) commandPalette(c *ui.Context, showAccounts, canReviewRelogin bool)
 		}
 	}
 	query := a.palette.Query
-	id, chosen := command.Palette(c, &a.palette, items)
+	var id string
+	var chosen bool
+	if a.palette.Open {
+		t := *c.Theme()
+		t.Background, _ = overviewRaisedSurface(c, background)
+		ui.Themed(c.Key("command-palette-theme"), &t).Background(ui.Transparent).Children(func() {
+			id, chosen = command.Palette(c, &a.palette, items)
+		})
+	} else {
+		id, chosen = command.Palette(c, &a.palette, items)
+	}
 	repeated := a.paletteRepeatEnter
 	a.paletteRepeatEnter = false
 	if !chosen {

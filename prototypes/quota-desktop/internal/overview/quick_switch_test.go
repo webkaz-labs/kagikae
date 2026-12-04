@@ -18,19 +18,24 @@ import (
 )
 
 func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
-	for _, desktopOpen := range []bool{false, true} {
-		name := "terminals"
-		if desktopOpen {
-			name = "ChatGPT requires confirmation"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		desktopOpen      bool
+		selectionChanged bool
+	}{
+		{name: "terminals with a concurrent quota update"},
+		{name: "ChatGPT status changes after first preview", desktopOpen: true},
+		{name: "selection changes before preview", selectionChanged: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			desktopOpen := tc.desktopOpen
 			updates := make(chan func(), 4)
 			requests := make(chan runner.ReadRequest, 4)
 			a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 				requests <- request
 				preview := slices.Contains(request.Args, "--dry-run")
 				raw := switchJSON(preview, true)
-				if desktopOpen {
+				if desktopOpen && !slices.Contains(request.Args, "--yes") {
 					raw = strings.Replace(raw, `"residents":[`, `"residents":[{"kind":"desktop_app","observed":"running","outcome":"planned"},`, 1)
 				}
 				return runner.ReadResult{Stdout: []byte(raw)}, nil
@@ -45,6 +50,7 @@ func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
 				}
 				a.Reader = reader
 			}
+			a.connectOverview()
 			a.Publish = func(fn func()) { updates <- fn }
 			for i := range a.Accounts {
 				a.Accounts[i].setGlobalSelection(map[string]string{})
@@ -57,9 +63,30 @@ func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
 			if a.quickSwitchOpen || !a.overviewSwitchPending("codex/side") {
 				t.Fatal("the click should show progress in the list while checking")
 			}
+			mainActive, sideActive := !tc.selectionChanged, tc.selectionChanged
+			a.applyQuota(quotaSnapshot{
+				SelectionState: "known", Isolated: &[]isolatedSelection{},
+				Accounts: []quotaAccount{
+					{Tool: "codex", Name: "main", Active: &mainActive},
+					{Tool: "codex", Name: "side", Active: &sideActive},
+				},
+			})
 			receiveUpdate(t, updates)()
 			if req := <-requests; !slices.Equal(req.Args, []string{"use", "-s", "--json", "--dry-run", "codex", "side"}) {
 				t.Fatal("unexpected one-click preview", req.Args)
+			}
+			if tc.selectionChanged {
+				view.Frame()
+				if !a.quickSwitchOpen || a.switchApplying || !view.HasText(a.text("quickSwitchReviewStale")) {
+					t.Fatal("selection change should retain the target for review and prevent an automatic apply")
+				}
+				if err := view.Click(a.text("quickSwitchBack")); err != nil {
+					t.Fatal(err)
+				}
+				if a.focusTarget != "account:codex/side" {
+					t.Fatal("Back should focus the selected row, whose switch action is now a check")
+				}
+				return
 			}
 			if desktopOpen {
 				if !a.quickSwitchOpen || a.switchApplying {
@@ -84,7 +111,7 @@ func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
 				slices.Contains(req.Args, "--yes") != desktopOpen {
 				t.Fatal("unexpected final apply arguments", req.Args)
 			}
-			if a.switchResult == nil || !a.switchResult.Applied || a.Accounts[3].Active {
+			if a.switchResult == nil || !a.switchResult.Applied || a.globalSwitchSelected(Account{Tool: "codex", Name: "side"}) {
 				t.Fatal("CLI application alone must not mark an account as confirmed")
 			}
 			if !desktopOpen {
@@ -623,7 +650,7 @@ func TestQuickSwitchPolicyRequiresAnotherExplicitPreview(t *testing.T) {
 		t.Fatal("Escape did not collapse details and restore focus without changing the plan")
 	}
 	tt.Key(0, ui.KeyTab)
-	if !tt.Focused(a.text("quickSwitchApply")) || a.switchApplying || len(requests) != 0 {
+	if !tt.Focused(a.text("quickSwitchApplyDesktop")) || a.switchApplying || len(requests) != 0 {
 		t.Fatal("keyboard did not reach Apply without issuing it")
 	}
 	a.backFromQuickSwitch()
@@ -1279,7 +1306,11 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 							prefs.TextScale = 1.5
 						}
 						tt := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Dark: japanese, Preferences: prefs})
-						apply, ok := tt.Access(a.text("quickSwitchApply"))
+						applyLabel := a.text("quickSwitchApply")
+						if state == "ready" && tool == "codex" && large {
+							applyLabel = a.text("quickSwitchApplyDesktop")
+						}
+						apply, ok := tt.Access(applyLabel)
 						if !ok || apply.Focusable != (state == "ready") || apply.Disabled != (state != "ready") || apply.Bounds.X < 0 || apply.Bounds.X+apply.Bounds.W > float32(width)+1 || apply.Bounds.Y+apply.Bounds.H > 500 || !tt.Focused(a.text("quickSwitchBack")) {
 							t.Fatalf("Apply/focus not reachable at width=%d Japanese=%t large=%t: %+v", width, japanese, large, apply)
 						}
@@ -1339,7 +1370,7 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 							}
 						}
 						tt.Scroll(float32(width)/2, 250, 0, 1000)
-						after, _ := tt.Access(a.text("quickSwitchApply"))
+						after, _ := tt.Access(applyLabel)
 						policyNode, ok := tt.Access(policy)
 						if after.Bounds != apply.Bounds || !ok || policyNode.Offscreen || policyNode.Bounds.Y+policyNode.Bounds.H > after.Bounds.Y {
 							t.Fatal("scroll hid the fixed target/policy decision area")

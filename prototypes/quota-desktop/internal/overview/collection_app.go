@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 )
@@ -79,10 +80,6 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	// Replace saved authentication on every snapshot; an older CLI's omission
 	// cannot carry a classification across a possible credential change.
 	a.cancelOverviewRead()
-	retryQuickPreview := a.quickSwitchTarget != nil && (a.quickSwitchReviewStale ||
-		a.switchPreviewing || (a.switchPlan != nil && a.switchPlan.Confirmed))
-	a.invalidateSwitchPreview()
-	a.quickSwitchReviewStale = retryQuickPreview
 	var isolated map[string]string
 	if snapshot.SelectionState == "known" {
 		isolated = indexIsolatedSelections(*snapshot.Isolated)
@@ -115,6 +112,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
+	a.revalidateSwitchPreview(rows)
 	a.replaceOverview(rows)
 	a.isolatedSelections = isolated
 	if snapshot.SharedClaudeUsage != nil {
@@ -135,6 +133,24 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	if scope != a.managementScope() {
 		a.invalidateSessions()
 	}
+}
+
+func (a *App) revalidateSwitchPreview(rows []Account) {
+	if target := a.quickSwitchTarget; a.quickSwitchAuto && target != nil {
+		before, wasKnown := recordedSwitchSelection(a.Accounts, target.Tool)
+		after, known := recordedSwitchSelection(rows, target.Tool)
+		if wasKnown && known && before == after && slices.ContainsFunc(rows, func(row Account) bool {
+			return row.Tool == target.Tool && row.Name == target.Account && row.QuotaState != "credential_changed"
+		}) {
+			return
+		}
+		a.quickSwitchAuto = false
+		a.openQuickSwitchReview()
+	}
+	retry := a.quickSwitchTarget != nil && (a.quickSwitchReviewStale ||
+		a.switchPreviewing || (a.switchPlan != nil && a.switchPlan.Confirmed))
+	a.invalidateSwitchPreview()
+	a.quickSwitchReviewStale = retry
 }
 
 func (a *App) SetCollectionEnabled(enabled bool) {

@@ -329,7 +329,7 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 			if elapsed {
 				status := a.text("quotaResetElapsed")
 				description := a.recordedResetDescription(w.ResetsAt)
-				color := t.Success
+				color := t.TextMuted
 				if c.Preferences().HighContrast {
 					color = t.Text
 				}

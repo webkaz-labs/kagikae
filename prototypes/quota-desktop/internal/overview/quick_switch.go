@@ -26,9 +26,7 @@ func (a *App) startQuickSwitch(key string) bool {
 	a.quickSwitchTarget = &target
 	a.quickSwitchSource = key
 	a.quickSwitchReturnFocus = ""
-	a.quickSwitchOpen = true
-	a.quickSwitchScroll = ui.ScrollState{}
-	a.focusTarget = quickSwitchBackKey
+	a.openQuickSwitchReview()
 	a.previewSwitch()
 	return true
 }
@@ -72,13 +70,17 @@ func (a *App) finishQuickSwitchPreview(target switchTarget, result switchOutcome
 		a.applySwitchPlan(true)
 		return
 	}
-	a.quickSwitchOpen = true
-	a.quickSwitchScroll = ui.ScrollState{}
-	a.focusTarget = quickSwitchBackKey
+	a.openQuickSwitchReview()
 	if desktopRunning {
 		a.quickSwitchTarget.KeepDesktop = false
 		a.previewSwitch()
 	}
+}
+
+func (a *App) openQuickSwitchReview() {
+	a.quickSwitchOpen = true
+	a.quickSwitchScroll = ui.ScrollState{}
+	a.focusTarget = quickSwitchBackKey
 }
 
 // BlurOverview cancels a pending keyboard activation before the next frame.
@@ -110,7 +112,7 @@ func (a *App) backFromQuickSwitch() {
 	for _, row := range a.visibleAccounts() {
 		if row.key() == a.quickSwitchSource {
 			a.focusTarget = "account:" + a.quickSwitchSource
-			if _, ok := a.switchTargetForAccount(row, false); ok && a.quickSwitchDisabledReason() == "" {
+			if _, ok := a.switchTargetForAccount(row, false); ok && !a.globalSwitchSelected(row) && a.quickSwitchDisabledReason() == "" {
 				a.focusTarget = "quick-switch:" + a.quickSwitchSource
 			}
 			return

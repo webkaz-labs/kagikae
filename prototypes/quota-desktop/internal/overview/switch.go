@@ -382,7 +382,7 @@ func (a *App) applySwitchPlan(inline bool) {
 					a.collectionState = collectionState
 				}
 				if inline && a.Reader != nil {
-					a.refreshOverview(true, true)
+					a.readForeground(true)
 				}
 			}
 			if inline && a.focusTarget == "quick-switch:"+target.Tool+"/"+target.Account {

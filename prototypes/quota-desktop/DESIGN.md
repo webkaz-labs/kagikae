@@ -181,6 +181,11 @@ Acceptance checks:
   Home and End change the section while focus stays in the list. Tab leaves
   the list without starting a read. A switch progress or result shortcut,
   when present, comes before the selected section's controls in the Tab order.
+  Group related settings in low-emphasis panels. Keep the state below its
+  label and align controls in a second column when it fits. Stack the controls
+  below the state at narrower widths. Give the heading and navigation a
+  readable surface in glass themes and place provider marks on small solid
+  backplates.
 - In App settings, the menu bar quota setting defaults to Logo only. Choose
   Global to select a tool and follow its effective global account, or Fixed to
   select one account. The global tool list is available before data loads and

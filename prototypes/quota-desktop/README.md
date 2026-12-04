@@ -144,6 +144,8 @@ the remaining accounts in tool and account-name order. The count beside each
 tool reflects the current search. Choose **Manage account** in a row’s detail
 heading to inspect that account in Management. The Account view gives the
 selected name room and groups its authentication actions and status icons.
+In Management, settings are grouped by purpose. At narrower widths, controls
+move below their labels and status.
 Open **Reading details** for exact status and timestamps. Global switching
 has its own panel beside them at wider sizes and below them in a narrow
 layout or with larger text. Review the switch plan to see its impact before
@@ -816,6 +818,7 @@ macOS の「アプリ設定」にある「ウィンドウの背景」で、不�
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
 行の詳細にある「アカウント管理」で、対象アカウントと認証の状態アイコンを確認できます。
+管理画面の設定は用途ごとにまとまっています。幅が狭いと操作は項目名と状態の下に並びます。
 正確な状態や確認時刻は「取得の詳細」にあります。「全体のアカウント切替」は
 別のまとまりで、幅が広いと横、狭い場合や文字が大きい場合は下に並びます。
 切替の計画で適用前に影響範囲を確認できます。

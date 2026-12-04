@@ -128,13 +128,15 @@ Frosted glass, Dark glass or Clear glass to the overview and management window.
 Under **Menu bar quota**, choose
 **Logo only**, **Global account** followed by a tool, or **Fixed account**
 followed by the account. The global tool picker shows the current account when
-known. The upper and lower gauges show remaining capacity for five hours and
-seven days respectively. Choose **Monochrome** or **Color** for the bars.
-A cross marks an exhausted window. Faded bars show previous readings and
+known. The upper and lower gauges show five hours and seven days respectively.
+Choose **Used** (the default, matching the overview) or **Remaining**.
+In **Color**, the logo turns orange when either current window reaches 80%
+and red when either reaches the limit. A cross marks an exhausted window.
+Faded bars show previous readings and
 hollow bars mark unavailable values. After a switch, the bar can show a
 cached reading for the selected account. When a value is missing or old, the
 app checks local records shortly. Hover over the icon to see the target,
-usage by window and reading time.
+values by window and reading time.
 These settings persist across restarts.
 
 The All filter shows the registered account count. Scroll the Overview to see
@@ -804,11 +806,12 @@ macOS の「アプリ設定」にある「ウィンドウの背景」で、不�
 「メニューバーの利用枠」では、
 「ロゴのみ」「グローバル」「固定」を選びます。「グローバル」ならツールを、
 「固定」ならアカウントを続けて選びます。グローバルでは確認できた使用中アカウントも表示します。
-利用枠の表示先を選ぶと「白黒」「カラー」を切り替えられます。上段は5時間枠、下段は7日間枠で、
-バーの長さは残量、×は上限到達を示します。薄いバーは前回の記録、輪郭だけのバーは未確認です。
+上段は5時間枠、下段は7日間枠です。初期設定の「使用済み」は概要と同じ向きに伸び、
+「残り」にすると、バーの長さは残量を表します。「カラー」では、現在の計測値でどちらかの枠が80%以上なら
+ロゴがオレンジ、上限に達すると赤になります。×は上限到達、薄いバーは前回の記録、輪郭だけのバーは未確認です。
 切替後も、切替先アカウントの保存済みの値があれば前回の記録として表示します。
 値がない場合や古い場合は、手元の記録を早めに確認します。
-アイコンにポインタを合わせると、アカウント、各枠の使用率と取得時刻を確認できます。
+アイコンにポインタを合わせると、アカウント、各枠の表示値と取得時刻を確認できます。
 これらの設定は再起動後も引き継ぎます。
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。

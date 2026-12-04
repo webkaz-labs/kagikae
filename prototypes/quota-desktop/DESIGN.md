@@ -189,17 +189,19 @@ Acceptance checks:
   local or cache checks for the displayed account. With a running watch, the
   bundled CLI or an external CLI that has marked a requested snapshot supports
   these background checks. Scheduled provider reads keep their usual cadence. The top gauge is the five-hour window
-  and the bottom gauge is the seven-day window. Bar length indicates
-  remaining capacity, a cross marks exhaustion, and hollow bars indicate
+  and the bottom gauge is the seven-day window. Bar length defaults to
+  usage, as in the overview. Choose Remaining to show available capacity.
+  A cross marks exhaustion in either mode, and hollow bars indicate
   unavailable values. Show a previous reading with reduced opacity and its
   original timestamp while the recorded window is still usable. After switching,
   use account-attributed cached readings as previous values. Wait for a new
   reading before using shared local data from before the switch.
   Each window uses a continuous bar. Choose Monochrome
   or Color after selecting a quota target. Color follows the menu bar's own
-  appearance and uses the overview's quota colors. Increase Contrast uses
-  the system's monochrome icon. Hover for the account, usage by window and
-  reading time.
+  appearance and uses the overview's quota colors. The logo mirrors current
+  warnings and exhaustion across the two windows, with red taking precedence
+  over orange. Increase Contrast uses the system's monochrome icon. Hover for
+  the account, bar values and reading time.
 - The effective shared account uses an accent check mark with a tooltip and
   accessible label. Give its circular badge a stronger tint and a thin accent
   outline. Use a filled badge with reversed colors in high contrast. Match the

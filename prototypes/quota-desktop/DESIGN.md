@@ -183,8 +183,9 @@ Acceptance checks:
   select one account. The global tool list is available before data loads and
   shows the resolved account when known. Both modes use the same account
   records. A missing or previous gauge triggers a short sequence of read-only
-  local or cache checks for the displayed account. Scheduled provider reads
-  keep their usual cadence. The top gauge is the five-hour window
+  local or cache checks for the displayed account. With a running watch, the
+  bundled CLI or an external CLI that has marked a requested snapshot supports
+  these background checks. Scheduled provider reads keep their usual cadence. The top gauge is the five-hour window
   and the bottom gauge is the seven-day window. Bar length indicates
   remaining capacity, a cross marks exhaustion, and hollow bars indicate
   unavailable values. Show a previous reading with reduced opacity and its

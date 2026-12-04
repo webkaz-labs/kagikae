@@ -101,6 +101,10 @@ A measured 0% keeps its number and meter. Reached limits show the time left
 and the local reset time.
 The search icon or Command+F (Ctrl+F on Windows and Linux) narrows the current
 tool filter by account name. Search uses case-insensitive partial matching.
+Command+K (Ctrl+K on Windows and Linux) opens the command palette in the
+overview. Search actions such as quota outlook, sessions, account review or
+settings, then press Enter to open the selected screen. Account switches from
+the palette open the usual review.
 Open the row for reset details, reading age and forecasts. Quota tooltips
 show reset information. Older readings have a clock icon and neutral colors.
 Automatic update issues have an icon with a description on hover. The effective
@@ -769,6 +773,8 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 CLI に接続して通常ウィンドウで起動した場合、最初の計測結果を待つ間に保存済みの記録を表示できます。
 虫眼鏡または Command+F（Windows・Linux は Ctrl+F）で、選択中のツールのアカウント名を部分一致で検索できます。
 大文字と小文字は区別しません。
+概要で Command+K（Windows・Linux は Ctrl+K）を押すと、見通し、セッション、
+アカウント切替の確認、設定などを検索できます。Enter で選択した画面を開きます。
 Codexの観測で待機を確認すると、パネルに件数・観測時刻・各行の承認待ちや入力待ちを表示します。
 件数を押すとセッション一覧が開き、待機中の行を選ぶとその観測の詳細が開きます。
 枠線で区切ったアカウント行で、期間ごとの使用率を確認できます。Claude と Codex では、

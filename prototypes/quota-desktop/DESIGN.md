@@ -161,6 +161,10 @@ Acceptance checks:
   Provider artwork retains its supplied colors and proportions.
   Selection uses a quiet surface, while focus keeps a distinct native
   indicator. The App settings view presents theme choices directly.
+- Command+K in the overview opens a searchable palette of the available
+  actions. It opens the same screens and switch review as their controls.
+  Text inputs keep their own keyboard interaction. Escape closes the palette
+  and restores focus, and leaving the overview clears the search.
 - The management section selector exposes a labelled tab list and binds its
   selected tab to the corresponding panel. Arrow keys, Home and End change
   the section while focus stays in the list. Tab leaves the list without

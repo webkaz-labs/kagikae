@@ -169,10 +169,15 @@ Acceptance checks:
   Provider artwork retains its supplied colors and proportions.
   Selection uses a quiet surface, while focus keeps a distinct native
   indicator. The App settings view presents theme choices directly.
+- The overview toolbar groups Account and Project, Sessions and current
+  records, and Settings and Hide in that order. The toolbar keeps its
+  positions as account details change. In a detail or switch view, place
+  Back on the left and contextual actions on the right.
 - Command+K in the overview opens a searchable palette of the available
   actions. It opens the same screens and switch review as their controls.
-  Text inputs keep their own keyboard interaction. Escape closes the palette
-  and restores focus, and leaving the overview clears the search.
+  Text inputs keep their own keyboard interaction. Use the close icon or
+  Escape to close the palette and restore focus. Leaving the overview clears
+  the search.
 - The management window keeps Account, Tool, Project and App in a fixed left
   sidebar at regular widths. The page heading and actions sit above the
   independently scrolling detail pane. Narrow windows and larger text can

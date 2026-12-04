@@ -136,6 +136,18 @@ Acceptance checks:
 - System, Light and Dark use native appearance APIs. Copy the platform theme,
   retain font/spacing metrics, preserve a chosen OS accent and leave high
   contrast unchanged. Semantic status has numerical text as well as color.
+- App settings offers **Opaque**, **Frosted glass**, **Dark glass** and **Clear glass**
+  for the macOS menu-bar overview background. Opaque is the default.
+  Frosted glass keeps the selected theme's foreground over system glass.
+  Dark glass gives the whole panel a darker transparent surface. Clear glass leaves
+  more of the backdrop visible between rows and uses a dark surface behind the
+  labels, with a glass rim along the panel and the rows. Both use opaque
+  foreground marks. The settings show a swatch for the selected background.
+  Reduced transparency and high contrast use the opaque
+  surface. The overview picks up the saved choice when opened.
+- Overview actions that show only an icon have no frame or fill at rest.
+  Hover, press, selection and keyboard focus remain visible. High contrast
+  can give the icon a border. Text-labelled actions retain their button treatment.
 - The panel uses an app-specific static switch mark and one geometric line-icon
   style for actions. Tool identity keeps its visible name beside a compact
   identity slot and tool filters use smaller versions beside their names.

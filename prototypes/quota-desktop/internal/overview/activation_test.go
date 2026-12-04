@@ -538,6 +538,8 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 	}
 	snapshot.Phase = "complete"
 	snapshot.ObservedAt = testNow
+	snapshot.SelectionState = "known"
+	snapshot.Isolated = &[]isolatedSelection{}
 	local := &Reading{
 		Source: "local", Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"}, ObservedAt: testNow.Add(-time.Minute),
 		Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 42, ResetsAt: testNow.Add(time.Hour)}},
@@ -590,8 +592,15 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 	}
 
 	a.RefreshMenuBarQuota()
-	if p.refreshes != 3 || !a.trayQuotaPending {
-		t.Fatal("tray read did not ask the owned watch")
+	if p.refreshes != 2 {
+		t.Fatal("tray requested an unmarked refresh from an external CLI")
+	}
+	snapshot.RefreshProjection = true
+	deliver()
+	snapshot.RefreshProjection = false
+	a.RefreshMenuBarQuota()
+	if p.refreshes != 3 || a.loading {
+		t.Fatal("tray did not request the marked watch without starting a foreground read")
 	}
 	a.Switcher, err = NewSwitcher("/tmp/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		raw := strings.Replace(switchToolJSON("claude", true, false), `"account":"side"`, `"account":"main"`, 1)
@@ -609,13 +618,37 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 		t.Fatal("tray read blocked the switch preview")
 	}
 	deliver()
-	if !a.trayQuotaPending || a.switchPlan != plan {
-		t.Fatal("scheduled snapshot consumed the pending refresh or invalidated the matching switch preview")
+	if a.switchPlan != plan {
+		t.Fatal("scheduled snapshot invalidated a matching switch preview")
 	}
 	snapshot.RefreshProjection = true
 	deliver()
-	if a.trayQuotaPending || a.switchPlan != plan {
-		t.Fatal("requested snapshot did not finish the refresh with its matching switch preview intact")
+	if a.loading || a.switchPlan != plan {
+		t.Fatal("requested snapshot invalidated a matching switch preview or started a foreground read")
+	}
+}
+
+func TestMarkedQuotaProjectionDoesNotCheckRenewal(t *testing.T) {
+	a := testApp()
+	reader, err := NewReader("/tmp/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("quota projection started a separate reader")
+		return runner.ReadResult{}, errRead
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.Publish = func(func()) {}
+	a.ConfigureAutomaticRenewal(func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{}, errRead
+	})
+	a.renewalPresented = true
+	if !a.automaticRenewalAvailable() {
+		t.Fatal("fixture must have a configured renewal reader")
+	}
+	a.applyQuota(quotaSnapshot{Phase: "complete", RefreshProjection: true})
+	if !a.renewalReadAt.IsZero() || a.automaticRenewal.request != nil || a.claudeRenewal.request != nil {
+		t.Fatal("requested quota snapshot started renewal status reads")
 	}
 }
 

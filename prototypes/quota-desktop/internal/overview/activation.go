@@ -91,9 +91,17 @@ func (a *App) needsReadingRefresh(row Account, now time.Time) bool {
 
 // RefreshMenuBarQuota reads the existing local or cached quota projection.
 func (a *App) RefreshMenuBarQuota() {
-	if a.overviewStarted && !a.switchPreviewing && a.switchPlan == nil {
-		a.readOverview(true, true)
+	if !a.overviewStarted || a.closed || a.loading || a.mutationRunning() || a.collectionBusy ||
+		a.switchPreviewing || a.switchPlan != nil {
+		return
 	}
+	if a.watchOwnsRefresh() {
+		if a.persistentKae != nil || a.watchMarksRefresh {
+			a.Collector.requestRefresh(a.collectionGeneration)
+		}
+		return
+	}
+	a.readOverview(true, true)
 }
 
 func (a *App) readForeground(force bool) { a.readOverview(force, false) }
@@ -106,9 +114,9 @@ func (a *App) readOverview(force, tray bool) {
 	if !force && (!a.overviewNeedsRead(now) || !a.foregroundAttempt.IsZero() && now.Sub(a.foregroundAttempt) < 30*time.Second) {
 		return
 	}
-	if a.watchOwnsRefresh() {
+	if !tray && a.watchOwnsRefresh() {
 		a.foregroundAttempt = now
-		a.requestWatchRefresh(tray)
+		a.requestWatchRefresh()
 		a.notifyMenuBarQuotaChanged()
 		return
 	}
@@ -168,24 +176,17 @@ func (a *App) watchOwnsRefresh() bool {
 		(a.localQuotaOnly() || a.Collector.refreshWatch(a.collectionGeneration) != nil)
 }
 
-func (a *App) requestWatchRefresh(tray bool) {
-	if !tray {
-		a.invalidateSwitchPreview()
-	}
+func (a *App) requestWatchRefresh() {
+	a.invalidateSwitchPreview()
 	if !a.Collector.requestRefresh(a.collectionGeneration) {
-		if !tray {
-			a.failed = true
-		}
+		a.failed = true
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.loading = true
 	a.watchRefreshPending = true
-	a.trayQuotaPending = tray
-	if !tray {
-		a.failed = false
-	}
+	a.failed = false
 	publish := a.Publish
 	go func() {
 		timer := time.NewTimer(20 * time.Second)
@@ -207,9 +208,6 @@ func (a *App) replacingOverview() bool {
 }
 
 func (a *App) failWatchRefresh() {
-	tray := a.trayQuotaPending
 	a.cancelOverviewRead()
-	if !tray {
-		a.failed = true
-	}
+	a.failed = true
 }

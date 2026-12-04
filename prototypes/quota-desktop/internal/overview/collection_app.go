@@ -40,6 +40,7 @@ func (a *App) StartCollection() {
 	a.connectOverview()
 	a.CloseOverview()
 	a.collectionGeneration = a.Collector.SetEnabled(true)
+	a.watchMarksRefresh = false
 	generation := a.collectionGeneration
 	collector, publish := a.Collector, a.Publish
 	a.collectionState = "starting"
@@ -77,12 +78,11 @@ func (a *App) StartCollection() {
 
 func (a *App) applyQuota(snapshot quotaSnapshot) {
 	scope := a.managementScope()
-	tray := a.trayQuotaPending
+	background := a.trayQuotaPending || snapshot.RefreshProjection
+	a.watchMarksRefresh = a.watchMarksRefresh || snapshot.RefreshProjection
 	// Replace saved authentication on every snapshot; an older CLI's omission
 	// cannot carry a classification across a possible credential change.
-	if !tray || !a.watchRefreshPending || snapshot.RefreshProjection {
-		a.cancelOverviewRead()
-	}
+	a.cancelOverviewRead()
 	var isolated map[string]string
 	if snapshot.SelectionState == "known" {
 		isolated = indexIsolatedSelections(*snapshot.Isolated)
@@ -115,7 +115,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
-	a.revalidateSwitchPreview(rows, tray || snapshot.RefreshProjection)
+	a.revalidateSwitchPreview(rows, background)
 	a.replaceOverview(rows)
 	a.isolatedSelections = isolated
 	if snapshot.SharedClaudeUsage != nil {
@@ -138,12 +138,13 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	}
 }
 
-func (a *App) revalidateSwitchPreview(rows []Account, preserveMatching bool) {
-	if a.quickSwitchAuto || (preserveMatching && (a.switchPreviewing || a.switchPlan != nil)) {
+func (a *App) revalidateSwitchPreview(rows []Account, background bool) {
+	if a.switchPreviewing || a.switchPlan != nil {
 		if target, ok := a.switchTarget(); ok {
 			before, wasKnown := recordedSwitchSelection(a.Accounts, target.Tool)
 			after, known := recordedSwitchSelection(rows, target.Tool)
-			if wasKnown == known && before == after && slices.ContainsFunc(rows, func(row Account) bool {
+			sameSelection := wasKnown == known && before == after
+			if sameSelection && (known || background) && slices.ContainsFunc(rows, func(row Account) bool {
 				return row.Tool == target.Tool && row.Name == target.Account && row.QuotaState != "credential_changed"
 			}) {
 				return

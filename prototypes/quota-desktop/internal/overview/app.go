@@ -33,6 +33,7 @@ type App struct {
 	overviewStarted      bool
 	overviewPending      bool
 	watchRefreshPending  bool
+	watchMarksRefresh    bool
 	trayQuotaPending     bool
 	switchUsageAfter     time.Time
 	quotaSwitchVersion   uint64

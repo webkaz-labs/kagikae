@@ -756,7 +756,8 @@ A shared Codex switch uses the CLI's managed turn wait and handoff so open
 managed terminals can reconnect to the same conversation.
 The inline request uses `--json` without `--no-restart` or `--yes`.
 When the preview detects an open ChatGPT app, show a warning in the review
-and require Apply before allowing the CLI to quit and relaunch it. A missing
+and require Apply before allowing the CLI to quit and relaunch it. Keep the warning
+on any plan that authorizes reopening ChatGPT, regardless of its current state. A missing
 global selection opens the review for an explicit choice. Opening the row
 inspects it and exposes Switch options, including for the active account.
 The switch action is a sibling of the row disclosure. Management retains
@@ -829,8 +830,9 @@ previews enable a new preview, never Apply.
 The compact review groups the target, global scope, environment selector
 and selected environment's effects. Shared mode also shows the restart choice
 or its fixed explanation. Apply requires a successful matching preview.
-Changing the policy invalidates the plan. When a watch update discards a
-pending or successful preview, explain the update and require a fresh plan.
+Changing the policy invalidates the plan. An inline preview survives quota updates while the effective selection and target
+stay valid. A change opens the review for a fresh plan. When a watch update
+discards an explicit preview, explain the update and require a fresh plan.
 Work from an isolated environment applies with `-i` and `--no-restart`.
 Full plan details stay in the overview panel.
 The completed compact preview's notification includes the outcome, account,

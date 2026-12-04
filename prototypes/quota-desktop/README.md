@@ -654,8 +654,9 @@ this prototype.
 ### Explicit global account switch
 
 The switch icon at the start of the row applies the target in the current
-known global environment. Codex checks running turns and reconnects terminals
-on the managed daemon. An open ChatGPT app prompts for confirmation before
+known global environment. If the global selection is unknown, that icon opens
+a review. Shared Codex switches wait for running turns. Managed-daemon terminals
+can reconnect to the same conversation. An open ChatGPT app prompts for confirmation before
 it quits and reopens. Open Switch options from the account details to choose
 a different environment or restart policy. A review applies only a matching
 successful plan. Back before Apply restores the list position and source control.
@@ -1113,7 +1114,8 @@ ACP接続は、この試作には含みません。
 ### グローバルのアカウント切替
 
 行の左の切替アイコンを押すと、確認できた現在のグローバル環境で対象アカウントに切り替えます。
-Codex は実行中のターンを確認し、管理デーモンを使う端末を同じ会話に再接続します。
+グローバルの選択が不明なら確認画面を開きます。共有環境の Codex は実行中のターンが終わるまで待ち、
+管理デーモンを使う端末は同じ会話に再接続できます。
 ChatGPT が開いている場合は、終了して開き直す前に確認を出します。
 環境や再起動方針を選ぶには、行の詳細から「切替オプション」を開きます。
 確認画面では、対象・環境・再起動方針が一致する計画を実行できます。実行前に一覧へ戻ると確認を取り消し、

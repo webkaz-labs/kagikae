@@ -123,8 +123,9 @@ row to open its observed session detail. An expired or
 invalidated observation clears the mark. Read session status using the explicit
 management action.
 
-On macOS, choose **Overview background** in **App settings** to use Opaque,
-Frosted glass, Dark glass or Clear glass. Under **Menu bar quota**, choose
+On macOS, choose **Window background** in **App settings** to apply Opaque,
+Frosted glass, Dark glass or Clear glass to the overview and management window.
+Under **Menu bar quota**, choose
 **Logo only**, **Global account** followed by a tool, or **Fixed account**
 followed by the account. The global tool picker shows the current account when
 known. The upper and lower gauges show remaining capacity for five hours and
@@ -796,8 +797,9 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 ほかのツールは短い名前で表示します。出典は
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 アプリとメニューバーには、鍵をかたどった K のロゴを使います。
-macOS の「アプリ設定」にある「概要の背景」で、不透明・すりガラス・
-ダークガラス・クリアガラスを選べます。「メニューバーの利用枠」では、
+macOS の「アプリ設定」にある「ウィンドウの背景」で、不透明・すりガラス・
+ダークガラス・クリアガラスを選べます。選んだ背景は概要と管理画面に適用されます。
+「メニューバーの利用枠」では、
 「ロゴのみ」「グローバル」「固定」を選びます。「グローバル」ならツールを、
 「固定」ならアカウントを続けて選びます。グローバルでは確認できた使用中アカウントも表示します。
 利用枠の表示先を選ぶと「白黒」「カラー」を切り替えられます。上段は5時間枠、下段は7日間枠で、

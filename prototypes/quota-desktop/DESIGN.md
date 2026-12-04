@@ -150,14 +150,14 @@ Acceptance checks:
 - System, Light and Dark use native appearance APIs. Copy the platform theme,
   retain font/spacing metrics, preserve a chosen OS accent and leave high
   contrast unchanged. Semantic status has numerical text as well as color.
-- The macOS overview offers Opaque, Frosted glass, Dark glass and Clear glass.
+- The macOS overview and management window share the selected background.
   Opaque follows the platform theme and is the default. Frosted glass blurs the
   backdrop while following the selected theme. Dark glass uses white text on
   a dark translucent surface. Clear glass leaves more of the backdrop visible
-  between rows and uses a darker text surface with a glass rim. Reduce
-  Transparency and Increase Contrast use the opaque surface. The background
-  choice is saved in App settings and applied when the panel opens. The
-  command palette, switch review card and account detail popup use the
+  and uses a darker surface behind text. Reduce Transparency and Increase
+  Contrast use the opaque surface. App settings saves one background choice
+  and applies it to both windows. The command palette, switch review card
+  and account detail popup use the
   overview's raised surface. Give it enough tint to keep the text readable
   over the list and the desktop. The palette uses the overview's accent for
   selection, input and keyboard focus.

@@ -78,7 +78,6 @@ func (a *App) StartCollection() {
 
 func (a *App) applyQuota(snapshot quotaSnapshot) {
 	scope := a.managementScope()
-	background := a.trayQuotaPending || snapshot.RefreshProjection
 	a.watchMarksRefresh = a.watchMarksRefresh || snapshot.RefreshProjection
 	// Replace saved authentication on every snapshot; an older CLI's omission
 	// cannot carry a classification across a possible credential change.
@@ -115,7 +114,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
-	a.revalidateSwitchPreview(rows, background)
+	a.revalidateSwitchPreview(rows)
 	a.replaceOverview(rows)
 	a.isolatedSelections = isolated
 	if snapshot.SharedClaudeUsage != nil {
@@ -138,13 +137,12 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	}
 }
 
-func (a *App) revalidateSwitchPreview(rows []Account, background bool) {
+func (a *App) revalidateSwitchPreview(rows []Account) {
 	if a.switchPreviewing || a.switchPlan != nil {
 		if target, ok := a.switchTarget(); ok {
 			before, wasKnown := recordedSwitchSelection(a.Accounts, target.Tool)
 			after, known := recordedSwitchSelection(rows, target.Tool)
-			sameSelection := wasKnown == known && before == after
-			if sameSelection && (known || background) && slices.ContainsFunc(rows, func(row Account) bool {
+			if wasKnown && known && before == after && slices.ContainsFunc(rows, func(row Account) bool {
 				return row.Tool == target.Tool && row.Name == target.Account && row.QuotaState != "credential_changed"
 			}) {
 				return

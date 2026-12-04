@@ -253,8 +253,8 @@ func TestQuickSwitchExplainsPreviewDiscardedByWatch(t *testing.T) {
 	tt.Frame()
 	click(a.text("quickSwitchDetails"))
 	snapshot := quotaSnapshot{
-		SelectionState: "unknown",
-		Accounts:       []quotaAccount{{Tool: "codex", Name: "main"}, {Tool: "codex", Name: "side"}},
+		Phase: "complete", RefreshProjection: true, SelectionState: "unknown",
+		Accounts: []quotaAccount{{Tool: "codex", Name: "main"}, {Tool: "codex", Name: "side"}},
 	}
 	const notice = "アカウント情報が更新されました。切替の計画をもう一度確認してください。"
 	for range 2 {

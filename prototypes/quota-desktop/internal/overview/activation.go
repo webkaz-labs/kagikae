@@ -150,7 +150,7 @@ func (a *App) readOverview(force, tray bool) {
 			if err == nil {
 				scope := a.managementScope()
 				if tray {
-					a.revalidateSwitchPreview(result.accounts, true)
+					a.revalidateSwitchPreview(result.accounts)
 				}
 				a.replaceOverview(result.accounts)
 				a.sharedClaudeUsage = result.sharedClaudeUsage

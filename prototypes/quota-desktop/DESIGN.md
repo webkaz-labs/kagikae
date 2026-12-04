@@ -179,11 +179,16 @@ Acceptance checks:
   select one account. The global tool list is available before data loads and
   shows the resolved account when known. Both modes read the same account
   records without additional requests. The top gauge is the five-hour window
-  and the bottom gauge is the seven-day window. Filled segments indicate
-  remaining capacity, a cross marks exhaustion, and hollow segments indicate
-  missing or old data. Hover for the account and any available reading time.
+  and the bottom gauge is the seven-day window. Bar length indicates
+  remaining capacity, a cross marks exhaustion, and hollow bars indicate
+  missing or old data. Each window uses a continuous bar. Choose Monochrome
+  or Color after selecting a quota target. Color follows the menu bar's own
+  appearance and uses the overview's quota colors. Increase Contrast uses
+  the system's monochrome icon. Hover for the account, usage by window and
+  reading time.
 - The effective shared account uses an accent check mark with a tooltip and
-  accessible label. Other recorded selections keep their mode label, independent
+  accessible label. Reserve a fixed marker slot before the account name so
+  the names align. Other recorded selections keep their mode label, independent
   of the account selected for inspection. This indicator is
   not a directory binding or evidence of a running session's login. Watch
   snapshots distinguish the shared recorded selection from global isolated

@@ -128,9 +128,10 @@ Frosted glass, Dark glass or Clear glass. Under **Menu bar quota**, choose
 **Logo only**, **Global account** followed by a tool, or **Fixed account**
 followed by the account. The global tool picker shows the current account when
 known. The upper and lower gauges show remaining capacity for five hours and
-seven days respectively. A cross marks an exhausted window and hollow
-segments mark unavailable or old data. Hover over the icon to see the target
-and any available reading time. Both settings persist across restarts.
+seven days respectively. Choose **Monochrome** or **Color** for the bars.
+A cross marks an exhausted window and a hollow bar marks unavailable or old
+data. Hover over the icon to see the target, usage by window and reading time.
+These settings persist across restarts.
 
 The All filter shows the registered account count. Scroll the Overview to see
 the remaining accounts in tool and account-name order. The count beside each
@@ -794,9 +795,10 @@ macOS の「アプリ設定」にある「概要の背景」で、不透明・�
 ダークガラス・クリアガラスを選べます。「メニューバーの利用枠」では、
 「ロゴのみ」「グローバル」「固定」を選びます。「グローバル」ならツールを、
 「固定」ならアカウントを続けて選びます。グローバルでは確認できた使用中アカウントも表示します。
-ゲージの上段は5時間枠、下段は7日間枠で、塗りつぶしは残量、×は上限到達、
-輪郭だけは古い記録や未確認を示します。アイコンにポインタを合わせると、
-表示先と取得できた時刻を確認できます。これらの設定は再起動後も引き継ぎます。
+利用枠の表示先を選ぶと「白黒」「カラー」を切り替えられます。上段は5時間枠、下段は7日間枠で、
+バーの長さは残量、×は上限到達、輪郭だけは古い記録や未確認を示します。
+アイコンにポインタを合わせると、アカウント、各枠の使用率と取得時刻を確認できます。
+これらの設定は再起動後も引き継ぎます。
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
 行の詳細にある「アカウント管理」で、対象アカウントと認証の状態アイコンを確認できます。

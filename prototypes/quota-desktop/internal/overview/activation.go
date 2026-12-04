@@ -89,6 +89,13 @@ func (a *App) needsReadingRefresh(row Account, now time.Time) bool {
 		a.preSwitchUsage(row) || stale(row, now) || readingTooOld(row.Usage.recordedAt(), now) || len(currentWindows(row, now)) == 0
 }
 
+// RefreshMenuBarQuota reads the existing local or cached quota projection.
+func (a *App) RefreshMenuBarQuota() {
+	if a.overviewStarted && !a.switchPreviewing && a.switchPlan == nil {
+		a.readForeground(true)
+	}
+}
+
 func (a *App) readForeground(force bool) {
 	if a.closed || !a.cliIntent || a.Publish == nil || a.loading || a.mutationRunning() || a.collectionBusy {
 		return

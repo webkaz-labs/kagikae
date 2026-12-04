@@ -16,6 +16,9 @@ type MenuBarQuotaGauge struct {
 type MenuBarQuotaStatus struct {
 	Enabled     bool
 	Colored     bool
+	Previous    bool
+	Account     string
+	NeedsRead   bool
 	Periods     [2]MenuBarQuotaGauge
 	NextChange  time.Time
 	Description string
@@ -125,10 +128,19 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 	}
 	status := MenuBarQuotaStatus{Enabled: true, Colored: a.menuBarQuotaColored, Description: label + " · " + a.text("unknown")}
 	now := a.Now()
-	if row.Usage == nil || a.preSwitchUsage(row) {
-		return status
+	if row.Name != "" && !demo {
+		status.Account = row.key()
+		status.NeedsRead = true
 	}
 	reading := row.Usage
+	if reading == nil {
+		return status
+	}
+	preSwitch := a.preSwitchUsage(row)
+	if preSwitch && (reading.Source != "cache" || reading.Observation == nil ||
+		(reading.Observation.Delivery != "cache_replay" && reading.Observation.Delivery != "remote_response")) {
+		return status
+	}
 	if (reading.Source != "cache" && reading.Source != "local") ||
 		(a.quotaStopped() && !row.QuotaObservedAt.IsZero()) {
 		return status
@@ -151,11 +163,8 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 	}
 
 	staleDescription := label + " · " + a.text("stale") + " · " + evidenceTime
-	if readingTooOld(at, now) || readingTooOld(reading.ObservedAt, now) {
-		status.Description = staleDescription
-		return status
-	}
-
+	old := readingTooOld(at, now) || readingTooOld(reading.ObservedAt, now)
+	previous := old || preSwitch
 	expires := at.Add(readingFreshness)
 	if fileExpires := reading.ObservedAt.Add(readingFreshness); fileExpires.Before(expires) {
 		expires = fileExpires
@@ -163,25 +172,30 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 	var usage []string
 	for i, id := range [...]string{"five_hour", "seven_day"} {
 		w, ok := menuBarQuotaWindow(reading.Windows, id, now)
-		if !ok {
+		if !ok || (old && w.ResetsAt.IsZero()) {
 			continue
 		}
 		status.Periods[i] = MenuBarQuotaGauge{Known: true, Used: w.Used}
 		usage = append(usage, [...]string{"5h", "7d"}[i]+" "+usagePercent(w.Used)+" "+a.text("used"))
 		next := expires
-		if !w.ResetsAt.IsZero() && w.ResetsAt.Before(expires) {
+		if old || (!w.ResetsAt.IsZero() && w.ResetsAt.Before(expires)) {
 			next = w.ResetsAt
 		}
-		if status.NextChange.IsZero() || next.Before(status.NextChange) {
+		if !next.IsZero() && (status.NextChange.IsZero() || next.Before(status.NextChange)) {
 			status.NextChange = next
 		}
 	}
-	if !status.NextChange.IsZero() {
+	if len(usage) != 0 {
+		status.Previous = previous
+		status.NeedsRead = status.Account != "" && (previous || len(usage) < len(status.Periods))
+		if previous {
+			label += " · " + a.text("previousReading")
+		}
 		status.Description = label + " · " + strings.Join(usage, " · ") + "\n" + evidenceTime
 		if a.Collector != nil && !a.collectionEnabled && !demo {
 			status.Description += " · " + a.text("menuBarQuotaCollectionStopped")
 		}
-	} else if reading.hasElapsedReset(now) {
+	} else if old || reading.hasElapsedReset(now) {
 		status.Description = staleDescription
 	} else {
 		status.Description += " · " + evidenceTime

@@ -1,0 +1,38 @@
+package main
+
+import (
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/overview"
+)
+
+func TestTrayQuotaReadSchedulesBoundedChecks(t *testing.T) {
+	var read trayQuotaRead
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	missing := overview.MenuBarQuotaStatus{Enabled: true, Account: "codex/main", NeedsRead: true}
+	first := read.schedule(missing, now)
+	if first.IsZero() || first.Sub(now) > 2*time.Second {
+		t.Fatalf("missing usage did not trigger an early local read: %v", first)
+	}
+	if got := read.schedule(missing, now); !got.Equal(first) {
+		t.Fatalf("redrawing moved the scheduled read: %v", got)
+	}
+	read.at, read.attempts = time.Time{}, 1
+	second := read.schedule(missing, first)
+	if !second.After(first) {
+		t.Fatal("successive reads must be spaced apart")
+	}
+	read.at, read.attempts = time.Time{}, 2
+	if got := read.schedule(missing, second); !got.IsZero() {
+		t.Fatalf("missing usage caused unbounded checks: %v", got)
+	}
+	missing.Account = "codex/side"
+	if got := read.schedule(missing, second); got.IsZero() {
+		t.Fatal("switching to another account did not schedule a read")
+	}
+	missing.NeedsRead = false
+	if got := read.schedule(missing, second); !got.IsZero() || read.attempts != 0 {
+		t.Fatal("a complete reading did not cancel the retry sequence")
+	}
+}

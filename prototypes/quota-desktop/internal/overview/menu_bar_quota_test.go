@@ -252,7 +252,14 @@ func TestMenuBarQuotaEffectiveSelection(t *testing.T) {
 		{"CLI intent", func(a *App) { a.live, a.cliIntent = false, true }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
 		{"connected demo view", func(a *App) { a.live, a.Reader = false, &Reader{} }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
 		{"demo", func(a *App) { a.live = false }, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, "Demo · codex/main"},
-		{"pre-switch", func(a *App) { a.switchUsageAfter = now }, [2]MenuBarQuotaGauge{}, "codex/main · Unknown"},
+		{"unverified pre-switch", func(a *App) { a.switchUsageAfter = now }, [2]MenuBarQuotaGauge{}, "codex/main · Unknown"},
+		{"switch target's cached account reading", func(a *App) {
+			a.switchUsageAfter = now
+			a.Accounts[0].Active, a.Accounts[1].Active = false, true
+			reading := *a.Accounts[1].Usage
+			reading.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
+			a.Accounts[1].Usage = &reading
+		}, [2]MenuBarQuotaGauge{{}, {true, 0}}, "codex/side · Previous · 7d 0% used"},
 		{"fixed", func(a *App) {
 			a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "codex", Account: "side"}
 		}, [2]MenuBarQuotaGauge{{}, {true, 0}}, "codex/side"},
@@ -266,7 +273,8 @@ func TestMenuBarQuotaEffectiveSelection(t *testing.T) {
 			candidate.Accounts = append([]Account(nil), a.Accounts...)
 			tc.edit(candidate)
 			got := candidate.MenuBarQuota()
-			if !got.Enabled || got.Periods != tc.want || !strings.Contains(got.Description, tc.desc) {
+			if !got.Enabled || got.Periods != tc.want || !strings.Contains(got.Description, tc.desc) ||
+				got.Previous != (tc.name == "switch target's cached account reading") {
 				t.Fatalf("got %+v, want %v and %q", got, tc.want, tc.desc)
 			}
 		})
@@ -323,9 +331,13 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 	reading.Windows = []Window{short, long}
 	reading.Windows[0].ResetsAt, reading.Windows[1].ResetsAt = now, now
 	staleTime(reading.ObservedAt)
-	reading.Windows = []Window{short, long}
+	reading.Windows[0] = short
 	reading.ObservedAt = now.Add(-10 * time.Minute)
-	staleTime(reading.ObservedAt)
+	cached := a.MenuBarQuota()
+	if !cached.Previous || !cached.NeedsRead || cached.Periods != [2]MenuBarQuotaGauge{{true, 99.99}, {}} ||
+		!cached.NextChange.Equal(now.Add(time.Minute)) || !strings.Contains(cached.Description, " · Previous · ") {
+		t.Fatalf("expected the unreset window to remain visible as a previous reading: %+v", cached)
+	}
 	for _, at := range []time.Time{{}, now.Add(time.Second)} {
 		reading.ObservedAt = at
 		if got := a.MenuBarQuota(); got.Periods != [2]MenuBarQuotaGauge{} || !got.NextChange.IsZero() {
@@ -335,8 +347,8 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 	reading.ObservedAt = now.Add(-time.Minute)
 	reading.Source = "local"
 	reading.Observation = &Observation{Delivery: "local_file", TimeBasis: "unknown", RecordedAt: quotaRecordTime{now.Add(-10 * time.Minute)}}
-	if got := a.MenuBarQuota(); !got.NextChange.IsZero() || got.Periods != [2]MenuBarQuotaGauge{} {
-		t.Fatalf("recent file timestamp revived old quota record: %+v", got)
+	if got := a.MenuBarQuota(); !got.Previous || !got.NeedsRead || !got.NextChange.Equal(now.Add(time.Minute)) {
+		t.Fatalf("recent file timestamp promoted old quota record: %+v", got)
 	}
 
 	reading.ObservedAt = now.Add(-time.Minute)

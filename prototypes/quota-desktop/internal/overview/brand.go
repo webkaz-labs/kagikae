@@ -26,11 +26,11 @@ func AppMark(c *ui.Context, size float32) ui.Element {
 
 // MarkPNG renders the logo-only menu-bar template.
 func MarkPNG(waiting bool) ([]byte, error) {
-	return menuBarPNG(menuBarHeight, waiting, [2]MenuBarQuotaGauge{}, nil)
+	return menuBarPNG(menuBarHeight, waiting, [2]MenuBarQuotaGauge{}, false, nil)
 }
 
 // MenuBarQuotaPNG renders remaining quota with the five-hour bar above the seven-day bar.
-func MenuBarQuotaPNG(waiting bool, periods [2]MenuBarQuotaGauge, colored, dark bool) ([]byte, error) {
+func MenuBarQuotaPNG(waiting bool, periods [2]MenuBarQuotaGauge, colored, dark, previous bool) ([]byte, error) {
 	var palette *ui.Theme
 	if colored {
 		base := ui.LightTheme()
@@ -39,10 +39,10 @@ func MenuBarQuotaPNG(waiting bool, periods [2]MenuBarQuotaGauge, colored, dark b
 		}
 		palette = nativeTheme(base, ui.Preferences{})
 	}
-	return menuBarPNG(menuBarWidth, waiting, periods, palette)
+	return menuBarPNG(menuBarWidth, waiting, periods, previous, palette)
 }
 
-func menuBarPNG(width int, waiting bool, periods [2]MenuBarQuotaGauge, palette *ui.Theme) ([]byte, error) {
+func menuBarPNG(width int, waiting bool, periods [2]MenuBarQuotaGauge, previous bool, palette *ui.Theme) ([]byte, error) {
 	var svg strings.Builder
 	ink := "currentColor"
 	if palette != nil {
@@ -55,7 +55,7 @@ func menuBarPNG(width int, waiting bool, periods [2]MenuBarQuotaGauge, palette *
 	}
 	if width == menuBarWidth {
 		for i, period := range periods {
-			writeQuotaGauge(&svg, 3+8*i, period, ink, palette)
+			writeQuotaGauge(&svg, 3+8*i, period, ink, previous, palette)
 		}
 	}
 	svg.WriteString(`</svg>`)
@@ -69,8 +69,12 @@ func svgColor(c ui.Color) string {
 	return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 }
 
-func writeQuotaGauge(svg *strings.Builder, y int, period MenuBarQuotaGauge, ink string, palette *ui.Theme) {
-	fmt.Fprintf(svg, `<g transform="translate(18 %d)">`, y)
+func writeQuotaGauge(svg *strings.Builder, y int, period MenuBarQuotaGauge, ink string, previous bool, palette *ui.Theme) {
+	opacity := "1"
+	if previous && period.Known {
+		opacity = ".55"
+	}
+	fmt.Fprintf(svg, `<g transform="translate(18 %d)" opacity="%s">`, y, opacity)
 	used := min(max(period.Used, 0), 100)
 	color := ink
 	if period.Known && palette != nil {

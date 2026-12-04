@@ -19,7 +19,7 @@ func TestMenuBarQuotaPNGBars(t *testing.T) {
 		{"dark", true, true, color.NRGBA{R: 139, G: 214, B: 181, A: 255}, color.NRGBA{R: 227, G: 192, B: 119, A: 255}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data, err := MenuBarQuotaPNG(false, periods, tc.colored, tc.dark)
+			data, err := MenuBarQuotaPNG(false, periods, tc.colored, tc.dark, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -35,6 +35,20 @@ func TestMenuBarQuotaPNGBars(t *testing.T) {
 			for x := 61; x < 74; x++ {
 				if _, _, _, a := img.At(x, 10).RGBA(); a == 0 {
 					t.Fatalf("a gap divides the filled bar and track at %d", x)
+				}
+			}
+			if tc.name == "monochrome" {
+				faded, err := MenuBarQuotaPNG(false, periods, false, false, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				previous, err := png.Decode(bytes.NewReader(faded))
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, _, _, opacity := previous.At(39, 10).RGBA()
+				if opacity == 0 || opacity >= 0xffff {
+					t.Fatalf("previous gauge should remain visible at reduced opacity, got %d", opacity)
 				}
 			}
 			if got := color.NRGBAModel.Convert(img.At(39, 26)); got != tc.bottom {

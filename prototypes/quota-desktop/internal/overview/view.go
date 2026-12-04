@@ -121,16 +121,15 @@ func (a *App) View(c *ui.Context) {
 		if background == OverviewGlass {
 			overviewGlassBezel(c)
 		}
-		a.quickSwitchPreviewNotice(c)
+		overviewTextSurface(ui.Column(c).FillWidth(), background).Children(func() {
+			a.quickSwitchPreviewNotice(c)
+		})
 		if a.quickSwitchOpen {
-			a.quickSwitchView(c)
+			overviewTextSurface(ui.Column(c).Fill(), background).Children(func() { a.quickSwitchView(c) })
 			return
 		}
 		header := ui.Row(c).FillWidth().Wrap().Padding(t.Space(2)).Gap(t.Space(1.5))
-		if background == OverviewGlass {
-			header.Background(overviewGlassLegibilityLayer())
-		}
-		header.Children(func() {
+		overviewTextSurface(header, background).Children(func() {
 			ui.Icon(c, actionIcons["mark"]).Size(18, 18).TextColor(t.Accent).AccessHidden(true)
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
 			ui.Toolbar(c, func() {
@@ -158,10 +157,7 @@ func (a *App) View(c *ui.Context) {
 			}).Label(a.text("actions"))
 		})
 		statusBar := ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(2))
-		if background == OverviewGlass {
-			statusBar.Background(overviewGlassLegibilityLayer())
-		}
-		statusBar.Children(func() {
+		overviewTextSurface(statusBar, background).Children(func() {
 			cliRefresh := a.cliIntent || a.live
 			statusText := a.overviewSourceLabel() + " / " + a.text("usedCompact")
 			if a.Collector != nil {
@@ -186,43 +182,45 @@ func (a *App) View(c *ui.Context) {
 				a.overviewRefreshAction(c.Key("live"), a.text("readCompact"), true)
 			}
 		})
-		if a.loading || a.overviewPending {
-			key := "loading"
-			if a.overviewPending {
-				key = "overviewPending"
-			} else if a.watchRefreshPending {
-				key = "loadingWatchRefresh"
+		overviewTextSurface(ui.Column(c).FillWidth(), background).Children(func() {
+			if a.loading || a.overviewPending {
+				key := "loading"
+				if a.overviewPending {
+					key = "overviewPending"
+				} else if a.watchRefreshPending {
+					key = "loadingWatchRefresh"
+				}
+				ui.Text(c, a.text(key)).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning).Role(ui.RoleStatus)
 			}
-			ui.Text(c, a.text(key)).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning).Role(ui.RoleStatus)
-		}
-		if a.accountPartial && a.live {
-			ui.Text(c, a.text("partial")).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning)
-		}
-		if a.failed {
-			key := "failure"
-			if a.cliIntent && !a.live {
-				key = "initialFailure"
+			if a.accountPartial && a.live {
+				ui.Text(c, a.text("partial")).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Warning)
 			}
-			ui.Text(c, a.text(key)).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Danger).Role(ui.RoleAlert)
-		}
-		a.quickSwitchStatus(c)
-		a.sessionWaitSummary(c, now)
+			if a.failed {
+				key := "failure"
+				if a.cliIntent && !a.live {
+					key = "initialFailure"
+				}
+				ui.Text(c, a.text(key)).Padding(0, t.Space(2)).FontSize(t.Rem(.8)).TextColor(t.Danger).Role(ui.RoleAlert)
+			}
+			a.quickSwitchStatus(c)
+			a.sessionWaitSummary(c, now)
+		})
 		if !a.forecastOpen && forecastAccount == nil {
 			if len(reloginCandidates) != 0 {
-				ui.Row(c).FillWidth().Padding(0, t.Space(2), t.Space(1)).Children(func() {
+				overviewTextSurface(ui.Row(c).FillWidth().Padding(0, t.Space(2), t.Space(1)), background).Children(func() {
 					a.reloginOverviewToggle(c, reloginCandidates)
 				})
 			}
 			if a.reloginOverviewOpen {
-				a.reloginOverviewList(c, reloginRows)
+				overviewTextSurface(ui.Column(c).FillWidth().Grow(1).MinHeight(0), background).Children(func() { a.reloginOverviewList(c, reloginRows) })
 				return
 			}
 		}
 		a.filters(c, providers, now, forecastEvents)
 		if forecastAccount != nil {
-			ui.Scroll(c.Key("forecast-account-detail")).FillWidth().Grow(1).Children(func() { a.detail(c, forecastAccount, now) })
+			overviewTextSurface(ui.Scroll(c.Key("forecast-account-detail")).FillWidth().Grow(1), background).Children(func() { a.detail(c, forecastAccount, now) })
 		} else if a.forecastOpen {
-			a.forecastPanel(c, now, forecastEvents)
+			overviewTextSurface(ui.Column(c).FillWidth().Grow(1).MinHeight(0), background).Children(func() { a.forecastPanel(c, now, forecastEvents) })
 		} else {
 			a.virtualAccounts(c, now, shared)
 		}
@@ -352,10 +350,7 @@ func (a *App) overviewProviders(now time.Time) []string {
 func (a *App) filters(c *ui.Context, providers []string, now time.Time, events []limitEvent) {
 	t := c.Theme()
 	filters := ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(.5)).Label(a.text("filter"))
-	if a.effectiveOverviewBackground(c) == OverviewGlass {
-		filters.Background(overviewGlassLegibilityLayer())
-	}
-	filters.Children(func() {
+	overviewTextSurface(filters, a.effectiveOverviewBackground(c)).Children(func() {
 		tabPadding := t.Space(2)
 		if len(providers) >= 4 {
 			tabPadding = t.Space(1)
@@ -517,7 +512,7 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 				if showSearchEmpty {
 					key = "accountSearchEmpty"
 				}
-				ui.Text(c, a.text(key)).TextColor(t.TextMuted)
+				overviewTextSurface(ui.Text(c, a.text(key)).TextColor(t.TextMuted), a.effectiveOverviewBackground(c))
 			case "previous":
 				a.previousOverviewView(c)
 			}
@@ -531,14 +526,14 @@ func (a *App) providerRow(c *ui.Context, tool string, switchable bool) {
 		identity := ui.Column(c).Grow(1)
 		identity.Children(func() {
 			if a.effectiveOverviewBackground(c) == OverviewGlass {
-				ui.Box(c).Radius(6).Padding(1, t.Space(1)).Background(overviewGlassLegibilityLayer()).
+				overviewTextSurface(ui.Box(c).Radius(6).Padding(1, t.Space(1)), OverviewGlass).
 					Children(func() { toolIdentity(c, tool) })
 			} else {
 				toolIdentity(c, tool)
 			}
 		})
 		if switchable {
-			ui.Text(c, a.text("quickSwitchAction")).Shrink(0).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
+			overviewTextSurface(ui.Text(c, a.text("quickSwitchAction")).Shrink(0).FontSize(t.Rem(.65)).TextColor(t.TextMuted), a.effectiveOverviewBackground(c))
 		}
 	})
 }

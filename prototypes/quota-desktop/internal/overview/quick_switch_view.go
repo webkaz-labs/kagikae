@@ -277,7 +277,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 					if absolutePath(a.Project) {
 						destination = a.text("quickSwitchProjectBinding")
 					}
-					actionButton(c.Key(switchBindingsKey), "folder", destination, false).
+					overviewIconButton(c.Key(switchBindingsKey), "folder", destination, false).
 						Size(36, 36).Padding(0).Shrink(0).
 						FocusBind(&a.focusTarget, switchBindingsKey).OnClick(a.requestSwitchBindings)
 				}

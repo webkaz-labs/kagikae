@@ -90,20 +90,21 @@ func (a *App) overviewAppearanceControls(c *ui.Context) {
 }
 
 func overviewAppearanceSample(c *ui.Context, background OverviewBackground) {
-	ink, shade := ui.Hex("#262c38"), ui.Hex("#f4f5f7")
+	t := overviewTheme(c, background)
+	shade := t.Background
 	switch background {
 	case OverviewTranslucent:
-		shade = ui.RGBA(255, 255, 255, .59)
+		shade = t.Surface.Alpha(.59)
 	case OverviewWhiteText:
-		ink, shade = ui.Hex("#ffffff"), ui.RGBA(13, 18, 28, .87)
+		shade = overviewDarkBackground()
 	case OverviewGlass:
-		ink, shade = ui.Hex("#ffffff"), ui.RGBA(13, 18, 28, .58)
+		shade = ui.RGBA(13, 18, 28, .54)
 	}
 	ui.Box(c).Size(40, 22).Radius(5).Clip().AccessHidden(true).
 		LinearGradient(ui.LinearGradient{From: ui.Hex("#5778a8"), To: ui.Hex("#c2a7c7"), Angle: 145}).
 		Children(func() {
 			ui.Box(c).Fill().Center().Background(shade).Children(func() {
-				ui.Text(c, "Aa").Bold().FontSize(12).TextColor(ink)
+				ui.Text(c, "Aa").Bold().FontSize(12).TextColor(t.Text)
 			})
 		})
 }

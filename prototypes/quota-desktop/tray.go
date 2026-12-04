@@ -192,9 +192,9 @@ func windowPresented(window *mygo.Window) bool {
 func (s *desktopShell) show(a *overview.App) {
 	material := mygo.VibrancyNone
 	switch a.OverviewBackground() {
-	case overview.OverviewTranslucent:
+	case overview.OverviewTranslucent, overview.OverviewWhiteText:
 		material = mygo.VibrancyGlass
-	case overview.OverviewWhiteText, overview.OverviewGlass:
+	case overview.OverviewGlass:
 		material = mygo.VibrancyGlassClear
 	}
 	if s.window == nil || s.window.IsDestroyed() {
@@ -212,6 +212,9 @@ func (s *desktopShell) show(a *overview.App) {
 		})
 	} else if s.material != material {
 		s.window.SetVibrancy(material)
+	}
+	if s.material == mygo.VibrancyGlassClear || material == mygo.VibrancyGlassClear {
+		s.window.SetActiveAppearance(material == mygo.VibrancyGlassClear)
 	}
 	s.material = material
 	s.window.Show()

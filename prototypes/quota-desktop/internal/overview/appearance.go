@@ -89,8 +89,6 @@ func overviewTheme(c *ui.Context, background OverviewBackground) *ui.Theme {
 	if white {
 		t.Text = ui.Hex("#ffffff")
 		t.TextMuted = ui.Hex("#e1e6f2")
-		t.Accent = ui.Hex("#a7cbff")
-		t.AccentText = ui.Hex("#172333")
 	}
 	return t
 }
@@ -103,7 +101,7 @@ func overviewPanelBackground(c *ui.Context, panel ui.Element, background Overvie
 	c.Root().Background(ui.Transparent)
 	switch background {
 	case OverviewWhiteText:
-		panel.Background(ui.RGBA(13, 18, 28, .73))
+		panel.Background(overviewDarkBackground())
 	case OverviewGlass:
 		c.Root().LinearGradient(ui.LinearGradient{
 			From:  ui.RGBA(19, 32, 55, .28),
@@ -129,4 +127,11 @@ func overviewGlassRow(c *ui.Context, selected bool) {
 		Material(glass.Glass{Tint: tint})
 }
 
-func overviewGlassLegibilityLayer() ui.Color { return ui.RGBA(12, 18, 30, .54) }
+func overviewDarkBackground() ui.Color { return ui.RGBA(13, 18, 28, .73) }
+
+func overviewTextSurface(e ui.Element, background OverviewBackground) ui.Element {
+	if background == OverviewGlass {
+		e.Background(ui.RGBA(12, 18, 30, .54))
+	}
+	return e
+}

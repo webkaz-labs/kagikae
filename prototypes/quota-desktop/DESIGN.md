@@ -173,11 +173,14 @@ Acceptance checks:
   actions. It opens the same screens and switch review as their controls.
   Text inputs keep their own keyboard interaction. Escape closes the palette
   and restores focus, and leaving the overview clears the search.
-- The management section selector exposes a labelled tab list and binds its
-  selected tab to the corresponding panel. Arrow keys, Home and End change
-  the section while focus stays in the list. Tab leaves the list without
-  starting a read. A switch progress or result shortcut, when present, is
-  before the selected section's controls in the Tab order.
+- The management window keeps Account, Tool, Project and App in a fixed left
+  sidebar at regular widths. The page heading and actions sit above the
+  independently scrolling detail pane. Narrow windows and larger text can
+  use a horizontal tab strip to give the detail pane more width. The labelled
+  tab list binds the active tab to its panel in either layout. Arrow keys,
+  Home and End change the section while focus stays in the list. Tab leaves
+  the list without starting a read. A switch progress or result shortcut,
+  when present, comes before the selected section's controls in the Tab order.
 - In App settings, the menu bar quota setting defaults to Logo only. Choose
   Global to select a tool and follow its effective global account, or Fixed to
   select one account. The global tool list is available before data loads and

@@ -601,7 +601,9 @@ ages/countdowns update once per minute while the panel is visible. Expired usage
 windows follow the previous-period presentation above; activation reads use only
 local/cache evidence. No reading means unknown capacity.
 
-The management window has Account, Tool, Project and App tabs. With a tab in
+The management sidebar lists Account, Tool, Project and App. Select a section
+to open its detail pane on the right. In narrow windows the sections appear
+as tabs above the detail. With a section in
 focus, use the arrow keys, Home or End to change sections. Account shows
 authentication and switch details. Tool shows the recorded global selection,
 tool locations and Codex sessions. Project holds the shared binding inventory
@@ -1079,7 +1081,9 @@ Chrome で承認し、CLI が選択した認証は、以後の `kae run claude <
 選んだアカウントが概要に表示されるよう、必要に応じて絞り込みを調整します。
 案内の開閉では再ログインのプレビューやプロバイダーへの要求は発生しません。
 概要に戻ると、通常どおり自動更新の設定やキャッシュ済みのアカウント情報を確認する場合があります。
-管理画面には「アカウント」「ツール」「作業先」「アプリ」のタブがあります。タブにフォーカスがあるときは、矢印・Home・End キーで切り替えられます。「アカウント」は認証と切替、
+管理画面の左側に「アカウント」「ツール」「作業先」「アプリ」が並び、右側に詳細が開きます。
+ウィンドウが狭いときは、詳細の上にタブが並びます。項目にフォーカスがあるときは、
+矢印・Home・End キーで切り替えられます。「アカウント」は認証と切替、
 「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。
 「作業先」に全ツール共通の固定一覧と再取得操作をまとめます。「アプリ」には外観、自動計測、
 取得元の設定と kae の場所を置きます。概要の「設定」から「アプリ設定」を直接開き、設定操作にフォーカスを移します。

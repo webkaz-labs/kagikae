@@ -161,7 +161,7 @@ Acceptance checks:
   before the selected section's controls in the Tab order.
 - App settings shows the menu bar logo by default. Choose Global to pick a
   tool and follow its effective global account, or Fixed to pick a specific
-  account. The tool picker lists tools with registered accounts and shows
+  account. The tool picker is available before account data loads and shows
   the resolved global account when known. The new target takes effect once
   selected. With gauges enabled, the upper row shows the five-hour window and
   the lower row shows the seven-day window. Filled segments show

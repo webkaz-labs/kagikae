@@ -1,6 +1,12 @@
 package overview
 
-import "github.com/egoist/mygo/ui"
+import (
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
 
 func (a *App) menuBarQuotaSettings(c *ui.Context) {
 	if a.menuBarQuotaPrefs == nil {
@@ -59,15 +65,16 @@ func (a *App) menuBarQuotaPicker(c *ui.Context, mode menuBarQuotaMode, current m
 			targets[name] = target
 		}
 	}
-	var previous menuBarQuotaTarget
-	for _, row := range visible(a.Accounts, "") {
-		target := menuBarQuotaTarget{Mode: mode, Tool: row.Tool, Account: row.Name}
-		if mode == menuBarQuotaActive {
-			target.Account = ""
+	if mode == menuBarQuotaActive {
+		for _, tool := range slices.Sorted(maps.Keys(tools)) {
+			add(menuBarQuotaTarget{Mode: mode, Tool: tool})
 		}
-		if target != previous && target.valid() {
-			add(target)
-			previous = target
+	} else {
+		for _, row := range visible(a.Accounts, "") {
+			target := menuBarQuotaTarget{Mode: mode, Tool: row.Tool, Account: row.Name}
+			if target.valid() {
+				add(target)
+			}
 		}
 	}
 	selected := label
@@ -81,7 +88,13 @@ func (a *App) menuBarQuotaPicker(c *ui.Context, mode menuBarQuotaMode, current m
 	}
 
 	const key = "settings-menu-bar-quota-target"
-	ui.Select(c.Key(key), &selected, options).MaxWidth(c.Theme().Space(90)).Label(label).
+	pickerKey := key + ":" + string(mode)
+	if mode == menuBarQuotaFixed {
+		// MyGo tracks the highlighted row by index. Close an open picker
+		// when a refreshed account list changes which identity an index names.
+		pickerKey += ":" + strings.Join(options, "\n")
+	}
+	ui.Select(c.Key(pickerKey), &selected, options).MaxWidth(c.Theme().Space(90)).Label(label).
 		FocusBind(&a.managementFocusTarget, key).Tooltip(a.MenuBarQuota().Description).
 		OnChange(func() {
 			if target, ok := targets[selected]; ok {

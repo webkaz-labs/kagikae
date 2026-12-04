@@ -43,12 +43,15 @@ func TestMenuBarQuotaSettings(t *testing.T) {
 		t.Fatal("choosing the mode saved a target before the tool was chosen")
 	}
 	click("ツールを選択")
-	if count := strings.Count(strings.Join(view.Texts(), "\n"), "codex/main"); count != 1 || view.HasText("agy") {
-		t.Fatalf("global picker duplicated a tool or offered one with no accounts: %v", view.Texts())
+	if count := strings.Count(strings.Join(view.Texts(), "\n"), "codex/main"); count != 1 {
+		t.Fatalf("global picker duplicated a tool: %v", view.Texts())
 	}
 	click("codex/main")
 	checkChoice("グローバル", "codex/main")
 	active := a.MenuBarQuota().Periods
+	if active != [2]MenuBarQuotaGauge{{true, 4}, {true, 2}} {
+		t.Fatalf("global mode did not show the selected account's quota: %v", active)
+	}
 
 	click("固定")
 	checkChoice("固定", "アカウントを選択")
@@ -111,6 +114,45 @@ func TestMenuBarQuotaSettings(t *testing.T) {
 		if info.Mode().Perm() != want {
 			t.Errorf("%s has permissions %o, want %o", path, info.Mode().Perm(), want)
 		}
+	}
+}
+
+func TestMenuBarQuotaPickerKeepsKeyboardChoiceOnRefresh(t *testing.T) {
+	a := New(true)
+	a.ConfigureMenuBarQuota(MenuBarQuotaPreferences{Path: filepath.Join(t.TempDir(), "menu-bar-quota.json")})
+	a.managementSection = managementApp
+	view := ui.NewTester(a.ManagementView, 560, 500)
+	click := func(label string) {
+		t.Helper()
+		if err := view.Click(label); err != nil {
+			t.Fatal(err, view.Texts())
+		}
+	}
+	accounts := a.Accounts
+	click("グローバル")
+	click("ツールを選択")
+	view.Key(0, ui.KeyHome)
+	view.Key(0, ui.KeyDown)
+	view.Key(0, ui.KeyDown) // Codex, after Antigravity and Claude.
+	a.Accounts = nil
+	view.Frame()
+	view.Key(0, ui.KeyEnter)
+	if target := a.menuBarQuotaTarget; target.Mode != menuBarQuotaActive || target.Tool != "codex" {
+		t.Fatalf("keyboard selection changed after the account data went away: %+v", target)
+	}
+
+	a.Accounts = accounts
+	view.Frame()
+	click("固定")
+	click("アカウントを選択")
+	view.Key(0, ui.KeyHome)
+	view.Key(0, ui.KeyDown)
+	view.Key(0, ui.KeyDown) // codex/main, after the two Claude accounts.
+	a.Accounts = accounts[2:]
+	view.Frame()
+	view.Key(0, ui.KeyEnter)
+	if target := a.menuBarQuotaTarget; target.Mode != menuBarQuotaActive || target.Tool != "codex" {
+		t.Fatalf("refreshing the open fixed picker committed a different account: %+v", target)
 	}
 }
 

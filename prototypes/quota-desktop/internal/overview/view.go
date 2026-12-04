@@ -755,9 +755,10 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 			case marked && ((effective && (mode == "shared" || mode == "isolated")) || !quickEligible):
 				status := ui.Box(c).Size(overviewSwitchSlotSize, overviewSwitchSlotSize).Center().Tooltip(selectionLabel)
 				if effective && mode == "shared" {
-					status.Radius(overviewActionSize / 2).Background(t.Accent.Alpha(accountActionIdleOpacity)).TextColor(t.Accent)
+					status.Radius(overviewSwitchSlotSize/2).Background(t.Accent.Alpha(.22)).
+						TextColor(t.Accent.Mix(t.Text, .25)).Border(1, t.Accent.Alpha(.55))
 					if c.Preferences().HighContrast {
-						status.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
+						status.Background(t.Text).TextColor(t.Surface).Border(1, t.Text)
 					}
 				}
 				status.Children(func() {

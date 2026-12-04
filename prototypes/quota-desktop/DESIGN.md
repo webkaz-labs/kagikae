@@ -152,7 +152,11 @@ Acceptance checks:
   a dark translucent surface. Clear glass leaves more of the backdrop visible
   between rows and uses a darker text surface with a glass rim. Reduce
   Transparency and Increase Contrast use the opaque surface. The background
-  choice is saved in App settings and applied when the panel opens.
+  choice is saved in App settings and applied when the panel opens. The
+  command palette, switch review card and account detail popup use the
+  overview's raised surface. Give it enough tint to keep the text readable
+  over the list and the desktop. The palette uses the overview's accent for
+  selection, input and keyboard focus.
 - The key-shaped K identifies the app and menu bar. The account switch keeps
   its arrow icon. Standard icon-only actions are frameless at rest and show
   hover, press and focus states. High contrast uses a visible outline.
@@ -957,7 +961,7 @@ pane. The read validates the caller. Use the same source change behavior as
 the selector and keep focus on Herdr.
 Use the same short local observation time in the list, session details and
 embedded activity header. The tooltip and accessibility description retain the
-full date, time and offset.
+full date and time in the device's time zone.
 Do not persist results or use them in quota forecasts. Cancel/invalidate pending
 reads on Apply, Demo and Close; reject superseded callbacks. Worker completion
 must not wait for the UI publisher while Close waits for worker completion.
@@ -1514,9 +1518,8 @@ When a saved-record read succeeds without a usable task subject, distinguish
 an empty tool list from records whose subject is unknown. If refresh removes the focused action,
 move focus to the record information control. Include the reason in that
 control's accessible description.
-Short saved-record timestamps use the device's local clock and include the date
-when it differs from the observation date. Full record details include explicit
-time-zone offsets.
+Saved-record timestamps use the device's local clock. Short timestamps include
+the date when it differs from the observation date.
 
 Observed records show the fixed current-session name, category, record kind,
 permitted times, explicit command exit codes and working-location metadata.

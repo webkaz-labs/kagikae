@@ -263,7 +263,7 @@ The interface cannot inventory other terminal or embedded desktop servers.
 
 Open a row from either Codex source to see its working location, source, observed
 state, timestamp and full identifiers in the same window. Observation times use
-a short local format, with the full timestamp and offset in the tooltip and
+a short local format, with the full local date and time in the tooltip and
 accessibility description. Back or Escape returns
 to the row. On macOS, a validated Herdr row matching the app's launching Codex
 session offers a separate saved-work action beside the row and in its detail.

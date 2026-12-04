@@ -141,8 +141,8 @@ These settings persist across restarts.
 
 The All filter shows the registered account count. Scroll the Overview to see
 the remaining accounts in tool and account-name order. The count beside each
-tool reflects the current search. Choose **Manage account** in a row’s detail
-heading to inspect that account in Management. The Account view gives the
+tool reflects the current search. Choose **Accounts** in the command palette to
+inspect the selected account in Management. The Account view gives the
 selected name room and groups its authentication actions and status icons.
 In Management, settings are grouped by purpose. At narrower widths, controls
 move below their labels and status.
@@ -157,12 +157,12 @@ bottom while keeping overview rows in place. A row shows a short expiry date
 when available. Its tooltip
 gives the full estimate. Details start with quota and account actions. Open the
 supporting information for the reading source, age and saved credential status.
-Use the close icon, select the same row again when exposed, or press Escape to
-close the detail card and
-restore focus to the account.
+The detail header offers **Switch options** when available. Click outside the
+card or press Escape to dismiss it and restore focus to the selected account.
 For a Codex quota record with a timestamp, details show when it was recorded.
 The timestamp's tooltip also shows when the file was updated.
-The refresh icon stays in place while the overview loads. Hover over it for
+The refresh icon sits beside the filters and stays in place while the overview
+loads. Hover over it for the reading source, collection state,
 progress or the reason a refresh failed. Switch icons stay in place and are
 disabled until a usable account reading is available. Account details group usage and
 reset by window. [CLI connection and collection](#cli-connection-and-collection)
@@ -171,8 +171,9 @@ As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
 Eligible live rows have a separate **Switch** icon. Hover over Switch or Re-login
 to see the named action and account. Review and Apply stay in
-the compact panel. **Accounts** opens the Account tab for the selected account.
-Use Left and Right within the toolbar. The **Project** folder icon opens the directory bindings tab. The window also shows recorded
+the compact panel. Use Left and Right within the toolbar to move between
+**Sessions**, **Command palette**, **Settings** and **Hide**. The palette's
+**Project** command opens the directory bindings tab. The window also shows recorded
 global selection, tool places and kae locations. Local management metadata loads in the relevant views. Session
 connections have explicit controls. Demo authentication and management
 examples stay labelled synthetic.
@@ -817,7 +818,7 @@ macOS の「アプリ設定」にある「ウィンドウの背景」で、不�
 これらの設定は再起動後も引き継ぎます。
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
-行の詳細にある「アカウント管理」で、対象アカウントと認証の状態アイコンを確認できます。
+コマンドパレットの「アカウント」で、選択中のアカウントと認証の状態アイコンを確認できます。
 管理画面の設定は用途ごとにまとまっています。幅が狭いと操作は項目名と状態の下に並びます。
 正確な状態や確認時刻は「取得の詳細」にあります。「全体のアカウント切替」は
 別のまとまりで、幅が広いと横、狭い場合や文字が大きい場合は下に並びます。
@@ -829,15 +830,18 @@ macOS の「アプリ設定」にある「ウィンドウの背景」で、不�
 取得元・記録の経過・保存済み認証は必要なときに開いて確認できます。
 Codex の利用枠に時刻の記録があれば「記録時刻」を表示し、そのツールチップで
 ファイル更新時刻も確認できます。記録時刻がない場合は「ファイル更新」と「取得時刻不明」を表示します。
-通常モードでは予測の条件も表示します。閉じるアイコン、表示中の同じ行、Escape で閉じると元の行にフォーカスが戻ります。
+通常モードでは予測の条件も表示します。詳細の見出しには、利用できるときに「切替オプション」が出ます。
+カードの外側をクリックするか Escape を押すと閉じ、元の行にフォーカスが戻ります。
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
 残る場合は、その行を目印にスクロール位置を保ちます。
 対象の行には「切替」と「再ログイン」のアイコンがあり、カーソルを合わせると操作名と対象が出ます。
 切替は同じパネル内で計画確認と実行ができます。
-概要の「アカウント」は選択中のアカウントを管理画面で開きます。ツールバー内は左右の矢印キーで移動できます。
-フォルダーアイコンの「作業先」は作業先タブを開きます。このウィンドウには、グローバルの選択の記録・作業先の固定・
+右上には「セッション」「コマンドパレット」「設定」「隠す」が並び、左右の矢印キーで移動できます。
+コマンドパレットのアイコンにはショートカットも表示します。
+コマンドパレットの「作業先」は作業先タブを開きます。このウィンドウには、グローバルの選択の記録・作業先の固定・
 ツールの場所・kae の保存先を表示します。管理情報は必要な画面で自動取得し、セッション接続は専用の操作から始めます。
-再読み込み中もボタンと一覧の位置を保ち、進行状況や失敗の理由は再読み込みアイコンのツールチップで確認できます。
+再読み込み中もボタンと一覧の位置を保ちます。取得元・計測状態・失敗の理由は、
+フィルター横の再読み込みアイコンのツールチップで確認できます。
 デモの認証状態や管理情報は、架空データと明示します。
 内容が収まらない場合はスクロールできます。外側のクリック・一覧でのEscape・
 「隠す」はパネルを隠し、常駐を続けます。アイコンの右クリックメニューから

@@ -79,7 +79,7 @@ Acceptance checks:
   scroll. Opening the outlook needs no read or history access.
   An eligible estimate in the account list's detail opens and focuses the
   matching outlook row. Closing the outlook restores focus to that estimate,
-  or to the detail's Back action when the estimate is no longer eligible.
+  or to the detail heading when the estimate is no longer eligible.
   Select an event to open its account details without changing the account list.
   Put the selected window first with an outline and a labelled heading while
   its exact period remains in the current detail. If the selected period
@@ -88,10 +88,8 @@ Acceptance checks:
   client response.
   Give a current reached window's known reset emphasis in account details,
   with its countdown and local date on the same line when space permits.
-  The detail Back icon names its destination with a compact visible label and a
-  full accessibility label. Use an icon and tooltip in a narrow inline
-  drawer. Event details return to the outlook and inline details return to
-  the account list.
+  The event detail's Back icon names the outlook with a compact visible label
+  and a full accessibility label.
   From an event detail, Back or Escape restores the event if the same period
   remains visible, or the clock control when it does not. When the account or
   live source disappears, the view returns to the outlook.
@@ -139,10 +137,12 @@ Acceptance checks:
   inset card at the lower edge without changing the quota cells or row positions.
   A compact date identifies a saved login deadline in the row, with its full
   meaning available to assistive technology and in the tooltip.
-  Close the card with its close button, Escape, or a second click on the
-  exposed selected row. Focus returns to the row. Selecting another exposed
-  row changes the detail in place. Refresh progress and failure appear at
-  the refresh control with a tooltip and accessibility status.
+  The card heading contains the account name and, when available, Switch
+  options. Close the card with Escape or a click outside it, including on
+  the selected row. The outside click only dismisses the card. Focus returns
+  to that row. Put refresh and re-login beside the filters. The refresh
+  tooltip describes the source, collection status and any failure. Announce
+  refresh progress and failures to assistive technology.
   Source updates keep the viewport anchor by row identity when that row survives;
   rows above the viewport can be inserted, removed or change height. Account rows
   are built as they enter view, with the framework's overscan; the expanded
@@ -170,11 +170,12 @@ Acceptance checks:
   Provider artwork retains its supplied colors and proportions.
   Selection uses a quiet surface, while focus keeps a distinct native
   indicator. The App settings view presents theme choices directly.
-- The overview toolbar groups Account and Project, Sessions and current
-  records, and Settings and Hide in that order. The toolbar keeps its
-  positions as account details change. In a detail or switch view, place
-  Back on the left and contextual actions on the right.
-- Command+K in the overview opens a searchable palette of the available
+- The overview toolbar exposes Sessions, Command palette, Settings and
+  Hide in that order. Account, Project and current records are palette
+  commands. Keep the toolbar's positions as account details change. In
+  a switch view, place Back on the left and contextual actions on the right.
+- The small shortcut label sits beside the palette icon. Command+K in the
+  overview opens a searchable palette of the available
   actions. It opens the same screens and switch review as their controls.
   Text inputs keep their own keyboard interaction. Use the close icon or
   Escape to close the palette and restore focus. Leaving the overview clears
@@ -434,9 +435,10 @@ preference storage and operational limits. The next slices follow
 ## Operation navigation and feedback
 
 The overview labels updates by their current data source. Settings opens the App
-tab. The Accounts toolbar button opens the Account tab for the Overview selection
-and focuses the tab. The folder button opens Project. The account detail action
-opens Account for the inspected row. Connected views with missing management metadata load it as they open.
+tab. Accounts in the command palette opens and focuses the Account tab for the
+selected account. The palette's Project command opens Project. The outlook event
+detail can open Account for its inspected row. Connected views with missing
+management metadata load it as they open.
 Overview rows keep the expected Claude and Codex quota periods in fixed
 positions. Empty quota cells describe an unavailable measurement and stay
 distinct from a measured zero. Provider identification and account boundaries
@@ -444,7 +446,7 @@ support scanning when the list scrolls. Quota details remain on the inspected ro
 Account management groups identity and authentication separately from global
 switching. These panels use two columns when there is room and stack at smaller
 sizes or with enlarged text. The switch preview owns its impact explanation.
-The toolbar Project entry focuses the directory field in connected mode or the
+The palette's Project entry focuses the directory field in connected mode or the
 storage paths disclosure in the demo. Tab from the directory field reaches the
 explicit read action when it is available.
 Use a compact header with the destination title for the Settings, Sessions and

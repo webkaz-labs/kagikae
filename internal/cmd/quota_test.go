@@ -1351,24 +1351,37 @@ func TestQuotaWatchNDJSONAndGrammar(t *testing.T) {
 	}
 }
 
-func TestSharedQuotaWatchMarksOnlyOptedInStdinProjection(t *testing.T) {
-	for _, flag := range []string{"", "1"} {
-		t.Run("opt_in_"+flag, func(t *testing.T) {
-			app := testApp(t, map[string]string{constants.QuotaRefreshProjectionEnv: flag})
+func TestQuotaWatchMarksOnlyOptedInStdinProjection(t *testing.T) {
+	for _, tc := range []struct {
+		name, flag string
+		mode       quotaFlags
+		local      bool
+	}{
+		{name: "shared-file without opt-in", mode: quotaFlags{includeLocalUsage: true, fullInventory: true, codexSharedFile: "main"}},
+		{name: "shared-file", flag: "1", mode: quotaFlags{includeLocalUsage: true, fullInventory: true, codexSharedFile: "main"}},
+		{name: "include-local-usage", flag: "1", mode: quotaFlags{includeLocalUsage: true}},
+		{name: "local-only", flag: "1", local: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, map[string]string{constants.QuotaRefreshProjectionEnv: tc.flag})
 			ready := make(chan struct{}, 1)
 			ready <- struct{}{}
 			close(ready)
 			refresh := &quotaRefreshInput{ready: ready}
 			code, out := captureStdout(t, func() int {
-				return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, make(chan time.Time),
-					quotaFlags{includeLocalUsage: true, fullInventory: true, codexSharedFile: "main"}, refresh)
+				opts := commonOpts{Format: formatJSON}
+				ticks := make(chan time.Time)
+				if tc.local {
+					return runLocalQuotaWatch(t.Context(), app, opts, ticks, refresh)
+				}
+				return runQuotaWatchWithUsage(t.Context(), app, opts, ticks, tc.mode, refresh)
 			})
 			lines := strings.Split(strings.TrimSpace(out), "\n")
 			if code != 0 || len(lines) < 2 {
 				t.Fatalf("watch code=%d output=%s", code, out)
 			}
 			for i, line := range lines {
-				want := flag == "1" && i == len(lines)-1
+				want := tc.flag == "1" && i == len(lines)-1
 				var fields map[string]json.RawMessage
 				if err := json.Unmarshal([]byte(line), &fields); err != nil {
 					t.Fatal(err)

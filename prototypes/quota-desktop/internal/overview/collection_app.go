@@ -80,7 +80,9 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	tray := a.trayQuotaPending
 	// Replace saved authentication on every snapshot; an older CLI's omission
 	// cannot carry a classification across a possible credential change.
-	a.cancelOverviewRead()
+	if !tray || !a.watchRefreshPending || snapshot.RefreshProjection {
+		a.cancelOverviewRead()
+	}
 	var isolated map[string]string
 	if snapshot.SelectionState == "known" {
 		isolated = indexIsolatedSelections(*snapshot.Isolated)
@@ -113,7 +115,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
-	a.revalidateSwitchPreview(rows, tray)
+	a.revalidateSwitchPreview(rows, tray || snapshot.RefreshProjection)
 	a.replaceOverview(rows)
 	a.isolatedSelections = isolated
 	if snapshot.SharedClaudeUsage != nil {
@@ -128,7 +130,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	a.accountPartial = false
 	a.accountObservedAt = snapshot.ObservedAt
 	a.reconcile()
-	if !tray && snapshot.Phase == "complete" && !snapshot.RefreshProjection {
+	if snapshot.Phase == "complete" && !snapshot.RefreshProjection {
 		a.refreshAutomaticRenewal()
 	}
 	if scope != a.managementScope() {
@@ -136,8 +138,8 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	}
 }
 
-func (a *App) revalidateSwitchPreview(rows []Account, tray bool) {
-	if a.quickSwitchAuto || (tray && (a.switchPreviewing || a.switchPlan != nil)) {
+func (a *App) revalidateSwitchPreview(rows []Account, preserveMatching bool) {
+	if a.quickSwitchAuto || (preserveMatching && (a.switchPreviewing || a.switchPlan != nil)) {
 		if target, ok := a.switchTarget(); ok {
 			before, wasKnown := recordedSwitchSelection(a.Accounts, target.Tool)
 			after, known := recordedSwitchSelection(rows, target.Tool)

@@ -609,8 +609,13 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 		t.Fatal("tray read blocked the switch preview")
 	}
 	deliver()
+	if !a.trayQuotaPending || a.switchPlan != plan {
+		t.Fatal("scheduled snapshot consumed the pending refresh or invalidated the matching switch preview")
+	}
+	snapshot.RefreshProjection = true
+	deliver()
 	if a.trayQuotaPending || a.switchPlan != plan {
-		t.Fatal("quota-only tray refresh invalidated a matching switch preview")
+		t.Fatal("requested snapshot did not finish the refresh with its matching switch preview intact")
 	}
 }
 

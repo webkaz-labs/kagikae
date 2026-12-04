@@ -213,14 +213,11 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	if refresh != nil {
 		collector.owners = new(sharedUsageOwners)
 		collector.retained = map[toolAccount]quotaSampledRow{}
-		markProjection := mode.codexSharedFile != "" && app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1"
 		project = func() (quotaSnapshot, error) {
-			report, err := app.projectQuotaSnapshot(ctx, collector.owners, collector)
-			report.RefreshProjection = markProjection
-			return report, err
+			return app.projectQuotaSnapshot(ctx, collector.owners, collector)
 		}
 	}
-	return runQuotaStream(ctx, opts, ticks, refresh, project, func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
+	return runQuotaStream(ctx, opts, ticks, refresh, project, app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1", func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
 		report, samples, err := collector.tickWithUsage(ctx, mode.includeLocalUsage, publish)
 		if err != nil || ctx.Err() != nil {
 			return report, err
@@ -260,12 +257,12 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput) int {
 	var owners sharedUsageOwners
 	project := func() (quotaSnapshot, error) { return app.localQuotaSnapshot(ctx, &owners) }
-	return runQuotaStream(ctx, opts, ticks, refresh, project, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
+	return runQuotaStream(ctx, opts, ticks, refresh, project, app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1", func(func(quotaSnapshot) error) (quotaSnapshot, error) {
 		return project()
 	})
 }
 
-func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput, project func() (quotaSnapshot, error), tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
+func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput, project func() (quotaSnapshot, error), markProjection bool, tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
 	publish := func(report quotaSnapshot) error {
@@ -285,6 +282,7 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 		var err error
 		if requested {
 			report, err = project()
+			report.RefreshProjection = markProjection
 		} else {
 			report, err = tick(publish)
 		}

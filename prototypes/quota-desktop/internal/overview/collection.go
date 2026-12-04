@@ -398,7 +398,7 @@ func (c *Collector) selectCodexSharedFile(account string) {
 }
 
 func (s quotaSnapshot) validLocalOnly() bool {
-	if s.Phase != "complete" || s.RefreshProjection {
+	if s.Phase != "complete" {
 		return false
 	}
 	for _, row := range s.Accounts {

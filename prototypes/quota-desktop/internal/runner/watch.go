@@ -104,7 +104,7 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 	if shared || slices.Contains(args, "--codex-live-file") {
 		cmd.Env = append(cmd.Env, quotaLiveFileStatusEnv+"=1", quotaLiveFileUsedEnv+"=1")
 	}
-	if shared {
+	if withRefresh {
 		cmd.Env = append(cmd.Env, quotaProjectionEnv+"=1")
 	}
 	cmd.WaitDelay = 100 * time.Millisecond

@@ -60,12 +60,15 @@ func TestMain(m *testing.M) {
 		} else if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "" || os.Getenv("KAE_QUOTA_LIVE_FILE_USED") != "" {
 			os.Exit(3)
 		}
-		projection := os.Getenv("KAE_QUOTA_REFRESH_PROJECTION")
-		if (mode == "shared-file" && projection != "1") || (mode != "shared-file" && projection != "") {
-			os.Exit(3)
-		}
 		if strings.HasPrefix(mode, "refresh-") {
 			args = []string{"quota", "watch", "--local-only", "--json", "--refresh-stdin"}
+		}
+		projection := ""
+		if slices.Contains(args, "--refresh-stdin") {
+			projection = "1"
+		}
+		if os.Getenv("KAE_QUOTA_REFRESH_PROJECTION") != projection {
+			os.Exit(3)
 		}
 		withTrend := slices.Contains(args, "--include-local-usage")
 		trend := os.Getenv("KAE_QUOTA_FORECAST_TREND")

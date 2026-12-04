@@ -567,7 +567,7 @@ func TestQuotaStreamCancellationStillSuppressesUnrelatedError(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	code, out := captureStdout(t, func() int {
-		return runQuotaStream(ctx, commonOpts{Format: formatJSON}, nil, nil, nil, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
+		return runQuotaStream(ctx, commonOpts{Format: formatJSON}, nil, nil, nil, false, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
 			cancel()
 			return quotaSnapshot{}, errors.New("fixture ordinary read failure")
 		})
@@ -582,7 +582,7 @@ func TestQuotaStreamLocalizesRevocationFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	code, out := captureStderr(t, func() int {
-		return runQuotaStream(ctx, commonOpts{Format: formatText}, nil, nil, nil, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
+		return runQuotaStream(ctx, commonOpts{Format: formatText}, nil, nil, nil, false, func(func(quotaSnapshot) error) (quotaSnapshot, error) {
 			cancel()
 			return quotaSnapshot{}, quotaHistoryRevocationError{l10n.Errorf("cannot write quota history")}
 		})

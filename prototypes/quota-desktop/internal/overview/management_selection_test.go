@@ -684,6 +684,7 @@ func TestManagementCollapsedProjectBinding(t *testing.T) {
 
 func TestManagementProjectBoundAccountRoute(t *testing.T) {
 	a, calls := managementNavigationFixture(t)
+	a.overviewBackground = OverviewTranslucent
 	pin := &a.management.Pins[0]
 	a.setProject(pin.Directory)
 	a.SetManagementAccount("claude/main")

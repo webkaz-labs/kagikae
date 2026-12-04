@@ -867,7 +867,7 @@ func (a *App) connectedProjectBinding(c *ui.Context, pin binding, compact bool, 
 				a.inspectProjectAccount(pin.Directory, tool, account)
 			}).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-					providerMark(c, tool, 14)
+					a.managementProviderMark(c, tool, 14)
 					ui.Text(c, label).FontSize(t.Rem(.85))
 					ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
 				})

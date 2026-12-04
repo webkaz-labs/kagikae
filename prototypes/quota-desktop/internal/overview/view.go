@@ -773,10 +773,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 			case marked && ((effective && (mode == "shared" || mode == "isolated")) || !quickEligible):
 				status := ui.Box(c).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Center().Tooltip(selectionLabel)
 				if effective && mode == "shared" {
-					status.Radius(overviewSwitchBadgeSize/2).Background(t.Accent.Alpha(.22)).
-						TextColor(t.Accent.Mix(t.Text, .25)).Border(1, t.Accent.Alpha(.55))
+					status.TextColor(t.Accent.Mix(t.Text, .25))
 					if c.Preferences().HighContrast {
-						status.Background(t.Text).TextColor(t.Surface).Border(1, t.Text)
+						status.Radius(overviewSwitchBadgeSize/2).Background(t.Text).TextColor(t.Surface).Border(1, t.Text)
 					}
 				}
 				status.Children(func() {
@@ -892,9 +891,23 @@ func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTa
 	if _, known := recordedSwitchSelection(a.Accounts, target.Tool); known {
 		label = a.text("quickSwitchDirect") + " · " + target.Tool + " / " + target.Account
 	}
-	accountAction(c.Key("quick-switch:"+rowKey), "mark", label, false, a.quickSwitchDisabledReason(), overviewSwitchBadgeSize, overviewSwitchGlyphSize).
+	reason := a.quickSwitchDisabledReason()
+	button := actionButtonBase(c.Key("quick-switch:"+rowKey), "mark", label, false).
+		Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Shrink(0).Padding(0).Center().Disabled(reason != "").
 		FocusBind(&a.focusTarget, "quick-switch:"+rowKey).HandleInput(ignoreRepeatedActivation).
 		OnClick(func() { a.startOverviewSwitch(rowKey) })
+	if !c.Preferences().HighContrast {
+		muted := c.Theme().TextMuted
+		button.TextColor(muted)
+		if reason != "" {
+			button.Background(ui.Transparent).TextColor(muted.Alpha(.6))
+		}
+	}
+	if reason != "" {
+		button.Description(reason).Tooltip(label + " · " + reason)
+	} else {
+		button.Tooltip(label)
+	}
 }
 
 func (a *App) summary(row Account, now time.Time) string {

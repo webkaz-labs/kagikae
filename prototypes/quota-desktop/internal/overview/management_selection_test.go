@@ -694,6 +694,7 @@ func TestManagementProjectBoundAccountRoute(t *testing.T) {
 	a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "alt"})
 	a.managementOrigin = switchBindingsKey
 	tt := ui.NewTester(a.ManagementView, 560, 650)
+	tt.SetVibrancy(true)
 	const link = "Inspect account · codex / main"
 	if _, ok := tt.AccessByRole(ui.RoleButton, link); ok || !tt.HasText("codex / main") {
 		t.Fatal("switch bindings offered account inspection")

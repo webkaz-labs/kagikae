@@ -95,10 +95,10 @@ connected and a normal startup window is open, the app can load saved readings
 while waiting for the first watch result. Each outlined account row shows
 its reported quota windows at a glance. Claude and Codex keep the 5h and 7d
 positions visible when a measurement is missing. A dash in a quota cell
-means there is no measurement for that period. When all readings have
-expired, available percentages are labeled as previous readings.
-A measured 0% keeps its number and meter. Reached limits show the time left
-and the local reset time.
+means there is no measurement for that period. Fresh readings show the time
+until reset alongside usage. A measured 0% keeps its number and meter. Reached
+limits also show the local reset time. A small reset glyph indicates that
+the recorded reset time has passed. Open the row for the previous reading.
 The search icon or Command+F (Ctrl+F on Windows and Linux) narrows the current
 tool filter by account name. Search uses case-insensitive partial matching.
 Command+K (Ctrl+K on Windows and Linux) opens the command palette in the
@@ -391,9 +391,8 @@ for automatic-renewal status and cached account data.
 
 Each reading keeps its original source and timestamp. For a local file, the
 account details show the update time and the unknown reading time side by side.
-After a reset, its percentage remains a neutral previous-period
-record; current capacity is unknown
-and has no ETA. Expired windows share one compact summary line in the account row.
+After a reset, the row uses a reset glyph. Previous usage remains available
+with its original evidence in the row details.
 In the default mode the source label's help explains retained readings. The
 refresh control's help describes how the selected mode updates the overview.
 Select the row for its original source and full observation/reset dates. If a later projection
@@ -654,10 +653,12 @@ this prototype.
 
 ### Explicit global account switch
 
-After a valid CLI inventory arrives, choose Switch beside the target Claude or
-Codex row. That explicit action gets the plan and opens its review in the same
-panel; the separate Apply executes only a matching successful plan. Back before
-Apply cancels the review and restores the list position and source control.
+The switch icon at the start of the row applies the target in the current
+known global environment. Codex checks running turns and reconnects terminals
+on the managed daemon. An open ChatGPT app prompts for confirmation before
+it quits and reopens. Open Switch options from the account details to choose
+a different environment or restart policy. A review applies only a matching
+successful plan. Back before Apply restores the list position and source control.
 During execution, Back returns to the list. The overview keeps the original
 target, environment, restart policy and reported outcome together, including
 after hiding and reopening. When the CLI reports a failed, pending or unverified
@@ -780,8 +781,8 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 件数を押すとセッション一覧が開き、待機中の行を選ぶとその観測の詳細が開きます。
 枠線で区切ったアカウント行で、期間ごとの使用率を確認できます。Claude と Codex では、
 記録が欠けていても5時間枠と週間枠の位置を保ちます。「—」は記録がない枠を示します。
-現在の枠がすべてリセット済みなら、取得済みの値に「前回」と付きます。観測できた0%には数値と
-メーターが付きます。100%到達時はリセットまでの時間と時刻を表示します。
+取得した使用率の横にリセットまでの時間を表示します。100%に達した枠では時刻も表示します。
+記録されたリセット時刻を過ぎた枠はリセットの印で示し、以前の使用率は行の詳細で確認できます。
 行を開くと、リセット・取得時刻・予測を詳しく確認できます。ツールチップにも
 リセット情報が出ます。古い記録は時計と無彩色で示し、自動更新できない場合は
 状態アイコンのツールチップで理由を確認できます。有効なグローバルの
@@ -1111,9 +1112,11 @@ ACP接続は、この試作には含みません。
 
 ### グローバルのアカウント切替
 
-CLI の有効な一覧を取得した後、Claude または Codex の対象行の「切替」を押すと、
-同じパネルに既定の共有環境の計画を表示します。「独立環境」を選んだら「切替の計画を確認」を押します。
-実行には、対象・環境・再起動方針が一致する計画が必要です。実行前に一覧へ戻ると確認を取り消し、
+行の左の切替アイコンを押すと、確認できた現在のグローバル環境で対象アカウントに切り替えます。
+Codex は実行中のターンを確認し、管理デーモンを使う端末を同じ会話に再接続します。
+ChatGPT が開いている場合は、終了して開き直す前に確認を出します。
+環境や再起動方針を選ぶには、行の詳細から「切替オプション」を開きます。
+確認画面では、対象・環境・再起動方針が一致する計画を実行できます。実行前に一覧へ戻ると確認を取り消し、
 元の位置と操作へフォーカスを戻します。実行中も一覧へ戻れます。パネルを隠して開き直した後も、
 一覧で元の対象・環境・再起動方針・報告された結果をまとめて確認できます。
 再起動の失敗・未完了・未確認などを CLI が報告した場合は、認証情報の適用結果の横に「再起動を確認」と表示します。

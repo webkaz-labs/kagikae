@@ -120,6 +120,10 @@ Acceptance checks:
   A missing period shows a neutral dash in its usual position and is announced
   as unknown. A measured zero has its period, percentage and meter. Other
   providers show their reported windows and the scope of quota tracking.
+  Fresh periods put a muted countdown beside usage. Once a recorded reset
+  time passes, the cell shows a small reset glyph and drops the previous
+  percentage. Announce what the record says and preserve the old value in
+  details. Fresh exhausted windows retain the countdown and local reset time.
   Meters do not animate or request extra refreshes.
 - Account selection survives refresh when the account remains visible. Changing
   the tool filter or the account-name search picks the first visible account if
@@ -187,8 +191,8 @@ Acceptance checks:
   the system's monochrome icon. Hover for the account, usage by window and
   reading time.
 - The effective shared account uses an accent check mark with a tooltip and
-  accessible label. Reserve a fixed marker slot before the account name so
-  the names align. Other recorded selections keep their mode label, independent
+  accessible label. Share a fixed slot before the name with the switch action
+  and its inline progress so the names align. Other recorded selections keep their mode label, independent
   of the account selected for inspection. This indicator is
   not a directory binding or evidence of a running session's login. Watch
   snapshots distinguish the shared recorded selection from global isolated
@@ -745,12 +749,18 @@ those native lifecycle behaviors or live-provider forecast accuracy.
 
 ## Explicit global account switching
 
-The switch interaction policy is recorded in [Approval — native switch interaction policy (2026-11-17)](../../docs/ROADMAP.md#approval--native-switch-interaction-policy-2026-11-17).
-With `--kae-binary`, an explicit sibling Switch action on each eligible live
-Claude or Codex account opens a compact review in the same overview panel. It
-starts one dry-run for that target; ordinary account selection remains inspection
-only. The row action is not nested inside the inspection button. Management
-retains the advanced switching surface. Synthetic accounts cannot be execution targets. This native slice
+With `--kae-binary`, the switch action at the start of an eligible live
+Claude or Codex row previews and applies the target in the current recorded
+global environment. It uses one click when that environment is known.
+A shared Codex switch uses the CLI's managed turn wait and handoff so open
+managed terminals can reconnect to the same conversation.
+The inline request uses `--json` without `--no-restart` or `--yes`.
+When the preview detects an open ChatGPT app, show a warning in the review
+and require Apply before allowing the CLI to quit and relaunch it. A missing
+global selection opens the review for an explicit choice. Opening the row
+inspects it and exposes Switch options, including for the active account.
+The switch action is a sibling of the row disclosure. Management retains
+the advanced switching surface. Synthetic accounts cannot be execution targets. This native slice
 also refuses hyphen-leading account names, including `-`, `--`, `--config` and
 `--yes`, before invoking the switch command; the CLI argument grammar treats them
 as flags. The same
@@ -778,19 +788,17 @@ While collection is enabled, the explicit check reports selection separately
 and the watch continues to own the overview. An older CLI without the selection field keeps the
 mode unknown. Its shared selection uses a neutral label.
 
-The row's switch action uses a quiet circular opposed-arrow mark, visible without
-hover, with a localized Review global switch caption in the provider heading. Its accessible
-name and tooltip retain the full tool, account and global/shared scope. The
-recorded active-account indicator remains separate from this action. Reclaimed
-width serves account names and quota labels. The review reuses provider artwork
-and a quiet, focusable plan-details disclosure; Apply remains the explicit primary
-action. Compare narrow layouts, large text, contrast and focus before adoption
-under [the native management sequence](../../docs/ROADMAP.md#native-management-sequence).
+The left slot shows the opposed-arrow action, progress on its target, or
+the status of the effective account. Keep the last observed status on the
+outgoing row during an inline apply. Check the result against subsequent
+overview readings before drawing the new active mark. With collection stopped,
+an inline apply requests a cached read. An active direct terminal can keep its
+previous login. Reopen the conversation with the CLI when needed.
 
 The review defaults to shared mode and shows an environment selector above its
 effects. A mode change cancels the previous plan, clears any restart choice, and
 requires an explicit new preview. The same selected mode is part of the operation
-identity through preview, Apply, and the result. Leave-running is the default
+identity through preview, Apply, and the result. The separate switch review starts with leave-running
 (`--no-restart`). The explicit managed-restart choice
 uses `--yes` instead: it allows the CLI's managed codex daemon restart and, where
 applicable, ChatGPT quit/relaunch, which can interrupt work. The UI does not launch
@@ -818,17 +826,13 @@ the preview. A preview is advisory, not a reservation or a guarantee of complete
 preflight; the CLI resolves and validates again at execution. Failed or timed-out
 previews enable a new preview, never Apply.
 
-The compact route groups the target, global scope, environment selector and
-the selected environment's effects. Shared mode also shows the restart choice
-or its fixed explanation. Leave-running stays the default.
-The first dedicated Switch action may obtain its preview immediately; a separate
-Apply always requires a successful matching preview. A restart-policy change
-invalidates the plan, and any replacement preview follows an explicit operation
-action. When a watch update discards a pending or successful preview, explain
-the update next to Preview and keep Apply disabled until a new preview
-succeeds. It never applies automatically. Isolated uses the same preview/Apply
-structure with `-i` and always uses `--no-restart`. Full plan details remain reachable without
-requiring another management-window journey for the default switch.
+The compact review groups the target, global scope, environment selector
+and selected environment's effects. Shared mode also shows the restart choice
+or its fixed explanation. Apply requires a successful matching preview.
+Changing the policy invalidates the plan. When a watch update discards a
+pending or successful preview, explain the update and require a fresh plan.
+Work from an isolated environment applies with `-i` and `--no-restart`.
+Full plan details stay in the overview panel.
 The completed compact preview's notification includes the outcome, account,
 scope and restart policy. Deliver it at most once and only in a visible frame,
 keeping keyboard focus in place. An explicit retry can announce its own result.

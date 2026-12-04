@@ -83,15 +83,15 @@ func managementIconAction(c *ui.Context, icon, label string) ui.Element {
 		Size(overviewActionSize, overviewActionSize).Shrink(0).Padding(0).Center()
 }
 
-func accountAction(c *ui.Context, icon, label string, warning bool, disabledReason string) ui.Element {
+func accountAction(c *ui.Context, icon, label string, warning bool, disabledReason string, size, glyphSize float32) ui.Element {
 	t := c.Theme()
 	tone := t.Accent
 	if warning {
 		tone = t.Warning
 	}
 	disabled := disabledReason != ""
-	button := ui.ButtonBase(c).Label(label).Size(overviewActionSize, overviewActionSize).
-		Radius(overviewActionSize / 2).Center().Shrink(0).Disabled(disabled).
+	button := ui.ButtonBase(c).Label(label).Size(size, size).
+		Radius(size / 2).Center().Shrink(0).Disabled(disabled).
 		Background(tone.Alpha(accountActionIdleOpacity)).TextColor(tone)
 	if disabled {
 		button.Description(disabledReason).Tooltip(label + " · " + disabledReason)
@@ -112,7 +112,7 @@ func accountAction(c *ui.Context, icon, label string, warning bool, disabledReas
 		button.Background(tone.Alpha(.18))
 	}
 	button.Children(func() {
-		ui.Icon(c, actionIcons[icon]).Size(accountActionGlyphSize, accountActionGlyphSize).AccessHidden(true)
+		ui.Icon(c, actionIcons[icon]).Size(glyphSize, glyphSize).AccessHidden(true)
 	})
 	return button
 }

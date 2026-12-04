@@ -116,7 +116,7 @@ func (a *App) openReloginOverview() {
 }
 
 func reloginIconButton(c *ui.Context, label string, warning bool) ui.Element {
-	return accountAction(c, "key", label, warning, "")
+	return accountAction(c, "key", label, warning, "", overviewActionSize, accountActionGlyphSize)
 }
 
 func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {

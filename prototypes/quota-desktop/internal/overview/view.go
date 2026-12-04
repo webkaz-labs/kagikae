@@ -13,6 +13,8 @@ const (
 	overviewFilterKey         = "filter:"
 	sharedClaudeDisclosureKey = "shared-claude-record"
 	overviewSwitchSlotSize    = 28
+	overviewSwitchBadgeSize   = 24
+	overviewSwitchGlyphSize   = 16
 )
 
 func (a *App) View(c *ui.Context) {
@@ -745,17 +747,19 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				mode = "isolated"
 			}
 		}
-		slot := ui.Column(c).AlignSelf(ui.Start).Shrink(0).Padding(0, 0, 0, t.Space(.5))
+		inset := t.Space(.5)
+		slot := ui.Column(c).MinWidth(overviewSwitchSlotSize+inset).
+			AlignItems(ui.Center).Shrink(0).Padding(0, 0, 0, inset)
 		slot.Children(func() {
 			switch {
 			case a.overviewSwitchPending(rowKey):
-				ui.Box(c.Key("quick-switch:"+rowKey)).Size(overviewSwitchSlotSize, overviewSwitchSlotSize).Center().Role(ui.RoleStatus).
+				ui.Box(c.Key("quick-switch:"+rowKey)).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Center().Role(ui.RoleStatus).
 					Label(a.text("quickSwitchRunning")).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).
 					Children(func() { ui.Spinner(c).Size(14, 14).AccessHidden(true) })
 			case marked && ((effective && (mode == "shared" || mode == "isolated")) || !quickEligible):
-				status := ui.Box(c).Size(overviewSwitchSlotSize, overviewSwitchSlotSize).Center().Tooltip(selectionLabel)
+				status := ui.Box(c).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Center().Tooltip(selectionLabel)
 				if effective && mode == "shared" {
-					status.Radius(overviewSwitchSlotSize/2).Background(t.Accent.Alpha(.22)).
+					status.Radius(overviewSwitchBadgeSize/2).Background(t.Accent.Alpha(.22)).
 						TextColor(t.Accent.Mix(t.Text, .25)).Border(1, t.Accent.Alpha(.55))
 					if c.Preferences().HighContrast {
 						status.Background(t.Text).TextColor(t.Surface).Border(1, t.Text)
@@ -763,7 +767,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				}
 				status.Children(func() {
 					if effective && mode == "shared" {
-						ui.Icon(c, actionIcons["check"]).Size(accountActionGlyphSize, accountActionGlyphSize).AccessHidden(true)
+						ui.Icon(c, actionIcons["check"]).Size(overviewSwitchGlyphSize, overviewSwitchGlyphSize).AccessHidden(true)
 					} else {
 						icon := "mark"
 						if effective && mode == "isolated" {
@@ -775,7 +779,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 			case quickEligible:
 				a.quickSwitchRowAction(c, rowKey, quickTarget)
 			default:
-				ui.Box(c).Size(overviewSwitchSlotSize, overviewSwitchSlotSize).AccessHidden(true)
+				ui.Box(c).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).AccessHidden(true)
 			}
 		})
 		button := ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Basis(0).MinWidth(0).
@@ -874,7 +878,7 @@ func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTa
 	if _, known := recordedSwitchSelection(a.Accounts, target.Tool); known {
 		label = a.text("quickSwitchDirect") + " · " + target.Tool + " / " + target.Account
 	}
-	accountAction(c.Key("quick-switch:"+rowKey), "mark", label, false, a.quickSwitchDisabledReason()).Size(overviewSwitchSlotSize, overviewSwitchSlotSize).
+	accountAction(c.Key("quick-switch:"+rowKey), "mark", label, false, a.quickSwitchDisabledReason(), overviewSwitchBadgeSize, overviewSwitchGlyphSize).
 		FocusBind(&a.focusTarget, "quick-switch:"+rowKey).HandleInput(ignoreRepeatedActivation).
 		OnClick(func() { a.startOverviewSwitch(rowKey) })
 }

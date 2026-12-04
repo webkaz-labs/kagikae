@@ -153,6 +153,11 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	if !ok {
 		t.Fatal("initial list has no dedicated global switch action")
 	}
+	row := accountDisclosure(t, tt, "codex / side").Bounds
+	button := switchAction.Bounds
+	if button.W != 24 || button.H != 24 || math.Abs(float64(button.Y+button.H/2-row.Y-row.H/2)) > 1 {
+		t.Fatalf("expected a 24-point switch centered on its account row, got %v with row %v", button, row)
+	}
 	for _, state := range []struct {
 		loading, failed, collecting, applyingPin bool
 		reason                                   string

@@ -597,7 +597,8 @@ func (a *App) ManagementView(c *ui.Context) {
 	if a.managementSection == managementProject && a.pinPreview != nil {
 		c.OnShortcut(0, ui.KeyEscape, a.closeProjectPinPreview)
 	}
-	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
+	background := a.effectiveOverviewBackground(c)
+	c.SetTheme(overviewTheme(c, background))
 	t := c.Theme()
 	lang, font := "en", ""
 	if a.Japanese {
@@ -614,7 +615,12 @@ func (a *App) ManagementView(c *ui.Context) {
 			notice = "managementDemoAccounts"
 		}
 	}
-	ui.Column(c).Fill().Lang(lang).Font(font).Background(t.Background).TextColor(t.Text).Children(func() {
+	root := ui.Column(c).Fill().Lang(lang).Font(font).TextColor(t.Text)
+	overviewPanelBackground(c, root, background)
+	overviewTextSurface(root, background).Children(func() {
+		if background == OverviewGlass {
+			overviewGlassBezel(c)
+		}
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(t.Space(2), t.Space(3), t.Space(1)).Gap(t.Space(2)).Children(func() {
 			ui.Row(c).Grow(1).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				ui.Text(c, a.managementHeading()).Bold().FontSize(t.Rem(1.15)).Role(ui.RoleHeading).Level(1)
@@ -678,7 +684,7 @@ func (a *App) ManagementView(c *ui.Context) {
 				return
 			}
 			if preview := a.sessionActivity; preview != nil && preview.backToList {
-				ui.Box(c).FillWidth().Grow(1).Children(func() { preview.View(c) })
+				ui.Box(c).FillWidth().Grow(1).Children(func() { preview.contentView(c, ui.Transparent) })
 				return
 			}
 			if showSession {

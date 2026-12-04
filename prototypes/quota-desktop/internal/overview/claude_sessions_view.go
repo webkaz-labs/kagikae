@@ -194,7 +194,7 @@ func (a *App) claudeTimelineView(c *ui.Context, selection *claudeTimelineSelecti
 		}
 	})
 	ui.Divider(c)
-	ui.Box(c).FillWidth().Grow(1).Children(func() { a.claudeTimeline.View(c) })
+	ui.Box(c).FillWidth().Grow(1).Children(func() { a.claudeTimeline.contentView(c, ui.Transparent) })
 }
 
 func (a *App) claudeSessionStatusView(c *ui.Context, state string) ui.Element {

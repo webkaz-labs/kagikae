@@ -70,6 +70,9 @@ func (a *App) setOverviewBackground(background OverviewBackground) {
 	}
 	a.overviewBackground = background
 	a.overviewAppearanceNotice = ""
+	if a.OverviewBackgroundChanged != nil {
+		a.OverviewBackgroundChanged()
+	}
 }
 
 func (a *App) effectiveOverviewBackground(c *ui.Context) OverviewBackground {

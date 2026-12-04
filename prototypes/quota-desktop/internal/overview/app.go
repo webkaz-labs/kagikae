@@ -63,6 +63,7 @@ type App struct {
 	Accounts                         []Account
 	Now                              func() time.Time
 	ThemeChanged                     func(int)
+	OverviewBackgroundChanged        func()
 	Dismiss                          func()
 	Manage                           func()
 	ReturnOverview                   func()

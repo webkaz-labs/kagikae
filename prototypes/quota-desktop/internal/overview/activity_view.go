@@ -13,6 +13,10 @@ import (
 
 func (a *ActivityPreview) View(c *ui.Context) {
 	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
+	a.contentView(c, c.Theme().Background)
+}
+
+func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 	t := c.Theme()
 	lang, font := "en", ""
 	if a.Japanese {
@@ -59,7 +63,7 @@ func (a *ActivityPreview) View(c *ui.Context) {
 			a.ReturnOverview()
 		}
 	})
-	ui.Column(c).Fill().Lang(lang).Font(font).Background(t.Background).TextColor(t.Text).Children(func() {
+	ui.Column(c).Fill().Lang(lang).Font(font).Background(background).TextColor(t.Text).Children(func() {
 		ui.Column(c).FillWidth().Padding(12).Gap(6).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 				if a.returnToTool != nil {

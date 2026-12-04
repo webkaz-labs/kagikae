@@ -19,13 +19,14 @@ const (
 )
 
 type desktopShell struct {
-	tray       *mygo.Tray
-	trayStatus *desktopTrayStatus
-	window     *mygo.Window
-	material   mygo.Vibrancy
-	quitting   bool
-	management *mygo.Window
-	activity   *currentActivityWindow
+	tray               *mygo.Tray
+	trayStatus         *desktopTrayStatus
+	window             *mygo.Window
+	material           mygo.Vibrancy
+	quitting           bool
+	management         *mygo.Window
+	managementMaterial mygo.Vibrancy
+	activity           *currentActivityWindow
 }
 
 func startDesktop(a *overview.App, normal bool, activityProject string, tr func(string, string) string) *desktopShell {
@@ -165,6 +166,8 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 	}
 	if runtime.GOOS == "darwin" {
 		a.ConfigureOverviewAppearance(overview.DefaultOverviewAppearancePreferences())
+		a.OverviewBackgroundChanged = func() { s.refreshAppearance(a) }
+		mygo.App.OnQuit(mygo.Theme.OnUpdated(a.OverviewBackgroundChanged))
 		a.ConfigureMenuBarQuota(overview.DefaultMenuBarQuotaPreferences())
 		a.MenuBarQuotaChanged = s.trayStatus.update
 		mygo.App.OnQuit(s.tray.OnAppearanceChange(s.trayStatus.update))
@@ -210,16 +213,55 @@ func windowPresented(window *mygo.Window) bool {
 	return window != nil && !window.IsDestroyed() && window.IsVisible() && !window.IsMinimized() && !mygo.App.IsHidden()
 }
 
-func (s *desktopShell) show(a *overview.App) {
-	material := mygo.VibrancyNone
-	switch a.OverviewBackground() {
-	case overview.OverviewTranslucent, overview.OverviewWhiteText:
-		material = mygo.VibrancyGlass
-	case overview.OverviewGlass:
-		material = mygo.VibrancyGlassClear
+func desktopMaterial(background overview.OverviewBackground) mygo.Vibrancy {
+	if runtime.GOOS != "darwin" || background == overview.OverviewStandard {
+		return mygo.VibrancyNone
 	}
+	prefs := mygo.Theme.Preferences()
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return mygo.VibrancyNone
+	}
+	switch background {
+	case overview.OverviewTranslucent, overview.OverviewWhiteText:
+		return mygo.VibrancyGlass
+	case overview.OverviewGlass:
+		return mygo.VibrancyGlassClear
+	}
+	return mygo.VibrancyNone
+}
+
+func refreshWindowMaterial(window *mygo.Window, current *mygo.Vibrancy, material mygo.Vibrancy) {
+	if window == nil || window.IsDestroyed() {
+		return
+	}
+	previous := *current
+	if previous != material {
+		*current = material
+		window.SetVibrancy(material)
+		if previous == mygo.VibrancyGlassClear || material == mygo.VibrancyGlassClear {
+			window.SetActiveAppearance(material == mygo.VibrancyGlassClear)
+		}
+	}
+	window.Invalidate()
+}
+
+func (s *desktopShell) refreshAppearance(a *overview.App) {
+	if s.quitting {
+		return
+	}
+	material := desktopMaterial(a.OverviewBackground())
+	refreshWindowMaterial(s.window, &s.material, material)
+	refreshWindowMaterial(s.management, &s.managementMaterial, material)
+}
+
+func (s *desktopShell) show(a *overview.App) {
 	if s.window == nil || s.window.IsDestroyed() {
+		material := desktopMaterial(a.OverviewBackground())
 		s.window = mygo.NewFlyout(mygo.FlyoutOptions{Tray: s.tray, Placement: mygo.PlacementBottom, Width: panelWidth, Height: panelHeight, Focusable: true, Hidden: true, Shadow: true, CornerRadius: 10, Content: ui.View(a.View), Vibrancy: material})
+		s.material = material
+		if material == mygo.VibrancyGlassClear {
+			s.window.SetActiveAppearance(true)
+		}
 		a.Publish = s.publish
 		s.window.OnFocus(a.ActivateOverview)
 		s.window.OnBlur(a.BlurOverview)
@@ -231,13 +273,7 @@ func (s *desktopShell) show(a *overview.App) {
 				s.window.Hide()
 			}
 		})
-	} else if s.material != material {
-		s.window.SetVibrancy(material)
 	}
-	if s.material == mygo.VibrancyGlassClear || material == mygo.VibrancyGlassClear {
-		s.window.SetActiveAppearance(material == mygo.VibrancyGlassClear)
-	}
-	s.material = material
 	s.window.Show()
 	a.ActivateOverview()
 	s.trayStatus.update()
@@ -259,15 +295,19 @@ func (s *desktopShell) scheduleInitialOverviewFallback(a *overview.App) {
 
 func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) string) {
 	if s.management == nil || s.management.IsDestroyed() {
-		s.management = newManagementWindow(a, tr, false)
+		s.managementMaterial = desktopMaterial(a.OverviewBackground())
+		s.management = newManagementWindow(a, tr, false, s.managementMaterial)
 	}
 	s.management.Invalidate()
 	s.management.Show()
 	s.management.Focus()
 }
 
-func newManagementWindow(a *overview.App, tr func(string, string) string, hidden bool) *mygo.Window {
-	window := mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Hidden: hidden, Content: ui.View(a.ManagementView)})
+func newManagementWindow(a *overview.App, tr func(string, string) string, hidden bool, material mygo.Vibrancy) *mygo.Window {
+	window := mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Hidden: hidden, Content: ui.View(a.ManagementView), Vibrancy: material})
+	if material == mygo.VibrancyGlassClear {
+		window.SetActiveAppearance(true)
+	}
 	a.ConfigureClaudeParentPresentation(func() bool { return windowPresented(window) })
 	a.ConfigureManagementPresentation(func() bool { return windowPresented(window) })
 	window.OnFocus(window.Invalidate)
@@ -307,7 +347,7 @@ func startClaudeParentPilot(a *overview.App, tr func(string, string) string) err
 	mygo.App.WhenReady(func() {
 		s := &desktopShell{}
 		a.Publish = s.publish
-		s.management = newManagementWindow(a, tr, true)
+		s.management = newManagementWindow(a, tr, true, mygo.VibrancyNone)
 		s.management.OnClosed(mygo.App.Quit)
 		s.management.OnReadyToShow(s.management.ShowInactive)
 		mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.Close() })

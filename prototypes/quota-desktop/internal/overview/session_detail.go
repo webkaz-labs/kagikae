@@ -217,7 +217,7 @@ func (a *App) sessionActivityView(c *ui.Context, row observedSession, preview *A
 		}
 	})
 	ui.Divider(c)
-	ui.Box(c).FillWidth().Grow(1).Children(func() { preview.View(c) })
+	ui.Box(c).FillWidth().Grow(1).Children(func() { preview.contentView(c, ui.Transparent) })
 }
 
 func (a *App) sessionObservationView(c *ui.Context, row observedSession) {

@@ -205,9 +205,9 @@ Acceptance checks:
 - The effective shared account uses an accent check mark with a tooltip and
   accessible label. Give its circular badge a stronger tint and a thin accent
   outline. Use a filled badge with reversed colors in high contrast. Match the
-  switch action's size and glyph stroke. Share a fixed slot before the name
-  with the switch action and its inline
-  progress. Other recorded selections keep their mode label, independent
+  switch action's size and glyph stroke. Center the badge, switch action,
+  and inline progress vertically in the same fixed slot before the name.
+  Other recorded selections keep their mode label, independent
   of the account selected for inspection. This indicator is
   not a directory binding or evidence of a running session's login. Watch
   snapshots distinguish the shared recorded selection from global isolated

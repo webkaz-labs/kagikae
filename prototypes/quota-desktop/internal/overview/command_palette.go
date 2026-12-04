@@ -23,10 +23,6 @@ func (a *App) commandPalette(c *ui.Context, background OverviewBackground, showA
 				a.paletteRepeatEnter = event.Repeat
 			}
 		})
-		a.palette.Label = a.text("commandPalette")
-		a.palette.Placeholder = a.text("commandSearch")
-		a.palette.EmptyText = a.text("commandEmpty")
-		a.palette.Width, a.palette.Height = 392, 192
 		if showAccounts {
 			items = append(items, command.Item{ID: "outlook", Title: a.text("forecastOverview")})
 		}
@@ -62,10 +58,10 @@ func (a *App) commandPalette(c *ui.Context, background OverviewBackground, showA
 		t := *c.Theme()
 		t.Background, _ = overviewRaisedSurface(c, background)
 		ui.Themed(c.Key("command-palette-theme"), &t).Background(ui.Transparent).Children(func() {
-			id, chosen = command.Palette(c, &a.palette, items)
+			id, chosen = a.paletteDialog(c, items)
 		})
 	} else {
-		id, chosen = command.Palette(c, &a.palette, items)
+		id, chosen = a.paletteDialog(c, items)
 	}
 	repeated := a.paletteRepeatEnter
 	a.paletteRepeatEnter = false

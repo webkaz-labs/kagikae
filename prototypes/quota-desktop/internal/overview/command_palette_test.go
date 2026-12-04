@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"testing"
 
@@ -27,6 +28,9 @@ func TestOverviewCommandPaletteFocus(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Command palette"); !ok {
 		t.Fatal("Cmd/Ctrl+K did not open the command palette")
 	}
+	if dir := os.Getenv("KAE_WINDOW_DETAIL_RENDERS"); dir != "" {
+		writeTestPNG(t, dir, "command-palette", tt.Image())
+	}
 	tt.Type("missing command")
 	if !tt.HasText("No matching commands") {
 		t.Fatal("missing localized empty state")
@@ -37,6 +41,16 @@ func TestOverviewCommandPaletteFocus(t *testing.T) {
 	if dismissed || a.palette.Open || a.palette.Query != "" || !tt.Focused("Search accounts") {
 		t.Fatal("Escape did not close the palette and restore search button focus")
 	}
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Type("missing command")
+	if err := tt.Click(a.text("commandClose")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if dismissed || a.palette.Open || a.palette.Query != "" || !tt.Focused("Search accounts") {
+		t.Fatal("Close did not dismiss only the palette and restore the opener")
+	}
+
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("side")
 	if !a.accountSearchOpen || a.accountQuery != "side" {

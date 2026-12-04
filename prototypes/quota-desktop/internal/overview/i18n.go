@@ -6,6 +6,7 @@ var japaneseResetDuration = strings.NewReplacer("d", "日", "h", "時間", "m", 
 
 var messages = map[string][2]string{
 	"commandPalette":        {"Command palette", "コマンドパレット"},
+	"commandClose":          {"Close command palette", "コマンドパレットを閉じる"},
 	"commandSearch":         {"Search commands", "コマンドを検索"},
 	"commandEmpty":          {"No matching commands", "一致するコマンドがありません"},
 	"commandReviewRelogin":  {"Review re-login", "再ログインを確認"},

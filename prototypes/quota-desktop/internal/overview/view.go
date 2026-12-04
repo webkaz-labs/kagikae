@@ -131,18 +131,25 @@ func (a *App) View(c *ui.Context) {
 			overviewAppearanceSection(c, background, true, func() { a.quickSwitchView(c, background) })
 			return
 		}
-		header := ui.Row(c).FillWidth().Wrap().Padding(t.Space(2)).Gap(t.Space(1.5))
+		header := ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(t.Space(2)).Gap(t.Space(1.5))
 		overviewTextSurface(header, background).Children(func() {
-			AppMark(c, 18)
+			switch {
+			case a.reloginOverviewOpen:
+				managementIconAction(c.Key(reloginSummaryBackKey), "back", a.text("backToAccounts")).
+					FocusBind(&a.focusTarget, reloginSummaryBackKey).OnClick(a.closeReloginOverview)
+			case forecastAccount != nil:
+				managementIconAction(c.Key("back"), "back", a.text("forecastBack")).
+					FocusBind(&a.focusTarget, "back").OnClick(a.returnToForecast).
+					OnShortcut(0, ui.KeyEscape, func() {
+						if !c.ShortcutRepeated() && a.forecastDetail.event != "" {
+							a.returnToForecast()
+						}
+					})
+			default:
+				AppMark(c, 18)
+			}
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
 			ui.Toolbar(c, func() {
-				if a.reloginOverviewOpen {
-					actionButton(c.Key(reloginSummaryBackKey), "back", a.text("backAccountsShort"), true).
-						Label(a.text("backToAccounts")).FocusBind(&a.focusTarget, reloginSummaryBackKey).OnClick(a.closeReloginOverview)
-				} else if forecastAccount != nil {
-					actionButton(c.Key("back"), "back", a.text("forecastBackShort"), true).
-						Label(a.text("forecastBack")).FocusBind(&a.focusTarget, "back").OnClick(a.returnToForecast)
-				}
 				if showAccounts {
 					accounts := actionButton(c.Key("accounts-open"), "manage", a.text("accounts"), false).
 						FocusBind(&a.focusTarget, "accounts-open").Disabled(a.Manage == nil || !a.managementEnabled()).
@@ -151,14 +158,19 @@ func (a *App) View(c *ui.Context) {
 						accounts.Description(a.text("managementUnconnected"))
 					}
 				}
-				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
-				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), false).FocusBind(&a.focusTarget, "sessions-open").Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
-				manage := actionButton(c.Key("manage"), "folder", a.text("managementProject"), false).FocusBind(&a.focusTarget, "manage").Disabled(!a.managementEnabled()).OnClick(func() { a.requestManagement(managementProject) })
+				manage := actionButton(c.Key("manage"), "folder", a.text("managementProject"), false).
+					FocusBind(&a.focusTarget, "manage").Disabled(!a.managementEnabled()).
+					OnClick(func() { a.requestManagement(managementProject) })
 				if !a.managementEnabled() {
 					manage.Description(a.text("managementUnconnected"))
 				}
+				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), false).
+					MarginStart(t.Space(1.5)).FocusBind(&a.focusTarget, "sessions-open").
+					Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
+				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).
+					FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
 				settings := actionButton(c.Key("settings"), "settings", a.text("settingsAction"), false).
-					FocusBind(&a.focusTarget, "settings").Disabled(a.Manage == nil).OnClick(a.requestAppSettings)
+					MarginStart(t.Space(1.5)).FocusBind(&a.focusTarget, "settings").Disabled(a.Manage == nil).OnClick(a.requestAppSettings)
 				if status := a.claudeRenewalOverviewStatus(); status != "" {
 					help := a.text("settingsAction") + "\n" + status
 					settings.Description(help).Tooltip(help)
@@ -913,7 +925,7 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 		if compact {
 			label := a.text("backToAccounts")
-			actionButtonBase(c.Key("back"), "close", label, false).Shrink(0).Tooltip(label).
+			managementIconAction(c.Key("back"), "back", label).
 				FocusBind(&a.focusTarget, "back").OnClick(func() { a.closeAccountDrawer(c) })
 		}
 		heading := a.text("details") + ": " + row.key()
@@ -927,7 +939,7 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 			name.MaxLines(2)
 		}
 		if _, ok := a.switchTargetForAccount(*row, false); ok {
-			actionButton(c.Key("detail-switch-options"), "mark", a.text("quickSwitchOptions"), false).Shrink(0).
+			managementIconAction(c.Key("detail-switch-options"), "mark", a.text("quickSwitchOptions")).
 				Disabled(a.quickSwitchDisabledReason() != "" || a.switchPreviewing).
 				FocusBind(&a.focusTarget, "detail-switch-options").OnClick(func() {
 				if a.startQuickSwitch(row.key()) {

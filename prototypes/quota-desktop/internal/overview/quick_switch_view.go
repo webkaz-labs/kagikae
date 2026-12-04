@@ -39,8 +39,12 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 		intent = *a.quickSwitchTarget
 		intent.Restart = intent.Restart && intent.managedRestart()
 	}
+	target, ok := a.switchTarget()
+	canRead := !a.switchApplying && (a.Reader != nil || a.LiveSource != nil) &&
+		(a.quickSwitchTarget == nil && a.switchResult != nil || a.quickSwitchTarget != nil && !ok)
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(t.Space(2)).Gap(t.Space(1.5)).Children(func() {
-		back := actionButton(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack"), false).Tooltip(a.text("quickSwitchBack")).
+		back := managementIconAction(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack")).
+			Description(a.text("backToAccounts")).Tooltip(a.text("backToAccounts")).
 			FocusBind(&a.focusTarget, quickSwitchBackKey).HandleInput(a.quickSwitchBackInput).OnClick(a.backFromQuickSwitch)
 		if !back.Focused() || !c.KeyDown(ui.KeySpace) {
 			a.quickSwitchBackSpaceDown = false
@@ -52,17 +56,19 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			title = "quickSwitchResultTitle"
 		}
 		ui.Text(c, a.text(title)).Grow(1).Bold().FontSize(t.Rem(1.05)).Role(ui.RoleHeading).Level(1)
+		if canRead {
+			a.quickSwitchReadAction(c)
+		}
 	})
 	ui.Scroll(c.Key("quick-switch-content")).TrackScroll(&a.quickSwitchScroll).Grow(1).FillWidth().Children(func() {
 		ui.Column(c).FillWidth().Padding(0, t.Space(3), t.Space(2)).Gap(t.Space(2)).Children(func() {
 			if a.switchApplying || a.quickSwitchTarget == nil {
 				a.switchOperation(c, a.Reader != nil || a.LiveSource != nil, nil)
-				if !a.switchApplying && a.switchResult != nil {
-					a.quickSwitchReadState(c)
+				if canRead {
+					a.quickSwitchReadFeedback(c)
 				}
 				return
 			}
-			target, ok := a.switchTarget()
 			ui.Column(c).FillWidth().Padding(t.Space(2)).Gap(t.Space(1.5)).Radius(t.Radius*2).Background(fill).Border(1, edge).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 					providerMark(c, intent.Tool, 24)
@@ -85,7 +91,9 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 					a.focusTarget = quickSwitchBackKey
 				}
 				ui.Text(c, a.text("switchUnavailable")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
-				a.quickSwitchReadState(c)
+				if canRead {
+					a.quickSwitchReadFeedback(c)
+				}
 				return
 			}
 			// Keep the keyboard position when Preview becomes a status, then Plan details.
@@ -140,7 +148,6 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 		})
 	})
 	if a.quickSwitchTarget != nil && !a.switchApplying {
-		target, ok := a.switchTarget()
 		plan := a.switchPlan
 		ready := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchPreviewing && !a.collectionBusy && !a.mutationRunning()
 		label := intent.Tool + " / " + intent.Account
@@ -185,10 +192,7 @@ func (a *App) quickSwitchBackInput(event ui.InputEvent) bool {
 	return false
 }
 
-func (a *App) quickSwitchReadState(c *ui.Context) {
-	if a.Reader == nil && a.LiveSource == nil {
-		return
-	}
+func (a *App) quickSwitchReadAction(c *ui.Context) {
 	label := "quickSwitchReadState"
 	if result := a.switchResult; a.quickSwitchTarget == nil && result != nil && result.Confirmed && result.Applied && result.Target.Mode == switchShared {
 		label = "quickSwitchCheckSelection"
@@ -196,8 +200,11 @@ func (a *App) quickSwitchReadState(c *ui.Context) {
 			label = "quickSwitchCheckLocalSelection"
 		}
 	}
-	actionButton(c.Key("quick-switch-read"), "refresh", a.text(label), true).
+	managementIconAction(c.Key("quick-switch-read"), "refresh", a.text(label)).
 		Disabled(a.loading || a.quickSwitchReadCancel != nil || a.mutationRunning() || a.collectionBusy).OnClick(a.readQuickSwitchResult)
+}
+
+func (a *App) quickSwitchReadFeedback(c *ui.Context) {
 	if a.quickSwitchReadStatus != "" {
 		status := a.text(a.quickSwitchReadStatus)
 		impact := ""

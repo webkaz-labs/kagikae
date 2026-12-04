@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/command"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
@@ -26,7 +25,7 @@ type App struct {
 	quotaHandoff         runner.QuotaHandoff
 	persistentKae        *persistentKae
 	accountList          ui.ListState
-	palette              command.State
+	palette              overviewPalette
 	paletteOpener        string
 	paletteRepeatEnter   bool
 	historyInvalid       bool

@@ -12,6 +12,7 @@ import (
 const (
 	overviewFilterKey         = "filter:"
 	sharedClaudeDisclosureKey = "shared-claude-record"
+	accountDrawerHeadingKey   = "account-drawer-heading"
 	overviewSwitchSlotSize    = 28
 	overviewSwitchBadgeSize   = 24
 	overviewSwitchGlyphSize   = 16
@@ -152,25 +153,15 @@ func (a *App) View(c *ui.Context) {
 			}
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
 			ui.Toolbar(c, func() {
-				if showAccounts {
-					accounts := actionButton(c.Key("accounts-open"), "manage", a.text("accounts"), false).
-						FocusBind(&a.focusTarget, "accounts-open").Disabled(a.Manage == nil || !a.managementEnabled()).
-						OnClick(func() { a.requestManagement(managementAccount) })
-					if !a.managementEnabled() {
-						accounts.Description(a.text("managementUnconnected"))
-					}
-				}
-				manage := actionButton(c.Key("manage"), "folder", a.text("managementProject"), false).
-					FocusBind(&a.focusTarget, "manage").Disabled(!a.managementEnabled()).
-					OnClick(func() { a.requestManagement(managementProject) })
-				if !a.managementEnabled() {
-					manage.Description(a.text("managementUnconnected"))
-				}
 				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), false).
-					MarginStart(t.Space(1.5)).FocusBind(&a.focusTarget, "sessions-open").
+					FocusBind(&a.focusTarget, "sessions-open").
 					Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
-				actionButton(c.Key("activity-open"), "activity", a.text("activityAction"), false).
-					FocusBind(&a.focusTarget, "activity-open").Disabled(!a.ActivityEnabled()).OnClick(a.requestActivity)
+				palette := actionButton(c.Key(paletteButtonKey), "palette", a.text("commandPalette"), false).Gap(t.Space(.5)).
+					FocusBind(&a.focusTarget, paletteButtonKey).KeyShortcuts(ui.Cmd, ui.KeyK).
+					HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openCommandPalette(paletteButtonKey) })
+				palette.Children(func() {
+					ui.Text(c, ui.ShortcutText(ui.Cmd, ui.KeyK)).FontSize(t.Rem(.72)).TextColor(t.TextMuted).AccessHidden(true)
+				})
 				settings := actionButton(c.Key("settings"), "settings", a.text("settingsAction"), false).
 					MarginStart(t.Space(1.5)).FocusBind(&a.focusTarget, "settings").Disabled(a.Manage == nil).OnClick(a.requestAppSettings)
 				if status := a.claudeRenewalOverviewStatus(); status != "" {
@@ -182,36 +173,12 @@ func (a *App) View(c *ui.Context) {
 				}
 			}).Label(a.text("actions"))
 		})
-		statusBar := ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(2))
-		overviewTextSurface(statusBar, background).Children(func() {
-			cliRefresh := a.cliIntent || a.live
-			statusText := a.overviewSourceLabel() + " / " + a.text("usedCompact")
-			if a.Collector != nil {
-				statusText += " · " + a.collectionStatus()
-			}
-			source := ui.Text(c, statusText).Grow(1).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			refreshName := "refresh"
-			if cliRefresh {
-				refreshName = "refreshLive"
-				if a.cliIntent && !a.live {
-					refreshName = "readCompact"
-				}
-				if !a.forecastOpen && !a.localQuotaOnly() {
-					source.Tooltip(a.text("cacheCompact"))
-				}
-			}
-			if !a.forecastOpen && forecastAccount == nil && len(reloginAccounts) != 0 {
-				a.reloginOverviewToggle(c, reloginCandidates)
-			}
-			a.overviewRefreshAction(c.Key("refresh"), a.text(refreshName), cliRefresh, true)
-			if !a.cliIntent && !a.live && (a.LiveSource != nil || a.Reader != nil) {
-				a.overviewRefreshAction(c.Key("live"), a.text("readCompact"), true, false)
-			}
-		})
-
 		overviewAppearanceSection(c, background, false, func() {
 			a.quickSwitchStatus(c)
 			a.sessionWaitSummary(c, now)
+		})
+		a.filters(c.Key("overview-filter-bar"), providers, now, forecastEvents, !a.reloginOverviewOpen, func(controls *ui.Context) {
+			a.overviewUpdateControls(controls, !a.forecastOpen && forecastAccount == nil && len(reloginAccounts) != 0, reloginCandidates)
 		})
 		if !a.forecastOpen && forecastAccount == nil {
 			if a.reloginOverviewOpen {
@@ -219,7 +186,6 @@ func (a *App) View(c *ui.Context) {
 				return
 			}
 		}
-		a.filters(c, providers, now, forecastEvents)
 		if forecastAccount != nil {
 			ui.Scroll(c.Key("forecast-account-detail")).FillWidth().Grow(1).Children(func() { a.detail(c, forecastAccount, now, true) })
 		} else if a.forecastOpen {
@@ -231,10 +197,10 @@ func (a *App) View(c *ui.Context) {
 					a.cancelAccountDetailChecks()
 					a.detailOpen = false
 				}
-				if a.detailOpen {
-					a.accountDrawer(c, background, now)
-				}
 			})
+			if a.detailOpen {
+				a.accountDrawer(c, background, now)
+			}
 		}
 	})
 	a.commandPalette(c, background, showAccounts, len(reloginAccounts) != 0)
@@ -249,6 +215,8 @@ func (a *App) accountDrawer(c *ui.Context, background OverviewBackground, now ti
 		t := c.Theme()
 		inset := t.Space(2)
 		fill, edge := overviewRaisedSurface(c, background)
+		ui.Box(c.Key("account-drawer-dismiss")).Absolute().Top(0).Right(0).Bottom(0).Left(0).
+			AccessHidden(true).OnClick(func() { a.closeAccountDrawer(c) })
 		panel := ui.Column(c.Key("account-drawer")).Absolute().Left(inset).Right(inset).Bottom(inset).
 			HeightPercent(44).MaxHeight(t.Rem(14)).Radius(t.Radius*2).Clip().
 			Background(fill).Border(1, edge).Shadow(0, 2, 10, 0, t.Background.Alpha(.55)).
@@ -382,9 +350,12 @@ func (a *App) overviewProviders(now time.Time) []string {
 	return providers
 }
 
-func (a *App) filters(c *ui.Context, providers []string, now time.Time, events []limitEvent) {
+func (a *App) filters(c *ui.Context, providers []string, now time.Time, events []limitEvent, showFilters bool, updateControls func(*ui.Context)) {
+	if !showFilters {
+		providers = nil
+	}
 	t := c.Theme()
-	filters := ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(.5)).Label(a.text("filter"))
+	filters := ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(.5)).Label(a.text("filter"))
 	overviewTextSurface(filters, a.effectiveOverviewBackground(c)).Children(func() {
 		tabPadding := t.Space(2)
 		if len(providers) >= 4 {
@@ -416,25 +387,30 @@ func (a *App) filters(c *ui.Context, providers []string, now time.Time, events [
 				button.TextColor(t.TextMuted)
 			}
 		}
-		a.forecastClock(c.Key("forecast"), now, events)
-		key, icon := "accountSearch", "search"
-		if a.accountSearchOpen {
-			key, icon = "accountSearchClose", "close"
-		}
-		button := actionButton(c.Key("account-search"), icon, a.text(key), false).Size(24, 24).Padding(0).
-			FocusBind(&a.focusTarget, "account-search").HandleInput(ignoreRepeatedActivation)
-		if !a.accountSearchOpen {
-			button.KeyShortcuts(ui.Cmd, ui.KeyF)
-		}
-		button.OnClick(func() {
+		if showFilters {
+			a.forecastClock(c.Key("forecast"), now, events)
+			key, icon := "accountSearch", "search"
 			if a.accountSearchOpen {
-				a.closeAccountSearch()
-				return
+				key, icon = "accountSearchClose", "close"
 			}
-			a.openAccountSearch()
-		})
+			button := actionButton(c.Key("account-search"), icon, a.text(key), false).Size(24, 24).Padding(0).
+				FocusBind(&a.focusTarget, "account-search").HandleInput(ignoreRepeatedActivation)
+			if !a.accountSearchOpen {
+				button.KeyShortcuts(ui.Cmd, ui.KeyF)
+			}
+			button.OnClick(func() {
+				if a.accountSearchOpen {
+					a.closeAccountSearch()
+					return
+				}
+				a.openAccountSearch()
+			})
+		}
+		ui.Box(c).Grow(1)
+		controls := c.Key("overview-update-controls")
+		ui.Row(controls).AlignItems(ui.Center).Shrink(0).Gap(t.Space(.5)).Children(func() { updateControls(controls) })
 	})
-	if a.accountSearchOpen {
+	if showFilters && a.accountSearchOpen {
 		ui.Row(c).FillWidth().Padding(0, t.Space(2), t.Space(1)).Children(func() {
 			ui.SearchField(c.Key("account-query"), &a.accountQuery).Label(a.text("accountSearch")).Placeholder(a.text("accountSearch")).FillWidth().FocusBind(&a.focusTarget, "account-query").OnChange(a.reconcile)
 		})
@@ -938,14 +914,6 @@ func (a *App) summary(row Account, now time.Time) string {
 func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
-		if compact {
-			label := a.text("backToAccounts")
-			width, _ := c.Size()
-			showLabel := width >= 420 && c.Preferences().TextScale <= 1
-			actionButtonBase(c.Key("back"), "back", a.text("backAccountsShort"), showLabel).
-				Label(label).Tooltip(label).MinWidth(overviewActionSize).MinHeight(overviewActionSize).Shrink(0).
-				FocusBind(&a.focusTarget, "back").OnClick(func() { a.closeAccountDrawer(c) })
-		}
 		heading := a.text("details") + ": " + row.key()
 		title := heading
 		if compact {
@@ -954,7 +922,7 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 		name := ui.Text(c, title).Grow(1).Basis(0).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2).
 			Label(heading).Tooltip(row.Name).FontSize(t.Rem(.95))
 		if compact {
-			name.MaxLines(2)
+			name.MaxLines(2).TabStop(false).FocusBind(&a.focusTarget, accountDrawerHeadingKey)
 		}
 		if _, ok := a.switchTargetForAccount(*row, false); ok {
 			managementIconAction(c.Key("detail-switch-options"), "mark", a.text("quickSwitchOptions")).
@@ -965,10 +933,12 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 				}
 			})
 		}
-		label := a.text("manageAccountAction")
-		actionButton(c.Key("detail-manage"), "manage", label, !compact).Shrink(0).
-			FocusBind(&a.focusTarget, "detail-manage").Disabled(!a.managementEnabled()).
-			OnClick(func() { a.requestManagementFor(managementAccount, row.key(), "detail-manage") })
+		if !compact {
+			label := a.text("manageAccountAction")
+			actionButton(c.Key("detail-manage"), "manage", label, true).Shrink(0).
+				FocusBind(&a.focusTarget, "detail-manage").Disabled(!a.managementEnabled()).
+				OnClick(func() { a.requestManagementFor(managementAccount, row.key(), "detail-manage") })
+		}
 	})
 }
 

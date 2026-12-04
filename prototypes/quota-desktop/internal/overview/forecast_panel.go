@@ -128,7 +128,7 @@ func (a *App) toggleForecast() {
 	a.forecastList = ui.ListState{}
 	if !a.forecastOpen && a.forecastReturnEvent != "" {
 		if a.detailOpen {
-			a.focusTarget = "back"
+			a.focusTarget = accountDrawerHeadingKey
 			if slices.ContainsFunc(a.limitEvents(a.Now()), func(event limitEvent) bool {
 				return event.account == a.selected && event.key == a.forecastReturnEvent && event.eta > 0
 			}) {

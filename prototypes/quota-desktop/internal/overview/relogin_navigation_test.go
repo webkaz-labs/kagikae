@@ -516,7 +516,7 @@ func TestReloginGuideTabDuringRefresh(t *testing.T) {
 }
 
 func TestReloginGuideBackOverridesOldFocus(t *testing.T) {
-	for _, update := range []bool{false, true} {
+	for _, update := range []string{"current", "stale", "removed"} {
 		a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 			t.Fatal("unexpected switch call")
 			return runner.ReadResult{}, nil
@@ -544,16 +544,20 @@ func TestReloginGuideBackOverridesOldFocus(t *testing.T) {
 		if err := management.Click(a.text("managementOverview")); err != nil {
 			t.Fatal(err)
 		}
-		if update {
+		expected := shortcut
+		switch update {
+		case "stale":
 			a.Accounts[1].Credential = "stale"
+		case "removed":
+			a.Accounts = a.Accounts[:1]
+			expected = a.text("commandPalette")
 		}
 		overview.Frame()
-		expected := shortcut
-		if update {
+		if update == "stale" {
 			expected = accountDisclosure(t, overview, "claude / side").Name
 		}
 		if !overview.Focused(expected) {
-			t.Errorf("refresh=%t: Back did not restore focus to %q, target %q", update, expected, a.focusTarget)
+			t.Errorf("refresh=%s: Back did not restore focus to %q, target %q", update, expected, a.focusTarget)
 		}
 	}
 }

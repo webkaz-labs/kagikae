@@ -300,6 +300,9 @@ func (a *App) requestSessions() {
 
 func (a *App) RestoreManagementFocus() {
 	a.focusTarget = a.managementOrigin
+	if a.managementOrigin == "accounts-open" || a.managementOrigin == "manage" {
+		a.focusTarget = paletteButtonKey
+	}
 	if a.focusTarget == sessionWaitSummaryKey && a.freshSessionWaitCount(a.Now()) == 0 {
 		a.focusTarget = "sessions-open"
 	}
@@ -364,7 +367,7 @@ func (a *App) reloginGuideFocus(key string) string {
 		}
 		return "account:" + key
 	}
-	return "manage"
+	return paletteButtonKey
 }
 
 func (a *App) ShowManagementOperation() {

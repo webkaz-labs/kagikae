@@ -455,7 +455,7 @@ func (a *App) openDetail(key string) {
 	a.cancelAccountDetailChecks()
 	a.selected = key
 	a.detailOpen = true
-	a.focusTarget = "back"
+	a.focusTarget = accountDrawerHeadingKey
 }
 
 func (a *App) back() {
@@ -683,4 +683,4 @@ func (a *App) requestActivity() {
 		a.OpenActivity()
 	}
 }
-func (a *App) RestoreActivityFocus() { a.focusTarget = "activity-open" }
+func (a *App) RestoreActivityFocus() { a.focusTarget = paletteButtonKey }

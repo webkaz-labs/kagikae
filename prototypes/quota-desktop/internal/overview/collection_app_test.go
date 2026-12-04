@@ -1599,7 +1599,9 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 	row.Forecasts[1].ResetsAt = weekly
 	a.collectionState = "stopped"
 	view.Frame()
-	if view.HasText("7d 横ばい") || strings.Contains(accountDisclosure(t, view, "claude / main").Description, "横ばい") || !view.HasText("計測を停止中") {
+	refresh, ok := view.AccessByRole(ui.RoleButton, a.text("refreshLive"))
+	if view.HasText("7d 横ばい") || strings.Contains(accountDisclosure(t, view, "claude / main").Description, "横ばい") ||
+		!ok || !strings.Contains(refresh.Description, "計測を停止中") {
 		t.Fatal("stopped collection showed a current forecast state")
 	}
 }

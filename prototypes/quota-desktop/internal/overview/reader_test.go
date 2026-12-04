@@ -668,18 +668,6 @@ func TestCLIAccountRowsAndCacheHelp(t *testing.T) {
 			a.Accounts[1].Credential = "expiring"
 			a.Accounts[2].Credential = "stale"
 			tt := ui.NewTesterWith(a.View, 450, panelHeight, ui.TesterOptions{Dark: dark})
-			status := a.text("liveCompact") + " / " + a.text("usedCompact")
-			source, ok := tt.Access(status)
-			if !ok || source.Description != a.text("cacheCompact") || tt.HasText(a.text("cacheCompact")) {
-				t.Fatal("source help or initial row layout lost", source)
-			}
-			tt.Move(source.Bounds.X+source.Bounds.W/2, source.Bounds.Y+source.Bounds.H/2)
-			tt.Advance(time.Second)
-			if !tt.HasText(a.text("cacheCompact")) {
-				t.Fatal("source hover omitted original attribution")
-			}
-			tt.Move(0, 0)
-			tt.Advance(time.Second)
 			refreshName := a.text("refreshLive")
 			refresh, _ := tt.AccessByRole(ui.RoleButton, refreshName)
 			for i := 0; i < 20 && !refresh.Focused; i++ {
@@ -687,7 +675,7 @@ func TestCLIAccountRowsAndCacheHelp(t *testing.T) {
 				refresh, _ = tt.AccessByRole(ui.RoleButton, refreshName)
 			}
 			tt.Advance(time.Second)
-			help := a.text("cacheHint") + "\n" + a.text("cacheCompact")
+			help := a.overviewSourceLabel() + "\n" + a.text("cacheHint") + "\n" + a.text("cacheCompact")
 			if !refresh.Focused || refresh.Description != help || !tt.HasText(help) {
 				t.Fatal("keyboard refresh help must retain policy and attribution", refresh)
 			}
@@ -729,7 +717,7 @@ func TestConnectedDemoKeepsCacheHelpOnCLIRead(t *testing.T) {
 		cli, _ = tt.AccessByRole(ui.RoleButton, name)
 	}
 	tt.Advance(time.Second)
-	if demo.Description != a.text("refresh") || !cli.Focused || cli.Description != help || !tt.HasText(help) {
+	if demo.Description != a.overviewSourceLabel()+"\n"+a.text("refresh") || !cli.Focused || cli.Description != help || !tt.HasText(help) {
 		t.Fatal("connected demo showed cache help on the wrong action", demo, cli)
 	}
 }

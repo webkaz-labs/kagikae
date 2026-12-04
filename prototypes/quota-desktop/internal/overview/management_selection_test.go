@@ -348,7 +348,7 @@ func managementNavigationFixture(t *testing.T) (*App, *atomic.Int32) {
 	return a, &calls
 }
 
-func TestOverviewAccountsToolbarNavigation(t *testing.T) {
+func TestOverviewAccountsPaletteNavigation(t *testing.T) {
 	for _, tc := range []struct {
 		locale, accounts string
 	}{
@@ -372,17 +372,31 @@ func TestOverviewAccountsToolbarNavigation(t *testing.T) {
 			const width, height = 360, 500
 			options := ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}}
 			overview := ui.NewTesterWith(a.View, width, height, options)
-			node, ok := overview.AccessByRole(ui.RoleButton, tc.accounts)
-			b := node.Bounds
-			if !ok || !overview.HasText(tc.accounts) || !node.Focusable || node.Disabled || node.Offscreen || b.X < 0 || b.Y < 0 || b.X+b.W > width || b.Y+b.H > height {
-				t.Fatalf("Accounts toolbar action is unavailable at %d×%d and 1.5× text scale: %+v", width, height, node)
+			toolbar, ok := overview.AccessByRole(ui.RoleToolbar, a.text("actions"))
+			if !ok {
+				t.Fatal("missing overview toolbar")
 			}
-			for i := 0; i < 12 && !overview.Focused(tc.accounts); i++ {
+			var buttons []string
+			for _, node := range overview.AccessAll() {
+				b := node.Bounds
+				if node.Role == ui.RoleButton && !node.Offscreen && toolbar.Bounds.Contains(b.X+b.W/2, b.Y+b.H/2) {
+					buttons = append(buttons, node.Name)
+				}
+			}
+			palette := a.text("commandPalette")
+			want := []string{a.text("sessionsAction"), palette, a.text("settingsAction"), a.text("hide")}
+			if !slices.Equal(buttons, want) {
+				t.Fatalf("toolbar at %d×%d and 1.5× text scale = %v, want %v", width, height, buttons, want)
+			}
+			for i := 0; i < 12 && !overview.Focused(want[0]); i++ {
 				overview.Key(0, ui.KeyTab)
 			}
-			if !overview.Focused(tc.accounts) {
-				t.Fatal("Accounts is not keyboard reachable")
+			overview.Key(0, ui.KeyRight)
+			if !overview.Focused(palette) {
+				t.Fatal("Command palette is not keyboard reachable")
 			}
+			overview.Key(0, ui.KeyEnter)
+			overview.Type(tc.accounts)
 			overview.Key(0, ui.KeyEnter)
 			if !opened || a.ManagementAccount != "claude/main" {
 				t.Fatal("Accounts did not open management for the selected overview account", a.ManagementAccount)
@@ -398,8 +412,8 @@ func TestOverviewAccountsToolbarNavigation(t *testing.T) {
 			}
 			management.Key(0, ui.KeyEscape)
 			overview.Frame()
-			if opened || !overview.Focused(tc.accounts) || a.selected != "claude/main" || a.filter != "claude" || a.detailOpen {
-				t.Fatal("return did not restore Accounts focus and the selected overview context")
+			if opened || !overview.Focused(palette) || a.selected != "claude/main" || a.filter != "claude" || a.detailOpen {
+				t.Fatal("return did not restore palette focus and the selected overview context")
 			}
 		})
 	}
@@ -414,8 +428,9 @@ func TestOverviewAccountsEmptySearchRequiresExplicitPick(t *testing.T) {
 	opened := false
 	a.Manage = func() { opened = true }
 	overview := ui.NewTester(a.View, 560, 650)
-	if err := overview.Click(a.text("accounts")); err != nil || !opened {
-		t.Fatal("empty search lost the Accounts discovery path", err)
+	chooseOverviewCommand(t, overview, a, a.text("accounts"))
+	if !opened {
+		t.Fatal("empty search lost the Accounts discovery path")
 	}
 	management := ui.NewTester(a.ManagementView, 560, 650)
 	if _, ok := a.switchTarget(); ok || management.HasText(a.text("switchPreview")) || a.ManagementAccount != "" {

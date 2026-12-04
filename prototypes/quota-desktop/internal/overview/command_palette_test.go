@@ -12,11 +12,34 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
+func chooseOverviewCommand(t *testing.T, view *ui.Tester, a *App, title string) {
+	t.Helper()
+	if err := view.Click(a.text("commandPalette")); err != nil {
+		t.Fatal(err)
+	}
+	view.Type(title)
+	if option, ok := view.AccessByRole(ui.RoleOption, title); !ok || !option.Selected {
+		t.Fatalf("palette did not select %q", title)
+	}
+	view.Key(0, ui.KeyEnter)
+}
+
 func TestOverviewCommandPaletteFocus(t *testing.T) {
 	a := testApp()
 	dismissed := false
 	a.Dismiss = func() { dismissed = true }
 	tt := ui.NewTester(a.View, 450, 620)
+
+	if err := tt.Click(a.text("commandPalette")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDialog, a.text("commandPalette")); !ok {
+		t.Fatal("toolbar button did not open the palette")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if dismissed || a.palette.Open || !tt.Focused(a.text("commandPalette")) {
+		t.Fatal("Escape did not return focus to the palette button")
+	}
 
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Key(ui.Cmd, ui.KeyK)
@@ -120,6 +143,7 @@ func TestOverviewCommandPaletteNavigation(t *testing.T) {
 	}{
 		{"見通し", "上限の見通し", "", managementProject},
 		{"セッション", "セッション", "sessions-open", managementTool},
+		{"作業先", "作業先", "manage", managementProject},
 		{"設定", "設定", "settings", managementApp},
 		{"アカウント", "アカウント", "accounts-open", managementAccount},
 	} {

@@ -218,6 +218,19 @@ func TestOverviewGlobalMarkKeepsAccountNamesAligned(t *testing.T) {
 	}
 }
 
+func drawerHeading(a *App) string {
+	return a.text("details") + ": " + a.selected
+}
+
+func clickBehindDrawer(t *testing.T, view *ui.Tester, label string) {
+	t.Helper()
+	box, ok := view.Find(label)
+	if !ok {
+		t.Fatal("missing overview control behind drawer:", label)
+	}
+	view.ClickAt(box.X+box.W/2, box.Y+box.H/2)
+}
+
 func TestAccountSelectionAndFilter(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.View, 450, 620)
@@ -230,11 +243,19 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if err := tt.Click(accountDisclosure(t, tt, "codex / side").Name); err != nil {
 		t.Fatal(err)
 	}
-	if !a.detailOpen || a.selected != "codex/side" || !tt.Focused(a.text("backToAccounts")) {
+	if !a.detailOpen || a.selected != "codex/side" || !tt.Focused(drawerHeading(a)) {
 		t.Fatal("selection did not open focused detail")
 	}
 	if node := accountDisclosure(t, tt, "codex / side"); !node.Expanded || !strings.Contains(node.Name, "5h 100%") || tt.HasText("Source: remembered reading") {
 		t.Fatal("account did not expose its expanded state, usage value, or source")
+	}
+	heading, ok := tt.AccessByRole(ui.RoleHeading, drawerHeading(a))
+	if !ok {
+		t.Fatal("open detail lacks its heading")
+	}
+	tt.ClickAt(heading.Bounds.X+heading.Bounds.W/2, heading.Bounds.Y+heading.Bounds.H/2)
+	if !a.detailOpen {
+		t.Fatal("clicking within the drawer dismissed it")
 	}
 	for _, test := range []struct {
 		name   string
@@ -254,9 +275,7 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if activeCount != 2 {
 		t.Fatal("active label moved with detail selection", activeCount)
 	}
-	if err := tt.Click(accountDisclosure(t, tt, "codex / side").Name); err != nil {
-		t.Fatal(err)
-	}
+	clickBehindDrawer(t, tt, accountDisclosure(t, tt, "codex / side").Name)
 	if node := accountDisclosure(t, tt, "codex / side"); node.Expanded || a.detailOpen || !tt.Focused(node.Name) {
 		t.Fatal("second row click did not expose the collapsed state and restore focus")
 	}
@@ -264,20 +283,16 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if !a.detailOpen || a.selected != "codex/side" {
 		t.Fatal("Enter did not reopen the selected row")
 	}
-	if err := tt.Click(accountDisclosure(t, tt, "codex / main").Name); err != nil {
-		t.Fatal(err)
-	}
-	if !a.detailOpen || a.selected != "codex/main" {
-		t.Fatal("different row click did not open its detail")
+	clickBehindDrawer(t, tt, accountDisclosure(t, tt, "codex / main").Name)
+	if a.detailOpen || a.selected != "codex/side" || !tt.Focused(accountDisclosure(t, tt, "codex / side").Name) {
+		t.Fatal("clicking another row must dismiss the drawer without activating that row")
 	}
 	if err := tt.Click(accountDisclosure(t, tt, "codex / side").Name); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click(a.text("backToAccounts")); err != nil {
-		t.Fatal(err)
-	}
+	tt.ClickAt(5, 5)
 	if a.detailOpen || !tt.Focused(accountDisclosure(t, tt, "codex / side").Name) {
-		t.Fatal("Back did not restore selected account focus")
+		t.Fatal("outside click did not restore selected account focus")
 	}
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused(accountDisclosure(t, tt, "cursor / main").Name) {
@@ -287,11 +302,6 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if a.selected != "cursor/main" || !a.detailOpen || !tt.HasText(a.text("quotaUnsupported")) {
 		t.Fatal("Enter did not open focused account")
 	}
-	tt.Key(0, ui.KeyEnter)
-	if a.detailOpen || !tt.Focused(accountDisclosure(t, tt, "cursor / main").Name) {
-		t.Fatal("second Enter did not collapse and restore row focus")
-	}
-	tt.Key(0, ui.KeyEnter)
 	tt.Key(0, ui.KeyEscape)
 	if a.detailOpen || !tt.Focused(accountDisclosure(t, tt, "cursor / main").Name) {
 		t.Fatalf("Escape did not restore selected account focus: open=%t, target=%q", a.detailOpen, a.focusTarget)
@@ -339,10 +349,6 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 
 func TestViewStatesAndLocales(t *testing.T) {
 	for _, japanese := range []bool{false, true} {
-		back, short := "Back to account list", "Accounts"
-		if japanese {
-			back, short = "アカウント一覧に戻る", "一覧"
-		}
 		for _, dark := range []bool{false, true} {
 			for _, highContrast := range []bool{false, true} {
 				a := testApp()
@@ -351,26 +357,28 @@ func TestViewStatesAndLocales(t *testing.T) {
 				a.Dismiss = func() { dismissed = true }
 				a.openDetail("claude/main")
 				tt := ui.NewTesterWith(a.View, 450, 500, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: 1.5, HighContrast: highContrast, Accent: ui.Hex("#0066cc")}})
-				for _, name := range []string{back, a.text("settingsAction"), a.text("hide")} {
+				for _, name := range []string{drawerHeading(a), a.text("settingsAction"), a.text("hide")} {
 					control, ok := tt.Access(name)
 					bounds := control.Bounds
 					if !ok || bounds.W <= 0 || bounds.H <= 0 || bounds.X < 0 || bounds.X+bounds.W > 450 || bounds.Y < 0 || bounds.Y+bounds.H > 500 {
 						t.Fatalf("detail header control %q is outside450x500 (ja=%v dark=%v highContrast=%v): %+v", name, japanese, dark, highContrast, bounds)
 					}
 				}
-				if !tt.HasText(short) {
-					t.Fatal("Back arrow did not name the account list")
+				if _, ok := tt.AccessByRole(ui.RoleButton, a.text("backToAccounts")); ok {
+					t.Fatal("drawer displays a separate Back button")
+				}
+				clickBehindDrawer(t, tt, a.text("hide"))
+				if dismissed || a.detailOpen {
+					t.Fatal("first click on the toolbar should only dismiss the drawer")
 				}
 				if err := tt.Click(a.text("hide")); err != nil {
 					t.Fatal(err)
 				}
 				if !dismissed {
-					t.Fatal("visible Hide action did not dismiss panel")
+					t.Fatal("visible Hide action did not dismiss the panel")
 				}
-				if err := tt.Click(back); err != nil {
-					t.Fatal(err)
-				}
-				if !tt.HasText("kagikae") || !tt.HasText(a.text("demoCompact")) {
+				refresh, ok := tt.AccessByRole(ui.RoleButton, a.text("refresh"))
+				if !tt.HasText("kagikae") || !ok || !strings.Contains(refresh.Description, a.text("demoCompact")) {
 					t.Fatal(tt.Texts())
 				}
 				a.live = true
@@ -562,7 +570,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 				t.Fatalf("meter color=%v want=%v", got, want)
 			}
 			tt.ClickAt(float32(x), float32(y))
-			if a.selected != "claude/main" || !a.detailOpen || !tt.Focused(a.text("backToAccounts")) {
+			if a.selected != "claude/main" || !a.detailOpen || !tt.Focused(drawerHeading(a)) {
 				t.Fatal("meter click did not open focused account detail")
 			}
 			account = accountDisclosure(t, tt, "claude / main")
@@ -845,9 +853,12 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 			if err := tt.Click(accountDisclosure(t, tt, "claude / side").Name); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.Click(a.text("manageAccountAction")); err != nil {
-				t.Fatal(err)
+			if _, ok := tt.AccessByRole(ui.RoleButton, a.text("manageAccountAction")); ok {
+				t.Fatal("drawer still shows Manage account beside the switch option")
 			}
+			tt.Key(ui.Cmd, ui.KeyK)
+			tt.Type(a.text("accounts"))
+			tt.Key(0, ui.KeyEnter)
 			if managed != "claude/side" || a.ManagementAccount != "claude/side" {
 				t.Fatal("management did not receive the inspected account", managed)
 			}
@@ -883,7 +894,10 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 				openManagementTab(t, mt, a, "managementProject")
 				managed = ""
 				a.requestManagement(managementProject)
-				control, ok := tt.Access(a.text("managementProject"))
+				tt.Key(ui.Cmd, ui.KeyK)
+				tt.Type(a.text("managementProject"))
+				control, ok := tt.AccessByRole(ui.RoleOption, a.text("managementProject"))
+				tt.Key(0, ui.KeyEscape)
 				if !ok || control.Disabled != state.live {
 					t.Fatal("management availability does not match retained source", state, control)
 				}
@@ -891,7 +905,8 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 					if managed != "" || !mt.HasText(a.text("managementUnconnected")) || mt.HasText("~/code/side-project") || mt.HasText("~/.config/kagikae/config.toml") || tt.HasText(a.text("authStale")) {
 						t.Fatal("live source exposed synthetic management or authentication", state)
 					}
-				} else if managed != "claude/side" || !tt.HasText(a.text("demoCompact")) || !mt.HasText("~/code/side-project") {
+				} else if refresh, ok := tt.AccessByRole(ui.RoleButton, a.text("refresh")); managed != "claude/side" ||
+					!ok || !strings.Contains(refresh.Description, a.text("demoCompact")) || !mt.HasText("~/code/side-project") {
 					t.Fatal("retained synthetic readings lost their attribution", state)
 				}
 			}
@@ -1087,9 +1102,7 @@ func TestAccountKeyboardReachesRowsBeyondViewport(t *testing.T) {
 	if err := tt.Click(accountDisclosure(t, tt, "claude / alt00").Name); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click(a.text("backToAccounts")); err != nil {
-		t.Fatal(err)
-	}
+	tt.Key(0, ui.KeyEscape)
 	for i := 1; i <= 15; i++ {
 		tt.Key(0, ui.KeyTab)
 		name := fmt.Sprintf("claude / alt%02d", i)
@@ -1116,12 +1129,11 @@ func TestQuickSwitchBackPreservesAccountViewport(t *testing.T) {
 	a.chooseFilter("codex")
 	a.Publish = func(fn func()) { updates <- fn }
 	tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, ReduceMotion: true}})
-	if err := tt.Click(accountDisclosure(t, tt, "codex / alt00").Name); err != nil {
+	label := accountDisclosure(t, tt, "codex / alt00").Name
+	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click(accountDisclosure(t, tt, "codex / alt00").Name); err != nil {
-		t.Fatal(err)
-	}
+	clickBehindDrawer(t, tt, label)
 	if calls.Load() != 0 || a.detailOpen || a.selected != "codex/alt00" {
 		t.Fatal("inspection initiated an operation or failed to collapse")
 	}
@@ -1153,7 +1165,7 @@ func TestQuickSwitchBackPreservesAccountViewport(t *testing.T) {
 }
 
 func TestAccountBackRestoresOffscreenSelection(t *testing.T) {
-	for _, mode := range []string{"Escape", "Back"} {
+	for _, mode := range []string{"Escape", "Outside"} {
 		t.Run(mode, func(t *testing.T) {
 			a := testApp()
 			a.Accounts = manyAccountRows()
@@ -1163,22 +1175,22 @@ func TestAccountBackRestoresOffscreenSelection(t *testing.T) {
 			if err := tt.Click(label); err != nil {
 				t.Fatal(err)
 			}
-			if !a.detailOpen || !tt.Focused(a.text("backToAccounts")) {
-				t.Fatal("detail did not open with toolbar focus")
+			if !a.detailOpen || !tt.Focused(drawerHeading(a)) {
+				t.Fatal("detail did not open with heading focus")
 			}
 			viewport, ok := tt.AccessByRole(ui.RoleList, a.text("accounts"))
 			if !ok {
 				t.Fatal("account viewport is unavailable")
 			}
-			tt.Scroll(220, viewport.Bounds.Y+30, 0, 1500.375)
+			a.accountList.ScrollToEnd()
 			tt.Frame()
 			if bounds, built := tt.Find(label); built && bounds.H > 0 {
 				t.Fatal("fixture did not scroll the selected account out of view")
 			}
 			if mode == "Escape" {
 				tt.Key(0, ui.KeyEscape)
-			} else if err := tt.Click(a.text("backToAccounts")); err != nil {
-				t.Fatal(err)
+			} else {
+				tt.ClickAt(5, 5)
 			}
 			tt.Frame()
 			bounds, built := tt.Find(label)
@@ -1355,6 +1367,7 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			}
 			a := switchApp(t, rejectIO)
 			a.Japanese, a.cliIntent, a.Manage = true, true, func() {}
+			a.Dismiss = func() {}
 			a.ConfigureAutomaticRenewal(rejectIO)
 			a.automaticRenewal.report.status, a.claudeRenewal.report.status = "pending", "pending"
 			deadline := time.Date(2026, 12, 6, 17, 42, 13, 0, time.Local)
@@ -1442,7 +1455,7 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			view.Move(0, 0)
 			geometry := map[string]ui.Rect{badge: badgeBox}
 			toolbar := map[string]ui.Rect{}
-			for _, key := range []string{"accounts", "activityAction", "sessionsAction", "managementProject", "settingsAction"} {
+			for _, key := range []string{"sessionsAction", "commandPalette", "settingsAction", "hide"} {
 				label := a.text(key)
 				button, ok := view.AccessByRole(ui.RoleButton, label)
 				if !ok || button.Bounds.W == 0 {
@@ -1466,21 +1479,28 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			artifact := fmt.Sprintf("expiry-ja-%d-%.1fx", tc.width, tc.scale)
 			writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), artifact+"-closed", view.Image())
 			t.Logf("account=%v expiry=%v scroll=%.2f", row.Bounds, badgeBox, scroll)
-			for i, name := range []string{"main2", "beta", "beta"} {
+			for i, name := range []string{"main2", "beta", "beta", "beta"} {
 				label := accountDisclosure(t, view, "claude / "+name).Name
-				if err := view.Click(label); err != nil {
+				if i%2 == 1 {
+					clickBehindDrawer(t, view, label)
+				} else if err := view.Click(label); err != nil {
 					t.Fatal(err)
 				}
 				view.Frame()
 				if i == 0 {
 					writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), artifact+"-open", view.Image())
 				}
-				open := i < 2
-				focus := label
-				if open {
-					focus = a.text("backToAccounts")
+				open := i%2 == 0
+				selected := name
+				if i == 1 {
+					selected = "main2"
 				}
-				if a.selected != "claude/"+name || accountDisclosure(t, view, "claude / "+name).Expanded != open || !view.Focused(focus) {
+				row := accountDisclosure(t, view, "claude / "+selected)
+				focus := row.Name
+				if open {
+					focus = drawerHeading(a)
+				}
+				if a.selected != "claude/"+selected || row.Expanded != open || !view.Focused(focus) {
 					t.Fatalf("step %d: selection %q, detail %t, focus %q", i, a.selected, a.detailOpen, a.focusTarget)
 				}
 				if a.listScroll.Y != scroll {
@@ -1541,15 +1561,13 @@ func TestLowerAccountDetailDismissalPreservesPosition(t *testing.T) {
 				t.Fatalf("expected a lower account at %s: scroll %.2f, row %q at %v, list %v", position, scroll, lowest.Name, lowest.Bounds, list.Bounds)
 			}
 			x, y := lowest.Bounds.X+lowest.Bounds.W/2, lowest.Bounds.Y+lowest.Bounds.H/2
-			for _, operation := range []string{"open", "Escape", "open", "Back"} {
+			for _, operation := range []string{"open", "Escape", "open", "Outside"} {
 				expanded := operation == "open"
 				switch operation {
 				case "Escape":
 					view.Key(0, ui.KeyEscape)
-				case "Back":
-					if err := view.Click(a.text("backToAccounts")); err != nil {
-						t.Fatal(err)
-					}
+				case "Outside":
+					view.ClickAt(5, 5)
 				default:
 					view.ClickAt(x, y)
 				}
@@ -1570,8 +1588,8 @@ func TestLowerAccountDetailDismissalPreservesPosition(t *testing.T) {
 			}
 			if position == "middle" {
 				view.ClickAt(x, y)
-				// Scroll the list through the exposed gutter beside the detail card.
-				view.Scroll(list.Bounds.X+2, y, 0, y-list.Bounds.Y-list.Bounds.H*.25)
+				// The list can re-anchor when records change while the detail stays open.
+				a.listScroll.Y += y - list.Bounds.Y - list.Bounds.H*.25
 				view.Frame()
 				view.Frame()
 				row, ok := view.AccessByRole(ui.RoleDisclosure, lowest.Name)

@@ -199,11 +199,10 @@ func TestQuickSwitchListFirst(t *testing.T) {
 		t.Fatal("global switch scope is missing from the icon tooltip")
 	}
 	tt.Move(0, 0)
-	for _, label := range []string{accountDisclosure(t, tt, "codex / side").Name, a.text("backToAccounts")} {
-		if err := tt.Click(label); err != nil {
-			t.Fatal(err)
-		}
+	if err := tt.Click(accountDisclosure(t, tt, "codex / side").Name); err != nil {
+		t.Fatal(err)
 	}
+	tt.Key(0, ui.KeyEscape)
 	if len(requests) != 0 || len(updates) != 0 {
 		t.Fatal("ordinary inspection requested a switch")
 	}
@@ -821,6 +820,9 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleStatus, "codex / side / Global / shared · Restart not allowed / "+a.text(outcome)); !ok {
 				t.Fatal("overview status omitted the original target, scope, or restart policy")
 			}
+			if a.detailOpen {
+				tt.Key(0, ui.KeyEscape)
+			}
 			if err := tt.Click(a.text("quickSwitchViewResult")); err != nil {
 				t.Fatal(err)
 			}
@@ -1228,13 +1230,11 @@ func TestQuickSwitchBindingNavigation(t *testing.T) {
 				if opened || a.filter != "codex" || a.selected != "codex/main" || a.listScroll.Y != scroll || !overview.Focused(destination) || a.managementScope() != scope || a.switchResult != result {
 					t.Fatal("return lost overview or changed the original operation or read scope")
 				}
-				if err := overview.Click(a.text("managementProject")); err != nil {
-					t.Fatal(err)
-				}
+				chooseOverviewCommand(t, overview, a, a.text("managementProject"))
 				management.Frame()
 				disclosure, ok := management.AccessByRole(ui.RoleDisclosure, fmt.Sprintf(a.text("projectBindingsCount"), 2))
 				if !ok || disclosure.Expanded != ordinaryOpen || management.HasText(a.text("switchBindingContext")) {
-					t.Fatal("toolbar Project inherited the switch route's disclosure state", disclosure)
+					t.Fatal("palette Project inherited the switch route's disclosure state", disclosure)
 				}
 			})
 		}

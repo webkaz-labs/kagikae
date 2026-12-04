@@ -20,16 +20,14 @@ func TestResidentActivityExplicitEntryAndReturn(t *testing.T) {
 			if opened != 0 {
 				t.Fatal("render opened source")
 			}
-			if err := tt.Click(a.text("activityAction")); err != nil {
-				t.Fatal(err)
-			}
+			chooseOverviewCommand(t, tt, a, a.text("activityAction"))
 			if opened != 1 {
 				t.Fatal("explicit action did not open")
 			}
 			selected, filter, scroll := a.selected, a.filter, a.listScroll
 			a.RestoreActivityFocus()
 			tt.Frame()
-			if !tt.Focused(a.text("activityAction")) || a.selected != selected || a.filter != filter || a.listScroll != scroll {
+			if !tt.Focused(a.text("commandPalette")) || a.selected != selected || a.filter != filter || a.listScroll != scroll {
 				t.Fatal("return lost overview context")
 			}
 			a.switchApplying = true

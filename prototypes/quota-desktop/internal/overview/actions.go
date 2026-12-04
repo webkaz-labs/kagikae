@@ -15,6 +15,7 @@ var actionIcons = func() map[string]*ui.SVG {
 		"clock":    "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 6v6l4 2",
 		"search":   "M19.5 19.5l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0",
 		"activity": "M5 4v16M10 6h9M10 12h9M10 18h9",
+		"palette":  "M4 5h16v14H4zM7 9h10m-10 4h6",
 		"sessions": "M4 5h16v11H4zM8 20h8M8 9l2 2-2 2M13 13h3",
 		"mark":     markPath,
 		"back":     "M15 5 8 12l7 7",

@@ -34,9 +34,9 @@ func TestOverviewSessionsNavigationPreservesContext(t *testing.T) {
 		if japanese {
 			writeTestPNG(t, os.Getenv("KAE_SESSIONS_RENDER_DIR"), "overview-ja", overview.Image())
 		}
-		if err := overview.Click(a.text("sessionsAction")); err != nil {
-			t.Fatal(err)
-		}
+		a.focusTarget = "sessions-open"
+		overview.Frame()
+		overview.Key(0, ui.KeyEnter)
 		if !opened || a.managementSection != managementTool || a.managementTool() != "claude" {
 			t.Fatal("sessions did not open the filtered provider in management")
 		}

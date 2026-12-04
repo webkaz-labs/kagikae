@@ -2,6 +2,24 @@ package overview
 
 import "github.com/egoist/mygo/ui"
 
+func (a *App) overviewUpdateControls(c *ui.Context, showRelogin bool, candidates []Account) {
+	readCLI := a.cliIntent || a.live
+	name := "refresh"
+	switch {
+	case a.cliIntent && !a.live:
+		name = "readCompact"
+	case readCLI:
+		name = "refreshLive"
+	}
+	if showRelogin {
+		a.reloginOverviewToggle(c, candidates)
+	}
+	a.overviewRefreshAction(c.Key("refresh"), a.text(name), readCLI, true)
+	if !readCLI && (a.LiveSource != nil || a.Reader != nil) {
+		a.overviewRefreshAction(c.Key("live"), a.text("readCompact"), true, false)
+	}
+}
+
 func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI, primary bool) {
 	t := c.Theme()
 	help := label
@@ -16,6 +34,13 @@ func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI, primar
 		default:
 			help = label + "\n" + a.text("cacheHint")
 		}
+	}
+	if primary {
+		source := a.overviewSourceLabel()
+		if a.Collector != nil {
+			source += " · " + a.collectionStatus()
+		}
+		help = source + "\n" + help
 	}
 	pending := a.loading || a.overviewPending
 	icon, color, status := "refresh", t.TextMuted, ""

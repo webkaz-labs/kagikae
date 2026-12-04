@@ -47,7 +47,9 @@ func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 		view.Frame()
 	}
 	writeTestPNG(t, os.Getenv("KAE_RELOGIN_BULK_RENDER_DIR"), "overview-collapsed-ja", overview.Image())
-	click(overview, label)
+	a.focusTarget = reloginToggleKey([]Account{a.Accounts[1]})
+	overview.Frame()
+	overview.Key(0, ui.KeyEnter)
 	if overview.HasText("cursor") || a.filter != "codex" {
 		t.Fatal("summary must show only eligible accounts without changing the filter", overview.Texts())
 	}
@@ -56,7 +58,7 @@ func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 	if a.reloginOverviewOpen || !a.detailOpen || !overview.Focused(label) {
 		t.Fatal("toolbar Back did not close the candidate list and restore the underlying view")
 	}
-	click(overview, label)
+	overview.Key(0, ui.KeyEnter)
 	click(overview, claude)
 	management := ui.NewTester(a.ManagementView, 360, 600)
 	if !opened || a.managementOrigin != reloginGuidePrefix+"claude/main" {
@@ -77,7 +79,8 @@ func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 	overview.Key(0, ui.KeyEscape)
 	overview.Frame()
 	if a.reloginOverviewOpen || !overview.Focused(soonOnly) || a.filter != "codex" {
-		t.Fatal("Escape must return to the prior account list")
+		t.Fatalf("Escape must return to the prior account list: open %t, target %q, summary focused %t",
+			a.reloginOverviewOpen, a.focusTarget, overview.Focused(soonOnly))
 	}
 
 	a.Accounts[1].Credential = "ok"
@@ -87,8 +90,9 @@ func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 	}
 
 	a.Accounts[2].Credential = "stale"
+	a.focusTarget = reloginToggleKey([]Account{a.Accounts[2]})
 	overview.Frame()
-	click(overview, "再ログイン · 失効 1件")
+	overview.Key(0, ui.KeyEnter)
 	click(overview, claude)
 	management.Frame()
 	a.Accounts[2].Credential = "ok"

@@ -109,9 +109,7 @@ func TestOfficialQuotaShowsOnlyExplicitMatchingReading(t *testing.T) {
 			} else if strings.Contains(text, "87%") || !view.HasText(a.text("officialQuotaMismatch")) {
 				t.Fatal("another account's reading was shown or the mismatch was hidden")
 			}
-			if err := view.Click(accountDisclosure(t, view, "codex / main").Name); err != nil {
-				t.Fatal(err)
-			}
+			view.Key(0, ui.KeyEscape)
 			if view.HasText("5h · 87%") || a.officialQuotaCheck != nil {
 				t.Fatal("collapsed account retained the transient reading")
 			}

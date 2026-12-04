@@ -214,9 +214,7 @@ func TestManagementOperationAvailableAcrossTabs(t *testing.T) {
 	if a.ManagementTool != "claude" || a.managementSection != managementApp {
 		t.Fatal("opening app settings discarded management context")
 	}
-	if err := overview.Click(a.text("managementProject")); err != nil {
-		t.Fatal(err)
-	}
+	chooseOverviewCommand(t, overview, a, a.text("managementProject"))
 	if a.managementSection != managementProject || a.ManagementTool != "claude" || !a.managementLoading || a.managementGeneration != generation || ctx.Err() != nil {
 		t.Fatal("opening Project changed the selected tool or cancelled the existing read")
 	}

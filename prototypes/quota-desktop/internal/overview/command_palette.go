@@ -7,12 +7,18 @@ import (
 	"github.com/egoist/mygo/ui/command"
 )
 
+const paletteButtonKey = "command-palette-open"
+
+func (a *App) openCommandPalette(opener string) {
+	a.paletteOpener = opener
+	a.palette.Open = true
+}
+
 func (a *App) commandPalette(c *ui.Context, background OverviewBackground, showAccounts, canReviewRelogin bool) {
-	if c.WindowHidden() || a.quickSwitchOpen {
+	if a.closed || a.quickSwitchOpen {
 		a.palette.Open = false
 	} else if !a.palette.Open && !c.FocusTakesText() && c.Shortcut(ui.Cmd, ui.KeyK) && !c.ShortcutRepeated() {
-		a.palette.Open = true
-		a.paletteOpener = ui.FocusedValue(c, &a.focusTarget)
+		a.openCommandPalette(ui.FocusedValue(c, &a.focusTarget))
 	}
 	var items []command.Item
 	if a.palette.Open {
@@ -35,6 +41,11 @@ func (a *App) commandPalette(c *ui.Context, background OverviewBackground, showA
 			}
 			items = append(items, command.Item{ID: "settings", Title: a.text("settingsAction")})
 		}
+		project := command.Item{ID: "project", Title: a.text("managementProject"), Disabled: !a.managementEnabled()}
+		if project.Disabled {
+			project.Detail = a.text("managementUnconnected")
+		}
+		items = append(items, project, command.Item{ID: "activity", Title: a.text("activityAction"), Disabled: !a.ActivityEnabled()})
 		if showAccounts && canReviewRelogin {
 			items = append(items, command.Item{ID: "relogin", Title: a.text("commandReviewRelogin")})
 		}
@@ -89,6 +100,10 @@ func (a *App) commandPalette(c *ui.Context, background OverviewBackground, showA
 		a.requestSessions()
 	case "accounts":
 		a.requestManagement(managementAccount)
+	case "project":
+		a.requestManagement(managementProject)
+	case "activity":
+		a.requestActivity()
 	case "settings":
 		a.requestAppSettings()
 	case "relogin":

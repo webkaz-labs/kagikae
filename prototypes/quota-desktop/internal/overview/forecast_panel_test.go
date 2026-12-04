@@ -877,7 +877,11 @@ func TestForecastEventAccountRoundTrip(t *testing.T) {
 			a.selected, a.detailOpen = "claude/alt", tc.expanded
 			tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
 			clock, event := a.text("forecastOverview"), "claude / main · 5h"
-			if err := tt.Click(clock); err != nil {
+			if tc.expanded {
+				a.focusTarget = "forecast"
+				tt.Frame()
+				tt.Key(0, ui.KeyEnter)
+			} else if err := tt.Click(clock); err != nil {
 				t.Fatal(err)
 			}
 			if tc.expanded {
@@ -1041,8 +1045,8 @@ func TestAccountEstimateOpensItsOutlookEvent(t *testing.T) {
 	if err := tt.Click(a.text("forecastOverview")); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.Focused(a.text("backToAccounts")) || !a.detailOpen || a.forecastOpen {
-		t.Fatal("closing Outlook after losing the estimate did not restore the detail Back action", tt.Texts())
+	if !tt.Focused(drawerHeading(a)) || !a.detailOpen || a.forecastOpen {
+		t.Fatal("closing Outlook after losing the estimate did not restore the detail heading", tt.Texts())
 	}
 }
 

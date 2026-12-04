@@ -170,11 +170,12 @@ Acceptance checks:
   Provider artwork retains its supplied colors and proportions.
   Selection uses a quiet surface, while focus keeps a distinct native
   indicator. The App settings view presents theme choices directly.
-- The overview toolbar exposes Sessions, Command palette, Settings and
-  Hide in that order. Account, Project and current records are palette
+- The overview toolbar exposes Sessions, Settings and Hide in that order.
+  Account, Project and current records are palette
   commands. Keep the toolbar's positions as account details change. In
   a switch view, place Back on the left and contextual actions on the right.
-- The small shortcut label sits beside the palette icon. Command+K in the
+- The palette icon and its small shortcut label sit beside the refresh
+  controls. Command+K in the
   overview opens a searchable palette of the available
   actions. It opens the same screens and switch review as their controls.
   Text inputs keep their own keyboard interaction. Use the close icon or
@@ -247,9 +248,8 @@ Acceptance checks:
   gives reset times, reading provenance, credential status and forecast details
   when available. Previous usage appears in help when the name summarizes
   current windows. Group the source, reading age and stale label in a wrapping
-  row above the detail fields. The compact management action beside the detail heading opens a normal window for
-  the selected account, global recorded selection, directory bindings, tool
-  places and kae locations.
+  row above the detail fields. The palette's Accounts command opens the
+  management window for the selected account.
   Recorded global selection and a directory's binding stay distinct.
 - Codex overview rows show the login state of the account's verified
   kae-managed shared-config App Server when a completed watch report supplies
@@ -404,8 +404,9 @@ Acceptance checks:
   connections are outside this prototype. Collection controls are app settings.
 - The default panel is approximately 450×620 DIPs. EN/JA light/dark screenshots
   keep the account list and independent window meters readable at that size.
-  Selection expands inline evidence; Back and Escape collapse it and restore
-  selected account focus. Management content scrolls to long paths and settings
+  Selection expands inline evidence. Escape and an outside click dismiss the
+  card and restore selected account focus. Tabbing out dismisses it without
+  moving focus back. Management content scrolls to long paths and settings
   locations without growing the compact panel. Larger text remains reachable by scrolling. High
   contrast, a custom accent and 1.5× text scale are exercised with the native
   tester; actual OS assistive technology remains a desktop acceptance check.

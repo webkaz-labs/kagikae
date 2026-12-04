@@ -172,7 +172,8 @@ rows above the viewport, the list keeps its place by a surviving row's identity.
 Eligible live rows have a separate **Switch** icon. Hover over Switch or Re-login
 to see the named action and account. Review and Apply stay in
 the compact panel. Use Left and Right within the toolbar to move between
-**Sessions**, **Command palette**, **Settings** and **Hide**. The palette's
+**Sessions**, **Settings** and **Hide**. The command palette sits beside
+the refresh controls with its keyboard shortcut. The palette's
 **Project** command opens the directory bindings tab. The window also shows recorded
 global selection, tool places and kae locations. Local management metadata loads in the relevant views. Session
 connections have explicit controls. Demo authentication and management
@@ -836,8 +837,8 @@ Codex の利用枠に時刻の記録があれば「記録時刻」を表示し�
 残る場合は、その行を目印にスクロール位置を保ちます。
 対象の行には「切替」と「再ログイン」のアイコンがあり、カーソルを合わせると操作名と対象が出ます。
 切替は同じパネル内で計画確認と実行ができます。
-右上には「セッション」「コマンドパレット」「設定」「隠す」が並び、左右の矢印キーで移動できます。
-コマンドパレットのアイコンにはショートカットも表示します。
+右上には「セッション」「設定」「隠す」が並び、左右の矢印キーで移動できます。
+再読み込みの横に、コマンドパレットのアイコンとショートカットを表示します。
 コマンドパレットの「作業先」は作業先タブを開きます。このウィンドウには、グローバルの選択の記録・作業先の固定・
 ツールの場所・kae の保存先を表示します。管理情報は必要な画面で自動取得し、セッション接続は専用の操作から始めます。
 再読み込み中もボタンと一覧の位置を保ちます。取得元・計測状態・失敗の理由は、

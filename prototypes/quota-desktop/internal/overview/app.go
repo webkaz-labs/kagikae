@@ -17,6 +17,7 @@ type App struct {
 	overviewBackground       OverviewBackground
 	menuBarQuotaPrefs        *MenuBarQuotaPreferences
 	menuBarQuotaTarget       menuBarQuotaTarget
+	menuBarQuotaDraft        menuBarQuotaMode
 	menuBarQuotaNotice       string
 
 	quotaHandoff         runner.QuotaHandoff
@@ -442,6 +443,7 @@ func (a *App) CloseManagement() {
 }
 
 func (a *App) HideManagement() {
+	a.menuBarQuotaDraft = ""
 	a.switchRestartAccount = ""
 	a.projectAccountReturn = nil
 	a.managementProjectEditing = false

@@ -706,8 +706,9 @@ var messages = map[string][2]string{
 
 	"menuBarQuota":                  {"Menu bar quota", "メニューバーの利用枠"},
 	"menuBarQuotaLogo":              {"Logo only", "ロゴのみ"},
-	"menuBarQuotaActive":            {"Follow global account", "グローバルアカウントに従う"},
-	"menuBarQuotaFixed":             {"Fixed account", "固定アカウント"},
+	"menuBarQuotaActive":            {"Global account", "グローバル"},
+	"menuBarQuotaFixed":             {"Fixed account", "固定"},
+	"menuBarQuotaChooseTool":        {"Choose a tool", "ツールを選択"},
 	"menuBarQuotaDemo":              {"Demo", "デモ"},
 	"menuBarQuotaCollectionStopped": {"Collection off", "収集停止中"},
 	"menuBarQuotaReadFailed":        {"Could not read the menu bar quota setting.", "メニューバーの利用枠設定を読み取れません。"},

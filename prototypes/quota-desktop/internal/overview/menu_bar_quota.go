@@ -62,6 +62,7 @@ func (target menuBarQuotaTarget) valid() bool {
 func (a *App) ConfigureMenuBarQuota(prefs MenuBarQuotaPreferences) {
 	a.menuBarQuotaPrefs = &prefs
 	a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaLogo}
+	a.menuBarQuotaDraft = ""
 	a.menuBarQuotaNotice = ""
 	// Allow for a full 128-character account name plus the JSON fields.
 	data, err := readBoundedDesktopPreference(prefs.Path, 256)

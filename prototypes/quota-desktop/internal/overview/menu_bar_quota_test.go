@@ -18,29 +18,89 @@ func TestMenuBarQuotaSettings(t *testing.T) {
 	a.ConfigureMenuBarQuota(prefs)
 	a.managementSection = managementApp
 	view := ui.NewTester(a.ManagementView, 820, 650)
-	if a.MenuBarQuota().Enabled || !view.HasText("ロゴのみ") {
-		t.Fatal("initial setting must be logo only")
+	click := func(label string) {
+		t.Helper()
+		if err := view.Click(label); err != nil {
+			t.Fatal(err, view.Texts())
+		}
+	}
+	checkChoice := func(mode, target string) {
+		t.Helper()
+		choice, ok := view.AccessByRole(ui.RoleRadio, mode)
+		if !ok || !choice.Checked || (target != "" && !view.HasText(target)) {
+			t.Fatalf("missing selection %q, %q: %v", mode, target, view.Texts())
+		}
+	}
+	checkChoice("ロゴのみ", "")
+	if a.MenuBarQuota().Enabled || view.HasText("ツールを選択") || view.HasText("アカウントを選択") {
+		t.Fatal("logo only must hide the target picker")
 	}
 	notifications := 0
 	a.MenuBarQuotaChanged = func() { notifications++ }
-	current := "ロゴのみ"
-	for _, label := range []string{"グローバルアカウントに従う · codex", "固定アカウント · codex/side", "ロゴのみ"} {
-		if err := view.Click(current); err != nil {
-			t.Fatal(err)
-		}
-		if err := view.Click(label); err != nil {
-			t.Fatal(err)
-		}
-		current = label
-		reopened := New(true)
-		reopened.Accounts = nil
-		reopened.ConfigureMenuBarQuota(prefs)
-		reopened.managementSection = managementApp
-		if reopened.menuBarQuotaNotice != "" || !ui.NewTester(reopened.ManagementView, 820, 650).HasText(label) {
-			t.Fatalf("reopened settings did not show %q", label)
+	click("グローバル")
+	checkChoice("グローバル", "ツールを選択")
+	if a.MenuBarQuota().Enabled || notifications != 0 {
+		t.Fatal("choosing the mode saved a target before the tool was chosen")
+	}
+	click("ツールを選択")
+	if count := strings.Count(strings.Join(view.Texts(), "\n"), "codex/main"); count != 1 || view.HasText("agy") {
+		t.Fatalf("global picker duplicated a tool or offered one with no accounts: %v", view.Texts())
+	}
+	click("codex/main")
+	checkChoice("グローバル", "codex/main")
+	active := a.MenuBarQuota().Periods
+
+	click("固定")
+	checkChoice("固定", "アカウントを選択")
+	if a.menuBarQuotaTarget.Mode != menuBarQuotaActive || notifications != 1 {
+		t.Fatal("pending fixed selection replaced the saved global setting")
+	}
+	click("アカウントを選択")
+	click("codex/main")
+	checkChoice("固定", "codex/main")
+	if a.MenuBarQuota().Periods != active {
+		t.Fatal("the same account must have the same gauges in either mode")
+	}
+	click("グローバル")
+	a.HideManagement()
+	view.Frame()
+	checkChoice("固定", "codex/main")
+
+	for i := range a.Accounts {
+		if a.Accounts[i].Tool == "codex" {
+			a.Accounts[i].Active = a.Accounts[i].Name == "side"
 		}
 	}
-	if notifications != 3 || a.MenuBarQuota().Enabled {
+	view.Frame()
+	checkChoice("固定", "codex/main")
+	click("グローバル")
+	click("ツールを選択")
+	click("codex/side")
+	checkChoice("グローバル", "codex/side")
+	for i := range a.Accounts {
+		if a.Accounts[i].Tool == "codex" {
+			a.Accounts[i].Active = a.Accounts[i].Name == "main"
+		}
+	}
+	view.Frame()
+	checkChoice("グローバル", "codex/main")
+	reopened := New(true)
+	reopened.ConfigureMenuBarQuota(prefs)
+	reopened.managementSection = managementApp
+	restored := ui.NewTester(reopened.ManagementView, 820, 650)
+	choice, ok := restored.AccessByRole(ui.RoleRadio, "グローバル")
+	if !ok || !choice.Checked || !restored.HasText("codex/main") {
+		t.Fatal("saved global choice did not restore")
+	}
+	reopened.Accounts = nil
+	restored.Frame()
+	if !restored.HasText("codex") {
+		t.Fatal("saved global tool vanished before the account list loaded")
+	}
+
+	click("ロゴのみ")
+	checkChoice("ロゴのみ", "")
+	if notifications != 4 || a.MenuBarQuota().Enabled {
 		t.Fatalf("final setting or change notifications incorrect: %+v, %d", a.MenuBarQuota(), notifications)
 	}
 	for path, want := range map[string]os.FileMode{prefs.Path: 0o600, filepath.Dir(prefs.Path): 0o700} {

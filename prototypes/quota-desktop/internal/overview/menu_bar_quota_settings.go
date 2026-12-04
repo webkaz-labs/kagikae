@@ -1,60 +1,104 @@
 package overview
 
-import (
-	"maps"
-	"slices"
-
-	"github.com/egoist/mygo/ui"
-)
+import "github.com/egoist/mygo/ui"
 
 func (a *App) menuBarQuotaSettings(c *ui.Context) {
 	if a.menuBarQuotaPrefs == nil {
 		return
 	}
 	label := a.text("menuBarQuota")
-
 	current := a.menuBarQuotaTarget
-	selected := a.menuBarQuotaTargetLabel(current)
-	options := []string{a.text("menuBarQuotaLogo")}
-	targets := map[string]menuBarQuotaTarget{
-		options[0]: {Mode: menuBarQuotaLogo},
+	mode := current.Mode
+	if a.menuBarQuotaDraft != "" {
+		mode = a.menuBarQuotaDraft
 	}
-	add := func(target menuBarQuotaTarget) {
-		label := a.menuBarQuotaTargetLabel(target)
-		if _, exists := targets[label]; !exists {
-			options = append(options, label)
-			targets[label] = target
-		}
-	}
-	for _, tool := range slices.Sorted(maps.Keys(tools)) {
-		add(menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: tool})
-	}
-	for _, row := range visible(a.Accounts, "") {
-		target := menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: row.Tool, Account: row.Name}
-		if target.valid() {
-			add(target)
-		}
-	}
-	add(current)
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 		ui.Text(c, label).Bold()
-		ui.Select(c.Key("settings-menu-bar-quota"), &selected, options).Grow(1).MaxWidth(t.Space(90)).Label(label).
-			FocusBind(&a.managementFocusTarget, "settings-menu-bar-quota").Tooltip(a.MenuBarQuota().Description).
-			OnChange(func() { a.setMenuBarQuotaTarget(targets[selected]) })
+		ui.RadioGroup(c, func() {
+			for _, option := range [...]struct {
+				mode menuBarQuotaMode
+				key  string
+			}{
+				{menuBarQuotaLogo, "menuBarQuotaLogo"},
+				{menuBarQuotaActive, "menuBarQuotaActive"},
+				{menuBarQuotaFixed, "menuBarQuotaFixed"},
+			} {
+				key := "settings-menu-bar-quota:" + string(option.mode)
+				ui.Radio(c.Key(key), &mode, option.mode, a.text(option.key)).
+					FocusBind(&a.managementFocusTarget, key).OnChange(func() {
+					a.menuBarQuotaDraft = ""
+					if mode == menuBarQuotaLogo {
+						a.setMenuBarQuotaTarget(menuBarQuotaTarget{Mode: mode})
+					} else if mode != current.Mode {
+						a.menuBarQuotaDraft = mode
+					}
+				})
+			}
+		}).Row().Wrap().Label(label)
 	})
+	if mode == menuBarQuotaActive || mode == menuBarQuotaFixed {
+		a.menuBarQuotaPicker(c, mode, current)
+	}
 	if a.menuBarQuotaNotice != "" {
 		ui.Text(c, a.text(a.menuBarQuotaNotice)).FillWidth().Role(ui.RoleStatus)
 	}
 }
 
-func (a *App) menuBarQuotaTargetLabel(target menuBarQuotaTarget) string {
-	switch target.Mode {
-	case menuBarQuotaActive:
-		return a.text("menuBarQuotaActive") + " · " + target.Tool
-	case menuBarQuotaFixed:
-		return a.text("menuBarQuotaFixed") + " · " + target.Tool + "/" + target.Account
-	default:
-		return a.text("menuBarQuotaLogo")
+func (a *App) menuBarQuotaPicker(c *ui.Context, mode menuBarQuotaMode, current menuBarQuotaTarget) {
+	label := a.text("chooseAccount")
+	if mode == menuBarQuotaActive {
+		label = a.text("menuBarQuotaChooseTool")
 	}
+	var options []string
+	targets := map[string]menuBarQuotaTarget{}
+	add := func(target menuBarQuotaTarget) {
+		name := a.menuBarQuotaTargetLabel(target)
+		if _, exists := targets[name]; !exists {
+			options = append(options, name)
+			targets[name] = target
+		}
+	}
+	var previous menuBarQuotaTarget
+	for _, row := range visible(a.Accounts, "") {
+		target := menuBarQuotaTarget{Mode: mode, Tool: row.Tool, Account: row.Name}
+		if mode == menuBarQuotaActive {
+			target.Account = ""
+		}
+		if target != previous && target.valid() {
+			add(target)
+			previous = target
+		}
+	}
+	selected := label
+	if mode == current.Mode {
+		selected = a.menuBarQuotaTargetLabel(current)
+		add(current)
+	}
+	if len(options) == 0 {
+		ui.Text(c, a.text("empty")).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+		return
+	}
+
+	const key = "settings-menu-bar-quota-target"
+	ui.Select(c.Key(key), &selected, options).MaxWidth(c.Theme().Space(90)).Label(label).
+		FocusBind(&a.managementFocusTarget, key).Tooltip(a.MenuBarQuota().Description).
+		OnChange(func() {
+			if target, ok := targets[selected]; ok {
+				a.setMenuBarQuotaTarget(target)
+				if a.menuBarQuotaTarget == target {
+					a.menuBarQuotaDraft = ""
+				}
+			}
+		})
+}
+
+func (a *App) menuBarQuotaTargetLabel(target menuBarQuotaTarget) string {
+	if target.Mode == menuBarQuotaFixed {
+		return target.Tool + "/" + target.Account
+	}
+	if row, _ := a.menuBarQuotaAccount(target); row.Name != "" {
+		return row.key()
+	}
+	return target.Tool
 }

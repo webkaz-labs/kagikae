@@ -79,15 +79,21 @@ func managementIconAction(c *ui.Context, icon, label string) ui.Element {
 		Size(overviewActionSize, overviewActionSize).Shrink(0).Padding(0).Center()
 }
 
-func accountAction(c *ui.Context, icon, label string, warning, disabled bool) ui.Element {
+func accountAction(c *ui.Context, icon, label string, warning bool, disabledReason string) ui.Element {
 	t := c.Theme()
 	tone := t.Accent
 	if warning {
 		tone = t.Warning
 	}
-	button := ui.ButtonBase(c).Label(label).Tooltip(label).Size(overviewActionSize, overviewActionSize).
+	disabled := disabledReason != ""
+	button := ui.ButtonBase(c).Label(label).Size(overviewActionSize, overviewActionSize).
 		Radius(overviewActionSize / 2).Center().Shrink(0).Disabled(disabled).
 		Background(tone.Alpha(.1)).TextColor(tone)
+	if disabled {
+		button.Description(disabledReason).Tooltip(label + " · " + disabledReason)
+	} else {
+		button.Tooltip(label)
+	}
 	switch {
 	case c.Preferences().HighContrast:
 		button.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)

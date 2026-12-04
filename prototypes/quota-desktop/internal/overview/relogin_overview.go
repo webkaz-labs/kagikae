@@ -102,8 +102,21 @@ func (a *App) closeReloginOverview() {
 	a.focusTarget = reloginToggleKey(candidates)
 }
 
+func (a *App) openReloginOverview() {
+	accounts, candidates := a.reloginOverviewAccounts()
+	if len(accounts) == 0 {
+		return
+	}
+	a.reloginOverviewOpen = true
+	a.reloginOverviewAll = len(candidates) == 0
+	a.focusTarget = reloginToggleKey(candidates)
+	if a.reloginOverviewAll {
+		a.focusTarget = reloginSummaryRowPrefix + accounts[0].key()
+	}
+}
+
 func reloginIconButton(c *ui.Context, label string, warning bool) ui.Element {
-	return accountAction(c, "key", label, warning, false)
+	return accountAction(c, "key", label, warning, "")
 }
 
 func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
@@ -131,15 +144,7 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
 		if a.reloginOverviewOpen {
 			a.closeReloginOverview()
 		} else {
-			a.reloginOverviewOpen = true
-			a.reloginOverviewAll = len(candidates) == 0
-			a.focusTarget = key
-			if a.reloginOverviewAll {
-				accounts, _ := a.reloginOverviewAccounts()
-				if len(accounts) != 0 {
-					a.focusTarget = reloginSummaryRowPrefix + accounts[0].key()
-				}
-			}
+			a.openReloginOverview()
 		}
 	})
 }

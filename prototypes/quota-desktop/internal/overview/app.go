@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/command"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/currentactivity"
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
@@ -23,6 +24,8 @@ type App struct {
 	quotaHandoff         runner.QuotaHandoff
 	persistentKae        *persistentKae
 	accountList          ui.ListState
+	palette              command.State
+	paletteOpener        string
 	historyInvalid       bool
 	cliIntent            bool
 	overviewStarted      bool
@@ -80,6 +83,7 @@ type App struct {
 	quickSwitchBackSpaceDown         bool
 	quickSwitchTarget                *switchTarget
 	quickSwitchSource                string
+	quickSwitchReturnFocus           string
 	quickSwitchDetails               bool
 	quickSwitchReviewStale           bool
 	quickSwitchReadStatus            string

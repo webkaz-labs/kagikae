@@ -41,12 +41,39 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	if !ok {
 		t.Fatal("initial list has no dedicated global switch action")
 	}
-	for _, state := range []struct{ loading, failed bool }{{true, false}, {false, true}, {false, false}} {
-		a.loading, a.failed = state.loading, state.failed
+	for _, state := range []struct {
+		loading, failed, collecting, applyingPin bool
+		reason                                   string
+	}{
+		{loading: true, reason: "Account information is refreshing."},
+		{failed: true, reason: "Refresh failed. Read CLI again before switching."},
+		{collecting: true, reason: "Collection settings are changing."},
+		{applyingPin: true, reason: "Another operation is in progress."},
+		{},
+	} {
+		a.loading, a.failed, a.collectionBusy = state.loading, state.failed, state.collecting
+		a.pinOperation = nil
+		if state.applyingPin {
+			a.pinOperation = &projectPinOperation{running: true}
+		}
 		tt.Frame()
 		action, found := tt.AccessByRole(ui.RoleButton, switchLabel)
-		if !found || action.Bounds != switchAction.Bounds || action.Disabled != (state.loading || state.failed) {
-			t.Fatalf("refresh state %+v moved the switch action from %v to %v or changed its availability (disabled=%t)", state, switchAction.Bounds, action.Bounds, action.Disabled)
+		if !found || action.Bounds != switchAction.Bounds || action.Disabled != (state.reason != "") {
+			t.Fatalf("state %+v moved the switch action from %v to %v or changed its availability (disabled=%t)", state, switchAction.Bounds, action.Bounds, action.Disabled)
+		}
+		if state.reason == "" {
+			continue
+		}
+		x, y := action.Bounds.X+action.Bounds.W/2, action.Bounds.Y+action.Bounds.H/2
+		tt.Move(x, y)
+		tt.Advance(time.Second)
+		if action.Focusable || action.Description != state.reason || !tt.HasText(state.reason) {
+			t.Errorf("disabled switch did not explain %q: %+v, texts %q", state.reason, action, tt.Texts())
+		}
+		tt.ClickAt(x, y)
+		tt.Move(0, 0)
+		if a.quickSwitchOpen || len(requests) != 0 {
+			t.Fatal("disabled switch accepted a click")
 		}
 	}
 	tt.Move(switchAction.Bounds.X+switchAction.Bounds.W/2, switchAction.Bounds.Y+switchAction.Bounds.H/2)

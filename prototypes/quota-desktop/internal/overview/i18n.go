@@ -1,6 +1,13 @@
 package overview
 
 var messages = map[string][2]string{
+	"commandPalette":        {"Command palette", "コマンドパレット"},
+	"commandSearch":         {"Search commands", "コマンドを検索"},
+	"commandEmpty":          {"No matching commands", "一致するコマンドがありません"},
+	"commandReviewRelogin":  {"Review re-login", "再ログインを確認"},
+	"commandReviewSwitch":   {"Review switch", "切替の確認"},
+	"commandSwitchKeywords": {"switch account", "アカウントを切り替える"},
+
 	"forecastSelected":        {"From outlook", "見通しで選択"},
 	"forecastSelectionLost":   {"Selected period has no current reading", "選んだ期間の現在の記録なし"},
 	"forecastObservedTrend":   {"Observed over %s · %s to %s", "直近 %s の実測 · %s → %s"},
@@ -122,6 +129,10 @@ var messages = map[string][2]string{
 	"previousReading":                    {"Previous", "前回の記録"},
 	"previousScope":                      {"Recorded names and usage only; current login and capacity are unknown.", "記録時の名前と使用率です。現在のログイン先や残量は不明です。"},
 	"quickSwitchLabel":                   {"Review switch to", "切替の確認"},
+	"quickSwitchBlockedOperation":        {"Another operation is in progress.", "別の操作を実行中です。"},
+	"quickSwitchBlockedCollection":       {"Collection settings are changing.", "自動計測の設定を変更中です。"},
+	"quickSwitchBlockedRefresh":          {"Account information is refreshing.", "アカウント情報を更新中です。"},
+	"quickSwitchBlockedRefreshFailed":    {"Refresh failed. Read CLI again before switching.", "更新に失敗しました。切替の前に CLI から再取得してください。"},
 	"quickSwitchTitle":                   {"Switch account", "アカウント切替"},
 	"quickSwitchBack":                    {"Accounts", "一覧に戻る"},
 	"quickSwitchResultTitle":             {"Switch result", "切替結果"},

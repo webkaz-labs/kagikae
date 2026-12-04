@@ -16,19 +16,21 @@ func (a *App) quickSwitchLabel(target switchTarget) string {
 	return a.text("quickSwitchLabel") + " " + target.Tool + " / " + target.Account + " (" + a.switchScope(target) + ")"
 }
 
-func (a *App) startQuickSwitch(key string) {
+func (a *App) startQuickSwitch(key string) bool {
 	target, ok := a.switchAccountTarget(key, false)
 	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.Publish == nil {
-		return
+		return false
 	}
 	a.invalidateSwitchPreview()
 	a.cancelAccountDetailChecks()
 	a.quickSwitchTarget = &target
 	a.quickSwitchSource = key
+	a.quickSwitchReturnFocus = ""
 	a.quickSwitchOpen = true
 	a.quickSwitchScroll = ui.ScrollState{}
 	a.focusTarget = quickSwitchBackKey
 	a.previewSwitch()
+	return true
 }
 
 // BlurOverview cancels a pending keyboard activation before the next frame.
@@ -38,6 +40,8 @@ func (a *App) BlurOverview() {
 
 func (a *App) backFromQuickSwitch() {
 	a.quickSwitchBackSpaceDown = false
+	returnFocus := a.quickSwitchReturnFocus
+	a.quickSwitchReturnFocus = ""
 	a.cancelQuickSwitchRead()
 	if !a.switchApplying {
 		a.invalidateSwitchPreview()
@@ -48,10 +52,14 @@ func (a *App) backFromQuickSwitch() {
 		a.focusTarget = "quick-switch-operation"
 		return
 	}
+	if returnFocus != "" {
+		a.focusTarget = returnFocus
+		return
+	}
 	for _, row := range a.visibleAccounts() {
 		if row.key() == a.quickSwitchSource {
 			a.focusTarget = "account:" + a.quickSwitchSource
-			if _, ok := a.switchTargetForAccount(row, false); ok && !a.quickSwitchDisabled() {
+			if _, ok := a.switchTargetForAccount(row, false); ok && a.quickSwitchDisabledReason() == "" {
 				a.focusTarget = "quick-switch:" + a.quickSwitchSource
 			}
 			return
@@ -63,8 +71,19 @@ func (a *App) backFromQuickSwitch() {
 	}
 }
 
-func (a *App) quickSwitchDisabled() bool {
-	return a.loading || a.failed || a.mutationRunning() || a.collectionBusy
+func (a *App) quickSwitchDisabledReason() string {
+	switch {
+	case a.mutationRunning():
+		return a.text("quickSwitchBlockedOperation")
+	case a.collectionBusy:
+		return a.text("quickSwitchBlockedCollection")
+	case a.loading:
+		return a.text("quickSwitchBlockedRefresh")
+	case a.failed:
+		return a.text("quickSwitchBlockedRefreshFailed")
+	default:
+		return ""
+	}
 }
 
 func (a *App) cancelQuickSwitchRead() {
@@ -123,6 +142,7 @@ func (a *App) showQuickSwitchOperation() {
 	a.quickSwitchTarget = nil
 	a.cancelAccountDetailChecks()
 	a.quickSwitchSource = ""
+	a.quickSwitchReturnFocus = ""
 	a.quickSwitchOpen = true
 	a.quickSwitchScroll = ui.ScrollState{}
 	a.focusTarget = quickSwitchBackKey

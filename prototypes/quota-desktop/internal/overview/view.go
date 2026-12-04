@@ -80,6 +80,7 @@ func (a *App) View(c *ui.Context) {
 			a.revealForecastEvent(forecastEvents)
 		}
 	}
+	showAccounts := !a.forecastOpen && forecastAccount == nil && !a.reloginOverviewOpen
 	if c.WindowHidden() {
 		// This also covers occlusion. Native hide events own the provider read.
 		a.cancelSavedAuthCheck()
@@ -139,7 +140,6 @@ func (a *App) View(c *ui.Context) {
 					actionButton(c.Key("back"), "back", a.text("forecastBackShort"), true).
 						Label(a.text("forecastBack")).FocusBind(&a.focusTarget, "back").OnClick(a.returnToForecast)
 				}
-				showAccounts := !a.forecastOpen && forecastAccount == nil && !a.reloginOverviewOpen
 				if showAccounts {
 					accounts := actionButton(c.Key("accounts-open"), "manage", a.text("accounts"), false).
 						FocusBind(&a.focusTarget, "accounts-open").Disabled(a.Manage == nil || !a.managementEnabled()).
@@ -220,6 +220,7 @@ func (a *App) View(c *ui.Context) {
 			})
 		}
 	})
+	a.commandPalette(c, showAccounts, len(reloginAccounts) != 0)
 }
 
 func (a *App) accountDrawer(c *ui.Context, now time.Time) {
@@ -452,7 +453,8 @@ func (a *App) forecastClock(c *ui.Context, now time.Time, events []limitEvent) {
 			clock.Background(t.SurfaceHover).TextColor(t.Accent)
 		}
 	}
-	clock.AccessSelected(a.forecastOpen).FocusBind(&a.focusTarget, "forecast").OnClick(a.toggleForecast)
+	clock.AccessSelected(a.forecastOpen).FocusBind(&a.focusTarget, "forecast").
+		HandleInput(ignoreRepeatedActivation).OnClick(a.toggleForecast)
 }
 
 func (a *App) openAccountSearch() {
@@ -842,7 +844,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 
 func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTarget) {
 	label := a.quickSwitchLabel(target)
-	accountAction(c.Key("quick-switch:"+rowKey), "mark", label, false, a.quickSwitchDisabled()).
+	accountAction(c.Key("quick-switch:"+rowKey), "mark", label, false, a.quickSwitchDisabledReason()).
 		FocusBind(&a.focusTarget, "quick-switch:"+rowKey).HandleInput(ignoreRepeatedActivation).
 		OnClick(func() { a.startQuickSwitch(rowKey) })
 }

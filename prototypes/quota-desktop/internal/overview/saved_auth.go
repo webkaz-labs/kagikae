@@ -35,6 +35,8 @@ func (a *App) HideOverview() {
 }
 
 func (a *App) clearOverviewTransientState() {
+	a.palette.Open = false
+	a.palette.Query = ""
 	a.sessionWaitShortcutFocus = false
 	a.BlurOverview()
 	a.cancelAccountDetailChecks()

@@ -46,15 +46,14 @@ type menuBarQuotaTarget struct {
 	Account string           `json:"account,omitempty"`
 }
 
-type menuBarQuotaDisplay struct {
-	Colored   bool `json:"colored,omitempty"`
-	Remaining bool `json:"remaining,omitempty"`
+type menuBarQuotaFile struct {
+	Version int  `json:"schema_version"`
+	Colored bool `json:"colored,omitempty"`
+	menuBarQuotaTarget
 }
 
-type menuBarQuotaFile struct {
-	Version int `json:"schema_version"`
-	menuBarQuotaDisplay
-	menuBarQuotaTarget
+func (prefs MenuBarQuotaPreferences) fillPath() string {
+	return strings.TrimSuffix(prefs.Path, ".json") + "-fill.json"
 }
 
 func DefaultMenuBarQuotaPreferences() MenuBarQuotaPreferences {
@@ -79,8 +78,17 @@ func (a *App) ConfigureMenuBarQuota(prefs MenuBarQuotaPreferences) {
 	a.menuBarQuotaPrefs = &prefs
 	a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaLogo}
 	a.menuBarQuotaDraft = ""
-	a.menuBarQuotaDisplay = menuBarQuotaDisplay{}
+	a.menuBarQuotaColored = false
+	a.menuBarQuotaRemaining = false
 	a.menuBarQuotaNotice = ""
+	// Keep the target preference readable by older versions.
+	fill, err := readDesktopPreference(prefs.fillPath())
+	var remaining *bool
+	if err != nil || (fill != nil && (json.Unmarshal(fill, &remaining) != nil || remaining == nil)) {
+		a.menuBarQuotaNotice = "menuBarQuotaReadFailed"
+	} else if remaining != nil {
+		a.menuBarQuotaRemaining = *remaining
+	}
 	// Allow for a full 128-character account name plus the JSON fields.
 	data, err := readBoundedDesktopPreference(prefs.Path, 256)
 	if err == nil && data == nil {
@@ -93,24 +101,37 @@ func (a *App) ConfigureMenuBarQuota(prefs MenuBarQuotaPreferences) {
 		return
 	}
 	a.menuBarQuotaTarget = file.menuBarQuotaTarget
-	a.menuBarQuotaDisplay = file.menuBarQuotaDisplay
+	a.menuBarQuotaColored = file.Colored
 }
 
 func (a *App) setMenuBarQuotaTarget(target menuBarQuotaTarget) {
-	a.saveMenuBarQuota(target, a.menuBarQuotaDisplay)
+	a.saveMenuBarQuota(target, a.menuBarQuotaColored)
 }
 
-func (a *App) saveMenuBarQuota(target menuBarQuotaTarget, display menuBarQuotaDisplay) {
-	if a.menuBarQuotaPrefs == nil || (target == a.menuBarQuotaTarget && display == a.menuBarQuotaDisplay) || !target.valid() {
+func (a *App) saveMenuBarQuota(target menuBarQuotaTarget, colored bool) {
+	if a.menuBarQuotaPrefs == nil || (target == a.menuBarQuotaTarget && colored == a.menuBarQuotaColored) || !target.valid() {
 		return
 	}
-	file := menuBarQuotaFile{Version: menuBarQuotaVersion, menuBarQuotaDisplay: display, menuBarQuotaTarget: target}
+	file := menuBarQuotaFile{Version: menuBarQuotaVersion, Colored: colored, menuBarQuotaTarget: target}
 	if err := writeDesktopPreference(a.menuBarQuotaPrefs.Path, file); err != nil {
 		a.menuBarQuotaNotice = "menuBarQuotaSaveFailed"
 		return
 	}
 	a.menuBarQuotaTarget = target
-	a.menuBarQuotaDisplay = display
+	a.menuBarQuotaColored = colored
+	a.menuBarQuotaNotice = ""
+	a.notifyMenuBarQuotaChanged()
+}
+
+func (a *App) setMenuBarQuotaRemaining(remaining bool) {
+	if a.menuBarQuotaPrefs == nil || remaining == a.menuBarQuotaRemaining {
+		return
+	}
+	if err := writeDesktopPreference(a.menuBarQuotaPrefs.fillPath(), remaining); err != nil {
+		a.menuBarQuotaNotice = "menuBarQuotaSaveFailed"
+		return
+	}
+	a.menuBarQuotaRemaining = remaining
 	a.menuBarQuotaNotice = ""
 	a.notifyMenuBarQuotaChanged()
 }
@@ -138,9 +159,9 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		label = a.text("menuBarQuotaDemo") + " · " + label
 	}
 	status := MenuBarQuotaStatus{
-		Enabled: true, Colored: a.menuBarQuotaDisplay.Colored, SwitchVersion: a.quotaSwitchVersion,
+		Enabled: true, Colored: a.menuBarQuotaColored, SwitchVersion: a.quotaSwitchVersion,
 		Description:      label + " · " + a.text("unknown"),
-		MenuBarQuotaBars: MenuBarQuotaBars{Remaining: a.menuBarQuotaDisplay.Remaining},
+		MenuBarQuotaBars: MenuBarQuotaBars{Remaining: a.menuBarQuotaRemaining},
 	}
 	now := a.Now()
 	if row.Name != "" && !demo {
@@ -195,7 +216,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		if status.Remaining {
 			left := 100 - w.Used
 			percent, unit = usagePercent(left), a.text("menuBarQuotaRemaining")
-			if left > 0 && left < .5 {
+			if left > 0 && left <= .5 {
 				percent = "<1%"
 			}
 		}

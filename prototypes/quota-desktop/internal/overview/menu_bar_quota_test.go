@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"encoding/json/v2"
 	"math"
 	"os"
 	"path/filepath"
@@ -159,6 +160,23 @@ func TestMenuBarQuotaDisplayPersistsIndependentlyOfAccount(t *testing.T) {
 	}
 	if !strings.Contains(left.Description, "5h 66% 残り") {
 		t.Fatal("remaining tooltip does not show the amount left:", left.Description)
+	}
+	a.Accounts[2].Usage.Windows[0].Used = 99.5
+	if got := a.MenuBarQuota().Description; !strings.Contains(got, "5h <1% 残り") {
+		t.Fatal("tooltip rounded positive remaining capacity to zero:", got)
+	}
+	var previousVersion struct {
+		Version int  `json:"schema_version"`
+		Colored bool `json:"colored,omitempty"`
+		menuBarQuotaTarget
+	}
+	data, err := os.ReadFile(prefs.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &previousVersion, json.RejectUnknownMembers(true)); err != nil ||
+		previousVersion.menuBarQuotaTarget != target || !previousVersion.Colored {
+		t.Fatalf("previous app version lost the account or color: %+v, %v", previousVersion, err)
 	}
 	a.setMenuBarQuotaTarget(menuBarQuotaTarget{Mode: menuBarQuotaLogo})
 	if a.MenuBarQuota().Colored {

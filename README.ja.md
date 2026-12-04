@@ -19,6 +19,7 @@ Claude Code、Codex CLI、Antigravity、OpenCode、Cursor CLI、GitHub Copilot C
 macOS では `mise run install` で CLI を導入し、ネイティブ版をメニューバーに起動します。
 CLI だけ使う場合は `mise run install --cli-only` を実行してください。
 前提条件と再起動の方法は [メニューバーで使う手順](prototypes/quota-desktop/README.md#macos-menu-bar-quick-start)を参照してください。
+アプリ設定で概要の背景を選び、メニューバーにアカウントの利用枠を表示できます。
 
 最新のリリースを `~/.local/bin/kae` に配置する方法です。インストーラーは
 リリースのチェックサムを検証してからコピーします。

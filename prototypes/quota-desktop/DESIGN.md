@@ -146,8 +146,17 @@ Acceptance checks:
 - System, Light and Dark use native appearance APIs. Copy the platform theme,
   retain font/spacing metrics, preserve a chosen OS accent and leave high
   contrast unchanged. Semantic status has numerical text as well as color.
-- The panel uses an app-specific static switch mark and one geometric line-icon
-  style for actions. Tool headings pair names with compact provider marks.
+- The macOS overview offers Opaque, Frosted glass, Dark glass and Clear glass.
+  Opaque follows the platform theme and is the default. Frosted glass blurs the
+  backdrop while following the selected theme. Dark glass uses white text on
+  a dark translucent surface. Clear glass leaves more of the backdrop visible
+  between rows and uses a darker text surface with a glass rim. Reduce
+  Transparency and Increase Contrast use the opaque surface. The background
+  choice is saved in App settings and applied when the panel opens.
+- The key-shaped K identifies the app and menu bar. The account switch keeps
+  its arrow icon. Standard icon-only actions are frameless at rest and show
+  hover, press and focus states. High contrast uses a visible outline.
+  Tool headings pair names with compact provider marks.
   A filter with a provider mark uses it with an accessible label and tooltip.
   Provider artwork retains its supplied colors and proportions.
   Selection uses a quiet surface, while focus keeps a distinct native
@@ -157,6 +166,14 @@ Acceptance checks:
   the section while focus stays in the list. Tab leaves the list without
   starting a read. A switch progress or result shortcut, when present, is
   before the selected section's controls in the Tab order.
+- In App settings, the menu bar quota setting defaults to Logo only. Choose
+  Global to select a tool and follow its effective global account, or Fixed to
+  select one account. The global tool list is available before data loads and
+  shows the resolved account when known. Both modes read the same account
+  records without additional requests. The top gauge is the five-hour window
+  and the bottom gauge is the seven-day window. Filled segments indicate
+  remaining capacity, a cross marks exhaustion, and hollow segments indicate
+  missing or old data. Hover for the account and any available reading time.
 - The effective shared account uses an accent check mark with a tooltip and
   accessible label. Other recorded selections keep their mode label, independent
   of the account selected for inspection. This indicator is

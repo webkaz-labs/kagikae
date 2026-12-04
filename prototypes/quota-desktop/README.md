@@ -110,14 +110,23 @@ Both indicators are separate from inspection selection and running-session
 authentication.
 Tool headings and filters use supplied Claude, OpenAI, GitHub Copilot and Cursor artwork, with
 short labels for other tools. [Artwork sources](internal/overview/assets/README.md)
-record the unmodified files and ownership. The switch mark identifies kagikae
-in the panel and tray. A fresh managed Codex session reading with an approval
+record the unmodified files and ownership. The key-shaped K identifies kagikae
+in the app and menu bar. A fresh managed Codex session reading with an approval
 or input wait adds a small mark to the tray icon for up to one minute from
 observation. The panel shows the waiting count, observation time and each shown
 session's reported reason. The count opens the session list. Select a waiting
 row to open its observed session detail. An expired or
 invalidated observation clears the mark. Read session status using the explicit
 management action.
+
+On macOS, choose **Overview background** in **App settings** to use Opaque,
+Frosted glass, Dark glass or Clear glass. Under **Menu bar quota**, choose
+**Logo only**, **Global account** followed by a tool, or **Fixed account**
+followed by the account. The global tool picker shows the current account when
+known. The upper and lower gauges show remaining capacity for five hours and
+seven days respectively. A cross marks an exhausted window and hollow
+segments mark unavailable or old data. Hover over the icon to see the target
+and any available reading time. Both settings persist across restarts.
 
 The All filter shows the registered account count. Scroll the Overview to see
 the remaining accounts in tool and account-name order. The count beside each
@@ -774,7 +783,14 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 ツールの見出しと絞り込みにはClaude・OpenAI・GitHub Copilot・Cursorの配布素材を使い、
 ほかのツールは短い名前で表示します。出典は
 [素材の案内](internal/overview/assets/README.md)を参照してください。
-パネルとメニューバーにはkagikaeの切り替えマークを使います。
+アプリとメニューバーには、鍵をかたどった K のロゴを使います。
+macOS の「アプリ設定」にある「概要の背景」で、不透明・すりガラス・
+ダークガラス・クリアガラスを選べます。「メニューバーの利用枠」では、
+「ロゴのみ」「グローバル」「固定」を選びます。「グローバル」ならツールを、
+「固定」ならアカウントを続けて選びます。グローバルでは確認できた使用中アカウントも表示します。
+ゲージの上段は5時間枠、下段は7日間枠で、塗りつぶしは残量、×は上限到達、
+輪郭だけは古い記録や未確認を示します。アイコンにポインタを合わせると、
+表示先と取得できた時刻を確認できます。これらの設定は再起動後も引き継ぎます。
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
 行の詳細にある「アカウント管理」で、対象アカウントと認証の状態アイコンを確認できます。

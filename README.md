@@ -35,7 +35,9 @@ require a new login. Backups recover saved bytes, not upstream token validity.
 On macOS, `mise run install` installs the CLI and starts the native menu-bar app.
 Use `mise run install --cli-only` on a Mac where you only need the CLI.
 See the [menu-bar quick start](prototypes/quota-desktop/README.md#macos-menu-bar-quick-start)
-for prerequisites and how to open the app again.
+for prerequisites and how to open the app again. In App settings, choose the
+overview background and whether the menu bar shows only the logo or also
+displays account quota.
 
 Quick shell install (latest release, checksum-verified):
 

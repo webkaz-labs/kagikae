@@ -830,9 +830,9 @@ provider-produced direct `apply_patch` request from a disposable signed-in
 Codex session. The trial used the recognized request shape.
 Evaluate meaningful work units and project/theme presentation before
 extending to other sources. Keep source and model-input selection within their
-recorded decisions. Compare native material independently:
-the isolated Glass trial preserves list geometry, but transparent-text contrast,
-actual tray behavior and compositor cost remain adoption checks.
+recorded decisions. The overview background choices are specified in the
+[native design](../prototypes/quota-desktop/DESIGN.md). Measure compositor
+cost separately from model or helper performance.
 
 #### Approval — summary model priority (2026-11-17)
 

@@ -72,8 +72,7 @@ func (a *App) appSettingsControls(c *ui.Context) {
 
 func settingsRow(c *ui.Context, label string, level int, status, controls func()) {
 	t := c.Theme()
-	width, _ := c.Size()
-	wide := width >= 640 && c.Preferences().TextScale <= 1
+	wide := managementWideContent(c)
 	row := ui.Grid(c).FillWidth().AlignItems(ui.Center).GapX(t.Space(2)).GapY(t.Space(.5))
 	if wide {
 		row.ColumnTracks(ui.Fixed(152), ui.Fixed(192), ui.Fr(1))

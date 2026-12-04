@@ -524,7 +524,7 @@ func (a *App) managementSessionsEntry() bool {
 	return a.managementOrigin == "sessions-open" || a.managementOrigin == sessionWaitSummaryKey || strings.HasPrefix(a.managementOrigin, sessionWaitRowPrefix)
 }
 
-func (a *App) managementHeading() string {
+func (a *App) managementHeading(rail bool) string {
 	switch a.managementSection {
 	case managementAccount:
 		if a.managementReloginGuide {
@@ -541,6 +541,13 @@ func (a *App) managementHeading() string {
 	case managementProject:
 		if a.managementOrigin == switchBindingsKey {
 			return a.text("managementBindingsHeading")
+		}
+	}
+	if rail {
+		for _, section := range managementSections {
+			if section.id == a.managementSection {
+				return a.text(section.label)
+			}
 		}
 	}
 	return a.text("management")
@@ -616,65 +623,79 @@ func (a *App) ManagementView(c *ui.Context) {
 		}
 	}
 	root := ui.Column(c).Fill().Lang(lang).Font(font).TextColor(t.Text)
+	railWidth := managementRailWidth(c)
+	rail := railWidth > 0
+	if rail {
+		root.Grid().ColumnTracks(ui.Fixed(railWidth), ui.Fr(1)).RowTracks(ui.FitContent(), ui.Fr(1))
+	}
 	overviewPanelBackground(c, root, background)
 	overviewTextSurface(root, background).Children(func() {
 		if background == OverviewGlass {
 			overviewGlassBezel(c)
 		}
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(t.Space(2), t.Space(3), t.Space(1)).Gap(t.Space(2)).Children(func() {
-			ui.Row(c).Grow(1).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-				ui.Text(c, a.managementHeading()).Bold().FontSize(t.Rem(1.15)).Role(ui.RoleHeading).Level(1)
-				if a.managementIsCLI() {
-					ui.Text(c, a.text("liveCompact")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(a.text("managementCLI"))
-				} else if demo && notice == "" {
-					ui.Text(c, a.text("managementDemo")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				}
-			})
-			if a.projectAccountReturn != nil {
-				back := managementIconAction(c.Key(projectAccountBackFocus), "back", a.text("projectAccountBack")).
-					FocusBind(&a.managementFocusTarget, projectAccountBackFocus).HandleInput(ignoreRepeatedActivation).OnClick(a.returnToProjectAccountOrigin)
-				back.OnShortcut(0, ui.KeyEscape, func() {
-					if c.ShortcutRepeated() {
-						return
-					}
-					if a.managementPlanDetails {
-						a.closeManagementPlanDetails()
-					} else {
-						a.returnToProjectAccountOrigin()
+		header := ui.Column(c.Key("management-header")).FillWidth()
+		if rail {
+			header.ColumnStart(2).RowStart(1)
+		}
+		header.Children(func() {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(t.Space(2), t.Space(3), t.Space(1)).Gap(t.Space(2)).Children(func() {
+				ui.Row(c).Grow(1).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+					ui.Text(c, a.managementHeading(rail)).Bold().FontSize(t.Rem(1.15)).Role(ui.RoleHeading).Level(1)
+					if a.managementIsCLI() {
+						ui.Text(c, a.text("liveCompact")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(a.text("managementCLI"))
+					} else if demo && notice == "" {
+						ui.Text(c, a.text("managementDemo")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 					}
 				})
-			} else if a.ReturnOverview != nil {
-				back := managementIconAction(c.Key("management-overview"), "back", a.text("managementOverview")).
-					FocusBind(&a.managementFocusTarget, "management-overview").OnClick(a.ReturnOverview)
-				if a.managementPlanDetails {
-					back.OnShortcut(0, ui.KeyEscape, a.closeManagementPlanDetails)
+				if a.projectAccountReturn != nil {
+					back := managementIconAction(c.Key(projectAccountBackFocus), "back", a.text("projectAccountBack")).
+						FocusBind(&a.managementFocusTarget, projectAccountBackFocus).HandleInput(ignoreRepeatedActivation).OnClick(a.returnToProjectAccountOrigin)
+					back.OnShortcut(0, ui.KeyEscape, func() {
+						if c.ShortcutRepeated() {
+							return
+						}
+						if a.managementPlanDetails {
+							a.closeManagementPlanDetails()
+						} else {
+							a.returnToProjectAccountOrigin()
+						}
+					})
+				} else if a.ReturnOverview != nil {
+					back := managementIconAction(c.Key("management-overview"), "back", a.text("managementOverview")).
+						FocusBind(&a.managementFocusTarget, "management-overview").OnClick(a.ReturnOverview)
+					if a.managementPlanDetails {
+						back.OnShortcut(0, ui.KeyEscape, a.closeManagementPlanDetails)
+					}
 				}
+			})
+			if notice != "" {
+				ui.Text(c, a.text(notice)).FillWidth().Padding(0, t.Space(3), t.Space(1)).TextColor(t.Warning).FontSize(t.Rem(.85))
+			}
+			if a.Collector != nil && a.managementCollectionPinned() {
+				role, color := ui.RoleStatus, t.TextMuted
+				if a.collectionWarning || a.collectionState == "clearFailed" || a.collectionState == "prefsFailed" || a.collectionState == "unavailable" {
+					role, color = ui.RoleAlert, t.Warning
+				}
+				ui.Text(c, a.collectionStatus()).FillWidth().Padding(0, t.Space(3), t.Space(1)).FontSize(t.Rem(.8)).TextColor(color).Role(role)
 			}
 		})
-		if notice != "" {
-			ui.Text(c, a.text(notice)).FillWidth().Padding(0, t.Space(3), t.Space(1)).TextColor(t.Warning).FontSize(t.Rem(.85))
-		}
-		if a.Collector != nil && a.managementCollectionPinned() {
-			role, color := ui.RoleStatus, t.TextMuted
-			if a.collectionWarning || a.collectionState == "clearFailed" || a.collectionState == "prefsFailed" || a.collectionState == "unavailable" {
-				role, color = ui.RoleAlert, t.Warning
-			}
-			ui.Text(c, a.collectionStatus()).FillWidth().Padding(0, t.Space(3), t.Space(1)).FontSize(t.Rem(.8)).TextColor(color).Role(role)
-		}
-		activeTab, tabLabel := a.managementTabs(c.Key("management-tabs"))
-		if (a.managementSection != managementAccount || a.managementReloginGuide) && (a.switchApplying || a.switchResult != nil) {
-			label := "switchLast"
-			if a.switchApplying {
-				label = "switchApplying"
-			}
-			ui.Row(c).FillWidth().Padding(0, t.Space(3), t.Space(1)).Children(func() {
-				ui.Button(c.Key("management-operation"), a.text(label)).OnClick(func() { a.setManagementSection(managementAccount) })
-			})
-		}
-		ui.Divider(c)
+		activeTab, tabLabel := a.managementTabs(c.Key("management-tabs"), rail)
 		panel := ui.Column(c.Key("management-panel")).Grow(1).FillWidth().Role(ui.RoleTabPanel).Label(tabLabel)
+		if rail {
+			panel.ColumnStart(2).RowStart(2).MinWidth(0).MinHeight(0)
+		}
 		activeTab.Controls(panel)
 		panel.Children(func() {
+			if (a.managementSection != managementAccount || a.managementReloginGuide) && (a.switchApplying || a.switchResult != nil) {
+				label := "switchLast"
+				if a.switchApplying {
+					label = "switchApplying"
+				}
+				ui.Row(c).FillWidth().Padding(0, t.Space(3), t.Space(1)).Children(func() {
+					ui.Button(c.Key("management-operation"), a.text(label)).OnClick(func() { a.setManagementSection(managementAccount) })
+				})
+			}
+			ui.Divider(c)
 			if run := a.claudeParentRead; run != nil {
 				a.claudeParentSavedView(c, run)
 				return

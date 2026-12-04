@@ -791,37 +791,63 @@ func TestManagementPlacePathsCanBeCopiedWithoutEditingOrIO(t *testing.T) {
 	}
 }
 
-func TestManagementProjectTabKeepsKeyboardFocus(t *testing.T) {
-	a, calls := managementNavigationFixture(t)
-	a.setManagementSection(managementAccount)
-	a.ReturnOverview = func() {}
-	tt := ui.NewTester(a.ManagementView, 560, 650)
-	account := a.text("managementAccount")
-	for i := 0; i < 8 && !tt.Focused(account); i++ {
-		tt.Key(0, ui.KeyTab)
-	}
-	if !tt.Focused(account) {
-		t.Fatal("the selected Account tab is not keyboard reachable")
-	}
-	for _, step := range []struct {
-		key     ui.Key
-		section managementSection
-		label   string
+func TestManagementTabLayoutAndKeyboardFocus(t *testing.T) {
+	for _, tc := range []struct {
+		width          int
+		scale          float32
+		rail           bool
+		next, previous ui.Key
 	}{
-		{ui.KeyRight, managementTool, "managementTool"},
-		{ui.KeyRight, managementProject, "managementProject"},
-		{ui.KeyEnd, managementApp, "managementApp"},
-		{ui.KeyHome, managementAccount, "managementAccount"},
-		{ui.KeyLeft, managementApp, "managementApp"},
+		{560, 1, false, ui.KeyRight, ui.KeyLeft},
+		{820, 1, true, ui.KeyDown, ui.KeyUp},
+		{820, 1.5, false, ui.KeyRight, ui.KeyLeft},
 	} {
-		tt.Key(0, step.key)
-		if a.managementSection != step.section || !tt.Focused(a.text(step.label)) {
-			t.Fatal("tab navigation did not move focus and selection together", step.label, tt.Texts())
-		}
-	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused(a.text("system")) || calls.Load() != 0 {
-		t.Fatal("Tab did not focus the current theme without a CLI read")
+		t.Run(fmt.Sprintf("%d-%g", tc.width, tc.scale), func(t *testing.T) {
+			a, calls := managementNavigationFixture(t)
+			a.setManagementSection(managementAccount)
+			a.ReturnOverview = func() {}
+			tt := ui.NewTesterWith(a.ManagementView, tc.width, 650, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
+			account := a.text("managementAccount")
+			accountTab, ok := tt.AccessByRole(ui.RoleTab, account)
+			toolTab, toolOK := tt.AccessByRole(ui.RoleTab, a.text("managementTool"))
+			panel, panelOK := tt.AccessByRole(ui.RoleTabPanel, account)
+			if !ok || !toolOK || !panelOK {
+				t.Fatal("missing management navigation", accountTab, toolTab, panel)
+			}
+			if tc.rail {
+				if toolTab.Bounds.Y < accountTab.Bounds.Y+accountTab.Bounds.H || panel.Bounds.X < accountTab.Bounds.X+accountTab.Bounds.W {
+					t.Fatal("expected stacked tabs beside the panel", accountTab.Bounds, toolTab.Bounds, panel.Bounds)
+				}
+			} else if toolTab.Bounds.X < accountTab.Bounds.X+accountTab.Bounds.W || panel.Bounds.Y < toolTab.Bounds.Y+toolTab.Bounds.H {
+				t.Fatal("expected horizontal tabs above the panel", accountTab.Bounds, toolTab.Bounds, panel.Bounds)
+			}
+			for i := 0; i < 8 && !tt.Focused(account); i++ {
+				tt.Key(0, ui.KeyTab)
+			}
+			if !tt.Focused(account) {
+				t.Fatal("the selected Account tab is not keyboard reachable")
+			}
+			for _, step := range []struct {
+				key     ui.Key
+				section managementSection
+				label   string
+			}{
+				{tc.next, managementTool, "managementTool"},
+				{tc.next, managementProject, "managementProject"},
+				{ui.KeyEnd, managementApp, "managementApp"},
+				{ui.KeyHome, managementAccount, "managementAccount"},
+				{tc.previous, managementApp, "managementApp"},
+			} {
+				tt.Key(0, step.key)
+				if a.managementSection != step.section || !tt.Focused(a.text(step.label)) {
+					t.Fatal("tab navigation did not move focus and selection together", step.label, tt.Texts())
+				}
+			}
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused(a.text("system")) || calls.Load() != 0 {
+				t.Fatal("Tab did not focus the current theme without a CLI read")
+			}
+		})
 	}
 }
 
@@ -875,7 +901,7 @@ func TestManagementPurposeEntry(t *testing.T) {
 }
 
 func TestInlineSettingsLayout(t *testing.T) {
-	for _, width := range []int{360, 450, 560} {
+	for _, width := range []int{360, 450, 560, 740, 820} {
 		for _, scale := range []float32{1, 1.5} {
 			a, calls := managementNavigationFixture(t)
 			a.Manage = func() {}
@@ -899,6 +925,17 @@ func TestInlineSettingsLayout(t *testing.T) {
 				}
 				if scale == 1 && node.Bounds.W >= float32(width)-24 {
 					t.Fatalf("%s uses the whole pane at %d×500: %+v", control.key, width, node)
+				}
+			}
+			if width >= 740 && scale == 1 {
+				heading, ok := tt.AccessByRole(ui.RoleHeading, a.text("theme"))
+				control, found := tt.AccessByRole(ui.RoleRadio, a.text("system"))
+				if !ok || !found {
+					t.Fatal("missing appearance row", heading, control)
+				}
+				stacked := control.Bounds.Y >= heading.Bounds.Y+heading.Bounds.H
+				if stacked != (width == 740) {
+					t.Fatalf("settings row at width %d: heading %v, control %v", width, heading.Bounds, control.Bounds)
 				}
 			}
 			writeTestPNG(t, os.Getenv("KAE_INLINE_SETTINGS_RENDER_DIR"), fmt.Sprintf("settings-%d-%.1f", width, scale), tt.Image())

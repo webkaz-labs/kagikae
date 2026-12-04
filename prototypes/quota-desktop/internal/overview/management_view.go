@@ -21,14 +21,20 @@ func managementChoice(c *ui.Context, label, icon string, selected, disabled bool
 		button.Tooltip(label).MinWidth(32).MinHeight(32)
 		label = ""
 	}
-	return styleManagementChoice(c, button, label, icon, selected, disabled)
+	return styleManagementChoice(c, button, label, icon, selected, disabled, false)
 }
 
-func styleManagementChoice(c *ui.Context, button ui.Element, label, icon string, selected, disabled bool) ui.Element {
+func styleManagementChoice(c *ui.Context, button ui.Element, label, icon string, selected, disabled, rail bool) ui.Element {
 	t := c.Theme()
 	button.Padding(t.Space(1.5)).Radius(t.Radius).TextColor(t.TextMuted)
 	if selected || (!disabled && button.Hovered()) {
 		button.Background(t.SurfaceHover).TextColor(t.Text)
+	}
+	if rail {
+		button.FillWidth().Justify(ui.Start).MinHeight(t.Space(8)).Padding(t.Space(1.5), t.Space(3))
+		if selected {
+			button.Background(t.Surface.Mix(t.Accent, .14))
+		}
 	}
 	return button.Children(func() {
 		ui.Row(c).Gap(t.Space(1)).Children(func() {
@@ -46,39 +52,66 @@ func styleManagementChoice(c *ui.Context, button ui.Element, label, icon string,
 			if c.Preferences().HighContrast {
 				indicator = t.Text
 			}
-			ui.Box(c).Absolute().Left(t.Space(1.5)).Right(t.Space(1.5)).Bottom(0).
-				Height(2).Radius(1).Background(indicator).AccessHidden(true)
+			mark := ui.Box(c).Absolute().Radius(1).Background(indicator).AccessHidden(true)
+			if rail {
+				mark.Left(0).Top(t.Space(2)).Bottom(t.Space(2)).Width(2)
+			} else {
+				mark.Left(t.Space(1.5)).Right(t.Space(1.5)).Bottom(0).Height(2)
+			}
 		}
 	})
 }
 
-func (a *App) managementTabs(c *ui.Context) (current ui.Element, currentLabel string) {
-	sections := [...]struct {
-		id          managementSection
-		label, icon string
-	}{
-		{managementAccount, "managementAccount", "manage"},
-		{managementTool, "managementTool", "sessions"},
-		{managementProject, "managementProject", "folder"},
-		{managementApp, "managementApp", "settings"},
+// Leave room for the detail controls before reserving space for navigation.
+func managementRailWidth(c *ui.Context) float32 {
+	width, _ := c.Size()
+	if width < 720 || c.Preferences().TextScale > 1 {
+		return 0
 	}
+	return 144
+}
+
+func managementWideContent(c *ui.Context) bool {
+	width, _ := c.Size()
+	return width-managementRailWidth(c)-2*c.Theme().Space(3) >= 640 && c.Preferences().TextScale <= 1
+}
+
+var managementSections = [...]struct {
+	id          managementSection
+	label, icon string
+}{
+	{managementAccount, "managementAccount", "manage"},
+	{managementTool, "managementTool", "sessions"},
+	{managementProject, "managementProject", "folder"},
+	{managementApp, "managementApp", "settings"},
+}
+
+func (a *App) managementTabs(c *ui.Context, rail bool) (current ui.Element, currentLabel string) {
 	selected := 0
-	for i, section := range sections {
+	for i, section := range managementSections {
 		if section.id == a.managementSection {
 			selected = i
 			break
 		}
 	}
 	activate := func(i int) {
-		section := sections[i]
+		section := managementSections[i]
 		a.setManagementSection(section.id)
 		a.managementFocusTarget = section.label
 	}
 	t := c.Theme()
-	tabs := ui.TabsBase(c, &selected, len(sections))
-	tabs.List.Label(a.text("managementNavigation")).FillWidth().Wrap().Padding(0, t.Space(3), t.Space(1)).Gap(t.Space(1)).
-		OnChange(func() { activate(selected) }).Children(func() {
-		for i, section := range sections {
+	tabs := ui.TabsBase(c, &selected, len(managementSections))
+	list := tabs.List.Label(a.text("managementNavigation")).FillWidth().Gap(t.Space(1))
+	if rail {
+		fill, edge := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
+		list.Column().ColumnStart(1).RowStart(1).RowSpan(-1).AlignItems(ui.Stretch).
+			Orientation(ui.Vertical).FocusGroup(ui.Vertical).Padding(t.Space(3), t.Space(2)).
+			Background(fill).BorderColor(edge).BorderEndWidth(1)
+	} else {
+		list.Wrap().Padding(0, t.Space(3), t.Space(1))
+	}
+	list.OnChange(func() { activate(selected) }).Children(func() {
+		for i, section := range managementSections {
 			label := a.text(section.label)
 			tab := tabs.Tab(i).Label(label).FocusBind(&a.managementFocusTarget, section.label)
 			if i == selected {
@@ -91,7 +124,7 @@ func (a *App) managementTabs(c *ui.Context) (current ui.Element, currentLabel st
 			if i != selected && compactManagementChoices(c) {
 				icon = ""
 			}
-			styleManagementChoice(c, tab, label, icon, i == selected, false)
+			styleManagementChoice(c, tab, label, icon, i == selected, false, rail)
 		}
 	})
 	return current, currentLabel
@@ -201,9 +234,8 @@ func (a *App) managementAccountView(c *ui.Context) {
 		ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
 		return
 	}
-	width, _ := c.Size()
 	columns := 1
-	if width >= 640 && c.Preferences().TextScale <= 1 {
+	if managementWideContent(c) {
 		columns = 2
 	}
 	operationFirst := hasOperation && columns == 1

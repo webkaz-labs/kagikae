@@ -89,6 +89,7 @@ func (a *App) discardBrowserReloginReview() {
 			action.cancel()
 		}
 		a.browserRelogin = nil
+		a.notifyMenuBarQuotaChanged()
 	}
 }
 
@@ -151,6 +152,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	state := &browserRelogin{key: key, mode: mode, cancel: cancel, done: make(chan struct{})}
 	a.browserRelogin = state
+	a.notifyMenuBarQuotaChanged()
 	if mode != "preview" && !automatic {
 		a.managementFocusTarget = browserCancelFocus
 	}

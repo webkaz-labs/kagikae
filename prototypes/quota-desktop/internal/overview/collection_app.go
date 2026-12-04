@@ -42,6 +42,7 @@ func (a *App) StartCollection() {
 	generation := a.collectionGeneration
 	collector, publish := a.Collector, a.Publish
 	a.collectionState = "starting"
+	a.notifyMenuBarQuotaChanged()
 	go collector.Start(generation, func(event CollectionEvent) {
 		publish(func() {
 			if a.closed || a.mutationRunning() || !a.collectionEnabled || event.Generation != a.collectionGeneration {
@@ -180,6 +181,7 @@ func (a *App) clearManagedLogins() {
 }
 
 func (a *App) suspendCollection(state string) {
+	defer a.notifyMenuBarQuotaChanged()
 	if a.Collector == nil {
 		return
 	}

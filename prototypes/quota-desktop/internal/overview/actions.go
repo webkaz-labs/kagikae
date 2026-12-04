@@ -1,9 +1,7 @@
 package overview
 
 import (
-	"bytes"
 	"fmt"
-	"image/png"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -50,7 +48,20 @@ func actionButton(c *ui.Context, icon, label string, showText bool) ui.Element {
 }
 
 func actionButtonBase(c *ui.Context, icon, label string, showText bool) ui.Element {
-	return ui.Button(c, "").Label(label).FontSize(c.Theme().Rem(.8)).Padding(c.Theme().Space(1.5)).Children(func() {
+	t := c.Theme()
+	button := ui.Button(c, "").Label(label).FontSize(t.Rem(.8)).Padding(t.Space(1.5))
+	if !showText {
+		button.Background(ui.Transparent).BorderColor(ui.Transparent)
+		switch {
+		case c.Preferences().HighContrast:
+			button.Background(t.Surface).Border(1, t.Text)
+		case button.Pressed():
+			button.Background(t.SurfacePressed.Mix(t.Text, .10))
+		case button.Hovered():
+			button.Background(t.SurfaceHover)
+		}
+	}
+	return button.Children(func() {
 		ui.Icon(c, actionIcons[icon]).Size(16, 16).AccessHidden(true)
 		if showText {
 			ui.Text(c, label)
@@ -103,18 +114,4 @@ func toolIdentity(c *ui.Context, tool string) {
 		}
 		ui.Text(c, tool).Bold().FontSize(t.Rem(.85))
 	})
-}
-
-func MarkPNG(waiting bool) ([]byte, error) {
-	icon := actionIcons["mark"]
-	if waiting {
-		icon = ui.MustParseSVG(fmt.Appendf(nil, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="%s" transform="translate(-1 2) scale(.85)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="5" r="3" fill="currentColor"/></svg>`, markPath))
-	}
-	image := ui.Render(func(c *ui.Context) {
-		c.Root().Background(ui.Transparent)
-		ui.Icon(c, icon).Size(32, 32).TextColor(ui.Hex("#000000"))
-	}, 32, 32, 1)
-	var out bytes.Buffer
-	err := png.Encode(&out, image)
-	return out.Bytes(), err
 }

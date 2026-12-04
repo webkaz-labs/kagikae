@@ -74,6 +74,7 @@ const (
 )
 
 func (a *App) setManagementSection(section managementSection) {
+	a.menuBarQuotaDraft = ""
 	a.clearDesktopLinkDraft()
 	if a.managementSection != section {
 		projectToolTransition := a.managementSection == managementProject && section == managementTool ||

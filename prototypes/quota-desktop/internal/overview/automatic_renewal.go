@@ -135,6 +135,9 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 	ctx, cancel := context.WithTimeout(context.Background(), automaticRenewalTimeout)
 	request := &automaticRenewalRequest{action: action, cancel: cancel, done: make(chan struct{})}
 	r.request = request
+	if r.writing() {
+		a.notifyMenuBarQuotaChanged()
+	}
 	reader, write, publish := a.Reader, r.write, a.Publish
 	usePersistent := persistent != nil && (action != "status" || claude && !persistent.unavailable)
 	go func() {

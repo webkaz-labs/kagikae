@@ -12,6 +12,14 @@ import (
 )
 
 type App struct {
+	overviewAppearancePrefs  *OverviewAppearancePreferences
+	overviewAppearanceNotice string
+	overviewBackground       OverviewBackground
+	menuBarQuotaPrefs        *MenuBarQuotaPreferences
+	menuBarQuotaTarget       menuBarQuotaTarget
+	menuBarQuotaDraft        menuBarQuotaMode
+	menuBarQuotaNotice       string
+
 	quotaHandoff         runner.QuotaHandoff
 	persistentKae        *persistentKae
 	accountList          ui.ListState
@@ -52,6 +60,7 @@ type App struct {
 	ReturnOverview                   func()
 	OpenActivity                     func()
 	CloseActivity                    func()
+	MenuBarQuotaChanged              func()
 	SessionWaitChanged               func(bool)
 	ClaudeSessionSnapshotDismissed   func()
 	ManagementAccount                string
@@ -314,6 +323,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	if a.closed || a.mutationRunning() || a.collectionBusy {
 		return
 	}
+	defer a.notifyMenuBarQuotaChanged()
 	a.invalidateSwitchPreview()
 	if !live {
 		a.automaticRenewal.reset()
@@ -449,6 +459,7 @@ func (a *App) CloseManagement() {
 }
 
 func (a *App) HideManagement() {
+	a.menuBarQuotaDraft = ""
 	a.switchRestartAccount = ""
 	a.projectAccountReturn = nil
 	a.managementProjectEditing = false

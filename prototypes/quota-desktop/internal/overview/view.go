@@ -15,7 +15,8 @@ const (
 )
 
 func (a *App) View(c *ui.Context) {
-	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
+	background := a.effectiveOverviewBackground(c)
+	c.SetTheme(overviewTheme(c, background))
 	t := c.Theme()
 	now := a.Now()
 	providers := a.overviewProviders(now)
@@ -115,14 +116,20 @@ func (a *App) View(c *ui.Context) {
 			a.Dismiss()
 		}
 	})
-	ui.Column(c).Fill().Lang(lang).Font(font).TextColor(t.Text).Background(t.Background).Children(func() {
+	panel := ui.Column(c).Fill().Lang(lang).Font(font).TextColor(t.Text)
+	overviewPanelBackground(c, panel, background)
+	panel.Children(func() {
+		if background == OverviewGlass {
+			overviewGlassBezel(c)
+		}
 		a.quickSwitchPreviewNotice(c)
 		if a.quickSwitchOpen {
-			a.quickSwitchView(c)
+			overviewAppearanceSection(c, background, true, func() { a.quickSwitchView(c) })
 			return
 		}
-		ui.Row(c).FillWidth().Wrap().Padding(t.Space(2)).Gap(t.Space(1.5)).Children(func() {
-			ui.Icon(c, actionIcons["mark"]).Size(18, 18).TextColor(t.Accent).AccessHidden(true)
+		header := ui.Row(c).FillWidth().Wrap().Padding(t.Space(2)).Gap(t.Space(1.5))
+		overviewTextSurface(header, background).Children(func() {
+			AppMark(c, 18)
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
 			ui.Toolbar(c, func() {
 				if a.reloginOverviewOpen {
@@ -158,7 +165,8 @@ func (a *App) View(c *ui.Context) {
 				}
 			}).Label(a.text("actions"))
 		})
-		ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(2)).Children(func() {
+		statusBar := ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(2))
+		overviewTextSurface(statusBar, background).Children(func() {
 			cliRefresh := a.cliIntent || a.live
 			statusText := a.overviewSourceLabel() + " / " + a.text("usedCompact")
 			if a.Collector != nil {
@@ -184,11 +192,13 @@ func (a *App) View(c *ui.Context) {
 			}
 		})
 
-		a.quickSwitchStatus(c)
-		a.sessionWaitSummary(c, now)
+		overviewAppearanceSection(c, background, false, func() {
+			a.quickSwitchStatus(c)
+			a.sessionWaitSummary(c, now)
+		})
 		if !a.forecastOpen && forecastAccount == nil {
 			if a.reloginOverviewOpen {
-				a.reloginOverviewList(c, reloginRows)
+				overviewAppearanceSection(c, background, true, func() { a.reloginOverviewList(c, reloginRows) })
 				return
 			}
 		}
@@ -196,7 +206,7 @@ func (a *App) View(c *ui.Context) {
 		if forecastAccount != nil {
 			ui.Scroll(c.Key("forecast-account-detail")).FillWidth().Grow(1).Children(func() { a.detail(c, forecastAccount, now, true) })
 		} else if a.forecastOpen {
-			a.forecastPanel(c, now, forecastEvents)
+			overviewAppearanceSection(c, background, true, func() { a.forecastPanel(c, now, forecastEvents) })
 		} else {
 			ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				a.virtualAccounts(c, now, shared)
@@ -351,7 +361,8 @@ func (a *App) overviewProviders(now time.Time) []string {
 
 func (a *App) filters(c *ui.Context, providers []string, now time.Time, events []limitEvent) {
 	t := c.Theme()
-	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(.5)).Label(a.text("filter")).Children(func() {
+	filters := ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(.5)).Label(a.text("filter"))
+	overviewTextSurface(filters, a.effectiveOverviewBackground(c)).Children(func() {
 		tabPadding := t.Space(2)
 		if len(providers) >= 4 {
 			tabPadding = t.Space(1)
@@ -513,7 +524,11 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 	a.accountList.Label = func(i int) string { return refs[i].key }
 	ui.List(c.Key("accounts"), &a.accountList, len(refs), func(i int) {
 		ref := refs[i]
-		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
+		item := ui.Column(c).FillWidth().Gap(t.Space(1))
+		if ref.kind != "account" {
+			overviewTextSurface(item, a.effectiveOverviewBackground(c))
+		}
+		item.Children(func() {
 			switch ref.kind {
 			case "renewal":
 				if a.automaticRenewal.report.status == "pending" && a.claudeRenewal.report.status == "pending" {
@@ -688,11 +703,32 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	if c.Preferences().HighContrast {
 		edge = t.Border
 	}
-	container := ui.Row(c).FillWidth().AlignItems(ui.Center).Radius(t.Radius).Background(t.Surface).Border(1, edge)
-	if rowKey == a.selected {
-		container.Background(t.SurfaceHover)
+	container := ui.Row(c).FillWidth().AlignItems(ui.Center).Radius(t.Radius)
+	background := a.effectiveOverviewBackground(c)
+	selected := rowKey == a.selected
+	surface := t.Surface
+	if selected {
+		surface = t.SurfaceHover
+	}
+	switch background {
+	case OverviewTranslucent:
+		container.Background(surface.Alpha(.47)).Border(1, edge.Alpha(.72))
+	case OverviewWhiteText:
+		if selected {
+			container.Background(ui.RGBA(149, 184, 239, .18))
+		} else {
+			container.Background(ui.RGBA(255, 255, 255, .075))
+		}
+		container.Border(1, ui.RGBA(255, 255, 255, .16))
+	case OverviewGlass:
+		container.Radius(10).Background(ui.RGBA(12, 18, 30, .48)).Border(1, ui.Transparent)
+	default:
+		container.Background(surface).Border(1, edge)
 	}
 	container.Children(func() {
+		if background == OverviewGlass {
+			overviewGlassRow(c, selected)
+		}
 		button := ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Basis(0).MinWidth(0).
 			MinHeight(overviewActionSize).Padding(t.Space(.75), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
 			FocusBind(&a.focusTarget, "account:"+rowKey).Description(strings.Join(details, " · ")).

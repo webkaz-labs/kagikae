@@ -67,6 +67,9 @@ func (a *App) requestChromeMapping(row Account, save bool) {
 		args = append(args, state.choice, state.report.Revision)
 	}
 	a.chromeMapping = state
+	if state.saving {
+		a.notifyMenuBarQuotaChanged()
+	}
 	switcher, publish := a.Switcher, a.Publish
 	go func() {
 		ctx := context.Background()

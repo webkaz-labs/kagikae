@@ -34,6 +34,10 @@ func (a *App) appSettingsControls(c *ui.Context) {
 			}
 		}).Row().Wrap().Label(a.text("theme"))
 	})
+	if a.overviewAppearancePrefs != nil {
+		a.overviewAppearanceControls(c.Key("settings-overview-appearance"))
+	}
+	a.menuBarQuotaSettings(c.Key("settings-menu-bar"))
 	ui.Divider(c)
 	busy := a.mutationRunning() || a.collectionBusy
 	settingsRow(c.Key("settings-source-row"), a.text("overviewSource"), 2, func() {

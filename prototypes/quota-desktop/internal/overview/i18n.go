@@ -755,6 +755,27 @@ var messages = map[string][2]string{
 	"dark":                   {"Dark", "ダーク"},
 	"filter":                 {"Filter tools", "ツールで絞り込み"},
 	"details":                {"Account details", "アカウント詳細"},
+
+	"overviewAppearance":                  {"Overview background", "概要の背景"},
+	"overviewAppearance:standard":         {"Opaque", "不透明"},
+	"overviewAppearance:standard:help":    {"Solid background that follows the selected theme.", "背後が透けない、テーマに沿った背景。"},
+	"overviewAppearance:translucent":      {"Frosted glass", "すりガラス"},
+	"overviewAppearance:translucent:help": {"Blurs what is behind the panel and follows the selected theme.", "背後をぼかし、文字色はテーマに合わせます。"},
+	"overviewAppearance:white-text":       {"Dark glass", "ダークガラス"},
+	"overviewAppearance:white-text:help":  {"White text on an evenly darkened, translucent background.", "暗い半透明の背景に白い文字。"},
+	"overviewAppearance:glass":            {"Clear glass", "クリアガラス"},
+	"overviewAppearance:glass:help":       {"Clearer gaps with dark surfaces beneath white labels.", "行のすき間がより透け、文字の下には暗い下地が付きます。"},
+	"overviewAppearanceReadFailed":        {"Could not read the overview background setting.", "概要の背景設定を読み込めませんでした。"},
+	"overviewAppearanceSaveFailed":        {"Could not save the overview background setting.", "概要の背景設定を保存できませんでした。"},
+	"menuBarQuota":                        {"Menu bar quota", "メニューバーの利用枠"},
+	"menuBarQuotaLogo":                    {"Logo only", "ロゴのみ"},
+	"menuBarQuotaActive":                  {"Global account", "グローバル"},
+	"menuBarQuotaFixed":                   {"Fixed account", "固定"},
+	"menuBarQuotaChooseTool":              {"Choose a tool", "ツールを選択"},
+	"menuBarQuotaDemo":                    {"Demo", "デモ"},
+	"menuBarQuotaCollectionStopped":       {"Collection off", "収集停止中"},
+	"menuBarQuotaReadFailed":              {"Could not read the menu bar quota setting.", "メニューバーの利用枠設定を読み取れません。"},
+	"menuBarQuotaSaveFailed":              {"Could not save the menu bar quota setting.", "メニューバーの利用枠設定を保存できません。"},
 }
 
 func (a *App) text(key string) string {

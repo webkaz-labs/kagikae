@@ -67,14 +67,23 @@ has a neutral label. Both indicators are separate from inspection selection and
 running-session authentication.
 Tool identity and filters use supplied Claude, OpenAI and Cursor artwork beside visible
 names, with initial badges for other tools. [Artwork sources](internal/overview/assets/README.md)
-record the unmodified files and ownership. The switch mark identifies kagikae
-in the panel and tray. A fresh managed Codex session reading with an approval
+record the unmodified files and ownership. The key-shaped K identifies kagikae
+in the app and menu bar. A fresh managed Codex session reading with an approval
 or input wait adds a small mark to the tray icon for up to one minute from
 observation. The panel shows the waiting count, observation time and each shown
 session's reported reason. The count opens the session list. Select a waiting
 row to open its observed session detail. An expired or
 invalidated observation clears the mark. Read session status using the explicit
 management action.
+
+On macOS, the menu bar shows the logo by default. In **App settings**, choose
+**Menu bar quota** to follow a tool's active global account or select a fixed account.
+The upper gauge is the five-hour window and the lower gauge is the seven-day
+window. Filled segments indicate remaining capacity, a cross indicates an
+exhausted window, and hollow segments indicate an unknown reading. Hover over
+the menu bar icon for the account name and any available reading time. A local
+record can show its file update time. This setting is saved
+separately from the background and collection choices.
 
 The arrow beside each account name indicates whether its details are open. Select
 a row to see the source, reading age, and any stale label together. Select it again,
@@ -678,7 +687,12 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 ツールの見出しと絞り込みはClaude・OpenAI・Cursorの配布素材と名前で
 識別し、ほかのツールは略字のバッジを使います。出典は
 [素材の案内](internal/overview/assets/README.md)を参照してください。
-パネルとメニューバーにはkagikaeの切り替えマークを使います。
+パネルとメニューバーには、鍵をかたどった K のロゴを使います。
+macOS のメニューバーは既定でロゴのみです。「アプリ設定」の「メニューバーの利用枠」で、
+選んだツールの使用中アカウントに追従するか、アカウントを固定できます。
+ゲージの上段が5時間枠、下段が7日間枠です。塗りつぶされた点は残りを示し、
+×は上限到達、輪郭だけの点は未確認の枠を示します。メニューバーアイコンに
+ポインタを合わせると、対象名と取得できた時刻が表示されます。ローカル記録ではファイル更新時刻を表示することがあります。
 アカウント名の横の矢印が詳細の開閉を示します。行を選ぶと、取得元・記録の経過・古い記録の表示を
 まとめて確認できます。Codex の利用枠に時刻の記録があれば「記録時刻」を表示し、そのツールチップで
 ファイル更新時刻も確認できます。記録時刻がない場合は「ファイル更新」と「取得時刻不明」を表示します。

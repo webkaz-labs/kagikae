@@ -145,11 +145,11 @@ Acceptance checks:
   foreground marks. The settings show a swatch for the selected background.
   Reduced transparency and high contrast use the opaque
   surface. The overview picks up the saved choice when opened.
-- Overview actions that show only an icon have no frame or fill at rest.
+- Actions that show only an icon have no frame or fill at rest.
   Hover, press, selection and keyboard focus remain visible. High contrast
   can give the icon a border. Text-labelled actions retain their button treatment.
-- The panel uses an app-specific static switch mark and one geometric line-icon
-  style for actions. Tool identity keeps its visible name beside a compact
+- The app and menu bar use the key-shaped K. Switching accounts has a
+  separate arrow symbol. Tool identity keeps its visible name beside a compact
   identity slot and tool filters use smaller versions beside their names.
   Provider artwork retains its supplied colors and proportions.
   Selection uses a quiet surface, while focus keeps a distinct native
@@ -159,6 +159,15 @@ Acceptance checks:
   the section while focus stays in the list. Tab leaves the list without
   starting a read. A switch progress or result shortcut, when present, is
   before the selected section's controls in the Tab order.
+- App settings can show the logo alone, follow a selected tool's effective
+  global account, or display a fixed account in the macOS menu bar. The logo
+  alone is the default. With gauges enabled, the upper row shows the five-hour
+  window and the lower row shows the seven-day window. Filled segments show
+  remaining capacity. A cross marks an exhausted window; hollow segments
+  indicate an unknown or out-of-date window. The icon tooltip names the target
+  and shows the available time evidence, including file update time for
+  local readings without a record timestamp. The two windows use the same
+  account, and each expires on its own reset or freshness deadline.
 - The recorded global account has an accent dot and a visible Active (global)
   label, independent of the account selected for inspection. This indicator is
   not a directory binding or evidence of a running session's login. Watch

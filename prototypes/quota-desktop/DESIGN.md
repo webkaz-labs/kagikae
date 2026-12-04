@@ -198,8 +198,10 @@ Acceptance checks:
   the system's monochrome icon. Hover for the account, usage by window and
   reading time.
 - The effective shared account uses an accent check mark with a tooltip and
-  accessible label. Match the switch action's frame, glyph size and stroke.
-  Share a fixed slot before the name with the switch action and its inline
+  accessible label. Give its circular badge a stronger tint and a thin accent
+  outline. Use a filled badge with reversed colors in high contrast. Match the
+  switch action's size and glyph stroke. Share a fixed slot before the name
+  with the switch action and its inline
   progress. Other recorded selections keep their mode label, independent
   of the account selected for inspection. This indicator is
   not a directory binding or evidence of a running session's login. Watch

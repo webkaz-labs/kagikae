@@ -151,17 +151,16 @@ func (a *App) View(c *ui.Context) {
 			default:
 				AppMark(c, 18)
 			}
-			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
+			ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+				ui.Text(c, "kagikae").Bold().FontSize(t.Rem(1.05))
+				if !a.live && len(a.Accounts) != 0 {
+					ui.Text(c, a.text("managementDemo")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+				}
+			})
 			ui.Toolbar(c, func() {
 				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), false).
 					FocusBind(&a.focusTarget, "sessions-open").
 					Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
-				palette := actionButton(c.Key(paletteButtonKey), "palette", a.text("commandPalette"), false).Gap(t.Space(.5)).
-					FocusBind(&a.focusTarget, paletteButtonKey).KeyShortcuts(ui.Cmd, ui.KeyK).
-					HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openCommandPalette(paletteButtonKey) })
-				palette.Children(func() {
-					ui.Text(c, ui.ShortcutText(ui.Cmd, ui.KeyK)).FontSize(t.Rem(.72)).TextColor(t.TextMuted).AccessHidden(true)
-				})
 				settings := actionButton(c.Key("settings"), "settings", a.text("settingsAction"), false).
 					MarginStart(t.Space(1.5)).FocusBind(&a.focusTarget, "settings").Disabled(a.Manage == nil).OnClick(a.requestAppSettings)
 				if status := a.claudeRenewalOverviewStatus(); status != "" {
@@ -193,10 +192,6 @@ func (a *App) View(c *ui.Context) {
 		} else {
 			ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				a.virtualAccounts(c, now, shared)
-				if a.detailOpen && c.KeyDown(ui.KeyTab) && a.accountList.Handle.FocusWithin(c) {
-					a.cancelAccountDetailChecks()
-					a.detailOpen = false
-				}
 			})
 			if a.detailOpen {
 				a.accountDrawer(c, background, now)
@@ -225,6 +220,10 @@ func (a *App) accountDrawer(c *ui.Context, background OverviewBackground, now ti
 					a.closeAccountDrawer(c)
 				}
 			})
+		if c.KeyDown(ui.KeyTab) && !panel.FocusWithin() {
+			a.cancelAccountDetailChecks()
+			a.detailOpen = false
+		}
 		headingFill := t.SurfaceHover
 		if !c.Preferences().HighContrast {
 			headingFill = headingFill.Alpha(.50)

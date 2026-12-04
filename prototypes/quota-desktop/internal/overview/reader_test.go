@@ -675,7 +675,7 @@ func TestCLIAccountRowsAndCacheHelp(t *testing.T) {
 				refresh, _ = tt.AccessByRole(ui.RoleButton, refreshName)
 			}
 			tt.Advance(time.Second)
-			help := a.overviewSourceLabel() + "\n" + a.text("cacheHint") + "\n" + a.text("cacheCompact")
+			help := a.overviewSourceLabel() + " / " + a.text("usedCompact") + "\n" + a.text("cacheHint") + "\n" + a.text("cacheCompact")
 			if !refresh.Focused || refresh.Description != help || !tt.HasText(help) {
 				t.Fatal("keyboard refresh help must retain policy and attribution", refresh)
 			}
@@ -717,7 +717,8 @@ func TestConnectedDemoKeepsCacheHelpOnCLIRead(t *testing.T) {
 		cli, _ = tt.AccessByRole(ui.RoleButton, name)
 	}
 	tt.Advance(time.Second)
-	if demo.Description != a.overviewSourceLabel()+"\n"+a.text("refresh") || !cli.Focused || cli.Description != help || !tt.HasText(help) {
+	if demo.Description != a.overviewSourceLabel()+" / "+a.text("usedCompact")+"\n"+a.text("refresh") ||
+		!cli.Focused || cli.Description != help || !tt.HasText(help) {
 		t.Fatal("connected demo showed cache help on the wrong action", demo, cli)
 	}
 }

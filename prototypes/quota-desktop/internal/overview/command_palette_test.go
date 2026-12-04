@@ -30,11 +30,16 @@ func TestOverviewCommandPaletteFocus(t *testing.T) {
 	a.Dismiss = func() { dismissed = true }
 	tt := ui.NewTester(a.View, 450, 620)
 
+	palette, paletteOK := tt.AccessByRole(ui.RoleButton, a.text("commandPalette"))
+	refresh, refreshOK := tt.AccessByRole(ui.RoleButton, a.text("refresh"))
+	if !paletteOK || !refreshOK || palette.Bounds.Y != refresh.Bounds.Y || palette.Bounds.X >= refresh.Bounds.X {
+		t.Fatalf("palette and refresh controls do not share the utility row: %v and %v", palette.Bounds, refresh.Bounds)
+	}
 	if err := tt.Click(a.text("commandPalette")); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleDialog, a.text("commandPalette")); !ok {
-		t.Fatal("toolbar button did not open the palette")
+		t.Fatal("palette button did not open the palette")
 	}
 	tt.Key(0, ui.KeyEscape)
 	if dismissed || a.palette.Open || !tt.Focused(a.text("commandPalette")) {

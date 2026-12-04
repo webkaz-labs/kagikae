@@ -231,6 +231,32 @@ func clickBehindDrawer(t *testing.T, view *ui.Tester, label string) {
 	view.ClickAt(box.X+box.W/2, box.Y+box.H/2)
 }
 
+func TestAccountDrawerClosesWhenFocusLeaves(t *testing.T) {
+	for _, direction := range []ui.Modifiers{0, ui.Shift} {
+		a := switchApp(t, func(_ context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+			t.Fatal("keyboard traversal must not trigger a switch")
+			return runner.ReadResult{}, nil
+		})
+		a.openDetail("codex/side")
+		view := ui.NewTester(a.View, 450, 620)
+		if !view.Focused(drawerHeading(a)) {
+			t.Fatal("the drawer heading did not receive initial focus")
+		}
+		reachedSwitch := false
+		for range 20 {
+			view.Key(direction, ui.KeyTab)
+			if !a.detailOpen {
+				break
+			}
+			reachedSwitch = reachedSwitch || view.Focused(a.text("quickSwitchOptions"))
+		}
+		if a.detailOpen || direction == 0 && !reachedSwitch {
+			t.Fatalf("tab direction %v did not preserve the intended drawer route: open %t, switch %t",
+				direction, a.detailOpen, reachedSwitch)
+		}
+	}
+}
+
 func TestAccountSelectionAndFilter(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.View, 450, 620)
@@ -378,7 +404,8 @@ func TestViewStatesAndLocales(t *testing.T) {
 					t.Fatal("visible Hide action did not dismiss the panel")
 				}
 				refresh, ok := tt.AccessByRole(ui.RoleButton, a.text("refresh"))
-				if !tt.HasText("kagikae") || !ok || !strings.Contains(refresh.Description, a.text("demoCompact")) {
+				if !tt.HasText("kagikae") || !tt.HasText(a.text("managementDemo")) || !ok ||
+					!strings.Contains(refresh.Description, a.text("demoCompact")) {
 					t.Fatal(tt.Texts())
 				}
 				a.live = true

@@ -3,6 +3,14 @@ package overview
 import "github.com/egoist/mygo/ui"
 
 func (a *App) overviewUpdateControls(c *ui.Context, showRelogin bool, candidates []Account) {
+	t := c.Theme()
+	palette := actionButton(c.Key(paletteButtonKey), "palette", a.text("commandPalette"), false).
+		Height(overviewActionSize).Gap(t.Space(.5)).TextColor(t.TextMuted).
+		FocusBind(&a.focusTarget, paletteButtonKey).KeyShortcuts(ui.Cmd, ui.KeyK).
+		HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openCommandPalette(paletteButtonKey) })
+	palette.Children(func() {
+		ui.Text(c, ui.ShortcutText(ui.Cmd, ui.KeyK)).FontSize(t.Rem(.72)).AccessHidden(true)
+	})
 	readCLI := a.cliIntent || a.live
 	name := "refresh"
 	switch {
@@ -36,7 +44,7 @@ func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI, primar
 		}
 	}
 	if primary {
-		source := a.overviewSourceLabel()
+		source := a.overviewSourceLabel() + " / " + a.text("usedCompact")
 		if a.Collector != nil {
 			source += " · " + a.collectionStatus()
 		}

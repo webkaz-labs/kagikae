@@ -384,7 +384,7 @@ func TestOverviewAccountsPaletteNavigation(t *testing.T) {
 				}
 			}
 			palette := a.text("commandPalette")
-			want := []string{a.text("sessionsAction"), palette, a.text("settingsAction"), a.text("hide")}
+			want := []string{a.text("sessionsAction"), a.text("settingsAction"), a.text("hide")}
 			if !slices.Equal(buttons, want) {
 				t.Fatalf("toolbar at %d×%d and 1.5× text scale = %v, want %v", width, height, buttons, want)
 			}
@@ -392,6 +392,15 @@ func TestOverviewAccountsPaletteNavigation(t *testing.T) {
 				overview.Key(0, ui.KeyTab)
 			}
 			overview.Key(0, ui.KeyRight)
+			if !overview.Focused(a.text("settingsAction")) {
+				t.Fatal("Right did not move from Sessions to Settings")
+			}
+			for range 24 {
+				if overview.Focused(palette) {
+					break
+				}
+				overview.Key(0, ui.KeyTab)
+			}
 			if !overview.Focused(palette) {
 				t.Fatal("Command palette is not keyboard reachable")
 			}

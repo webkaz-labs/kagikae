@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `KAE_QUOTA_REFRESH_PROJECTION=1` enables the existing `refresh_projection`
+  JSON field for requested quota watch snapshots in every watch mode.
+
 - Codex connection status with `--thread` reports `turn_state` in JSON.
   Agents can discover this support through `kae version --json`.
 

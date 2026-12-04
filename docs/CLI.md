@@ -3045,10 +3045,7 @@ report `file_login_unverified` or `file_login_sampled`. Combine it with
 local and cached readings. Other rows omit request authentication,
 credential freshness and forecasts. With stdin refresh, the shared watch
 shows that same inventory and its local/cache projection until the next
-scheduled file verification. A consumer that sets
-`KAE_QUOTA_REFRESH_PROJECTION=1` on this shared-file watch receives
-`refresh_projection: true` only on complete snapshots requested through stdin.
-Scheduled snapshots and ordinary consumer output omit the field.
+scheduled file verification.
 The shared-file trial cannot be combined with
 `--local-only` or `--codex-live-file`.
 
@@ -3091,7 +3088,10 @@ pipe that only the watch reads. Each ASCII newline requests a complete snapshot
 from the same watch and its in-memory attribution. The watch coalesces pending
 requests and serializes them with scheduled ticks. Other bytes are ignored.
 The stream keeps the same schema. On pipe EOF the watch handles a pending refresh
-and exits. Without the flag, the watch leaves stdin alone.
+and exits. Without the flag, the watch leaves stdin alone. Across watch modes, consumers
+can set `KAE_QUOTA_REFRESH_PROJECTION=1` to receive `refresh_projection: true`
+on complete snapshots requested through stdin. Scheduled snapshots and
+consumers without the opt-in omit the field.
 
 `kae quota watch --include-local-usage --json --refresh-stdin` uses the same
 pipe for read-only refreshes between scheduled provider ticks. A refresh reads

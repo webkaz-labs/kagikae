@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
 func TestMenuBarQuotaSettings(t *testing.T) {
@@ -409,6 +411,35 @@ func TestMenuBarQuotaRefreshTransitions(t *testing.T) {
 		finish()
 	case <-time.After(3 * time.Second):
 		t.Fatal("replacement read did not finish")
+	}
+}
+
+func TestMenuBarQuotaBackgroundReadRetainsExistingValue(t *testing.T) {
+	a, _ := menuBarQuotaFixture(t, menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: "codex"})
+	before := a.MenuBarQuota()
+	if !before.NeedsRead || !before.Periods[0].Known {
+		t.Fatalf("fixture must have one usable gauge: %+v", before)
+	}
+	updates := make(chan func(), 1)
+	a.Publish = func(fn func()) { updates <- fn }
+	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		if strings.Join(request.Args, " ") != "ls account --cached-only --json" {
+			t.Errorf("unexpected quota read: %v", request.Args)
+		}
+		return runner.ReadResult{}, errRead
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.overviewStarted = true
+	a.RefreshMenuBarQuota()
+	if !a.trayQuotaPending || a.MenuBarQuota() != before {
+		t.Fatal("background read hid the available gauge")
+	}
+	receiveUpdate(t, updates)()
+	if a.loading || a.failed || a.MenuBarQuota() != before {
+		t.Fatal("a transient error hid the existing gauge or prevented another read")
 	}
 }
 

@@ -27,6 +27,10 @@ func TestTrayQuotaReadSchedulesBoundedChecks(t *testing.T) {
 	if got := read.schedule(missing, second); !got.IsZero() {
 		t.Fatalf("missing usage caused unbounded checks: %v", got)
 	}
+	missing.SwitchVersion++
+	if got := read.schedule(missing, second); got.IsZero() {
+		t.Fatal("switching with a fixed display target did not restart its retry budget")
+	}
 	missing.Account = "codex/side"
 	if got := read.schedule(missing, second); got.IsZero() {
 		t.Fatal("switching to another account did not schedule a read")

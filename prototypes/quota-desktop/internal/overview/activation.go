@@ -92,11 +92,13 @@ func (a *App) needsReadingRefresh(row Account, now time.Time) bool {
 // RefreshMenuBarQuota reads the existing local or cached quota projection.
 func (a *App) RefreshMenuBarQuota() {
 	if a.overviewStarted && !a.switchPreviewing && a.switchPlan == nil {
-		a.readForeground(true)
+		a.readOverview(true, true)
 	}
 }
 
-func (a *App) readForeground(force bool) {
+func (a *App) readForeground(force bool) { a.readOverview(force, false) }
+
+func (a *App) readOverview(force, tray bool) {
 	if a.closed || !a.cliIntent || a.Publish == nil || a.loading || a.mutationRunning() || a.collectionBusy {
 		return
 	}
@@ -106,7 +108,7 @@ func (a *App) readForeground(force bool) {
 	}
 	if a.watchOwnsRefresh() {
 		a.foregroundAttempt = now
-		a.requestWatchRefresh()
+		a.requestWatchRefresh(tray)
 		a.notifyMenuBarQuotaChanged()
 		return
 	}
@@ -114,11 +116,14 @@ func (a *App) readForeground(force bool) {
 		return
 	}
 	a.foregroundAttempt = now
-	a.invalidateSwitchPreview()
+	if !tray {
+		a.invalidateSwitchPreview()
+	}
 	a.cancelOverviewRead()
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.loading = true
+	a.trayQuotaPending = tray
 	a.notifyMenuBarQuotaChanged()
 	reader, publish, generation, clock := a.Reader, a.Publish, a.collectionGeneration, a.Now
 	go func() {
@@ -128,11 +133,17 @@ func (a *App) readForeground(force bool) {
 			if a.closed || ctx.Err() != nil || generation != a.collectionGeneration || !a.cliIntent {
 				return
 			}
-			a.loading = false
+			a.cancelOverviewRead()
+			if tray && err != nil {
+				return
+			}
 			a.overviewPending = false
 			a.failed = err != nil
 			if err == nil {
 				scope := a.managementScope()
+				if tray {
+					a.revalidateSwitchPreview(result.accounts, true)
+				}
 				a.replaceOverview(result.accounts)
 				a.sharedClaudeUsage = result.sharedClaudeUsage
 				a.isolatedSelections = result.isolatedSelections
@@ -141,12 +152,13 @@ func (a *App) readForeground(force bool) {
 				a.live = true
 				a.managementCLI = true
 				a.reconcile()
-				a.refreshAutomaticRenewal()
+				if !tray {
+					a.refreshAutomaticRenewal()
+				}
 				if scope != a.managementScope() {
 					a.invalidateSessions()
 				}
 			}
-			cancel()
 		})
 	}()
 }
@@ -156,17 +168,24 @@ func (a *App) watchOwnsRefresh() bool {
 		(a.localQuotaOnly() || a.Collector.refreshWatch(a.collectionGeneration) != nil)
 }
 
-func (a *App) requestWatchRefresh() {
-	a.invalidateSwitchPreview()
+func (a *App) requestWatchRefresh(tray bool) {
+	if !tray {
+		a.invalidateSwitchPreview()
+	}
 	if !a.Collector.requestRefresh(a.collectionGeneration) {
-		a.failed = true
+		if !tray {
+			a.failed = true
+		}
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.loading = true
 	a.watchRefreshPending = true
-	a.failed = false
+	a.trayQuotaPending = tray
+	if !tray {
+		a.failed = false
+	}
 	publish := a.Publish
 	go func() {
 		timer := time.NewTimer(20 * time.Second)
@@ -184,10 +203,13 @@ func (a *App) requestWatchRefresh() {
 }
 
 func (a *App) replacingOverview() bool {
-	return a.loading && !a.watchRefreshPending
+	return a.loading && !a.watchRefreshPending && !a.trayQuotaPending
 }
 
 func (a *App) failWatchRefresh() {
+	tray := a.trayQuotaPending
 	a.cancelOverviewRead()
-	a.failed = true
+	if !tray {
+		a.failed = true
+	}
 }

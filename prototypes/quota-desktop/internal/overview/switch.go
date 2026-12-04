@@ -206,7 +206,7 @@ func (a *App) switchTarget() (switchTarget, bool) {
 }
 
 func (a *App) switchAccountTarget(key string, restart bool) (switchTarget, bool) {
-	if !a.live || a.Switcher == nil || a.loading || a.failed {
+	if !a.live || a.Switcher == nil || (a.loading && !a.trayQuotaPending) || a.failed {
 		return switchTarget{}, false
 	}
 	for _, row := range a.Accounts {
@@ -371,6 +371,7 @@ func (a *App) applySwitchPlan(inline bool) {
 				return
 			}
 			a.switchApplying = false
+			a.quotaSwitchVersion++
 			a.quickSwitchPrevious = switchTarget{}
 			a.advanceSwitchUsageCutoff()
 			a.switchRunningTarget = switchTarget{}

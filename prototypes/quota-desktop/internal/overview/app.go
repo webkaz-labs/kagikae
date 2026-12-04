@@ -33,7 +33,9 @@ type App struct {
 	overviewStarted      bool
 	overviewPending      bool
 	watchRefreshPending  bool
+	trayQuotaPending     bool
 	switchUsageAfter     time.Time
+	quotaSwitchVersion   uint64
 	switchFutureUsage    map[switchUsageObservation]struct{}
 	foregroundAttempt    time.Time
 	previousOverview     *PreviousOverviewSnapshot
@@ -298,6 +300,7 @@ func (a *App) cancelOverviewRead() {
 	}
 	a.loading = false
 	a.watchRefreshPending = false
+	a.trayQuotaPending = false
 }
 
 func (a *App) chooseFilter(tool string) {

@@ -14,14 +14,15 @@ type MenuBarQuotaGauge struct {
 }
 
 type MenuBarQuotaStatus struct {
-	Enabled     bool
-	Colored     bool
-	Previous    bool
-	Account     string
-	NeedsRead   bool
-	Periods     [2]MenuBarQuotaGauge
-	NextChange  time.Time
-	Description string
+	Enabled       bool
+	Colored       bool
+	Previous      bool
+	Account       string
+	NeedsRead     bool
+	SwitchVersion uint64
+	Periods       [2]MenuBarQuotaGauge
+	NextChange    time.Time
+	Description   string
 }
 
 type menuBarQuotaMode string
@@ -126,7 +127,10 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 	if demo {
 		label = a.text("menuBarQuotaDemo") + " · " + label
 	}
-	status := MenuBarQuotaStatus{Enabled: true, Colored: a.menuBarQuotaColored, Description: label + " · " + a.text("unknown")}
+	status := MenuBarQuotaStatus{
+		Enabled: true, Colored: a.menuBarQuotaColored, SwitchVersion: a.quotaSwitchVersion,
+		Description: label + " · " + a.text("unknown"),
+	}
 	now := a.Now()
 	if row.Name != "" && !demo {
 		status.Account = row.key()

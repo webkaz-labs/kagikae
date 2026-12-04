@@ -588,6 +588,30 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 	if a.loading || main.Usage != nil || side.Usage == nil || side.Usage.Windows[0].Used != 55 {
 		t.Fatalf("refresh missed newly available usage: main=%+v side=%+v", main, side)
 	}
+
+	a.RefreshMenuBarQuota()
+	if p.refreshes != 3 || !a.trayQuotaPending {
+		t.Fatal("tray read did not ask the owned watch")
+	}
+	a.Switcher, err = NewSwitcher("/tmp/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		raw := strings.Replace(switchToolJSON("claude", true, false), `"account":"side"`, `"account":"main"`, 1)
+		return runner.ReadResult{Stdout: []byte(raw)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.startQuickSwitch("claude/main") {
+		t.Fatal("could not start a switch during the tray read")
+	}
+	receiveUpdate(t, queue)()
+	plan := a.switchPlan
+	if plan == nil || !plan.Confirmed {
+		t.Fatal("tray read blocked the switch preview")
+	}
+	deliver()
+	if a.trayQuotaPending || a.switchPlan != plan {
+		t.Fatal("quota-only tray refresh invalidated a matching switch preview")
+	}
 }
 
 func TestWatchOverviewRefreshKeepsForecastUntilOriginalDeadline(t *testing.T) {

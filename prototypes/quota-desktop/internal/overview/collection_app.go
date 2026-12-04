@@ -77,6 +77,7 @@ func (a *App) StartCollection() {
 
 func (a *App) applyQuota(snapshot quotaSnapshot) {
 	scope := a.managementScope()
+	tray := a.trayQuotaPending
 	// Replace saved authentication on every snapshot; an older CLI's omission
 	// cannot carry a classification across a possible credential change.
 	a.cancelOverviewRead()
@@ -112,7 +113,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
-	a.revalidateSwitchPreview(rows)
+	a.revalidateSwitchPreview(rows, tray)
 	a.replaceOverview(rows)
 	a.isolatedSelections = isolated
 	if snapshot.SharedClaudeUsage != nil {
@@ -127,7 +128,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	a.accountPartial = false
 	a.accountObservedAt = snapshot.ObservedAt
 	a.reconcile()
-	if snapshot.Phase == "complete" && !snapshot.RefreshProjection {
+	if !tray && snapshot.Phase == "complete" && !snapshot.RefreshProjection {
 		a.refreshAutomaticRenewal()
 	}
 	if scope != a.managementScope() {
@@ -135,15 +136,19 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	}
 }
 
-func (a *App) revalidateSwitchPreview(rows []Account) {
-	if target := a.quickSwitchTarget; a.quickSwitchAuto && target != nil {
-		before, wasKnown := recordedSwitchSelection(a.Accounts, target.Tool)
-		after, known := recordedSwitchSelection(rows, target.Tool)
-		if wasKnown && known && before == after && slices.ContainsFunc(rows, func(row Account) bool {
-			return row.Tool == target.Tool && row.Name == target.Account && row.QuotaState != "credential_changed"
-		}) {
-			return
+func (a *App) revalidateSwitchPreview(rows []Account, tray bool) {
+	if a.quickSwitchAuto || (tray && (a.switchPreviewing || a.switchPlan != nil)) {
+		if target, ok := a.switchTarget(); ok {
+			before, wasKnown := recordedSwitchSelection(a.Accounts, target.Tool)
+			after, known := recordedSwitchSelection(rows, target.Tool)
+			if wasKnown == known && before == after && slices.ContainsFunc(rows, func(row Account) bool {
+				return row.Tool == target.Tool && row.Name == target.Account && row.QuotaState != "credential_changed"
+			}) {
+				return
+			}
 		}
+	}
+	if a.quickSwitchAuto {
 		a.quickSwitchAuto = false
 		a.openQuickSwitchReview()
 	}

@@ -68,9 +68,10 @@ func (s *desktopTrayStatus) update() {
 }
 
 type trayQuotaRead struct {
-	account  string
-	at       time.Time
-	attempts int
+	account       string
+	switchVersion uint64
+	at            time.Time
+	attempts      int
 }
 
 func (r *trayQuotaRead) schedule(quota overview.MenuBarQuotaStatus, now time.Time) time.Time {
@@ -78,12 +79,15 @@ func (r *trayQuotaRead) schedule(quota overview.MenuBarQuotaStatus, now time.Tim
 		*r = trayQuotaRead{}
 		return time.Time{}
 	}
+	if r.switchVersion != quota.SwitchVersion {
+		*r = trayQuotaRead{switchVersion: quota.SwitchVersion}
+	}
 	if quota.Account == "" {
 		r.at = time.Time{}
 		return time.Time{}
 	}
 	if r.account != quota.Account || !quota.NeedsRead {
-		*r = trayQuotaRead{account: quota.Account}
+		*r = trayQuotaRead{account: quota.Account, switchVersion: quota.SwitchVersion}
 	}
 	if !quota.NeedsRead || r.attempts >= 2 {
 		return time.Time{}

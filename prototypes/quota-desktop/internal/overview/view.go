@@ -135,10 +135,12 @@ func (a *App) View(c *ui.Context) {
 		overviewTextSurface(header, background).Children(func() {
 			switch {
 			case a.reloginOverviewOpen:
-				managementIconAction(c.Key(reloginSummaryBackKey), "back", a.text("backToAccounts")).
+				actionButton(c.Key(reloginSummaryBackKey), "back", a.text("backAccountsShort"), true).
+					Label(a.text("backToAccounts")).Tooltip(a.text("backToAccounts")).Shrink(0).
 					FocusBind(&a.focusTarget, reloginSummaryBackKey).OnClick(a.closeReloginOverview)
 			case forecastAccount != nil:
-				managementIconAction(c.Key("back"), "back", a.text("forecastBack")).
+				actionButton(c.Key("back"), "back", a.text("forecastBackShort"), true).
+					Label(a.text("forecastBack")).Tooltip(a.text("forecastBack")).Shrink(0).
 					FocusBind(&a.focusTarget, "back").OnClick(a.returnToForecast).
 					OnShortcut(0, ui.KeyEscape, func() {
 						if !c.ShortcutRepeated() && a.forecastDetail.event != "" {
@@ -925,7 +927,10 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 		if compact {
 			label := a.text("backToAccounts")
-			managementIconAction(c.Key("back"), "back", label).
+			width, _ := c.Size()
+			showLabel := width >= 420 && c.Preferences().TextScale <= 1
+			actionButtonBase(c.Key("back"), "back", a.text("backAccountsShort"), showLabel).
+				Label(label).Tooltip(label).MinWidth(overviewActionSize).MinHeight(overviewActionSize).Shrink(0).
 				FocusBind(&a.focusTarget, "back").OnClick(func() { a.closeAccountDrawer(c) })
 		}
 		heading := a.text("details") + ": " + row.key()

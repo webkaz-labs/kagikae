@@ -35,17 +35,18 @@ import (
 )
 
 type overviewPalette struct {
-	Open      bool
-	Query     string
-	shown     bool
-	query     string
-	items     []command.Item
-	matches   []paletteMatch
-	selected  int
-	focus     bool
-	pending   string
-	scroll    ui.ScrollState
-	rowHeight float32
+	Open           bool
+	Query          string
+	shown          bool
+	query          string
+	items          []command.Item
+	matches        []paletteMatch
+	selected       int
+	focus          bool
+	pending        string
+	scroll         ui.ScrollState
+	rowHeight      float32
+	closeEnterDown bool
 }
 
 type paletteMatch struct{ index, score int }
@@ -57,6 +58,7 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 			s.Query = ""
 		}
 		s.shown = false
+		s.closeEnterDown = false
 		return s.take()
 	}
 	opening := !s.shown
@@ -81,8 +83,12 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 			ui.Icon(c, actionIcons["search"]).Size(16, 16).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
 			field = ui.TextInput(c, &s.Query).Grow(1).MinWidth(0).Label(label).Placeholder(a.text("commandSearch")).
 				Role(ui.RoleComboBox).AutoComplete(ui.AutoCompleteList).HasPopup(ui.PopupListBox).Expanded(true)
-			managementIconAction(c.Key("palette-close"), "close", a.text("commandClose")).
+			close := managementIconAction(c.Key("palette-close"), "close", a.text("commandClose")).
 				KeyShortcuts(0, ui.KeyEscape).OnClick(func() { s.Open = false })
+			close.HandleInput(s.closeInput)
+			if !close.Focused() {
+				s.closeEnterDown = false
+			}
 		})
 		s.refresh(items, opening)
 		moved := false
@@ -171,6 +177,27 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 
 func (s *overviewPalette) choose(id string)     { s.pending, s.Open = id, false }
 func (s *overviewPalette) take() (string, bool) { id := s.pending; s.pending = ""; return id, id != "" }
+
+func (s *overviewPalette) closeInput(event ui.InputEvent) bool {
+	if event.Key != ui.KeyEnter {
+		return false
+	}
+	switch event.Kind {
+	case ui.InputKeyDown:
+		if event.Mods == 0 {
+			if !event.Repeat {
+				s.closeEnterDown = true
+			}
+			return true
+		}
+	case ui.InputKeyUp:
+		if s.closeEnterDown {
+			s.closeEnterDown, s.Open = false, false
+			return true
+		}
+	}
+	return false
+}
 
 func (s *overviewPalette) refresh(items []command.Item, force bool) {
 	changed := !slices.Equal(s.items, items)

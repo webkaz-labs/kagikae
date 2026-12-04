@@ -51,6 +51,21 @@ func TestOverviewCommandPaletteFocus(t *testing.T) {
 		t.Fatal("Close did not dismiss only the palette and restore the opener")
 	}
 
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(a.text("commandClose")) {
+		t.Fatal("Tab did not focus Close")
+	}
+	tt.KeyDown(ui.KeyEnter)
+	tt.KeyRepeat(0, ui.KeyEnter)
+	if !a.palette.Open {
+		t.Fatal("Close restored focus before Enter was released")
+	}
+	tt.KeyUp(ui.KeyEnter)
+	if dismissed || a.palette.Open || a.accountSearchOpen || !tt.Focused("Search accounts") {
+		t.Fatal("holding Enter on Close activated the restored control")
+	}
+
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("side")
 	if !a.accountSearchOpen || a.accountQuery != "side" {

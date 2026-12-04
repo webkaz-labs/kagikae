@@ -207,7 +207,7 @@ func (a *App) sessionReadControls(c *ui.Context, herdr bool, readKey string) {
 	ui.Row(c.Key("sessions-source-selector")).FillWidth().Wrap().Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("sessionsSource")).Children(func() {
 		for _, option := range []struct{ source, icon string }{{sessionSourceManaged, "manage"}, {sessionSourceHerdr, "sessions"}} {
 			key := "sessions-source:" + option.source
-			managementChoice(c.Key(key), a.text("sessionsSource:"+option.source), option.icon, a.sessionSource == option.source, a.mutationRunning() || a.collectionBusy).
+			a.managementChoice(c.Key(key), a.text("sessionsSource:"+option.source), option.icon, a.sessionSource == option.source, a.mutationRunning() || a.collectionBusy).
 				FocusBind(&a.managementFocusTarget, key).
 				OnClick(func() { a.setSessionSource(option.source) })
 		}

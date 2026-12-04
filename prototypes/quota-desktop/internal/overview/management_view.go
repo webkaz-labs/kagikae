@@ -15,16 +15,16 @@ func compactManagementChoices(c *ui.Context) bool {
 	return width < c.Theme().Rem(24)
 }
 
-func managementChoice(c *ui.Context, label, icon string, selected, disabled bool) ui.Element {
+func (a *App) managementChoice(c *ui.Context, label, icon string, selected, disabled bool) ui.Element {
 	button := ui.ButtonBase(c).Label(label).AccessSelected(selected).Disabled(disabled)
 	if _, known := providerIcons[icon]; known && !selected && compactManagementChoices(c) {
 		button.Tooltip(label).MinWidth(32).MinHeight(32)
 		label = ""
 	}
-	return styleManagementChoice(c, button, label, icon, selected, disabled, false)
+	return a.styleManagementChoice(c, button, label, icon, selected, disabled, false)
 }
 
-func styleManagementChoice(c *ui.Context, button ui.Element, label, icon string, selected, disabled, rail bool) ui.Element {
+func (a *App) styleManagementChoice(c *ui.Context, button ui.Element, label, icon string, selected, disabled, rail bool) ui.Element {
 	t := c.Theme()
 	button.Padding(t.Space(1.5)).Radius(t.Radius).TextColor(t.TextMuted)
 	if selected || (!disabled && button.Hovered()) {
@@ -37,8 +37,8 @@ func styleManagementChoice(c *ui.Context, button ui.Element, label, icon string,
 		}
 	}
 	return button.Children(func() {
-		ui.Row(c).Gap(t.Space(1)).Children(func() {
-			if !providerMark(c, icon, 14) {
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+			if !a.managementProviderMark(c, icon, 14) {
 				if mark := actionIcons[icon]; mark != nil {
 					ui.Icon(c, mark).Size(14, 14).AccessHidden(true)
 				}
@@ -102,13 +102,17 @@ func (a *App) managementTabs(c *ui.Context, rail bool) (current ui.Element, curr
 	t := c.Theme()
 	tabs := ui.TabsBase(c, &selected, len(managementSections))
 	list := tabs.List.Label(a.text("managementNavigation")).FillWidth().Gap(t.Space(1))
+	background := a.effectiveOverviewBackground(c)
+	fill, edge := overviewRaisedSurface(c, background)
 	if rail {
-		fill, edge := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
 		list.Column().ColumnStart(1).RowStart(1).RowSpan(-1).AlignItems(ui.Stretch).
 			Orientation(ui.Vertical).FocusGroup(ui.Vertical).Padding(t.Space(3), t.Space(2)).
 			Background(fill).BorderColor(edge).BorderEndWidth(1)
 	} else {
 		list.Wrap().Padding(0, t.Space(3), t.Space(1))
+		if background != OverviewStandard {
+			list.Background(fill)
+		}
 	}
 	list.OnChange(func() { activate(selected) }).Children(func() {
 		for i, section := range managementSections {
@@ -124,7 +128,7 @@ func (a *App) managementTabs(c *ui.Context, rail bool) (current ui.Element, curr
 			if i != selected && compactManagementChoices(c) {
 				icon = ""
 			}
-			styleManagementChoice(c, tab, label, icon, i == selected, false, rail)
+			a.styleManagementChoice(c, tab, label, icon, i == selected, false, rail)
 		}
 	})
 	return current, currentLabel
@@ -141,6 +145,9 @@ func (a *App) managementScopeHelp(c *ui.Context) {
 func (a *App) managementToolPicker(c *ui.Context) {
 	t := c.Theme()
 	group := ui.Row(c).Wrap().MinWidth(0).Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("managementTool"))
+	if a.managementSection == managementTool {
+		managementSurface(c, group)
+	}
 	if a.managementSection == managementAccount {
 		group.FocusGroup(ui.Horizontal | ui.Vertical)
 	}
@@ -174,7 +181,7 @@ func (a *App) managementToolPicker(c *ui.Context) {
 		}
 		for _, tool := range choices {
 			key := "management-tool:" + tool
-			managementChoice(c.Key(key), tool, tool, a.managementTool() == tool, false).
+			a.managementChoice(c.Key(key), tool, tool, a.managementTool() == tool, false).
 				FocusBind(&a.managementFocusTarget, key).OnClick(func() { a.setManagementTool(tool) })
 		}
 	})
@@ -261,10 +268,16 @@ func (a *App) managementAccountView(c *ui.Context) {
 	})
 }
 
+func managementSurface(c *ui.Context, section ui.Element) ui.Element {
+	t := c.Theme()
+	_, edge := overviewRaisedSurface(c, OverviewStandard)
+	return section.FillWidth().MinWidth(0).Padding(t.Space(2), t.Space(2.5)).Gap(t.Space(1.5)).
+		Radius(t.Radius*1.5).Background(t.Surface).Border(1, edge)
+}
+
 func managementAccountPanel(c *ui.Context, icon, title string, tint ui.Color, body func()) {
 	t := c.Theme()
-	ui.Column(c.Key(icon)).FillWidth().MinWidth(0).Padding(t.Space(2)).Gap(t.Space(1)).
-		Radius(t.Radius).Background(t.Surface).Role(ui.RoleGroup).Label(title).Children(func() {
+	managementSurface(c, ui.Column(c.Key(icon))).Role(ui.RoleGroup).Label(title).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 			ui.Box(c).Size(22, 22).Center().Radius(t.Radius).Background(t.Surface.Mix(tint, .12)).AccessHidden(true).Children(func() {
 				ui.Icon(c, actionIcons[icon]).Size(15, 15).TextColor(tint).AccessHidden(true)
@@ -296,10 +309,20 @@ func (a *App) managementAccountPicker(c *ui.Context, tool string) {
 		Tooltip(choice).OnChange(func() { a.SetManagementAccount(tool + "/" + choice) })
 }
 
+func (a *App) managementProviderMark(c *ui.Context, tool string, size float32) bool {
+	if _, known := providerIcons[tool]; !known || a.effectiveOverviewBackground(c) == OverviewStandard {
+		return providerMark(c, tool, size)
+	}
+	t := c.Theme()
+	ui.Box(c).Size(size+4, size+4).Center().Radius(t.Radius).Background(t.Surface).
+		AccessHidden(true).Children(func() { providerMark(c, tool, size) })
+	return true
+}
+
 func (a *App) managementAccountIdentity(c *ui.Context, row Account) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		toolIdentity(c, row.Tool)
+		toolIdentityWithMark(c, row.Tool, a.managementProviderMark)
 		ui.Text(c, row.Name).Bold().FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(2)
 	})
 }
@@ -676,7 +699,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 	}
 	if a.Reader != nil {
 		if a.managementIsCLI() {
-			ui.Row(c).FillWidth().AlignItems(ui.End).Gap(t.Space(2)).Children(func() {
+			managementSurface(c, ui.Row(c)).AlignItems(ui.End).Children(func() {
 				project := a.Project
 				ui.Field(c, a.text("project"), func() {
 					field := ui.TextInput(c.Key("project-path"), &project).FocusBind(&a.managementFocusTarget, "project").

@@ -118,13 +118,17 @@ func accountAction(c *ui.Context, icon, label string, warning bool, disabledReas
 }
 
 func toolIdentity(c *ui.Context, tool string) {
+	toolIdentityWithMark(c, tool, providerMark)
+}
+
+func toolIdentityWithMark(c *ui.Context, tool string, mark func(*ui.Context, string, float32) bool) {
 	t := c.Theme()
 	initial := tool
 	if len(initial) > 2 {
 		initial = initial[:2]
 	}
 	ui.Row(c).Gap(t.Space(1.5)).Children(func() {
-		if !providerMark(c, tool, 18) {
+		if !mark(c, tool, 18) {
 			ui.Box(c).Size(18, 18).Radius(6).Center().Background(t.SurfaceHover).AccessHidden(true).Children(func() { ui.Text(c, strings.ToUpper(initial)).FontSize(t.Rem(.65)).Bold().TextColor(t.TextMuted) })
 		}
 		ui.Text(c, tool).Bold().FontSize(t.Rem(.85))

@@ -927,6 +927,11 @@ func TestInlineSettingsLayout(t *testing.T) {
 					t.Fatalf("%s uses the whole pane at %d×500: %+v", control.key, width, node)
 				}
 			}
+			source, hasSource := tt.AccessByRole(ui.RoleHeading, a.text("overviewSource"))
+			state, hasState := tt.AccessByRole(ui.RoleStatus, a.overviewSourceLabel())
+			if !hasSource || !hasState || state.Bounds.X != source.Bounds.X || state.Bounds.Y < source.Bounds.Y+source.Bounds.H {
+				t.Fatalf("source status must sit below its label at width %d, scale %.1f: %v, %v", width, scale, source.Bounds, state.Bounds)
+			}
 			if width >= 740 && scale == 1 {
 				heading, ok := tt.AccessByRole(ui.RoleHeading, a.text("theme"))
 				control, found := tt.AccessByRole(ui.RoleRadio, a.text("system"))

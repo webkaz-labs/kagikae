@@ -634,6 +634,10 @@ func (a *App) ManagementView(c *ui.Context) {
 			overviewGlassBezel(c)
 		}
 		header := ui.Column(c.Key("management-header")).FillWidth()
+		if background != OverviewStandard {
+			fill, _ := overviewRaisedSurface(c, background)
+			header.Background(fill)
+		}
 		if rail {
 			header.ColumnStart(2).RowStart(1)
 		}

@@ -21,76 +21,74 @@ const (
 
 func (a *App) appSettingsControls(c *ui.Context) {
 	t := c.Theme()
-	settingsRow(c.Key("settings-appearance-row"), a.text("theme"), 2, nil, func() {
-		ui.RadioGroup(c, func() {
-			for index, key := range []string{"system", "light", "dark"} {
-				choice := ui.Radio(c.Key(key), &a.ThemeIndex, index, a.text(key))
-				choice.FocusBind(&a.managementFocusTarget, fmt.Sprintf("settings-theme:%d", index))
-				choice.OnChange(func() {
-					if a.ThemeChanged != nil {
-						a.ThemeChanged(index)
-					}
-				})
-			}
-		}).Row().Wrap().Label(a.text("theme"))
+	managementSurface(c, ui.Column(c.Key("appearance-group"))).Children(func() {
+		settingsRow(c.Key("settings-appearance-row"), a.text("theme"), 2, nil, func() {
+			ui.RadioGroup(c, func() {
+				for index, key := range []string{"system", "light", "dark"} {
+					choice := ui.Radio(c.Key(key), &a.ThemeIndex, index, a.text(key))
+					choice.FocusBind(&a.managementFocusTarget, fmt.Sprintf("settings-theme:%d", index))
+					choice.OnChange(func() {
+						if a.ThemeChanged != nil {
+							a.ThemeChanged(index)
+						}
+					})
+				}
+			}).Row().Wrap().Label(a.text("theme"))
+		})
+		if a.overviewAppearancePrefs != nil {
+			a.overviewAppearanceControls(c.Key("settings-overview-appearance"))
+		}
+		a.menuBarQuotaSettings(c.Key("settings-menu-bar"))
 	})
-	if a.overviewAppearancePrefs != nil {
-		a.overviewAppearanceControls(c.Key("settings-overview-appearance"))
-	}
-	a.menuBarQuotaSettings(c.Key("settings-menu-bar"))
-	ui.Divider(c)
 	busy := a.mutationRunning() || a.collectionBusy
-	settingsRow(c.Key("settings-source-row"), a.text("overviewSource"), 2, func() {
-		ui.Text(c, a.overviewSourceLabel()).MinWidth(0).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
-	}, func() {
-		if a.cliIntent || a.live || a.managementCLI {
-			managementIconAction(c.Key("settings-demo"), "mark", a.text("useDemo")).Disabled(busy).OnClick(func() { a.refresh(false) })
-		}
-		if !a.live && (a.LiveSource != nil || a.Reader != nil) {
-			managementIconAction(c.Key("settings-cli"), "sessions", a.text("readCompact")).Disabled(a.loading || busy).OnClick(func() { a.refresh(true) })
+	managementSurface(c, ui.Column(c.Key("source-group"))).Children(func() {
+		settingsRow(c.Key("settings-source-row"), a.text("overviewSource"), 2, func() {
+			ui.Text(c, a.overviewSourceLabel()).MinWidth(0).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+		}, func() {
+			if a.cliIntent || a.live || a.managementCLI {
+				managementIconAction(c.Key("settings-demo"), "mark", a.text("useDemo")).Disabled(busy).OnClick(func() { a.refresh(false) })
+			}
+			if !a.live && (a.LiveSource != nil || a.Reader != nil) {
+				managementIconAction(c.Key("settings-cli"), "sessions", a.text("readCompact")).Disabled(a.loading || busy).OnClick(func() { a.refresh(true) })
+			}
+		})
+		if a.Collector != nil {
+			a.collectionSettingsControls(c, busy)
 		}
 	})
-	if a.Collector != nil {
-		a.collectionSettingsControls(c, busy)
-	}
 	statusline := a.Reader != nil && (runtime.GOOS == "darwin" || runtime.GOOS == "linux")
 	if a.automaticRenewalAvailable() {
-		a.renewalSettings(c, busy)
+		managementSurface(c, ui.Column(c.Key("renewal-group"))).Children(func() { a.renewalSettings(c, busy) })
 	}
-	if statusline {
-		ui.Divider(c)
-		if a.persistentKaeUnavailable() && !a.automaticRenewalAvailable() {
-			a.automaticRenewalFeedback(c, "persistentKaeSetup").Role(ui.RoleAlert).TextColor(t.Warning)
-		}
-		a.claudeStatuslineSettings(c.Key("settings-claude-statusline"))
-	}
-	if a.ShortcutStatus != "" {
-		ui.Divider(c)
-		a.shortcutSettings(c)
+	if statusline || a.ShortcutStatus != "" {
+		managementSurface(c, ui.Column(c.Key("integration-group"))).Children(func() {
+			if statusline {
+				if a.persistentKaeUnavailable() && !a.automaticRenewalAvailable() {
+					a.automaticRenewalFeedback(c, "persistentKaeSetup").Role(ui.RoleAlert).TextColor(t.Warning)
+				}
+				a.claudeStatuslineSettings(c.Key("settings-claude-statusline"))
+			}
+			if a.ShortcutStatus != "" {
+				a.shortcutSettings(c)
+			}
+		})
 	}
 }
 
 func settingsRow(c *ui.Context, label string, level int, status, controls func()) {
 	t := c.Theme()
-	wide := managementWideContent(c)
-	row := ui.Grid(c).FillWidth().AlignItems(ui.Center).GapX(t.Space(2)).GapY(t.Space(.5))
-	if wide {
-		row.ColumnTracks(ui.Fixed(152), ui.Fixed(192), ui.Fr(1))
-	} else {
-		row.ColumnTracks(ui.FitContent(), ui.Fr(1))
+	row := ui.Grid(c).FillWidth().Columns(1).AlignItems(ui.Center).GapX(t.Space(3)).GapY(t.Space(.5))
+	if managementWideContent(c) {
+		row.Columns(2)
 	}
 	row.Children(func() {
-		ui.Text(c, label).Bold().MinWidth(0).Role(ui.RoleHeading).Level(level)
-		if status != nil {
-			ui.Column(c.Key("status")).MinWidth(0).Gap(t.Space(.5)).Children(status)
-		}
-		actions := ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1))
-		if wide {
-			actions.ColumnStart(3)
-		} else {
-			actions.ColumnStart(1).RowStart(2).ColumnSpan(-1)
-		}
-		actions.Children(controls)
+		ui.Column(c.Key("details")).FillWidth().MinWidth(0).Gap(t.Space(.5)).Children(func() {
+			ui.Text(c, label).Bold().MinWidth(0).Role(ui.RoleHeading).Level(level)
+			if status != nil {
+				status()
+			}
+		})
+		ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(controls)
 	})
 }
 
@@ -135,7 +133,6 @@ func (a *App) shortcutSettings(c *ui.Context) {
 
 func (a *App) renewalSettings(c *ui.Context, busy bool) {
 	t := c.Theme()
-	ui.Divider(c)
 	unavailable := a.persistentKaeUnavailable()
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 		ui.Text(c, a.text("automaticRenewal")).Bold().Role(ui.RoleHeading).Level(2)

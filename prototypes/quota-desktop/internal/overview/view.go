@@ -14,7 +14,8 @@ const (
 )
 
 func (a *App) View(c *ui.Context) {
-	c.SetTheme(nativeTheme(c.Theme(), c.Preferences()))
+	background := a.effectiveOverviewBackground(c)
+	c.SetTheme(overviewTheme(c, background))
 	t := c.Theme()
 	now := a.Now()
 	providers := a.overviewProviders(now)
@@ -114,13 +115,22 @@ func (a *App) View(c *ui.Context) {
 			a.Dismiss()
 		}
 	})
-	ui.Column(c).Fill().Lang(lang).Font(font).TextColor(t.Text).Background(t.Background).Children(func() {
+	panel := ui.Column(c).Fill().Lang(lang).Font(font).TextColor(t.Text)
+	overviewPanelBackground(c, panel, background)
+	panel.Children(func() {
+		if background == OverviewGlass {
+			overviewGlassBezel(c)
+		}
 		a.quickSwitchPreviewNotice(c)
 		if a.quickSwitchOpen {
 			a.quickSwitchView(c)
 			return
 		}
-		ui.Row(c).FillWidth().Wrap().Padding(t.Space(2)).Gap(t.Space(1.5)).Children(func() {
+		header := ui.Row(c).FillWidth().Wrap().Padding(t.Space(2)).Gap(t.Space(1.5))
+		if background == OverviewGlass {
+			header.Background(overviewGlassLegibilityLayer())
+		}
+		header.Children(func() {
 			ui.Icon(c, actionIcons["mark"]).Size(18, 18).TextColor(t.Accent).AccessHidden(true)
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
 			ui.Toolbar(c, func() {
@@ -147,7 +157,11 @@ func (a *App) View(c *ui.Context) {
 				}
 			}).Label(a.text("actions"))
 		})
-		ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(2)).Children(func() {
+		statusBar := ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(2))
+		if background == OverviewGlass {
+			statusBar.Background(overviewGlassLegibilityLayer())
+		}
+		statusBar.Children(func() {
 			cliRefresh := a.cliIntent || a.live
 			statusText := a.overviewSourceLabel() + " / " + a.text("usedCompact")
 			if a.Collector != nil {
@@ -337,7 +351,11 @@ func (a *App) overviewProviders(now time.Time) []string {
 
 func (a *App) filters(c *ui.Context, providers []string, now time.Time, events []limitEvent) {
 	t := c.Theme()
-	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(.5)).Label(a.text("filter")).Children(func() {
+	filters := ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(.5)).Label(a.text("filter"))
+	if a.effectiveOverviewBackground(c) == OverviewGlass {
+		filters.Background(overviewGlassLegibilityLayer())
+	}
+	filters.Children(func() {
 		tabPadding := t.Space(2)
 		if len(providers) >= 4 {
 			tabPadding = t.Space(1)
@@ -371,7 +389,7 @@ func (a *App) filters(c *ui.Context, providers []string, now time.Time, events [
 		if a.accountSearchOpen {
 			key, icon = "accountSearchClose", "close"
 		}
-		button := actionButton(c.Key("account-search"), icon, a.text(key), false).Size(24, 24).Padding(0).
+		button := overviewIconButton(c.Key("account-search"), icon, a.text(key), a.accountSearchOpen).
 			FocusBind(&a.focusTarget, "account-search").HandleInput(ignoreRepeatedActivation)
 		if !a.accountSearchOpen {
 			button.KeyShortcuts(ui.Cmd, ui.KeyF)
@@ -420,10 +438,7 @@ func (a *App) forecastClock(c *ui.Context, now time.Time, events []limitEvent) {
 			Tooltip(detail).
 			Padding(t.Space(.75), t.Space(1)).Radius(t.Radius).Background(t.SurfaceHover)
 	} else {
-		clock = actionButton(c, "clock", label, false).Size(24, 24).Padding(0)
-		if a.forecastOpen {
-			clock.Background(t.SurfaceHover).TextColor(t.Accent)
-		}
+		clock = overviewIconButton(c, "clock", label, a.forecastOpen)
 	}
 	clock.AccessSelected(a.forecastOpen).FocusBind(&a.focusTarget, "forecast").OnClick(a.toggleForecast)
 }
@@ -513,7 +528,15 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 func (a *App) providerRow(c *ui.Context, tool string, switchable bool) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Gap(t.Space(1)).Children(func() {
-		ui.Column(c).Grow(1).Children(func() { toolIdentity(c, tool) })
+		identity := ui.Column(c).Grow(1)
+		identity.Children(func() {
+			if a.effectiveOverviewBackground(c) == OverviewGlass {
+				ui.Box(c).Radius(6).Padding(1, t.Space(1)).Background(overviewGlassLegibilityLayer()).
+					Children(func() { toolIdentity(c, tool) })
+			} else {
+				toolIdentity(c, tool)
+			}
+		})
 		if switchable {
 			ui.Text(c, a.text("quickSwitchAction")).Shrink(0).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
 		}
@@ -629,10 +652,33 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 		}
 	}
 	container := ui.Row(c).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(.5)).Radius(t.Radius)
-	if rowKey == a.selected {
-		container.Background(t.SurfaceHover)
+	background := a.effectiveOverviewBackground(c)
+	selected := rowKey == a.selected
+	surface := t.Surface
+	if selected {
+		surface = t.SurfaceHover
+	}
+	switch background {
+	case OverviewTranslucent:
+		container.Background(surface.Alpha(.47)).Border(1, t.Border.Mix(t.Surface, .65).Alpha(.72))
+	case OverviewWhiteText:
+		if selected {
+			container.Background(ui.RGBA(149, 184, 239, .18))
+		} else {
+			container.Background(ui.RGBA(255, 255, 255, .075))
+		}
+		container.Border(1, ui.RGBA(255, 255, 255, .16))
+	case OverviewGlass:
+		container.Radius(10).Background(ui.RGBA(12, 18, 30, .48))
+	default:
+		if selected {
+			container.Background(surface)
+		}
 	}
 	container.Children(func() {
+		if background == OverviewGlass {
+			overviewGlassRow(c, selected)
+		}
 		ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Shrink(1).MinWidth(0).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
 			FocusBind(&a.focusTarget, "account:"+rowKey).Description(strings.Join(details, " · ")).
 			HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openDetail(rowKey) }).Children(func() {
@@ -686,7 +732,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time) {
 					key := reloginGuidePrefix + rowKey
 					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
 					if row.Tool == "codex" && !a.reloginRowWarns(row) {
-						actionButtonBase(c.Key(key), "key", label, false).Tooltip(label).
+						overviewIconButton(c.Key(key), "key", label, false).Size(34, 34).
 							Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).OnClick(func() { a.openReloginGuide(rowKey) })
 						return
 					}
@@ -706,12 +752,12 @@ func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTa
 	t := c.Theme()
 	label := a.quickSwitchLabel(target)
 	action := ui.ButtonBase(c.Key("quick-switch:"+rowKey)).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Shrink(0).
-		Background(t.Accent.Alpha(.1)).TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).
+		TextColor(t.Accent).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).
 		HandleInput(ignoreRepeatedActivation).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.startQuickSwitch(rowKey) })
 	if c.Preferences().HighContrast {
 		action.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
 	} else if a.mutationRunning() || a.collectionBusy {
-		action.Background(t.SurfaceHover).TextColor(t.TextMuted)
+		action.TextColor(t.TextMuted)
 	} else if action.Pressed() {
 		action.Background(t.Accent.Alpha(.25))
 	} else if action.Hovered() {

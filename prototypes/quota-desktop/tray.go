@@ -22,6 +22,7 @@ const (
 type desktopShell struct {
 	tray       *mygo.Tray
 	window     *mygo.Window
+	material   mygo.Vibrancy
 	quitting   bool
 	management *mygo.Window
 	activity   *currentActivityWindow
@@ -145,6 +146,9 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		openWindow()
 		return s
 	}
+	if runtime.GOOS == "darwin" {
+		a.ConfigureOverviewAppearance(overview.DefaultOverviewAppearancePreferences())
+	}
 	if waitingIcon, err := overview.MarkPNG(true); err == nil {
 		waitingTooltip := tr("Codex approval or input wait observed", "Codex の承認待ちまたは入力待ちを観測")
 		setWaitIcon = s.trayWaitIndicator(icon, waitingIcon, tooltip, waitingTooltip)
@@ -186,8 +190,15 @@ func windowPresented(window *mygo.Window) bool {
 }
 
 func (s *desktopShell) show(a *overview.App) {
+	material := mygo.VibrancyNone
+	switch a.OverviewBackground() {
+	case overview.OverviewTranslucent:
+		material = mygo.VibrancyGlass
+	case overview.OverviewWhiteText, overview.OverviewGlass:
+		material = mygo.VibrancyGlassClear
+	}
 	if s.window == nil || s.window.IsDestroyed() {
-		s.window = mygo.NewFlyout(mygo.FlyoutOptions{Tray: s.tray, Placement: mygo.PlacementBottom, Width: panelWidth, Height: panelHeight, Focusable: true, Hidden: true, Shadow: true, CornerRadius: 10, Content: ui.View(a.View)})
+		s.window = mygo.NewFlyout(mygo.FlyoutOptions{Tray: s.tray, Placement: mygo.PlacementBottom, Width: panelWidth, Height: panelHeight, Focusable: true, Hidden: true, Shadow: true, CornerRadius: 10, Content: ui.View(a.View), Vibrancy: material})
 		a.Publish = s.publish
 		s.window.OnFocus(a.ActivateOverview)
 		s.window.OnBlur(a.BlurOverview)
@@ -199,7 +210,10 @@ func (s *desktopShell) show(a *overview.App) {
 				s.window.Hide()
 			}
 		})
+	} else if s.material != material {
+		s.window.SetVibrancy(material)
 	}
+	s.material = material
 	s.window.Show()
 	a.ActivateOverview()
 }

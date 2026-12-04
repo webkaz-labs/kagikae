@@ -33,6 +33,9 @@ func (a *App) appSettingsControls(c *ui.Context) {
 			})
 		}
 	}).Row().Wrap().Label(a.text("theme"))
+	if a.overviewAppearancePrefs != nil {
+		a.overviewAppearanceControls(c)
+	}
 	ui.Divider(c)
 	busy := a.mutationRunning() || a.collectionBusy
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
@@ -60,6 +63,49 @@ func (a *App) appSettingsControls(c *ui.Context) {
 		}
 		ui.Text(c, message).FillWidth().FontSize(t.Rem(.85)).Role(ui.RoleStatus)
 	}
+}
+
+func (a *App) overviewAppearanceControls(c *ui.Context) {
+	t := c.Theme()
+	label := a.text("overviewAppearance")
+	ui.Text(c, label).Bold()
+	current := a.OverviewBackground()
+	selected := current
+	ui.RadioGroup(c, func() {
+		for _, background := range overviewBackgrounds {
+			key := "overviewAppearance:" + string(background)
+			description := a.text(key + ":help")
+			ui.Radio(c.Key(key), &selected, background, a.text(key)).
+				Description(description).Tooltip(description).FocusBind(&a.managementFocusTarget, key).
+				OnChange(func() { a.setOverviewBackground(selected) })
+		}
+	}).Row().Wrap().Label(label)
+	ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+		overviewAppearanceSample(c, current)
+		ui.Text(c, a.text("overviewAppearance:"+string(current)+":help")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	})
+	if a.overviewAppearanceNotice != "" {
+		ui.Text(c, a.text(a.overviewAppearanceNotice)).FillWidth().Role(ui.RoleStatus)
+	}
+}
+
+func overviewAppearanceSample(c *ui.Context, background OverviewBackground) {
+	ink, shade := ui.Hex("#262c38"), ui.Hex("#f4f5f7")
+	switch background {
+	case OverviewTranslucent:
+		shade = ui.RGBA(255, 255, 255, .59)
+	case OverviewWhiteText:
+		ink, shade = ui.Hex("#ffffff"), ui.RGBA(13, 18, 28, .87)
+	case OverviewGlass:
+		ink, shade = ui.Hex("#ffffff"), ui.RGBA(13, 18, 28, .58)
+	}
+	ui.Box(c).Size(40, 22).Radius(5).Clip().AccessHidden(true).
+		LinearGradient(ui.LinearGradient{From: ui.Hex("#5778a8"), To: ui.Hex("#c2a7c7"), Angle: 145}).
+		Children(func() {
+			ui.Box(c).Fill().Center().Background(shade).Children(func() {
+				ui.Text(c, "Aa").Bold().FontSize(12).TextColor(ink)
+			})
+		})
 }
 
 func (a *App) claudeStatuslineSettings(c *ui.Context) {

@@ -26,6 +26,7 @@ type App struct {
 	accountList          ui.ListState
 	palette              command.State
 	paletteOpener        string
+	paletteRepeatEnter   bool
 	historyInvalid       bool
 	cliIntent            bool
 	overviewStarted      bool

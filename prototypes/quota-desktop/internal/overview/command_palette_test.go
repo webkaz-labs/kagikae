@@ -163,3 +163,25 @@ func TestOverviewCommandPaletteReloginReview(t *testing.T) {
 		t.Fatal("fresh Enter should open the existing guide for the selected account")
 	}
 }
+
+func TestOverviewCommandPaletteWaitsForFreshEnterAfterComposition(t *testing.T) {
+	a := testApp()
+	a.Japanese = true
+	opened := 0
+	a.Manage = func() { opened++ }
+	view := ui.NewTester(a.View, 450, 620)
+
+	view.Key(ui.Cmd, ui.KeyK)
+	view.Compose("せってい", 4)
+	view.KeyDown(ui.KeyEnter)
+	view.Type("設定")
+	view.KeyRepeat(0, ui.KeyEnter)
+	view.KeyUp(ui.KeyEnter)
+	if !a.palette.Open || a.palette.Query != "設定" || opened != 0 {
+		t.Fatal("the Enter held through IME confirmation executed the command")
+	}
+	view.Key(0, ui.KeyEnter)
+	if a.palette.Open || opened != 1 || a.managementSection != managementApp {
+		t.Fatal("a new Enter press did not open App settings")
+	}
+}

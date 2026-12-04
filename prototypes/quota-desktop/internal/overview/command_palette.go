@@ -16,6 +16,13 @@ func (a *App) commandPalette(c *ui.Context, showAccounts, canReviewRelogin bool)
 	}
 	var items []command.Item
 	if a.palette.Open {
+		c.Root().ObserveInput(func(event ui.InputEvent) {
+			if event.Kind == ui.InputPointerDown {
+				a.paletteRepeatEnter = false
+			} else if event.Kind == ui.InputKeyDown && event.Key == ui.KeyEnter {
+				a.paletteRepeatEnter = event.Repeat
+			}
+		})
 		a.palette.Label = a.text("commandPalette")
 		a.palette.Placeholder = a.text("commandSearch")
 		a.palette.EmptyText = a.text("commandEmpty")
@@ -48,8 +55,16 @@ func (a *App) commandPalette(c *ui.Context, showAccounts, canReviewRelogin bool)
 			}
 		}
 	}
+	query := a.palette.Query
 	id, chosen := command.Palette(c, &a.palette, items)
+	repeated := a.paletteRepeatEnter
+	a.paletteRepeatEnter = false
 	if !chosen {
+		return
+	}
+	if repeated {
+		// The input method may have consumed the first Enter to commit text.
+		a.palette.Open, a.palette.Query = true, query
 		return
 	}
 	if key, ok := strings.CutPrefix(id, "switch:"); ok {

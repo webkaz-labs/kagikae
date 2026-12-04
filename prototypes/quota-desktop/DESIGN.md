@@ -181,18 +181,25 @@ Acceptance checks:
 - In App settings, the menu bar quota setting defaults to Logo only. Choose
   Global to select a tool and follow its effective global account, or Fixed to
   select one account. The global tool list is available before data loads and
-  shows the resolved account when known. Both modes read the same account
-  records without additional requests. The top gauge is the five-hour window
+  shows the resolved account when known. Both modes use the same account
+  records. A missing or previous gauge triggers a short sequence of read-only
+  local or cache checks for the displayed account. Scheduled provider reads
+  keep their usual cadence. The top gauge is the five-hour window
   and the bottom gauge is the seven-day window. Bar length indicates
   remaining capacity, a cross marks exhaustion, and hollow bars indicate
-  missing or old data. Each window uses a continuous bar. Choose Monochrome
+  unavailable values. Show a previous reading with reduced opacity and its
+  original timestamp while the recorded window is still usable. After switching,
+  use account-attributed cached readings as previous values. Wait for a new
+  reading before using shared local data from before the switch.
+  Each window uses a continuous bar. Choose Monochrome
   or Color after selecting a quota target. Color follows the menu bar's own
   appearance and uses the overview's quota colors. Increase Contrast uses
   the system's monochrome icon. Hover for the account, usage by window and
   reading time.
 - The effective shared account uses an accent check mark with a tooltip and
-  accessible label. Share a fixed slot before the name with the switch action
-  and its inline progress so the names align. Other recorded selections keep their mode label, independent
+  accessible label. Match the switch action's frame, glyph size and stroke.
+  Share a fixed slot before the name with the switch action and its inline
+  progress. Other recorded selections keep their mode label, independent
   of the account selected for inspection. This indicator is
   not a directory binding or evidence of a running session's login. Watch
   snapshots distinguish the shared recorded selection from global isolated

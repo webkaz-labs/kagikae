@@ -89,8 +89,9 @@ Acceptance checks:
   Give a current reached window's known reset emphasis in account details,
   with its countdown and local date on the same line when space permits.
   The detail Back icon names its destination with a compact visible label and a
-  full accessibility label. Event details return to the outlook and inline
-  details return to the account list.
+  full accessibility label. Use an icon and tooltip in a narrow inline
+  drawer. Event details return to the outlook and inline details return to
+  the account list.
   From an event detail, Back or Escape restores the event if the same period
   remains visible, or the clock control when it does not. When the account or
   live source disappears, the view returns to the outlook.

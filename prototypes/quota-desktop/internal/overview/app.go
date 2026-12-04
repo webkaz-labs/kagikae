@@ -12,6 +12,10 @@ import (
 )
 
 type App struct {
+	overviewAppearancePrefs  *OverviewAppearancePreferences
+	overviewAppearanceNotice string
+	overviewBackground       OverviewBackground
+
 	quotaHandoff         runner.QuotaHandoff
 	accountList          ui.ListState
 	historyInvalid       bool

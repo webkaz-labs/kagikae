@@ -99,7 +99,11 @@ the app stays resident. Right-click the icon for Open and Quit (the standard
 tray menu on Linux). `--window` opens an ordinary preview window instead; closing
 the last preview window exits unless a switch is in flight (see below). If tray
 creation fails, the app opens that preview. Locale and theme choices are temporary.
-The collection choice described below is saved separately. No login item is installed.
+On macOS, open **Settings** from the menu-bar overview. **Overview background**
+offers **Opaque**, **Frosted glass**, **Dark glass** and **Clear glass**.
+Opaque is the default. The selected option shows a small sample.
+The choice applies when you return to the overview and is saved across launches.
+The collection choice is saved separately. No login item is installed.
 
 To open the existing menu-bar panel from the keyboard, launch with
 `--shortcut 'CmdOrCtrl+Shift+Space'` or another free combination. The shortcut
@@ -346,7 +350,8 @@ example, `~/Library/Application Support` on macOS or `$XDG_CONFIG_HOME` / `~/.co
 on Linux). The app writes a private directory/file using `0700`/`0600` and atomic
 rename. An absent file enables collection by default; unreadable or invalid
 preferences leave it stopped. A save warning means the choice may not survive
-restart. Locale and appearance are not stored there. **Use synthetic demo**
+restart. The macOS overview background choice is saved in `appearance.json`
+beside `collection.json`. **Use synthetic demo**
 pauses the current watch and rejects its late results without changing the saved
 choice; use Resume to collect again. Quitting alone retains the saved choice.
 
@@ -690,7 +695,10 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 「隠す」はパネルを隠し、常駐を続けます。アイコンの右クリックメニューから
 終了できます。Linuxでは通常のトレイメニューを使います。`--window`は通常の
 ウィンドウで開く確認用モードで、切替実行中を除き、すべてのウィンドウを閉じると終了します。トレイ作成に失敗した場合も
-通常ウィンドウで開きます。言語と表示設定は保存しません。自動計測の選択は別に保存します。
+通常ウィンドウで開きます。言語とテーマは起動中のみ適用します。
+macOS のメニューバーで概要を開き、「設定」の「概要の背景」から「不透明」「すりガラス」「ダークガラス」「クリアガラス」を選べます。
+既定は「不透明」です。設定に選択中の見本が表示されます。概要に戻ると反映され、再起動後も選択が残ります。
+自動計測の選択は別に保存します。
 ログイン時の自動起動登録は行いません。
 `--shortcut` を指定したときは、アプリ設定でショートカットの登録・割り当て結果を確認できます。
 Codex の新しい承認・入力待ちの件数が利用できる場合は、ショートカットで件数に

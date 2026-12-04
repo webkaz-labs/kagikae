@@ -108,7 +108,7 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
 	key := reloginToggleKey(candidates)
 	var button ui.Element
 	if len(candidates) == 0 {
-		button = actionButton(c.Key(key), "key", label, false)
+		button = overviewIconButton(c.Key(key), "key", label, a.reloginOverviewOpen)
 	} else {
 		stale := 0
 		for _, row := range candidates {

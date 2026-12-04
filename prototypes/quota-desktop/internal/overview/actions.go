@@ -56,6 +56,40 @@ func actionButtonBase(c *ui.Context, icon, label string, showText bool) ui.Eleme
 	})
 }
 
+func overviewIconButton(c *ui.Context, icon, label string, selected bool) ui.Element {
+	t := c.Theme()
+	button := ui.ButtonBase(c).Label(label).Tooltip(label).Size(24, 24).Center().Radius(t.Radius).TextColor(t.Text)
+	if c.Preferences().HighContrast {
+		button.Background(t.Surface).Border(1, t.Text)
+		if selected {
+			button.Background(t.Text).TextColor(t.Surface)
+			if button.Pressed() {
+				button.Border(2, t.Accent)
+			} else if button.Hovered() {
+				button.Border(2, t.Surface)
+			}
+		} else if button.Pressed() {
+			button.Background(t.SurfacePressed.Mix(t.Text, .10))
+		} else if button.Hovered() {
+			button.Background(t.SurfaceHover)
+		}
+	} else {
+		if selected {
+			button.Background(t.SurfaceHover).TextColor(t.Accent)
+		}
+		if button.Pressed() {
+			button.Background(t.SurfacePressed.Mix(t.Text, .10))
+		} else if button.Hovered() {
+			tone := t.SurfaceHover
+			if selected {
+				tone = tone.Mix(t.Accent, .16)
+			}
+			button.Background(tone)
+		}
+	}
+	return button.Children(func() { ui.Icon(c, actionIcons[icon]).Size(16, 16).AccessHidden(true) })
+}
+
 func toolIdentity(c *ui.Context, tool string) {
 	t := c.Theme()
 	initial := tool

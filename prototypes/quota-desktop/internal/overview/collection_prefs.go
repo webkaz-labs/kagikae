@@ -46,6 +46,10 @@ func desktopPreferencePath(name string) (string, error) {
 }
 
 func readDesktopPreference(path string) ([]byte, error) {
+	return readBoundedDesktopPreference(path, 128)
+}
+
+func readBoundedDesktopPreference(path string, limit int64) ([]byte, error) {
 	if !absolutePath(path) {
 		return nil, errRead
 	}
@@ -60,7 +64,7 @@ func readDesktopPreference(path string) ([]byte, error) {
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 128 {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
 		return nil, errRead
 	}
 	f, err := os.Open(path)
@@ -68,8 +72,8 @@ func readDesktopPreference(path string) ([]byte, error) {
 		return nil, errRead
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, 129))
-	if err != nil || len(data) > 128 {
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || int64(len(data)) > limit {
 		return nil, errRead
 	}
 	return data, nil

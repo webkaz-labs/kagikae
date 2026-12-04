@@ -130,7 +130,7 @@ func (a *App) View(c *ui.Context) {
 		}
 		header := ui.Row(c).FillWidth().Wrap().Padding(t.Space(2)).Gap(t.Space(1.5))
 		overviewTextSurface(header, background).Children(func() {
-			ui.Icon(c, actionIcons["mark"]).Size(18, 18).TextColor(t.Accent).AccessHidden(true)
+			AppMark(c, 18)
 			ui.Text(c, "kagikae").Bold().Grow(1).FontSize(t.Rem(1.05))
 			ui.Toolbar(c, func() {
 				if a.reloginOverviewOpen || forecastAccount != nil || (a.detailOpen && !a.forecastOpen) {

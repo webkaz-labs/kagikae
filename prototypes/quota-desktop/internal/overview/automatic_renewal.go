@@ -78,6 +78,9 @@ func (a *App) requestAutomaticRenewal(action string) {
 	ctx, cancel := context.WithTimeout(context.Background(), automaticRenewalTimeout)
 	request := &automaticRenewalRequest{action: action, cancel: cancel, done: make(chan struct{})}
 	r.request = request
+	if r.writing() {
+		a.notifyMenuBarQuotaChanged()
+	}
 	reader, write, publish := a.Reader, r.write, a.Publish
 	go func() {
 		args := runner.ReadRequest{Binary: reader.binary, Dir: reader.dir, Args: []string{"relogin", "--automatic", action, "--json"}}

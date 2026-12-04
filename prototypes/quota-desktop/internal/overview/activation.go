@@ -87,6 +87,7 @@ func (a *App) readForeground(force bool) {
 	if a.watchOwnsRefresh() {
 		a.foregroundAttempt = now
 		a.requestWatchRefresh()
+		a.notifyMenuBarQuotaChanged()
 		return
 	}
 	if a.Reader == nil {
@@ -98,6 +99,7 @@ func (a *App) readForeground(force bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.loading = true
+	a.notifyMenuBarQuotaChanged()
 	reader, publish, generation, clock := a.Reader, a.Publish, a.collectionGeneration, a.Now
 	go func() {
 		result, err := reader.cachedAccounts(ctx)

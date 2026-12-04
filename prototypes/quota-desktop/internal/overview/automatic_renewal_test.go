@@ -73,11 +73,13 @@ func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {
 			if initial == "decline" {
 				action = decline
 			}
+			pendingNotified := false
+			a.MenuBarQuotaChanged = func() { pendingNotified = a.mutationRunning() }
 			if err := panel.Click(action); err != nil {
 				t.Fatal(err)
 			}
-			if a.CanQuit() {
-				t.Fatal("renewal preference write did not reserve the mutation boundary")
+			if a.CanQuit() || !pendingNotified {
+				t.Fatal("renewal preference write must reserve the mutation boundary and notify the menu bar")
 			}
 			assertCall(initial)
 			panel.Frame()

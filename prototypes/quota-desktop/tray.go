@@ -21,6 +21,7 @@ const (
 
 type desktopShell struct {
 	tray       *mygo.Tray
+	trayStatus *desktopTrayStatus
 	window     *mygo.Window
 	material   mygo.Vibrancy
 	quitting   bool
@@ -54,10 +55,10 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 			a.ConfigureOfficialQuota(runner.ReadOfficialQuota, s.overviewPresented)
 		}
 	}
-	var setWaitIcon func(bool)
 	a.SessionWaitChanged = func(waiting bool) {
-		if setWaitIcon != nil {
-			setWaitIcon(waiting)
+		if s.trayStatus != nil {
+			s.trayStatus.waiting = waiting
+			s.trayStatus.update()
 		}
 		if s.window != nil && !s.window.IsDestroyed() && s.window.IsVisible() {
 			s.window.Invalidate()
@@ -146,15 +147,24 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		openWindow()
 		return s
 	}
+	s.trayStatus = &desktopTrayStatus{
+		tray:        s.tray,
+		app:         a,
+		defaultTip:  tooltip,
+		lastTooltip: tooltip,
+		waitingTip:  tr("Codex approval or input wait observed", "Codex の承認待ちまたは入力待ちを観測"),
+	}
 	if runtime.GOOS == "darwin" {
 		a.ConfigureOverviewAppearance(overview.DefaultOverviewAppearancePreferences())
+		a.ConfigureMenuBarQuota(overview.DefaultMenuBarQuotaPreferences())
+		a.MenuBarQuotaChanged = s.trayStatus.update
 	}
-	if waitingIcon, err := overview.MarkPNG(true); err == nil {
-		waitingTooltip := tr("Codex approval or input wait observed", "Codex の承認待ちまたは入力待ちを観測")
-		setWaitIcon = s.trayWaitIndicator(icon, waitingIcon, tooltip, waitingTooltip)
-	}
+	s.trayStatus.update()
 	mygo.App.OnWindowAllClosed(func() {})
-	mygo.App.OnQuit(func() { s.tray.Destroy() })
+	mygo.App.OnQuit(func() {
+		s.trayStatus.close()
+		s.tray.Destroy()
+	})
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: tr("Open overview", "概要を開く"), Click: func(*mygo.MenuItem, *mygo.Window) { s.show(a) }},
 		mygo.Separator(),
@@ -219,6 +229,7 @@ func (s *desktopShell) show(a *overview.App) {
 	s.material = material
 	s.window.Show()
 	a.ActivateOverview()
+	s.trayStatus.update()
 }
 
 func (s *desktopShell) scheduleInitialOverviewFallback(a *overview.App) {
@@ -233,23 +244,6 @@ func (s *desktopShell) scheduleInitialOverviewFallback(a *overview.App) {
 			}
 		})
 	})
-}
-
-func (s *desktopShell) trayWaitIndicator(icon, waitingIcon []byte, tooltip, waitingTooltip string) func(bool) {
-	badged := false
-	return func(waiting bool) {
-		if waiting == badged {
-			return
-		}
-		image, tip := icon, tooltip
-		if waiting {
-			image, tip = waitingIcon, waitingTooltip
-		}
-		if s.tray.SetIcon(image, true) == nil {
-			badged = waiting
-			s.tray.SetToolTip(tip)
-		}
-	}
 }
 
 func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) string) {
@@ -319,10 +313,12 @@ func (s *desktopShell) publish(fn func()) {
 		if target == nil || target.IsDestroyed() {
 			// Operation results belong to App even while every view is closed.
 			fn()
+			s.trayStatus.update()
 			return
 		}
 		target.Update(func() {
 			fn()
+			s.trayStatus.update()
 			if s.window != nil && !s.window.IsDestroyed() && s.window.IsVisible() {
 				s.window.Invalidate()
 			}

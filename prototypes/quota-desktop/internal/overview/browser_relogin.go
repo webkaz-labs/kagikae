@@ -46,6 +46,7 @@ func (a *App) discardBrowserReloginReview() {
 			action.cancel()
 		}
 		a.browserRelogin = nil
+		a.notifyMenuBarQuotaChanged()
 	}
 }
 
@@ -91,6 +92,7 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	state := &browserRelogin{key: row.key(), mode: mode, cancel: cancel, done: make(chan struct{})}
 	a.browserRelogin = state
+	a.notifyMenuBarQuotaChanged()
 	switcher, publish := a.Switcher, a.Publish
 	go func() {
 		raw, err := switcher.run(ctx, runner.ReadRequest{Binary: switcher.binary, Dir: filepath.Dir(switcher.binary), Args: args, BrowserRelogin: mode != "preview"})

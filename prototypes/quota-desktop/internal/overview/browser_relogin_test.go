@@ -189,7 +189,12 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			if tc.action == "apply" || tc.prepare {
 				args := []string{"relogin", "codex", "side", "--json", "--scope", "shared-config"}
 				const restore = "kae preservation restore 0123456789abcdef0123456789abcdef"
+				pendingNotified := false
+				a.MenuBarQuotaChanged = func() { pendingNotified = a.mutationRunning() }
 				click("reloginBrowserStart")
+				if !pendingNotified {
+					t.Fatal("starting shared re-login did not notify the menu bar before the worker result")
+				}
 				finish(args, true)
 				if tc.prepare {
 					preparedArgs := append(args, "--browser-login", "apply")

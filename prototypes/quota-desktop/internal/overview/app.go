@@ -15,6 +15,9 @@ type App struct {
 	overviewAppearancePrefs  *OverviewAppearancePreferences
 	overviewAppearanceNotice string
 	overviewBackground       OverviewBackground
+	menuBarQuotaPrefs        *MenuBarQuotaPreferences
+	menuBarQuotaTarget       menuBarQuotaTarget
+	menuBarQuotaNotice       string
 
 	quotaHandoff         runner.QuotaHandoff
 	accountList          ui.ListState
@@ -47,6 +50,7 @@ type App struct {
 	Accounts                         []Account
 	Now                              func() time.Time
 	ThemeChanged                     func(int)
+	MenuBarQuotaChanged              func()
 	Dismiss                          func()
 	Manage                           func()
 	ReturnOverview                   func()
@@ -304,6 +308,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	if a.closed || a.mutationRunning() || a.collectionBusy {
 		return
 	}
+	defer a.notifyMenuBarQuotaChanged()
 	a.invalidateSwitchPreview()
 	if !live {
 		a.automaticRenewal.reset()

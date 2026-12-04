@@ -36,6 +36,7 @@ func (a *App) appSettingsControls(c *ui.Context) {
 	if a.overviewAppearancePrefs != nil {
 		a.overviewAppearanceControls(c)
 	}
+	a.menuBarQuotaSettings(c)
 	ui.Divider(c)
 	busy := a.mutationRunning() || a.collectionBusy
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
@@ -163,11 +164,9 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	helpOpen := ui.Local(heading, "forecast-help", func() bool { return false })
 	heading.Children(func() {
 		ui.Text(c, a.text("collectionSettings")).Bold().Role(ui.RoleHeading).Level(2)
-		help := ui.Button(c.Key("collection-forecast-help"), "").Label(a.text(helpLabel)).
-			Role(ui.RoleDisclosure).Expanded(*helpOpen).Padding(t.Space(1.5)).Tooltip(a.text(helpText)).
-			OnClick(func() { *helpOpen = !*helpOpen }).Children(func() {
-			ui.Icon(c, actionIcons["info"]).Size(16, 16).AccessHidden(true)
-		})
+		help := actionButtonBase(c.Key("collection-forecast-help"), "info", a.text(helpLabel), false).
+			Role(ui.RoleDisclosure).Expanded(*helpOpen).Tooltip(a.text(helpText)).
+			OnClick(func() { *helpOpen = !*helpOpen })
 		if *helpOpen {
 			help.OnShortcut(0, ui.KeyEscape, func() { *helpOpen = false })
 		}

@@ -1,5 +1,6 @@
 {
   "name": "kagikae Quota Prototype",
   "identifier": "dev.kagikae.quota-prototype",
+  "icon": "internal/overview/assets/key-k-app.png",
   "out": "build"
 }

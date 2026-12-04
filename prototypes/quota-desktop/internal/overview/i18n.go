@@ -703,6 +703,15 @@ var messages = map[string][2]string{
 	"overviewAppearance:glass:help":       {"Clearer gaps with dark surfaces beneath white labels.", "行のすき間がより透け、文字の下には暗い下地が付きます。"},
 	"overviewAppearanceReadFailed":        {"Could not read the overview background setting.", "概要の背景設定を読み込めませんでした。"},
 	"overviewAppearanceSaveFailed":        {"Could not save the overview background setting.", "概要の背景設定を保存できませんでした。"},
+
+	"menuBarQuota":                  {"Menu bar quota", "メニューバーの利用枠"},
+	"menuBarQuotaLogo":              {"Logo only", "ロゴのみ"},
+	"menuBarQuotaActive":            {"Follow global account", "グローバルアカウントに従う"},
+	"menuBarQuotaFixed":             {"Fixed account", "固定アカウント"},
+	"menuBarQuotaDemo":              {"Demo", "デモ"},
+	"menuBarQuotaCollectionStopped": {"Collection off", "収集停止中"},
+	"menuBarQuotaReadFailed":        {"Could not read the menu bar quota setting.", "メニューバーの利用枠設定を読み取れません。"},
+	"menuBarQuotaSaveFailed":        {"Could not save the menu bar quota setting.", "メニューバーの利用枠設定を保存できません。"},
 }
 
 func (a *App) text(key string) string {

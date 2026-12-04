@@ -1,0 +1,224 @@
+package overview
+
+import (
+	"encoding/json/v2"
+	"math"
+	"time"
+)
+
+type MenuBarQuotaPreferences struct{ Path string }
+
+type MenuBarQuotaGauge struct {
+	Known  bool
+	Filled int
+}
+
+type MenuBarQuotaStatus struct {
+	Enabled     bool
+	Periods     [2]MenuBarQuotaGauge
+	NextChange  time.Time
+	Description string
+}
+
+type menuBarQuotaMode string
+
+const (
+	menuBarQuotaLogo   menuBarQuotaMode = "logo"
+	menuBarQuotaActive menuBarQuotaMode = "active"
+	menuBarQuotaFixed  menuBarQuotaMode = "fixed"
+
+	menuBarQuotaVersion = 1
+)
+
+type menuBarQuotaTarget struct {
+	Mode    menuBarQuotaMode `json:"mode"`
+	Tool    string           `json:"tool,omitempty"`
+	Account string           `json:"account,omitempty"`
+}
+
+type menuBarQuotaFile struct {
+	Version int `json:"schema_version"`
+	menuBarQuotaTarget
+}
+
+func DefaultMenuBarQuotaPreferences() MenuBarQuotaPreferences {
+	path, _ := desktopPreferencePath("menu-bar-quota.json")
+	return MenuBarQuotaPreferences{Path: path}
+}
+
+func (target menuBarQuotaTarget) valid() bool {
+	switch target.Mode {
+	case menuBarQuotaLogo:
+		return target.Tool == "" && target.Account == ""
+	case menuBarQuotaActive:
+		return tools[target.Tool] && target.Account == ""
+	case menuBarQuotaFixed:
+		return tools[target.Tool] && safeName.MatchString(target.Account)
+	default:
+		return false
+	}
+}
+
+func (a *App) ConfigureMenuBarQuota(prefs MenuBarQuotaPreferences) {
+	a.menuBarQuotaPrefs = &prefs
+	a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaLogo}
+	a.menuBarQuotaNotice = ""
+	// Allow for a full 128-character account name plus the JSON fields.
+	data, err := readBoundedDesktopPreference(prefs.Path, 256)
+	if err == nil && data == nil {
+		return
+	}
+	var file menuBarQuotaFile
+	if err != nil || json.Unmarshal(data, &file, json.RejectUnknownMembers(true)) != nil ||
+		file.Version != menuBarQuotaVersion || !file.menuBarQuotaTarget.valid() {
+		a.menuBarQuotaNotice = "menuBarQuotaReadFailed"
+		return
+	}
+	a.menuBarQuotaTarget = file.menuBarQuotaTarget
+}
+
+func (a *App) setMenuBarQuotaTarget(target menuBarQuotaTarget) {
+	if a.menuBarQuotaPrefs == nil || target == a.menuBarQuotaTarget || !target.valid() {
+		return
+	}
+	file := menuBarQuotaFile{Version: menuBarQuotaVersion, menuBarQuotaTarget: target}
+	if err := writeDesktopPreference(a.menuBarQuotaPrefs.Path, file); err != nil {
+		a.menuBarQuotaNotice = "menuBarQuotaSaveFailed"
+		return
+	}
+	a.menuBarQuotaTarget = target
+	a.menuBarQuotaNotice = ""
+	a.notifyMenuBarQuotaChanged()
+}
+
+func (a *App) notifyMenuBarQuotaChanged() {
+	if a.MenuBarQuotaChanged != nil {
+		a.MenuBarQuotaChanged()
+	}
+}
+
+func (a *App) MenuBarQuota() MenuBarQuotaStatus {
+	target := a.menuBarQuotaTarget
+	if a.menuBarQuotaPrefs == nil || target.Mode == menuBarQuotaLogo {
+		return MenuBarQuotaStatus{Description: a.text("menuBarQuotaLogo")}
+	}
+
+	row, demo := a.menuBarQuotaAccount(target)
+	label := target.Tool
+	if row.Name != "" {
+		label = row.key()
+	} else if target.Mode == menuBarQuotaFixed {
+		label += "/" + target.Account
+	}
+	if demo {
+		label = a.text("menuBarQuotaDemo") + " · " + label
+	}
+	status := MenuBarQuotaStatus{Enabled: true, Description: label + " · " + a.text("unknown")}
+	now := a.Now()
+	if row.Usage == nil || a.preSwitchUsage(row) {
+		return status
+	}
+	reading := row.Usage
+	if (reading.Source != "cache" && reading.Source != "local") ||
+		(a.quotaStopped() && !row.QuotaObservedAt.IsZero()) {
+		return status
+	}
+	at := reading.displayObservationTime()
+	if at.IsZero() || at.After(now) || reading.ObservedAt.IsZero() || reading.ObservedAt.After(now) ||
+		readingTooOld(at, now) || readingTooOld(reading.ObservedAt, now) {
+		return status
+	}
+	const layout = "2006-01-02 15:04:05"
+	evidenceTime := a.quotaEvidenceTime(reading, layout)
+	if observation := reading.Observation; observation != nil && observation.Delivery == "remote_response" {
+		if !observation.hasResponseBy(now) || (!row.QuotaObservedAt.IsZero() &&
+			(row.QuotaObservedAt.After(now) || observation.At.After(row.QuotaObservedAt))) ||
+			readingTooOld(observation.At, now) {
+			return status
+		}
+		evidenceTime = a.text("clientResponseTime") + " " + observation.At.Local().Format(layout)
+		if observation.At.Before(at) {
+			at = observation.At
+		}
+	}
+
+	expires := at.Add(readingFreshness)
+	for i, id := range [...]string{"five_hour", "seven_day"} {
+		w, ok := menuBarQuotaWindow(reading.Windows, id, now)
+		if !ok {
+			continue
+		}
+		status.Periods[i] = MenuBarQuotaGauge{Known: true, Filled: int(math.Ceil((100 - w.Used) / 20))}
+		next := expires
+		if !w.ResetsAt.IsZero() && w.ResetsAt.Before(expires) {
+			next = w.ResetsAt
+		}
+		if status.NextChange.IsZero() || next.Before(status.NextChange) {
+			status.NextChange = next
+		}
+	}
+	if !status.NextChange.IsZero() {
+		status.Description = label + " · " + evidenceTime
+		if a.Collector != nil && !a.collectionEnabled && !demo {
+			status.Description += " · " + a.text("menuBarQuotaCollectionStopped")
+		}
+	}
+	return status
+}
+
+func (a *App) menuBarQuotaAccount(target menuBarQuotaTarget) (Account, bool) {
+	if a.closed || a.failed || a.overviewPending || a.replacingOverview() || a.mutationRunning() ||
+		a.collectionState == "switchPaused" || a.collectionState == "clearing" {
+		return Account{}, false
+	}
+	demo := !a.managementIsCLI() && a.Reader == nil && a.Collector == nil && a.LiveSource == nil
+	if !a.live && !demo {
+		return Account{}, false
+	}
+	name := target.Account
+	if target.Mode == menuBarQuotaActive {
+		if a.accountPartial {
+			return Account{}, false
+		}
+		if demo {
+			for _, row := range a.Accounts {
+				if row.Tool == target.Tool && row.Active {
+					if name != "" {
+						return Account{}, true
+					}
+					name = row.Name
+				}
+			}
+		} else {
+			selection, ok := recordedSwitchSelection(a.Accounts, target.Tool)
+			if !ok {
+				return Account{}, false
+			}
+			name = selection.Account
+		}
+	}
+	var match Account
+	for _, row := range a.Accounts {
+		if row.Tool == target.Tool && row.Name == name && name != "" {
+			if match.Name != "" {
+				return Account{}, demo
+			}
+			match = row
+		}
+	}
+	return match, demo
+}
+
+func menuBarQuotaWindow(windows []Window, id string, now time.Time) (Window, bool) {
+	var match Window
+	for _, w := range windows {
+		if w.ID != id {
+			continue
+		}
+		if match.ID != "" || !validQuotaWindow(w) || (!w.ResetsAt.IsZero() && !w.ResetsAt.After(now)) {
+			return Window{}, false
+		}
+		match = w
+	}
+	return match, match.ID != ""
+}

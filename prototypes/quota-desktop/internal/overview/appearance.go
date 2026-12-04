@@ -129,9 +129,11 @@ func overviewGlassRow(c *ui.Context, selected bool) {
 
 func overviewDarkBackground() ui.Color { return ui.RGBA(13, 18, 28, .73) }
 
+func overviewGlassShade() ui.Color { return ui.RGBA(12, 18, 30, .54) }
+
 func overviewTextSurface(e ui.Element, background OverviewBackground) ui.Element {
 	if background == OverviewGlass {
-		e.Background(ui.RGBA(12, 18, 30, .54))
+		e.Background(overviewGlassShade())
 	}
 	return e
 }

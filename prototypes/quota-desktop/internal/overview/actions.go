@@ -63,16 +63,22 @@ func overviewIconButton(c *ui.Context, icon, label string, selected bool) ui.Ele
 		button.Background(t.Surface).Border(1, t.Text)
 		if selected {
 			button.Background(t.Text).TextColor(t.Surface)
-		}
-		if button.Pressed() || button.Hovered() {
-			button.Background(t.SurfaceHover).TextColor(t.Text)
+			if button.Pressed() {
+				button.Border(2, t.Accent)
+			} else if button.Hovered() {
+				button.Border(2, t.Surface)
+			}
+		} else if button.Pressed() {
+			button.Background(t.SurfacePressed.Mix(t.Text, .10))
+		} else if button.Hovered() {
+			button.Background(t.SurfaceHover)
 		}
 	} else {
 		if selected {
 			button.Background(t.SurfaceHover).TextColor(t.Accent)
 		}
 		if button.Pressed() {
-			button.Background(t.SurfacePressed)
+			button.Background(t.SurfacePressed.Mix(t.Text, .10))
 		} else if button.Hovered() {
 			tone := t.SurfaceHover
 			if selected {

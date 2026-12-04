@@ -506,7 +506,8 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 					}
 				}
 			case "shared-claude":
-				a.sharedClaudeQuota(c, shared, now, sharedInClaudeGroup)
+				overviewTextSurface(ui.Column(c).FillWidth(), a.effectiveOverviewBackground(c)).
+					Children(func() { a.sharedClaudeQuota(c, shared, now, sharedInClaudeGroup) })
 			case "empty":
 				key := "empty"
 				if showSearchEmpty {
@@ -514,7 +515,8 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 				}
 				overviewTextSurface(ui.Text(c, a.text(key)).TextColor(t.TextMuted), a.effectiveOverviewBackground(c))
 			case "previous":
-				a.previousOverviewView(c)
+				overviewTextSurface(ui.Column(c).FillWidth(), a.effectiveOverviewBackground(c)).
+					Children(func() { a.previousOverviewView(c) })
 			}
 		})
 	}).Label(a.text("accounts")).TrackScroll(&a.listScroll).Grow(1).FillWidth().Padding(t.Space(1), t.Space(2)).Gap(t.Space(1))

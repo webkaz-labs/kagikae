@@ -31,6 +31,7 @@ type switchTarget struct {
 	Tool, Account string
 	Mode          switchMode
 	Restart       bool
+	KeepDesktop   bool
 }
 type switchAction struct {
 	Kind    string `json:"kind"`
@@ -92,10 +93,11 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 	if preview {
 		args = append(args, "--dry-run")
 	}
-	if target.Restart {
-		args = append(args, "--yes")
-	} else {
+	switch {
+	case !target.Restart:
 		args = append(args, "--no-restart")
+	case !target.KeepDesktop:
+		args = append(args, "--yes")
 	}
 	args = append(args, target.Tool, target.Account)
 	raw, err := s.run(ctx, runner.ReadRequest{
@@ -188,6 +190,7 @@ func (a *App) switchTarget() (switchTarget, bool) {
 		current, ok := a.switchAccountTarget(target.Tool+"/"+target.Account, target.Restart)
 		current.Mode = target.Mode
 		current.Restart = current.Restart && current.managedRestart()
+		current.KeepDesktop = target.KeepDesktop && current.Restart
 		return current, ok && current.eligible()
 	}
 	key := a.ManagementAccount
@@ -224,6 +227,10 @@ func (a *App) switchTargetForAccount(row Account, restart bool) (switchTarget, b
 }
 
 func (a *App) invalidateSwitchPreview() {
+	if a.quickSwitchAuto {
+		a.quickSwitchTarget = nil
+		a.quickSwitchAuto = false
+	}
 	a.managementPlanDetails = false
 	a.quickSwitchDetails = false
 	a.quickSwitchReviewStale = false
@@ -269,7 +276,9 @@ func (a *App) setSwitchRestart(restart bool) {
 	}
 }
 
-func (a *App) previewSwitch() {
+func (a *App) previewSwitch() { a.startSwitchPreview(false) }
+
+func (a *App) startSwitchPreview(auto bool) {
 	target, ok := a.switchTarget()
 	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.switchPreviewing || a.Publish == nil {
 		return
@@ -278,6 +287,7 @@ func (a *App) previewSwitch() {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	a.switchCancel = cancel
 	a.switchPreviewing = true
+	a.quickSwitchAuto = auto
 	generation, switcher, publish := a.switchGeneration, a.Switcher, a.Publish
 	go func() {
 		result := switcher.execute(ctx, target, true)
@@ -297,14 +307,22 @@ func (a *App) previewSwitch() {
 			a.switchCancel = nil
 			cancel()
 			a.switchPlan = &result
+			if auto {
+				a.finishQuickSwitchPreview(target, result)
+			}
 		})
 	}()
 }
 
-func (a *App) applySwitch() {
+func (a *App) applySwitch() { a.applySwitchPlan(false) }
+
+func (a *App) applySwitchPlan(inline bool) {
 	target, ok := a.switchTarget()
 	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target || a.Publish == nil {
 		return
+	}
+	if inline {
+		a.quickSwitchPrevious, _ = recordedSwitchSelection(a.Accounts, target.Tool)
 	}
 	a.discardPrevious()
 	a.historyInvalid = true
@@ -318,7 +336,7 @@ func (a *App) applySwitch() {
 	a.switchRunningTarget = target
 	a.switchResult = nil
 	a.invalidateSwitchPreview()
-	if a.quickSwitchTarget != nil {
+	if a.quickSwitchTarget != nil && !inline {
 		a.focusTarget = quickSwitchBackKey
 	}
 	a.quickSwitchTarget = nil
@@ -353,13 +371,22 @@ func (a *App) applySwitch() {
 				return
 			}
 			a.switchApplying = false
+			a.quickSwitchPrevious = switchTarget{}
 			a.advanceSwitchUsageCutoff()
 			a.switchRunningTarget = switchTarget{}
 			a.switchResult = &result
 			if a.collectionEnabled && a.collectionState != "demo" {
 				a.StartCollection()
-			} else if a.collectionState == "switchPaused" {
-				a.collectionState = collectionState
+			} else {
+				if a.collectionState == "switchPaused" {
+					a.collectionState = collectionState
+				}
+				if inline && a.Reader != nil {
+					a.refreshOverview(true, true)
+				}
+			}
+			if inline && a.focusTarget == "quick-switch:"+target.Tool+"/"+target.Account {
+				a.focusTarget = "account:" + target.Tool + "/" + target.Account
 			}
 		})
 	}()

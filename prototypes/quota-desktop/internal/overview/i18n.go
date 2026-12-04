@@ -1,5 +1,9 @@
 package overview
 
+import "strings"
+
+var japaneseResetDuration = strings.NewReplacer("d", "日", "h", "時間", "m", "分")
+
 var messages = map[string][2]string{
 	"commandPalette":        {"Command palette", "コマンドパレット"},
 	"commandSearch":         {"Search commands", "コマンドを検索"},
@@ -123,11 +127,16 @@ var messages = map[string][2]string{
 	"quotaRecordTime":                    {"Recorded at", "記録時刻"},
 	"quotaRowRefreshing":                 {"Refreshing overview", "概要を更新中"},
 	"quotaRowRefreshFailed":              {"Overview refresh failed", "概要の更新に失敗"},
-	"previousPeriodHint":                 {"Current capacity is unknown for these previous windows. Open details for the recorded dates and reset times.", "過去の期間から現在の残量は判断できません。詳細で記録の日時とリセット日時を確認できます。"},
+	"previousPeriodHint":                 {"The recorded reset times have passed. Current capacity is unknown. Open details for the recorded dates and reset times.", "記録上のリセット時刻を過ぎました。現在の残量は不明です。詳細で記録の日時とリセット日時を確認できます。"},
 	"overviewPending":                    {"Waiting for the first CLI reading…", "CLI の最初の記録を取得中です。"},
 	"previousOverview":                   {"Previous overview", "前回の概要"},
 	"previousReading":                    {"Previous", "前回の記録"},
 	"previousScope":                      {"Recorded names and usage only; current login and capacity are unknown.", "記録時の名前と使用率です。現在のログイン先や残量は不明です。"},
+	"quickSwitchDirect":                  {"Make active globally", "全体で有効にする"},
+	"quickSwitchOptions":                 {"Switch options", "切替オプション"},
+	"quickSwitchPrevious":                {"Previously active globally", "切替前に確認した有効アカウント"},
+	"quickSwitchFollowTerminals":         {"Open Codex terminals reconnect", "開いている Codex 端末は再接続"},
+	"quickSwitchDesktopWarning":          {"Applying quits and reopens ChatGPT. Work in that app may be interrupted.", "適用すると ChatGPT が終了して開き直され、実行中の作業が中断される場合があります。"},
 	"quickSwitchLabel":                   {"Review switch to", "切替の確認"},
 	"quickSwitchBlockedOperation":        {"Another operation is in progress.", "別の操作を実行中です。"},
 	"quickSwitchBlockedCollection":       {"Collection settings are changing.", "自動計測の設定を変更中です。"},
@@ -162,6 +171,7 @@ var messages = map[string][2]string{
 	"quickSwitchPreviewFailedNotice":     {"Switch preview unavailable. %s. %s. %s.", "切替の計画を確認できませんでした。%s。%s。%s。"},
 	"quickSwitchDetails":                 {"Plan details", "計画の詳細"},
 	"quickSwitchReviewStale":             {"Account data updated. Preview the switch again.", "アカウント情報が更新されました。切替の計画をもう一度確認してください。"},
+	"quickSwitchApplyDesktop":            {"Switch and reopen ChatGPT", "ChatGPT を開き直して切替"},
 	"quickSwitchApply":                   {"Apply switch", "切替を実行"},
 	"quickSwitchReading":                 {"Reading CLI state…", "CLI の状態を取得中です。"},
 	"quickSwitchReadFailure":             {"Could not read CLI state. Try again.", "CLI の状態を取得できませんでした。再度お試しください。"},
@@ -748,6 +758,7 @@ var messages = map[string][2]string{
 	"reset":                  {"Resets in", "リセットまで"},
 	"resetAt":                {"Resets at %s (%s)", "リセット %s（%s）"},
 	"resetUnknown":           {"Reset time unknown", "リセット時刻不明"},
+	"quotaResetElapsed":      {"Recorded reset time passed", "記録上のリセット時刻を経過"},
 	"ageUnknown":             {"Reading time unknown", "取得時刻不明"},
 	"age":                    {"Reading age", "記録の経過"},
 	"sourceLocal":            {"Source: local tool reading", "取得元: ツールの記録"},

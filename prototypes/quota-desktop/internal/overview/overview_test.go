@@ -801,13 +801,13 @@ func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 		account := accountDisclosure(t, tt, "claude / main")
 		action, actionFound := tt.AccessByRole(ui.RoleButton, a.quickSwitchLabel(target))
 		weekly, weeklyFound := tt.Find("7d")
-		if !actionFound || !weeklyFound || action.Offscreen {
+		if !actionFound || !weeklyFound || action.Offscreen || action.Bounds.X+action.Bounds.W > account.Bounds.X+1 {
 			t.Fatalf("%d DIP collapsed row lost the switch action or weekly cell: action=%t weekly=%t", width, actionFound, weeklyFound)
 		}
 		for _, reset := range []struct {
 			countdown string
 			right     float32
-		}{{"2h12m", weekly.X}, {"3d4h", action.Bounds.X}} {
+		}{{"2h12m", weekly.X}, {"3d4h", account.Bounds.X + account.Bounds.W}} {
 			countdown, found := tt.Find(reset.countdown)
 			if !found || countdown.W <= 0 || countdown.X+countdown.W > reset.right || countdown.Y+countdown.H > account.Bounds.Y+account.Bounds.H {
 				t.Fatalf("%d DIP countdown %s overlaps its neighbor: %+v", width, reset.countdown, countdown)
@@ -1365,7 +1365,7 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			usage := a.Accounts[0].Usage
 			a.Accounts = nil
 			for _, name := range neighbors {
-				row := Account{Tool: "claude", Name: name, Usage: usage, Credential: "ok"}
+				row := Account{Tool: "claude", Name: name, Usage: usage, Credential: "ok", GlobalMode: "shared"}
 				if name == "main2" {
 					row.Credential, row.ReloginBy = "expiring", deadline
 					row.Active, row.GlobalMode = true, "shared"
@@ -1455,8 +1455,11 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 				if math.Abs(float64(row.Bounds.H-r.Bounds.H)) > 1 {
 					t.Fatalf("equivalent rows differ in height: main %v, %s %v", row.Bounds, name, r.Bounds)
 				}
-				target := switchTarget{Tool: "claude", Account: name}
-				for _, label := range []string{r.Name, a.quickSwitchLabel(target), "claude/" + name + " 5h 16% " + a.text("used"), "claude/" + name + " 7d 95% " + a.text("used")} {
+				labels := []string{r.Name, "claude/" + name + " 5h 16% " + a.text("used"), "claude/" + name + " 7d 95% " + a.text("used")}
+				if name != "main2" {
+					labels = append(labels, "全体で有効にする · claude / "+name)
+				}
+				for _, label := range labels {
 					geometry[label] = bounds(label)
 				}
 			}

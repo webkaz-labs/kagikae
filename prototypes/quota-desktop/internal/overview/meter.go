@@ -261,21 +261,22 @@ func overviewPeriodSlots(row Account, windows []Window) []overviewPeriodSlot {
 func overviewMissingPeriods(row Account, windows []Window) []string {
 	var missing []string
 	for _, slot := range overviewPeriodSlots(row, windows) {
-		if slot.index < 0 {
-			missing = append(missing, windowName(Window{ID: slot.id}))
+		if slot.index >= 0 {
+			continue
 		}
+		if row.Usage != nil && slices.ContainsFunc(row.Usage.Windows, func(w Window) bool {
+			return w.ID == slot.id && !w.ResetsAt.IsZero() && validQuotaWindow(w)
+		}) {
+			continue
+		}
+		missing = append(missing, windowName(Window{ID: slot.id}))
 	}
 	return missing
 }
 
 func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 	t := c.Theme()
-	windows := currentWindows(row, now)
-	historical := false
-	if len(windows) == 0 {
-		windows = pastWindows(row, now)
-		historical = len(windows) != 0
-	}
+	windows := append(currentWindows(row, now), pastWindows(row, now)...)
 	slots := overviewPeriodSlots(row, windows)
 	if len(windows) == 0 && len(slots) == 0 {
 		label, hint := a.text("quotaUnsupported"), ""
@@ -296,7 +297,7 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 		grid.Children(func() {
 			for _, slot := range slots {
 				if slot.index >= 0 {
-					a.overviewMeter(c, row, windows[slot.index], !historical, old, now)
+					a.overviewMeter(c, row, windows[slot.index], true, old, now)
 				} else {
 					a.overviewMeter(c, row, Window{ID: slot.id}, false, old, now)
 				}
@@ -308,21 +309,46 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old bool, now time.Time) {
 	t := c.Theme()
 	period := windowName(w)
+	elapsed := present && !w.ResetsAt.IsZero() && !w.ResetsAt.After(now)
+	countingDown := present && !old && w.Used < 100 && w.ResetsAt.After(now)
 	value, description, color := "—", a.text("unknown"), t.TextMuted
-	if present {
+	if present && !elapsed {
 		value, description, color = usagePercent(w.Used), a.resetDescription(w, now, old), meterColor(c, w, old)
 		if old && w.Used >= 100 {
 			value = a.text("previous") + value
 		}
-	} else if !w.ResetsAt.IsZero() {
-		value = a.text("previous") + usagePercent(w.Used)
-		description = a.previousWindowText(w)
 	}
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
-			caption := ui.Text(c, period).Grow(1).MinWidth(0).SingleLine().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+			caption := ui.Text(c, period).SingleLine().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+			if countingDown {
+				caption.Shrink(0)
+			} else {
+				caption.Grow(1).MinWidth(0)
+			}
+			if elapsed {
+				status := a.text("quotaResetElapsed")
+				description := a.recordedResetDescription(w.ResetsAt)
+				color := t.Success
+				if c.Preferences().HighContrast {
+					color = t.Text
+				}
+				ui.Icon(c, actionIcons["refresh"]).Size(t.Rem(.85), t.Rem(.85)).Shrink(0).TextColor(color).
+					Label(period + " " + status).Description(description).Tooltip(status + " · " + description)
+				return
+			}
 			if w.ID == "seven_day" {
 				caption.Tooltip(a.text("weeklyPeriod"))
+			}
+			if countingDown {
+				countdown := compactDuration(w.ResetsAt.Sub(now))
+				if a.Japanese {
+					countdown = japaneseResetDuration.Replace(countdown)
+				}
+				ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(t.Space(.25)).TextColor(t.TextMuted).Children(func() {
+					ui.Icon(c, actionIcons["clock"]).Size(t.Rem(.72), t.Rem(.72)).Shrink(0).IgnoreInput(true).AccessHidden(true)
+					ui.Text(c, countdown).MinWidth(0).SingleLine().FontSize(t.Rem(.85)).AccessHidden(true).Tooltip(description)
+				})
 			}
 			number := ui.Text(c, value).Shrink(0).SingleLine().Bold().FontSize(t.Rem(.85)).TextColor(color).
 				Description(description).Tooltip(description)
@@ -330,7 +356,7 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 				number.Padding(0, t.Space(1.5)).Radius(t.Radius).Background(t.SurfaceHover)
 			}
 		})
-		if !present {
+		if !present || elapsed {
 			return
 		}
 		if w.Used < 100 {

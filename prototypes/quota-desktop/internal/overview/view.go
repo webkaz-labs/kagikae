@@ -495,9 +495,6 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 		key := row.key()
 		accountIndex[key] = i
 		slots := 0
-		if _, ok := a.switchTargetForAccount(row, false); ok {
-			slots++
-		}
 		if a.canOpenReloginGuide(row) {
 			slots++
 		}
@@ -635,6 +632,10 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	effective := marked && row.GlobalMode != "unknown" &&
 		(row.GlobalMode != "isolated" || row.IsolatedAccount == row.Name)
 	selectionLabel := a.activeLabel(row)
+	if a.switchApplying && a.quickSwitchPrevious.Tool == row.Tool && a.quickSwitchPrevious.Account == row.Name {
+		marked, effective = true, true
+		selectionLabel = a.text("quickSwitchPrevious")
+	}
 	if marked {
 		label += " · " + selectionLabel
 		if row.GlobalMode == "" {
@@ -736,6 +737,39 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		if background == OverviewGlass {
 			overviewGlassRow(c, selected)
 		}
+		mode := row.GlobalMode
+		if a.switchApplying && a.quickSwitchPrevious.Tool == row.Tool && a.quickSwitchPrevious.Account == row.Name {
+			mode = "shared"
+			if a.quickSwitchPrevious.Mode == switchIsolated {
+				mode = "isolated"
+			}
+		}
+		slot := ui.Column(c).AlignSelf(ui.Start).Shrink(0).Padding(0, 0, 0, t.Space(.5))
+		slot.Children(func() {
+			switch {
+			case a.overviewSwitchPending(rowKey):
+				ui.Box(c.Key("quick-switch:"+rowKey)).Size(28, 28).Center().Role(ui.RoleStatus).
+					Label(a.text("quickSwitchRunning")).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).
+					Children(func() { ui.Spinner(c).Size(14, 14).AccessHidden(true) })
+			case marked && ((effective && (mode == "shared" || mode == "isolated")) || !quickEligible):
+				ui.Box(c).Size(28, 28).Center().Tooltip(selectionLabel).Children(func() {
+					if effective && mode == "shared" {
+						ui.Box(c).Size(14, 14).Radius(7).Center().Background(t.Accent).AccessHidden(true).
+							Children(func() { ui.Icon(c, actionIcons["check"]).Size(12, 12).TextColor(t.AccentText) })
+					} else {
+						icon := "mark"
+						if effective && mode == "isolated" {
+							icon = "key"
+						}
+						ui.Icon(c, actionIcons[icon]).Size(14, 14).TextColor(t.TextMuted).Label(selectionLabel)
+					}
+				})
+			case quickEligible:
+				a.quickSwitchRowAction(c, rowKey, quickTarget)
+			default:
+				ui.Box(c).Size(28, 28).AccessHidden(true)
+			}
+		})
 		button := ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Basis(0).MinWidth(0).
 			MinHeight(overviewActionSize).Padding(t.Space(.75), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
 			FocusBind(&a.focusTarget, "account:"+rowKey).Description(strings.Join(details, " · ")).
@@ -753,16 +787,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		button.Children(func() {
 			ui.Column(c).FillWidth().Gap(t.Space(.5)).Children(func() {
 				heading := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
-				if largeType {
-					inset := float32(0)
-					for _, available := range []bool{quickEligible, authEligible} {
-						if available {
-							inset += overviewActionSize + t.Space(1)
-						}
-					}
-					if inset > 0 {
-						heading.MinHeight(overviewActionSize).Padding(0, inset, 0, 0)
-					}
+				if largeType && actionSlots > 0 {
+					heading.MinHeight(overviewActionSize).Padding(0, overviewActionSize+t.Space(1), 0, 0)
 				}
 				heading.Children(func() {
 					if largeType || width < 420 {
@@ -771,21 +797,6 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 								ui.Text(c, row.Tool).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 							}
 						})
-					}
-					marker := ui.Box(c).Size(14, 14).Shrink(0).Center()
-					if marked {
-						marker.Tooltip(selectionLabel)
-						marker.Children(func() {
-							if effective && row.GlobalMode == "shared" {
-								ui.Box(c).Size(14, 14).Radius(7).Center().Background(t.Accent).AccessHidden(true).Children(func() {
-									ui.Icon(c, actionIcons["check"]).Size(12, 12).TextColor(t.AccentText)
-								})
-							} else {
-								ui.Icon(c, actionIcons["mark"]).Size(14, 14).TextColor(t.TextMuted).Label(selectionLabel)
-							}
-						})
-					} else {
-						marker.AccessHidden(true)
 					}
 					ui.Text(c, row.Name).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
 					if stale && !staleInIndicator {
@@ -838,9 +849,6 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				actions.Width(float32(actionSlots)*overviewActionSize + float32(actionSlots-1)*t.Space(.5) + t.Space(2))
 			}
 			actions.Children(func() {
-				if quickEligible {
-					a.quickSwitchRowAction(c, rowKey, quickTarget)
-				}
 				if authEligible {
 					key := reloginGuidePrefix + rowKey
 					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
@@ -855,9 +863,12 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 
 func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTarget) {
 	label := a.quickSwitchLabel(target)
-	accountAction(c.Key("quick-switch:"+rowKey), "mark", label, false, a.quickSwitchDisabledReason()).
+	if _, known := recordedSwitchSelection(a.Accounts, target.Tool); known {
+		label = a.text("quickSwitchDirect") + " · " + target.Tool + " / " + target.Account
+	}
+	accountAction(c.Key("quick-switch:"+rowKey), "mark", label, false, a.quickSwitchDisabledReason()).Size(28, 28).
 		FocusBind(&a.focusTarget, "quick-switch:"+rowKey).HandleInput(ignoreRepeatedActivation).
-		OnClick(func() { a.startQuickSwitch(rowKey) })
+		OnClick(func() { a.startOverviewSwitch(rowKey) })
 }
 
 func (a *App) summary(row Account, now time.Time) string {
@@ -902,6 +913,15 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 			Label(heading).Tooltip(row.Name).FontSize(t.Rem(.95))
 		if compact {
 			name.MaxLines(2)
+		}
+		if _, ok := a.switchTargetForAccount(*row, false); ok {
+			actionButton(c.Key("detail-switch-options"), "mark", a.text("quickSwitchOptions"), false).Shrink(0).
+				Disabled(a.quickSwitchDisabledReason() != "" || a.switchPreviewing).
+				FocusBind(&a.focusTarget, "detail-switch-options").OnClick(func() {
+				if a.startQuickSwitch(row.key()) {
+					a.quickSwitchReturnFocus = "detail-switch-options"
+				}
+			})
 		}
 		label := a.text("manageAccountAction")
 		actionButton(c.Key("detail-manage"), "manage", label, !compact).Shrink(0).

@@ -2,6 +2,7 @@ package overview
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,6 +46,76 @@ func TestOverviewCompactPeriods(t *testing.T) {
 				t.Fatalf("large type must stack the expected periods in order: windows=%v short=%+v week=%+v", windows, short, week)
 			}
 		}
+	}
+}
+
+func TestOverviewCompactResetCountdown(t *testing.T) {
+	for _, tc := range []struct {
+		name, short, weekly string
+		width               int
+		scale               float32
+		japanese            bool
+	}{
+		{"en-narrow", "2h12m", "3d4h", 360, 1, false},
+		{"ja-narrow", "2時間12分", "3日4時間", 360, 1, true},
+		{"ja-large", "2時間12分", "3日4時間", 360, 1.5, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.Japanese = tc.japanese
+			a.Accounts = a.Accounts[:1]
+			row := &a.Accounts[0]
+			row.Usage.ObservedAt = testNow
+			row.Usage.Windows = []Window{
+				{ID: "five_hour", Minutes: 300, Used: 34},
+				{ID: "seven_day", Minutes: 10080, Used: 62},
+			}
+			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
+			before := accountDisclosure(t, tt, "claude / main")
+			row.Usage.Windows[0].ResetsAt = testNow.Add(2*time.Hour + 12*time.Minute)
+			row.Usage.Windows[1].ResetsAt = testNow.Add(76 * time.Hour)
+			tt.Frame()
+			after := accountDisclosure(t, tt, "claude / main")
+			if before.Bounds.H != after.Bounds.H || !strings.Contains(after.Description, a.text("reset")+" 2h12m") {
+				t.Fatalf("compact countdown changed row height or lost accessible detail: %v → %v, %q", before.Bounds, after.Bounds, after.Description)
+			}
+			for _, line := range [][3]string{{"5h", tc.short, "34%"}, {"7d", tc.weekly, "62%"}} {
+				period, hasPeriod := tt.Find(line[0])
+				countdown, hasCountdown := tt.Find(line[1])
+				used, hasUsed := tt.Find(line[2])
+				if !hasPeriod || !hasCountdown || !hasUsed || period.W <= 0 || countdown.W <= 0 ||
+					period.Y != countdown.Y || countdown.Y != used.Y || period.X+period.W > countdown.X || countdown.X+countdown.W > used.X {
+					t.Fatalf("%v must fit on one line: period=%+v countdown=%+v used=%+v", line, period, countdown, used)
+				}
+			}
+			row.Usage.ObservedAt = testNow.Add(-readingFreshness)
+			tt.Frame()
+			if tt.HasText(tc.short) || tt.HasText(tc.weekly) {
+				t.Fatal("stale readings showed live countdowns", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestOverviewElapsedResetKeepsCappedSibling(t *testing.T) {
+	a := testApp()
+	a.live, a.collectionState = true, "collecting"
+	row := Account{Tool: "codex", Name: "main", QuotaState: "sampled", Usage: &Reading{
+		ObservedAt: testNow.Add(-time.Minute), Windows: []Window{
+			{ID: "five_hour", Minutes: 300, Used: 34, ResetsAt: testNow},
+			{ID: "seven_day", Minutes: 10080, Used: 100, ResetsAt: testNow.Add(76 * time.Hour)},
+		},
+	}}
+	tt := ui.NewTester(func(c *ui.Context) { a.overviewMeters(c, row, testNow) }, 220, 160)
+	reset, found := tt.AccessByRole(ui.RoleImage, "5h "+a.text("quotaResetElapsed"))
+	if !found || !strings.Contains(reset.Description, a.fullResetTime(testNow)) {
+		t.Fatalf("elapsed period lacks accessible recorded reset: %+v", reset)
+	}
+	if _, hasZero := tt.Find("0%"); tt.HasText("34%") || hasZero || tt.HasText("—") || !tt.HasText("100%") || !tt.HasText("3d4h") {
+		t.Fatal("elapsed usage must disappear independently of the capped sibling", tt.Texts())
+	}
+	if missing := overviewMissingPeriods(row, currentWindows(row, testNow)); len(missing) > 0 {
+		t.Fatalf("the elapsed period was reported missing: %v", missing)
 	}
 }
 

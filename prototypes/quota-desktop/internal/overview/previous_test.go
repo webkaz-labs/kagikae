@@ -151,12 +151,16 @@ func TestPreviousPeriodPresentationAndFixedComparisons(t *testing.T) {
 					if strings.Contains(texts, "1m (") || strings.Contains(texts, "Limit ~") || strings.Contains(texts, "上限目安 ~") {
 						t.Fatal("past record has countdown/ETA", texts)
 					}
-					if state == "at" || state == "after" {
-						if !strings.Contains(texts, a.text("previousReading")) || !strings.Contains(texts, "100%") || (state == "after" && !strings.Contains(texts, "2026-11-16")) {
+					if state == "after" {
+						if !strings.Contains(texts, a.text("previousReading")) || !strings.Contains(texts, "100%") || !strings.Contains(texts, "2026-11-16") {
 							t.Fatal("expired record disappeared", texts)
 						}
-						if state == "at" && strings.Contains(texts, "2026-11-16") {
-							t.Fatal("collapsed row expanded historical dates", texts)
+					}
+					if state == "at" {
+						_, hasCurrentUsage := tt.Find("100%")
+						_, hasPreviousUsage := tt.Find(a.text("previous") + "100%")
+						if hasCurrentUsage || hasPreviousUsage || strings.Contains(texts, "2026-11-16") {
+							t.Fatal("collapsed row repeated historical usage or dates", texts)
 						}
 					}
 					if state == "projection-loss" {
@@ -302,8 +306,8 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				if tc.japanese {
 					summary = "前回の記録 · 5h 100% · 7d 84%"
 				}
-				if !tt.HasText(a.text("previous")+"100%") || !tt.HasText(a.text("previous")+"84%") {
-					t.Fatal("collapsed history lost its previous percentages", tt.Texts())
+				if tt.HasText(a.text("previous")+"100%") || tt.HasText(a.text("previous")+"84%") {
+					t.Fatal("collapsed history repeated previous percentages", tt.Texts())
 				}
 				if want := row.Tool + " / " + row.Name + " · " + summary; node.Name != want {
 					t.Fatalf("previous-only disclosure name = %q, want %q", node.Name, want)

@@ -510,7 +510,7 @@ func TestReloginGuideTabDuringRefresh(t *testing.T) {
 
 	a.Accounts[1].Credential = "stale"
 	overview.Key(0, ui.KeyTab)
-	if !overview.Focused(accountDisclosure(t, overview, "codex / zeta").Name) {
+	if !overview.Focused(a.quickSwitchLabel(switchTarget{Tool: "codex", Account: "zeta"})) {
 		t.Fatal("refresh took focus away from the Tab destination")
 	}
 }
@@ -538,7 +538,7 @@ func TestReloginGuideBackOverridesOldFocus(t *testing.T) {
 			t.Fatalf("shortcut did not acquire focus, target %q", a.focusTarget)
 		}
 		overview.Key(0, ui.KeyTab)
-		if !overview.Focused(accountDisclosure(t, overview, "claude / zeta").Name) {
+		if !overview.Focused(a.quickSwitchLabel(switchTarget{Tool: "claude", Account: "zeta"})) {
 			t.Fatalf("Tab did not establish another prior focus: %q", a.focusTarget)
 		}
 		if err := management.Click(a.text("managementOverview")); err != nil {

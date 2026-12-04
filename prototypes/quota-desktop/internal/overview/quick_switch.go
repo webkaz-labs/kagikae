@@ -33,6 +33,54 @@ func (a *App) startQuickSwitch(key string) bool {
 	return true
 }
 
+func (a *App) startOverviewSwitch(key string) {
+	target, ok := a.switchAccountTarget(key, false)
+	if !ok || a.closed || a.switchPreviewing || a.quickSwitchDisabledReason() != "" || a.Publish == nil {
+		return
+	}
+	selected, known := recordedSwitchSelection(a.Accounts, target.Tool)
+	if !known {
+		a.startQuickSwitch(key)
+		return
+	}
+	if selected.Account == target.Account {
+		return
+	}
+	target.Mode = selected.Mode
+	if !target.eligible() {
+		a.startQuickSwitch(key)
+		return
+	}
+	if target.managedRestart() {
+		target.Restart, target.KeepDesktop = true, true
+	}
+	a.invalidateSwitchPreview()
+	a.cancelAccountDetailChecks()
+	a.quickSwitchTarget = &target
+	a.quickSwitchSource = key
+	a.quickSwitchReturnFocus = ""
+	a.quickSwitchOpen = false
+	a.startSwitchPreview(true)
+}
+
+func (a *App) finishQuickSwitchPreview(target switchTarget, result switchOutcome) {
+	a.quickSwitchAuto = false
+	selection, known := recordedSwitchSelection(a.Accounts, target.Tool)
+	desktopRunning := target.KeepDesktop && switchPreviewHasChatGPT(result)
+	if result.Confirmed && known && selection.Mode == target.Mode && selection.Account != target.Account &&
+		!desktopRunning && a.quickSwitchDisabledReason() == "" {
+		a.applySwitchPlan(true)
+		return
+	}
+	a.quickSwitchOpen = true
+	a.quickSwitchScroll = ui.ScrollState{}
+	a.focusTarget = quickSwitchBackKey
+	if desktopRunning {
+		a.quickSwitchTarget.KeepDesktop = false
+		a.previewSwitch()
+	}
+}
+
 // BlurOverview cancels a pending keyboard activation before the next frame.
 func (a *App) BlurOverview() {
 	a.quickSwitchBackSpaceDown = false
@@ -53,6 +101,9 @@ func (a *App) backFromQuickSwitch() {
 		return
 	}
 	if returnFocus != "" {
+		if returnFocus == "detail-switch-options" && !a.detailOpen {
+			returnFocus = "account:" + a.quickSwitchSource
+		}
 		a.focusTarget = returnFocus
 		return
 	}
@@ -185,4 +236,23 @@ func recordedSwitchSelection(rows []Account, tool string) (switchTarget, bool) {
 	default:
 		return switchTarget{}, false
 	}
+}
+
+func (a *App) globalSwitchSelected(row Account) bool {
+	selected, ok := recordedSwitchSelection(a.Accounts, row.Tool)
+	return ok && selected.Account == row.Name
+}
+
+func (a *App) overviewSwitchPending(key string) bool {
+	if a.quickSwitchAuto && a.quickSwitchTarget != nil {
+		target := a.quickSwitchTarget
+		return key == target.Tool+"/"+target.Account
+	}
+	return a.switchApplying && key == a.switchRunningTarget.Tool+"/"+a.switchRunningTarget.Account
+}
+
+func switchPreviewHasChatGPT(result switchOutcome) bool {
+	return slices.ContainsFunc(result.Residents, func(r switchResident) bool {
+		return r.Kind == "desktop_app" && r.Observed == "running"
+	})
 }

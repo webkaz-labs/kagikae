@@ -110,6 +110,9 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 				return
 			}
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			if target.Restart && !target.KeepDesktop && switchPreviewHasChatGPT(*plan) {
+				ui.Text(c, a.text("quickSwitchDesktopWarning")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
+			}
 			a.switchResidentView(c, plan, false)
 			disclosure := ui.ButtonBase(c.Key(quickSwitchPreviewKey)).Role(ui.RoleDisclosure).
 				Label(a.text("quickSwitchDetails")).Expanded(a.quickSwitchDetails).
@@ -152,7 +155,11 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 				ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Tooltip(label).Bold().FontSize(t.Rem(.8))
 				ui.Text(c, footer).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 			})
-			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text("quickSwitchApply")).FillWidth().Disabled(!ready).Description(a.text(apply) + ": " + label + " / " + a.switchScope(intent) + " / " + policy).OnClick(a.applySwitch)
+			button := "quickSwitchApply"
+			if ready && intent.Restart && !intent.KeepDesktop && switchPreviewHasChatGPT(*plan) {
+				button = "quickSwitchApplyDesktop"
+			}
+			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text(button)).FillWidth().Disabled(!ready).Description(a.text(apply) + ": " + label + " / " + a.switchScope(intent) + " / " + policy).OnClick(a.applySwitch)
 		})
 	}
 }
@@ -298,6 +305,9 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 func (a *App) quickSwitchPolicy(target switchTarget) string {
 	if target.Mode == switchIsolated {
 		return a.text("switchIsolatedPolicy")
+	}
+	if target.KeepDesktop {
+		return a.text("quickSwitchFollowTerminals")
 	}
 	if target.Restart {
 		return a.text("quickSwitchPolicyRestart")

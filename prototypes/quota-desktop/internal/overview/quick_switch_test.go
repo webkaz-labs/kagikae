@@ -17,6 +17,91 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
+func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
+	for _, desktopOpen := range []bool{false, true} {
+		name := "terminals"
+		if desktopOpen {
+			name = "ChatGPT requires confirmation"
+		}
+		t.Run(name, func(t *testing.T) {
+			updates := make(chan func(), 4)
+			requests := make(chan runner.ReadRequest, 4)
+			a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				requests <- request
+				preview := slices.Contains(request.Args, "--dry-run")
+				raw := switchJSON(preview, true)
+				if desktopOpen {
+					raw = strings.Replace(raw, `"residents":[`, `"residents":[{"kind":"desktop_app","observed":"running","outcome":"planned"},`, 1)
+				}
+				return runner.ReadResult{Stdout: []byte(raw)}, nil
+			})
+			if !desktopOpen {
+				reader, err := NewReader(a.Switcher.binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+					requests <- request
+					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":false},{"tool":"codex","account":"side","active":true}],"global_isolated":[]}`)}, nil
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.Reader = reader
+			}
+			a.Publish = func(fn func()) { updates <- fn }
+			for i := range a.Accounts {
+				a.Accounts[i].setGlobalSelection(map[string]string{})
+			}
+			a.chooseFilter("codex")
+			view := ui.NewTester(a.View, 450, 620)
+			if err := view.Click("Make active globally · codex / side"); err != nil {
+				t.Fatal(err)
+			}
+			if a.quickSwitchOpen || !a.overviewSwitchPending("codex/side") {
+				t.Fatal("the click should show progress in the list while checking")
+			}
+			receiveUpdate(t, updates)()
+			if req := <-requests; !slices.Equal(req.Args, []string{"use", "-s", "--json", "--dry-run", "codex", "side"}) {
+				t.Fatal("unexpected one-click preview", req.Args)
+			}
+			if desktopOpen {
+				if !a.quickSwitchOpen || a.switchApplying {
+					t.Fatal("ChatGPT was not held for explicit confirmation")
+				}
+				receiveUpdate(t, updates)()
+				if req := <-requests; !slices.Contains(req.Args, "--yes") || !slices.Contains(req.Args, "--dry-run") {
+					t.Fatal("warning should be based on the desktop-restart preview", req.Args)
+				}
+				view.Frame()
+				if !view.HasText(a.text("quickSwitchDesktopWarning")) {
+					t.Fatal("explicit ChatGPT interruption warning is missing")
+				}
+				if err := view.Click(a.text("quickSwitchApplyDesktop")); err != nil {
+					t.Fatal(err)
+				}
+			} else if !a.switchApplying || a.quickSwitchOpen || a.quickSwitchPrevious.Account != "main" {
+				t.Fatal("the managed-terminal apply did not start inline")
+			}
+			receiveUpdate(t, updates)()
+			if req := <-requests; slices.Contains(req.Args, "--no-restart") || slices.Contains(req.Args, "--dry-run") ||
+				slices.Contains(req.Args, "--yes") != desktopOpen {
+				t.Fatal("unexpected final apply arguments", req.Args)
+			}
+			if a.switchResult == nil || !a.switchResult.Applied || a.Accounts[3].Active {
+				t.Fatal("CLI application alone must not mark an account as confirmed")
+			}
+			if !desktopOpen {
+				receiveUpdate(t, updates)()
+				if req := <-requests; !slices.Contains(req.Args, "--cached-only") {
+					t.Fatal("missing read-only selection confirmation", req.Args)
+				}
+				view.Frame()
+				if !strings.Contains(accountDisclosure(t, view, "codex / side").Name, a.text("activeCompact")) ||
+					strings.Contains(accountDisclosure(t, view, "codex / main").Name, a.text("activeCompact")) {
+					t.Fatal("confirmed selection did not move the active marker")
+				}
+			}
+		})
+	}
+}
+
 func TestQuickSwitchListFirst(t *testing.T) {
 	updates := make(chan func(), 4)
 	requests := make(chan runner.ReadRequest, 4)

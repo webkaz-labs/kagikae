@@ -52,9 +52,12 @@ func actionButtonBase(c *ui.Context, icon, label string, showText bool) ui.Eleme
 	button := ui.Button(c, "").Label(label).FontSize(t.Rem(.8)).Padding(t.Space(1.5))
 	if !showText {
 		button.Background(ui.Transparent).BorderColor(ui.Transparent)
+		if c.Preferences().HighContrast {
+			button.Background(t.Surface).DrawOver(func(p *ui.Painter, r ui.Rect) {
+				p.Stroke(r, t.Text, t.Radius, 1)
+			})
+		}
 		switch {
-		case c.Preferences().HighContrast:
-			button.Background(t.Surface).Border(1, t.Text)
 		case button.Pressed():
 			button.Background(t.SurfacePressed.Mix(t.Text, .10))
 		case button.Hovered():

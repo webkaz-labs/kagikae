@@ -125,22 +125,26 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		return status
 	}
 	at := reading.displayObservationTime()
-	if at.IsZero() || at.After(now) || reading.ObservedAt.IsZero() || reading.ObservedAt.After(now) ||
-		readingTooOld(at, now) || readingTooOld(reading.ObservedAt, now) {
+	if at.IsZero() || at.After(now) || reading.ObservedAt.IsZero() || reading.ObservedAt.After(now) {
 		return status
 	}
 	const layout = "2006-01-02 15:04:05"
 	evidenceTime := a.quotaEvidenceTime(reading, layout)
 	if observation := reading.Observation; observation != nil && observation.Delivery == "remote_response" {
 		if !observation.hasResponseBy(now) || (!row.QuotaObservedAt.IsZero() &&
-			(row.QuotaObservedAt.After(now) || observation.At.After(row.QuotaObservedAt))) ||
-			readingTooOld(observation.At, now) {
+			(row.QuotaObservedAt.After(now) || observation.At.After(row.QuotaObservedAt))) {
 			return status
 		}
 		evidenceTime = a.text("clientResponseTime") + " " + observation.At.Local().Format(layout)
 		if observation.At.Before(at) {
 			at = observation.At
 		}
+	}
+
+	staleDescription := label + " · " + a.text("stale") + " · " + evidenceTime
+	if readingTooOld(at, now) || readingTooOld(reading.ObservedAt, now) {
+		status.Description = staleDescription
+		return status
 	}
 
 	expires := at.Add(readingFreshness)
@@ -163,6 +167,10 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		if a.Collector != nil && !a.collectionEnabled && !demo {
 			status.Description += " · " + a.text("menuBarQuotaCollectionStopped")
 		}
+	} else if reading.hasElapsedReset(now) {
+		status.Description = staleDescription
+	} else {
+		status.Description += " · " + evidenceTime
 	}
 	return status
 }

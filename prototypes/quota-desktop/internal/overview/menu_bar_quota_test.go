@@ -276,8 +276,22 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 		!got.NextChange.Equal(now.Add(9*time.Minute)) {
 		t.Fatalf("exhausted window with unknown reset lost its freshness deadline: %+v", got)
 	}
+	staleTime := func(want time.Time) {
+		t.Helper()
+		got := a.MenuBarQuota()
+		if got.Periods != [2]MenuBarQuotaGauge{} || !got.NextChange.IsZero() ||
+			!strings.Contains(got.Description, "Stale reading") ||
+			!strings.Contains(got.Description, want.Local().Format("2006-01-02 15:04:05")) {
+			t.Fatalf("stale reading lost its time or retained a gauge: %+v", got)
+		}
+	}
 	reading.Windows = []Window{short, long}
-	for _, at := range []time.Time{{}, now.Add(time.Second), now.Add(-10 * time.Minute)} {
+	reading.Windows[0].ResetsAt, reading.Windows[1].ResetsAt = now, now
+	staleTime(reading.ObservedAt)
+	reading.Windows = []Window{short, long}
+	reading.ObservedAt = now.Add(-10 * time.Minute)
+	staleTime(reading.ObservedAt)
+	for _, at := range []time.Time{{}, now.Add(time.Second)} {
 		reading.ObservedAt = at
 		if got := a.MenuBarQuota(); got.Periods != [2]MenuBarQuotaGauge{} || !got.NextChange.IsZero() {
 			t.Errorf("usable gauges with invalid observation time %v: %+v", at, got)

@@ -83,3 +83,26 @@ func TestOverviewAppearancePreservesLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestHighContrastIconActionPreservesLayoutAndFeedback(t *testing.T) {
+	view := func(c *ui.Context) {
+		ui.Toolbar(c, func() { actionButton(c, "settings", "Settings", false).OnClick(func() {}) })
+	}
+	normal := ui.NewTester(view, 180, 90)
+	high := ui.NewTesterWith(view, 180, 90, ui.TesterOptions{Preferences: ui.Preferences{HighContrast: true}})
+	base, baseOK := normal.AccessByRole(ui.RoleButton, "Settings")
+	control, controlOK := high.AccessByRole(ui.RoleButton, "Settings")
+	if !baseOK || !controlOK || control.Bounds != base.Bounds {
+		t.Fatalf("high-contrast outline shifted the toolbar button: normal=%+v high=%+v", base.Bounds, control.Bounds)
+	}
+	x, y := control.Bounds.X+4, control.Bounds.Y+control.Bounds.H/2
+	rest := high.Image().RGBAAt(int(x), int(y))
+	high.Move(x, y)
+	hover := high.Image().RGBAAt(int(x), int(y))
+	high.Press(x, y)
+	pressed := high.Image().RGBAAt(int(x), int(y))
+	high.Release(x, y)
+	if hover == rest || pressed == hover || pressed == rest {
+		t.Fatalf("high-contrast button feedback was not distinct: rest=%v hover=%v pressed=%v", rest, hover, pressed)
+	}
+}

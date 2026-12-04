@@ -76,9 +76,10 @@ row to open its observed session detail. An expired or
 invalidated observation clears the mark. Read session status using the explicit
 management action.
 
-On macOS, the menu bar shows the logo by default. In **App settings**, choose
-**Menu bar quota** to follow a tool's active global account or select a fixed account.
-The upper gauge is the five-hour window and the lower gauge is the seven-day
+On macOS, the menu bar shows the logo by default. Under **Menu bar quota** in
+**App settings**, choose **Global account** and select a tool, or choose
+**Fixed account** and select an account. The tool option shows the
+currently selected account when known. The upper gauge is the five-hour window and the lower gauge is the seven-day
 window. Filled segments indicate remaining capacity, a cross indicates an
 exhausted window, and hollow segments indicate an unknown reading. Hover over
 the menu bar icon for the account name and any available reading time. A local
@@ -689,7 +690,8 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 パネルとメニューバーには、鍵をかたどった K のロゴを使います。
 macOS のメニューバーは既定でロゴのみです。「アプリ設定」の「メニューバーの利用枠」で、
-選んだツールの使用中アカウントに追従するか、アカウントを固定できます。
+「グローバル」を選んでツールを指定するか、「固定」を選んでアカウントを指定します。
+「グローバル」のツール一覧には、確認できた使用中アカウントも表示されます。
 ゲージの上段が5時間枠、下段が7日間枠です。塗りつぶされた点は残りを示し、
 ×は上限到達、輪郭だけの点は未確認の枠を示します。メニューバーアイコンに
 ポインタを合わせると、対象名と取得できた時刻が表示されます。ローカル記録ではファイル更新時刻を表示することがあります。

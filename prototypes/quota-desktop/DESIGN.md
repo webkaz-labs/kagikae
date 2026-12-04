@@ -159,10 +159,12 @@ Acceptance checks:
   the section while focus stays in the list. Tab leaves the list without
   starting a read. A switch progress or result shortcut, when present, is
   before the selected section's controls in the Tab order.
-- App settings can show the logo alone, follow a selected tool's effective
-  global account, or display a fixed account in the macOS menu bar. The logo
-  alone is the default. With gauges enabled, the upper row shows the five-hour
-  window and the lower row shows the seven-day window. Filled segments show
+- App settings shows the menu bar logo by default. Choose Global to pick a
+  tool and follow its effective global account, or Fixed to pick a specific
+  account. The tool picker lists tools with registered accounts and shows
+  the resolved global account when known. The new target takes effect once
+  selected. With gauges enabled, the upper row shows the five-hour window and
+  the lower row shows the seven-day window. Filled segments show
   remaining capacity. A cross marks an exhausted window; hollow segments
   indicate an unknown or out-of-date window. The icon tooltip names the target
   and shows the available time evidence, including file update time for

@@ -13,16 +13,21 @@ type MenuBarQuotaGauge struct {
 	Used  float64
 }
 
+type MenuBarQuotaBars struct {
+	Periods   [2]MenuBarQuotaGauge
+	Previous  bool
+	Remaining bool
+}
+
 type MenuBarQuotaStatus struct {
 	Enabled       bool
 	Colored       bool
-	Previous      bool
 	Account       string
 	NeedsRead     bool
 	SwitchVersion uint64
-	Periods       [2]MenuBarQuotaGauge
 	NextChange    time.Time
 	Description   string
+	MenuBarQuotaBars
 }
 
 type menuBarQuotaMode string
@@ -41,9 +46,14 @@ type menuBarQuotaTarget struct {
 	Account string           `json:"account,omitempty"`
 }
 
+type menuBarQuotaDisplay struct {
+	Colored   bool `json:"colored,omitempty"`
+	Remaining bool `json:"remaining,omitempty"`
+}
+
 type menuBarQuotaFile struct {
-	Version int  `json:"schema_version"`
-	Colored bool `json:"colored,omitempty"`
+	Version int `json:"schema_version"`
+	menuBarQuotaDisplay
 	menuBarQuotaTarget
 }
 
@@ -69,7 +79,7 @@ func (a *App) ConfigureMenuBarQuota(prefs MenuBarQuotaPreferences) {
 	a.menuBarQuotaPrefs = &prefs
 	a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaLogo}
 	a.menuBarQuotaDraft = ""
-	a.menuBarQuotaColored = false
+	a.menuBarQuotaDisplay = menuBarQuotaDisplay{}
 	a.menuBarQuotaNotice = ""
 	// Allow for a full 128-character account name plus the JSON fields.
 	data, err := readBoundedDesktopPreference(prefs.Path, 256)
@@ -83,24 +93,24 @@ func (a *App) ConfigureMenuBarQuota(prefs MenuBarQuotaPreferences) {
 		return
 	}
 	a.menuBarQuotaTarget = file.menuBarQuotaTarget
-	a.menuBarQuotaColored = file.Colored
+	a.menuBarQuotaDisplay = file.menuBarQuotaDisplay
 }
 
 func (a *App) setMenuBarQuotaTarget(target menuBarQuotaTarget) {
-	a.saveMenuBarQuota(target, a.menuBarQuotaColored)
+	a.saveMenuBarQuota(target, a.menuBarQuotaDisplay)
 }
 
-func (a *App) saveMenuBarQuota(target menuBarQuotaTarget, colored bool) {
-	if a.menuBarQuotaPrefs == nil || (target == a.menuBarQuotaTarget && colored == a.menuBarQuotaColored) || !target.valid() {
+func (a *App) saveMenuBarQuota(target menuBarQuotaTarget, display menuBarQuotaDisplay) {
+	if a.menuBarQuotaPrefs == nil || (target == a.menuBarQuotaTarget && display == a.menuBarQuotaDisplay) || !target.valid() {
 		return
 	}
-	file := menuBarQuotaFile{Version: menuBarQuotaVersion, Colored: colored, menuBarQuotaTarget: target}
+	file := menuBarQuotaFile{Version: menuBarQuotaVersion, menuBarQuotaDisplay: display, menuBarQuotaTarget: target}
 	if err := writeDesktopPreference(a.menuBarQuotaPrefs.Path, file); err != nil {
 		a.menuBarQuotaNotice = "menuBarQuotaSaveFailed"
 		return
 	}
 	a.menuBarQuotaTarget = target
-	a.menuBarQuotaColored = colored
+	a.menuBarQuotaDisplay = display
 	a.menuBarQuotaNotice = ""
 	a.notifyMenuBarQuotaChanged()
 }
@@ -128,8 +138,9 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		label = a.text("menuBarQuotaDemo") + " · " + label
 	}
 	status := MenuBarQuotaStatus{
-		Enabled: true, Colored: a.menuBarQuotaColored, SwitchVersion: a.quotaSwitchVersion,
-		Description: label + " · " + a.text("unknown"),
+		Enabled: true, Colored: a.menuBarQuotaDisplay.Colored, SwitchVersion: a.quotaSwitchVersion,
+		Description:      label + " · " + a.text("unknown"),
+		MenuBarQuotaBars: MenuBarQuotaBars{Remaining: a.menuBarQuotaDisplay.Remaining},
 	}
 	now := a.Now()
 	if row.Name != "" && !demo {
@@ -180,7 +191,15 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 			continue
 		}
 		status.Periods[i] = MenuBarQuotaGauge{Known: true, Used: w.Used}
-		usage = append(usage, [...]string{"5h", "7d"}[i]+" "+usagePercent(w.Used)+" "+a.text("used"))
+		percent, unit := usagePercent(w.Used), a.text("used")
+		if status.Remaining {
+			left := 100 - w.Used
+			percent, unit = usagePercent(left), a.text("menuBarQuotaRemaining")
+			if left > 0 && left < .5 {
+				percent = "<1%"
+			}
+		}
+		usage = append(usage, [...]string{"5h", "7d"}[i]+" "+percent+" "+unit)
 		next := expires
 		if old || (!w.ResetsAt.IsZero() && w.ResetsAt.Before(expires)) {
 			next = w.ResetsAt

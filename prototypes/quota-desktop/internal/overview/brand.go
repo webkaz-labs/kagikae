@@ -26,11 +26,11 @@ func AppMark(c *ui.Context, size float32) ui.Element {
 
 // MarkPNG renders the logo-only menu-bar template.
 func MarkPNG(waiting bool) ([]byte, error) {
-	return menuBarPNG(menuBarHeight, waiting, [2]MenuBarQuotaGauge{}, false, nil)
+	return menuBarPNG(menuBarHeight, waiting, MenuBarQuotaBars{}, nil)
 }
 
-// MenuBarQuotaPNG renders remaining quota with the five-hour bar above the seven-day bar.
-func MenuBarQuotaPNG(waiting bool, periods [2]MenuBarQuotaGauge, colored, dark, previous bool) ([]byte, error) {
+// MenuBarQuotaPNG renders the five-hour bar above the seven-day bar.
+func MenuBarQuotaPNG(waiting bool, bars MenuBarQuotaBars, colored, dark bool) ([]byte, error) {
 	var palette *ui.Theme
 	if colored {
 		base := ui.LightTheme()
@@ -39,23 +39,36 @@ func MenuBarQuotaPNG(waiting bool, periods [2]MenuBarQuotaGauge, colored, dark, 
 		}
 		palette = nativeTheme(base, ui.Preferences{})
 	}
-	return menuBarPNG(menuBarWidth, waiting, periods, previous, palette)
+	return menuBarPNG(menuBarWidth, waiting, bars, palette)
 }
 
-func menuBarPNG(width int, waiting bool, periods [2]MenuBarQuotaGauge, previous bool, palette *ui.Theme) ([]byte, error) {
+func menuBarPNG(width int, waiting bool, bars MenuBarQuotaBars, palette *ui.Theme) ([]byte, error) {
 	var svg strings.Builder
 	ink := "currentColor"
 	if palette != nil {
 		ink = svgColor(palette.Text)
 	}
 	fmt.Fprintf(&svg, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" fill="%s">`, width, menuBarHeight, ink)
-	svg.WriteString(`<g transform="translate(-.5 1) scale(.76)">` + keyKPath + `</g>`)
+	logoInk := ink
+	if palette != nil && !bars.Previous {
+		var peak float64
+		for _, period := range bars.Periods {
+			if period.Known {
+				peak = max(peak, period.Used)
+			}
+		}
+		switch severity := quotaUsageColor(palette, peak); severity {
+		case palette.Danger, palette.Warning:
+			logoInk = svgColor(severity)
+		}
+	}
+	fmt.Fprintf(&svg, `<g transform="translate(-.5 1) scale(.76)" fill="%s">%s</g>`, logoInk, keyKPath)
 	if waiting {
 		svg.WriteString(`<circle cx="14.5" cy="2.75" r="2"/>`)
 	}
 	if width == menuBarWidth {
-		for i, period := range periods {
-			writeQuotaGauge(&svg, 3+8*i, period, ink, previous, palette)
+		for i, period := range bars.Periods {
+			writeQuotaGauge(&svg, 3+8*i, period, ink, bars.Previous, bars.Remaining, palette)
 		}
 	}
 	svg.WriteString(`</svg>`)
@@ -69,13 +82,17 @@ func svgColor(c ui.Color) string {
 	return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 }
 
-func writeQuotaGauge(svg *strings.Builder, y int, period MenuBarQuotaGauge, ink string, previous bool, palette *ui.Theme) {
+func writeQuotaGauge(svg *strings.Builder, y int, period MenuBarQuotaGauge, ink string, previous, remaining bool, palette *ui.Theme) {
 	opacity := "1"
 	if previous && period.Known {
 		opacity = ".55"
 	}
 	fmt.Fprintf(svg, `<g transform="translate(18 %d)" opacity="%s">`, y, opacity)
 	used := min(max(period.Used, 0), 100)
+	fill := used
+	if remaining {
+		fill = 100 - used
+	}
 	color := ink
 	if period.Known && palette != nil {
 		color = svgColor(quotaUsageColor(palette, used))
@@ -87,8 +104,10 @@ func writeQuotaGauge(svg *strings.Builder, y int, period MenuBarQuotaGauge, ink 
 	case used == 100:
 		fmt.Fprintf(svg, `<path d="M.5 .5l3 3m0-3-3 3" fill="none" stroke="%s" stroke-width="1.4"/>`, color)
 		trackStart = 6
+	case fill == 0:
+		trackStart = 0
 	default:
-		width := max(1.5, float64(quotaBarWidth)*(100-used)/100)
+		width := max(1.5, float64(quotaBarWidth)*fill/100)
 		fmt.Fprintf(svg, `<rect width="%.2f" height="4" rx="1" fill="%s"/>`, width, color)
 		trackStart = width
 	}

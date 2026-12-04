@@ -53,20 +53,32 @@ func (a *App) menuBarQuotaSettings(c *ui.Context) {
 			if mode == menuBarQuotaActive || mode == menuBarQuotaFixed {
 				a.menuBarQuotaPicker(row, mode, current)
 				if mode == current.Mode {
-					colored := a.menuBarQuotaColored
-					ui.RadioGroup(row.Key("settings-menu-bar-quota-style"), func() {
-						for _, option := range [...]struct {
-							colored bool
-							label   string
-						}{{false, "menuBarQuotaMonochrome"}, {true, "menuBarQuotaColor"}} {
-							ui.Radio(row.Key(option.label), &colored, option.colored, a.text(option.label)).
-								FocusBind(&a.managementFocusTarget, option.label).
-								OnChange(func() { a.saveMenuBarQuota(a.menuBarQuotaTarget, colored) })
-						}
-					}).Row().Wrap().Label(a.text("menuBarQuotaStyle"))
+					a.menuBarQuotaDisplaySettings(row)
 				}
 			}
 		})
+	})
+}
+
+func (a *App) menuBarQuotaDisplaySettings(c *ui.Context) {
+	display := a.menuBarQuotaDisplay
+	ui.Row(c).FillWidth().Wrap().GapX(c.Theme().Space(5)).GapY(c.Theme().Space(.5)).Children(func() {
+		for _, group := range [...]struct {
+			label   string
+			state   *bool
+			options [2]string
+		}{
+			{"menuBarQuotaBarMode", &display.Remaining, [2]string{"menuBarQuotaUsed", "menuBarQuotaRemaining"}},
+			{"menuBarQuotaStyle", &display.Colored, [2]string{"menuBarQuotaMonochrome", "menuBarQuotaColor"}},
+		} {
+			ui.RadioGroup(c.Key(group.label), func() {
+				for i, key := range group.options {
+					ui.Radio(c.Key(key), group.state, i == 1, a.text(key)).
+						FocusBind(&a.managementFocusTarget, key).
+						OnChange(func() { a.saveMenuBarQuota(a.menuBarQuotaTarget, display) })
+				}
+			}).Row().Wrap().Label(a.text(group.label))
+		}
 	})
 }
 

@@ -119,7 +119,7 @@ func TestMenuBarQuotaSettings(t *testing.T) {
 	}
 }
 
-func TestMenuBarQuotaColorPersistsIndependentlyOfAccount(t *testing.T) {
+func TestMenuBarQuotaDisplayPersistsIndependentlyOfAccount(t *testing.T) {
 	a := New(true)
 	prefs := MenuBarQuotaPreferences{Path: filepath.Join(t.TempDir(), "menu-bar-quota.json")}
 	legacy := `{"schema_version":1,"mode":"fixed","tool":"codex","account":"main"}`
@@ -134,6 +134,10 @@ func TestMenuBarQuotaColorPersistsIndependentlyOfAccount(t *testing.T) {
 	if !ok || !choice.Checked || a.MenuBarQuota().Colored {
 		t.Fatal("legacy preference did not default to monochrome")
 	}
+	choice, ok = view.AccessByRole(ui.RoleRadio, "使用済み")
+	if !ok || !choice.Checked || a.MenuBarQuota().Remaining {
+		t.Fatal("legacy preference did not default to used quota")
+	}
 	notifications := 0
 	a.MenuBarQuotaChanged = func() { notifications++ }
 	if err := view.Click("カラー"); err != nil {
@@ -142,14 +146,28 @@ func TestMenuBarQuotaColorPersistsIndependentlyOfAccount(t *testing.T) {
 	if !a.MenuBarQuota().Colored || a.menuBarQuotaTarget != target || notifications != 1 {
 		t.Fatal("changing color changed the target or did not update the tray")
 	}
+	used := a.MenuBarQuota()
+	if !strings.Contains(used.Description, "5h 34% 使用") {
+		t.Fatal("default tooltip does not show the amount used:", used.Description)
+	}
+	if err := view.Click("残り"); err != nil {
+		t.Fatal(err)
+	}
+	left := a.MenuBarQuota()
+	if !left.Remaining || !left.Colored || left.Periods != used.Periods || a.menuBarQuotaTarget != target || notifications != 2 {
+		t.Fatalf("changing the bar fill changed usage, color or target, or did not refresh the tray: %+v", left)
+	}
+	if !strings.Contains(left.Description, "5h 66% 残り") {
+		t.Fatal("remaining tooltip does not show the amount left:", left.Description)
+	}
 	a.setMenuBarQuotaTarget(menuBarQuotaTarget{Mode: menuBarQuotaLogo})
 	if a.MenuBarQuota().Colored {
 		t.Fatal("logo-only mode used the gauge color")
 	}
 	a.setMenuBarQuotaTarget(menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: "codex"})
 	a.ConfigureMenuBarQuota(prefs)
-	if !a.MenuBarQuota().Colored || a.menuBarQuotaTarget.Mode != menuBarQuotaActive {
-		t.Fatal("changing the target or reloading lost the saved color")
+	if got := a.MenuBarQuota(); !got.Colored || !got.Remaining || a.menuBarQuotaTarget.Mode != menuBarQuotaActive {
+		t.Fatal("changing the target or reloading lost the saved bar settings")
 	}
 }
 

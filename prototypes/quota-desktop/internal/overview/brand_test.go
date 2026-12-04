@@ -2,13 +2,14 @@ package overview
 
 import (
 	"bytes"
+	"image"
 	"image/color"
 	"image/png"
 	"testing"
 )
 
 func TestMenuBarQuotaPNGBars(t *testing.T) {
-	periods := [2]MenuBarQuotaGauge{{Known: true, Used: 45}, {Known: true, Used: 88}}
+	bars := MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{Known: true, Used: 45}, {Known: true, Used: 88}}, Remaining: true}
 	for _, tc := range []struct {
 		name          string
 		colored, dark bool
@@ -19,14 +20,7 @@ func TestMenuBarQuotaPNGBars(t *testing.T) {
 		{"dark", true, true, color.NRGBA{R: 139, G: 214, B: 181, A: 255}, color.NRGBA{R: 227, G: 192, B: 119, A: 255}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data, err := MenuBarQuotaPNG(false, periods, tc.colored, tc.dark, false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			img, err := png.Decode(bytes.NewReader(data))
-			if err != nil {
-				t.Fatal(err)
-			}
+			img := decodeQuotaIcon(t, false, bars, tc.colored, tc.dark)
 			for x := 39; x < 61; x++ {
 				if got := color.NRGBAModel.Convert(img.At(x, 10)); got != tc.top {
 					t.Fatalf("top bar has a break at %d or wrong color: %v", x, got)
@@ -38,14 +32,9 @@ func TestMenuBarQuotaPNGBars(t *testing.T) {
 				}
 			}
 			if tc.name == "monochrome" {
-				faded, err := MenuBarQuotaPNG(false, periods, false, false, true)
-				if err != nil {
-					t.Fatal(err)
-				}
-				previous, err := png.Decode(bytes.NewReader(faded))
-				if err != nil {
-					t.Fatal(err)
-				}
+				faded := bars
+				faded.Previous = true
+				previous := decodeQuotaIcon(t, false, faded, false, false)
 				_, _, _, opacity := previous.At(39, 10).RGBA()
 				if opacity == 0 || opacity >= 0xffff {
 					t.Fatalf("previous gauge should remain visible at reduced opacity, got %d", opacity)
@@ -59,4 +48,67 @@ func TestMenuBarQuotaPNGBars(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMenuBarQuotaPNGUsedFill(t *testing.T) {
+	bars := MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{Known: true, Used: 20}, {Known: true, Used: 80}}}
+	img := decodeQuotaIcon(t, false, bars, false, false)
+	_, _, _, short := img.At(62, 10).RGBA()
+	_, _, _, long := img.At(62, 26).RGBA()
+	if short == 0 || short == 0xffff || long != 0xffff {
+		t.Fatalf("used bars should fill 20%% and 80%%, got midpoint opacities of %d and %d", short, long)
+	}
+	bars.Remaining = true
+	img = decodeQuotaIcon(t, false, bars, false, false)
+	_, _, _, short = img.At(62, 10).RGBA()
+	_, _, _, long = img.At(62, 26).RGBA()
+	if short != 0xffff || long == 0 || long == 0xffff {
+		t.Fatalf("remaining bars should fill 80%% and 20%%, got midpoint opacities of %d and %d", short, long)
+	}
+}
+
+func TestMenuBarQuotaPNGLogoSeverity(t *testing.T) {
+	neutral := color.NRGBA{R: 39, G: 44, B: 56, A: 255}
+	orange := color.NRGBA{R: 139, G: 96, B: 21, A: 255}
+	red := color.NRGBA{R: 180, G: 63, B: 79, A: 255}
+	for _, tc := range []struct {
+		name             string
+		bars             MenuBarQuotaBars
+		monochrome, dark bool
+		want             color.NRGBA
+	}{
+		{name: "normal", bars: MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{true, 79.99}, {true, 12}}}, want: neutral},
+		{name: "warning", bars: MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{true, 20}, {true, 80}}}, want: orange},
+		{name: "weekly limit", bars: MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{true, 87}, {true, 100}}}, want: red},
+		{name: "short limit with remaining fill", bars: MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{true, 100}, {true, 90}}, Remaining: true}, want: red},
+		{name: "previous", bars: MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{true, 100}, {}}, Previous: true}, want: neutral},
+		{name: "unknown", bars: MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{false, 100}, {true, 20}}}, want: neutral},
+		{name: "monochrome", bars: MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{true, 100}, {}}}, monochrome: true, want: color.NRGBA{A: 255}},
+		{name: "dark warning", bars: MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{true, 90}, {}}}, dark: true, want: color.NRGBA{R: 227, G: 192, B: 119, A: 255}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			img := decodeQuotaIcon(t, true, tc.bars, !tc.monochrome, tc.dark)
+			if got := color.NRGBAModel.Convert(img.At(8, 20)); got != tc.want {
+				t.Fatalf("logo color = %v, want %v", got, tc.want)
+			}
+			if !tc.monochrome && !tc.dark {
+				if got := color.NRGBAModel.Convert(img.At(29, 6)); got != neutral {
+					t.Fatalf("waiting dot also changed color: %v", got)
+				}
+			}
+		})
+	}
+}
+
+func decodeQuotaIcon(t *testing.T, waiting bool, bars MenuBarQuotaBars, colored, dark bool) image.Image {
+	t.Helper()
+	data, err := MenuBarQuotaPNG(waiting, bars, colored, dark)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return img
 }

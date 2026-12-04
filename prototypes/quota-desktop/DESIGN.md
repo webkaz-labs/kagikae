@@ -214,9 +214,10 @@ Acceptance checks:
   over orange. Increase Contrast uses the system's monochrome icon. Hover for
   the account, bar values and reading time.
 - The effective shared account uses an accent check mark with a tooltip and
-  accessible label. Give its circular badge a stronger tint and a thin accent
-  outline. Use a filled badge with reversed colors in high contrast. Match the
-  switch action's size and glyph stroke. Center the badge, switch action,
+  accessible label. Use a neutral tone for the switch arrows and give the
+  switch button the standard icon hover and press feedback. Leave both icons
+  unframed at rest. Use a filled check badge and an outlined switch button
+  in high contrast. Match their size and glyph stroke. Center the check, switch action,
   and inline progress vertically in the same fixed slot before the name.
   Other recorded selections keep their mode label, independent
   of the account selected for inspection. This indicator is

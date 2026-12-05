@@ -33,6 +33,31 @@ Controls use `Context.Key` and deferred `OnClick` actions. Elements are local to
 each build; only model data lasts. Worker I/O publishes into the app on the main
 thread; visible windows update through `Window.Update`.
 
+## Visual hierarchy across screens
+
+- Use the overview's theme for management, switch review, and session and
+  activity screens reached from the app. Navigation and content use the same
+  text, focus and status colors. Group settings or related records on a quiet
+  surface. Reserve a raised surface for a contained group or review that needs
+  separation from what is behind it. In glass themes, keep the title and
+  controls readable over both bright and dark surroundings.
+- Put destination and return navigation at the start of the header. Keep the
+  actions for that screen together at the end. A title identifies the screen
+  once. Group headings identify the subject and stay near the data or controls
+  they describe. Keep the account or session name visible even when optional
+  metadata needs to wrap.
+- Keep the information that changes a decision visible, including waiting,
+  failure, and the impact of a change. Put secondary scope and provenance in a
+  disclosure, tooltip, or accessibility description alongside the relevant
+  control. Help must also be reachable without a pointer. Preserve the chosen
+  control and scroll position when data refreshes.
+- Standard icon actions are frameless at rest, with a circular hover and press
+  fill centered in the unchanged hit area. Use the same icons for equivalent
+  actions across screens. Give each action a name for keyboard and assistive
+  technology, and reserve text buttons for decisions that need a visible verb.
+  A shortcut hint sits beside the icon's feedback. Keep keyboard focus
+  distinguishable from pointer hover and retain the high-contrast outline.
+
 Acceptance checks:
 
 - The macOS app installed by mise uses its signed, verified bundled CLI.
@@ -165,10 +190,7 @@ Acceptance checks:
   over the list and the desktop. The palette uses the overview's accent for
   selection, input and keyboard focus.
 - The key-shaped K identifies the app and menu bar. The account switch keeps
-  its arrow icon. Standard icon-only actions are frameless at rest. Use a
-  circular fill for hover and press within the existing hit area, and a visible
-  outline in high contrast. A shortcut hint can sit beside the circle.
-  Tool headings pair names with compact provider marks.
+  its arrow icon. Tool headings pair names with compact provider marks.
   A filter with a provider mark uses it with an accessible label and tooltip.
   Provider artwork retains its supplied colors and proportions.
   Selection uses a quiet surface, while focus keeps a distinct native

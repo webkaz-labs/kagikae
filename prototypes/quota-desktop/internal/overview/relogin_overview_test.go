@@ -30,7 +30,7 @@ func TestOverviewReloginWarningUsesSelectedLoginScope(t *testing.T) {
 	if len(accounts) != 2 || len(warnings) != 1 || warnings[0].Name != "side" || a.isReloginOverviewCandidate(accounts[0]) {
 		t.Fatalf("the selected shared login inherited its saved snapshot warning: accounts=%d warnings=%+v", len(accounts), warnings)
 	}
-	if a.reloginRowWarns(accounts[0]) || !a.canOpenReloginGuide(accounts[0]) {
+	if a.reloginRowWarns(accounts[0]) || !a.reloginGuideAvailable(accounts[0]) {
 		t.Fatal("the selected shared login should keep a neutral re-login action")
 	}
 	if details := a.credentialDescription(accounts[0]); !strings.Contains(details, a.text("savedAuthDeadline")) ||

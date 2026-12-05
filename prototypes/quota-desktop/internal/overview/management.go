@@ -206,10 +206,6 @@ func (a *App) reloginGuideAvailable(row Account) bool {
 		(row.Tool == "claude" || row.Tool == "codex")
 }
 
-func (a *App) canOpenReloginGuide(row Account) bool {
-	return a.reloginGuideAvailable(row) && (row.Tool == "codex" || a.selectedManagedClaudeSharedLogin(row) || a.reloginRowWarns(row))
-}
-
 func (a *App) reloginRowWarns(row Account) bool {
 	credential := a.savedCredentialForReloginWarning(row)
 	return a.reloginApprovalPending(row) || credential == "expiring" || a.canBrowserRelogin(row) &&
@@ -218,7 +214,7 @@ func (a *App) reloginRowWarns(row Account) bool {
 
 func (a *App) openReloginGuide(key string) {
 	for _, row := range a.visibleAccounts() {
-		if row.key() == key && a.canOpenReloginGuide(row) {
+		if row.key() == key && a.reloginGuideAvailable(row) {
 			a.showReloginGuide(key, reloginFromOverview)
 			return
 		}
@@ -363,7 +359,7 @@ func (a *App) reloginGuideFocus(key string) string {
 		if row.key() != key {
 			continue
 		}
-		if a.canOpenReloginGuide(row) {
+		if a.reloginGuideAvailable(row) {
 			return reloginGuidePrefix + key
 		}
 		return "account:" + key

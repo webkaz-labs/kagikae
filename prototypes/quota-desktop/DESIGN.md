@@ -487,17 +487,17 @@ and use no CLI runner. Real batch execution is tracked in
 [the authentication maintenance roadmap](../../docs/ROADMAP.md#authentication-maintenance).
 
 Account owns credential evidence and switch status. A fixed-width key icon
-opens the guide from either row state. Use the warning style for an expiring
-saved credential and, when browser sign-in is available, for a stale credential
-or a rejected usage request. Other Codex rows use the neutral style. Keep
-the summary key beside Refresh, with counts in its tooltip and accessible name. Guide instructions
-distinguish shared and bound stores. Keep browser progress and Cancel visible
+opens the guide from each connected Claude and Codex account row. Use the
+warning style for an expiring saved credential and, when browser sign-in is
+available, for a stale credential or a rejected usage request. Other rows use
+the neutral style. Keep the summary key beside Refresh, with counts in its
+tooltip and accessible name. Guide instructions distinguish shared and bound
+stores. Keep browser progress and Cancel visible
 in management regardless of its current section, and keep the confirmed result
 tied to the account. During refresh, keep the guide on that account and show
-the new verdict. Offer recovery steps for Codex, the overview account picker,
-an expiring or stale saved credential, or a rejected usage request. Show the
-guide deadline while the saved credential is expiring. Back restores the
-originating shortcut or its account row when the classification changes. The
+the new verdict. Offer terminal recovery in a collapsed section of the guide.
+Show the guide deadline while the saved credential is expiring. Back restores
+the originating shortcut or its account row if the shortcut is unavailable. The
 Account tab returns to the regular account controls, and a retained switch
 result stays reachable.
 Tool owns its recorded

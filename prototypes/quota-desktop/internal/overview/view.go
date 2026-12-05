@@ -518,7 +518,7 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 		key := row.key()
 		accountIndex[key] = i
 		slots := 0
-		if a.canOpenReloginGuide(row) {
+		if a.reloginGuideAvailable(row) {
 			slots++
 		}
 		actionSlots = max(actionSlots, slots)
@@ -650,7 +650,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	t := c.Theme()
 	rowKey := row.key()
 	quickTarget, quickEligible := a.switchTargetForAccount(row, false)
-	authEligible := a.canOpenReloginGuide(row)
+	authEligible := a.reloginGuideAvailable(row)
 	identity := row.Tool + " / " + row.Name
 	label := identity
 	var details []string

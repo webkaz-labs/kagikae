@@ -563,14 +563,12 @@ With no CLI connected, **Try batch re-login** in Management → Account
 lets you select fictional accounts and review approval, failure, and skip
 results one account at a time. The demo stays within the window.
 
-For Claude and Codex, the highlighted key beside an expiring account opens
-its guide directly. On macOS it also appears when browser sign-in is
-available and the saved credential is stale or a usage request was rejected.
-Other Codex rows use a neutral key.
+Each connected Claude and Codex account row has a key that opens its guide
+directly, regardless of the global selection. A highlighted key indicates an
+expiry warning or, when browser sign-in is available, stale credentials or a
+rejected usage request. Other rows use a neutral key.
 **Recover from the terminal** expands the instructions for shared and
-directory-bound stores. A refresh updates the verdict in place. Terminal
-recovery is available for Codex, from the overview account picker, or when an
-account has an expiry warning, stale credentials, or a rejected usage request.
+directory-bound stores. A refresh updates the verdict in place.
 On macOS, **Browser sign-in** in Management → Account also opens the guide for
 the selected account. In the guide, choose **Re-login** to review the
 shared-config destination.
@@ -1071,8 +1069,6 @@ Codexの概要には、kagikaeで管理している稼働中の共有設定サ�
 保存済みの再ログイン期限は詳細に表示します。端末内の記録だけを表示するモードでは、
 稼働中のログイン状態は未確認です。
 
-Codexの案内や、概要でアカウントを選んで開いた案内では、復旧手順を確認できます。
-期限間近・再ログインが必要・利用枠取得で認証を拒否された場合も、案内から復旧手順を開けます。
 再取得の隣にある鍵アイコンから、現在の絞り込みにかかわらず再ログインの候補を開けます。
 鍵が強調されているときは、ツールチップと読み上げで Claude と Codex の失効・期限間近の件数を確認できます。
 Claude で共有実行用ログインが選ばれている場合は、保存済み認証の期限目安を詳細で確認できます。
@@ -1080,9 +1076,9 @@ Claude で共有実行用ログインが選ばれている場合は、保存済�
 CLI に未接続のときは「管理」→「アカウント」の「一括再ログインを試す」で、
 架空アカウントを選び、1件ずつ承認して成功・失敗・スキップを確認できます。
 
-Claude と Codex では、期限間近の行にある強調表示された鍵から、そのアカウントの案内を直接開けます。
-macOS でブラウザログインを利用できる場合は、再ログインが必要な行や利用枠取得で認証を拒否された行にも鍵を表示します。
-ほかの Codex の行では通常色の鍵を使います。
+CLI に接続した Claude と Codex では、全体の選択にかかわらず、各行の鍵から再ログイン案内を開けます。
+期限間近の行や、ブラウザログインを利用できる状態で認証が古い行や拒否された行では、鍵を強調します。
+ほかの行では通常色の鍵を使います。
 共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
 案内の「再ログイン」で共有実行用認証の保存先を確認します。

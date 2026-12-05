@@ -125,7 +125,7 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 			after := accountDisclosure(t, view, "claude / main")
 			row := a.Accounts[0]
 			if calls.Load() != 1 || before.Name != after.Name || before.Description != after.Description || row.Credential != "" || row.Active ||
-				row.GlobalMode != "unknown" || row.Usage.Windows[0].Used != 16 || a.canOpenReloginGuide(row) ||
+				row.GlobalMode != "unknown" || row.Usage.Windows[0].Used != 16 || a.reloginRowWarns(row) ||
 				!a.accountObservedAt.Equal(testNow.Add(-time.Hour)) || len(a.Accounts) != 2 {
 				t.Fatalf("whole listing changed the overview: %+v", row)
 			}

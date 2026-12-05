@@ -379,7 +379,7 @@ func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 		saved := a.text("authSnapshot") + ": " + a.credentialSummary(row)
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 			a.managementAccountMarks(c, row, saved)
-			if browser := a.canBrowserRelogin(row); browser || a.canCopyClaudeGlobalRelogin(row) || a.canOpenReloginGuide(row) {
+			if browser := a.canBrowserRelogin(row); browser || a.canCopyClaudeGlobalRelogin(row) || a.reloginGuideAvailable(row) {
 				label := "reloginGuide"
 				if browser {
 					label = "reloginBrowserOpenGuide"
@@ -418,8 +418,6 @@ func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 func (a *App) managementReloginView(c *ui.Context, row Account) {
 	t := c.Theme()
 	expiring := row.Credential == "expiring"
-	needsRecovery := row.Tool == "codex" || expiring || row.Credential == "stale" ||
-		row.RequestAuthentication == quotaRequestAuthRejected || a.reloginGuideOrigin == reloginFromOverviewSummary
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			toolIdentity(c, row.Tool)
@@ -457,9 +455,6 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		}
 	} else if a.canCopyClaudeGlobalRelogin(row) {
 		a.claudeGlobalReloginView(c, row)
-	}
-	if !needsRecovery {
-		return
 	}
 	a.sessionDisclosure(c, "management-relogin-cli-help", a.text("reloginCLIHelp"), &a.managementReloginHelpOpen)
 	if !a.managementReloginHelpOpen {

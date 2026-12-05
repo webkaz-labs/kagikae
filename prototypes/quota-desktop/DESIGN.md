@@ -198,7 +198,9 @@ Acceptance checks:
   and account detail popup use the
   overview's raised surface. Give it enough tint to keep the text readable
   over the list and the desktop. The palette uses the overview's accent for
-  selection, input and keyboard focus.
+  selection, input and keyboard focus, and repeats the same action icons in
+  search results. The tooltip and accessible name give the full name of a
+  clipped command.
 - The key-shaped K identifies the app and menu bar. The account switch keeps
   its arrow icon. Tool headings pair names with compact provider marks.
   A filter with a provider mark uses it with an accessible label and tooltip.
@@ -356,11 +358,9 @@ Acceptance checks:
   control if the user has not moved focus. Holding Enter or Space through
   a status retry cannot submit a newly focused Claude choice. Renewal stays
   separate from quota collection and the deadline shown for each account.
-- On macOS, **Re-login** is the account guide's primary action for Claude and
-  Codex. Opening the guide uses the selected account already in memory.
-  **Re-login** is sized to its label. Before the first preview, the guide
-  explains that this step checks where the login will be saved.
-  **Re-login** requests a read-only shared-config preview. The reviewed
+- On macOS, **Review login destination** is the account guide's initial action
+  for Claude and Codex. Opening the guide uses the selected account already in
+  memory. The button requests a read-only shared-config preview. The reviewed
   destination and profile precede a separate confirmation to update the login.
   Require the CLI preview's Chrome review identifier for confirmation.
   A change to the reviewed account, store or profile returns the user to review.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -138,6 +139,31 @@ func TestOverviewCommandPaletteSwitchReview(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if a.quickSwitchOpen || !tt.Focused("Search accounts") || a.listScroll.Y != before {
 		t.Fatal("returning from the offscreen account review lost the original focus or scroll position")
+	}
+}
+
+func TestOverviewCommandPaletteLongAccountName(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("looking up a command invoked the switch runner")
+		return runner.ReadResult{}, nil
+	})
+	a.Japanese = true
+	const name = "side-project-integration-batch-end-to-end-test-account"
+	a.Accounts = []Account{{Tool: "codex", Name: name}}
+	tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{TextScale: 1.5}})
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Type("integration")
+	tt.Frame()
+	label := name + " · codex · " + a.text("commandReviewSwitch")
+	option, ok := tt.AccessByRole(ui.RoleOption, label)
+	if !ok || !option.Selected || option.Offscreen {
+		t.Fatal("the clipped command lost its full accessible name or selection", option)
+	}
+	writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), "command-palette-long-ja-dark", tt.Image())
+	tt.Move(option.Bounds.X+option.Bounds.W/2, option.Bounds.Y+option.Bounds.H/2)
+	tt.Advance(2 * time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, label); !ok {
+		t.Fatal("the truncated command has no full-title tooltip")
 	}
 }
 

@@ -179,7 +179,8 @@ describes the update and estimate information available in each mode.
 As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
 Eligible live rows have a separate **Switch** icon that can apply the switch
-directly. To review first, use **Switch options** in the account detail or
+directly, including a managed daemon restart for shared Codex. To review
+first, use **Switch options** in the account detail or
 **Review switch** in the palette. Hover over Switch or Re-login to see the
 named action and account. Use Left and Right within the toolbar to move between
 **Sessions**, **Settings** and **Hide**. The command palette sits beside
@@ -736,8 +737,8 @@ mise-enabled terminal. Directory bindings stay in place, and running sessions
 can keep their original account.
 The CLI owns the credential-store work in both modes.
 
-Leave clients running is the default. Safety flags precede the validated target.
-Preview uses the fixed
+The explicit review defaults to leaving clients running. Safety flags precede
+the validated target. The default preview uses
 `kae use -s --json --dry-run --no-restart <tool> <account>`; the separate Apply
 uses the same target and policy without `--dry-run`. The managed-restart choice
 is available for Codex and replaces `--no-restart` with `--yes`: this allows the CLI's managed codex daemon
@@ -874,7 +875,8 @@ Codex の利用枠に時刻の記録があれば「記録時刻」を表示し�
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
 残る場合は、その行を目印にスクロール位置を保ちます。
 対象の行には「切替」と「再ログイン」のアイコンがあり、カーソルを合わせると操作名と対象が出ます。
-行頭の「切替」はそのまま切り替える場合があります。先に確認するには、行の詳細の「切替オプション」か、
+行頭の「切替」はそのまま切り替える場合があり、共有環境の Codex では管理デーモンが再起動することがあります。
+先に確認するには、行の詳細の「切替オプション」か、
 コマンドパレットの「切替の確認」を開きます。
 右上には「セッション」「設定」「隠す」が並び、左右の矢印キーで移動できます。
 再読み込みの横に、コマンドパレットのアイコンとショートカットを表示します。
@@ -1219,8 +1221,8 @@ ChatGPT が開いている場合は、終了して開き直す前に確認を出
 固定のない作業先の次のプロンプトからツールを起動してください。作業先の固定はそのままです。
 実行中のセッションは元のアカウントを使い続ける場合があります。認証ストアは CLI が管理します。
 
-既定は「既存クライアントを再起動しない」です。安全用のフラグを検証済みの対象名より
-前に置きます。計画は固定した
+確認画面では、初期状態で既存クライアントを再起動しません。安全用のフラグを検証済みの対象名より
+前に置きます。初期状態の計画は
 `kae use -s --json --dry-run --no-restart <tool> <account>`で取得し、別の実行ボタンが
 同じ対象・方針から`--dry-run`だけを外して実行します。再起動の選択は共有環境の Codex に表示し、許可する場合は
 `--no-restart`を`--yes`に置き換えます。これは CLI が管理する codex の常駐処理と、

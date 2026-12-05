@@ -51,6 +51,17 @@ type overviewPalette struct {
 
 type paletteMatch struct{ index, score int }
 
+var paletteIcons = map[string]*ui.SVG{
+	"outlook":  actionIcons["clock"],
+	"sessions": actionIcons["sessions"],
+	"accounts": actionIcons["manage"],
+	"settings": actionIcons["settings"],
+	"project":  actionIcons["folder"],
+	"activity": actionIcons["activity"],
+	"relogin":  actionIcons["key"],
+	"switch":   actionIcons["mark"],
+}
+
 func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) {
 	s := &a.palette
 	if !s.Open {
@@ -136,7 +147,7 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 			for i := first; i < last; i++ {
 				item := s.items[s.matches[i].index]
 				chosen := i == s.selected
-				row := ui.Row(c.Key(item.ID)).Height(rowHeight).MinHeight(rowHeight).Shrink(0).Gap(12).Padding(5, 10).AlignItems(ui.Center).
+				row := ui.Row(c.Key(item.ID)).Height(rowHeight).MinHeight(rowHeight).Shrink(0).Gap(t.Space(2)).Padding(5, 10).AlignItems(ui.Center).
 					Role(ui.RoleOption).Label(item.Title).Description(item.Detail).Checked(chosen).AccessSelected(chosen).
 					PositionInSet(i+1, len(s.matches)).KeepFocus().Disabled(item.Disabled).Radius(6)
 				if chosen {
@@ -145,10 +156,20 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 					row.Background(t.SurfaceHover)
 				}
 				row.Children(func() {
+					kind, _, _ := strings.Cut(item.ID, ":")
+					if icon := paletteIcons[kind]; icon != nil {
+						glyph := ui.Icon(c, icon).Size(16, 16).Shrink(0).AccessHidden(true)
+						if !chosen {
+							glyph.TextColor(t.TextMuted)
+						}
+					}
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						ui.Text(c, item.Title).FontWeight(500).SingleLine()
+						title := ui.Text(c, item.Title).FillWidth().FontWeight(500).SingleLine().TruncateMiddle()
+						if title.Truncated() {
+							row.Tooltip(item.Title)
+						}
 						if item.Detail != "" {
-							text := ui.Text(c, item.Detail).FontSize(12).SingleLine()
+							text := ui.Text(c, item.Detail).FillWidth().FontSize(t.Rem(.8)).SingleLine()
 							if !chosen {
 								text.TextColor(t.TextMuted)
 							}

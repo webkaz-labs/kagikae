@@ -2554,6 +2554,14 @@ Once the new store is selected, the JSON result reports `schema_version: 1`,
 Subsequent `kae run claude <account>` and explicit
 `--shared-config` launches use the selected store.
 
+`kae ls account --cached-only --json` and `kae quota watch --json` can include
+`shared_config_login_at` (RFC3339) on Claude accounts with a managed selection
+whose recorded workspace matches the registered account. This time records
+when the selected shared-config login was applied. `credential` and `relogin_by`
+still describe the saved snapshot. The selection time is local metadata and
+can appear in `--local-only` output. It does not report a login expiry or session
+health and is not saved in quota history.
+
 `kae relogin claude <account> --renew-managed --dry-run --json` checks whether
 the selected macOS Keychain login is eligible and due. Preview uses local
 reads and can check existing locks. It creates neither lock files nor a

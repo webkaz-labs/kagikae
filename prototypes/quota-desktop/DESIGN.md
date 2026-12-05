@@ -259,6 +259,10 @@ Acceptance checks:
   own authentication. The relogin control opens the guide in all three states. A foreground or manual refresh uses stored data. It clears the
   displayed observation until a scheduled check reports it again. Stopping the
   watch also clears the observation.
+- For a matching Claude shared-config selection, the overview shows the local
+  update time. Its tooltip and account details identify the shared login, show
+  its expiry as unknown, and retain the saved snapshot's separate deadline.
+  Use the CLI's `shared_config_login_at` metadata from the cached listing or watch.
 - Saved-authentication views consume the CLI's snapshot `credential`/`relogin_by`
   classification. Missing classification means unknown; it does not establish
   healthy authentication. Usage reset, access-token renewal and the saved expiry

@@ -270,7 +270,7 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	}
 	reading := &a.Accounts[1]
 	details := ui.NewTester(func(c *ui.Context) { a.detail(c, reading, a.Now()) }, 450, 520)
-	if !details.HasText(a.text("sourceLocal")) || !details.HasText(windowName(reading.Usage.Windows[0])+" · 36%") {
+	if !details.HasText(a.text("sourceLocal")) || !details.HasText(windowName(reading.Usage.Windows[0])+" · 残り 64%") {
 		t.Fatal("local account details lost source or usage")
 	}
 	fileTime := "ファイル更新 " + reading.Usage.ObservedAt.Local().Format("01/02 15:04") + " · 取得時刻不明"
@@ -1577,7 +1577,11 @@ func TestQuotaDetailOrdersPeriodsByObservedLimitThenExactEstimate(t *testing.T) 
 	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, now) }, 360, 700)
 	previousY := float32(-1)
 	for _, w := range []Window{full, otherFull, second, first} {
-		label := fmt.Sprintf("%s · %.0f%%", windowName(w), w.Used)
+		value := "100%"
+		if w.Used < 100 {
+			value = fmt.Sprintf("%.0f%% left", 100-w.Used)
+		}
+		label := windowName(w) + " · " + value
 		heading, ok := tt.Find(label)
 		resetLabel := a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + w.ResetsAt.Local().Format("01/02 Mon 15:04")
 		reset, hasReset := tt.Find(resetLabel)
@@ -1601,7 +1605,7 @@ func TestManualQuotaDetailsKeepPeriodsWithoutForecastClaims(t *testing.T) {
 	a.Accounts = []Account{row}
 	a.openDetail(row.key())
 	tt := ui.NewTester(a.View, 360, 640)
-	for _, text := range []string{"5h · 65%", "7d · 10%", testNow.Add(time.Hour).Local().Format("01/02 Mon 15:04"), a.text("resetUnknown")} {
+	for _, text := range []string{"5h · 35% left", "7d · 90% left", testNow.Add(time.Hour).Local().Format("01/02 Mon 15:04"), a.text("resetUnknown")} {
 		if !tt.HasText(text) {
 			t.Fatalf("manual detail lacks %q", text)
 		}

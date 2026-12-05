@@ -212,6 +212,8 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 			label := fmt.Sprintf("7d · %.0f%%", tc.used)
 			if tc.old {
 				label = fmt.Sprintf("7d · %s%.0f%%", a.text("previous"), tc.used)
+			} else if tc.used < 100 {
+				label = fmt.Sprintf("7d · 残り %.0f%%", 100-tc.used)
 			}
 			for _, width := range []int{360, 450} {
 				tt := ui.NewTesterWith(a.View, width, 660, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})

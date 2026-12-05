@@ -63,17 +63,14 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 			card.Border(1, outline)
 		}
 		card.Children(func() {
-			used := usagePercent(w.Used)
-			if old {
-				used = a.text("previous") + used
-			}
+			reading := a.quotaCapacity(w, old)
+			trend := a.currentQuotaTrend(row, w, now)
+			hint := a.quotaTrendHint(trend)
 			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-				heading := windowName(w) + " · " + used
+				heading := windowName(w) + " · " + reading
 				if p.selected {
 					heading += " · " + a.text("forecastSelected")
 				}
-				trend := a.currentQuotaTrend(row, w, now)
-				hint := a.quotaTrendHint(trend)
 				group := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1))
 				if hint != "" {
 					group.Tooltip(hint)
@@ -82,7 +79,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 					label := ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
 					if hint != "" {
 						label.Description(hint)
-						quotaSparkline(c, trend)
+						quotaSparkline(c, trend, true)
 					}
 				})
 				if row.QuotaState == "" || a.localQuotaOnly() {
@@ -97,6 +94,17 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 						Label(reason+" · "+windowName(w)).Description(hint).Tooltip(hint).
 						FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })
 					return
+				}
+				if reason == "" {
+					rough, ttl := a.roughQuotaOutlook(trend, windowForecast(row, w), now)
+					if rough != "" {
+						if ttl > 0 && !c.WindowHidden() {
+							c.After(ttl)
+						}
+						help := a.text("forecastRoughBasis") + "\n" + hint
+						ui.Text(c, rough).Bold().FontSize(t.Rem(.8)).TextColor(t.Text).Description(help).Tooltip(help)
+						return
+					}
 				}
 				if reason == "" {
 					if w.Used >= 100 && reachedObservation {
@@ -151,6 +159,21 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	if row.GlobalMode == "isolated" {
 		ui.Text(c, a.text("isolatedGlobal")+": "+row.IsolatedAccount).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
+}
+
+func (a *App) quotaCapacity(w Window, old bool) string {
+	if old {
+		return a.text("previous") + usagePercent(w.Used)
+	}
+	if w.Used >= 100 {
+		return usagePercent(w.Used)
+	}
+	remaining := 100 - w.Used
+	amount := usagePercent(remaining)
+	if remaining < 1 {
+		amount = "<1%"
+	}
+	return fmt.Sprintf(a.text("quotaCapacity"), amount)
 }
 
 func (row Account) quotaResponseAt(now time.Time) time.Time {

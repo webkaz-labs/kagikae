@@ -69,12 +69,53 @@ func (a *App) quotaTrendHint(trend forecastTrend) string {
 		return ""
 	}
 	first, last := trend[0], trend[len(trend)-1]
-	return fmt.Sprintf(a.text("forecastObservedTrend"), duration(last.at.Sub(first.at)), usagePercent(first.used), usagePercent(last.used))
+	from, to := usagePercent(first.used), usagePercent(last.used)
+	if first.used != last.used && from == to {
+		from, to = fmt.Sprintf("%g%%", first.used), fmt.Sprintf("%g%%", last.used)
+	}
+	return fmt.Sprintf(a.text("forecastObservedTrend"), duration(last.at.Sub(first.at)), from, to)
 }
 
-func quotaSparkline(c *ui.Context, trend forecastTrend) {
+func (a *App) roughQuotaOutlook(trend forecastTrend, f Forecast, now time.Time) (string, time.Duration) {
+	if len(trend) < 2 || (f.State != "insufficient_history" && f.State != "unstable") {
+		return "", 0
+	}
+	first, last := trend[0], trend[len(trend)-1]
+	span, increase := last.at.Sub(first.at), last.used-first.used
+	if span < 5*time.Minute || increase <= 0 {
+		return "", 0
+	}
+	seconds := (100 - last.used) * span.Seconds() / increase
+	if seconds >= f.ResetsAt.Sub(last.at).Seconds() {
+		return a.text("forecastRoughResetFirst"), 0
+	}
+	remaining := time.Duration(seconds*float64(time.Second)) - now.Sub(last.at)
+	if remaining <= 0 {
+		return "", 0
+	}
+	const smallStep = 5 * time.Minute
+	display := "<5m"
+	if remaining >= smallStep {
+		step := smallStep
+		if remaining >= time.Hour {
+			step = 30 * time.Minute
+		}
+		rounded := remaining.Round(step)
+		if rounded >= f.ResetsAt.Sub(now) {
+			rounded = remaining.Truncate(smallStep)
+		}
+		display = compactDuration(rounded)
+	}
+	return fmt.Sprintf(a.text("forecastRoughLimit"), display), remaining
+}
+
+func quotaSparkline(c *ui.Context, trend forecastTrend, detail bool) {
 	width, _ := c.Size()
-	if len(trend) < 2 || width < 400 || c.Preferences().TextScale > 1 {
+	minWidth, chartWidth, chartHeight := float32(400), float32(48), float32(16)
+	if detail {
+		minWidth, chartWidth, chartHeight = 360, 78, 20
+	}
+	if len(trend) < 2 || width < minWidth || c.Preferences().TextScale > 1 {
 		return
 	}
 	t := c.Theme()
@@ -82,7 +123,7 @@ func quotaSparkline(c *ui.Context, trend forecastTrend) {
 	if c.Preferences().HighContrast {
 		color = t.Text
 	}
-	ui.Box(c.Key("quota-sparkline")).Size(48, 16).Shrink(0).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box(c.Key("quota-sparkline")).Size(chartWidth, chartHeight).Shrink(0).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		const inset = 2
 		points := [quotaTrendMaxPoints][2]float32{}
 		first, last := trend[0], trend[len(trend)-1]

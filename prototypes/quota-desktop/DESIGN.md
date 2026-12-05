@@ -488,11 +488,11 @@ Its fictional selection, simulated confirmation and results stay in memory
 and use no CLI runner. Real batch execution is tracked in
 [the authentication maintenance roadmap](../../docs/ROADMAP.md#authentication-maintenance).
 
-Account owns credential evidence and switch status. A fixed-width key icon
-opens the guide from each connected Claude and Codex account row. Use the
-warning style for an expiring saved credential and, when browser sign-in is
-available, for a stale credential or a rejected usage request. Other rows use
-the neutral style. Keep the summary key beside Refresh, with counts in its
+Account owns credential evidence and switch status. A fixed-width, frameless
+key action opens the guide from each connected Claude and Codex account row.
+Use the warning foreground for an expiring saved credential. When browser
+sign-in is available, use it for a stale credential or a rejected usage request.
+Other rows use the neutral style. Keep the summary key beside Refresh, with counts in its
 tooltip and accessible name. Guide instructions distinguish shared and bound
 stores. Keep browser progress and Cancel visible
 in management regardless of its current section, and keep the confirmed result

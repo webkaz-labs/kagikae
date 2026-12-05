@@ -73,49 +73,11 @@ func actionButtonBase(c *ui.Context, icon, label string, showText bool) ui.Eleme
 	})
 }
 
-const (
-	overviewActionSize       = 34
-	accountActionGlyphSize   = 18
-	accountActionIdleOpacity = .1
-)
+const overviewActionSize = 34
 
 func managementIconAction(c *ui.Context, icon, label string) ui.Element {
 	return actionButtonBase(c, icon, label, false).Tooltip(label).
 		Size(overviewActionSize, overviewActionSize).Shrink(0).Padding(0).Center()
-}
-
-func accountAction(c *ui.Context, icon, label string, warning bool, disabledReason string, size, glyphSize float32) ui.Element {
-	t := c.Theme()
-	tone := t.Accent
-	if warning {
-		tone = t.Warning
-	}
-	disabled := disabledReason != ""
-	button := ui.ButtonBase(c).Label(label).Size(size, size).
-		Radius(size / 2).Center().Shrink(0).Disabled(disabled).
-		Background(tone.Alpha(accountActionIdleOpacity)).TextColor(tone)
-	if disabled {
-		button.Description(disabledReason).Tooltip(label + " · " + disabledReason)
-	} else {
-		button.Tooltip(label)
-	}
-	switch {
-	case c.Preferences().HighContrast:
-		button.Background(t.Surface).TextColor(t.Text).Border(1, t.Text)
-		if warning {
-			button.Background(t.Text).TextColor(t.Surface)
-		}
-	case disabled:
-		button.Background(t.SurfaceHover).TextColor(t.TextMuted)
-	case button.Pressed():
-		button.Background(tone.Alpha(.25))
-	case button.Hovered():
-		button.Background(tone.Alpha(.18))
-	}
-	button.Children(func() {
-		ui.Icon(c, actionIcons[icon]).Size(glyphSize, glyphSize).AccessHidden(true)
-	})
-	return button
 }
 
 func toolIdentity(c *ui.Context, tool string) {

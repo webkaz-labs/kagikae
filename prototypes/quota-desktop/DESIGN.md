@@ -164,9 +164,16 @@ Acceptance checks:
   inset card at the lower edge without changing the quota cells or row positions.
   A compact date identifies a saved login deadline in the row, with its full
   meaning available to assistive technology and in the tooltip.
-  The card heading contains the account name and, when available, Switch
-  options. Close the card with Escape or a click outside it, including on
-  the selected row. The outside click only dismisses the card. Focus returns
+  The card fits its contents up to the space available in the lower half. It
+  leaves the provider and account visible in the heading, with Switch options
+  when available. Put remaining capacity, the reset and the eligible estimate
+  in each period card. Show the two periods side by side at standard text size
+  when they fit, and stack them at narrower widths or larger text sizes. A
+  single observation is a dated point in the corresponding card. Distinct saved
+  history stays labelled with its own observation time. Keep provenance and
+  credential evidence available on demand. Close the card with Escape or a
+  click outside it, including on the selected row. The outside click only
+  dismisses the card. Focus returns
   to that row. Put refresh and re-login beside the filters. The refresh
   tooltip describes the source, collection status and any failure. Announce
   refresh progress and failures to assistive technology.
@@ -215,8 +222,9 @@ Acceptance checks:
   the list without starting a read. A switch progress or result shortcut,
   when present, comes before the selected section's controls in the Tab order.
   Group related settings in low-emphasis panels. Keep the state below its
-  label and align controls in a second column when it fits. Stack the controls
-  below the state at narrower widths. Give the heading and navigation a
+  label and align controls in a second column when it fits. Keep compact
+  actions beside the label when there is room. Stack controls below the state
+  when the window is too narrow or the text is enlarged. Give the heading and navigation a
   readable surface in glass themes and place provider marks on small solid
   backplates.
 - In App settings, the menu bar quota setting defaults to Logo only. Choose

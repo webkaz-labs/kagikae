@@ -149,9 +149,9 @@ the remaining accounts in tool and account-name order. The count beside each
 tool reflects the current search. Choose **Accounts** in the command palette to
 inspect the selected account in Management. The Account view gives the
 selected name room and groups its authentication actions and status icons.
-In Management, settings are grouped by purpose. Compact actions stay at the
-right of their settings row. Longer controls can move below the label and status
-in a narrow window. Hover over an icon for its action name.
+In Management, settings are grouped by purpose. Compact actions sit beside
+their setting when there is room. In smaller windows or at larger text sizes,
+actions can move below the label and status. Hover over an icon for its action name.
 Open **Reading details** for exact status and timestamps. Global switching
 has its own panel beside them at wider sizes and below them in a narrow
 layout or with larger text. Review the switch plan to see its impact before
@@ -159,7 +159,9 @@ applying it.
 
 The overview puts the account name above its quota meters. Hover to read the
 full name when it is shortened. Select an account to open a card at the
-bottom while keeping overview rows in place. A row shows a short expiry date
+bottom while keeping overview rows in place. Compare remaining quota, resets,
+and available estimates by period. The cards stack when space is tight.
+A row shows a short expiry date
 when available. Its tooltip
 gives the full estimate. Details start with quota and account actions. Open the
 supporting information for the reading source, age and saved credential status.
@@ -849,14 +851,15 @@ macOS の「アプリ設定」にある「ウィンドウの背景」で、不�
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
 コマンドパレットの「アカウント」で、選択中のアカウントと認証の状態アイコンを確認できます。
-管理画面の設定は用途ごとにまとまっています。小さな操作アイコンは項目の右に並び、名前はツールチップで確認できます。
-幅が狭いとき、横に長い操作は項目名と状態の下に並びます。
+管理画面の設定は用途ごとにまとまっています。余裕があれば操作アイコンは項目の右に並び、名前はツールチップで確認できます。
+幅が狭いときや文字が大きいときは、操作が項目名と状態の下に並びます。
 正確な状態や確認時刻は「取得の詳細」にあります。「全体のアカウント切替」は
 別のまとまりで、幅が広いと横、狭い場合や文字が大きい場合は下に並びます。
 切替の計画で適用前に影響範囲を確認できます。
 
 一覧では利用枠の上に名前を表示し、省略された名前はツールチップで確認できます。
-アカウントを選ぶと、一覧の行を動かさずに下部に詳細カードが開きます。期限目安のある行には短い日付を出し、
+アカウントを選ぶと、一覧の行を動かさずに下部に詳細カードが開きます。期間ごとに残量・リセット・取得できた予測を確認できます。
+幅が狭いときは期間のカードが縦に並びます。期限目安のある行には短い日付を出し、
 ツールチップで日時を確認できます。詳細には利用枠とアカウント操作をまとめ、
 取得元・記録の経過・保存済み認証は必要なときに開いて確認できます。
 Codex の利用枠に時刻の記録があれば「記録時刻」を表示し、そのツールチップで

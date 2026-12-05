@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
@@ -438,7 +440,8 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 		{"failure", "", 500, 1, constants.QuotaRequestFailed, constants.UsageDeliveryLocalFile},
 		{"rejected", "stale", http.StatusUnauthorized, 1, constants.QuotaRequestFailed, constants.UsageDeliveryLocalFile},
 		{"stale-remote-failure", "stale", 500, 1, constants.QuotaRequestFailed, constants.UsageDeliveryLocalFile},
-		{"fresh-remote", "fresh", 200, 0, constants.QuotaCacheReplay, constants.UsageDeliveryLocalFile},
+		{"fresh-remote", "fresh", 200, 0, constants.QuotaCacheReplay, constants.UsageDeliveryCacheReplay},
+		{"future-remote", "future", 200, 1, constants.QuotaSampled, constants.UsageDeliveryRemoteResponse},
 		{"recent-failure", "backoff", 200, 0, constants.QuotaCooldown, constants.UsageDeliveryLocalFile},
 		{"unwritable-cache", "invalid", 200, 0, constants.QuotaUnavailable, constants.UsageDeliveryLocalFile},
 	} {
@@ -446,7 +449,8 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 			chdirTemp(t)
 			app := testApp(t, nil)
 			quotaTestAccount(t, app, constants.ToolClaude, "main", "")
-			start := app.Now()
+			capturedAt := app.Now().UTC()
+			start := capturedAt.Add(2 * time.Hour)
 			clock := start
 			app.Now = func() time.Time { return clock }
 			st := state.New()
@@ -460,10 +464,12 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 			if err := os.Chtimes(path, mod, mod); err != nil {
 				t.Fatal(err)
 			}
-			entry := usageEntry{Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote, ObservedAt: start, Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 77, ResetsAt: start.Add(4 * time.Hour)}}}
+			entry := usageEntry{Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote, ObservedAt: start, CapturedAt: capturedAt, Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 77, ResetsAt: start.Add(4 * time.Hour)}}}
 			switch tc.prime {
 			case "stale":
 				entry.ObservedAt = start.Add(-time.Hour)
+			case "future":
+				entry.ObservedAt = start.Add(time.Minute)
 			case "backoff":
 				entry.ObservedAt = start.Add(-time.Hour)
 				entry.ProbedAt = &start
@@ -499,8 +505,14 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 				if len(samples) != 1 || row.Usage.Windows[0].UsedPercent != 65 {
 					t.Fatalf("response lost: %+v", row)
 				}
-			} else if len(samples) != 0 || len(row.Forecasts) != 0 || row.Usage.Windows[0].UsedPercent != 10 || row.Usage.ObservedAt != mod.Format(time.RFC3339) {
-				t.Fatalf("fallback gained response evidence: %+v samples=%v", row, samples)
+			} else {
+				wantPercent, wantAt := 10.0, mod
+				if tc.delivery == constants.UsageDeliveryCacheReplay {
+					wantPercent, wantAt = 77, entry.ObservedAt
+				}
+				if len(samples) != 0 || len(row.Forecasts) != 0 || row.Usage.Windows[0].UsedPercent != wantPercent || row.Usage.ObservedAt != wantAt.Format(time.RFC3339) {
+					t.Fatalf("wrong fallback or replay evidence: %+v samples=%v", row, samples)
+				}
 			}
 			cache, writable := loadUsageCache(app.Paths.UsageCacheFile())
 			got, _ := cache.byAccount(constants.ToolClaude, "main")
@@ -509,7 +521,7 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 					t.Fatal("invalid cache changed")
 				}
 			} else if tc.status == 200 && tc.hits == 1 {
-				if got.Origin != constants.UsageOriginRemote || got.Windows[0].UsedPercent != 65 || got.SourcePath != "" {
+				if got.Origin != constants.UsageOriginRemote || got.Windows[0].UsedPercent != 65 || got.SourcePath != "" || !got.CapturedAt.Equal(capturedAt) {
 					t.Fatalf("stale resolver overwrite: %+v", got)
 				}
 			} else if tc.hits == 1 {
@@ -521,6 +533,122 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 			next, more, err := collector.tickWithUsage(t.Context(), true, func(quotaSnapshot) error { t.Fatal("baseline repeated"); return nil })
 			if err != nil || hits != tc.hits || len(more) != 0 || len(next.Accounts[0].Forecasts) != 0 {
 				t.Fatalf("extra request/sample within cooldown: hits=%d samples=%v %v", hits, more, err)
+			}
+		})
+	}
+}
+
+func TestCLIQuotaChoosesCurrentCacheForStaleLocalRecord(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		localAge   time.Duration
+		remoteAge  time.Duration
+		wantCache  bool
+		recapture  bool
+		statusline bool
+		resetLocal bool
+	}{
+		{"stale local", time.Hour, time.Minute, true, false, false, false},
+		{"current local", 30 * time.Second, time.Minute, false, false, false, false},
+		{"cache from an earlier capture", time.Hour, time.Minute, false, true, false, false},
+		{"cache in the future", time.Hour, -time.Minute, false, false, false, false},
+		{"newer account statusline", time.Hour, time.Minute, false, false, true, false},
+		{"local reset after provider and statusline", 15 * time.Second, time.Minute, false, false, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chdirTemp(t)
+			app := testApp(t, nil)
+			const tool = constants.ToolClaude
+			quotaTestAccount(t, app, tool, "main", "")
+			capturedAt := app.Now().UTC()
+			now := capturedAt.Add(2 * time.Minute)
+			app.Now = func() time.Time { return now }
+			st := state.New()
+			st.Active[tool] = "main"
+			if err := state.Save(app.Paths.StateFile(), st); err != nil {
+				t.Fatal(err)
+			}
+			local := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, "main"), "usage-exact.json")
+			localAt := now.Add(-tc.localAge)
+			resetAt := now.Add(72 * time.Hour)
+			if tc.resetLocal {
+				resetAt = localAt
+			}
+			writeFile(t, local, fmt.Sprintf(`{"sevenDay":{"usedPercent":20,"resetsAt":%d}}`, resetAt.Unix()))
+			if err := os.Chtimes(local, localAt, localAt); err != nil {
+				t.Fatal(err)
+			}
+			wantLocal, wantLocalAt := 20.0, localAt
+			if tc.statusline {
+				dir := app.Paths.AccountDir(tool, "main")
+				acc, found, err := account.Load(dir)
+				if err != nil || !found {
+					t.Fatalf("load Claude fixture: %v", err)
+				}
+				acc.ClaudeIdentityDigest = claudeadapter.OAuthIdentityDigest([]byte(claudeOAuthAccount("fixture-main", "you@example.com")))
+				if err := account.Save(dir, acc); err != nil {
+					t.Fatal(err)
+				}
+				wantLocal, wantLocalAt = 29, now.Add(-30*time.Second)
+				if tc.resetLocal {
+					wantLocalAt = now.Add(-time.Hour)
+				}
+				raw := fmt.Appendf(nil, `{"rate_limits":{"seven_day":{"used_percentage":29,"resets_at":%d}}}`, now.Add(72*time.Hour).Unix())
+				if _, err := formatClaudeStatusline(raw, wantLocalAt, func() (string, string) {
+					return dir, acc.ClaudeIdentityDigest
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), wantLocalAt, wantLocalAt); err != nil {
+					t.Fatal(err)
+				}
+			}
+			remoteAt := now.Add(-tc.remoteAge)
+			const remoteFiveHour, remoteSevenDay = 31, 64
+			entry := usageEntry{
+				Tool: tool, Account: "main", Origin: constants.UsageOriginRemote, ObservedAt: remoteAt, CapturedAt: capturedAt,
+				Windows: []usagelimit.Window{
+					{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: remoteFiveHour, ResetsAt: now.Add(time.Hour)},
+					{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: remoteSevenDay, ResetsAt: now.Add(72 * time.Hour)},
+				},
+			}
+			if tc.recapture {
+				entry.CapturedAt = capturedAt.Add(-time.Minute)
+			}
+			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
+			before := readFile(t, app.Paths.UsageCacheFile())
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				t.Fatal("existing evidence should not require a provider request")
+				return nil, nil
+			})}
+			for _, cachedOnly := range []bool{true, false} {
+				report, err := buildLsWithUsage(t.Context(), app, app.readState(), cachedOnly)
+				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil {
+					t.Fatalf("cached-only=%t: %+v %v", cachedOnly, report, err)
+				}
+				reading := report.Accounts[0].Usage
+				if tc.wantCache {
+					if reading.Observation.Delivery != constants.UsageDeliveryCacheReplay || reading.ObservedAt != remoteAt.Format(time.RFC3339) ||
+						len(reading.Windows) != 2 || reading.Windows[0].UsedPercent != remoteFiveHour || reading.Windows[1].UsedPercent != remoteSevenDay {
+						t.Fatalf("cached-only=%t: latest complete reading was lost: %+v", cachedOnly, reading)
+					}
+				} else if reading.Observation.Delivery != constants.UsageDeliveryLocalFile || reading.ObservedAt != wantLocalAt.Format(time.RFC3339) ||
+					len(reading.Windows) != 1 || reading.Windows[0].UsedPercent != wantLocal {
+					t.Fatalf("cached-only=%t: local reading was displaced: %+v", cachedOnly, reading)
+				}
+				if (cachedOnly || tc.wantCache) && readFile(t, app.Paths.UsageCacheFile()) != before {
+					t.Fatalf("cached-only=%t: cache was overwritten", cachedOnly)
+				}
+			}
+			if tc.recapture || remoteAt.After(now) {
+				saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
+				if err := os.Remove(local); err != nil {
+					t.Fatal(err)
+				}
+				report, err := buildLsWithUsage(t.Context(), app, app.readState(), true)
+				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage != nil {
+					t.Fatalf("unusable provider cache reappeared without the local file: %+v %v", report, err)
+				}
 			}
 		})
 	}

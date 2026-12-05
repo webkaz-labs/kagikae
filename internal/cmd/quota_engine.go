@@ -159,6 +159,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	c.lastTick = start
 	c.scheduleFrom = start
 	cache, writable := loadUsageCache(c.app.Paths.UsageCacheFile())
+	cache.discardObsoleteProviderReadings(inventory, now)
 	report.cacheUnreadable = !writable
 	be, backendErr := c.app.secretBackend()
 	if backendErr == nil {
@@ -400,7 +401,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 					row.liveFileSampledAt = completed
 				}
 				row.Forecasts, samples = c.appendSamples(key, series, view, samples)
-				cache.upsert(usageEntry{Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote, ObservedAt: probeAt, Windows: windows})
+				cache.upsert(usageEntry{Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote, ObservedAt: probeAt, CapturedAt: acc.CapturedAt, Windows: windows})
 			} else {
 				row.State = constants.QuotaRequestFailed
 				entry, _ = cache.byAccount(acc.Tool, acc.Name)
@@ -580,7 +581,6 @@ func (c *quotaCollector) projectLocalUsage(ctx context.Context, captured []accou
 func (app *App) projectQuotaLocalUsage(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners, saved *localUsageProjection, claudeMode claudeUsageMode) (map[toolAccount]usageView, *usageJSON) {
 	views, shared := app.projectLocalReadings(ctx, captured, st, now, cache, owners, saved, claudeMode)
 	replayCachedUsage(views, captured, now, cache)
-	app.addClaudeStatuslineUsage(ctx, views, captured, now, cache, claudeMode)
 	return views, shared
 }
 
@@ -593,6 +593,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	inventory := captured
 	ctx = secret.WithReadCache(ctx)
 	cache, cacheReadable := loadUsageCache(app.Paths.UsageCacheFile())
+	cache.discardObsoleteProviderReadings(inventory, now)
 	var be secret.Backend
 	var credentials map[toolAccount]credentialState
 	var originalCache usageCache

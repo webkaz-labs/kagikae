@@ -164,11 +164,20 @@ func TestSwitchKeepsTheSharedHomeReadingWithTheOutgoingAccount(t *testing.T) {
 	if err := os.Chtimes(path, previous, previous); err != nil {
 		t.Fatal(err)
 	}
+	beforeSwitch, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "main"))
+	if err != nil || !found {
+		t.Fatalf("load main: found=%t, err=%v", found, err)
+	}
+	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
+		Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote,
+		CapturedAt: beforeSwitch.CapturedAt.Add(-time.Hour), ObservedAt: now,
+		Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, UsedPercent: 80, ResetsAt: now.Add(time.Hour)}},
+	}}})
 
 	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
 		t.Fatalf("switch: %s", out)
 	}
-	st, err := state.Load(app.Paths.StateFile())
+	st, err = state.Load(app.Paths.StateFile())
 	if err != nil || st.Active[constants.ToolClaude] != "side" {
 		t.Fatalf("state = %+v, err = %v", st, err)
 	}

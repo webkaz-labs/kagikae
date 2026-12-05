@@ -83,10 +83,11 @@ func projectSeparateClaudeUsage(reader claudeUsageReader, homes []usageHome, dis
 			continue
 		}
 		key := toolAccount{constants.ToolClaude, claim.account}
-		if newerClaudeUsage(claim.reading, display.newest[key]) {
-			display.newest[key] = claim.reading
+		if newerClaudeUsage(claim.reading, display.newest[key].Reading) {
+			record := localUsageReading{Reading: claim.reading, owned: true}
+			display.newest[key] = record
 			if saved != nil {
-				saved.newest[key] = claim.reading
+				saved.newest[key] = record
 			}
 		}
 	}

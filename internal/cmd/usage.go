@@ -114,6 +114,7 @@ type usageEntry struct {
 	SourcePath  string              `json:"source_path,omitempty"`
 	ModTimeUnix int64               `json:"mod_time_unix,omitempty"`
 	ObservedAt  time.Time           `json:"observed_at"`
+	CapturedAt  time.Time           `json:"captured_at,omitzero"`
 	Windows     []usagelimit.Window `json:"windows"`
 	// ProbedAt is when a usage request for this account last failed. It holds
 	// the next request back for usageReadingTTL. A new reading replaces the
@@ -144,9 +145,10 @@ func (app *App) accountReadings(ctx context.Context, captured []account.Account,
 // cached, and the account's remembered reading of that file is dropped
 // (credentialKeys.vetoes).
 //
-// Cache second. An account with no current local file keeps the last reading,
-// until every window in it has reset. A file the tool rewrote so that every
-// window has reset drops that memory; a network reading taken after the
+// Cache second. A current provider reading from the same capture can replace
+// a stale local observation. Without a current local file, the account keeps
+// the last reading until every window in it has reset. A file rewritten with
+// every window reset drops that memory; a network reading taken after the
 // rewrite is kept. A remembered reading, whatever its origin, is asked again
 // once it is usageReadingTTL old or any window in it has reset; a file this
 // listing just read is current and is not. A failed request holds the next one
@@ -172,7 +174,6 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 		}
 	}
 	views, shared := app.projectLocalReadings(ctx, captured, st, now, &cache, nil, nil, claudeMode)
-	app.addClaudeStatuslineUsage(ctx, views, captured, now, &cache, claudeMode)
 	var probe []account.Account
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
@@ -216,15 +217,16 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 			entry.ProbedAt = &probedAt
 			cache.upsert(entry)
 		}
-		for key, view := range probed {
-			views[key] = view
-			cache.upsert(usageEntry{
-				Tool: key.tool, Account: key.account, Origin: constants.UsageOriginRemote,
-				ObservedAt: view.ObservedAt, Windows: view.Windows,
-			})
-		}
 		for _, acc := range probe {
 			key := toolAccount{acc.Tool, acc.Name}
+			if view, ok := probed[key]; ok {
+				views[key] = view
+				cache.upsert(usageEntry{
+					Tool: key.tool, Account: key.account, Origin: constants.UsageOriginRemote,
+					ObservedAt: view.ObservedAt, CapturedAt: acc.CapturedAt, Windows: view.Windows,
+				})
+				continue
+			}
 			if _, ok := views[key]; ok {
 				continue
 			}
@@ -370,6 +372,8 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 }
 
 func (app *App) projectLocalReadings(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners, saved *localUsageProjection, claudeMode claudeUsageMode) (map[toolAccount]usageView, *usageJSON) {
+	cache.discardObsoleteProviderReadings(captured, now)
+	beforeLocal := usageCache{Entries: slices.Clone(cache.Entries)}
 	display := newLocalUsageProjection(cache, owners)
 	display.claudeMode = claudeMode
 	if claudeMode.separatesClaude() {
@@ -390,7 +394,31 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 		Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
 		ObservedAt: reading.ModTime, Windows: usagelimit.Fresh(reading.Windows, now),
 	}
-	return display.views(now), shared.report()
+	views := display.views(now)
+	app.addClaudeStatuslineUsage(ctx, views, captured, now, cache, claudeMode)
+	for _, acc := range captured {
+		key := toolAccount{acc.Tool, acc.Name}
+		local, ok := views[key]
+		projected, hasFile := display.newest[key]
+		// A shared file's cache entry remembers its owner across switches.
+		if !ok || !usageOld(local.ObservedAt, now) || hasFile && !projected.owned {
+			continue
+		}
+		entry, found := beforeLocal.byAccount(key.tool, key.account)
+		if !found || acc.CapturedAt.IsZero() || !entry.CapturedAt.Equal(acc.CapturedAt) ||
+			!quotaRemoteCacheCurrent(entry, now) {
+			continue
+		}
+		if hasFile && projected.ModTime.After(entry.ObservedAt) {
+			continue
+		}
+		cache.upsert(entry)
+		views[key] = usageView{
+			Source: constants.UsageSourceCache, Delivery: constants.UsageDeliveryCacheReplay,
+			ObservedAt: entry.ObservedAt, Windows: usagelimit.Normalize(entry.Windows),
+		}
+	}
+	return views, shared.report()
 }
 
 type claudeUsageMode uint8
@@ -411,13 +439,18 @@ type localUsageProjection struct {
 	cache                  *usageCache
 	owners                 *sharedUsageOwners
 	nextOwners             map[sharedUsageHome]sharedUsageOwner
-	newest                 map[toolAccount]usagelimit.Reading
+	newest                 map[toolAccount]localUsageReading
 	separateSharedClaudeAt time.Time
 	sharedClaude           usagelimit.Reading
 }
 
+type localUsageReading struct {
+	usagelimit.Reading
+	owned bool
+}
+
 func newLocalUsageProjection(cache *usageCache, owners *sharedUsageOwners) localUsageProjection {
-	p := localUsageProjection{cache: cache, owners: owners, newest: map[toolAccount]usagelimit.Reading{}}
+	p := localUsageProjection{cache: cache, owners: owners, newest: map[toolAccount]localUsageReading{}}
 	if owners != nil {
 		p.nextOwners = make(map[sharedUsageHome]sharedUsageOwner, len(owners.homes))
 	}
@@ -474,7 +507,7 @@ func (p *localUsageProjection) assign(ctx context.Context, keys *credentialKeys,
 		p.nextOwners[sharedHome] = next
 	}
 	if prev, exists := p.newest[key]; !exists || reading.ModTime.After(prev.ModTime) {
-		p.newest[key] = reading
+		p.newest[key] = localUsageReading{Reading: reading, owned: home.pathOwned}
 	}
 }
 
@@ -559,7 +592,8 @@ func (p *localUsageProjection) complete(now time.Time, local map[toolAccount]usa
 		p.owners.homes = p.nextOwners
 	}
 	cache := p.cache
-	for key, reading := range p.newest {
+	for key, record := range p.newest {
+		reading := record.Reading
 		fresh := usagelimit.Fresh(reading.Windows, now)
 		if len(fresh) == 0 {
 			// The tool rewrote the file and every window in it has reset.
@@ -626,6 +660,7 @@ func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets 
 	if !writable && app.nextQuotaHandoff == nil {
 		return
 	}
+	cache.discardObsoleteProviderReadings(captured, app.Now())
 	keys := &credentialKeys{app: app, captured: captured}
 	changed := false
 	for tool, candidates := range app.usageHomes(captured, st, false) {
@@ -1054,6 +1089,18 @@ func (c *usageCache) byAccount(tool, account string) (usageEntry, bool) {
 		}
 	}
 	return usageEntry{}, false
+}
+
+func (c *usageCache) discardObsoleteProviderReadings(accounts []account.Account, now time.Time) {
+	captures := make(map[toolAccount]time.Time, len(accounts))
+	for _, acc := range accounts {
+		captures[toolAccount{acc.Tool, acc.Name}] = acc.CapturedAt
+	}
+	c.Entries = slices.DeleteFunc(c.Entries, func(entry usageEntry) bool {
+		capturedAt, known := captures[toolAccount{entry.Tool, entry.Account}]
+		return known && entry.Origin == constants.UsageOriginRemote && !entry.CapturedAt.IsZero() &&
+			(!entry.CapturedAt.Equal(capturedAt) || entry.ObservedAt.Before(capturedAt) || entry.ObservedAt.After(now))
+	})
 }
 
 func (c *usageCache) bySource(path string, mod time.Time) (usageEntry, bool) {

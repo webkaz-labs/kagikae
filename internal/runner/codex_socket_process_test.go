@@ -14,14 +14,18 @@ func TestProbeCodexSocketUnused(t *testing.T) {
 	for _, test := range []struct {
 		name            string
 		pgrep, lsof     int
+		record          string
 		warning, unused bool
 	}{
-		{"socket argument matched", 0, 1, false, false},
-		{"working directory matched", 1, 0, false, false},
-		{"neither matched", 1, 1, false, true},
-		{"process list unavailable", 3, 1, false, false},
-		{"working directory inspection incomplete", 1, 1, true, false},
-		{"launch failed", -1, 1, false, false},
+		{name: "socket argument matched", pgrep: 0, lsof: 1, record: "123\n"},
+		{name: "working directory matched", pgrep: 1, lsof: 0, record: "p123\n"},
+		{name: "neither matched", pgrep: 1, lsof: 1, unused: true},
+		{name: "open descriptor without a working directory match", pgrep: 1, lsof: 0, unused: true},
+		{name: "working directory record accompanying a failure", pgrep: 1, lsof: 1, record: "p123\n"},
+		{name: "unexpected successful empty process list", pgrep: 0, lsof: 1},
+		{name: "process list unavailable", pgrep: 3, lsof: 1},
+		{name: "working directory inspection incomplete", pgrep: 1, lsof: 0, warning: true},
+		{name: "launch failed", pgrep: -1, lsof: 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			const socket = "/tmp/kae-codex-tui-123/app.sock"
@@ -38,8 +42,11 @@ func TestProbeCodexSocketUnused(t *testing.T) {
 						_, _ = io.WriteString(cmd.Stderr, "process inspection incomplete")
 					}
 				}
-				if !slices.Equal(cmd.Args, want) || cmd.Stdout != nil || cmd.Stderr == nil {
+				if !slices.Equal(cmd.Args, want) || cmd.Stdout == nil || cmd.Stderr == nil {
 					t.Fatalf("unexpected process query: %v", cmd.Args)
+				}
+				if (calls == 1 && status == 0) || calls == 2 {
+					_, _ = io.WriteString(cmd.Stdout, test.record)
 				}
 				if status < 0 {
 					return errors.New("could not start pgrep")

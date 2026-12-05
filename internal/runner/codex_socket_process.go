@@ -27,16 +27,26 @@ func CodexSocketUnused(ctx context.Context, socket, home string) bool {
 func probeCodexSocketUnused(ctx context.Context, socket, home string, run func(*exec.Cmd) error) bool {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	noMatch := func(name string, args ...string) bool {
+	noMatch := func(emptySuccess bool, name string, args ...string) bool {
 		cmd := exec.CommandContext(ctx, name, args...)
+		records := boundedQueryOutput{cancel: cancel}
 		warnings := boundedQueryOutput{cancel: cancel}
-		cmd.Stderr = &warnings
+		cmd.Stdout, cmd.Stderr = &records, &warnings
+		err := run(cmd)
+		if ctx.Err() != nil || len(records.data) != 0 || len(warnings.data) != 0 || records.overflow || warnings.overflow {
+			return false
+		}
+		if err == nil {
+			return emptySuccess
+		}
 		var exited *exec.ExitError
-		return errors.As(run(cmd), &exited) && exited.ExitCode() == 1 &&
-			len(warnings.data) == 0 && !warnings.overflow && ctx.Err() == nil
+		return errors.As(err, &exited) && exited.ExitCode() == 1
 	}
+
 	// The App Server starts in its shared home. Check that kernel-held
-	// directory as well, since pgrep can lack a process's full argv.
-	return noMatch("/usr/bin/pgrep", "-u", strconv.Itoa(os.Geteuid()), "-f", "--", regexp.QuoteMeta(socket)) &&
-		noMatch("/usr/sbin/lsof", "-nP", "-a", "-d", "cwd", "-F", "p", "--", home)
+	// directory as well, since pgrep can lack a process's full argv. Darwin
+	// lsof can exit successfully without emitting any cwd PID records when
+	// the directory is open through a descriptor, including kae's own fence.
+	return noMatch(false, "/usr/bin/pgrep", "-u", strconv.Itoa(os.Geteuid()), "-f", "--", regexp.QuoteMeta(socket)) &&
+		noMatch(true, "/usr/sbin/lsof", "-nP", "-a", "-d", "cwd", "-F", "p", "--", home)
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On macOS, Codex shared-config startup can recover an orphaned App Server
+  reference when the process checks find no matching socket or working directory
+  even if a process has the directory open through a file descriptor.
+
 - `kae mise shared-login enable` registers ordinary Claude and Codex launches
   with the managed login in mise-activated shells. Other shells can load the
   same launch behavior with `kae completion <shell> --shared-login`.

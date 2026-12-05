@@ -548,7 +548,9 @@ separately. Local-only mode leaves the live login unverified.
 
 The key beside Refresh opens the re-login list regardless of the current
 tool filter. A highlighted key shows the counts of stale and expiring saved
-Claude and Codex logins in its tooltip and accessible name. The neutral key
+Claude and Codex logins in its tooltip and accessible name. For the current
+Claude account using a managed shared-config login, the saved login's expiry
+is available in details. The neutral key
 opens all registered Claude and Codex accounts, including unknown verdicts.
 Returning from a guide restores focus and preserves the filter. Both entries
 use the account list already loaded in the app.
@@ -1067,6 +1069,7 @@ Codexの案内や、概要でアカウントを選んで開いた案内では、
 期限間近・再ログインが必要・利用枠取得で認証を拒否された場合も、案内から復旧手順を開けます。
 再取得の隣にある鍵アイコンから、現在の絞り込みにかかわらず再ログインの候補を開けます。
 鍵が強調されているときは、ツールチップと読み上げで Claude と Codex の失効・期限間近の件数を確認できます。
+Claude で共有実行用ログインが選ばれている場合は、保存済み認証の期限目安を詳細で確認できます。
 案内から戻ると元の項目にフォーカスが戻り、絞り込みも保たれます。
 CLI に未接続のときは「管理」→「アカウント」の「一括再ログインを試す」で、
 架空アカウントを選び、1件ずつ承認して成功・失敗・スキップを確認できます。

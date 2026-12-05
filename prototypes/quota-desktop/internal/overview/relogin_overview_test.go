@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +11,39 @@ import (
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
+
+func TestOverviewReloginWarningUsesSelectedLoginScope(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("relogin warning classification invoked the CLI runner")
+		return runner.ReadResult{}, nil
+	})
+	a.Manage = func() {}
+	a.Japanese = true
+	a.Accounts = []Account{
+		{
+			Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", Credential: "expiring",
+			ReloginBy: testNow.Add(72 * time.Hour), SharedConfigLoginAt: testNow.Add(-time.Hour),
+		},
+		{Tool: "claude", Name: "side", GlobalMode: "shared", Credential: "stale"},
+	}
+	accounts, warnings := a.reloginOverviewAccounts()
+	if len(accounts) != 2 || len(warnings) != 1 || warnings[0].Name != "side" || a.isReloginOverviewCandidate(accounts[0]) {
+		t.Fatalf("the selected shared login inherited its saved snapshot warning: accounts=%d warnings=%+v", len(accounts), warnings)
+	}
+	if a.reloginRowWarns(accounts[0]) || !a.canOpenReloginGuide(accounts[0]) {
+		t.Fatal("the selected shared login should keep a neutral re-login action")
+	}
+	if details := a.credentialDescription(accounts[0]); !strings.Contains(details, a.text("savedAuthDeadline")) ||
+		!strings.Contains(details, a.text("claudeSharedLoginDeadlineUnknown")) {
+		t.Fatal("the saved estimate and shared login status should stay available in details", details)
+	}
+	for i := range a.Accounts {
+		a.Accounts[i].GlobalMode, a.Accounts[i].IsolatedAccount = "isolated", "main"
+	}
+	if _, warnings := a.reloginOverviewAccounts(); len(warnings) != 2 {
+		t.Fatal("a shared login hid a warning for the isolated selection", warnings)
+	}
+}
 
 func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {

@@ -207,12 +207,13 @@ func (a *App) reloginGuideAvailable(row Account) bool {
 }
 
 func (a *App) canOpenReloginGuide(row Account) bool {
-	return a.reloginGuideAvailable(row) && (row.Tool == "codex" || a.reloginRowWarns(row))
+	return a.reloginGuideAvailable(row) && (row.Tool == "codex" || a.selectedManagedClaudeSharedLogin(row) || a.reloginRowWarns(row))
 }
 
 func (a *App) reloginRowWarns(row Account) bool {
-	return a.reloginApprovalPending(row) || row.Credential == "expiring" || a.canBrowserRelogin(row) &&
-		(row.Credential == "stale" || row.RequestAuthentication == quotaRequestAuthRejected)
+	credential := a.savedCredentialForReloginWarning(row)
+	return a.reloginApprovalPending(row) || credential == "expiring" || a.canBrowserRelogin(row) &&
+		(credential == "stale" || row.RequestAuthentication == quotaRequestAuthRejected)
 }
 
 func (a *App) openReloginGuide(key string) {

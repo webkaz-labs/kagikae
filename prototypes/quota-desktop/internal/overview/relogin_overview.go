@@ -16,7 +16,21 @@ const (
 )
 
 func (a *App) isReloginOverviewCandidate(row Account) bool {
-	return a.reloginGuideAvailable(row) && (row.Credential == "stale" || row.Credential == "expiring")
+	credential := a.savedCredentialForReloginWarning(row)
+	return a.reloginGuideAvailable(row) && (credential == "stale" || credential == "expiring")
+}
+
+func (a *App) selectedManagedClaudeSharedLogin(row Account) bool {
+	return row.Tool == "claude" && row.GlobalMode == "shared" && !row.SharedConfigLoginAt.IsZero() && a.globalSwitchSelected(row)
+}
+
+func (a *App) savedCredentialForReloginWarning(row Account) string {
+	// Shared-config has its own selected login. The saved copy's expiry is
+	// still shown in details, separate from warnings about the selected login.
+	if a.selectedManagedClaudeSharedLogin(row) {
+		return ""
+	}
+	return row.Credential
 }
 
 func (a *App) reloginOverviewAccounts() (accounts, candidates []Account) {
@@ -26,7 +40,7 @@ func (a *App) reloginOverviewAccounts() (accounts, candidates []Account) {
 			continue
 		}
 		accounts = append(accounts, row)
-		switch row.Credential {
+		switch a.savedCredentialForReloginWarning(row) {
 		case "stale":
 			candidates = append(candidates, row)
 		case "expiring":

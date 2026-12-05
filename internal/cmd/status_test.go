@@ -418,6 +418,7 @@ func isolateProcessEnv(t *testing.T, app *App) {
 	t.Setenv(constants.EnvKaeClaudeDriver, "file")
 	for _, name := range []string{
 		"CODEX_HOME", "CLAUDE_CONFIG_DIR", "COPILOT_HOME", "CLAUDE_SECURESTORAGE_CONFIG_DIR",
+		"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL",
 		"OPENCODE_AUTH_CONTENT", "MISE_CONFIG_DIR", "KAE_PROFILE", "KAE_FINGERPRINT",
 	} {
 		t.Setenv(name, "") // registers the restore

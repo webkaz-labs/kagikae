@@ -387,6 +387,23 @@ macOS でファイルドライバーを明示すると、アカウントごと�
 独立環境とツリーモードで共有する項目は `isolated_shared_items` で明示します。ツールごとの
 対応と設定形式は [CLI.md](CLI.md)・[DATA-MODEL.md](DATA-MODEL.md) を確認してください。
 
+### 普段のコマンドで共有設定の認証を使う
+
+zsh では `eval "$(kae completion zsh --shared-login)"` を起動設定に記載します。
+bash では `zsh` を `bash` に替えます。fish では `kae completion fish --shared-login | source` を使います。
+
+以後、シェルで `claude` や `codex` を起動すると、`kae use` で選択中のアカウントを
+`kae run --shared-config` と同じ経路で開きます。初回のログインと再ログインは
+`kae relogin <tool> <account> --scope shared-config` で行います。
+認証が用意できていない場合は、そのアカウントの準備を案内します。
+
+有効なディレクトリ固定、独立モード、明示した設定先がある場合はそちらの選択が使われます。
+設定が未反映なら、mise を有効にしてから対象ディレクトリに入り直してください。
+共有設定のセッションをもう一つ開くときは、別の通常のターミナルから起動します。
+既存の `claude` や `codex` のエイリアスがある場合は、シェル関数が使われるよう外してください。
+シェル関数を経由せずに起動するには `command claude` または `command codex` を使います。
+アプリから直接起動したセッションは、アプリ側の認証経路を使います。
+
 ## mise と補完の設定
 
 設定の所有範囲を区別します。

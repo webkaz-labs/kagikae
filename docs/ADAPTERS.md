@@ -1594,6 +1594,9 @@ and restores the previous login.
 
 ### Claude shared-config launch
 
+The [ordinary-shell route](CLI.md#use-the-managed-login-from-ordinary-shell-commands)
+requires a selected provider-owned generation for the account.
+
 `kae run claude <account>` defaults to `--shared-config` and uses the account's existing credential
 store and a separate config directory under
 `isolation/global/claude/<account>/.shared-run/`. Claude's identity cache stays
@@ -1700,6 +1703,10 @@ value is withdrawn while an account is active, a new launch returns
 The credential and identity data stay in the stores selected for the launch.
 
 ### Codex shared-config launch
+
+The [ordinary-shell route](CLI.md#use-the-managed-login-from-ordinary-shell-commands)
+prepares an empty managed store for official relogin when necessary. It leaves
+the snapshot's credential in the snapshot.
 
 `kae run codex <account>` defaults to `--shared-config` for a captured file
 login and uses a separate, private

@@ -206,7 +206,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 				if err := app.checkLinkedCodexSharedInstructions(home); err != nil {
 					return "", nil, err
 				}
-				if err := app.checkCodexSharedAuth(ctx, target.Account, home, nil); err != nil {
+				if err := app.checkCodexSharedAuth(ctx, target.Account, home, nil, launch.existingLogin); err != nil {
 					return "", nil, err
 				}
 				return socket, codexTUIEnv(home, target), nil

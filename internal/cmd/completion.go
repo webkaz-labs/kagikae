@@ -38,7 +38,7 @@ func commandCandidates() []string {
 
 // CmdCompletion emits a shell completion script and optionally installs it:
 //
-//	kae completion <bash|zsh|fish> [--install | --no-function]
+//	kae completion <bash|zsh|fish> [--install | --no-function | --shared-login]
 //
 // The emitted script is dynamic — it calls `kae __complete` (complete.go) at
 // completion time rather than baking a static word list, so candidates always
@@ -51,9 +51,9 @@ func commandCandidates() []string {
 // (opt-in), or print-only (what the bare command prints).
 func CmdCompletion(_ context.Context, args []string) int {
 	flags, positionals := splitArgs(args)
-	var install, refresh, noFunction bool
+	var install, refresh, noFunction, sharedLogin bool
 	opts, ok := parseCommon("completion", flags, false, func(fs *flag.FlagSet) {
-		registerCompletionFlags(fs, &install, &refresh, &noFunction)
+		registerCompletionFlags(fs, &install, &refresh, &noFunction, &sharedLogin)
 	})
 	if !ok {
 		return constants.ExitUsage
@@ -61,13 +61,13 @@ func CmdCompletion(_ context.Context, args []string) int {
 	// --refresh rewrites whatever is already registered, across shells, so it
 	// takes no shell argument and does not combine with --install.
 	if refresh {
-		if install || noFunction || len(positionals) != 0 {
+		if install || noFunction || sharedLogin || len(positionals) != 0 {
 			return usageLine("completion --refresh")
 		}
 		return runCompletionRefresh(newApp(opts.ConfigPath), opts)
 	}
-	if len(positionals) != 1 || (install && noFunction) {
-		return usageLine("completion <bash|zsh|fish> [--install | --no-function] | " + toolName + " completion --refresh")
+	if len(positionals) != 1 || install && noFunction || sharedLogin && (install || noFunction) {
+		return usageLine("completion <bash|zsh|fish> [--install | --no-function | --shared-login] | " + toolName + " completion --refresh")
 	}
 	shell := positionals[0]
 	script, ok := completionScript(shell)
@@ -79,6 +79,9 @@ func CmdCompletion(_ context.Context, args []string) int {
 			fmt.Print(script)
 		} else {
 			fmt.Print(completionEvalScript(shell))
+			if sharedLogin {
+				fmt.Print(sharedLoginShellFunctions(shell))
+			}
 		}
 		return constants.ExitOK
 	}
@@ -111,6 +114,25 @@ func completionScript(shell string) (string, bool) {
 func completionEvalScript(shell string) string {
 	script, _ := completionScript(shell)
 	return script + shellFunctionScript(shell)
+}
+
+func sharedLoginShellFunctions(shell string) string {
+	if shell == "fish" {
+		return `function claude
+    command kae run --current claude -- $argv
+end
+function codex
+    command kae run --current codex -- $argv
+end
+`
+	}
+	return `function claude {
+  command kae run --current claude -- "$@"
+}
+function codex {
+  command kae run --current codex -- "$@"
+}
+`
 }
 
 // shellFunctionScript is the kae shell function (docs/CLI.md § kae open and kae
@@ -242,15 +264,23 @@ _kae() {
   # Consume registered flag values before routing positionals. Like splitArgs,
   # a bare -- is a flag token; it does not change the parsing mode.
   local valued=" $(kae __complete valued-flags "$cmd" | tr '\n' ' ') "
-  local pending=0 word dry_run=0 verify_browser=0 due=0 watch=0 automatic=0
+  local pending=0 word dry_run=0 verify_browser=0 due=0 watch=0 automatic=0 current=0
   local -a pos=()
   for (( i=2; i<cursor; i++ )); do
     word="${kae_words[i]}"
+    if [ "$word" = -- ] && { [ "$cmd" = run ] || [ "$cmd" = r ]; }; then return; fi
     if [ "$pending" -eq 1 ]; then
       pending=0
       continue
     fi
     case "$word" in
+      --current|-current) current=1 ;;
+      --current=*|-current=*)
+        case "${word#*=}" in
+          1|t|T|TRUE|true|True) current=1 ;;
+          0|f|F|FALSE|false|False) current=0 ;;
+        esac
+        ;;
       --dry-run|-dry-run) dry_run=1 ;;
       --dry-run=*|-dry-run=*)
         case "${word#*=}" in
@@ -321,6 +351,10 @@ _kae() {
   local np=${#pos[@]}
   case "$cmd" in
     use|u|pin|p|run|r)
+      if [ "$current" -eq 1 ] && { [ "$cmd" = run ] || [ "$cmd" = r ]; }; then
+        if [ "$np" -eq 0 ]; then COMPREPLY=( $(compgen -W "claude codex" -- "$cur") ); fi
+        return
+      fi
       if [ "$np" -eq 0 ]; then
         COMPREPLY=( $(compgen -W "$(kae __complete profiles) $(kae __complete tools)" -- "$cur") )
       elif [ "$np" -eq 1 ]; then
@@ -470,14 +504,22 @@ _kae() {
   cmd="${words[2]}"
   local -a valued
   valued=(${(f)"$(kae __complete valued-flags "$cmd")"})
-  local pending=0 word dry_run=0 verify_browser=0 due=0 watch=0 automatic=0
+  local pending=0 word dry_run=0 verify_browser=0 due=0 watch=0 automatic=0 current=0
   for (( i=3; i<CURRENT; i++ )); do
     word="${words[i]}"
+    if [[ "$word" == -- && "$cmd" == (run|r) ]]; then return; fi
     if (( pending )); then
       pending=0
       continue
     fi
     case "$word" in
+      --current|-current) current=1 ;;
+      --current=*|-current=*)
+        case "${word#*=}" in
+          1|t|T|TRUE|true|True) current=1 ;;
+          0|f|F|FALSE|false|False) current=0 ;;
+        esac
+        ;;
       --dry-run|-dry-run) dry_run=1 ;;
       --dry-run=*|-dry-run=*)
         case "${word#*=}" in
@@ -543,6 +585,10 @@ _kae() {
   local np=${#pos[@]}
   case "$cmd" in
     use|u|pin|p|run|r)
+      if (( current )) && [[ "$cmd" == (run|r) ]]; then
+        if (( np == 0 )); then compadd -- claude codex; fi
+        return
+      fi
       if (( np == 0 )); then
         compadd -- ${(f)"$(kae __complete profiles)"} ${(f)"$(kae __complete tools)"}
       elif (( np == 1 )); then
@@ -692,9 +738,11 @@ function __kae_complete
     set -l due 0
     set -l watch 0
     set -l automatic 0
+    set -l current 0
     set -l pos
     for i in (seq 3 $n)
         set -l word $tokens[$i]
+        if test "$word" = --; and contains -- $cmd run r; return; end
         if test $pending -eq 1
             set pending 0
             continue
@@ -722,6 +770,15 @@ function __kae_complete
             set pending 1
         else if string match -rq -- '^--?automatic=' $word
             set automatic 1
+        else if contains -- $word --current -current
+            set current 1
+        else if string match -rq -- '^--?current=' $word
+            switch (string replace -r -- '^--?current=' '' $word)
+                case 1 t T TRUE true True
+                    set current 1
+                case 0 f F FALSE false False
+                    set current 0
+            end
         else if contains -- $word --watch -watch
             set watch 1
         else if string match -rq -- '^--?watch=' $word
@@ -782,6 +839,10 @@ function __kae_complete
     set -l np (count $pos)
     switch $cmd
         case use u pin p run r
+            if test $current -eq 1; and contains -- $cmd run r
+                if test $np -eq 0; printf '%s\n' claude codex; end
+                return
+            end
             if test $np -eq 0
                 kae __complete profiles
                 kae __complete tools

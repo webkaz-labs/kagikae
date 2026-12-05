@@ -489,6 +489,10 @@ completion loaders above; add the rc line for `kae cd`. To write a completion fi
 by hand, use `kae completion zsh --no-function > ~/.zfunc/_kae` (the completion
 alone).
 
+To make ordinary `claude` and `codex` commands in this shell use the same
+managed login as `kae run`, add `--shared-login` to the startup line above.
+See [Use the managed login from ordinary shell commands](docs/CLI.md#use-the-managed-login-from-ordinary-shell-commands).
+
 …or install a completion file:
 
 ```bash

@@ -91,6 +91,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if err != nil {
 		return finish(opts, err)
 	}
+	launch.existingLogin = opts.RunExistingLogin
 	if shared && hasTTY && term.IsTerminal(int(os.Stderr.Fd())) && opts.Format != formatJSON &&
 		!opts.Yes && app.Env.GOOS == "darwin" {
 		launch.browserLogin = codex.VerifyBrowserLogin
@@ -125,7 +126,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	}
 	defer fence.lease.Release()
 	defer fence.close()
-	home, err := app.prepareCodexSharedRun(ctx, target.Account, codexTUILaunch{}, fence)
+	home, err := app.prepareCodexSharedRun(ctx, target.Account, codexTUILaunch{existingLogin: opts.RunExistingLogin}, fence)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -348,7 +349,7 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 	if !fence.current(ctx) {
 		return "", errCodexStoreFenceChanged()
 	}
-	if err := app.checkCodexSharedAuth(ctx, accountName, home, fence.homeRoot); err != nil {
+	if err := app.checkCodexSharedAuth(ctx, accountName, home, fence.homeRoot, launch.existingLogin); err != nil {
 		if err := app.recoverCodexSharedLaunchLogin(ctx, accountName, err, launch, fence); err != nil {
 			return "", err
 		}
@@ -665,7 +666,7 @@ func checkCodexSharedAuthLockAt(root *os.Root, home string) error {
 	return err
 }
 
-func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home string, root *os.Root) error {
+func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home string, root *os.Root, existingLogin bool) error {
 	auth := filepath.Join(home, codexSharedAuthFile)
 	marker := filepath.Join(home, codexSharedSeededFile)
 	if err := checkCodexSharedAuthLockAt(root, home); err != nil {
@@ -693,6 +694,9 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 	case !errors.Is(authErr, fs.ErrNotExist):
 		return authErr
 	case seedErr == nil || root == nil:
+		if existingLogin {
+			return sharedLoginRequired(constants.ToolCodex, accountName)
+		}
 		return errf(constants.ExitAuthMissing, "Codex's private auth.json is missing in %s; log in there before retrying --shared-config", home).
 			withReason(constants.RunReasonCodexSharedLoginRequired)
 	}
@@ -708,6 +712,14 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 	}
 	if (kind != "" && kind != constants.KindFile) || !codexSharedAuthAllowed(saved) {
 		return errf(constants.ExitUnsupported, "Codex --shared-config requires a captured ChatGPT file login")
+	}
+
+	if existingLogin && private == nil {
+		// Mark the store initialized so relogin can open it without seeding the snapshot.
+		if err := patch.WriteFileAtomicNewRoot(root, codexSharedSeededFile, nil, patch.CredentialFileMode); err != nil {
+			return err
+		}
+		return sharedLoginRequired(constants.ToolCodex, accountName)
 	}
 
 	ad := codex.Codex{}

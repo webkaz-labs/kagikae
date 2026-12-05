@@ -97,6 +97,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        sharing settings and sessions via the selected login
   kae run [--dry-run] [--no-prompt] --resume <session-uuid> claude <account>
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
+  kae run --current <claude|codex> [-- ARGS]
+                                       launch with the selected managed login
   kae run --relink-shared-config [--dry-run] claude <account>
                                        back up local overrides and restore shared links
   kae env set|unset|list ...           env-mode profiles (API keys)
@@ -160,6 +162,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the
                                        completion alone, for a completion file)
+  kae completion <shell> --shared-login
+                                       route plain claude and codex through kae run
   kae version | --version | -v
   kae help | --help | -h
 `: `使い方:
@@ -237,6 +241,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        設定とセッションを共有し、指定の認証で起動
   kae run [--dry-run] [--no-prompt] --resume <session-uuid> claude <account>
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
+  kae run --current <claude|codex> [-- ARGS]
+                                       選択中のアカウントの共有設定で起動
   kae run --relink-shared-config [--dry-run] claude <account>
                                        ローカル設定を退避して共有リンクを復元
   kae env set|unset|list ...           環境変数プロファイル（API キー）
@@ -299,6 +305,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae rollback [--to <backup-id>]      バックアップを復元
   kae completion <bash|zsh|fish>       シェル補完のスクリプトと kae のシェル関数を
                                        表示（--no-function: 補完だけ。補完ファイル用）
+  kae completion <shell> --shared-login
+                                       普段の claude と codex を共有設定で起動
   kae version | --version | -v
   kae help | --help | -h
 `,

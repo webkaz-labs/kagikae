@@ -732,6 +732,7 @@ type commonOpts struct {
 	ResidentHook     bool
 	RunNoPrompt      bool
 	RunExec          bool
+	RunExistingLogin bool
 	RunTerminalLocal bool
 	RunPassEnv       []string
 	lockBusyReason   string

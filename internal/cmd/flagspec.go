@@ -139,6 +139,7 @@ func registerPinReviewFlag(fs *flag.FlagSet, digest *string) {
 type runFlagValues struct {
 	shared, isolated, envMode, sharedConfig, relink bool
 	noPrompt, replace, terminalLocal, status        bool
+	current                                         bool
 	profile                                         string
 	passEnv                                         []string
 	pid, thread, resume                             *string
@@ -146,6 +147,7 @@ type runFlagValues struct {
 
 func registerRunFlags(fs *flag.FlagSet, v *runFlagValues) {
 	registerScopeFlags(fs, &v.shared, &v.isolated)
+	fs.BoolVar(&v.current, "current", false, "start Claude or Codex using the selected managed login")
 	fs.BoolVar(&v.envMode, "env", false, "inject the env-profile vars only (no home redirect, no lock)")
 	fs.BoolVar(&v.sharedConfig, "shared-config", false, "share settings and sessions with a private account login")
 	fs.BoolVar(&v.relink, "relink-shared-config", false, "back up Claude's local overrides, restore shared links, and exit")
@@ -204,7 +206,8 @@ func registerUnpinFlags(fs *flag.FlagSet, purge *bool) {
 	fs.BoolVar(purge, "purge", false, "also delete this directory's per-directory keychain credentials (sessions and settings are kept)")
 }
 
-func registerCompletionFlags(fs *flag.FlagSet, install, refresh, noFunction *bool) {
+func registerCompletionFlags(fs *flag.FlagSet, install, refresh, noFunction, sharedLogin *bool) {
+	fs.BoolVar(sharedLogin, "shared-login", false, "also route plain claude and codex commands through kae run --current")
 	fs.BoolVar(install, "install", false, "register the completion script interactively")
 	fs.BoolVar(noFunction, "no-function", false, "print the completion alone, without the kae shell function (the shape of a completion file)")
 	fs.BoolVar(refresh, "refresh", false, "rewrite already-registered completion files from this binary (no shell arg; never creates a new registration)")
@@ -267,7 +270,7 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 	"mise": {extra: func(fs *flag.FlagSet) {
 		registerMiseInitFlags(fs, new(string), new(string), new(bool), new(bool))
 	}},
-	"completion":   {extra: func(fs *flag.FlagSet) { registerCompletionFlags(fs, new(bool), new(bool), new(bool)) }},
+	"completion":   {extra: func(fs *flag.FlagSet) { registerCompletionFlags(fs, new(bool), new(bool), new(bool), new(bool)) }},
 	"preservation": {dryRun: true},
 	"quota":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerQuotaFlags(fs, &quotaFlags{}) }},
 	"rollback":     {dryRun: true, extra: func(fs *flag.FlagSet) { registerRollbackFlags(fs, new(string), new(bool)) }},

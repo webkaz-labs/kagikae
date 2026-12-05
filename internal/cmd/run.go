@@ -104,6 +104,9 @@ func CmdRun(ctx context.Context, args []string) int {
 	if err != nil {
 		return finish(opts, err)
 	}
+	if v.current {
+		return runCurrentArgs(ctx, opts, v, runMode, positionals, childCmd)
+	}
 	if v.status {
 		return runCodexStatusArgs(ctx, opts, v, runMode, positionals, childCmd)
 	}

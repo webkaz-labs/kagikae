@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `kae completion <shell> --shared-login` lets ordinary shell launches use
+  the same managed Claude or Codex login as an explicit shared-config run.
+
 - `KAE_QUOTA_REFRESH_PROJECTION=1` enables the existing `refresh_projection`
   JSON field for requested quota watch snapshots in every watch mode.
 

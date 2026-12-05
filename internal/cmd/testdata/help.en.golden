@@ -74,6 +74,8 @@ Usage:
                                        sharing settings and sessions via the selected login
   kae run [--dry-run] [--no-prompt] --resume <session-uuid> claude <account>
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
+  kae run --current <claude|codex> [-- ARGS]
+                                       launch with the selected managed login
   kae run --relink-shared-config [--dry-run] claude <account>
                                        back up local overrides and restore shared links
   kae env set|unset|list ...           env-mode profiles (API keys)
@@ -137,6 +139,8 @@ Usage:
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the
                                        completion alone, for a completion file)
+  kae completion <shell> --shared-login
+                                       route plain claude and codex through kae run
   kae version | --version | -v
   kae help | --help | -h
 

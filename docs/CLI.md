@@ -554,6 +554,37 @@ Shared-config changes the home variables of the newly launched process and its
 descendants. It leaves the calling shell's login selection in place. To change
 a saved session's account, see [Resume a conversation under another account](#resume-a-conversation-under-another-account).
 
+### Use the managed login from ordinary shell commands
+
+Add `eval "$(kae completion zsh --shared-login)"` to the shell startup file.
+For Bash use `bash` in place of `zsh`. In Fish use
+`kae completion fish --shared-login | source`. This opt-in defines `claude` and
+`codex` shell functions that call `kae run --current <claude|codex> [-- ARGS]`.
+Put upstream arguments after `--`. The shared-config launcher's supported
+session arguments and connection rules still apply.
+
+Each invocation uses the tool's current global selection from `kae use`.
+It enters the same shared-config launcher as the corresponding named run.
+A configured tool home, an activated Pin, or an activated independent home keeps
+its own selection. Open another managed session from an ordinary terminal so the
+launcher acquires its own lease. For a recorded Pin or independent selection
+without the applicable shell activation, the command asks you to activate it
+before launch. With mise, load the configuration using `mise activate` for your
+shell, then re-enter the directory. With no recorded selection, kae runs the
+ordinary executable. If your shell already defines an alias for either tool,
+remove the alias to let the corresponding function take effect.
+
+Use `kae relogin <tool> <account> --scope shared-config` to prepare or renew the
+shared login. Claude needs its provider-owned managed login, and Codex needs its
+private file login. On an account's first Codex launch through this route, kae
+reserves the empty private store for official login. Subsequent named runs use
+that login, and ask for relogin until it exists. If a private login was originally
+copied from the global store, relogin once into the private store to establish
+its own grant. When the managed launch is refused, it stops and reports the reason.
+`command claude` and `command codex` invoke the ordinary executable directly.
+App launches and processes started outside the initialized shell continue to
+use their existing authentication routes.
+
 **Default child**: with no `-- <cmd>`, a single-tool target runs that tool's
 upstream binary (`kae run claude main` ⇒ runs `claude`; cursor ⇒ `cursor-agent`;
 agy ⇒ `agy`), so opening a session under another account no longer needs the

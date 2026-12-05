@@ -1079,7 +1079,7 @@ func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 	if err := tt.Click(weeklyEvent); err != nil {
 		t.Fatal(err)
 	}
-	const selected = "7d · 36% · 見通しで選択"
+	const selected = "7d · 残り 64% · 見通しで選択"
 	expected, hasExpected := tt.AccessByRole(ui.RoleHeading, selected)
 	other, hasOther := tt.AccessByRole(ui.RoleHeading, "5h · 100%")
 	if !hasExpected || !hasOther || expected.Bounds.Y >= other.Bounds.Y || !tt.HasText("上限目安 ~3h") || !tt.HasText(selected) {
@@ -1093,7 +1093,7 @@ func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 	writeTestPNG(t, renderDir, "outlook-weekly-first-ja", tt.Image())
 	row.Usage.Windows[1].ResetsAt = week.ResetsAt.Add(time.Hour)
 	tt.Frame()
-	replacement, hasReplacement := tt.AccessByRole(ui.RoleHeading, "7d · 36%")
+	replacement, hasReplacement := tt.AccessByRole(ui.RoleHeading, "7d · 残り 64%")
 	other, hasOther = tt.AccessByRole(ui.RoleHeading, "5h · 100%")
 	const unavailable = "7d · 選んだ期間の現在の記録なし"
 	_, hasNotice := tt.AccessByRole(ui.RoleStatus, unavailable)

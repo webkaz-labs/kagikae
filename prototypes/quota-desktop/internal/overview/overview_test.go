@@ -188,12 +188,12 @@ func TestLongAccountDetailLeavesRoomForQuotaAtMinimumSize(t *testing.T) {
 	if !ok || body.Bounds.H < 55 {
 		t.Fatalf("the account heading crowded out the detail body: %v", body.Bounds)
 	}
-	if first, ok := view.AccessByRole(ui.RoleHeading, "5h · 16%"); !ok || first.Offscreen {
+	if first, ok := view.AccessByRole(ui.RoleHeading, "5h · 残り 84%"); !ok || first.Offscreen {
 		t.Fatal("first quota reading is hidden")
 	}
 	view.Scroll(body.Bounds.X+body.Bounds.W/2, body.Bounds.Y+body.Bounds.H/2, 0, 60)
 	view.Frame()
-	if second, ok := view.AccessByRole(ui.RoleHeading, "7d · 95%"); !ok || second.Offscreen {
+	if second, ok := view.AccessByRole(ui.RoleHeading, "7d · 残り 5%"); !ok || second.Offscreen {
 		t.Fatal("scrolling cannot reach the second quota reading")
 	}
 }
@@ -754,12 +754,14 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 						t.Fatal(err)
 					}
 					for _, window := range row.Usage.Windows {
-						used := usagePercent(window.Used)
+						capacity := usagePercent(window.Used)
 						if test.old {
-							used = a.text("previous") + used
+							capacity = a.text("previous") + capacity
+						} else if window.Used < 100 {
+							capacity = fmt.Sprintf(a.text("quotaCapacity"), usagePercent(100-window.Used))
 						}
-						if _, ok := tt.AccessByRole(ui.RoleHeading, windowName(window)+" · "+used); !ok {
-							t.Fatalf("detail lacks its %s usage heading", windowName(window))
+						if _, ok := tt.AccessByRole(ui.RoleHeading, windowName(window)+" · "+capacity); !ok {
+							t.Fatalf("detail lacks its %s capacity heading", windowName(window))
 						}
 						found := false
 						for _, node := range tt.AccessAll() {

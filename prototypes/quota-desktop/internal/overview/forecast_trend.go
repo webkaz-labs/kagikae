@@ -72,9 +72,39 @@ func (a *App) quotaTrendHint(trend forecastTrend) string {
 	return fmt.Sprintf(a.text("forecastObservedTrend"), duration(last.at.Sub(first.at)), usagePercent(first.used), usagePercent(last.used))
 }
 
-func quotaSparkline(c *ui.Context, trend forecastTrend) {
+func (a *App) roughQuotaOutlook(trend forecastTrend, f Forecast, now time.Time) string {
+	if len(trend) < 2 || (f.State != "insufficient_history" && f.State != "unstable") {
+		return ""
+	}
+	first, last := trend[0], trend[len(trend)-1]
+	span, increase := last.at.Sub(first.at), last.used-first.used
+	if span < 5*time.Minute || increase <= 0 {
+		return ""
+	}
+	seconds := (100 - last.used) * span.Seconds() / increase
+	if seconds >= f.ResetsAt.Sub(last.at).Seconds() {
+		return a.text("forecastRoughResetFirst")
+	}
+	remaining := time.Duration(seconds*float64(time.Second)) - now.Sub(last.at)
+	switch {
+	case remaining <= 0:
+		return ""
+	case remaining < 5*time.Minute:
+		return fmt.Sprintf(a.text("forecastRoughLimit"), "<5m")
+	case remaining < time.Hour:
+		return fmt.Sprintf(a.text("forecastRoughLimit"), compactDuration(remaining.Round(5*time.Minute)))
+	default:
+		return fmt.Sprintf(a.text("forecastRoughLimit"), compactDuration(remaining.Round(30*time.Minute)))
+	}
+}
+
+func quotaSparkline(c *ui.Context, trend forecastTrend, detail bool) {
 	width, _ := c.Size()
-	if len(trend) < 2 || width < 400 || c.Preferences().TextScale > 1 {
+	minWidth, chartWidth, chartHeight := float32(400), float32(48), float32(16)
+	if detail {
+		minWidth, chartWidth, chartHeight = 360, 78, 20
+	}
+	if len(trend) < 2 || width < minWidth || c.Preferences().TextScale > 1 {
 		return
 	}
 	t := c.Theme()
@@ -82,7 +112,7 @@ func quotaSparkline(c *ui.Context, trend forecastTrend) {
 	if c.Preferences().HighContrast {
 		color = t.Text
 	}
-	ui.Box(c.Key("quota-sparkline")).Size(48, 16).Shrink(0).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box(c.Key("quota-sparkline")).Size(chartWidth, chartHeight).Shrink(0).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		const inset = 2
 		points := [quotaTrendMaxPoints][2]float32{}
 		first, last := trend[0], trend[len(trend)-1]

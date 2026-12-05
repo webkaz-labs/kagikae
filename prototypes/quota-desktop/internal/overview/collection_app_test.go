@@ -283,7 +283,7 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	}
 	list.Key(0, ui.KeyEnter)
 	openAccountReadingDetails(t, a, list)
-	if !list.HasText(a.text("sourceLocal")) || !list.HasText(windowName(reading.Usage.Windows[0])+" · 36%") {
+	if !list.HasText(a.text("sourceLocal")) || !list.HasText(windowName(reading.Usage.Windows[0])+" · 残り 64%") {
 		t.Fatal("local account details lost source or usage")
 	}
 	if !list.HasText(fileTime) {
@@ -1574,12 +1574,12 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 			t.Fatal(err)
 		}
 		estimate := scrollToDetailItem(t, a, view, "上限目安 ~59m · 5h").Bounds
-		shortCard, ok := view.Find("5h · " + usage)
+		shortCard, ok := view.Find("5h · 残り 70%")
 		if !ok || shortCard.H <= 0 || estimate.Y+estimate.H <= shortCard.Y || estimate.Y >= shortCard.Y+shortCard.H {
 			t.Fatalf("%s: 5h usage %v and estimate %v are not on the same line", tc.state, shortCard, estimate)
 		}
-		status := scrollToDetailItem(t, a, view, a.text("forecast_"+tc.state)).Bounds
-		longCard, ok := view.Find("7d · 45%")
+		status := scrollToDetailItem(t, a, view, strings.TrimPrefix(tc.compact, "7d ")).Bounds
+		longCard, ok := view.Find("7d · 残り 55%")
 		if !ok || longCard.H <= 0 || status.Y+status.H <= longCard.Y || status.Y >= longCard.Y+longCard.H || status.X+status.W > width {
 			t.Fatalf("%s: 7d usage %v and status %v are not on the same line", tc.state, longCard, status)
 		}
@@ -1648,7 +1648,11 @@ func TestQuotaDetailOrdersPeriodsByObservedLimitThenExactEstimate(t *testing.T) 
 	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, now, false) }, 360, 700)
 	previousY := float32(-1)
 	for _, w := range []Window{full, otherFull, second, first} {
-		label := fmt.Sprintf("%s · %.0f%%", windowName(w), w.Used)
+		value := "100%"
+		if w.Used < 100 {
+			value = fmt.Sprintf("%.0f%% left", 100-w.Used)
+		}
+		label := windowName(w) + " · " + value
 		heading, ok := tt.Find(label)
 		resetLabel := a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + w.ResetsAt.Local().Format("01/02 Mon 15:04")
 		reset, hasReset := tt.Find(resetLabel)
@@ -1672,7 +1676,7 @@ func TestManualQuotaDetailsKeepPeriodsWithoutForecastClaims(t *testing.T) {
 	a.Accounts = []Account{row}
 	a.openDetail(row.key())
 	tt := ui.NewTester(a.View, 360, 640)
-	for _, text := range []string{"5h · 65%", "7d · 10%", testNow.Add(time.Hour).Local().Format("01/02 Mon 15:04"), a.text("resetUnknown")} {
+	for _, text := range []string{"5h · 35% left", "7d · 90% left", testNow.Add(time.Hour).Local().Format("01/02 Mon 15:04"), a.text("resetUnknown")} {
 		if !tt.HasText(text) {
 			t.Fatalf("manual detail lacks %q", text)
 		}

@@ -21,8 +21,20 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/topic"
 )
 
-func main()    { os.Exit(run()) }
-func run() int { return runPrototype(os.Args[1:], os.Stdin, startClaudeParentPilot) }
+func main() {
+	mygo.App.SetLanguages("en", "ja")
+	if os.Getenv("KAE_LANG") == "" {
+		if err := os.Setenv("KAE_LANG", mygo.App.Locale()); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	os.Exit(run())
+}
+
+func run() int {
+	return runPrototype(os.Args[1:], os.Stdin, startClaudeParentPilot)
+}
 
 var bundledKaeSHA256 string
 
@@ -408,6 +420,5 @@ func runNativeApp(language string) error {
 	if err := os.Setenv("MYGO_LOCALE", language); err != nil {
 		return err
 	}
-	mygo.App.SetLanguages("en", "ja")
 	return mygo.App.Run()
 }

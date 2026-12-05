@@ -616,7 +616,8 @@ in a terminal. The guide shows the recovery ID when available and suspends
 sign-in actions for that account for the rest of the app session.
 The Claude guide shows **Continue in Chrome** when the connected CLI's
 read-only shared-config preview supports it for the selected account and the
-Chrome profile directory is available. This can include a first managed login.
+Chrome profile is available or can be prepared by that action. This can include
+a first managed login.
 If the store is in use, close the Claude sessions using it and review it again.
 Approve in Chrome to select the login for subsequent `kae run claude <account>`
 shared-config launches. The guide confirms selection from the CLI's Apply
@@ -1132,8 +1133,8 @@ Chrome が開いたらログインを承認してください。CLI が承認を
 この操作は保存済みの承認を使うため、Chrome を開かずに適用できます。
 適用できる承認が残っている間は、そのアカウントの一時ログインの確認を保留します。
 更新が確認できたら概要を自動で読み直します。Codex の共有実行用のログイン状態は、計測中なら改めて照合します。
-Claude では、読み取り専用の CLI プレビューが更新に対応していて、Chrome プロファイルのフォルダを
-確認できたときに「Chrome で続ける」が表示されます。初回の登録でも利用できます。
+Claude では、CLI のプレビューで更新できることと、Chrome プロファイルを使えるか自動で準備できることを確認すると、
+「Chrome で続ける」が表示されます。初回の登録にも使えます。
 保存先が使用中の場合は、その保存先を使う Claude セッションを終了してから、もう一度確認してください。
 Chrome で承認し、CLI が選択した認証は、以後の `kae run claude <account>` で共有設定を使う起動に適用されます。
 古い CLI を使う場合も一時ログインを確認できます。

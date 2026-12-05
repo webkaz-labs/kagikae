@@ -47,6 +47,7 @@ type overviewPalette struct {
 	scroll         ui.ScrollState
 	rowHeight      float32
 	closeEnterDown bool
+	escapeDown     bool
 }
 
 type paletteMatch struct{ index, score int }
@@ -70,6 +71,7 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 		}
 		s.shown = false
 		s.closeEnterDown = false
+		s.escapeDown = false
 		return s.take()
 	}
 	opening := !s.shown
@@ -90,9 +92,21 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 		panel.Width(392).MaxWidthPercent(100).MaxHeightPercent(100).Padding(8).Gap(8).
 			Background(t.Background).Border(1, t.Border).Radius(12).Label(label).
 			ObserveInput(func(event ui.InputEvent) {
-				// Escape dismisses the palette even while a command tooltip is visible.
-				if event.Kind == ui.InputKeyDown && event.Mods == 0 && event.Key == ui.KeyEscape && !event.Repeat {
-					s.Open = false
+				if event.Key != ui.KeyEscape {
+					return
+				}
+				// A tooltip can take Escape on keydown. Finish the gesture on release
+				// so the pressed key cannot fall through to the overview underneath.
+				switch event.Kind {
+				case ui.InputKeyDown:
+					if event.Mods == 0 && !event.Repeat {
+						s.escapeDown = true
+					}
+				case ui.InputKeyUp:
+					if s.escapeDown && !event.Canceled {
+						s.Open = false
+					}
+					s.escapeDown = false
 				}
 			})
 		var field ui.Element
@@ -198,6 +212,7 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 	if !s.Open {
 		s.shown = false
 		s.Query = ""
+		s.escapeDown = false
 	}
 	return s.take()
 }

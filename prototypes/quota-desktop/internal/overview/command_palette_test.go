@@ -150,6 +150,8 @@ func TestOverviewCommandPaletteLongAccountName(t *testing.T) {
 	a.Japanese = true
 	const name = "side-project-integration-batch-end-to-end-test-account"
 	a.Accounts = []Account{{Tool: "codex", Name: name}}
+	dismissed := false
+	a.Dismiss = func() { dismissed = true }
 	tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{TextScale: 1.5}})
 	if err := tt.Click(a.text("commandPalette")); err != nil {
 		t.Fatal(err)
@@ -168,7 +170,7 @@ func TestOverviewCommandPaletteLongAccountName(t *testing.T) {
 		t.Fatal("the truncated command has no full-title tooltip")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if a.palette.Open || !tt.Focused(a.text("commandPalette")) {
+	if dismissed || a.palette.Open || !tt.Focused(a.text("commandPalette")) {
 		t.Fatal("Escape did not dismiss the tooltip and palette and restore focus")
 	}
 }

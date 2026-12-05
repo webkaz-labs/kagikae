@@ -28,7 +28,12 @@ func (a *App) styleManagementChoice(c *ui.Context, button ui.Element, label, ico
 	t := c.Theme()
 	button.Padding(t.Space(1.5)).Radius(t.Radius).TextColor(t.TextMuted)
 	if selected || (!disabled && button.Hovered()) {
-		button.Background(t.SurfaceHover).TextColor(t.Text)
+		button.TextColor(t.Text)
+		if label == "" {
+			iconActionFeedback(c, button, button, ui.Transparent)
+		} else {
+			button.Background(t.SurfaceHover)
+		}
 	}
 	if rail {
 		button.FillWidth().Justify(ui.Start).MinHeight(t.Space(8)).Padding(t.Space(1.5), t.Space(3))

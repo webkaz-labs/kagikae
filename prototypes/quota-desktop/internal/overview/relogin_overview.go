@@ -133,7 +133,8 @@ func reloginIconButton(c *ui.Context, label string, warning bool) ui.Element {
 	button := managementIconAction(c, "key", label)
 	if c.Preferences().HighContrast {
 		if warning {
-			button.Background(t.Text).TextColor(t.Surface)
+			button.TextColor(t.Surface)
+			drawIconCircle(button, t.Text, t.Text)
 		}
 		return button
 	}

@@ -4,11 +4,15 @@ import "github.com/egoist/mygo/ui"
 
 func (a *App) overviewUpdateControls(c *ui.Context, showRelogin bool, candidates []Account) {
 	t := c.Theme()
-	palette := actionButton(c.Key(paletteButtonKey), "palette", a.text("commandPalette"), false).
-		Height(overviewActionSize).Gap(t.Space(.5)).TextColor(t.TextMuted).
+	label := a.text("commandPalette")
+	palette := ui.ButtonBase(c.Key(paletteButtonKey)).Label(label).Tooltip(label).
+		Height(overviewActionSize).AlignItems(ui.Center).Gap(t.Space(.25)).Padding(0, t.Space(.75)).TextColor(t.TextMuted).
 		FocusBind(&a.focusTarget, paletteButtonKey).KeyShortcuts(ui.Cmd, ui.KeyK).
 		HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openCommandPalette(paletteButtonKey) })
 	palette.Children(func() {
+		mark := ui.Box(c).Size(24, 24).Center().AccessHidden(true)
+		iconActionFeedback(c, mark, palette, ui.Transparent)
+		mark.Children(func() { ui.Icon(c, actionIcons["palette"]).Size(16, 16) })
 		ui.Text(c, ui.ShortcutText(ui.Cmd, ui.KeyK)).FontSize(t.Rem(.72)).AccessHidden(true)
 	})
 	readCLI := a.cliIntent || a.live
@@ -86,12 +90,11 @@ func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI, primar
 		detail := status + "\n" + help
 		button.Description(detail).Tooltip(detail)
 	}
-	if button.Hovered() || pending && primary {
-		button.Background(t.SurfaceHover)
+	rest := ui.Transparent
+	if pending && primary {
+		rest = t.SurfaceHover
 	}
-	if c.Preferences().HighContrast {
-		button.Border(1, t.Text)
-	}
+	iconActionFeedback(c, button, button, rest)
 	button.Children(func() { ui.Icon(c, actionIcons[icon]).Size(18, 18).AccessHidden(true) })
 	if status != "" {
 		ui.Box(c).Absolute().Size(1, 1).Role(role).Label(status)

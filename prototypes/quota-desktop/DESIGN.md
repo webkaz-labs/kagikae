@@ -165,8 +165,9 @@ Acceptance checks:
   over the list and the desktop. The palette uses the overview's accent for
   selection, input and keyboard focus.
 - The key-shaped K identifies the app and menu bar. The account switch keeps
-  its arrow icon. Standard icon-only actions are frameless at rest and show
-  hover, press and focus states. High contrast uses a visible outline.
+  its arrow icon. Standard icon-only actions are frameless at rest. Use a
+  circular fill for hover and press within the existing hit area, and a visible
+  outline in high contrast. A shortcut hint can sit beside the circle.
   Tool headings pair names with compact provider marks.
   A filter with a provider mark uses it with an accessible label and tooltip.
   Provider artwork retains its supplied colors and proportions.

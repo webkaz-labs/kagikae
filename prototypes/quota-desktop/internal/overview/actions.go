@@ -53,22 +53,45 @@ func actionButtonBase(c *ui.Context, icon, label string, showText bool) ui.Eleme
 	button := ui.Button(c, "").Label(label).FontSize(t.Rem(.8)).Padding(t.Space(1.5))
 	if !showText {
 		button.Background(ui.Transparent).BorderColor(ui.Transparent)
+		rest := ui.Transparent
 		if c.Preferences().HighContrast {
-			button.Background(t.Surface).DrawOver(func(p *ui.Painter, r ui.Rect) {
-				p.Stroke(r, t.Text, t.Radius, 1)
-			})
+			rest = t.Surface
 		}
-		switch {
-		case button.Pressed():
-			button.Background(t.SurfacePressed.Mix(t.Text, .10))
-		case button.Hovered():
-			button.Background(t.SurfaceHover)
-		}
+		iconActionFeedback(c, button, button, rest)
 	}
 	return button.Children(func() {
 		ui.Icon(c, actionIcons[icon]).Size(16, 16).AccessHidden(true)
 		if showText {
 			ui.Text(c, label)
+		}
+	})
+}
+
+func iconActionFeedback(c *ui.Context, surface, button ui.Element, rest ui.Color) {
+	t := c.Theme()
+	fill, border := rest, ui.Transparent
+	switch {
+	case button.Pressed():
+		fill = t.SurfacePressed.Mix(t.Text, .10)
+	case button.Hovered():
+		fill = t.SurfaceHover
+	}
+	if c.Preferences().HighContrast {
+		border = t.Text
+	}
+	drawIconCircle(surface, fill, border)
+}
+
+func drawIconCircle(surface ui.Element, fill, border ui.Color) {
+	if fill == ui.Transparent && border == ui.Transparent {
+		return
+	}
+	surface.Draw(func(p *ui.Painter, r ui.Rect) {
+		diameter := min(r.W, r.H)
+		circle := ui.Rect{X: r.X + (r.W-diameter)/2, Y: r.Y + (r.H-diameter)/2, W: diameter, H: diameter}
+		p.Fill(circle, fill, diameter/2)
+		if border != ui.Transparent {
+			p.Stroke(circle, border, diameter/2, 1)
 		}
 	})
 }

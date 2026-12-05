@@ -407,10 +407,17 @@ func (a *App) filters(c *ui.Context, providers []string, now time.Time, events [
 			if tool == "" {
 				button.Description(a.accountCountLabel(len(a.Accounts)))
 			}
+			rest := ui.Transparent
 			if a.filter == tool {
-				button.Background(t.SurfaceHover).TextColor(t.Accent)
+				rest = t.SurfaceHover
+				button.TextColor(t.Accent)
 			} else {
 				button.TextColor(t.TextMuted)
+			}
+			if _, iconOnly := providerIcons[tool]; iconOnly {
+				iconActionFeedback(c, button, button, rest)
+			} else {
+				button.Background(rest)
 			}
 		}
 		if showFilters {
@@ -474,7 +481,8 @@ func (a *App) forecastClock(c *ui.Context, now time.Time, events []limitEvent) {
 		clock = actionButtonBase(c, "clock", label, false).Size(24, 24).Padding(0)
 		clock.Tooltip(label)
 		if a.forecastOpen {
-			clock.Background(t.SurfaceHover).TextColor(t.Accent)
+			clock.TextColor(t.Accent)
+			iconActionFeedback(c, clock, clock, t.SurfaceHover)
 		}
 	}
 	clock.AccessSelected(a.forecastOpen).FocusBind(&a.focusTarget, "forecast").
@@ -921,7 +929,7 @@ func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTa
 		muted := c.Theme().TextMuted
 		button.TextColor(muted)
 		if reason != "" {
-			button.Background(ui.Transparent).TextColor(muted.Alpha(.6))
+			button.Draw(nil).TextColor(muted.Alpha(.6))
 		}
 	}
 	if reason != "" {

@@ -106,3 +106,33 @@ func TestHighContrastIconActionPreservesLayoutAndFeedback(t *testing.T) {
 		t.Fatalf("high-contrast button feedback was not distinct: rest=%v hover=%v pressed=%v", rest, hover, pressed)
 	}
 }
+
+func TestIconActionHoverPaintsACircleWithinTheHitTarget(t *testing.T) {
+	clicked := false
+	view := ui.NewTester(func(c *ui.Context) {
+		actionButton(c, "settings", "Settings", false).Size(48, 28).Center().OnClick(func() { clicked = true })
+	}, 100, 60)
+	button, ok := view.AccessByRole(ui.RoleButton, "Settings")
+	if !ok || button.Bounds.W != 48 || button.Bounds.H != 28 {
+		t.Fatalf("unexpected icon control bounds: %+v", button)
+	}
+	box := button.Bounds
+	x, y := box.X+3, box.Y+box.H/2
+	topX, topY := int(box.X+box.W/2), int(box.Y+3)
+	rest := view.Image()
+	restEdge, restTop := rest.RGBAAt(int(x), int(y)), rest.RGBAAt(topX, topY)
+	view.Move(x, y)
+	hover := view.Image()
+	if hover.RGBAAt(int(x), int(y)) != restEdge || hover.RGBAAt(topX, topY) == restTop {
+		t.Fatal("hover fill should be circular and centered within the wider target")
+	}
+	view.Move(99, 59)
+	if view.Image().RGBAAt(topX, topY) != restTop {
+		t.Fatal("hover fill remained after the pointer left the button")
+	}
+	view.Press(x, y)
+	view.Release(x, y)
+	if !clicked {
+		t.Fatal("the circular fill reduced the clickable area")
+	}
+}

@@ -1647,7 +1647,12 @@ active account through the mise shell alias and through an explicit
 subscription request after relogin with tools disabled and session persistence
 off. The CLI bundled with the menu-bar app reported the updated
 `shared_config_login_at`. This checks relaunch and helper readback. Existing
-foreground turns and the rendered menu-bar panel were outside this check.
+foreground turns were outside this check. A follow-up opened and dismissed
+the installed menu-bar overview through the app's accessibility status item.
+Its rows exposed the active Claude and Codex accounts and their reported quota
+windows. The Claude helper returned the updated shared login time alongside
+the earlier saved-snapshot expiry estimate. The window capture did not expose
+readable pixels, so the rendered login timestamp was not verified.
 
 On 2026-12-02, stock Claude Code 2.1.332 used a temporary default HOME
 on macOS arm64 and a loopback provider. Two official browser login

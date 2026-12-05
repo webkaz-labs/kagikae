@@ -197,6 +197,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 					ui.Text(c, a.text(message)).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 				}
 			}
+			a.savedQuotaOutlook(c)
 			return
 		}
 		a.forecastList.Key = func(i int) any {

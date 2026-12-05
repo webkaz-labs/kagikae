@@ -23,7 +23,7 @@ func (trend *forecastTrend) UnmarshalJSON(raw []byte) error {
 		At   quotaRecordTime `json:"observed_at"`
 		Used *float64        `json:"used_percent"`
 	}
-	if !strictJSON(raw, &rows) || len(rows) < 2 || len(rows) > quotaTrendMaxPoints {
+	if !strictJSON(raw, &rows) || len(rows) == 0 || len(rows) > quotaTrendMaxPoints {
 		return nil
 	}
 	points := make(forecastTrend, 0, len(rows))
@@ -113,9 +113,12 @@ func quotaSparkline(c *ui.Context, trend forecastTrend, detail bool) {
 	width, _ := c.Size()
 	minWidth, chartWidth, chartHeight := float32(400), float32(48), float32(16)
 	if detail {
-		minWidth, chartWidth, chartHeight = 360, 78, 20
+		minWidth, chartWidth, chartHeight = 0, 78, 20
+		if width < 360 || c.Preferences().TextScale > 1 {
+			chartWidth = 52
+		}
 	}
-	if len(trend) < 2 || width < minWidth || c.Preferences().TextScale > 1 {
+	if len(trend) == 0 || (!detail && (len(trend) < 2 || width < minWidth || c.Preferences().TextScale > 1)) {
 		return
 	}
 	t := c.Theme()
@@ -129,11 +132,16 @@ func quotaSparkline(c *ui.Context, trend forecastTrend, detail bool) {
 		first, last := trend[0], trend[len(trend)-1]
 		span := float64(last.at.Sub(first.at))
 		for i, point := range trend {
-			x := float32(float64(point.at.Sub(first.at)) / span)
+			x := float32(1)
+			if span > 0 {
+				x = float32(float64(point.at.Sub(first.at)) / span)
+			}
 			y := float32(1 - point.used/100)
 			points[i] = [2]float32{r.X + inset + x*(r.W-2*inset), r.Y + inset + y*(r.H-2*inset)}
 		}
-		p.StrokePolyline(points[:len(trend)], 1.6, color)
+		if len(trend) >= 2 {
+			p.StrokePolyline(points[:len(trend)], 1.6, color)
+		}
 		end := points[len(trend)-1]
 		p.Fill(ui.Rect{X: end[0] - 1.8, Y: end[1] - 1.8, W: 3.6, H: 3.6}, color, 1.8)
 	})

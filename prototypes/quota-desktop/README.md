@@ -365,6 +365,12 @@ a `statusLine` snippet for the connected CLI. Merge it into Claude Code's `setti
 for the intended config directory. If you already use a statusline, combine
 the commands. See [Claude statusline input](../../docs/CLI.md#claude-statusline-input).
 
+Account details show measured usage as a small chart. When a live trend is
+unavailable, use the saved segment and its timestamp. A single reading appears
+as a dot. A saved estimate describes the pace at the observation time. With
+flat usage or too few readings, the view gives the corresponding status. When
+there are no live events, Outlook shows the saved trends separately.
+
 Add `--quota-local-only` to use local records and the saved CLI cache for quota
 updates. The app runs `kae quota watch --local-only --json --refresh-stdin`
 and requests a new snapshot from that child on refresh after its first snapshot.
@@ -939,6 +945,11 @@ CLI が Claude の更新はオフでジョブの削除が未完了と報告す�
 macOS と Linux では、アプリ設定の「Claude の利用枠連携」から、接続中の CLI を使う `statusLine` 設定をコピーできます。
 対象の設定ディレクトリの `settings.json` に追加してください。既存のステータスラインを使い続けるには、現在のコマンドに組み込んでください。
 [Claude ステータスラインの入力仕様](../../docs/CLI.md#claude-statusline-input)を参照してください。
+
+アカウントの詳細には利用枠の推移を小さなグラフで表示します。新しい応答から推移を出せないときは、
+保存済みの実測を記録時刻と一緒に表示します。記録が1件なら点で示します。
+保存済みの予測は観測時点の目安です。横ばい、または実測不足の枠にはその状態を表示します。
+現在の上限到達や予測がない場合は、「上限の見通し」にも保存済みの推移を表示します。
 
 `--quota-local-only` を追加すると、端末内の記録と CLI のキャッシュから利用枠を表示します。
 常駐時は `kae quota watch --local-only --json --refresh-stdin` を使います。最初の結果が届いた

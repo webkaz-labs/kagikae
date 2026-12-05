@@ -1,0 +1,141 @@
+package overview
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type quotaOverviewHistory []Forecast
+
+func (history *quotaOverviewHistory) UnmarshalJSON(raw []byte) error {
+	*history = nil
+	var periods []Forecast
+	if strictJSON(raw, &periods) && len(periods) <= 2 {
+		*history = periods
+	}
+	return nil
+}
+
+func (history quotaOverviewHistory) through(now time.Time) quotaOverviewHistory {
+	seen := map[string]bool{}
+	return slices.DeleteFunc(history, func(f Forecast) bool {
+		if !(f.ID == "five_hour" && f.Minutes == 300 || f.ID == "seven_day" && f.Minutes == 10080) ||
+			len(f.Trend) == 0 || f.Trend[len(f.Trend)-1].at.After(now) || seen[f.ID] {
+			return true
+		}
+		seen[f.ID] = true
+		return false
+	})
+}
+
+func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time) {
+	if !a.live || !expectsOverviewPeriods(row) {
+		return
+	}
+	periods := slices.Clone(row.QuotaHistory)
+	if row.Usage != nil {
+		at := row.Usage.displayObservationTime()
+		if !at.IsZero() && !at.After(now) {
+			for _, w := range row.Usage.Windows {
+				if (w.ID == "five_hour" || w.ID == "seven_day") && validQuotaWindow(w) && !slices.ContainsFunc(periods, func(f Forecast) bool {
+					return windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes)
+				}) {
+					periods = append(periods, Forecast{ID: w.ID, Minutes: w.Minutes, Trend: forecastTrend{{at: at, used: w.Used}}})
+				}
+			}
+		}
+	}
+	if len(periods) == 0 {
+		ui.Text(c, a.text("forecastHistoryEmpty")).FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
+		return
+	}
+	for _, f := range periods {
+		w := Window{ID: f.ID, Minutes: f.Minutes}
+		key := windowKey(w.ID, w.Minutes)
+		if row.Usage != nil && slices.ContainsFunc(row.Usage.Windows, func(current Window) bool {
+			return windowKey(current.ID, current.Minutes) == key && len(a.currentQuotaTrend(row, current, now)) > 0
+		}) {
+			continue
+		}
+		a.quotaHistoryPeriod(c.Key("history:"+key), w, f)
+	}
+}
+
+func (a *App) savedQuotaOutlook(c *ui.Context) {
+	if !a.live {
+		return
+	}
+	rows := slices.DeleteFunc(a.visibleAccounts(), func(row Account) bool { return len(row.QuotaHistory) == 0 })
+	if len(rows) == 0 {
+		return
+	}
+	t := c.Theme()
+	ui.Text(c, a.text("forecastHistoryTitle")).Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	ui.Scroll(c.Key("saved-quota-outlook")).FillWidth().Grow(1).Children(func() {
+		for _, row := range rows {
+			ui.Column(c.Key(row.key())).FillWidth().Padding(t.Space(1.5)).Gap(t.Space(.75)).Radius(t.Radius).
+				Background(t.Surface).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+					toolIdentity(c, row.Tool)
+					ui.Text(c, row.Name).Bold().FontSize(t.Rem(.85))
+				})
+				for _, entry := range row.QuotaHistory {
+					w := Window{ID: entry.ID, Minutes: entry.Minutes}
+					a.quotaHistoryPeriod(c.Key(entry.ID), w, entry)
+				}
+			})
+		}
+	})
+}
+
+func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast) {
+	t := c.Theme()
+	last := f.Trend[len(f.Trend)-1]
+	timeLabel := a.fullResetTime(last.at)
+	hint := a.quotaTrendHint(f.Trend)
+	if hint == "" {
+		hint = a.text("forecastHistoryOne")
+	}
+	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+		group := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Tooltip(timeLabel + " · " + hint)
+		group.Children(func() {
+			label := windowName(w) + " · " + usagePercent(last.used) + " " + a.text("used")
+			ui.Text(c, label).Bold().FontSize(t.Rem(.85)).Description(timeLabel + " · " + hint)
+			quotaSparkline(c, f.Trend, true)
+		})
+		reference := a.historicalQuotaEstimate(f, last.at)
+		ui.Text(c, reference).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(timeLabel + " · " + hint)
+		ui.Text(c, fmt.Sprintf(a.text("forecastHistoryRecorded"), last.at.Local().Format("01/02 15:04"))).
+			FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(timeLabel)
+	})
+}
+
+func (a *App) historicalQuotaEstimate(f Forecast, at time.Time) string {
+	if len(f.Trend) < 2 {
+		return a.text("forecastHistoryOne")
+	}
+	if f.State == "numeric" && f.SecondsToLimit != nil && *f.SecondsToLimit > 0 && *f.SecondsToLimit <= math.MaxInt64/int64(time.Second) {
+		eta := time.Duration(*f.SecondsToLimit) * time.Second
+		if eta < f.ResetsAt.Sub(at) {
+			return fmt.Sprintf(a.text("forecastHistoryReference"), a.forecastEstimateLabel(eta))
+		}
+	}
+	if rough, _ := a.roughQuotaOutlook(f.Trend, f, at); rough != "" {
+		return fmt.Sprintf(a.text("forecastHistoryReference"), rough)
+	}
+	if f.Trend[0].used == f.Trend[len(f.Trend)-1].used && f.State != "reached" {
+		return a.text("forecastFlatCompact")
+	}
+	switch f.State {
+	case "reset_first", "reached":
+		return fmt.Sprintf(a.text("forecastHistoryReference"), a.text("forecast_"+f.State))
+	case "missing_reset", "unstable":
+		return a.text("forecast_" + f.State)
+	default:
+		return a.text("forecast_insufficient_history")
+	}
+}

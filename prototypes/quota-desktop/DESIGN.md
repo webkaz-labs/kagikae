@@ -761,9 +761,17 @@ more room and show it even when usage is flat. Trend tooltips report usage
 consumed, while the detail heading reports capacity left. The plot uses the
 actual response times and a shared 0–100% scale. It ends at the latest verified observation. The existing
 row or period heading provides the span and endpoint percentages in its
-tooltip and accessibility description. At narrow widths and enlarged text
-sizes the description remains available and the plot is hidden. Reached
-periods keep their reset presentation.
+tooltip and accessibility description. Account details use a shorter plot at
+narrow widths or enlarged text sizes. Reached periods keep their reset
+presentation.
+
+When the live trend is unavailable, account details show the latest saved
+segment for each window with its recorded time. A single reading has a dot and
+a short status. Any historical estimate uses the observation as its time origin
+and appears separately from current forecasts. When there are no live events,
+Outlook shows saved segments under their own heading. This display is available
+during startup and in local-only
+mode. A gap, reset discontinuity or consumption decrease separates segments.
 
 The detail identifies a missing 5h or 7d window when a fresh Codex reading includes
 the other standard window and still has a current period to display. Check the
@@ -775,8 +783,8 @@ stays visible. While the expanded disclosure has focus, Escape closes it first.
 Group usage and reset by window in account details, with estimates or provider
 outcomes in the default mode. In the standard order, reached windows come first,
 followed by valid estimates in order of remaining time. A shared reading keeps one original
-observation time. In local-only mode, the settings help explains estimate
-availability.
+observation time. In local-only mode, the settings help explains the source
+of the historical outlook.
 After a restart, the CLI may reuse a recent history chain only after a successful
 provider response confirms the captured account generation and exact quota reset.
 Long gaps, account recapture and reset rotation require fresh warmup. When

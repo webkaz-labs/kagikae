@@ -30,7 +30,7 @@ var messages = map[string][2]string{
 	"forecastNeedsCollection": {"Estimates need a recent collection response.", "上限の予測には直近の収集応答が必要です。"},
 	"forecastAwaitingShared":  {"Waiting for the next scheduled quota reading", "予測は次の定期取得待ち"},
 	"forecastDemoEmpty":       {"Demo readings are illustrative; the live outlook uses collected responses.", "デモの記録は参考値です。ライブ予測には収集した応答を使います。"},
-	"forecastLocalOnly":       {"Estimates are unavailable in local-only mode.", "端末内の記録のみを表示するモードでは、上限の目安は表示できません。"},
+	"forecastLocalOnly":       {"Account details show saved estimates in local-only mode.", "端末内の記録を使うモードでは、アカウント詳細に保存済みの予測を表示します。"},
 	"forecastLocalReached":    {"100% recorded", "記録 100%"},
 	"forecastNoAccountLimits": {"No limits recorded for an individual account.", "アカウント別の上限到達の記録はありません。"},
 	"forecastLocalEmpty":      {"No recorded limits with a known reset time.", "リセット時刻が分かる上限到達の記録はありません。"},
@@ -38,6 +38,12 @@ var messages = map[string][2]string{
 	"overviewSource":          {"Overview source", "概要の取得元"},
 	"collectionDetails":       {"Collection details", "計測の詳細"},
 	"collectionSettings":      {"Automatic collection", "自動計測"},
+
+	"forecastHistoryReference": {"At last observation · %s", "観測時点 · %s"},
+	"forecastHistoryRecorded":  {"Recorded %s", "記録 %s"},
+	"forecastHistoryOne":       {"One reading", "観測1件"},
+	"forecastHistoryEmpty":     {"No usage history yet", "利用枠の履歴なし"},
+	"forecastHistoryTitle":     {"Saved usage trends", "保存済みの利用枠の推移"},
 
 	"automaticRenewal":            {"Automatic login renewal", "ログインの自動更新"},
 	"automaticRenewalScope":       {"kae can renew eligible managed Codex logins near expiry, even after you quit this app.", "kae は対象となる管理下の Codex ログインを期限が近づいたときに更新できます。このアプリを終了しても動作します。"},

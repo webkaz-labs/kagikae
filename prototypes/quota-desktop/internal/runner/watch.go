@@ -24,6 +24,8 @@ const (
 	quotaForecastTrendEnv  = "KAE_QUOTA_FORECAST_TREND"
 )
 
+const quotaOverviewHistoryEnv = "KAE_QUOTA_OVERVIEW_HISTORY"
+
 type WatchResult struct {
 	Warning, Failed        bool
 	UsageErrorBeforeOutput bool
@@ -93,11 +95,11 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 		name, _, _ := strings.Cut(value, "=")
 		return strings.EqualFold(name, quotaLiveFileStatusEnv) || strings.EqualFold(name, quotaLiveFileUsedEnv) ||
 			strings.EqualFold(name, quotaProjectionEnv) || strings.EqualFold(name, quotaRefreshGapsEnv) ||
-			strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaManagedLoginEnv)
+			strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaOverviewHistoryEnv) || strings.EqualFold(name, quotaManagedLoginEnv)
 	})
 	cmd.Env = append(env, localUsageRecordedAtEnv)
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
-		cmd.Env = append(cmd.Env, separateSharedClaudeEnv, quotaPastWindowsEnv)
+		cmd.Env = append(cmd.Env, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaOverviewHistoryEnv+"=1")
 	}
 	if slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, quotaForecastTrendEnv+"=1", quotaManagedLoginEnv+"=1")

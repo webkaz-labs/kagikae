@@ -45,7 +45,9 @@ type quotaAccount struct {
 	SampledSnapshotAt     string                `json:"sampled_snapshot_at,omitempty"`
 	Usage                 *usageJSON            `json:"usage,omitempty"`
 	Forecasts             []usagelimit.Forecast `json:"forecasts"`
+	QuotaHistory          []usagelimit.Forecast `json:"quota_history,omitempty"`
 
+	generation        string
 	liveFileFailure   quotaLiveFileFailure
 	liveFileSampledAt time.Time
 }
@@ -573,10 +575,15 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 }
 
 func quotaLocalResetChanged(local usageView, cached usageEntry) bool {
+	var tolerance time.Duration
+	if cached.Tool == constants.ToolClaude {
+		tolerance = time.Second
+	}
 	return local.Delivery == constants.UsageDeliveryLocalFile && cached.Origin == constants.UsageOriginRemote &&
 		slices.ContainsFunc(local.Windows, func(current usagelimit.Window) bool {
 			return !current.ResetsAt.IsZero() && slices.ContainsFunc(cached.Windows, func(prior usagelimit.Window) bool {
-				return current.ID == prior.ID && current.Minutes == prior.Minutes && !current.ResetsAt.Equal(prior.ResetsAt)
+				return current.ID == prior.ID && current.Minutes == prior.Minutes &&
+					current.ResetsAt.Sub(prior.ResetsAt).Abs() > tolerance
 			})
 		})
 }
@@ -692,7 +699,7 @@ func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapsho
 }
 
 func newQuotaAccount(acc account.Account, st *state.State, selection string) quotaAccount {
-	row := quotaAccount{Tool: acc.Tool, Account: acc.Name, State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{}}
+	row := quotaAccount{Tool: acc.Tool, Account: acc.Name, State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{}, generation: accountGeneration(acc.CapturedAt)}
 	if selection == constants.QuotaSelectionKnown {
 		active := st.Active[acc.Tool] == acc.Name
 		row.Active = &active

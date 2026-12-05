@@ -459,7 +459,8 @@ type accountItem struct {
 	// Absent means kae has no reading, never that the account is under its
 	// limit. source is local when this process read the tool's own file, and
 	// cache when the number is a prior reading.
-	Usage *usageJSON `json:"usage,omitempty"`
+	Usage        *usageJSON            `json:"usage,omitempty"`
+	QuotaHistory []usagelimit.Forecast `json:"quota_history,omitempty"`
 }
 
 type accountsReport struct {

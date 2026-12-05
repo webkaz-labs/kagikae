@@ -3327,10 +3327,20 @@ replay or retained response can keep its original points on a
 read-only refresh. The optional projection does not change quota history or the
 forecast calculation.
 
+`KAE_QUOTA_OVERVIEW_HISTORY=1` adds `quota_history` to account rows from
+`kae ls account --cached-only --json` and overview JSON watches. This optional
+read-only display projection contains at most twelve observations for each
+standard quota window in the registered account's current capture generation.
+Each entry uses the forecast shape and describes the latest recorded segment.
+Any estimate is anchored to its final `trend` point. A Claude segment may span
+up to one second across recorded reset deadlines. Use the earliest reported
+deadline when estimating. Gaps, rollover and decreases end the segment.
+This field is independent from the current reading and its `forecasts`.
+
 `internal/usagelimit` supplies the shared estimator. Its input is the current
 watch run's successful responses plus an eligible recent chain from quota
-history. Historical points are used only after a new successful provider
-response confirms the current tool/account snapshot generation, window id/length
+history. A live forecast uses historical points after a new successful
+provider response confirms the current tool/account snapshot generation, window id/length
 and exact reset deadline. No adjacent point gap may exceed 20 minutes. Cache
 replays, local usage files and Claude statusline records are not forecast input.
 Ordinary watch can display an estimate next to a cache replay when the cached
@@ -3350,6 +3360,8 @@ deadline in the retained points and publish the last response's original
 deadline in `resets_at`. Series containing restored points still require exact
 deadlines. Other windows require exact deadlines as well. This leaves moving
 relative Codex resets continuity-unknown.
+When comparing Claude's account-owned local reading to the saved response, a
+reset difference of up to one second leaves live continuity in place.
 
 The endpoint candidate requires at least three distinct response times spanning
 at least twenty minutes. It uses the nearest earlier endpoint at least twenty

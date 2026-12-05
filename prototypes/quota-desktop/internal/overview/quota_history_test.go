@@ -1,0 +1,47 @@
+package overview
+
+import (
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	last := now.Add(-90 * time.Minute)
+	stamp := func(at time.Time) string { return at.Format(time.RFC3339) }
+	raw := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","quota_history":[
+		{"id":"seven_day","minutes":10080,"state":"numeric","basis":"client_response","seconds_to_limit":3600,"resets_at":%q,
+		"trend":[{"observed_at":%q,"used_percent":25},{"observed_at":%q,"used_percent":50}]},
+		{"id":"five_hour","minutes":300,"state":"insufficient_history","basis":"client_response","trend":[{"observed_at":%q,"used_percent":10}]}]}]}`,
+		stamp(last.Add(3*time.Hour)), stamp(last.Add(-20*time.Minute)), stamp(last), stamp(last))
+	inventory, err := decodeAccountInventory([]byte(raw))
+	if err != nil || len(inventory.accounts) != 1 || len(inventory.accounts[0].QuotaHistory) != 2 {
+		t.Fatalf("history was dropped at account load: %+v %v", inventory, err)
+	}
+	a := testApp()
+	a.live, a.Japanese = true, true
+	row := inventory.accounts[0]
+	view := ui.NewTesterWith(func(c *ui.Context) { a.quotaDetail(c, row, now, true) }, 320, 220,
+		ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+	for _, want := range []string{"7d · 50% 使用", "5h · 10% 使用", "観測時点 · 上限目安 ~1h", "観測1件"} {
+		if !view.HasText(want) {
+			t.Fatalf("missing %q in saved history: %v", want, view.Texts())
+		}
+	}
+	if got := a.remainingForecast(row, Window{ID: "seven_day", Minutes: 10080}, now); got != 0 || row.Usage != nil {
+		t.Fatal("saved points became current usage or a current forecast")
+	}
+	writeTestPNG(t, os.Getenv("KAE_QUOTA_HISTORY_RENDER_DIR"), "saved-trend-ja-320", view.Image())
+	a.Accounts = inventory.accounts
+	a.Now = func() time.Time { return now }
+	a.toggleForecast()
+	view = ui.NewTester(a.View, 450, 500)
+	if len(a.limitEvents(now)) != 0 || !view.HasText(a.text("forecastHistoryTitle")) || !view.HasText("7d · 50% 使用") {
+		t.Fatalf("Outlook did not show recorded trends separately from the live queue: %v", view.Texts())
+	}
+	writeTestPNG(t, os.Getenv("KAE_QUOTA_HISTORY_RENDER_DIR"), "saved-outlook-ja-450", view.Image())
+}

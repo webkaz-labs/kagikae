@@ -39,6 +39,7 @@ type Account struct {
 	SharedConfigLoginAt   time.Time  `json:"shared_config_login_at"`
 	Usage                 *Reading   `json:"usage"`
 
+	QuotaHistory           quotaOverviewHistory `json:"quota_history,omitempty"`
 	quotaRefreshProjection bool
 }
 

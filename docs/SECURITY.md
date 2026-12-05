@@ -423,8 +423,10 @@ recommendation without switching accounts or launching an agent. The saved
 credential check can invoke the configured Keychain or libsecret helper.
 
 `kae quota watch --local-only` repeats the local/cache projection without the
-provider request pipeline. It neither accesses quota history nor takes the
-history lock, and it leaves the cache and history unchanged. The projection may
+provider request pipeline or the history lock. It leaves the cache and history
+unchanged. The opt-in overview display projection reads saved quota history and
+returns bounded per-window summaries matched to the current capture generation.
+It contributes no sample or live forecast. The local projection may
 read saved account keys for the existing Codex attribution check. The watch
 keeps the last attributed file path, modification time and account per shared
 home in process memory. Local and replayed data produce no forecast samples.

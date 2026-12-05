@@ -182,6 +182,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	// Future records are excluded from stats, but can disqualify a history seed.
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
 	collector.reportForecastTrend = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaForecastTrendEnv) == "1"
+	reportOverviewHistory := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
 	if mode.codexLiveFile {
 		collector.readLiveQuota = app.readQuotaLiveCodexFile
 	}
@@ -210,6 +211,13 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		ticks = timer.C
 	}
 	collect := func(gapsOnly bool, publish func(quotaSnapshot) error) (quotaSnapshot, error) {
+		if reportOverviewHistory && publish != nil {
+			writeBaseline := publish
+			publish = func(baseline quotaSnapshot) error {
+				baseline.addOverviewHistory(history.Samples)
+				return writeBaseline(baseline)
+			}
+		}
 		report, samples, err := collector.collectUsage(ctx, mode.includeLocalUsage, gapsOnly, publish)
 		if err != nil || ctx.Err() != nil {
 			return report, err
@@ -244,6 +252,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if timer != nil && !gapsOnly {
 			timer.Reset(time.Until(collector.scheduleFrom.Add(usageReadingTTL)))
 		}
+		if reportOverviewHistory {
+			report.addOverviewHistory(history.Samples)
+		}
 		return report, nil
 	}
 	var project func() (quotaSnapshot, error)
@@ -254,7 +265,11 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 			if mode.includeLocalUsage && app.Env.Getenv(constants.QuotaRefreshGapsEnv) == "1" {
 				return collect(true, nil)
 			}
-			return app.projectQuotaSnapshot(ctx, collector.owners, collector)
+			report, err := app.projectQuotaSnapshot(ctx, collector.owners, collector)
+			if err == nil && reportOverviewHistory {
+				report.addOverviewHistory(history.Samples)
+			}
+			return report, err
 		}
 	}
 	return runQuotaStream(ctx, opts, ticks, refresh, project, app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1", func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
@@ -264,7 +279,16 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 
 func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput) int {
 	var owners sharedUsageOwners
-	project := func() (quotaSnapshot, error) { return app.localQuotaSnapshot(ctx, &owners) }
+	reportOverviewHistory := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
+	project := func() (quotaSnapshot, error) {
+		report, err := app.localQuotaSnapshot(ctx, &owners)
+		if err == nil && reportOverviewHistory {
+			if history, err := readQuotaHistory(app.quotaHistoryFile(), report.ObservedAt); err == nil {
+				report.addOverviewHistory(history.Samples)
+			}
+		}
+		return report, err
+	}
 	return runQuotaStream(ctx, opts, ticks, refresh, project, app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1", func(func(quotaSnapshot) error) (quotaSnapshot, error) {
 		return project()
 	})

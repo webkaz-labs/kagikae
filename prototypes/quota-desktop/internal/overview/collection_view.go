@@ -152,6 +152,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 			}
 		})
 	}
+	a.quotaHistoryDetails(c, row, now)
 	if row.QuotaState == "" {
 		return
 	}

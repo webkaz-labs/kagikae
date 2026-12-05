@@ -379,7 +379,7 @@ func safeNativeConfigCredential(home string, keychainPresent, requireKeychain bo
 		return keychainPresent
 	}
 	return err == nil && !requireKeychain && !keychainPresent && stat.Mode == unix.S_IFREG|0o600 && int(stat.Uid) == os.Geteuid() &&
-		stat.Nlink == 1 && stat.Size > 0 && stat.Size <= browserLoginIdentityLimit
+		stat.Nlink == 1 && stat.Size > 0 && stat.Size <= BrowserLoginIdentityLimit
 }
 
 // NativeConfigWorkspaceDigest reads only the selected directory's recorded

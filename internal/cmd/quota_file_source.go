@@ -257,6 +257,7 @@ type quotaSourceFile struct {
 	dir                unix.Stat_t
 	file               unix.Stat_t
 	root               *guardedSourceRoot
+	maxBytes           int64
 	exists             bool
 	allowMissingParent bool
 	// allowUnownedAbsence permits ENOENT for discovery metadata in a shared cwd.
@@ -283,16 +284,24 @@ func (file *quotaSourceFile) readInParent(ctx context.Context, path string, priv
 	return file.readOpened(ctx, f, err)
 }
 
+func (file *quotaSourceFile) byteLimit() int64 {
+	if file.maxBytes > 0 {
+		return file.maxBytes
+	}
+	return quotaSourceFileLimit
+}
+
 func (file *quotaSourceFile) readOpened(ctx context.Context, f *os.File, err error) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, quotaSourceFileLimit+1))
+	limit := file.byteLimit()
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, quotaSourceUnreadable
 	}
-	if len(data) > quotaSourceFileLimit {
+	if int64(len(data)) > limit {
 		return nil, quotaSourceTooLarge
 	}
 	var observed unix.Stat_t
@@ -357,7 +366,7 @@ func (file *quotaSourceFile) openAt(ctx context.Context, dir int, parent unix.St
 		file.file.Nlink != 1 || mode&0o022 != 0 || private && mode&0o7777 != 0o600 {
 		return nil, quotaSourceUnsafe
 	}
-	if file.file.Size > quotaSourceFileLimit {
+	if file.file.Size > file.byteLimit() {
 		return nil, quotaSourceTooLarge
 	}
 	fd, err := unix.Openat(dir, leaf, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)

@@ -25,8 +25,9 @@ import (
 )
 
 const (
-	browserLoginURLLimit      = 4096
-	browserLoginIdentityLimit = 8 << 20
+	browserLoginURLLimit = 4096
+	// BrowserLoginIdentityLimit bounds reads of the Claude login identity file.
+	BrowserLoginIdentityLimit = 8 << 20
 )
 
 var (
@@ -179,7 +180,7 @@ func privateClaudeBrowserCredential(config, credentials string) bool {
 			continue
 		}
 		if err != nil || found || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 ||
-			info.Size() <= 0 || info.Size() > browserLoginIdentityLimit {
+			info.Size() <= 0 || info.Size() > BrowserLoginIdentityLimit {
 			return false
 		}
 		found = true
@@ -326,11 +327,11 @@ func readClaudeBrowserIdentity(config string) (BrowserLoginIdentity, error) {
 	file := os.NewFile(uintptr(fd), ".claude.json")
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > browserLoginIdentityLimit {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > BrowserLoginIdentityLimit {
 		return BrowserLoginIdentity{}, errBrowserLogin
 	}
-	body, err := io.ReadAll(io.LimitReader(file, browserLoginIdentityLimit+1))
-	if err != nil || len(body) > browserLoginIdentityLimit {
+	body, err := io.ReadAll(io.LimitReader(file, BrowserLoginIdentityLimit+1))
+	if err != nil || len(body) > BrowserLoginIdentityLimit {
 		return BrowserLoginIdentity{}, errBrowserLogin
 	}
 	return parseClaudeBrowserIdentity(body)

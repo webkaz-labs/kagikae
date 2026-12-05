@@ -431,13 +431,24 @@ func TestClaudeSharedLoginSelectionAppearsInLocalReports(t *testing.T) {
 		name, profileIdentity string
 		want                  time.Time
 		untrusted             bool
+		readableConfig        bool
 	}{
-		{"same workspace", identity, selectedAt, false},
-		{"different workspace", otherIdentity, time.Time{}, false},
-		{"hard-linked identity", identity, time.Time{}, true},
+		{"same workspace", identity, selectedAt, false, false},
+		{"different workspace", otherIdentity, time.Time{}, false, false},
+		{"owner-readable large config", identity, selectedAt, false, true},
+		{"hard-linked identity", identity, time.Time{}, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			writeFile(t, profile, `{"oauthAccount":`+tc.profileIdentity+`}`)
+			config := `{"oauthAccount":` + tc.profileIdentity + `}`
+			if tc.readableConfig {
+				config += strings.Repeat(" ", quotaSourceFileLimit)
+			}
+			writeFile(t, profile, config)
+			if tc.readableConfig {
+				if err := os.Chmod(profile, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.untrusted {
 				if err := os.Link(profile, profile+".other"); err != nil {
 					t.Fatal(err)
@@ -452,5 +463,18 @@ func TestClaudeSharedLoginSelectionAppearsInLocalReports(t *testing.T) {
 				t.Fatalf("local watch did not report the matching store selection: %v", err)
 			}
 		})
+	}
+	if err := os.Remove(profile + ".other"); err != nil {
+		t.Fatal(err)
+	}
+	collector := newQuotaCollector(app)
+	complete, _, err := collector.tickWithUsage(ctx, true, func(before quotaSnapshot) error {
+		if len(before.Accounts) != 1 || !before.Accounts[0].SharedConfigLoginAt.IsZero() {
+			t.Fatal("the baseline includes selection evidence before the completed read")
+		}
+		return os.Remove(selector)
+	})
+	if err != nil || len(complete.Accounts) != 1 || !complete.Accounts[0].SharedConfigLoginAt.IsZero() {
+		t.Fatalf("completed watch reused a selection that disappeared in the same tick: %v", err)
 	}
 }

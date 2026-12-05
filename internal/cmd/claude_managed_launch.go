@@ -129,8 +129,8 @@ func (app *App) claudeSharedLoginAt(ctx context.Context, capture account.Account
 	if err != nil || selection.generation.path == "" || selection.selectedAt.After(now) {
 		return time.Time{}
 	}
-	identity := quotaSourceFile{root: &selection.generation}
-	data, err := identity.readInParent(ctx, filepath.Join(selection.generation.path, ".claude.json"), true, &selection.generation.dir)
+	identity := quotaSourceFile{root: &selection.generation, maxBytes: claudeadapter.BrowserLoginIdentityLimit}
+	data, err := identity.readInParent(ctx, filepath.Join(selection.generation.path, claudeRunConfigName), false, &selection.generation.dir)
 	if err != nil || claudeadapter.NativeConfigWorkspaceDigestFromJSON(data) != capture.ClaudeIdentityDigest {
 		return time.Time{}
 	}

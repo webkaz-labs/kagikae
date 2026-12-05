@@ -198,7 +198,6 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		}
 		key := toolAccount{acc.Tool, acc.Name}
 		row := newQuotaAccount(acc, st, report.SelectionState)
-		row.SharedConfigLoginAt = c.app.claudeSharedLoginAt(ctx, acc, now)
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		if baselineDue && backendErr == nil {
@@ -479,7 +478,10 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		prior.snapshotAt = report.ObservedAt
 		c.retained[key] = prior
 	}
-	return report, samples, nil
+	for i, acc := range captured {
+		report.Accounts[i].SharedConfigLoginAt = c.app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
+	}
+	return report, samples, ctx.Err()
 }
 
 func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, samples []quotaHistorySample) []quotaHistorySample {
@@ -488,6 +490,9 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 	clear(c.retained)
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
+		if row.SharedConfigLoginAt.After(report.ObservedAt) {
+			row.SharedConfigLoginAt = time.Time{}
+		}
 		if row.liveFileSampledAt.After(report.ObservedAt) {
 			row.liveFileSampledAt = time.Time{}
 		}
@@ -627,7 +632,6 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 			present[key] = true
 		}
 		row := newQuotaAccount(acc, st, report.SelectionState)
-		row.SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		view := views[key]
@@ -679,6 +683,9 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	if collector != nil {
 		collector.discardAbsentQuotaContinuity(present)
 		collector.retained = next
+	}
+	for i, acc := range captured {
+		report.Accounts[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
 	}
 	return report, ctx.Err()
 }

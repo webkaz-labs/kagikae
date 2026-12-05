@@ -3068,6 +3068,8 @@ snapshot before provider probes. The same tick owns the loaded cache and all
 provider requests: local/cache fallback adds no GET, does not postpone a scheduled
 remote probe, and cannot replace a successful remote reading. Missing remote
 readings may use the validated fallback with its original source and time.
+When an account-owned local reading is stale, the fallback can show a more
+recent provider cache entry from the current capture while all its windows remain valid.
 Local/cache projections have no numeric forecast and add no history sample.
 Existing ownership, attribution, Codex veto and reset rules still apply. This is
 the native overview's explicit opt-in; ordinary watch keeps its default boundary.
@@ -4126,6 +4128,8 @@ Where the number comes from, in order:
    account still shows it after the shared home moves on. A remembered reading,
    local or remote, answers the listing only while it is under ten minutes old
    and no window in it has reset. Windows that have already reset are not shown.
+   A provider cache entry from the current capture can replace a stale
+   account-owned local reading while all the cached windows remain valid.
 3. **One usage request**, when the cache cannot answer: it is missing, any
    window in it has reset, or it is ten minutes old or older. A reading this
    process just read from the tool's own file is current and is not asked

@@ -514,7 +514,10 @@ per tool and account: `origin` (`local` or `remote`), the source path and mtime
 of a local file, `observed_at`, the windows, and an optional `probed_at`: when a
 usage request for the account last gave no reading, which holds the next request
 back for ten minutes. A new reading replaces the entry and clears it. An entry
-that only carries `probed_at` has no windows. It holds no credential and no
+that only carries `probed_at` has no windows. A provider response also records
+the account capture's `captured_at`. A response with this field must be from
+the current capture and observed between capture time and now. Older entries
+without a capture timestamp keep their existing replay rules. It holds no credential and no
 account id, and never a reading the codex veto rejects.
 `kae`, `kae ls` and `kae accounts` write it when a reading is new, and `kae use`
 records a shared home's current local reading under the outgoing active account
@@ -522,7 +525,7 @@ records a shared home's current local reading under the outgoing active account
 write does not change the exit code, and the file is not under the `state` lock.
 The listing rules are in [CLI.md](CLI.md) § Subscription windows in listings.
 The explicit `kae quota watch` collector also updates the same remote reading
-and failed-request fields; it adds no cache schema field. Cache replay is not
+and failed-request fields. Cache replay is not
 a history sample ([CLI.md](CLI.md) § kae quota Semantics).
 
 `synced` records, per tool, the account whose private home the **global** mise

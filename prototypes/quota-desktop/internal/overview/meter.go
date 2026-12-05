@@ -353,6 +353,11 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 			}
 		})
 		if !present {
+			track := t.Border.Alpha(.45)
+			if c.Preferences().HighContrast {
+				track = t.Text
+			}
+			overviewEmptyTrack(c, track).FillWidth()
 			return
 		}
 		if w.Used < 100 {
@@ -377,6 +382,11 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 	})
 }
 
+func overviewEmptyTrack(c *ui.Context, color ui.Color) ui.Element {
+	t := c.Theme()
+	return ui.Box(c).Height(t.Space(.75)).Radius(t.Space(.375)).Background(color).AccessHidden(true)
+}
+
 func (a *App) overviewResetMeter(c *ui.Context, row Account, w Window, now time.Time) {
 	t := c.Theme()
 	status := a.text("quotaResetElapsed")
@@ -390,15 +400,12 @@ func (a *App) overviewResetMeter(c *ui.Context, row Account, w Window, now time.
 		color, track = t.Text, t.Text
 	}
 	inlineTrack := c.Preferences().TextScale > 1
-	emptyTrack := func() ui.Element {
-		return ui.Box(c).Height(t.Space(.75)).Radius(t.Space(.375)).Background(track).AccessHidden(true)
-	}
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(color).Children(func() {
 			ui.Text(c, windowName(w)).SingleLine().Shrink(0).FontSize(t.Rem(.85))
 			countdown := ui.Text(c, estimate).SingleLine().MinWidth(0).FontSize(t.Rem(.85)).AccessHidden(true)
 			if inlineTrack {
-				emptyTrack().Grow(1).MinWidth(0)
+				overviewEmptyTrack(c, track).Grow(1).MinWidth(0)
 			} else {
 				countdown.Grow(1)
 			}
@@ -406,7 +413,7 @@ func (a *App) overviewResetMeter(c *ui.Context, row Account, w Window, now time.
 				Label(windowName(w) + " " + status).Description(description).Tooltip(status + " · " + description)
 		})
 		if !inlineTrack {
-			emptyTrack().FillWidth()
+			overviewEmptyTrack(c, track).FillWidth()
 		}
 	})
 }

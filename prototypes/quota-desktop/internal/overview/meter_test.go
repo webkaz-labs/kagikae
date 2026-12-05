@@ -47,6 +47,17 @@ func TestOverviewCompactPeriods(t *testing.T) {
 			}
 		}
 	}
+	row.Name = "side"
+	row.Usage.Windows = []Window{{ID: "five_hour", Minutes: 300}, {ID: "seven_day", Minutes: 10080, Used: 99}}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleProgress, "claude/side 5h 0% used"); !ok {
+		t.Fatal("a reported zero must remain visible without a reset timestamp", tt.Texts())
+	}
+	row.Usage.Windows[0].ResetsAt = testNow
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleImage, "5h "+a.text("quotaResetElapsed")); !ok || tt.HasText("0%") {
+		t.Fatal("a recorded reset must use the reset mark and empty track", tt.Texts())
+	}
 }
 
 func TestCodexOverviewOmitsUnreportedPeriods(t *testing.T) {

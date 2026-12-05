@@ -271,7 +271,7 @@ func TestOverviewActivationCoalescesAndWatchWins(t *testing.T) {
 }
 
 func TestOverviewFreshnessUsesActualReading(t *testing.T) {
-	for _, mode := range []string{"fresh", "missing", "unknown-time", "old", "reset-at", "reset-before", "future-time", "old-envelope"} {
+	for _, mode := range []string{"fresh", "missing", "claude-weekly-only", "claude-zero", "codex-weekly-only", "unknown-time", "old", "reset-at", "reset-before", "future-time", "old-envelope"} {
 		t.Run(mode, func(t *testing.T) {
 			a := testApp()
 			a.live = true
@@ -282,6 +282,14 @@ func TestOverviewFreshnessUsesActualReading(t *testing.T) {
 			switch mode {
 			case "missing":
 				row.Usage = nil
+			case "claude-weekly-only", "codex-weekly-only":
+				row.Usage.Windows = row.Usage.Windows[1:]
+				if mode == "codex-weekly-only" {
+					row.Tool = "codex"
+				}
+			case "claude-zero":
+				row.Usage.Windows[0].Used = 0
+				row.Usage.Windows[0].ResetsAt = time.Time{}
 			case "unknown-time":
 				row.Usage.ObservedAt = time.Time{}
 			case "old":
@@ -295,13 +303,14 @@ func TestOverviewFreshnessUsesActualReading(t *testing.T) {
 			case "old-envelope":
 				a.accountObservedAt = testNow.Add(-10 * time.Minute)
 			}
-			if got := a.overviewNeedsRead(testNow); got != (mode != "fresh") {
+			needsRead := mode != "fresh" && mode != "claude-zero" && mode != "codex-weekly-only"
+			if got := a.overviewNeedsRead(testNow); got != needsRead {
 				t.Fatalf("account reading: got %t", got)
 			}
 			a.sharedClaudeUsage = row.Usage
 			a.Accounts = nil
 			// A missing shared reading is normal when Claude has no statusline sample.
-			if got := a.overviewNeedsRead(testNow); got != (mode != "fresh" && mode != "missing") {
+			if got := a.overviewNeedsRead(testNow); got != (needsRead && mode != "missing" && mode != "claude-weekly-only") {
 				t.Fatalf("shared Claude reading: got %t", got)
 			}
 		})

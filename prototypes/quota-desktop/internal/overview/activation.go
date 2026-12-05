@@ -85,8 +85,12 @@ func (a *App) overviewNeedsRead(now time.Time) bool {
 }
 
 func (a *App) needsReadingRefresh(row Account, now time.Time) bool {
-	return row.Usage == nil || row.Usage.ObservedAt.IsZero() || now.Before(row.Usage.ObservedAt) ||
-		a.preSwitchUsage(row) || stale(row, now) || readingTooOld(row.Usage.recordedAt(), now) || len(currentWindows(row, now)) == 0
+	if row.Usage == nil || row.Usage.ObservedAt.IsZero() || now.Before(row.Usage.ObservedAt) ||
+		a.preSwitchUsage(row) || stale(row, now) || readingTooOld(row.Usage.recordedAt(), now) {
+		return true
+	}
+	windows := currentWindows(row, now)
+	return len(windows) == 0 || (row.Tool == "claude" && len(overviewMissingPeriods(row, windows)) != 0)
 }
 
 // RefreshMenuBarQuota reads the existing local or cached quota projection.

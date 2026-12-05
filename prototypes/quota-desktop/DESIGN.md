@@ -142,8 +142,11 @@ Acceptance checks:
   100%, while selection and focus retain the desktop accent. High contrast uses
   the platform foreground.
   Stale readings have neutral meters and an explicit inline label; a remembered 100% value says Previous rather than asserting a current limit.
-  A missing Claude period shows a neutral dash in its usual position and is
-  announced as unknown. A measured zero has its period, percentage and meter.
+  A missing Claude period shows a neutral dash and an unfilled track in its usual
+  position and is announced as unknown. A measured zero keeps its period,
+  percentage and meter even when the next reset time is unavailable. On opening
+  the overview, a missing expected Claude period qualifies for the throttled
+  recheck of available records.
   Codex and other providers show their reported windows and quota scope.
   Fresh periods put a muted countdown beside usage. Once a recorded reset
   time passes, the cell shows a small reset glyph and a neutral empty track.

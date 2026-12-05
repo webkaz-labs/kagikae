@@ -175,7 +175,7 @@ func TestClaudeStandaloneStatuslineParentStartRoute(t *testing.T) {
 		{"different project directory", inputBinding(pilotParentID, "/fixture/other-app", transcript), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			code := runPrototype([]string{"--claude-parent-pilot"}, bytes.NewReader(descriptor(launch, tc.binding)), func(a *overview.App, _ func(string, string) string) error {
+			code := runPrototype("en", []string{"--claude-parent-pilot"}, bytes.NewReader(descriptor(launch, tc.binding)), func(a *overview.App, _ func(string, string) string) error {
 				published := make(chan func(), 1)
 				a.Publish = func(fn func()) { published <- fn }
 				view := ui.NewTester(a.ManagementView, 820, 650)
@@ -230,7 +230,7 @@ func TestClaudeStandaloneStatuslineParentStartRoute(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			observation := launch
 			observation.Status = tc.status
-			if code := runPrototype([]string{"--claude-parent-pilot"}, bytes.NewReader(descriptor(observation, tc.input)), rejectPilotStart(t)); code != 2 {
+			if code := runPrototype("en", []string{"--claude-parent-pilot"}, bytes.NewReader(descriptor(observation, tc.input)), rejectPilotStart(t)); code != 2 {
 				t.Fatalf("invalid standalone descriptor exited %d", code)
 			}
 		})

@@ -64,7 +64,7 @@ func TestClaudeDirectChildPilotStartRoute(t *testing.T) {
 				t.Fatal(err)
 			}
 			descriptor := strings.Replace(pilotDescriptor(root, pilotParentID, pilotParentID), `{"observation":`, `{"project_label":"side-project","observation":`, 1)
-			code := runPrototype([]string{"--claude-parent-pilot"}, strings.NewReader(descriptor), func(a *overview.App, _ func(string, string) string) error {
+			code := runPrototype("en", []string{"--claude-parent-pilot"}, strings.NewReader(descriptor), func(a *overview.App, _ func(string, string) string) error {
 				const (
 					parentTitle  = "Saved Claude activity"
 					disclosure   = "Subagents"

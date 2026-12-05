@@ -23,21 +23,19 @@ import (
 
 func main() {
 	mygo.App.SetLanguages("en", "ja")
-	if os.Getenv("KAE_LANG") == "" {
-		if err := os.Setenv("KAE_LANG", mygo.App.Locale()); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
+	language := os.Getenv("KAE_LANG")
+	if language == "" {
+		language = mygo.App.Locale()
 	}
-	os.Exit(run())
+	os.Exit(run(language))
 }
 
-func run() int {
-	return runPrototype(os.Args[1:], os.Stdin, startClaudeParentPilot)
+func run(language string) int {
+	return runPrototype(language, os.Args[1:], os.Stdin, startClaudeParentPilot)
 }
 
-func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overview.App, func(string, string) string) error) int {
-	japanese := strings.HasPrefix(strings.ToLower(os.Getenv("KAE_LANG")), "ja")
+func runPrototype(language string, args []string, stdin io.Reader, startParentPilot func(*overview.App, func(string, string) string) error) int {
+	japanese := strings.HasPrefix(strings.ToLower(language), "ja")
 	tr := func(en, ja string) string {
 		if japanese {
 			return ja

@@ -943,32 +943,31 @@ func (a *App) managementAppView(c *ui.Context) {
 	}
 	label := a.text("settingsLocation")
 	a.managementSurface(c, ui.Column(c.Key("settings-location-group"))).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				if result == nil && a.managementIsCLI() {
-					ui.Text(c, label).Bold().Role(ui.RoleHeading).Level(2)
-					return
-				}
-				a.settingsDisclosure(c.Key("settings-location"), "settings-location-details", label, "", func() {
-					if result == nil {
-						ui.Text(c, a.fixture.settings).FontSize(t.Rem(.85)).Selectable()
-						ui.Text(c, a.text("settingsReadOnly")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
-						return
-					}
-					a.managementInventoryContext(c, result)
-					a.placeRows(c, result.Kae)
-					if len(result.Kae) == 0 && (result.KaeState == "available" || result.KaeState == "partial") {
-						ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
-					}
-				})
-			})
-			if a.managementIsCLI() && a.Reader != nil {
-				a.managementRefreshControl(c.Key("settings-management-refresh"))
-			}
-		})
+		if result != nil && !a.cliIntent && !a.live {
+			ui.Text(c, a.text("liveCompact")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
 		if result != nil && result.KaeState != "available" && result.KaeState != "" {
 			ui.Text(c, a.text(result.KaeState)).FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
 		}
+		var actions, content func()
+		if a.managementIsCLI() && a.Reader != nil {
+			actions = func() { a.managementRefreshControl(c.Key("settings-management-refresh")) }
+		}
+		if result != nil || !a.managementIsCLI() {
+			content = func() {
+				if result == nil {
+					ui.Text(c, a.fixture.settings).FontSize(t.Rem(.85)).Selectable()
+					ui.Text(c, a.text("settingsReadOnly")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
+					return
+				}
+				a.managementInventoryContext(c, result)
+				a.placeRows(c, result.Kae)
+				if len(result.Kae) == 0 && (result.KaeState == "available" || result.KaeState == "partial") {
+					ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
+				}
+			}
+		}
+		a.settingsDisclosure(c.Key("settings-location"), "settings-location-details", label, "", actions, content)
 	})
 }
 

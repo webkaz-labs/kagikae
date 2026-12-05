@@ -103,10 +103,12 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 					ui.Text(c, title).Bold().Grow(1).MinWidth(0).FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(1)
 					label := a.text("Refresh", "再取得")
 					hint, icon := label, "refresh"
+					resume := false
 					if a.hasCurrentTopic() {
 						if a.returnToSession == nil {
 							label = a.text("Resume updates", "自動更新を再開")
 							icon = "play"
+							resume = true
 							hint = a.text("Resume automatic updates and clear the AI task label.", "自動更新を再開し、AI 作業名の表示を消します。")
 							if a.topicUseLuna {
 								hint = a.text("Resume automatic updates and clear the AI operation summary.", "自動更新を再開し、AI による操作の要約を消します。")
@@ -115,10 +117,12 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 							hint = a.text("Refresh the records and clear the AI task label.", "記録を再取得し、AI 作業名の表示を消します。")
 						}
 					}
-					actionButtonBase(c.Key("activity-refresh"), icon, label, false).Tooltip(hint).
-						Size(overviewActionSize, overviewActionSize).Shrink(0).Padding(0).Center().
+					refresh := actionButtonBase(c.Key("activity-refresh"), icon, label, resume).Tooltip(hint).
 						FocusBind(&a.focusTarget, "activity-refresh").Disabled(a.currentRefreshDisabled()).
 						HandleInput(ignoreRepeatedActivation).OnClick(a.RefreshCurrent)
+					if !resume {
+						refresh.Size(overviewActionSize, overviewActionSize).Shrink(0).Padding(0).Center()
+					}
 				} else {
 					title := a.text("Activity preview / Fictional data", "タイムライン試作・架空データ")
 					if a.scenario == "claude-saved" {

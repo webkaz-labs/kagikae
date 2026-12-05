@@ -620,6 +620,10 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 	if !tt.HasText("claude / side") {
 		t.Fatal("tool-only view lost unknown attribution or CLI binding")
 	}
+	openManagementTab(t, tt, a, "managementApp")
+	if !tt.HasText(a.text("demoCompact")) || !tt.HasText(a.text("liveCompact")) {
+		t.Fatal("App settings should distinguish demo quota from CLI configuration locations")
+	}
 	openManagementTab(t, tt, a, "managementAccount")
 	if !tt.HasText(a.text("accountNotRead")) {
 		t.Fatal("tool-only view lost unknown account attribution")

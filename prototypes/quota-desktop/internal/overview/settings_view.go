@@ -88,7 +88,8 @@ func settingsRow(c *ui.Context, label string, level int, status, controls func()
 }
 
 func settingsIconRow(c *ui.Context, label string, level int, status, controls func()) {
-	if managementWideContent(c) {
+	width, _ := c.Size()
+	if managementWideContent(c) || width < 400 || c.Preferences().TextScale > 1 {
 		settingsRow(c, label, level, status, controls)
 		return
 	}
@@ -131,7 +132,7 @@ func (a *App) shortcutSettings(c *ui.Context) {
 		message = fmt.Sprintf(a.text("shortcutAssignedKeys"), a.ShortcutAssignedKeys)
 	}
 	if a.ShortcutStatus == ShortcutRegistered || a.ShortcutStatus == ShortcutAssigned {
-		a.settingsDisclosure(c.Key("settings-shortcut"), "settings-shortcut", label, message, func() {
+		a.settingsDisclosure(c.Key("settings-shortcut"), "settings-shortcut", label, message, nil, func() {
 			ui.Text(c, message).FillWidth().FontSize(t.Rem(.85)).Role(ui.RoleStatus)
 		})
 		return
@@ -167,27 +168,38 @@ func (a *App) renewalSettings(c *ui.Context, busy bool) {
 	a.claudeRenewalSettings(c, busy)
 }
 
-func (a *App) settingsDisclosure(c *ui.Context, focus, label, description string, content func()) {
+func (a *App) settingsDisclosure(c *ui.Context, focus, label, description string, actions, content func()) {
 	t := c.Theme()
 	section := ui.Column(c).FillWidth().Gap(t.Space(1))
 	open := ui.Local(section, "open", func() bool { return false })
 	section.Children(func() {
-		trigger := ui.ButtonBase(c).Role(ui.RoleDisclosure).Label(label).Description(description).Expanded(*open).
-			AlignSelf(ui.Start).AlignItems(ui.Center).Padding(t.Space(1)).Gap(t.Space(1)).Radius(t.Radius).
-			FocusBind(&a.managementFocusTarget, focus).HandleInput(ignoreRepeatedActivation).
-			OnClick(func() { *open = !*open })
-		if trigger.Hovered() {
-			trigger.Background(t.SurfaceHover)
-		}
-		trigger.Children(func() {
-			angle := float32(180)
-			if *open {
-				angle = -90
+		header := ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1))
+		header.Children(func() {
+			if content == nil {
+				ui.Text(c, label).Bold().Role(ui.RoleHeading).Level(2)
+			} else {
+				trigger := ui.ButtonBase(c).Role(ui.RoleDisclosure).Label(label).Description(description).Expanded(*open).
+					AlignSelf(ui.Start).MaxWidthPercent(100).AlignItems(ui.Center).Padding(t.Space(1)).Gap(t.Space(1)).Radius(t.Radius).
+					FocusBind(&a.managementFocusTarget, focus).HandleInput(ignoreRepeatedActivation).
+					OnClick(func() { *open = !*open })
+				if trigger.Hovered() {
+					trigger.Background(t.SurfaceHover)
+				}
+				trigger.Children(func() {
+					angle := float32(180)
+					if *open {
+						angle = -90
+					}
+					ui.Icon(c, actionIcons["back"]).Size(12, 12).Shrink(0).Rotate(angle).AccessHidden(true)
+					ui.Text(c, label).FontSize(t.Rem(.85))
+				})
 			}
-			ui.Icon(c, actionIcons["back"]).Size(12, 12).Shrink(0).Rotate(angle).AccessHidden(true)
-			ui.Text(c, label).FontSize(t.Rem(.85))
+			if actions != nil {
+				ui.Box(c).Grow(1)
+				actions()
+			}
 		})
-		if *open {
+		if *open && content != nil {
 			section.OnShortcut(0, ui.KeyEscape, func() {
 				*open = false
 				a.managementFocusTarget = focus
@@ -199,7 +211,7 @@ func (a *App) settingsDisclosure(c *ui.Context, focus, label, description string
 
 func (a *App) claudeStatuslineSettings(c *ui.Context) {
 	t := c.Theme()
-	a.settingsDisclosure(c, "settings-claude-statusline", a.text("claudeStatuslineSettings"), "", func() {
+	a.settingsDisclosure(c, "settings-claude-statusline", a.text("claudeStatuslineSettings"), "", nil, func() {
 		hint := ui.Text(c, a.text("claudeStatuslineHint")).FillWidth().FontSize(t.Rem(.8))
 		if a.persistentKaeUnavailable() {
 			return
@@ -310,7 +322,7 @@ func (a *App) collectionSettingsDetails(c *ui.Context, busy, localOnly bool) {
 	if localOnly {
 		policy, helpText = "collectionLocalPolicy", "forecastLocalOnly"
 	}
-	a.settingsDisclosure(c.Key("settings-collection-details"), "settings-collection-details", a.text("collectionDetails"), a.text(helpText), func() {
+	a.settingsDisclosure(c.Key("settings-collection-details"), "settings-collection-details", a.text("collectionDetails"), a.text(helpText), nil, func() {
 		ui.Text(c, a.text(policy)).FillWidth().FontSize(t.Rem(.85))
 		ui.Text(c, a.text(helpText)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		if !localOnly {

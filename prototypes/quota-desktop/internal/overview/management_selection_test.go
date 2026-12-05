@@ -961,7 +961,7 @@ func TestInlineSettingsLayout(t *testing.T) {
 			sourceAction, hasSourceAction := tt.AccessByRole(ui.RoleButton, a.text("useDemo"))
 			collectionAction, hasCollectionAction := tt.AccessByRole(ui.RoleButton, a.text("collectionStart"))
 			if !hasSourceAction || !hasCollectionAction || sourceAction.Bounds.X != collectionAction.Bounds.X ||
-				sourceAction.Bounds.X <= source.Bounds.X || sourceAction.Bounds.Y >= state.Bounds.Y+state.Bounds.H {
+				(sourceAction.Bounds.Y >= state.Bounds.Y+state.Bounds.H) != (width < 400 || scale > 1) {
 				t.Fatalf("expected aligned actions alongside their settings at width %d, scale %.1f: %v, %v", width, scale, sourceAction.Bounds, collectionAction.Bounds)
 			}
 			if width >= 740 && scale == 1 {
@@ -976,6 +976,14 @@ func TestInlineSettingsLayout(t *testing.T) {
 				}
 			}
 			writeTestPNG(t, os.Getenv("KAE_INLINE_SETTINGS_RENDER_DIR"), fmt.Sprintf("settings-%d-%.1f", width, scale), tt.Image())
+			if width == 360 && scale > 1 {
+				a.live = false
+				tt.Frame()
+				read, found := tt.AccessByRole(ui.RoleButton, a.text("readCompact"))
+				if !found || read.Offscreen || read.Bounds.X+read.Bounds.W > float32(width) {
+					t.Fatalf("the second source action must fit while accounts are pending: %+v", read)
+				}
+			}
 			if calls.Load() != 0 {
 				t.Fatal("opening settings issued a CLI request")
 			}

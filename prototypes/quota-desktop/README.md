@@ -493,7 +493,7 @@ the outlook. Close the outlook to return to the estimate in the account details.
 Account details show remaining capacity, the reset, and the observed usage
 trend for each window. When a regular estimate is unavailable, increasing
 usage over a short observation period can give a rough time to the limit.
-The chart's tooltip and accessibility description give the span and endpoint
+The period heading's tooltip and accessibility description give the span and endpoint
 usage percentages, including at small widths or with enlarged text.
 The local-only outlook shows fresh local or cached readings at 100%
 when a future reset is known. A recorded reset shows its countdown and local
@@ -1018,7 +1018,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 一覧から開いたアカウント詳細で上限の目安を選ぶと、見通しの同じ枠に移動します。見通しを閉じるとアカウント詳細に戻ります。
 アカウント詳細では、枠ごとの残量、リセット、使用率の推移を確認できます。
 通常の予測に必要な履歴が揃う前でも、使用率の増加を観測できれば上限までの概算を表示します。
-画面が狭い場合や文字を拡大している場合も、ツールチップと読み上げ用の説明で観測期間と最初・最後の使用率を確認できます。
+画面が狭い場合や文字を拡大している場合も、各枠の見出しのツールチップと読み上げ用の説明で観測期間と最初・最後の使用率を確認できます。
 端末内モードでは、新しい端末内の記録やキャッシュで
 100% に達し、今後のリセット時刻が分かる枠を表示します。リセットまでの時間と月日・曜日・時刻を確認できます。
 枠を選ぶとアカウント詳細が開き、選んだ枠を先頭に「見通しで選択」と表示して輪郭を強調します。

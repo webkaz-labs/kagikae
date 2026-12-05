@@ -733,8 +733,8 @@ readings retain their original usage percentage. The normal watch requests
 an optional series of observed usage from the CLI. The outlook places a small
 sparkline beside the percentage for estimates. Account details give the chart
 more room and show it even when usage is flat. Trend tooltips report usage
-consumed, while the detail heading reports capacity left. The plot uses the actual response times and a
-shared 0–100% scale. It ends at the latest verified observation. The existing
+consumed, while the detail heading reports capacity left. The plot uses the
+actual response times and a shared 0–100% scale. It ends at the latest verified observation. The existing
 row or period heading provides the span and endpoint percentages in its
 tooltip and accessibility description. At narrow widths and enlarged text
 sizes the description remains available and the plot is hidden. Reached
@@ -760,8 +760,8 @@ details may display a labelled rough estimate from the endpoints of that
 window's validated trend. It requires an increase over at least five minutes.
 The estimate ages from the last response and ends at expiration or reset.
 After-reset projections show that reset is likely to come first. The compact
-estimate rounds the displayed duration and its tooltip gives the observed
-span and usage change. The overview and outlook use the CLI forecast for
+estimate rounds the displayed duration without moving it past the reset. Its
+tooltip gives the observed span and usage change. The overview and outlook use the CLI forecast for
 prioritizing windows.
 
 Settings shows status, cadence and the stop and resume actions in both modes.

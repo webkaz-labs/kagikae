@@ -968,6 +968,51 @@ func TestSharedClaudeQuotaFollowsAccountsAndOpensOnDemand(t *testing.T) {
 	}
 }
 
+func TestOverviewOnlyShowsDistinctSharedClaudeQuota(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		edit  func(*App, *Reading)
+		shown bool
+	}{
+		{name: "same two windows"},
+		{name: "same windows in reverse order", edit: func(_ *App, owned *Reading) { slices.Reverse(owned.Windows) }},
+		{name: "different usage", edit: func(_ *App, owned *Reading) { owned.Windows[0].Used++ }, shown: true},
+		{name: "different reset", edit: func(_ *App, owned *Reading) { owned.Windows[1].ResetsAt = testNow.Add(2 * time.Hour) }, shown: true},
+		{name: "unmatched weekly window", edit: func(_ *App, owned *Reading) { owned.Windows = owned.Windows[:1] }, shown: true},
+		{name: "unknown reset", edit: func(a *App, owned *Reading) {
+			a.sharedClaudeUsage.Windows[0].ResetsAt, owned.Windows[0].ResetsAt = time.Time{}, time.Time{}
+		}, shown: true},
+		{name: "account filtered out", edit: func(a *App, _ *Reading) { a.accountQuery = "side" }, shown: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := testApp()
+			a.live = true
+			shared := &Reading{
+				Source: "local", ObservedAt: testNow,
+				Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
+				Windows: []Window{
+					{ID: "five_hour", Minutes: 300, Used: 20, ResetsAt: testNow.Add(time.Hour)},
+					{ID: "seven_day", Minutes: 10080, Used: 88, ResetsAt: testNow.Add(24 * time.Hour)},
+				},
+			}
+			owned := *shared
+			owned.Windows = slices.Clone(shared.Windows)
+			a.sharedClaudeUsage = shared
+			a.Accounts = []Account{{Tool: "claude", Name: "main", Usage: &owned}, {Tool: "claude", Name: "side"}}
+			if test.edit != nil {
+				test.edit(a, &owned)
+			}
+			view := ui.NewTester(a.View, 450, 600)
+			if shown := view.HasText(a.text("sharedClaudeQuotaCompact")); shown != test.shown {
+				t.Fatalf("unassigned record shown = %v, want %v", shown, test.shown)
+			}
+			if a.sharedClaudeUsage != shared || a.Accounts[1].Usage != nil {
+				t.Fatal("overview changed the shared record or assigned it to an account")
+			}
+		})
+	}
+}
+
 func TestSharedClaudeQuotaHasProviderFilterWithoutAnAccount(t *testing.T) {
 	a := testApp()
 	reading := &Reading{

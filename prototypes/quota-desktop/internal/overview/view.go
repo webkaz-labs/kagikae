@@ -27,7 +27,7 @@ func (a *App) View(c *ui.Context) {
 	if !slices.Contains(providers, a.filter) {
 		a.chooseFilter("")
 	}
-	shared := a.visibleSharedClaudeQuota(now)
+	shared := a.overviewSharedClaudeQuota(now)
 	if a.focusTarget == sharedClaudeDisclosureKey && (shared == nil ||
 		!slices.ContainsFunc(a.visibleAccounts(), func(row Account) bool { return row.Tool == "claude" })) {
 		focused := ui.FocusedValue(c, &a.focusTarget)
@@ -252,6 +252,35 @@ func (a *App) visibleSharedClaudeQuota(now time.Time) *Reading {
 		return nil
 	}
 	return a.currentSharedClaudeQuota(now)
+}
+
+func (a *App) overviewSharedClaudeQuota(now time.Time) *Reading {
+	shared := a.visibleSharedClaudeQuota(now)
+	if shared == nil {
+		return nil
+	}
+	// A status line can publish the same windows to both stores. Suppress the
+	// duplicate card without assigning the shared reading to any account.
+	windows := currentWindows(Account{Usage: shared}, now)
+	for _, row := range a.visibleAccounts() {
+		if row.Tool != "claude" || row.Usage == nil || row.Usage.Source != "local" || !row.Usage.hasLocalQuotaProvenance() {
+			continue
+		}
+		owned := currentWindows(row, now)
+		if len(owned) != len(windows) {
+			continue
+		}
+		matches := func(window Window) bool {
+			return slices.ContainsFunc(owned, func(other Window) bool {
+				return window.ID == other.ID && window.Minutes == other.Minutes && window.Used == other.Used &&
+					!window.ResetsAt.IsZero() && window.ResetsAt.Equal(other.ResetsAt)
+			})
+		}
+		if !slices.ContainsFunc(windows, func(window Window) bool { return !matches(window) }) {
+			return nil
+		}
+	}
+	return shared
 }
 
 func (a *App) currentSharedClaudeQuota(now time.Time) *Reading {

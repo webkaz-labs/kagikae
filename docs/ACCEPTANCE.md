@@ -1196,7 +1196,10 @@ quota meters using the adapter's `/usage` arguments and a fictional subscription
 The confined loopback fixture saw one quota request, no model request and no
 refresh during the read. The disposable credential file stayed byte-identical
 and no transcript was written. Production quota response coverage was outside
-the trial.
+the trial. A separate installed-bundle run verified the default native
+subscription login and returned both window IDs from the real provider.
+The installed overview displayed the selected registered Claude account's two
+windows and omitted the default-login action.
 
 On 2026-12-01, a confined Claude Code 2.1.330 `/usage` trial began with
 30 seconds of access-token lifetime. Its loopback provider accepted one

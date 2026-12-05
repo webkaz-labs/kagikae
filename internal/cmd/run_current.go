@@ -43,16 +43,11 @@ func (app *App) currentRunAccount(ctx context.Context, tool string) (string, err
 		return "", err
 	}
 	home := app.Env.Getenv(isolationEnvVar(tool))
-	if tool == constants.ToolClaude && home != "" {
-		resolved, _ := filepath.EvalSymlinks(home)
-		if resolved != "" {
-			resolved, _ = filepath.Abs(resolved)
-		}
-		if claudeSharedRunAccount(app.Paths, home) != "" || claudeSharedRunAccount(app.Paths, resolved) != "" {
-			return "", errf(constants.ExitUnsafeRefused, "start another managed %s session from an ordinary shell", "Claude")
-		}
+	credential := app.Env.Getenv(credentialEnvVar(tool))
+	if tool == constants.ToolClaude && (app.isClaudeSharedLaunchPath(home) || app.isClaudeSharedLaunchPath(credential)) {
+		return "", errf(constants.ExitUnsafeRefused, "start another managed %s session from an ordinary shell", "Claude")
 	}
-	if home != "" || (credentialEnvVar(tool) != "" && app.Env.Getenv(credentialEnvVar(tool)) != "") {
+	if home != "" || credential != "" {
 		return "", nil
 	}
 	if err := app.requireConfig(); err != nil {
@@ -98,6 +93,20 @@ func (app *App) currentRunAccount(ctx context.Context, tool string) (string, err
 		}
 	}
 	return st.Active[tool], nil
+}
+
+func (app *App) isClaudeSharedLaunchPath(home string) bool {
+	if home == "" {
+		return false
+	}
+	absolute, err := filepath.Abs(home)
+	if err != nil {
+		return true
+	}
+	root := app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "")
+	store := filepath.Base(app.Paths.ClaudeSharedRunDir(""))
+	return sharedRunHomeCandidate(root, absolute, store) ||
+		sharedRunHomeCandidate(runHomeClassificationPath(root), runHomeClassificationPath(absolute), store)
 }
 
 func sharedLoginRequired(tool, account string) error {

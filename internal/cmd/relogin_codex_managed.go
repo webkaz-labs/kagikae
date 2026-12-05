@@ -65,10 +65,10 @@ func (app *App) selectCodexRunHome() (codexRunSelection, error) {
 			if codexLabel {
 				return codexRunSelection{}, errCodexReloginRunContext()
 			}
-			resolved = codexRunClassificationPath(absolute)
+			resolved = runHomeClassificationPath(absolute)
 		}
 		if rootErr != nil {
-			dataRoot = codexRunClassificationPath(app.Paths.DataDir)
+			dataRoot = runHomeClassificationPath(app.Paths.DataDir)
 		}
 		canonicalRoot := app.codexSharedPathAt(dataRoot, configuredRoot)
 		absolute = filepath.Clean(absolute)
@@ -97,7 +97,7 @@ func (app *App) selectCodexRunHome() (codexRunSelection, error) {
 
 // Resolve aliases for classification even if the account or the store no longer
 // exists. Acceptance still requires the exact extant managed home.
-func codexRunClassificationPath(path string) string {
+func runHomeClassificationPath(path string) string {
 	for end := len(path); ; {
 		ancestor := path[:end]
 		if resolved, err := filepath.EvalSymlinks(ancestor); err == nil {
@@ -111,12 +111,16 @@ func codexRunClassificationPath(path string) string {
 }
 
 func codexRunHomeCandidate(root, home string) bool {
+	return sharedRunHomeCandidate(root, home, codexSharedRunDir)
+}
+
+func sharedRunHomeCandidate(root, home, storeName string) bool {
 	if root == "" {
 		return false
 	}
 	for store := home; store != filepath.Dir(store); store = filepath.Dir(store) {
 		leaf := filepath.Base(store)
-		if !strings.EqualFold(leaf, codexSharedRunDir) {
+		if !strings.EqualFold(leaf, storeName) {
 			continue
 		}
 		accountDir := filepath.Dir(store)
@@ -132,7 +136,7 @@ func codexRunHomeCandidate(root, home string) bool {
 				}
 			}
 		}
-		if leaf == codexSharedRunDir {
+		if leaf == storeName {
 			return true
 		}
 		info, err := os.Lstat(store)
@@ -140,7 +144,7 @@ func codexRunHomeCandidate(root, home string) bool {
 			// Only an existing distinct entry disproves a case-folded match.
 			return true
 		}
-		canonical, err := os.Lstat(filepath.Join(accountDir, codexSharedRunDir))
+		canonical, err := os.Lstat(filepath.Join(accountDir, storeName))
 		if err != nil {
 			return !errors.Is(err, fs.ErrNotExist)
 		}

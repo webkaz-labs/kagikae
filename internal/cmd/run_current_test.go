@@ -75,6 +75,15 @@ func TestCurrentRunAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("claude", "", constants.ExitUnsafeRefused)
+	delete(env, "CLAUDE_CONFIG_DIR")
+	env["CLAUDE_SECURESTORAGE_CONFIG_DIR"] = managedClaude
+	check("claude", "", constants.ExitUnsafeRefused)
+	delete(env, "CLAUDE_SECURESTORAGE_CONFIG_DIR")
+	alternate := filepath.Join(filepath.Dir(managedClaude), strings.ToUpper(filepath.Base(managedClaude)))
+	if samePath(managedClaude, alternate) {
+		env["CLAUDE_CONFIG_DIR"] = alternate
+		check("claude", "", constants.ExitUnsafeRefused)
+	}
 	managedCodex := app.codexSharedRunHome("main")
 	if err := os.MkdirAll(managedCodex, 0o700); err != nil {
 		t.Fatal(err)
@@ -93,9 +102,10 @@ func TestCurrentCodexLaunchUsesPrivateLogin(t *testing.T) {
 	writeFile(t, filepath.Join(base, "config.toml"), "cli_auth_credentials_store = \"file\"\n")
 	now := time.Now()
 	global := string(runningCodexLoginFixture(now, now.Add(time.Hour), "fixture-global", "fixture-refresh-global"))
-	writeFile(t, filepath.Join(base, "auth.json"), global)
 	ctx := t.Context()
+	writeFile(t, filepath.Join(base, "auth.json"), global)
 	mustExit(t, constants.ExitOK, runCapture(ctx, app, commonOpts{Format: formatText}, "codex", "main"), "")
+	writeSnapshotPayload(t, app, "codex", "main", codexChatGPTAuth(residentMain, "unverified-owner"))
 	launches := 0
 	withInteractive(t, func(_ context.Context, env []string, binary string, args ...string) (int, error) {
 		launches++
@@ -119,13 +129,20 @@ func TestCurrentCodexLaunchUsesPrivateLogin(t *testing.T) {
 	}
 	home := app.codexSharedRunHome("main")
 	privateFile := filepath.Join(home, "auth.json")
+	marker := filepath.Join(home, codexSharedSeededFile)
+	code, out := run("--current", "codex")
+	mustExit(t, constants.ExitUnsafeRefused, code, out)
+	if _, err := os.Stat(marker); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("unverified owner initialized the private login store: %v", err)
+	}
+	writeSnapshotPayload(t, app, "codex", "main", global)
 	authLock := filepath.Join(home, "auth.lock")
 	if err := os.MkdirAll(authLock, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	code, out := run("--current", "codex")
+	code, out = run("--current", "codex")
 	mustExit(t, constants.ExitUnsafeRefused, code, out)
-	if _, err := os.Stat(filepath.Join(home, codexSharedSeededFile)); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(marker); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("refused launch initialized the private login store: %v", err)
 	}
 	if err := os.Remove(authLock); err != nil {

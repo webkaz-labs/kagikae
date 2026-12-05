@@ -714,7 +714,12 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 		return errf(constants.ExitUnsupported, "Codex --shared-config requires a captured ChatGPT file login")
 	}
 
+	ad := codex.Codex{}
 	if existingLogin && private == nil {
+		if _, ok := ad.CapturedQuotaPrincipal(saved); !ok {
+			return errf(constants.ExitUnsafeRefused, "could not verify the saved Codex credential").
+				withReason(constants.ReloginReasonOwnershipUnverified)
+		}
 		// Mark the store initialized so relogin can open it without seeding the snapshot.
 		if err := patch.WriteFileAtomicNewRoot(root, codexSharedSeededFile, nil, patch.CredentialFileMode); err != nil {
 			return err
@@ -722,7 +727,6 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 		return sharedLoginRequired(constants.ToolCodex, accountName)
 	}
 
-	ad := codex.Codex{}
 	credential := saved
 	if private != nil {
 		if !bytes.Equal(private, saved) && ad.CompareOwner(saved, private) != adapter.OwnerSame {

@@ -304,7 +304,7 @@ func (app *App) preserveAndWriteManagedCodexLogin(ctx context.Context, observed 
 		if pathWithin(dir, app.Paths.DataDir) {
 			dir = app.codexSharedPathAt(fence.data, dir)
 		} else {
-			dir = codexRunClassificationPath(dir)
+			dir = runHomeClassificationPath(dir)
 		}
 		if pathWithin(dir, fence.data) {
 			relative, err := filepath.Rel(fence.data, dir)

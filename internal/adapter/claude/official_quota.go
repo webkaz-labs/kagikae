@@ -17,7 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-var officialQuotaVersions = [...]string{"2.1.327", "2.1.330"}
+var officialQuotaVersions = [...]string{"2.1.327", "2.1.330", "2.1.332"}
 
 func OfficialQuotaVersionList() l10n.Msg {
 	return l10n.List(officialQuotaVersions[:])

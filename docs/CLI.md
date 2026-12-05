@@ -2978,7 +2978,7 @@ could not be verified.
 
 `kae quota claude [--json]` runs installed Claude Code's `/usage` once for its
 default native subscription login. It supports the verified Claude Code
-releases 2.1.327 and 2.1.330. Claude Code can renew its own login during
+releases 2.1.327, 2.1.330 and 2.1.332. Claude Code can renew its own login during
 this action. The result is separate from kagikae's registered accounts and
 forecast history. JSON contains `schema_version`, `tool`, the client
 `received_at` and normalized `windows`. A report without supported subscription

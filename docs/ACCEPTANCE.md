@@ -1191,6 +1191,13 @@ proxy saw only one quota request even though a second request would have returne
 different values. Receipt time alone cannot identify a new quota sample. These
 results used no real login or external network destination.
 
+On 2026-12-06, stock Claude Code 2.1.332 on macOS returned both supported
+quota meters using the adapter's `/usage` arguments and a fictional subscription.
+The confined loopback fixture saw one quota request, no model request and no
+refresh during the read. The disposable credential file stayed byte-identical
+and no transcript was written. Production quota response coverage was outside
+the trial.
+
 On 2026-12-01, a confined Claude Code 2.1.330 `/usage` trial began with
 30 seconds of access-token lifetime. Its loopback provider accepted one
 renewal before expiry. Claude Code wrote the new access and refresh pair

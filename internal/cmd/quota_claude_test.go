@@ -100,6 +100,7 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 	}{
 		{"previous verified release", "2.1.327", "claude.ai", "firstParty", false, 3},
 		{"current verified release", "2.1.330", "claude.ai", "firstParty", false, 3},
+		{"stock macOS release", "2.1.332", "claude.ai", "firstParty", false, 3},
 		{"unverified newer release", "2.1.331", "", "", false, 1},
 		{"gateway", "2.1.330", "claude.ai", "bedrock", false, 2},
 		{"API key", "2.1.330", "api_key", "firstParty", false, 2},

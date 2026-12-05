@@ -20,7 +20,8 @@ recorded against a tier-2 tool here is a description of that tool, not a task.
 
 The explicit quota read uses installed Claude Code's default native login and
 its structured `/usage` output. The adapter passes only the supported usage
-windows to the caller. See [Quota collection](SECURITY.md#quota-collection)
+windows to the caller. See [kae quota](CLI.md#kae-quota-semantics) for the
+verified releases and [Quota collection](SECURITY.md#quota-collection)
 for subprocess and retention boundaries.
 
 [Claude browser login verification](CLI.md#claude-browser-login-verification)

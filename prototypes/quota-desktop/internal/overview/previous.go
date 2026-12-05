@@ -2,6 +2,7 @@ package overview
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -209,6 +210,24 @@ func (a *App) previousWindowText(w Window) string {
 	return a.text("previousReading") + " " + usagePercent(w.Used) + " · " + a.recordedResetDescription(w.ResetsAt)
 }
 
+func (a *App) nextWeeklyReset(row Account, w Window, now time.Time) (countdown, description string) {
+	const week = 7 * 24 * time.Hour
+	// Claude's documented weekly cadence is fixed. Its five-hour window starts on use.
+	if row.Tool != "claude" || w.ID != "seven_day" || w.Minutes != int(week/time.Minute) ||
+		w.ResetsAt.IsZero() || w.ResetsAt.After(now) {
+		return "", ""
+	}
+	next := w.ResetsAt.Add(week)
+	if !next.After(now) {
+		return "", ""
+	}
+	countdown = strings.Replace(compactDuration(next.Sub(now)), "d0h", "d", 1)
+	if a.Japanese {
+		countdown = japaneseResetDuration.Replace(countdown)
+	}
+	return "≈" + countdown, a.text("estimatedNextReset") + " · " + countdown + " · " + a.fullResetTime(next)
+}
+
 func (a *App) previousDescription(row Account, now time.Time, includeUsage bool) string {
 	windows := pastWindows(row, now)
 	if len(windows) == 0 {
@@ -221,6 +240,9 @@ func (a *App) previousDescription(row Account, now time.Time, includeUsage bool)
 			description += a.previousWindowText(w)
 		} else {
 			description += a.recordedResetDescription(w.ResetsAt)
+		}
+		if _, estimatedTime := a.nextWeeklyReset(row, w, now); estimatedTime != "" {
+			description += " · " + estimatedTime
 		}
 	}
 	if !row.Usage.ObservedAt.IsZero() {

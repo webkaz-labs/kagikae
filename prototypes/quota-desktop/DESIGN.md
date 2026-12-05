@@ -121,9 +121,10 @@ Acceptance checks:
   announced as unknown. A measured zero has its period, percentage and meter.
   Codex and other providers show their reported windows and quota scope.
   Fresh periods put a muted countdown beside usage. Once a recorded reset
-  time passes, the cell shows a small reset glyph and drops the previous
-  percentage. Announce what the record says and preserve the old value in
-  details. Fresh exhausted windows retain the countdown and local reset time.
+  time passes, the cell shows a small reset glyph and a neutral empty track.
+  A fixed weekly reset can show a marked estimate. Keep the previous percentage
+  in the record and show the estimate and its basis in the reset tooltip.
+  Fresh exhausted windows retain the countdown and local reset time.
   Meters do not animate or request extra refreshes.
 - Account selection survives refresh when the account remains visible. Changing
   the tool filter or the account-name search picks the first visible account if
@@ -707,10 +708,12 @@ replay carries no success label.
 
 An elapsed reset removes a value from current-capacity/ETA calculation, not from
 historical presentation. Render the accepted row's past window neutrally as a
-previous period with its original observation/reset time, without a future
-countdown or current-limit emphasis. For a stale reading whose recorded reset
-is still in the future, show the recorded date, weekday and time. Reserve the
-reset countdown for a current reading. During collection, a watch sample younger
+previous period with its original observation and reset time. After a Claude
+weekly reset, label the next scheduled date approximate and derive it by adding
+one week to the recorded date. Drop the estimate when that date arrives. Claude's
+five-hour window starts on use, so the next reset requires a new measurement.
+For a stale reading whose recorded reset is still in the future, show the recorded
+date, weekday and time. During collection, a watch sample younger
 than ten minutes can still describe another window with a future reset.
 Account-owned Claude statusline windows carry recorded resets through the first
 overview load. Codex meters use the periods present in the reading.

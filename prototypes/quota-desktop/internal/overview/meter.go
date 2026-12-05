@@ -313,9 +313,13 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 	t := c.Theme()
 	period := windowName(w)
 	elapsed := present && !w.ResetsAt.IsZero() && !w.ResetsAt.After(now)
+	if elapsed {
+		a.overviewResetMeter(c, row, w, now)
+		return
+	}
 	countingDown := present && !old && w.Used < 100 && w.ResetsAt.After(now)
 	value, description, color := "—", a.text("unknown"), t.TextMuted
-	if present && !elapsed {
+	if present {
 		value, description, color = usagePercent(w.Used), a.resetDescription(w, now, old), meterColor(c, w, old)
 		if old && w.Used >= 100 {
 			value = a.text("previous") + value
@@ -328,17 +332,6 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 				caption.Shrink(0)
 			} else {
 				caption.Grow(1).MinWidth(0)
-			}
-			if elapsed {
-				status := a.text("quotaResetElapsed")
-				description := a.recordedResetDescription(w.ResetsAt)
-				color := t.TextMuted
-				if c.Preferences().HighContrast {
-					color = t.Text
-				}
-				ui.Icon(c, actionIcons["refresh"]).Size(t.Rem(.85), t.Rem(.85)).Shrink(0).TextColor(color).
-					Label(period + " " + status).Description(description).Tooltip(status + " · " + description)
-				return
 			}
 			if w.ID == "seven_day" {
 				caption.Tooltip(a.text("weeklyPeriod"))
@@ -359,7 +352,7 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 				number.Padding(0, t.Space(1.5)).Radius(t.Radius).Background(t.SurfaceHover)
 			}
 		})
-		if !present || elapsed {
+		if !present {
 			return
 		}
 		if w.Used < 100 {
@@ -381,6 +374,40 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 			}
 			ui.Text(c, moment).Shrink(0)
 		})
+	})
+}
+
+func (a *App) overviewResetMeter(c *ui.Context, row Account, w Window, now time.Time) {
+	t := c.Theme()
+	status := a.text("quotaResetElapsed")
+	estimate, estimatedTime := a.nextWeeklyReset(row, w, now)
+	description := a.recordedResetDescription(w.ResetsAt)
+	if estimatedTime != "" {
+		description += " · " + estimatedTime
+	}
+	color, track := t.TextMuted, t.Border
+	if c.Preferences().HighContrast {
+		color, track = t.Text, t.Text
+	}
+	inlineTrack := c.Preferences().TextScale > 1
+	emptyTrack := func() ui.Element {
+		return ui.Box(c).Height(t.Space(.75)).Radius(t.Space(.375)).Background(track).AccessHidden(true)
+	}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(color).Children(func() {
+			ui.Text(c, windowName(w)).SingleLine().Shrink(0).FontSize(t.Rem(.85))
+			countdown := ui.Text(c, estimate).SingleLine().MinWidth(0).FontSize(t.Rem(.85)).AccessHidden(true)
+			if inlineTrack {
+				emptyTrack().Grow(1).MinWidth(0)
+			} else {
+				countdown.Grow(1)
+			}
+			ui.Icon(c, actionIcons["refresh"]).Size(t.Rem(.85), t.Rem(.85)).Shrink(0).
+				Label(windowName(w) + " " + status).Description(description).Tooltip(status + " · " + description)
+		})
+		if !inlineTrack {
+			emptyTrack().FillWidth()
+		}
 	})
 }
 

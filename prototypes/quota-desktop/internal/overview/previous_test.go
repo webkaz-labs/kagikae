@@ -319,12 +319,22 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 					!strings.Contains(node.Description, "2026-11-15") {
 					t.Fatal("historical evidence missing from account accessibility help", node.Description)
 				}
+				if hasEstimate := strings.Contains(node.Description, a.text("estimatedNextReset")+" · "); hasEstimate != (row.Tool == "claude") {
+					t.Fatalf("unexpected next weekly reset for %s: %s", row.key(), node.Description)
+				}
 				if row.Usage.Source == "local" && (!strings.Contains(node.Description, a.text("quotaFileUpdated")) || strings.Contains(node.Description, "original observation") || strings.Contains(node.Description, "元の観測時刻")) {
 					t.Fatal("history implied a confirmed usage observation for a local file", node.Description)
 				}
 				t.Logf("%s row-height %.1f", row.key(), node.Bounds.H)
 			}
 			texts := strings.Join(tt.Texts(), " ")
+			countdown := "≈6d"
+			if tc.japanese {
+				countdown = "≈6日"
+			}
+			if next, found := tt.Find(countdown); !found || next.W <= 0 || strings.Count(texts, "≈") != 2 {
+				t.Fatalf("expected the two Claude weekly estimates to fit: %s", texts)
+			}
 			if strings.Contains(texts, "2026-11-15") || strings.Contains(texts, "2026-11-16") || tt.HasText(a.text("noReading")) {
 				t.Fatal("collapsed history repeats full dates or current no-reading placeholder", texts)
 			}
@@ -343,6 +353,11 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				}
 			}
 			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-details", tt.Image())
+			a.Now = func() time.Time { return testNow.Add(6 * 24 * time.Hour) }
+			tt.Frame()
+			if tt.HasText(countdown) || strings.Contains(strings.Join(tt.Texts(), " "), "≈") {
+				t.Fatal("the projected weekly reset rolled over without a new observation", tt.Texts())
+			}
 			tt.Key(0, ui.KeyEscape)
 			account := accountDisclosure(t, tt, "claude / main")
 			if a.detailOpen || account.Expanded || !account.Focused {

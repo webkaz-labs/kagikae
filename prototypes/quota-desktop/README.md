@@ -96,12 +96,14 @@ credential reads. Select an account, filter by tool, use Tab and Enter/Space,
 and choose System, Light, or Dark directly in App settings. When the CLI is
 connected and a normal startup window is open, the app can load saved readings
 while waiting for the first watch result. Each outlined account row shows
-its reported quota windows at a glance. Claude and Codex keep the 5h and 7d
-positions visible when a measurement is missing. A dash in a quota cell
-means there is no measurement for that period. Fresh readings show the time
+its reported quota windows at a glance. Claude keeps the 5h and 7d positions
+visible and uses a dash for a missing measurement. Codex shows reported
+periods. Fresh readings show the time
 until reset alongside usage. A measured 0% keeps its number and meter. Reached
-limits also show the local reset time. A small reset glyph indicates that
-the recorded reset time has passed. Open the row for the previous reading.
+limits also show the local reset time. After a recorded reset, a small reset
+glyph and an empty track take the place of usage. A Claude weekly window can
+show an approximate time until the next scheduled reset. Open the row for the
+previous reading.
 The search icon or Command+F (Ctrl+F on Windows and Linux) narrows the current
 tool filter by account name. Search uses case-insensitive partial matching.
 Command+K (Ctrl+K on Windows and Linux) opens the command palette in the
@@ -408,10 +410,11 @@ for automatic-renewal status and cached account data.
 
 Each reading keeps its original source and timestamp. For a local file, the
 account details show the update time and the unknown reading time side by side.
-After a reset, the row uses a reset glyph. Previous usage remains available
-with its original evidence in the row details. Account-owned Claude statusline
-records provide the reset glyph on startup. Codex rows show the periods present
-in the reading.
+After a reset, the row uses a reset glyph and an empty track until the next
+usage measurement. Previous usage remains available with its original evidence
+in the row details. Account-owned Claude statusline records provide this on
+startup. A weekly Claude estimate comes from the most recent recorded reset
+plus one week and expires with that date. Its tooltip shows the date and time.
 In the default mode the source label's help explains retained readings. The
 refresh control's help describes how the selected mode updates the overview.
 Select the row for its original source and full observation/reset dates. If a later projection
@@ -808,12 +811,12 @@ CLI に接続して通常ウィンドウで起動した場合、最初の計測�
 アカウント切替の確認、設定などを検索できます。Enter で選択した画面を開きます。
 Codexの観測で待機を確認すると、パネルに件数・観測時刻・各行の承認待ちや入力待ちを表示します。
 件数を押すとセッション一覧が開き、待機中の行を選ぶとその観測の詳細が開きます。
-枠線で区切ったアカウント行で、期間ごとの使用率を確認できます。Claude と Codex では、
-記録が欠けていても5時間枠と週間枠の位置を保ちます。「—」は記録がない枠を示します。
+枠線で区切ったアカウント行で、期間ごとの使用率を確認できます。Claude は5時間枠と週間枠の位置を保ち、
+「—」で記録がない枠を示します。Codex は記録に含まれる利用枠を表示します。
 取得した使用率の横にリセットまでの時間を表示します。100%に達した枠では時刻も表示します。
-記録されたリセット時刻を過ぎた枠はリセットの印で示し、以前の使用率は行の詳細で確認できます。
-アカウントを照合できた Claude のステータスライン記録では、起動時からリセットの印を表示します。
-Codex の行には、記録に含まれる利用枠だけを表示します。
+記録されたリセット時刻を過ぎた枠はリセットの印と空のバーで示し、以前の使用率は行の詳細で確認できます。
+アカウントを照合できた Claude のステータスライン記録では、起動時から表示します。
+Claude の週間枠では、記録されたリセットの1週間後を目安として表示し、日時をツールチップで確認できます。
 行を開くと、リセット・取得時刻・予測を詳しく確認できます。ツールチップにも
 リセット情報が出ます。古い記録は時計と無彩色で示し、自動更新できない場合は
 状態アイコンのツールチップで理由を確認できます。有効なグローバルの
@@ -968,9 +971,8 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 再確認を取り消します。明示的にデモを選んだ後は自動取得しません。管理画面の端末内の
 情報取得とセッション接続は、概要の再確認とは別の経路です。
 
-記録の取得元と元の観測時刻を保ちます。リセット時刻を過ぎた使用率は、無彩色の前回の記録として
-アカウントの行の 1 行にまとめます。行を選ぶと、元の取得元・観測時刻・リセットの完全な日時を
-詳細で確認できます。現在の残量は不明で、予測値を出しません。
+記録の取得元と元の観測時刻を保ちます。行を選ぶと、リセット前の使用率・取得元・観測時刻・
+リセットの日時を詳細で確認できます。現在の残量と上限到達の予測には、新しい計測が必要です。
 後の一覧から記録がなくなった場合は、独立した折り畳みの「前回の概要」に、名前・取得元・
 期間・元の時刻だけを最大 1 回分、メモリに保持します。記録時の名前から現在のアカウントの
 同一性・ログイン先・残量は判断しません。一覧や取得元の変更、認証情報変更の通知、切替、

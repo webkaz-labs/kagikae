@@ -767,6 +767,7 @@ var messages = map[string][2]string{
 	"resetAt":                {"Resets at %s (%s)", "リセット %s（%s）"},
 	"resetUnknown":           {"Reset time unknown", "リセット時刻不明"},
 	"quotaResetElapsed":      {"Recorded reset time passed", "記録上のリセット時刻を経過"},
+	"estimatedNextReset":     {"Estimated next reset", "次のリセットの目安"},
 	"ageUnknown":             {"Reading time unknown", "取得時刻不明"},
 	"age":                    {"Reading age", "記録の経過"},
 	"sourceLocal":            {"Source: local tool reading", "取得元: ツールの記録"},

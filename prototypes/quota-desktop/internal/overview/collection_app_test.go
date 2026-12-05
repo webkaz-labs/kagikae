@@ -1320,6 +1320,15 @@ func TestForecastSyntheticViews(t *testing.T) {
 				if !found || badge.X < 0 || badge.X+badge.W > float32(appearance.width) {
 					t.Fatalf("expanded detail lost its 5h forecast action: %+v", badge)
 				}
+				fiveHour, shortOK := tt.AccessByRole(ui.RoleHeading, "5h · "+a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[0], false))
+				weekly, weeklyOK := tt.AccessByRole(ui.RoleHeading, "7d · "+a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[1], false))
+				if !shortOK || !weeklyOK || fiveHour.Offscreen || weekly.Offscreen ||
+					(weekly.Bounds.Y == fiveHour.Bounds.Y) != (appearance.width == 450) {
+					t.Fatalf("quota cards must be visible and reflow together: 5h=%+v 7d=%+v", fiveHour.Bounds, weekly.Bounds)
+				}
+				if !strings.Contains(fiveHour.Description, a.text("forecastHistoryOne")) || tt.HasText("5h · 30% "+a.text("used")) {
+					t.Fatal("the existing quota reading should be a point in its card, without a second history row")
+				}
 				writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), name, tt.Image())
 				label := a.text("quotaObservationDetails")
 				help, ok := tt.AccessByRole(ui.RoleDisclosure, label)

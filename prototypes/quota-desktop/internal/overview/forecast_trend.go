@@ -128,6 +128,10 @@ func quotaSparkline(c *ui.Context, trend forecastTrend, detail bool) {
 	}
 	ui.Box(c.Key("quota-sparkline")).Size(chartWidth, chartHeight).Shrink(0).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		const inset = 2
+		if detail {
+			baseline := r.Y + r.H - inset
+			p.Line(r.X+inset, baseline, r.X+r.W-inset, baseline, 1, t.Border.Alpha(.45))
+		}
 		points := [quotaTrendMaxPoints][2]float32{}
 		first, last := trend[0], trend[len(trend)-1]
 		span := float64(last.at.Sub(first.at))

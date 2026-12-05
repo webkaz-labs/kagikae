@@ -49,110 +49,136 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 		ui.Text(c, a.forecastDetail.windowLabel+" · "+a.text("forecastSelectionLost")).
 			FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 	}
-	for _, p := range periods {
-		w := p.window
-		card := ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1.5)).Background(t.Background).Radius(t.Radius)
-		if p.selected {
-			outline := t.Accent
-			if c.Preferences().HighContrast {
-				outline = t.Text
+	cards := ui.Column(c.Key("quota-periods")).FillWidth().Gap(t.Space(1.5))
+	width, _ := c.Size()
+	sideBySide := compact && len(periods) == 2 && width >= 440 && c.Preferences().TextScale <= 1
+	if sideBySide {
+		cards.Grid().Columns(2).AlignItems(ui.Stretch)
+	}
+	cards.Children(func() {
+		for _, p := range periods {
+			w := p.window
+			card := ui.Column(c.Key(windowKey(w.ID, w.Minutes))).FillWidth().MinWidth(0).Gap(t.Space(1)).Padding(t.Space(1.5)).Background(t.Background).Radius(t.Radius)
+			if p.selected {
+				outline := t.Accent
+				if c.Preferences().HighContrast {
+					outline = t.Text
+				}
+				card.Border(1, outline)
 			}
-			card.Border(1, outline)
-		}
-		card.Children(func() {
-			reading := a.quotaCapacity(w, old)
-			trend := a.currentQuotaTrend(row, w, now)
-			hint := a.quotaTrendHint(trend)
-			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-				heading := windowName(w) + " · " + reading
-				if p.selected {
-					heading += " · " + a.text("forecastSelected")
-				}
-				group := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1))
-				if hint != "" {
-					group.Tooltip(hint)
-				}
-				group.Children(func() {
-					label := ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
-					if hint != "" {
-						label.Description(hint)
-						quotaSparkline(c, trend, true)
+			card.Children(func() {
+				reading := a.quotaCapacity(w, old)
+				liveTrend := a.currentQuotaTrend(row, w, now)
+				trend := liveTrend
+				hint := a.quotaTrendHint(liveTrend)
+				if len(trend) == 0 {
+					if at := row.Usage.displayObservationTime(); !at.IsZero() && !at.After(now) {
+						trend = forecastTrend{{at: at, used: w.Used}}
+						hint = a.text("forecastHistoryOne") + " · " + a.fullResetTime(at)
 					}
-				})
-				if row.QuotaState == "" || a.localQuotaOnly() {
-					return
 				}
-				reason := a.forecastEstimateLabel(p.eta)
-				if p.eta > 0 && !fromOutlook {
-					event := forecastEventKey(accountKey, row.Usage, w)
-					key := forecastEstimatePrefix + event
-					hint := a.text("forecastJumpToEstimate") + " · " + a.text("forecastOverview") + " · " + a.text("conditionalPace")
-					actionButtonBase(c.Key(key), "clock", reason, true).Padding(t.Space(.75), t.Space(1)).
-						Label(reason+" · "+windowName(w)).Description(hint).Tooltip(hint).
-						FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })
-					return
-				}
-				if reason == "" {
-					rough, ttl := a.roughQuotaOutlook(trend, windowForecast(row, w), now)
-					if rough != "" {
-						if ttl > 0 && !c.WindowHidden() {
-							c.After(ttl)
+				identity := func() {
+					heading := windowName(w) + " · " + reading
+					if p.selected {
+						heading += " · " + a.text("forecastSelected")
+					}
+					group := ui.Row(c).MaxWidthPercent(100).Wrap().AlignItems(ui.Center).Gap(t.Space(1))
+					if hint != "" {
+						group.Tooltip(hint)
+					}
+					group.Children(func() {
+						label := ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
+						if hint != "" {
+							label.Description(hint)
+							quotaSparkline(c, trend, true)
 						}
-						help := a.text("forecastRoughBasis") + "\n" + hint
-						ui.Text(c, rough).Bold().FontSize(t.Rem(.8)).TextColor(t.Text).Description(help).Tooltip(help)
+					})
+				}
+				forecast := func() {
+					if row.QuotaState == "" || a.localQuotaOnly() {
 						return
 					}
-				}
-				if reason == "" {
-					if w.Used >= 100 && reachedObservation {
-						reason = a.text("forecast_reached")
-					} else if row.RequestAuthentication == quotaRequestAuthRejected {
-						reason = a.text("forecast_read_failed")
-					} else {
-						reason = a.forecastUnavailableReason(row, w, now)
+					reason := a.forecastEstimateLabel(p.eta)
+					if p.eta > 0 && !fromOutlook {
+						event := forecastEventKey(accountKey, row.Usage, w)
+						key := forecastEstimatePrefix + event
+						hint := a.text("forecastJumpToEstimate") + " · " + a.text("forecastOverview") + " · " + a.text("conditionalPace")
+						actionButtonBase(c.Key(key), "clock", reason, true).Padding(t.Space(.75), t.Space(1)).
+							Label(reason+" · "+windowName(w)).Description(hint).Tooltip(hint).
+							FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })
+						return
 					}
-				}
-				if compact && p.eta == 0 {
-					if state := a.currentForecastState(row, w, now, old); state != "" {
-						label := a.compactForecastLabel(state)
-						if state == "insufficient_history" && len(trend) > 0 && trend[0].used == trend[len(trend)-1].used {
-							label = a.text("forecastFlatCompact")
-							reason = hint
-						}
-						if label != "" {
-							ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(reason).Tooltip(reason)
+					if reason == "" {
+						rough, ttl := a.roughQuotaOutlook(liveTrend, windowForecast(row, w), now)
+						if rough != "" {
+							if ttl > 0 && !c.WindowHidden() {
+								c.After(ttl)
+							}
+							help := a.text("forecastRoughBasis") + "\n" + hint
+							ui.Text(c, rough).Bold().FontSize(t.Rem(.8)).TextColor(t.Text).Description(help).Tooltip(help)
 							return
 						}
 					}
-					statusIcon, tone := "info", t.TextMuted
-					if row.RequestAuthentication == quotaRequestAuthRejected {
-						statusIcon, tone = "warning", t.Warning
+					if reason == "" {
+						if w.Used >= 100 && reachedObservation {
+							reason = a.text("forecast_reached")
+						} else if row.RequestAuthentication == quotaRequestAuthRejected {
+							reason = a.text("forecast_read_failed")
+						} else {
+							reason = a.forecastUnavailableReason(row, w, now)
+						}
 					}
-					ui.Icon(c, actionIcons[statusIcon]).Size(14, 14).Role(ui.RoleImage).
-						TextColor(tone).Label(reason).Tooltip(reason)
-					return
+					if compact && p.eta == 0 {
+						if state := a.currentForecastState(row, w, now, old); state != "" {
+							label := a.compactForecastLabel(state)
+							if state == "insufficient_history" && len(liveTrend) > 0 && liveTrend[0].used == liveTrend[len(liveTrend)-1].used {
+								label = a.text("forecastFlatCompact")
+								reason = hint
+							}
+							if label != "" {
+								ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(reason).Tooltip(reason)
+								return
+							}
+						}
+						statusIcon, tone := "info", t.TextMuted
+						if row.RequestAuthentication == quotaRequestAuthRejected {
+							statusIcon, tone = "warning", t.Warning
+						}
+						ui.Icon(c, actionIcons[statusIcon]).Size(14, 14).Role(ui.RoleImage).
+							TextColor(tone).Label(reason).Tooltip(reason)
+						return
+					}
+					label := ui.Text(c, reason).FontSize(t.Rem(.8)).TextColor(t.Text)
+					if p.eta > 0 {
+						label.Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
+					}
 				}
-				label := ui.Text(c, reason).FontSize(t.Rem(.8)).TextColor(t.Text)
-				if p.eta > 0 {
-					label.Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
+				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+					identity()
+					if !sideBySide {
+						forecast()
+					}
+				})
+				reset := a.text("resetUnknown")
+				if !w.ResetsAt.IsZero() {
+					if old {
+						reset = a.recordedResetLabel(w.ResetsAt)
+					} else {
+						reset = a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + a.localResetTime(w.ResetsAt, true)
+					}
+				}
+				resetDetails := a.resetDescription(w, now, old)
+				label := ui.Text(c, reset).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(resetDetails).Tooltip(resetDetails)
+				if !old && w.Used == 100 && !w.ResetsAt.IsZero() {
+					label.Bold().FontSize(t.Rem(.85)).TextColor(t.Text)
+				}
+				if sideBySide && row.QuotaState != "" && !a.localQuotaOnly() {
+					ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Children(forecast)
 				}
 			})
-			reset := a.text("resetUnknown")
-			if !w.ResetsAt.IsZero() {
-				if old {
-					reset = a.recordedResetLabel(w.ResetsAt)
-				} else {
-					reset = a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + a.localResetTime(w.ResetsAt, true)
-				}
-			}
-			resetDetails := a.resetDescription(w, now, old)
-			label := ui.Text(c, reset).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(resetDetails).Tooltip(resetDetails)
-			if !old && w.Used == 100 && !w.ResetsAt.IsZero() {
-				label.Bold().FontSize(t.Rem(.85)).TextColor(t.Text)
-			}
-		})
-	}
-	a.quotaHistoryDetails(c, row, now)
+		}
+	})
+	a.quotaHistoryDetails(c, row, now, current)
 	if row.QuotaState == "" {
 		return
 	}

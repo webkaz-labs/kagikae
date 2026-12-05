@@ -32,32 +32,38 @@ func (history quotaOverviewHistory) through(now time.Time) quotaOverviewHistory 
 	})
 }
 
-func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time) {
+func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, current []Window) {
 	if !a.live || !expectsOverviewPeriods(row) {
 		return
 	}
 	periods := slices.Clone(row.QuotaHistory)
+	var at time.Time
 	if row.Usage != nil {
-		at := row.Usage.displayObservationTime()
+		at = row.Usage.displayObservationTime()
 		if !at.IsZero() && !at.After(now) {
 			for _, w := range row.Usage.Windows {
-				if (w.ID == "five_hour" || w.ID == "seven_day") && validQuotaWindow(w) && !slices.ContainsFunc(periods, func(f Forecast) bool {
-					return windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes)
-				}) {
+				key := windowKey(w.ID, w.Minutes)
+				shown := slices.ContainsFunc(current, func(other Window) bool { return windowKey(other.ID, other.Minutes) == key })
+				if !shown && (w.ID == "five_hour" || w.ID == "seven_day") && validQuotaWindow(w) &&
+					!slices.ContainsFunc(periods, func(f Forecast) bool { return windowKey(f.ID, f.Minutes) == key }) {
 					periods = append(periods, Forecast{ID: w.ID, Minutes: w.Minutes, Trend: forecastTrend{{at: at, used: w.Used}}})
 				}
 			}
 		}
 	}
-	if len(periods) == 0 {
+	if len(periods) == 0 && len(current) == 0 {
 		ui.Text(c, a.text("forecastHistoryEmpty")).FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 		return
 	}
 	for _, f := range periods {
 		w := Window{ID: f.ID, Minutes: f.Minutes}
 		key := windowKey(w.ID, w.Minutes)
-		if row.Usage != nil && slices.ContainsFunc(row.Usage.Windows, func(current Window) bool {
-			return windowKey(current.ID, current.Minutes) == key && len(a.currentQuotaTrend(row, current, now)) > 0
+		if slices.ContainsFunc(current, func(shown Window) bool {
+			if windowKey(shown.ID, shown.Minutes) != key {
+				return false
+			}
+			return len(a.currentQuotaTrend(row, shown, now)) > 0 ||
+				len(f.Trend) == 1 && f.Trend[0].at.Equal(at) && f.Trend[0].used == shown.Used
 		}) {
 			continue
 		}

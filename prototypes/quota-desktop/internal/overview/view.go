@@ -214,11 +214,12 @@ func (a *App) accountDrawer(c *ui.Context, background OverviewBackground, now ti
 		}
 		t := c.Theme()
 		inset := t.Space(2)
+		_, height := c.Size()
 		fill, edge := overviewRaisedSurface(c, background)
 		ui.Box(c.Key("account-drawer-dismiss")).Absolute().Top(0).Right(0).Bottom(0).Left(0).
 			AccessHidden(true).OnClick(func() { a.closeAccountDrawer(c) })
 		panel := ui.Column(c.Key("account-drawer")).Absolute().Left(inset).Right(inset).Bottom(inset).
-			HeightPercent(44).MaxHeight(t.Rem(14)).Radius(t.Radius*2).Clip().
+			MaxHeight(min(height*.44, t.Rem(18))).Radius(t.Radius*2).Clip().
 			Background(fill).Border(1, edge).Shadow(0, 2, 10, 0, t.Background.Alpha(.55)).
 			OnShortcut(0, ui.KeyEscape, func() {
 				if !c.ShortcutRepeated() {
@@ -236,7 +237,7 @@ func (a *App) accountDrawer(c *ui.Context, background OverviewBackground, now ti
 		panel.Children(func() {
 			ui.Box(c).FillWidth().Padding(t.Space(1), t.Space(2)).Shrink(0).Background(headingFill).
 				Children(func() { a.accountDetailHeading(c, row, true) })
-			ui.Scroll(c.Key("account-detail:" + row.key())).Label(a.text("details")).FillWidth().Grow(1).
+			ui.Scroll(c.Key("account-detail:" + row.key())).Label(a.text("details")).FillWidth().MinHeight(0).Shrink(1).
 				Children(func() { a.detail(c, row, now, false) })
 		})
 		return
@@ -970,7 +971,11 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 		heading := a.text("details") + ": " + row.key()
 		title := heading
 		if compact {
-			title = row.key()
+			if providerMark(c, row.Tool, 16) {
+				title = row.Name
+			} else {
+				title = row.key()
+			}
 		}
 		name := ui.Text(c, title).Grow(1).Basis(0).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2).
 			Label(heading).Tooltip(row.Name).FontSize(t.Rem(.95))
@@ -998,7 +1003,13 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading bool) {
 	t := c.Theme()
 	past := pastWindows(*row, now)
-	ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1.5)).Background(t.Surface).Radius(t.Radius).Children(func() {
+	content := ui.Column(c).FillWidth().Gap(t.Space(1.5))
+	if showHeading {
+		content.Padding(t.Space(2), t.Space(3)).Background(t.Surface).Radius(t.Radius)
+	} else {
+		content.Padding(t.Space(2))
+	}
+	content.Children(func() {
 		if showHeading {
 			a.accountDetailHeading(c, row, false)
 		}

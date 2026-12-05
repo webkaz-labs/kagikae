@@ -1432,91 +1432,129 @@ func TestQuotaWatchMarksOnlyOptedInStdinProjection(t *testing.T) {
 }
 
 func TestQuotaGapRefreshKeepsFreshRowsAndProviderBackoff(t *testing.T) {
-	app := testApp(t, map[string]string{constants.QuotaRefreshGapsEnv: "1", constants.QuotaRefreshProjectionEnv: "1"})
-	const tool = constants.ToolClaude
-	quotaTestAccount(t, app, tool, "main", "")
-	quotaTestAccount(t, app, tool, "side", "")
-	now := app.Now().UTC()
-	clock := now
-	updated := make(chan time.Time, 1)
-	app.Now = func() time.Time {
-		select {
-		case clock = <-updated:
-		default:
-		}
-		return clock
-	}
-	windows := []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 34, ResetsAt: now.Add(time.Hour)}}
-	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{
-		{Tool: tool, Account: "main", Origin: constants.UsageOriginRemote, ObservedAt: now, Windows: windows},
-		{Tool: tool, Account: "side", Origin: constants.UsageOriginRemote, ObservedAt: now.Add(-9 * time.Minute), Windows: windows},
-	}})
-	history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{{
-		Tool: tool, Account: "main", AccountGeneration: accountGeneration(now),
-		Sample: usagelimit.Sample{At: now, Window: windows[0]},
-	}}}
-	if err := commitQuotaHistory(app.quotaHistoryFile(), history); err != nil {
-		t.Fatal(err)
-	}
-	hits := 0
-	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		hits++
-		return &http.Response{StatusCode: http.StatusTooManyRequests, Body: io.NopCloser(strings.NewReader(""))}, nil
-	})}
-	output, writer, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { output.Close(); writer.Close() })
-	stdout := os.Stdout
-	os.Stdout = writer
-	t.Cleanup(func() { os.Stdout = stdout })
-	ctx, cancel := context.WithCancel(t.Context())
-	ready := make(chan struct{})
-	done := make(chan int, 1)
-	go func() {
-		done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, make(chan time.Time),
-			quotaFlags{includeLocalUsage: true}, &quotaRefreshInput{ready: ready})
-		close(done)
-	}()
-	t.Cleanup(func() { cancel(); <-done })
-	decoder := json.NewDecoder(output)
-	decode := func() quotaSnapshot {
-		t.Helper()
-		if err := output.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
-			t.Fatal(err)
-		}
-		var report quotaSnapshot
-		if err := decoder.Decode(&report); err != nil || len(report.Accounts) != 2 {
-			t.Fatalf("invalid watch reply: %+v, error=%v", report, err)
-		}
-		return report
-	}
-	if baseline, first := decode(), decode(); baseline.Phase != constants.QuotaPhaseBaseline || first.Accounts[1].State != constants.QuotaCacheReplay {
-		t.Fatalf("initial data missed the cache: %+v, %+v", baseline, first)
-	}
-	file := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, "main"), "usage-exact.json")
-	writeFile(t, file, fmt.Sprintf(`{"fiveHour":{"usedPercent":34,"resetsAt":%d}}`, now.Add(2*time.Hour).Unix()))
-	recorded := now.Add(time.Minute)
-	if err := os.Chtimes(file, recorded, recorded); err != nil {
-		t.Fatal(err)
-	}
-	for i, wantSide := range []string{constants.QuotaRequestFailed, constants.QuotaCooldown} {
-		updated <- now.Add(time.Duration(i+2) * time.Minute)
-		ready <- struct{}{}
-		report := decode()
-		if !report.RefreshProjection || report.Accounts[1].State != wantSide ||
-			report.Accounts[0].Usage == nil || report.Accounts[0].Usage.Windows[0].UsedPercent != 34 {
-			t.Fatalf("gap refresh missed a reading or changed the fresh row: %+v", report.Accounts)
-		}
-	}
-	close(ready)
-	if code := <-done; code != constants.ExitOK || hits != 1 {
-		t.Fatalf("watch exit=%d, requests=%d; want one uncached attempt", code, hits)
-	}
-	stored, err := loadQuotaHistory(app.quotaHistoryFile())
-	if err != nil || !slices.Equal(stored.Samples, history.Samples) {
-		t.Fatalf("displayed reset and failed request changed saved history: %+v, error=%v", stored, err)
+	for _, tc := range []struct {
+		name, optIn string
+		states      [2]string
+		requests    int
+	}{
+		{"saved login gap", "1", [2]string{constants.QuotaRequestFailed, constants.QuotaCooldown}, 1},
+		{"read-only refresh after an unavailable backend", "", [2]string{constants.QuotaCacheReplay, constants.QuotaCacheReplay}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, map[string]string{constants.QuotaRefreshGapsEnv: tc.optIn, constants.QuotaRefreshProjectionEnv: "1"})
+			const tool = constants.ToolClaude
+			quotaTestAccount(t, app, tool, "main", "")
+			quotaTestAccount(t, app, tool, "side", "")
+			now := app.Now().UTC()
+			clock := now
+			updated := make(chan time.Time, 1)
+			app.Now = func() time.Time {
+				select {
+				case clock = <-updated:
+				default:
+				}
+				return clock
+			}
+			windows := []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 34, ResetsAt: now.Add(time.Hour)}}
+			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{
+				{Tool: tool, Account: "main", Origin: constants.UsageOriginRemote, ObservedAt: now, Windows: windows},
+				{Tool: tool, Account: "side", Origin: constants.UsageOriginRemote, ObservedAt: now.Add(-9 * time.Minute), Windows: windows},
+			}})
+			history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{{
+				Tool: tool, Account: "main", AccountGeneration: accountGeneration(now),
+				Sample: usagelimit.Sample{At: now, Window: windows[0]},
+			}}}
+			if err := commitQuotaHistory(app.quotaHistoryFile(), history); err != nil {
+				t.Fatal(err)
+			}
+			hits := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				hits++
+				return &http.Response{StatusCode: http.StatusTooManyRequests, Body: io.NopCloser(strings.NewReader(""))}, nil
+			})}
+			output, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { output.Close(); writer.Close() })
+			stdout := os.Stdout
+			os.Stdout = writer
+			t.Cleanup(func() { os.Stdout = stdout })
+			inputRead, inputWrite, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { inputRead.Close(); inputWrite.Close() })
+			refresh, stopRefresh, err := startQuotaRefreshInput(inputRead)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(stopRefresh)
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan int, 1)
+			go func() {
+				done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, make(chan time.Time),
+					quotaFlags{includeLocalUsage: true}, refresh)
+				close(done)
+			}()
+			t.Cleanup(func() { cancel(); <-done })
+			decoder := json.NewDecoder(output)
+			decode := func() quotaSnapshot {
+				t.Helper()
+				if err := output.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				var report quotaSnapshot
+				if err := decoder.Decode(&report); err != nil || len(report.Accounts) != 2 {
+					t.Fatalf("invalid watch reply: %+v, error=%v", report, err)
+				}
+				return report
+			}
+			if baseline, first := decode(), decode(); baseline.Phase != constants.QuotaPhaseBaseline || first.Accounts[1].State != constants.QuotaCacheReplay {
+				t.Fatalf("initial data missed the cache: %+v, %+v", baseline, first)
+			}
+			file := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, "main"), "usage-exact.json")
+			writeFile(t, file, fmt.Sprintf(`{"fiveHour":{"usedPercent":34,"resetsAt":%d}}`, now.Add(2*time.Hour).Unix()))
+			recorded := now.Add(time.Minute)
+			if err := os.Chtimes(file, recorded, recorded); err != nil {
+				t.Fatal(err)
+			}
+			var failing *countingBackend
+			ref := account.SecretRef(tool, "main", "auth")
+			if tc.optIn == "" {
+				failing = &countingBackend{Backend: preparedReadFailure{Backend: testBackend(t, app), key: ref}, gets: map[string]int{}}
+				app.backendForTest = failing
+			}
+			for i, wantSide := range tc.states {
+				updated <- now.Add(time.Duration(i+2) * time.Minute)
+				if _, err := inputWrite.WriteString("\n"); err != nil {
+					t.Fatal(err)
+				}
+				report := decode()
+				if !report.RefreshProjection || report.Accounts[1].State != wantSide ||
+					report.Accounts[0].Usage == nil || report.Accounts[0].Usage.Windows[0].UsedPercent != 34 {
+					t.Fatalf("gap refresh missed a reading or changed the fresh row: %+v", report.Accounts)
+				}
+				if failing != nil {
+					failing.mu.Lock()
+					reads := failing.gets[ref]
+					failing.mu.Unlock()
+					if reads != i+1 || report.Accounts[0].Credential != "" {
+						t.Fatalf("failed credential lookup was retried or reused across passes: reads=%d, want=%d", reads, i+1)
+					}
+				}
+			}
+			if err := inputWrite.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if code := <-done; code != constants.ExitOK || hits != tc.requests {
+				t.Fatalf("watch exit=%d, requests=%d; want %d", code, hits, tc.requests)
+			}
+			stored, err := loadQuotaHistory(app.quotaHistoryFile())
+			if err != nil || !slices.Equal(stored.Samples, history.Samples) {
+				t.Fatalf("displayed reset and failed request changed saved history: %+v, error=%v", stored, err)
+			}
+		})
 	}
 }
 

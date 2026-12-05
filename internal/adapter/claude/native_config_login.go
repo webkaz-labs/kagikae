@@ -392,6 +392,15 @@ func NativeConfigWorkspaceDigest(home string) string {
 	return identity.WorkspaceDigest
 }
 
+// NativeConfigWorkspaceDigestFromJSON parses identity from a caller-verified config file.
+func NativeConfigWorkspaceDigestFromJSON(data []byte) string {
+	identity, err := parseClaudeBrowserIdentity(data)
+	if err != nil {
+		return ""
+	}
+	return identity.WorkspaceDigest
+}
+
 // NativeConfigKeychainNamespace returns the service suffix for an exact
 // CLAUDE_CONFIG_DIR value or the same directory used as an explicit store.
 func NativeConfigKeychainNamespace(home string) string {

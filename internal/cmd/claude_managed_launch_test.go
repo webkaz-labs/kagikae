@@ -430,12 +430,19 @@ func TestClaudeSharedLoginSelectionAppearsInLocalReports(t *testing.T) {
 	for _, tc := range []struct {
 		name, profileIdentity string
 		want                  time.Time
+		untrusted             bool
 	}{
-		{"same workspace", identity, selectedAt},
-		{"different workspace", otherIdentity, time.Time{}},
+		{"same workspace", identity, selectedAt, false},
+		{"different workspace", otherIdentity, time.Time{}, false},
+		{"hard-linked identity", identity, time.Time{}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writeFile(t, profile, `{"oauthAccount":`+tc.profileIdentity+`}`)
+			if tc.untrusted {
+				if err := os.Link(profile, profile+".other"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			list, _, _, err := buildAccountItemsWithUsage(ctx, app, constants.ToolClaude, app.readState(), true)
 			if err != nil || len(list) != 1 || !list[0].SharedConfigLoginAt.Equal(tc.want) {
 				t.Fatalf("cached listing did not report the matching store selection: %v", err)

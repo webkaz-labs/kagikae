@@ -198,7 +198,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		}
 		key := toolAccount{acc.Tool, acc.Name}
 		row := newQuotaAccount(acc, st, report.SelectionState)
-		row.SharedConfigLoginAt = c.app.claudeSharedLoginAt(ctx, acc.Tool, acc.Name, now)
+		row.SharedConfigLoginAt = c.app.claudeSharedLoginAt(ctx, acc, now)
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		if baselineDue && backendErr == nil {
@@ -627,7 +627,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 			present[key] = true
 		}
 		row := newQuotaAccount(acc, st, report.SelectionState)
-		row.SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc.Tool, acc.Name, report.ObservedAt)
+		row.SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		view := views[key]

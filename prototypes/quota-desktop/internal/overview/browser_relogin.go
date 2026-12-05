@@ -34,6 +34,7 @@ type browserRelogin struct {
 	profileReviewed, approvalPending         bool
 	dedicatedMissing, prepareOnRelogin       bool
 	claudeApplySupported                     bool
+	sharedConfigLoginAt                      time.Time
 	guide                                    uint64
 	switcher                                 *Switcher
 }
@@ -199,9 +200,6 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 			}
 			if (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared ||
 				result.status == "reloginBrowserClaudeApplied" {
-				if result.status == "reloginBrowserClaudeApplied" {
-					a.cancelOverviewRead()
-				}
 				a.readForeground(true)
 				a.readAutomaticRenewal()
 			}
@@ -210,18 +208,19 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 }
 
 type browserReloginReply struct {
-	Version        int    `json:"schema_version"`
-	Tool           string `json:"tool"`
-	Account        string `json:"account"`
-	Scope          string `json:"scope"`
-	Status         string `json:"status"`
-	Reason         string `json:"reason"`
-	Code           string `json:"error_code"`
-	Busy           string `json:"occupancy"`
-	ApplySupported bool   `json:"apply_supported"`
-	ChromeReviewID string `json:"chrome_review_id"`
-	PreparedID     string `json:"prepared_id"`
-	Profile        *struct {
+	Version             int       `json:"schema_version"`
+	Tool                string    `json:"tool"`
+	Account             string    `json:"account"`
+	Scope               string    `json:"scope"`
+	Status              string    `json:"status"`
+	Reason              string    `json:"reason"`
+	Code                string    `json:"error_code"`
+	Busy                string    `json:"occupancy"`
+	ApplySupported      bool      `json:"apply_supported"`
+	SharedConfigLoginAt time.Time `json:"shared_config_login_at"`
+	ChromeReviewID      string    `json:"chrome_review_id"`
+	PreparedID          string    `json:"prepared_id"`
+	Profile             *struct {
 		Name             string `json:"alias"`
 		Status           string `json:"directory_status"`
 		Dedicated        bool   `json:"dedicated"`
@@ -357,6 +356,7 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		if row.Tool == "claude" && reply.Status == "applied" &&
 			reply.Code == "" && reply.Reason == "" && reply.Preservation == "" {
 			result.status = "reloginBrowserClaudeApplied"
+			result.sharedConfigLoginAt = reply.SharedConfigLoginAt
 		}
 	case "verify":
 		if reply.Status == "verified" && row.Tool == "claude" {

@@ -594,6 +594,10 @@ func TestOverviewSeparatesClaudeSharedLoginFromSnapshotDeadline(t *testing.T) {
 			a := testApp()
 			a.Japanese = true
 			a.live = true
+			a.Now = func() time.Time {
+				selected := testNow.Add(-18 * time.Minute).Local()
+				return time.Date(selected.Year(), selected.Month(), selected.Day(), 23, 59, 0, 0, time.Local)
+			}
 			var row Account
 			if path == "watch" {
 				snapshot, err := decodeQuota(quotaAuthFixture(t, fields))
@@ -617,5 +621,31 @@ func TestOverviewSeparatesClaudeSharedLoginFromSnapshotDeadline(t *testing.T) {
 				t.Fatalf("overview label %q and detail %q do not distinguish both authentication stores", label, detail)
 			}
 		})
+	}
+}
+
+func TestClaudeApplyEvidenceSurvivesAnOlderWatchReport(t *testing.T) {
+	a := testApp()
+	a.live = true
+	row := Account{Tool: "claude", Name: "main"}
+	const earlier = "2026-11-16T08:40:00Z"
+	const applied = "2026-11-16T08:42:00Z"
+	reply := []byte(`{"schema_version":1,"tool":"claude","account":"main","scope":"shared-config","status":"applied","shared_config_login_at":"` + applied + `"}`)
+	result := decodeBrowserRelogin(row, browserApplyClaude, runner.ReadResult{Stdout: reply}, nil)
+	a.browserRelogin = &result
+	event, err := decodeQuota(quotaAuthFixture(t, `,"shared_config_login_at":"`+earlier+`"`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	event.ObservedAt = testNow.Add(-19 * time.Minute)
+	a.applyQuota(event)
+	if got := a.displayedSharedLoginAt(a.Accounts[0]); got.Format(time.RFC3339) != applied {
+		t.Fatal("a queued pre-login snapshot hid the verified result", got)
+	}
+	event.ObservedAt = testNow
+	event.Accounts[0].SharedConfigLoginAt = time.Time{}
+	a.applyQuota(event)
+	if got := a.displayedSharedLoginAt(a.Accounts[0]); !got.IsZero() {
+		t.Fatal("a newer report should take precedence over the earlier approval", got)
 	}
 }

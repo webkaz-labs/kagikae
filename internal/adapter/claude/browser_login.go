@@ -333,6 +333,10 @@ func readClaudeBrowserIdentity(config string) (BrowserLoginIdentity, error) {
 	if err != nil || len(body) > browserLoginIdentityLimit {
 		return BrowserLoginIdentity{}, errBrowserLogin
 	}
+	return parseClaudeBrowserIdentity(body)
+}
+
+func parseClaudeBrowserIdentity(body []byte) (BrowserLoginIdentity, error) {
 	var doc struct {
 		OAuthAccount jsontext.Value `json:"oauthAccount"`
 	}

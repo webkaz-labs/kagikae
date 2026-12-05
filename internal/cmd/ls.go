@@ -286,7 +286,7 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	items := accountItems(st, captured, states, usages)
 	now := app.Now()
 	for i := range items {
-		items[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, items[i].Tool, items[i].Account, now)
+		items[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, captured[i], now)
 	}
 	return items, st, shared, nil
 }

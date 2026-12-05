@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -115,28 +116,32 @@ func (app *App) claudeNativeSelection(sharedHome string) (claudeNativeStoreSelec
 	return claudeNativeStoreSelection{
 		generation: guardedSourceRoot{path: filepath.Join(dataDir, relative, name), dir: info},
 		reviewID:   selectorID,
-		selectedAt: time.Unix(stat.Mtim.Unix()).UTC(),
+		selectedAt: time.Unix(stat.Mtim.Sec, stat.Mtim.Nsec).UTC(),
 	}, nil
 }
 
-func (app *App) claudeSharedLoginAt(ctx context.Context, tool, name string, now time.Time) time.Time {
-	if tool != constants.ToolClaude || app.Env.GOOS != "darwin" || ctx.Err() != nil {
+func (app *App) claudeSharedLoginAt(ctx context.Context, capture account.Account, now time.Time) time.Time {
+	if capture.Tool != constants.ToolClaude || capture.ClaudeIdentityDigest == "" || app.Env.GOOS != "darwin" || ctx.Err() != nil {
 		return time.Time{}
 	}
-	capture, valid := app.claudeBrowserCapture(ctx, name)
-	if !valid || capture.ClaudeIdentityDigest == "" {
-		return time.Time{}
-	}
-	shared := app.Paths.ClaudeSharedRunDir(name)
+	shared := app.Paths.ClaudeSharedRunDir(capture.Name)
 	selection, err := app.claudeNativeSelection(shared)
-	if err != nil || selection.generation.path == "" || selection.selectedAt.After(now) ||
-		claudeadapter.NativeConfigWorkspaceDigest(selection.generation.path) != capture.ClaudeIdentityDigest {
+	if err != nil || selection.generation.path == "" || selection.selectedAt.After(now) {
+		return time.Time{}
+	}
+	identity := quotaSourceFile{root: &selection.generation}
+	data, err := identity.readInParent(ctx, filepath.Join(selection.generation.path, ".claude.json"), true, &selection.generation.dir)
+	if err != nil || claudeadapter.NativeConfigWorkspaceDigestFromJSON(data) != capture.ClaudeIdentityDigest {
+		return time.Time{}
+	}
+	currentCapture, err := app.readAccountMetadata(ctx, capture.Tool, capture.Name)
+	if err != nil || !sameClaudeRenewalCapture(capture, currentCapture) {
 		return time.Time{}
 	}
 	current, err := app.claudeNativeSelection(shared)
-	if err != nil || ctx.Err() != nil || current.reviewID != selection.reviewID ||
+	if err != nil || current.reviewID != selection.reviewID ||
 		current.generation.path != selection.generation.path || !selection.generation.matches(current.generation.dir) ||
-		!current.selectedAt.Equal(selection.selectedAt) {
+		!current.selectedAt.Equal(selection.selectedAt) || !identity.current(ctx) {
 		return time.Time{}
 	}
 	return selection.selectedAt

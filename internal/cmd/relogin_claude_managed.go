@@ -25,11 +25,12 @@ const (
 type claudeNativeLoginStage func(context.Context, string, adapter.Env, string, func(context.Context, string) error) (claudeadapter.BrowserLoginIdentity, func(context.Context) error, error)
 
 type managedClaudeReloginReport struct {
-	SchemaVersion int    `json:"schema_version"`
-	Tool          string `json:"tool"`
-	Account       string `json:"account"`
-	Scope         string `json:"scope"`
-	Status        string `json:"status"`
+	SchemaVersion       int       `json:"schema_version"`
+	Tool                string    `json:"tool"`
+	Account             string    `json:"account"`
+	Scope               string    `json:"scope"`
+	Status              string    `json:"status"`
+	SharedConfigLoginAt time.Time `json:"shared_config_login_at,omitzero"`
 }
 
 func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name, scope string, stage claudeNativeLoginStage) int {
@@ -47,9 +48,11 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 		return finish(opts, err)
 	}
 	if opts.Format == formatJSON {
+		capture, _ := app.readAccountMetadata(ctx, constants.ToolClaude, name)
 		return encodeJSON(managedClaudeReloginReport{
 			SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Account: name,
 			Scope: constants.ReloginScopeSharedRun, Status: constants.ReloginStatusApplied,
+			SharedConfigLoginAt: app.claudeSharedLoginAt(ctx, capture, app.Now()),
 		})
 	}
 	reportf("Selected the new Claude shared-config login for claude/%s.", name)

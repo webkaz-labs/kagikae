@@ -120,7 +120,7 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 					return tc.deadline, nil
 				},
 			}
-			err := worker.reloginManagedClaudeWithSchedule(t.Context(), name, stage, false, schedule, nil)
+			err := worker.reloginManagedClaudeWithSchedule(t.Context(), name, stage, false, schedule)
 			if got := claudeScheduledBrowserStatus(err); got != tc.want {
 				t.Fatalf("status = %q, want %q: %v", got, tc.want, err)
 			}

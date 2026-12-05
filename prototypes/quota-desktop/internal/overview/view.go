@@ -576,7 +576,7 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 	if a.live && row.Tool == "codex" {
 		return a.codexLoginLabel(row), a.credentialDescription(row), false
 	}
-	if selected := a.displayedSharedLoginAt(row).Local(); a.live && !selected.IsZero() {
+	if selected := row.SharedConfigLoginAt.Local(); a.live && !selected.IsZero() {
 		layout := "01/02"
 		today := a.Now().Local()
 		if selected.Year() == today.Year() && selected.YearDay() == today.YearDay() {
@@ -812,7 +812,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					}
 					if badge != "" && badge != a.text("authUnknown") {
 						color := t.Warning
-						if dated && !a.displayedSharedLoginAt(row).IsZero() ||
+						if dated && !row.SharedConfigLoginAt.IsZero() ||
 							a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired && !a.reloginApprovalPending(row) {
 							color = t.TextMuted
 						}

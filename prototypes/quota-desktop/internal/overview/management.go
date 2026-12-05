@@ -853,18 +853,8 @@ func (a *App) loginStatusDescription(row Account) string {
 	return a.text("authSessionState")
 }
 
-func (a *App) displayedSharedLoginAt(row Account) time.Time {
-	action := a.browserReloginFor(row.key())
-	if action != nil && action.switcher == a.Switcher && action.status == "reloginBrowserClaudeApplied" &&
-		action.sharedConfigLoginAt.After(row.SharedConfigLoginAt) &&
-		!action.sharedConfigLoginAt.After(a.Now()) {
-		return action.sharedConfigLoginAt
-	}
-	return row.SharedConfigLoginAt
-}
-
 func (a *App) sharedLoginDescription(row Account) string {
-	selected := a.displayedSharedLoginAt(row)
+	selected := row.SharedConfigLoginAt
 	if selected.IsZero() {
 		return ""
 	}

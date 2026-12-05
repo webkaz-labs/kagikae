@@ -82,7 +82,7 @@ func scheduledClaudeBrowserPass(ctx context.Context, app *App, allowed func() bo
 			stage := func(ctx context.Context, binary string, env adapter.Env, home string, open func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
 				return claude.StageNativeConfigLoginForRenewal(ctx, binary, env, home, loginKeychain, open)
 			}
-			err = pinned.reloginManagedClaudeWithSchedule(ctx, acc.Name, stage, false, schedule, nil)
+			err = pinned.reloginManagedClaudeWithSchedule(ctx, acc.Name, stage, false, schedule)
 			row.ManagedRenewalStatus = claudeScheduledBrowserStatus(err)
 			return row
 		})

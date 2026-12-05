@@ -655,7 +655,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 							return out, nil
 						},
 					}
-					err = app.reloginManagedClaudeWithSchedule(ctx, name, stage, false, schedule, nil)
+					err = app.reloginManagedClaudeWithSchedule(ctx, name, stage, false, schedule)
 					return
 				}
 				if !wantSuccess {
@@ -671,11 +671,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				})
 				mustExit(t, constants.ExitOK, code, stdout+stderr)
 				var report managedClaudeReloginReport
-				want := managedClaudeReloginReport{SchemaVersion: 1, Tool: "claude", Account: name, Scope: "shared-config", Status: "applied"}
-				selectionPath := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(name)), claudeNativeSelectorName)
-				if info, err := os.Stat(selectionPath); err == nil && !info.ModTime().After(app.Now()) {
-					want.SharedConfigLoginAt = info.ModTime().UTC()
-				}
+				want := managedClaudeReloginReport{1, "claude", name, "shared-config", "applied"}
 				if stderr != "" || json.Unmarshal([]byte(stdout), &report) != nil || report != want {
 					t.Fatalf("unexpected managed relogin report: stdout=%q stderr=%q", stdout, stderr)
 				}

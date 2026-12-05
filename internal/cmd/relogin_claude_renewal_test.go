@@ -885,7 +885,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			if tc.status != "" {
 				var decoded managedClaudeReloginReport
 				if err := json.Unmarshal([]byte(report), &decoded); err != nil ||
-					decoded != (managedClaudeReloginReport{SchemaVersion: 1, Tool: "claude", Account: name, Scope: "shared-config", Status: tc.status}) {
+					decoded != (managedClaudeReloginReport{1, "claude", name, "shared-config", tc.status}) {
 					t.Fatal("incorrect managed renewal report")
 				}
 			}

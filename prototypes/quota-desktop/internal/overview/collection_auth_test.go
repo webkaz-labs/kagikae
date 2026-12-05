@@ -623,32 +623,3 @@ func TestOverviewSeparatesClaudeSharedLoginFromSnapshotDeadline(t *testing.T) {
 		})
 	}
 }
-
-func TestClaudeApplyEvidenceSurvivesAnOlderWatchReport(t *testing.T) {
-	a := testApp()
-	a.live = true
-	row := Account{Tool: "claude", Name: "main"}
-	const earlier = "2026-11-16T08:40:00Z"
-	const applied = "2026-11-16T08:42:00Z"
-	reply := []byte(`{"schema_version":1,"tool":"claude","account":"main","scope":"shared-config","status":"applied","shared_config_login_at":"` + applied + `"}`)
-	result := decodeBrowserRelogin(row, browserApplyClaude, runner.ReadResult{Stdout: reply}, nil)
-	a.browserRelogin = &result
-	event, err := decodeQuota(quotaAuthFixture(t, `,"shared_config_login_at":"`+earlier+`"`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	event.ObservedAt = testNow
-	a.applyQuota(event)
-	if got := a.displayedSharedLoginAt(a.Accounts[0]); got.Format(time.RFC3339) != applied {
-		t.Fatal("a queued pre-login snapshot hid the verified result", got)
-	}
-	const later = "2026-11-16T08:50:00Z"
-	event.Accounts[0].SharedConfigLoginAt, err = time.Parse(time.RFC3339, later)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.applyQuota(event)
-	if got := a.displayedSharedLoginAt(a.Accounts[0]); got.Format(time.RFC3339) != later {
-		t.Fatal("a newer store update should take precedence over the earlier approval", got)
-	}
-}

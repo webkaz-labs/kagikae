@@ -54,7 +54,7 @@ func TestProjectPinInvalidationReturnsFocusedPlanActionToRead(t *testing.T) {
 			if !tt.Focused(action) {
 				t.Fatalf("test could not reach %q", action)
 			}
-			want := a.text("readManagement")
+			want := a.text("refreshProject")
 			if tc.focusProject {
 				a.managementFocusTarget = "project"
 				tt.Frame()
@@ -328,7 +328,7 @@ func TestProjectPinRereadComparesBinding(t *testing.T) {
 				}
 				return
 			}
-			read, ok := view.AccessByRole(ui.RoleButton, a.text("readManagement"))
+			read, ok := view.AccessByRole(ui.RoleButton, a.text("refreshProject"))
 			if !ok || !slices.Equal(read.DescribedBy, []string{a.text(tc.want)}) ||
 				!slices.Contains(view.Announcements(), a.text(tc.want)) {
 				t.Fatalf("missing readback on button or live region: %+v", read)
@@ -558,7 +558,7 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 			if !tt.HasText(a.text("pinPreviewTarget")) || tt.HasText(a.text("pinRefused")) {
 				t.Fatal("reread did not restore the project picker")
 			}
-			if ordinary, ok := tt.AccessByRole(ui.RoleButton, a.text("readManagement")); !ok || strings.Contains(ordinary.Description, a.text("pinRefused")) {
+			if ordinary, ok := tt.AccessByRole(ui.RoleButton, a.text("refreshProject")); !ok || strings.Contains(ordinary.Description, a.text("pinRefused")) {
 				t.Fatal("ordinary read kept the previous refusal description")
 			}
 			if tc.key == ui.KeyEnter {

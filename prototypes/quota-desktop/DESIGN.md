@@ -74,7 +74,8 @@ Acceptance checks:
   reset countdown and local weekday/time at the same text size. Keep them on one
   line when they fit, and wrap the weekday and time together within its period
   card when space is tight.
-  Below 100%, reset details stay in the quota tooltip and account disclosure.
+  A fresh window below 100% shows a compact countdown beside its period.
+  The quota tooltip and account detail show the exact reset time.
   The clock shows the next eligible estimate across the filtered list.
   Per-period forecasts are available in the account's expanded evidence and
   accessibility description.
@@ -498,7 +499,8 @@ switching. These panels use two columns when there is room and stack at smaller
 sizes or with enlarged text. The switch preview owns its impact explanation.
 The palette's Project entry focuses the directory field in connected mode or the
 storage paths disclosure in the demo. Tab from the directory field reaches the
-explicit read action when it is available.
+project refresh icon. During a read its clock and accessible status preserve
+the row geometry. A completed binding operation offers a labelled reread action.
 Use a compact header with the destination title for the Settings, Sessions and
 switch-result binding entry points. Focus the settings control on direct
 Settings entry.

@@ -756,7 +756,7 @@ func TestManagementProjectBoundAccountRoute(t *testing.T) {
 	a.management = nil // An overview update invalidates the saved management reading.
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
-	if a.managementSection != managementProject || a.management != nil || !tt.Focused(a.text("readManagement")) {
+	if a.managementSection != managementProject || a.management != nil || !tt.Focused(a.text("refreshProject")) {
 		t.Fatal("Back to an invalidated reading restored a stale card or lost focus")
 	}
 	if calls.Load() != 0 || a.selected != overviewSelection {
@@ -882,7 +882,7 @@ func TestManagementPurposeEntry(t *testing.T) {
 		for _, entry := range []struct{ origin, action, heading string }{
 			{"settings", "system", "managementAppSettings"},
 			{"sessions-open", "sessionsRead", "sessionsAction"},
-			{"manage", "readManagement", "management"},
+			{"manage", "refreshProject", "management"},
 		} {
 			origin := entry.origin
 			t.Run(fmt.Sprintf("%s/%d", origin, width), func(t *testing.T) {
@@ -1037,7 +1037,7 @@ func TestProjectPathContextualHelp(t *testing.T) {
 			a, calls := managementNavigationFixture(t)
 			a.Japanese = true
 			tt := ui.NewTesterWith(a.ManagementView, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
-			read, _ := tt.Access(a.text("readManagement"))
+			read, _ := tt.Access(a.text("refreshProject"))
 			hint := a.text("projectHint")
 			t.Logf("read button y=%.0f; hint visible=%v", read.Bounds.Y, tt.HasText(hint))
 			if tt.HasText(hint) {

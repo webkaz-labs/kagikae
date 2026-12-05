@@ -322,7 +322,7 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	a.Publish = func(fn func()) { updates <- fn }
 	t.Cleanup(a.Close)
 	tt := ui.NewTester(a.ManagementView, 820, 650)
-	if !tt.HasText(a.text("readingManagement")) || tt.HasText(a.text("notRead")) || tt.HasText("~/.config/kagikae/config.toml") {
+	if _, reading := tt.AccessByRole(ui.RoleStatus, a.text("readingManagement")); !reading || tt.HasText(a.text("notRead")) || tt.HasText("~/.config/kagikae/config.toml") {
 		t.Fatal("first visible frame did not show the connected reading in progress")
 	}
 	tt.Frame()
@@ -409,7 +409,22 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	if a.management == nil || a.management.Scope.Account != "claude/side" || a.management.ObservedAt != testNow {
 		t.Fatal("automatic reading lost selected scope or observation time")
 	}
-	if err := tt.Click(fmt.Sprintf(a.text("projectBindingsCount"), len(a.management.Pins))); err != nil {
+	bindingsLabel := fmt.Sprintf(a.text("projectBindingsCount"), len(a.management.Pins))
+	before, visible := tt.Access(bindingsLabel)
+	if err := tt.Click(a.text("refreshProject")); err != nil {
+		t.Fatal(err)
+	}
+	during, stillVisible := tt.Access(bindingsLabel)
+	if !a.managementLoading || !visible || !stillVisible || before.Bounds != during.Bounds {
+		t.Fatal("refreshing the same project must preserve the bindings control position", before.Bounds, during.Bounds)
+	}
+	if link, shown := tt.AccessByRole(ui.RoleButton, a.text("inspectAccount")+" · claude / side"); !shown || !link.Disabled {
+		t.Fatal("the remembered binding account should stay visible and disabled during refresh", link)
+	}
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	checkRequests(project)
+	if err := tt.Click(bindingsLabel); err != nil {
 		t.Fatal(err)
 	}
 	for _, text := range []string{a.text("partial"), filepath.Join(root, "recorded-store"), a.text("storeUninspected")} {

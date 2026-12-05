@@ -88,7 +88,13 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 	ui.DialogBase(c, &s.Open, func(backdrop, panel ui.Element) {
 		backdrop.Background(ui.RGBA(0, 0, 0, .35)).Padding(16)
 		panel.Width(392).MaxWidthPercent(100).MaxHeightPercent(100).Padding(8).Gap(8).
-			Background(t.Background).Border(1, t.Border).Radius(12).Label(label)
+			Background(t.Background).Border(1, t.Border).Radius(12).Label(label).
+			ObserveInput(func(event ui.InputEvent) {
+				// Escape dismisses the palette even while a command tooltip is visible.
+				if event.Kind == ui.InputKeyDown && event.Mods == 0 && event.Key == ui.KeyEscape && !event.Repeat {
+					s.Open = false
+				}
+			})
 		var field ui.Element
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 			ui.Icon(c, actionIcons["search"]).Size(16, 16).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)

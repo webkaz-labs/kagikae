@@ -631,6 +631,7 @@ var messages = map[string][2]string{
 	"projectHint":       {"Choose a binding or enter an absolute path and press Enter or leave the field.", "固定を選ぶか、絶対パスを入力して Enter を押すか入力欄から移動してください。"},
 	"readManagement":    {"Read from CLI", "CLI から取得"},
 	"refreshManagement": {"Refresh CLI management", "CLI の管理情報を更新"},
+	"refreshProject":    {"Refresh project details", "作業先の情報を更新"},
 	"readingManagement": {"Reading management information...", "管理情報を取得中です。"},
 	"notRead":           {"Not read. Use the manual read action.", "未取得です。手動で取得してください。"},
 	"unavailable":       {"Unavailable. CLI information could not be read.", "取得できませんでした。CLI の情報を確認できません。"},

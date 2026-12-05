@@ -588,12 +588,12 @@ directory-bound stores. A refresh updates the verdict in place.
 On macOS, **Browser sign-in** in Management → Account also opens the guide for
 the selected account. In the guide, choose **Review login destination** to check the
 shared-config destination.
-If the CLI preview confirms the dedicated profile's directory is missing, the
-guide shows **Open dedicated Chrome** beside the review action. If the preview
-cannot confirm the profile or a first-time Claude destination, look under
-**Other sign-in options** for setup. For an existing profile mapping, check
-the folder and its mapping in `kae edit`.
-Sign in there, close the Chrome window, and review the destination again.
+The sign-in action can prepare a missing dedicated Chrome profile. If the
+review offers **Open dedicated Chrome**, use it to set up the profile, then
+close Chrome and review the destination again. If the review cannot confirm
+the profile or a first-time Claude destination, look under **Other sign-in
+options** for setup. For an existing profile mapping, check the folder and its
+mapping in `kae edit`.
 To change the browser used next time, open **Chrome profile** under
 **Reading details** in Account or **Other sign-in options** in the re-login guide. Select an
 existing Chrome profile or **Dedicated Chrome**, then save.
@@ -643,8 +643,9 @@ to open its detail pane on the right. In narrow windows the sections appear
 as tabs above the detail. With a section in
 focus, use the arrow keys, Home or End to change sections. Account shows
 authentication and switch details. Tool shows the recorded global selection,
-tool locations and Codex sessions. Project holds the shared binding inventory
-and a refresh control. The palette's **Project** command opens that tab. App holds appearance, collection and source controls and
+tool locations and Codex sessions. Project holds the shared binding inventory.
+Use the refresh icon beside the directory field to read that scope again.
+The palette's **Project** command opens that tab. App holds appearance, collection and source controls and
 kae locations. Refresh kae locations from the icon beside that group. The
 overview Settings button opens App settings and focuses its settings control.
 Connected Project and App views load their shared inventories
@@ -882,6 +883,7 @@ Codex の利用枠に時刻の記録があれば「記録時刻」を表示し�
 再読み込みの横に、コマンドパレットのアイコンとショートカットを表示します。
 コマンドパレットの「作業先」は作業先タブを開きます。このウィンドウには、グローバルの選択の記録・作業先の固定・
 ツールの場所・kae の保存先を表示します。管理情報は必要な画面で自動取得し、セッション接続は専用の操作から始めます。
+作業先の情報を読み直すには、パス欄の横の更新アイコンを使います。
 再読み込み中もボタンと一覧の位置を保ちます。取得元・計測状態・失敗の理由は、
 フィルター横の再読み込みアイコンのツールチップで確認できます。
 デモの認証状態や管理情報は、架空データと明示します。
@@ -1114,10 +1116,10 @@ CLI に接続した Claude と Codex では、全体の選択にかかわらず�
 共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
 案内の「保存先を確認」で共有実行用認証の保存先を確認します。
-CLI が専用プロファイルのフォルダが存在しないと確認した場合は、「専用 Chrome を開く」が確認操作の横に表示されます。
+専用プロファイルがまだない場合は、再ログインの操作で準備できます。
+「専用 Chrome を開く」が表示された場合は、そこで Chrome にログインしてからウィンドウを閉じ、保存先を確認し直します。
 プロファイルや Claude の初回の保存先を確認できない場合は、「その他のログイン操作」から設定できます。
 Chrome プロファイルを紐づけ済みの場合は、フォルダと `kae edit` の紐づけを確認してください。
-Chrome にログインしてウィンドウを閉じ、もう一度保存先を確認してください。
 次に使う Chrome を変更するには、アカウント画面の「取得の詳細」か再ログイン案内の
 「その他のログイン操作」から「Chrome プロファイル」を開きます。既存プロファイル
 または「専用 Chrome」を選び、保存します。

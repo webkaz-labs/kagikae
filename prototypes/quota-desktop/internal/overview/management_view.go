@@ -720,9 +720,6 @@ func (a *App) managementProjectView(c *ui.Context) {
 			if a.Project != "" && !absolutePath(a.Project) {
 				ui.Text(c, a.text("pathInvalid")).TextColor(t.Warning)
 			}
-			if a.managementLoading {
-				ui.Text(c, a.text("readingManagement")).Role(ui.RoleStatus)
-			}
 		} else {
 			actionButton(c.Key("management-start-read"), "refresh", a.text("readManagement"), true).AlignSelf(ui.Start).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(a.readManagement)
 		}
@@ -751,7 +748,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 		stateColor = t.Warning
 	}
 	ui.Text(c, a.text(result.PinsState)).FontSize(t.Rem(.85)).TextColor(stateColor)
-	retained := result.Scope.Project != a.managementScope().Project || a.managementLoading
+	retained := result.Scope.Project != a.managementScope().Project
 	if retained {
 		a.managementInventoryContext(c, result)
 	}
@@ -803,13 +800,19 @@ func (a *App) managementProjectView(c *ui.Context) {
 
 func (a *App) projectReadControl(c *ui.Context) ui.Element {
 	t := c.Theme()
-	readLabel := "readManagement"
-	operation := a.currentProjectPinOperation()
-	if operation != nil {
-		readLabel = "pinReadBinding"
+	icon := "refresh"
+	if a.managementLoading {
+		icon = "clock"
+		ui.Box(c.Key("project-read-progress")).Absolute().Size(1, 1).Role(ui.RoleStatus).Label(a.text("readingManagement"))
 	}
-	read := actionButton(c.Key("management-read"), "refresh", a.text(readLabel), true).Shrink(0).
-		FocusBind(&a.managementFocusTarget, projectReadFocus).
+	operation := a.currentProjectPinOperation()
+	var read ui.Element
+	if operation == nil {
+		read = managementIconAction(c.Key("management-read"), icon, a.text("refreshProject"))
+	} else {
+		read = actionButton(c.Key("management-read"), icon, a.text("pinReadBinding"), true).Shrink(0)
+	}
+	read.FocusBind(&a.managementFocusTarget, projectReadFocus).
 		HandleInput(func(event ui.InputEvent) bool {
 			return event.Repeat && projectPinActivationKey(event)
 		})
@@ -835,7 +838,10 @@ func (a *App) projectReadControl(c *ui.Context) ui.Element {
 		if operation != nil && operation.running {
 			label = "pinApplying"
 		}
-		return read.AccessDisabled(true).TabStop(false).Opacity(.5).Description(a.text(label))
+		return read.AccessDisabled(true).TabStop(false).Opacity(.5).Description(a.text(label)).Tooltip(a.text(label))
+	}
+	if a.managementLoading {
+		read.Description(a.text("readingManagement")).Tooltip(a.text("readingManagement"))
 	}
 	return read.Disabled(a.managementLoading || a.mutationRunning() || a.collectionBusy).OnClick(a.readManagement)
 }
@@ -859,13 +865,14 @@ func (a *App) connectedProjectBinding(c *ui.Context, pin binding, compact bool, 
 		for _, tool := range slices.Sorted(maps.Keys(pin.Accounts)) {
 			account := pin.Accounts[tool]
 			label := tool + " / " + account
-			if !a.canInspectProjectAccount(pin.Directory, tool, account) {
+			visible, enabled := a.projectAccountInspection(pin.Directory, tool, account)
+			if !visible {
 				ui.Text(c, label).FontSize(t.Rem(.85))
 				continue
 			}
 			key := projectAccountFocus(tool)
 			ui.ButtonBase(c.Key(key)).Label(a.text("inspectAccount")+" · "+label).
-				Padding(t.Space(1)).Radius(t.Radius).FocusBind(&a.managementFocusTarget, key).
+				Padding(t.Space(1)).Radius(t.Radius).Disabled(!enabled).FocusBind(&a.managementFocusTarget, key).
 				HandleInput(ignoreRepeatedActivation).OnClick(func() {
 				a.inspectProjectAccount(pin.Directory, tool, account)
 			}).Children(func() {

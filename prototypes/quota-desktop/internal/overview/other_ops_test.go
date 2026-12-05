@@ -133,8 +133,11 @@ func TestManagementRoutineReadAndOptionalEvidenceHaveSeparateScopes(t *testing.T
 		a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: fmt.Sprintf("thread-%d", i), Status: "idle"})
 	}
 	tt := ui.NewTester(a.ManagementView, 820, 650)
-	if !tt.HasText(a.text("readingManagement")) || !tt.HasText(a.text("readManagement")) || tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsTitle")) {
-		t.Fatal("primary automatic read shares space with optional operation evidence or did not show progress")
+	status, reading := tt.AccessByRole(ui.RoleStatus, a.text("readingManagement"))
+	read, hasRead := tt.AccessByRole(ui.RoleButton, a.text("refreshProject"))
+	if !reading || status.Bounds.H > 1 || !hasRead || !read.Disabled || !strings.Contains(read.Description, a.text("readingManagement")) ||
+		tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsTitle")) {
+		t.Fatalf("automatic read status=%t refresh=%+v texts=%v", reading, read, tt.Texts())
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()
@@ -143,7 +146,7 @@ func TestManagementRoutineReadAndOptionalEvidenceHaveSeparateScopes(t *testing.T
 		t.Fatal("account switch is missing or app settings leak into account scope")
 	}
 	openManagementTab(t, tt, a, "managementTool")
-	_, readPresent := tt.Access(a.text("readManagement"))
+	_, readPresent := tt.Access(a.text("refreshProject"))
 	_, settingsPresent := tt.Access(a.text("settingsAction"))
 	if !tt.HasText(a.text("sessionsManagedActions")) || readPresent || settingsPresent {
 		t.Fatal("session connection is missing or other controls leak into tool scope")
@@ -175,7 +178,7 @@ func TestManagementCollectionStatusViews(t *testing.T) {
 					if !ok || status.Offscreen || status.Bounds.X < 0 || status.Bounds.X+status.Bounds.W > 560 || status.Bounds.Y+status.Bounds.H > 500 {
 						t.Fatal("persistent status or warning outside minimum management window", status)
 					}
-					for _, label := range []string{a.text("project"), a.text("readManagement"), a.text("managementApp")} {
+					for _, label := range []string{a.text("project"), a.text("refreshProject"), a.text("managementApp")} {
 						control, ok := tt.Access(label)
 						if !ok || control.Bounds.X < 0 || control.Bounds.X+control.Bounds.W > 560 {
 							t.Fatal("routine control overflows minimum management width", label, control)

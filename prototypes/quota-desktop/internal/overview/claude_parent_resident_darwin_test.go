@@ -106,7 +106,8 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 		t.Fatal("resident saved activity exposed the descriptor")
 	}
 	openManagementTab(t, view, a, "managementProject")
-	if _, ok := view.AccessByRole(ui.RoleGroup, record); ok || a.claudeParentRead != nil || !view.HasText(a.text("readManagement")) {
+	_, hasRefresh := view.AccessByRole(ui.RoleButton, a.text("refreshProject"))
+	if _, ok := view.AccessByRole(ui.RoleGroup, record); ok || a.claudeParentRead != nil || !hasRefresh {
 		t.Fatal("Project navigation retained saved rows or hid the CLI read control", view.Texts())
 	}
 	deliver(view)

@@ -115,20 +115,23 @@ const projectAccountBackFocus = "project-account-back"
 
 func projectAccountFocus(tool string) string { return "project-account:" + tool }
 
-func (a *App) canInspectProjectAccount(directory, tool, account string) bool {
+func (a *App) projectAccountInspection(directory, tool, account string) (visible, enabled bool) {
 	if a.closed || !a.live || a.Reader == nil || a.managementSection != managementProject ||
-		a.managementOrigin == switchBindingsKey || a.quickSwitchTarget != nil || a.mutationRunning() || a.managementLoading || a.collectionBusy ||
+		a.managementOrigin == switchBindingsKey || a.quickSwitchTarget != nil ||
 		!absolutePath(directory) || a.Project != directory || a.management == nil ||
 		(a.management.PinsState != "available" && a.management.PinsState != "partial") {
-		return false
+		return false, false
 	}
 	pin := a.management.exactBinding(directory)
-	return pin != nil && account != "" && pin.Accounts[tool] == account &&
-		slices.ContainsFunc(a.Accounts, func(row Account) bool { return row.Tool == tool && row.Name == account })
+	if pin == nil || account == "" || pin.Accounts[tool] != account ||
+		!slices.ContainsFunc(a.Accounts, func(row Account) bool { return row.Tool == tool && row.Name == account }) {
+		return false, false
+	}
+	return true, !a.mutationRunning() && !a.managementLoading && !a.collectionBusy
 }
 
 func (a *App) inspectProjectAccount(directory, tool, account string) {
-	if !a.canInspectProjectAccount(directory, tool, account) {
+	if _, enabled := a.projectAccountInspection(directory, tool, account); !enabled {
 		return
 	}
 	origin := &projectAccountReturn{
@@ -149,7 +152,7 @@ func (a *App) returnToProjectAccountOrigin() {
 	a.SetManagementAccount(origin.previousAccount)
 	a.ManagementTool = origin.previousTool
 	a.setManagementSection(managementProject)
-	if a.canInspectProjectAccount(origin.directory, origin.tool, origin.account) {
+	if _, enabled := a.projectAccountInspection(origin.directory, origin.tool, origin.account); enabled {
 		a.managementScroll = origin.scroll
 		a.managementFocusTarget = projectAccountFocus(origin.tool)
 	} else {

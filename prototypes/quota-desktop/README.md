@@ -16,6 +16,9 @@ mise run install
 The task uses the installed macOS SDK and the Go toolchain selected by mise.
 It installs `kae` in `~/.local/bin`, puts the app in `~/Applications/kagikae.app`,
 and opens the app in the background. Click the kagikae icon in the menu bar.
+The interface follows the system language on launch, with English as the
+fallback. Set `KAE_LANG=ja` or `KAE_LANG=en` when launching from a shell to
+choose a language for that launch.
 You can reopen the app from Finder. Its bundled CLI is built from the same
 checkout, so reopening the app needs no path argument or shell setup.
 Run the same command to update. If the running app is finishing an account
@@ -784,8 +787,9 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 
 通常起動ではメニューバーにアイコンだけを追加します。クリックすると450×620の
 パネルに架空の`main`/`side`を表示します。Linuxではトレイの「概要を開く」を
-使います。`KAE_LANG=ja go run .`で
-日本語表示になります。アプリ設定でシステム・ライト・ダークを直接選べます。
+使います。起動時はシステムの言語設定に従います。シェルから起動する場合は
+`KAE_LANG=ja` または `KAE_LANG=en` でその起動の言語を指定できます。
+アプリ設定でシステム・ライト・ダークを直接選べます。
 CLI に接続して通常ウィンドウで起動した場合、最初の計測結果を待つ間に保存済みの記録を表示できます。
 虫眼鏡または Command+F（Windows・Linux は Ctrl+F）で、選択中のツールのアカウント名を部分一致で検索できます。
 大文字と小文字は区別しません。

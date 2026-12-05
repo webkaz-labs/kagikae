@@ -151,7 +151,7 @@ func (a *App) managementToolPicker(c *ui.Context) {
 	t := c.Theme()
 	group := ui.Row(c).Wrap().MinWidth(0).Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("managementTool"))
 	if a.managementSection == managementTool {
-		managementSurface(c, group)
+		a.managementSurface(c, group)
 	}
 	if a.managementSection == managementAccount {
 		group.FocusGroup(ui.Horizontal | ui.Vertical)
@@ -255,7 +255,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 		if operationFirst {
 			a.switchView(c)
 		}
-		managementAccountPanel(c, "manage", a.text("inspectAccount"), t.TextMuted, func() {
+		a.managementAccountPanel(c, "manage", a.text("inspectAccount"), t.TextMuted, func() {
 			a.managementToolPicker(c)
 			if a.live {
 				a.managementAccountPicker(c, a.managementTool())
@@ -273,16 +273,16 @@ func (a *App) managementAccountView(c *ui.Context) {
 	})
 }
 
-func managementSurface(c *ui.Context, section ui.Element) ui.Element {
+func (a *App) managementSurface(c *ui.Context, section ui.Element) ui.Element {
 	t := c.Theme()
-	_, edge := overviewRaisedSurface(c, OverviewStandard)
+	fill, edge := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
 	return section.FillWidth().MinWidth(0).Padding(t.Space(2), t.Space(2.5)).Gap(t.Space(1.5)).
-		Radius(t.Radius*1.5).Background(t.Surface).Border(1, edge)
+		Radius(t.Radius*1.5).Background(fill).Border(1, edge)
 }
 
-func managementAccountPanel(c *ui.Context, icon, title string, tint ui.Color, body func()) {
+func (a *App) managementAccountPanel(c *ui.Context, icon, title string, tint ui.Color, body func()) {
 	t := c.Theme()
-	managementSurface(c, ui.Column(c.Key(icon))).Role(ui.RoleGroup).Label(title).Children(func() {
+	a.managementSurface(c, ui.Column(c.Key(icon))).Role(ui.RoleGroup).Label(title).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 			ui.Box(c).Size(22, 22).Center().Radius(t.Radius).Background(t.Surface.Mix(tint, .12)).AccessHidden(true).Children(func() {
 				ui.Icon(c, actionIcons[icon]).Size(15, 15).TextColor(tint).AccessHidden(true)
@@ -702,7 +702,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 	}
 	if a.Reader != nil {
 		if a.managementIsCLI() {
-			managementSurface(c, ui.Row(c)).AlignItems(ui.End).Children(func() {
+			a.managementSurface(c, ui.Row(c)).AlignItems(ui.End).Children(func() {
 				project := a.Project
 				ui.Field(c, a.text("project"), func() {
 					field := ui.TextInput(c.Key("project-path"), &project).FocusBind(&a.managementFocusTarget, "project").
@@ -936,35 +936,40 @@ func (a *App) managementAppView(c *ui.Context) {
 	if a.managementIsCLI() {
 		a.readVisibleManagement(c, false)
 		result = a.appManagementReading()
-		if result == nil {
-			if a.Reader != nil {
-				a.groupState(c, "settingsLocation", "")
-				a.managementRefreshControl(c.Key("settings-management-refresh"))
-			} else {
-				ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
-			}
+		if result == nil && a.Reader == nil {
+			ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
 			return
 		}
 	}
-	ui.Divider(c)
-	a.settingsDisclosure(c.Key("settings-location"), "settings-location-details", a.text("settingsLocation"), "", func() {
-		if result == nil {
-			ui.Text(c, a.fixture.settings).FontSize(t.Rem(.85)).Selectable()
-			ui.Text(c, a.text("settingsReadOnly")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
-			return
-		}
-		a.managementInventoryContext(c, result)
-		a.placeRows(c, result.Kae)
-		if len(result.Kae) == 0 && (result.KaeState == "available" || result.KaeState == "partial") {
-			ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
+	label := a.text("settingsLocation")
+	a.managementSurface(c, ui.Column(c.Key("settings-location-group"))).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				if result == nil && a.managementIsCLI() {
+					ui.Text(c, label).Bold().Role(ui.RoleHeading).Level(2)
+					return
+				}
+				a.settingsDisclosure(c.Key("settings-location"), "settings-location-details", label, "", func() {
+					if result == nil {
+						ui.Text(c, a.fixture.settings).FontSize(t.Rem(.85)).Selectable()
+						ui.Text(c, a.text("settingsReadOnly")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
+						return
+					}
+					a.managementInventoryContext(c, result)
+					a.placeRows(c, result.Kae)
+					if len(result.Kae) == 0 && (result.KaeState == "available" || result.KaeState == "partial") {
+						ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
+					}
+				})
+			})
+			if a.managementIsCLI() && a.Reader != nil {
+				a.managementRefreshControl(c.Key("settings-management-refresh"))
+			}
+		})
+		if result != nil && result.KaeState != "available" && result.KaeState != "" {
+			ui.Text(c, a.text(result.KaeState)).FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
 		}
 	})
-	if result != nil && result.KaeState != "available" && result.KaeState != "" {
-		ui.Text(c, a.text(result.KaeState)).FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
-	}
-	if result != nil && a.Reader != nil {
-		a.managementRefreshControl(c.Key("settings-management-refresh"))
-	}
 }
 
 func (a *App) managementRefreshControl(c *ui.Context) {

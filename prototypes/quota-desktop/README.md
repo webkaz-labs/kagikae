@@ -149,8 +149,9 @@ the remaining accounts in tool and account-name order. The count beside each
 tool reflects the current search. Choose **Accounts** in the command palette to
 inspect the selected account in Management. The Account view gives the
 selected name room and groups its authentication actions and status icons.
-In Management, settings are grouped by purpose. At narrower widths, controls
-move below their labels and status.
+In Management, settings are grouped by purpose. Compact actions stay at the
+right of their settings row. Longer controls can move below the label and status
+in a narrow window. Hover over an icon for its action name.
 Open **Reading details** for exact status and timestamps. Global switching
 has its own panel beside them at wider sizes and below them in a narrow
 layout or with larger text. Review the switch plan to see its impact before
@@ -637,8 +638,9 @@ focus, use the arrow keys, Home or End to change sections. Account shows
 authentication and switch details. Tool shows the recorded global selection,
 tool locations and Codex sessions. Project holds the shared binding inventory
 and a refresh control. The overview folder button opens that tab. App holds appearance, collection and source controls and
-kae locations. The overview Settings button opens App settings and focuses its
-settings control. Connected Project and App views load their shared inventories
+kae locations. Refresh kae locations from the icon beside that group. The
+overview Settings button opens App settings and focuses its settings control.
+Connected Project and App views load their shared inventories
 automatically. Tool places load after you select an absolute project directory.
 These local reads use the fixed
 `kae ls pin --json`, `kae ls <tool> --places-only --json`, and
@@ -847,7 +849,8 @@ macOS の「アプリ設定」にある「ウィンドウの背景」で、不�
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
 コマンドパレットの「アカウント」で、選択中のアカウントと認証の状態アイコンを確認できます。
-管理画面の設定は用途ごとにまとまっています。幅が狭いと操作は項目名と状態の下に並びます。
+管理画面の設定は用途ごとにまとまっています。小さな操作アイコンは項目の右に並び、名前はツールチップで確認できます。
+幅が狭いとき、横に長い操作は項目名と状態の下に並びます。
 正確な状態や確認時刻は「取得の詳細」にあります。「全体のアカウント切替」は
 別のまとまりで、幅が広いと横、狭い場合や文字が大きい場合は下に並びます。
 切替の計画で適用前に影響範囲を確認できます。
@@ -1133,7 +1136,8 @@ Chrome で承認し、CLI が選択した認証は、以後の `kae run claude <
 矢印・Home・End キーで切り替えられます。「アカウント」は認証と切替、
 「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。
 「作業先」に全ツール共通の固定一覧と再取得操作をまとめます。「アプリ」には外観、自動計測、
-取得元の設定と kae の場所を置きます。概要の「設定」から「アプリ設定」を直接開き、設定操作にフォーカスを移します。
+取得元の設定と kae の場所を置きます。kae の場所は、項目の右にあるアイコンから再取得できます。
+概要の「設定」から「アプリ設定」を直接開き、設定操作にフォーカスを移します。
 概要の「セッション」は、「ツール」を開きます。Claude または Codex で絞り込んでいる場合は、そのツールを選びます。
 「概要に戻る」で直前の絞り込みとアカウント表示に戻れます。画面移動だけではセッション情報を取得しません。
 Codex のセッション行を開くと、作業場所・取得元・観測時の状態・観測時刻・識別子を同じ画面で確認できます。

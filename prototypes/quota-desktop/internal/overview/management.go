@@ -642,15 +642,7 @@ func (a *App) ManagementView(c *ui.Context) {
 			header.ColumnStart(2).RowStart(1)
 		}
 		header.Children(func() {
-			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(t.Space(2), t.Space(3), t.Space(1)).Gap(t.Space(2)).Children(func() {
-				ui.Row(c).Grow(1).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-					ui.Text(c, a.managementHeading(rail)).Bold().FontSize(t.Rem(1.15)).Role(ui.RoleHeading).Level(1)
-					if a.managementIsCLI() {
-						ui.Text(c, a.text("liveCompact")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(a.text("managementCLI"))
-					} else if demo && notice == "" {
-						ui.Text(c, a.text("managementDemo")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-					}
-				})
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(t.Space(1), t.Space(3)).Gap(t.Space(1)).Children(func() {
 				if a.projectAccountReturn != nil {
 					back := managementIconAction(c.Key(projectAccountBackFocus), "back", a.text("projectAccountBack")).
 						FocusBind(&a.managementFocusTarget, projectAccountBackFocus).HandleInput(ignoreRepeatedActivation).OnClick(a.returnToProjectAccountOrigin)
@@ -671,6 +663,14 @@ func (a *App) ManagementView(c *ui.Context) {
 						back.OnShortcut(0, ui.KeyEscape, a.closeManagementPlanDetails)
 					}
 				}
+				ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+					ui.Text(c, a.managementHeading(rail)).Bold().FontSize(t.Rem(1.15)).Role(ui.RoleHeading).Level(1)
+					if a.managementIsCLI() && a.managementSection != managementApp {
+						ui.Text(c, a.text("liveCompact")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(a.text("managementCLI"))
+					} else if demo && notice == "" {
+						ui.Text(c, a.text("managementDemo")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+					}
+				})
 			})
 			if notice != "" {
 				ui.Text(c, a.text(notice)).FillWidth().Padding(0, t.Space(3), t.Space(1)).TextColor(t.Warning).FontSize(t.Rem(.85))
@@ -699,7 +699,8 @@ func (a *App) ManagementView(c *ui.Context) {
 					ui.Button(c.Key("management-operation"), a.text(label)).OnClick(func() { a.setManagementSection(managementAccount) })
 				})
 			}
-			ui.Divider(c)
+			_, edge := overviewRaisedSurface(c, background)
+			ui.Divider(c).Background(edge)
 			if run := a.claudeParentRead; run != nil {
 				a.claudeParentSavedView(c, run)
 				return

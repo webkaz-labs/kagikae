@@ -958,6 +958,12 @@ func TestInlineSettingsLayout(t *testing.T) {
 			if !hasSource || !hasState || state.Bounds.X != source.Bounds.X || state.Bounds.Y < source.Bounds.Y+source.Bounds.H {
 				t.Fatalf("source status must sit below its label at width %d, scale %.1f: %v, %v", width, scale, source.Bounds, state.Bounds)
 			}
+			sourceAction, hasSourceAction := tt.AccessByRole(ui.RoleButton, a.text("useDemo"))
+			collectionAction, hasCollectionAction := tt.AccessByRole(ui.RoleButton, a.text("collectionStart"))
+			if !hasSourceAction || !hasCollectionAction || sourceAction.Bounds.X != collectionAction.Bounds.X ||
+				sourceAction.Bounds.X <= source.Bounds.X || sourceAction.Bounds.Y >= state.Bounds.Y+state.Bounds.H {
+				t.Fatalf("expected aligned actions alongside their settings at width %d, scale %.1f: %v, %v", width, scale, sourceAction.Bounds, collectionAction.Bounds)
+			}
 			if width >= 740 && scale == 1 {
 				heading, ok := tt.AccessByRole(ui.RoleHeading, a.text("theme"))
 				control, found := tt.AccessByRole(ui.RoleRadio, a.text("system"))

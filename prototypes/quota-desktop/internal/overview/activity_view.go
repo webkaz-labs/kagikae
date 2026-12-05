@@ -64,8 +64,8 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 		}
 	})
 	ui.Column(c).Fill().Lang(lang).Font(font).Background(background).TextColor(t.Text).Children(func() {
-		ui.Column(c).FillWidth().Padding(12).Gap(6).Children(func() {
-			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+		ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1.5)).Children(func() {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 				if a.returnToTool != nil {
 					label := a.text("Back to Tool", "ツールに戻る")
 					actionButton(c.Key("activity-tool"), "back", label, false).Tooltip(label).FocusBind(&a.focusTarget, "activity-tool").OnClick(a.returnToTool)
@@ -100,12 +100,13 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 					if a.fromDesktopLink {
 						title = a.text("Saved Codex activity", "Codexの保存作業記録")
 					}
-					ui.Text(c, title).Bold().Grow(1).FontSize(t.Rem(.94))
+					ui.Text(c, title).Bold().Grow(1).MinWidth(0).FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(1)
 					label := a.text("Refresh", "再取得")
-					hint := label
+					hint, icon := label, "refresh"
 					if a.hasCurrentTopic() {
 						if a.returnToSession == nil {
 							label = a.text("Resume updates", "自動更新を再開")
+							icon = "play"
 							hint = a.text("Resume automatic updates and clear the AI task label.", "自動更新を再開し、AI 作業名の表示を消します。")
 							if a.topicUseLuna {
 								hint = a.text("Resume automatic updates and clear the AI operation summary.", "自動更新を再開し、AI による操作の要約を消します。")
@@ -114,7 +115,8 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 							hint = a.text("Refresh the records and clear the AI task label.", "記録を再取得し、AI 作業名の表示を消します。")
 						}
 					}
-					actionButtonBase(c.Key("activity-refresh"), "refresh", label, true).Tooltip(hint).
+					actionButtonBase(c.Key("activity-refresh"), icon, label, false).Tooltip(hint).
+						Size(overviewActionSize, overviewActionSize).Shrink(0).Padding(0).Center().
 						FocusBind(&a.focusTarget, "activity-refresh").Disabled(a.currentRefreshDisabled()).
 						HandleInput(ignoreRepeatedActivation).OnClick(a.RefreshCurrent)
 				} else {
@@ -124,7 +126,7 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 					} else if a.scenario == codexMetadataScenario {
 						title = a.text("Codex session tree · Fictional", "Codexのセッションツリー・架空データ")
 					}
-					ui.Text(c, title).Bold().Grow(1).FontSize(t.Rem(.94))
+					ui.Text(c, title).Bold().Grow(1).MinWidth(0).FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(1)
 					if a.returnToTool == nil {
 						actionButton(c.Key("activity-examples"), "settings", a.text("Fictional examples", "架空の例"), false).FocusBind(&a.focusTarget, "activity-examples").Menu(a.examplesMenu)
 					}

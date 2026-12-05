@@ -225,7 +225,7 @@ func (a *App) sessionObservationView(c *ui.Context, row observedSession) {
 	if row.id.threadID == "" {
 		source = sessionSourceHerdr
 	}
-	a.sessionStatusView(c, row, "")
+	a.sessionStatusView(c, row, "", false)
 	ui.Text(c, a.text("sessionsSource:"+source)).FillWidth().FontSize(c.Theme().Rem(.85)).TextColor(c.Theme().TextMuted)
 	a.sessionObservedView(c, row.observed, row.stale)
 }

@@ -123,7 +123,7 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 					ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).AccessHidden(true)
 				})
 				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-					ui.Box(c).Children(func() { a.sessionStatusView(c, observation, "") })
+					ui.Box(c).MinWidth(0).Children(func() { a.sessionStatusView(c, observation, "", true) })
 					a.sessionObservedTime(c, observation.observed)
 				})
 			})

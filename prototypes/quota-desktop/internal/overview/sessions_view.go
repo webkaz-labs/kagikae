@@ -159,7 +159,8 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 func (a *App) sessionsView(c *ui.Context) {
 	t := c.Theme()
 	herdr := a.sessionSource == sessionSourceHerdr
-	ui.Divider(c)
+	_, edge := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
+	ui.Divider(c).Background(edge)
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
 		ui.Text(c, a.text("sessionsTitle")).Bold().Role(ui.RoleHeading).Level(2)
 		a.desktopLinkControl(c)
@@ -452,8 +453,14 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 	if row.stale {
 		description += " · " + a.text("sessionsStale")
 	}
-	button := ui.ButtonBase(c.Key(key)).Label(label).Description(description).FillWidth().Padding(t.Space(3)).Background(t.Surface).Radius(t.Radius).
-		HandleInput(ignoreRepeatedActivation).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(func() { a.openSessionDetail(row.id) })
+	disabled := a.mutationRunning() || a.collectionBusy
+	fill, _ := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
+	button := ui.ButtonBase(c.Key(key)).Label(label).Description(description).FillWidth().Padding(t.Space(2), t.Space(3)).Radius(t.Radius).
+		HandleInput(ignoreRepeatedActivation).Disabled(disabled).OnClick(func() { a.openSessionDetail(row.id) })
+	if !disabled && button.Hovered() {
+		fill = t.SurfaceHover
+	}
+	button.Background(fill)
 	if a.managementFocusTarget == key {
 		button.Focus(ui.FocusOptions{PreventScroll: a.revealSessionKey != key})
 		a.revealSessionKey = ""
@@ -461,14 +468,14 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 	}
 	button.Children(func() {
 		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
-			ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				ui.Text(c, title).Grow(1).MinWidth(0).Bold().SingleLine().Tooltip(titleTooltip)
 				if !shortIDOnly {
 					ui.Text(c, suffix).MaxWidthPercent(sessionIDMaxWidthPercent).SingleLine().FontSize(t.Rem(.75)).TextColor(t.TextMuted).Tooltip(identifier)
 				}
 				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180).AccessHidden(true)
 			})
-			a.sessionStatusView(c, row, relationship)
+			a.sessionStatusView(c, row, relationship, true)
 		})
 	})
 	return button
@@ -491,7 +498,7 @@ func (a *App) sessionStatusDescription(row observedSession) string {
 	return strings.Join(append(parts, a.sessionStatusLabel(row)), " · ")
 }
 
-func (a *App) sessionStatusView(c *ui.Context, row observedSession, relationship string) {
+func (a *App) sessionStatusView(c *ui.Context, row observedSession, relationship string, compact bool) {
 	t := c.Theme()
 	color := t.TextMuted
 	if row.id.threadID != "" && !row.stale && !a.sessionLoading {
@@ -502,15 +509,20 @@ func (a *App) sessionStatusView(c *ui.Context, row observedSession, relationship
 			color = t.Danger
 		}
 	}
-	if !row.stale && !a.sessionLoading {
-		for _, flag := range row.flags {
-			ui.Text(c, a.text("sessionFlag:"+flag)).FillWidth().Bold().TextColor(t.Warning)
+	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).GapX(t.Space(2)).GapY(t.Space(.5)).Children(func() {
+		if !row.stale && !a.sessionLoading {
+			for _, flag := range row.flags {
+				text := ui.Text(c, a.text("sessionFlag:"+flag)).Bold().TextColor(t.Warning)
+				if compact {
+					text.MaxWidthPercent(100).FontSize(t.Rem(.85))
+				} else {
+					text.FillWidth()
+				}
+			}
 		}
-	}
-	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			ui.Box(c).Size(7, 7).Radius(4).Background(color).AccessHidden(true)
-			ui.Text(c, a.sessionStatusLabel(row)).TextColor(color)
+		ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+			ui.Box(c).Size(7, 7).Shrink(0).Radius(4).Background(color).AccessHidden(true)
+			ui.Text(c, a.sessionStatusLabel(row)).MinWidth(0).FontSize(t.Rem(.85)).TextColor(color)
 		})
 		if relationship != "" {
 			ui.Text(c, relationship).FontSize(t.Rem(.75)).TextColor(t.TextMuted)

@@ -8,7 +8,7 @@ const (
 )
 
 func (a *App) switchView(c *ui.Context) {
-	managementAccountPanel(c, "mark", a.text("switchTitle"), c.Theme().Accent, func() {
+	a.managementAccountPanel(c, "mark", a.text("switchTitle"), c.Theme().Accent, func() {
 		a.managementSwitchControls(c)
 	})
 }

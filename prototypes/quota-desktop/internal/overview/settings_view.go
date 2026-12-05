@@ -21,7 +21,7 @@ const (
 
 func (a *App) appSettingsControls(c *ui.Context) {
 	t := c.Theme()
-	managementSurface(c, ui.Column(c.Key("appearance-group"))).Children(func() {
+	a.managementSurface(c, ui.Column(c.Key("appearance-group"))).Children(func() {
 		settingsRow(c.Key("settings-appearance-row"), a.text("theme"), 2, nil, func() {
 			ui.RadioGroup(c, func() {
 				for index, key := range []string{"system", "light", "dark"} {
@@ -41,8 +41,8 @@ func (a *App) appSettingsControls(c *ui.Context) {
 		a.menuBarQuotaSettings(c.Key("settings-menu-bar"))
 	})
 	busy := a.mutationRunning() || a.collectionBusy
-	managementSurface(c, ui.Column(c.Key("source-group"))).Children(func() {
-		settingsRow(c.Key("settings-source-row"), a.text("overviewSource"), 2, func() {
+	a.managementSurface(c, ui.Column(c.Key("source-group"))).Children(func() {
+		settingsIconRow(c.Key("settings-source-row"), a.text("overviewSource"), 2, func() {
 			ui.Text(c, a.overviewSourceLabel()).MinWidth(0).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}, func() {
 			if a.cliIntent || a.live || a.managementCLI {
@@ -58,10 +58,10 @@ func (a *App) appSettingsControls(c *ui.Context) {
 	})
 	statusline := a.Reader != nil && (runtime.GOOS == "darwin" || runtime.GOOS == "linux")
 	if a.automaticRenewalAvailable() {
-		managementSurface(c, ui.Column(c.Key("renewal-group"))).Children(func() { a.renewalSettings(c, busy) })
+		a.managementSurface(c, ui.Column(c.Key("renewal-group"))).Children(func() { a.renewalSettings(c, busy) })
 	}
 	if statusline || a.ShortcutStatus != "" {
-		managementSurface(c, ui.Column(c.Key("integration-group"))).Children(func() {
+		a.managementSurface(c, ui.Column(c.Key("integration-group"))).Children(func() {
 			if statusline {
 				if a.persistentKaeUnavailable() && !a.automaticRenewalAvailable() {
 					a.automaticRenewalFeedback(c, "persistentKaeSetup").Role(ui.RoleAlert).TextColor(t.Warning)
@@ -82,13 +82,29 @@ func settingsRow(c *ui.Context, label string, level int, status, controls func()
 		row.Columns(2)
 	}
 	row.Children(func() {
-		ui.Column(c.Key("details")).FillWidth().MinWidth(0).Gap(t.Space(.5)).Children(func() {
-			ui.Text(c, label).Bold().MinWidth(0).Role(ui.RoleHeading).Level(level)
-			if status != nil {
-				status()
-			}
-		})
+		settingsRowDetails(c, label, level, status).FillWidth()
 		ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(controls)
+	})
+}
+
+func settingsIconRow(c *ui.Context, label string, level int, status, controls func()) {
+	if managementWideContent(c) {
+		settingsRow(c, label, level, status, controls)
+		return
+	}
+	t := c.Theme()
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+		settingsRowDetails(c, label, level, status).Grow(1)
+		ui.Row(c.Key("controls")).Shrink(0).AlignItems(ui.Center).Gap(t.Space(1)).Children(controls)
+	})
+}
+
+func settingsRowDetails(c *ui.Context, label string, level int, status func()) ui.Element {
+	return ui.Column(c.Key("details")).MinWidth(0).Gap(c.Theme().Space(.5)).Children(func() {
+		ui.Text(c, label).Bold().MinWidth(0).Role(ui.RoleHeading).Level(level)
+		if status != nil {
+			status()
+		}
 	})
 }
 
@@ -234,7 +250,8 @@ func (a *App) claudeStatuslineCommand() string {
 
 func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 	t := c.Theme()
-	ui.Divider(c)
+	_, edge := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
+	ui.Divider(c).Background(edge)
 	localOnly := a.localQuotaOnly()
 	enabled := a.collectionActive()
 	action, icon := "collectionStart", "play"
@@ -248,7 +265,7 @@ func (a *App) collectionSettingsControls(c *ui.Context, busy bool) {
 			ui.Text(c, a.collectionStatus()).MinWidth(0).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 	}
-	settingsRow(c.Key("settings-collection-row"), a.text("collectionSettings"), 2, status, func() {
+	settingsIconRow(c.Key("settings-collection-row"), a.text("collectionSettings"), 2, status, func() {
 		managementIconAction(c.Key("settings-collection"), icon, a.text(action)).
 			Disabled(busy).HandleInput(ignoreRepeatedActivation).OnClick(func() { a.SetCollectionEnabled(!enabled) })
 	})

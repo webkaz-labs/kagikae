@@ -156,7 +156,7 @@ func (a *App) readQuickSwitchResult() {
 		a.refreshOverview(true, true)
 		return
 	}
-	if a.Reader == nil || !a.collectionActive() || a.Collector == nil {
+	if a.Reader == nil || !a.collectionActive() || a.Collector == nil || a.collectionState == "unavailable" {
 		a.refreshOverview(true, true)
 		if a.loading {
 			a.quickSwitchReadStatus = "quickSwitchReading"

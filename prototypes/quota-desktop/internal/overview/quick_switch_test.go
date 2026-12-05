@@ -40,16 +40,14 @@ func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
 				}
 				return runner.ReadResult{Stdout: []byte(raw)}, nil
 			})
-			if !desktopOpen {
-				reader, err := NewReader(a.Switcher.binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
-					requests <- request
-					return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":false},{"tool":"codex","account":"side","active":true}],"global_isolated":[]}`)}, nil
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				a.Reader = reader
+			reader, err := NewReader(a.Switcher.binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				requests <- request
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":false},{"tool":"codex","account":"side","active":true}],"global_isolated":[]}`)}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
 			}
+			a.Reader = reader
 			a.connectOverview()
 			a.Publish = func(fn func()) { updates <- fn }
 			for i := range a.Accounts {
@@ -114,16 +112,19 @@ func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
 			if a.switchResult == nil || !a.switchResult.Applied || a.globalSwitchSelected(Account{Tool: "codex", Name: "side"}) {
 				t.Fatal("CLI application alone must not mark an account as confirmed")
 			}
-			if !desktopOpen {
-				receiveUpdate(t, updates)()
-				if req := <-requests; !slices.Contains(req.Args, "--cached-only") {
-					t.Fatal("missing read-only selection confirmation", req.Args)
+			receiveUpdate(t, updates)()
+			if req := <-requests; !slices.Contains(req.Args, "--cached-only") {
+				t.Fatal("missing read-only selection confirmation", req.Args)
+			}
+			if desktopOpen {
+				if err := view.Click(a.text("quickSwitchBack")); err != nil {
+					t.Fatal(err)
 				}
-				view.Frame()
-				if !strings.Contains(accountDisclosure(t, view, "codex / side").Name, a.text("activeCompact")) ||
-					strings.Contains(accountDisclosure(t, view, "codex / main").Name, a.text("activeCompact")) {
-					t.Fatal("confirmed selection did not move the active marker")
-				}
+			}
+			view.Frame()
+			if !strings.Contains(accountDisclosure(t, view, "codex / side").Name, a.text("activeCompact")) ||
+				strings.Contains(accountDisclosure(t, view, "codex / main").Name, a.text("activeCompact")) {
+				t.Fatal("confirmed selection did not move the active marker")
 			}
 		})
 	}
@@ -425,12 +426,16 @@ func TestIsolatedSwitchManualReadbackWithoutCollection(t *testing.T) {
 			a.switchPlan = &switchOutcome{Target: target, Confirmed: true, Preview: true}
 			a.applySwitch()
 			receiveUpdate(t, updates)()
+			drainCollection(t, updates, func() bool { return !a.loading })
+			if request := <-requests; !slices.Contains(request.Args, "--cached-only") {
+				t.Fatal("automatic readback did not use the cached CLI listing", request.Args)
+			}
 			a.showQuickSwitchOperation()
 			tt := ui.NewTester(a.View, 450, 500)
 			if err := tt.Click(a.text("quickSwitchReadState")); err != nil {
 				t.Fatal(err)
 			}
-			receiveUpdate(t, updates)()
+			drainCollection(t, updates, func() bool { return a.quickSwitchReadStatus != "quickSwitchReading" })
 			tt.Frame()
 			if !tt.HasText(a.text("switchIsolatedApplied")) || a.collectionEnabled || a.collectionState != "stopped" {
 				t.Fatal("manual read changed the collection choice or erased the switch report")

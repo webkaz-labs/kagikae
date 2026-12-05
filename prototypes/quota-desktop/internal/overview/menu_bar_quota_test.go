@@ -479,6 +479,75 @@ func TestMenuBarQuotaBackgroundReadRetainsExistingValue(t *testing.T) {
 	}
 }
 
+func TestMenuBarQuotaRefreshPreservesManagedLogin(t *testing.T) {
+	for _, route := range []string{"cached", "watch background", "watch foreground", "watch changed credentials", "watch changed selection", "watch ambiguous selection", "watch missing isolated account"} {
+		t.Run(route, func(t *testing.T) {
+			a := testApp()
+			t.Cleanup(a.Close)
+			a.live = true
+			a.Japanese = true
+			a.Accounts = []Account{{Tool: "codex", Name: "main", Active: true, GlobalMode: "shared", ManagedLogin: codexLoginSignedIn}}
+			a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "side", GlobalMode: "shared", ManagedLogin: codexLoginSignedIn})
+			queue := make(chan func(), 1)
+			a.Publish = func(fn func()) { queue <- fn }
+			reader, _ := NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":true}],"global_isolated":[]}`)}, nil
+			})
+			a.ConfigureOverview(reader)
+			a.overviewStarted = true
+			want := "ログイン済み"
+			name := "main"
+			if route == "cached" {
+				a.RefreshMenuBarQuota()
+				receiveUpdate(t, queue)()
+			} else {
+				active := true
+				state := "unavailable"
+				if route == "watch changed credentials" {
+					state = "credential_changed"
+				}
+				if route != "watch background" {
+					want = "状態未確認"
+				}
+				rows := []quotaAccount{{Tool: "codex", Name: "main", Active: &active, State: state}}
+				if route == "watch changed selection" {
+					active = false
+					name = "side"
+					rows = append(rows, quotaAccount{Tool: "codex", Name: "side", Active: &active, State: state})
+					rows = append(rows, quotaAccount{Tool: "codex", Name: "alt", Active: new(true), State: state})
+				} else if route == "watch ambiguous selection" {
+					active = false
+					a.Accounts[0].Active = false
+				}
+				snapshot := quotaSnapshot{
+					Phase: "complete", RefreshProjection: true, SelectionState: "known", Isolated: &[]isolatedSelection{},
+					Accounts: rows,
+				}
+				if route == "watch missing isolated account" {
+					a.Accounts = a.Accounts[:1]
+					a.Accounts[0].setGlobalSelection(map[string]string{"codex": "side"})
+					snapshot.Isolated = &[]isolatedSelection{{Tool: "codex", Account: "side"}}
+				}
+				if route == "watch foreground" {
+					a.Collector = &Collector{enabled: true, process: &refreshableFakeWatch{fakeWatch: newFakeWatch()}}
+					a.collectionState = "collecting"
+					a.readForeground(true)
+					scheduled := snapshot
+					scheduled.RefreshProjection = false
+					scheduled.Accounts[0].ManagedLogin = codexLoginSignedIn
+					a.applyQuota(scheduled)
+					snapshot.Accounts[0].ManagedLogin = ""
+				}
+				a.applyQuota(snapshot)
+			}
+			view := ui.NewTester(a.View, 450, 500)
+			if description := accountDisclosure(t, view, "codex / "+name).Description; !strings.Contains(description, want) {
+				t.Fatalf("wrong login shown after %s: %s", route, description)
+			}
+		})
+	}
+}
+
 func TestMenuBarQuotaRestoresWhenPreviewIsDismissed(t *testing.T) {
 	a, _ := menuBarQuotaFixture(t, menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: "codex"})
 	ctx, cancel := context.WithCancel(context.Background())

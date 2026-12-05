@@ -33,6 +33,7 @@ type App struct {
 	overviewStarted      bool
 	overviewPending      bool
 	watchRefreshPending  bool
+	watchForegroundRead  bool // Cleared by a marked reply or a new watch generation.
 	watchMarksRefresh    bool
 	trayQuotaPending     bool
 	switchUsageAfter     time.Time

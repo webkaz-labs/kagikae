@@ -34,6 +34,10 @@ func (a *App) ConfigureCollection(c *Collector, prefs CollectionPreferences) err
 func (a *App) localQuotaOnly() bool { return a.Collector != nil && a.Collector.localOnly }
 
 func (a *App) StartCollection() {
+	a.startCollection(false)
+}
+
+func (a *App) startCollection(afterSwitch bool) {
 	if a.closed || a.Collector == nil || !a.collectionEnabled || a.collectionBusy || a.mutationRunning() || a.Publish == nil {
 		return
 	}
@@ -41,6 +45,7 @@ func (a *App) StartCollection() {
 	a.CloseOverview()
 	a.collectionGeneration = a.Collector.SetEnabled(true)
 	a.watchMarksRefresh = false
+	a.watchForegroundRead = false
 	generation := a.collectionGeneration
 	collector, publish := a.Collector, a.Publish
 	a.collectionState = "starting"
@@ -58,14 +63,16 @@ func (a *App) StartCollection() {
 				}
 			}
 			if event.Unavailable {
-				refreshPending := a.loading && (a.localQuotaOnly() || a.watchOwnsRefresh())
+				readAfterSwitch := afterSwitch && a.collectionState == "starting"
 				a.overviewPending = false
 				a.collectionState = "unavailable"
 				a.clearManagedLogins()
 				if !a.live {
 					a.failed = true
 					a.readForeground(true)
-				} else if refreshPending {
+				} else if readAfterSwitch {
+					a.readOverview(true, true)
+				} else if a.watchRefreshPending {
 					a.failWatchRefresh()
 				}
 			}
@@ -78,7 +85,11 @@ func (a *App) StartCollection() {
 
 func (a *App) applyQuota(snapshot quotaSnapshot) {
 	scope := a.managementScope()
-	a.watchMarksRefresh = a.watchMarksRefresh || snapshot.RefreshProjection
+	keepManagedLogins := snapshot.RefreshProjection && !a.watchForegroundRead
+	if snapshot.RefreshProjection {
+		a.watchMarksRefresh = true
+		a.watchForegroundRead = false
+	}
 	// Replace saved authentication on every snapshot; an older CLI's omission
 	// cannot carry a classification across a possible credential change.
 	a.cancelOverviewRead()
@@ -116,6 +127,9 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		rows = append(rows, row)
 	}
 	a.revalidateSwitchPreview(rows)
+	if keepManagedLogins {
+		a.retainManagedLogins(rows)
+	}
 	a.replaceOverview(rows)
 	a.isolatedSelections = isolated
 	if snapshot.SharedClaudeUsage != nil {
@@ -135,6 +149,27 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	}
 	if scope != a.managementScope() {
 		a.invalidateSessions()
+	}
+}
+
+func (a *App) retainManagedLogins(rows []Account) {
+	mode, shared, isolated := recordedGlobalSelection(a.Accounts, "codex")
+	nextMode, nextShared, nextIsolated := recordedGlobalSelection(rows, "codex")
+	_, known := recordedSwitchSelection(a.Accounts, "codex")
+	_, nextKnown := recordedSwitchSelection(rows, "codex")
+	if !known || !nextKnown || mode != nextMode || shared != nextShared || isolated != nextIsolated {
+		return
+	}
+	for i, row := range rows {
+		if row.Tool != "codex" || row.ManagedLogin != "" || row.QuotaState == "credential_changed" {
+			continue
+		}
+		for _, old := range a.Accounts {
+			if old.Tool == row.Tool && old.Name == row.Name {
+				rows[i].ManagedLogin = old.ManagedLogin
+				break
+			}
+		}
 	}
 }
 

@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -537,6 +538,98 @@ func TestClaudeBrowserReloginRequiresExplicitCapabilityAndReceipt(t *testing.T) 
 				}
 			}
 		})
+	}
+}
+
+func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	const loginRequired = `{"schema_version":1,"status":"enabled","running":true,"pending_browser_accounts":["main","side"]}`
+	const updatedRenewal = `{"schema_version":1,"status":"enabled","running":true,"pending_browser_accounts":["alt"]}`
+	watchReport := func(login string) []byte {
+		return fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","selection_state":"known","global_isolated":[],"accounts":[{"tool":"codex","account":"main","active":true,"state":"unavailable","forecasts":[],"managed_login":%q}]}`, login)
+	}
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"tool":"codex","account":"main","scope":"shared-config","status":"applied"}`)}, nil
+	})
+	t.Cleanup(a.Close)
+	a.Japanese = true
+	updates := make(chan func(), 16)
+	a.Publish = func(update func()) { updates <- update }
+	renewalReads := 0
+	reader, _ := NewReader(a.Switcher.binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if req.Args[0] == "ls" {
+			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":true}],"global_isolated":[]}`)}, nil
+		}
+		if slices.Contains(req.Args, "claude") {
+			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"status":"active","running":true}`)}, nil
+		}
+		renewalReads++
+		raw := updatedRenewal
+		if renewalReads == 1 {
+			raw = loginRequired
+		}
+		return runner.ReadResult{Stdout: []byte(raw)}, nil
+	})
+	a.ConfigureOverview(reader)
+	a.ConfigureAutomaticRenewal(runner.SwitchRun(reader.run))
+	old, next := &refreshableFakeWatch{fakeWatch: newFakeWatch()}, newFakeWatch()
+	started := make(chan runner.WatchProcess, 2)
+	processes := []runner.WatchProcess{old, next}
+	collector, _ := NewCollector(a.Switcher.binary, func(string) (runner.WatchProcess, error) {
+		process := processes[0]
+		processes = processes[1:]
+		started <- process
+		return process, nil
+	}, reader.run)
+	prefs := CollectionPreferences{Path: filepath.Join(t.TempDir(), "collection.json")}
+	if err := prefs.Save(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ConfigureCollection(collector, prefs); err != nil {
+		t.Fatal(err)
+	}
+	a.StartCollection()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("initial managed login watch did not start")
+	}
+	old.lines <- watchReport(codexLoginRequired)
+	receiveUpdate(t, updates)()
+	row := a.Accounts[0]
+	a.automaticRenewal.report.pendingBrowserAccounts = []string{"main", "side"}
+	a.requestAutomaticRenewal("status")
+	oldRenewal := receiveUpdate(t, updates)
+	a.readForeground(true)
+	old.lines <- watchReport(codexLoginRequired)
+	oldWatch := receiveUpdate(t, updates)
+	a.managementReloginGuide = true
+	a.managementOrigin = reloginGuidePrefix + row.key()
+	a.browserRelogin = &browserRelogin{key: row.key(), status: "reloginBrowserReady"}
+	a.startBrowserRelogin(row, "apply")
+	receiveUpdate(t, updates)()
+	oldRenewal()
+	oldWatch()
+	if a.reloginApprovalPending(row) || !slices.Contains(a.automaticRenewal.report.pendingBrowserAccounts, "side") ||
+		a.Accounts[0].ManagedLogin != "" || a.watchRefreshPending {
+		t.Fatalf("old login evidence returned after Apply: %+v, %+v", a.Accounts[0], a.automaticRenewal.report)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("managed login watch did not restart")
+	}
+	next.lines <- watchReport(codexLoginSignedIn)
+	drainCollection(t, updates, func() bool {
+		return a.Accounts[0].ManagedLogin == codexLoginSignedIn &&
+			slices.Equal(a.automaticRenewal.report.pendingBrowserAccounts, []string{"alt"})
+	})
+	view := ui.NewTester(a.View, 450, 500)
+	if description := accountDisclosure(t, view, "codex / main").Description; !strings.Contains(description, "ログイン済み") ||
+		strings.Contains(description, "承認待ち") || strings.Contains(description, "再ログインが必要") {
+		t.Fatal("overview did not show the new observation", description)
 	}
 }
 

@@ -151,6 +151,9 @@ func (a *App) readOverview(force, tray bool) {
 				scope := a.managementScope()
 				if tray {
 					a.revalidateSwitchPreview(result.accounts)
+					if !result.partial {
+						a.retainManagedLogins(result.accounts)
+					}
 				}
 				a.replaceOverview(result.accounts)
 				a.sharedClaudeUsage = result.sharedClaudeUsage
@@ -186,6 +189,7 @@ func (a *App) requestWatchRefresh() {
 	a.cancel = cancel
 	a.loading = true
 	a.watchRefreshPending = true
+	a.watchForegroundRead = true
 	a.failed = false
 	publish := a.Publish
 	go func() {

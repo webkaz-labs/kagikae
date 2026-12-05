@@ -167,6 +167,11 @@ func TestAppQuotaHandoffAcrossApplyAndProjections(t *testing.T) {
 		t.Setenv("KAE_INERT_APPLY_REPORT", report)
 		t.Setenv("KAE_INERT_APPLY_EXIT", exit)
 		t.Setenv("KAE_INERT_OLD_APPLY", old)
+		expected := input
+		if confirmed {
+			expected = output
+		}
+		t.Setenv("KAE_INERT_PROJECTION_INPUT", expected)
 		target, ok := a.switchTarget()
 		if !ok {
 			t.Fatal("missing Apply target")
@@ -177,6 +182,7 @@ func TestAppQuotaHandoffAcrossApplyAndProjections(t *testing.T) {
 		if a.switchResult.Confirmed != confirmed || a.switchResult.Applied != confirmed {
 			t.Fatalf("unexpected Apply outcome: %+v", a.switchResult)
 		}
+		drainCollection(t, queue, func() bool { return !a.loading })
 	}
 	foreground := func(want string) {
 		t.Helper()

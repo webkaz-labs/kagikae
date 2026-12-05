@@ -105,7 +105,7 @@ func (a *App) startBrowserRelogin(row Account, mode string) {
 func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 	key := row.key()
 	saved := a.browserApprovalOutcomes[key]
-	if a.closed || !a.canBrowserRelogin(row) || a.mutationRunning() ||
+	if a.closed || !a.canBrowserRelogin(row) || a.collectionBusy || a.mutationRunning() ||
 		!a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+key ||
 		(saved != nil && (mode != browserApplyPrepared || saved.applyMode() != mode)) {
 		return
@@ -197,13 +197,35 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 				a.managementFocusTarget == browserCancelFocus {
 				a.managementFocusTarget = browserPrimaryFocus
 			}
-			if (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared ||
-				result.status == "reloginBrowserClaudeApplied" {
+			switch {
+			case result.status == "reloginBrowserApplied", result.status == "reloginBrowserClaudeApplied":
+				a.reconcileBrowserLogin(row)
+			case (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared:
 				a.readForeground(true)
 				a.readAutomaticRenewal()
 			}
 		})
 	}()
+}
+
+func (a *App) reconcileBrowserLogin(row Account) {
+	a.retireReloginApproval(row)
+	a.cancelOverviewRead()
+	if row.Tool == "codex" {
+		for i := range a.Accounts {
+			if a.Accounts[i].Tool == row.Tool && a.Accounts[i].Name == row.Name {
+				a.Accounts[i].ManagedLogin = ""
+				break
+			}
+		}
+		// An earlier scheduled report could contain the previous login even
+		// if it was delivered after Apply. Start a fresh watch generation.
+		if a.collectionState == "starting" || a.collectionState == "collecting" {
+			a.StartCollection()
+		}
+	}
+	a.readForeground(true)
+	a.readAutomaticRenewal()
 }
 
 type browserReloginReply struct {
@@ -560,7 +582,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 	case browserApplyPrepared:
 		label, mode = "reloginBrowserApplySaved", applyMode
 	}
-	busy := a.mutationRunning()
+	busy := a.collectionBusy || a.mutationRunning()
 	primary := ui.PrimaryButton(c.Key(browserPrimaryFocus), a.text(label)).AlignSelf(ui.Start).
 		FocusBind(&a.managementFocusTarget, browserPrimaryFocus).
 		HandleInput(ignoreRepeatedActivation).Disabled(busy).

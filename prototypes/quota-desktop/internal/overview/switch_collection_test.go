@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -197,6 +198,81 @@ func TestSwitchCollectionDrainAndGenerations(t *testing.T) {
 	}
 }
 
+func TestReviewedSwitchRestoresGlobalMenuBarQuota(t *testing.T) {
+	for _, restartFails := range []bool{false, true} {
+		t.Run(fmt.Sprintf("watch startup fails=%t", restartFails), func(t *testing.T) {
+			a, now := menuBarQuotaFixture(t, menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: "codex"})
+			t.Cleanup(a.Close)
+			a.ManagementAccount = "codex/side"
+			queue := make(chan func(), 8)
+			a.Publish = func(fn func()) { queue <- fn }
+			binary := filepath.Join(t.TempDir(), "kae")
+			a.Switcher, _ = NewSwitcher(binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				if strings.Join(request.Args, " ") != "use -s --json --no-restart codex side" {
+					t.Errorf("unexpected global switch: %v", request.Args)
+				}
+				return runner.ReadResult{Stdout: []byte(switchJSON(false, false))}, nil
+			})
+			fiveHour := 34
+			reader, _ := NewReader(binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				if strings.Join(request.Args, " ") != "ls account --cached-only --json" {
+					t.Errorf("unexpected readback: %v", request.Args)
+				}
+				return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"global_isolated":[],"accounts":[{"tool":"codex","account":"main","active":false},{"tool":"codex","account":"side","active":true,"usage":{"source":"cache","observed_at":%q,"observation":{"delivery":"cache_replay","time_basis":"unknown"},"windows":[{"id":"five_hour","minutes":300,"used_percent":%d,"resets_at":%q},{"id":"seven_day","minutes":10080,"used_percent":68,"resets_at":%q}]}}]}`,
+					now.Format(time.RFC3339), fiveHour, now.Add(time.Hour).Format(time.RFC3339), now.Add(24*time.Hour).Format(time.RFC3339))}, nil
+			})
+			a.ConfigureOverview(reader)
+			if restartFails {
+				collector, _ := NewCollector(binary, func(string) (runner.WatchProcess, error) { return nil, errRead }, reader.run)
+				prefs := CollectionPreferences{Path: filepath.Join(t.TempDir(), "collection.json")}
+				if err := prefs.Save(true); err != nil {
+					t.Fatal(err)
+				}
+				if err := a.ConfigureCollection(collector, prefs); err != nil {
+					t.Fatal(err)
+				}
+			}
+			target, ok := a.switchTarget()
+			if !ok {
+				t.Fatal("missing switch target")
+			}
+			a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
+			a.applySwitch()
+			receiveUpdate(t, queue)()
+			if a.MenuBarQuota().Account != "" || a.globalSwitchSelected(Account{Tool: "codex", Name: "side"}) {
+				t.Fatal("the execution report was presented as a confirmed selection")
+			}
+			if restartFails {
+				receiveUpdate(t, queue)()
+				a.showQuickSwitchOperation()
+				a.readQuickSwitchResult()
+				if !a.trayQuotaPending {
+					t.Fatal("an explicit read cancelled the automatic readback")
+				}
+				a.backFromQuickSwitch()
+			}
+			drainCollection(t, queue, func() bool { return a.MenuBarQuota().Account == "codex/side" })
+			status := a.MenuBarQuota()
+			if status.Periods != [2]MenuBarQuotaGauge{{Known: true, Used: 34}, {Known: true, Used: 68}} {
+				t.Fatalf("wrong gauges after selection readback: %+v", status)
+			}
+			view := ui.NewTester(a.View, 450, 500)
+			if node := accountDisclosure(t, view, "codex / side"); !strings.Contains(node.Name, a.text("activeCompact")) {
+				t.Fatal("the confirmed selection did not appear in the overview", node)
+			}
+			if restartFails {
+				fiveHour = 38
+				a.showQuickSwitchOperation()
+				a.readQuickSwitchResult()
+				receiveUpdate(t, queue)()
+				if a.quickSwitchReadStatus != "quickSwitchSelectionMatches" || a.MenuBarQuota().Periods[0].Used != 38 {
+					t.Fatal("explicit recovery refreshed the result without republishing the global gauge", a.MenuBarQuota())
+				}
+			}
+		})
+	}
+}
+
 func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	queue := make(chan func(), 8)
 	calls := make(chan struct{}, 2)
@@ -262,17 +338,21 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	a.applySwitch()
 	rolledBack := testNow.Add(-time.Minute)
 	a.Now = func() time.Time { return rolledBack }
+	a.Reader, _ = NewReader(a.Switcher.binary, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{}, errRead
+	})
 	receiveUpdate(t, queue)()
 	if a.switchResult == nil || !a.CanQuit() {
 		t.Fatal("stopped collection prevented switch")
 	}
 	if row := a.Accounts[0]; !strings.Contains(a.summary(row, rolledBack), "Stale reading") ||
-		!row.Usage.ObservedAt.Equal(testNow) || !a.overviewNeedsRead(rolledBack) || !a.foregroundAttempt.IsZero() {
+		!row.Usage.ObservedAt.Equal(testNow) || !a.overviewNeedsRead(rolledBack) {
 		t.Fatalf("pre-switch reading looked current before readback: %q", a.summary(row, rolledBack))
 	}
 	if !a.readingStale(a.Accounts[1], futureReading.ObservedAt) {
 		t.Fatal("a pre-switch reading with a future file time became current")
 	}
+	drainCollection(t, queue, func() bool { return !a.loading })
 	a.Now = func() time.Time { return testNow }
 	fileTimeOnly := cloneReading(futureReading)
 	fileTimeOnly.Observation.RecordedAt = quotaRecordTime{}
@@ -461,7 +541,7 @@ func TestSwitchRejectsLateAccountAndManagementReads(t *testing.T) {
 	before := append([]Account(nil), a.Accounts...)
 	lateAccount()
 	lateManagement()
-	if !reflect.DeepEqual(a.Accounts, before) || a.management != nil || a.managementAppReading != nil || a.loading || a.managementLoading {
+	if !reflect.DeepEqual(a.Accounts, before) || a.management != nil || a.managementAppReading != nil || !a.trayQuotaPending || a.managementLoading {
 		t.Fatal("old read restored pre-Apply projection")
 	}
 	a.Close()

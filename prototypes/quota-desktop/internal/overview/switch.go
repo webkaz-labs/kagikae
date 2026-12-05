@@ -354,6 +354,7 @@ func (a *App) applySwitchPlan(inline bool) {
 		row.GlobalMode = "unknown"
 		row.IsolatedAccount = ""
 		row.Credential = ""
+		row.ManagedLogin = ""
 		row.ReloginBy = time.Time{}
 		row.Forecasts = nil
 	}
@@ -377,13 +378,15 @@ func (a *App) applySwitchPlan(inline bool) {
 			a.switchRunningTarget = switchTarget{}
 			a.switchResult = &result
 			if a.collectionEnabled && a.collectionState != "demo" {
-				a.StartCollection()
+				a.startCollection(true)
 			} else {
 				if a.collectionState == "switchPaused" {
 					a.collectionState = collectionState
 				}
-				if inline && a.Reader != nil {
+				if inline {
 					a.readForeground(true)
+				} else {
+					a.readOverview(true, true)
 				}
 			}
 			if inline && a.focusTarget == "quick-switch:"+target.Tool+"/"+target.Account {

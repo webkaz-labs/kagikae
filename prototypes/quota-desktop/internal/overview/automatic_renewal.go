@@ -75,6 +75,20 @@ func (a *App) reloginApprovalPending(row Account) bool {
 	return !renewal.failed && slices.Contains(renewal.report.pendingBrowserAccounts, row.Name)
 }
 
+func (a *App) retireReloginApproval(row Account) {
+	renewal := &a.automaticRenewal
+	if row.Tool == "claude" {
+		renewal = &a.claudeRenewal
+	}
+	if request := renewal.request; request != nil && request.action == "status" {
+		request.cancel()
+		renewal.request = nil
+	}
+	renewal.report.pendingBrowserAccounts = slices.DeleteFunc(renewal.report.pendingBrowserAccounts, func(account string) bool {
+		return account == row.Name
+	})
+}
+
 func (a *App) readAutomaticRenewal() {
 	if !a.automaticRenewalAvailable() || a.Publish == nil || a.mutationRunning() {
 		return

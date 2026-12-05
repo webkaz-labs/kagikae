@@ -1609,6 +1609,10 @@ The account lease coordinates selection with foreground launches. These
 checks establish local routing and sign-in evidence. Attribution of a live
 model request is tracked in [ROADMAP.md](ROADMAP.md#authentication-maintenance).
 
+Cached account listings and watch reports can expose the last matching
+managed selection update using local metadata. See
+[Claude shared-config relogin](CLI.md#claude-shared-config-relogin).
+
 The [per-user browser maintenance job](CLI.md#automatic-login-maintenance)
 uses official `auth status --json` to check the subscription deadline for
 an idle, verified managed store. It stages the official browser login in a

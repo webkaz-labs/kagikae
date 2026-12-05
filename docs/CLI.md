@@ -2556,8 +2556,8 @@ Subsequent `kae run claude <account>` and explicit
 
 `kae ls account --cached-only --json` and `kae quota watch --json` can include
 `shared_config_login_at` (RFC3339) on Claude accounts with a managed selection
-whose recorded workspace matches the registered account. This time records
-when the selected shared-config login was applied. `credential` and `relogin_by`
+whose recorded workspace matches the registered account. The apply report can carry the same field. The value is the local
+update time of the selected shared-config login record. `credential` and `relogin_by`
 still describe the saved snapshot. The selection time is local metadata and
 can appear in `--local-only` output. It does not report a login expiry or session
 health and is not saved in quota history.
@@ -3236,7 +3236,7 @@ can have no deadline. This is the saved snapshot kae would apply, not a check of
 the live store or a running session. It does not refresh credentials or add a
 provider request. `credential`, `relogin_by` and `request_authentication` are
 stream-only and are not saved in history. Strict consumers must support these
-optional fields before adopting this producer; use a compatible native build or
+optional fields, including `shared_config_login_at`, before adopting this producer; use a compatible native build or
 update CLI and native together. A consumer that ignores unknown fields may omit
 `request_authentication` and its rejection detail; a strict older consumer may
 reject the snapshot.

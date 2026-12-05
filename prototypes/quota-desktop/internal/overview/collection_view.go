@@ -72,7 +72,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 				trend := liveTrend
 				hint := a.quotaTrendHint(liveTrend)
 				if len(trend) == 0 {
-					if at := row.Usage.displayObservationTime(); !at.IsZero() && !at.After(now) {
+					if at := row.quotaDetailObservation(now); !at.IsZero() && !at.After(now) {
 						trend = forecastTrend{{at: at, used: w.Used}}
 						hint = a.text("forecastHistoryOne") + " · " + a.fullResetTime(at)
 					}
@@ -83,6 +83,9 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 						heading += " · " + a.text("forecastSelected")
 					}
 					group := ui.Row(c).MaxWidthPercent(100).Wrap().AlignItems(ui.Center).Gap(t.Space(1))
+					if sideBySide {
+						group.FillWidth()
+					}
 					if hint != "" {
 						group.Tooltip(hint)
 					}
@@ -95,9 +98,6 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 					})
 				}
 				forecast := func() {
-					if row.QuotaState == "" || a.localQuotaOnly() {
-						return
-					}
 					reason := a.forecastEstimateLabel(p.eta)
 					if p.eta > 0 && !fromOutlook {
 						event := forecastEventKey(accountKey, row.Usage, w)
@@ -153,28 +153,33 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 						label.Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
 					}
 				}
-				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				reset := func() {
+					text := a.text("resetUnknown")
+					if !w.ResetsAt.IsZero() {
+						if old {
+							text = a.recordedResetLabel(w.ResetsAt)
+						} else {
+							text = a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + a.localResetTime(w.ResetsAt, true)
+						}
+					}
+					resetDetails := a.resetDescription(w, now, old)
+					label := ui.Text(c, text).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(resetDetails).Tooltip(resetDetails)
+					if !old && w.Used == 100 && !w.ResetsAt.IsZero() {
+						label.Bold().FontSize(t.Rem(.85)).TextColor(t.Text)
+					}
+				}
+				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).GapX(t.Space(2)).GapY(t.Space(1)).Children(func() {
 					identity()
-					if !sideBySide {
+					if sideBySide {
+						reset()
+					}
+					if row.QuotaState != "" && !a.localQuotaOnly() {
 						forecast()
 					}
-				})
-				reset := a.text("resetUnknown")
-				if !w.ResetsAt.IsZero() {
-					if old {
-						reset = a.recordedResetLabel(w.ResetsAt)
-					} else {
-						reset = a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + a.localResetTime(w.ResetsAt, true)
+					if !sideBySide {
+						reset()
 					}
-				}
-				resetDetails := a.resetDescription(w, now, old)
-				label := ui.Text(c, reset).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(resetDetails).Tooltip(resetDetails)
-				if !old && w.Used == 100 && !w.ResetsAt.IsZero() {
-					label.Bold().FontSize(t.Rem(.85)).TextColor(t.Text)
-				}
-				if sideBySide && row.QuotaState != "" && !a.localQuotaOnly() {
-					ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Children(forecast)
-				}
+				})
 			})
 		}
 	})
@@ -227,6 +232,13 @@ func (row Account) quotaResponseAt(now time.Time) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+func (row Account) quotaDetailObservation(now time.Time) time.Time {
+	if at := row.quotaResponseAt(now); !at.IsZero() {
+		return at
+	}
+	return row.Usage.displayObservationTime()
 }
 
 func (a *App) quotaObservationDetails(c *ui.Context, hasPeriods bool, row Account, now time.Time) {

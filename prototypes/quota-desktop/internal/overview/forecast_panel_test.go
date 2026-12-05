@@ -1020,6 +1020,13 @@ func TestAccountEstimateOpensItsOutlookEvent(t *testing.T) {
 	if !tt.Focused(estimate) {
 		t.Fatal("weekly estimate absent from keyboard order")
 	}
+	for _, width := range []int{450, 420} {
+		tt.SetSize(width, 650)
+		tt.Frame()
+		if !tt.Focused(estimate) {
+			t.Fatalf("reflow at width %d lost the focused weekly estimate", width)
+		}
+	}
 	tt.Key(0, ui.KeyEnter)
 	if !tt.Focused(event) || a.accountQuery != "MAI" || a.filter != "claude" || a.selected != "claude/main" || a.loading {
 		t.Fatal("weekly action did not open its own Outlook event with account context", tt.Texts())

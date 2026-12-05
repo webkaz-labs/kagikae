@@ -37,9 +37,8 @@ func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, cur
 		return
 	}
 	periods := slices.Clone(row.QuotaHistory)
-	var at time.Time
+	at := row.quotaDetailObservation(now)
 	if row.Usage != nil {
-		at = row.Usage.displayObservationTime()
 		if !at.IsZero() && !at.After(now) {
 			for _, w := range row.Usage.Windows {
 				key := windowKey(w.ID, w.Minutes)

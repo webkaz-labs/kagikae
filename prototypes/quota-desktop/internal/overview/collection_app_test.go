@@ -1255,6 +1255,13 @@ func TestForecastSyntheticViews(t *testing.T) {
 	}
 	snapshot.Accounts[0].Usage.Windows = append(snapshot.Accounts[0].Usage.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 70, ResetsAt: snapshot.ObservedAt.Add(24 * time.Hour)})
 	snapshot.Accounts[0].Forecasts = append(snapshot.Accounts[0].Forecasts, Forecast{ID: "seven_day", Minutes: 10080, State: "insufficient_history"})
+	first := &snapshot.Accounts[0]
+	first.Usage.ObservedAt = first.Usage.Observation.At.Add(-time.Second)
+	short := first.Usage.Windows[0]
+	first.QuotaHistory = []Forecast{{
+		ID: short.ID, Minutes: short.Minutes, ResetsAt: short.ResetsAt,
+		Trend: forecastTrend{{at: first.Usage.Observation.At, used: short.Used}},
+	}}
 	for _, ja := range []bool{false, true} {
 		for _, appearance := range []struct {
 			dark  bool

@@ -283,7 +283,12 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 		states = app.capturedCredentialStates(ctx, captured)
 		usages, shared = app.accountUsagesProjected(ctx, captured, st, claudeMode)
 	}
-	return accountItems(st, captured, states, usages), st, shared, nil
+	items := accountItems(st, captured, states, usages)
+	now := app.Now()
+	for i := range items {
+		items[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, items[i].Tool, items[i].Account, now)
+	}
+	return items, st, shared, nil
 }
 
 func printLsReport(app *App, report *lsReport, opts commonOpts) {

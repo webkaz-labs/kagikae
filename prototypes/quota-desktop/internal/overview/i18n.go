@@ -490,10 +490,13 @@ var messages = map[string][2]string{
 	"codexManagedLogin":    {"Codex shared-config login", "Codex 共有設定でのログイン"},
 	"codexDeadlineUnknown": {"Relogin deadline unknown", "再ログイン期限は不明"},
 
-	"savedAuthStale":           {"Saved auth stale", "古い保存認証"},
-	"savedAuthExpiring":        {"Saved auth expiring", "保存認証の期限間近"},
-	"savedAuthDeadline":        {"Saved expiry estimate", "保存済み認証の期限目安"},
-	"savedAuthCompactDeadline": {"Est.", "目安"},
+	"savedAuthStale":                   {"Saved auth stale", "古い保存認証"},
+	"savedAuthExpiring":                {"Saved auth expiring", "保存認証の期限間近"},
+	"savedAuthDeadline":                {"Saved expiry estimate", "保存済み認証の期限目安"},
+	"savedAuthCompactDeadline":         {"Est.", "目安"},
+	"claudeSharedLoginCompact":         {"Shared login updated", "共有更新"},
+	"claudeSharedLoginUpdated":         {"Shared login updated", "共有実行用認証の更新"},
+	"claudeSharedLoginDeadlineUnknown": {"Shared login expiry unknown", "共有実行用認証の期限は不明"},
 
 	"claudeQuota":                 {"Claude quota", "Claude の利用枠"},
 	"officialClaudeQuotaAction":   {"Check default Claude Code login quota", "Claude Code の標準ログインの利用枠を取得"},

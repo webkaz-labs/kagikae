@@ -68,6 +68,9 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 		if a.Credential != "" && a.Credential != "ok" && a.Credential != "expiring" && a.Credential != "stale" {
 			return accountResult{}, errRead
 		}
+		if a.Tool != "claude" || a.SharedConfigLoginAt.After(now) {
+			a.SharedConfigLoginAt = time.Time{}
+		}
 		if a.Usage != nil {
 			if (a.Usage.Source != "local" && a.Usage.Source != "cache") || a.Usage.Windows == nil {
 				return accountResult{}, errRead

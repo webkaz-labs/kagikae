@@ -80,6 +80,7 @@ type quotaAccount struct {
 	Active                *bool      `json:"active,omitempty"`
 	Credential            string     `json:"credential,omitempty"`
 	ReloginBy             time.Time  `json:"relogin_by,omitzero"`
+	SharedConfigLoginAt   time.Time  `json:"shared_config_login_at,omitzero"`
 	State                 string     `json:"state"`
 	SampledSnapshotAt     time.Time  `json:"sampled_snapshot_at,omitzero"`
 	RequestAuthentication string     `json:"request_authentication,omitempty"`
@@ -203,7 +204,11 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 	if v.ObservedAt.Before(recordTimeLimit) {
 		recordTimeLimit = v.ObservedAt
 	}
-	for _, a := range v.Accounts {
+	for i := range v.Accounts {
+		a := &v.Accounts[i]
+		if a.Tool != "claude" || a.SharedConfigLoginAt.After(recordTimeLimit) {
+			a.SharedConfigLoginAt = time.Time{}
+		}
 		key := a.Tool + "/" + a.Name
 		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[key] || a.Forecasts == nil || !slices.Contains([]string{"sampled", "cooldown", "cache_replay", "unavailable", "request_failed", "credential_changed", "clock_reversed", "pending"}, a.State) || (a.Active != nil) != (v.SelectionState == "known") {
 			return quotaSnapshot{}, errRead

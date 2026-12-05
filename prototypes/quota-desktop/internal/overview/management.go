@@ -853,8 +853,20 @@ func (a *App) loginStatusDescription(row Account) string {
 	return a.text("authSessionState")
 }
 
+func (a *App) sharedLoginDescription(row Account) string {
+	if row.SharedConfigLoginAt.IsZero() {
+		return ""
+	}
+	return a.text("claudeSharedLoginUpdated") + " · " + row.SharedConfigLoginAt.Local().Format(localDateTimeMinutes) +
+		" · " + a.text("claudeSharedLoginDeadlineUnknown")
+}
+
 func (a *App) credentialDescription(row Account) string {
-	fields := []string{a.text("authSnapshot") + ": " + a.credentialSummary(row)}
+	fields := []string{}
+	if shared := a.sharedLoginDescription(row); shared != "" {
+		fields = append(fields, shared)
+	}
+	fields = append(fields, a.text("authSnapshot")+": "+a.credentialSummary(row))
 	if a.reloginApprovalPending(row) {
 		fields = append(fields, a.text("reloginBrowserPending"))
 	}

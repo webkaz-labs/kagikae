@@ -37,6 +37,7 @@ type quotaAccount struct {
 	Active                *bool                 `json:"active,omitempty"`
 	Credential            string                `json:"credential,omitempty"`
 	ReloginBy             string                `json:"relogin_by,omitempty"`
+	SharedConfigLoginAt   time.Time             `json:"shared_config_login_at,omitzero"`
 	State                 string                `json:"state"`
 	RequestAuthentication string                `json:"request_authentication,omitempty"`
 	ManagedLogin          string                `json:"managed_login,omitempty"`
@@ -197,6 +198,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		}
 		key := toolAccount{acc.Tool, acc.Name}
 		row := newQuotaAccount(acc, st, report.SelectionState)
+		row.SharedConfigLoginAt = c.app.claudeSharedLoginAt(ctx, acc.Tool, acc.Name, now)
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		if baselineDue && backendErr == nil {
@@ -625,6 +627,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 			present[key] = true
 		}
 		row := newQuotaAccount(acc, st, report.SelectionState)
+		row.SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc.Tool, acc.Name, report.ObservedAt)
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		view := views[key]

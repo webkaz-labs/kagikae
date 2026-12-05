@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -401,5 +402,48 @@ func TestRelinkClaudeNativeSharedConfigUsesSelectedSettings(t *testing.T) {
 	if readFile(t, oldSettings) != `{"theme":"legacy"}` || readFile(t, chosenSettings) != `{"theme":"dark"}` ||
 		readFile(t, filepath.Join(report.BackupDir, "settings.json")) != `{"theme":"chosen"}` {
 		t.Fatal("relink did not back up and restore only the selected settings")
+	}
+}
+
+func TestClaudeSharedLoginSelectionAppearsInLocalReports(t *testing.T) {
+	app := testApp(t, nil)
+	app.Env.GOOS = "darwin"
+	ctx := t.Context()
+	const name = "main"
+	const identity = `{"emailAddress":"you@example.com","accountUuid":"fixture-account","organizationUuid":"fixture-workspace"}`
+	const otherIdentity = `{"emailAddress":"you@example.com","accountUuid":"fixture-account","organizationUuid":"other-workspace"}`
+	capture := account.Account{
+		Tool: constants.ToolClaude, Name: name, Identity: "you@example.com", CapturedAt: app.Now(),
+		ClaudeIdentityDigest: claude.OAuthIdentityDigest([]byte(identity)),
+	}
+	if err := account.Save(app.Paths.AccountDir(constants.ToolClaude, name), capture); err != nil {
+		t.Fatal(err)
+	}
+	root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(name))
+	selector := filepath.Join(root, claudeNativeSelectorName)
+	profile := filepath.Join(root, fixtureClaudeNativeStoreName, ".claude.json")
+	writeFile(t, selector, fixtureClaudeNativeStoreName+"\n")
+	selectedAt := app.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(selector, selectedAt, selectedAt); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, profileIdentity string
+		want                  time.Time
+	}{
+		{"same workspace", identity, selectedAt},
+		{"different workspace", otherIdentity, time.Time{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeFile(t, profile, `{"oauthAccount":`+tc.profileIdentity+`}`)
+			list, _, _, err := buildAccountItemsWithUsage(ctx, app, constants.ToolClaude, app.readState(), true)
+			if err != nil || len(list) != 1 || !list[0].SharedConfigLoginAt.Equal(tc.want) {
+				t.Fatalf("cached listing did not report the matching store selection: %v", err)
+			}
+			watch, err := app.localQuotaSnapshot(ctx, nil)
+			if err != nil || len(watch.Accounts) != 1 || !watch.Accounts[0].SharedConfigLoginAt.Equal(tc.want) {
+				t.Fatalf("local watch did not report the matching store selection: %v", err)
+			}
+		})
 	}
 }

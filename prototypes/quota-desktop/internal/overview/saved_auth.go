@@ -112,6 +112,9 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 			checked = a.savedCredentialCheckedLabel(check.checkedAt)
 		}
 	}
+	if shared := a.sharedLoginDescription(row); shared != "" {
+		ui.Text(c, shared).FillWidth().FontSize(t.Rem(.8))
+	}
 	summary := ui.Text(c, heading+": "+status).FontSize(t.Rem(.8)).TextColor(color)
 	if showingCheck {
 		summary.Role(ui.RoleStatus)

@@ -96,7 +96,8 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row := Account{
 			Tool: source.Tool, Name: source.Name,
 			Credential: source.Credential, ReloginBy: source.ReloginBy,
-			Usage: source.Usage, Forecasts: source.Forecasts,
+			SharedConfigLoginAt: source.SharedConfigLoginAt,
+			Usage:               source.Usage, Forecasts: source.Forecasts,
 			QuotaState: source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
 			LiveFileStatus:         source.LiveFileStatus,
 			ManagedLogin:           source.ManagedLogin,

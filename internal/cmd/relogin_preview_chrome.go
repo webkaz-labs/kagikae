@@ -60,11 +60,11 @@ func (app *App) reloginReviewTargetParts(ctx context.Context, tool, name string)
 	case constants.ToolCodex:
 		store = app.codexSharedPathAt(dataDir, app.codexSharedRunHome(name))
 	case constants.ToolClaude:
-		generation, observedSelector, err := app.claudeNativeSelection(app.Paths.ClaudeSharedRunDir(name))
+		selection, err := app.claudeNativeSelection(app.Paths.ClaudeSharedRunDir(name))
 		if err != nil {
 			return "", ""
 		}
-		selector, store = observedSelector, generation.path
+		selector, store = selection.reviewID, selection.generation.path
 	}
 	directory := reloginReviewedDirectory(dataDir)
 	if directory == "" {

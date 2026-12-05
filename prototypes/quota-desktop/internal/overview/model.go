@@ -36,6 +36,7 @@ type Account struct {
 	Active                bool       `json:"active"`
 	Credential            string     `json:"credential"`
 	ReloginBy             time.Time  `json:"relogin_by"`
+	SharedConfigLoginAt   time.Time  `json:"shared_config_login_at"`
 	Usage                 *Reading   `json:"usage"`
 
 	quotaRefreshProjection bool

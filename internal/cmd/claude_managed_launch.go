@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -34,46 +35,52 @@ func (app *App) selectedClaudeNativeHome(sharedHome string) (string, error) {
 }
 
 func (app *App) selectedClaudeNativeGeneration(sharedHome string) (guardedSourceRoot, error) {
-	generation, _, err := app.claudeNativeSelection(sharedHome)
-	return generation, err
+	selection, err := app.claudeNativeSelection(sharedHome)
+	return selection.generation, err
 }
 
 const claudeReloginSelectorAbsent = "absent"
 
-func (app *App) claudeNativeSelection(sharedHome string) (guardedSourceRoot, string, error) {
+type claudeNativeStoreSelection struct {
+	generation guardedSourceRoot
+	reviewID   string
+	selectedAt time.Time
+}
+
+func (app *App) claudeNativeSelection(sharedHome string) (claudeNativeStoreSelection, error) {
 	root := claudeNativeStoreRoot(sharedHome)
 	refusal := errf(constants.ExitUnsafeRefused, "cannot verify the selected Claude login directory")
 	relative, err := filepath.Rel(app.Paths.DataDir, root)
 	if err != nil || !filepath.IsLocal(relative) {
-		return guardedSourceRoot{}, "", refusal
+		return claudeNativeStoreSelection{}, refusal
 	}
 	dataDir, err := app.claudeNativeDataDir()
 	if errors.Is(err, os.ErrNotExist) {
-		return guardedSourceRoot{}, claudeReloginSelectorAbsent, nil
+		return claudeNativeStoreSelection{reviewID: claudeReloginSelectorAbsent}, nil
 	}
 	if err != nil {
-		return guardedSourceRoot{}, "", refusal
+		return claudeNativeStoreSelection{}, refusal
 	}
 	dir, err := app.openClaudeNativeRoot(dataDir, relative, false)
 	if errors.Is(err, os.ErrNotExist) {
-		return guardedSourceRoot{}, claudeReloginSelectorAbsent, nil
+		return claudeNativeStoreSelection{reviewID: claudeReloginSelectorAbsent}, nil
 	}
 	if err != nil {
-		return guardedSourceRoot{}, "", refusal
+		return claudeNativeStoreSelection{}, refusal
 	}
 	defer dir.Close()
 	selectorID, err := claudeReloginSelectorID(dir, filepath.Join(dataDir, relative))
 	if err != nil {
-		return guardedSourceRoot{}, "", refusal
+		return claudeNativeStoreSelection{}, refusal
 	}
 
 	const flags = unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK
 	fd, err := unix.Openat(int(dir.Fd()), claudeNativeSelectorName, flags, 0)
 	if errors.Is(err, os.ErrNotExist) {
-		return guardedSourceRoot{}, selectorID, nil
+		return claudeNativeStoreSelection{reviewID: selectorID}, nil
 	}
 	if err != nil {
-		return guardedSourceRoot{}, "", refusal
+		return claudeNativeStoreSelection{}, refusal
 	}
 	selector := os.NewFile(uintptr(fd), claudeNativeSelectorName)
 	defer selector.Close()
@@ -81,26 +88,58 @@ func (app *App) claudeNativeSelection(sharedHome string) (guardedSourceRoot, str
 	var stat unix.Stat_t
 	if unix.Fstat(fd, &stat) != nil || stat.Mode != unix.S_IFREG|0o600 ||
 		int(stat.Uid) != os.Geteuid() || stat.Nlink != 1 || stat.Size != int64(selectorSize) {
-		return guardedSourceRoot{}, "", refusal
+		return claudeNativeStoreSelection{}, refusal
 	}
 	data, err := io.ReadAll(io.LimitReader(selector, int64(selectorSize+1)))
 	if err != nil || len(data) != selectorSize || data[selectorSize-1] != '\n' {
-		return guardedSourceRoot{}, "", refusal
+		return claudeNativeStoreSelection{}, refusal
 	}
 	name := string(data[:claudeNativeStoreNameLen])
 	if !validClaudeNativeStoreName(name) {
-		return guardedSourceRoot{}, "", refusal
+		return claudeNativeStoreSelection{}, refusal
 	}
 	selected, err := openClaudeNativeDir(int(dir.Fd()), name)
 	if err != nil {
-		return guardedSourceRoot{}, "", refusal
+		return claudeNativeStoreSelection{}, refusal
 	}
 	defer selected.Close()
 	var info unix.Stat_t
 	if !statPrivateClaudeNativeDir(selected, &info) {
-		return guardedSourceRoot{}, "", refusal
+		return claudeNativeStoreSelection{}, refusal
 	}
-	return guardedSourceRoot{path: filepath.Join(dataDir, relative, name), dir: info}, selectorID, nil
+	var current unix.Stat_t
+	if unix.Fstatat(int(dir.Fd()), claudeNativeSelectorName, &current, unix.AT_SYMLINK_NOFOLLOW) != nil ||
+		!sameQuotaSourceFile(stat, current) {
+		return claudeNativeStoreSelection{}, refusal
+	}
+	return claudeNativeStoreSelection{
+		generation: guardedSourceRoot{path: filepath.Join(dataDir, relative, name), dir: info},
+		reviewID:   selectorID,
+		selectedAt: time.Unix(stat.Mtim.Unix()).UTC(),
+	}, nil
+}
+
+func (app *App) claudeSharedLoginAt(ctx context.Context, tool, name string, now time.Time) time.Time {
+	if tool != constants.ToolClaude || app.Env.GOOS != "darwin" || ctx.Err() != nil {
+		return time.Time{}
+	}
+	capture, valid := app.claudeBrowserCapture(ctx, name)
+	if !valid || capture.ClaudeIdentityDigest == "" {
+		return time.Time{}
+	}
+	shared := app.Paths.ClaudeSharedRunDir(name)
+	selection, err := app.claudeNativeSelection(shared)
+	if err != nil || selection.generation.path == "" || selection.selectedAt.After(now) ||
+		claudeadapter.NativeConfigWorkspaceDigest(selection.generation.path) != capture.ClaudeIdentityDigest {
+		return time.Time{}
+	}
+	current, err := app.claudeNativeSelection(shared)
+	if err != nil || ctx.Err() != nil || current.reviewID != selection.reviewID ||
+		current.generation.path != selection.generation.path || !selection.generation.matches(current.generation.dir) ||
+		!current.selectedAt.Equal(selection.selectedAt) {
+		return time.Time{}
+	}
+	return selection.selectedAt
 }
 
 func validClaudeNativeStoreName(name string) bool {

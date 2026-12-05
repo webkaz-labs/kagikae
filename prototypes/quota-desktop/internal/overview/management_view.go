@@ -445,6 +445,9 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		if checked := a.credentialCheckedLabel(row); checked != "" {
 			ui.Text(c, checked).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
+		if shared := a.sharedLoginDescription(row); shared != "" {
+			ui.Text(c, shared).FillWidth().FontSize(t.Rem(.85))
+		}
 		ui.Text(c, a.text("reloginScope")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	})
 	if a.canBrowserRelogin(row) {

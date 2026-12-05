@@ -199,6 +199,9 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 			}
 			if (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared ||
 				result.status == "reloginBrowserClaudeApplied" {
+				if result.status == "reloginBrowserClaudeApplied" {
+					a.cancelOverviewRead()
+				}
 				a.readForeground(true)
 				a.readAutomaticRenewal()
 			}

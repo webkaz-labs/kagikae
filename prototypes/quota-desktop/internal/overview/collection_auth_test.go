@@ -586,3 +586,36 @@ func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
 		t.Fatal("unknown managed login token was accepted")
 	}
 }
+
+func TestOverviewSeparatesClaudeSharedLoginFromSnapshotDeadline(t *testing.T) {
+	const fields = `,"credential":"expiring","relogin_by":"2026-11-18T00:00:00Z","shared_config_login_at":"2026-11-16T08:42:00Z"`
+	for _, path := range []string{"cached list", "watch"} {
+		t.Run(path, func(t *testing.T) {
+			a := testApp()
+			a.Japanese = true
+			a.live = true
+			var row Account
+			if path == "watch" {
+				snapshot, err := decodeQuota(quotaAuthFixture(t, fields))
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyQuota(snapshot)
+				row = a.Accounts[0]
+			} else {
+				result, err := decodeAccountInventory([]byte(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main"` + fields + `}]}`))
+				if err != nil {
+					t.Fatal(err)
+				}
+				row = result.accounts[0]
+			}
+			label, detail, dated := a.quotaAuthLabel(row)
+			selectedAt := testNow.Add(-18 * time.Minute).Local()
+			if !dated || label != "共有更新 "+selectedAt.Format("15:04") ||
+				!strings.Contains(detail, "共有実行用認証の更新") || !strings.Contains(detail, "共有実行用認証の期限は不明") ||
+				!strings.Contains(detail, "保存済み認証") || !strings.Contains(detail, testNow.Add(39*time.Hour).Local().Format(localDateTimeSeconds)) {
+				t.Fatalf("overview label %q and detail %q do not distinguish both authentication stores", label, detail)
+			}
+		})
+	}
+}

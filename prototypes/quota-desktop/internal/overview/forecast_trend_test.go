@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -120,42 +121,55 @@ func TestRoughQuotaOutlook(t *testing.T) {
 	}
 }
 
-func TestQuotaDetailRoughOutlookExpiresAtProjectedLimit(t *testing.T) {
-	const recentTrend = `[{"observed_at":"2026-11-16T23:50:00Z","used_percent":80},{"observed_at":"2026-11-17T00:00:00Z","used_percent":96}]`
-	snapshot := readQuotaTrendFixture(t, recentTrend)
-	account := &snapshot.Accounts[0]
-	account.Usage.Windows[0].Used = 96
-	f := &account.Forecasts[0]
-	f.State, f.SecondsToLimit = "insufficient_history", nil
-	a := testApp()
-	a.Japanese, a.collectionState = true, "collecting"
-	a.applyQuota(snapshot)
-	view := newOverviewClockTester(a, snapshot.ObservedAt.Add(140*time.Second))
-	hasRough := func() bool { return strings.Contains(strings.Join(view.Texts(), " "), "概算 ·") }
-	if hasRough() {
-		t.Fatal("rough estimate appeared on the overview")
-	}
-	a.toggleForecast()
-	view.Frame()
-	if hasRough() {
-		t.Fatal("rough estimate appeared in the outlook")
-	}
-	a.toggleForecast()
-	view.Frame()
-	if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
-		t.Fatal(err)
-	}
-	const label = "概算 · 上限まで <5m"
-	item, ok := view.Access(label)
-	if !ok || !strings.Contains(item.Description, "80% → 96%") || !view.HasText("5h · 残り 4%") {
-		t.Fatalf("remaining capacity or basis is missing: %+v", item)
-	}
-	view.Advance(9 * time.Second)
-	if !view.HasText(label) {
-		t.Fatal("rough estimate disappeared before its deadline")
-	}
-	view.Advance(time.Second)
-	if hasRough() {
-		t.Fatal("rough estimate stayed visible past its deadline")
+func TestQuotaDetailRoughOutlookExpires(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		used  int
+		age   time.Duration
+		label string
+	}{
+		{"projected limit", 96, 140 * time.Second, "概算 · 上限まで <5m"},
+		{"reading becomes previous", 85, readingFreshness - 10*time.Second, "概算 · 上限まで 20m"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			trend := fmt.Sprintf(`[{"observed_at":"2026-11-16T23:50:00Z","used_percent":80},{"observed_at":"2026-11-17T00:00:00Z","used_percent":%d}]`, tc.used)
+			snapshot := readQuotaTrendFixture(t, trend)
+			account := &snapshot.Accounts[0]
+			account.Usage.Windows[0].Used = float64(tc.used)
+			f := &account.Forecasts[0]
+			f.State, f.SecondsToLimit = "insufficient_history", nil
+			a := testApp()
+			a.Japanese, a.collectionState = true, "collecting"
+			a.applyQuota(snapshot)
+			view := newOverviewClockTester(a, snapshot.ObservedAt.Add(tc.age))
+			hasRough := func() bool { return strings.Contains(strings.Join(view.Texts(), " "), "概算 ·") }
+			if hasRough() {
+				t.Fatal("rough estimate appeared on the overview")
+			}
+			a.toggleForecast()
+			view.Frame()
+			if hasRough() {
+				t.Fatal("rough estimate appeared in the outlook")
+			}
+			a.toggleForecast()
+			view.Frame()
+			if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
+				t.Fatal(err)
+			}
+			item, ok := view.Access(tc.label)
+			basis := fmt.Sprintf("80%% → %d%%", tc.used)
+			capacity := fmt.Sprintf("5h · 残り %d%%", 100-tc.used)
+			if !ok || !strings.Contains(item.Description, basis) || !view.HasText(capacity) {
+				t.Fatalf("remaining capacity or basis is missing: %+v", item)
+			}
+			view.Advance(9 * time.Second)
+			if !view.HasText(tc.label) {
+				t.Fatal("rough estimate disappeared before its deadline")
+			}
+			view.Advance(time.Second)
+			if hasRough() {
+				t.Fatal("rough estimate stayed visible past its deadline")
+			}
+		})
 	}
 }

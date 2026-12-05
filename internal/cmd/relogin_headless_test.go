@@ -247,7 +247,7 @@ func TestCodexHeadlessHandoffStartsFreshOfficialLogin(t *testing.T) {
 			t.Cleanup(func() { runner.QueryBounded = oldOpen })
 			windowOpens := 0
 			focusRequests := 0
-			stubChromeForeground(t, func(context.Context, string, func(context.Context) bool) bool {
+			stubChromeForeground(t, func(context.Context, string, string, func(context.Context) bool) bool {
 				if windowOpens != 1 {
 					t.Fatal("headless attempt requested foreground before the fresh visible approval opened")
 				}

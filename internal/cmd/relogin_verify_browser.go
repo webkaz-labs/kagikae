@@ -398,7 +398,7 @@ func (app *App) openReloginChrome(ctx context.Context, profile *reloginChromePro
 		if err != nil {
 			return err
 		}
-		openErr = launchManualDedicatedChrome(ctx, root, url, func(ctx context.Context) bool {
+		openErr = launchManualDedicatedChrome(ctx, root, url, profile, func(ctx context.Context) bool {
 			return current(ctx) && adapter.CheckBrowserLoginAuthorization(ctx) == nil
 		})
 	} else {
@@ -432,7 +432,7 @@ func openDedicatedChromeProfile(ctx context.Context, roots paths.Paths, tool, ac
 		return launchChromeProfile(ctx, root, "Default", url, true)
 	}
 	app := App{Paths: roots, ConfigPath: configPath, Env: adapter.Env{GOOS: "darwin"}}
-	return launchManualDedicatedChrome(ctx, root, url, func(ctx context.Context) bool {
+	return launchManualDedicatedChrome(ctx, root, url, profile, func(ctx context.Context) bool {
 		return app.reloginProfileStillSelected(profile) && adapter.CheckBrowserLoginAuthorization(ctx) == nil
 	})
 }
@@ -467,6 +467,10 @@ func openChromeProfile(ctx context.Context, home, directory, url string) error {
 }
 
 func launchChromeProfile(ctx context.Context, root, directory, url string, dedicated bool) error {
+	return launchChromeProfileWithTabs(ctx, root, directory, dedicated, nil, url)
+}
+
+func launchChromeProfileWithTabs(ctx context.Context, root, directory string, dedicated bool, flags []string, tabs ...string) error {
 	args := []string{
 		"-n", "-a", chromeAppBundle,
 		"--args", "--user-data-dir=" + root, "--profile-directory=" + directory,
@@ -476,7 +480,7 @@ func launchChromeProfile(ctx context.Context, root, directory, url string, dedic
 	}
 	openCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
-	_, code := runner.QueryBounded(openCtx, "/usr/bin/open", append(args, url)...)
+	_, code := runner.QueryBounded(openCtx, "/usr/bin/open", append(append(args, flags...), tabs...)...)
 	if code != 0 {
 		return os.ErrInvalid
 	}

@@ -3,6 +3,9 @@ package l10n
 // jaOther renders the human output no other area owns: prompts, confirmations
 // and the picker's text.
 var jaOther = map[string]string{
+	"Sign-in account": "ログインするアカウント",
+	"Use this account in the official sign-in tab next to this one.": "隣の公式ログインタブで、このアカウントを使ってください。",
+
 	// completion_install.go: the registration menu and the shell steps after it.
 	"Register kae %s completion:":                                                       "kae の %s 補完の登録先:",
 	"  1) completion file in the shell's standard dir (%s) [default]":                   "  1) シェルの標準ディレクトリの補完ファイル（%s）[既定]",

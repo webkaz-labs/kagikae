@@ -103,3 +103,34 @@ func TestHandoffChromeForeground(t *testing.T) {
 		})
 	}
 }
+
+func TestChromePlacementSelectsNamedApproval(t *testing.T) {
+	const approved = 100
+	for _, tc := range []struct {
+		name   string
+		titles []uintptr
+		want   int
+	}{
+		{"another approval for the same account", []uintptr{101}, 0},
+		{"one matching approval", []uintptr{101, approved}, 1},
+		{"ambiguous title", []uintptr{approved, approved}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := chromeWindowAPI{
+				count:   func(uintptr) int { return len(tc.titles) },
+				at:      func(_ uintptr, i int) uintptr { return uintptr(i + 1) },
+				timeout: func(uintptr, float32) int32 { return 0 },
+				copyAttribute: func(window, _ uintptr, value *uintptr) int32 {
+					*value = tc.titles[window-1]
+					return 0
+				},
+				release: func(uintptr) {},
+				equal:   func(first, second uintptr) bool { return first == second },
+			}
+			window, count := api.findNamedWindow(t.Context(), 0, 0, approved)
+			if count != tc.want || count == 1 && window != 2 {
+				t.Fatalf("window = %d, matching count = %d", window, count)
+			}
+		})
+	}
+}

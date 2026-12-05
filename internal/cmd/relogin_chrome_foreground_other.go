@@ -4,4 +4,6 @@ package cmd
 
 import "context"
 
-func focusDedicatedChrome(context.Context, string, func(context.Context) bool) bool { return false }
+func focusDedicatedChrome(context.Context, string, string, func(context.Context) bool) bool {
+	return false
+}

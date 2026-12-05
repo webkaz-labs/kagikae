@@ -84,7 +84,7 @@ func TestMain(m *testing.M) {
 	savedOwnedProtocolPipeGroup := runner.RunOwnedProtocolPipeGroup
 	savedLeasedStdio := runner.RunLeasedStdio
 	savedChromeForeground := foregroundDedicatedChrome
-	foregroundDedicatedChrome = func(context.Context, string, func(context.Context) bool) bool {
+	foregroundDedicatedChrome = func(context.Context, string, string, func(context.Context) bool) bool {
 		return false
 	}
 	runner.Default = cmdTestRunnerGuard{next: savedDefault}
@@ -147,7 +147,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func stubChromeForeground(t *testing.T, focus func(context.Context, string, func(context.Context) bool) bool) {
+func stubChromeForeground(t *testing.T, focus func(context.Context, string, string, func(context.Context) bool) bool) {
 	t.Helper()
 	saved := foregroundDedicatedChrome
 	t.Cleanup(func() { foregroundDedicatedChrome = saved })

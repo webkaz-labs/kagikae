@@ -34,7 +34,7 @@ var chromeProcargsSysctl = sync.OnceValue(func() func(*[3]int32, uint32, *byte, 
 	return sysctl
 })
 
-func focusDedicatedChrome(ctx context.Context, root string, allowed func(context.Context) bool) bool {
+func focusDedicatedChrome(ctx context.Context, root, windowName string, allowed func(context.Context) bool) bool {
 	if ctx.Err() != nil {
 		return false
 	}
@@ -42,8 +42,7 @@ func focusDedicatedChrome(ctx context.Context, root string, allowed func(context
 	defer cancel()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	sysctl := chromeProcargsSysctl()
-	if sysctl == nil {
+	if chromeProcargsSysctl() == nil {
 		return false
 	}
 	pool := objc.ID(objc.GetClass("NSAutoreleasePool")).Send(objc.RegisterName("new"))
@@ -57,55 +56,24 @@ func focusDedicatedChrome(ctx context.Context, root string, allowed func(context
 	uid := uint32(os.Geteuid())
 	var args [64 << 10]byte
 	find := func() []chromeForegroundProcess {
-		procs, err := unix.SysctlKinfoProcSlice("kern.proc.uid", int(uid))
-		if err != nil {
-			return nil
-		}
-		var matches []chromeForegroundProcess
-		for _, proc := range procs {
-			if ctx.Err() != nil {
-				return nil
-			}
-			target := chromeProcessIdentity(&proc, uid)
-			if target.pid == 0 || !isRegularChromeApplication(runningApp(target.pid)) {
-				continue
-			}
-			const kernProcargs2 = 49
-			mib := [3]int32{unix.CTL_KERN, kernProcargs2, target.pid}
-			n := uintptr(len(args))
-			if sysctl(&mib, uint32(len(mib)), &args[0], &n, 0, 0) != 0 || n >= uintptr(len(args)) {
-				clear(args[:])
-				if !sameChromeProcess(target, uid) {
-					continue
-				}
-				return nil
-			}
-			match, valid := matchChromeProcargs(args[:n], root)
-			clear(args[:n])
-			if !valid {
-				return nil
-			}
-			if match {
-				if !sameChromeProcess(target, uid) {
-					return nil
-				}
-				matches = append(matches, target)
-			}
-		}
-		return matches
+		return matchDedicatedChromeProcesses(ctx, root, uid, args[:])
 	}
+	var focused chromeForegroundProcess
 	frontmost := func(target chromeForegroundProcess) bool {
 		app := workspace.Send(objc.RegisterName("frontmostApplication"))
-		return objc.Send[int32](app, objc.RegisterName("processIdentifier")) == target.pid &&
-			isRegularChromeApplication(app) && sameChromeProcess(target, uid)
+		if objc.Send[int32](app, objc.RegisterName("processIdentifier")) == target.pid &&
+			isRegularChromeApplication(app) && sameChromeProcess(target, uid) {
+			focused = target
+			return true
+		}
+		return false
 	}
 	activate := func(target chromeForegroundProcess) bool {
 		app := runningApp(target.pid)
 		if !isRegularChromeApplication(app) || !sameChromeProcess(target, uid) || ctx.Err() != nil {
 			return false
 		}
-		const activateAllWindows = uint(1 << 0)
-		return objc.Send[bool](app, objc.RegisterName("activateWithOptions:"), activateAllWindows)
+		return objc.Send[bool](app, objc.RegisterName("activateWithOptions:"), uint(0))
 	}
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
@@ -117,9 +85,59 @@ func focusDedicatedChrome(ctx context.Context, root string, allowed func(context
 			return false
 		}
 	}
-	return handoffChromeForeground(find, frontmost, activate, wait, func() bool {
-		return (allowed == nil || allowed(ctx)) && ctx.Err() == nil
-	})
+	permitted := func() bool { return (allowed == nil || allowed(ctx)) && ctx.Err() == nil }
+	if !handoffChromeForeground(find, frontmost, activate, wait, permitted) {
+		return false
+	}
+	placeChromeApprovalWindow(ctx, focused, uid, windowName, wait, permitted)
+	return true
+}
+
+func matchDedicatedChromeProcesses(ctx context.Context, root string, uid uint32, args []byte) []chromeForegroundProcess {
+	sysctl := chromeProcargsSysctl()
+	if sysctl == nil {
+		return nil
+	}
+	application := objc.ID(objc.GetClass("NSRunningApplication"))
+	runningApp := func(pid int32) objc.ID {
+		return application.Send(objc.RegisterName("runningApplicationWithProcessIdentifier:"), pid)
+	}
+	procs, err := unix.SysctlKinfoProcSlice("kern.proc.uid", int(uid))
+	if err != nil {
+		return nil
+	}
+	var matches []chromeForegroundProcess
+	for _, proc := range procs {
+		if ctx.Err() != nil {
+			return nil
+		}
+		target := chromeProcessIdentity(&proc, uid)
+		if target.pid == 0 || !isRegularChromeApplication(runningApp(target.pid)) {
+			continue
+		}
+		const kernProcargs2 = 49
+		mib := [3]int32{unix.CTL_KERN, kernProcargs2, target.pid}
+		n := uintptr(len(args))
+		if sysctl(&mib, uint32(len(mib)), &args[0], &n, 0, 0) != 0 || n >= uintptr(len(args)) {
+			clear(args[:])
+			if !sameChromeProcess(target, uid) {
+				continue
+			}
+			return nil
+		}
+		match, valid := matchChromeProcargs(args[:n], root)
+		clear(args[:n])
+		if !valid {
+			return nil
+		}
+		if match {
+			if !sameChromeProcess(target, uid) {
+				return nil
+			}
+			matches = append(matches, target)
+		}
+	}
+	return matches
 }
 
 func chromeProcessIdentity(proc *unix.KinfoProc, uid uint32) chromeForegroundProcess {

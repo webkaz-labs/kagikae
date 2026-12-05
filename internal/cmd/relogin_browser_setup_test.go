@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -83,7 +84,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 	revokeAfterOpen := false
 	authorizationRevoked := false
 	lastFocusLaunch := 0
-	stubChromeForeground(t, func(ctx context.Context, root string, allowed func(context.Context) bool) bool {
+	stubChromeForeground(t, func(ctx context.Context, root, _ string, allowed func(context.Context) bool) bool {
 		if launchCode != constants.ExitOK || len(launches) <= lastFocusLaunch ||
 			!slices.Contains(launches[len(launches)-1], "--user-data-dir="+root) {
 			t.Fatal("foreground request did not follow a successful open for its profile")
@@ -114,14 +115,23 @@ func TestReloginBrowserSetup(t *testing.T) {
 			t.Fatalf("unexpected setup output: %s%s", out, stderr)
 		}
 	}
-	assertLaunch := func(index int, root, site string) {
+	assertLaunch := func(index int, root, site, provider string) {
 		t.Helper()
 		want := []string{
 			"-n", "-a", "/Applications/Google Chrome.app", "--args",
-			"--user-data-dir=" + root, "--profile-directory=Default", "--no-first-run", "--no-default-browser-check", site,
+			"--user-data-dir=" + root, "--profile-directory=Default", "--no-first-run", "--no-default-browser-check",
+			"--new-window", "--window-position=60,72",
 		}
-		if index >= len(launches) || !slices.Equal(launches[index], want) {
-			t.Fatalf("expected browser launch %v, got %v", want, launches)
+		if index >= len(launches) || len(launches[index]) != len(want)+3 || !slices.Equal(launches[index][:len(want)], want) ||
+			!strings.HasPrefix(launches[index][len(want)], "--window-name=kagikae · "+provider+" / main · ") ||
+			launches[index][len(want)+1] != site {
+			t.Fatalf("browser launch %d did not open the right profile and official page", index)
+		}
+		encoded, ok := strings.CutPrefix(launches[index][len(want)+2], "data:text/html;charset=utf-8;base64,")
+		tab, err := base64.StdEncoding.DecodeString(encoded)
+		if !ok || err != nil || !strings.Contains(string(tab), "<title>"+provider+" / main</title>") ||
+			strings.Contains(string(tab), site) || strings.Contains(string(tab), "you@example.com") {
+			t.Fatal("browser account tab did not identify the selected account locally")
 		}
 	}
 	if profile := app.reloginChromeProfile(constants.ToolCodex, "main"); profile == nil || profile.Dedicated || profile.Directory != "Profile 2" {
@@ -156,7 +166,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 		t.Fatal("setup did not select the dedicated Chrome profile")
 	}
 	root := dedicatedChromeRoot(app.Paths, profile.dedicatedID)
-	assertLaunch(0, root, "https://chatgpt.com/")
+	assertLaunch(0, root, "https://chatgpt.com/", "Codex")
 	if !slices.Equal(foregroundRoots, []string{root}) {
 		t.Fatal("manual setup did not request foreground for the dedicated profile")
 	}
@@ -166,13 +176,13 @@ func TestReloginBrowserSetup(t *testing.T) {
 	}
 	delete(app.Config.Browser.Accounts[constants.ToolCodex], "main")
 	runSetup(constants.ToolCodex, false, constants.ReloginStatusBrowserSetupOpened)
-	assertLaunch(1, root, "https://chatgpt.com/")
+	assertLaunch(1, root, "https://chatgpt.com/", "Codex")
 	const approval = "https://auth.openai.com/authorize?state=fixture-url"
 	handedOff := false
 	if err := app.openReloginChrome(t.Context(), profile, approval, true, nil, func() { handedOff = true }); err != nil {
 		t.Fatal(err)
 	}
-	assertLaunch(2, root, approval)
+	assertLaunch(2, root, approval, "Codex")
 	if !handedOff || !slices.Equal(foregroundRoots, []string{root, root, root}) {
 		t.Fatal("visible OAuth did not request foreground and complete handoff")
 	}
@@ -183,7 +193,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 		t.Fatal("same-name accounts did not get separate browser profiles")
 	}
 	claudeRoot := dedicatedChromeRoot(app.Paths, claude.dedicatedID)
-	assertLaunch(3, claudeRoot, "https://claude.ai/")
+	assertLaunch(3, claudeRoot, "https://claude.ai/", "Claude")
 	t.Setenv("XDG_DATA_HOME", filepath.Dir(app.Paths.DataDir))
 	t.Setenv("HOME", home)
 	for _, entry := range app.claudeLoginBrowserEnv(constants.ToolClaude, "main") {
@@ -200,7 +210,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 	if err := openClaudeLoginProfile(t.Context(), home, directory, claudeApproval, configPath); err != nil {
 		t.Fatal(err)
 	}
-	assertLaunch(4, claudeRoot, claudeApproval)
+	assertLaunch(4, claudeRoot, claudeApproval, "Claude")
 	if !slices.Equal(foregroundRoots, []string{root, root, root, claudeRoot, claudeRoot}) {
 		t.Fatal("the dedicated Chrome browser delegate did not request foreground")
 	}
@@ -227,7 +237,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 	if newRoot := dedicatedChromeRoot(app.Paths, replacement.dedicatedID); newRoot == root {
 		t.Fatal("setup reused a different account's browser data")
 	} else {
-		assertLaunch(5, newRoot, "https://chatgpt.com/")
+		assertLaunch(5, newRoot, "https://chatgpt.com/", "Codex")
 	}
 	if _, err := os.Stat(root); err != nil {
 		t.Fatal("setup removed old browser data", err)
@@ -336,7 +346,8 @@ func TestCodexBrowserStagingEnrollsOnlyWhenRequested(t *testing.T) {
 	opened := false
 	runner.QueryBounded = func(_ context.Context, name string, args ...string) (string, int) {
 		profile := app.reloginChromeProfile(constants.ToolCodex, "main")
-		if name != "/usr/bin/open" || profile == nil || !profile.Dedicated || args[len(args)-1] != approval ||
+		if name != "/usr/bin/open" || profile == nil || !profile.Dedicated || len(args) < 2 || args[len(args)-2] != approval ||
+			!strings.HasPrefix(args[len(args)-1], "data:text/html;charset=utf-8;base64,") ||
 			!slices.Contains(args, "--user-data-dir="+dedicatedChromeRoot(app.Paths, profile.dedicatedID)) {
 			t.Fatal("the official approval did not open in the selected dedicated profile")
 		}

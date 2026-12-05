@@ -437,7 +437,7 @@ func (app *App) openDedicatedChromeSetup(ctx context.Context, tool, name, owner 
 	if profile == nil || profile.dedicatedID != id {
 		return unavailable
 	}
-	if err := launchManualDedicatedChrome(ctx, dedicatedChromeRoot(app.Paths, id), site, func(ctx context.Context) bool {
+	if err := launchManualDedicatedChrome(ctx, dedicatedChromeRoot(app.Paths, id), site, profile, func(ctx context.Context) bool {
 		return app.reloginProfileStillSelected(profile) && adapter.CheckBrowserLoginAuthorization(ctx) == nil
 	}); err != nil {
 		return errf(constants.ExitUnsupported, "could not open the dedicated Chrome profile").

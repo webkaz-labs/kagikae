@@ -16,7 +16,7 @@ import (
 )
 
 func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T) {
-	stubChromeForeground(t, func(context.Context, string, func(context.Context) bool) bool {
+	stubChromeForeground(t, func(context.Context, string, string, func(context.Context) bool) bool {
 		t.Fatal("scheduled renewal requested Chrome foreground")
 		return false
 	})

@@ -137,6 +137,18 @@ func TestQuotaLiveForecastWarmsUpAfterCacheOmitsWindow(t *testing.T) {
 			tick(22, constants.ForecastNumeric)
 			path := app.Paths.UsageCacheFile()
 			previous := readFile(t, path)
+			if refresh {
+				clock = start.Add(23 * time.Minute)
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				report, samples, err := collector.collectUsage(t.Context(), true, true, nil)
+				if err != nil || requests != 3 || len(samples) != 0 || len(report.Accounts) != 1 ||
+					report.Accounts[0].SampledSnapshotAt != start.Add(22*time.Minute).Format(time.RFC3339Nano) ||
+					len(report.Accounts[0].Forecasts) != 1 || report.Accounts[0].Forecasts[0].State != constants.ForecastNumeric {
+					t.Fatalf("cache disappearance dropped revalidated evidence: report=%+v samples=%d requests=%d error=%v", report, len(samples), requests, err)
+				}
+			}
 			saveUsageCache(path, usageCache{Entries: []usageEntry{{
 				Tool: key.tool, Account: key.account, Origin: constants.UsageOriginRemote, ObservedAt: start.Add(30 * time.Minute),
 				Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 35, ResetsAt: start.Add(24 * time.Hour)}},
@@ -242,6 +254,11 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 		reads != 3 || requests != 3 || collector.series[toolAccount{tool, "main"}] == nil {
 		t.Fatal("refresh must leave shared file verification to scheduled ticks")
 	}
+	now = now.Add(10 * time.Minute)
+	_, samples, err := collector.collectUsage(t.Context(), true, true, nil)
+	if err != nil || len(samples) != 0 || reads != 3 || requests != 3 {
+		t.Fatalf("stdin gap lookup used the shared live credential: reads=%d requests=%d samples=%d error=%v", reads, requests, len(samples), err)
+	}
 	if err := commitQuotaHistory(app.quotaHistoryFile(), history); err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +275,6 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 		return commitQuotaHistory(app.quotaHistoryFile(), history)
 	}
 	live, bearer = quotaLiveLogin(owner, owner, workspace, start.Add(2*time.Hour))
-	now = now.Add(10 * time.Minute)
 	rotated, samples, err := collector.tickWithUsage(t.Context(), true, nil)
 	if err != nil || len(rotated.Accounts) != 2 || len(samples) != 1 || reads != 4 || requests != 4 || revocations != 1 {
 		t.Fatalf("rotation result: accounts=%d samples=%d reads=%d requests=%d revocations=%d err=%v",

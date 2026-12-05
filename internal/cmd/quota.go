@@ -209,20 +209,12 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		defer timer.Stop()
 		ticks = timer.C
 	}
-	var project func() (quotaSnapshot, error)
-	if refresh != nil {
-		collector.owners = new(sharedUsageOwners)
-		collector.retained = map[toolAccount]quotaSampledRow{}
-		project = func() (quotaSnapshot, error) {
-			return app.projectQuotaSnapshot(ctx, collector.owners, collector)
-		}
-	}
-	return runQuotaStream(ctx, opts, ticks, refresh, project, app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1", func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
-		report, samples, err := collector.tickWithUsage(ctx, mode.includeLocalUsage, publish)
+	collect := func(gapsOnly bool, publish func(quotaSnapshot) error) (quotaSnapshot, error) {
+		report, samples, err := collector.collectUsage(ctx, mode.includeLocalUsage, gapsOnly, publish)
 		if err != nil || ctx.Err() != nil {
 			return report, err
 		}
-		if reportManagedLogin {
+		if reportManagedLogin && !gapsOnly {
 			app.reportManagedCodexLogins(ctx, &report)
 		}
 		historyAt := app.Now().UTC()
@@ -244,13 +236,29 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if err := ctx.Err(); err != nil {
 			return report, err
 		}
-		if err := writeQuotaHistory(app.quotaHistoryFile(), &history, historyAt); err != nil {
-			return report, err
+		if !gapsOnly || len(samples) > 0 {
+			if err := writeQuotaHistory(app.quotaHistoryFile(), &history, historyAt); err != nil {
+				return report, err
+			}
 		}
-		if timer != nil {
+		if timer != nil && !gapsOnly {
 			timer.Reset(time.Until(collector.scheduleFrom.Add(usageReadingTTL)))
 		}
 		return report, nil
+	}
+	var project func() (quotaSnapshot, error)
+	if refresh != nil {
+		collector.owners = new(sharedUsageOwners)
+		collector.retained = map[toolAccount]quotaSampledRow{}
+		project = func() (quotaSnapshot, error) {
+			if mode.includeLocalUsage && app.Env.Getenv(constants.QuotaRefreshGapsEnv) == "1" {
+				return collect(true, nil)
+			}
+			return app.projectQuotaSnapshot(ctx, collector.owners, collector)
+		}
+	}
+	return runQuotaStream(ctx, opts, ticks, refresh, project, app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1", func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
+		return collect(false, publish)
 	})
 }
 

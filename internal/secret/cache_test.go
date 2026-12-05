@@ -3,6 +3,7 @@ package secret
 import (
 	"bytes"
 	"context"
+	"errors"
 	"testing"
 )
 
@@ -11,6 +12,7 @@ import (
 type countBackend struct {
 	vals map[string][]byte
 	gets map[string]int
+	err  error
 }
 
 func newCountBackend() *countBackend {
@@ -22,7 +24,26 @@ func (b *countBackend) Name() string { return "count" }
 func (b *countBackend) Get(_ context.Context, key string) ([]byte, bool, error) {
 	b.gets[key]++
 	v, ok := b.vals[key]
-	return v, ok, nil
+	return v, ok, b.err
+}
+
+func TestCachedLookupFailureIsKeptOnlyForThisAttempt(t *testing.T) {
+	inner := newCountBackend()
+	inner.err = errors.New("fixture backend unavailable")
+	be := Cached(inner)
+	ctx := WithReadAttemptCache(t.Context())
+	for range 2 {
+		if _, _, err := be.Get(ctx, "k"); !errors.Is(err, inner.err) {
+			t.Fatalf("lookup error = %v", err)
+		}
+	}
+	if inner.gets["k"] != 1 {
+		t.Fatalf("one pass read the failed backend %d times", inner.gets["k"])
+	}
+	inner.err = nil
+	if _, _, err := be.Get(WithReadAttemptCache(t.Context()), "k"); err != nil || inner.gets["k"] != 2 {
+		t.Fatalf("new attempt did not retry: reads=%d error=%v", inner.gets["k"], err)
+	}
 }
 
 func (b *countBackend) Set(_ context.Context, key string, value []byte) error {

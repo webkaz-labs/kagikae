@@ -135,6 +135,10 @@ func (c *quotaCollector) tick(ctx context.Context) (quotaSnapshot, []quotaHistor
 }
 
 func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bool, publishBaseline func(quotaSnapshot) error) (quotaSnapshot, []quotaHistorySample, error) {
+	return c.collectUsage(ctx, includeLocalUsage, false, publishBaseline)
+}
+
+func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, gapsOnly bool, publishBaseline func(quotaSnapshot) error) (quotaSnapshot, []quotaHistorySample, error) {
 	start := c.app.Now()
 	now := start.UTC()
 	report, captured, st, err := c.app.quotaInventory(ctx, now)
@@ -165,7 +169,11 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	if backendErr == nil {
 		be = secret.Cached(be)
 	}
-	ctx = secret.WithReadCache(ctx)
+	if gapsOnly {
+		ctx = secret.WithReadAttemptCache(ctx)
+	} else {
+		ctx = secret.WithReadCache(ctx)
+	}
 	var credentials map[toolAccount]credentialState
 	if backendErr == nil {
 		credentials = c.app.credentialStates(ctx, be, probeAccounts)
@@ -173,10 +181,17 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	// Preserve GET eligibility before the local resolver updates working entries.
 	remoteCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
 	fallback := map[toolAccount]usageView{}
+	localReset := map[toolAccount]bool{}
 	if includeLocalUsage {
 		report.Phase = constants.QuotaPhaseComplete
 		displayCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
 		fallback, report.SharedClaudeUsage = c.projectLocalUsage(ctx, inventory, st, now, &displayCache, &cache)
+		for _, working := range cache.Entries {
+			key := toolAccount{working.Tool, working.Account}
+			if fallback[key].empty() && working.Origin == constants.UsageOriginLocal {
+				localReset[key] = true
+			}
+		}
 		for _, entry := range remoteCache.Entries {
 			if quotaRemoteCacheCurrent(entry, now) {
 				// A current remote record must survive a local display projection,
@@ -229,7 +244,11 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	samples := []quotaHistorySample{}
 	latestForecastAt := now
 	cacheChanged := false
-	clear(c.retained)
+	savedResponses := map[toolAccount]bool{}
+	previous := c.retained
+	if includeLocalUsage {
+		c.retained = make(map[toolAccount]quotaSampledRow, len(previous))
+	}
 	for i, acc := range captured {
 		if !c.watchesAccount(acc) {
 			continue
@@ -241,6 +260,37 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		generation := accountGeneration(acc.CapturedAt)
 		present[key] = true
 		row := report.Accounts[i]
+		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
+		local := fallback[key]
+		if cached && includeLocalUsage && !clockReversed && (localReset[key] || quotaLocalResetChanged(local, entry)) {
+			c.discardQuotaContinuity(key)
+			delete(previous, key)
+			if !gapsOnly && c.revokeHistorySeed != nil {
+				if err := c.revokeHistorySeed(key, generation); err != nil {
+					return report, nil, err
+				}
+			}
+		}
+		localAt := local.ObservedAt
+		if !local.RecordedAt.IsZero() {
+			localAt = local.RecordedAt
+		}
+		if gapsOnly && !local.empty() && !localAt.IsZero() && !localAt.After(now) && !usageOld(localAt, now) {
+			if local.Delivery == constants.UsageDeliveryCacheReplay {
+				row.State = constants.QuotaCacheReplay
+			}
+			prior, known := previous[key]
+			series := c.series[key]
+			if !clockReversed && backendErr == nil && (series != nil || c.canSeed[key]) {
+				probe := c.prepareQuotaProbe(ctx, be, acc, st, c.app.Now, false)
+				c.checkProjectedQuotaScope(key, probe, generation, entry, now, writable)
+				if known && writable && c.retainProjectedQuota(key, probe, generation, &prior, &row, local, entry, now) {
+					c.retained[key] = prior
+				}
+			}
+			report.Accounts[i] = row
+			continue
+		}
 		row.State = constants.QuotaUnavailable
 		// The baseline and earlier requests can outlast this capture's expiry.
 		var probe quotaProbe
@@ -260,7 +310,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			reverseClock()
 		}
 		revokeUnavailableSeed := func(at time.Time) error {
-			if probe.savedChecked && !clockReversed && !at.Before(probeAt) && !at.Before(latestForecastAt) && c.revokeHistorySeed != nil {
+			if !gapsOnly && probe.savedChecked && !clockReversed && !at.Before(probeAt) && !at.Before(latestForecastAt) && c.revokeHistorySeed != nil {
 				return c.revokeHistorySeed(key, generation)
 			}
 			return nil
@@ -276,7 +326,6 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			continue
 		}
 		series := c.series[key]
-		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
 		series.discardLiveCacheConflicts(entry, probeAt)
 		var view usageView
 		if cached && entry.Origin == constants.UsageOriginRemote {
@@ -296,7 +345,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			blocked = constants.QuotaCooldown
 		}
 		if live {
-			if blocked == "" && c.app.usageClient == nil {
+			if blocked == "" && (gapsOnly || c.app.usageClient == nil) {
 				blocked = constants.QuotaUnavailable
 			}
 			if blocked != "" {
@@ -309,6 +358,10 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 					row.Usage = view.report()
 				}
 				row.State = blocked
+				if prior, ok := previous[key]; gapsOnly && ok && writable && !clockReversed && !localReset[key] &&
+					c.retainProjectedQuota(key, probe, generation, &prior, &row, local, entry, probeAt) {
+					c.retained[key] = prior
+				}
 				report.Accounts[i] = row
 				continue
 			}
@@ -342,7 +395,7 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		}
 		changed := series != nil && (series.scope != scope || series.live != live)
 		generationChanged := series != nil && series.generation != generation
-		if changed && !generationChanged && c.revokeHistorySeed != nil {
+		if changed && !generationChanged && (!gapsOnly || blocked == "") && c.revokeHistorySeed != nil {
 			if err := c.revokeHistorySeed(key, generation); err != nil {
 				return report, nil, err
 			}
@@ -401,7 +454,12 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 					row.liveFileSampledAt = completed
 				}
 				row.Forecasts, samples = c.appendSamples(key, series, view, samples)
-				cache.upsert(usageEntry{Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote, ObservedAt: probeAt, CapturedAt: acc.CapturedAt, Windows: windows})
+				entry := usageEntry{Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote, ObservedAt: probeAt, CapturedAt: acc.CapturedAt, Windows: windows}
+				if !live {
+					entry.ResponseAt = completed
+					savedResponses[key] = true
+				}
+				cache.upsert(entry)
 			} else {
 				row.State = constants.QuotaRequestFailed
 				entry, _ = cache.byAccount(acc.Tool, acc.Name)
@@ -418,6 +476,23 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 			view = fallback[key]
 		}
 		row.Usage = view.report()
+		if !view.empty() && !live && !clockReversed && row.State == constants.QuotaCacheReplay {
+			prior, known := previous[key]
+			if !known && series.seedHistory && view.Delivery == constants.UsageDeliveryCacheReplay && view.ObservedAt.Equal(entry.ObservedAt) {
+				prior, known = c.restoreSavedQuotaResponse(key, series, entry, probeAt, displayProjection)
+			}
+			if known && !prior.live && prior.scope == scope && prior.generation == generation {
+				if !displayProjection {
+					row.Forecasts = prior.forecasts
+				} else if (prior.hasCurrentNumericForecast(probeAt) || slices.ContainsFunc(prior.forecasts, func(f usagelimit.Forecast) bool { return len(f.Trend) >= 2 })) &&
+					prior.project(&row, view, entry, probeAt) {
+					c.retained[key] = prior
+				}
+				if len(row.Forecasts) > 0 && probeAt.After(latestForecastAt) {
+					latestForecastAt = probeAt
+				}
+			}
+		}
 		if !displayProjection && !responseRejected && row.RequestAuthentication == "" && len(row.Forecasts) == 0 {
 			for _, w := range usagelimit.Normalize(view.Windows) {
 				estimateAt := c.app.Now().UTC()
@@ -456,12 +531,22 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 	if err := ctx.Err(); err != nil {
 		return report, nil, err
 	}
-	if writable && (cacheChanged || includeLocalUsage && c.sharedCodexAccount == "") {
-		saveUsageCache(c.app.Paths.UsageCacheFile(), cache)
-	}
 	report.ObservedAt = c.app.Now().UTC()
 	if clockReversed || report.ObservedAt.Before(latestForecastAt) {
 		samples = c.discardQuotaClockEvidence(&report, samples)
+	}
+	if writable && (cacheChanged || includeLocalUsage && !gapsOnly && c.sharedCodexAccount == "") {
+		for i := range cache.Entries {
+			entry := &cache.Entries[i]
+			if savedResponses[toolAccount{entry.Tool, entry.Account}] {
+				if clockReversed || report.ObservedAt.Before(latestForecastAt) {
+					entry.ResponseAt = time.Time{}
+				} else {
+					entry.SnapshotAt = report.ObservedAt
+				}
+			}
+		}
+		saveUsageCache(c.app.Paths.UsageCacheFile(), cache)
 	}
 	if c.reportForecastTrend {
 		// Retained rows share these forecasts, so they cannot revive expired evidence.
@@ -476,13 +561,82 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 		}
 	}
 	for key, prior := range c.retained {
-		prior.snapshotAt = report.ObservedAt
-		c.retained[key] = prior
+		if prior.snapshotAt.IsZero() {
+			prior.snapshotAt = report.ObservedAt
+			c.retained[key] = prior
+		}
 	}
 	for i, acc := range captured {
 		report.Accounts[i].SharedConfigLoginAt = c.app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
 	}
 	return report, samples, ctx.Err()
+}
+
+func quotaLocalResetChanged(local usageView, cached usageEntry) bool {
+	return local.Delivery == constants.UsageDeliveryLocalFile && cached.Origin == constants.UsageOriginRemote &&
+		slices.ContainsFunc(local.Windows, func(current usagelimit.Window) bool {
+			return !current.ResetsAt.IsZero() && slices.ContainsFunc(cached.Windows, func(prior usagelimit.Window) bool {
+				return current.ID == prior.ID && current.Minutes == prior.Minutes && !current.ResetsAt.Equal(prior.ResetsAt)
+			})
+		})
+}
+
+func (c *quotaCollector) restoreSavedQuotaResponse(key toolAccount, series *quotaSeries, entry usageEntry, now time.Time, preserveResponseTime bool) (quotaSampledRow, bool) {
+	responseAt := entry.ResponseAt
+	if responseAt.IsZero() || responseAt.Before(entry.ObservedAt) || entry.SnapshotAt.Before(responseAt) || entry.SnapshotAt.After(now) ||
+		accountGeneration(entry.CapturedAt) != series.generation || now.Sub(responseAt) >= usagelimit.ForecastMaxAge ||
+		(entry.ProbedAt != nil && !entry.ProbedAt.Before(responseAt)) {
+		return quotaSampledRow{}, false
+	}
+	recordedWindows := make(map[quotaWindowKey]bool, len(entry.Windows))
+	for _, point := range c.history {
+		if point.Tool == key.tool && point.Account == key.account && point.At.Equal(responseAt) {
+			window := quotaWindowKey{point.Window.ID, point.Window.Minutes}
+			if recordedWindows[window] {
+				return quotaSampledRow{}, false
+			}
+			recordedWindows[window] = true
+		}
+	}
+	if len(recordedWindows) != len(entry.Windows) {
+		return quotaSampledRow{}, false
+	}
+	estimateAt := now
+	if preserveResponseTime {
+		estimateAt = responseAt
+	}
+	forecasts := []usagelimit.Forecast{}
+	for _, window := range entry.Windows {
+		if !window.ResetsAt.After(now) {
+			return quotaSampledRow{}, false
+		}
+		wk := quotaWindowKey{window.ID, window.Minutes}
+		if !recordedWindows[wk] {
+			return quotaSampledRow{}, false
+		}
+		delete(recordedWindows, wk)
+		points := recentQuotaSamples(c.history, key, series.generation, wk, window.ResetsAt, responseAt.Add(time.Nanosecond))
+		if len(points) == 0 {
+			return quotaSampledRow{}, false
+		}
+		last := points[len(points)-1]
+		if !last.At.Equal(responseAt) || last.Window.UsedPercent != window.UsedPercent {
+			return quotaSampledRow{}, false
+		}
+		f := usagelimit.Estimate(points, estimateAt)
+		if c.reportForecastTrend {
+			f.Trend = quotaForecastTrend(points)
+		}
+		forecasts = append(forecasts, f)
+	}
+	view := usageView{
+		Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt,
+		Windows: entry.Windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: responseAt,
+	}
+	return quotaSampledRow{
+		scope: series.scope, generation: series.generation, snapshotAt: entry.SnapshotAt, responseAt: responseAt,
+		usage: *view.report(), forecasts: forecasts,
+	}, true
 }
 
 func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, samples []quotaHistorySample) []quotaHistorySample {
@@ -496,6 +650,10 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 		}
 		if row.liveFileSampledAt.After(report.ObservedAt) {
 			row.liveFileSampledAt = time.Time{}
+		}
+		if row.SampledSnapshotAt != "" {
+			row.State, row.SampledSnapshotAt = constants.ForecastClockReversed, ""
+			row.Usage.Observation = &usageObservation{Delivery: constants.UsageDeliveryCacheReplay, TimeBasis: constants.UsageTimeBasisUnknown}
 		}
 		for j := range row.Forecasts {
 			f := &row.Forecasts[j]
@@ -591,7 +749,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		return report, err
 	}
 	inventory := captured
-	ctx = secret.WithReadCache(ctx)
+	ctx = secret.WithReadAttemptCache(ctx)
 	cache, cacheReadable := loadUsageCache(app.Paths.UsageCacheFile())
 	cache.discardObsoleteProviderReadings(inventory, now)
 	var be secret.Backend
@@ -646,21 +804,8 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 			if be != nil {
 				probe = collector.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return report.ObservedAt }, false)
 			}
-			scope := quotaProbeScope(probe.saved, acc.Tool)
-			series := collector.series[key]
-			liveEligible := series != nil && series.live && series.generation == generation &&
-				scope == (quotaRequestScope{}) && probe.readLive != nil
 			entry, _ := originalCache.byAccount(key.tool, key.account)
-			if liveEligible && cacheReadable {
-				series.discardLiveCacheConflicts(entry, report.ObservedAt)
-			}
-			if series != nil && series.live {
-				if !liveEligible {
-					collector.discardQuotaContinuity(key)
-				}
-			} else if scope == (quotaRequestScope{}) || (series != nil && (series.generation != generation || series.scope != scope)) {
-				collector.discardQuotaContinuity(key)
-			}
+			collector.checkProjectedQuotaScope(key, probe, generation, entry, report.ObservedAt, cacheReadable)
 			if prior, ok := collector.retained[key]; ok && prior.generation == generation {
 				projected, _ := cache.byAccount(key.tool, key.account)
 				// The local resolver can replace a remote entry with a fully elapsed
@@ -669,10 +814,8 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 				var restored bool
 				switch {
 				case localReset:
-				case !prior.live && prior.scope == scope:
-					restored = prior.project(&row, view, entry, report.ObservedAt)
-				case collector.sharedCodexAccount == "" && prior.live && liveEligible && cacheReadable && series.scope == prior.scope:
-					restored = collector.projectRetainedLiveQuota(key, probe, &prior, &row, view, entry, report.ObservedAt)
+				case !prior.live || cacheReadable:
+					restored = collector.retainProjectedQuota(key, probe, generation, &prior, &row, view, entry, report.ObservedAt)
 				}
 				if restored {
 					next[key] = prior
@@ -689,6 +832,34 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		report.Accounts[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
 	}
 	return report, ctx.Err()
+}
+
+func (c *quotaCollector) checkProjectedQuotaScope(key toolAccount, probe quotaProbe, generation string, entry usageEntry, now time.Time, cacheReadable bool) {
+	scope := quotaProbeScope(probe.saved, key.tool)
+	series := c.series[key]
+	if series != nil && series.live {
+		if series.generation != generation || scope != (quotaRequestScope{}) || probe.readLive == nil {
+			c.discardQuotaContinuity(key)
+		} else if cacheReadable {
+			series.discardLiveCacheConflicts(entry, now)
+		}
+	} else if scope == (quotaRequestScope{}) || (series != nil && (series.generation != generation || series.scope != scope)) {
+		c.discardQuotaContinuity(key)
+	}
+}
+
+func (c *quotaCollector) retainProjectedQuota(key toolAccount, probe quotaProbe, generation string, prior *quotaSampledRow, row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {
+	if prior.generation != generation {
+		return false
+	}
+	scope := quotaProbeScope(probe.saved, key.tool)
+	if !prior.live {
+		return prior.scope == scope && prior.project(row, view, entry, now)
+	}
+	series := c.series[key]
+	return c.sharedCodexAccount == "" && scope == (quotaRequestScope{}) && probe.readLive != nil &&
+		series != nil && series.live && series.generation == generation && series.scope == prior.scope &&
+		c.projectRetainedLiveQuota(key, probe, prior, row, view, entry, now)
 }
 
 // A newer cache entry can invalidate a live window, but it cannot supply a sample.

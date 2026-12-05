@@ -115,6 +115,8 @@ type usageEntry struct {
 	ModTimeUnix int64               `json:"mod_time_unix,omitempty"`
 	ObservedAt  time.Time           `json:"observed_at"`
 	CapturedAt  time.Time           `json:"captured_at,omitzero"`
+	ResponseAt  time.Time           `json:"response_at,omitzero"`
+	SnapshotAt  time.Time           `json:"snapshot_at,omitzero"`
 	Windows     []usagelimit.Window `json:"windows"`
 	// ProbedAt is when a usage request for this account last failed. It holds
 	// the next request back for usageReadingTTL. A new reading replaces the

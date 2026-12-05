@@ -24,13 +24,15 @@ import (
 // The mutex is load-bearing: a listing (`accountReadings`) shares one cached
 // context across the goroutines that read snapshot payloads concurrently.
 type readCache struct {
-	mu    sync.Mutex
-	items map[string]cacheEntry
+	mu          sync.Mutex
+	items       map[string]cacheEntry
+	cacheErrors bool
 }
 
 type cacheEntry struct {
 	value []byte
 	found bool
+	err   error
 }
 
 type cacheKey struct{}
@@ -40,6 +42,11 @@ type cacheKey struct{}
 // most one backend hit. Wrap the backend with Cached for the cache to apply.
 func WithReadCache(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cacheKey{}, &readCache{items: map[string]cacheEntry{}})
+}
+
+// WithReadAttemptCache also reuses errors within a single read-only pass.
+func WithReadAttemptCache(ctx context.Context) context.Context {
+	return context.WithValue(ctx, cacheKey{}, &readCache{items: map[string]cacheEntry{}, cacheErrors: true})
 }
 
 func cacheFrom(ctx context.Context) *readCache {
@@ -87,10 +94,13 @@ func (c cachingBackend) Get(ctx context.Context, key string) ([]byte, bool, erro
 		return c.inner.Get(ctx, key)
 	}
 	if e, ok := cache.lookup(key); ok {
-		return e.value, e.found, nil
+		return e.value, e.found, e.err
 	}
 	value, found, err := c.inner.Get(ctx, key)
 	if err != nil {
+		if cache.cacheErrors {
+			cache.store(key, cacheEntry{value: value, found: found, err: err})
+		}
 		return value, found, err
 	}
 	cache.store(key, cacheEntry{value: value, found: found})

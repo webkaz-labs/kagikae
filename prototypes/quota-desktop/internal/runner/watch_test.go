@@ -71,6 +71,13 @@ func TestMain(m *testing.M) {
 			os.Exit(3)
 		}
 		withTrend := slices.Contains(args, "--include-local-usage")
+		gaps := ""
+		if withTrend && projection == "1" {
+			gaps = "1"
+		}
+		if os.Getenv("KAE_QUOTA_REFRESH_GAPS") != gaps {
+			os.Exit(3)
+		}
 		trend := os.Getenv("KAE_QUOTA_FORECAST_TREND")
 		if withTrend && trend != "1" || !withTrend && trend != "" {
 			os.Exit(3)
@@ -156,6 +163,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_QUOTA_LIVE_FILE_STATUS", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_USED", "1")
 	t.Setenv("KAE_QUOTA_REFRESH_PROJECTION", "0")
+	t.Setenv("KAE_QUOTA_REFRESH_GAPS", "1")
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

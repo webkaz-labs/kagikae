@@ -108,8 +108,9 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 			}
 			// A local reading is deliberately present; watch must use GET.
 			writeFile(t, filepath.Join(app.Env.Home, ".claude", "usage-exact.json"), refetchBody)
+			var rollout string
 			if tool == constants.ToolCodex {
-				writeRollout(t, sharedCodexHome(app), quotaIdentityCanary)
+				rollout = writeRollout(t, sharedCodexHome(app), quotaIdentityCanary)
 			}
 			hits := 0
 			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -176,13 +177,48 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 					}
 				}
 			}
-			// A new run can replay the shared cache but cannot seed an estimate
-			// from the persisted three points.
+			// Replay reads the three responses from history with their original times.
 			replayCollector := newQuotaCollectorWithHistory(app, history.Samples)
 			replay, samples, err := replayCollector.tick(t.Context())
-			if err != nil || len(samples) != 0 || hits != 3 || replay.Accounts[0].State != constants.QuotaCacheReplay || replay.Accounts[0].Forecasts[0].State != constants.ForecastInsufficientHistory || replay.Accounts[0].Forecasts[0].Basis != constants.UsageTimeBasisUnknown {
+			if err != nil || len(samples) != 0 || hits != 3 || replay.Accounts[0].State != constants.QuotaCacheReplay || replay.Accounts[0].Forecasts[0].State != constants.ForecastNumeric || replay.Accounts[0].Usage.Observation.At != "" {
 				t.Fatalf("cache replay used as a history confirmation: %+v samples=%d hits=%d err=%v", replay, len(samples), hits, err)
 			}
+			if rollout != "" {
+				if err := os.Remove(rollout); err != nil {
+					t.Fatal(err)
+				}
+			}
+			projecting := newQuotaCollectorWithHistory(app, history.Samples)
+			projecting.reportForecastTrend = true
+			projection, samples, err := projecting.tickWithUsage(t.Context(), true, nil)
+			projected := projection.Accounts[0]
+			if err != nil || len(samples) != 0 || hits != 3 || projected.SampledSnapshotAt != clock.UTC().Format(time.RFC3339Nano) ||
+				projected.Usage.Observation.At != report.Accounts[0].Usage.Observation.At || len(projected.Forecasts[0].Trend) != 3 {
+				t.Fatalf("the overview lost verified original evidence: %+v samples=%d hits=%d err=%v", projected, len(samples), hits, err)
+			}
+			extra := history.Samples[len(history.Samples)-1]
+			extra.Window.ID, extra.Window.Minutes = constants.UsageWindowSevenDay, 10080
+			mismatched := newQuotaCollectorWithHistory(app, append(slices.Clone(history.Samples), extra))
+			report, samples, err = mismatched.tickWithUsage(t.Context(), true, nil)
+			if err != nil || len(samples) != 0 || hits != 3 || report.Accounts[0].State != constants.QuotaCacheReplay ||
+				len(report.Accounts[0].Forecasts) != 0 {
+				t.Fatalf("a cache that omits a recorded window supplied a forecast: %+v samples=%d hits=%d error=%v", report.Accounts, len(samples), hits, err)
+			}
+			cachePath := app.Paths.UsageCacheFile()
+			cache, _ := loadUsageCache(cachePath)
+			entry, _ := cache.byAccount(tool, "main")
+			duplicate := entry
+			duplicate.Windows = append(slices.Clone(entry.Windows), entry.Windows[0])
+			cache.upsert(duplicate)
+			saveUsageCache(cachePath, cache)
+			mismatched = newQuotaCollectorWithHistory(app, append(slices.Clone(history.Samples), extra))
+			report, samples, err = mismatched.tickWithUsage(t.Context(), true, nil)
+			if err != nil || len(samples) != 0 || hits != 3 || report.Accounts[0].State != constants.QuotaCacheReplay ||
+				len(report.Accounts[0].Forecasts) != 0 {
+				t.Fatalf("a duplicate window stood in for a missing window: %+v samples=%d hits=%d error=%v", report.Accounts, len(samples), hits, err)
+			}
+			cache.upsert(entry)
+			saveUsageCache(cachePath, cache)
 			clock = start.Add(30 * time.Minute)
 			resumed, newSamples, err := replayCollector.tick(t.Context())
 			if err != nil || len(newSamples) != 1 || hits != 4 || resumed.Accounts[0].State != constants.QuotaSampled || resumed.Accounts[0].Forecasts[0].State != constants.ForecastNumeric {
@@ -1392,6 +1428,95 @@ func TestQuotaWatchMarksOnlyOptedInStdinProjection(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestQuotaGapRefreshKeepsFreshRowsAndProviderBackoff(t *testing.T) {
+	app := testApp(t, map[string]string{constants.QuotaRefreshGapsEnv: "1", constants.QuotaRefreshProjectionEnv: "1"})
+	const tool = constants.ToolClaude
+	quotaTestAccount(t, app, tool, "main", "")
+	quotaTestAccount(t, app, tool, "side", "")
+	now := app.Now().UTC()
+	clock := now
+	updated := make(chan time.Time, 1)
+	app.Now = func() time.Time {
+		select {
+		case clock = <-updated:
+		default:
+		}
+		return clock
+	}
+	windows := []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 34, ResetsAt: now.Add(time.Hour)}}
+	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{
+		{Tool: tool, Account: "main", Origin: constants.UsageOriginRemote, ObservedAt: now, Windows: windows},
+		{Tool: tool, Account: "side", Origin: constants.UsageOriginRemote, ObservedAt: now.Add(-9 * time.Minute), Windows: windows},
+	}})
+	history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{{
+		Tool: tool, Account: "main", AccountGeneration: accountGeneration(now),
+		Sample: usagelimit.Sample{At: now, Window: windows[0]},
+	}}}
+	if err := commitQuotaHistory(app.quotaHistoryFile(), history); err != nil {
+		t.Fatal(err)
+	}
+	hits := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		hits++
+		return &http.Response{StatusCode: http.StatusTooManyRequests, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})}
+	output, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { output.Close(); writer.Close() })
+	stdout := os.Stdout
+	os.Stdout = writer
+	t.Cleanup(func() { os.Stdout = stdout })
+	ctx, cancel := context.WithCancel(t.Context())
+	ready := make(chan struct{})
+	done := make(chan int, 1)
+	go func() {
+		done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, make(chan time.Time),
+			quotaFlags{includeLocalUsage: true}, &quotaRefreshInput{ready: ready})
+		close(done)
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	decoder := json.NewDecoder(output)
+	decode := func() quotaSnapshot {
+		t.Helper()
+		if err := output.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		var report quotaSnapshot
+		if err := decoder.Decode(&report); err != nil || len(report.Accounts) != 2 {
+			t.Fatalf("invalid watch reply: %+v, error=%v", report, err)
+		}
+		return report
+	}
+	if baseline, first := decode(), decode(); baseline.Phase != constants.QuotaPhaseBaseline || first.Accounts[1].State != constants.QuotaCacheReplay {
+		t.Fatalf("initial data missed the cache: %+v, %+v", baseline, first)
+	}
+	file := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, "main"), "usage-exact.json")
+	writeFile(t, file, fmt.Sprintf(`{"fiveHour":{"usedPercent":34,"resetsAt":%d}}`, now.Add(2*time.Hour).Unix()))
+	recorded := now.Add(time.Minute)
+	if err := os.Chtimes(file, recorded, recorded); err != nil {
+		t.Fatal(err)
+	}
+	for i, wantSide := range []string{constants.QuotaRequestFailed, constants.QuotaCooldown} {
+		updated <- now.Add(time.Duration(i+2) * time.Minute)
+		ready <- struct{}{}
+		report := decode()
+		if !report.RefreshProjection || report.Accounts[1].State != wantSide ||
+			report.Accounts[0].Usage == nil || report.Accounts[0].Usage.Windows[0].UsedPercent != 34 {
+			t.Fatalf("gap refresh missed a reading or changed the fresh row: %+v", report.Accounts)
+		}
+	}
+	close(ready)
+	if code := <-done; code != constants.ExitOK || hits != 1 {
+		t.Fatalf("watch exit=%d, requests=%d; want one uncached attempt", code, hits)
+	}
+	stored, err := loadQuotaHistory(app.quotaHistoryFile())
+	if err != nil || !slices.Equal(stored.Samples, history.Samples) {
+		t.Fatalf("displayed reset and failed request changed saved history: %+v, error=%v", stored, err)
 	}
 }
 

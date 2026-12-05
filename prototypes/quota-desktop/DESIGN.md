@@ -231,9 +231,9 @@ Acceptance checks:
 - The watch and saved overview request the [shared Claude reading](../../docs/CLI.md#claude-statusline-input)
   separately from account rows. Both All and the Claude filter can show the
   shared reading, including when there are no registered Claude accounts.
-  The overview puts it below the Claude account rows. When those rows are
-  visible, disclose the windows on demand while keeping the explicit official
-  quota check available. Omit the shared card when one visible Claude account
+  When Claude account rows are visible, their header has an info icon. It
+  opens the separate shared record below the accounts and keeps the explicit
+  official quota check available. Omit the disclosure when one visible Claude account
   already displays the same set of locally sourced windows, including cache
   replays. Compare usage and known reset times at whole-second precision.
   The shared record retains its independent evidence.

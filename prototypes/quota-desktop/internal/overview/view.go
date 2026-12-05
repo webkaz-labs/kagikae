@@ -28,6 +28,9 @@ func (a *App) View(c *ui.Context) {
 		a.chooseFilter("")
 	}
 	shared := a.overviewSharedClaudeQuota(now)
+	if shared == nil {
+		a.sharedClaudeOpen = false
+	}
 	sharedFocusGone := a.focusTarget == sharedClaudeDisclosureKey && (shared == nil ||
 		!slices.ContainsFunc(a.visibleAccounts(), func(row Account) bool { return row.Tool == "claude" }))
 	officialFocusGone := a.focusTarget == officialClaudeQuotaActionKey && !a.showOfficialClaudeQuota(now)
@@ -292,7 +295,26 @@ func (a *App) currentSharedClaudeQuota(now time.Time) *Reading {
 	return a.sharedClaudeUsage
 }
 
-func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, collapsible bool) {
+func (a *App) sharedQuotaDescription(reading *Reading) string {
+	when := a.text("ageUnknown")
+	if !reading.ObservedAt.IsZero() {
+		when += " · " + a.quotaEvidenceTime(reading, "01/02 15:04")
+	}
+	return a.text("sharedClaudeQuotaExplanation") + " · " + when
+}
+
+func (a *App) sharedQuotaDisclosure(c *ui.Context, reading *Reading) {
+	t := c.Theme()
+	label := a.text("sharedClaudeQuotaCompact")
+	description := a.sharedQuotaDescription(reading)
+	actionButtonBase(c.Key(sharedClaudeDisclosureKey), "info", label, false).Role(ui.RoleDisclosure).
+		Size(22, 22).Padding(0).Center().Shrink(0).TextColor(t.TextMuted).
+		Expanded(a.sharedClaudeOpen).Description(description).Tooltip(label+"\n"+description).
+		FocusBind(&a.focusTarget, sharedClaudeDisclosureKey).HandleInput(ignoreRepeatedActivation).
+		OnClick(func() { a.sharedClaudeOpen = !a.sharedClaudeOpen })
+}
+
+func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, inClaudeGroup bool) {
 	canCheck := a.showOfficialClaudeQuota(now)
 	if reading == nil && !canCheck {
 		return
@@ -302,51 +324,25 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, 
 	ui.Column(c.Key("shared-claude-quota")).FillWidth().Padding(0, t.Space(2)).Gap(t.Space(.5)).Children(func() {
 		check := a.officialQuotaFor(officialClaudeQuotaKey)
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
-			if reading == nil || !collapsible {
+			if reading == nil || !inClaudeGroup {
 				providerMark(c, row.Tool, 14)
 			}
-			label := a.text("claudeQuota")
 			if reading != nil {
-				label = a.text("sharedClaudeQuota")
-				if collapsible {
-					label = a.text("sharedClaudeQuotaCompact")
-				}
-			}
-			if reading != nil {
-				description := a.text("sharedClaudeQuotaExplanation") + " · " + a.text("ageUnknown")
-				if !reading.ObservedAt.IsZero() {
-					description += " · " + a.quotaEvidenceTime(reading, "01/02 15:04")
-				}
-				if collapsible {
-					ui.ButtonBase(c.Key(sharedClaudeDisclosureKey)).Role(ui.RoleDisclosure).Label(label).
-						Expanded(a.sharedClaudeOpen).Padding(t.Space(.5), t.Space(1)).Radius(t.Radius).
-						Description(description).Tooltip(description).FocusBind(&a.focusTarget, sharedClaudeDisclosureKey).
-						HandleInput(ignoreRepeatedActivation).OnClick(func() { a.sharedClaudeOpen = !a.sharedClaudeOpen }).Children(func() {
-						ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-							angle := float32(180)
-							if a.sharedClaudeOpen {
-								angle = -90
-							}
-							ui.Icon(c, actionIcons["back"]).Size(10, 10).Rotate(angle).AccessHidden(true)
-							ui.Text(c, label).FontSize(t.Rem(.78))
-						})
-					})
-				} else {
-					ui.Text(c, label).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2).
-						Description(description).Tooltip(description)
-				}
-				if (!collapsible || a.sharedClaudeOpen) && len(currentWindows(row, now)) > 1 && a.readingStale(row, now) {
+				description := a.sharedQuotaDescription(reading)
+				ui.Text(c, a.text("sharedClaudeQuota")).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2).
+					Description(description).Tooltip(description)
+				if len(currentWindows(row, now)) > 1 && a.readingStale(row, now) {
 					ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
 				}
 			} else {
-				ui.Text(c, label).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2)
+				ui.Text(c, a.text("claudeQuota")).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2)
 			}
 			if canCheck {
 				a.officialQuotaButton(c, officialClaudeQuotaKey, check)
 				a.officialQuotaStatus(c, check)
 			}
 		})
-		if reading != nil && (!collapsible || a.sharedClaudeOpen) {
+		if reading != nil {
 			a.accountMeters(c, row, now)
 		}
 		if canCheck {
@@ -511,7 +507,12 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 	accountIndex := make(map[string]int, len(rows))
 	actionSlots := 0
 	last := ""
-	showShared := shared != nil || a.showOfficialClaudeQuota(now)
+	claudeInList := slices.ContainsFunc(rows, func(row Account) bool { return row.Tool == "claude" })
+	sharedCard := shared
+	if claudeInList && !a.sharedClaudeOpen {
+		sharedCard = nil
+	}
+	showShared := sharedCard != nil || a.showOfficialClaudeQuota(now)
 	sharedInClaudeGroup := false
 	for i, row := range rows {
 		counts[row.Tool]++
@@ -565,11 +566,11 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 				a.automaticRenewalConsent(c)
 				a.claudeRenewalOverview(c)
 			case "provider":
-				a.providerRow(c, ref.key, counts[ref.key])
+				a.providerRow(c, ref.key, counts[ref.key], shared)
 			case "account":
 				a.accountRow(c, rows[accountIndex[ref.key]], now, actionSlots)
 			case "shared-claude":
-				a.sharedClaudeQuota(c, shared, now, sharedInClaudeGroup)
+				a.sharedClaudeQuota(c, sharedCard, now, sharedInClaudeGroup)
 			case "empty":
 				key := "empty"
 				if showSearchEmpty {
@@ -590,12 +591,17 @@ func (a *App) accountCountLabel(count int) string {
 	return fmt.Sprintf(a.text("providerAccountCount"), count)
 }
 
-func (a *App) providerRow(c *ui.Context, tool string, count int) {
+func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading) {
 	t := c.Theme()
 	countLabel := a.accountCountLabel(count)
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Role(ui.RoleHeading).Level(2).Label(tool + " · " + countLabel).Children(func() {
-		toolIdentity(c, tool)
-		ui.Text(c, fmt.Sprint(count)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Role(ui.RoleHeading).Level(2).Label(tool + " · " + countLabel).Children(func() {
+			toolIdentity(c, tool)
+			ui.Text(c, fmt.Sprint(count)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		})
+		if tool == "claude" && shared != nil {
+			a.sharedQuotaDisclosure(c, shared)
+		}
 		ui.Box(c).Grow(1).Height(1).Background(t.Border.Alpha(.4)).AccessHidden(true)
 	})
 }

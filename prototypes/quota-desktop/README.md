@@ -352,9 +352,9 @@ Enable becomes available after a successful retry.
 Per-account re-login deadlines stay in account details.
 See [Automatic login maintenance](../../docs/CLI.md#automatic-login-maintenance).
 
-With a compatible CLI, the latest Claude reading from a shared store appears
-under **Unassigned record** in the overview. The tooltip explains that the
-record has no verified owner. A current global account selection does not
+With a compatible CLI, the info icon in the Claude group opens the latest
+**Unassigned record** when there are visible Claude account rows. Its tooltip
+explains that the record has no verified owner. A current global account selection does not
 identify who wrote the shared file. The overview omits the card when a visible
 Claude account row already shows the same local or cached local readings, with
 matching usage and reset times to the second.
@@ -936,7 +936,8 @@ CLI が Claude の更新はオフでジョブの削除が未完了と報告す�
 ジョブの所有者が不明な場合は、確認してから削除を再試行してください。再試行に成功すると有効にできます。
 アカウントごとの再ログイン期限は詳細で確認できます。
 
-対応する CLI では、Claude の共有ストアの最新記録を概要の「未照合の記録」に表示します。
+対応する CLI では、概要の Claude 見出しにある情報アイコンから「未照合の記録」を開けます。
+Claude の行がないときは共有ストアの記録を一覧に表示します。
 現在のアカウント選択だけでは、その共有ファイルの書き込み元は特定できません。
 表示中の Claude アカウント行に、使用率と秒単位のリセット時刻がすべて一致する端末内の記録があれば、概要のカードを省きます。
 キャッシュから読み直した端末内の記録も対象です。

@@ -97,7 +97,7 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 	})
 	cmd.Env = append(env, localUsageRecordedAtEnv)
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
-		cmd.Env = append(cmd.Env, separateSharedClaudeEnv)
+		cmd.Env = append(cmd.Env, separateSharedClaudeEnv, quotaPastWindowsEnv)
 	}
 	if slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, quotaForecastTrendEnv+"=1", quotaManagedLoginEnv+"=1")

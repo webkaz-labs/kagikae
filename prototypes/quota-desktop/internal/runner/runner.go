@@ -21,6 +21,8 @@ const separateSharedClaudeEnv = "KAE_CLAUDE_SHARED_QUOTA=1"
 
 const localUsageRecordedAtEnv = "KAE_LOCAL_USAGE_RECORDED_AT=1"
 
+const quotaPastWindowsEnv = "KAE_QUOTA_PAST_WINDOWS=1"
+
 const lsGlobalSelectionEnv = "KAE_LS_GLOBAL_SELECTION=1"
 
 const reviewedChromeProfileEnv = "KAE_RELOGIN_REVIEWED_CHROME_PROFILE="
@@ -108,7 +110,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	cmd.Dir = request.Dir
 	cmd.Env = withoutQuotaHandoff(cmd.Environ())
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
-		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, separateSharedClaudeEnv)
+		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, separateSharedClaudeEnv, quotaPastWindowsEnv)
 	}
 	if slices.Equal(request.Args, []string{"sessions", "codex", "--json"}) {
 		cmd.Env = append(cmd.Env, sessionsParentThreadIDEnv)

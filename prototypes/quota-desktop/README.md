@@ -409,7 +409,9 @@ for automatic-renewal status and cached account data.
 Each reading keeps its original source and timestamp. For a local file, the
 account details show the update time and the unknown reading time side by side.
 After a reset, the row uses a reset glyph. Previous usage remains available
-with its original evidence in the row details.
+with its original evidence in the row details. Account-owned Claude statusline
+records provide the reset glyph on startup. Codex rows show the periods present
+in the reading.
 In the default mode the source label's help explains retained readings. The
 refresh control's help describes how the selected mode updates the overview.
 Select the row for its original source and full observation/reset dates. If a later projection
@@ -810,6 +812,8 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 記録が欠けていても5時間枠と週間枠の位置を保ちます。「—」は記録がない枠を示します。
 取得した使用率の横にリセットまでの時間を表示します。100%に達した枠では時刻も表示します。
 記録されたリセット時刻を過ぎた枠はリセットの印で示し、以前の使用率は行の詳細で確認できます。
+アカウントを照合できた Claude のステータスライン記録では、起動時からリセットの印を表示します。
+Codex の行には、記録に含まれる利用枠だけを表示します。
 行を開くと、リセット・取得時刻・予測を詳しく確認できます。ツールチップにも
 リセット情報が出ます。古い記録は時計と無彩色で示し、自動更新できない場合は
 状態アイコンのツールチップで理由を確認できます。有効なグローバルの

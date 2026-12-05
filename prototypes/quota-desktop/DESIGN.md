@@ -109,16 +109,17 @@ Acceptance checks:
 - Account rows include compact meters for every available window, with its
   duration and numerical used percentage. The All filter gives the inventory count. Each tool heading gives its
   matching account count. Scroll the list to reach every matching account.
-  At standard text size, the 5h and 7d columns share meter positions across
-  accounts, including rows with a forecast or an extra action. At narrower
-  widths, put the name above the meters. At larger text sizes, give each
+  At standard text size, rows showing both the 5h and 7d columns align across
+  accounts, including rows with a forecast or an extra action. Give a single
+  reported Codex period the full meter width. At narrower widths, put the name
+  above the meters. At larger text sizes, give each
   period its own line. Meters use semantic colors below 80%, from 80% and at
   100%, while selection and focus retain the desktop accent. High contrast uses
   the platform foreground.
   Stale readings have neutral meters and an explicit inline label; a remembered 100% value says Previous rather than asserting a current limit.
-  A missing period shows a neutral dash in its usual position and is announced
-  as unknown. A measured zero has its period, percentage and meter. Other
-  providers show their reported windows and the scope of quota tracking.
+  A missing Claude period shows a neutral dash in its usual position and is
+  announced as unknown. A measured zero has its period, percentage and meter.
+  Codex and other providers show their reported windows and quota scope.
   Fresh periods put a muted countdown beside usage. Once a recorded reset
   time passes, the cell shows a small reset glyph and drops the previous
   percentage. Announce what the record says and preserve the old value in
@@ -711,6 +712,8 @@ countdown or current-limit emphasis. For a stale reading whose recorded reset
 is still in the future, show the recorded date, weekday and time. Reserve the
 reset countdown for a current reading. During collection, a watch sample younger
 than ten minutes can still describe another window with a future reset.
+Account-owned Claude statusline windows carry recorded resets through the first
+overview load. Codex meters use the periods present in the reading.
 Foreground refresh continues to revalidate elapsed resets. An estimate can
 return when the watch publishes a new eligible sample. If a later projection loses those readings,
 retain at most one independent, collapsed previous-overview snapshot containing

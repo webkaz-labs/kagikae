@@ -103,6 +103,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		return
 	}
 	reader := claudeadapter.Claude{}
+	keepPast := mode == claudeUsageSeparate && os.Getenv(constants.QuotaPastWindowsEnv) == "1"
 	for _, acc := range accounts {
 		if acc.Tool != constants.ToolClaude {
 			continue
@@ -134,11 +135,17 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		if previous.Source == constants.UsageSourceLocal && !reading.ModTime.After(previous.ObservedAt) {
 			continue
 		}
-		if fresh := usagelimit.Fresh(reading.Windows, now); len(fresh) > 0 {
-			views[key] = usageView{
-				Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
-				ObservedAt: reading.ModTime.UTC(), Windows: fresh, statusline: true,
-			}
+		fresh := usagelimit.Fresh(reading.Windows, now)
+		if len(fresh) == 0 && (!keepPast || !previous.empty()) {
+			continue
 		}
+		view := usageView{
+			Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
+			ObservedAt: reading.ModTime.UTC(), Windows: fresh, statusline: true,
+		}
+		if keepPast {
+			view.displayWindows = reading.Windows
+		}
+		views[key] = view
 	}
 }

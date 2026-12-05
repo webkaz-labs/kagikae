@@ -246,6 +246,9 @@ func overviewPeriodSlots(row Account, windows []Window) []overviewPeriodSlot {
 	if row.Name != "" && expectsOverviewPeriods(row) {
 		for _, id := range []string{"five_hour", "seven_day"} {
 			i := slices.IndexFunc(windows, func(w Window) bool { return w.ID == id })
+			if i < 0 && row.Tool == "codex" {
+				continue
+			}
 			slots = append(slots, overviewPeriodSlot{id, i})
 		}
 	}
@@ -391,12 +394,14 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 	}
 	short := slices.IndexFunc(windows, func(w Window) bool { return w.ID == "five_hour" })
 	week := slices.IndexFunc(windows, func(w Window) bool { return w.ID == "seven_day" })
+	slots := overviewPeriodSlots(row, windows)
 	columns := 2
-	if c.Preferences().TextScale > 1 || (len(windows) == 1 && short < 0 && week < 0 && (row.Name == "" || !expectsOverviewPeriods(row))) {
+	if c.Preferences().TextScale > 1 || (row.Tool == "codex" && len(slots) == 1) ||
+		(len(windows) == 1 && short < 0 && week < 0 && (row.Name == "" || !expectsOverviewPeriods(row))) {
 		columns = 1
 	}
 	ui.Grid(c).FillWidth().Columns(columns).AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
-		for _, slot := range overviewPeriodSlots(row, windows) {
+		for _, slot := range slots {
 			i := slot.index
 			if i < 0 {
 				a.overviewMeter(c, row, Window{ID: slot.id}, false, old, now)

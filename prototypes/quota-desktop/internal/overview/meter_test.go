@@ -11,7 +11,7 @@ import (
 
 func TestOverviewCompactPeriods(t *testing.T) {
 	a := testApp()
-	row := Account{Tool: "codex", Name: "main", Usage: &Reading{ObservedAt: testNow, Windows: []Window{
+	row := Account{Tool: "claude", Name: "main", Usage: &Reading{ObservedAt: testNow, Windows: []Window{
 		{ID: "window_360", Used: 63, Minutes: 360},
 		{ID: "seven_day", Used: 0, Minutes: 10080},
 	}}}
@@ -21,7 +21,7 @@ func TestOverviewCompactPeriods(t *testing.T) {
 	week, hasWeek := tt.Find("7d")
 	dash, hasDash := tt.Find("—")
 	zero, hasZero := tt.Find("0%")
-	bar, hasBar := tt.Find("codex/main 7d 0% used")
+	bar, hasBar := tt.Find("claude/main 7d 0% used")
 	extra, hasExtra := tt.Find("6h0m")
 	if !hasShort || !hasWeek || !hasDash || !hasZero || !hasBar || !hasExtra || !tt.HasText("63%") {
 		t.Fatalf("missing, measured and extra periods must stay distinguishable: %v", tt.Texts())
@@ -31,7 +31,7 @@ func TestOverviewCompactPeriods(t *testing.T) {
 		t.Fatalf("periods and percentages must align above thin tracks: short=%+v week=%+v dash=%+v zero=%+v bar=%+v extra=%+v",
 			short, week, dash, zero, bar, extra)
 	}
-	if _, ok := tt.Find("codex/main 5h 0% used"); ok {
+	if _, ok := tt.Find("claude/main 5h 0% used"); ok {
 		t.Fatal("a missing period must not have a numerical progress bar")
 	}
 
@@ -46,6 +46,22 @@ func TestOverviewCompactPeriods(t *testing.T) {
 				t.Fatalf("large type must stack the expected periods in order: windows=%v short=%+v week=%+v", windows, short, week)
 			}
 		}
+	}
+}
+
+func TestCodexOverviewOmitsUnreportedPeriods(t *testing.T) {
+	a := testApp()
+	row := Account{Tool: "codex", Name: "main", Usage: &Reading{ObservedAt: testNow, Windows: []Window{
+		{ID: "seven_day", Used: 58, Minutes: 10080, ResetsAt: testNow.Add(time.Hour)},
+	}}}
+	view := ui.NewTester(func(c *ui.Context) { a.overviewMeters(c, row, testNow) }, 220, 160)
+	if view.HasText("5h") || view.HasText("—") || !view.HasText("7d") || !view.HasText("58%") {
+		t.Fatal("the weekly-only reading should display just the weekly meter", view.Texts())
+	}
+	row.Usage.Windows = append(row.Usage.Windows, Window{ID: "five_hour", Used: 25, Minutes: 300, ResetsAt: testNow.Add(time.Hour)})
+	view.Frame()
+	if !view.HasText("5h") || !view.HasText("25%") || !view.HasText("7d") {
+		t.Fatal("the five-hour meter should appear when it is reported", view.Texts())
 	}
 }
 

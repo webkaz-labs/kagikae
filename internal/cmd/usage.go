@@ -40,19 +40,24 @@ const usageBodyLimit = 1 << 20
 
 // usageView is one account's windows as a listing will show them.
 type usageView struct {
-	Source     string
-	ObservedAt time.Time
-	Windows    []usagelimit.Window
-	Delivery   string
-	ResponseAt time.Time
-	RecordedAt time.Time
-	statusline bool
+	Source         string
+	ObservedAt     time.Time
+	Windows        []usagelimit.Window
+	Delivery       string
+	ResponseAt     time.Time
+	RecordedAt     time.Time
+	statusline     bool
+	displayWindows []usagelimit.Window
 }
 
 func (v usageView) empty() bool { return len(v.Windows) == 0 }
 
 func (v usageView) report() *usageJSON {
-	if v.empty() {
+	windows := v.Windows
+	if len(v.displayWindows) != 0 {
+		windows = v.displayWindows
+	}
+	if len(windows) == 0 {
 		return nil
 	}
 	observed := ""
@@ -73,7 +78,7 @@ func (v usageView) report() *usageJSON {
 	}
 	return &usageJSON{
 		Source: v.Source, ObservedAt: observed,
-		Windows:     usagelimit.Normalize(v.Windows),
+		Windows:     usagelimit.Normalize(windows),
 		Observation: observation,
 		recordedAt:  v.RecordedAt,
 	}
@@ -179,7 +184,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 	var probe []account.Account
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
-		if _, ok := views[key]; ok {
+		if !views[key].empty() {
 			continue
 		}
 		entry, found := cache.byAccount(acc.Tool, acc.Name)
@@ -270,7 +275,7 @@ func (app *App) cachedAccountUsages(ctx context.Context, captured []account.Acco
 func replayCachedUsage(views map[toolAccount]usageView, captured []account.Account, now time.Time, cache *usageCache) map[toolAccount]usageView {
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
-		if _, ok := views[key]; ok {
+		if !views[key].empty() {
 			continue
 		}
 		if entry, ok := cache.byAccount(acc.Tool, acc.Name); ok {

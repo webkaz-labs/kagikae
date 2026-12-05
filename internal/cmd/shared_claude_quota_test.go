@@ -103,6 +103,18 @@ func TestClaudeIsolatedStatuslineReplayStaysDisplayOnly(t *testing.T) {
 			t.Fatal("statusline retained its session or credential source")
 		}
 	}
+	clock = reset
+	snapshot, err := app.localQuotaSnapshot(t.Context(), &owners)
+	if err != nil || snapshot.Accounts[0].Usage != nil {
+		t.Fatalf("the ordinary projection should omit elapsed windows: %v", err)
+	}
+	t.Setenv(constants.QuotaPastWindowsEnv, "1")
+	snapshot, err = app.localQuotaSnapshot(t.Context(), &owners)
+	if err != nil || snapshot.Accounts[0].Usage == nil || len(snapshot.Accounts[0].Usage.Windows) != 1 ||
+		!snapshot.Accounts[0].Usage.Windows[0].ResetsAt.Equal(reset) || len(snapshot.Accounts[0].Forecasts) != 0 ||
+		snapshot.Accounts[1].Usage != nil {
+		t.Fatalf("the desktop projection should retain only the owned elapsed window, without forecasting it: %v", err)
+	}
 	for _, path := range []string{app.quotaHistoryFile(), app.Paths.UsageCacheFile()} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("local projection wrote history or cache: %v", err)

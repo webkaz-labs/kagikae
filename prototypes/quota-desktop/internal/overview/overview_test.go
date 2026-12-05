@@ -1314,6 +1314,8 @@ func TestOverviewComparesWindowsAcrossAccountActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	snapshot.Accounts[0].Usage.Windows = append(snapshot.Accounts[0].Usage.Windows,
+		Window{ID: "seven_day", Minutes: 10080, Used: 63, ResetsAt: snapshot.ObservedAt.Add(24 * time.Hour)})
 	other := snapshot.Accounts[0]
 	other.Tool, other.Forecasts = "codex", nil
 	snapshot.Accounts = append(snapshot.Accounts, other)

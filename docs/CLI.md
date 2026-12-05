@@ -2556,8 +2556,8 @@ Subsequent `kae run claude <account>` and explicit
 
 `kae ls account --cached-only --json` and `kae quota watch --json` can include
 `shared_config_login_at` (RFC3339) on Claude accounts with a managed selection
-whose recorded workspace matches the registered account. The value is the local
-update time of the selected shared-config login record. `credential` and `relogin_by`
+whose recorded workspace matches the registered account’s local identity digest.
+The value is the local update time of the selected shared-config login record. `credential` and `relogin_by`
 still describe the saved snapshot. The selection time is local metadata and
 can appear in `--local-only` output. It does not report a login expiry or session
 health and is not saved in quota history.

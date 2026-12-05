@@ -323,8 +323,8 @@ kae completion zsh --install
 補完ファイルを手で書く場合は `kae completion zsh --no-function > ~/.zfunc/_kae` の
 ように `--no-function` を付けます。登録済みファイルの更新は `kae completion --refresh` です。
 
-普段の `claude` と `codex` からも `kae run` と同じ認証を使うには、上の
-読み込み行に `--shared-login` を追加します。
+mise を有効にしている場合は、一度だけ `kae mise shared-login enable` を実行すると、
+普段の `claude` と `codex` も `kae run` と同じ認証で起動します。
 [普段のコマンドで共有設定の認証を使う](docs/GUIDE.ja.md#普段のコマンドで共有設定の認証を使う)
 
 ## 既存Codexセッションの参照

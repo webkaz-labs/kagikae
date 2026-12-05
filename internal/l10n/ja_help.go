@@ -107,6 +107,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae mise init [-P profile] [--auto] [--write]
                                        render the auth-mode tasks + opt-in hook
                                        (bind directories with kae pin instead)
+  kae mise shared-login enable|disable|status
+                                       manage shared-login aliases in mise shells
   kae accounts [-f] [--json]           registered accounts
   kae account rm|rename|set-identity ...
                                        manage a captured account: rm <tool>
@@ -251,6 +253,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae mise init [-P profile] [--auto] [--write]
                                        auth モードのタスクと任意のフックを生成
                                        （ディレクトリの固定には kae pin を使用）
+  kae mise shared-login enable|disable|status
+                                       mise シェルで共有ログインを有効化・解除・確認
   kae accounts [-f] [--json]           登録済みのアカウント
   kae account rm|rename|set-identity ...
                                        登録済みアカウントの管理: rm <tool> <account>

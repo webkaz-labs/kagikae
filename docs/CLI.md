@@ -556,10 +556,20 @@ a saved session's account, see [Resume a conversation under another account](#re
 
 ### Use the managed login from ordinary shell commands
 
-Add `eval "$(kae completion zsh --shared-login)"` to the shell startup file.
-For Bash use `bash` in place of `zsh`. In Fish use
-`kae completion fish --shared-login | source`. This opt-in defines `claude` and
-`codex` shell functions that call `kae run --current <claude|codex> [-- ARGS]`.
+If your shell already uses `mise activate`, run `kae mise shared-login enable`
+once and open a new shell. The command registers the `claude` and `codex` aliases in
+mise's global `conf.d/kagikae-shared-login.toml`. It needs a version of mise
+with [shell alias support](https://mise.jdx.dev/shell-aliases.html).
+Use `kae mise shared-login status` to check registration and
+`kae mise shared-login disable` to remove it. A new shell loads the new setting.
+All three actions support `--json` with `schema_version` and `enabled`.
+When switching from a startup line using `kae completion --shared-login`,
+remove that line so mise alone controls registration.
+
+For a shell without mise activation, use
+`eval "$(kae completion zsh --shared-login)"` in the startup file, substituting
+`bash` for Bash. In Fish use `kae completion fish --shared-login | source`.
+Both setup methods call `kae run --current <claude|codex> [-- ARGS]`.
 Put upstream arguments after `--`. The shared-config launcher's supported
 session arguments and connection rules still apply.
 
@@ -571,8 +581,8 @@ launcher acquires its own lease. For a recorded Pin or independent selection
 without the applicable shell activation, the command asks you to activate it
 before launch. With mise, load the configuration using `mise activate` for your
 shell, then re-enter the directory. With no recorded selection, kae runs the
-ordinary executable. If your shell already defines an alias for either tool,
-remove the alias to let the corresponding function take effect.
+ordinary executable. If you use the shell-function setup, remove any existing
+alias for the same name so the function can take effect.
 
 Use `kae relogin <tool> <account> --scope shared-config` to prepare or renew the
 shared login. Claude needs its provider-owned managed login, and Codex needs its
@@ -939,7 +949,8 @@ consent. Non-interactive mutation requires `--yes`. Repeat `--dir` to include
 project paths beyond the retained bound-directory breadcrumbs.
 
 Discovery covers those directories, the supported completion locations, the
-global mise config and `conf.d/kagikae.toml`. Exact generated content is eligible
+global mise config, `conf.d/kagikae.toml`, and the shared login registration
+(`kind: "mise_shell_aliases"`). Exact generated content is eligible
 for removal; modified, symlinked, missing-directory or inaccessible targets remain
 unresolved. Unregistered projects and custom shell rc code require manual inspection.
 The user-owned `conf.d/kagikae-install.toml` recipe is reported for manual removal

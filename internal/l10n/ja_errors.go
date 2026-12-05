@@ -4,10 +4,13 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
-	"configuration changed while saving":                 "保存中に設定が変更されました",
-	"Chrome profile settings are unavailable":            "Chrome プロファイルの設定を読み取れません",
-	"Use kae edit to change this Chrome profile mapping": "この Chrome プロファイルの割り当ては kae edit で変更してください",
-	"Could not save the Chrome profile mapping":          "Chrome プロファイルの割り当てを保存できませんでした",
+	"the kae executable is no longer available":             "kae の実行ファイルを利用できません",
+	"mise shared-login enable|disable|status":               "kae mise shared-login enable|disable|status を指定してください",
+	"the mise shared login integration has been customized": "mise の共有ログイン設定が個別に編集されています",
+	"configuration changed while saving":                    "保存中に設定が変更されました",
+	"Chrome profile settings are unavailable":               "Chrome プロファイルの設定を読み取れません",
+	"Use kae edit to change this Chrome profile mapping":    "この Chrome プロファイルの割り当ては kae edit で変更してください",
+	"Could not save the Chrome profile mapping":             "Chrome プロファイルの割り当てを保存できませんでした",
 
 	"expected a tool and account, optionally with a Chrome profile selection and revision": "ツールとアカウントを指定してください。Chrome プロファイルと設定の確認値も指定できます",
 	"expected a registered Claude or Codex account":                                        "登録済みの Claude または Codex アカウントを指定してください",

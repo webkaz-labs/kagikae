@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- `kae completion <shell> --shared-login` lets ordinary shell launches use
-  the same managed Claude or Codex login as an explicit shared-config run.
+- `kae mise shared-login enable` registers ordinary Claude and Codex launches
+  with the managed login in mise-activated shells. Other shells can load the
+  same launch behavior with `kae completion <shell> --shared-login`.
 
 - `KAE_QUOTA_REFRESH_PROJECTION=1` enables the existing `refresh_projection`
   JSON field for requested quota watch snapshots in every watch mode.

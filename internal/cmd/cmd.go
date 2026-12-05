@@ -356,6 +356,8 @@ const helpUsage = `Usage:
   kae mise init [-P profile] [--auto] [--write]
                                        render the auth-mode tasks + opt-in hook
                                        (bind directories with kae pin instead)
+  kae mise shared-login enable|disable|status
+                                       manage shared-login aliases in mise shells
   kae accounts [-f] [--json]           registered accounts
   kae account rm|rename|set-identity ...
                                        manage a captured account: rm <tool>

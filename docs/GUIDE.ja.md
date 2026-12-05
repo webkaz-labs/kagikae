@@ -389,7 +389,13 @@ macOS でファイルドライバーを明示すると、アカウントごと�
 
 ### 普段のコマンドで共有設定の認証を使う
 
-zsh では `eval "$(kae completion zsh --shared-login)"` を起動設定に記載します。
+すでにシェルで `mise activate` を使っている場合は、一度だけ
+`kae mise shared-login enable` を実行し、新しいターミナルを開きます。
+シェルの起動設定への追記は不要です。`kae mise shared-login status` で登録を確認し、
+`kae mise shared-login disable` で解除できます。従来の
+`kae completion zsh --shared-login` を起動設定に入れていた場合は、その行を削除してください。
+
+mise を使わない場合は zsh の起動設定に `eval "$(kae completion zsh --shared-login)"` を記載します。
 bash では `zsh` を `bash` に替えます。fish では `kae completion fish --shared-login | source` を使います。
 
 以後、シェルで `claude` や `codex` を起動すると、`kae use` で選択中のアカウントを
@@ -402,7 +408,7 @@ Codex で初めて共有設定の認証を作るときは、公式ログイン�
 有効なディレクトリ固定、独立モード、明示した設定先がある場合はそちらの選択が使われます。
 設定が未反映なら、mise を有効にしてから対象ディレクトリに入り直してください。
 共有設定のセッションをもう一つ開くときは、別の通常のターミナルから起動します。
-既存の `claude` や `codex` のエイリアスがある場合は、シェル関数が使われるよう外してください。
+シェル関数を使う場合は、同名のエイリアスがあれば外してください。
 シェル関数を経由せずに起動するには `command claude` または `command codex` を使います。
 アプリから直接起動したセッションは、アプリ側の認証経路を使います。
 

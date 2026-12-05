@@ -483,7 +483,9 @@ _kae() {
       ;;
     mise)
       if [ "$np" -eq 0 ]; then
-        COMPREPLY=( $(compgen -W "init" -- "$cur") )
+        COMPREPLY=( $(compgen -W "init shared-login" -- "$cur") )
+      elif [ "$np" -eq 1 ] && [ "${pos[0]}" = shared-login ]; then
+        COMPREPLY=( $(compgen -W "enable disable status" -- "$cur") )
       fi
       ;;
   esac
@@ -713,7 +715,9 @@ _kae() {
       ;;
     mise)
       if (( np == 0 )); then
-        compadd -- init
+        compadd -- init shared-login
+      elif (( np == 1 )) && [[ "${pos[1]}" == shared-login ]]; then
+        compadd -- enable disable status
       fi
       ;;
   esac
@@ -961,7 +965,9 @@ function __kae_complete
             end
         case mise
             if test $np -eq 0
-                printf '%s\n' init
+                printf '%s\n' init shared-login
+            else if test $np -eq 1; and test "$pos[1]" = shared-login
+                printf '%s\n' enable disable status
             end
     end
 end

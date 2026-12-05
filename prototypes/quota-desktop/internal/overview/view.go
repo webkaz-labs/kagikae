@@ -28,10 +28,12 @@ func (a *App) View(c *ui.Context) {
 		a.chooseFilter("")
 	}
 	shared := a.overviewSharedClaudeQuota(now)
-	if a.focusTarget == sharedClaudeDisclosureKey && (shared == nil ||
-		!slices.ContainsFunc(a.visibleAccounts(), func(row Account) bool { return row.Tool == "claude" })) {
+	sharedFocusGone := a.focusTarget == sharedClaudeDisclosureKey && (shared == nil ||
+		!slices.ContainsFunc(a.visibleAccounts(), func(row Account) bool { return row.Tool == "claude" }))
+	officialFocusGone := a.focusTarget == officialClaudeQuotaActionKey && !a.showOfficialClaudeQuota(now)
+	if sharedFocusGone || officialFocusGone {
 		focused := ui.FocusedValue(c, &a.focusTarget)
-		if focused == "" || focused == sharedClaudeDisclosureKey {
+		if focused == "" || focused == a.focusTarget {
 			focused = overviewFilterKey + a.filter
 		}
 		a.focusTarget = focused
@@ -291,7 +293,7 @@ func (a *App) currentSharedClaudeQuota(now time.Time) *Reading {
 }
 
 func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, collapsible bool) {
-	canCheck := a.officialQuotaAvailable(officialClaudeQuotaKey)
+	canCheck := a.showOfficialClaudeQuota(now)
 	if reading == nil && !canCheck {
 		return
 	}
@@ -509,7 +511,7 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 	accountIndex := make(map[string]int, len(rows))
 	actionSlots := 0
 	last := ""
-	showShared := shared != nil || a.officialQuotaAvailable(officialClaudeQuotaKey)
+	showShared := shared != nil || a.showOfficialClaudeQuota(now)
 	sharedInClaudeGroup := false
 	for i, row := range rows {
 		counts[row.Tool]++

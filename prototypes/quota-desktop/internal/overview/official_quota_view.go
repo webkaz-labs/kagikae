@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,6 +41,20 @@ func (a *App) officialQuotaAvailable(key string) bool {
 		return a.filter == "" || a.filter == "claude"
 	}
 	return a.detailOpen && a.selected == key && strings.HasPrefix(key, "codex/")
+}
+
+func (a *App) showOfficialClaudeQuota(now time.Time) bool {
+	if !a.officialQuotaAvailable(officialClaudeQuotaKey) {
+		return false
+	}
+	if check := a.officialQuotaFor(officialClaudeQuotaKey); check != nil &&
+		(a.officialQuotaDone != nil || len(check.result.Windows) != 0) {
+		return true
+	}
+	selected, known := recordedSwitchSelection(a.Accounts, "claude")
+	return !known || !slices.ContainsFunc(a.Accounts, func(row Account) bool {
+		return row.Tool == "claude" && row.Name == selected.Account && len(currentWindows(row, now)) != 0
+	})
 }
 
 func officialQuotaFocusKeys(key string) (action, cancel string) {

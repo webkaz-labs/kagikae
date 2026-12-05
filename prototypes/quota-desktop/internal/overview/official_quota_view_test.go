@@ -289,6 +289,40 @@ func testLeavingOverviewCancelsOfficialQuota(t *testing.T, leave func(*App)) {
 	}
 }
 
+func TestOfficialClaudeQuotaIsFallbackForSelectedAccount(t *testing.T) {
+	a := testApp()
+	a.cliIntent, a.live = true, true
+	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{}, errRead
+	})
+	a.Publish = func(fn func()) { fn() }
+	a.ConfigureOfficialQuota(func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("rendering the overview must not start a provider request")
+		return runner.ReadResult{}, errRead
+	}, func() bool { return true })
+	quota := &Reading{Source: "local", ObservedAt: testNow, Windows: []Window{
+		{ID: "five_hour", Minutes: 300, Used: 38, ResetsAt: testNow.Add(time.Hour)},
+	}}
+	a.Accounts = []Account{
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared"},
+		{Tool: "claude", Name: "side", GlobalMode: "shared", Usage: quota},
+	}
+	a.focusTarget = officialClaudeQuotaActionKey
+	view := ui.NewTester(a.View, 450, 600)
+	action := a.text("officialClaudeQuotaAction")
+	if _, shown := view.Access(action); !shown {
+		t.Fatal("a different account's readings hid the default login fallback")
+	}
+	a.Accounts[0].Usage = quota
+	view.Frame()
+	if _, shown := view.Access(action); shown || view.HasText(a.text("claudeQuota")) {
+		t.Fatal("the fallback card remained after the selected account's quota arrived")
+	}
+	if a.focusTarget == officialClaudeQuotaActionKey {
+		t.Fatal("focus remained on the removed fallback button")
+	}
+}
+
 func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing.T) {
 	a := testApp()
 	a.cliIntent, a.live = true, true

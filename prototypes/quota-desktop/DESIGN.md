@@ -671,9 +671,11 @@ history. Local-only launches omit the action.
 Expose one explicit `kae quota claude --json` action near the shared Claude
 reading in the connected overview. Label the result as the default Claude Code
 login. Keep its receipt and windows separate from registered account meters,
-status-line observations and forecasts. The action is available without a
-saved Claude reading. Disclose possible Claude Code login renewal in its
-help. Cancel and discard the result on hide, close, entering account detail,
+status-line observations and forecasts. Offer the action while the selected
+Claude account has no current window or the selection is unknown. Preserve a
+check already in progress and its successful receipt until dismissal. Disclose
+possible Claude Code login renewal in its help. Cancel and discard the result
+on hide, close, entering account detail,
 or leaving the supported overview filters. Keep it unavailable in local-only
 launches.
 

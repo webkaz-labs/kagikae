@@ -498,11 +498,11 @@ var messages = map[string][2]string{
 	"claudeSharedLoginUpdated":         {"Shared login updated", "共有実行用認証の更新"},
 	"claudeSharedLoginDeadlineUnknown": {"Shared login expiry unknown", "共有実行用認証の期限は不明"},
 
-	"claudeQuota":                 {"Claude quota", "Claude の利用枠"},
+	"claudeQuota":                 {"Claude Code default login quota", "Claude Code の標準ログインの利用枠"},
 	"officialClaudeQuotaAction":   {"Check default Claude Code login quota", "Claude Code の標準ログインの利用枠を取得"},
 	"officialClaudeQuotaHelp":     {"Check the default login once using the official Claude Code CLI. Claude Code may renew its login.", "Claude Code の標準ログインの利用枠を公式 CLI で 1 回取得します。Claude Code が認証を更新する場合があります。"},
 	"officialClaudeQuotaLoading":  {"Checking Claude…", "Claude に問い合わせ中…"},
-	"officialClaudeQuotaFailed":   {"Claude quota could not be confirmed.", "Claude の利用枠を確認できませんでした。"},
+	"officialClaudeQuotaFailed":   {"Could not read quota for the default Claude Code login.", "Claude Code の標準ログインの利用枠を取得できませんでした。"},
 	"officialClaudeQuotaResult":   {"Claude Code default login · Official CLI", "Claude Code の標準ログイン・公式 CLI"},
 	"officialClaudeQuotaReceived": {"Received at", "取得時刻"},
 	"officialQuotaAction":         {"Check signed-in Codex quota", "ログイン中の Codex の利用枠を取得"},

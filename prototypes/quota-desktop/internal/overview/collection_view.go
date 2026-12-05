@@ -92,10 +92,16 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 						FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })
 					return
 				}
-				if rough := a.roughQuotaOutlook(trend, windowForecast(row, w), now); reason == "" && rough != "" {
-					help := a.text("forecastRoughBasis") + "\n" + hint
-					ui.Text(c, rough).Bold().FontSize(t.Rem(.8)).TextColor(t.Text).Description(help).Tooltip(help)
-					return
+				if reason == "" {
+					rough, ttl := a.roughQuotaOutlook(trend, windowForecast(row, w), now)
+					if rough != "" {
+						if ttl > 0 && !c.WindowHidden() {
+							c.After(ttl)
+						}
+						help := a.text("forecastRoughBasis") + "\n" + hint
+						ui.Text(c, rough).Bold().FontSize(t.Rem(.8)).TextColor(t.Text).Description(help).Tooltip(help)
+						return
+					}
 				}
 				if reason == "" {
 					if w.Used >= 100 && reachedObservation {
@@ -108,7 +114,12 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 				}
 				if compact && p.eta == 0 {
 					if state := a.currentForecastState(row, w, now, old); state != "" {
-						if label := a.compactForecastLabel(state); label != "" {
+						label := a.compactForecastLabel(state)
+						if state == "insufficient_history" && len(trend) > 0 && trend[0].used == trend[len(trend)-1].used {
+							label = a.text("forecastFlatCompact")
+							reason = hint
+						}
+						if label != "" {
 							ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(reason).Tooltip(reason)
 							return
 						}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -209,10 +210,45 @@ func (app *App) reloginPreview(ctx context.Context, tool, name string, target re
 
 func (app *App) reportReloginPreview(ctx context.Context, opts commonOpts, tool, name string, target reloginTarget) int {
 	report := app.reloginPreview(ctx, tool, name, target)
+	if tool == constants.ToolClaude && target.scope == constants.ReloginScopeIsolated && !report.IsolationBusy && report.Occupancy != constants.ReloginOccupancyInUse {
+		dir, err := cwdAbs()
+		if err == nil {
+			bound, _, err := readReloginBinding(ctx, dir)
+			if err == nil && bound.Accounts[tool] == name {
+				verified, err := app.reloginBoundTarget(dir, tool, name, bound)
+				if err == nil && verified.scope == constants.ReloginScopeDirectory {
+					dirs := bindDirs{Config: bound.HomeDirs[tool], Cred: verified.credDir}
+					report.ApplySupported = app.claudeReloginSharesIsolatedStore(ctx, name, dirs) &&
+						len((claude.Claude{}).CredentialOverrideWarnings(app.Env)) == 0 &&
+						!app.Env.IsSet(claude.EnvOAuthRefreshToken) && !app.Env.IsSet(claude.EnvOAuthScopes) &&
+						ordinaryClaudeAuthFiles(filepath.Join(dirs.Config, claudeRunConfigName), dirs.Cred) &&
+						validateClaudeAuthSettings(ctx, dirs.Config, app.Env.Home, claudeAuthNamedRelogin) == nil
+				}
+			}
+		}
+	}
 	if err := app.recheckCodexRunSelection(ctx, name); err != nil {
 		return finish(opts, err)
 	}
 	return printReloginPreview(opts, report)
+}
+
+func (app *App) claudeReloginSharesIsolatedStore(ctx context.Context, name string, bound bindDirs) bool {
+	const tool = constants.ToolClaude
+	st, err := app.loadState()
+	if err != nil || bound.Cred == "" {
+		return false
+	}
+	isolated, err := app.reloginGlobalTarget(tool, name, constants.ReloginScopeIsolated, st)
+	if err != nil || isolated.credDir != bound.Cred {
+		return false
+	}
+	art := credentialArtifactName(tool)
+	left, leftOK, leftErr := app.dirCredentialSpec(ctx, tool, art, bound)
+	right, rightOK, rightErr := app.dirCredentialSpec(ctx, tool, art,
+		bindDirs{Config: app.Paths.GlobalIsolatedHomeDir(tool, name), Cred: isolated.credDir})
+	return leftErr == nil && rightErr == nil && leftOK && rightOK && left.Kind == right.Kind &&
+		left.Target == right.Target && left.KeychainAccount == right.KeychainAccount && left.KeychainMatchAccount == right.KeychainMatchAccount
 }
 
 func printReloginPreview(opts commonOpts, report reloginPreview) int {

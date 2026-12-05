@@ -52,7 +52,7 @@ func TestNamedClaudeReloginSelectsLoginCommand(t *testing.T) {
 }
 
 func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
-	for _, scope := range []string{constants.ReloginScopeDirectory, constants.ReloginScopeGlobal} {
+	for _, scope := range []string{constants.ReloginScopeDirectory, constants.ReloginScopeGlobal, constants.ReloginScopeIsolated} {
 		t.Run(scope, func(t *testing.T) {
 			app := overlayTestApp(t)
 			isolateProcessEnv(t, app)
@@ -61,11 +61,38 @@ func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
 			chdirTemp(t)
 			seen := []string{}
 			credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
-			if scope == constants.ReloginScopeDirectory {
-				_, _, credFile = boundStoreForClaudeMain(t, app)
+			var boundHome string
+			if scope != constants.ReloginScopeGlobal {
+				_, boundHome, credFile = boundStoreForClaudeMain(t, app)
 				withInteractive(t, loginInto(t, constants.ToolClaude, reloggedToken, "main-uuid", time.Now().Add(time.Hour), &seen))
 			} else {
 				withInteractive(t, claudeLoginAs(t, app, reloggedToken, "main-uuid", &seen))
+			}
+			if scope == constants.ReloginScopeIsolated {
+				st, err := app.mutateState(func(s *state.State) { s.Synced = map[string]string{constants.ToolClaude: "main"} })
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := app.regenGlobalFragment(st.Synced); err != nil {
+					t.Fatal(err)
+				}
+				home := app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main")
+				if err := os.MkdirAll(home, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				code, preview, stderr := captureBoth(t, func() int {
+					return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", scope, "--dry-run", "--json"})
+				})
+				mustExit(t, constants.ExitOK, code, preview+stderr)
+				if !strings.Contains(preview, `"apply_supported": true`) || strings.Contains(preview, credFile) || stderr != "" {
+					t.Fatalf("verified shared-store preview: %s, %s", preview, stderr)
+				}
+				settings := filepath.Join(boundHome, "settings.json")
+				writeFile(t, settings, `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/tmp/other-store"}}`)
+				checkReloginPreview(t, app, constants.ToolClaude, scope, constants.ExitOK, scope, "unknown", "")
+				if err := os.Remove(settings); err != nil {
+					t.Fatal(err)
+				}
 			}
 			writeFile(t, credFile, strings.Replace(
 				readFile(t, credFile), `"claudeAiOauth":{`, `"claudeAiOauth":{"scopes":["user:inference"],`, 1,
@@ -146,7 +173,8 @@ func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 		{name: "recorded isolation outside activated shell", account: "main", scope: "global", isolated: true, exit: constants.ExitUnsafeRefused},
 		{name: "managed --yes without a prepared Chrome profile", account: "main", scope: "shared-config", yes: true, exit: constants.ExitUnsafeRefused},
 		{name: "settings redirect the managed store", account: "main", scope: "shared-config", settingsOverride: "CLAUDE_SECURESTORAGE_CONFIG_DIR", exit: constants.ExitUnsafeRefused},
-		{name: "isolated store", account: "main", scope: "isolated", exit: constants.ExitUsage},
+		{name: "isolated without a verified binding", account: "main", scope: "isolated", exit: constants.ExitNotFound},
+		{name: "bound store without an isolated selection", account: "main", scope: "isolated", bound: true, exit: constants.ExitNotFound},
 		{name: "inherited auth override", account: "main", authEnv: "ANTHROPIC_API_KEY", exit: constants.ExitUnsafeRefused},
 		{name: "empty inherited config directory", account: "main", scope: "global", authEnv: "CLAUDE_CONFIG_DIR", exit: constants.ExitUnsafeRefused},
 		{name: "settings redirect the global store", account: "main", scope: "global", settingsOverride: "CLAUDE_CONFIG_DIR", exit: constants.ExitUnsafeRefused},

@@ -194,8 +194,8 @@ func cmdRelogin(ctx context.Context, args []string, newApp func(string) *App) in
 		requested := ""
 		if scope != nil {
 			requested = *scope
-			if requested != constants.ReloginScopeDirectory && requested != constants.ReloginScopeGlobal && requested != constants.ReloginScopeSharedRun {
-				return finish(opts, errf(constants.ExitUsage, "named Claude relogin scope must be directory, global, or shared-config"))
+			if !slices.Contains(reloginScopes, requested) {
+				return finish(opts, errf(constants.ExitUsage, "relogin scope must be directory, global, isolated, or shared-config"))
 			}
 		}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
@@ -290,7 +290,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping"))
 		}
 		if (exists && requestedScope == constants.ReloginScopeGlobal) ||
-			(!exists && requestedScope == constants.ReloginScopeDirectory) ||
+			(!exists && (requestedScope == constants.ReloginScopeDirectory || requestedScope == constants.ReloginScopeIsolated)) ||
 			(exists && fragment.Accounts[explicitTool] != expectedAccount) {
 			scope := requestedScope
 			if scope == "" {
@@ -371,6 +371,10 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 		if dirs.Cred == "" && app.Env.IsSet(credentialEnvVar(tool)) {
 			return finish(opts, errf(constants.ExitUnsafeRefused,
 				"cannot confirm the legacy Claude credential store with %s set", credentialEnvVar(tool)))
+		}
+		if requestedScope == constants.ReloginScopeIsolated && !app.claudeReloginSharesIsolatedStore(ctx, accountName, dirs) {
+			return finish(opts, errf(constants.ExitNotFound, "the %s store is unavailable for %s/%s", requestedScope, tool, expectedAccount).
+				withReason(constants.ReloginReasonUnavailable))
 		}
 	}
 

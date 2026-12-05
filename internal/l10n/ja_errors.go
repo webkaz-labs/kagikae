@@ -451,7 +451,6 @@ var jaErrors = map[string]string{
 	"another Codex browser verification is in progress":                                                      "別の Codex ブラウザーログイン確認を実行中です",
 	"named Codex relogin requires --scope shared-config when specifying a scope":                             "アカウント指定の Codex 再ログインでスコープを指定する場合は --scope shared-config を使ってください",
 	"--scope requires --dry-run or a named Claude or Codex relogin":                                          "--scope は --dry-run またはアカウント指定の Claude・Codex 再ログインで使えます",
-	"named Claude relogin scope must be directory, global, or shared-config":                                 "アカウント指定の Claude 再ログインで範囲を指定する場合は directory、global、shared-config のいずれかを使ってください",
 	"Claude authentication overrides are set; start this browser login without them":                         "Claude の認証を上書きする環境変数が設定されています。解除してからブラウザーで再ログインしてください",
 	"cannot confirm the legacy Claude credential store with %s set":                                          "%s が設定されているため、旧形式の Claude 認証ストアを確認できません",
 	"Claude has a globally isolated selection; confirm the intended store with kae status":                   "Claude にはグローバルの独立環境が選択されています。kae status で対象のストアを確認してください",

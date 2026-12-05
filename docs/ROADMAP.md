@@ -373,17 +373,19 @@ and does not expand the scope of real-account trials.
 
 ## Quota comparison and native prototype
 
-Improve the human subscription-window listings and explore a separate native
-desktop reader in parallel. The listing contract lives in [CLI.md](CLI.md)
+Improve the human subscription-window listings and the macOS menu-bar app in
+parallel. The listing contract lives in [CLI.md](CLI.md)
 § Subscription windows in listings. Keep account selection, credential health
 and subscription readings distinct; unknown readings are not spare capacity.
 
-The desktop experiment belongs in `prototypes/quota-desktop`, with its own Go
-module and pinned MyGo version. Start with fictional data and an explicit
-read-only CLI connection. It is not part of the CLI release or a new credential
-writer. Compare light/dark themes, Japanese/English, narrow layouts and keyboard
-navigation before deciding whether to ship it. Native window acceptance remains
-separate from headless rendering and unit tests.
+The app lives in `prototypes/quota-desktop`, with its own Go module and pinned
+MyGo version. On macOS, `mise run install` builds and launches it with a bundled
+CLI. Connected views load local account and quota records automatically and use
+the CLI for account operations. The offline demo uses fictional data. The CLI
+release archives are separate from this installation path. Compare light and
+dark themes, Japanese and English, narrow layouts and keyboard navigation when
+changing the app. Native window acceptance remains separate from headless
+rendering and unit tests.
 
 ### Native management sequence
 

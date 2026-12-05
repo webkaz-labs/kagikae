@@ -37,7 +37,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 	}
 	if ok && !a.switchApplying {
 		a.switchModeView(c.Key("management-switch-mode"), target, a.collectionBusy || a.mutationRunning()).AlignSelf(ui.Start)
-		a.switchPolicyControls(c, "switch-restart", target, a.collectionBusy || a.mutationRunning(), false)
+		a.switchPolicyControls(c, "switch-restart", target, a.collectionBusy || a.mutationRunning())
 		if !a.switchPreviewing && (a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed) {
 			a.switchPreviewButton(c, switchPreviewKey)
 		}
@@ -142,11 +142,7 @@ func (a *App) switchPreviewButton(c *ui.Context, key string) {
 	})
 }
 
-func (a *App) switchPolicyView(c *ui.Context, key string, target switchTarget, disabled bool) {
-	a.switchPolicyControls(c, key, target, disabled, true)
-}
-
-func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarget, disabled, describeDefault bool) {
+func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarget, disabled bool) {
 	if target.Mode == switchIsolated {
 		return
 	}
@@ -162,7 +158,7 @@ func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarge
 		})
 		if restart {
 			policy = "switchRestartClients"
-		} else if !describeDefault {
+		} else {
 			return
 		}
 	} else if target.Tool == "claude" {

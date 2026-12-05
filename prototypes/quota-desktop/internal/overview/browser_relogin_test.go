@@ -231,7 +231,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			}
 			if view.HasText(a.text("reloginBrowserVerify")) || view.HasText(a.text(confirm)) ||
 				view.HasText(a.text("reloginBrowserSetup")) ||
-				!view.HasText(a.text("reloginAction")) {
+				!view.HasText(a.text("reloginBrowserReview")) {
 				t.Fatal("initial guide must lead with re-login and keep alternative actions collapsed", view.Texts())
 			}
 			openOptions := func() {
@@ -255,12 +255,9 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 				if !view.HasText(a.text("reloginBrowserSetupOpened")) ||
 					view.HasText(a.text("reloginBrowserApplied")) ||
 					view.HasText(a.text("reloginBrowserVerified")) || view.HasText(a.text("reloginBrowserClaudeVerified")) ||
-					!view.HasText(a.text("reloginBrowserVerify")) || !view.HasText(a.text("reloginAction")) ||
+					!view.HasText(a.text("reloginBrowserVerify")) || !view.HasText(a.text("reloginBrowserReview")) ||
 					a.mutationRunning() {
 					t.Fatal("setup should prompt for Chrome sign-in and keep the existing guide actions", view.Texts())
-				}
-				if !view.HasText(a.text("reloginBrowserReviewHint")) {
-					t.Fatal("Chrome setup hid the hint for the first login preview", view.Texts())
 				}
 			}
 			if tc.setupReason != "" {
@@ -271,20 +268,20 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					t.Fatal("setup did not explain the profile refusal", view.Texts())
 				}
 			}
-			click("reloginAction")
+			click("reloginBrowserReview")
 			if !view.Focused(a.text("reloginBrowserChecking")) {
 				t.Fatal("the pending preview lost keyboard focus")
 			}
-			if view.HasText(a.text("reloginBrowserReviewHint")) {
-				t.Fatal("the pending preview still shows the initial hint")
+			if view.HasText(a.text("reloginBrowserReview")) {
+				t.Fatal("the pending preview still shows the initial action")
 			}
 			finish([]string{"relogin", tc.tool, "side", "--json", "--scope", "shared-config", "--dry-run"}, false)
 			if len(calls) != 0 {
 				t.Fatal("the preview automatically started a browser operation")
 			}
 			mapped := tc.previewExit == 0 && !tc.dedicated && !tc.missing && !tc.omitProfile && !tc.unverifiedProfile
-			if view.HasText(a.text("reloginBrowserReviewHint")) {
-				t.Fatal("the completed preview still shows the initial hint")
+			if view.HasText(a.text("reloginBrowserReview")) {
+				t.Fatal("the completed preview still shows the initial action")
 			}
 			if view.HasText("Chrome profile at review: work") != mapped ||
 				view.HasText(a.text("reloginBrowserDedicated")) != tc.dedicated ||
@@ -427,7 +424,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 						a.setManagementSection(managementAccount)
 						a.enterReloginGuide("codex/main", reloginFromManagement)
 						view.Frame()
-						click("reloginAction")
+						click("reloginBrowserReview")
 						finish([]string{"relogin", "codex", "main", "--json", "--scope", "shared-config", "--dry-run"}, false)
 						openOptions()
 						click("reloginBrowserVerify")
@@ -440,7 +437,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 						}
 					}
 					if tc.status == "reloginBrowserApplyUnknown" {
-						_, review := view.AccessByRole(ui.RoleButton, a.text("reloginAction"))
+						_, review := view.AccessByRole(ui.RoleButton, a.text("reloginBrowserReview"))
 						wantRestore := strings.Contains(string(tc.refusal.Stdout), receipt)
 						if view.HasText(restore) != wantRestore || view.HasText(a.text("reloginBrowserApplySaved")) ||
 							review || view.HasText(a.text("reloginBrowserOptions")) || view.HasText(a.text("reloginCLIHelp")) {
@@ -696,7 +693,7 @@ func TestClaudeBrowserApplyFromOverview(t *testing.T) {
 			click(overview, a.text("reloginAction"))
 			click(overview, accountLabel)
 			guide := ui.NewTester(a.ManagementView, 360, 700)
-			click(guide, a.text("reloginAction"))
+			click(guide, a.text("reloginBrowserReview"))
 			expectRequest(true)
 			receiveUpdate(t, updates)()
 			guide.Frame()
@@ -715,12 +712,12 @@ func TestClaudeBrowserApplyFromOverview(t *testing.T) {
 				t.Fatal("a reopened guide reused the prior preview")
 			}
 			for range 8 {
-				if guide.Focused(a.text("reloginAction")) {
+				if guide.Focused(a.text("reloginBrowserReview")) {
 					break
 				}
 				guide.Key(0, ui.KeyTab)
 			}
-			if !guide.Focused(a.text("reloginAction")) {
+			if !guide.Focused(a.text("reloginBrowserReview")) {
 				t.Fatal("could not focus review with the keyboard", guide.Texts())
 			}
 			guide.KeyDown(tc.key)

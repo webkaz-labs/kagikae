@@ -85,7 +85,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 					ui.Text(c, a.text("quickSwitchSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				}
 			})
-			a.switchPolicyView(c, "quick-switch-restart", intent, !ok || a.collectionBusy || a.mutationRunning())
+			a.switchPolicyControls(c, "quick-switch-restart", intent, !ok || a.collectionBusy || a.mutationRunning())
 			if !ok {
 				if a.focusTarget == quickSwitchPreviewKey {
 					a.focusTarget = quickSwitchBackKey
@@ -119,10 +119,8 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			}
 			if target.Restart && !target.KeepDesktop {
 				ui.Text(c, a.text("quickSwitchDesktopWarning")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
-			} else {
-				ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
-			a.switchResidentView(c, plan, false)
+			a.switchResidentView(c, plan, true)
 			disclosure := ui.ButtonBase(c.Key(quickSwitchPreviewKey)).Role(ui.RoleDisclosure).
 				Label(a.text("quickSwitchDetails")).Expanded(a.quickSwitchDetails).
 				FocusBind(&a.focusTarget, quickSwitchPreviewKey).
@@ -143,6 +141,9 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			})
 			if a.quickSwitchDetails {
 				ui.Text(c, a.text("switchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				if target.Mode == switchShared {
+					ui.Text(c, a.text("switchResidents")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				}
 				a.switchPlanActions(c, plan)
 			}
 		})

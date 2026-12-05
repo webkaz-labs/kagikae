@@ -25,7 +25,7 @@ Run the same command to update. If the running app is finishing an account
 operation, wait for it to finish and repeat the install. Quit an older preview
 before the first install if it uses the same menu-bar icon.
 If you customize the XDG config, data, state or runtime directory, or
-`MISE_CONFIG_DIR`, install from that environment. Finder will use the same
+`MISE_CONFIG_DIR`, use absolute paths and install from that environment. Finder will use the same
 account inventory and lock directory. Reinstall after changing those paths.
 Use `mise run install --cli-only` for a headless Mac or a CLI-only installation.
 Automatic renewal and Claude statusline commands use the matching CLI in
@@ -39,8 +39,8 @@ macOS ではリポジトリのルートで `mise run install` を実行します
 同梱しているため、パス指定やシェルの設定なしで利用できます。
 更新も同じコマンドを使います。アカウント操作の実行中は、終わってからもう一度
 実行してください。同じアイコンの旧試作を起動中なら、初回だけ終了してから導入します。
-XDG の設定・データ・状態・実行時ディレクトリや `MISE_CONFIG_DIR` を指定している場合は、
-同じ環境で導入します。Finder からも同じアカウントとロックの保存先を使います。
+XDG の設定・データ・状態・実行時ディレクトリや `MISE_CONFIG_DIR` は、変更する場合、
+絶対パスで指定した環境で導入します。Finder からも同じアカウントとロックの保存先を使います。
 パスを変更したときは同じコマンドで入れ直します。
 CLI だけ導入する場合は `mise run install --cli-only` を使います。
 認証の自動更新と Claude のステータスラインは、対応する `~/.local/bin/kae` を使います。
@@ -106,10 +106,11 @@ show an approximate time until the next scheduled reset. Open the row for the
 previous reading.
 The search icon or Command+F (Ctrl+F on Windows and Linux) narrows the current
 tool filter by account name. Search uses case-insensitive partial matching.
-Command+K (Ctrl+K on Windows and Linux) opens the command palette in the
-overview. Search actions such as quota outlook, sessions, account review or
-settings, then press Enter to open the selected screen. Account switches from
-the palette open the usual review.
+Command+K (Ctrl+K on Windows and Linux) opens the command palette when
+the overview has no text field focused. Return to the list first if a switch
+review is open. Search for quota outlook, sessions, account review or settings,
+then press Enter to open the selected screen. The palette's **Review switch**
+action opens the switch review.
 Open the row for reset details, reading age and forecasts. Quota tooltips
 show reset information. Older readings have a clock icon and neutral colors.
 Automatic update issues have an icon with a description on hover. The effective
@@ -128,7 +129,7 @@ row to open its observed session detail. An expired or
 invalidated observation clears the mark. Read session status using the explicit
 management action.
 
-On macOS, choose **Window background** in **App settings** to apply Opaque,
+In the macOS menu-bar app, choose **Window background** in **App settings** to apply Opaque,
 Frosted glass, Dark glass or Clear glass to the overview and management window.
 Under **Menu bar quota**, choose
 **Logo only**, **Global account** followed by a tool, or **Fixed account**
@@ -177,9 +178,10 @@ reset by window. [CLI connection and collection](#cli-connection-and-collection)
 describes the update and estimate information available in each mode.
 As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
-Eligible live rows have a separate **Switch** icon. Hover over Switch or Re-login
-to see the named action and account. Review and Apply stay in
-the compact panel. Use Left and Right within the toolbar to move between
+Eligible live rows have a separate **Switch** icon that can apply the switch
+directly. To review first, use **Switch options** in the account detail or
+**Review switch** in the palette. Hover over Switch or Re-login to see the
+named action and account. Use Left and Right within the toolbar to move between
 **Sessions**, **Settings** and **Hide**. The command palette sits beside
 the refresh controls with its keyboard shortcut. The palette's
 **Project** command opens the directory bindings tab. The window also shows recorded
@@ -191,7 +193,9 @@ Click outside the panel, press Escape in the list, or use Hide to dismiss it;
 the app stays resident. Right-click the icon for Open and Quit (the standard
 tray menu on Linux). `--window` opens an ordinary preview window instead; closing
 the last preview window exits unless a switch is in flight (see below). If tray
-creation fails, the app opens that preview. Locale and theme choices are temporary.
+creation fails, the app opens that preview. The shell's locale override and
+the System, Light and Dark selection apply to the current launch. The macOS
+menu-bar app saves the window background and menu-bar quota preferences.
 The collection choice described below is saved separately. No login item is installed.
 
 To open the existing menu-bar panel from the keyboard, launch with
@@ -561,8 +565,8 @@ For Codex, the overview shows the checked shared-config login state when a
 kae-managed server is already running. Details show the saved relogin deadline
 separately. Local-only mode leaves the live login unverified.
 
-The key beside Refresh opens the re-login list regardless of the current
-tool filter. A highlighted key shows the counts of stale and expiring saved
+When there are eligible accounts, the key beside Refresh and the palette's
+**Review re-login** open the re-login list across tool filters. A highlighted key shows the counts of stale and expiring saved
 Claude and Codex logins in its tooltip and accessible name. Claude accounts
 with a recorded shared-config login show the saved credential's expiry in
 details. The saved expiry can trigger an alert when that account is selected
@@ -576,19 +580,19 @@ results one account at a time. The demo stays within the window.
 
 Each connected Claude and Codex account row has a key that opens its guide
 directly, regardless of the global selection. A highlighted key indicates an
-expiry warning or, when browser sign-in is available, stale credentials or a
-rejected usage request. Other rows use a neutral key.
+expiry warning, a saved approval waiting to be applied or, when browser sign-in
+is available, stale credentials or a rejected usage request. Other rows use a neutral key.
 **Recover from the terminal** expands the instructions for shared and
 directory-bound stores. A refresh updates the verdict in place.
 On macOS, **Browser sign-in** in Management → Account also opens the guide for
-the selected account. In the guide, choose **Re-login** to review the
+the selected account. In the guide, choose **Review login destination** to check the
 shared-config destination.
 If the CLI preview confirms the dedicated profile's directory is missing, the
 guide shows **Open dedicated Chrome** beside the review action. If the preview
 cannot confirm the profile or a first-time Claude destination, look under
 **Other sign-in options** for setup. For an existing profile mapping, check
 the folder and its mapping in `kae edit`.
-Sign in there, close the Chrome window, and choose **Re-login** again.
+Sign in there, close the Chrome window, and review the destination again.
 To change the browser used next time, open **Chrome profile** under
 **Reading details** in Account or **Other sign-in options** in the re-login guide. Select an
 existing Chrome profile or **Dedicated Chrome**, then save.
@@ -621,7 +625,7 @@ For the recorded active Claude account in shared global mode, **Copy re-login co
 bound directories after stopping sessions that use the global login. The
 command is shown directly when browser re-login is unavailable.
 Use **Cancel sign-in** to interrupt browser approval. Check the saved login
-before retrying with **Review login again**. Back from an Overview entry
+before retrying with **Review destination again**. Back from an Overview entry
 preserves its filters. Back from a guide opened directly in Management reveals
 the selected account in Overview, adjusting the filters if it was hidden.
 Opening or leaving the guide adds no re-login preview or provider request.
@@ -639,7 +643,7 @@ as tabs above the detail. With a section in
 focus, use the arrow keys, Home or End to change sections. Account shows
 authentication and switch details. Tool shows the recorded global selection,
 tool locations and Codex sessions. Project holds the shared binding inventory
-and a refresh control. The overview folder button opens that tab. App holds appearance, collection and source controls and
+and a refresh control. The palette's **Project** command opens that tab. App holds appearance, collection and source controls and
 kae locations. Refresh kae locations from the icon beside that group. The
 overview Settings button opens App settings and focuses its settings control.
 Connected Project and App views load their shared inventories
@@ -817,8 +821,9 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 CLI に接続して通常ウィンドウで起動した場合、最初の計測結果を待つ間に保存済みの記録を表示できます。
 虫眼鏡または Command+F（Windows・Linux は Ctrl+F）で、選択中のツールのアカウント名を部分一致で検索できます。
 大文字と小文字は区別しません。
-概要で Command+K（Windows・Linux は Ctrl+K）を押すと、見通し、セッション、
-アカウント切替の確認、設定などを検索できます。Enter で選択した画面を開きます。
+概要で入力欄にフォーカスがないときに Command+K（Windows・Linux は Ctrl+K）を押すと、
+見通し、セッション、アカウント切替の確認、設定などを検索できます。切替を確認中の場合は一覧に戻ってから開きます。
+Enter で選択した画面を開きます。
 Codexの観測で待機を確認すると、パネルに件数・観測時刻・各行の承認待ちや入力待ちを表示します。
 件数を押すとセッション一覧が開き、待機中の行を選ぶとその観測の詳細が開きます。
 枠線で区切ったアカウント行で、期間ごとの使用率を確認できます。Claude は5時間枠と週間枠の位置を保ち、
@@ -869,7 +874,8 @@ Codex の利用枠に時刻の記録があれば「記録時刻」を表示し�
 取得結果の更新で画面より上の行が追加・削除されたり高さが変わっても、位置の基準となる行が
 残る場合は、その行を目印にスクロール位置を保ちます。
 対象の行には「切替」と「再ログイン」のアイコンがあり、カーソルを合わせると操作名と対象が出ます。
-切替は同じパネル内で計画確認と実行ができます。
+行頭の「切替」はそのまま切り替える場合があります。先に確認するには、行の詳細の「切替オプション」か、
+コマンドパレットの「切替の確認」を開きます。
 右上には「セッション」「設定」「隠す」が並び、左右の矢印キーで移動できます。
 再読み込みの横に、コマンドパレットのアイコンとショートカットを表示します。
 コマンドパレットの「作業先」は作業先タブを開きます。このウィンドウには、グローバルの選択の記録・作業先の固定・
@@ -881,7 +887,8 @@ Codex の利用枠に時刻の記録があれば「記録時刻」を表示し�
 「隠す」はパネルを隠し、常駐を続けます。アイコンの右クリックメニューから
 終了できます。Linuxでは通常のトレイメニューを使います。`--window`は通常の
 ウィンドウで開く確認用モードで、切替実行中を除き、すべてのウィンドウを閉じると終了します。トレイ作成に失敗した場合も
-通常ウィンドウで開きます。言語と表示設定は保存しません。自動計測の選択は別に保存します。
+通常ウィンドウで開きます。言語のシェル指定とシステム・ライト・ダークの選択は、その起動に適用します。
+macOS のメニューバー版は、ウィンドウ背景とメニューバーの利用枠の設定を保存します。自動計測の選択も別に保存します。
 ログイン時の自動起動登録は行いません。
 `--shortcut` を指定したときは、アプリ設定でショートカットの登録・割り当て結果を確認できます。
 Codex の新しい承認・入力待ちの件数が利用できる場合は、ショートカットで件数に
@@ -1090,7 +1097,8 @@ Codexの概要には、kagikaeで管理している稼働中の共有設定サ�
 保存済みの再ログイン期限は詳細に表示します。端末内の記録だけを表示するモードでは、
 稼働中のログイン状態は未確認です。
 
-再取得の隣にある鍵アイコンから、現在の絞り込みにかかわらず再ログインの候補を開けます。
+対象アカウントがある場合は、再取得の隣の鍵や、コマンドパレットの「再ログインを確認」から、
+現在の絞り込みにかかわらず再ログインの候補を開けます。
 鍵が強調されているときは、ツールチップと読み上げで Claude と Codex の失効・期限間近の件数を確認できます。
 Claude で共有実行用ログインの記録がある行は、保存済み認証の期限目安を詳細に表示します。
 そのアカウントを全体の独立モードで選択した場合は、保存済み認証の期限を警告にも使います。
@@ -1099,15 +1107,15 @@ CLI に未接続のときは「管理」→「アカウント」の「一括再�
 架空アカウントを選び、1件ずつ承認して成功・失敗・スキップを確認できます。
 
 CLI に接続した Claude と Codex では、全体の選択にかかわらず、各行の鍵から再ログイン案内を開けます。
-期限間近の行や、ブラウザログインを利用できる状態で認証が古い行や拒否された行では、鍵を強調します。
+期限間近、保存済みの承認の適用待ち、またはブラウザログインを利用できる状態で認証が古い・拒否された行では、鍵を強調します。
 ほかの行では通常色の鍵を使います。
 共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
-案内の「再ログイン」で共有実行用認証の保存先を確認します。
+案内の「保存先を確認」で共有実行用認証の保存先を確認します。
 CLI が専用プロファイルのフォルダが存在しないと確認した場合は、「専用 Chrome を開く」が確認操作の横に表示されます。
 プロファイルや Claude の初回の保存先を確認できない場合は、「その他のログイン操作」から設定できます。
 Chrome プロファイルを紐づけ済みの場合は、フォルダと `kae edit` の紐づけを確認してください。
-Chrome にログインしてウィンドウを閉じ、もう一度「再ログイン」を選んでください。
+Chrome にログインしてウィンドウを閉じ、もう一度保存先を確認してください。
 次に使う Chrome を変更するには、アカウント画面の「取得の詳細」か再ログイン案内の
 「その他のログイン操作」から「Chrome プロファイル」を開きます。既存プロファイル
 または「専用 Chrome」を選び、保存します。

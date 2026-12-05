@@ -489,10 +489,10 @@ tab. Accounts in the command palette opens and focuses the Account tab for the
 selected account. The palette's Project command opens Project. The outlook event
 detail can open Account for its inspected row. Connected views with missing
 management metadata load it as they open.
-Overview rows keep the expected Claude and Codex quota periods in fixed
-positions. Empty quota cells describe an unavailable measurement and stay
-distinct from a measured zero. Provider identification and account boundaries
-support scanning when the list scrolls. Quota details remain on the inspected row.
+Overview rows reserve positions for expected Claude windows and omit unreported
+Codex windows. Empty quota cells distinguish an unavailable measurement from a
+measured zero. Provider identification and account boundaries support scanning.
+An inset account detail shows period history without resizing the rows.
 Account management groups identity and authentication separately from global
 switching. These panels use two columns when there is room and stack at smaller
 sizes or with enlarged text. The switch preview owns its impact explanation.
@@ -527,8 +527,10 @@ key action opens the guide from each connected Claude and Codex account row.
 Use the warning foreground for an expiring saved credential. When browser
 sign-in is available, use it for a stale credential or a rejected usage request.
 Other rows use the neutral style. Keep the summary key beside Refresh, with counts in its
-tooltip and accessible name. Guide instructions distinguish shared and bound
-stores. Keep browser progress and Cancel visible
+tooltip and accessible name. The guide starts with a button to review where the
+login will be saved. The resulting plan offers update or browser continuation
+for that destination. Guide instructions distinguish shared and bound stores.
+Keep browser progress and Cancel visible
 in management regardless of its current section, and keep the confirmed result
 tied to the account. During refresh, keep the guide on that account and show
 the new verdict. Offer terminal recovery in a collapsed section of the guide.
@@ -934,8 +936,10 @@ preflight; the CLI resolves and validates again at execution. Failed or timed-ou
 previews enable a new preview, never Apply.
 
 The compact review groups the target, global scope, environment selector
-and selected environment's effects. Shared mode also shows the restart choice
-or its fixed explanation. Apply requires a successful matching preview.
+and selected environment's effects. Shared mode shows the restart choice or
+its fixed explanation, with the current policy next to Apply. Keep resident
+observations visible with a short heading and put the full advisory and report
+scope in the plan details. Apply requires a successful matching preview.
 Changing the policy invalidates the plan. An inline preview survives quota updates while the effective selection and target
 stay valid. A change opens the review for a fresh plan. When a watch update
 discards an explicit preview, explain the update and require a fresh plan.

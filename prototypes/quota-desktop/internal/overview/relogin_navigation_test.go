@@ -110,7 +110,7 @@ func TestOverviewRejectedRequestOffersReloginWithFreshCapture(t *testing.T) {
 				t.Fatal(err)
 			}
 			management := ui.NewTester(a.ManagementView, 360, 600)
-			if !management.HasText(a.text("reloginRequestRejected")) || !management.HasText(a.text("reloginAction")) {
+			if !management.HasText(a.text("reloginRequestRejected")) || !management.HasText(a.text("reloginBrowserReview")) {
 				t.Fatal("rejected request did not lead to the account's browser guide", management.Texts())
 			}
 			if tool == "codex" && (!management.HasText(a.loginStatusDescription(row)) || !management.HasText(a.text("authOK"))) {
@@ -185,9 +185,9 @@ func TestReloginGuideNavigation(t *testing.T) {
 			}
 			optionsLabel := a.text("reloginBrowserOptions")
 			if runtime.GOOS == "darwin" {
-				primary, hasPrimary := management.AccessByRole(ui.RoleButton, "再ログイン")
+				_, hasPrimary := management.AccessByRole(ui.RoleButton, "保存先を確認")
 				options, hasOptions := management.AccessByRole(ui.RoleDisclosure, optionsLabel)
-				if !hasPrimary || primary.Description != "まず認証の保存先を確認します。" || !management.HasText(primary.Description) ||
+				if !hasPrimary || management.HasText("まず認証の保存先を確認します。") ||
 					!hasOptions || options.Expanded ||
 					management.HasText(a.text("reloginBrowserVerify")) || management.HasText(a.text("reloginBrowserSetup")) ||
 					management.HasText(a.text("reloginBrowserStart")) || management.HasText(a.text("reloginBrowserContinueChrome")) {

@@ -1343,8 +1343,9 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 						if choice, exists := tt.Access(a.text("quickSwitchRestart")); exists != (tool == "codex") || (exists && choice.Disabled != (state != "ready")) {
 							t.Fatal("restart choice does not match the tool or availability", tool, state)
 						}
-						if !tt.HasText(a.text("quickSwitchCredentialImpact")) || !tt.HasText(a.text("quickSwitchSessionImpact")) || !tt.HasText(a.text(fullPolicy)) {
-							t.Fatal("compact review omitted effects or default policy")
+						describePolicy := tool == "claude" || large
+						if !tt.HasText(a.text("quickSwitchCredentialImpact")) || !tt.HasText(a.text("quickSwitchSessionImpact")) || tt.HasText(a.text(fullPolicy)) != describePolicy {
+							t.Fatal("compact review omitted effects or repeated the default policy")
 						}
 						resident := a.text("residentKind:daemon") + ": " + a.text("residentOutcome:opted_out")
 						if tt.HasText(resident) != (state == "ready") || !tt.HasText(policy) || !strings.Contains(apply.Description, tool+" / "+account) || !strings.Contains(apply.Description, policy) {
@@ -1371,7 +1372,7 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 							if control, ok := tt.AccessByRole(ui.RoleDisclosure, details); !ok || !control.Expanded {
 								t.Fatal("plan details did not expose its expanded state")
 							}
-							if !tt.HasText(a.text("switchAdvisory")) || !tt.HasText(a.text("switchAction:file")+": "+a.switchPlan.Actions[0].Target) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) {
+							if !tt.HasText(a.text("switchAdvisory")) || !tt.HasText(a.text("switchResidents")) || !tt.HasText(a.text("switchAction:file")+": "+a.switchPlan.Actions[0].Target) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) {
 								t.Fatal("full plan/resident evidence is not reachable")
 							}
 							texts := strings.Join(tt.Texts(), "\n")
@@ -1427,7 +1428,8 @@ func TestQuickSwitchResidentEffectsRequireMatchingPlan(t *testing.T) {
 				t.Fatal("Codex restart choice depends on observed residents")
 			}
 			matching := state == "matching" || state == "empty residents"
-			if tt.HasText(a.text("switchResidents")) != matching || tt.HasText(a.text("switchNoResidents")) != (state == "empty residents") {
+			heading, hasHeading := tt.Access(a.text("switchResidentsTitle"))
+			if hasHeading != matching || hasHeading && heading.Description != a.text("switchResidents") || tt.HasText(a.text("switchNoResidents")) != (state == "empty residents") {
 				t.Fatal("resident evidence appeared without a matching confirmed plan")
 			}
 			for _, resident := range []string{a.text("residentKind:daemon") + ": " + a.text("residentOutcome:planned"), a.text("residentKind:desktop_app") + ": " + a.text("residentOutcome:none")} {

@@ -356,7 +356,8 @@ With a compatible CLI, the latest Claude reading from a shared store appears
 under **Unassigned record** in the overview. The tooltip explains that the
 record has no verified owner. A current global account selection does not
 identify who wrote the shared file. The overview omits the card when a visible
-Claude account row already shows identical local windows and reset times.
+Claude account row already shows the same local or cached local readings, with
+matching usage and reset times to the second.
 The limit outlook can show the shared record separately. Its reset time
 remains visible when available.
 On macOS and Linux, open **Claude quota via statusline** in App Settings to copy
@@ -931,7 +932,8 @@ CLI が Claude の更新はオフでジョブの削除が未完了と報告す�
 
 対応する CLI では、Claude の共有ストアの最新記録を概要の「未照合の記録」に表示します。
 現在のアカウント選択だけでは、その共有ファイルの書き込み元は特定できません。
-表示中の Claude アカウント行に、利用枠とリセット時刻がすべて一致する端末内の記録があれば、概要のカードを省きます。
+表示中の Claude アカウント行に、使用率と秒単位のリセット時刻がすべて一致する端末内の記録があれば、概要のカードを省きます。
+キャッシュから読み直した端末内の記録も対象です。
 上限の見通しでは共有記録をアカウント別の枠と区別して表示できます。
 リセット時刻が分かる場合はカードに表示します。
 macOS と Linux では、アプリ設定の「Claude の利用枠連携」から、接続中の CLI を使う `statusLine` 設定をコピーできます。

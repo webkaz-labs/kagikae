@@ -976,8 +976,20 @@ func TestOverviewOnlyShowsDistinctSharedClaudeQuota(t *testing.T) {
 	}{
 		{name: "same two windows"},
 		{name: "same windows in reverse order", edit: func(_ *App, owned *Reading) { slices.Reverse(owned.Windows) }},
+		{name: "same seconds from an account cache with fractional resets", edit: func(_ *App, owned *Reading) {
+			owned.Source = "cache"
+			owned.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
+			owned.Windows[0].ResetsAt = owned.Windows[0].ResetsAt.Add(878347 * time.Microsecond)
+			owned.Windows[1].ResetsAt = owned.Windows[1].ResetsAt.Add(878375 * time.Microsecond)
+		}},
+		{name: "cache response without local provenance", edit: func(_ *App, owned *Reading) {
+			owned.Source = "cache"
+			owned.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "client_response", At: testNow}
+		}, shown: true},
 		{name: "different usage", edit: func(_ *App, owned *Reading) { owned.Windows[0].Used++ }, shown: true},
-		{name: "different reset", edit: func(_ *App, owned *Reading) { owned.Windows[1].ResetsAt = testNow.Add(2 * time.Hour) }, shown: true},
+		{name: "different reset second", edit: func(_ *App, owned *Reading) {
+			owned.Windows[1].ResetsAt = owned.Windows[1].ResetsAt.Add(time.Second)
+		}, shown: true},
 		{name: "unmatched weekly window", edit: func(_ *App, owned *Reading) { owned.Windows = owned.Windows[:1] }, shown: true},
 		{name: "unknown reset", edit: func(a *App, owned *Reading) {
 			a.sharedClaudeUsage.Windows[0].ResetsAt, owned.Windows[0].ResetsAt = time.Time{}, time.Time{}

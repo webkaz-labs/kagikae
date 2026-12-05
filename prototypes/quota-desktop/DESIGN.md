@@ -234,8 +234,9 @@ Acceptance checks:
   The overview puts it below the Claude account rows. When those rows are
   visible, disclose the windows on demand while keeping the explicit official
   quota check available. Omit the shared card when one visible Claude account
-  already displays the identical set of local windows, including each known
-  reset time. The shared record retains its independent evidence.
+  already displays the same set of locally sourced windows, including cache
+  replays. Compare usage and known reset times at whole-second precision.
+  The shared record retains its independent evidence.
   If the final shared window resets or the record disappears with no Claude
   accounts, selection returns to All. If the disappearing filter held focus,
   focus moves to the selected filter. The account-unverified card can show an

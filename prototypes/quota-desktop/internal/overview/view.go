@@ -265,7 +265,7 @@ func (a *App) overviewSharedClaudeQuota(now time.Time) *Reading {
 	// duplicate card without assigning the shared reading to any account.
 	windows := currentWindows(Account{Usage: shared}, now)
 	for _, row := range a.visibleAccounts() {
-		if row.Tool != "claude" || row.Usage == nil || row.Usage.Source != "local" || !row.Usage.hasLocalQuotaProvenance() {
+		if row.Tool != "claude" || !row.Usage.hasLocalQuotaProvenance() {
 			continue
 		}
 		owned := currentWindows(row, now)
@@ -275,7 +275,7 @@ func (a *App) overviewSharedClaudeQuota(now time.Time) *Reading {
 		matches := func(window Window) bool {
 			return slices.ContainsFunc(owned, func(other Window) bool {
 				return window.ID == other.ID && window.Minutes == other.Minutes && window.Used == other.Used &&
-					!window.ResetsAt.IsZero() && window.ResetsAt.Equal(other.ResetsAt)
+					!window.ResetsAt.IsZero() && !other.ResetsAt.IsZero() && window.ResetsAt.Unix() == other.ResetsAt.Unix()
 			})
 		}
 		if !slices.ContainsFunc(windows, func(window Window) bool { return !matches(window) }) {

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -44,15 +46,15 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
-	if err := app.reloginManagedClaude(ctx, name, stage, app.allowsManagedChromeEnrollment(opts)); err != nil {
+	var selectedAt time.Time
+	if err := app.reloginManagedClaudeWithSchedule(ctx, name, stage, app.allowsManagedChromeEnrollment(opts), nil, &selectedAt); err != nil {
 		return finish(opts, err)
 	}
 	if opts.Format == formatJSON {
-		capture, _ := app.readAccountMetadata(ctx, constants.ToolClaude, name)
 		return encodeJSON(managedClaudeReloginReport{
 			SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Account: name,
 			Scope: constants.ReloginScopeSharedRun, Status: constants.ReloginStatusApplied,
-			SharedConfigLoginAt: app.claudeSharedLoginAt(ctx, capture, app.Now()),
+			SharedConfigLoginAt: selectedAt,
 		})
 	}
 	reportf("Selected the new Claude shared-config login for claude/%s.", name)
@@ -121,10 +123,10 @@ func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string) (pre
 }
 
 func (app *App) reloginManagedClaude(ctx context.Context, name string, stage claudeNativeLoginStage, enroll bool) error {
-	return app.reloginManagedClaudeWithSchedule(ctx, name, stage, enroll, nil)
+	return app.reloginManagedClaudeWithSchedule(ctx, name, stage, enroll, nil, nil)
 }
 
-func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name string, stage claudeNativeLoginStage, enroll bool, scheduled *claudeBrowserSchedule) (err error) {
+func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name string, stage claudeNativeLoginStage, enroll bool, scheduled *claudeBrowserSchedule, selectedAt *time.Time) (err error) {
 	if err := app.requireConfig(); err != nil {
 		return err
 	}
@@ -403,6 +405,14 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		return err
 	}
 	applied = true
+	if selectedAt != nil {
+		selection, err := app.claudeNativeSelection(shared)
+		var staged unix.Stat_t
+		if err == nil && selection.generation.path == candidateHome && unix.Fstat(int(candidate.Fd()), &staged) == nil &&
+			selection.generation.matches(staged) && !selection.selectedAt.After(app.Now()) {
+			*selectedAt = selection.selectedAt
+		}
+	}
 	return nil
 }
 

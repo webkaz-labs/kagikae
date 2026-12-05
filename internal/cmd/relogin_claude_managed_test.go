@@ -655,7 +655,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 							return out, nil
 						},
 					}
-					err = app.reloginManagedClaudeWithSchedule(ctx, name, stage, false, schedule)
+					err = app.reloginManagedClaudeWithSchedule(ctx, name, stage, false, schedule, nil)
 					return
 				}
 				if !wantSuccess {

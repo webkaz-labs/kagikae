@@ -637,15 +637,18 @@ func TestClaudeApplyEvidenceSurvivesAnOlderWatchReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	event.ObservedAt = testNow.Add(-19 * time.Minute)
+	event.ObservedAt = testNow
 	a.applyQuota(event)
 	if got := a.displayedSharedLoginAt(a.Accounts[0]); got.Format(time.RFC3339) != applied {
 		t.Fatal("a queued pre-login snapshot hid the verified result", got)
 	}
-	event.ObservedAt = testNow
-	event.Accounts[0].SharedConfigLoginAt = time.Time{}
+	const later = "2026-11-16T08:50:00Z"
+	event.Accounts[0].SharedConfigLoginAt, err = time.Parse(time.RFC3339, later)
+	if err != nil {
+		t.Fatal(err)
+	}
 	a.applyQuota(event)
-	if got := a.displayedSharedLoginAt(a.Accounts[0]); !got.IsZero() {
-		t.Fatal("a newer report should take precedence over the earlier approval", got)
+	if got := a.displayedSharedLoginAt(a.Accounts[0]); got.Format(time.RFC3339) != later {
+		t.Fatal("a newer store update should take precedence over the earlier approval", got)
 	}
 }

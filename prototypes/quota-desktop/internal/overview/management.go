@@ -856,7 +856,7 @@ func (a *App) loginStatusDescription(row Account) string {
 func (a *App) displayedSharedLoginAt(row Account) time.Time {
 	action := a.browserReloginFor(row.key())
 	if action != nil && action.switcher == a.Switcher && action.status == "reloginBrowserClaudeApplied" &&
-		action.sharedConfigLoginAt.After(a.accountObservedAt) && action.sharedConfigLoginAt.After(row.SharedConfigLoginAt) &&
+		action.sharedConfigLoginAt.After(row.SharedConfigLoginAt) &&
 		!action.sharedConfigLoginAt.After(a.Now()) {
 		return action.sharedConfigLoginAt
 	}

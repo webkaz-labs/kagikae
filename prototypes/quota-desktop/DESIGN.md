@@ -727,11 +727,13 @@ pace, a reset before the limit or an unknown reset time.
 At normal text size the account heading spans both period columns. The 5h
 reading uses the left column and the 7d reading uses the right, including
 when only one survives. Larger text stacks the available periods.
-Account details show the CLI's unavailable reason beside its period. The
-normal watch requests an optional series of observed usage from the CLI. The
-outlook places a small sparkline beside the percentage for estimates, and
-account details show it beside a matching period even when usage is flat and
-there is no numeric estimate. The plot uses the actual response times and a
+Account details lead with remaining capacity for a current window and keep
+the recorded reset separate from the predicted time to the limit. Old
+readings retain their original usage percentage. The normal watch requests
+an optional series of observed usage from the CLI. The outlook places a small
+sparkline beside the percentage for estimates. Account details give the chart
+more room and show it even when usage is flat. Trend tooltips report usage
+consumed, while the detail heading reports capacity left. The plot uses the actual response times and a
 shared 0–100% scale. It ends at the latest verified observation. The existing
 row or period heading provides the span and endpoint percentages in its
 tooltip and accessibility description. At narrow widths and enlarged text
@@ -752,8 +754,15 @@ observation time. In local-only mode, the settings help explains estimate
 availability.
 After a restart, the CLI may reuse a recent history chain only after a successful
 provider response confirms the captured account generation and exact quota reset.
-Long gaps, account recapture and reset rotation require fresh warmup; the desktop
-does not calculate a separate forecast.
+Long gaps, account recapture and reset rotation require fresh warmup. When
+the CLI reports insufficient history or an uneven pace, native account
+details may display a labelled rough estimate from the endpoints of that
+window's validated trend. It requires an increase over at least five minutes.
+The estimate ages from the last response and ends at expiration or reset.
+After-reset projections show that reset is likely to come first. The compact
+estimate rounds the displayed duration and its tooltip gives the observed
+span and usage change. The overview and outlook use the CLI forecast for
+prioritizing windows.
 
 Settings shows status, cadence and the stop and resume actions in both modes.
 Stop requests termination and waits for the owned child. In the default mode,

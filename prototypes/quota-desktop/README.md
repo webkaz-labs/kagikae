@@ -490,10 +490,11 @@ estimates. A recent local reading at 100% with a known reset can also appear as
 explains the same-pace condition. Select it to jump to that row.
 From an account's inline details, select its estimate to open the same window in
 the outlook. Close the outlook to return to the estimate in the account details.
-When the CLI provides continuous observations, a small line beside the usage
-shows how it has changed. Account details can show it for a flat period, too.
-The row's tooltip and accessibility description give the span and endpoint
-percentages, including at small widths or with enlarged text.
+Account details show remaining capacity, the reset, and the observed usage
+trend for each window. When a regular estimate is unavailable, increasing
+usage over a short observation period can give a rough time to the limit.
+The chart's tooltip and accessibility description give the span and endpoint
+usage percentages, including at small widths or with enlarged text.
 The local-only outlook shows fresh local or cached readings at 100%
 when a future reset is known. A recorded reset shows its countdown and local
 date, weekday and time. Empty and failed reads retain their own messages.
@@ -1015,7 +1016,8 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 使用率が 100% でリセット時刻が分かれば「記録 100%」と表示します。両方がある場合は「次の上限目安」に
 最短の目安と枠が表示されます。ポインタを重ねると、今のペースが続く場合の目安だと確認できます。選ぶと該当する行に移動します。
 一覧から開いたアカウント詳細で上限の目安を選ぶと、見通しの同じ枠に移動します。見通しを閉じるとアカウント詳細に戻ります。
-連続した計測結果があれば、使用率の横に小さな折れ線で推移を表示します。アカウント詳細では、使用率が横ばいの枠でも確認できます。
+アカウント詳細では、枠ごとの残量、リセット、使用率の推移を確認できます。
+通常の予測に必要な履歴が揃う前でも、使用率の増加を観測できれば上限までの概算を表示します。
 画面が狭い場合や文字を拡大している場合も、ツールチップと読み上げ用の説明で観測期間と最初・最後の使用率を確認できます。
 端末内モードでは、新しい端末内の記録やキャッシュで
 100% に達し、今後のリセット時刻が分かる枠を表示します。リセットまでの時間と月日・曜日・時刻を確認できます。
@@ -1028,7 +1030,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 保持した利用枠には元の観測時刻を表示します。一覧全体の更新状態は上部に表示します。
 通常モードはアカウントの行に取得状態を表示し、取得元の表示から保持した記録の説明を確認できます。
 再取得ボタンの案内は選択中のモードの更新方法を説明します。
-アカウント詳細は期間ごとに使用率とリセットをまとめます。通常モードでは予測または取得結果もまとめ、
+アカウント詳細は期間ごとに残量とリセットをまとめます。通常モードでは予測または取得結果もまとめ、
 標準の並び順は上限到達済みの枠、予測が早い枠の順です。
 
 自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。

@@ -32,6 +32,16 @@ func (history quotaOverviewHistory) through(now time.Time) quotaOverviewHistory 
 	})
 }
 
+func (row Account) hasSavedDetailPoint(w Window, now time.Time) bool {
+	if row.Usage == nil || row.Usage.Source != "cache" || !row.quotaResponseAt(now).IsZero() {
+		return false
+	}
+	return slices.ContainsFunc(row.QuotaHistory, func(f Forecast) bool {
+		return windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes) && f.ResetsAt.Equal(w.ResetsAt) &&
+			len(f.Trend) > 0 && f.Trend[len(f.Trend)-1].used == w.Used
+	})
+}
+
 func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, current []Window) {
 	if !a.live || !expectsOverviewPeriods(row) {
 		return
@@ -62,7 +72,7 @@ func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, cur
 				return false
 			}
 			return len(a.currentQuotaTrend(row, shown, now)) > 0 ||
-				len(f.Trend) == 1 && f.Trend[0].at.Equal(at) && f.Trend[0].used == shown.Used
+				!row.hasSavedDetailPoint(shown, now) && len(f.Trend) == 1 && f.Trend[0].at.Equal(at) && f.Trend[0].used == shown.Used
 		}) {
 			continue
 		}

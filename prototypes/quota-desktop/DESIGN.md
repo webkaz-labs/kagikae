@@ -172,8 +172,8 @@ Acceptance checks:
   when available. Put remaining capacity, the reset and the eligible estimate
   in each period card. Show the two periods side by side at standard text size
   when they fit, and stack them at narrower widths or larger text sizes. A
-  single observation is a dated point in the corresponding card. Distinct saved
-  history stays labelled with its own observation time. Keep provenance and
+  single observation is a dated point in the corresponding card. A replay with
+  matching saved history uses the dated saved points. Keep provenance and
   credential evidence available on demand. Close the card with Escape or a
   click outside it, including on the selected row. The outside click only
   dismisses the card. Focus returns

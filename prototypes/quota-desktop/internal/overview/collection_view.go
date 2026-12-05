@@ -71,7 +71,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 				liveTrend := a.currentQuotaTrend(row, w, now)
 				trend := liveTrend
 				hint := a.quotaTrendHint(liveTrend)
-				if len(trend) == 0 {
+				if len(trend) == 0 && !row.hasSavedDetailPoint(w, now) {
 					if at := row.quotaDetailObservation(now); !at.IsZero() && !at.After(now) {
 						trend = forecastTrend{{at: at, used: w.Used}}
 						hint = a.text("forecastHistoryOne") + " · " + a.fullResetTime(at)

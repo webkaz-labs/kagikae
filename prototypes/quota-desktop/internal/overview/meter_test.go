@@ -34,6 +34,11 @@ func TestOverviewCompactPeriods(t *testing.T) {
 	if _, ok := tt.Find("claude/main 5h 0% used"); ok {
 		t.Fatal("a missing period must not have a numerical progress bar")
 	}
+	pixels := tt.Image()
+	x, y := int(short.X+20), int(bar.Y+bar.H/2)
+	if pixels.RGBAAt(x, y) == pixels.RGBAAt(x, int(bar.Y+bar.H+1)) {
+		t.Fatal("a missing period should still draw its neutral track")
+	}
 
 	for _, windows := range [][]Window{row.Usage.Windows, {{ID: "five_hour", Minutes: 300, Used: 50}}, nil} {
 		row.Usage.Windows = windows

@@ -36,6 +36,17 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 		t.Fatal("saved points became current usage or a current forecast")
 	}
 	writeTestPNG(t, os.Getenv("KAE_QUOTA_HISTORY_RENDER_DIR"), "saved-trend-ja-320", view.Image())
+	row.Usage = &Reading{
+		Source: "cache", ObservedAt: last.Add(-2 * time.Second),
+		Observation: &Observation{Delivery: "cache_replay", TimeBasis: "unknown"},
+		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 10}},
+	}
+	view.Frame()
+	replayed, hasReplay := view.AccessByRole(ui.RoleHeading, "5h · "+a.quotaCapacity(row.Usage.Windows[0], true))
+	if !hasReplay || replayed.Description != "" || !view.HasText("5h · 10% 使用") {
+		t.Fatalf("show saved history without a second point at cache probe time: %+v, %v", replayed, view.Texts())
+	}
+
 	a.Accounts = inventory.accounts
 	a.Now = func() time.Time { return now }
 	a.toggleForecast()

@@ -519,6 +519,9 @@ the account capture's `captured_at`. A response with this field must be from
 the current capture and observed between capture time and now. Older entries
 without a capture timestamp keep their existing replay rules. It holds no credential and no
 account id, and never a reading the codex veto rejects.
+Watch responses using the saved login can also record `response_at` and
+`snapshot_at`. Forecast replay uses the former to match the history and the
+latter to preserve when the original snapshot was published.
 `kae`, `kae ls` and `kae accounts` write it when a reading is new, and `kae use`
 records a shared home's current local reading under the outgoing active account
 (one entry per account, so a newer entry of that account is kept); a failure to
@@ -610,13 +613,13 @@ a clear from racing that response. Forced termination limits are in
 [SECURITY.md](SECURITY.md)
 § Quota collection.
 
-Recent history may seed a watch process's forecast buffer only after a new
-successful provider response for the same tool/account snapshot generation,
-window id/length and exact reset deadline. Only the newest contiguous chain is
+Recent history can support a forecast for a new provider response or a cache
+replay that matches a recorded response time and windows. The chain must have
+the same tool/account snapshot generation, window id/length and exact reset deadline. Only the newest contiguous chain is
 eligible, and each adjacent observation must be no more than 20 minutes apart.
 This lets a quick restart retain an estimate while longer gaps, snapshot
-replacement and quota-window resets begin a fresh series. Cache replays and local
-statusline files never seed it. Request-scope comparison remains in memory; the
+replacement and quota-window resets begin a fresh series. Cache replays add no
+samples, and local statusline files supply display data. Request-scope comparison remains in memory; the
 persisted generation marker stores no identity or credential material. The
 common estimator's conditions and unavailable states are in [CLI.md](CLI.md)
 § Conditional forecasts.

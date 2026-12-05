@@ -637,13 +637,13 @@ a short grace period, it tries the cached-only listing once. The watch stays
 active and its next accepted result takes precedence. An unopened tray has no
 startup fallback timer. Once a
 refresh-capable watch is collecting, opening the overview, returning focus
-with stale or missing usage, and manual refresh reuse that child's read-only
-projection. A retained sample uses its original response and snapshot time for
+with stale or missing usage, and manual refresh ask the same child to project
+the saved view and acquire eligible gaps through its configured routes. A retained sample uses its original response and snapshot time for
 forecast eligibility. An older default CLI that exits with a usage error before
 emitting output is retried with the original watch command. With no refresh-capable
 watch ready, foreground reads use `kae ls account --cached-only --json`.
-This is a bounded, coalesced, throttled, network-free and cache-write-free whole
-projection, not another provider poller. Check actual readings, original times
+The foreground fallback is a bounded, coalesced and throttled local projection.
+The child retains the existing per-account cooldown. Check actual readings, original times
 and reset boundaries rather than the enclosing snapshot's age alone. For
 Codex local readings, foreground revalidation considers both the file update
 time and the verified recording time. A newer watch result invalidates an

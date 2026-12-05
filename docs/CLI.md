@@ -2497,6 +2497,16 @@ With `--scope directory`, kae
 [reports whether it captured the changed credential](#kae-relogin-semantics).
 The binding and global selection keep their current account names.
 
+From a directory pinned to the same Claude account, `kae relogin claude main
+--scope isolated` can update the credential also used by `kae use -i` and
+`kae run -i`. Kae requires the recorded global isolation selection, a matching
+pin and agreement between both adapter-resolved credential addresses. The
+preview reports `apply_supported: true` when it can establish that route and
+detects no active lease. The command uses the directory's existing login,
+preservation and readback checks. Close sessions that use the shared store
+before updating it. An enrolled native shared-config login uses its own renewal
+route.
+
 ### Claude shared-config relogin
 
 On macOS, run `kae relogin claude <account> --scope shared-config` to select an
@@ -2520,7 +2530,7 @@ store. Run `kae relogin claude <account> --scope shared-config --dry-run --json`
 It includes `apply_supported: true` when local checks support that exact
 route, including the platform, routing policy, executable, system `security`
 on `PATH`, first-launch settings, Chrome profile directory, saved identity
-metadata, and observed locks. Other reports omit the field. When private
+metadata, and observed locks. When private
 settings conflict, the preview includes `reason: "claude_settings_conflict"`.
 With no existing store, other ineligible first-enrollment previews return
 `scope_unavailable`. Scope inference uses existing store mappings.
@@ -3018,8 +3028,9 @@ By default, unlike a listing, watch does not read local usage files or replay lo
 cache entries. A fresh shared **remote** cache entry or a recent failed request
 can delay its GET; its own attempts are also limited to one per account per ten
 minutes. A successful response, even at the same percentage, supplies a point
-timed by the client clock after reading the response. Cache replay supplies no
-point. Existing listings keep their local-first, cache/backoff and Codex-veto
+timed by the client clock after reading the response. A replay may reuse
+existing history when the saved response time, current capture and reported
+windows match recorded observations. It adds no point. Existing listings keep their local-first, cache/backoff and Codex-veto
 rules (§ Subscription windows in listings).
 
 `kae quota watch --codex-live-file` opts into the Codex isolated file trial.
@@ -3070,7 +3081,9 @@ remote probe, and cannot replace a successful remote reading. Missing remote
 readings may use the validated fallback with its original source and time.
 When an account-owned local reading is stale, the fallback can show a more
 recent provider cache entry from the current capture while all its windows remain valid.
-Local/cache projections have no numeric forecast and add no history sample.
+Local files supply display data. On an eligible cache replay, watch can restore
+the matching recorded observations as a forecast with their original response
+time. Neither path adds a history sample.
 Existing ownership, attribution, Codex veto and reset rules still apply. This is
 the native overview's explicit opt-in; ordinary watch keeps its default boundary.
 This opt-in adds `phase: "baseline"` and `phase: "complete"` to snapshots.
@@ -3109,7 +3122,7 @@ on complete snapshots requested through stdin. Scheduled snapshots and
 consumers without the opt-in omit the field.
 
 `kae quota watch --include-local-usage --json --refresh-stdin` uses the same
-pipe for read-only refreshes between scheduled provider ticks. A refresh reads
+pipe for read-only refreshes by default. A refresh reads
 the current inventory and local/cache view with the watch's shared-file
 attribution. Both scheduled and requested snapshots keep an already observed
 Codex record on its previous account across unrelated appends, under the same
@@ -3129,6 +3142,13 @@ state lock and retain the same response and snapshot times only on a matching
 request scope. The refresh omits the scheduled success marker.
 Observed account or request-scope changes, including a missing credential or
 header, invalidate the corresponding in-memory forecast evidence and history seed.
+
+`KAE_QUOTA_REFRESH_GAPS=1` lets this provider-enabled watch service missing or
+stale readings on a stdin refresh. It first reads the local/cache view, then
+tries only gaps allowed by the saved-login routes, cache freshness and existing
+per-account cooldown. Live-file provider reads stay on scheduled ticks. An accepted
+response keeps its actual observation time and can add a history sample. The
+owned macOS overview watch uses this option. `--local-only` remains read-only.
 
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request
@@ -3260,8 +3280,8 @@ two to twelve observations from the current continuous window in chronological
 order. Each point contains `observed_at` (client response time, UTC RFC3339Nano)
 and `used_percent`. The final point matches the displayed response and window.
 The series uses a known reset time, excludes earlier points before a decrease,
-and is absent from cache replay, local-only readings, and stale or invalid
-responses. A verified retained response can keep its original points on a
+and is absent from local-only readings and stale or invalid responses. A verified
+replay or retained response can keep its original points on a
 read-only refresh. The optional projection does not change quota history or the
 forecast calculation.
 

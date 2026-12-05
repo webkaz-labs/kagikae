@@ -403,8 +403,9 @@ The explicit `--include-local-usage` mode additionally uses the listing's existi
 bounded local-usage readers and attribution/veto rules for display fallback.
 It retains only normalized usage metadata, not conversation contents. It shares
 the tick's captured inventory, secret-read context and loaded cache; provider
-probing remains solely in the collector. Fallback cannot create response evidence,
-forecast continuity or history samples, and cannot overwrite a successful remote
+probing remains solely in the collector. Local fallback provides display data.
+Cache replay can reuse matching history with its original response time and
+adds no response evidence or history sample. Fallback cannot overwrite a successful remote
 reading or suppress the scheduled GET through a local file timestamp.
 
 `kae ls account --cached-only` uses that listing projection without provider
@@ -434,8 +435,11 @@ the same read-only projection and retention as a scheduled tick.
 In `--include-local-usage --json --refresh-stdin` mode, an input trigger may
 recheck saved credentials through the existing backend to verify continuity of
 the watch's previously sampled rows. That recheck uses request fields only in
-memory. It changes neither the provider cadence nor persisted quota data.
+memory. By default it leaves the provider cadence and persisted quota data unchanged.
 Reports carry the original sample timestamps and the current projection time.
+With the explicit gap-refresh option, the same collector can attempt a read for
+missing or stale rows through its saved-login routes and existing rate limits.
+The request never carries an account or credential through stdin.
 
 The request keeps the existing HTTPS host allowlist (`api.anthropic.com` and
 `chatgpt.com`), two-second client timeout, 1 MiB response read cap and no redirects.

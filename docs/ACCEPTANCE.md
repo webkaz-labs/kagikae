@@ -1640,6 +1640,15 @@ macOS remain unverified.
 
 ### Claude same-store relogin with ordinary launches
 
+On 2026-12-06, stock Claude Code 2.1.332 on macOS completed one official
+shared-config relogin without manual input. The installed CLI started the same
+active account through the mise shell alias and through an explicit
+`kae run --shared-config` invocation. Each launch completed one short live
+subscription request after relogin with tools disabled and session persistence
+off. The CLI bundled with the menu-bar app reported the updated
+`shared_config_login_at`. This checks relaunch and helper readback. Existing
+foreground turns and the rendered menu-bar panel were outside this check.
+
 On 2026-12-02, stock Claude Code 2.1.332 used a temporary default HOME
 on macOS arm64 and a loopback provider. Two official browser login
 callbacks enrolled the same fictional account into the same store. With

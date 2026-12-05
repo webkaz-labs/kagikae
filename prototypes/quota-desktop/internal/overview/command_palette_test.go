@@ -173,6 +173,10 @@ func TestOverviewCommandPaletteLongAccountName(t *testing.T) {
 	if dismissed || a.palette.Open || !tt.Focused(a.text("commandPalette")) {
 		t.Fatal("Escape did not dismiss the tooltip and palette and restore focus")
 	}
+	tt.Key(0, ui.KeyEscape)
+	if !dismissed {
+		t.Fatal("a later Escape should still dismiss the overview")
+	}
 }
 
 func TestOverviewCommandPaletteNavigation(t *testing.T) {

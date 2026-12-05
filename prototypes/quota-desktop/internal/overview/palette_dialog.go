@@ -47,7 +47,6 @@ type overviewPalette struct {
 	scroll         ui.ScrollState
 	rowHeight      float32
 	closeEnterDown bool
-	escapeDown     bool
 }
 
 type paletteMatch struct{ index, score int }
@@ -71,7 +70,6 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 		}
 		s.shown = false
 		s.closeEnterDown = false
-		s.escapeDown = false
 		return s.take()
 	}
 	opening := !s.shown
@@ -90,25 +88,7 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 	ui.DialogBase(c, &s.Open, func(backdrop, panel ui.Element) {
 		backdrop.Background(ui.RGBA(0, 0, 0, .35)).Padding(16)
 		panel.Width(392).MaxWidthPercent(100).MaxHeightPercent(100).Padding(8).Gap(8).
-			Background(t.Background).Border(1, t.Border).Radius(12).Label(label).
-			ObserveInput(func(event ui.InputEvent) {
-				if event.Key != ui.KeyEscape {
-					return
-				}
-				// A tooltip can take Escape on keydown. Finish the gesture on release
-				// so the pressed key cannot fall through to the overview underneath.
-				switch event.Kind {
-				case ui.InputKeyDown:
-					if event.Mods == 0 && !event.Repeat {
-						s.escapeDown = true
-					}
-				case ui.InputKeyUp:
-					if s.escapeDown && !event.Canceled {
-						s.Open = false
-					}
-					s.escapeDown = false
-				}
-			})
+			Background(t.Background).Border(1, t.Border).Radius(12).Label(label)
 		var field ui.Element
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 			ui.Icon(c, actionIcons["search"]).Size(16, 16).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
@@ -186,7 +166,15 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 						title := ui.Text(c, item.Title).FillWidth().FontWeight(500).SingleLine().TruncateMiddle()
 						if title.Truncated() {
-							row.Tooltip(item.Title)
+							ui.TooltipBase(c, row, func(tip ui.Element) {
+								tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
+									Background(t.Text).TextColor(t.Background).FontSize(t.Rem(.9))
+								tip.Children(func() { ui.Text(c, item.Title) })
+								// The tooltip is the top overlay, so it owns this Escape.
+								if tip.OverlayShortcut(0, ui.KeyEscape) {
+									s.Open = false
+								}
+							})
 						}
 						if item.Detail != "" {
 							text := ui.Text(c, item.Detail).FillWidth().FontSize(t.Rem(.8)).SingleLine()
@@ -212,7 +200,6 @@ func (a *App) paletteDialog(c *ui.Context, items []command.Item) (string, bool) 
 	if !s.Open {
 		s.shown = false
 		s.Query = ""
-		s.escapeDown = false
 	}
 	return s.take()
 }

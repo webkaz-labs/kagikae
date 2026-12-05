@@ -37,6 +37,16 @@ func TestOverviewReloginWarningUsesSelectedLoginScope(t *testing.T) {
 		!strings.Contains(details, a.text("claudeSharedLoginDeadlineUnknown")) {
 		t.Fatal("the saved estimate and shared login status should stay available in details", details)
 	}
+	a.Accounts[0].Active, a.Accounts[1].Active = false, true
+	if _, warnings := a.reloginOverviewAccounts(); len(warnings) != 1 || warnings[0].Name != "side" || a.reloginRowWarns(a.Accounts[0]) {
+		t.Fatal("switching away brought back the managed login's saved-snapshot warning", warnings)
+	}
+	for i := range a.Accounts {
+		a.Accounts[i].GlobalMode, a.Accounts[i].IsolatedAccount = "isolated", "side"
+	}
+	if a.reloginRowWarns(a.Accounts[0]) {
+		t.Fatal("a different account's isolated selection should not affect this managed login")
+	}
 	for i := range a.Accounts {
 		a.Accounts[i].GlobalMode, a.Accounts[i].IsolatedAccount = "isolated", "main"
 	}

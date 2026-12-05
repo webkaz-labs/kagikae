@@ -16,18 +16,17 @@ const (
 )
 
 func (a *App) isReloginOverviewCandidate(row Account) bool {
-	credential := a.savedCredentialForReloginWarning(row)
+	credential := savedCredentialForReloginWarning(row)
 	return a.reloginGuideAvailable(row) && (credential == "stale" || credential == "expiring")
 }
 
-func (a *App) selectedManagedClaudeSharedLogin(row Account) bool {
-	return row.Tool == "claude" && row.GlobalMode == "shared" && !row.SharedConfigLoginAt.IsZero() && a.globalSwitchSelected(row)
+func usesClaudeSharedLoginForWarning(row Account) bool {
+	return row.Tool == "claude" && !row.SharedConfigLoginAt.IsZero() &&
+		(row.GlobalMode != "isolated" || row.IsolatedAccount != row.Name)
 }
 
-func (a *App) savedCredentialForReloginWarning(row Account) string {
-	// Shared-config has its own selected login. The saved copy's expiry is
-	// still shown in details, separate from warnings about the selected login.
-	if a.selectedManagedClaudeSharedLogin(row) {
+func savedCredentialForReloginWarning(row Account) string {
+	if usesClaudeSharedLoginForWarning(row) {
 		return ""
 	}
 	return row.Credential
@@ -40,7 +39,7 @@ func (a *App) reloginOverviewAccounts() (accounts, candidates []Account) {
 			continue
 		}
 		accounts = append(accounts, row)
-		switch a.savedCredentialForReloginWarning(row) {
+		switch savedCredentialForReloginWarning(row) {
 		case "stale":
 			candidates = append(candidates, row)
 		case "expiring":
@@ -184,7 +183,11 @@ func (a *App) reloginOverviewList(c *ui.Context, rows []Account) {
 					ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 						toolIdentity(c, row.Tool)
 						ui.Text(c, row.Name).Bold().Grow(1)
-						if status := a.credentialSummary(row); status != "" {
+						status := a.credentialSummary(row)
+						if usesClaudeSharedLoginForWarning(row) {
+							status = a.text("claudeSharedLoginDeadlineUnknown")
+						}
+						if status != "" {
 							statusColor := t.TextMuted
 							if a.isReloginOverviewCandidate(row) {
 								statusColor = t.Warning

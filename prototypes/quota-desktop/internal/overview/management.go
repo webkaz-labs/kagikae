@@ -207,7 +207,7 @@ func (a *App) reloginGuideAvailable(row Account) bool {
 }
 
 func (a *App) reloginRowWarns(row Account) bool {
-	credential := a.savedCredentialForReloginWarning(row)
+	credential := savedCredentialForReloginWarning(row)
 	return a.reloginApprovalPending(row) || credential == "expiring" || a.canBrowserRelogin(row) &&
 		(credential == "stale" || row.RequestAuthentication == quotaRequestAuthRejected)
 }

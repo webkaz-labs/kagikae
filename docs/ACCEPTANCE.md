@@ -1927,6 +1927,13 @@ byte-identical. This exercised explicit apply with a valid existing login.
 
 ### Managed Codex quota with two terminal-local clients
 
+On 2026-12-06, a stock Codex 0.173.0 launch on macOS recovered an orphaned
+shared App Server reference after `kae` confirmed there was no matching
+process. A new mise shell ran `codex`, and a second terminal selected the same
+account using `kae run --shared-config --terminal-local codex <account> -- codex -c check_for_update_on_startup=false`.
+The connection status reported both clients and their threads at the same time
+under that account. Token renewal was outside this trial.
+
 On 2026-11-27, the built `93fd03f2` kae CLI started two
 `kae run --exec --terminal-local` clients in separate PTYs against a
 disposable Unix-socket App Server fixture. With the same private store

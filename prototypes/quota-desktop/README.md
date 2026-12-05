@@ -582,6 +582,8 @@ store is busy, wait for the current login update or close the Codex clients
 using that store, then select **Apply saved approval**. This action uses
 the saved approval without opening Chrome. While that account has an approval
 to apply, its guide defers temporary verification.
+After a confirmed update, the overview refreshes automatically. For Codex,
+the shared login status is verified again when collection is running.
 If the CLI confirms that Apply was interrupted before updating the login or
 could not read the approval, **Apply saved approval** remains available when
 you return to the guide. If the result is unconfirmed, check the managed login
@@ -750,8 +752,9 @@ restart failure does not erase reported credential success, nor does success mea
 every session changed. The running operation and its results retain their original target and policy,
 even when another account is inspected.
 Selection, global mode and authentication become unknown; usage stays stale
-without a numerical estimate until a new observation. Watch and the manual
-read with selection metadata confirm the recorded selection and mode.
+without a numerical estimate until a new observation. The app rechecks the
+recorded selection and mode through the watch or, when collection is off or
+fails to restart, the cached CLI listing.
 The default watch and **Read CLI** can provide the saved-credential
 classification. Tests and synthetic renders use fixture accounts for switching
 and restarts.
@@ -1084,6 +1087,7 @@ Chrome が開いたらログインを承認してください。CLI が承認を
 その保存先を使う Codex クライアントを終了してから「保存済みの承認を適用」を選択します。
 この操作は保存済みの承認を使うため、Chrome を開かずに適用できます。
 適用できる承認が残っている間は、そのアカウントの一時ログインの確認を保留します。
+更新が確認できたら概要を自動で読み直します。Codex の共有実行用のログイン状態は、計測中なら改めて照合します。
 Claude では、読み取り専用の CLI プレビューが更新に対応していて、Chrome プロファイルのフォルダを
 確認できたときに「Chrome で続ける」が表示されます。初回の登録でも利用できます。
 保存先が使用中の場合は、その保存先を使う Claude セッションを終了してから、もう一度確認してください。
@@ -1206,7 +1210,8 @@ Claude は CLI による再起動の対象外であることを示し、常に `
 CLI が報告した適用の成功を取り消すものではなく、成功も全セッションの切替を示しません。
 別のアカウントを参照しても、実行中の表示と結果は元の対象・方針を保持します。選択・全体のモード・保存済み認証は不明に戻し、
 新しい観測までは使用率を古い記録として残し、数値の予測は隠します。
-収集結果または選択情報を含む手動取得で、記録上の選択とモードを確認できます。
+切替後は収集結果で記録上の選択とモードを確認します。計測を停止している場合や
+再開できなかった場合は、CLI の保存済み情報を自動で読み直します。
 保存済み認証の分類は、通常モードの収集結果または
 「CLI から取得」で確認できます。架空データのテストや画像出力は、実アカウントの切替や
 再起動を検証したものではありません。

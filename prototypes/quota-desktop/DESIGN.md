@@ -258,7 +258,13 @@ Acceptance checks:
   state applies to the observed server. Other sessions and stores have their
   own authentication. The relogin control opens the guide in all three states. A foreground or manual refresh uses stored data. It clears the
   displayed observation until a scheduled check reports it again. Stopping the
-  watch also clears the observation.
+  watch also clears the observation. A background menu bar quota refresh keeps
+  the observation for the same account and recorded selection unless the quota
+  result reports a credential change.
+- After a confirmed browser login update, retire the affected account's previous
+  approval notice and refresh the account listing and automatic renewal status.
+  Codex discards the affected account's previous managed-login observation. If
+  its watch is running, begin a fresh generation to verify the managed login.
 - For a matching Claude shared-config selection, the overview shows the local
   update time. Its tooltip and account details identify the shared login, show
   its expiry as unknown, and retain the saved snapshot's separate deadline.
@@ -956,7 +962,9 @@ mode and saved authentication become unknown at Apply;
 usage remains stale without numerical forecasts until a new observation. The
 requested target is never assigned optimistically. A fresh watch snapshot or
 an account listing with the selection field can confirm the recorded global
-selection and mode. In the compact result, an explicit read compares an
+selection and mode. Read the cached listing automatically if collection is
+stopped or the restarted watch fails during startup. In the compact result,
+an explicit read compares an
 unambiguous recorded account and mode with the operation's target. Report a
 match, a different recorded selection with its account and mode, or an
 unverified selection. For an unambiguous reading, explain the observed mode’s

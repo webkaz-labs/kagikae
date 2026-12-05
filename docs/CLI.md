@@ -2432,9 +2432,14 @@ Sign in to Claude or ChatGPT in the Chrome window that opens, then run
 `kae relogin <tool> <account>` when you need to renew the tool login.
 Run the setup command again to reopen the dedicated window.
 
-After setup or a visible dedicated-profile approval opens Chrome, kae
-briefly tries to bring that Chrome process to the foreground. An approval
-already in progress can continue if focus cannot be confirmed.
+Setup and visible approvals open the official page in a new dedicated Chrome
+window and request placement on the primary display. The adjacent account tab
+names the tool and registered alias. A running Chrome instance can reuse its
+previous placement.
+When macOS already allows Accessibility access, kae tries to move and raise
+the window it opened for this attempt. Approval can continue if placement or
+focus cannot be confirmed.
+Scheduled approvals leave the user's focus alone.
 
 Setup creates one private Chrome data directory for the account. An explicit
 mapping to a regular Chrome profile takes precedence for manual relogin.

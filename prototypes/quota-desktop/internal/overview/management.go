@@ -886,7 +886,7 @@ func (a *App) credentialSummary(row Account) string {
 		return a.text("authOK")
 	}
 	if a.live && row.Tool == "codex" && row.Credential == "" {
-		return a.text("codexSavedRefreshExpiryUnknown")
+		return a.text("authDeadlineUnavailable")
 	}
 	return a.authBadge(row)
 }

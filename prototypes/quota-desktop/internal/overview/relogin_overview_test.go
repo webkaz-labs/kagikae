@@ -229,7 +229,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	const quotaConfirmed = "利用枠で認証確認済み"
 	row, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel)
 	if !view.HasText(quotaConfirmed) || !ok || !strings.HasPrefix(row.Description, a.text("codexManagedLogin")+" · "+a.text("codexLoginUnverified")) ||
-		!strings.Contains(row.Description, "リフレッシュトークンの期限不明") || strings.Contains(row.Description, a.text("authUnknown")) ||
+		!strings.Contains(row.Description, "保存済み認証: 期限の目安なし") || strings.Contains(row.Description, a.text("authUnknown")) ||
 		!strings.Contains(row.Description, a.text("quotaRequestAuthAccepted")) {
 		t.Fatal("quota authentication should keep the saved and managed scopes distinct", view.Texts(), row)
 	}
@@ -263,7 +263,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 			codexRow, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel)
 			if !ok || codexRow.Bounds.H != claudeRow.Bounds.H ||
 				!strings.HasPrefix(codexRow.Description, a.text("codexManagedLogin")+" · "+tc.label) ||
-				!strings.Contains(codexRow.Description, "リフレッシュトークンの期限不明") {
+				!strings.Contains(codexRow.Description, "保存済み認証: 期限の目安なし") {
 				t.Fatal("compact Codex status should fit on one row and name its scope in the description", codexRow)
 			}
 			writeTestPNG(t, os.Getenv(folder), "overview-relogin-codex-signed-in-ja", view.Image())

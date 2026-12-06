@@ -100,11 +100,12 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 				})
 				ui.Scroll(c.Key("inline-relogin-content")).FillWidth().MinHeight(0).Shrink(1).Children(func() {
 					ui.Column(c).FillWidth().Padding(0, inset, inset).Gap(t.Space(1)).Children(func() {
+						credential := a.text("reloginInlineScope") + " · " + a.credentialSummary(row)
 						if row.Tool == "codex" {
 							ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85))
+							credential = a.text("authSnapshot") + ": " + a.credentialSummary(row)
 						}
-						ui.Text(c, a.text("reloginInlineScope")+" · "+a.credentialSummary(row)).
-							FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+						ui.Text(c, credential).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 						if row.RequestAuthentication == quotaRequestAuthRejected {
 							ui.Text(c, a.text("reloginRequestRejected")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
 						}

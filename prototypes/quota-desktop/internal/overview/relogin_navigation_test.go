@@ -137,8 +137,11 @@ func TestOverviewRejectedRequestOffersReloginWithFreshCapture(t *testing.T) {
 			if !overview.HasText(a.text("reloginRequestRejected")) || !overview.HasText(a.text("reloginBrowserReview")) {
 				t.Fatal("rejected request did not lead to the account's panel", overview.Texts())
 			}
-			if tool == "codex" && (!overview.HasText(a.loginStatusDescription(row)) || !overview.HasText(a.text("authOK"))) {
-				t.Fatal("the rejected request obscured Codex login or saved status", overview.Texts())
+			if tool == "codex" {
+				saved := a.text("authSnapshot") + ": " + a.text("authOK")
+				if !overview.HasText(a.loginStatusDescription(row)) || !overview.HasText(saved) || overview.HasText(a.text("reloginInlineScope")) {
+					t.Fatal("the rejected request obscured Codex login or mislabeled the saved status", overview.Texts())
+				}
 			}
 		})
 	}

@@ -512,6 +512,7 @@ var messages = map[string][2]string{
 	"codexLoginRequired":   {"Sign in again", "再ログインが必要"},
 	"codexLoginUnverified": {"Login unverified", "状態未確認"},
 	"codexManagedLogin":    {"Codex shared App Server login", "Codex 共有 App Server のログイン"},
+	"codexLoginScope":      {"Shared login", "共有ログイン"},
 
 	"savedAuthStale":                   {"Saved auth stale", "古い保存認証"},
 	"savedAuthExpired":                 {"Saved credentials expired", "保存済み認証の期限切れ"},

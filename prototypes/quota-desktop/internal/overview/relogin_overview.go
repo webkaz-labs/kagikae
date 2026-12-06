@@ -283,8 +283,14 @@ func (a *App) reloginOverviewList(c *ui.Context, rows []Account) {
 			for _, row := range rows {
 				label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
 				key := reloginSummaryRowPrefix + row.key()
+				description := a.credentialDescription(row)
+				savedWarning := a.isReloginOverviewCandidate(row)
+				quotaRejected := a.live && row.Tool == "codex" && row.RequestAuthentication == quotaRequestAuthRejected
+				if quotaRejected {
+					description += " · " + a.text("quotaRowAuthRejected")
+				}
 				ui.ButtonBase(c.Key(key)).FillWidth().Radius(t.Radius).Padding(t.Space(1.5)).Background(t.Surface).
-					Label(label).Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).
+					Label(label).Description(description).FocusBind(&a.focusTarget, key).
 					HandleInput(ignoreRepeatedActivation).OnClick(func() {
 					for _, current := range a.Accounts {
 						if current.key() == row.key() && a.reloginGuideAvailable(current) &&
@@ -300,10 +306,18 @@ func (a *App) reloginOverviewList(c *ui.Context, rows []Account) {
 						status := a.credentialSummary(row)
 						if usesClaudeSharedLoginForWarning(row) {
 							status = a.text("claudeSharedLoginDeadlineUnknown")
+						} else if a.live && row.Tool == "codex" && (row.ManagedLogin != "" || row.Credential == "") {
+							status = a.text("codexLoginScope") + " · " + a.codexLoginLabel(row)
+							if savedWarning {
+								status += " · " + a.text("authSnapshot") + ": " + a.credentialSummary(row)
+							}
+						}
+						if quotaRejected {
+							status += " · " + a.text("quotaRowAuthRejected")
 						}
 						if status != "" {
 							statusColor := t.TextMuted
-							if a.isReloginOverviewCandidate(row) {
+							if savedWarning || row.ManagedLogin == codexLoginRequired || quotaRejected {
 								statusColor = t.Warning
 							}
 							ui.Text(c, status).FontSize(t.Rem(.8)).TextColor(statusColor)

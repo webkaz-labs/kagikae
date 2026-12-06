@@ -183,6 +183,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	view := ui.NewTester(a.View, 360, 560)
 	const keyLabel = "再ログイン"
 	const accountLabel = "再ログイン案内 · claude / main"
+	const codexAccountLabel = "再ログイン案内 · codex / side"
 	const folder = "KAE_RELOGIN_BULK_RENDER_DIR"
 	tap := func(view *ui.Tester, label string) {
 		t.Helper()
@@ -202,6 +203,25 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	if !view.HasText(a.text("authUnknown")) || !view.HasText(a.text("authOK")) || view.HasText("cursor") {
 		t.Fatal("manual re-login list should show registered supported accounts with their known verdicts", view.Texts())
 	}
+	a.Accounts[1].Credential = ""
+	for _, tc := range []struct{ observed, label string }{
+		{"", "状態未確認"}, {codexLoginSignedIn, "ログイン済み"}, {codexLoginRequired, "再ログインが必要"},
+	} {
+		a.Accounts[1].ManagedLogin = tc.observed
+		view.Frame()
+		if !view.HasText("共有ログイン · " + tc.label) {
+			t.Fatal("missing account-scoped Codex sign-in state", tc.observed, view.Texts())
+		}
+		if tc.observed == codexLoginSignedIn {
+			claudeRow, _ := view.AccessByRole(ui.RoleButton, accountLabel)
+			codexRow, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel)
+			if !ok || codexRow.Bounds.H != claudeRow.Bounds.H || !strings.Contains(codexRow.Description, a.text("codexManagedLogin")) {
+				t.Fatal("compact Codex status should fit on one row and name its scope in the description", codexRow)
+			}
+			writeTestPNG(t, os.Getenv(folder), "overview-relogin-codex-signed-in-ja", view.Image())
+		}
+	}
+
 	tap(view, accountLabel)
 	guide := ui.NewTester(a.ManagementView, 360, 620)
 	if a.managementOrigin != reloginGuidePrefix+"claude/main" || !guide.HasText(a.text("reloginVerdictMissing")) ||
@@ -219,6 +239,22 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	const warning = "再ログイン · 失効 1件"
 	if _, stillListed := view.AccessByRole(ui.RoleButton, accountLabel); stillListed || !view.Focused(warning) {
 		t.Fatal("new warning did not switch the open list and restore focus to the summary", view.Texts())
+	}
+	a.Accounts[1].RequestAuthentication = quotaRequestAuthRejected
+	for _, tc := range []struct{ observed, status string }{
+		{"", a.text("authStale")},
+		{codexLoginSignedIn, "共有ログイン · " + a.text("codexLoginSignedIn") +
+			" · " + a.text("authSnapshot") + ": " + a.text("authStale")},
+	} {
+		a.Accounts[1].ManagedLogin = tc.observed
+		view.Frame()
+		rejected := a.text("quotaRowAuthRejected")
+		if !view.HasText(tc.status + " · " + rejected) {
+			t.Fatal("saved warning or quota rejection not visible", tc.observed, view.Texts())
+		}
+		if node, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel); !ok || !strings.Contains(node.Description, rejected) {
+			t.Fatal("Codex account button should describe the quota rejection", tc.observed, node)
+		}
 	}
 }
 

@@ -326,13 +326,16 @@ Acceptance checks:
 - Codex overview rows show the login state of the account's verified
   kae-managed shared-config App Server when a completed watch report supplies
   it. Missing or ambiguous observations have an unverified state in the
-  account details and re-login tooltip. A dated, attributable provider response
-  shows that authentication was accepted for that quota request. A cached or
-  local usage reading provides no such evidence. Details identify the server
-  scope and report the saved relogin deadline separately. The
-  state applies to the observed server. Other sessions and stores have their
-  own authentication. The row key opens re-login in all three states. A
-  foreground or manual refresh uses stored data. It clears the displayed
+  account details and re-login tooltip. The re-login list uses the verified
+  server login state when available and identifies the unverified server scope
+  when there is no saved classification. It retains saved expiry warnings and
+  distinguishes a rejected quota request from the server login state. A dated,
+  attributable provider response shows that authentication was accepted for
+  that quota request. A cached or local usage reading provides no such evidence.
+  Details identify the server scope and report the saved relogin deadline
+  separately. Other sessions and stores have their own authentication. The row
+  key opens re-login in all three states. A foreground or manual refresh uses
+  stored data. It clears the displayed
   observation until a scheduled check reports it again. Stopping the
   watch also clears the observation. A background menu bar quota refresh keeps
   the observation for the same account and recorded selection unless the quota

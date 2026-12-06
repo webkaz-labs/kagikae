@@ -576,6 +576,16 @@ For a targeted read, reuse an existing account store only when its owner and
 exclusive access can be confirmed. The confined 2.1.330 trial confirms healthy
 credential selection from a separate store. Keychain behavior and renewal
 while another process may use the same login still require acceptance.
+
+[Claude's official Usage settings](https://claude.ai/settings/usage) provide
+a manual check across Claude surfaces. Cached local login metadata and a
+browser profile association do not establish which account or organization
+owns the displayed meters. Personal and organization accounts can use the
+same email. Keep automated collection on the official client path, with
+account and workspace evidence bound to its quota response.
+[Account switching](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account)
+· [Usage limits](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work)
+
 The official status-line `prompt_id` correlates a user prompt with multiple
 request events. The quota windows carry no response identifier, and callbacks
 also run for timer and UI changes. Leave these records out of forecast history

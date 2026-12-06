@@ -1201,6 +1201,16 @@ subscription login and returned both window IDs from the real provider.
 The installed overview displayed the selected registered Claude account's two
 windows and omitted the default-login action.
 
+Later on 2026-12-06, `kae ls account --cached-only --json` showed owned
+statusline readings for inactive registered accounts. The saved five-hour
+windows had elapsed and the weekly windows still had future resets. The
+selected managed generations and shared-run roots had no newer usage file.
+For the same accounts, `kae relogin claude <account> --renew-managed --dry-run
+--json` returned `managed_keychain_unverified` in the desktop login session.
+An exact, metadata-only Keychain lookup found the expected generic password
+items. This established item presence while the unattended credential check
+remained unavailable.
+
 On 2026-12-01, a confined Claude Code 2.1.330 `/usage` trial began with
 30 seconds of access-token lifetime. Its loopback provider accepted one
 renewal before expiry. Claude Code wrote the new access and refresh pair

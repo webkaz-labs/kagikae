@@ -253,7 +253,8 @@ before the action explains. **Source details** below the results explains the
 full scope and interpretation of the selected source. Opening windows, ordinary management reads and quota
 collection do not request sessions. The supplied CLI must support this command.
 After the first managed observation, open **Managed server · Source and refresh
-options** to change the source or read again. The observation time, coverage
+options** to change the source or read again. A completed observation retains its
+original validity when you reopen the window, including when there were no waits. The observation time, coverage
 and refresh errors stay visible when the options are closed.
 On macOS, when the managed source is unavailable, a verified launch from Codex also
 offers **Current Codex records**. Open it to view the launching session's saved
@@ -416,8 +417,8 @@ selection changes, the checkbox keeps the original name and indicates that
 the account is no longer confirmed as active.
 
 At readiness with collection stopped, the app reads the saved overview once.
-Opening the overview or an account detail, or returning focus, revalidates
-missing or stale readings.
+Opening the overview, an account detail or the outlook, or returning focus,
+revalidates missing or stale readings.
 A refresh-capable watch checks eligible gaps using its configured sources and
 retains estimates at their original times. A fallback reading identifies its
 source in account details. Otherwise foreground refresh uses
@@ -648,8 +649,9 @@ saved; upstream stderr and parse diagnostics are replaced with fixed errors.
 Failures retain the previous readings and mark them stale. These reads do not
 switch accounts. No notifications are provided. Display
 ages/countdowns update once per minute while the panel is visible. Expired usage
-windows follow the previous-period presentation above; activation reads use only
-local/cache evidence. No reading means unknown capacity.
+windows follow the previous-period presentation above. Activation without a
+refresh-capable watch uses only local and cached evidence. No reading means
+unknown capacity.
 
 The management sidebar lists Account, Tool, Project and App. Select a section
 to open its detail pane on the right. In narrow windows the sections appear
@@ -661,9 +663,12 @@ Use the refresh icon beside the directory field to read that scope again.
 The palette's **Project** command opens that tab. App holds appearance, collection and source controls and
 kae locations. Refresh kae locations from the icon beside that group. The
 overview Settings button opens App settings and focuses its settings control.
-Connected Project and App views load their shared inventories
-automatically. Tool places load after you select an absolute project directory.
-These local reads use the fixed
+Connected Project and App views load their shared inventories automatically.
+Tool places load after you select an absolute project directory. Returning to a
+tab or restoring management rechecks its data. Cmd+R requests a refresh of the
+current tab. The Account tab and re-login list recheck the account inventory and
+saved authentication from local records, including while collection is stopped.
+These metadata reads use the fixed
 `kae ls pin --json`, `kae ls <tool> --places-only --json`, and
 `kae ls kae --json` reports. Choose an absolute project directory before resolving
 its tool places; the subprocess uses that directory, not the desktop's cwd.

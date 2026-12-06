@@ -4183,7 +4183,10 @@ Where the number comes from, in order:
 
 1. **Local records.** Claude account records from `kae statusline claude`
    display in the corresponding account row. A current provider cache can take
-   precedence. Older integrations that write `<config dir>/usage-exact.json`
+   precedence. A newer account-attributed statusline record with a still-open
+   five-hour window can replace a cache replay. Each displayed reading keeps its
+   source and windows together. A successful response in the current request
+   takes precedence. Older integrations that write `<config dir>/usage-exact.json`
    (`fiveHour` / `sevenDay`) can still be read.
    Codex appends `rate_limits` to the newest session rollout under
    `<CODEX_HOME>/sessions`. A shared home does not

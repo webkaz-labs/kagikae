@@ -111,7 +111,9 @@ Acceptance checks:
   local or cached reading.
   Show the countdown and the local date, weekday and time.
   Returning to the account list preserves its selection and
-  scroll. Opening the outlook needs no read or history access.
+  scroll. Opening the outlook revalidates stale or missing quota through the
+  same bounded path as account details. Keep eligible values and estimates
+  visible during that read.
   An eligible estimate in the account list's detail opens and focuses the
   matching outlook row. Closing the outlook restores focus to that estimate,
   or to the detail heading when the estimate is no longer eligible.
@@ -257,11 +259,14 @@ Acceptance checks:
   Global to select a tool and follow its effective global account, or Fixed to
   select one account. The global tool list is available before data loads and
   shows the resolved account when known. Both modes use the same account
-  records. A missing or previous gauge triggers a short sequence of read-only
-  local or cache checks for the displayed account. With a running watch, the
-  bundled CLI or an external CLI that has marked a requested snapshot supports
-  these background checks. Scheduled provider reads keep their usual cadence. The top gauge is the five-hour window
-  and the bottom gauge is the seven-day window. Bar length defaults to
+  records. A missing or previous gauge triggers a short retry sequence for the
+  displayed account. With a running watch, scheduled reads continue at the
+  existing cadence after that sequence. Without a ready watch, slower cached-only
+  retries continue until a usable reading arrives. A missing reported window
+  keeps its empty track. A Codex window absent from a reading that reports the
+  other standard window is omitted and noted in the tooltip. Center a single
+  reported bar. In the two-bar layout the five-hour window is above the
+  seven-day window. Bar length defaults to
   usage, as in the overview. Choose Remaining to show available capacity.
   A cross marks exhaustion in either mode, and hollow bars indicate
   unavailable values. Show a previous reading with reduced opacity and its
@@ -455,15 +460,19 @@ Acceptance checks:
   recovery commands are under a collapsed disclosure. Back from an Overview
   entry preserves its filters. Back from a direct Management entry reveals and
   focuses the account in Overview, clearing or changing filters that hide it.
-  Navigation adds no preview or provider request. Native Overview activation
-  still reads the local automatic-renewal status and revalidates cached account
-  readings when eligible. Headless navigation tests can exercise those reads
-  through the activation callback with a fake runner.
+  Opening or returning to the re-login list can refresh cached account metadata.
+  Opening an individual guide preserves the selected account and its review
+  focus. Navigation adds no preview or provider request. Native Overview
+  activation still reads the local automatic-renewal status and revalidates
+  cached account readings when eligible. Headless navigation tests can exercise
+  those reads through the activation callback with a fake runner.
 - Connected management views automatically read the local CLI metadata they
   display. The Project and App tabs can load shared inventories without a
-  selected project. Account details reuse the loaded account overview. Explicit
-  refresh remains available. Select an absolute project path before resolving tool
-  places;
+  selected project. Revalidate the visible tab on return or focus, coalescing
+  requests and respecting the refresh interval. The Account tab reads cached
+  inventory, selection and saved authentication, even with resident collection
+  stopped. Equivalent watch readings retain their original times. Cmd+R refreshes
+  the current management tab. Select an absolute project path before resolving tool places;
   desktop cwd is not the current project. The selected path is the subprocess
   cwd, and the CLI owns binding/place resolution. Kae locations are the returned
   directories, not a guessed exact configuration file.
@@ -714,9 +723,10 @@ startup window is still shown and its first watch result has not arrived after
 a short grace period, it tries the cached-only listing once. The watch stays
 active and its next accepted result takes precedence. An unopened tray has no
 startup fallback timer. Once a
-refresh-capable watch is collecting, opening the overview, returning focus or opening an account detail with stale or
-missing usage, and manual refresh ask the same child to project
-the saved view and acquire eligible gaps through its configured routes. A retained sample uses its original response and snapshot time for
+refresh-capable watch is collecting, opening Overview, its account detail or
+the outlook with stale or missing usage, returning focus, and manual refresh
+ask the same child to project the saved view and acquire eligible gaps through
+its configured routes. A retained sample uses its original response and snapshot time for
 forecast eligibility. An older default CLI that exits with a usage error before
 emitting output is retried with the original watch command. With no refresh-capable
 watch ready, foreground reads use `kae ls account --cached-only --json`.
@@ -1272,9 +1282,11 @@ record's details to its activity row, then from the activity list to the session
 details. Returning to sessions restores the list scroll and row focus. Returning
 from a direct waiting-session entry reveals the focused row in the list.
 Returning to the overview restores the previous filter, account and
-opening control, or the Sessions action when a wait expires. A settled wait
-observation keeps its expiry when the management window is hidden. Navigation
-does not request session data. Overview activation retains its cached-account
+opening control, or the Sessions action when a wait expires. A completed
+session observation keeps its original time and expiry across close, hide or
+minimize, including when it reported zero waits. Hiding or closing cancels a
+pending read and dismisses saved activity. Session and saved-activity reads keep
+separate observation times. Navigation does not request session data. Overview activation retains its cached-account
 refresh rules.
 
 | Tool | Session listing and status | Herdr | Saved activity |

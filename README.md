@@ -39,6 +39,8 @@ See the [menu-bar quick start](prototypes/quota-desktop/README.md#macos-menu-bar
 for prerequisites and how to open the app again. In App settings, choose the
 background for Overview and management, and whether the menu bar shows only
 the logo or also displays account quota.
+Reopening Overview, the quota outlook or management rechecks stale or missing
+information. Press Cmd+R in management to refresh the current tab.
 
 CLI-only shell install (latest release, checksum-verified):
 

@@ -1246,6 +1246,12 @@ response carried no registered account identity. The separate official Codex
 command returned a current weekly window and identified its registered account
 through the running App Server.
 
+After upgrading the locally installed CLI and menu-bar app to `d47f6a87`,
+the resident collector saved one verified App Server weekly window. Ordinary
+`kae ls --json` replayed the same 80% usage and reset for the same registration.
+Its `observed_at` matched the App Server receipt to the listing's second
+precision. A separate Codex registration retained its own weekly reading.
+
 A confined fictional test on stock Claude Code 2.1.332 returned an organization
 setting that supplied a different access token. The original profile still
 matched the requested user and organization, while the usage request used the
@@ -1254,6 +1260,13 @@ the original token in the Max and Team fixtures by taking precedence over that
 managed setting. The route remains experimental pending an account-binding
 check that respects managed policy. Neither test sent a model request, renewed
 credentials, or created a transcript.
+
+The confined client with an empty policy response also wrote an empty policy
+record and a fresh sync marker before the quota request. Both remained
+unchanged through the reply and process exit. The files were absent with an
+immediate or delayed authentication override and with a failed policy fetch.
+This provides a possible admission check for the pinned client in a fresh
+directory. Account-specific real reads through that route remain unverified.
 
 In a menu bar readback that same day, the CLI and native overview both displayed
 the registered active account's five-hour and weekly readings. The two inactive

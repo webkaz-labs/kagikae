@@ -162,10 +162,9 @@ Acceptance checks:
   recheck of available records.
   Codex and other providers show their reported windows and quota scope.
   Once a recorded reset time passes, the cell shows a small reset glyph and a
-  neutral empty track across providers. Resume the inline countdown when a
-  new record supplies a future deadline. A supported fixed weekly cadence can
-  supply an estimate in the reset tooltip. Keep the previous percentage in the
-  record.
+  neutral empty track across providers. A new record with a future deadline
+  restores its window display. A supported fixed weekly cadence can supply an
+  estimate in the reset tooltip. Keep the previous percentage in the record.
   Fresh exhausted windows retain the countdown and local reset time.
   Meters do not animate or request extra refreshes.
 - Account selection survives refresh when the account remains visible. Changing

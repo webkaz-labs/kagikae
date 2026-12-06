@@ -2315,10 +2315,12 @@ job file, `job_binding_missing` for a loaded label without its file, or
 `running` is true only during an observed pass. `unsupported` gives a
 reason such as `unsupported_environment`, `executable_untrusted`, or
 `job_not_registered`. Status is read-only and exits 0. Each pass selects
-one registered Claude account in rotation. A previously enrolled shared-config
-store qualifies when its owner and path match and official Claude Code reports
-a subscription sign-in deadline within seven days. An initialized dedicated
-Chrome profile is required. The job uses the official browser login, checks
+one registered Claude account in rotation. For an idle, previously enrolled
+shared-config store whose owner and path match, the job checks the sign-in
+deadline through official Claude Code. The check can run before a dedicated
+Chrome profile is set up or while a browser attempt is on hold. Browser
+renewal requires an initialized dedicated Chrome profile and a verified
+deadline within seven days. The job uses the official browser login, checks
 the staged credential and account, and selects the new store only while
 the same account is idle and maintenance remains enabled. When the browser
 requires user action, the job waits for named relogin and skips repeat

@@ -332,10 +332,12 @@ Acceptance checks:
   distinguishes a rejected quota request from the server login state. A dated,
   attributable provider response shows that authentication was accepted for
   that quota request. A cached or local usage reading provides no such evidence.
-  The re-login list can show that scoped quota confirmation during collection
-  when neither managed login nor saved expiry is known. Details identify the
-  server scope and report the saved relogin deadline independently. Other
-  sessions and stores have their own authentication. The row key opens
+  During collection, the overview and re-login list can show a fresh file
+  login confirmation scoped to quota when the App Server login is unverified.
+  The re-login list can also show other scoped quota confirmation when neither
+  managed login nor saved expiry is known. Details identify the server scope
+  and report the saved relogin deadline independently. Other sessions and
+  stores have their own authentication. The row key opens
   re-login in all three states. Foreground, manual and menu bar projections
   keep the original managed observation for the same registration, recorded
   selection and saved credential classification. The observation expires

@@ -79,7 +79,7 @@ func (app *App) namedClaudeReloginScope(ctx context.Context, name, requested str
 	return target.scope, nil
 }
 
-func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string) (previous string, err error) {
+func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string, foreground bool) (previous string, err error) {
 	if app.Env.GOOS != "darwin" {
 		return "", errf(constants.ExitUnsupported, "browser login verification requires macOS")
 	}
@@ -95,7 +95,7 @@ func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string) (pre
 		return "", err
 	}
 	native.Release()
-	if lock.ExistingBusy(lockDir, claudeBrowserLoginLock) {
+	if foreground && lock.ExistingBusy(lockDir, claudeBrowserLoginLock) {
 		return "", errf(constants.ExitLockBusy, claudeBrowserLoginBusy)
 	}
 	if lock.ExistingWriter(lockDir, isolationLifecycleLockName(constants.ToolClaude)) {
@@ -130,12 +130,15 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		return err
 	}
 	configuredData := app.Paths.DataDir
+	if scheduled != nil {
+		configuredData = scheduled.configuredData
+	}
 	legacy := app.credStoreDir(constants.ToolClaude, name)
 	app, err = app.withCanonicalClaudeData(ctx)
 	if err != nil {
 		return err
 	}
-	previous, err := app.checkManagedClaudeRelogin(ctx, name)
+	previous, err := app.checkManagedClaudeRelogin(ctx, name, scheduled == nil)
 	if err != nil {
 		return err
 	}
@@ -162,6 +165,19 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	if current != previous {
 		return errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
 			withReason(constants.ReloginReasonUnavailable)
+	}
+	var profile *reloginChromeProfile
+	var observed scheduledClaudeDeadline
+	if scheduled != nil {
+		profile = app.reloginChromeProfile(constants.ToolClaude, name)
+		browserEligible := app.scheduledClaudeProfileCurrent(profile)
+		observed, err = app.observeScheduledClaudeDeadline(ctx, name, previous, scheduled)
+		if err != nil {
+			return err
+		}
+		if !browserEligible {
+			return claudeBrowserNotDue{}
+		}
 	}
 	browserLease, err := app.acquireNamedLock(claudeBrowserLoginLock, claudeBrowserLoginBusy)
 	if err != nil {
@@ -295,9 +311,11 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 			return err
 		}
 	}
-	profile := app.reloginChromeProfile(constants.ToolClaude, name)
-	if expected := app.Env.Getenv(reviewedChromeProfileEnv); scheduled == nil && expected != "" && profile != nil && app.chromeReviewID(ctx, profile) != expected {
-		return errReviewedChromeProfileChanged()
+	if scheduled == nil {
+		profile = app.reloginChromeProfile(constants.ToolClaude, name)
+		if expected := app.Env.Getenv(reviewedChromeProfileEnv); expected != "" && profile != nil && app.chromeReviewID(ctx, profile) != expected {
+			return errReviewedChromeProfileChanged()
+		}
 	}
 	var reviewedProfile string
 	if scheduled == nil && (enroll || profile != nil) {
@@ -316,11 +334,12 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	var authorize func(context.Context) bool
 	var previousDeadline time.Time
 	if scheduled != nil {
-		browserSchedule, previousDeadline, err = app.prepareScheduledClaudeBrowser(ctx, configuredData, name, previous, profile, scheduled)
+		browserSchedule, err = app.prepareScheduledClaudeBrowser(ctx, name, previous, profile, observed)
 		if err != nil {
 			return err
 		}
 		authorize = browserSchedule.authorize
+		previousDeadline = observed.latest
 	}
 	status, err := app.verifyClaudeBrowserRelogin(ctx, name, profile, verify, true, nil, browserSchedule, reviewCurrent)
 	if errors.Is(err, headlessReloginHandoff{}) && ctx.Err() == nil && !preserveCandidate {

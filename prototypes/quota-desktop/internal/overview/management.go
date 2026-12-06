@@ -958,7 +958,17 @@ func (a *App) quotaAuthenticationAt(row Account, now time.Time) time.Time {
 		len(row.Usage.Windows) == 0 || row.QuotaObservedAt.After(now) || a.preSwitchUsage(row) {
 		return time.Time{}
 	}
-	return row.quotaResponseAt(now)
+	at := row.quotaResponseAt(now)
+	if row.LiveFileStatus == quotaLiveFileSampled &&
+		(a.collectionState != "collecting" || a.quotaReadingHeld(row) || readingTooOld(at, now) ||
+			a.accountPartial || a.accountInventory.watchConflict || a.accountInventory.status != "") {
+		return time.Time{}
+	}
+	return at
+}
+
+func (a *App) hasFileQuotaAuthentication(row Account, now time.Time) bool {
+	return row.LiveFileStatus == quotaLiveFileSampled && !a.quotaAuthenticationAt(row, now).IsZero()
 }
 
 func (a *App) sharedLoginDescription(row Account) string {

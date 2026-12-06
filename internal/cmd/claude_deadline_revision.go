@@ -129,14 +129,14 @@ func exchangeClaudeDeadlineRevision(ctx context.Context, in io.Reader, out io.Wr
 	return constants.ExitOK
 }
 
-type claudeLaunchDeadline struct {
+type claudeSelectedDeadline struct {
 	capture       account.Account
 	owner         string
 	revision      keychain.LoginItemRevision
 	statusStarted time.Time
 }
 
-func (app *App) beginClaudeLaunchDeadline(ctx context.Context, configured, name, home string) *claudeLaunchDeadline {
+func (app *App) beginClaudeLaunchDeadline(ctx context.Context, configured, name, home string) *claudeSelectedDeadline {
 	if app.Env.GOOS != "darwin" || ctx.Err() != nil || app.checkClaudeConfiguredData(configured) != nil {
 		return nil
 	}
@@ -144,12 +144,16 @@ func (app *App) beginClaudeLaunchDeadline(ctx context.Context, configured, name,
 	if err != nil || capture.Name != name || capture.CapturedAt.IsZero() {
 		return nil
 	}
+	return app.beginClaudeSelectedDeadline(ctx, configured, home, capture)
+}
+
+func (app *App) beginClaudeSelectedDeadline(ctx context.Context, configured, home string, capture account.Account) *claudeSelectedDeadline {
 	owner := app.claudeDeadlineOwner(ctx, capture, home)
 	if owner == "" {
 		return nil
 	}
 	probeStarted := app.Now().UTC()
-	revision, err := probeClaudeLoginRevision(app, ctx, configured, name, owner)
+	revision, err := probeClaudeLoginRevision(app, ctx, configured, capture.Name, owner)
 	statusStarted := app.Now().UTC()
 	// Keychain rounds to whole seconds. A write in the probe's starting
 	// second could otherwise be invisible on both sides of auth status.
@@ -157,23 +161,28 @@ func (app *App) beginClaudeLaunchDeadline(ctx context.Context, configured, name,
 		statusStarted.Before(probeStarted) || ctx.Err() != nil {
 		return nil
 	}
-	return &claudeLaunchDeadline{capture: capture, owner: owner, revision: revision, statusStarted: statusStarted}
+	return &claudeSelectedDeadline{capture: capture, owner: owner, revision: revision, statusStarted: statusStarted}
 }
 
-func (proof claudeLaunchDeadline) save(ctx context.Context, app *App, configured, home string, deadline claude.LoginDeadline, observedAt time.Time) {
+func (proof claudeSelectedDeadline) current(ctx context.Context, app *App, configured string, observedAt time.Time) bool {
+	started := app.Now().UTC()
+	if observedAt.Before(proof.statusStarted) || started.Before(observedAt) ||
+		app.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
+		return false
+	}
+	revision, err := probeClaudeLoginRevision(app, ctx, configured, proof.capture.Name, proof.owner)
+	return err == nil && revision == proof.revision && !app.Now().UTC().Before(started) &&
+		app.checkClaudeConfiguredData(configured) == nil && ctx.Err() == nil
+}
+
+func (proof claudeSelectedDeadline) save(ctx context.Context, app *App, configured, home string, deadline claude.LoginDeadline, observedAt time.Time) {
 	if observedAt.Before(proof.statusStarted) || ctx.Err() != nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, claudeDeadlineRevisionBudget)
 	defer cancel()
 	current := func(ctx context.Context) bool {
-		started := app.Now().UTC()
-		if started.Before(observedAt) || app.checkClaudeConfiguredData(configured) != nil {
-			return false
-		}
-		revision, err := probeClaudeLoginRevision(app, ctx, configured, proof.capture.Name, proof.owner)
-		return err == nil && revision == proof.revision && !app.Now().UTC().Before(started) &&
-			app.checkClaudeConfiguredData(configured) == nil && ctx.Err() == nil
+		return proof.current(ctx, app, configured, observedAt)
 	}
 	app.saveClaudeLoginDeadline(ctx, proof.capture, home, proof.revision, deadline, observedAt, proof.owner, current)
 }

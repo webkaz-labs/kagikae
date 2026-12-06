@@ -629,8 +629,11 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 	}
 	if a.live && row.Tool == "codex" {
 		label := ""
-		if row.managedLogin.stateAt(a.Now()) != "" {
+		now := a.Now()
+		if row.managedLogin.stateAt(now) != "" {
 			label = a.codexLoginLabel(row)
+		} else if a.hasFileQuotaAuthentication(row, now) {
+			label = a.text("quotaLiveFileAuthCompact")
 		}
 		return label, a.credentialDescription(row), false
 	}
@@ -766,7 +769,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 			details = append(details, readingTime)
 		}
 	}
-	if row.LiveFileStatus == quotaLiveFileSampled && !row.quotaResponseAt(now).IsZero() {
+	if badge != a.text("quotaLiveFileAuthCompact") && a.hasFileQuotaAuthentication(row, now) {
 		fileSource := a.text("quotaLiveFileSampled")
 		details = append(details, fileSource)
 		if indicator == "" {

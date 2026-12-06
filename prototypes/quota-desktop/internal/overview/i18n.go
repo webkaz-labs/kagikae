@@ -126,6 +126,7 @@ var messages = map[string][2]string{
 	"quotaRowUnavailable":                {"Current quota unknown", "現在の利用枠は不明"},
 	"quotaLiveFileNotSelected":           {"Outside the Codex isolated selection", "Codexの独立環境の選択対象外"},
 	"quotaLiveFileUnverified":            {"Could not verify the current Codex login", "現在のCodex認証を確認できず"},
+	"quotaLiveFileAuthCompact":           {"File login verified for quota", "利用枠でファイル認証確認済み"},
 	"quotaLiveFileSampled":               {"Quota fetched with verified Codex file login", "確認済みの Codex ファイル認証で利用枠を取得"},
 	"quotaRowReplay":                     {"No new provider response", "新しい応答なし"},
 	"quotaResponseWindowOmitted":         {"No %s data in this reading", "この記録に %s 枠のデータなし"},

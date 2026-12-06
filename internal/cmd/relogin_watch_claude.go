@@ -8,6 +8,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"sort"
+	"sync"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -62,27 +63,31 @@ func scheduledClaudeBrowserPass(ctx context.Context, app *App, allowed func() bo
 			}
 			row := watchClaudeSnapshot(acc.Name, credentialState{})
 			row.Scope = constants.ReloginScopeSharedRun
-			login, err := pinned.ordinaryClaudeLoginUser(ordinaryLoginUID, user.LookupId)
-			if err != nil {
-				row.ManagedRenewalStatus = constants.ReloginWatchUnavailable
-				return row
-			}
-			loginKeychain := ordinaryLoginKeychainPath(login)
+			loginKeychain := sync.OnceValue(func() string {
+				login, err := pinned.ordinaryClaudeLoginUser(ordinaryLoginUID, user.LookupId)
+				if err != nil {
+					return ""
+				}
+				return ordinaryLoginKeychainPath(login)
+			})
 			schedule := &claudeBrowserSchedule{
+				configuredData: configured.DataDir,
+				capture:        acc,
 				allowed: func(ctx context.Context) bool {
 					return allowed(ctx) && pinned.checkClaudeConfiguredData(configured.DataDir) == nil
 				},
+				observe: claude.ObserveNativeConfigLoginDeadline,
 				deadline: func(ctx context.Context, binary string, env adapter.Env, home string) (claude.LoginDeadline, error) {
-					return claude.NativeConfigLoginDeadline(ctx, binary, env, home, loginKeychain)
+					return claude.NativeConfigLoginDeadline(ctx, binary, env, home, loginKeychain())
 				},
 				revision: func(ctx context.Context, env adapter.Env, home string) (keychain.LoginItemRevision, error) {
-					return claude.NativeConfigStoreRevision(ctx, env, home, loginKeychain)
+					return claude.NativeConfigStoreRevision(ctx, env, home, loginKeychain())
 				},
 			}
 			stage := func(ctx context.Context, binary string, env adapter.Env, home string, open func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
-				return claude.StageNativeConfigLoginForRenewal(ctx, binary, env, home, loginKeychain, open)
+				return claude.StageNativeConfigLoginForRenewal(ctx, binary, env, home, loginKeychain(), open)
 			}
-			err = pinned.reloginManagedClaudeWithSchedule(ctx, acc.Name, stage, false, schedule)
+			err := pinned.reloginManagedClaudeWithSchedule(ctx, acc.Name, stage, false, schedule)
 			row.ManagedRenewalStatus = claudeScheduledBrowserStatus(err)
 			return row
 		})

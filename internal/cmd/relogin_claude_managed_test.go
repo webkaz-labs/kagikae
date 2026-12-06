@@ -593,11 +593,24 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				if tc.scheduled != "" {
 					started := app.Now()
 					currentDeadline := started.Add(time.Hour)
+					capture, valid := app.claudeBrowserCapture(ctx, name)
+					if !valid {
+						t.Fatal("invalid registered Claude capture")
+					}
+					stubClaudeDeadlineRevisionFromSelected(t)
 					revisionReads := 0
 					schedule := &claudeBrowserSchedule{
-						allowed: func(context.Context) bool { return true },
+						configuredData: app.Paths.DataDir,
+						capture:        capture,
+						allowed:        func(context.Context) bool { return true },
+						observe: func(ctx context.Context, _ string, _ adapter.Env, selected string, check func(context.Context) error) (claude.LoginDeadline, error) {
+							if selected != previous {
+								t.Fatal("deadline observed from the wrong selected store")
+							}
+							return claude.LoginDeadline{Reported: true, Latest: currentDeadline}, check(ctx)
+						},
 						deadline: func(_ context.Context, _ string, _ adapter.Env, selected string) (claude.LoginDeadline, error) {
-							if selected == previous || tc.scheduled == "same deadline" {
+							if tc.scheduled == "same deadline" {
 								return claude.LoginDeadline{Reported: true, Latest: currentDeadline}, nil
 							}
 							if selected != home {
@@ -655,14 +668,13 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 							return out, nil
 						},
 					}
+					originalReader := selectedClaudeBrowserRevision
+					t.Cleanup(func() { selectedClaudeBrowserRevision = originalReader })
+					selectedClaudeBrowserRevision = func(ctx context.Context, app *App, home string) (keychain.LoginItemRevision, error) {
+						return schedule.revision(ctx, app.Env, home)
+					}
 					err = app.reloginManagedClaudeWithSchedule(ctx, name, stage, false, schedule)
 					if tc.scheduled == "success" || tc.scheduled == "same deadline" {
-						stubClaudeDeadlineRevisionFromSelected(t)
-						originalReader := selectedClaudeBrowserRevision
-						t.Cleanup(func() { selectedClaudeBrowserRevision = originalReader })
-						selectedClaudeBrowserRevision = func(ctx context.Context, app *App, home string) (keychain.LoginItemRevision, error) {
-							return schedule.revision(ctx, app.Env, home)
-						}
 						capture, valid := app.claudeBrowserCapture(ctx, name)
 						observed := app.readClaudeLoginObservation(ctx, capture, app.Now())
 						want := currentDeadline

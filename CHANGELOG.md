@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Claude automatic maintenance can check the sign-in deadline for an idle,
+  verified shared-config login even before dedicated Chrome setup.
+
+- The menu-bar overview and re-login list can show fresh Codex file login
+  evidence from a verified quota response when App Server login is unverified.
+
 - Claude shared-config expiry observations can include a reason when verification
   fails. Account listings include available reasons. JSON quota watches opt in
   with `KAE_CLAUDE_LOGIN_OBSERVATION_REASON=1`.

@@ -1636,10 +1636,10 @@ managed selection update using local metadata. See
 
 The [per-user browser maintenance job](CLI.md#automatic-login-maintenance)
 uses official `auth status --json` to check the subscription deadline for
-an idle, verified managed store. It stages the official browser login in a
-new private configuration directory and requires a later deadline before
-selecting that directory. A missing deadline or an unverified store leaves
-the current selection in place.
+an idle, verified managed store before considering browser eligibility. It
+stages an eligible official browser login in a new private configuration
+directory and requires a later deadline before selecting that directory.
+A missing deadline or an unverified store leaves the current selection in place.
 
 The [managed renewal action](CLI.md#claude-shared-config-relogin) checks an
 existing selected macOS login Keychain item and requires an independent grant.

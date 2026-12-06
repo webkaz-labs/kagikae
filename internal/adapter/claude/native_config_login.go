@@ -24,7 +24,9 @@ var ErrNativeConfigLoginExpired = l10n.Errorf("managed Claude login expired")
 // CheckNativeConfigLogin reads the provider's sign-in status for the selected
 // managed directory without importing or refreshing its credential.
 func CheckNativeConfigLogin(ctx context.Context, binary string, env adapter.Env, home string) (LoginDeadline, error) {
-	deadline, err := nativeConfigStatusDeadline(ctx, binary, env, home, "")
+	deadline, err := nativeConfigStatusDeadline(ctx, binary, env, home, func(ctx context.Context) error {
+		return CheckNativeConfigStore(ctx, env, home)
+	})
 	if err != nil {
 		return LoginDeadline{}, err
 	}
@@ -39,10 +41,20 @@ func NativeConfigLoginDeadline(ctx context.Context, binary string, env adapter.E
 	if env.GOOS != "darwin" || loginKeychain == "" {
 		return LoginDeadline{}, errBrowserLogin
 	}
-	return nativeConfigStatusDeadline(ctx, binary, env, home, loginKeychain)
+	return nativeConfigStatusDeadline(ctx, binary, env, home, func(ctx context.Context) error {
+		return checkNativeConfigStore(ctx, env, home, loginKeychain)
+	})
 }
 
-func nativeConfigStatusDeadline(ctx context.Context, binary string, env adapter.Env, home, loginKeychain string) (LoginDeadline, error) {
+// ObserveNativeConfigLoginDeadline uses the caller's selected-store check around official auth status.
+func ObserveNativeConfigLoginDeadline(ctx context.Context, binary string, env adapter.Env, home string, verifyStore func(context.Context) error) (LoginDeadline, error) {
+	if env.GOOS != "darwin" || verifyStore == nil {
+		return LoginDeadline{}, errBrowserLogin
+	}
+	return nativeConfigStatusDeadline(ctx, binary, env, home, verifyStore)
+}
+
+func nativeConfigStatusDeadline(ctx context.Context, binary string, env adapter.Env, home string, verifyStore func(context.Context) error) (LoginDeadline, error) {
 	if !filepath.IsAbs(binary) || !filepath.IsAbs(env.Home) || !filepath.IsAbs(home) {
 		return LoginDeadline{}, errBrowserLogin
 	}
@@ -60,7 +72,7 @@ func nativeConfigStatusDeadline(ctx context.Context, binary string, env adapter.
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "LANG=en_US.UTF-8",
 	}
 	child = appendClaudeSessionEnv(child, env)
-	if err := checkNativeConfigStore(ctx, env, home, loginKeychain); err != nil {
+	if err := verifyStore(ctx); err != nil {
 		return LoginDeadline{}, err
 	}
 	deadline, err := nativeConfigLoginDeadline(ctx, binary, home, home, child)
@@ -70,7 +82,7 @@ func nativeConfigStatusDeadline(ctx context.Context, binary string, env adapter.
 	if !sameClaudeNativeConfig(candidate, home) {
 		return LoginDeadline{}, errBrowserLogin
 	}
-	return deadline, checkNativeConfigStore(ctx, env, home, loginKeychain)
+	return deadline, verifyStore(ctx)
 }
 
 // CheckNativeConfigStore checks the scoped credential's location without reading its contents.

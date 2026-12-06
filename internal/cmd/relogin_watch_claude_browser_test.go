@@ -1,11 +1,14 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 func TestQuotaDeadlineWithdrawalsSurviveClockRecovery(t *testing.T) {
@@ -101,6 +105,142 @@ func TestQuotaWatchClaudeDeadlineReasonOptIn(t *testing.T) {
 	}
 }
 
+func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		wantCalls   int
+		wantReceipt bool
+	}{
+		{name: "no profile", wantCalls: 1, wantReceipt: true},
+		{name: "busy browser", wantCalls: 1, wantReceipt: true},
+		{name: "configured data alias", wantCalls: 1, wantReceipt: true},
+		{name: "profile appears during observation", wantCalls: 1, wantReceipt: true},
+		{name: "no consent"},
+		{name: "busy account"},
+		{name: "no selected store"},
+		{name: "private credential file"},
+		{name: "revision changed", wantCalls: 1},
+		{name: "selector republished", wantCalls: 1},
+		{name: "consent withdrawn", wantCalls: 1},
+		{name: "clock moved backward", wantCalls: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, capture, home := selectedClaudeDeadlineFixture(t)
+			root := filepath.Dir(home)
+			selector := filepath.Join(root, claudeNativeSelectorName)
+			now := app.Now()
+			app.Now = func() time.Time { return now }
+			deadline := now.Add(time.Hour)
+			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute)}
+			consented := tc.name != "no consent"
+			switch tc.name {
+			case "configured data alias":
+				alias := filepath.Join(t.TempDir(), "data")
+				if err := os.Symlink(app.Paths.DataDir, alias); err != nil {
+					t.Fatal(err)
+				}
+				app.Paths.DataDir = alias
+			case "profile appears during observation":
+				data, err := filepath.EvalSymlinks(app.Paths.DataDir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				app.Paths.DataDir = data
+			case "busy account":
+				lease, err := app.acquireClaudeNativeLease(t.Context(), capture.Name, false, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { lease.Release() })
+			case "busy browser":
+				lease, err := app.acquireNamedLock(claudeBrowserLoginLock, claudeBrowserLoginBusy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { lease.Release() })
+			case "no selected store":
+				if err := os.Remove(selector); err != nil {
+					t.Fatal(err)
+				}
+			case "private credential file":
+				writeFile(t, filepath.Join(home, ".credentials.json"), "private login")
+			}
+			originalProbe, originalStatus := probeClaudeLoginRevision, runner.RunOwnedStdioGroup
+			t.Cleanup(func() { probeClaudeLoginRevision, runner.RunOwnedStdioGroup = originalProbe, originalStatus })
+			probeClaudeLoginRevision = func(pinned *App, ctx context.Context, configured, name, owner string) (keychain.LoginItemRevision, error) {
+				if tc.wantCalls == 0 || configured != app.Paths.DataDir || name != capture.Name || owner == "" ||
+					owner != pinned.claudeDeadlineOwner(ctx, capture, home) {
+					t.Fatal("unexpected revision lookup")
+				}
+				return revision, nil
+			}
+			calls := 0
+			runner.RunOwnedStdioGroup = func(ctx context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+				calls++
+				if binary != "/fixture/claude" || dir != home || !slices.Equal(args, []string{"auth", "status", "--json"}) ||
+					!slices.Contains(env, "CLAUDE_CONFIG_DIR="+home) {
+					t.Fatalf("unexpected provider call: %s %q", binary, args)
+				}
+				if _, bounded := ctx.Deadline(); !bounded {
+					t.Fatal("auth status had no deadline")
+				}
+				switch tc.name {
+				case "profile appears during observation":
+					if !app.provisionDedicatedChromeSelection(t.Context(), capture.Tool, capture.Name) {
+						t.Fatal("could not prepare the dedicated profile")
+					}
+					profile := app.reloginChromeProfile(capture.Tool, capture.Name)
+					writeFile(t, filepath.Join(dedicatedChromeRoot(app.Paths, profile.dedicatedID), "Default", "Preferences"), "{}")
+				case "revision changed":
+					revision.Identity[0]++
+				case "selector republished":
+					writeFile(t, selector+".next", fixtureClaudeNativeStoreName+"\n")
+					if err := os.Rename(selector+".next", selector); err != nil {
+						t.Fatal(err)
+					}
+				case "consent withdrawn":
+					consented = false
+				case "clock moved backward":
+					now = now.Add(-time.Second)
+				}
+				raw, err := json.Marshal(map[string]any{
+					"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "fixture",
+					"configDirectory": home, "loginExpiresAt": deadline,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				reader, writer := io.Pipe()
+				defer reader.Close()
+				defer writer.Close()
+				return exchange(writer, bytes.NewReader(raw))
+			}
+			code, stdout, stderr := captureBoth(t, func() int {
+				return exitOf(scheduledClaudeBrowserPass(t.Context(), app, func() bool { return consented }))
+			})
+			mustExit(t, constants.ExitOK, code, stdout+stderr)
+			if calls != tc.wantCalls || stdout != "" || stderr != "" {
+				t.Fatalf("got %d auth status calls, stdout %q, stderr %q", calls, stdout, stderr)
+			}
+			receipt := filepath.Join(root, claudeDeadlineFile)
+			if tc.wantReceipt {
+				obs := app.readClaudeLoginObservation(t.Context(), capture, now)
+				if obs == nil || obs.State != constants.ClaudeLoginDated || !obs.LatestExpiresAt.Equal(deadline) {
+					t.Fatalf("deadline observation = %+v", obs)
+				}
+			} else if _, err := os.Lstat(receipt); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("an unverified observation changed the receipt: %v", err)
+			}
+			if tc.name != "no selected store" && readFile(t, selector) != fixtureClaudeNativeStoreName+"\n" {
+				t.Fatal("the selected login was changed")
+			}
+			if retries, err := app.readWatchRetries(t.Context(), reloginWatchBrowserFile); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("a deadline observation touched browser reservations: %+v, %v", retries, err)
+			}
+		})
+	}
+}
+
 func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T) {
 	stubClaudeDeadlineRevisionFromSelected(t)
 	stubChromeForeground(t, func(context.Context, string, string, func(context.Context) bool) bool {
@@ -152,7 +292,7 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 	const approval = "https://claude.ai/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fcallback"
 	starts := stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded, true)
 	var authStatusCalls, loginAttempts int
-	var failStage, observingRevision bool
+	var failStage bool
 	var candidates []string
 	stage := func(ctx context.Context, _ string, _ adapter.Env, candidate string, open func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
 		loginAttempts++
@@ -185,33 +325,32 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 		{"restart", true, app.Now().Add(time.Hour), constants.ReloginWatchReloginNeeded, 2 * time.Hour, false},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
+			statusCallsBefore := authStatusCalls
 			worker := testAppAtHome(home, nil)
 			worker.Now = func() time.Time { return app.Now().Add(tc.offset) }
 			failStage = tc.failStage
 			worker.Env.GOOS = "darwin"
 			worker.Env.LookPath = managedClaudeFixtureLookPath
 			schedule := &claudeBrowserSchedule{
-				allowed: func(context.Context) bool { return tc.allowed },
-				revision: func(ctx context.Context, _ adapter.Env, store string) (keychain.LoginItemRevision, error) {
-					if observingRevision {
-						return keychain.LoginItemRevision{}, os.ErrInvalid
-					}
-					observingRevision = true
-					defer func() { observingRevision = false }()
-					if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
-						return keychain.LoginItemRevision{}, err
-					}
-					return selectedClaudeBrowserRevision(ctx, worker, store)
-				},
-				deadline: func(_ context.Context, binary string, _ adapter.Env, configDir string) (claude.LoginDeadline, error) {
+				configuredData: worker.Paths.DataDir,
+				capture:        capture,
+				allowed:        func(context.Context) bool { return tc.allowed },
+				observe: func(ctx context.Context, binary string, _ adapter.Env, configDir string, check func(context.Context) error) (claude.LoginDeadline, error) {
 					authStatusCalls++
 					if binary != "/fixture/claude" || configDir != selected {
 						t.Fatal("observed status for the wrong store")
 					}
-					return claude.LoginDeadline{Reported: true, Latest: tc.deadline}, nil
+					return claude.LoginDeadline{Reported: true, Latest: tc.deadline}, check(ctx)
 				},
 			}
 			err := worker.reloginManagedClaudeWithSchedule(t.Context(), name, stage, false, schedule)
+			wantCalls := 0
+			if tc.allowed {
+				wantCalls = 1
+			}
+			if calls := authStatusCalls - statusCallsBefore; calls != wantCalls {
+				t.Fatalf("auth status calls = %d, want %d", calls, wantCalls)
+			}
 			if got := claudeScheduledBrowserStatus(err); got != tc.want {
 				t.Fatalf("status = %q, want %q: %v", got, tc.want, err)
 			}
@@ -272,8 +411,8 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 			}
 		})
 	}
-	if authStatusCalls != 4 || *starts != 1 || loginAttempts != 2 {
-		t.Fatalf("unexpected calls: status=%d Chrome=%d login=%d", authStatusCalls, *starts, loginAttempts)
+	if *starts != 1 || loginAttempts != 2 {
+		t.Fatalf("unexpected calls: Chrome=%d login=%d", *starts, loginAttempts)
 	}
 	if _, err := os.Lstat(candidates[0]); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the unapproved candidate survived: %v", err)

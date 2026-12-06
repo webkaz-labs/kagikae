@@ -417,11 +417,11 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 		})
 	}
 	for _, tc := range []struct {
-		state, label, forecastLabel string
-		japanese                    bool
+		state, label, badge, forecastLabel string
+		japanese                           bool
 	}{
-		{"sampled", "Quota fetched with verified Codex file login", "Not enough observations", false},
-		{"credential_changed", "確認済みの Codex ファイル認証で利用枠を取得", "観測がまだ不足しています", true},
+		{"sampled", "Quota fetched with verified Codex file login", "File login verified for quota", "Not enough observations", false},
+		{"credential_changed", "確認済みの Codex ファイル認証で利用枠を取得", "利用枠でファイル認証確認済み", "観測がまだ不足しています", true},
 	} {
 		t.Run(tc.state, func(t *testing.T) {
 			raw := strings.Replace(sampled, `"state":"sampled"`, `"state":"`+tc.state+`"`, 1)
@@ -438,12 +438,38 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			view := ui.NewTester(a.View, 450, 1000)
 			view.Frame()
 			node := accountDisclosure(t, view, "codex / main")
-			indicator := tc.label
-			if tc.state == "credential_changed" {
-				indicator = a.text("quotaRowCredentialChanged") + " · " + indicator
+			if glyph, ok := view.Find(tc.badge); !ok || glyph.W != 14 || !strings.Contains(node.Description, tc.label) {
+				t.Fatal("collapsed account omitted scoped file-login evidence", node, view.Texts())
 			}
-			if glyph, ok := view.Find(indicator); !ok || glyph.W != 14 || !strings.Contains(node.Description, tc.label) {
-				t.Fatal("collapsed account omitted file-login response source", node, view.Texts())
+			if row := a.Accounts[0]; a.reloginOverviewStatus(row, false) != tc.badge {
+				t.Fatal("re-login list omitted scoped file-login evidence")
+			}
+			gapJSON := strings.Replace(raw, `"phase":"complete"`, `"phase":"complete","refresh_projection":true`, 1)
+			gap, err := decodeQuota([]byte(gapJSON))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.applyQuota(gap)
+			if got := a.reloginOverviewStatus(a.Accounts[0], false); got != tc.badge {
+				t.Fatalf("genuine gap response lost file authentication evidence: %q", got)
+			}
+			if tc.state == "credential_changed" {
+				if _, ok := view.Find(a.text("quotaRowCredentialChanged")); !ok {
+					t.Fatal("collapsed account omitted credential change", view.Texts())
+				}
+			}
+			row := a.Accounts[0]
+			row.Credential = "stale"
+			want := tc.badge + " · " + a.text("authSnapshot") + ": " + a.text("authStale")
+			if got := a.reloginOverviewStatus(row, true); got != want {
+				t.Fatalf("re-login list lost its saved warning or file evidence: %q", got)
+			}
+			row.managedLogin = codexLoginObservation{codexLoginRequired, snapshot.ObservedAt}
+			want = a.text("codexLoginScope") + " · " + a.text("codexLoginRequired") +
+				" · " + a.text("authSnapshot") + ": " + a.text("authStale")
+			if label, description, _ := a.quotaAuthLabel(row); label != a.text("codexLoginRequired") ||
+				!strings.Contains(description, tc.label) || a.reloginOverviewStatus(row, true) != want {
+				t.Fatalf("file evidence overrode managed login or its saved warning: %q, %q", label, description)
 			}
 			a.openDetail(a.selected)
 			view.Frame()
@@ -516,6 +542,9 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			if _, description, _ := a.quotaAuthLabel(a.Accounts[0]); strings.Contains(description, a.text("quotaRequestAuthAccepted")) {
 				t.Fatalf("cache replay supplied authentication evidence: %q", description)
 			}
+			if got := a.reloginOverviewStatus(a.Accounts[0], false); got == tc.badge {
+				t.Fatal("cache replay supplied file authentication evidence in re-login")
+			}
 			rollbackJSON := strings.NewReplacer(snapshotAt, "2026-11-16T08:59:59Z", forecast, `"forecasts":[]`).Replace(unmarked)
 			rolledBack, err := decodeQuota([]byte(rollbackJSON))
 			if err != nil {
@@ -529,8 +558,40 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			}
 			a.detailOpen = false
 			view.Frame()
-			if _, ok := view.Find(indicator); ok || strings.Contains(accountDisclosure(t, view, "codex / main").Description, tc.label) {
+			if _, ok := view.Find(tc.badge); ok || strings.Contains(accountDisclosure(t, view, "codex / main").Description, tc.label) {
 				t.Fatal("unmarked account retained compact file-login source")
+			}
+		})
+	}
+
+	snapshot, err := decodeQuota([]byte(sampled))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name       string
+		invalidate func(*App)
+	}{
+		{"expired response", func(a *App) {
+			a.Now = func() time.Time { return snapshot.Accounts[0].Usage.Observation.At.Add(readingFreshness) }
+		}},
+		{"stopped collection", func(a *App) { a.collectionState = "stopped" }},
+		{"failed refresh", func(a *App) { a.failed = true }},
+		{"partial inventory", func(a *App) { a.accountInventory.status = "partial" }},
+		{"conflicting inventory", func(a *App) { a.accountInventory.watchConflict = true }},
+		{"response before switch", func(a *App) { a.switchUsageAfter = snapshot.ObservedAt }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.Now = func() time.Time { return snapshot.ObservedAt }
+			a.applyQuota(snapshot)
+			a.collectionState = "collecting"
+			tc.invalidate(a)
+			row := a.Accounts[0]
+			label, description, _ := a.quotaAuthLabel(row)
+			if label != "" || strings.Contains(description, "Quota fetched with verified Codex file login") ||
+				a.reloginOverviewStatus(row, false) != "Shared login · Login unverified" {
+				t.Fatalf("obsolete file response supplied authentication evidence: %q, %q, %q", label, description, a.reloginOverviewStatus(row, false))
 			}
 		})
 	}

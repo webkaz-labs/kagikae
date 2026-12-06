@@ -146,7 +146,7 @@ func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts
 		saved, valid := app.claudeBrowserCapture(ctx, name)
 		// Older captures may require reading the secret backend to resolve identity.
 		if valid && saved.ClaudeIdentityDigest != "" {
-			_, err := app.checkManagedClaudeRelogin(ctx, name)
+			_, err := app.checkManagedClaudeRelogin(ctx, name, true)
 			if err == nil {
 				_, err = app.claudeNativeRunBinary(ctx, toolBinary(constants.ToolClaude))
 			}

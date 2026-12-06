@@ -286,16 +286,18 @@ func (a *App) reloginOverviewStatus(row Account, savedWarning bool) string {
 		return saved
 	}
 	now := a.Now()
+	status := a.text("codexLoginScope") + " · " + a.codexLoginLabel(row)
 	if row.managedLogin.stateAt(now) == "" {
-		if row.Credential != "" {
-			return saved
-		}
 		at := a.quotaAuthenticationAt(row, now)
-		if a.collectionState == "collecting" && !a.failed && !a.accountInventory.watchConflict && !at.IsZero() && !readingTooOld(at, now) {
+		switch {
+		case row.LiveFileStatus == quotaLiveFileSampled && !at.IsZero():
+			status = a.text("quotaLiveFileAuthCompact")
+		case row.Credential != "":
+			return saved
+		case a.collectionState == "collecting" && !a.failed && !a.accountInventory.watchConflict && !at.IsZero() && !readingTooOld(at, now):
 			return a.text("quotaRequestAuthCompact")
 		}
 	}
-	status := a.text("codexLoginScope") + " · " + a.codexLoginLabel(row)
 	if savedWarning {
 		status += " · " + a.text("authSnapshot") + ": " + saved
 	}

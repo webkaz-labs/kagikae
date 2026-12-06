@@ -424,27 +424,25 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 	}
 	views := display.views(now)
 	app.addClaudeStatuslineUsage(ctx, views, captured, now, cache, claudeMode)
+	useCodexRecordTime := (owners != nil && owners.matchRecords) || os.Getenv(constants.QuotaPastWindowsEnv) == "1"
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
-		local, ok := views[key]
-		projected, hasFile := display.newest[key]
-		// A shared file's cache entry remembers its owner across switches.
-		if !ok || !usageOld(local.ObservedAt, now) || hasFile && !projected.owned {
-			continue
-		}
 		entry, found := beforeLocal.byAccount(key.tool, key.account)
 		if !found || acc.CapturedAt.IsZero() || !entry.CapturedAt.Equal(acc.CapturedAt) ||
 			!quotaRemoteCacheCurrent(entry, now) {
 			continue
 		}
-		if hasFile && projected.ModTime.After(entry.ObservedAt) {
+		local, ok := views[key]
+		projected, hasFile := display.newest[key]
+		olderCodexRecord := useCodexRecordTime && acc.Tool == constants.ToolCodex && hasFile &&
+			!projected.RecordedAt.IsZero() && projected.RecordedAt.Before(entry.ObservedAt)
+		// Keep a shared file's cache assignment in ordinary listings.
+		if !olderCodexRecord && (!ok || !usageOld(local.ObservedAt, now) ||
+			hasFile && (!projected.owned || projected.ModTime.After(entry.ObservedAt))) {
 			continue
 		}
 		cache.upsert(entry)
-		views[key] = usageView{
-			Source: constants.UsageSourceCache, Delivery: constants.UsageDeliveryCacheReplay,
-			ObservedAt: entry.ObservedAt, Windows: usagelimit.Normalize(entry.Windows),
-		}
+		views[key] = cachedUsageView(entry, entry.Windows, now)
 	}
 	return views, shared.report()
 }

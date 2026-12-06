@@ -63,6 +63,13 @@ func (app *App) readQuotaSharedCodexFile(ctx context.Context, tick *state.State,
 	return app.readQuotaCodexFile(ctx, tick, captured, quotaFileShared, createLock)
 }
 
+func (app *App) readQuotaSelectedCodexFile(ctx context.Context, tick *state.State, captured account.Account, createLock bool) ([]byte, bool) {
+	if quotaSharedSelected(tick, captured.Name) {
+		return app.readQuotaSharedCodexFile(ctx, tick, captured, createLock)
+	}
+	return app.readQuotaLiveCodexFile(ctx, tick, captured, createLock)
+}
+
 // readQuotaCodexFile validates the capture's label and secret reference
 // against the canonical metadata before touching the authorized live source.
 func (app *App) readQuotaCodexFile(ctx context.Context, tick *state.State, captured account.Account, mode quotaFileMode, createLock bool) ([]byte, bool) {

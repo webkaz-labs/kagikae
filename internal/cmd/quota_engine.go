@@ -91,6 +91,7 @@ type quotaCollector struct {
 	readLiveQuota       func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
 	sharedCodexAccount  string
 	sharedFullInventory bool
+	selectedCodexFile   bool
 	reportForecastTrend bool
 	revokeHistorySeed   func(toolAccount, string) error
 	app                 *App
@@ -274,11 +275,7 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 				}
 			}
 		}
-		localAt := local.ObservedAt
-		if !local.RecordedAt.IsZero() {
-			localAt = local.RecordedAt
-		}
-		if gapsOnly && !local.empty() && !localAt.IsZero() && !localAt.After(now) && !usageOld(localAt, now) {
+		if gapsOnly && quotaGapCovered(acc.Tool, local, entry, now) {
 			if local.Delivery == constants.UsageDeliveryCacheReplay {
 				row.State = constants.QuotaCacheReplay
 			}
@@ -680,6 +677,31 @@ func quotaRemoteCacheCurrent(entry usageEntry, now time.Time) bool {
 	return entry.Origin == constants.UsageOriginRemote && !usageOld(entry.ObservedAt, now) && len(fresh) > 0 && len(fresh) == len(entry.Windows)
 }
 
+func quotaReadingTime(view usageView) time.Time {
+	if !view.RecordedAt.IsZero() {
+		return view.RecordedAt
+	}
+	return view.ObservedAt
+}
+
+func quotaGapCovered(tool string, view usageView, entry usageEntry, now time.Time) bool {
+	at := quotaReadingTime(view)
+	if view.empty() || at.IsZero() || at.After(now) || usageOld(at, now) {
+		return false
+	}
+	if view.Delivery == constants.UsageDeliveryCacheReplay && entry.Origin == constants.UsageOriginRemote {
+		return quotaRemoteCacheCurrent(entry, now)
+	}
+	if tool == constants.ToolClaude && view.Delivery == constants.UsageDeliveryLocalFile {
+		for _, id := range [...]string{constants.UsageWindowFiveHour, constants.UsageWindowSevenDay} {
+			if !slices.ContainsFunc(view.Windows, func(window usagelimit.Window) bool { return window.ID == id }) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapshot, []account.Account, *state.State, error) {
 	report := quotaSnapshot{SchemaVersion: constants.SchemaVersion, Event: constants.QuotaEventSnapshot, ObservedAt: now, Accounts: []quotaAccount{}}
 	if err := ctx.Err(); err != nil {
@@ -865,7 +887,8 @@ func (c *quotaCollector) retainProjectedQuota(key toolAccount, probe quotaProbe,
 		return prior.scope == scope && prior.project(row, view, entry, now)
 	}
 	series := c.series[key]
-	return c.sharedCodexAccount == "" && scope == (quotaRequestScope{}) && probe.readLive != nil &&
+	return c.sharedCodexAccount == "" && !c.selectedCodexFile &&
+		scope == (quotaRequestScope{}) && probe.readLive != nil &&
 		series != nil && series.live && series.generation == generation && series.scope == prior.scope &&
 		c.projectRetainedLiveQuota(key, probe, prior, row, view, entry, now)
 }
@@ -966,7 +989,7 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 			live[quotaWindowKey{w.ID, w.Minutes}] = w
 		}
 	}
-	if len(live) == 0 || quotaProjectionContradicts(live, view.Windows, view.ObservedAt, prior.responseAt, now) {
+	if len(live) == 0 || quotaProjectionContradicts(live, view.Windows, quotaReadingTime(view), prior.responseAt, now) {
 		return false
 	}
 	if entry.Origin == constants.UsageOriginRemote {
@@ -1109,7 +1132,9 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	if !ok {
 		return quotaProbe{savedChecked: savedChecked}
 	}
-	if !shared && st.Synced[constants.ToolCodex] != acc.Name {
+	selectedFile := st.Synced[constants.ToolCodex] == acc.Name ||
+		(c.selectedCodexFile && quotaSharedSelected(st, acc.Name))
+	if !shared && !selectedFile {
 		if !baseline && liveProber.HasExpiredQuotaCapture(savedAuth, now()) {
 			return quotaProbe{liveFileFailure: quotaLiveFileNotSelected}
 		}

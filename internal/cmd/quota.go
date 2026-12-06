@@ -183,6 +183,12 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
 	collector.reportForecastTrend = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaForecastTrendEnv) == "1"
 	reportOverviewHistory := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
+	selectedCodexFile := mode.includeLocalUsage && !mode.codexLiveFile && mode.codexSharedFile == "" &&
+		app.Env.Getenv(constants.QuotaSelectedCodexFileEnv) == "1"
+	if selectedCodexFile {
+		collector.selectedCodexFile = true
+		collector.readLiveQuota = app.readQuotaSelectedCodexFile
+	}
 	if mode.codexLiveFile {
 		collector.readLiveQuota = app.readQuotaLiveCodexFile
 	}
@@ -194,7 +200,8 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	liveFileJSON := (mode.codexLiveFile || mode.codexSharedFile != "") && opts.Format == formatJSON
 	reportManagedLogin := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaManagedLoginEnv) == "1"
 	reportLiveFileStatus := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
-	reportLiveFileUsed := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileUsedEnv) == "1"
+	reportLiveFileUsed := (liveFileJSON || selectedCodexFile && opts.Format == formatJSON) &&
+		app.Env.Getenv(constants.QuotaLiveFileUsedEnv) == "1"
 	collector.revokeHistorySeed = func(key toolAccount, generation string) error {
 		if history.revokeSeed(key, generation) {
 			if err := commitQuotaHistory(app.quotaHistoryFile(), history); err != nil {

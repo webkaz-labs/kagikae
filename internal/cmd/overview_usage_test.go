@@ -654,6 +654,83 @@ func TestCLIQuotaChoosesCurrentCacheForStaleLocalRecord(t *testing.T) {
 	}
 }
 
+func TestQuotaProjectionKeepsNewerCodexProviderReadingAfterRolloutAppend(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	const tool = constants.ToolCodex
+	quotaTestAccount(t, app, tool, "main", "")
+	quotaTestAccount(t, app, tool, "side", "side")
+	capturedAt := app.Now()
+	now := capturedAt.Add(15 * time.Minute)
+	app.Now = func() time.Time { return now }
+	st := state.New()
+	st.Active[tool] = "main"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	reset := now.Add(time.Hour)
+	remoteAt := now.Add(-time.Minute)
+	var entries []usageEntry
+	for _, fixture := range []struct {
+		name, home, suffix string
+		used               float64
+	}{
+		{"main", sharedCodexHome(app), "", 31},
+		{"side", app.Paths.GlobalIsolatedHomeDir(tool, "side"), "side", 64},
+	} {
+		rollout := filepath.Join(fixture.home, "sessions", "rollout-time.jsonl")
+		recordedAt := capturedAt.Add(time.Minute)
+		writeFile(t, rollout, fmt.Sprintf(`{"type":"session_meta","payload":{"creator_account_id":%q}}`+"\n"+
+			`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":42,"window_minutes":300,"resets_at":%d}}}}`+"\n"+
+			`{"type":"response_item"}`+"\n", quotaIdentityCanary+fixture.suffix, recordedAt.Format(time.RFC3339Nano), reset.Unix()))
+		appendedAt := now.Add(-time.Second)
+		if err := os.Chtimes(rollout, appendedAt, appendedAt); err != nil {
+			t.Fatal(err)
+		}
+		entries = append(entries, usageEntry{
+			Tool: tool, Account: fixture.name, Origin: constants.UsageOriginRemote, CapturedAt: capturedAt, ObservedAt: remoteAt,
+			Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: fixture.used, ResetsAt: reset}},
+		})
+	}
+	cache := app.Paths.UsageCacheFile()
+	saveUsageCache(cache, usageCache{Entries: entries})
+	before := readFile(t, cache)
+	check := func(t *testing.T, name string, usage *usageJSON, want float64) {
+		t.Helper()
+		if usage == nil || usage.Source != constants.UsageSourceCache || usage.Observation == nil ||
+			usage.Observation.Delivery != constants.UsageDeliveryCacheReplay || usage.ObservedAt != remoteAt.Format(time.RFC3339) ||
+			len(usage.Windows) != 1 || usage.Windows[0].UsedPercent != want || !usage.Windows[0].ResetsAt.Equal(reset) {
+			t.Errorf("%s lost its current provider reading: %+v", name, usage)
+		}
+	}
+	t.Run("record-tracking watch", func(t *testing.T) {
+		t.Setenv(constants.QuotaPastWindowsEnv, "")
+		report, err := app.localQuotaSnapshot(t.Context(), new(sharedUsageOwners))
+		if err != nil || len(report.Accounts) != 2 {
+			t.Fatalf("quota watch: %+v %v", report, err)
+		}
+		for i, row := range report.Accounts {
+			if row.Account != entries[i].Account || row.Active == nil || *row.Active != (row.Account == "main") {
+				t.Fatalf("unexpected account selection: %+v", row)
+			}
+			check(t, row.Account, row.Usage, entries[i].Windows[0].UsedPercent)
+		}
+	})
+	t.Run("desktop account listing", func(t *testing.T) {
+		t.Setenv(constants.QuotaPastWindowsEnv, "1")
+		report, err := buildLsWithUsage(t.Context(), app, app.readState(), true)
+		if err != nil || len(report.Accounts) != 2 {
+			t.Fatalf("desktop account listing: %+v %v", report, err)
+		}
+		for i, row := range report.Accounts {
+			check(t, row.Account, row.Usage, entries[i].Windows[0].UsedPercent)
+		}
+	})
+	if readFile(t, cache) != before {
+		t.Fatal("read-only projections overwrote the provider cache")
+	}
+}
+
 func TestLsCachedOnlyThroughRoot(t *testing.T) {
 	for _, local := range []bool{false, true} {
 		t.Run(map[bool]string{false: "cache", true: "local"}[local], func(t *testing.T) {

@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -44,6 +46,7 @@ func TestRetainedLiveForecastOnlyRevalidatesCurrentEvidence(t *testing.T) {
 		windows           []usagelimit.Window
 		forecasts         []usagelimit.Forecast
 		entry             usageEntry
+		selectedFile      bool
 		wantReads         int
 		wantFirstState    string
 		wantForecastCount int
@@ -66,6 +69,11 @@ func TestRetainedLiveForecastOnlyRevalidatesCurrentEvidence(t *testing.T) {
 			windows: []usagelimit.Window{short, long}, forecasts: []usagelimit.Forecast{forecast(short, 120), forecast(long, 3600)},
 			wantReads: 1, wantFirstState: constants.ForecastStale, wantForecastCount: 2,
 		},
+		{
+			name: "normal overview only reads the selected file on a scheduled tick", now: at.Add(time.Minute),
+			windows: []usagelimit.Window{short}, forecasts: []usagelimit.Forecast{forecast(short, 3600)},
+			selectedFile: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prior := quotaSampledRow{
@@ -80,9 +88,12 @@ func TestRetainedLiveForecastOnlyRevalidatesCurrentEvidence(t *testing.T) {
 				reads++
 				return request, func([]byte) bool { return true }, tc.now, true
 			}}
-			collector := quotaCollector{}
+			collector := quotaCollector{
+				series:            map[toolAccount]*quotaSeries{key: {live: true, scope: scope}},
+				selectedCodexFile: tc.selectedFile,
+			}
 			row := quotaAccount{}
-			kept := collector.projectRetainedLiveQuota(key, probe, &prior, &row, usageView{}, tc.entry, tc.now)
+			kept := collector.retainProjectedQuota(key, probe, "", &prior, &row, usageView{}, tc.entry, tc.now)
 			if kept != (tc.wantReads != 0) || reads != tc.wantReads || len(row.Forecasts) != tc.wantForecastCount {
 				t.Fatalf("retained=%t reads=%d forecasts=%+v", kept, reads, row.Forecasts)
 			}
@@ -1080,6 +1091,59 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestOverviewQuotaWatchUsesSelectedSharedCodexFileWithOtherCaptures(t *testing.T) {
+	const tool = constants.ToolCodex
+	app := newQuotaSourceApp(t, map[string]string{
+		constants.QuotaSelectedCodexFileEnv: "1",
+		constants.QuotaLiveFileUsedEnv:      "1",
+	})
+	now := app.Now().UTC()
+	quotaTestAccount(t, app, tool, "main", "-main")
+	quotaTestAccount(t, app, tool, "side", "-side")
+	if _, err := app.mutateState(func(st *state.State) { st.Active[tool] = "main" }); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := quotaLiveLogin("fixture-user", "fixture-user", "fixture-workspace", now.Add(-time.Hour))
+	live, bearer := quotaLiveLogin("fixture-user", "fixture-user", "fixture-workspace", now.Add(time.Hour))
+	backend, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := backend.Set(t.Context(), account.SecretRef(tool, "main", "auth"), saved); err != nil {
+		t.Fatal(err)
+	}
+	auth := filepath.Join(app.Env.Home, ".codex", "auth.json")
+	writeFile(t, auth, string(live))
+	var routes []string
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		target := req.Header.Get("ChatGPT-Account-Id")
+		routes = append(routes, target)
+		if target == "fixture-workspace" && req.Header.Get("Authorization") != "Bearer "+bearer {
+			t.Error("selected quota request did not use the matching live file")
+		}
+		body := quotaResponse(tool, 36, now.Add(time.Hour), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	ticks := make(chan time.Time)
+	close(ticks)
+	code, raw := captureStdout(t, func() int {
+		return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, ticks, quotaFlags{includeLocalUsage: true}, nil)
+	})
+	stream := json.NewDecoder(strings.NewReader(raw))
+	var baseline, report quotaSnapshot
+	if code != constants.ExitOK || stream.Decode(&baseline) != nil || stream.Decode(&report) != nil || len(report.Accounts) != 2 {
+		t.Fatalf("invalid overview watch output, exit=%d", code)
+	}
+	if !slices.Equal(routes, []string{"fixture-workspace", quotaIdentityCanary + "-side"}) ||
+		report.Accounts[0].State != constants.QuotaSampled || report.Accounts[0].LiveFileStatus != constants.QuotaLiveFileSampled ||
+		report.Accounts[1].State != constants.QuotaSampled || report.Accounts[1].LiveFileStatus != "" {
+		t.Fatalf("normal watch did not sample the selected and unselected accounts: %+v", report.Accounts)
+	}
+	if readFile(t, auth) != string(live) || strings.Contains(raw, bearer) {
+		t.Fatal("overview watch changed the live credential or exposed it in output")
 	}
 }
 

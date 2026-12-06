@@ -13,6 +13,7 @@ const (
 	QuotaOverviewHistoryEnv        = "KAE_QUOTA_OVERVIEW_HISTORY"
 	QuotaRefreshProjectionEnv      = "KAE_QUOTA_REFRESH_PROJECTION"
 	QuotaRefreshGapsEnv            = "KAE_QUOTA_REFRESH_GAPS"
+	QuotaSelectedCodexFileEnv      = "KAE_QUOTA_SELECTED_CODEX_FILE"
 	QuotaLiveFileSampled           = "file_login_sampled"
 	QuotaLiveFileNotSelected       = "outside_isolated_selection"
 	QuotaLiveFileUnverified        = "file_login_unverified"

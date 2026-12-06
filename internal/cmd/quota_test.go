@@ -1558,6 +1558,84 @@ func TestQuotaGapRefreshKeepsFreshRowsAndProviderBackoff(t *testing.T) {
 	}
 }
 
+func TestQuotaGapRefreshRepairsPartialInactiveReadings(t *testing.T) {
+	for _, tc := range []struct {
+		name, tool, wantState string
+		elapsed, cooling      bool
+	}{
+		{"Codex weekly only", constants.ToolCodex, constants.QuotaCacheReplay, false, false},
+		{"Codex short window reset", constants.ToolCodex, constants.QuotaSampled, true, false},
+		{"Codex reset during cooldown", constants.ToolCodex, constants.QuotaCooldown, true, true},
+		{"Claude missing short window", constants.ToolClaude, constants.QuotaSampled, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			now := app.Now().UTC()
+			quotaTestAccount(t, app, tc.tool, "main", "-main")
+			quotaTestAccount(t, app, tc.tool, "side", "-side")
+			if _, err := app.mutateState(func(st *state.State) { st.Active[tc.tool] = "main" }); err != nil {
+				t.Fatal(err)
+			}
+			week := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 20, ResetsAt: now.Add(24 * time.Hour)}
+			main := usageEntry{
+				Tool: tc.tool, Account: "main", Origin: constants.UsageOriginRemote,
+				ObservedAt: now.Add(-time.Minute), Windows: []usagelimit.Window{week},
+			}
+			entries := []usageEntry{main}
+			if tc.tool == constants.ToolClaude {
+				path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tc.tool, "side"), "usage-exact.json")
+				writeFile(t, path, fmt.Sprintf(`{"sevenDay":{"usedPercent":20,"resetsAt":%d}}`, week.ResetsAt.Unix()))
+				observed := now.Add(-time.Minute)
+				if err := os.Chtimes(path, observed, observed); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				side := main
+				side.Account = "side"
+				if tc.elapsed {
+					side.Windows = append(slices.Clone(side.Windows), usagelimit.Window{
+						ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 100, ResetsAt: now,
+					})
+				}
+				if tc.cooling {
+					side.ProbedAt = &side.ObservedAt
+				}
+				entries = append(entries, side)
+			}
+			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: entries})
+			hits := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				hits++
+				if tc.tool == constants.ToolCodex && req.Header.Get("ChatGPT-Account-Id") != quotaIdentityCanary+"-side" ||
+					tc.tool == constants.ToolClaude && req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary+"-side" {
+					t.Error("gap refresh probed the selected account instead of the inactive one")
+				}
+				body := quotaResponse(tc.tool, 34, now.Add(4*time.Hour), false)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			collector := newQuotaCollector(app)
+			report, samples, err := collector.collectUsage(t.Context(), true, true, nil)
+			if err != nil || len(report.Accounts) != 2 {
+				t.Fatalf("gap refresh failed: %+v, %v", report, err)
+			}
+			row := report.Accounts[1]
+			if row.Active == nil || *row.Active || row.Account != "side" || row.State != tc.wantState || row.Usage == nil {
+				t.Fatalf("wrong inactive reading: %+v", row)
+			}
+			wantHits := 0
+			if tc.wantState == constants.QuotaSampled {
+				wantHits = 1
+				if row.Usage.Windows[0].ID != constants.UsageWindowFiveHour || row.Usage.Windows[0].UsedPercent != 34 {
+					t.Fatalf("short window did not recover: %+v", row.Usage)
+				}
+			}
+			if hits != wantHits || len(samples) != wantHits {
+				t.Fatalf("requests=%d samples=%d, want %d", hits, len(samples), wantHits)
+			}
+		})
+	}
+}
+
 func TestQuotaSnapshotSavedCredentialText(t *testing.T) {
 	now := time.Date(2026, time.June, 11, 1, 20, 0, 0, time.UTC)
 	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{

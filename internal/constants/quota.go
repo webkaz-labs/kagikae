@@ -9,6 +9,7 @@ const (
 
 const (
 	ClaudeLoginObservationEnv      = "KAE_CLAUDE_LOGIN_OBSERVATION"
+	ClaudeLoginReasonEnv           = "KAE_CLAUDE_LOGIN_OBSERVATION_REASON"
 	ClaudeLoginDated               = "dated"
 	ClaudeLoginDateNotReported     = "date_not_reported"
 	ClaudeLoginNotObserved         = "not_observed"

@@ -34,6 +34,73 @@ func TestQuotaDeadlineWithdrawalsSurviveClockRecovery(t *testing.T) {
 	}
 }
 
+func TestQuotaWatchClaudeDeadlineReasonOptIn(t *testing.T) {
+	for _, tc := range []struct {
+		name, observationMode, reasonMode, wantReason string
+	}{
+		{name: "legacy client", observationMode: "2"},
+		{name: "new client", observationMode: "2", reasonMode: "1", wantReason: "observation_unusable"},
+		{name: "nonaffirmative capability", observationMode: "2", reasonMode: "true"},
+		{name: "capability without observations", reasonMode: "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, _, home := selectedClaudeDeadlineFixture(t)
+			writeFile(t, filepath.Join(filepath.Dir(home), claudeDeadlineFile), "invalid receipt")
+			app.Env.Getenv = func(key string) string {
+				switch key {
+				case constants.ClaudeLoginObservationEnv:
+					return tc.observationMode
+				case constants.ClaudeLoginReasonEnv:
+					return tc.reasonMode
+				default:
+					return ""
+				}
+			}
+			ticks := make(chan time.Time)
+			close(ticks)
+			code, stdout := captureStdout(t, func() int {
+				return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, ticks, quotaFlags{includeLocalUsage: true}, nil)
+			})
+			mustExit(t, constants.ExitOK, code, stdout)
+			complete := false
+			for line := range strings.SplitSeq(strings.TrimSpace(stdout), "\n") {
+				var snapshot struct {
+					Phase    string `json:"phase"`
+					Accounts []struct {
+						Observation map[string]string `json:"shared_config_login_observation"`
+					} `json:"accounts"`
+				}
+				if err := json.Unmarshal([]byte(line), &snapshot); err != nil || len(snapshot.Accounts) != 1 {
+					t.Fatalf("invalid account snapshot: %s %v", line, err)
+				}
+				obs := snapshot.Accounts[0].Observation
+				if snapshot.Phase != "complete" {
+					if obs != nil {
+						t.Fatalf("baseline reported an observation: %v", obs)
+					}
+					continue
+				}
+				complete = true
+				if tc.observationMode == "" {
+					if obs != nil {
+						t.Fatalf("reason flag alone enabled observations: %v", obs)
+					}
+					continue
+				}
+				at := app.Now().UTC().Format(time.RFC3339)
+				reason, hasReason := obs["reason"]
+				if obs["state"] != "unverified" || obs["check_started_at"] != at || obs["checked_at"] != at ||
+					reason != tc.wantReason || hasReason != (tc.wantReason != "") {
+					t.Fatalf("observation = %v, want timed unverified with reason %q", obs, tc.wantReason)
+				}
+			}
+			if !complete {
+				t.Fatal("watch did not emit a complete snapshot")
+			}
+		})
+	}
+}
+
 func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T) {
 	stubClaudeDeadlineRevisionFromSelected(t)
 	stubChromeForeground(t, func(context.Context, string, string, func(context.Context) bool) bool {

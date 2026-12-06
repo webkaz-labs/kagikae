@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Claude shared-config expiry observations can include a reason when verification
+  fails. Account listings include available reasons. JSON quota watches opt in
+  with `KAE_CLAUDE_LOGIN_OBSERVATION_REASON=1`.
+
 - Claude account listings and the menu-bar app show the verified usage for each
   window. If the statusline readings disagree and no verified value is available,
   the affected window keeps its reset time while its usage is unknown. JSON reports

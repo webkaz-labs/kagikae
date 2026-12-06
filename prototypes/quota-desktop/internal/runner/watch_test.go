@@ -59,6 +59,9 @@ func TestMain(m *testing.M) {
 		if mode == "overview" {
 			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin"}
 		}
+		if mode == "legacy-overview" {
+			args = []string{"quota", "watch", "--include-local-usage", "--json"}
+		}
 		if mode == "live-file" || mode == "shared-file" {
 			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin"}
 			if mode == "live-file" {
@@ -98,11 +101,11 @@ func TestMain(m *testing.M) {
 		if os.Getenv("KAE_QUOTA_REFRESH_GAPS") != gaps {
 			os.Exit(3)
 		}
-		deadlineMode := ""
-		if mode == "overview" {
-			deadlineMode = "2"
+		deadlineMode, deadlineReason := "", ""
+		if mode == "overview" || mode == "legacy-overview" {
+			deadlineMode, deadlineReason = "2", "1"
 		}
-		if os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") != deadlineMode {
+		if os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") != deadlineMode || os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION_REASON") != deadlineReason {
 			os.Exit(3)
 		}
 		trend := os.Getenv("KAE_QUOTA_FORECAST_TREND")
@@ -187,6 +190,7 @@ func runQuotaSocketHelper(mode string) int {
 
 func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_CLAUDE_LOGIN_OBSERVATION", "1")
+	t.Setenv("KAE_CLAUDE_LOGIN_OBSERVATION_REASON", "0")
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_STATUS", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_USED", "1")
@@ -199,13 +203,15 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"normal", "overview", "live-file", "shared-file", "warning", "oversize"} {
+	for _, mode := range []string{"normal", "overview", "legacy-overview", "live-file", "shared-file", "warning", "oversize"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("KAE_INERT_WATCH_HELPER", mode)
 			start := StartWatch
 			switch mode {
 			case "overview":
 				start = (*QuotaHandoff)(nil).StartOverviewWatch
+			case "legacy-overview":
+				start = (*QuotaHandoff)(nil).StartLegacyOverviewWatch
 			case "live-file":
 				start = (*QuotaHandoff)(nil).StartCodexLiveFileOverviewWatch
 			case "shared-file":
@@ -214,7 +220,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 				}
 			}
 			refreshable := mode == "overview" || mode == "live-file" || mode == "shared-file"
-			normal := mode == "normal" || refreshable
+			normal := mode == "normal" || mode == "legacy-overview" || refreshable
 			p, err := start(binary)
 			if err != nil {
 				t.Fatal(err)

@@ -203,6 +203,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	}
 	liveFileJSON := (mode.codexLiveFile || mode.codexSharedFile != "") && opts.Format == formatJSON
 	collector.reportClaudeDeadline = normalOverview && opts.Format == formatJSON && app.requestsClaudeDeadline()
+	reportClaudeDeadlineReason := app.Env.Getenv(constants.ClaudeLoginReasonEnv) == "1"
 	if normalOverview && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaManagedCodexServerEnv) == "1" {
 		collector.managedCodexReadings = make(map[string]managedCodexQuotaReading)
 	}
@@ -279,6 +280,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 			for i := range report.Accounts {
 				row := &report.Accounts[i]
 				row.SharedLoginObservation = row.SharedLoginObservation.forReport(now, timing)
+				if !reportClaudeDeadlineReason && row.SharedLoginObservation != nil {
+					row.SharedLoginObservation.Reason = ""
+				}
 			}
 		}
 		return report, nil

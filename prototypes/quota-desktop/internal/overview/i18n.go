@@ -514,7 +514,7 @@ var messages = map[string][2]string{
 	"codexDeadlineUnknown": {"Relogin deadline unknown", "再ログイン期限は不明"},
 
 	"savedAuthStale":                   {"Saved auth stale", "古い保存認証"},
-	"savedAuthExpired":                 {"Saved credentials expired", "保存済み認証情報の期限切れ"},
+	"savedAuthExpired":                 {"Saved credentials expired", "保存済み認証の期限切れ"},
 	"savedAuthExpiring":                {"Saved auth expiring", "保存認証の期限間近"},
 	"savedAuthDeadline":                {"Saved expiry estimate", "保存済み認証の期限目安"},
 	"savedAuthCompactDeadline":         {"Est.", "目安"},

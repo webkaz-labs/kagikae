@@ -1572,7 +1572,7 @@ func TestQuotaGapRefreshRepairsPartialInactiveReadings(t *testing.T) {
 		{"Claude partial local reading with expired capture", constants.ToolClaude, constants.QuotaUnavailable, "expired statusline", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv(constants.QuotaPastWindowsEnv, "1")
+			t.Setenv(constants.QuotaPastWindowsEnv, "")
 			app := testApp(t, nil)
 			now := app.Now().UTC()
 			quotaTestAccount(t, app, tc.tool, "main", "-main")

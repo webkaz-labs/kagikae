@@ -696,9 +696,7 @@ func quotaGapCovered(tool string, view usageView, entry usageEntry, now time.Tim
 		}
 		return tool != constants.ToolCodex || entry.Origin != constants.UsageOriginLocal
 	}
-	if tool == constants.ToolCodex && slices.ContainsFunc(view.displayWindows, func(window usagelimit.Window) bool {
-		return !window.ResetsAt.IsZero() && !window.ResetsAt.After(now)
-	}) {
+	if view.hasElapsedCodexWindow {
 		return false
 	}
 	if tool == constants.ToolClaude && view.Delivery == constants.UsageDeliveryLocalFile {

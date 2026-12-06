@@ -40,22 +40,24 @@ const usageBodyLimit = 1 << 20
 
 // usageView is one account's windows as a listing will show them.
 type usageView struct {
-	Source         string
-	ObservedAt     time.Time
-	Windows        []usagelimit.Window
-	Delivery       string
-	ResponseAt     time.Time
-	RecordedAt     time.Time
-	statusline     bool
-	displayWindows []usagelimit.Window
+	Source                string
+	ObservedAt            time.Time
+	Windows               []usagelimit.Window
+	Delivery              string
+	ResponseAt            time.Time
+	RecordedAt            time.Time
+	statusline            bool
+	hasElapsedCodexWindow bool
+	displayWindows        []usagelimit.Window
 }
 
 func (v usageView) empty() bool { return len(v.Windows) == 0 }
 
 func (v *usageView) retainElapsedCodexWindows(tool string, windows []usagelimit.Window, now time.Time) {
-	if tool != constants.ToolCodex || len(windows) <= len(v.Windows) || os.Getenv(constants.QuotaPastWindowsEnv) != "1" {
+	if tool != constants.ToolCodex || len(windows) <= len(v.Windows) {
 		return
 	}
+	keepPast := os.Getenv(constants.QuotaPastWindowsEnv) == "1"
 	var elapsed []usagelimit.Window
 	for _, window := range windows {
 		if window.ResetsAt.IsZero() || window.ResetsAt.After(now) || !usagelimit.ValidPercent(window.UsedPercent) {
@@ -64,6 +66,10 @@ func (v *usageView) retainElapsedCodexWindows(tool string, windows []usagelimit.
 		named := window.ID == constants.UsageWindowFiveHour || window.ID == constants.UsageWindowSevenDay
 		if named && window.Minutes == 0 || window.Minutes > 0 && window.Minutes <= int((1<<63-1)/time.Minute) &&
 			window.ID == usagelimit.IDForMinutes(window.Minutes) {
+			v.hasElapsedCodexWindow = true
+			if !keepPast {
+				return
+			}
 			elapsed = append(elapsed, window)
 		}
 	}

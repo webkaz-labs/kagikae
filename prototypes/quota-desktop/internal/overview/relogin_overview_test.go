@@ -434,13 +434,19 @@ func TestAccountInventoryConflictingWatchRequiresCachedConfirmation(t *testing.T
 	replies <- current
 	receiveUpdate(t, updates)()
 	assertCurrent()
+	a.readAccountInventory(true)
+	awaitRead()
+	replies <- current
+	preConflict := receiveUpdate(t, updates)
 	now = now.Add(time.Second)
 	latest.ObservedAt = now
 	latest.Accounts[1].Usage = &Reading{Source: "cache", ObservedAt: now, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 25, ResetsAt: now.Add(time.Hour)}}}
 	a.applyQuota(latest)
 	a.applyQuota(latest)
+	preConflict()
 	assertCurrent()
-	if a.Accounts[2].Usage == nil || a.Accounts[2].Usage.Windows[0].Used != 25 || a.accountInventory.cancel != nil || !a.accountInventory.revalidate {
+	if a.Accounts[2].Usage == nil || a.Accounts[2].Usage.Windows[0].Used != 25 || !a.accountInventory.watchConflict ||
+		a.accountInventory.cancel != nil || !a.accountInventory.revalidate {
 		t.Fatal("late watch did not retain compatible quota or respect the inventory cooldown")
 	}
 	now = testNow.Add(managementRevalidationInterval)
@@ -460,8 +466,21 @@ func TestAccountInventoryConflictingWatchRequiresCachedConfirmation(t *testing.T
 	awaitRead()
 	assertCurrent()
 	replies <- old
+	preNewConflict := receiveUpdate(t, updates)
+	isolated = []isolatedSelection{{Tool: "codex", Account: "main", Home: "/fixture/codex"}}
+	latest.Isolated = &isolated
+	a.applyQuota(latest)
+	preNewConflict()
+	assertCurrent()
+	if !a.accountInventory.watchConflict {
+		t.Fatal("confirmation started before a different watch conflict still unlocked switching")
+	}
+	now = now.Add(managementRevalidationInterval)
+	view.Frame()
+	awaitRead()
+	replies <- []byte(strings.Replace(string(old), `"global_isolated":[]`, `"global_isolated":[{"tool":"codex","account":"main","home":"/fixture/codex"}]`, 1))
 	receiveUpdate(t, updates)()
-	if len(a.Accounts) != 2 || a.Accounts[0].Credential != "stale" || !a.Accounts[0].Active {
+	if a.accountInventory.watchConflict || len(a.Accounts) != 2 || a.Accounts[0].Credential != "stale" || a.Accounts[0].GlobalMode != "isolated" {
 		t.Fatalf("fresh cached confirmation of a later change was ignored: %+v", a.Accounts)
 	}
 }

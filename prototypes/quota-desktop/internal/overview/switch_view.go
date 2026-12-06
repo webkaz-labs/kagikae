@@ -40,6 +40,10 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 		a.switchPolicyControls(c, "switch-restart", target, a.collectionBusy || a.mutationRunning())
 		if !a.switchPreviewing && (a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed) {
 			a.switchPreviewButton(c, switchPreviewKey)
+			if a.accountInventory.watchConflict {
+				a.quickSwitchReadAction(c)
+				a.switchInventoryConfirmationStatus(c)
+			}
 		}
 	}
 	if a.switchPreviewing {

@@ -1704,6 +1704,18 @@ func TestUnconfirmedSelectionConflictBlocksSwitchApply(t *testing.T) {
 	if a.switchApplying || a.switchPreviewing || a.quickSwitchAuto || !a.quickSwitchOpen {
 		t.Fatal("conflict did not move the in-flight switch to review")
 	}
+	view := ui.NewTester(a.View, 450, 600)
+	if preview, ok := view.Access(a.text("switchPreview")); !ok || !preview.Disabled || !view.HasText(a.text("quickSwitchBlockedRefresh")) {
+		t.Fatal("the review must identify the pending confirmation and disable Preview")
+	}
+	if err := view.Click(a.text("quickSwitchReadState")); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	view.Frame()
+	if retry, ok := view.Access(a.text("quickSwitchReadState")); !ok || retry.Disabled || !view.HasText(a.text("quickSwitchReadFailure")) {
+		t.Fatal("the failed confirmation did not leave an actionable cached-only retry")
+	}
 	// A stale confirmed plan must also be refused at the final Apply boundary.
 	a.switchPlan = &switchOutcome{Target: target, Preview: true, Confirmed: true}
 	a.applySwitch()

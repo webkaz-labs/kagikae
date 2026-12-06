@@ -16,6 +16,7 @@ type accountInventoryRead struct {
 	revalidate              bool
 	watchAuthIncomplete     bool
 	watchConflict           bool
+	conflictingWatch        *accountResult
 	watchChangedDuringRead  bool
 }
 
@@ -55,7 +56,7 @@ func (a *App) readVisibleAccountInventory(c *ui.Context) {
 func (a *App) accountInventoryDelay(now time.Time) time.Duration {
 	read := &a.accountInventory
 	delay := max(managementReadDelay(read.attemptedAt, now), managementReadDelay(read.observedAt, now))
-	if !a.accountPartial && !read.watchAuthIncomplete && !a.localQuotaOnly() {
+	if !read.watchConflict && !a.accountPartial && !read.watchAuthIncomplete && !a.localQuotaOnly() {
 		delay = max(delay, managementReadDelay(a.accountObservedAt, now))
 	}
 	return delay
@@ -101,13 +102,34 @@ func (a *App) readAccountInventory(force bool) {
 				return
 			}
 			// A watch report's completion time cannot order its inventory read against this one.
-			if read.watchChangedDuringRead && a.watchInventoryDiffers(result.accounts, result.isolatedSelections, a.Accounts, a.isolatedSelections, a.sharedCodexTrial()) {
+			sharedTrial := a.sharedCodexTrial()
+			if read.watchChangedDuringRead && a.watchInventoryDiffers(result.accounts, result.isolatedSelections, a.Accounts, a.isolatedSelections, sharedTrial) {
+				a.noteConflictingWatch(a.Accounts, a.isolatedSelections, sharedTrial)
 				a.requestWatchInventoryConfirmation()
 				return
 			}
 			a.applyAccountInventory(result, observedAt)
 		})
 	}()
+}
+
+func (a *App) noteConflictingWatch(rows []Account, isolated map[string]string, sharedTrial string) {
+	read := &a.accountInventory
+	if prior := read.conflictingWatch; prior != nil &&
+		!a.watchInventoryDiffers(prior.accounts, prior.isolatedSelections, rows, isolated, sharedTrial) &&
+		!a.watchInventoryDiffers(rows, isolated, prior.accounts, prior.isolatedSelections, sharedTrial) {
+		return
+	}
+	// An inventory read already in flight cannot confirm this change.
+	read.cancelRead()
+	metadata := make([]Account, 0, len(rows))
+	for _, row := range rows {
+		metadata = append(metadata, Account{
+			Tool: row.Tool, Name: row.Name, Active: row.Active, GlobalMode: row.GlobalMode, IsolatedAccount: row.IsolatedAccount,
+			Credential: row.Credential, ReloginBy: row.ReloginBy, SharedConfigLoginAt: row.SharedConfigLoginAt, QuotaGeneration: row.QuotaGeneration,
+		})
+	}
+	read.conflictingWatch = &accountResult{accounts: metadata, isolatedSelections: maps.Clone(isolated)}
 }
 
 func (a *App) requestWatchInventoryConfirmation() {
@@ -142,6 +164,7 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 	a.accountInventory.observedAt = observedAt
 	a.accountInventory.status = ""
 	a.accountInventory.watchConflict = false
+	a.accountInventory.conflictingWatch = nil
 	a.accountInventory.revalidate = false
 	if result.partial {
 		a.accountInventory.status = "partial"

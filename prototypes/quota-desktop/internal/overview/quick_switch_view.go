@@ -41,7 +41,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 	}
 	target, ok := a.switchTarget()
 	canRead := !a.switchApplying && (a.Reader != nil || a.LiveSource != nil) &&
-		(a.quickSwitchTarget == nil && a.switchResult != nil || a.quickSwitchTarget != nil && !ok)
+		(a.accountInventory.watchConflict || a.quickSwitchTarget == nil && a.switchResult != nil || a.quickSwitchTarget != nil && !ok)
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(t.Space(2)).Gap(t.Space(1.5)).Children(func() {
 		back := managementIconAction(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack")).
 			Description(a.text("backToAccounts")).Tooltip(a.text("backToAccounts")).
@@ -104,7 +104,9 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			}
 			plan := a.switchPlan
 			if plan == nil || !plan.Confirmed || plan.Target != target {
-				if a.quickSwitchReviewStale {
+				if a.accountInventory.watchConflict {
+					a.switchInventoryConfirmationStatus(c)
+				} else if a.quickSwitchReviewStale {
 					ui.Text(c, a.text("quickSwitchReviewStale")).FillWidth().FontSize(t.Rem(.8)).
 						TextColor(t.TextMuted).Role(ui.RoleStatus)
 				} else if plan != nil {
@@ -114,7 +116,8 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 					}
 				}
 				actionButton(c.Key(quickSwitchPreviewKey), "activity", a.text("switchPreview"), true).
-					FocusBind(&a.focusTarget, quickSwitchPreviewKey).Disabled(a.collectionBusy || a.mutationRunning()).OnClick(a.previewSwitch)
+					FocusBind(&a.focusTarget, quickSwitchPreviewKey).
+					Disabled(a.collectionBusy || a.mutationRunning() || a.accountInventory.watchConflict).OnClick(a.previewSwitch)
 				return
 			}
 			if target.Restart && !target.KeepDesktop {
@@ -203,7 +206,22 @@ func (a *App) quickSwitchReadAction(c *ui.Context) {
 		}
 	}
 	managementIconAction(c.Key("quick-switch-read"), "refresh", a.text(label)).
-		Disabled(a.loading || a.quickSwitchReadCancel != nil || a.mutationRunning() || a.collectionBusy).OnClick(a.readQuickSwitchResult)
+		Disabled(a.loading || a.quickSwitchReadCancel != nil || a.accountInventory.cancel != nil || a.mutationRunning() || a.collectionBusy).OnClick(a.readQuickSwitchResult)
+}
+
+func (a *App) switchInventoryConfirmationStatus(c *ui.Context) {
+	label := "quickSwitchBlockedRefresh"
+	t := c.Theme()
+	color := t.TextMuted
+	if a.accountInventory.cancel == nil {
+		switch a.accountInventory.status {
+		case "unavailable":
+			label, color = "quickSwitchReadFailure", t.Warning
+		case "partial":
+			label, color = "partial", t.Warning
+		}
+	}
+	ui.Text(c, a.text(label)).FillWidth().TextColor(color).FontSize(t.Rem(.8)).Role(ui.RoleStatus)
 }
 
 func (a *App) quickSwitchReadFeedback(c *ui.Context) {

@@ -153,6 +153,10 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	protectInventory := !read.observedAt.IsZero() || read.watchConflict
 	differentInventory := (protectInventory || read.cancel != nil) && a.watchInventoryDiffers(a.Accounts, a.isolatedSelections, rows, isolated, sharedTrial)
 	conflict := differentInventory && protectInventory
+	confirmInventory := conflict || read.watchConflict
+	if confirmInventory {
+		a.noteConflictingWatch(rows, isolated, sharedTrial)
+	}
 	var shared *Reading
 	if snapshot.SharedClaudeUsage != nil {
 		reading := *snapshot.SharedClaudeUsage
@@ -182,7 +186,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	a.failed = false
 	read.watchAuthIncomplete = incompleteAuth
 	a.reconcile()
-	if conflict {
+	if confirmInventory {
 		a.requestWatchInventoryConfirmation()
 	}
 	if snapshot.Phase == "complete" && !snapshot.RefreshProjection {

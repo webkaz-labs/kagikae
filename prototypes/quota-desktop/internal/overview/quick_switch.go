@@ -152,6 +152,10 @@ func (a *App) readQuickSwitchResult() {
 	if a.closed || a.loading || a.quickSwitchReadCancel != nil || a.collectionBusy || a.mutationRunning() {
 		return
 	}
+	if a.accountInventory.watchConflict {
+		a.readAccountInventory(true)
+		return
+	}
 	if a.quickSwitchTarget != nil || a.switchResult == nil {
 		a.refreshOverview(true, true)
 		return

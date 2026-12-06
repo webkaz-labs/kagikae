@@ -623,6 +623,22 @@ func serveManagedCodexWatch(t *testing.T, principal, quota string) (string, <-ch
 }
 
 func TestQuotaWatchManagedCodexReplacesRecentCacheOnRefresh(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		withFiveHour bool
+	}{
+		{"weekly-only response", false},
+		{"five-hour reset before second refresh", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testManagedCodexWatchRefresh(t, tc.withFiveHour)
+		})
+	}
+}
+
+func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
+	t.Helper()
+	t.Setenv(constants.QuotaPastWindowsEnv, "1")
 	env := map[string]string{constants.QuotaManagedCodexServerEnv: "1", constants.QuotaManagedLoginEnv: "1", constants.QuotaRefreshGapsEnv: "1"}
 	app := testApp(t, env)
 	writeFile(t, app.ConfigPath, "version = 1\nautomatic_login_maintenance = true\n")
@@ -632,8 +648,10 @@ func TestQuotaWatchManagedCodexReplacesRecentCacheOnRefresh(t *testing.T) {
 	}
 	capturedAt := app.Now()
 	now := capturedAt.Add(24 * time.Hour)
-	app.Now = func() time.Time { return now }
+	watchTime := now
+	app.Now = func() time.Time { return watchTime }
 	reset := now.Add(5 * 24 * time.Hour)
+	shortReset := now.Add(time.Minute).Truncate(time.Second)
 	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
 		Tool: constants.ToolCodex, Account: "main", CapturedAt: capturedAt, ObservedAt: now.Add(-8 * time.Minute), Origin: constants.UsageOriginRemote,
 		Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 48, ResetsAt: reset}},
@@ -642,7 +660,11 @@ func TestQuotaWatchManagedCodexReplacesRecentCacheOnRefresh(t *testing.T) {
 	payload, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, now.Add(-time.Hour))
 	writeFile(t, filepath.Join(home, "auth.json"), string(payload))
 	holdQuotaFixtureLease(t, app, "codex-shared-run-main")
-	quota := fmt.Sprintf(`{"accountId":%q,"rateLimits":{"primary":null,"secondary":{"usedPercent":51,"windowDurationMins":10080,"resetsAt":%d}}}`, officialQuotaFixtureWorkspace, reset.Unix())
+	primary := "null"
+	if withFiveHour {
+		primary = fmt.Sprintf(`{"usedPercent":72,"windowDurationMins":300,"resetsAt":%d}`, shortReset.Unix())
+	}
+	quota := fmt.Sprintf(`{"accountId":%q,"rateLimits":{"primary":%s,"secondary":{"usedPercent":51,"windowDurationMins":10080,"resetsAt":%d}}}`, officialQuotaFixtureWorkspace, primary, reset.Unix())
 	socket, done := serveManagedCodexWatch(t, officialQuotaFixturePrincipal(officialQuotaFixtureUser), quota)
 	mode := constants.RunConnectionTerminalLocal
 	current := pointOfficialQuotaFixtureAtSocket(t, home, socket, os.Getpid(), mode)
@@ -674,13 +696,18 @@ func TestQuotaWatchManagedCodexReplacesRecentCacheOnRefresh(t *testing.T) {
 	if err := os.Rename(ref, ref+".pending"); err != nil {
 		t.Fatal(err)
 	}
-	started := false
+	refreshes := 0
 	app.Env.Getenv = func(key string) string {
-		if key == constants.QuotaRefreshGapsEnv && !started {
-			if err := os.Rename(ref+".pending", ref); err != nil {
-				t.Fatal(err)
+		if key == constants.QuotaRefreshGapsEnv {
+			refreshes++
+			switch refreshes {
+			case 1:
+				if err := os.Rename(ref+".pending", ref); err != nil {
+					t.Fatal(err)
+				}
+			case 2:
+				watchTime = shortReset
 			}
-			started = true
 		}
 		return env[key]
 	}
@@ -703,18 +730,34 @@ func TestQuotaWatchManagedCodexReplacesRecentCacheOnRefresh(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &report); err != nil || len(report.Accounts) != 1 {
 			t.Fatalf("report %d: %s (%v)", i, line, err)
 		}
+		if i == 3 && !report.ObservedAt.Equal(shortReset) {
+			t.Fatalf("second refresh did not cross the five-hour reset: %s", line)
+		}
 		row := report.Accounts[0]
 		want := 48.0
 		if i >= 2 {
 			want = 51
 		}
-		if row.Account != "main" || row.Active == nil || !*row.Active || row.Usage == nil || len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != want || !row.Usage.Windows[0].ResetsAt.Equal(reset) {
+		if row.Account != "main" || row.Active == nil || !*row.Active || row.Usage == nil || len(row.Usage.Windows) == 0 {
 			t.Fatalf("report %d: %s", i, line)
+		}
+		windows := row.Usage.Windows
+		weekly := windows[len(windows)-1]
+		if weekly.ID != constants.UsageWindowSevenDay || weekly.UsedPercent != want || !weekly.ResetsAt.Equal(reset) {
+			t.Fatalf("report %d: %s", i, line)
+		}
+		if withFiveHour && i >= 2 {
+			short := windows[0]
+			if len(windows) != 2 || short.ID != constants.UsageWindowFiveHour || short.UsedPercent != 72 || !short.ResetsAt.Equal(shortReset) {
+				t.Errorf("report %d lost the original five-hour window: %s", i, line)
+			}
+		} else if len(windows) != 1 {
+			t.Errorf("report %d added an unreported window: %s", i, line)
 		}
 		if i >= 2 && (row.Usage.Source != constants.UsageSourceAppServer || row.Usage.Observation == nil || row.Usage.Observation.At != now.Format(time.RFC3339Nano) || len(row.Forecasts) != 0) {
 			t.Fatalf("resident projection %d: %s", i, line)
 		}
-		t.Logf("snapshot %d: %s %s, %s %.0f%% used, reset %s", i, row.Usage.Source, row.Usage.ObservedAt, row.Usage.Windows[0].ID, want, reset.Format(time.RFC3339))
+		t.Logf("snapshot %d: %s %s, %s %.0f%% used, reset %s", i, row.Usage.Source, row.Usage.ObservedAt, weekly.ID, want, reset.Format(time.RFC3339))
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
@@ -741,15 +784,24 @@ func TestQuotaWatchManagedCodexReplacesRecentCacheOnRefresh(t *testing.T) {
 		}
 	}
 	opts := commonOpts{Format: formatJSON}
+	shortEvidence, err := json.Marshal(usagelimit.Window{
+		ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 72, ResetsAt: shortReset,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
-		name string
-		run  func() int
+		name, optIn string
+		pastWindows bool
+		run         func() int
 	}{
-		{"ls", func() int { return runLs(t.Context(), reader, opts) }},
-		{"ls account --cached-only", func() int { return runLsAccountWithUsage(t.Context(), reader, opts, true) }},
-		{"quota list", func() int { return runQuotaAccountView(t.Context(), reader, opts, constants.ToolCodex, false, false) }},
-		{"quota watch --local-only", func() int { return runLocalQuotaWatch(t.Context(), reader, opts, ticks, nil) }},
+		{"ls", "", false, func() int { return runLs(t.Context(), reader, opts) }},
+		{"ls account --cached-only", "", false, func() int { return runLsAccountWithUsage(t.Context(), reader, opts, true) }},
+		{"desktop cached listing", "1", true, func() int { return runLsAccountWithUsage(t.Context(), reader, opts, true) }},
+		{"quota list", "1", false, func() int { return runQuotaAccountView(t.Context(), reader, opts, constants.ToolCodex, false, false) }},
+		{"desktop local-only watch", "1", true, func() int { return runLocalQuotaWatch(t.Context(), reader, opts, ticks, nil) }},
 	} {
+		t.Setenv(constants.QuotaPastWindowsEnv, tc.optIn)
 		code, stdout, stderr := captureBoth(t, tc.run)
 		var compact bytes.Buffer
 		if err := json.Compact(&compact, []byte(stdout)); err != nil {
@@ -760,6 +812,11 @@ func TestQuotaWatchManagedCodexReplacesRecentCacheOnRefresh(t *testing.T) {
 			!strings.Contains(result, `"observed_at":"`+now.Format(time.RFC3339)+`"`) ||
 			strings.Contains(result, `"used_percent":47`) || strings.Contains(result, `"managed_login"`) {
 			t.Errorf("%s returned %d: %s%s", tc.name, code, stdout, stderr)
+		}
+		expectPast := withFiveHour && tc.pastWindows
+		if strings.Contains(result, `"id":"five_hour"`) != expectPast ||
+			expectPast && !strings.Contains(result, string(shortEvidence)) {
+			t.Errorf("%s projected incorrect five-hour evidence: %s", tc.name, result)
 		}
 	}
 	if readFile(t, reader.Paths.ManagedCodexUsageFile()) != disk {

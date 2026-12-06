@@ -130,6 +130,7 @@ func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolA
 			}
 		}
 		view := receipt.replay(windows)
+		view.retainElapsedCodexWindows(acc.Tool, receipt.Windows, now)
 		view.replacedLocalUsage = current.Delivery == constants.UsageDeliveryLocalFile && !current.empty()
 		views[key] = view
 	}

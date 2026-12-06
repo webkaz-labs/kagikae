@@ -31,12 +31,14 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time) {
 		}
 	}
 	view := r.view
-	view.Windows = usagelimit.Fresh(view.Windows, now)
-	if usage := view.report(); usage != nil {
-		row.State, row.Usage = constants.QuotaSampled, usage
-		row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""
-		row.liveFileFailure = ""
+	view.Windows = usagelimit.Fresh(r.view.Windows, now)
+	if len(view.Windows) == 0 {
+		return
 	}
+	view.retainElapsedCodexWindows(row.Tool, r.view.Windows, now)
+	row.State, row.Usage = constants.QuotaSampled, view.report()
+	row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""
+	row.liveFileFailure = ""
 }
 
 func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaSnapshot, reportLogin bool) map[string]managedCodexReceipt {

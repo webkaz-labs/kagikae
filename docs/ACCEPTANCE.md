@@ -1211,6 +1211,20 @@ requests on one SDK session reused the provider response. In a separate SDK
 session with only a fictional access token supplied in the environment, the
 client reported quota unavailable and made no quota request.
 
+An access-only variant kept the subscription and scope fields in the native
+credential shape and omitted the refresh token. Starting with no account cache,
+the stock client used that access token for both its profile and quota requests.
+The account cache then contained the user and organization reported by the
+fixture. A quota 401 produced no refresh request and left the disposable
+credential unchanged. A separate variant returned the access-only payload from
+the fixture's `security` command at the exact disposable service address. Claude
+Code obtained both windows without writing a credential file. A profile with the
+same email and different user and organization, and a refused profile request,
+both still yielded windows in the detached command. An account-bound consumer
+therefore needs the new profile's user and organization as well as the windows.
+These variants used fictional credentials and a loopback provider. The `security`
+variant did not exercise the Mac's actual Keychain.
+
 Later on 2026-12-06, `kae ls account --cached-only --json` showed owned
 statusline readings for inactive registered accounts. The saved five-hour
 windows had elapsed and the weekly windows still had future resets. The
@@ -1220,6 +1234,21 @@ For the same accounts, `kae relogin claude <account> --renew-managed --dry-run
 An exact, metadata-only Keychain lookup found the expected generic password
 items. This established item presence while the unattended credential check
 remained unavailable.
+
+In a menu bar readback that same day, the CLI and native overview both displayed
+the registered active account's five-hour and weekly readings. The two inactive
+Claude accounts had only their previous weekly readings. The inactive Codex
+account displayed a fresh weekly response at its limit and identified the
+accepted quota authentication in the details, with zero reported managed
+terminal connections. The live App Server login remained unverified.
+
+A later read-only comparison of the active Claude account found a five-hour
+statusline value of 89%, followed by 48%, then 89% again. The account-owned
+record and the CLI projection were examined separately. All three reported the
+same reset at 14:50 UTC. The independent shared Claude record also reported the
+48% value on a subsequent read. This establishes that the displayed changes
+can come from the local input. The callback does not identify the provider's
+measurement time or establish which conflicting percentage was newer upstream.
 
 On 2026-12-01, a confined Claude Code 2.1.330 `/usage` trial began with
 30 seconds of access-token lifetime. Its loopback provider accepted one

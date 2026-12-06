@@ -538,6 +538,11 @@ to check ETA accuracy.
 Claude statusline file time cannot establish the time
 or account of a provider observation. A rotated Claude credential still needs an
 identity source bound to that credential.
+When account-owned callbacks disagree within the same reset window, their
+arrival order cannot resolve the disagreement. Preserve the original evidence
+and verify against a matching provider response before promoting a replay as a
+new reading. Keep genuine provider corrections and transitions to a new reset
+window eligible for display.
 The [Claude status readback](ACCEPTANCE.md#global-shared-switch-read-by-a-new-claude-client-2026-11-22)
 shows that `claude auth status` can report different account details for an
 identical credential when the local identity cache changes.
@@ -579,6 +584,13 @@ For a targeted read, reuse an existing account store only when its owner and
 exclusive access can be confirmed. The confined 2.1.330 trial confirms healthy
 credential selection from a separate store. Keychain behavior and renewal
 while another process may use the same login still require acceptance.
+The confined 2.1.332 access-only trial in the same acceptance section confirms
+that a pristine Claude client can fetch profile and usage with the same access
+token while leaving the source without a renewal grant. An account-bound route
+must require a new matching user and organization and keep already-authorized
+credential reads within their storage boundary. Verify the exact production
+credential source, behavior on an unreadable or expired source, and the
+absence of renewal and live-store writes before enabling automatic collection.
 
 [Claude's official Usage settings](https://claude.ai/settings/usage) provide
 a manual check across Claude surfaces. Cached local login metadata and a

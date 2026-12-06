@@ -206,8 +206,9 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		expires = fileExpires
 	}
 	var usage []string
+	windows := currentWindows(row, now)
 	for i, id := range [...]string{"five_hour", "seven_day"} {
-		w, ok := menuBarQuotaWindow(reading.Windows, id, now)
+		w, ok := menuBarQuotaWindow(windows, id, now)
 		if !ok || (old && w.ResetsAt.IsZero()) {
 			continue
 		}

@@ -267,7 +267,8 @@ func overviewMissingPeriods(row Account, windows []Window) []string {
 		if slot.index >= 0 {
 			continue
 		}
-		if row.Usage != nil && slices.ContainsFunc(row.Usage.Windows, func(w Window) bool {
+		_, superseded := row.rememberedPeriod(slot.id)
+		if !superseded && row.Usage != nil && slices.ContainsFunc(row.Usage.Windows, func(w Window) bool {
 			return w.ID == slot.id && !w.ResetsAt.IsZero() && validQuotaWindow(w)
 		}) {
 			continue

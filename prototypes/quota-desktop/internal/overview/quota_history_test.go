@@ -12,12 +12,14 @@ import (
 func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	last := now.Add(-90 * time.Minute)
-	stamp := func(at time.Time) string { return at.Format(time.RFC3339) }
-	raw := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","quota_history":[
-		{"id":"seven_day","minutes":10080,"state":"numeric","basis":"client_response","seconds_to_limit":3600,"resets_at":%q,
+	stamp := func(at time.Time) string { return at.Format(time.RFC3339Nano) }
+	reset := last.Add(3 * time.Hour)
+	latestReset := reset.Add(600 * time.Millisecond)
+	raw := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","quota_generation":%q,"quota_history":[
+		{"id":"seven_day","minutes":10080,"state":"numeric","basis":"client_response","seconds_to_limit":3600,"resets_at":%q,"latest_resets_at":%q,
 		"trend":[{"observed_at":%q,"used_percent":25},{"observed_at":%q,"used_percent":50}]},
 		{"id":"five_hour","minutes":300,"state":"insufficient_history","basis":"client_response","trend":[{"observed_at":%q,"used_percent":10}]}]}]}`,
-		stamp(last.Add(3*time.Hour)), stamp(last.Add(-20*time.Minute)), stamp(last), stamp(last))
+		stamp(last.Add(-24*time.Hour)), stamp(reset), stamp(latestReset), stamp(last.Add(-20*time.Minute)), stamp(last), stamp(last))
 	inventory, err := decodeAccountInventory([]byte(raw))
 	if err != nil || len(inventory.accounts) != 1 || len(inventory.accounts[0].QuotaHistory) != 2 {
 		t.Fatalf("history was dropped at account load: %+v %v", inventory, err)
@@ -25,6 +27,11 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	a := testApp()
 	a.live, a.Japanese = true, true
 	row := inventory.accounts[0]
+	remembered := rememberClaudePeriods(row, Account{}, now)
+	if len(remembered) != 1 || remembered[0].Used != 50 || !remembered[0].ResetsAt.Equal(latestReset) ||
+		!row.QuotaHistory[0].ResetsAt.Equal(reset) {
+		t.Fatalf("the decoder did not keep the last observation's reset separate from the forecast bound: %+v", remembered)
+	}
 	view := ui.NewTesterWith(func(c *ui.Context) { a.quotaDetail(c, row, now, true) }, 320, 220,
 		ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
 	for _, want := range []string{"7d · 50% 使用", "5h · 10% 使用", "観測時点 · 上限目安 ~1h", "観測1件"} {

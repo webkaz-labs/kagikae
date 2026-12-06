@@ -179,6 +179,10 @@ func TestOverviewInlineReloginPreservesScrolledAccount(t *testing.T) {
 	assertReturn()
 
 	overview.Key(0, ui.KeyEnter)
+	primary, reachable := overview.AccessByRole(ui.RoleButton, a.text("reloginBrowserReview"))
+	if !reachable || primary.Offscreen || !overview.Focused(primary.Name) {
+		t.Fatal("the review action was not visible and focused at 150% text size", primary)
+	}
 	label := a.text("reloginAdvanced")
 	advanced, found := overview.AccessByRole(ui.RoleButton, label)
 	if !found || advanced.Bounds.X+advanced.Bounds.W > 360 {

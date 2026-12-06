@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -555,8 +556,10 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	updates := make(chan func(), 16)
 	a.Publish = func(update func()) { updates <- update }
 	renewalReads := 0
+	var cachedReads atomic.Int32
 	reader, _ := NewReader(a.Switcher.binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 		if req.Args[0] == "ls" {
+			cachedReads.Add(1)
 			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":true}],"global_isolated":[]}`)}, nil
 		}
 		if slices.Contains(req.Args, "claude") {
@@ -626,11 +629,20 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("managed login watch did not restart")
 	}
+	a.overviewStarted = true
+	a.foregroundAttempt = time.Time{}
+	a.ActivateOverview()
+	if a.loading {
+		t.Fatal("reopening Overview started a second read during the replacement watch")
+	}
 	next.lines <- watchReport(codexLoginSignedIn)
 	drainCollection(t, updates, func() bool {
 		return a.Accounts[0].ManagedLogin == codexLoginSignedIn &&
 			slices.Equal(a.automaticRenewal.report.pendingBrowserAccounts, []string{"alt"})
 	})
+	if count := cachedReads.Load(); count != 0 {
+		t.Fatalf("successful watch replacement started %d extra cached reads", count)
+	}
 	view.Frame()
 	if !view.HasText(a.text("reloginBrowserApplied")) {
 		t.Fatal("reopening Overview lost the outcome during the watch restart", view.Texts())

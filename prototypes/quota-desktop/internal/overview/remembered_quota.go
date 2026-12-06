@@ -14,14 +14,21 @@ type rememberedQuotaPeriod struct {
 	at time.Time
 }
 
+func claudeQuotaObservation(row Account, now time.Time) time.Time {
+	if row.Usage != nil && row.Usage.Source == "local" {
+		return row.Usage.displayObservationTime()
+	}
+	return row.quotaResponseAt(now)
+}
+
 func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaPeriod {
 	if row.Tool != "claude" || row.Name == "" || row.QuotaGeneration.IsZero() || row.QuotaState == "credential_changed" || row.QuotaState == "clock_reversed" {
 		return nil
 	}
 	matchingRegistration := row.key() == prior.key() && row.QuotaGeneration.Equal(prior.QuotaGeneration.Time) &&
 		row.SharedConfigLoginAt.Equal(prior.SharedConfigLoginAt) && prior.QuotaState != "credential_changed" && prior.QuotaState != "clock_reversed"
-	previousAt := prior.quotaDetailObservation(now)
-	currentAt := row.quotaDetailObservation(now)
+	previousAt := claudeQuotaObservation(prior, now)
+	currentAt := claudeQuotaObservation(row, now)
 	var periods []rememberedQuotaPeriod
 	for _, id := range []string{"five_hour", "seven_day"} {
 		var latest rememberedQuotaPeriod
@@ -36,7 +43,7 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			for _, previous := range prior.rememberedPeriods {
 				consider(previous.Window, previous.at)
 			}
-			if prior.Usage != nil && (prior.Usage.Source == "local" || !prior.quotaResponseAt(now).IsZero()) {
+			if !previousAt.IsZero() {
 				for _, w := range prior.Usage.Windows {
 					consider(w, previousAt)
 				}
@@ -50,7 +57,7 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			}
 		}
 		present := row.Usage != nil && slices.ContainsFunc(row.Usage.Windows, func(w Window) bool { return w.ID == id })
-		if !latest.at.IsZero() && (!present || !currentAt.IsZero() && latest.at.After(currentAt)) {
+		if !latest.at.IsZero() && (!present || latest.at.After(currentAt)) {
 			periods = append(periods, latest)
 		}
 	}

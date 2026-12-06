@@ -114,6 +114,9 @@ func (a *App) readOverview(force, tray bool) {
 	if a.closed || !a.cliIntent || a.Publish == nil || a.loading || a.mutationRunning() || a.collectionBusy {
 		return
 	}
+	if a.collectionState == "starting" && a.watchAccountReadback {
+		return
+	}
 	now := a.Now()
 	if !force && (!a.overviewNeedsRead(now) || !a.foregroundAttempt.IsZero() && now.Sub(a.foregroundAttempt) < 30*time.Second) {
 		return

@@ -46,6 +46,7 @@ func (a *App) startCollection(afterAccountMutation bool) {
 	a.cancelQuickSwitchRead()
 	a.cancelOverviewRead()
 	a.collectionGeneration = a.Collector.SetEnabled(true)
+	a.watchAccountReadback = afterAccountMutation
 	a.watchMarksRefresh = false
 	a.watchForegroundRead = false
 	generation := a.collectionGeneration
@@ -58,6 +59,9 @@ func (a *App) startCollection(afterAccountMutation bool) {
 				return
 			}
 			if event.Snapshot != nil {
+				if event.Snapshot.Phase != "baseline" {
+					a.watchAccountReadback = false
+				}
 				a.applyQuota(*event.Snapshot)
 				a.collectionState = "collecting"
 				if event.Snapshot.Phase == "baseline" {
@@ -65,7 +69,8 @@ func (a *App) startCollection(afterAccountMutation bool) {
 				}
 			}
 			if event.Unavailable {
-				readAfterMutation := afterAccountMutation && a.collectionState == "starting"
+				readAfterMutation := a.watchAccountReadback
+				a.watchAccountReadback = false
 				a.overviewPending = false
 				a.collectionState = "unavailable"
 				a.clearManagedLogins()

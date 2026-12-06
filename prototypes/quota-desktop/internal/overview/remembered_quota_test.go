@@ -61,12 +61,26 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 			use("local", now, other)
 			older := oldWindow
 			older.Used, older.ResetsAt = 21, now.Add(2*time.Minute)
-			use("cache", testNow.Add(-time.Minute), older, other)
-			if slices.ContainsFunc(currentWindows(a.Accounts[0], now), func(w Window) bool { return w.ID == tc.period }) {
-				t.Fatal("a late cache replay replaced the newer, retained observation")
+			a.managementCLI = true
+			a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
+			a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: tc.name}
+			gaugeIndex := 0
+			if tc.period == "seven_day" {
+				gaugeIndex = 1
+			}
+			for _, replayTime := range []time.Time{testNow.Add(-time.Minute), testNow, {}} {
+				use("cache", replayTime, older, other)
+				current := currentWindows(a.Accounts[0], now)
+				status := a.MenuBarQuota()
+				if slices.ContainsFunc(current, func(w Window) bool { return w.ID == tc.period }) ||
+					!slices.Contains(overviewMissingPeriods(a.Accounts[0], current), tc.period) ||
+					status.Periods[gaugeIndex].Known || !status.NeedsRead {
+					t.Fatalf("unverified replay at %v displaced the retained observation or suppressed a refresh: %+v", replayTime, status)
+				}
 			}
 			use("local", now, other)
-			tt := ui.NewTester(a.View, 450, 620)
+			tt := ui.NewTesterWith(a.View, 450, 620, ui.TesterOptions{Now: now})
+			a.Now = tt.Now
 			name := "claude / " + tc.name
 			before := accountDisclosure(t, tt, name)
 			if tt.HasText("—") || !tt.HasText("96%") || strings.Contains(before.Name, "96%") ||
@@ -75,7 +89,7 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 				t.Fatal("the known period became a blank when the first partial read arrived", before, tt.Texts())
 			}
 			now = oldWindow.ResetsAt
-			tt.Frame()
+			tt.Advance(30 * time.Second)
 			resetLabel := windowName(oldWindow) + " " + a.text("quotaResetElapsed")
 			if !strings.Contains(accountDisclosure(t, tt, name).Description, resetLabel) || !tt.HasText(resetLabel) ||
 				tt.HasText("—") || tt.HasText("96%") || tt.HasText("≈") ||
@@ -119,9 +133,6 @@ func TestRememberedClaudeQuotaRequiresMatchingRegistration(t *testing.T) {
 		{"changed live login", Account{Tool: "claude", Name: "main", QuotaGeneration: generation, SharedConfigLoginAt: testNow}, false},
 		{"credential change", Account{Tool: "claude", Name: "main", QuotaGeneration: generation, QuotaState: "credential_changed"}, false},
 		{"legacy response without proof", Account{Tool: "claude", Name: "main"}, false},
-		{"same-generation history on startup", Account{Tool: "claude", Name: "main", QuotaGeneration: generation, QuotaHistory: quotaOverviewHistory{
-			{ID: w.ID, Minutes: w.Minutes, ResetsAt: w.ResetsAt.Add(-time.Second), LatestResetsAt: quotaRecordTime{w.ResetsAt}, Trend: forecastTrend{{at: at, used: w.Used}}},
-		}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			record := rememberClaudePeriods(tc.next, prior, testNow)

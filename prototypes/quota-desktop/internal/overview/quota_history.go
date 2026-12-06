@@ -37,7 +37,11 @@ func (row Account) hasSavedDetailPoint(w Window, now time.Time) bool {
 		return false
 	}
 	return slices.ContainsFunc(row.QuotaHistory, func(f Forecast) bool {
-		return windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes) && f.ResetsAt.Equal(w.ResetsAt) &&
+		reset := f.LatestResetsAt.Time
+		if reset.IsZero() {
+			reset = f.ResetsAt
+		}
+		return windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes) && reset.Equal(w.ResetsAt) &&
 			len(f.Trend) > 0 && f.Trend[len(f.Trend)-1].used == w.Used
 	})
 }

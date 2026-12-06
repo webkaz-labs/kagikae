@@ -613,7 +613,7 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 		{"pending", "Refreshing readings; no numerical estimate", "記録を更新中のため数値の予測は表示しません"},
 		{"request_failed", "Reading failed; no numerical estimate", "記録の取得に失敗したため数値の予測は表示しません"},
 		{"cache_replay", "No new provider response", "新しい応答なし"},
-		{"unavailable", "Automatic update unavailable", "自動取得できず"},
+		{"unavailable", "Saved reading", "保存済みの記録"},
 		{"cache", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"stale", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
 		{"future", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
@@ -1510,7 +1510,7 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 	for _, tc := range []struct{ phase, state, collection, reason string }{
 		{"baseline", "pending", "starting", "forecast_refreshing"},
 		{"complete", "request_failed", "collecting", "forecast_read_failed"},
-		{"complete", "unavailable", "collecting", "quotaRowUnavailable"},
+		{"complete", "unavailable", "collecting", "quotaRetainedLocal"},
 		{"complete", "cache_replay", "collecting", "quotaRowReplay"},
 		{"complete", "cooldown", "collecting", "quotaRowCooldown"},
 		{"complete", "clock_reversed", "collecting", "forecast_clock_reversed"},
@@ -1532,8 +1532,15 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 			if got := a.readingStale(row, snapshot.ObservedAt); got != (tc.phase == "baseline") {
 				t.Fatalf("retained local reading freshness at publication: %v", got)
 			}
-			if tc.state == "unavailable" && !strings.HasPrefix(a.quotaRowUpdate(row, snapshot.ObservedAt).text(), "Automatic update unavailable") {
-				t.Fatal("unavailable automatic update obscured the local reading")
+			if tc.state == "unavailable" {
+				if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); !strings.HasPrefix(got, a.text("quotaRetainedLocal")+" · ") {
+					t.Fatalf("local record status = %q", got)
+				}
+				missing := row
+				missing.Usage = nil
+				if got := a.quotaRowUpdate(missing, snapshot.ObservedAt).text(); got != a.text("quotaRowUnavailable") {
+					t.Fatalf("missing quota status = %q", got)
+				}
 			}
 			if got := a.forecastUnavailableReason(row, row.Usage.Windows[0], snapshot.ObservedAt); got != a.text(tc.reason) {
 				t.Fatalf("%s with empty forecasts: %q", tc.state, got)

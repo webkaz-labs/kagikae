@@ -220,22 +220,22 @@ func (a *App) previousWindowText(w Window) string {
 	return a.text("previousReading") + " " + usagePercent(w.Used) + " · " + a.recordedResetDescription(w.ResetsAt)
 }
 
-func (a *App) nextWeeklyReset(row Account, w Window, now time.Time) (countdown, description string) {
+func (a *App) nextWeeklyResetHint(row Account, w Window, now time.Time) string {
 	const week = 7 * 24 * time.Hour
 	// Claude's documented weekly cadence is fixed. Its five-hour window starts on use.
 	if row.Tool != "claude" || w.ID != "seven_day" || w.Minutes != int(week/time.Minute) ||
 		w.ResetsAt.IsZero() || w.ResetsAt.After(now) {
-		return "", ""
+		return ""
 	}
 	next := w.ResetsAt.Add(week)
 	if !next.After(now) {
-		return "", ""
+		return ""
 	}
-	countdown = strings.Replace(compactDuration(next.Sub(now)), "d0h", "d", 1)
+	countdown := strings.Replace(compactDuration(next.Sub(now)), "d0h", "d", 1)
 	if a.Japanese {
 		countdown = japaneseResetDuration.Replace(countdown)
 	}
-	return "≈" + countdown, a.text("estimatedNextReset") + " · " + countdown + " · " + a.fullResetTime(next)
+	return a.text("estimatedNextReset") + " · " + countdown + " · " + a.fullResetTime(next)
 }
 
 func (a *App) previousDescription(row Account, now time.Time, includeUsage bool) string {
@@ -251,8 +251,8 @@ func (a *App) previousDescription(row Account, now time.Time, includeUsage bool)
 		} else {
 			description += a.recordedResetDescription(w.ResetsAt)
 		}
-		if _, estimatedTime := a.nextWeeklyReset(row, w, now); estimatedTime != "" {
-			description += " · " + estimatedTime
+		if hint := a.nextWeeklyResetHint(row, w, now); hint != "" {
+			description += " · " + hint
 		}
 	}
 	if !row.Usage.ObservedAt.IsZero() {

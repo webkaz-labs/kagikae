@@ -793,8 +793,8 @@ func TestSharedCodexForecastWaitsForScheduledReading(t *testing.T) {
 	}
 	snapshot.RefreshProjection = false
 	apply()
-	if view.HasText(pending) || !strings.Contains(a.quotaRowUpdate(a.Accounts[0], a.Now()).text(), "自動取得できず") {
-		t.Fatal("an unmarked unavailable scheduled read must preserve the unavailable diagnostic")
+	if view.HasText(pending) || !strings.Contains(a.quotaRowUpdate(a.Accounts[0], a.Now()).text(), a.text("quotaRetainedLocal")) {
+		t.Fatal("an unmarked scheduled read with local data must identify the available source")
 	}
 	snapshot.RefreshProjection = true
 	inactive := false

@@ -21,6 +21,7 @@ func TestOwnedWatchRefreshPreservesSampledForecast(t *testing.T) {
 		read func(a *App)
 	}{
 		{"focus", (*App).ActivateOverview},
+		{"missing account detail", func(a *App) { a.openDetail("claude/side") }},
 		{"CmdR", func(a *App) { ui.NewTester(a.View, 450, 500).Key(ui.Cmd, ui.KeyR) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

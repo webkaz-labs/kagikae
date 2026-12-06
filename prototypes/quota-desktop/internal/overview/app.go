@@ -461,6 +461,15 @@ func (a *App) openDetail(key string) {
 	a.selected = key
 	a.detailOpen = true
 	a.focusTarget = accountDrawerHeadingKey
+	if a.overviewStarted {
+		now := a.Now()
+		for _, row := range a.Accounts {
+			if row.key() == key && a.needsReadingRefresh(row, now) {
+				a.readForeground(false)
+				break
+			}
+		}
+	}
 }
 
 func (a *App) back() {

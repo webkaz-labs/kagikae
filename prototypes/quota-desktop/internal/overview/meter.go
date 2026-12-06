@@ -168,9 +168,16 @@ func (a *App) quotaUnavailableLabel(row Account) string {
 		return a.text("quotaLiveFileNotSelected")
 	case quotaLiveFileUnverified:
 		return a.text("quotaLiveFileUnverified")
-	default:
-		return a.text("quotaRowUnavailable")
 	}
+	if row.Usage != nil && len(row.Usage.Windows) != 0 {
+		switch row.Usage.Source {
+		case "local":
+			return a.text("quotaRetainedLocal")
+		case "cache":
+			return a.text("quotaRetainedCache")
+		}
+	}
+	return a.text("quotaRowUnavailable")
 }
 
 func (a *App) quotaEvidenceTime(reading *Reading, layout string) string {
@@ -314,8 +321,7 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 	period := windowName(w)
 	elapsed := present && !w.ResetsAt.IsZero() && !w.ResetsAt.After(now)
 	if elapsed {
-		estimate, estimatedTime := a.nextWeeklyReset(row, w, now)
-		a.overviewResetMeter(c, w, estimate, estimatedTime)
+		a.overviewResetMeter(c, w, a.nextWeeklyResetHint(row, w, now))
 		return
 	}
 	if present && w.Used >= 100 {
@@ -398,12 +404,12 @@ func overviewEmptyTrack(c *ui.Context, color ui.Color) ui.Element {
 	return ui.Box(c).Height(t.Space(.75)).Radius(t.Space(.375)).Background(color).AccessHidden(true)
 }
 
-func (a *App) overviewResetMeter(c *ui.Context, w Window, estimate, estimatedTime string) {
+func (a *App) overviewResetMeter(c *ui.Context, w Window, nextResetHint string) {
 	t := c.Theme()
 	status := a.text("quotaResetElapsed")
 	description := a.recordedResetDescription(w.ResetsAt)
-	if estimatedTime != "" {
-		description += " · " + estimatedTime
+	if nextResetHint != "" {
+		description += " · " + nextResetHint
 	}
 	color, track := t.TextMuted, t.Border
 	if c.Preferences().HighContrast {
@@ -413,11 +419,10 @@ func (a *App) overviewResetMeter(c *ui.Context, w Window, estimate, estimatedTim
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(color).Children(func() {
 			ui.Text(c, windowName(w)).SingleLine().Shrink(0).FontSize(t.Rem(.85))
-			countdown := ui.Text(c, estimate).SingleLine().MinWidth(0).FontSize(t.Rem(.85)).AccessHidden(true)
 			if inlineTrack {
 				overviewEmptyTrack(c, track).Grow(1).MinWidth(0)
 			} else {
-				countdown.Grow(1)
+				ui.Box(c).Grow(1).AccessHidden(true)
 			}
 			ui.Icon(c, actionIcons["refresh"]).Size(t.Rem(.85), t.Rem(.85)).Shrink(0).
 				Role(ui.RoleImage).Label(windowName(w) + " " + status).Description(description).Tooltip(status + " · " + description)

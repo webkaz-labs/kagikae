@@ -237,15 +237,24 @@ func TestOverviewActivationCoalescesAndWatchWins(t *testing.T) {
 		t.Fatal("late foreground replaced watch")
 	}
 	// Fresh envelope with absent usage still revalidates, after the attempt throttle.
-	a.Now = func() time.Time { return testNow.Add(time.Minute) }
-	a.Accounts[0].Usage = nil
+	a.Now = func() time.Time { return snapshot.ObservedAt.Add(time.Minute) }
 	a.accountObservedAt = a.Now()
-	a.ActivateOverview()
+	a.Accounts[0].Usage.Windows = append(a.Accounts[0].Usage.Windows, Window{
+		ID: "seven_day", Minutes: 10080, Used: 50, ResetsAt: a.Now().Add(24 * time.Hour),
+	})
+	key := a.Accounts[0].key()
+	a.openDetail(key)
+	if a.loading {
+		t.Fatal("opening detail for a current reading triggered a refresh")
+	}
+	a.back()
+	a.Accounts[0].Usage = nil
+	a.openDetail(key)
 	a.ActivateOverview()
 	select {
 	case <-requests:
 	case <-time.After(time.Second):
-		t.Fatal("missing second activation read")
+		t.Fatal("opening detail for a missing reading did not request refresh")
 	}
 	replies <- runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[]}`)}
 	drainCollection(t, queue, func() bool { return !a.loading })

@@ -298,14 +298,14 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				}
 			}
 			a.Accounts[2].Usage.Source = "local"
-			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
+			const height = 560
+			tt := ui.NewTesterWith(a.View, tc.width, height, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
+			rowHeight := accountDisclosure(t, tt, "claude / main").Bounds.H
 			for _, row := range a.Accounts {
 				node := accountDisclosure(t, tt, row.Tool+" / "+row.Name)
 				maxHeight := 60 * tc.scale
-				if row.Tool == "claude" {
-					maxHeight += 15 * tc.scale
-				}
-				if node.Bounds.H <= 0 || node.Bounds.H > maxHeight || node.Bounds.Y+node.Bounds.H > 500 {
+				if delta := node.Bounds.H - rowHeight; delta < -1 || delta > 1 || node.Bounds.H <= 0 ||
+					node.Bounds.H > maxHeight || node.Bounds.Y+node.Bounds.H > height {
 					t.Fatalf("historical row no longer compact/reachable: %s %+v", row.key(), node.Bounds)
 				}
 				summary := "Previous · 5h 100% · 7d 84%"
@@ -332,12 +332,8 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				t.Logf("%s row-height %.1f", row.key(), node.Bounds.H)
 			}
 			texts := strings.Join(tt.Texts(), " ")
-			countdown := "≈6d"
-			if tc.japanese {
-				countdown = "≈6日"
-			}
-			if next, found := tt.Find(countdown); !found || next.W <= 0 || strings.Count(texts, "≈") != 2 {
-				t.Fatalf("expected the two Claude weekly estimates to fit: %s", texts)
+			if strings.Contains(texts, "≈") {
+				t.Fatalf("elapsed rows must keep weekly estimates in their help: %s", texts)
 			}
 			if strings.Contains(texts, "2026-11-15") || strings.Contains(texts, "2026-11-16") || tt.HasText(a.text("noReading")) {
 				t.Fatal("collapsed history repeats full dates or current no-reading placeholder", texts)
@@ -359,8 +355,8 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-details", tt.Image())
 			a.Now = func() time.Time { return testNow.Add(6 * 24 * time.Hour) }
 			tt.Frame()
-			if tt.HasText(countdown) || strings.Contains(strings.Join(tt.Texts(), " "), "≈") {
-				t.Fatal("the projected weekly reset rolled over without a new observation", tt.Texts())
+			if after := accountDisclosure(t, tt, "claude / main"); strings.Contains(after.Description, a.text("estimatedNextReset")) {
+				t.Fatal("the projected weekly reset rolled over without a new observation", after.Description)
 			}
 			tt.Key(0, ui.KeyEscape)
 			account := accountDisclosure(t, tt, "claude / main")

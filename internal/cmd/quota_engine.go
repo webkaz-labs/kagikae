@@ -29,8 +29,9 @@ type quotaSnapshot struct {
 	SelectionState    string                  `json:"selection_state"`
 	GlobalIsolated    *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
 
-	cacheUnreadable bool
-	managedFallback map[toolAccount]managedCodexReceipt
+	cacheUnreadable      bool
+	managedFallback      map[toolAccount]managedCodexReceipt
+	managedCodexReceipts map[string]managedCodexReceipt
 }
 
 type quotaAccount struct {
@@ -52,10 +53,11 @@ type quotaAccount struct {
 	QuotaHistory           []usagelimit.Forecast   `json:"quota_history,omitempty"`
 	QuotaGeneration        string                  `json:"quota_generation,omitempty"`
 
-	generation        string
-	managedQuotaDue   bool
-	liveFileFailure   quotaLiveFileFailure
-	liveFileSampledAt time.Time
+	generation            string
+	managedQuotaDue       bool
+	managedQuotaAttempted bool
+	liveFileFailure       quotaLiveFileFailure
+	liveFileSampledAt     time.Time
 }
 
 type quotaLiveFileFailure string
@@ -95,6 +97,7 @@ type quotaProbe struct {
 
 type quotaCollector struct {
 	reportClaudeDeadline  bool
+	reportManagedLogin    bool
 	managedCodexReadings  map[string]managedCodexQuotaReading
 	readLiveQuota         func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
 	readManagedCodexQuota func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
@@ -182,6 +185,7 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 	if backendErr == nil {
 		be = secret.Cached(be)
 	}
+	observationParent := ctx
 	if gapsOnly {
 		ctx = secret.WithReadAttemptCache(ctx)
 	} else {
@@ -239,6 +243,13 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 			row.State = constants.QuotaCacheReplay
 		}
 		row.Usage = fallback[key].report()
+		if c.managedCodexReadings != nil && acc.Tool == constants.ToolCodex && c.watchesAccount(acc) {
+			entry, _ := remoteCache.byAccount(acc.Tool, acc.Name)
+			gapCovered := gapsOnly && quotaGapCovered(acc.Tool, fallback[key], entry, now)
+			prior := c.managedCodexReadings[acc.Name]
+			row.managedQuotaDue = !clockReversed && writable && (!gapCovered || prior.generation != row.generation || prior.lastCheck.IsZero()) &&
+				(entry.ProbedAt == nil || usageOld(*entry.ProbedAt, now))
+		}
 		report.Accounts = append(report.Accounts, row)
 	}
 	if baselineDue {
@@ -256,9 +267,17 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 			return report, nil, err
 		}
 	}
+	if c.managedCodexReadings != nil {
+		var managedClockReversed bool
+		report.managedCodexReceipts, managedClockReversed = c.observeManagedCodex(observationParent, &report, c.reportManagedLogin && !gapsOnly)
+		if managedClockReversed {
+			reverseClock()
+		}
+	}
+	managedObservedAt := report.ObservedAt
 	present := map[toolAccount]bool{}
 	samples := []quotaHistorySample{}
-	latestEvidenceAt := now
+	latestEvidenceAt := managedObservedAt
 	cacheChanged := false
 	savedResponses := map[toolAccount]bool{}
 	previous := c.retained
@@ -287,11 +306,15 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 				}
 			}
 		}
-		gapCovered := gapsOnly && quotaGapCovered(acc.Tool, local, entry, now)
-		priorServer := c.managedCodexReadings[acc.Name]
-		row.managedQuotaDue = !clockReversed && writable && (!gapCovered || priorServer.generation != generation || priorServer.lastCheck.IsZero()) &&
-			(entry.ProbedAt == nil || usageOld(*entry.ProbedAt, now))
-		if gapCovered {
+		if row.managedQuotaAttempted {
+			row.State = constants.QuotaRequestFailed
+			if prior, ok := previous[key]; ok && prior.generation == generation {
+				c.retained[key] = prior
+			}
+			report.Accounts[i] = row
+			continue
+		}
+		if gapsOnly && quotaGapCovered(acc.Tool, local, entry, now) {
 			if local.Delivery == constants.UsageDeliveryCacheReplay {
 				row.State = constants.QuotaCacheReplay
 			}
@@ -322,7 +345,7 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		var checkLiveResponse func([]byte) bool
 		probeStart := c.app.Now()
 		probeAt := probeStart.UTC()
-		if !clockReversed && (probeAt.Before(now) || probeAt.Before(probe.savedAccessExpiredAt)) {
+		if !clockReversed && (probeAt.Before(managedObservedAt) || probeAt.Before(probe.savedAccessExpiredAt)) {
 			reverseClock()
 		}
 		revokeUnavailableSeed := func(at time.Time) error {
@@ -558,6 +581,14 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 	report.ObservedAt = c.app.Now().UTC()
 	if clockReversed || report.ObservedAt.Before(latestEvidenceAt) {
 		samples = c.discardQuotaClockEvidence(&report, samples)
+	} else if c.managedCodexReadings != nil {
+		for i := range report.Accounts {
+			row := &report.Accounts[i]
+			c.managedCodexReadings[row.Account].project(row, report.ObservedAt)
+			if _, received := report.managedCodexReceipts[row.Account]; row.managedQuotaAttempted && !received {
+				row.State = constants.QuotaRequestFailed
+			}
+		}
 	}
 	if writable && (cacheChanged || includeLocalUsage && !gapsOnly && c.sharedCodexAccount == "") {
 		for i := range cache.Entries {
@@ -679,9 +710,13 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 	clear(c.retained)
 	clear(c.managedCodexReadings)
 	report.managedFallback = nil
+	report.managedCodexReceipts = nil
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
 		row.managedQuotaDue = false
+		if row.managedQuotaAttempted {
+			row.State = constants.ForecastClockReversed
+		}
 		row.UnavailableReason = ""
 		if row.SharedLoginObservation != nil {
 			row.SharedLoginObservation = unverifiedClaudeLoginObservation(constants.ForecastClockReversed)

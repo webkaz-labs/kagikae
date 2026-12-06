@@ -41,12 +41,13 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time) {
 	row.liveFileFailure = ""
 }
 
-func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaSnapshot, reportLogin bool) map[string]managedCodexReceipt {
+func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaSnapshot, reportLogin bool) (map[string]managedCodexReceipt, bool) {
 	app := c.app
 	if app.ConfigErr != nil {
-		return nil
+		return nil, false
 	}
 	var receipts map[string]managedCodexReceipt
+	clockReversed := false
 	ctx, cancel := context.WithTimeout(ctx, app.residentProbeLimit())
 	defer cancel()
 	readings := c.managedCodexReadings
@@ -62,23 +63,28 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 		if prior.generation != row.generation {
 			prior = managedCodexQuotaReading{generation: row.generation}
 		}
-		useQuota := allowQuota && row.managedQuotaDue && !now.Before(report.ObservedAt) &&
+		clockReversed = clockReversed || allowQuota && now.Before(report.ObservedAt)
+		useQuota := allowQuota && row.managedQuotaDue && !clockReversed &&
 			usageOld(c.attempts[key], now) && usageOld(prior.lastCheck, now)
 		if ctx.Err() != nil || !reportLogin && !useQuota {
-			prior.project(row, report.ObservedAt)
 			continue
 		}
 		home := app.codexSharedRunHome(row.Account)
 		if _, err := os.Lstat(filepath.Join(home, codexTUIReference)); err != nil {
-			prior.project(row, report.ObservedAt)
 			continue
 		}
-		var begin func()
+		var begin func() bool
 		if useQuota {
 			prior.lastCheck = now
-			begin = func() {
+			begin = func() bool {
 				start := app.Now()
+				if start.Before(now) {
+					clockReversed = true
+					return false
+				}
+				row.managedQuotaAttempted = true
 				c.attempts[key], c.scheduleFrom = start, start
+				return true
 			}
 		}
 		login, windows := app.readManagedCodexStatus(ctx, home, row.Account, row.generation, begin)
@@ -86,7 +92,10 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 			row.ManagedLogin = login
 		}
 		received := app.Now().UTC()
-		if useQuota && !received.Before(now) && len(windows) > 0 {
+		if useQuota && (received.Before(now) || row.managedQuotaAttempted && received.Before(c.attempts[key])) {
+			clockReversed = true
+		}
+		if row.managedQuotaAttempted && !clockReversed && len(windows) > 0 {
 			prior.view = usageView{
 				Source: constants.UsageSourceAppServer, ObservedAt: received,
 				ResponseAt: received, Delivery: constants.UsageDeliveryRemoteResponse, Windows: windows,
@@ -106,9 +115,8 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 			}
 			readings[row.Account] = prior
 		}
-		prior.project(row, report.ObservedAt)
 	}
-	return receipts
+	return receipts, clockReversed
 }
 
 func (app *App) managedCodexQuotaConsented() bool {
@@ -116,7 +124,7 @@ func (app *App) managedCodexQuotaConsented() bool {
 	return err == nil && cfg.AutomaticLoginMaintenance != nil && *cfg.AutomaticLoginMaintenance
 }
 
-func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generation string, beginQuota func()) (string, []usagelimit.Window) {
+func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generation string, beginQuota func() bool) (string, []usagelimit.Window) {
 	locks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
 		return "", nil
@@ -152,8 +160,7 @@ func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generat
 			if !held.Same(principal) || !route.matches(ctx, ad, held) || !app.managedCodexQuotaConsented() {
 				return false
 			}
-			beginQuota()
-			return true
+			return beginQuota()
 		}
 	}
 	status, err := codex.ReadManagedCodexStatus(ctx, app.codexAppServerDialer(route.generation), route.socket, authorize)

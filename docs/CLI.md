@@ -3401,8 +3401,12 @@ reads in a regular `quota watch --include-local-usage --json`. The native app
 uses this route for `terminal-local` servers when Codex automatic login
 maintenance is enabled. It can replace an older cache for the same registered account
 with `usage.source: "app_server"` and the original client receipt time. It
-honors the account request cooldown and retains no forecast sample from the
-App Server response. This watch, ordinary `kae ls`, cached listings and
+tries the verified server first when the account is due for collection. If
+that route cannot begin a quota request, eligible saved-login or file routes
+can still run in the same pass. An App Server request consumes the account's
+cooldown and a failed response reports `request_failed` with any usable
+previous data. App Server responses contribute no forecast sample.
+This watch, ordinary `kae ls`, cached listings and
 local-only quota views can replay those windows for the same capture. After
 ten minutes, usable windows remain visible as stale until reset or the
 seven-day receipt limit. A replay uses `cache_replay` with the original receipt

@@ -376,9 +376,12 @@ same time budget. It reads the principal on both sides of the quota request and
 requires the exact registered capture generation. The quota RPC is limited to
 terminal-local connections, where the terminal policy rejects account switching,
 and checks existing Codex automatic login maintenance consent immediately before
-sending. Codex may renew its own login within a quota request. It starts no server and
-uses the account's existing request cooldown. A debounced gap refresh can
-attempt the first resident check even when a recent other-source cache exists.
+sending. Codex may renew its own login within a quota request. The watch tries
+this verified connection to an existing server first within the account's
+request cooldown.
+Eligible saved-login and file routes can run in the same pass if the App Server
+quota request cannot begin. A debounced gap refresh can attempt the first
+resident check even when a recent reading from another source exists.
 The watch saves normalized windows and the original client receipt time in
 a private display cache under the registered label and capture timestamp.
 Listings and the opted-in watch replay this quota for the same capture and

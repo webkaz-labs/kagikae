@@ -354,8 +354,8 @@ Acceptance checks:
   statusline callback omits a still-valid period, show its display fallback
   with its own recorded time and freshness.
 - The regular provider-enabled watch can read Codex quota from the account's
-  verified terminal-local App Server when Codex automatic login maintenance is
-  enabled. Overview activation can request a first
+  verified terminal-local App Server first when Codex automatic login maintenance
+  is enabled. Overview activation can request a first
   server read before the previous cache expires. The watch coalesces requests
   and keeps previous readings while it checks. A usable saved App Server
   reading for the same registration can reappear after the watch restarts or

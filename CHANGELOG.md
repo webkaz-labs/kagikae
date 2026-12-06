@@ -24,6 +24,7 @@
 
 - The Native quota watch can replace stale Codex quota from a verified
   terminal-local App Server when automatic Codex login maintenance is enabled.
+  It tries an available verified server before other eligible acquisition routes.
   Opted-in CLI watches identify this reading as `app_server`.
 
 - On macOS, Codex shared-config startup can recover an orphaned App Server

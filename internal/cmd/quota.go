@@ -208,7 +208,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	if normalOverview && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaManagedCodexServerEnv) == "1" {
 		collector.managedCodexReadings = make(map[string]managedCodexQuotaReading)
 	}
-	reportManagedLogin := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaManagedLoginEnv) == "1"
+	collector.reportManagedLogin = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaManagedLoginEnv) == "1"
 	reportLiveFileStatus := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
 	reportLiveFileUsed := (liveFileJSON || (selectedCodexFile || managedCodexFile) && opts.Format == formatJSON) &&
 		app.Env.Getenv(constants.QuotaLiveFileUsedEnv) == "1"
@@ -239,16 +239,15 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if err != nil || ctx.Err() != nil {
 			return report, err
 		}
-		var receipts map[string]managedCodexReceipt
-		if reportManagedLogin && !gapsOnly || collector.managedCodexReadings != nil {
-			receipts = collector.observeManagedCodex(ctx, &report, reportManagedLogin && !gapsOnly)
+		if collector.reportManagedLogin && !gapsOnly && collector.managedCodexReadings == nil {
+			collector.observeManagedCodex(ctx, &report, true)
 		}
 		historyAt := app.Now().UTC()
 		if historyAt.Before(report.ObservedAt) {
 			report.ObservedAt = historyAt
 			samples = collector.discardQuotaClockEvidence(&report, samples)
-		} else if len(receipts) > 0 && ctx.Err() == nil {
-			app.rememberManagedCodexReceipts(ctx, receipts, historyAt)
+		} else if len(report.managedCodexReceipts) > 0 && ctx.Err() == nil {
+			app.rememberManagedCodexReceipts(ctx, report.managedCodexReceipts, historyAt)
 		}
 		if reportLiveFileStatus || reportLiveFileUsed {
 			for i := range report.Accounts {

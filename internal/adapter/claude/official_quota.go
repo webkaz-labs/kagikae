@@ -17,7 +17,9 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-var officialQuotaVersions = [...]string{"2.1.327", "2.1.330", "2.1.332"}
+const officialSDKQuotaVersion = "2.1.332"
+
+var officialQuotaVersions = [...]string{"2.1.327", "2.1.330", officialSDKQuotaVersion}
 
 func OfficialQuotaVersionList() l10n.Msg {
 	return l10n.List(officialQuotaVersions[:])
@@ -56,12 +58,14 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env, work str
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	preflight, cancelPreflight := context.WithTimeout(ctx, 6*time.Second)
+	var useSDK bool
 	err = run(preflight, []string{"--version"}, func(out io.Reader) error {
 		version, err := io.ReadAll(io.LimitReader(out, 256))
 		release, isClaude := strings.CutSuffix(strings.TrimSpace(string(version)), " (Claude Code)")
 		if err != nil || len(version) == 256 || !isClaude || !slices.Contains(officialQuotaVersions[:], release) {
 			return errOfficialQuota
 		}
+		useSDK = release == officialSDKQuotaVersion
 		return nil
 	})
 	if err == nil {
@@ -76,14 +80,24 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env, work str
 	args := []string{
 		"--print", "--verbose", "--output-format", "stream-json", "--no-session-persistence",
 		"--setting-sources", "", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
-		"--tools", "", "--no-chrome", "--", "/usage",
+		"--tools", "", "--no-chrome",
 	}
 	var windows []usagelimit.Window
-	err = run(ctx, args, func(out io.Reader) error {
-		var parseErr error
-		windows, parseErr = parseOfficialQuota(out)
-		return parseErr
-	})
+	if useSDK {
+		args = append(args, "--input-format", "stream-json")
+		childEnv = append(childEnv, "CLAUDE_CODE_ENTRYPOINT=sdk-ts")
+		err = runner.RunOwnedStdio(ctx, binary, work, childEnv, args, func(in io.WriteCloser, out io.Reader) error {
+			var readErr error
+			windows, readErr = exchangeSDKQuota(in, out)
+			return readErr
+		})
+	} else {
+		err = run(ctx, append(args, "--", "/usage"), func(out io.Reader) error {
+			var readErr error
+			windows, readErr = parseOfficialQuota(out)
+			return readErr
+		})
+	}
 	if err != nil {
 		return nil, errOfficialQuota
 	}

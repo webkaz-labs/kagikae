@@ -54,6 +54,9 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 			"XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_DATA_HOME=" + filepath.Join(home, "data"),
 			"XDG_STATE_HOME=" + filepath.Join(home, "state"),
 		}
+		if invocations == 3 && version == "2.1.332" {
+			wantEnv = append(wantEnv, "CLAUDE_CODE_ENTRYPOINT=sdk-ts")
+		}
 		if !slices.Equal(env, wantEnv) {
 			t.Error("unexpected child environment")
 		}
@@ -61,7 +64,7 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 		if !ok || time.Until(deadline) > 20*time.Second {
 			t.Error("child runs without a bounded deadline")
 		}
-		var wire string
+		var wire, wantInput string
 		switch invocations {
 		case 1:
 			if !slices.Equal(args, []string{"--version"}) {
@@ -78,19 +81,37 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 			want := []string{
 				"--print", "--verbose", "--output-format", "stream-json", "--no-session-persistence",
 				"--setting-sources", "", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
-				"--tools", "", "--no-chrome", "--", "/usage",
+				"--tools", "", "--no-chrome",
+			}
+			if version == "2.1.332" {
+				want = append(want, "--input-format", "stream-json")
+				wantInput = `{"type":"control_request","request_id":"initialize","request":{"subtype":"initialize","hooks":{}}}` + "\n" +
+					`{"type":"control_request","request_id":"usage","request":{"subtype":"get_usage","skip_behaviors":true}}` + "\n"
+				wire = `{"type":"control_response","response":{"subtype":"success","request_id":"initialize","response":{"accountInfo":"private-account"}}}` + "\n"
+				meters := `{"five_hour":{"utilization":33,"resets_at":"2099-01-01T00:00:00Z"},"seven_day":{"utilization":44.5,"resets_at":"2099-01-07T00:00:00Z"}}`
+				if fail {
+					meters = "null"
+				}
+				wire += `{"type":"control_response","response":{"subtype":"success","request_id":"usage","response":{"rate_limits_available":true,"subscription_type":"pro","session":"private-session","rate_limits":` + meters + `}}}`
+			} else {
+				want = append(want, "--", "/usage")
+				wire = `{"type":"assistant","session_id":"private-session","message":"private-transcript","usage_report":{"rate_limits":{"limits":[{"kind":"session","percent":33,"resets_at":"2099-01-01T00:00:00Z"}]}}}`
 			}
 			if !slices.Equal(args, want) {
 				t.Fatalf("wrong quota argv: %v", args)
 			}
-			if fail {
+			if fail && version != "2.1.332" {
 				return errors.New("private-child-error")
 			}
-			wire = `{"type":"assistant","session_id":"private-session","message":"private-transcript","usage_report":{"rate_limits":{"limits":[{"kind":"session","percent":33,"resets_at":"2099-01-01T00:00:00Z"}]}}}`
 		default:
 			t.Fatalf("unexpected invocation: %v", args)
 		}
-		return exchange(&officialQuotaTestPipe{}, strings.NewReader(wire))
+		var input officialQuotaTestPipe
+		err := exchange(&input, strings.NewReader(wire))
+		if input.String() != wantInput {
+			t.Fatal("unexpected child input")
+		}
+		return err
 	}
 
 	for _, tc := range []struct {
@@ -101,6 +122,7 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 		{"previous verified release", "2.1.327", "claude.ai", "firstParty", false, 3},
 		{"current verified release", "2.1.330", "claude.ai", "firstParty", false, 3},
 		{"stock macOS release", "2.1.332", "claude.ai", "firstParty", false, 3},
+		{"SDK returned no meters", "2.1.332", "claude.ai", "firstParty", true, 3},
 		{"unverified newer release", "2.1.331", "", "", false, 1},
 		{"gateway", "2.1.330", "claude.ai", "bedrock", false, 2},
 		{"API key", "2.1.330", "api_key", "firstParty", false, 2},
@@ -124,6 +146,9 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 				var got map[string]any
 				err := json.Unmarshal([]byte(stdout), &got)
 				windows := []any{map[string]any{"id": "five_hour", "used_percent": float64(33), "minutes": float64(300), "resets_at": "2099-01-01T00:00:00Z"}}
+				if version == "2.1.332" {
+					windows = append(windows, map[string]any{"id": "seven_day", "used_percent": 44.5, "minutes": float64(10080), "resets_at": "2099-01-07T00:00:00Z"})
+				}
 				received, _ := got["received_at"].(string)
 				_, timeErr := time.Parse(time.RFC3339, received)
 				if err != nil || timeErr != nil || len(got) != 4 || got["schema_version"] != float64(1) || got["tool"] != "claude" || !reflect.DeepEqual(got["windows"], windows) {

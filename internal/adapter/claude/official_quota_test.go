@@ -1,8 +1,12 @@
 package claude
 
 import (
+	"bufio"
+	"context"
+	"io"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -44,6 +48,97 @@ func TestOfficialClaudeQuotaProjection(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if windows, err := parseOfficialQuota(strings.NewReader(stream)); err == nil || windows != nil {
 				t.Fatal("accepted invalid Claude quota stream")
+			}
+		})
+	}
+}
+
+type sdkQuotaTestInput struct{ strings.Builder }
+
+func (*sdkQuotaTestInput) Close() error { return nil }
+
+func TestOfficialClaudeSDKQuotaExchange(t *testing.T) {
+	const init = `{"type":"control_response","response":{"subtype":"success","request_id":"initialize","response":{"tools":["private-tool"]}}}` + "\n"
+	const usage = `{"type":"control_response","response":{"subtype":"success","request_id":"usage","response":{"subscription_type":"pro","rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":0,"resets_at":"2029-01-01T03:00:00+03:00"},"seven_day":null,"model_scoped":[{"display_name":"private-label"}]}}}}` + "\n"
+	const system = `{"type":"system","session_id":"private-session"}` + "\n"
+
+	t.Run("ordered exchange and stdin EOF", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			requests, input := io.Pipe()
+			output, replies := io.Pipe()
+			// Virtual time advances only if the exchange stops making progress.
+			timeout := time.AfterFunc(time.Second, func() {
+				_ = requests.CloseWithError(context.DeadlineExceeded)
+				_ = replies.CloseWithError(context.DeadlineExceeded)
+			})
+			defer timeout.Stop()
+			peerDone := make(chan struct{})
+			go func() {
+				defer close(peerDone)
+				defer requests.Close()
+				defer replies.Close()
+				peer := bufio.NewReader(requests)
+				for _, step := range []struct{ subtype, reply string }{
+					{"initialize", system + init},
+					{"get_usage", system + usage},
+				} {
+					line, err := peer.ReadString('\n')
+					if err != nil || !strings.Contains(line, `"subtype":"`+step.subtype+`"`) || peer.Buffered() != 0 {
+						t.Errorf("expected only %s before replying, read error = %v", step.subtype, err)
+						return
+					}
+					if _, err := io.WriteString(replies, step.reply); err != nil {
+						t.Errorf("writing %s response: %v", step.subtype, err)
+						return
+					}
+				}
+				if _, err := peer.ReadByte(); err != io.EOF {
+					t.Errorf("expected stdin EOF after usage response, got %v", err)
+					return
+				}
+				if _, err := io.WriteString(replies, system); err != nil {
+					t.Errorf("writing shutdown notification: %v", err)
+				}
+			}()
+
+			windows, err := exchangeSDKQuota(input, output)
+			_ = input.Close()
+			_ = output.Close()
+			<-peerDone
+			if err != nil || len(windows) != 1 || windows[0].ID != constants.UsageWindowFiveHour ||
+				windows[0].UsedPercent != 0 || windows[0].ResetsAt.Format(time.RFC3339) != "2029-01-01T00:00:00Z" {
+				t.Fatalf("windows = %v, err = %v", windows, err)
+			}
+		})
+	})
+
+	for _, tc := range []struct {
+		name, stream string
+		calls        int
+	}{
+		{"wrong initialization ID", usage, 1},
+		{"failed initialization", strings.Replace(init, "success", "error", 1), 1},
+		{"missing usage", init, 2},
+		{"wrong usage ID", init + strings.Replace(usage, `"request_id":"usage"`, `"request_id":"other"`, 1), 2},
+		{"ordinary assistant", init + strings.Replace(usage, "control_response", "assistant", 1), 2},
+		{"errored usage", init + strings.Replace(usage, "success", "error", 1), 2},
+		{"unavailable despite meters", init + strings.Replace(usage, "true", "false", 1), 2},
+		{"missing subscription", init + strings.Replace(usage, `"pro"`, "null", 1), 2},
+		{"duplicate utilization", init + strings.Replace(usage, `"utilization":0`, `"utilization":0,"utilization":8`, 1), 2},
+		{"out of range", init + strings.Replace(usage, `"utilization":0`, `"utilization":101`, 1), 2},
+		{"missing reset", init + strings.Replace(usage, `"2029-01-01T03:00:00+03:00"`, "null", 1), 2},
+		{"duplicate reply after close", init + usage + usage, 2},
+		{"malformed trailing event", init + usage + "{", 2},
+		{"total output exceeds budget", init + usage + strings.Repeat(system, officialQuotaOutputLimit/len(system)), 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var input sdkQuotaTestInput
+			windows, err := exchangeSDKQuota(&input, strings.NewReader(tc.stream))
+			if calls := strings.Count(input.String(), "\n"); calls != tc.calls {
+				t.Fatalf("sent %d requests, want %d", calls, tc.calls)
+			}
+			if windows != nil || err != errOfficialQuota {
+				t.Fatal("invalid SDK reply yielded quota or a non-generic error")
 			}
 		})
 	}

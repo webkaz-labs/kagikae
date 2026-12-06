@@ -722,8 +722,8 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 						if japanese {
 							label = "前回の記録 11/16 17:38"
 						}
-						if _, present := tt.Find(label); !present {
-							t.Fatalf("collapsed stale row lost the previous observation time: %q", label)
+						if tt.HasText(label) || !strings.Contains(account.Description, "2026-11-16 17:38") {
+							t.Fatalf("stale observation time belongs in the disclosure description: %q", account.Description)
 						}
 						count := 0
 						for _, label := range tt.Texts() {
@@ -747,8 +747,8 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 						}
 						if !strings.Contains(account.Name, a.text("stale")) ||
 							!strings.Contains(account.Description, a.text("recordedReset")) ||
-							strings.Contains(account.Description, "2h12m") || strings.Contains(account.Description, "4h0m") {
-							t.Fatal("stale reset was announced as a current countdown")
+							!strings.Contains(account.Description, "2h12m") || !strings.Contains(account.Description, "4h0m") {
+							t.Fatal("stale reset lost its recorded timestamp or countdown")
 						}
 						if test.short == 100 && !tt.HasText(a.text("previous")+"100%") {
 							t.Fatal("stale 100% was shown as a definite current limit")

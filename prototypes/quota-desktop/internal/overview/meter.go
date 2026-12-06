@@ -3,7 +3,6 @@ package overview
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -296,32 +295,15 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 		columns = 1
 	}
 	old := a.readingStale(row, now)
-	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.5)).Children(func() {
-		grid := ui.Grid(c).FillWidth().MinWidth(0).Columns(columns).AlignItems(ui.Start).GapX(t.Space(2)).GapY(t.Space(.75))
-		grid.Children(func() {
-			for _, slot := range slots {
-				if slot.index >= 0 {
-					a.overviewMeter(c, row, windows[slot.index], true, old, now)
-				} else if remembered, ok := row.rememberedPeriod(slot.id); ok {
-					a.rememberedQuotaMeter(c, row, remembered, now)
-				} else {
-					a.overviewMeter(c, row, Window{ID: slot.id}, false, old, now)
-				}
-			}
-		})
-		if row.Tool == "claude" && len(windows) > 0 {
-			var prior []string
-			for _, w := range windows {
-				if old || !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
-					prior = append(prior, windowName(w))
-				}
-			}
-			if len(prior) > 0 {
-				label := a.previousQuotaLabel(row.quotaDetailObservation(now))
-				if len(prior) < len(windows) {
-					label = strings.Join(prior, " / ") + " · " + label
-				}
-				ui.Text(c, label).FillWidth().MinWidth(0).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+	grid := ui.Grid(c).FillWidth().MinWidth(0).Columns(columns).AlignItems(ui.Start).GapX(t.Space(2)).GapY(t.Space(.75))
+	grid.Children(func() {
+		for _, slot := range slots {
+			if slot.index >= 0 {
+				a.overviewMeter(c, row, windows[slot.index], true, old, now)
+			} else if remembered, ok := row.rememberedPeriod(slot.id); ok {
+				a.rememberedQuotaMeter(c, row, remembered, now)
+			} else {
+				a.overviewMeter(c, row, Window{ID: slot.id}, false, old, now)
 			}
 		}
 	})
@@ -340,7 +322,7 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 		a.overviewReachedMeter(c, w, old, now)
 		return
 	}
-	countingDown := present && !old && w.ResetsAt.After(now)
+	countingDown := present && w.ResetsAt.After(now)
 	value, description, color := "—", a.text("unknown"), t.TextMuted
 	if present {
 		value, description, color = usagePercent(w.Used), a.resetDescription(w, now, old), meterColor(c, w, old)
@@ -357,14 +339,7 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 				caption.Tooltip(a.text("weeklyPeriod"))
 			}
 			if countingDown {
-				countdown := compactDuration(w.ResetsAt.Sub(now))
-				if a.Japanese {
-					countdown = japaneseResetDuration.Replace(countdown)
-				}
-				ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(t.Space(.25)).TextColor(t.TextMuted).Children(func() {
-					ui.Icon(c, actionIcons["clock"]).Size(t.Rem(.72), t.Rem(.72)).Shrink(0).IgnoreInput(true).AccessHidden(true)
-					ui.Text(c, countdown).MinWidth(0).SingleLine().FontSize(t.Rem(.85)).AccessHidden(true).Tooltip(description)
-				})
+				a.overviewResetCountdown(c, w.ResetsAt.Sub(now), description)
 			}
 			number := ui.Text(c, value).Shrink(0).SingleLine().Bold().FontSize(t.Rem(.85)).TextColor(color).
 				Description(description).Tooltip(description)
@@ -381,6 +356,18 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 			return
 		}
 		a.meter(c, row, w, old).Height(t.Space(.75)).Radius(t.Space(.375)).Tooltip(description)
+	})
+}
+
+func (a *App) overviewResetCountdown(c *ui.Context, remaining time.Duration, description string) {
+	t := c.Theme()
+	countdown := compactDuration(remaining)
+	if a.Japanese {
+		countdown = japaneseResetDuration.Replace(countdown)
+	}
+	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(t.Space(.25)).TextColor(t.TextMuted).Children(func() {
+		ui.Icon(c, actionIcons["clock"]).Size(t.Rem(.72), t.Rem(.72)).Shrink(0).IgnoreInput(true).AccessHidden(true)
+		ui.Text(c, countdown).MinWidth(0).SingleLine().FontSize(t.Rem(.85)).AccessHidden(true).Tooltip(description)
 	})
 }
 
@@ -591,8 +578,11 @@ func (a *App) recordedResetLabel(reset time.Time) string {
 }
 
 func (a *App) resetDescription(w Window, now time.Time, old bool) string {
-	if old || !w.ResetsAt.After(now) {
+	if !w.ResetsAt.After(now) {
 		return a.recordedResetDescription(w.ResetsAt)
+	}
+	if old {
+		return a.recordedResetDescription(w.ResetsAt) + " · " + duration(w.ResetsAt.Sub(now))
 	}
 	return a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + a.fullResetTime(w.ResetsAt)
 }

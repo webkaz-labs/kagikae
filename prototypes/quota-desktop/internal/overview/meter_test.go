@@ -120,10 +120,14 @@ func TestOverviewCompactResetCountdown(t *testing.T) {
 					t.Fatalf("%v must fit on one line: period=%+v countdown=%+v used=%+v", line, period, countdown, used)
 				}
 			}
+			row.Active = false
 			row.Usage.ObservedAt = testNow.Add(-readingFreshness)
 			tt.Frame()
-			if tt.HasText(tc.short) || tt.HasText(tc.weekly) {
-				t.Fatal("stale readings showed live countdowns", tt.Texts())
+			previous := accountDisclosure(t, tt, "claude / main")
+			if previous.Bounds.H != after.Bounds.H || !tt.HasText(tc.short) || !tt.HasText(tc.weekly) ||
+				!strings.Contains(previous.Description, a.recordedResetDescription(row.Usage.Windows[0].ResetsAt)) {
+				t.Fatalf("inactive stale row changed height or lost its recorded countdown: %v → %v, %q, %v",
+					after.Bounds, previous.Bounds, previous.Description, tt.Texts())
 			}
 		})
 	}

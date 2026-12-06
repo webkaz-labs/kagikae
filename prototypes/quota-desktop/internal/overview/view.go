@@ -720,7 +720,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		details = append(details, previous)
 	} else if len(windows) == 0 && !expectsOverviewPeriods(row) {
 		details = append(details, a.text("quotaUnsupported"))
-	} else if len(windows) > 0 && a.live && !row.Usage.ObservedAt.IsZero() && indicator == "" {
+	} else if len(windows) > 0 && (a.live || old) && !row.Usage.ObservedAt.IsZero() && indicator == "" {
 		details = append(details, a.quotaEvidenceTime(row.Usage, readingTimeLayout))
 	}
 	for _, id := range overviewMissingPeriods(row, windows) {
@@ -732,6 +732,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		description := a.rememberedQuotaDescription(period)
 		if !period.ResetsAt.After(now) {
 			description = a.text("quotaResetElapsed") + " · " + description
+		} else {
+			description += " · " + duration(period.ResetsAt.Sub(now))
 		}
 		details = append(details, windowName(period.Window)+" "+description)
 	}
@@ -863,7 +865,11 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					}
 					ui.Text(c, row.Name).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
 					if stale && !staleInIndicator {
-						ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(a.text("stale"))
+						help := a.text("stale")
+						if !row.Usage.ObservedAt.IsZero() {
+							help += " · " + a.quotaEvidenceTime(row.Usage, readingTimeLayout)
+						}
+						ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(help)
 					}
 					if badge != "" && badge != a.text("authUnknown") && !savedAuthExpired {
 						color := t.Warning

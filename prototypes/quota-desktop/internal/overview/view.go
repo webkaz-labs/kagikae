@@ -777,15 +777,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	}
 	switch background {
 	case OverviewTranslucent:
-		container.Background(surface.Alpha(.47)).Border(1, edge.Alpha(.72))
-	case OverviewWhiteText:
-		if selected {
-			container.Background(ui.RGBA(149, 184, 239, .18))
-		} else {
-			container.Background(ui.RGBA(255, 255, 255, .075))
-		}
-		container.Border(1, ui.RGBA(255, 255, 255, .16))
-	case OverviewGlass:
+		container.Background(surface.Alpha(.55)).Border(1, edge.Alpha(.50))
+	case OverviewWhiteText, OverviewGlass:
 		fill := surface.Alpha(.38)
 		if selected {
 			fill = t.Surface.Mix(t.Accent, .18).Alpha(.74)

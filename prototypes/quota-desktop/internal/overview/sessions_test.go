@@ -403,9 +403,12 @@ func TestSessionWaitShortcutDrawsFocusRing(t *testing.T) {
 	}
 	a.Now = func() time.Time { return report.ObservedAt }
 	a.sessions = &report
-	panel := ui.NewTester(a.View, 450, 500)
+	var theme *ui.Theme
+	panel := ui.NewTester(func(c *ui.Context) {
+		a.View(c)
+		theme = c.Theme()
+	}, 450, 500)
 	label := fmt.Sprintf(a.text("sessionWaitSummary"), 1)
-	theme := nativeTheme(ui.LightTheme(), ui.Preferences{})
 	ring := color.RGBA{R: theme.Focus.R, G: theme.Focus.G, B: theme.Focus.B, A: theme.Focus.A}
 	checkRing := func(when string, want bool) {
 		t.Helper()

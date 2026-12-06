@@ -64,20 +64,13 @@ func TestOverviewAppearanceSettingsSaveFailure(t *testing.T) {
 
 func TestOverviewAppearancePreservesLayout(t *testing.T) {
 	a := testApp()
-	var dark bool
-	view := ui.NewTester(func(c *ui.Context) {
-		a.View(c)
-		dark = c.Theme().Dark
-	}, 450, 620)
+	view := ui.NewTester(a.View, 450, 620)
 	view.SetVibrancy(true)
 	labels := []string{"kagikae", a.text("refresh"), a.text("accountSearch"), a.Accounts[0].Name}
 	bounds := make(map[string]ui.Rect)
 	for _, background := range overviewBackgrounds {
 		a.overviewBackground = background
 		view.Frame()
-		if background == OverviewGlass && dark {
-			t.Error("Clear glass forced Dark appearance in a light window")
-		}
 		for _, label := range labels {
 			got, found := view.Find(label)
 			if !found || got.W <= 0 || got.H <= 0 {
@@ -92,27 +85,33 @@ func TestOverviewAppearancePreservesLayout(t *testing.T) {
 	}
 }
 
-func TestClearGlassFilterAccentContrast(t *testing.T) {
+func TestOverviewFilterAccentContrast(t *testing.T) {
 	// The lightest accent in Light and the darkest accent in Dark give the
 	// lowest text contrast against the selected filter's SurfaceHover.
-	for _, tc := range []struct {
-		name   string
-		dark   bool
-		accent ui.Color
-	}{
-		{"light", false, ui.RGB(255, 255, 255)},
-		{"dark", true, ui.RGB(0, 0, 0)},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var theme *ui.Theme
-			ui.NewTesterWith(func(c *ui.Context) {
-				theme = overviewTheme(c, OverviewGlass)
-			}, 120, 60, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{Accent: tc.accent}})
-			fg, bg := relativeLuminance(theme.Accent), relativeLuminance(theme.SurfaceHover)
-			if ratio := (max(fg, bg) + .05) / (min(fg, bg) + .05); ratio < 4.5 {
-				t.Errorf("selected filter text contrast: %.2f, want at least 4.5", ratio)
-			}
-		})
+	for _, background := range overviewBackgrounds {
+		for _, scheme := range []struct {
+			name string
+			dark bool
+		}{{"light", false}, {"dark", true}} {
+			t.Run(string(background)+"/"+scheme.name, func(t *testing.T) {
+				wantDark := scheme.dark || background == OverviewWhiteText
+				accent := ui.RGB(255, 255, 255)
+				if wantDark {
+					accent = ui.RGB(0, 0, 0)
+				}
+				var theme *ui.Theme
+				ui.NewTesterWith(func(c *ui.Context) {
+					theme = overviewTheme(c, background)
+				}, 120, 60, ui.TesterOptions{Dark: scheme.dark, Preferences: ui.Preferences{Accent: accent}})
+				if theme.Dark != wantDark {
+					t.Errorf("dark = %t, want %t", theme.Dark, wantDark)
+				}
+				fg, bg := relativeLuminance(theme.Accent), relativeLuminance(theme.SurfaceHover)
+				if ratio := (max(fg, bg) + .05) / (min(fg, bg) + .05); ratio < 4.5 {
+					t.Errorf("selected filter text contrast: %.2f, want at least 4.5", ratio)
+				}
+			})
+		}
 	}
 }
 

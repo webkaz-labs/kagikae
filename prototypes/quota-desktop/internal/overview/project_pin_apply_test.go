@@ -451,7 +451,11 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 			}
 			a.Switcher = switcher
 			a.selectPinAccount("claude / side")
-			tt := ui.NewTester(a.ManagementView, 560, 850)
+			var theme *ui.Theme
+			tt := ui.NewTester(func(c *ui.Context) {
+				a.ManagementView(c)
+				theme = c.Theme()
+			}, 560, 850)
 			if err := tt.Click(a.text("pinPreviewAction")); err != nil {
 				t.Fatal(err)
 			}
@@ -515,7 +519,6 @@ func TestProjectPinRefusalKeyboardRecovery(t *testing.T) {
 					t.Fatalf("Reread should be focused and available after refusal: %+v", read)
 				}
 				// Sample the straight top edge, outside the button and clear of its tooltip.
-				theme := nativeTheme(ui.LightTheme(), ui.Preferences{})
 				x, y := int(read.Bounds.X+read.Bounds.W/4), int(read.Bounds.Y-theme.FocusRingOffset-theme.FocusRingWidth/2)
 				ring := color.RGBA{R: theme.Focus.R, G: theme.Focus.G, B: theme.Focus.B, A: theme.Focus.A}
 				if got := tt.Image().RGBAAt(x, y); got != ring {

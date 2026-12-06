@@ -84,47 +84,71 @@ func (a *App) effectiveOverviewBackground(c *ui.Context) OverviewBackground {
 
 func overviewTheme(c *ui.Context, background OverviewBackground) *ui.Theme {
 	base := *c.Theme()
+	prefs := c.Preferences()
+	if prefs.HighContrast {
+		return &base
+	}
 	white := background == OverviewWhiteText
 	if white {
 		base.Dark = true
 	}
-	t := nativeTheme(&base, c.Preferences())
+	t := nativeTheme(&base, prefs)
+	accent := ui.Hex("#31566d")
+	t.Background, t.Surface, t.SurfaceHover = ui.Hex("#eef2f6"), ui.Hex("#f8fafd"), ui.Hex("#e2eaf2")
+	if t.Dark {
+		accent = ui.Hex("#cbdff1")
+		t.Background, t.Surface, t.SurfaceHover = ui.Hex("#252e38"), ui.Hex("#303b48"), ui.Hex("#404c59")
+	}
 	if white {
 		t.Text = ui.Hex("#ffffff")
 		t.TextMuted = ui.Hex("#e1e6f2")
-	}
-	if background == OverviewGlass {
-		accent := ui.Hex("#31566d")
+		t.Background, t.Surface = ui.Hex("#28313e"), ui.Hex("#374352")
+	} else if background == OverviewGlass {
 		t.Background, t.Surface, t.SurfaceHover = ui.Hex("#e5edf4"), ui.Hex("#f5f8fc"), ui.Hex("#e2eaf2")
 		if t.Dark {
-			accent = ui.Hex("#cbdff1")
 			t.Background, t.Surface, t.SurfaceHover = ui.Hex("#293542"), ui.Hex("#354352"), ui.Hex("#435263")
 		}
-		if system := c.Preferences().Accent; system.A != 0 {
-			accent = accent.Mix(system, .11)
-		}
-		t.SurfacePressed = t.SurfaceHover
-		t = t.WithAccent(accent)
+	} else if background == OverviewTranslucent {
+		t.TextMuted = ui.Hex("#485464")
 		if t.Dark {
-			t.AccentText = ui.Hex("#121a23")
+			t.TextMuted = ui.Hex("#d4dfeb")
 		}
-		t.Focus = accent
 	}
+	if prefs.Accent.A != 0 {
+		accent = accent.Mix(prefs.Accent, .11)
+	}
+	t.SurfacePressed = t.SurfaceHover
+	t = t.WithAccent(accent)
+	if t.Dark {
+		t.AccentText = ui.Hex("#121a23")
+	}
+	t.Focus = accent
 	return t
 }
 
 func overviewPanelBackground(c *ui.Context, panel ui.Element, background OverviewBackground) {
-	if background == OverviewStandard {
-		panel.Background(c.Theme().Background)
+	t := c.Theme()
+	fill := overviewBackdrop(t, background)
+	if background != OverviewStandard {
+		c.Root().Background(ui.Transparent)
+	}
+	if background == OverviewGlass {
+		c.Root().LinearGradient(ui.LinearGradient{From: t.Surface.Alpha(.82), To: fill, Angle: 145})
 		return
 	}
-	c.Root().Background(ui.Transparent)
+	panel.Background(fill)
+}
+
+func overviewBackdrop(t *ui.Theme, background OverviewBackground) ui.Color {
 	switch background {
+	case OverviewTranslucent:
+		return t.Background.Alpha(.78)
 	case OverviewWhiteText:
-		panel.Background(overviewDarkBackground())
+		return t.Background.Alpha(.86)
 	case OverviewGlass:
-		t := c.Theme()
-		c.Root().LinearGradient(ui.LinearGradient{From: t.Surface.Alpha(.82), To: t.Background.Alpha(.82), Angle: 145})
+		return t.Background.Alpha(.82)
+	default:
+		return t.Background
 	}
 }
 
@@ -134,10 +158,6 @@ func overviewGlassBezel(c *ui.Context) {
 		Material(glass.Glass{Style: glass.Clear, Clarity: .8})
 }
 
-var overviewDarkTint = ui.RGB(13, 18, 28)
-
-func overviewDarkBackground() ui.Color { return overviewDarkTint.Alpha(.73) }
-
 func overviewRaisedSurface(c *ui.Context, background OverviewBackground) (fill, edge ui.Color) {
 	t := c.Theme()
 	if c.Preferences().HighContrast {
@@ -145,10 +165,8 @@ func overviewRaisedSurface(c *ui.Context, background OverviewBackground) (fill, 
 	}
 	edge = t.Border.Mix(t.Surface, .65)
 	switch background {
-	case OverviewTranslucent:
+	case OverviewTranslucent, OverviewWhiteText:
 		return t.Surface.Alpha(.98), edge
-	case OverviewWhiteText:
-		return overviewDarkTint.Mix(t.Surface, .35).Alpha(.98), edge
 	case OverviewGlass:
 		return t.Surface.Alpha(.97), edge
 	default:

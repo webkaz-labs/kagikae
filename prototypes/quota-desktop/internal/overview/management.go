@@ -649,9 +649,9 @@ func (a *App) ManagementView(c *ui.Context) {
 	case OverviewStandard:
 		root.Background(t.Surface)
 	case OverviewTranslucent:
-		root.Background(t.Surface.Alpha(.84))
+		root.Background(t.Surface.Mix(t.Background, .35).Alpha(.84))
 	case OverviewWhiteText:
-		root.Background(t.SurfaceHover.Alpha(.72))
+		root.Background(t.SurfaceHover.Mix(t.Background, .35).Alpha(.87))
 	case OverviewGlass:
 		root.Background(t.SurfaceHover.Alpha(.46))
 	}

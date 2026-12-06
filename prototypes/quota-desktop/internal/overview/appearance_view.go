@@ -30,19 +30,10 @@ func (a *App) overviewAppearanceControls(c *ui.Context) {
 
 func overviewAppearanceSample(c *ui.Context, background OverviewBackground) {
 	t := overviewTheme(c, background)
-	shade := t.Background
-	switch background {
-	case OverviewTranslucent:
-		shade = t.Surface.Alpha(.59)
-	case OverviewWhiteText:
-		shade = overviewDarkBackground()
-	case OverviewGlass:
-		shade = t.Background.Alpha(.82)
-	}
 	ui.Box(c).Size(40, 22).Radius(5).Clip().AccessHidden(true).
 		LinearGradient(ui.LinearGradient{From: ui.Hex("#5778a8"), To: ui.Hex("#c2a7c7"), Angle: 145}).
 		Children(func() {
-			ui.Box(c).Fill().Center().Background(shade).Children(func() {
+			ui.Box(c).Fill().Center().Background(overviewBackdrop(t, background)).Children(func() {
 				ui.Text(c, "Aa").Bold().FontSize(12).TextColor(t.Text)
 			})
 		})

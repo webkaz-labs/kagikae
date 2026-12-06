@@ -647,10 +647,10 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
 		t.Fatal(err)
 	}
 	capturedAt := app.Now()
-	now := capturedAt.Add(24 * time.Hour)
+	now := capturedAt.Add(24*time.Hour + 987*time.Millisecond)
 	watchTime := now
 	app.Now = func() time.Time { return watchTime }
-	reset := now.Add(5 * 24 * time.Hour)
+	reset := now.Add(5 * 24 * time.Hour).Truncate(time.Second)
 	shortReset := now.Add(time.Minute).Truncate(time.Second)
 	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
 		Tool: constants.ToolCodex, Account: "main", CapturedAt: capturedAt, ObservedAt: now.Add(-8 * time.Minute), Origin: constants.UsageOriginRemote,
@@ -808,8 +808,12 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		result := compact.String()
+		wantTime := now.Format(time.RFC3339)
+		if tc.optIn == "1" {
+			wantTime = now.Format(time.RFC3339Nano)
+		}
 		if code != 0 || !strings.Contains(result, `"used_percent":51`) || !strings.Contains(result, `"cache_replay"`) ||
-			!strings.Contains(result, `"observed_at":"`+now.Format(time.RFC3339)+`"`) ||
+			!strings.Contains(result, `"observed_at":"`+wantTime+`"`) ||
 			strings.Contains(result, `"used_percent":47`) || strings.Contains(result, `"managed_login"`) {
 			t.Errorf("%s returned %d: %s%s", tc.name, code, stdout, stderr)
 		}

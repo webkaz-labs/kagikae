@@ -83,13 +83,13 @@ type quotaSeries struct {
 	windows         map[quotaWindowKey][]usagelimit.Sample
 }
 type quotaProbe struct {
-	prober             adapter.UsageProber
-	saved              *http.Request
-	readLive           func(createLock bool) (req *http.Request, checkResponse func([]byte) bool, resolvedAt time.Time, attempted bool)
-	liveFileFailure    quotaLiveFileFailure
-	liveCandidate      bool
-	savedChecked       bool
-	savedAccessExpired bool
+	prober               adapter.UsageProber
+	saved                *http.Request
+	readLive             func(createLock bool) (req *http.Request, checkResponse func([]byte) bool, resolvedAt time.Time, attempted bool)
+	liveFileFailure      quotaLiveFileFailure
+	liveCandidate        bool
+	savedChecked         bool
+	savedAccessExpiredAt time.Time
 }
 
 type quotaCollector struct {
@@ -254,7 +254,7 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 	}
 	present := map[toolAccount]bool{}
 	samples := []quotaHistorySample{}
-	latestForecastAt := now
+	latestEvidenceAt := now
 	cacheChanged := false
 	savedResponses := map[toolAccount]bool{}
 	previous := c.retained
@@ -318,19 +318,22 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		var checkLiveResponse func([]byte) bool
 		probeStart := c.app.Now()
 		probeAt := probeStart.UTC()
-		if !clockReversed && probeAt.Before(now) {
+		if !clockReversed && (probeAt.Before(now) || probeAt.Before(probe.savedAccessExpiredAt)) {
 			reverseClock()
 		}
 		revokeUnavailableSeed := func(at time.Time) error {
-			if !gapsOnly && probe.savedChecked && !clockReversed && !at.Before(probeAt) && !at.Before(latestForecastAt) && c.revokeHistorySeed != nil {
+			if !gapsOnly && probe.savedChecked && !clockReversed && !at.Before(probeAt) && !at.Before(latestEvidenceAt) && c.revokeHistorySeed != nil {
 				return c.revokeHistorySeed(key, generation)
 			}
 			return nil
 		}
 		if scope == (quotaRequestScope{}) && !live {
 			row.liveFileFailure = probe.liveFileFailure
-			if probe.savedChecked && probe.savedAccessExpired && !clockReversed {
+			if probe.savedChecked && !probe.savedAccessExpiredAt.IsZero() && !clockReversed {
 				row.UnavailableReason = constants.QuotaSavedAccessExpired
+				if probe.savedAccessExpiredAt.After(latestEvidenceAt) {
+					latestEvidenceAt = probe.savedAccessExpiredAt
+				}
 			}
 			if err := revokeUnavailableSeed(probeAt); err != nil {
 				return report, nil, err
@@ -460,8 +463,8 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 			}
 			windows := usagelimit.Normalize(usagelimit.Fresh(reading.Windows, completed))
 			if ok && len(windows) > 0 {
-				if completed.After(latestForecastAt) {
-					latestForecastAt = completed
+				if completed.After(latestEvidenceAt) {
+					latestEvidenceAt = completed
 				}
 				view = usageView{Source: constants.UsageSourceCache, ObservedAt: probeAt, Windows: windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: completed}
 				row.State = constants.QuotaSampled
@@ -505,16 +508,16 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 					prior.project(&row, view, entry, probeAt) {
 					c.retained[key] = prior
 				}
-				if len(row.Forecasts) > 0 && probeAt.After(latestForecastAt) {
-					latestForecastAt = probeAt
+				if len(row.Forecasts) > 0 && probeAt.After(latestEvidenceAt) {
+					latestEvidenceAt = probeAt
 				}
 			}
 		}
 		if !displayProjection && !responseRejected && row.RequestAuthentication == "" && len(row.Forecasts) == 0 {
 			for _, w := range usagelimit.Normalize(view.Windows) {
 				estimateAt := c.app.Now().UTC()
-				if estimateAt.After(latestForecastAt) {
-					latestForecastAt = estimateAt
+				if estimateAt.After(latestEvidenceAt) {
+					latestEvidenceAt = estimateAt
 				}
 				window := quotaWindowKey{w.ID, w.Minutes}
 				points := series.windows[window]
@@ -549,14 +552,14 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		return report, nil, err
 	}
 	report.ObservedAt = c.app.Now().UTC()
-	if clockReversed || report.ObservedAt.Before(latestForecastAt) {
+	if clockReversed || report.ObservedAt.Before(latestEvidenceAt) {
 		samples = c.discardQuotaClockEvidence(&report, samples)
 	}
 	if writable && (cacheChanged || includeLocalUsage && !gapsOnly && c.sharedCodexAccount == "") {
 		for i := range cache.Entries {
 			entry := &cache.Entries[i]
 			if savedResponses[toolAccount{entry.Tool, entry.Account}] {
-				if clockReversed || report.ObservedAt.Before(latestForecastAt) {
+				if clockReversed || report.ObservedAt.Before(latestEvidenceAt) {
 					entry.ResponseAt = time.Time{}
 				} else {
 					entry.SnapshotAt = report.ObservedAt
@@ -1151,7 +1154,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		return quotaProbe{}
 	}
 	var savedAuth []byte
-	var savedAccessExpired bool
+	var savedAccessExpiredAt time.Time
 	savedChecked := true
 	for _, name := range acc.ArtifactNames() {
 		if acc.Tool == constants.ToolClaude && name == claude.OAuthIdentityArtifact {
@@ -1176,8 +1179,9 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 				return quotaProbe{prober: prober, saved: req, savedChecked: savedChecked}
 			}
 			if !baseline && acc.Tool == constants.ToolClaude && name == credentialArtifactName(acc.Tool) &&
-				art.SecretRef == account.SecretRef(acc.Tool, acc.Name, name) {
-				savedAccessExpired = claude.Claude{}.HasExpiredQuotaCapture(data, checkedAt)
+				art.SecretRef == account.SecretRef(acc.Tool, acc.Name, name) &&
+				(claude.Claude{}).HasExpiredQuotaCapture(data, checkedAt) {
+				savedAccessExpiredAt = checkedAt.UTC()
 			}
 		}
 		if isAuth {
@@ -1185,7 +1189,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		}
 	}
 	if acc.Tool != constants.ToolCodex || st == nil || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
-		return quotaProbe{savedChecked: savedChecked, savedAccessExpired: savedAccessExpired}
+		return quotaProbe{savedChecked: savedChecked, savedAccessExpiredAt: savedAccessExpiredAt}
 	}
 	readLive := c.readLiveQuota
 	managed := c.readManagedCodexQuota != nil && quotaManagedCodexInactive(st, acc.Name) && codexSharedAuthAllowed(savedAuth)

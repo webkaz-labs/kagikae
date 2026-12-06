@@ -140,6 +140,5 @@ func (r managedCodexReceipt) replay(windows []usagelimit.Window) usageView {
 	return usageView{
 		Source: constants.UsageSourceCache, Delivery: constants.UsageDeliveryCacheReplay,
 		ObservedAt: r.ReceivedAt, Windows: windows, managedCodexReplay: true, cacheOrigin: constants.UsageOriginRemote,
-		hasElapsedCodexWindow: len(windows) != len(r.Windows),
 	}
 }

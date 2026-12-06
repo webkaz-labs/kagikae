@@ -306,6 +306,7 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time) {
 		row.Forecasts = old.Forecasts
 		row.QuotaState = old.QuotaState
 		row.RequestAuthentication = old.RequestAuthentication
+		row.UnavailableReason = old.UnavailableReason
 		row.QuotaObservedAt = old.QuotaObservedAt
 		row.LiveFileStatus = old.LiveFileStatus
 		row.quotaRefreshProjection = old.quotaRefreshProjection

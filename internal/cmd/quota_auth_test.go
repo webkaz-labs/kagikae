@@ -308,6 +308,42 @@ func TestQuotaWatchClaudeAccessExpiryKeepsAccountReadings(t *testing.T) {
 	}
 }
 
+func TestQuotaWatchClaudeAccessExpiryAfterClockRollback(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		admission time.Duration
+	}{
+		{"before admission", 4 * time.Minute},
+		{"before publication", 6 * time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			start := app.Now()
+			mem := secrettest.NewMem()
+			app.backendForTest = mem
+			ref := account.SecretRef(constants.ToolClaude, "main", credentialArtifactName(constants.ToolClaude))
+			saveQuotaWatchClaudeCapture(t, app, "main", ref)
+			mem.Values[ref] = []byte(endOfLifeClaudeCred(start, 5*time.Minute, quotaTokenCanary))
+			times := []time.Duration{0, 0, 6 * time.Minute, tc.admission, 4 * time.Minute}
+			app.Now = func() time.Time {
+				if len(times) == 0 {
+					return start.Add(4 * time.Minute)
+				}
+				at := start.Add(times[0])
+				times = times[1:]
+				return at
+			}
+			report, samples, err := newQuotaCollector(app).tick(t.Context())
+			if err != nil || len(times) != 0 || len(report.Accounts) != 1 || len(samples) != 0 {
+				t.Fatalf("watch report=%+v samples=%v remaining clock reads=%d err=%v", report, samples, len(times), err)
+			}
+			if row := report.Accounts[0]; row.UnavailableReason != "" || !report.ObservedAt.Equal(start.Add(4*time.Minute)) {
+				t.Fatalf("published expiry after clock rollback: %+v at %v", row, report.ObservedAt)
+			}
+		})
+	}
+}
+
 func TestQuotaWatchClaudeAccessExpiryText(t *testing.T) {
 	now := time.Unix(1800000000, 0)
 	fresh := usageJSON{

@@ -334,13 +334,15 @@ func TestManagementBatchReloginEntryIsFictionalOnly(t *testing.T) {
 
 func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 	for _, tc := range []struct {
-		name                                         string
-		overview, differentGeneration, missing, late bool
+		name                                                  string
+		overview, differentGeneration, missing, late, expired bool
 	}{
 		{name: "overview-relogin", overview: true},
 		{name: "account-tab-new-generation", differentGeneration: true},
 		{name: "account-tab-cache-veto", missing: true},
 		{name: "account-tab-watch-before-cached-publication", late: true},
+		{name: "account-tab-expired-Claude-access", expired: true},
+		{name: "account-tab-expired-Claude-access-new-registration", expired: true, differentGeneration: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
@@ -375,6 +377,9 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 			if tc.missing {
 				cached.Accounts[0].Usage = nil
 			}
+			if tc.expired {
+				cached.Accounts[0].Tool = "claude"
+			}
 			raw, err := json.Marshal(cached)
 			if err != nil {
 				t.Fatal(err)
@@ -399,6 +404,11 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 					Tool: "codex", Name: "main", Active: &active, Credential: "stale", Usage: reading,
 					State: "sampled", QuotaGeneration: generation, Forecasts: []Forecast{{ID: "five_hour", Minutes: 300, State: "flat"}},
 				}},
+			}
+			if tc.expired {
+				watch := &snapshot.Accounts[0]
+				watch.Tool, watch.State, watch.UnavailableReason = "claude", "unavailable", quotaSavedAccessExpired
+				watch.Forecasts = nil
 			}
 			a.applyQuota(snapshot)
 			if tc.overview {
@@ -434,6 +444,13 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 			complete()
 			row := a.Accounts[0]
 			wantCredential, wantForecasts, wantQuotaTime := "ok", 1, testNow
+			wantReason := ""
+			if tc.expired {
+				wantForecasts = 0
+				if !tc.differentGeneration {
+					wantReason = quotaSavedAccessExpired
+				}
+			}
 			if tc.late {
 				wantCredential, wantQuotaTime = "expiring", snapshot.ObservedAt
 				if !a.accountInventory.revalidate {
@@ -448,6 +465,9 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 			}
 			if tc.missing && row.Usage != nil {
 				t.Fatal("watch quota escaped the cache projection's absence")
+			}
+			if row.UnavailableReason != wantReason {
+				t.Fatalf("account refresh reason=%q, want %q", row.UnavailableReason, wantReason)
 			}
 			if row.Credential != wantCredential || len(row.Forecasts) != wantForecasts || row.QuotaObservedAt != wantQuotaTime || len(requests) != 0 {
 				t.Fatalf("account refresh produced credential %q, %d forecasts at %v, %d extra requests", row.Credential, len(row.Forecasts), row.QuotaObservedAt, len(requests))

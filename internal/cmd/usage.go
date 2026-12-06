@@ -104,7 +104,11 @@ func (v usageView) report() *usageJSON {
 	}
 	observed := ""
 	if !v.ObservedAt.IsZero() {
-		observed = v.ObservedAt.UTC().Format(time.RFC3339)
+		layout := time.RFC3339
+		if v.managedCodexReplay && os.Getenv(constants.QuotaPastWindowsEnv) == "1" {
+			layout = time.RFC3339Nano
+		}
+		observed = v.ObservedAt.UTC().Format(layout)
 	}
 	var observation *usageObservation
 	if v.Delivery != "" {

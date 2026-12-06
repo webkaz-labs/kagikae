@@ -568,7 +568,7 @@ Neither absence is a healthy-login assertion.
 Hover over the account's key or open details for the saved credential status,
 full local expiry estimate and check time recorded with the CLI result.
 Available estimates also appear as compact local dates for eligible accounts.
-Details explain a missing expiry estimate and show the evidence available for
+Details flag an unavailable expiry estimate and show the evidence available for
 the shared-config login.
 The clock does not reclassify a
 retained credential snapshot.
@@ -1136,7 +1136,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 「見通し」の矢印か Escape で元の枠にフォーカスし、その枠が表示されなくなった場合は時計アイコンに戻ります。
 同じ時計アイコンまたは Escape でアカウント一覧に戻ります。検索欄にフォーカスしている間、Escape は入力済みの検索語を消去します。空欄で押すと検索欄を閉じ、虫眼鏡ボタンにフォーカスを戻します。
 保持した利用枠には元の観測時刻を表示します。一覧全体の更新状態は上部に表示します。
-記録されたリセット時刻がこれからの枠は、観測から1時間まで概要とメニューバーで通常の見た目を保ちます。
+記録されたリセット時刻がこれからの枠は、観測から最長1時間、概要とメニューバーで通常の見た目を保ちます。
 再取得と予測はそれぞれの短い期限に従います。観測時刻はツールチップや詳細で確認できます。
 通常モードはアカウントの行に取得状態を表示し、取得元の表示から保持した記録の説明を確認できます。
 再取得ボタンの案内は選択中のモードの更新方法を説明します。
@@ -1151,7 +1151,7 @@ native版を先に更新するか、CLIと同時に更新してください。
 手動取得も同じ保存済み認証の分類と期限目安を使います。
 概要の対象行には、期限間近の保存済み認証の月日が表示されます。行の鍵にポインタを重ねるか、
 詳細の「記録と認証」を開くと、保存済み認証の状態、端末の時刻に合わせた期限目安、確認時刻が分かります。
-期限目安が取れない場合はその理由を表示します。共有実行用認証については、確認できたログイン状態や記録上の更新日時を示します。
+期限目安がない場合は、その旨を表示します。共有実行用認証については、確認できたログイン状態や記録上の更新日時を示します。
 時計が進んでも、保持した記録の認証分類を再判定しません。
 端末内の記録のみを表示するモードでは、アカウント詳細の「期限を確認」で保存済みの一覧を読み、
 選んだアカウントの判定・期限・確認時刻を表示します。詳細を閉じるか、ウィンドウが見えなくなると結果を破棄します。

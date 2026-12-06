@@ -581,7 +581,7 @@ login will be saved. The resulting plan offers update or browser continuation
 for that destination. Guide instructions distinguish shared and bound stores.
 Show the available saved-credential expiry estimate beside the scope it describes.
 For shared credentials, surface the checked login state or the recorded update
-time that the CLI supplies. Explain a missing expiry estimate in the key's
+time that the CLI supplies. Flag a missing expiry estimate in the key's
 help and in account details. Keep the recorded shared update time and saved
 expiry estimate independent.
 Keep browser progress and Cancel visible

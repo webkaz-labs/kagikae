@@ -92,13 +92,17 @@ func runClaudeDeadlineRevision(ctx context.Context, args []string) int {
 			return constants.ExitUnsafeRefused
 		}
 	}
+	return exchangeClaudeDeadlineRevision(ctx, in, out, newApp)
+}
+
+func exchangeClaudeDeadlineRevision(ctx context.Context, in io.Reader, out io.Writer, loadApp func(string) *App) int {
 	raw, err := io.ReadAll(io.LimitReader(in, claudeDeadlineRequestLimit+1))
 	var request claudeDeadlineRevisionRequest
 	if err != nil || len(raw) > claudeDeadlineRequestLimit || json.Unmarshal(raw, &request, json.RejectUnknownMembers(true)) != nil ||
 		!filepath.IsAbs(request.Config) || !config.ValidFileName(request.Account) || !validDedicatedChromeHex(request.Owner, 32) {
 		return constants.ExitUnsafeRefused
 	}
-	app := newApp(request.Config)
+	app := loadApp(request.Config)
 	if app.ConfigErr != nil || app.Paths.DataDir != request.ConfiguredData {
 		return constants.ExitUnsafeRefused
 	}

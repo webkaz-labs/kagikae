@@ -2640,9 +2640,10 @@ uses `shared_config_login_observation` for that account.
 `KAE_CLAUDE_LOGIN_OBSERVATION=1` also enables the field on the cached-only JSON
 listing and eligible scheduled reports from
 `quota watch --include-local-usage --json`. The native app requests value `2` on
-those routes to include `check_started_at` and `checked_at` for each reported
-lookup, including an unverified or missing observation. Both times are RFC
-3339 UTC. A detected clock rollback produces `unverified` with no check times.
+its ordinary and cached account listings and its eligible scheduled reports.
+For each reported lookup this includes `check_started_at` and `checked_at` in
+RFC 3339 UTC, including an unverified or missing observation. A detected
+clock rollback produces `unverified` with no check times.
 `dated` includes `observed_at` and `latest_expires_at` in RFC 3339 UTC.
 `date_not_reported` includes the observation time when the official client
 returned `null`. `not_observed` means the selected store has no observation.

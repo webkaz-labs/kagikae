@@ -117,12 +117,11 @@ guarded browser-maintenance check or managed launch preflight. Require the
 same exact Keychain item revision across the observation. Keep the official
 date or explicit null, observation time and local binding digest in the
 private selector root. Writers serialize publication and retain newer
-observations of the same revision. Before reuse, verify the registered
-account, selector publication, selected store, routing and exact item
+observations of the same revision that agree with the current clock.
+Before reuse, verify the registered account, selector publication, selected store, routing and exact item
 revision. Launch and display run the synchronous Keychain metadata lookup
 in a bounded child with a private pipe. Display starts no Claude process.
-The digest and item address remain private. The observation contains only
-the date, observation time and digest. See [CLI.md](CLI.md) § Claude shared-config relogin.
+The digest and item address remain private. See [CLI.md](CLI.md) § Claude shared-config relogin.
 
 ### Secret enumeration (v0.8.1 `secret_orphan`)
 

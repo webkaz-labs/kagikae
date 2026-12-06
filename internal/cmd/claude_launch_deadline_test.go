@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -169,11 +170,13 @@ func TestRunClaudeLaunchDeadline(t *testing.T) {
 func TestClaudeDeadlineKeepsNewerSameBinding(t *testing.T) {
 	ctx := t.Context()
 	app, capture, home := selectedClaudeDeadlineFixture(t)
+	now := app.Now()
+	wallClock := now
+	app.Now = func() time.Time { return wallClock }
 	pinned, err := app.withCanonicalClaudeData(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := app.Now()
 	owner := pinned.claudeDeadlineOwner(ctx, capture, home)
 	revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute)}
 	newer := claude.LoginDeadline{Reported: true, Latest: now.Add(time.Hour)}
@@ -196,5 +199,102 @@ func TestClaudeDeadlineKeepsNewerSameBinding(t *testing.T) {
 	receipt, end, valid := decodeClaudeDeadlineReceipt(raw)
 	if err != nil || !valid || end == nil || !end.Equal(newer.Latest) || !receipt.ObservedAt.Equal(now) {
 		t.Fatalf("older writer replaced newer evidence: %v, %v, %v", receipt.ObservedAt, end, err)
+	}
+
+	wallClock = now.Add(-15 * time.Second)
+	pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true}, wallClock, owner,
+		func(context.Context) bool { return true })
+	raw, err = os.ReadFile(filepath.Join(filepath.Dir(home), claudeDeadlineFile))
+	receipt, end, valid = decodeClaudeDeadlineReceipt(raw)
+	if err != nil || !valid || end != nil || !receipt.ObservedAt.Equal(wallClock) {
+		t.Fatalf("future receipt blocked a verified observation after clock recovery: %v, %v, %v", receipt.ObservedAt, end, err)
+	}
+}
+
+type claudeDeadlineRequestPipe struct {
+	bytes.Buffer
+	finish func() error
+}
+
+func (pipe *claudeDeadlineRequestPipe) Close() error { return pipe.finish() }
+
+func TestBoundedClaudeDeadlineRevisionProtocol(t *testing.T) {
+	for _, trial := range []struct {
+		name       string
+		different  bool
+		cancel     bool
+		wantNative int
+	}{
+		{name: "matching registered store", wantNative: 1},
+		{name: "unverified owner", different: true},
+		{name: "canceled worker", cancel: true},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			app, capture, home := selectedClaudeDeadlineFixture(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			pinned, err := app.withCanonicalClaudeData(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner := pinned.claudeDeadlineOwner(ctx, capture, home)
+			if owner == "" {
+				t.Fatal("fixture has no eligible registration")
+			}
+			want := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: app.Now().Add(-time.Hour)}
+			t.Setenv("KAE_TEST_PRIVATE_VALUE", "unrelated-canary")
+			originalLookup, originalRun := selectedClaudeBrowserRevision, runner.RunOwnedProtocolPipeGroup
+			t.Cleanup(func() {
+				selectedClaudeBrowserRevision = originalLookup
+				runner.RunOwnedProtocolPipeGroup = originalRun
+			})
+			nativeReads := 0
+			selectedClaudeBrowserRevision = func(_ context.Context, worker *App, candidate string) (keychain.LoginItemRevision, error) {
+				nativeReads++
+				if candidate != home || worker.Paths.DataDir != pinned.Paths.DataDir {
+					t.Fatalf("worker read a different Keychain route: %q", candidate)
+				}
+				return want, nil
+			}
+			runner.RunOwnedProtocolPipeGroup = func(workerCtx context.Context, binary, work string, env, args []string, talk func(io.WriteCloser, io.Reader) error) error {
+				if !filepath.IsAbs(binary) || work != app.Env.Home ||
+					!slices.Equal(args, []string{claudeDeadlineRevisionCommand}) || slices.Contains(env, "KAE_TEST_PRIVATE_VALUE=unrelated-canary") {
+					t.Fatal("invalid private worker invocation")
+				}
+				if trial.cancel {
+					cancel()
+					return workerCtx.Err()
+				}
+				var response bytes.Buffer
+				request := &claudeDeadlineRequestPipe{}
+				request.finish = func() error {
+					status := exchangeClaudeDeadlineRevision(workerCtx, request, &response, func(config string) *App {
+						if config != app.ConfigPath {
+							t.Fatalf("worker reconstructed a different config: %q", config)
+						}
+						return app
+					})
+					if status != constants.ExitOK {
+						return os.ErrInvalid
+					}
+					return nil
+				}
+				return talk(request, &response)
+			}
+			if trial.different {
+				owner = strings.Repeat("0", 64)
+			}
+			got, err := pinned.boundedClaudeLoginRevision(ctx, app.Paths.DataDir, capture.Name, owner)
+			if trial.wantNative == 1 {
+				if err != nil || got != want {
+					t.Fatalf("verified revision did not reach caller: %v", err)
+				}
+			} else if err == nil || got != (keychain.LoginItemRevision{}) {
+				t.Fatal("unverified worker supplied a revision")
+			}
+			if nativeReads != trial.wantNative {
+				t.Fatalf("native lookup calls = %d, want %d", nativeReads, trial.wantNative)
+			}
+		})
 	}
 }

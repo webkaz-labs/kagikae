@@ -112,7 +112,8 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 		name, _, _ := strings.Cut(value, "=")
 		return strings.EqualFold(name, claudeLoginObservationEnv)
 	})
-	if slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+	cachedAccountRead := slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"})
+	if cachedAccountRead || slices.Equal(request.Args, []string{"ls", "account", "--json"}) {
 		cmd.Env = append(cmd.Env, claudeLoginObservationEnv+"=2")
 	}
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
@@ -131,7 +132,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	var warning diagnosticPresence
 	cmd.Stdout = &out
 	cmd.Stderr = &warning
-	if !useHandoff || !slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+	if !useHandoff || !cachedAccountRead {
 		h = nil
 	}
 	exchange, err := h.start(cmd, false)

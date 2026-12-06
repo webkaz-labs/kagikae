@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,14 +29,23 @@ func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
 	}
 	const unverified = "共有期限 未確認"
 	latest := "共有期限 最長 " + time.Date(2027, 4, 10, 11, 0, 0, 0, time.UTC).Local().Format("01/02")
-	for _, origin := range []string{"cached inventory", "scheduled watch"} {
+	for _, origin := range []string{"cached inventory", "scheduled watch", "manual refresh"} {
 		t.Run(origin, func(t *testing.T) {
 			a := testApp()
+			t.Cleanup(a.Close)
 			a.Japanese, a.live = true, true
 			a.Manage = func() {}
-			a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
-				t.Fatal("rendering initiated a child process")
-				return runner.ReadResult{}, errRead
+			queue := make(chan func(), 1)
+			if origin == "manual refresh" {
+				a.Publish = func(fn func()) { queue <- fn }
+			}
+			var inventoryJSON string
+			a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				if origin != "manual refresh" || !slices.Equal(req.Args, []string{"ls", "account", "--json"}) {
+					t.Errorf("unexpected CLI read: %v", req.Args)
+					return runner.ReadResult{}, errRead
+				}
+				return runner.ReadResult{Stdout: []byte(inventoryJSON)}, nil
 			})
 			a.collectionState = "stopped"
 			for _, tc := range []struct{ receipt, want string }{
@@ -49,20 +59,28 @@ func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
 			} {
 				a.Accounts = nil
 				fields := row(tc.receipt, selected)
-				if origin == "cached inventory" {
+				switch origin {
+				case "manual refresh":
+					inventoryJSON = fmt.Sprintf(`{"schema_version":1,"global_isolated":[],"accounts":[{%s}]}`, fields)
+					a.refresh(true)
+					receiveUpdate(t, queue)()
+				case "cached inventory":
 					raw := fmt.Sprintf(`{"schema_version":1,"global_isolated":[],"accounts":[{%s}]}`, fields)
 					result, err := decodeAccountInventory([]byte(raw))
 					if err != nil {
 						t.Fatal(err)
 					}
 					a.applyAccountInventory(result, testNow)
-				} else {
+				case "scheduled watch":
 					raw := fmt.Sprintf(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","global_isolated":[],"selection_state":"known","accounts":[{%s,"state":"unavailable","forecasts":[]}]}`, fields)
 					report, err := decodeQuota([]byte(raw))
 					if err != nil {
 						t.Fatal(err)
 					}
 					a.applyQuota(report)
+				}
+				if len(a.Accounts) != 1 {
+					t.Fatalf("expected one account, got %d", len(a.Accounts))
 				}
 				got := a.Accounts[0]
 				label, description, _ := a.quotaAuthLabel(got)

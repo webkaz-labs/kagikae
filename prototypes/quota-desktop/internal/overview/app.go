@@ -450,7 +450,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				if live && partial {
 					a.withdrawClaudeLoginObservations(rows)
 				} else if live {
-					a.reconcileClaudeLoginObservations(rows, cachedOnly)
+					a.reconcileClaudeLoginObservations(rows, cachedOnly || reader != nil)
 					a.retainManagedLogins(rows, completedAt)
 				}
 				a.replaceOverview(rows)

@@ -45,16 +45,19 @@ func TestAccountReadOptsIntoNativeProjections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"cached", "manual"} {
+	for _, mode := range []string{"cached", "manual", "text"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("KAE_INERT_QUOTA_ACCOUNT_HELPER", mode)
 			args := []string{"ls", "account"}
 			if mode == "cached" {
 				args = append(args, "--cached-only")
 			}
+			if mode != "text" {
+				args = append(args, "--json")
+			}
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
-			result, err := ReadCommand(ctx, ReadRequest{Binary: binary, Args: append(args, "--json")})
+			result, err := ReadCommand(ctx, ReadRequest{Binary: binary, Args: args})
 			if err != nil || strings.TrimSpace(string(result.Stdout)) != `{"schema_version":1,"accounts":[]}` {
 				t.Fatalf("account read did not use the compatible opt-in: %+v, %v", result, err)
 			}

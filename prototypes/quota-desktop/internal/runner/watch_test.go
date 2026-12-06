@@ -40,13 +40,14 @@ func TestMain(m *testing.M) {
 			args = append(args, "--cached-only")
 		}
 		deadlineMode := ""
-		if mode == "cached" {
+		if mode != "text" {
+			args = append(args, "--json")
 			deadlineMode = "2"
 		}
 		if os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") != deadlineMode {
 			os.Exit(3)
 		}
-		if !slices.Equal(os.Args[1:], append(args, "--json")) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" ||
+		if !slices.Equal(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" ||
 			os.Getenv("KAE_LS_GLOBAL_SELECTION") != "1" || os.Getenv("KAE_QUOTA_OVERVIEW_HISTORY") != "1" {
 			os.Exit(3)
 		}

@@ -314,7 +314,7 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 		return finish(opts, err)
 	}
 	if reportDeadline {
-		timing := cachedOnly && app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"
+		timing := opts.Format == formatJSON && app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"
 		report.finishClaudeLoginObservations(app.Now().UTC(), timing)
 	}
 	if opts.Format == formatJSON {

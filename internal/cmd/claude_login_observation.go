@@ -141,12 +141,18 @@ func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Acc
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return
 	}
-	if previous, _, valid := decodeClaudeDeadlineReceipt(existing); valid && !previous.ObservedAt.Before(observedAt) &&
-		previous.Binding == claudeDeadlineBinding(owner, revision, previous.ObservedAt, previous.End) {
+	previous, _, valid := decodeClaudeDeadlineReceipt(existing)
+	keepPrevious := valid && !previous.ObservedAt.Before(observedAt) &&
+		previous.Binding == claudeDeadlineBinding(owner, revision, previous.ObservedAt, previous.End)
+	safeTime := func() bool {
+		now := app.Now().UTC()
+		return !now.Before(observedAt) && (!keepPrevious || previous.ObservedAt.After(now))
+	}
+	if !safeTime() {
 		return
 	}
 	verify := func() error {
-		if !authorized(ctx) || app.claudeDeadlineOwner(ctx, capture, home) != owner || !writer.current(ctx) || !leaf.current(ctx) {
+		if !authorized(ctx) || app.claudeDeadlineOwner(ctx, capture, home) != owner || !writer.current(ctx) || !leaf.current(ctx) || !safeTime() {
 			return os.ErrInvalid
 		}
 		reopened, err := app.openClaudeNativeRoot(app.Paths.DataDir, relative, false)

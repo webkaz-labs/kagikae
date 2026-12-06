@@ -136,17 +136,22 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 	a.Publish = func(fn func()) { updates <- fn }
 	requests := make(chan runner.ReadRequest, 2)
 	retry := make(chan context.Context, 1)
+	const shortPeriod = 30 * time.Second
+	shortReset, weeklyReset := testNow.Add(shortPeriod), testNow.Add(time.Hour)
 	calls := 0
 	a.ConfigureOfficialQuota(func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 		requests <- request
 		calls++
-		if calls == 2 {
+		switch calls {
+		case 2, 3:
 			retry <- ctx
 			<-ctx.Done()
 			return runner.ReadResult{}, ctx.Err()
+		case 4:
+			return runner.ReadResult{}, errRead
 		}
-		report := fmt.Sprintf(`{"schema_version":1,"tool":"claude","received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87,"resets_at":%q}]}`,
-			testNow.Format(time.RFC3339), testNow.Add(time.Hour).Format(time.RFC3339))
+		report := fmt.Sprintf(`{"schema_version":1,"tool":"claude","received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87,"resets_at":%q},{"id":"seven_day","minutes":10080,"used_percent":71,"resets_at":%q}]}`,
+			testNow.Format(time.RFC3339), shortReset.Format(time.RFC3339), weeklyReset.Format(time.RFC3339))
 		return runner.ReadResult{Stdout: []byte(report)}, nil
 	}, func() bool { return true })
 	t.Cleanup(a.Close)
@@ -160,7 +165,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 		t.Fatalf("idle icon available=%t, description=%q, focused=%t, texts=%q", available, button.Description, view.Focused(action), view.Texts())
 	}
 
-	local := &Reading{Source: "local", ObservedAt: testNow, Windows: []Window{{ID: "five_hour", Used: 100, ResetsAt: testNow.Add(time.Minute)}}}
+	local := &Reading{Source: "local", ObservedAt: testNow, Windows: []Window{{ID: "five_hour", Used: 100, ResetsAt: testNow.Add(2 * time.Hour)}}}
 	a.sharedClaudeUsage = local
 	a.Accounts = []Account{{Tool: "claude", Name: "main"}}
 	a.chooseFilter("claude")
@@ -175,37 +180,81 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 		t.Fatalf("unexpected quota request %+v", request)
 	}
 	view.Frame()
-	const result = "5h · 87%"
+	const result, weeklyResult = "5h · 87%", "7d · 71%"
+	resultCaption := a.text("officialClaudeQuotaResult")
 	_, sharedAvailable := view.AccessByRole(ui.RoleDisclosure, a.text("sharedClaudeQuotaCompact"))
-	if !view.HasText(a.text("officialClaudeQuotaResult")) || !view.HasText(result) ||
+	if !view.HasText(resultCaption) || !view.HasText(result) || !view.HasText(weeklyResult) ||
 		!sharedAvailable || accountDisclosure(t, view, "claude / main").Name != account.Name ||
 		a.Accounts[0].Usage != nil || a.sharedClaudeUsage != local || !reflect.DeepEqual(a.limitEvents(testNow), forecast) ||
 		!view.Focused(action) {
 		t.Fatalf("official reading changed local usage, account, reset, or focus: %q", view.Texts())
 	}
 
-	view.Key(0, ui.KeyEnter)
 	cancel := a.text("officialQuotaCancel")
-	if !view.Focused(cancel) || !view.HasText(result) {
-		t.Fatal("retry dropped the reading or did not focus cancel")
+	cancelRetry := func(tabAway bool) {
+		t.Helper()
+		view.Key(0, ui.KeyEnter)
+		if !view.Focused(cancel) || !view.HasText(result) {
+			t.Fatal("retry dropped the reading or did not focus cancel")
+		}
+		var provider context.Context
+		select {
+		case provider = <-retry:
+		case <-time.After(3 * time.Second):
+			t.Fatal("Claude quota retry did not start")
+		}
+		<-requests
+		view.Key(0, ui.KeyEnter)
+		if tabAway {
+			view.Key(0, ui.KeyTab)
+		}
+		receiveUpdate(t, updates)()
+		view.Frame()
+		if provider.Err() != context.Canceled || !view.HasText(result) || view.Focused(action) == tabAway {
+			t.Fatalf("cancel failed to stop the child, retain the reading or respect focus (tab away: %t)", tabAway)
+		}
 	}
-	var provider context.Context
-	select {
-	case provider = <-retry:
-	case <-time.After(3 * time.Second):
-		t.Fatal("Claude quota retry did not start")
+	cancelRetry(false)
+	cancelRetry(true)
+	if err := view.Click(action); err != nil {
+		t.Fatal(err)
 	}
-	<-requests
-	view.Key(0, ui.KeyEnter)
+	cancelButton, found := view.AccessByRole(ui.RoleButton, cancel)
+	if !found {
+		t.Fatal("cancel control is unavailable during retry")
+	}
+	x, y := cancelButton.Bounds.X+cancelButton.Bounds.W/2, cancelButton.Bounds.Y+cancelButton.Bounds.H/2
+	view.Press(x, y)
 	receiveUpdate(t, updates)()
+	<-requests
 	view.Frame()
-	if provider.Err() != context.Canceled || !view.Focused(action) || !view.HasText(result) {
-		t.Fatal("cancel did not stop the Claude child, retain the reading and restore icon focus")
+	caption, found := view.AccessByRole(ui.RoleStatus, resultCaption)
+	received := a.localResetTime(testNow, true)
+	if !found || !strings.Contains(caption.Description, received) || !view.HasText(result) || !view.HasText(weeklyResult) ||
+		!view.HasText(a.text("officialClaudeQuotaFailed")) {
+		t.Fatal("failed retry did not show the error and retain the prior windows and receipt time")
 	}
-	caption, found := view.Access(a.text("officialClaudeQuotaResult"))
-	if !found || !strings.Contains(caption.Description, a.localResetTime(testNow, true)) {
-		t.Fatal("the latest official receipt time is missing from the result description")
+	view.Release(x, y)
+	if a.officialQuotaDone != nil {
+		t.Fatal("releasing a press on the former cancel control started another request")
 	}
+
+	originalNow, start := a.Now, view.Now()
+	a.Now = func() time.Time { return testNow.Add(view.Now().Sub(start)) }
+	stale := " · " + a.text("staleCompact")
+	view.Advance(shortPeriod)
+	if !view.HasText(result+stale) || !view.HasText(weeklyResult) || view.HasText(weeklyResult+stale) ||
+		!view.HasText(resultCaption) || !view.HasText(a.recordedResetLabel(shortReset)) {
+		t.Fatal("five-hour reset did not mark only that window stale and retain its reset time")
+	}
+	view.Advance(readingFreshness - shortPeriod)
+	caption, found = view.AccessByRole(ui.RoleStatus, resultCaption+stale)
+	if !found || !strings.Contains(caption.Description, received) || !view.HasText(result) || !view.HasText(weeklyResult) ||
+		view.HasText(result+stale) || view.HasText(weeklyResult+stale) || !view.HasText(a.recordedResetLabel(shortReset)) ||
+		!view.HasText(a.recordedResetLabel(weeklyReset)) || len(requests) != 0 {
+		t.Fatal("stale receipt did not show one shared status with both readings and recorded resets")
+	}
+	a.Now = originalNow
 	a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "side", Active: true, GlobalMode: "shared"})
 	a.chooseFilter("")
 	a.openDetail("codex/side")

@@ -649,8 +649,9 @@ received a current window on Codex 0.171.0. The response identifier matched
 the workspace from the surrounding account reads, and their user and workspace
 matched one kagikae registration. The explicit `kae quota codex` command uses
 this route for a one-shot display of the current login. The connected overview
-and its account detail use scheduled readings. The collector calls the same
-RPC on verified terminal-local servers with existing login maintenance consent.
+and its account detail use account-attributed readings from overview collection.
+The scheduled collector calls the same RPC on verified terminal-local servers
+with existing login maintenance consent.
 It dates the client receipt and retains quota for display. Ordinary shared connections and
 notifications still need response-bound attribution across same-workspace user
 changes. The quota notification does not carry the

@@ -63,13 +63,13 @@ func TestMain(m *testing.M) {
 			}
 		} else if mode == "overview" {
 			if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "" || os.Getenv("KAE_QUOTA_LIVE_FILE_USED") != "1" ||
-				os.Getenv("KAE_QUOTA_SELECTED_CODEX_FILE") != "1" {
+				os.Getenv("KAE_QUOTA_SELECTED_CODEX_FILE") != "1" || os.Getenv("KAE_QUOTA_MANAGED_CODEX_FILE") != "1" {
 				os.Exit(3)
 			}
 		} else if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "" || os.Getenv("KAE_QUOTA_LIVE_FILE_USED") != "" {
 			os.Exit(3)
 		}
-		if mode != "overview" && os.Getenv("KAE_QUOTA_SELECTED_CODEX_FILE") != "" {
+		if mode != "overview" && (os.Getenv("KAE_QUOTA_SELECTED_CODEX_FILE") != "" || os.Getenv("KAE_QUOTA_MANAGED_CODEX_FILE") != "") {
 			os.Exit(3)
 		}
 		if strings.HasPrefix(mode, "refresh-") {
@@ -177,6 +177,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_QUOTA_REFRESH_PROJECTION", "0")
 	t.Setenv("KAE_QUOTA_REFRESH_GAPS", "1")
 	t.Setenv("KAE_QUOTA_SELECTED_CODEX_FILE", "0")
+	t.Setenv("KAE_QUOTA_MANAGED_CODEX_FILE", "1")
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

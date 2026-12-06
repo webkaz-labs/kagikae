@@ -50,6 +50,7 @@ type quotaFileMode uint8
 const (
 	quotaFileIsolated quotaFileMode = iota
 	quotaFileShared
+	quotaFileManaged
 )
 
 func (app *App) readQuotaLiveCodexFile(ctx context.Context, tick *state.State, captured account.Account, createLock bool) ([]byte, bool) {
@@ -71,6 +72,20 @@ func (app *App) readQuotaSelectedCodexFile(ctx context.Context, tick *state.Stat
 		return app.readQuotaCodexFile(ctx, tick, captured, quotaFileShared, createLock)
 	}
 	return app.readQuotaLiveCodexFile(ctx, tick, captured, createLock)
+}
+
+func (app *App) readQuotaManagedCodexFile(ctx context.Context, tick *state.State, captured account.Account, createLock bool) ([]byte, bool) {
+	auth := captured.Artifacts["auth"]
+	if !createLock || app.ConfigErr != nil || auth.Kind != "" && auth.Kind != constants.KindFile {
+		return nil, false
+	}
+	return app.readQuotaCodexFile(ctx, tick, captured, quotaFileManaged, createLock)
+}
+
+func quotaManagedCodexInactive(st *state.State, name string) bool {
+	// A case-folded label can be another spelling of the same store.
+	return st != nil && !strings.EqualFold(st.Active[constants.ToolCodex], name) &&
+		!strings.EqualFold(st.Synced[constants.ToolCodex], name)
 }
 
 // readQuotaCodexFile validates the capture's label and secret reference
@@ -116,7 +131,15 @@ func (app *App) readQuotaCodexFile(ctx context.Context, tick *state.State, captu
 	if err != nil || !metadata.current(ctx) {
 		return nil, false
 	}
-	payload, err := source.read(ctx)
+	var payload []byte
+	if mode == quotaFileManaged {
+		payload, err = app.readManagedCodexQuotaSource(ctx, key.account)
+		if !source.fragment.current(ctx) {
+			return nil, false
+		}
+	} else {
+		payload, err = source.read(ctx)
+	}
 	if err != nil || !metadata.current(ctx) || !stateLock.current(ctx) ||
 		!source.stateFile.current(ctx) || ctx.Err() != nil {
 		return nil, false
@@ -128,30 +151,37 @@ func (app *App) readQuotaCodexFile(ctx context.Context, tick *state.State, captu
 
 func (app *App) resolveQuotaFileSource(ctx context.Context, tick *state.State, key toolAccount, mode quotaFileMode) (quotaFileSource, error) {
 	selected := func(st *state.State) bool {
-		if mode == quotaFileShared {
+		switch mode {
+		case quotaFileShared:
 			return quotaSharedSelected(st, key.account)
+		case quotaFileManaged:
+			return quotaManagedCodexInactive(st, key.account)
+		default:
+			return st != nil && st.Synced[key.tool] == key.account
 		}
-		return st != nil && st.Synced[key.tool] == key.account
 	}
 	if key.tool != constants.ToolCodex || !config.ValidFileName(key.account) || !selected(tick) {
 		return quotaFileSource{}, quotaSourceNotSelected
 	}
 	var source quotaFileSource
+	source.stateFile.allowMissingParent = mode == quotaFileManaged
 	current, err := source.stateFile.read(ctx, app.Paths.StateFile(), true)
-	if errors.Is(err, fs.ErrNotExist) {
-		return quotaFileSource{}, quotaSourceBindingChanged
-	}
-	if err != nil {
-		return quotaFileSource{}, err
-	}
 	var recorded state.State
-	if err := json.Unmarshal(current, &recorded, json.RejectUnknownMembers(mode == quotaFileShared)); err != nil || recorded.SchemaVersion != constants.SchemaVersion {
-		return quotaFileSource{}, quotaSourceUnsafe
+	switch {
+	case mode == quotaFileManaged && errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist):
+		return quotaFileSource{}, quotaSourceBindingChanged
+	case err != nil:
+		return quotaFileSource{}, err
+	default:
+		if err := json.Unmarshal(current, &recorded, json.RejectUnknownMembers(mode != quotaFileIsolated)); err != nil || recorded.SchemaVersion != constants.SchemaVersion {
+			return quotaFileSource{}, quotaSourceUnsafe
+		}
 	}
 	if !selected(&recorded) {
 		return quotaFileSource{}, quotaSourceBindingChanged
 	}
-	source.fragment.allowMissingParent = mode == quotaFileShared
+	source.fragment.allowMissingParent = mode != quotaFileIsolated
 	content, err := source.fragment.read(ctx, app.Paths.MiseGlobalFragmentFile(), false)
 	if errors.Is(err, fs.ErrNotExist) && mode == quotaFileIsolated {
 		return quotaFileSource{}, quotaSourceBindingChanged
@@ -162,6 +192,9 @@ func (app *App) resolveQuotaFileSource(ctx context.Context, tick *state.State, k
 	consistent, err := app.globalFragmentContentConsistent(string(content), recorded.Synced)
 	if err != nil || !consistent {
 		return quotaFileSource{}, quotaSourceBindingChanged
+	}
+	if mode == quotaFileManaged {
+		return source, nil
 	}
 	env := adapter.Env{GOOS: app.Env.GOOS, Getenv: func(string) string { return "" }}
 	if mode == quotaFileShared {
@@ -263,8 +296,8 @@ func (source quotaFileSource) read(ctx context.Context) ([]byte, error) {
 	return data, nil
 }
 
-// The reader opens each path component without following links. A missing
-// config requires an opened parent; only the shared fragment permits a missing parent.
+// The reader opens path components without following links. Missing files
+// normally require an opened parent.
 type quotaSourceFile struct {
 	path               string
 	dir                unix.Stat_t

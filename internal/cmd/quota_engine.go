@@ -89,22 +89,23 @@ type quotaProbe struct {
 }
 
 type quotaCollector struct {
-	readLiveQuota       func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
-	sharedCodexAccount  string
-	sharedFullInventory bool
-	selectedCodexFile   bool
-	reportForecastTrend bool
-	revokeHistorySeed   func(toolAccount, string) error
-	app                 *App
-	history             []quotaHistorySample
-	canSeed             map[toolAccount]bool
-	series              map[toolAccount]*quotaSeries
-	attempts            map[toolAccount]time.Time
-	lastTick            time.Time
-	scheduleFrom        time.Time
-	owners              *sharedUsageOwners
-	displayOwners       sharedUsageOwners
-	retained            map[toolAccount]quotaSampledRow
+	readLiveQuota         func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
+	readManagedCodexQuota func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
+	sharedCodexAccount    string
+	sharedFullInventory   bool
+	selectedCodexFile     bool
+	reportForecastTrend   bool
+	revokeHistorySeed     func(toolAccount, string) error
+	app                   *App
+	history               []quotaHistorySample
+	canSeed               map[toolAccount]bool
+	series                map[toolAccount]*quotaSeries
+	attempts              map[toolAccount]time.Time
+	lastTick              time.Time
+	scheduleFrom          time.Time
+	owners                *sharedUsageOwners
+	displayOwners         sharedUsageOwners
+	retained              map[toolAccount]quotaSampledRow
 }
 
 type quotaSampledRow struct {
@@ -894,7 +895,7 @@ func (c *quotaCollector) retainProjectedQuota(key toolAccount, probe quotaProbe,
 		return prior.scope == scope && prior.project(row, view, entry, now)
 	}
 	series := c.series[key]
-	return c.sharedCodexAccount == "" && !c.selectedCodexFile &&
+	return c.sharedCodexAccount == "" && !c.selectedCodexFile && c.readManagedCodexQuota == nil &&
 		scope == (quotaRequestScope{}) && probe.readLive != nil &&
 		series != nil && series.live && series.generation == generation && series.scope == prior.scope &&
 		c.projectRetainedLiveQuota(key, probe, prior, row, view, entry, now)
@@ -1131,8 +1132,15 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 			savedAuth = data
 		}
 	}
-	if c.readLiveQuota == nil || acc.Tool != constants.ToolCodex ||
-		st == nil || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
+	if acc.Tool != constants.ToolCodex || st == nil || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
+		return quotaProbe{savedChecked: savedChecked}
+	}
+	readLive := c.readLiveQuota
+	managed := c.readManagedCodexQuota != nil && quotaManagedCodexInactive(st, acc.Name) && codexSharedAuthAllowed(savedAuth)
+	if managed {
+		readLive = c.readManagedCodexQuota
+	}
+	if readLive == nil {
 		return quotaProbe{savedChecked: savedChecked}
 	}
 	liveProber, ok := ad.(interface {
@@ -1144,7 +1152,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	}
 	selectedFile := st.Synced[constants.ToolCodex] == acc.Name ||
 		(c.selectedCodexFile && quotaSharedSelected(st, acc.Name))
-	if !shared && !selectedFile {
+	if !shared && !selectedFile && !managed {
 		if !baseline && liveProber.HasExpiredQuotaCapture(savedAuth, now()) {
 			return quotaProbe{liveFileFailure: quotaLiveFileNotSelected}
 		}
@@ -1164,7 +1172,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 				return nil, false
 			}
 			attemptedRead = true
-			return c.readLiveQuota(ctx, st, acc, createLock)
+			return readLive(ctx, st, acc, createLock)
 		})
 		return req, checkResponse, checkedAt, attemptedRead
 	}}

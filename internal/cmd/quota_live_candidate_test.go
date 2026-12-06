@@ -47,6 +47,7 @@ func TestRetainedLiveForecastOnlyRevalidatesCurrentEvidence(t *testing.T) {
 		forecasts         []usagelimit.Forecast
 		entry             usageEntry
 		selectedFile      bool
+		managedFile       bool
 		wantReads         int
 		wantFirstState    string
 		wantForecastCount int
@@ -74,6 +75,11 @@ func TestRetainedLiveForecastOnlyRevalidatesCurrentEvidence(t *testing.T) {
 			windows: []usagelimit.Window{short}, forecasts: []usagelimit.Forecast{forecast(short, 3600)},
 			selectedFile: true,
 		},
+		{
+			name: "normal overview only reads the dedicated file on a scheduled tick", now: at.Add(time.Minute),
+			windows: []usagelimit.Window{short}, forecasts: []usagelimit.Forecast{forecast(short, 3600)},
+			managedFile: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prior := quotaSampledRow{
@@ -91,6 +97,12 @@ func TestRetainedLiveForecastOnlyRevalidatesCurrentEvidence(t *testing.T) {
 			collector := quotaCollector{
 				series:            map[toolAccount]*quotaSeries{key: {live: true, scope: scope}},
 				selectedCodexFile: tc.selectedFile,
+			}
+			if tc.managedFile {
+				collector.readManagedCodexQuota = func(context.Context, *state.State, account.Account, bool) ([]byte, bool) {
+					t.Fatal("refresh opened the dedicated Codex file")
+					return nil, false
+				}
 			}
 			row := quotaAccount{}
 			kept := collector.retainProjectedQuota(key, probe, "", &prior, &row, usageView{}, tc.entry, tc.now)
@@ -1146,6 +1158,192 @@ func TestOverviewQuotaWatchUsesSelectedSharedCodexFileWithOtherCaptures(t *testi
 	}
 	if readFile(t, auth) != string(live) || strings.Contains(raw, bearer) {
 		t.Fatal("overview watch changed the live credential or exposed it in output")
+	}
+}
+
+func TestOverviewQuotaWatchUsesInactiveManagedCodexFile(t *testing.T) {
+	const tool = constants.ToolCodex
+	for _, tc := range []struct {
+		name, mode, change string
+		wantManaged        bool
+	}{
+		{name: "matching dedicated file", wantManaged: true},
+		{name: "default private file configuration", change: "no-config", wantManaged: true},
+		{name: "no global selection yet", change: "no-state", wantManaged: true},
+		{name: "different user", change: "user"},
+		{name: "different workspace", change: "workspace"},
+		{name: "global login alone", change: "missing"},
+		{name: "dedicated login belongs to selected account", change: "active"},
+		{name: "dedicated login belongs to a global isolated alias", change: "synced-alias"},
+		{name: "non-file Codex configuration", change: "keyring"},
+		{name: "unrecorded configuration link", change: "config-link"},
+		{name: "redirected credential", change: "auth-link"},
+		{name: "unverified store", change: "no-marker"},
+		{name: "missing source record", change: "no-source"},
+		{name: "insecure directory", change: "public"},
+		{name: "fresh cache defers the dedicated read", change: "cache"},
+		{name: "conflicting provider response identity", change: "response"},
+		{name: "without opt-in", mode: "default"},
+		{name: "explicit isolated watch", mode: "isolated"},
+		{name: "explicit shared watch", mode: "shared"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := map[string]string{
+				constants.QuotaSelectedCodexFileEnv: "1",
+				constants.QuotaLiveFileUsedEnv:      "1",
+			}
+			if tc.mode != "default" {
+				env[constants.QuotaManagedCodexFileEnv] = "1"
+			}
+			app := newQuotaSourceApp(t, env)
+			now := app.Now()
+			quotaTestAccount(t, app, tool, "side", "")
+			if tc.change != "no-state" {
+				recorded := state.New()
+				recorded.Active[tool] = "main"
+				switch tc.change {
+				case "active":
+					recorded.Active[tool] = "side"
+				case "synced-alias":
+					recorded.Synced = map[string]string{tool: "SIDE"}
+					writeFile(t, app.Paths.MiseGlobalFragmentFile(), app.renderGlobalFragment(recorded.Synced))
+				}
+				if err := state.Save(app.Paths.StateFile(), recorded); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			const owner, workspace = "fixture-person", "fixture-workspace"
+			saved, savedBearer := quotaLiveLogin(owner, owner, workspace, now.Add(-time.Hour))
+			valid, _ := quotaLiveLogin(owner, owner, workspace, now.Add(time.Hour))
+			backend, err := app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ref := account.SecretRef(tool, "side", "auth")
+			if err := backend.Set(t.Context(), ref, saved); err != nil {
+				t.Fatal(err)
+			}
+			global := filepath.Join(app.Env.Home, ".codex")
+			home := app.codexSharedRunHome("side")
+			globalConfig := filepath.Join(global, codexSharedConfigFile)
+			auth := filepath.Join(home, codexSharedAuthFile)
+			writeFile(t, globalConfig, "cli_auth_credentials_store = 'file'")
+			if tc.change != "no-source" {
+				writeFile(t, filepath.Join(home, codexSharedSourceFile), global)
+			}
+			if tc.change != "no-marker" {
+				writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+			}
+			if tc.change == "keyring" {
+				writeFile(t, globalConfig, "cli_auth_credentials_store = 'keyring'")
+			}
+			linkTo := globalConfig
+			if tc.change == "config-link" {
+				linkTo = filepath.Join(t.TempDir(), codexSharedConfigFile)
+				writeFile(t, linkTo, "cli_auth_credentials_store = 'file'")
+			}
+			if tc.change != "no-config" {
+				if err := os.Symlink(linkTo, filepath.Join(home, codexSharedConfigFile)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.change == "public" {
+				if err := os.Chmod(home, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			globalAuth := filepath.Join(global, codexSharedAuthFile)
+			writeFile(t, globalAuth, string(valid))
+			user, space := owner, workspace
+			switch tc.change {
+			case "user":
+				user = "other-fixture-person"
+			case "workspace":
+				space = "other-fixture-workspace"
+			case "active":
+				// An active row with no available selected file must remain unavailable.
+				writeFile(t, globalAuth, "{}")
+			}
+			live, liveBearer := quotaLiveLogin(user, user, space, now.Add(2*time.Hour))
+			switch tc.change {
+			case "auth-link":
+				if err := os.Symlink(globalAuth, auth); err != nil {
+					t.Fatal(err)
+				}
+			case "missing":
+			default:
+				writeFile(t, auth, string(live))
+			}
+			if tc.change == "cache" {
+				saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
+					Tool: tool, Account: "side", Origin: constants.UsageOriginRemote, ObservedAt: now,
+					Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 35, ResetsAt: now.Add(time.Hour)}},
+				}}})
+			}
+			var requested []string
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				requested = append(requested, req.Header.Get("Authorization"))
+				body := quotaResponse(tool, 36, now.Add(time.Hour), false)
+				if tc.change == "response" {
+					body = `{"account_id":"wrong-fixture-workspace",` + body[1:]
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+
+			ticks := make(chan time.Time)
+			close(ticks)
+			mode := quotaFlags{includeLocalUsage: true}
+			switch tc.mode {
+			case "isolated":
+				mode.codexLiveFile = true
+			case "shared":
+				mode.codexSharedFile = "side"
+			}
+			code, raw := captureStdout(t, func() int {
+				return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, ticks, mode, nil)
+			})
+			stream := json.NewDecoder(strings.NewReader(raw))
+			var baseline, report quotaSnapshot
+			if code != constants.ExitOK || stream.Decode(&baseline) != nil || stream.Decode(&report) != nil || len(report.Accounts) != 1 {
+				t.Fatalf("invalid overview watch output, exit=%d", code)
+			}
+			row := report.Accounts[0]
+			if tc.wantManaged {
+				if !slices.Equal(requested, []string{"Bearer " + liveBearer}) || row.State != constants.QuotaSampled ||
+					row.LiveFileStatus != constants.QuotaLiveFileSampled || row.Usage == nil {
+					t.Fatalf("managed file did not produce an account reading: requests=%d state=%s", len(requested), row.State)
+				}
+				if readFile(t, auth) != string(live) {
+					t.Fatal("the dedicated credential changed during the watch")
+				}
+			} else if tc.change == "response" {
+				if len(requested) != 1 || row.State != constants.QuotaRequestFailed || row.Usage != nil {
+					t.Fatalf("conflicting response supplied quota evidence: requests=%d state=%s", len(requested), row.State)
+				}
+			} else if len(requested) != 0 || row.State == constants.QuotaSampled {
+				t.Fatalf("unverified managed file produced a reading: requests=%d state=%s", len(requested), row.State)
+			}
+			if tc.change == "cache" {
+				if _, err := os.Lstat(lock.Path(app.Paths.LocksDir(), lockNameState)); !os.IsNotExist(err) || row.State != constants.QuotaCacheReplay {
+					t.Fatalf("cache replay entered the dedicated file route: state=%s lock stat=%v", row.State, err)
+				}
+			}
+			for _, path := range []string{app.Paths.UsageCacheFile(), app.quotaHistoryFile()} {
+				payload, err := os.ReadFile(path)
+				if err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+				if strings.Contains(string(payload), savedBearer) || strings.Contains(string(payload), liveBearer) ||
+					strings.Contains(string(payload), workspace) {
+					t.Fatal("quota storage included credential evidence")
+				}
+			}
+			if strings.Contains(raw, savedBearer) || strings.Contains(raw, liveBearer) || strings.Contains(raw, workspace) {
+				t.Fatal("quota output included credential evidence")
+			}
+		})
 	}
 }
 

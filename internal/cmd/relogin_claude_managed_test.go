@@ -657,6 +657,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					}
 					err = app.reloginManagedClaudeWithSchedule(ctx, name, stage, false, schedule)
 					if tc.scheduled == "success" || tc.scheduled == "same deadline" {
+						stubClaudeDeadlineRevisionFromSelected(t)
 						originalReader := selectedClaudeBrowserRevision
 						t.Cleanup(func() { selectedClaudeBrowserRevision = originalReader })
 						selectedClaudeBrowserRevision = func(ctx context.Context, app *App, home string) (keychain.LoginItemRevision, error) {

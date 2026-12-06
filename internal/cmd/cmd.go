@@ -55,6 +55,8 @@ func Root(args []string) int {
 		return CmdStatus(ctx, args)
 	}
 	switch args[0] {
+	case claudeDeadlineRevisionCommand:
+		return runClaudeDeadlineRevision(ctx, args[1:])
 	case "__chrome-profiles":
 		return cmdChromeProfiles(ctx, args[1:])
 	case "__install":

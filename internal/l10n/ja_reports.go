@@ -123,12 +123,17 @@ var jaReports = map[string]string{
 	"scheduled quota requests paused because the usage cache could not be read": "利用枠のキャッシュを読み取れないため、定期取得を保留しています",
 	"saved access token expired":                                                "保存済みアクセストークンの期限切れ",
 
-	"stale":                     "古い",
-	"saved login stale":         "保存済み認証が古い",
-	"snapshot auth: %s":         "スナップショットの認証: %s",
-	"Would clear quota history": "利用枠の記録を削除する予定です",
-	"quota history cleared":     "利用枠の記録を削除しました",
-	"quota history: %d samples": "利用枠の記録: %d件",
+	"stale":                              "古い",
+	"saved login stale":                  "保存済み認証が古い",
+	"shared login up to %s":              "共有期限 最長%s",
+	"shared login end date not reported": "共有期限 目安なし",
+	"shared deadline passed":             "共有期限を経過",
+	"shared deadline not checked yet":    "共有期限 確認記録なし",
+	"shared deadline unverified":         "共有期限 未確認",
+	"snapshot auth: %s":                  "スナップショットの認証: %s",
+	"Would clear quota history":          "利用枠の記録を削除する予定です",
+	"quota history cleared":              "利用枠の記録を削除しました",
+	"quota history: %d samples":          "利用枠の記録: %d件",
 
 	"samples excluded from restart forecasts: %d": "再起動後の予測に使えない記録 %d 件",
 

@@ -1,0 +1,200 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+func stubClaudeDeadlineRevisionFromSelected(t *testing.T) {
+	t.Helper()
+	previous := probeClaudeLoginRevision
+	t.Cleanup(func() { probeClaudeLoginRevision = previous })
+	probeClaudeLoginRevision = func(app *App, ctx context.Context, _, name, _ string) (keychain.LoginItemRevision, error) {
+		home, err := app.selectedClaudeNativeHome(app.Paths.ClaudeSharedRunDir(name))
+		if err != nil {
+			return keychain.LoginItemRevision{}, err
+		}
+		return selectedClaudeBrowserRevision(ctx, app, home)
+	}
+}
+
+func selectedClaudeDeadlineFixture(t *testing.T) (*App, account.Account, string) {
+	t.Helper()
+	app := testApp(t, nil)
+	app.Env.GOOS = "darwin"
+	app.Env.LookPath = managedClaudeFixtureLookPath
+	identity := claudeOAuthAccount("fixture-user", "you@example.com")
+	capture := account.Account{
+		Tool: constants.ToolClaude, Name: "main", CapturedAt: app.Now(),
+		Identity: "you@example.com", ClaudeIdentityDigest: claude.OAuthIdentityDigest([]byte(identity)),
+	}
+	if err := account.Save(app.Paths.AccountDir(capture.Tool, capture.Name), capture); err != nil {
+		t.Fatal(err)
+	}
+	root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(capture.Name))
+	home := filepath.Join(root, fixtureClaudeNativeStoreName)
+	writeFile(t, filepath.Join(root, claudeNativeSelectorName), fixtureClaudeNativeStoreName+"\n")
+	writeFile(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":`+identity+`}`)
+	canonicalHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app, capture, canonicalHome
+}
+
+func TestRunClaudeLaunchDeadline(t *testing.T) {
+	const date = "2099-01-01T00:00:00Z"
+	for _, tc := range []struct {
+		name      string
+		flag      string
+		value     any
+		want      string
+		wantCode  int
+		readCount int
+	}{
+		{name: "dated", value: date, want: constants.ClaudeLoginDated, readCount: 2},
+		{name: "explicit null", want: constants.ClaudeLoginDateNotReported, readCount: 2},
+		{name: "omitted", flag: "omit", readCount: 1},
+		{name: "wrong config directory", flag: "other home", value: date, wantCode: constants.ExitAuthMissing, readCount: 1},
+		{name: "unavailable item", flag: "unavailable", value: date, readCount: 1},
+		{name: "revision changed in auth status", flag: "changed item", value: date, readCount: 2},
+		{name: "same second as pre-probe across boundary", flag: "same second", value: date, readCount: 1},
+		{name: "clock rolled back in auth status", flag: "clock rollback", value: date, readCount: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, capture, home := selectedClaudeDeadlineFixture(t)
+			observed := app.Now().Add(250 * time.Millisecond)
+			now := observed
+			app.Now = func() time.Time { return now }
+			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: observed.Add(-time.Minute).Truncate(time.Second)}
+			var probes, checks, launches int
+			oldProbe := probeClaudeLoginRevision
+			t.Cleanup(func() { probeClaudeLoginRevision = oldProbe })
+			probeClaudeLoginRevision = func(pinned *App, ctx context.Context, configured, name, owner string) (keychain.LoginItemRevision, error) {
+				if configured != app.Paths.DataDir || name != capture.Name || owner == "" || pinned.claudeDeadlineOwner(ctx, capture, home) != owner {
+					t.Fatal("native metadata lookup did not use the verified owner and generation")
+				}
+				if probes == 0 && checks != 0 || probes == 1 && checks != 1 {
+					t.Fatal("item revision lookup did not straddle auth status")
+				}
+				probes++
+				if tc.flag == "unavailable" {
+					return keychain.LoginItemRevision{}, os.ErrNotExist
+				}
+				if tc.flag == "same second" {
+					now = observed.Add(2 * time.Second)
+					return keychain.LoginItemRevision{Identity: revision.Identity, Modified: observed.Truncate(time.Second)}, nil
+				}
+				return revision, nil
+			}
+			oldRun, oldStatus := runner.RunWithEnv, runner.RunOwnedStdioGroup
+			t.Cleanup(func() { runner.RunWithEnv, runner.RunOwnedStdioGroup = oldRun, oldStatus })
+			runner.RunWithEnv = func(_ context.Context, _ []string, binary string, args ...string) (string, string, int) {
+				if binary != "/usr/bin/security" || !slices.Equal(args, []string{"find-generic-password", "-s", claude.NativeConfigKeychainNamespace(home), "-a", "claude-code-user"}) {
+					t.Fatalf("unexpected local credential check: %s %v", binary, args)
+				}
+				return "", "", 0
+			}
+			runner.RunOwnedStdioGroup = func(_ context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+				checks++
+				if binary != "/fixture/claude" || dir != home || !slices.Equal(args, []string{"auth", "status", "--json"}) ||
+					!slices.Contains(env, "CLAUDE_CONFIG_DIR="+home) {
+					t.Fatalf("unexpected auth status: %s %s %v", binary, dir, args)
+				}
+				status := map[string]any{
+					"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty",
+					"subscriptionType": "fixture", "configDirectory": home,
+				}
+				if tc.flag != "omit" {
+					status["loginExpiresAt"] = tc.value
+				}
+				switch tc.flag {
+				case "other home":
+					status["configDirectory"] = filepath.Dir(home)
+				case "changed item":
+					revision.Identity[0]++
+				case "clock rollback":
+					now = now.Add(-time.Second)
+				}
+				reader, writer := io.Pipe()
+				defer reader.Close()
+				defer writer.Close()
+				raw, err := json.Marshal(status)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return exchange(writer, bytes.NewReader(raw))
+			}
+			withInteractive(t, func(_ context.Context, env []string, binary string, _ ...string) (int, error) {
+				launches++
+				if binary != "/fixture/claude" || !slices.Contains(env, "CLAUDE_CONFIG_DIR="+home) {
+					t.Fatalf("launched %s with wrong managed config", binary)
+				}
+				return constants.ExitOK, nil
+			})
+			code, stdout, stderr := captureBoth(t, func() int {
+				return runRun(t.Context(), app, commonOpts{Format: formatJSON}, runModeDefault, capture.Tool, capture.Name, nil)
+			})
+			mustExit(t, tc.wantCode, code, stdout+stderr)
+			if checks != 1 || probes != tc.readCount || (launches == 1) != (tc.wantCode == constants.ExitOK) {
+				t.Fatalf("auth status calls = %d, revision probes = %d, launches = %d", checks, probes, launches)
+			}
+			result := app.readClaudeLoginObservation(t.Context(), capture, now)
+			if tc.want == "" {
+				if result == nil || result.State != constants.ClaudeLoginNotObserved {
+					t.Fatalf("unverified launch wrote display evidence: %+v", result)
+				}
+			} else if result == nil || result.State != tc.want || !result.ObservedAt.Equal(observed) ||
+				tc.value != nil && result.LatestExpiresAt.Format(time.RFC3339) != tc.value || tc.value == nil && !result.LatestExpiresAt.IsZero() {
+				t.Fatalf("wrong launch deadline observation: %+v", result)
+			}
+		})
+	}
+}
+
+func TestClaudeDeadlineKeepsNewerSameBinding(t *testing.T) {
+	ctx := t.Context()
+	app, capture, home := selectedClaudeDeadlineFixture(t)
+	pinned, err := app.withCanonicalClaudeData(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := app.Now()
+	owner := pinned.claudeDeadlineOwner(ctx, capture, home)
+	revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute)}
+	newer := claude.LoginDeadline{Reported: true, Latest: now.Add(time.Hour)}
+	writeOlder := func() {
+		pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true}, now.Add(-time.Second), owner,
+			func(context.Context) bool {
+				t.Error("older writer reached publish")
+				return true
+			})
+	}
+	pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, newer, now, owner, func(context.Context) bool {
+		writeOlder()
+		return true
+	})
+	writeOlder()
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(home), claudeDeadlineFile))
+	if errors.Is(err, os.ErrNotExist) {
+		t.Fatal("newer writer produced no receipt")
+	}
+	receipt, end, valid := decodeClaudeDeadlineReceipt(raw)
+	if err != nil || !valid || end == nil || !end.Equal(newer.Latest) || !receipt.ObservedAt.Equal(now) {
+		t.Fatalf("older writer replaced newer evidence: %v, %v, %v", receipt.ObservedAt, end, err)
+	}
+}

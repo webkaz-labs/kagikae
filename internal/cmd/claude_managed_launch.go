@@ -297,17 +297,26 @@ func (app *App) verifyClaudeNativeOwner(ctx context.Context, name, home string) 
 	return nil
 }
 
-func (app *App) checkClaudeNativeRunLogin(ctx context.Context, name, home, binary string) error {
+func (app *App) checkClaudeNativeRunLogin(ctx context.Context, configured, name, home, binary string) error {
 	if err := app.verifyClaudeNativeOwner(ctx, name, home); err != nil {
 		return err
 	}
-	if err := claudeadapter.CheckNativeConfigLogin(ctx, binary, app.Env, home); err != nil {
+	evidence := app.beginClaudeLaunchDeadline(ctx, configured, name, home)
+	deadline, err := claudeadapter.CheckNativeConfigLogin(ctx, binary, app.Env, home)
+	observedAt := app.Now().UTC()
+	if err != nil {
 		if errors.Is(err, claudeadapter.ErrNativeConfigLoginExpired) {
 			return claudeRunLoginError(constants.RunAuthExpired)
 		}
 		return claudeRunLoginError(constants.RunAuthUnverified)
 	}
-	return app.verifyClaudeNativeOwner(ctx, name, home)
+	if err := app.verifyClaudeNativeOwner(ctx, name, home); err != nil {
+		return err
+	}
+	if evidence != nil {
+		evidence.save(ctx, app, configured, home, deadline, observedAt)
+	}
+	return nil
 }
 
 func (app *App) checkClaudeNativeLaunchEnvironment() error {
@@ -327,7 +336,7 @@ func (app *App) checkClaudeNativeLaunchEnvironment() error {
 }
 
 func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, target runTarget, child []string,
-	sharedHome, home string, lifecycle, leases []*lock.Lock, prepare, parallel bool,
+	configuredData, sharedHome, home string, lifecycle, leases []*lock.Lock, prepare, parallel bool,
 ) int {
 	if err := app.checkClaudeNativeLaunchEnvironment(); err != nil {
 		return finish(opts, err)
@@ -388,7 +397,7 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 			return finish(opts, err)
 		}
 	}
-	if err := app.checkClaudeNativeRunLogin(ctx, target.Account, home, binary); err != nil {
+	if err := app.checkClaudeNativeRunLogin(ctx, configuredData, target.Account, home, binary); err != nil {
 		return finish(opts, err)
 	}
 

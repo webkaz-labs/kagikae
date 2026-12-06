@@ -35,6 +35,7 @@ func TestQuotaDeadlineWithdrawalsSurviveClockRecovery(t *testing.T) {
 }
 
 func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T) {
+	stubClaudeDeadlineRevisionFromSelected(t)
 	stubChromeForeground(t, func(context.Context, string, string, func(context.Context) bool) bool {
 		t.Fatal("scheduled renewal requested Chrome foreground")
 		return false
@@ -109,7 +110,7 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 		failStage bool
 	}{
 		{"no consent", false, app.Now(), constants.ReloginWatchNotDue, 0, false},
-		{"deadline absent", true, time.Time{}, constants.ReloginWatchNotDue, 0, false},
+		{"deadline absent", true, time.Time{}, constants.ReloginWatchNotDue, -time.Second, false},
 		{"fresh login", true, app.Now().Add(30 * 24 * time.Hour), constants.ReloginWatchNotDue, 0, false},
 		{"temporary client start failure", true, app.Now().Add(time.Hour), constants.ReloginWatchUnavailable, 0, true},
 		{"cooldown still active", true, app.Now().Add(time.Hour), constants.ReloginWatchRetryLater, time.Minute, false},
@@ -288,6 +289,29 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 func checkClaudeDeadlineReadModes(t *testing.T, home string, deadline time.Time, allowRevision *bool) {
 	t.Helper()
 	// This account has a managed selection but is not globally active.
+	ordinary := testAppAtHome(home, nil)
+	ordinary.Env.GOOS = "darwin"
+	*allowRevision = true
+	for _, listing := range []func(context.Context, *App, commonOpts) int{runLs, runLsAccount} {
+		code, stdout, stderr := captureBoth(t, func() int {
+			return listing(t.Context(), ordinary, commonOpts{Format: formatJSON})
+		})
+		var listed lsReport
+		if code != 0 || json.Unmarshal([]byte(stdout), &listed) != nil || len(listed.Accounts) != 1 {
+			t.Fatalf("ordinary listing: %s %s", stdout, stderr)
+		}
+		row := listed.Accounts[0]
+		if row.Active || row.SharedLoginObservation == nil || !row.SharedLoginObservation.LatestExpiresAt.Equal(deadline) ||
+			!row.SharedLoginObservation.CheckedAt.IsZero() {
+			t.Fatalf("ordinary listing lost the inactive account's shared deadline: %s", stdout)
+		}
+	}
+	code, stdout, stderr := captureBoth(t, func() int {
+		return runLsAccount(t.Context(), ordinary, commonOpts{Format: formatText, NoColor: true})
+	})
+	if code != 0 || !strings.Contains(stdout, "shared login up to") {
+		t.Fatalf("ordinary text inventory omitted the shared deadline: %s %s", stdout, stderr)
+	}
 	for _, version := range []string{"", "1", "2"} {
 		optIn := version != ""
 		env := map[string]string{}

@@ -90,13 +90,10 @@ exec /bin/cat status.json
 				}
 				return ""
 			}}
-			if !tc.wantErr || tc.wantDeadline != "" {
-				date, err := nativeConfigStatusDeadline(t.Context(), binary, env, home, "")
-				if err != nil || date.Reported != tc.reported || tc.wantDeadline == "" && !date.Latest.IsZero() || tc.wantDeadline != "" && date.Latest.Format(time.RFC3339) != tc.wantDeadline {
-					t.Fatalf("official deadline = %v, error = %v", date, err)
-				}
+			date, err := CheckNativeConfigLogin(t.Context(), binary, env, home)
+			if date.Reported != tc.reported || tc.wantDeadline == "" && !date.Latest.IsZero() || tc.wantDeadline != "" && date.Latest.Format(time.RFC3339) != tc.wantDeadline {
+				t.Fatalf("official deadline = %v, error = %v", date, err)
 			}
-			err = CheckNativeConfigLogin(t.Context(), binary, env, home)
 			if tc.name == "expired login" && !errors.Is(err, ErrNativeConfigLoginExpired) {
 				t.Fatalf("expected expired login, got %v", err)
 			}

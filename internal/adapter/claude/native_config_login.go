@@ -23,12 +23,15 @@ var ErrNativeConfigLoginExpired = l10n.Errorf("managed Claude login expired")
 
 // CheckNativeConfigLogin reads the provider's sign-in status for the selected
 // managed directory without importing or refreshing its credential.
-func CheckNativeConfigLogin(ctx context.Context, binary string, env adapter.Env, home string) error {
+func CheckNativeConfigLogin(ctx context.Context, binary string, env adapter.Env, home string) (LoginDeadline, error) {
 	deadline, err := nativeConfigStatusDeadline(ctx, binary, env, home, "")
-	if err == nil && !deadline.Latest.IsZero() && !deadline.Latest.After(time.Now()) {
-		return ErrNativeConfigLoginExpired
+	if err != nil {
+		return LoginDeadline{}, err
 	}
-	return err
+	if !deadline.Latest.IsZero() && !deadline.Latest.After(time.Now()) {
+		return deadline, ErrNativeConfigLoginExpired
+	}
+	return deadline, nil
 }
 
 // NativeConfigLoginDeadline observes the verified store's official subscription deadline.

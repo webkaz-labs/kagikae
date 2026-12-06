@@ -2634,14 +2634,15 @@ still describe the saved snapshot. The selection time is local metadata and
 can appear in `--local-only` output. It does not report a login expiry or session
 health and is not saved in quota history.
 
-`KAE_CLAUDE_LOGIN_OBSERVATION=1` enables `shared_config_login_observation` on
-the cached-only JSON listing and on eligible scheduled reports from
+`kae ls` and `kae ls account` show the selected macOS shared-config login's last
+revalidated deadline observation alongside the saved snapshot's status. JSON
+uses `shared_config_login_observation` for that account.
+`KAE_CLAUDE_LOGIN_OBSERVATION=1` also enables the field on the cached-only JSON
+listing and eligible scheduled reports from
 `quota watch --include-local-usage --json`. The native app requests value `2` on
 those routes to include `check_started_at` and `checked_at` for each reported
-account lookup, including an unverified or missing observation. Both times
-are RFC 3339 UTC. A detected clock rollback produces `unverified` with
-no check times. The field describes the selected macOS shared-config
-store's last revalidated deadline observation, separate from the saved snapshot.
+lookup, including an unverified or missing observation. Both times are RFC
+3339 UTC. A detected clock rollback produces `unverified` with no check times.
 `dated` includes `observed_at` and `latest_expires_at` in RFC 3339 UTC.
 `date_not_reported` includes the observation time when the official client
 returned `null`. `not_observed` means the selected store has no observation.

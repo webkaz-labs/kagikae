@@ -11,11 +11,14 @@ import (
 	"strconv"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
 const (
@@ -56,6 +59,16 @@ type claudeDeadlineReceipt struct {
 	End        jsontext.Value `json:"login_expires_at"`
 }
 
+func decodeClaudeDeadlineReceipt(raw []byte) (receipt claudeDeadlineReceipt, end *time.Time, ok bool) {
+	if json.Unmarshal(raw, &receipt, json.RejectUnknownMembers(true)) != nil ||
+		receipt.Version != constants.SchemaVersion || !validDedicatedChromeHex(receipt.Binding, 32) ||
+		receipt.ObservedAt.IsZero() || len(receipt.End) == 0 ||
+		json.Unmarshal(receipt.End, &end) != nil || end != nil && end.IsZero() {
+		return claudeDeadlineReceipt{}, nil, false
+	}
+	return receipt, end, true
+}
+
 // The review target includes the registered capture and selected store inode.
 // Also bind the publication of the selector so reselecting a retained generation
 // does not make an earlier observation current.
@@ -75,12 +88,12 @@ func claudeDeadlineBinding(owner string, revision keychain.LoginItemRevision, at
 	return reloginReviewDigest("claude-login-deadline-v1", owner, hex.EncodeToString(revision.Identity[:]), revision.Modified.UTC().Format(time.RFC3339Nano), at.UTC().Format(time.RFC3339Nano), string(end))
 }
 
-// The scheduler has already verified the revision on both sides of auth status.
-// Recording optional display evidence must not change a browser maintenance result.
+// The caller has verified the revision before auth status. Authorization
+// revalidates it immediately before publishing the optional observation.
 func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Account, home string, revision keychain.LoginItemRevision,
 	result claude.LoginDeadline, observedAt time.Time, owner string, authorized func(context.Context) bool,
 ) {
-	if !result.Reported || owner == "" || observedAt.IsZero() || revision.Modified.IsZero() ||
+	if ctx.Err() != nil || !result.Reported || owner == "" || observedAt.IsZero() || revision.Modified.IsZero() ||
 		!revision.Modified.Before(observedAt.Truncate(time.Second)) {
 		return
 	}
@@ -106,19 +119,34 @@ func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Acc
 		return
 	}
 	defer root.Close()
-	if !privateClaudeNativeDir(root) {
+	var parentInfo unix.Stat_t
+	if !statPrivateClaudeNativeDir(root, &parentInfo) {
+		return
+	}
+	writer := quotaSourceFile{root: app.claudeNativeData}
+	file, err := writer.open(ctx, lock.Path(parent, "login-deadline"), true, &parentInfo, true)
+	if err != nil {
+		return
+	}
+	held, err := lock.AcquireFile(file)
+	if err != nil {
+		return
+	}
+	defer held.Release()
+	if !writer.current(ctx) {
 		return
 	}
 	leaf := quotaSourceFile{root: app.claudeNativeData, maxBytes: claudeDeadlineReceiptLimit}
-	existing, err := leaf.open(ctx, filepath.Join(parent, claudeDeadlineFile), true, nil, false)
-	if existing != nil {
-		existing.Close()
-	}
+	existing, err := leaf.readInParent(ctx, filepath.Join(parent, claudeDeadlineFile), true, &parentInfo)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return
 	}
+	if previous, _, valid := decodeClaudeDeadlineReceipt(existing); valid && !previous.ObservedAt.Before(observedAt) &&
+		previous.Binding == claudeDeadlineBinding(owner, revision, previous.ObservedAt, previous.End) {
+		return
+	}
 	verify := func() error {
-		if !authorized(ctx) || app.claudeDeadlineOwner(ctx, capture, home) != owner || !leaf.current(ctx) {
+		if !authorized(ctx) || app.claudeDeadlineOwner(ctx, capture, home) != owner || !writer.current(ctx) || !leaf.current(ctx) {
 			return os.ErrInvalid
 		}
 		reopened, err := app.openClaudeNativeRoot(app.Paths.DataDir, relative, false)
@@ -174,21 +202,15 @@ func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.
 	if errors.Is(err, os.ErrNotExist) {
 		return &claudeLoginObservation{State: constants.ClaudeLoginNotObserved}
 	}
-	var receipt claudeDeadlineReceipt
-	if err != nil || json.Unmarshal(raw, &receipt, json.RejectUnknownMembers(true)) != nil ||
-		receipt.Version != constants.SchemaVersion || !validDedicatedChromeHex(receipt.Binding, 32) ||
-		receipt.ObservedAt.IsZero() || receipt.ObservedAt.After(now) || len(receipt.End) == 0 {
-		return unknown
-	}
-	var end *time.Time
-	if json.Unmarshal(receipt.End, &end) != nil || end != nil && end.IsZero() {
+	receipt, end, valid := decodeClaudeDeadlineReceipt(raw)
+	if err != nil || !valid || receipt.ObservedAt.After(now) {
 		return unknown
 	}
 	owner := pinned.claudeDeadlineOwner(ctx, capture, home)
 	if owner == "" || pinned.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
 		return unknown
 	}
-	revision, err := selectedClaudeBrowserRevision(ctx, pinned, home)
+	revision, err := probeClaudeLoginRevision(pinned, ctx, configured, capture.Name, owner)
 	if err != nil || revision.Modified.IsZero() || !revision.Modified.Before(receipt.ObservedAt.Truncate(time.Second)) ||
 		receipt.Binding != claudeDeadlineBinding(owner, revision, receipt.ObservedAt, receipt.End) || !file.current(ctx) ||
 		pinned.claudeDeadlineOwner(ctx, capture, home) != owner || pinned.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {

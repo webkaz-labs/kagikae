@@ -1,0 +1,175 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json/v2"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+const (
+	claudeDeadlineRevisionCommand = "__claude-login-revision"
+	claudeDeadlineRevisionBudget  = 200 * time.Millisecond
+	claudeDeadlineRequestLimit    = 8192
+)
+
+type claudeDeadlineRevisionRequest struct {
+	Config         string
+	ConfiguredData string
+	Account        string
+	Owner          string
+}
+
+var probeClaudeLoginRevision = (*App).boundedClaudeLoginRevision
+
+func (app *App) boundedClaudeLoginRevision(ctx context.Context, configured, name, owner string) (keychain.LoginItemRevision, error) {
+	ctx, cancel := context.WithTimeout(ctx, claudeDeadlineRevisionBudget)
+	defer cancel()
+	if ctx.Err() != nil {
+		return keychain.LoginItemRevision{}, ctx.Err()
+	}
+	if claudeNativeRoutingOverride(app.Env) || len((claude.Claude{}).CredentialOverrideWarnings(app.Env)) != 0 {
+		return keychain.LoginItemRevision{}, os.ErrInvalid
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return keychain.LoginItemRevision{}, err
+	}
+	configPath, err := filepath.Abs(app.ConfigPath)
+	if err != nil {
+		return keychain.LoginItemRevision{}, err
+	}
+	request := claudeDeadlineRevisionRequest{Config: configPath, ConfiguredData: configured, Account: name, Owner: owner}
+	env := []string{"HOME=" + app.Env.Home}
+	for _, name := range []string{"XDG_DATA_HOME", "USER", "LOGNAME", "SECURITYSESSIONID", "__CF_USER_TEXT_ENCODING"} {
+		if value := app.Env.Getenv(name); value != "" {
+			env = append(env, name+"="+value)
+		}
+	}
+	var revision keychain.LoginItemRevision
+	err = runner.RunOwnedProtocolPipeGroup(ctx, self, app.Env.Home, env, []string{claudeDeadlineRevisionCommand}, func(in io.WriteCloser, out io.Reader) error {
+		if err := json.MarshalWrite(in, request); err != nil {
+			return err
+		}
+		if err := in.Close(); err != nil {
+			return err
+		}
+		raw, err := io.ReadAll(io.LimitReader(out, claudeDeadlineReceiptLimit+1))
+		if err != nil || len(raw) > claudeDeadlineReceiptLimit {
+			return os.ErrInvalid
+		}
+		return json.Unmarshal(raw, &revision, json.RejectUnknownMembers(true))
+	})
+	if err != nil || ctx.Err() != nil || revision.Identity == [32]byte{} || revision.Modified.IsZero() || revision.Modified.Nanosecond() != 0 {
+		return keychain.LoginItemRevision{}, os.ErrInvalid
+	}
+	return revision, nil
+}
+
+// The legacy Keychain and OS account lookups are synchronous. Run them in a
+// disposable process and keep the request and item metadata on private pipes.
+func runClaudeDeadlineRevision(ctx context.Context, args []string) int {
+	if runtime.GOOS != "darwin" || len(args) != 0 {
+		return constants.ExitUnsupported
+	}
+	in := os.NewFile(3, "Claude revision request")
+	out := os.NewFile(4, "Claude revision response")
+	defer in.Close()
+	defer out.Close()
+	for _, pipe := range []*os.File{in, out} {
+		info, err := pipe.Stat()
+		if err != nil || info.Mode()&os.ModeNamedPipe == 0 {
+			return constants.ExitUnsafeRefused
+		}
+	}
+	raw, err := io.ReadAll(io.LimitReader(in, claudeDeadlineRequestLimit+1))
+	var request claudeDeadlineRevisionRequest
+	if err != nil || len(raw) > claudeDeadlineRequestLimit || json.Unmarshal(raw, &request, json.RejectUnknownMembers(true)) != nil ||
+		!filepath.IsAbs(request.Config) || !config.ValidFileName(request.Account) || !validDedicatedChromeHex(request.Owner, 32) {
+		return constants.ExitUnsafeRefused
+	}
+	app := newApp(request.Config)
+	if app.ConfigErr != nil || app.Paths.DataDir != request.ConfiguredData {
+		return constants.ExitUnsafeRefused
+	}
+	pinned, err := app.withCanonicalClaudeData(ctx)
+	if err != nil {
+		return constants.ExitUnsafeRefused
+	}
+	capture, err := pinned.readAccountMetadata(ctx, constants.ToolClaude, request.Account)
+	if err != nil || capture.Name != request.Account || capture.CapturedAt.IsZero() {
+		return constants.ExitUnsafeRefused
+	}
+	home, err := pinned.selectedClaudeNativeHome(pinned.Paths.ClaudeSharedRunDir(request.Account))
+	if err != nil || pinned.claudeDeadlineOwner(ctx, capture, home) != request.Owner {
+		return constants.ExitUnsafeRefused
+	}
+	revision, err := selectedClaudeBrowserRevision(ctx, pinned, home)
+	if err != nil || pinned.claudeDeadlineOwner(ctx, capture, home) != request.Owner ||
+		pinned.checkClaudeConfiguredData(request.ConfiguredData) != nil || ctx.Err() != nil {
+		return constants.ExitUnsafeRefused
+	}
+	if json.MarshalWrite(out, revision) != nil {
+		return constants.ExitUnsafeRefused
+	}
+	return constants.ExitOK
+}
+
+type claudeLaunchDeadline struct {
+	capture       account.Account
+	owner         string
+	revision      keychain.LoginItemRevision
+	statusStarted time.Time
+}
+
+func (app *App) beginClaudeLaunchDeadline(ctx context.Context, configured, name, home string) *claudeLaunchDeadline {
+	if app.Env.GOOS != "darwin" || ctx.Err() != nil || app.checkClaudeConfiguredData(configured) != nil {
+		return nil
+	}
+	capture, err := app.readAccountMetadata(ctx, constants.ToolClaude, name)
+	if err != nil || capture.Name != name || capture.CapturedAt.IsZero() {
+		return nil
+	}
+	owner := app.claudeDeadlineOwner(ctx, capture, home)
+	if owner == "" {
+		return nil
+	}
+	probeStarted := app.Now().UTC()
+	revision, err := probeClaudeLoginRevision(app, ctx, configured, name, owner)
+	statusStarted := app.Now().UTC()
+	// Keychain rounds to whole seconds. A write in the probe's starting
+	// second could otherwise be invisible on both sides of auth status.
+	if err != nil || revision.Modified.IsZero() || !revision.Modified.Before(probeStarted.Truncate(time.Second)) ||
+		statusStarted.Before(probeStarted) || ctx.Err() != nil {
+		return nil
+	}
+	return &claudeLaunchDeadline{capture: capture, owner: owner, revision: revision, statusStarted: statusStarted}
+}
+
+func (proof claudeLaunchDeadline) save(ctx context.Context, app *App, configured, home string, deadline claude.LoginDeadline, observedAt time.Time) {
+	if observedAt.Before(proof.statusStarted) || ctx.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, claudeDeadlineRevisionBudget)
+	defer cancel()
+	current := func(ctx context.Context) bool {
+		started := app.Now().UTC()
+		if started.Before(observedAt) || app.checkClaudeConfiguredData(configured) != nil {
+			return false
+		}
+		revision, err := probeClaudeLoginRevision(app, ctx, configured, proof.capture.Name, proof.owner)
+		return err == nil && revision == proof.revision && !app.Now().UTC().Before(started) &&
+			app.checkClaudeConfiguredData(configured) == nil && ctx.Err() == nil
+	}
+	app.saveClaudeLoginDeadline(ctx, proof.capture, home, proof.revision, deadline, observedAt, proof.owner, current)
+}

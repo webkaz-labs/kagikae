@@ -96,7 +96,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		if relink {
 			return nativeApp.runClaudeRelink(opts, target.Account, selected)
 		}
-		return nativeApp.runClaudeNativeConfig(ctx, opts, target, child, nativeShared, selected, lifecycle, runLeases, prepare, parallel)
+		return nativeApp.runClaudeNativeConfig(ctx, opts, target, child, app.Paths.DataDir, nativeShared, selected, lifecycle, runLeases, prepare, parallel)
 	}
 	if opts.RunExistingLogin {
 		return finish(opts, sharedLoginRequired(constants.ToolClaude, target.Account))

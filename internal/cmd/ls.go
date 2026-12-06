@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -24,6 +25,13 @@ type lsReport struct {
 	SharedClaudeUsage *usageJSON              `json:"shared_claude_usage,omitempty"`
 	Profiles          []profileStatus         `json:"profiles"`
 	GlobalIsolated    *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
+}
+
+func (report *lsReport) finishClaudeLoginObservations(now time.Time, timing bool) {
+	for i := range report.Accounts {
+		account := &report.Accounts[i]
+		account.SharedLoginObservation = account.SharedLoginObservation.forReport(now, timing)
+	}
 }
 
 // boundDir is one directory `kae pin` has bound, as `kae ls --pins` reports it.
@@ -205,7 +213,7 @@ func printPinsReport(app *App, report *pinsReport, color bool) {
 // buildLsWith is buildLs over a state.json read the caller shares with the
 // place groups.
 func buildLsWith(ctx context.Context, app *App, loaded loadedState) (*lsReport, error) {
-	return buildLsWithUsage(ctx, app, loaded, false, false)
+	return buildLsWithUsage(ctx, app, loaded, false, true)
 }
 
 func buildLsWithUsage(ctx context.Context, app *App, loaded loadedState, cachedOnly, reportDeadline bool) (*lsReport, error) {
@@ -345,11 +353,36 @@ func printAccountItems(app *App, items []accountItem, addHint string, opts commo
 	rows := [][]string{}
 	for _, item := range items {
 		active := activeMark(item.Active, color)
+		credential := credentialCell(item.Credential, item.ReloginBy, now)
+		if shared := sharedLoginDeadlineCell(item.SharedLoginObservation, now); shared != "" {
+			credential += " · " + shared
+		}
 		rows = append(rows, []string{
-			item.Tool, item.Account, item.Identity, active, item.Driver,
-			credentialCell(item.Credential, item.ReloginBy, now),
+			item.Tool, item.Account, item.Identity, active, item.Driver, credential,
 		})
 	}
 	printAccountTable([]column{colTool, colAccount, colIdentity, colActive, colDriver, colCredential}, rows, opts.Full, color)
 	printSubscriptionUsage(items, now, color, opts.Full)
+}
+
+func sharedLoginDeadlineCell(observation *claudeLoginObservation, now time.Time) string {
+	if observation == nil {
+		return ""
+	}
+	switch observation.State {
+	case constants.ClaudeLoginDated:
+		remaining := observation.LatestExpiresAt.Sub(now)
+		if remaining <= 0 {
+			return l10n.Sprintf("shared deadline passed")
+		}
+		return l10n.Sprintf("shared login up to %s", leadTimeMessage(remaining))
+	case constants.ClaudeLoginDateNotReported:
+		return l10n.Sprintf("shared login end date not reported")
+	case constants.ClaudeLoginNotObserved:
+		return l10n.Sprintf("shared deadline not checked yet")
+	case constants.ClaudeLoginUnverified:
+		return l10n.Sprintf("shared deadline unverified")
+	default:
+		return ""
+	}
 }

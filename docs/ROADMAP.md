@@ -143,9 +143,9 @@ Claude's pinned and isolated routes can already share an account credential
 directory independently of their settings. An enrolled shared-config route
 selects its own native login generation. Start by routing verified managed
 launches to that selected generation by reference. Pin activation and isolated
-launches need the same lease before they can use it. Extend the launch preflight
-to publish an official expiry observation with the exact credential's
-unchanged revision and selection, without a second `auth status` command.
+launches need the same lease before they can use it. Verify that the deadline
+observation from a normal launch is visible in the installed CLI and panel
+for the selected generation.
 
 Codex's managed launches and App Server already use the same account home.
 Test whether the other managed entry points can use that engine while

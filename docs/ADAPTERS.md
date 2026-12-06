@@ -66,9 +66,11 @@ Cleanup addresses the same verified Keychain explicitly.
 Other routes and Claude's file fallback require separate evidence.
 
 The adapter retains whether the official status returned an expiry estimate,
-explicit null or an absent field. The scheduled path can make a revalidated
-date or explicit null available for display under the verified shared-config
-selection. The date is the official client's latest expected sign-in end.
+explicit null or an absent field. A scheduled check or a normal managed launch
+can publish a revalidated date or explicit null for the verified shared-config
+selection. Launch uses the existing preflight status response. It skips
+publication when the exact Keychain item revision or account selection cannot
+be confirmed. The date is the official client's latest expected sign-in end.
 See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin).
 
 After approval, read the selected store again and verify the registered

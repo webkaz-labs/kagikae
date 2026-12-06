@@ -308,23 +308,19 @@ func runLsAccount(ctx context.Context, app *App, opts commonOpts) int {
 
 func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cachedOnly bool) int {
 	loaded := app.readState()
-	reportDeadline := cachedOnly && opts.Format == formatJSON && app.requestsClaudeDeadline()
+	reportDeadline := !cachedOnly || opts.Format == formatJSON && app.requestsClaudeDeadline()
 	report, err := buildLsWithUsage(ctx, app, loaded, cachedOnly, reportDeadline)
 	if err != nil {
 		return finish(opts, err)
+	}
+	if reportDeadline {
+		timing := cachedOnly && app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"
+		report.finishClaudeLoginObservations(app.Now().UTC(), timing)
 	}
 	if opts.Format == formatJSON {
 		if os.Getenv(constants.EnvKaeLsGlobalSelection) == "1" {
 			isolated := globalIsolatedStatuses(app, loaded.st.Synced)
 			report.GlobalIsolated = &isolated
-		}
-		if reportDeadline {
-			now := app.Now().UTC()
-			timing := app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"
-			for i := range report.Accounts {
-				row := &report.Accounts[i]
-				row.SharedLoginObservation = row.SharedLoginObservation.forReport(now, timing)
-			}
 		}
 		return encodeJSON(report)
 	}
@@ -371,6 +367,9 @@ func runLs(ctx context.Context, app *App, opts commonOpts) int {
 	// An unreadable state.json fails both the account rows and every tool's user
 	// level; the account error is already reported, so it is not warned again.
 	g := app.collectPlaceGroups(ctx, loaded, warnGroupOnce(accountErr))
+	if accountErr == nil {
+		report.finishClaudeLoginObservations(app.Now().UTC(), false)
+	}
 
 	if opts.Format == formatJSON {
 		return encodeJSON(bareLsReport{

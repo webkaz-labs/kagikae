@@ -132,6 +132,34 @@ App Server and the local quota watch. Keep observation separate from operations
 that renew or replace a login. A failed login or quota read must never switch to
 API billing.
 
+### Per-account credential store convergence
+
+Use one active provider-managed credential store per registered account across
+managed launches. Keep project settings and conversation storage in their
+existing scopes. Retain saved captures for recovery. A fresh registration
+follows the same store selection and owner checks as an existing one.
+
+Claude's pinned and isolated routes can already share an account credential
+directory independently of their settings. An enrolled shared-config route
+selects its own native login generation. Start by routing verified managed
+launches to that selected generation by reference. Pin activation and isolated
+launches need the same lease before they can use it. Extend the launch preflight
+to publish an official expiry observation with the exact credential's
+unchanged revision and selection, without a second `auth status` command.
+
+Codex's managed launches and App Server already use the same account home.
+Test whether the other managed entry points can use that engine while
+preserving their settings, working directory and session semantics. Keep
+unmanaged launches and legacy stores identifiable during migration.
+
+Validate with two registered accounts and a new registration. Show that the
+first request after rotation reaches the selected account from each supported
+mode, and that concurrent launches and unavailable store references preserve
+the account and settings of each session. Verify quota response attribution
+independently of the launch configuration and use the collected account state
+for auth and quota display. See [Claude shared-config launch](ADAPTERS.md#claude-shared-config-launch)
+and [Quota collection](SECURITY.md#quota-collection).
+
 ### Start in parallel
 
 - **Codex quota routing.** The explicit `kae quota codex` path reuses a

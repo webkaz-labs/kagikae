@@ -1285,6 +1285,15 @@ The check recorded only the refusal class and did not call the provider. This
 applies to kagikae's captured items and does not establish the access policy
 for Claude Code's own managed login items.
 
+The cached listing later verified a recent official deadline for an inactive
+account whose quota remained stale. A read-only diagnostic checked its
+selected native store and exact Keychain revision before and after the
+non-interactive lookup. The password read for that native item was also
+refused. The diagnostic reported only the result class and made no provider
+request. For the registrations with unverified shared deadlines, the
+shared-config relogin preview reported that the account lease was in use.
+The cached listing still showed the independent saved expiry for each account.
+
 In a menu bar readback that same day, the CLI and native overview both displayed
 the registered active account's five-hour and weekly readings. The two inactive
 Claude accounts had only their previous weekly readings. The inactive Codex

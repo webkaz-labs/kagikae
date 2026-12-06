@@ -160,6 +160,16 @@ independently of the launch configuration and use the collected account state
 for auth and quota display. See [Claude shared-config launch](ADAPTERS.md#claude-shared-config-launch)
 and [Quota collection](SECURITY.md#quota-collection).
 
+Exercise the ordinary shell command after a global switch and confirm that a
+new request uses the selected account. For open sessions that follow the
+global selection, verify a transition at a turn boundary, preserving the
+conversation and terminal. Test the native account transition where available
+and the existing [resume route](CLI.md#resume-a-conversation-under-another-account)
+where the client needs to reopen the conversation. Confirm the destination
+before reporting success. Report a pending transition while a turn is running
+and give a recovery action if the client cannot transition. Include a pinned
+session and an account-specific run in the same test to verify their selections.
+
 ### Start in parallel
 
 - **Codex quota routing.** The explicit `kae quota codex` path reuses a

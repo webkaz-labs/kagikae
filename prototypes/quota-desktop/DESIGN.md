@@ -35,6 +35,11 @@ thread; visible windows update through `Window.Update`.
 
 ## Visual hierarchy across screens
 
+- Read the account name, current usage and the next reset in the same scan.
+  Keep the active-account mark in the switch action's slot. Give account names
+  the space that optional labels would otherwise use. Preserve the row
+  positions when data refreshes and when details open. Use account detail for
+  history, forecast and supporting evidence.
 - Use the overview's theme for management, switch review, and session and
   activity screens reached from the app. Navigation and content use the same
   text, focus and status colors. Group settings or related records on a quiet
@@ -57,6 +62,9 @@ thread; visible windows update through `Window.Update`.
   technology, and reserve text buttons for decisions that need a visible verb.
   A shortcut hint sits beside the icon's feedback. Keep keyboard focus
   distinguishable from pointer hover and retain the high-contrast outline.
+
+Use [Repeat a native visual review](README.md#repeat-a-native-visual-review)
+to compare changes to these surfaces and interactions.
 
 Acceptance checks:
 
@@ -197,7 +205,8 @@ Acceptance checks:
   over deeper slate glass in both appearances. Clear glass uses a translucent
   light or dark surface with matching text and provider marks. In the
   overview, tool names and marks sit directly on the shared surface, with a
-  subtle fill for account rows.
+  subtle fill for account rows. Keep the provider identity and text fully
+  opaque. Apply translucency to surfaces and use a quiet tint for selection.
   Reduce Transparency and Increase Contrast use the opaque surface.
   App settings saves one background choice
   and applies it to both windows. The command palette, switch review card
@@ -207,6 +216,8 @@ Acceptance checks:
   selection, input and keyboard focus, and repeats the same action icons in
   search results. The tooltip and accessible name give the full name of a
   clipped command.
+- Derive hover, selection and focus from the active theme. Keep status colors
+  tied to quota, authentication and warnings across appearances.
 - The key-shaped K identifies the app and menu bar. The account switch keeps
   its arrow icon. Tool headings pair names with compact provider marks.
   A filter with a provider mark uses it with an accessible label and tooltip.
@@ -471,7 +482,8 @@ Acceptance checks:
   contrast, a custom accent and 1.5× text scale are exercised with the native
   tester; actual OS assistive technology remains a desktop acceptance check.
 - In Management, the title area and sidebar share a surface. Use a slightly
-  deeper tone for content and a restrained divider. Glass backgrounds show
+  deeper tone for content and a restrained divider. Keep the depth difference
+  subtle in Dark appearance so the content stays readable. Glass backgrounds show
   through the content with a lighter tint on grouped cards. On macOS, inset
   the header around the standard window controls and make its free space draggable. Keep
   content and provider icons readable across solid and translucent appearances.

@@ -813,9 +813,41 @@ panel and verify tray opening, dismissal, reopening and Quit as the separate
 acceptance step. Repository smoke isolation is described
 by [../../scripts/smoke-env.sh](../../scripts/smoke-env.sh).
 
+### Repeat a native visual review
+
+1. Read [Visual hierarchy across screens](DESIGN.md#visual-hierarchy-across-screens)
+   and name the issue and the affected surfaces. Capture the current result
+   and the candidate with the same fixture, window size, language, text scale
+   and backdrop. Record the revision and appearance alongside each capture.
+2. Use the offline render examples above to compare alignment and density.
+   For materials, launch the unpackaged development binary without
+   `--kae-binary` or `--window`, with temporary HOME and XDG roots.
+   Use the shared Go caches for the build. Open Overview and App settings.
+   Change **Appearance** and **Window background** there
+   and verify that the open windows update. Compare Light and Dark for
+   Opaque, Frosted glass and Clear glass, and confirm that Dark glass keeps
+   white text in either appearance. Use both light and dark backdrops.
+   A per-window capture can omit desktop composition. Use the visible
+   macOS window to judge the blur and how much of the backdrop shows through.
+3. Exercise the changed surface. In Overview, compare a selected account,
+   a long name and a row with missing or stale readings. Open and dismiss
+   account detail, check hover and keyboard focus, and confirm that rows
+   and controls stay in place. In Management, check the title, sidebar
+   and grouped settings at regular and narrow widths. Include Reduce
+   Transparency and Increase Contrast when changing materials or color.
+   The [filter contrast test](internal/overview/appearance_test.go)
+   checks the theme's text and selection colors separately from compositing.
+4. Compare the captures against the stated issue and keep the smallest
+   change that resolves it. Close the demo windows and quit the demo
+   menu-bar instance. Run the development checks above and the
+   [repository gate](../../docs/VALIDATION.md#standard-suite) for code changes.
+
 ## 日本語
 
 MyGo v0.11.1のネイティブUIを使う、独立したGoモジュールの試作です。
+外観を調整する際は、同じ架空データで変更前後を見比べ、概要と管理画面で表示の切替や
+キーボード操作を確認します。手順は [ネイティブ画面の比較確認](#repeat-a-native-visual-review) にあります。
+
 小さい実行ファイルが必要なら、このディレクトリで別のコピーを作れます。
 
 ```sh

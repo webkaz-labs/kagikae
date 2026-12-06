@@ -111,9 +111,6 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		}
 		key := toolAccount{acc.Tool, acc.Name}
 		previous := views[key]
-		if previous.Delivery == constants.UsageDeliveryRemoteResponse {
-			continue
-		}
 		dir := app.Paths.AccountDir(acc.Tool, acc.Name)
 		info, err := os.Lstat(reader.UsageRecordPath(dir))
 		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
@@ -130,39 +127,87 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 			if cached.ResponseAt.After(providerAt) && !cached.ResponseAt.After(now) {
 				providerAt = cached.ResponseAt
 			}
-			if !info.ModTime().After(providerAt) || info.ModTime().Before(acc.CapturedAt) {
-				continue
-			}
 		}
 		digest := app.claudeSnapshotIdentityDigest(ctx, acc)
 		if digest == "" {
 			continue
 		}
-		reading, ok := reader.LocalStatuslineUsage(dir, digest)
+		reading, ok := reader.LocalStatuslineUsage(dir, digest, acc.CapturedAt, now)
 		if !ok || !os.SameFile(info, reading.LocalFile) || reading.ModTime.After(now) {
 			continue
 		}
-		if previous.Source == constants.UsageSourceLocal && !reading.ModTime.After(previous.ObservedAt) {
+		conflicted := len(reading.Conflicts) != 0
+		if previous.Delivery == constants.UsageDeliveryRemoteResponse && !conflicted {
+			continue
+		}
+		localAt := reading.ModTime.UTC()
+		if !reading.RecordedAt.IsZero() && reading.RecordedAt.Before(localAt) {
+			localAt = reading.RecordedAt
+		}
+		if !conflicted && previous.Source == constants.UsageSourceLocal && !localAt.After(previous.ObservedAt) {
 			continue
 		}
 		fresh := usagelimit.Fresh(reading.Windows, now)
-		if len(fresh) == 0 && (!keepPast || !previous.empty()) {
+		if !conflicted && len(fresh) == 0 && (!keepPast || !previous.empty()) {
 			continue
 		}
-		if !providerAt.IsZero() {
-			if !reading.ModTime.After(providerAt) || reading.ModTime.Before(acc.CapturedAt) || !slices.ContainsFunc(fresh, func(w usagelimit.Window) bool {
+		laterReset := false
+		if !conflicted && !providerAt.IsZero() {
+			if len(cached.Windows) == 1 && cached.CapturedAt.Equal(acc.CapturedAt) {
+				providerWindow := cached.Windows[0]
+				laterReset = slices.ContainsFunc(fresh, func(w usagelimit.Window) bool {
+					at := reading.WindowRecordedAt[w.ID]
+					return w.ID == providerWindow.ID && w.ResetsAt.After(providerWindow.ResetsAt) &&
+						at.After(providerAt) && !at.After(reading.ModTime) && !at.Before(acc.CapturedAt)
+				})
+			}
+			if !laterReset && (!localAt.After(providerAt) || localAt.Before(acc.CapturedAt) || !slices.ContainsFunc(fresh, func(w usagelimit.Window) bool {
 				return w.ID == constants.UsageWindowFiveHour
-			}) {
+			})) {
 				continue
 			}
 		}
 		view := usageView{
 			Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
-			ObservedAt: reading.ModTime.UTC(), Windows: fresh, statusline: true,
+			ObservedAt: localAt, Windows: fresh, statusline: true, Conflicts: reading.Conflicts, statuslineFileAt: reading.ModTime,
+			statuslineLaterReset: laterReset,
 		}
 		if keepPast {
 			view.displayWindows = reading.Windows
 		}
+		if previous.Delivery == constants.UsageDeliveryRemoteResponse {
+			view = previous.withStatusline(view)
+		}
 		views[key] = view
 	}
+}
+
+// The provider reading keeps its own windows and observation. An undisputed
+// sibling from the owned local file carries its own time for display only.
+type statuslineFallback struct {
+	usagelimit.Window `json:"window"`
+	ObservedAt        time.Time `json:"observed_at"`
+}
+
+func (provider usageView) withStatusline(local usageView) usageView {
+	provider.Conflicts = local.Conflicts
+	provider.statuslineFallback = local.fallbackFor(provider.Windows)
+	return provider
+}
+
+func (local usageView) fallbackFor(provided []usagelimit.Window) *statuslineFallback {
+	if len(local.Conflicts) != 1 || len(provided) != 1 || provided[0].ID != local.Conflicts[0].ID {
+		return nil
+	}
+	fallback := local.statuslineFallback
+	if local.statusline && len(local.Windows) == 1 {
+		fallback = &statuslineFallback{Window: local.Windows[0], ObservedAt: local.ObservedAt}
+	}
+	return fallback
+}
+
+func unresolvedStatuslineConflicts(conflicts []usagelimit.WindowConflict, provided []usagelimit.Window) []usagelimit.WindowConflict {
+	return slices.DeleteFunc(slices.Clone(conflicts), func(conflict usagelimit.WindowConflict) bool {
+		return slices.ContainsFunc(provided, func(w usagelimit.Window) bool { return w.ID == conflict.ID })
+	})
 }

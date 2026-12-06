@@ -187,6 +187,19 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 			})
 		}
 	})
+	if row.Usage != nil {
+		if f := row.statuslinePeriod(); f != nil {
+			ui.Text(c, a.statuslinePeriodDescription(f)+" · "+a.recordedResetDescription(f.Window.ResetsAt)).
+				FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		}
+		for _, conflict := range row.Usage.WindowConflicts {
+			if conflict.ResetsAt.After(now) {
+				hint := a.statuslineConflictHint(conflict.ResetsAt)
+				ui.Text(c, windowName(Window{ID: conflict.ID})+" · "+a.text("statuslineConflict")).
+					FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus).Description(hint).Tooltip(hint)
+			}
+		}
+	}
 	a.quotaHistoryDetails(c, row, now, current)
 	if row.QuotaState == "" {
 		return

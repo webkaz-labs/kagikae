@@ -101,6 +101,12 @@ func (a *App) replaceOverviewRows(rows []Account) {
 		}
 		// The projection remains independent of the retained display records.
 		rows[i].Usage = cloneReading(row.Usage)
+		if row.Usage != nil && len(row.Usage.WindowConflicts) != 0 {
+			rows[i].QuotaHistory = slices.DeleteFunc(slices.Clone(row.QuotaHistory), func(period Forecast) bool {
+				reset := row.Usage.conflictReset(period.ID)
+				return !reset.IsZero() && (period.LatestResetsAt.IsZero() || period.LatestResetsAt.Equal(reset))
+			})
+		}
 		if !a.historyInvalid {
 			rows[i].rememberedPeriods = rememberClaudePeriods(row, prior, now)
 		}
@@ -124,6 +130,22 @@ func (a *App) replaceOverviewRows(rows []Account) {
 			a.previousOpen = false
 		}
 	}
+	if previous := a.previousOverview; previous != nil {
+		current := indexAccounts(rows)
+		for i := range previous.Records {
+			record := &previous.Records[i]
+			row := current[record.Tool+"/"+record.Name]
+			if row.Usage != nil && len(row.Usage.WindowConflicts) != 0 {
+				record.Windows = slices.DeleteFunc(record.Windows, func(w Window) bool {
+					return !w.ResetsAt.IsZero() && row.Usage.conflictReset(w.ID).Equal(w.ResetsAt)
+				})
+			}
+		}
+		previous.Records = slices.DeleteFunc(previous.Records, func(record PreviousOverviewRecord) bool { return len(record.Windows) == 0 })
+		if len(previous.Records) == 0 {
+			a.discardPrevious()
+		}
+	}
 	a.historyInvalid = false
 	a.Accounts = rows
 }
@@ -133,7 +155,8 @@ func cloneReading(reading *Reading) *Reading {
 		return nil
 	}
 	copy := *reading
-	copy.Windows = append([]Window(nil), reading.Windows...)
+	copy.Windows = slices.Clone(reading.Windows)
+	copy.WindowConflicts = slices.Clone(reading.WindowConflicts)
 	if reading.Observation != nil {
 		observation := *reading.Observation
 		copy.Observation = &observation
@@ -206,8 +229,11 @@ func (a *App) readingEvidence(c *ui.Context, record PreviousOverviewRecord) {
 		usage.Observation = &Observation{RecordedAt: quotaRecordTime{Time: record.RecordedAt}}
 	}
 	source := "sourceCache"
-	if usage.Source == "local" {
+	switch usage.Source {
+	case "local":
 		source = "sourceLocal"
+	case "app_server":
+		source = "sourceAppServer"
 	}
 	const layout = localDateTimeMinutes
 	text := a.text(source) + " · " + a.text("ageUnknown")

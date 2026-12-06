@@ -202,7 +202,10 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		collector.readLiveQuota = app.readQuotaSharedCodexFile
 	}
 	liveFileJSON := (mode.codexLiveFile || mode.codexSharedFile != "") && opts.Format == formatJSON
-	collector.reportClaudeDeadline = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "1"
+	collector.reportClaudeDeadline = normalOverview && opts.Format == formatJSON && app.requestsClaudeDeadline()
+	if normalOverview && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaManagedCodexServerEnv) == "1" {
+		collector.managedCodexReadings = make(map[string]managedCodexQuotaReading)
+	}
 	reportManagedLogin := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaManagedLoginEnv) == "1"
 	reportLiveFileStatus := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
 	reportLiveFileUsed := (liveFileJSON || (selectedCodexFile || managedCodexFile) && opts.Format == formatJSON) &&
@@ -234,8 +237,8 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if err != nil || ctx.Err() != nil {
 			return report, err
 		}
-		if reportManagedLogin && !gapsOnly {
-			app.reportManagedCodexLogins(ctx, &report)
+		if reportManagedLogin && !gapsOnly || collector.managedCodexReadings != nil {
+			collector.observeManagedCodex(ctx, &report, reportManagedLogin && !gapsOnly)
 		}
 		historyAt := app.Now().UTC()
 		if historyAt.Before(report.ObservedAt) {
@@ -267,6 +270,14 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if reportOverviewHistory {
 			report.addOverviewHistory(history.Samples)
 		}
+		if collector.reportClaudeDeadline && !gapsOnly {
+			now := app.Now().UTC()
+			timing := app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"
+			for i := range report.Accounts {
+				row := &report.Accounts[i]
+				row.SharedLoginObservation = row.SharedLoginObservation.forReport(now, timing)
+			}
+		}
 		return report, nil
 	}
 	var project func() (quotaSnapshot, error)
@@ -278,6 +289,12 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 				return collect(true, nil)
 			}
 			report, err := app.projectQuotaSnapshot(ctx, collector.owners, collector)
+			if err == nil && collector.managedCodexReadings != nil {
+				for i := range report.Accounts {
+					row := &report.Accounts[i]
+					collector.managedCodexReadings[row.Account].project(row, report.ObservedAt)
+				}
+			}
 			if err == nil && reportOverviewHistory {
 				report.addOverviewHistory(history.Samples)
 			}
@@ -472,7 +489,16 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		if row.Usage != nil {
 			var usage string
 			usage, forecasts = quotaUsageText(row.Usage.Windows, forecasts, report.ObservedAt)
-			fmt.Printf("    %s\n", usage)
+			for _, part := range append(row.Usage.conflictParts(report.ObservedAt), row.Usage.statuslineParts(report.ObservedAt)...) {
+				if usage == "" {
+					usage = part.Text()
+				} else {
+					usage += usagelimit.Separator + part.Text()
+				}
+			}
+			if usage != "" {
+				fmt.Printf("    %s\n", usage)
+			}
 		}
 		for _, f := range forecasts {
 			text := quotaForecastText(f, report.ObservedAt)

@@ -54,12 +54,20 @@ func (r *LocalRecord) Same(other *LocalRecord) bool {
 // while the file is unchanged. Both are empty for a remote reading. LocalFile
 // identifies the opened file for alias detection when supplied by the reader.
 type Reading struct {
-	Path       string
-	ModTime    time.Time
-	RecordedAt time.Time
-	LocalFile  os.FileInfo  `json:"-"`
-	Record     *LocalRecord `json:"-"`
-	Windows    []Window
+	Path             string
+	ModTime          time.Time
+	RecordedAt       time.Time
+	LocalFile        os.FileInfo  `json:"-"`
+	Record           *LocalRecord `json:"-"`
+	Windows          []Window
+	Conflicts        []WindowConflict
+	WindowRecordedAt map[string]time.Time `json:"-"`
+}
+
+type WindowConflict struct {
+	ID       string    `json:"id"`
+	Reason   string    `json:"reason"`
+	ResetsAt time.Time `json:"resets_at"`
 }
 
 // ValidPercent reports whether a measured percentage is within the window's bounds.

@@ -488,8 +488,10 @@ collector needs a safe way to find a current credential for each account and
 verify that it belongs to that account before requesting usage. A mismatched or
 ambiguous credential must not be attributed to another account. Decide whether
 the source is the live account store or a verified update to the captured copy.
-The collector must not log in, globally switch the selected account, or trigger
-a token refresh as a side effect. If the provider rejects a request as
+The collector must not log in or globally switch the selected account. The
+saved-login requests use unexpired access without renewal. Existing verified
+terminal-local Codex App Servers can handle their own renewal while reading
+quota only under the existing Codex automatic login maintenance choice. If the provider rejects a request as
 unauthorized, report that separately from offline credential freshness and do
 not start a login flow. When no safely attributable credential is available,
 report why and keep the reading unavailable.
@@ -639,9 +641,11 @@ received a current window on Codex 0.171.0. The response identifier matched
 the workspace from the surrounding account reads, and their user and workspace
 matched one kagikae registration. The explicit `kae quota codex` command and
 the connected overview's Codex account detail use this route for a one-shot
-display. A scheduled source needs a route without renewal under the current
-collector policy, attribution across same-workspace user changes, and a signal
-that dates each provider response. The quota notification does not carry the
+display. The scheduled display route also uses this RPC on verified
+terminal-local servers with existing login maintenance consent. It dates the
+client receipt and retains quota for display. Ordinary shared connections and
+notifications still need response-bound attribution across same-workspace user
+changes. The quota notification does not carry the
 response's account identifier.
 Codex 0.171.0 supplies cached quota windows to an explicitly selected MCP
 statusline provider as thread-scoped display state. The quota payload has no

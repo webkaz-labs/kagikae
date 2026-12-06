@@ -2,10 +2,12 @@ package claude
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -165,7 +167,7 @@ func TestLocalUsageDiscardsReplacedFile(t *testing.T) {
 	if err := os.Rename(replacement, path); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := readUsageExact(f, ""); ok {
+	if got, ok := readUsageExact(f, "", time.Time{}, time.Time{}); ok {
 		t.Fatalf("combined retired bytes with the current path: %+v", got)
 	}
 	reading, ok := (Claude{}).LocalUsage(home)
@@ -176,7 +178,7 @@ func TestLocalUsageDiscardsReplacedFile(t *testing.T) {
 
 func TestLocalUsageRequiresAnExplicitPercentage(t *testing.T) {
 	for _, fields := range []string{`"resetsAt":1800000000`, `"usedPercent":null`, `"usedPercent":-1`, `"usedPercent":101`, `"usedPercent":1e309`, `"usedPercent":"0"`} {
-		windows, ok := parseUsageExact([]byte(`{"fiveHour":{`+fields+`},"sevenDay":{"usedPercent":0}}`), "")
+		windows, _, ok := parseUsageExact([]byte(`{"fiveHour":{`+fields+`},"sevenDay":{"usedPercent":0}}`), "")
 		if !ok || len(windows) != 1 || windows[0].ID != constants.UsageWindowSevenDay || windows[0].UsedPercent != 0 {
 			t.Errorf("local percentage %s: windows=%+v ok=%t", fields, windows, ok)
 		}
@@ -224,5 +226,89 @@ func TestUsageHomeIsTheConfigDir(t *testing.T) {
 	env := adapter.Env{Home: "/tmp/home", Getenv: func(string) string { return "" }}
 	if got, want := (Claude{}).UsageHome(env), "/tmp/home/.claude"; got != want {
 		t.Fatalf("UsageHome = %s, want %s", got, want)
+	}
+}
+
+func TestOwnedStatuslineSerializesMigrationAndDiscardsOldGeneration(t *testing.T) {
+	dir := t.TempDir()
+	path := (Claude{}).UsageRecordPath(dir)
+	start := time.Unix(1799990000, 0).UTC()
+	const legacy = `{"schemaVersion":2,"owner":"main","fiveHour":{"usedPercent":89,"resetsAt":1800000000}}`
+	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, start, start); err != nil {
+		t.Fatal(err)
+	}
+	dest := StatuslineDestination{Dir: dir, Owner: "main", Generation: start.Add(-time.Hour)}
+	callbackAt := func(percent int, reset int64) (usagelimit.Reading, error) {
+		input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d}}}`, percent, reset)
+		return CaptureStatuslineUsage(input, start.Add(time.Minute), func() StatuslineDestination { return dest })
+	}
+	callback := func(percent int) (usagelimit.Reading, error) { return callbackAt(percent, 1800000000) }
+	if _, err := callback(89); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.ModTime().Equal(start) {
+		t.Fatal("duplicate refreshed legacy receipt", err)
+	}
+	held, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if err := unix.Flock(int(held.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		completed := make(chan error, 1)
+		go func() {
+			_, err := callback(48)
+			completed <- err
+		}()
+		synctest.Wait()
+		select {
+		case err := <-completed:
+			t.Fatalf("contended callback returned before the lock was released: %v", err)
+		default:
+		}
+		if err := unix.Flock(int(held.Fd()), unix.LOCK_UN); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-completed; err != nil {
+			t.Fatal(err)
+		}
+	})
+	ambiguous, err := callback(89)
+	if err != nil || len(ambiguous.Windows) != 0 || len(ambiguous.Conflicts) != 1 {
+		t.Fatalf("migration lost recurrence: %+v %v", ambiguous, err)
+	}
+	var oldReader struct {
+		FiveHour *storedUsageWindow `json:"fiveHour"`
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(raw, &oldReader) != nil || oldReader.FiveHour != nil {
+		t.Fatal("legacy reader could see disputed meter")
+	}
+	if next, err := callbackAt(4, 1800018000); err != nil || len(next.Conflicts) != 0 || len(next.Windows) != 1 || next.Windows[0].UsedPercent != 4 {
+		t.Fatalf("a later reset inherited an older conflict: %+v %v", next, err)
+	}
+	if late, err := callback(89); err != nil || len(late.Conflicts) != 0 || len(late.Windows) != 1 || late.Windows[0].UsedPercent != 4 {
+		t.Fatalf("a late callback revived the disputed reset: %+v %v", late, err)
+	}
+	if reading, ok := (Claude{}).LocalStatuslineUsage(dir, dest.Owner, dest.Generation, start); !ok || len(reading.Windows) != 1 || reading.Windows[0].UsedPercent != 4 {
+		t.Fatalf("stored statusline revived the disputed reset: %+v", reading)
+	}
+	dest.Generation = start
+	if _, ok := (Claude{}).LocalStatuslineUsage(dir, dest.Owner, dest.Generation, start); ok {
+		t.Fatal("conflict crossed registration replacement")
+	}
+	if reading, err := callback(48); err != nil || len(reading.Conflicts) != 0 || len(reading.Windows) != 1 || reading.Windows[0].UsedPercent != 48 {
+		t.Fatalf("registration replacement: %+v %v", reading, err)
+	}
+	dest.Owner = "side"
+	if reading, err := callback(89); err != nil || len(reading.Conflicts) != 0 || len(reading.Windows) != 1 {
+		t.Fatalf("owner replacement: %+v %v", reading, err)
 	}
 }

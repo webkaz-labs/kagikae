@@ -18,7 +18,6 @@ type accountInventoryRead struct {
 	watchConflict           bool
 	conflictingWatch        *accountResult
 	watchChangedDuringRead  bool
-	watchCheckedClaudeLogin bool
 }
 
 func (read *accountInventoryRead) cancelRead() {
@@ -80,7 +79,6 @@ func (a *App) readAccountInventory(force bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	read.revalidate = false
 	read.watchChangedDuringRead = false
-	read.watchCheckedClaudeLogin = false
 	read.cancel = cancel
 	read.attemptedAt = now
 	reader, publish, generation, clock := a.Reader, a.Publish, a.collectionGeneration, a.Now
@@ -96,12 +94,12 @@ func (a *App) readAccountInventory(force bool) {
 				return
 			}
 			if err != nil {
-				a.clearClaudeLoginObservations()
+				a.withdrawClaudeLoginObservations(a.Accounts)
 				read.status = "unavailable"
 				return
 			}
 			if result.partial && a.live {
-				a.clearClaudeLoginObservations()
+				a.withdrawClaudeLoginObservations(a.Accounts)
 				read.status = "partial"
 				return
 			}
@@ -111,17 +109,6 @@ func (a *App) readAccountInventory(force bool) {
 				a.noteConflictingWatch(a.Accounts, a.isolatedSelections, sharedTrial)
 				a.requestWatchInventoryConfirmation()
 				return
-			}
-			if read.watchCheckedClaudeLogin {
-				// Neither completion time orders these two reads of the selected keychain item.
-				previous := indexAccounts(a.Accounts)
-				for i := range result.accounts {
-					row := &result.accounts[i]
-					prior := previous[row.key()].SharedLoginObservation
-					if next := row.SharedLoginObservation; next != nil && (prior == nil || *next != *prior) {
-						row.SharedLoginObservation = nil
-					}
-				}
 			}
 			a.applyAccountInventory(result, observedAt)
 		})
@@ -152,12 +139,20 @@ func (a *App) requestWatchInventoryConfirmation() {
 		a.revalidateSwitchPreview(nil)
 	}
 	a.accountInventory.watchConflict = true
-	a.clearLoginObservations()
+	a.withdrawClaudeLoginObservations(a.Accounts)
+	for i := range a.Accounts {
+		a.Accounts[i].managedLogin = codexLoginObservation{}
+	}
 	a.requestAccountInventory()
 }
 
 func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) {
 	scope := a.managementScope()
+	if result.partial {
+		a.withdrawClaudeLoginObservations(result.accounts)
+	} else {
+		a.reconcileClaudeLoginObservations(result.accounts, true)
+	}
 	watchRunning := a.collectionState == "collecting" && a.Collector != nil
 	if watchRunning {
 		if !result.partial {
@@ -273,7 +268,6 @@ func (a *App) updateCompatibleWatchQuota(rows []Account) []Account {
 	for i := range current {
 		old := &current[i]
 		old.managedLogin = codexLoginObservation{}
-		old.SharedLoginObservation = nil
 		row := byAccount[old.key()]
 		if !matchingSelection[old.Tool] || !sameAccountRegistration(*old, row) ||
 			old.Credential != row.Credential || !old.ReloginBy.Equal(row.ReloginBy) ||
@@ -320,8 +314,15 @@ func equivalentQuotaReading(left, right *Reading) bool {
 	if left == nil || right == nil {
 		return left == right
 	}
+	lf, rf := left.StatuslineFallback, right.StatuslineFallback
+	if (lf == nil) != (rf == nil) || lf != nil && (lf.Window != rf.Window || !lf.ObservedAt.Equal(rf.ObservedAt)) {
+		return false
+	}
 	return left.Source == right.Source &&
 		left.ObservedAt.Equal(right.ObservedAt) && left.recordedAt().Equal(right.recordedAt()) &&
+		slices.EqualFunc(left.WindowConflicts, right.WindowConflicts, func(left, right windowConflict) bool {
+			return left.ID == right.ID && left.ResetsAt.Equal(right.ResetsAt)
+		}) &&
 		slices.EqualFunc(left.Windows, right.Windows, func(left, right Window) bool {
 			return left.ID == right.ID && left.Minutes == right.Minutes && left.Used == right.Used && left.ResetsAt.Equal(right.ResetsAt)
 		})

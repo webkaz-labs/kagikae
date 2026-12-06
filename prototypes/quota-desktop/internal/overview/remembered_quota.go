@@ -1,7 +1,6 @@
 package overview
 
 import (
-	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -31,6 +30,9 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 	currentAt := claudeQuotaObservation(row, now)
 	var periods []rememberedQuotaPeriod
 	for _, id := range []string{"five_hour", "seven_day"} {
+		if !row.Usage.conflictReset(id).IsZero() {
+			continue
+		}
 		var latest rememberedQuotaPeriod
 		consider := func(w Window, at time.Time) {
 			const retention = 7 * 24 * time.Hour
@@ -40,6 +42,10 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			}
 		}
 		if matchingRegistration {
+			if prior.Usage != nil && prior.Usage.StatuslineFallback != nil {
+				f := prior.Usage.StatuslineFallback
+				consider(f.Window, f.ObservedAt)
+			}
 			for _, previous := range prior.rememberedPeriods {
 				consider(previous.Window, previous.at)
 			}
@@ -49,15 +55,34 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 				}
 			}
 		}
-		// The CLI projects history for this account's current registration.
+		var window Window
+		if row.Usage != nil {
+			for _, w := range row.Usage.Windows {
+				if w.ID == id {
+					window = w
+					break
+				}
+			}
+		}
+		present := window.ID != ""
+		recordedReplay := present && row.Usage.Source == "cache" && row.Usage.hasLocalQuotaProvenance() &&
+			!row.Usage.ObservedAt.IsZero() && !row.Usage.ObservedAt.After(now)
+		// A replay may carry a newer saved measurement than the history. Its
+		// timestamp only orders these records, it cannot confirm a live response.
 		for _, h := range row.QuotaHistory {
-			if len(h.Trend) != 0 {
+			if h.ID == id && len(h.Trend) != 0 {
 				last := h.Trend[len(h.Trend)-1]
+				if recordedReplay && (!last.at.After(row.Usage.ObservedAt) || h.matchesLatestWindow(window)) {
+					continue
+				}
 				consider(Window{ID: h.ID, Minutes: h.Minutes, Used: last.used, ResetsAt: h.LatestResetsAt.Time}, last.at)
 			}
 		}
-		present := row.Usage != nil && slices.ContainsFunc(row.Usage.Windows, func(w Window) bool { return w.ID == id })
-		if !latest.at.IsZero() && (!present || latest.at.After(currentAt)) {
+		periodAt := currentAt
+		if row.Usage != nil && row.Usage.StatuslineFallback != nil && row.Usage.StatuslineFallback.Window.ID == id {
+			present, periodAt = true, row.Usage.StatuslineFallback.ObservedAt
+		}
+		if !latest.at.IsZero() && (!present || latest.at.After(periodAt)) {
 			periods = append(periods, latest)
 		}
 	}
@@ -100,4 +125,30 @@ func (a *App) rememberedQuotaMeter(c *ui.Context, row Account, period remembered
 		})
 		a.meter(c, row, period.Window, true).Height(t.Space(.75)).Radius(t.Space(.375)).AccessHidden(true)
 	})
+}
+
+// Keep a display-only local window out of provider forecasts and response history.
+func (row Account) statuslinePeriod() *statuslineFallback {
+	if row.Usage == nil || row.Usage.StatuslineFallback == nil {
+		return nil
+	}
+	f := row.Usage.StatuslineFallback
+	if _, superseded := row.rememberedPeriod(f.Window.ID); superseded {
+		return nil
+	}
+	return f
+}
+
+func (f *statuslineFallback) matches(id string) bool { return f != nil && f.Window.ID == id }
+
+func (f *statuslineFallback) localAccount(row Account) Account {
+	return Account{Tool: row.Tool, Name: row.Name, Usage: &Reading{
+		Source: "local", ObservedAt: f.ObservedAt, Windows: []Window{f.Window},
+		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
+		fromWatch:   row.QuotaState != "",
+	}}
+}
+
+func (a *App) statuslinePeriodDescription(f *statuslineFallback) string {
+	return windowName(f.Window) + " " + usagePercent(f.Window.Used) + " · " + a.text("sourceLocal") + " · " + a.fullResetTime(f.ObservedAt)
 }

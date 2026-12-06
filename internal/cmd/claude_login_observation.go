@@ -24,9 +24,29 @@ const (
 )
 
 type claudeLoginObservation struct {
+	CheckStartedAt  time.Time `json:"check_started_at,omitzero"`
+	CheckedAt       time.Time `json:"checked_at,omitzero"`
 	State           string    `json:"state"`
 	ObservedAt      time.Time `json:"observed_at,omitzero"`
 	LatestExpiresAt time.Time `json:"latest_expires_at,omitzero"`
+}
+
+func (app *App) requestsClaudeDeadline() bool {
+	value := app.Env.Getenv(constants.ClaudeLoginObservationEnv)
+	return value == "1" || value == "2"
+}
+
+func (o *claudeLoginObservation) forReport(now time.Time, timing bool) *claudeLoginObservation {
+	if o == nil {
+		return nil
+	}
+	if o.CheckedAt.After(now) {
+		o = &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
+	}
+	if !timing {
+		o.CheckStartedAt, o.CheckedAt = time.Time{}, time.Time{}
+	}
+	return o
 }
 
 type claudeDeadlineReceipt struct {
@@ -116,10 +136,22 @@ func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Acc
 	}
 }
 
-func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.Account, now time.Time) *claudeLoginObservation {
+func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.Account, now time.Time) (result *claudeLoginObservation) {
 	if capture.Tool != constants.ToolClaude || app.Env.GOOS != "darwin" {
 		return nil
 	}
+	startedAt := app.Now().UTC()
+	defer func() {
+		if result == nil {
+			return
+		}
+		checkedAt := app.Now().UTC()
+		if startedAt.Before(now) || checkedAt.Before(startedAt) || result.ObservedAt.After(checkedAt) {
+			result = &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
+			return
+		}
+		result.CheckStartedAt, result.CheckedAt = startedAt, checkedAt
+	}()
 	unknown := &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
 	if !config.ValidFileName(capture.Name) || ctx.Err() != nil {
 		return unknown
@@ -162,7 +194,7 @@ func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.
 		pinned.claudeDeadlineOwner(ctx, capture, home) != owner || pinned.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
 		return unknown
 	}
-	result := &claudeLoginObservation{State: constants.ClaudeLoginDateNotReported, ObservedAt: receipt.ObservedAt}
+	result = &claudeLoginObservation{State: constants.ClaudeLoginDateNotReported, ObservedAt: receipt.ObservedAt}
 	if end != nil {
 		result.State, result.LatestExpiresAt = constants.ClaudeLoginDated, end.UTC()
 	}

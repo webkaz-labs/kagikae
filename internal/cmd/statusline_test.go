@@ -23,7 +23,9 @@ import (
 )
 
 func captureClaudeStatusline(input []byte, dir string, now time.Time) (string, error) {
-	return formatClaudeStatusline(input, now, func() (string, string) { return dir, "" })
+	return formatClaudeStatusline(input, now, func() claudeadapter.StatuslineDestination {
+		return claudeadapter.StatuslineDestination{Dir: dir, Owner: ""}
+	})
 }
 
 func TestClaudeStatuslineAccountRouting(t *testing.T) {

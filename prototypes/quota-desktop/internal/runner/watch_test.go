@@ -39,7 +39,11 @@ func TestMain(m *testing.M) {
 		if mode == "cached" {
 			args = append(args, "--cached-only")
 		}
-		if (os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") == "1") != (mode == "cached") {
+		deadlineMode := ""
+		if mode == "cached" {
+			deadlineMode = "2"
+		}
+		if os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") != deadlineMode {
 			os.Exit(3)
 		}
 		if !slices.Equal(os.Args[1:], append(args, "--json")) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" ||
@@ -66,13 +70,13 @@ func TestMain(m *testing.M) {
 			}
 		} else if mode == "overview" {
 			if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "" || os.Getenv("KAE_QUOTA_LIVE_FILE_USED") != "1" ||
-				os.Getenv("KAE_QUOTA_SELECTED_CODEX_FILE") != "1" || os.Getenv("KAE_QUOTA_MANAGED_CODEX_FILE") != "1" {
+				os.Getenv("KAE_QUOTA_SELECTED_CODEX_FILE") != "1" || os.Getenv("KAE_QUOTA_MANAGED_CODEX_FILE") != "1" || os.Getenv("KAE_QUOTA_MANAGED_CODEX_SERVER") != "1" {
 				os.Exit(3)
 			}
 		} else if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "" || os.Getenv("KAE_QUOTA_LIVE_FILE_USED") != "" {
 			os.Exit(3)
 		}
-		if mode != "overview" && (os.Getenv("KAE_QUOTA_SELECTED_CODEX_FILE") != "" || os.Getenv("KAE_QUOTA_MANAGED_CODEX_FILE") != "") {
+		if mode != "overview" && (os.Getenv("KAE_QUOTA_SELECTED_CODEX_FILE") != "" || os.Getenv("KAE_QUOTA_MANAGED_CODEX_FILE") != "" || os.Getenv("KAE_QUOTA_MANAGED_CODEX_SERVER") != "") {
 			os.Exit(3)
 		}
 		if strings.HasPrefix(mode, "refresh-") {
@@ -93,7 +97,11 @@ func TestMain(m *testing.M) {
 		if os.Getenv("KAE_QUOTA_REFRESH_GAPS") != gaps {
 			os.Exit(3)
 		}
-		if (os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") == "1") != (mode == "overview") {
+		deadlineMode := ""
+		if mode == "overview" {
+			deadlineMode = "2"
+		}
+		if os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") != deadlineMode {
 			os.Exit(3)
 		}
 		trend := os.Getenv("KAE_QUOTA_FORECAST_TREND")
@@ -185,6 +193,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_QUOTA_REFRESH_GAPS", "1")
 	t.Setenv("KAE_QUOTA_SELECTED_CODEX_FILE", "0")
 	t.Setenv("KAE_QUOTA_MANAGED_CODEX_FILE", "1")
+	t.Setenv("KAE_QUOTA_MANAGED_CODEX_SERVER", "1")
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

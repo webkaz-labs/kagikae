@@ -36,14 +36,16 @@ func (row Account) hasSavedDetailPoint(w Window, now time.Time) bool {
 	if row.Usage == nil || row.Usage.Source != "cache" || !row.quotaResponseAt(now).IsZero() {
 		return false
 	}
-	return slices.ContainsFunc(row.QuotaHistory, func(f Forecast) bool {
-		reset := f.LatestResetsAt.Time
-		if reset.IsZero() {
-			reset = f.ResetsAt
-		}
-		return windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes) && reset.Equal(w.ResetsAt) &&
-			len(f.Trend) > 0 && f.Trend[len(f.Trend)-1].used == w.Used
-	})
+	return slices.ContainsFunc(row.QuotaHistory, func(f Forecast) bool { return f.matchesLatestWindow(w) })
+}
+
+func (f Forecast) matchesLatestWindow(w Window) bool {
+	reset := f.LatestResetsAt.Time
+	if reset.IsZero() {
+		reset = f.ResetsAt
+	}
+	return windowKey(f.ID, f.Minutes) == windowKey(w.ID, w.Minutes) && reset.Equal(w.ResetsAt) &&
+		len(f.Trend) > 0 && f.Trend[len(f.Trend)-1].used == w.Used
 }
 
 func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, current []Window) {

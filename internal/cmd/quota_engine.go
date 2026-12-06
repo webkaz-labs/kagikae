@@ -51,6 +51,7 @@ type quotaAccount struct {
 	QuotaGeneration        string                  `json:"quota_generation,omitempty"`
 
 	generation        string
+	managedQuotaDue   bool
 	liveFileFailure   quotaLiveFileFailure
 	liveFileSampledAt time.Time
 }
@@ -91,6 +92,7 @@ type quotaProbe struct {
 
 type quotaCollector struct {
 	reportClaudeDeadline  bool
+	managedCodexReadings  map[string]managedCodexQuotaReading
 	readLiveQuota         func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
 	readManagedCodexQuota func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
 	sharedCodexAccount    string
@@ -279,7 +281,11 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 				}
 			}
 		}
-		if gapsOnly && quotaGapCovered(acc.Tool, local, entry, now) {
+		gapCovered := gapsOnly && quotaGapCovered(acc.Tool, local, entry, now)
+		priorServer := c.managedCodexReadings[acc.Name]
+		row.managedQuotaDue = !clockReversed && writable && (!gapCovered || priorServer.generation != generation || priorServer.lastCheck.IsZero()) &&
+			(entry.ProbedAt == nil || usageOld(*entry.ProbedAt, now))
+		if gapCovered {
 			if local.Delivery == constants.UsageDeliveryCacheReplay {
 				row.State = constants.QuotaCacheReplay
 			}
@@ -478,6 +484,8 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		displayProjection := includeLocalUsage && view.Delivery != constants.UsageDeliveryRemoteResponse
 		if displayProjection {
 			view = fallback[key]
+		} else {
+			view = view.withStatusline(local)
 		}
 		row.Usage = view.report()
 		if !view.empty() && !live && !clockReversed && row.State == constants.QuotaCacheReplay {
@@ -657,10 +665,18 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 	clear(c.series)
 	clear(c.canSeed)
 	clear(c.retained)
+	clear(c.managedCodexReadings)
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
-		if row.SharedLoginObservation != nil && row.SharedLoginObservation.ObservedAt.After(report.ObservedAt) {
-			row.SharedLoginObservation = nil
+		row.managedQuotaDue = false
+		if row.SharedLoginObservation != nil {
+			row.SharedLoginObservation = &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
+		}
+		if row.Usage != nil && row.Usage.StatuslineFallback != nil && row.Usage.StatuslineFallback.ObservedAt.After(report.ObservedAt) {
+			row.Usage.StatuslineFallback = nil
+		}
+		if row.Usage != nil && row.Usage.Source == constants.UsageSourceAppServer {
+			row.Usage, row.State = nil, constants.ForecastClockReversed
 		}
 		if row.SharedConfigLoginAt.After(report.ObservedAt) {
 			row.SharedConfigLoginAt = time.Time{}
@@ -980,6 +996,11 @@ func (c *quotaCollector) discardQuotaContinuity(key toolAccount) {
 }
 
 func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bool) {
+	for name := range c.managedCodexReadings {
+		if !present[toolAccount{constants.ToolCodex, name}] {
+			delete(c.managedCodexReadings, name)
+		}
+	}
 	for key := range c.canSeed {
 		if !present[key] {
 			delete(c.canSeed, key)
@@ -1001,8 +1022,10 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 
 	windows := []usagelimit.Window{}
 	live := map[quotaWindowKey]usagelimit.Window{}
+	conflicts := unresolvedStatuslineConflicts(view.Conflicts, view.Windows)
 	for _, w := range prior.usage.Windows {
-		if w.ResetsAt.After(now) {
+		conflicted := slices.ContainsFunc(conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == w.ID })
+		if !conflicted && w.ResetsAt.After(now) {
 			windows = append(windows, w)
 			live[quotaWindowKey{w.ID, w.Minutes}] = w
 		}
@@ -1034,6 +1057,8 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 
 	// Keep only original evidence for windows whose reset is still ahead.
 	prior.usage.Windows = windows
+	prior.usage.Conflicts = conflicts
+	prior.usage.StatuslineFallback = view.fallbackFor(windows)
 	forecasts := []usagelimit.Forecast{}
 	for _, f := range prior.forecasts {
 		w, found := live[quotaWindowKey{f.ID, f.Minutes}]

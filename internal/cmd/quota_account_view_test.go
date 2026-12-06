@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -194,8 +195,8 @@ func TestQuotaAccountViewUsesAttributedStatuslineRecordTime(t *testing.T) {
 	app.Now = func() time.Time { return recorded.Add(time.Minute) }
 	reset := app.Now().Add(time.Hour).Unix()
 	input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":22,"resets_at":%d},"seven_day":{"used_percentage":55,"resets_at":%d}}}`, reset, reset)
-	if _, err := formatClaudeStatusline(input, app.Now(), func() (string, string) {
-		return dir, captured.ClaudeIdentityDigest
+	if _, err := formatClaudeStatusline(input, app.Now(), func() claudeadapter.StatuslineDestination {
+		return claudeadapter.StatuslineDestination{Dir: dir, Owner: captured.ClaudeIdentityDigest, Generation: captured.CapturedAt}
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -330,5 +331,182 @@ func TestQuotaAccountViewPickPolicy(t *testing.T) {
 	}
 	if pick.Selected == nil || pick.Selected.Account != "main" || *pick.MinRemainingPercent != 70 {
 		t.Fatalf("want lexicographically first account with best headroom: %+v", pick)
+	}
+}
+
+func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
+	app := testApp(t, nil)
+	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	app.Now = func() time.Time { return at }
+	const tool = constants.ToolClaude
+	quotaTestAccount(t, app, tool, "main", "")
+	dir := app.Paths.AccountDir(tool, "main")
+	acc, _, err := account.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acc.ClaudeIdentityDigest = claudeadapter.OAuthIdentityDigest([]byte(claudeOAuthAccount("fixture-main", "you@example.com")))
+	if err := account.Save(dir, acc); err != nil {
+		t.Fatal(err)
+	}
+	destination := func() claudeadapter.StatuslineDestination {
+		return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: acc.CapturedAt}
+	}
+	reset := at.Add(2*time.Hour + 50*time.Minute)
+	weeklyReset := at.Add(6 * 24 * time.Hour)
+	record := filepath.Join(dir, "usage-exact.json")
+	weeklyObservedAt := at.Add(time.Minute)
+	for i, step := range []struct {
+		used     int
+		conflict bool
+	}{{89, false}, {48, false}, {89, true}, {48, true}} {
+		at = at.Add(time.Minute)
+		input := fmt.Appendf(nil, `{"session_id":"SESSION-CANARY","prompt_id":"PROMPT-CANARY","rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":29,"resets_at":%d}}}`, step.used, reset.Unix(), weeklyReset.Unix())
+		summary, err := formatClaudeStatusline(input, at, destination)
+		if err != nil || strings.Contains(summary, "readings conflict") != step.conflict {
+			t.Fatalf("step %d: %q, %v", i, summary, err)
+		}
+		if err := os.Chtimes(record, at, at); err != nil {
+			t.Fatal(err)
+		}
+		list, err := app.listQuotaAccounts(t.Context(), tool)
+		if err != nil || len(list.Accounts) != 1 {
+			t.Fatalf("list=%+v err=%v", list, err)
+		}
+		row := list.Accounts[0]
+		if !step.conflict {
+			if len(row.Windows) != 2 || row.Windows[0].UsedPercent != float64(step.used) || len(row.Conflicts) != 0 {
+				t.Fatalf("local change lost at step %d: %+v", i, row)
+			}
+			continue
+		}
+		if len(row.Conflicts) != 1 || row.Conflicts[0].Reason != constants.QuotaStatuslineConflict || row.Conflicts[0].ID != constants.UsageWindowFiveHour ||
+			!row.Conflicts[0].ResetsAt.Equal(reset) || len(row.Windows) != 1 || row.Windows[0].ID != constants.UsageWindowSevenDay || row.Windows[0].UsedPercent != 29 {
+			t.Fatalf("step %d exposed wrong windows: %+v", i, row)
+		}
+		if pick := list.pick(true); pick.Selected != nil || pick.Explanations[0].Reason != constants.QuotaStatuslineConflict {
+			t.Fatalf("pick=%+v", pick)
+		}
+		watch, err := app.localQuotaSnapshot(t.Context(), nil)
+		if err != nil || len(watch.Accounts) != 1 || watch.Accounts[0].Usage == nil || len(watch.Accounts[0].Usage.Conflicts) != 1 ||
+			len(watch.Accounts[0].Forecasts) != 0 {
+			t.Fatalf("watch=%+v err=%v", watch, err)
+		}
+		raw := readFile(t, record)
+		if strings.Contains(raw, "SESSION-CANARY") || strings.Contains(raw, "PROMPT-CANARY") {
+			t.Fatal("callback metadata retained")
+		}
+	}
+	provider := usageCache{Entries: []usageEntry{{
+		Tool: tool, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: acc.CapturedAt, ObservedAt: at.Add(-time.Second),
+		Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 12, ResetsAt: reset}, {ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 20, ResetsAt: weeklyReset}},
+	}}}
+	key := toolAccount{tool, "main"}
+	st, _ := app.loadState()
+	views, _ := app.projectLocalReadings(t.Context(), []account.Account{acc}, st, at, &provider, nil, nil, claudeUsageOwned)
+	if got := views[key]; got.Delivery != constants.UsageDeliveryCacheReplay || len(got.Windows) != 2 || got.Windows[0].UsedPercent != 12 || len(got.report().Conflicts) != 0 {
+		t.Fatalf("provider adjustment lost: %+v", got)
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		body := fmt.Sprintf(`{"seven_day":{"utilization":18,"resets_at":%q}}`, weeklyReset.Format(time.RFC3339))
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	full, _, err := newQuotaCollector(app).tickWithUsage(t.Context(), true, nil)
+	if err != nil || len(full.Accounts) != 1 || full.Accounts[0].Usage == nil {
+		t.Fatalf("partial provider response: %+v %v", full, err)
+	}
+	got := full.Accounts[0].Usage
+	if got.Observation == nil || got.Observation.Delivery != constants.UsageDeliveryRemoteResponse ||
+		len(got.Windows) != 1 || got.Windows[0].UsedPercent != 18 || len(got.Conflicts) != 1 || got.Conflicts[0].ID != constants.UsageWindowFiveHour {
+		t.Fatalf("partial provider response lost local conflict or replaced independent weekly reading: %+v", got)
+	}
+	// The next scheduled response covers the disputed window only. Its sibling
+	// keeps the time of the owned record through both live and cached projections.
+	at = at.Add(11 * time.Minute)
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		body := fmt.Sprintf(`{"five_hour":{"utilization":12,"resets_at":%q}}`, reset.Format(time.RFC3339))
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	live, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+	if err != nil || len(live.Accounts) != 1 || len(samples) != 1 || samples[0].Window.ID != constants.UsageWindowFiveHour {
+		t.Fatalf("expected just the provider sample: %+v %+v %v", live, samples, err)
+	}
+	cached, err := app.localQuotaSnapshot(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := app.listQuotaAccounts(t.Context(), tool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkFallback := func(name string, value any) {
+		t.Helper()
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v struct {
+			Windows   []usagelimit.Window         `json:"windows"`
+			Conflicts []usagelimit.WindowConflict `json:"window_conflicts"`
+			Fallback  struct {
+				usagelimit.Window `json:"window"`
+				ObservedAt        time.Time `json:"observed_at"`
+			} `json:"statusline_fallback"`
+		}
+		if json.Unmarshal(raw, &v) != nil || len(v.Windows) != 1 || v.Windows[0].ID != constants.UsageWindowFiveHour ||
+			v.Windows[0].UsedPercent != 12 || len(v.Conflicts) != 0 || v.Fallback.ID != constants.UsageWindowSevenDay ||
+			v.Fallback.UsedPercent != 29 || !v.Fallback.ResetsAt.Equal(weeklyReset) || !v.Fallback.ObservedAt.Equal(weeklyObservedAt) {
+			t.Errorf("%s lost per-window provenance: %s", name, raw)
+		}
+	}
+	checkFallback("scheduled watch", live.Accounts[0].Usage)
+	checkFallback("cached watch", cached.Accounts[0].Usage)
+	checkFallback("quota list", list.Accounts[0])
+	items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), true, false)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("cached inventory: %+v %v", items, err)
+	}
+	checkFallback("cached inventory", items[0].Usage)
+	if pick := list.pick(true); pick.Selected != nil || pick.Explanations[0].Reason != constants.QuotaPickMissingRequiredWindow {
+		t.Fatalf("display-only statusline window changed quota selection: %+v", pick)
+	}
+	if len(live.Accounts[0].Forecasts) != 1 || live.Accounts[0].Forecasts[0].ID != constants.UsageWindowFiveHour {
+		t.Fatalf("local window entered forecast: %+v", live.Accounts[0].Forecasts)
+	}
+	disk, _ := loadUsageCache(app.Paths.UsageCacheFile())
+	entry, _ := disk.byAccount(tool, "main")
+	if len(entry.Windows) != 1 || entry.Windows[0].ID != constants.UsageWindowFiveHour {
+		t.Fatalf("local window entered provider cache: %+v", entry)
+	}
+	at = at.Add(11 * time.Minute)
+	expiredCache, err := app.localQuotaSnapshot(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := expiredCache.Accounts[0].Usage
+	if old == nil || old.Source != constants.UsageSourceLocal || len(old.Conflicts) != 1 || old.Conflicts[0].ID != constants.UsageWindowFiveHour ||
+		len(old.Windows) != 1 || old.Windows[0].UsedPercent != 29 || old.StatuslineFallback != nil {
+		t.Fatalf("old partial response displaced the local reading: %+v", old)
+	}
+	entry.ObservedAt, entry.ResponseAt = at.Add(-time.Minute), at.Add(-time.Minute)
+	disk.upsert(entry)
+	saveUsageCache(app.Paths.UsageCacheFile(), disk)
+	nextReset := at.Add(5 * time.Hour)
+	next := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":4,"resets_at":%d},"seven_day":{"used_percentage":29,"resets_at":%d}}}`, nextReset.Unix(), weeklyReset.Unix())
+	if summary, err := formatClaudeStatusline(next, at, destination); err != nil || !strings.Contains(summary, "5h 4%") {
+		t.Fatalf("new period: %q, %v", summary, err)
+	}
+	if err := os.Chtimes(record, at, at); err != nil {
+		t.Fatal(err)
+	}
+	newPeriod, err := app.localQuotaSnapshot(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := newPeriod.Accounts[0].Usage
+	if updated == nil || len(updated.Windows) != 2 || updated.Windows[0].UsedPercent != 4 ||
+		!updated.Windows[0].ResetsAt.Equal(nextReset) || updated.Windows[1].UsedPercent != 29 {
+		t.Fatalf("prior provider period displaced the newer local reset: %+v", updated)
 	}
 }

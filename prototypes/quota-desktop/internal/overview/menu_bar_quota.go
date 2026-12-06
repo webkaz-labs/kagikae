@@ -15,10 +15,11 @@ type MenuBarQuotaGauge struct {
 }
 
 type MenuBarQuotaBars struct {
-	Periods   [2]MenuBarQuotaGauge
-	Omitted   [2]bool
-	Previous  bool
-	Remaining bool
+	Periods        [2]MenuBarQuotaGauge
+	PeriodPrevious [2]bool
+	Omitted        [2]bool
+	Previous       bool
+	Remaining      bool
 }
 
 type MenuBarQuotaStatus struct {
@@ -186,7 +187,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		(reading.Observation.Delivery != "cache_replay" && reading.Observation.Delivery != "remote_response")) {
 		return status
 	}
-	if (reading.Source != "cache" && reading.Source != "local") ||
+	if (reading.Source != "cache" && reading.Source != "local" && reading.Source != "app_server") ||
 		(a.quotaStopped() && !row.QuotaObservedAt.IsZero()) {
 		return status
 	}
@@ -201,7 +202,9 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 			(row.QuotaObservedAt.After(now) || observation.At.After(row.QuotaObservedAt))) {
 			return status
 		}
-		evidenceTime = a.text("clientResponseTime") + " " + observation.At.Local().Format(layout)
+		if reading.Source != "app_server" {
+			evidenceTime = a.text("clientResponseTime") + " " + observation.At.Local().Format(layout)
+		}
 		if observation.At.Before(at) {
 			at = observation.At
 		}
@@ -223,6 +226,14 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		status.Omitted = menuBarUnreportedPeriods(reading.Windows, ids)
 	}
 	for i, id := range ids {
+		if reset := reading.conflictReset(id); reset.After(now) {
+			missing = true
+			omissions = append(omissions, periodLabels[i]+" · "+a.text("statuslineConflict")+" · "+a.statuslineConflictHint(reset))
+			if status.NextChange.IsZero() || reset.Before(status.NextChange) {
+				status.NextChange = reset
+			}
+			continue
+		}
 		if status.Omitted[i] {
 			omissions = append(omissions, fmt.Sprintf(a.text("quotaResponseWindowOmitted"), periodLabels[i]))
 			continue
@@ -232,11 +243,33 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 			continue
 		}
 		w, ok := menuBarQuotaWindow(reading.Windows, id, now)
-		if !ok || (readDue && w.ResetsAt.IsZero()) {
+		periodDue, periodPrevious := readDue, previous
+		source := ""
+		if f := row.statuslinePeriod(); f.matches(id) {
+			local := f.localAccount(row)
+			w, ok = menuBarQuotaWindow(local.Usage.Windows, id, now)
+			ok = ok && !a.preSwitchUsage(local)
+			periodDue = readingTooOld(f.ObservedAt, now)
+			periodPrevious = now.Sub(f.ObservedAt) >= quotaDisplayFreshness
+			source = " · " + a.text("sourceLocal") + " · " + a.fullResetTime(f.ObservedAt)
+			for _, deadline := range []time.Time{f.ObservedAt.Add(readingFreshness), f.ObservedAt.Add(quotaDisplayFreshness)} {
+				if deadline.After(now) && (status.NextChange.IsZero() || deadline.Before(status.NextChange)) {
+					status.NextChange = deadline
+				}
+			}
+			missing = missing || periodDue
+		}
+		if !ok || (periodDue && w.ResetsAt.IsZero()) {
 			missing = true
 			continue
 		}
 		status.Periods[i] = MenuBarQuotaGauge{Known: true, Used: w.Used}
+		if reading.StatuslineFallback != nil {
+			status.PeriodPrevious[i] = periodPrevious
+			if periodPrevious {
+				source += " · " + a.text("previousReading")
+			}
+		}
 		percent, unit := usagePercent(w.Used), a.text("used")
 		if status.Remaining {
 			left := 100 - w.Used
@@ -245,7 +278,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 				percent = "<1%"
 			}
 		}
-		usage = append(usage, periodLabels[i]+" "+percent+" "+unit)
+		usage = append(usage, periodLabels[i]+" "+percent+" "+unit+source)
 		if !w.ResetsAt.IsZero() && (status.NextChange.IsZero() || w.ResetsAt.Before(status.NextChange)) {
 			status.NextChange = w.ResetsAt
 		}
@@ -257,9 +290,9 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		if !readDue && (status.NextChange.IsZero() || recheckAt.Before(status.NextChange)) {
 			status.NextChange = recheckAt
 		}
-		status.Previous = previous
+		status.Previous = previous && reading.StatuslineFallback == nil
 		status.NeedsRead = status.Account != "" && (readDue || preSwitch || missing)
-		if previous {
+		if status.Previous {
 			label += " · " + a.text("previousReading")
 		}
 		status.Description = label + " · " + strings.Join(usage, " · ") + "\n" + evidenceTime

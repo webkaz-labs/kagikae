@@ -17,6 +17,23 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 )
 
+func TestQuotaDeadlineWithdrawalsSurviveClockRecovery(t *testing.T) {
+	checked := time.Unix(1800000000, 0).UTC()
+	rollback := checked.Add(-time.Hour)
+	report := quotaSnapshot{ObservedAt: rollback, Accounts: []quotaAccount{{
+		Tool: constants.ToolClaude, SharedConfigLoginAt: checked.Add(-24 * time.Hour),
+		SharedLoginObservation: &claudeLoginObservation{
+			State: constants.ClaudeLoginDated, ObservedAt: rollback,
+			CheckStartedAt: checked, CheckedAt: checked, LatestExpiresAt: checked.Add(24 * time.Hour),
+		},
+	}}}
+	new(quotaCollector).discardQuotaClockEvidence(&report, nil)
+	got := report.Accounts[0].SharedLoginObservation.forReport(checked.Add(time.Minute), true)
+	if got == nil || got.State != constants.ClaudeLoginUnverified || !got.CheckedAt.IsZero() || !got.LatestExpiresAt.IsZero() {
+		t.Fatalf("clock recovery restored old deadline evidence: %+v", got)
+	}
+}
+
 func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T) {
 	stubChromeForeground(t, func(context.Context, string, string, func(context.Context) bool) bool {
 		t.Fatal("scheduled renewal requested Chrome foreground")
@@ -151,6 +168,27 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 				if tc.label == "fresh login" {
 					checkClaudeDeadlineReadModes(t, home, tc.deadline, &allowRevision)
 					allowRevision = true
+					reader := selectedClaudeBrowserRevision
+					clock := worker.Now
+					selectedClaudeBrowserRevision = func(ctx context.Context, app *App, home string) (keychain.LoginItemRevision, error) {
+						worker.Now = func() time.Time { return clock().Add(-time.Hour) }
+						return reader(ctx, app, home)
+					}
+					rollback := worker.readClaudeLoginObservation(t.Context(), capture, clock())
+					worker.Now = clock
+					selectedClaudeBrowserRevision = reader
+					if rollback == nil || rollback.State != constants.ClaudeLoginUnverified || !rollback.ObservedAt.IsZero() ||
+						!rollback.CheckStartedAt.IsZero() || !rollback.CheckedAt.IsZero() {
+						t.Fatal("cached metadata lookup kept an observation after clock rollback", rollback)
+					}
+					atPublication := observation.forReport(clock().Add(-time.Hour), true)
+					for _, undone := range []*claudeLoginObservation{rollback, atPublication} {
+						raw, err := json.Marshal(undone.forReport(clock(), true))
+						if err != nil || string(raw) != `{"state":"unverified"}` {
+							t.Fatalf("recovered publication ordered a rolled-back check: %s, %v", raw, err)
+						}
+					}
+					allowRevision = true
 					revision.Identity[0]++
 					if changed := worker.readClaudeLoginObservation(t.Context(), capture, worker.Now()); changed == nil || changed.State != constants.ClaudeLoginUnverified {
 						t.Fatal("a different item kept the confirmed date", changed)
@@ -250,19 +288,32 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 func checkClaudeDeadlineReadModes(t *testing.T, home string, deadline time.Time, allowRevision *bool) {
 	t.Helper()
 	// This account has a managed selection but is not globally active.
-	for _, optIn := range []bool{false, true} {
+	for _, version := range []string{"", "1", "2"} {
+		optIn := version != ""
 		env := map[string]string{}
 		if optIn {
-			env[constants.ClaudeLoginObservationEnv] = "1"
+			env[constants.ClaudeLoginObservationEnv] = version
 		}
 		viewer := testAppAtHome(home, env)
 		viewer.Env.GOOS = "darwin"
 		*allowRevision = optIn
-		list, _, _, err := buildAccountItemsWithUsage(t.Context(), viewer, constants.ToolClaude, viewer.readState(), true)
-		if err != nil || len(list) != 1 || list[0].Active || (list[0].SharedLoginObservation != nil) != optIn {
-			t.Fatalf("cached inventory opt-in %t: %+v, %v", optIn, list, err)
+		code, stdout, stderr := captureBoth(t, func() int {
+			return runLsAccountWithUsage(t.Context(), viewer, commonOpts{Format: formatJSON}, true)
+		})
+		var listed lsReport
+		if code != 0 || json.Unmarshal([]byte(stdout), &listed) != nil || len(listed.Accounts) != 1 || listed.Accounts[0].Active ||
+			(listed.Accounts[0].SharedLoginObservation != nil) != optIn {
+			t.Fatalf("cached JSON inventory opt-in %t: %s %s", optIn, stdout, stderr)
+		}
+		list := listed.Accounts
+		if optIn && list[0].SharedLoginObservation.CheckedAt.IsZero() == (version == "2") {
+			t.Fatal("cached listing returned the wrong timing contract for version", version)
 		}
 		*allowRevision = false
+		code, stdout, stderr = captureBoth(t, func() int {
+			return runLsAccountWithUsage(t.Context(), viewer, commonOpts{}, true)
+		})
+		mustExit(t, constants.ExitOK, code, stdout+stderr)
 		local, err := viewer.localQuotaSnapshot(t.Context(), nil)
 		if err != nil || len(local.Accounts) != 1 || local.Accounts[0].SharedLoginObservation != nil {
 			t.Fatal("local-only watch reported a current Keychain observation", err)
@@ -271,6 +322,19 @@ func checkClaudeDeadlineReadModes(t *testing.T, home string, deadline time.Time,
 			t.Fatal("cached inventory lost the inactive account's official deadline")
 		}
 		if optIn {
+			for _, trial := range []quotaFlags{
+				{includeLocalUsage: true, codexLiveFile: true},
+				{includeLocalUsage: true, codexSharedFile: "side", fullInventory: true},
+			} {
+				ticks := make(chan time.Time)
+				close(ticks)
+				code, stdout := captureStdout(t, func() int {
+					return runQuotaWatchWithUsage(t.Context(), viewer, commonOpts{Format: formatJSON}, ticks, trial, nil)
+				})
+				if code != 0 || strings.Contains(stdout, "shared_config_login_observation") {
+					t.Fatal("Codex file trial collected a Claude deadline", code)
+				}
+			}
 			collector := newQuotaCollector(viewer)
 			collector.reportClaudeDeadline = true
 			complete, _, err := collector.tickWithUsage(t.Context(), true, func(baseline quotaSnapshot) error {

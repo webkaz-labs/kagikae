@@ -34,7 +34,7 @@ func TestCachedOverviewProjectsBoundedHistoryWithoutSampling(t *testing.T) {
 		t.Fatal(err)
 	}
 	original := readFile(t, app.quotaHistoryFile())
-	items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, "claude", app.readState(), true)
+	items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, "claude", app.readState(), true, false)
 	if err != nil || len(items) != 2 || len(items[0].QuotaHistory) != 1 || len(items[1].QuotaHistory) != 0 || items[0].Usage != nil {
 		t.Fatalf("cached overview mixed observed quota, generations, or history: %+v, %v", items, err)
 	}
@@ -43,7 +43,7 @@ func TestCachedOverviewProjectsBoundedHistoryWithoutSampling(t *testing.T) {
 		t.Fatal("the overview needs the current registration even for an account with no history")
 	}
 	app.usageClient = nil
-	refreshed, _, _, err := buildAccountItemsWithUsage(t.Context(), app, "claude", app.readState(), false)
+	refreshed, _, _, err := buildAccountItemsWithUsage(t.Context(), app, "claude", app.readState(), false, false)
 	if err != nil || len(refreshed) != 2 || refreshed[0].QuotaGeneration != items[0].QuotaGeneration ||
 		refreshed[1].QuotaGeneration != items[1].QuotaGeneration || len(refreshed[0].QuotaHistory) != 0 {
 		t.Fatalf("manual refresh lost the registration or projected cached-only history: %+v, %v", refreshed, err)

@@ -89,6 +89,13 @@ func (a *App) overviewNeedsRead(now time.Time) bool {
 		if a.needsReadingRefresh(row, now) {
 			return true
 		}
+		if row.Tool == "codex" && row.Active && row.Usage.hasLocalQuotaProvenance() &&
+			a.watchOwnsRefresh() && !a.localQuotaOnly() && a.sharedCodexTrial() == "" {
+			_, fileTrial := a.Collector.codexLiveFileChoice()
+			if !fileTrial {
+				return true
+			}
+		}
 	}
 	return a.sharedClaudeUsage != nil && a.needsReadingRefresh(Account{Tool: "claude", Usage: a.sharedClaudeUsage}, now)
 }
@@ -96,6 +103,9 @@ func (a *App) overviewNeedsRead(now time.Time) bool {
 func (a *App) needsReadingRefresh(row Account, now time.Time) bool {
 	if row.Usage == nil || row.Usage.ObservedAt.IsZero() || now.Before(row.Usage.ObservedAt) ||
 		a.preSwitchUsage(row) || stale(row, now) || readingTooOld(row.Usage.recordedAt(), now) {
+		return true
+	}
+	if f := row.statuslinePeriod(); f != nil && (readingTooOld(f.ObservedAt, now) || !f.Window.ResetsAt.IsZero() && !f.Window.ResetsAt.After(now)) {
 		return true
 	}
 	windows := currentWindows(row, now)
@@ -169,7 +179,7 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 			}
 			a.cancelOverviewRead()
 			if err != nil {
-				a.clearClaudeLoginObservations()
+				a.withdrawClaudeLoginObservations(a.Accounts)
 			}
 			if tray && err != nil {
 				return
@@ -181,7 +191,10 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 				if tray {
 					a.revalidateSwitchPreview(result.accounts)
 				}
-				if !result.partial {
+				if result.partial {
+					a.withdrawClaudeLoginObservations(result.accounts)
+				} else {
+					a.reconcileClaudeLoginObservations(result.accounts, true)
 					a.retainManagedLogins(result.accounts, completedAt)
 				}
 				a.replaceOverview(result.accounts)

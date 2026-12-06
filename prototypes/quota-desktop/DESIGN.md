@@ -343,13 +343,29 @@ Acceptance checks:
   matching evidence, conflicting inventory, a credential or selection change,
   or stopping collection. The compact quota confirmation is also withheld
   while account inventory is in conflict.
+- A conflicting account-owned Claude statusline window shows a compact conflict
+  state and retains its reset time. Apply it to the overview, detail, and menu
+  meter for that period. Keep an independently verified provider window and
+  the other valid period visible. A new reset window can display its own value.
+- The regular provider-enabled watch can read Codex quota from the account's
+  verified terminal-local App Server when Codex automatic login maintenance is
+  enabled. Overview activation can request a first
+  server read before the previous cache expires. The watch coalesces requests
+  and keeps previous readings while it checks. Details and menu bar tooltips
+  identify the server as the source and retain the original receipt time.
 - After a confirmed browser login update, retire the affected account's previous
   approval notice and refresh the account listing and automatic renewal status.
   Codex discards the affected account's previous managed-login observation. If
   its watch is running, begin a fresh generation to verify the managed login.
 - For a matching Claude shared-config selection, the overview and re-login
   list show the latest expected end when an official deadline observation is
-  available. The observation retains its original check time. Explicitly
+  available. The observation retains the time Claude reported the date.
+  When cached and scheduled checks disagree, accept the result of a check
+  that began after the other finished. Conflicting overlapping checks and
+  checks dated in the future leave the deadline unverified. A failed or
+  partial cached read or an unordered clock rollback withdraws the date at
+  publication. A delayed result from an earlier check cannot restore it or
+  transfer its date to a different shared-config selection. Explicitly
   undated reports and local selection metadata give separate fallback labels.
   Descriptions retain the saved snapshot's separate deadline. Refresh keeps a
   shared observation only while the same account registration and selection

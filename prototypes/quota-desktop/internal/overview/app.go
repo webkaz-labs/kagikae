@@ -104,6 +104,7 @@ type App struct {
 	quickSwitchScroll                ui.ScrollState
 	accountPartial                   bool
 	accountObservedAt                time.Time
+	claudeLoginWithdrawnAt           time.Time
 	accountInventory                 accountInventoryRead
 	savedAuth                        *savedAuthCheck
 	officialQuotaRun                 runner.ReadRun
@@ -433,7 +434,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 			a.overviewPending = false
 			a.failed = err != nil
 			if live && err != nil {
-				a.clearClaudeLoginObservations()
+				a.withdrawClaudeLoginObservations(a.Accounts)
 			}
 			if a.quickSwitchReadCancel == nil {
 				a.completeQuickSwitchRead(rows, partial, err)
@@ -446,10 +447,10 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				a.discardManagementReadings()
 				a.accountPartial = partial
 				a.accountObservedAt = completedAt
-				if live && !partial {
-					if !cachedOnly {
-						a.retainClaudeLoginObservations(rows)
-					}
+				if live && partial {
+					a.withdrawClaudeLoginObservations(rows)
+				} else if live {
+					a.reconcileClaudeLoginObservations(rows, cachedOnly)
 					a.retainManagedLogins(rows, completedAt)
 				}
 				a.replaceOverview(rows)

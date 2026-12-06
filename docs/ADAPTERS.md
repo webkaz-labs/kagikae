@@ -354,6 +354,9 @@ the tool unsupported because they do not move kae's stores.
 The explicit `kae quota codex` command reuses the managed App Server for a
 selected private shared-config store and requires the official routing origin
 in both account reads. See [quota semantics](CLI.md#kae-quota-semantics).
+The provider-enabled watch can use the same principal and quota exchange on
+an existing verified managed engine. The watch's receipt time describes when
+kae obtained the windows. See [Quota collection](SECURITY.md#quota-collection).
 
 [Browser login verification](CLI.md#codex-browser-login-verification) runs
 an owned stdio App Server with an empty temporary file-backed store. It
@@ -1898,7 +1901,10 @@ file with mode `0600` and one hard link, in a user-owned config directory with n
 group or other write bits set. It opens the directory and file without following
 their final symlinks and checks that they still match before skipping the write. See
 [CLI.md](CLI.md) § Claude statusline input for the shared-home scope and equal
-window ambiguity.
+window ambiguity. Account-owned bridge records can include private per-window
+lineage tied to the registered capture generation. A repeated alternation for
+one reset is exported as a conflict for that window only. Legacy records without
+lineage continue to use the original window fields.
 
 For Codex, the tail and any creator check use one open rollout, bounded by
 its size at the start of the read. The reading carries the modification time

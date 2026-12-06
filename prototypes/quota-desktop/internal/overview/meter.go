@@ -203,6 +203,9 @@ func (a *App) retainedQuotaSource(reading *Reading) string {
 }
 
 func (a *App) quotaEvidenceTime(reading *Reading, layout string) string {
+	if reading.Source == "app_server" && reading.Observation != nil && !reading.Observation.At.IsZero() {
+		return a.text("quotaAppServerReceived") + " " + reading.Observation.At.Local().Format(layout)
+	}
 	if recorded := reading.recordedAt(); !recorded.IsZero() {
 		return a.text("quotaRecordTime") + " " + recorded.Local().Format(layout)
 	}
@@ -293,7 +296,7 @@ func overviewPeriodSlots(row Account, windows []Window) []overviewPeriodSlot {
 func overviewMissingPeriods(row Account, windows []Window) []string {
 	var missing []string
 	for _, slot := range overviewPeriodSlots(row, windows) {
-		if slot.index >= 0 {
+		if slot.index >= 0 || row.statuslinePeriod().matches(slot.id) {
 			continue
 		}
 		_, superseded := row.rememberedPeriod(slot.id)
@@ -329,6 +332,9 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 			if slot.index >= 0 {
 				window := windows[slot.index]
 				a.overviewMeter(c, row, window, true, a.displayWindowStale(row, window, now), now)
+			} else if f := row.statuslinePeriod(); f.matches(slot.id) {
+				local := f.localAccount(row)
+				a.overviewMeter(c, local, f.Window, true, a.displayWindowStale(local, f.Window, now), now)
 			} else if remembered, ok := row.rememberedPeriod(slot.id); ok {
 				a.rememberedQuotaMeter(c, row, remembered, now)
 			} else {
@@ -336,6 +342,10 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 			}
 		}
 	})
+}
+
+func (a *App) statuslineConflictHint(reset time.Time) string {
+	return a.text("statuslineConflictHint") + " · " + a.recordedResetDescription(reset)
 }
 
 func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old bool, now time.Time) {
@@ -350,11 +360,15 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 		a.overviewReachedMeter(c, w, old, a.resetDescription(w, now, old))
 		return
 	}
-	countingDown := present && w.ResetsAt.After(now)
+	deadline := w.ResetsAt
 	value, description, color := "—", a.text("unknown"), t.TextMuted
 	if present {
 		value, description, color = usagePercent(w.Used), a.resetDescription(w, now, old), meterColor(c, w, old)
+	} else if reset := row.Usage.conflictReset(w.ID); reset.After(now) {
+		deadline = reset
+		value, description = a.text("statuslineConflict"), a.statuslineConflictHint(reset)
 	}
+	countingDown := deadline.After(now)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
 			caption := ui.Text(c, period).SingleLine().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
@@ -367,7 +381,7 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 				caption.Tooltip(a.text("weeklyPeriod"))
 			}
 			if countingDown {
-				a.overviewResetCountdown(c, w.ResetsAt.Sub(now), description)
+				a.overviewResetCountdown(c, deadline.Sub(now), description)
 			}
 			number := ui.Text(c, value).Shrink(0).SingleLine().Bold().FontSize(t.Rem(.85)).TextColor(color).
 				Description(description).Tooltip(description)
@@ -475,6 +489,11 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 		for _, slot := range slots {
 			i := slot.index
 			if i < 0 {
+				if f := row.statuslinePeriod(); f.matches(slot.id) {
+					local := f.localAccount(row)
+					a.overviewMeter(c, local, f.Window, true, a.displayWindowStale(local, f.Window, now), now)
+					continue
+				}
 				a.overviewMeter(c, row, Window{ID: slot.id}, false, false, now)
 				continue
 			}

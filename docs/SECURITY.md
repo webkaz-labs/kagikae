@@ -364,8 +364,20 @@ It sends no usage, session or login requests. It does not create a server or
 connect to the real-home upstream daemon. Codex retains control of its own
 discovery and automatic renewal. The only exported evidence is the
 account-scoped state described in [CLI.md](CLI.md) § kae quota Semantics.
-A failed observation supplies no state. Local-only mode and stdin projections
-do not use this path.
+A failed observation supplies no state. The login-only probe runs on scheduled
+reports. Local-only mode runs neither probe.
+
+The regular native and opt-in CLI watches can also read quota from the verified
+App Server. A combined login and quota check reuses one connection and the
+same time budget. It reads the principal on both sides of the quota request and
+requires the exact registered capture generation. The quota RPC is limited to
+terminal-local connections, where the terminal policy rejects account switching,
+and checks existing Codex automatic login maintenance consent immediately before
+sending. Codex may renew its own login within a quota request. It starts no server and
+uses the account's existing request cooldown. A debounced gap refresh can
+attempt the first resident check even when a recent other-source cache exists.
+The watch keeps only normalized windows and their original receipt time in
+memory. These observations do not write quota cache entries or history.
 
 `kae quota claude` is an explicit one-shot request through installed Claude
 Code. The child starts in an empty temporary working directory with its native
@@ -388,7 +400,11 @@ record with mode `0600` when the launch scope and identity agree. It ignores
 session IDs, transcript paths, credentials, and all other input fields. It makes
 no provider request and reads only identity metadata from older snapshots
 that lack an identity digest. Input with no valid windows keeps the previous
-record. Input with one valid window stores just that window.
+record. Input with one valid window stores just that window. Owned callbacks
+serialize updates and retain at most two distinct percentages per current reset
+deadline for the verified registration. If the callbacks alternate in that
+window, the local percentage is withheld. Independently attributed quota can
+supply that window. No session identifier or input payload is retained.
 The command never edits Claude settings or hooks. The user opts in by configuring
 their statusline and must compose an existing custom statusline themselves. The
 payload carries no account identity. For direct launches, the bridge takes a

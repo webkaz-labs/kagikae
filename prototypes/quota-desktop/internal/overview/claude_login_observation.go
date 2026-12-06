@@ -3,6 +3,9 @@ package overview
 import "time"
 
 type claudeLoginObservation struct {
+	withdrawn       bool
+	CheckStartedAt  time.Time `json:"check_started_at"`
+	CheckedAt       time.Time `json:"checked_at"`
 	State           string    `json:"state"`
 	ObservedAt      time.Time `json:"observed_at,omitempty"`
 	LatestExpiresAt time.Time `json:"latest_expires_at,omitempty"`
@@ -12,9 +15,12 @@ func (o *claudeLoginObservation) checked(tool string, selection, now time.Time) 
 	if o == nil || tool != "claude" {
 		return nil
 	}
+	if o.CheckStartedAt.IsZero() || o.CheckedAt.Before(o.CheckStartedAt) || o.CheckedAt.After(now) {
+		return &claudeLoginObservation{State: "unverified"}
+	}
 	switch o.State {
 	case "dated", "date_not_reported":
-		if !selection.IsZero() && !selection.After(now) && !o.ObservedAt.IsZero() && !o.ObservedAt.After(now) && (o.State == "dated") == !o.LatestExpiresAt.IsZero() {
+		if !selection.IsZero() && !selection.After(o.CheckedAt) && !o.ObservedAt.IsZero() && !o.ObservedAt.After(o.CheckedAt) && (o.State == "dated") == !o.LatestExpiresAt.IsZero() {
 			return o
 		}
 	case "not_observed", "unverified":
@@ -25,27 +31,108 @@ func (o *claudeLoginObservation) checked(tool string, selection, now time.Time) 
 	return &claudeLoginObservation{State: "unverified"}
 }
 
-func (a *App) clearClaudeLoginObservations() {
-	for i := range a.Accounts {
-		a.Accounts[i].SharedLoginObservation = nil
+func unverifiedClaudeLogin(start, end time.Time) *claudeLoginObservation {
+	return &claudeLoginObservation{State: "unverified", CheckStartedAt: start, CheckedAt: end, withdrawn: true}
+}
+
+func (row Account) hasClaudeLoginBinding() bool {
+	return row.Tool == "claude" && (!row.QuotaGeneration.IsZero() || !row.SharedConfigLoginAt.IsZero() || row.SharedLoginObservation != nil)
+}
+
+func (a *App) withdrawClaudeLoginObservations(rows []Account) {
+	cutoff := a.claudeLoginWithdrawnAt
+	for _, at := range []time.Time{a.Now(), a.accountObservedAt} {
+		if at.After(cutoff) {
+			cutoff = at
+		}
+	}
+	for _, row := range a.Accounts {
+		if prior := row.SharedLoginObservation; prior != nil && prior.CheckedAt.After(cutoff) {
+			cutoff = prior.CheckedAt
+		}
+	}
+	a.claudeLoginWithdrawnAt = cutoff
+	for i := range rows {
+		row := &rows[i]
+		if row.hasClaudeLoginBinding() {
+			row.SharedLoginObservation = unverifiedClaudeLogin(cutoff, cutoff)
+		}
 	}
 }
 
-func (a *App) retainClaudeLoginObservations(rows []Account) {
+// Scheduled and cached reads can overlap across processes. A conflicting
+// status can establish a date only when its check began after the prior check.
+func mergeClaudeLoginChecks(old, next *claudeLoginObservation, now time.Time) *claudeLoginObservation {
+	if next == nil || next.CheckedAt.IsZero() || old != nil && old.CheckedAt.IsZero() {
+		return unverifiedClaudeLogin(now, now)
+	}
+	if old == nil {
+		return next
+	}
+	if old.CheckedAt.Before(next.CheckStartedAt) {
+		return next
+	}
+	if next.CheckedAt.Before(old.CheckStartedAt) {
+		return old
+	}
+	if old.State == next.State && old.ObservedAt.Equal(next.ObservedAt) && old.LatestExpiresAt.Equal(next.LatestExpiresAt) {
+		if old.CheckedAt.After(next.CheckedAt) {
+			return old
+		}
+		return next
+	}
+	start, end := old.CheckStartedAt, old.CheckedAt
+	if next.CheckStartedAt.Before(start) {
+		start = next.CheckStartedAt
+	}
+	if next.CheckedAt.After(end) {
+		end = next.CheckedAt
+	}
+	return unverifiedClaudeLogin(start, end)
+}
+
+func (a *App) reconcileClaudeLoginObservations(rows []Account, checked bool) {
 	previous := indexAccounts(a.Accounts)
+	now := a.Now()
 	for i := range rows {
 		row := &rows[i]
-		old := previous[row.key()]
+		next := row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, now)
 		row.SharedLoginObservation = nil
-		if row.Tool == "claude" && !row.SharedConfigLoginAt.IsZero() && row.SharedConfigLoginAt.Equal(old.SharedConfigLoginAt) &&
-			sameAccountRegistration(*row, old) && row.QuotaState != "credential_changed" && row.QuotaState != "clock_reversed" {
-			row.SharedLoginObservation = old.SharedLoginObservation
+		if row.Tool != "claude" {
+			continue
+		}
+		if next != nil && !next.CheckStartedAt.IsZero() && !next.CheckStartedAt.After(a.claudeLoginWithdrawnAt) {
+			next = unverifiedClaudeLogin(a.claudeLoginWithdrawnAt, a.claudeLoginWithdrawnAt)
+		}
+		if row.QuotaState == "credential_changed" || row.QuotaState == "clock_reversed" {
+			row.SharedLoginObservation = unverifiedClaudeLogin(now, now)
+			continue
+		}
+		old := previous[row.key()]
+		prior := old.SharedLoginObservation.checked(row.Tool, old.SharedConfigLoginAt, now)
+		sameRegistration := sameAccountRegistration(*row, old)
+		if prior != nil && (!sameRegistration || !row.SharedConfigLoginAt.Equal(old.SharedConfigLoginAt)) {
+			if !checked {
+				row.SharedLoginObservation = unverifiedClaudeLogin(now, now)
+				continue
+			}
+			if sameRegistration && next != nil && !next.CheckedAt.IsZero() && next.CheckedAt.Before(prior.CheckStartedAt) {
+				row.SharedConfigLoginAt, row.SharedLoginObservation = old.SharedConfigLoginAt, prior
+				continue
+			}
+			// Only the previous interval can be carried to a different binding.
+			prior = unverifiedClaudeLogin(prior.CheckStartedAt, prior.CheckedAt)
+		}
+		if checked && (prior != nil || next != nil || row.hasClaudeLoginBinding()) {
+			row.SharedLoginObservation = mergeClaudeLoginChecks(prior, next, now)
+		} else {
+			row.SharedLoginObservation = prior
 		}
 	}
 }
 
 func (a *App) sharedLoginCompact(row Account) string {
-	if o := row.SharedLoginObservation; o != nil {
+	if o := row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()); o != nil {
 		switch o.State {
 		case "dated":
 			return a.text("claudeSharedDeadlineCompact") + " " + o.LatestExpiresAt.Local().Format("01/02")

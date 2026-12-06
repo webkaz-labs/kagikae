@@ -205,11 +205,11 @@ func printPinsReport(app *App, report *pinsReport, color bool) {
 // buildLsWith is buildLs over a state.json read the caller shares with the
 // place groups.
 func buildLsWith(ctx context.Context, app *App, loaded loadedState) (*lsReport, error) {
-	return buildLsWithUsage(ctx, app, loaded, false)
+	return buildLsWithUsage(ctx, app, loaded, false, false)
 }
 
-func buildLsWithUsage(ctx context.Context, app *App, loaded loadedState, cachedOnly bool) (*lsReport, error) {
-	items, st, shared, err := buildAccountItemsWithUsage(ctx, app, "", loaded, cachedOnly)
+func buildLsWithUsage(ctx context.Context, app *App, loaded loadedState, cachedOnly, reportDeadline bool) (*lsReport, error) {
+	items, st, shared, err := buildAccountItemsWithUsage(ctx, app, "", loaded, cachedOnly, reportDeadline)
 	if err != nil {
 		return nil, err
 	}
@@ -244,11 +244,11 @@ func (app *App) readState() loadedState {
 // buildAccountItemsWith is buildAccountItems over a shared state read. The
 // config error still comes first, as it did when this read state itself.
 func buildAccountItemsWith(ctx context.Context, app *App, tool string, loaded loadedState) ([]accountItem, *state.State, error) {
-	items, st, _, err := buildAccountItemsWithUsage(ctx, app, tool, loaded, false)
+	items, st, _, err := buildAccountItemsWithUsage(ctx, app, tool, loaded, false, false)
 	return items, st, err
 }
 
-func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, loaded loadedState, cachedOnly bool) ([]accountItem, *state.State, *usageJSON, error) {
+func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, loaded loadedState, cachedOnly, reportDeadline bool) ([]accountItem, *state.State, *usageJSON, error) {
 	if err := app.requireConfig(); err != nil {
 		return nil, nil, nil, err
 	}
@@ -289,7 +289,7 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	defer cancelObservation()
 	for i := range items {
 		items[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, captured[i], now)
-		if cachedOnly && app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "1" {
+		if reportDeadline {
 			items[i].SharedLoginObservation = app.readClaudeLoginObservation(observationCtx, captured[i], now)
 		}
 	}

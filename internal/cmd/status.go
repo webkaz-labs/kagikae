@@ -558,7 +558,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		}
 		row := []string{item.Tool, name, "-", "-"}
 		usage := item.Usage
-		if usage == nil || len(usage.Windows) == 0 {
+		if usage == nil || len(usage.Windows) == 0 && len(usage.Conflicts) == 0 {
 			hasAge = true
 			rows = append(rows, append(row, dim(l10n.Sprintf("no reading"), color)))
 			continue
@@ -572,7 +572,9 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			age = dim(l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed))), color)
 			hasAge = true
 		}
-		for _, part := range usagelimit.Parts(usage.Windows, now) {
+		parts := append(usagelimit.Parts(usage.Windows, now), usage.conflictParts(now)...)
+		parts = append(parts, usage.statuslineParts(now)...)
+		for _, part := range parts {
 			cell := subscriptionWindowCell(part, color, full)
 			switch {
 			case part.Label == "5h" && row[fiveHourColumn] == "-":
@@ -662,6 +664,33 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 func subscriptionWindowPair(short, weekly string, color bool) string {
 	return dim("5h", color) + " " + dimUnknown(short, color) +
 		usagelimit.Separator + dim("7d", color) + " " + dimUnknown(weekly, color)
+}
+
+func (u *usageJSON) statuslineParts(now time.Time) []usagelimit.Part {
+	f := u.StatuslineFallback
+	if f == nil {
+		return nil
+	}
+	parts := usagelimit.Parts([]usagelimit.Window{f.Window}, now)
+	for i := range parts {
+		parts[i].Percent += " · " + l10n.Sprintf("local usage reading") + " " + f.ObservedAt.Local().Format(time.RFC3339)
+	}
+	return parts
+}
+
+func (u *usageJSON) conflictParts(now time.Time) []usagelimit.Part {
+	var parts []usagelimit.Part
+	for _, conflict := range u.Conflicts {
+		if !conflict.ResetsAt.After(now) {
+			continue
+		}
+		window := usagelimit.Window{ID: conflict.ID}
+		parts = append(parts, usagelimit.Part{
+			Label: window.Label(), Percent: l10n.Sprintf("conflicting readings"), Level: usagelimit.LevelHigh,
+			ResetsAt: conflict.ResetsAt, Reset: usagelimit.CompactDuration(conflict.ResetsAt.Sub(now)),
+		})
+	}
+	return parts
 }
 
 func subscriptionWindowCell(part usagelimit.Part, color, full bool) string {

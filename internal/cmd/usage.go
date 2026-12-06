@@ -46,7 +46,11 @@ type usageView struct {
 	Delivery              string
 	ResponseAt            time.Time
 	RecordedAt            time.Time
+	Conflicts             []usagelimit.WindowConflict
+	statuslineFallback    *statuslineFallback
+	statuslineFileAt      time.Time
 	statusline            bool
+	statuslineLaterReset  bool
 	hasElapsedCodexWindow bool
 	displayWindows        []usagelimit.Window
 }
@@ -92,7 +96,7 @@ func (v usageView) report() *usageJSON {
 	if len(v.displayWindows) != 0 {
 		windows = v.displayWindows
 	}
-	if len(windows) == 0 {
+	if len(windows) == 0 && len(v.Conflicts) == 0 {
 		return nil
 	}
 	observed := ""
@@ -111,9 +115,15 @@ func (v usageView) report() *usageJSON {
 			observation.RecordedAt = v.RecordedAt.UTC().Format(time.RFC3339Nano)
 		}
 	}
+	normalized := usagelimit.Normalize(windows)
+	if normalized == nil {
+		normalized = []usagelimit.Window{}
+	}
 	return &usageJSON{
-		Source: v.Source, ObservedAt: observed,
-		Windows:     usagelimit.Normalize(windows),
+		StatuslineFallback: v.statuslineFallback,
+		Conflicts:          unresolvedStatuslineConflicts(v.Conflicts, windows),
+		Source:             v.Source, ObservedAt: observed,
+		Windows:     normalized,
 		Observation: observation,
 		recordedAt:  v.RecordedAt,
 	}
@@ -129,11 +139,13 @@ type usageObservation struct {
 
 // usageJSON is the additive `usage` object on account and status rows.
 type usageJSON struct {
-	Source      string              `json:"source"`
-	ObservedAt  string              `json:"observed_at,omitempty"`
-	Windows     []usagelimit.Window `json:"windows"`
-	Observation *usageObservation   `json:"observation,omitempty"`
-	recordedAt  time.Time
+	StatuslineFallback *statuslineFallback         `json:"statusline_fallback,omitempty"`
+	Conflicts          []usagelimit.WindowConflict `json:"window_conflicts,omitempty"`
+	Source             string                      `json:"source"`
+	ObservedAt         string                      `json:"observed_at,omitempty"`
+	Windows            []usagelimit.Window         `json:"windows"`
+	Observation        *usageObservation           `json:"observation,omitempty"`
+	recordedAt         time.Time
 }
 
 type usageHome struct {
@@ -219,7 +231,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 	var probe []account.Account
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
-		if !views[key].empty() {
+		if !views[key].empty() || len(views[key].Conflicts) != 0 {
 			continue
 		}
 		entry, found := cache.byAccount(acc.Tool, acc.Name)
@@ -302,7 +314,7 @@ func (app *App) cachedAccountUsages(ctx context.Context, captured []account.Acco
 func replayCachedUsage(views map[toolAccount]usageView, captured []account.Account, now time.Time, cache *usageCache) map[toolAccount]usageView {
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
-		if !views[key].empty() {
+		if !views[key].empty() || len(views[key].Conflicts) != 0 {
 			continue
 		}
 		if entry, ok := cache.byAccount(acc.Tool, acc.Name); ok {
@@ -439,6 +451,14 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 			continue
 		}
 		local, ok := views[key]
+		if local.statuslineLaterReset {
+			continue
+		}
+		if len(local.Conflicts) != 0 {
+			cache.upsert(entry)
+			views[key] = cachedUsageView(entry, entry.Windows, now).withStatusline(local)
+			continue
+		}
 		projected, hasFile := display.newest[key]
 		olderCodexRecord := useCodexRecordTime && acc.Tool == constants.ToolCodex && hasFile &&
 			!projected.RecordedAt.IsZero() && projected.RecordedAt.Before(entry.ObservedAt)

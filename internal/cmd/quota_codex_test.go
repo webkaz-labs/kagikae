@@ -20,6 +20,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 const (
@@ -433,6 +434,8 @@ func TestManagedCodexLoginRequiresVerifiedServerAndAccount(t *testing.T) {
 		initialized, stale bool
 	}{
 		{"matching sign-in", officialQuotaFixturePrincipal(officialQuotaFixtureUser), constants.QuotaManagedLoginSignedIn, true, false},
+		{"automatic renewal declined", officialQuotaFixturePrincipal(officialQuotaFixtureUser), constants.QuotaManagedLoginSignedIn, true, false},
+		{"shared client may switch on the server", officialQuotaFixturePrincipal(officialQuotaFixtureUser), constants.QuotaManagedLoginSignedIn, true, false},
 		{"explicitly signed out", `{"account":null,"requiresOpenaiAuth":true}`, constants.QuotaManagedLoginRequired, true, false},
 		{"other sign-in", officialQuotaFixturePrincipal(officialQuotaFixtureOtherUser), "", true, false},
 		{"missing account field", `{"requiresOpenaiAuth":true}`, "", true, false},
@@ -442,40 +445,20 @@ func TestManagedCodexLoginRequiresVerifiedServerAndAccount(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, map[string]string{"CODEX_HOME": filepath.Join(t.TempDir(), "unmanaged")})
+			writeFile(t, app.ConfigPath, fmt.Sprintf("version = 1\nautomatic_login_maintenance = %t\n", tc.name != "automatic renewal declined"))
 			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
 			home := app.codexSharedRunHome("main")
 			payload, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, app.Now().Add(-time.Hour))
 			writeFile(t, filepath.Join(home, "auth.json"), string(payload))
 			holdQuotaFixtureLease(t, app, "codex-shared-run-main")
 			mode := constants.RunConnectionTerminalLocal
+			if tc.name == "shared client may switch on the server" {
+				mode = constants.RunConnectionShared
+			}
 			var socket string
 			var done <-chan error
 			if tc.initialized && !tc.stale {
-				socket, done = wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
-					if err := peer.Upgrade(); err != nil {
-						return err
-					}
-					for _, step := range []struct{ request, reply string }{
-						{`{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_quota_probe","version":"0.1.0"}}}`, `{"id":1,"result":{}}`},
-						{`{"method":"initialized"}`, ""},
-						{`{"id":2,"method":"account/read","params":{"refreshToken":false}}`, `{"id":2,"result":` + tc.result + `}`},
-					} {
-						frame, err := peer.ReadFrame()
-						if err != nil || frame.Op != wsrpctest.OpText || string(frame.Payload) != step.request {
-							return fmt.Errorf("unexpected account status request: %q, %v", frame.Payload, err)
-						}
-						if step.reply != "" {
-							if err := peer.Send(wsrpctest.Text(step.reply)); err != nil {
-								return err
-							}
-						}
-					}
-					frame, err := peer.ReadFrame()
-					if err != nil || frame.Op != wsrpctest.OpClose {
-						return fmt.Errorf("wanted no further requests, got %q: %v", frame.Payload, err)
-					}
-					return nil
-				})
+				socket, done = serveManagedCodexWatch(t, tc.result, "")
 			} else {
 				socket, _ = wsrpctest.ServeEach(t, func(*wsrpctest.Peer) {})
 				app.dialUnix = func(context.Context, string, string) (net.Conn, error) {
@@ -498,7 +481,12 @@ func TestManagedCodexLoginRequiresVerifiedServerAndAccount(t *testing.T) {
 				{Tool: constants.ToolCodex, Account: "main", Credential: "expiring", generation: accountGeneration(capturedAt)},
 				{Tool: constants.ToolCodex, Account: "side"},
 			}}
-			app.reportManagedCodexLogins(t.Context(), &report)
+			collector := newQuotaCollector(app)
+			if tc.name != "matching sign-in" {
+				collector.managedCodexReadings = make(map[string]managedCodexQuotaReading)
+				report.Accounts[0].managedQuotaDue = true
+			}
+			collector.observeManagedCodex(t.Context(), &report, true)
 			if done != nil {
 				if err := <-done; err != nil {
 					t.Fatal(err)
@@ -509,5 +497,143 @@ func TestManagedCodexLoginRequiresVerifiedServerAndAccount(t *testing.T) {
 				t.Fatalf("first row = %+v, second row = %+v; want managed login %q on the first only", first, second, tc.want)
 			}
 		})
+	}
+}
+
+func serveManagedCodexWatch(t *testing.T, principal, quota string) (string, <-chan error) {
+	t.Helper()
+	return wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
+		if err := peer.Upgrade(); err != nil {
+			return err
+		}
+		type step struct{ request, reply string }
+		steps := []step{
+			{`{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_quota_probe","version":"0.1.0"}}}`, `{"id":1,"result":{}}`},
+			{`{"method":"initialized"}`, ""},
+			{`{"id":2,"method":"account/read","params":{"refreshToken":false}}`, `{"id":2,"result":` + principal + `}`},
+		}
+		if quota != "" {
+			steps = append(steps, step{`{"id":3,"method":"account/rateLimits/read"}`, `{"id":3,"result":` + quota + `}`},
+				step{`{"id":4,"method":"account/read","params":{"refreshToken":false}}`, `{"id":4,"result":` + principal + `}`})
+		}
+		for _, step := range steps {
+			frame, err := peer.ReadFrame()
+			if err != nil || frame.Op != wsrpctest.OpText || string(frame.Payload) != step.request {
+				return fmt.Errorf("unexpected account status request: %q, %v", frame.Payload, err)
+			}
+			if step.reply != "" {
+				if err := peer.Send(wsrpctest.Text(step.reply)); err != nil {
+					return err
+				}
+			}
+		}
+		frame, err := peer.ReadFrame()
+		if err != nil || frame.Op != wsrpctest.OpClose {
+			return fmt.Errorf("wanted no further requests, got %q: %v", frame.Payload, err)
+		}
+		return nil
+	})
+}
+
+func TestQuotaWatchManagedCodexReplacesRecentCacheOnRefresh(t *testing.T) {
+	env := map[string]string{constants.QuotaManagedCodexServerEnv: "1", constants.QuotaManagedLoginEnv: "1", constants.QuotaRefreshGapsEnv: "1"}
+	app := testApp(t, env)
+	writeFile(t, app.ConfigPath, "version = 1\nautomatic_login_maintenance = true\n")
+	captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+	if err := app.saveActive(map[string]string{constants.ToolCodex: "main"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	capturedAt := app.Now()
+	now := capturedAt.Add(24 * time.Hour)
+	app.Now = func() time.Time { return now }
+	reset := now.Add(5 * 24 * time.Hour)
+	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
+		Tool: constants.ToolCodex, Account: "main", CapturedAt: capturedAt, ObservedAt: now.Add(-8 * time.Minute), Origin: constants.UsageOriginRemote,
+		Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 48, ResetsAt: reset}},
+	}}})
+	home := app.codexSharedRunHome("main")
+	payload, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, now.Add(-time.Hour))
+	writeFile(t, filepath.Join(home, "auth.json"), string(payload))
+	holdQuotaFixtureLease(t, app, "codex-shared-run-main")
+	quota := fmt.Sprintf(`{"accountId":%q,"rateLimits":{"primary":null,"secondary":{"usedPercent":51,"windowDurationMins":10080,"resetsAt":%d}}}`, officialQuotaFixtureWorkspace, reset.Unix())
+	socket, done := serveManagedCodexWatch(t, officialQuotaFixturePrincipal(officialQuotaFixtureUser), quota)
+	mode := constants.RunConnectionTerminalLocal
+	current := pointOfficialQuotaFixtureAtSocket(t, home, socket, os.Getpid(), mode)
+	observeOfficialQuotaFixtureTerminal(t, app, mode, runner.CodexAppServerGeneration(current, os.Getpid()))
+	ticks := make(chan time.Time)
+	close(ticks)
+	prevDial := app.dialUnix
+	app.dialUnix = func(context.Context, string, string) (net.Conn, error) {
+		t.Fatal("local-only watch dialed a resident engine")
+		return nil, os.ErrPermission
+	}
+	code, local, stderr := captureBoth(t, func() int { return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks, nil) })
+	if code != 0 || !strings.Contains(local, `"used_percent":48`) {
+		t.Fatalf("local-only status %d: %s%s", code, local, stderr)
+	}
+	delete(env, constants.QuotaManagedCodexServerEnv)
+	delete(env, constants.QuotaManagedLoginEnv)
+	code, plain, stderr := captureBoth(t, func() int {
+		return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, ticks, quotaFlags{includeLocalUsage: true}, nil)
+	})
+	if code != 0 || !strings.Contains(plain, `"used_percent":48`) || strings.Contains(plain, `"app_server"`) {
+		t.Fatalf("default watch status %d: %s%s", code, plain, stderr)
+	}
+	env[constants.QuotaManagedCodexServerEnv], env[constants.QuotaManagedLoginEnv] = "1", "1"
+	app.dialUnix = prevDial
+
+	// Connect the terminal after the first scheduled report, before the activation refresh.
+	ref := filepath.Join(home, codexTUIReference)
+	if err := os.Rename(ref, ref+".pending"); err != nil {
+		t.Fatal(err)
+	}
+	started := false
+	app.Env.Getenv = func(key string) string {
+		if key == constants.QuotaRefreshGapsEnv && !started {
+			if err := os.Rename(ref+".pending", ref); err != nil {
+				t.Fatal(err)
+			}
+			started = true
+		}
+		return env[key]
+	}
+	refresh := &quotaRefreshInput{ready: make(chan struct{}, 2)}
+	refresh.ready <- struct{}{}
+	refresh.ready <- struct{}{}
+	close(refresh.ready)
+	code, stdout, stderr := captureBoth(t, func() int {
+		return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, make(chan time.Time), quotaFlags{includeLocalUsage: true}, refresh)
+	})
+	if code != 0 {
+		t.Fatalf("watch status %d: %s%s", code, stdout, stderr)
+	}
+	lines := strings.Split(strings.TrimSpace(stdout), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("got %d watch reports: %s", len(lines), stdout)
+	}
+	for i, line := range lines {
+		var report quotaSnapshot
+		if err := json.Unmarshal([]byte(line), &report); err != nil || len(report.Accounts) != 1 {
+			t.Fatalf("report %d: %s (%v)", i, line, err)
+		}
+		row := report.Accounts[0]
+		want := 48.0
+		if i >= 2 {
+			want = 51
+		}
+		if row.Account != "main" || row.Active == nil || !*row.Active || row.Usage == nil || len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != want || !row.Usage.Windows[0].ResetsAt.Equal(reset) {
+			t.Fatalf("report %d: %s", i, line)
+		}
+		if i >= 2 && (row.Usage.Source != constants.UsageSourceAppServer || row.Usage.Observation == nil || row.Usage.Observation.At != now.Format(time.RFC3339Nano) || len(row.Forecasts) != 0) {
+			t.Fatalf("resident projection %d: %s", i, line)
+		}
+		t.Logf("snapshot %d: %s %s, %s %.0f%% used, reset %s", i, row.Usage.Source, row.Usage.ObservedAt, row.Usage.Windows[0].ID, want, reset.Format(time.RFC3339))
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	history, err := loadQuotaHistory(app.quotaHistoryFile())
+	if err != nil || len(history.Samples) != 0 || strings.Contains(stdout, officialQuotaFixtureWorkspace) || strings.Contains(stdout, officialQuotaFixtureUser) {
+		t.Fatal("resident response entered history or exposed private identifiers", err)
 	}
 }

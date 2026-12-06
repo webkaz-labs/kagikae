@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Claude account listings and the menu-bar app flag conflicting statusline
+  percentages per reset window. JSON can include `window_conflicts` for the
+  affected periods.
+
+- The Native quota watch can replace stale Codex quota from a verified
+  terminal-local App Server when automatic Codex login maintenance is enabled.
+  Opted-in CLI watches identify this reading as `app_server`.
+
 - On macOS, Codex shared-config startup can recover an orphaned App Server
   reference when the process checks find no matching socket or working directory
   even if a process has the directory open through a file descriptor.

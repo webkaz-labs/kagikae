@@ -145,11 +145,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
-	if !a.watchChecksClaudeDeadline(snapshot, sharedTrial) {
-		a.retainClaudeLoginObservations(rows)
-	} else if a.accountInventory.cancel != nil {
-		a.accountInventory.watchCheckedClaudeLogin = true
-	}
+	a.reconcileClaudeLoginObservations(rows, a.watchChecksClaudeDeadline(snapshot, sharedTrial))
 	incompleteAuth := a.retainUnprobedWatchAuthentication(rows, sharedTrial)
 	if snapshot.RefreshProjection {
 		a.retainManagedLogins(rows, a.Now())
@@ -408,6 +404,11 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		}
 		if row.Usage == nil {
 			continue
+		}
+		for _, conflict := range row.Usage.WindowConflicts {
+			if untilReset := conflict.ResetsAt.Sub(now); untilReset > 0 {
+				delay = min(delay, untilReset)
+			}
 		}
 		if freshnessAt := row.Usage.displayObservationTime(); !freshnessAt.IsZero() {
 			if untilDisplayStale := freshnessAt.Add(quotaDisplayFreshness).Sub(now); untilDisplayStale > 0 {

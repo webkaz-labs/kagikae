@@ -22,7 +22,7 @@ func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
 	row := func(observation, selection string) string {
 		fields := fmt.Sprintf(`"tool":"claude","account":"side","active":false,"credential":"stale","shared_config_login_at":%q,"quota_generation":%q`, selection, registered)
 		if observation != "" {
-			fields += `,"shared_config_login_observation":` + observation
+			fields += `,"shared_config_login_observation":{"check_started_at":"2026-11-16T08:00:00Z","checked_at":"2026-11-16T08:01:00Z",` + observation[1:]
 		}
 		return fields
 	}
@@ -51,6 +51,7 @@ func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
 				{`{"state":"date_not_reported","observed_at":"2999-11-16T07:00:00Z"}`, updated},
 				{"", updated},
 			} {
+				a.Accounts = nil
 				fields := row(tc.receipt, selected)
 				if origin == "cached inventory" {
 					raw := fmt.Sprintf(`{"schema_version":1,"global_isolated":[],"accounts":[{%s}]}`, fields)
@@ -114,7 +115,7 @@ func TestClaudeLoginObservationRefreshBoundaries(t *testing.T) {
 			a.collectionState = "collecting"
 			a.Collector = &Collector{}
 			at := testNow.Add(-time.Hour)
-			receipt := &claudeLoginObservation{State: "dated", ObservedAt: at, LatestExpiresAt: at.Add(30 * 24 * time.Hour)}
+			receipt := &claudeLoginObservation{State: "dated", CheckStartedAt: at, CheckedAt: at, ObservedAt: at, LatestExpiresAt: at.Add(30 * 24 * time.Hour)}
 			frame := quotaSnapshot{
 				Phase: "complete", ObservedAt: testNow, SelectionState: "known", Isolated: &[]isolatedSelection{},
 				Accounts: []quotaAccount{{Tool: "claude", Name: "side", Active: new(false), QuotaGeneration: quotaRecordTime{Time: at.Add(-time.Hour)}, SharedConfigLoginAt: at, SharedLoginObservation: receipt}},
@@ -157,7 +158,7 @@ func TestQueuedInventoryCannotReviveUnverifiedClaudeLogin(t *testing.T) {
 	t.Cleanup(a.Close)
 	queue := make(chan func(), 1)
 	a.Publish = func(fn func()) { queue <- fn }
-	const raw = `{"schema_version":1,"global_isolated":[],"accounts":[{"tool":"claude","account":"side","active":true,"shared_config_login_at":"2026-11-15T04:00:00Z","quota_generation":"2026-11-14T04:00:00Z","shared_config_login_observation":{"state":"dated","observed_at":"2026-11-16T07:00:00Z","latest_expires_at":"2027-04-10T11:00:00Z"}}]}`
+	const raw = `{"schema_version":1,"global_isolated":[],"accounts":[{"tool":"claude","account":"side","active":true,"shared_config_login_at":"2026-11-15T04:00:00Z","quota_generation":"2026-11-14T04:00:00Z","shared_config_login_observation":{"check_started_at":"2026-11-16T08:00:00Z","checked_at":"2026-11-16T08:01:00Z","state":"dated","observed_at":"2026-11-16T07:00:00Z","latest_expires_at":"2027-04-10T11:00:00Z"}}]}`
 	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		return runner.ReadResult{Stdout: []byte(raw)}, nil
 	})
@@ -173,7 +174,7 @@ func TestQueuedInventoryCannotReviveUnverifiedClaudeLogin(t *testing.T) {
 	late := receiveUpdate(t, queue)
 	frame := quotaSnapshot{Phase: "complete", ObservedAt: testNow, SelectionState: "known", Isolated: &[]isolatedSelection{}, Accounts: []quotaAccount{{
 		Tool: row.Tool, Name: row.Name, Active: new(true), QuotaGeneration: row.QuotaGeneration, SharedConfigLoginAt: row.SharedConfigLoginAt,
-		SharedLoginObservation: &claudeLoginObservation{State: "unverified"},
+		SharedLoginObservation: &claudeLoginObservation{State: "unverified", CheckStartedAt: testNow, CheckedAt: testNow},
 	}}}
 	a.applyQuota(frame)
 	late()

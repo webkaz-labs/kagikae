@@ -3,6 +3,7 @@ package l10n
 // jaReports renders the human reports on stdout: tables, headers and summaries.
 // Keys are grouped by source file.
 var jaReports = map[string]string{
+	"%s readings conflict":                                       "%s の使用率が一致しません",
 	"The mise shared login registration is enabled.":             "mise の共有ログイン登録が有効です。",
 	"The mise shared login registration is disabled.":            "mise の共有ログイン登録が無効です。",
 	"Waiting for active Codex turns to finish before switching.": "アカウントを切り替える前に、実行中の Codex ターンが終わるのを待っています。",
@@ -295,17 +296,18 @@ var jaReports = map[string]string{
 
 	// Subscription usage table (status.go).
 	"Subscription usage: used %% (time to reset)": "利用枠: 使用率（リセットまで）",
-	"Other windows": "その他の枠",
-	"%s reset":      "%s リセット",
-	"Sun":           "日",
-	"Mon":           "月",
-	"Tue":           "火",
-	"Wed":           "水",
-	"Thu":           "木",
-	"Fri":           "金",
-	"Sat":           "土",
-	"Reading age":   "記録の経過",
-	"no reading":    "記録なし",
+	"Other windows":        "その他の枠",
+	"%s reset":             "%s リセット",
+	"Sun":                  "日",
+	"Mon":                  "月",
+	"Tue":                  "火",
+	"Wed":                  "水",
+	"Thu":                  "木",
+	"Fri":                  "金",
+	"Sat":                  "土",
+	"Reading age":          "記録の経過",
+	"no reading":           "記録なし",
+	"conflicting readings": "不一致",
 
 	// Table cells (status.go, credentialCell and printSubscriptionUsage).
 	"present":         "あり",

@@ -114,7 +114,7 @@ type quotaPercentages struct {
 
 func validSharedClaudeQuota(u *Reading, fields *quotaPercentages) bool {
 	if u == nil || fields == nil || u.Source != "local" || !u.hasLocalQuotaProvenance() ||
-		u.ObservedAt.IsZero() ||
+		u.ObservedAt.IsZero() || u.StatuslineFallback != nil || len(u.WindowConflicts) != 0 ||
 		!u.recordedAt().IsZero() || len(u.Windows) == 0 || len(u.Windows) > 2 ||
 		len(fields.Windows) != len(u.Windows) {
 		return false
@@ -205,7 +205,8 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		}
 	}
 	seen := map[string]bool{}
-	recordTimeLimit := time.Now()
+	receivedAt := time.Now()
+	recordTimeLimit := receivedAt
 	if v.ObservedAt.Before(recordTimeLimit) {
 		recordTimeLimit = v.ObservedAt
 	}
@@ -222,7 +223,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			if a.Tool != "claude" || v.Phase != "complete" || v.RefreshProjection {
 				return quotaSnapshot{}, errRead
 			}
-			a.SharedLoginObservation = a.SharedLoginObservation.checked(a.Tool, a.SharedConfigLoginAt, recordTimeLimit)
+			a.SharedLoginObservation = a.SharedLoginObservation.checked(a.Tool, a.SharedConfigLoginAt, receivedAt)
 		}
 		key := a.Tool + "/" + a.Name
 		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[key] || a.Forecasts == nil || !slices.Contains([]string{"sampled", "cooldown", "cache_replay", "unavailable", "request_failed", "credential_changed", "clock_reversed", "pending"}, a.State) || (a.Active != nil) != (v.SelectionState == "known") {
@@ -236,7 +237,15 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		windows := map[string]bool{}
 		if a.Usage != nil {
 			u := a.Usage
-			if u.Source != "cache" && u.Source != "local" || u.Windows == nil {
+			if u.Windows == nil || !u.validStatuslineEvidence(a.Tool, recordTimeLimit) {
+				return quotaSnapshot{}, errRead
+			}
+			if u.Source == "app_server" {
+				if a.Tool != "codex" || a.State != "sampled" || v.Phase != "complete" || len(a.Forecasts) != 0 ||
+					len(u.Windows) == 0 || !u.Observation.hasResponseBy(recordTimeLimit) {
+					return quotaSnapshot{}, errRead
+				}
+			} else if u.Source != "cache" && u.Source != "local" {
 				return quotaSnapshot{}, errRead
 			}
 			for _, w := range u.Windows {

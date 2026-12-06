@@ -594,8 +594,8 @@ func TestCLIQuotaChoosesCurrentCacheForStaleLocalRecord(t *testing.T) {
 					wantLocalAt = now.Add(-time.Hour)
 				}
 				raw := fmt.Appendf(nil, `{"rate_limits":{"seven_day":{"used_percentage":29,"resets_at":%d}}}`, now.Add(72*time.Hour).Unix())
-				if _, err := formatClaudeStatusline(raw, wantLocalAt, func() (string, string) {
-					return dir, acc.ClaudeIdentityDigest
+				if _, err := formatClaudeStatusline(raw, wantLocalAt, func() claudeadapter.StatuslineDestination {
+					return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: acc.CapturedAt}
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -622,7 +622,7 @@ func TestCLIQuotaChoosesCurrentCacheForStaleLocalRecord(t *testing.T) {
 				return nil, nil
 			})}
 			for _, cachedOnly := range []bool{true, false} {
-				report, err := buildLsWithUsage(t.Context(), app, app.readState(), cachedOnly)
+				report, err := buildLsWithUsage(t.Context(), app, app.readState(), cachedOnly, false)
 				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil {
 					t.Fatalf("cached-only=%t: %+v %v", cachedOnly, report, err)
 				}
@@ -645,7 +645,7 @@ func TestCLIQuotaChoosesCurrentCacheForStaleLocalRecord(t *testing.T) {
 				if err := os.Remove(local); err != nil {
 					t.Fatal(err)
 				}
-				report, err := buildLsWithUsage(t.Context(), app, app.readState(), true)
+				report, err := buildLsWithUsage(t.Context(), app, app.readState(), true, false)
 				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage != nil {
 					t.Fatalf("unusable provider cache reappeared without the local file: %+v %v", report, err)
 				}
@@ -718,7 +718,7 @@ func TestQuotaProjectionKeepsNewerCodexProviderReadingAfterRolloutAppend(t *test
 	})
 	t.Run("desktop account listing", func(t *testing.T) {
 		t.Setenv(constants.QuotaPastWindowsEnv, "1")
-		report, err := buildLsWithUsage(t.Context(), app, app.readState(), true)
+		report, err := buildLsWithUsage(t.Context(), app, app.readState(), true, false)
 		if err != nil || len(report.Accounts) != 2 {
 			t.Fatalf("desktop account listing: %+v %v", report, err)
 		}
@@ -1026,7 +1026,7 @@ func TestQuotaNewerAllResetLocalProjectionIsAuthoritative(t *testing.T) {
 	if err := os.Chtimes(path, mod, mod); err != nil {
 		t.Fatal(err)
 	}
-	cached, err := buildLsWithUsage(t.Context(), app, app.readState(), true)
+	cached, err := buildLsWithUsage(t.Context(), app, app.readState(), true, false)
 	if err != nil || len(cached.Accounts) != 1 || cached.Accounts[0].Usage != nil {
 		t.Fatalf("cached-only did not drop reset reading: %+v %v", cached, err)
 	}
@@ -1067,7 +1067,7 @@ func TestQuotaNewerAllResetLocalProjectionIsAuthoritative(t *testing.T) {
 			} else if entry.Origin != constants.UsageOriginLocal || entry.SourcePath != path || len(usagelimit.Fresh(entry.Windows, clock)) != 0 || entry.ProbedAt == nil || !entry.ProbedAt.Equal(start.Add(30*time.Minute)) {
 				t.Fatalf("actual failure lost current local reset/backoff: %+v", entry)
 			}
-			cached, err := buildLsWithUsage(t.Context(), app, app.readState(), true)
+			cached, err := buildLsWithUsage(t.Context(), app, app.readState(), true, false)
 			if err != nil || cached.Accounts[0].Usage != nil {
 				t.Fatalf("cached-only resurrected old reading after watch save: %+v %v", cached, err)
 			}

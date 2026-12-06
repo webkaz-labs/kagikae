@@ -1256,6 +1256,9 @@ same reset at 14:50 UTC. The independent shared Claude record also reported the
 48% value on a subsequent read. This establishes that the displayed changes
 can come from the local input. The callback does not identify the provider's
 measurement time or establish which conflicting percentage was newer upstream.
+The cached CLI then showed 97% used for the same five-hour period at 14:48 UTC.
+After the 14:50 UTC reset the five-hour value was absent. The weekly reading
+went from 29% to 21% and back to 29% by 14:53 UTC with the same weekly reset.
 
 On 2026-12-01, a confined Claude Code 2.1.330 `/usage` trial began with
 30 seconds of access-token lifetime. Its loopback provider accepted one

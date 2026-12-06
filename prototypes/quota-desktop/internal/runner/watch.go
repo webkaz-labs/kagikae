@@ -22,6 +22,7 @@ const (
 	quotaRefreshGapsEnv       = "KAE_QUOTA_REFRESH_GAPS"
 	quotaSelectedCodexEnv     = "KAE_QUOTA_SELECTED_CODEX_FILE"
 	quotaManagedCodexEnv      = "KAE_QUOTA_MANAGED_CODEX_FILE"
+	quotaManagedServerEnv     = "KAE_QUOTA_MANAGED_CODEX_SERVER"
 	claudeLoginObservationEnv = "KAE_CLAUDE_LOGIN_OBSERVATION"
 	quotaManagedLoginEnv      = "KAE_QUOTA_MANAGED_LOGIN"
 	quotaForecastTrendEnv     = "KAE_QUOTA_FORECAST_TREND"
@@ -99,7 +100,8 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 		return strings.EqualFold(name, quotaLiveFileStatusEnv) || strings.EqualFold(name, quotaLiveFileUsedEnv) ||
 			strings.EqualFold(name, quotaProjectionEnv) || strings.EqualFold(name, quotaRefreshGapsEnv) || strings.EqualFold(name, quotaSelectedCodexEnv) ||
 			strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaOverviewHistoryEnv) ||
-			strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv)
+			strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, quotaManagedServerEnv) ||
+			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv)
 	})
 	cmd.Env = append(env, localUsageRecordedAtEnv)
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
@@ -110,12 +112,12 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 	}
 	shared := slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--codex-shared-file=") })
 	if !shared && !slices.Contains(args, "--codex-live-file") && slices.Contains(args, "--include-local-usage") {
-		cmd.Env = append(cmd.Env, claudeLoginObservationEnv+"=1")
+		cmd.Env = append(cmd.Env, claudeLoginObservationEnv+"=2")
 	}
 	if shared || slices.Contains(args, "--codex-live-file") {
 		cmd.Env = append(cmd.Env, quotaLiveFileStatusEnv+"=1", quotaLiveFileUsedEnv+"=1")
 	} else if withRefresh && slices.Contains(args, "--include-local-usage") {
-		cmd.Env = append(cmd.Env, quotaSelectedCodexEnv+"=1", quotaManagedCodexEnv+"=1", quotaLiveFileUsedEnv+"=1")
+		cmd.Env = append(cmd.Env, quotaSelectedCodexEnv+"=1", quotaManagedCodexEnv+"=1", quotaManagedServerEnv+"=1", quotaLiveFileUsedEnv+"=1")
 	}
 	if withRefresh {
 		cmd.Env = append(cmd.Env, quotaProjectionEnv+"=1")

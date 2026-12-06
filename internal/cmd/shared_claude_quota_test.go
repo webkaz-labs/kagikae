@@ -460,7 +460,7 @@ func TestSharedClaudeQuotaWithoutClaudeCapture(t *testing.T) {
 	assertShared(refresh.SharedClaudeUsage, 55)
 
 	for _, cachedOnly := range []bool{false, true} {
-		_, _, shared, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolClaude, app.readState(), cachedOnly)
+		_, _, shared, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolClaude, app.readState(), cachedOnly, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -474,7 +474,7 @@ func TestSharedClaudeQuotaWithoutClaudeCapture(t *testing.T) {
 		}
 		return getenv(name)
 	}
-	_, _, shared, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolCodex, app.readState(), false)
+	_, _, shared, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolCodex, app.readState(), false, false)
 	if err != nil || shared != nil {
 		t.Fatalf("Codex listing included unrelated shared usage: %+v, %v", shared, err)
 	}
@@ -498,7 +498,7 @@ func TestSharedClaudeQuotaCodexListingLeavesClaudePinCacheAlone(t *testing.T) {
 
 	cachePath := app.Paths.UsageCacheFile()
 	for _, cachedOnly := range []bool{true, false} {
-		items, _, shared, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolCodex, app.readState(), cachedOnly)
+		items, _, shared, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolCodex, app.readState(), cachedOnly, false)
 		if err != nil || shared != nil || len(items) != 1 {
 			t.Fatalf("cachedOnly=%t: scoped listing: items=%+v shared=%+v err=%v", cachedOnly, items, shared, err)
 		}
@@ -508,7 +508,7 @@ func TestSharedClaudeQuotaCodexListingLeavesClaudePinCacheAlone(t *testing.T) {
 	}
 
 	t.Setenv(constants.ClaudeSharedQuotaEnv, "")
-	if _, _, _, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolCodex, app.readState(), false); err != nil {
+	if _, _, _, err := buildAccountItemsWithUsage(t.Context(), app, constants.ToolCodex, app.readState(), false, false); err != nil {
 		t.Fatal(err)
 	}
 	cache, _ := loadUsageCache(cachePath)

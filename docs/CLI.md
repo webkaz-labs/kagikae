@@ -2636,9 +2636,12 @@ health and is not saved in quota history.
 
 `KAE_CLAUDE_LOGIN_OBSERVATION=1` enables `shared_config_login_observation` on
 the cached-only JSON listing and on eligible scheduled reports from
-`quota watch --include-local-usage --json`. The native app requests this field
-on those routes. The field describes the selected macOS shared-config store's
-last revalidated deadline observation, separate from the saved snapshot.
+`quota watch --include-local-usage --json`. The native app requests value `2` on
+those routes to include `check_started_at` and `checked_at` for each reported
+account lookup, including an unverified or missing observation. Both times
+are RFC 3339 UTC. A detected clock rollback produces `unverified` with
+no check times. The field describes the selected macOS shared-config
+store's last revalidated deadline observation, separate from the saved snapshot.
 `dated` includes `observed_at` and `latest_expires_at` in RFC 3339 UTC.
 `date_not_reported` includes the observation time when the official client
 returned `null`. `not_observed` means the selected store has no observation.
@@ -3366,6 +3369,15 @@ signed-out response from that verified route. Omission means unverified.
 This field is independent of saved expiry and quota request rejection. It is
 never persisted or reported by `--local-only`. See [SECURITY.md](SECURITY.md)
 § Quota collection.
+
+`KAE_QUOTA_MANAGED_CODEX_SERVER=1` enables existing verified App Server quota
+reads in a regular `quota watch --include-local-usage --json`. The native app
+uses this route for `terminal-local` servers when Codex automatic login
+maintenance is enabled. It can replace an older cache for the same registered account
+with `usage.source: "app_server"` and the original client receipt time. It
+honors the account request cooldown and retains no forecast sample from the
+App Server response. Local-only mode remains a local read. Ordinary `kae ls`
+continues to use the local and saved usage projection.
 
 ### Conditional forecasts
 
@@ -4142,7 +4154,22 @@ It prints a compact summary for the status line. No settings or hooks
 are installed or edited by kae. If a custom statusline command already exists,
 compose it with this reader yourself so its current display is preserved. The
 input's session metadata is ignored. Callback timing does not establish when
-the quota was measured. Existing records in Claude config directories retain
+the quota was measured. For a registered account and the same reset deadline,
+a callback alternating back to the previous percentage makes that window
+ambiguous. The CLI and Native overview withhold that window's percentage until
+its recorded reset elapses, a later reset arrives, or an independently verified
+provider result covers the window. After a later reset arrives, a delayed callback
+cannot restore the disputed percentage. Other windows remain eligible.
+Cached account JSON and watch JSON
+can include `usage.window_conflicts` with the window `id`,
+`reason: "statusline_conflict"`, and `resets_at`, including when `usage.windows`
+is empty. When a provider response or current cache entry covers only the
+disputed window, `usage.windows` contains the provider result. The other usable
+local window appears in `usage.statusline_fallback` with its own `window`
+and `observed_at` from the account's statusline record. This display field
+does not contribute to quota picks, provider samples or forecasts.
+`quota list` puts `window_conflicts` and `statusline_fallback` on the account row.
+A single decrease remains eligible. Existing records in Claude config directories retain
 their account-owned read rules. An unowned legacy record can be shown
 separately with the option below. The new per-account records are local display data for
 `kae ls`, `kae quota list`, `kae quota pick`, `kae quota watch` with local usage

@@ -24,6 +24,7 @@ type claudeLaunchReport struct {
 	Account       string `json:"account,omitempty"`
 
 	dir, digest string
+	generation  time.Time
 }
 
 func cmdClaudeLaunchDiagnostic(ctx context.Context, args []string) int {
@@ -71,7 +72,7 @@ func claudeLaunchAttribution(ctx context.Context, p paths.Paths, env adapter.Env
 	}
 	var dir, digest string
 	prepare := func(name string) {
-		dir, digest = claudeStatuslineAccount(ctx, p, name, configPath)
+		dir, digest, report.generation = claudeStatuslineAccount(ctx, p, name, configPath)
 	}
 	var held *lock.Lock
 	if scope == constants.ClaudeLaunchScopeDirectShared {

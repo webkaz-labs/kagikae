@@ -15,12 +15,25 @@ type Window struct {
 	ResetsAt time.Time `json:"resets_at"`
 	Minutes  int       `json:"minutes"`
 }
+type windowConflict struct {
+	ID       string    `json:"id"`
+	Reason   string    `json:"reason"`
+	ResetsAt time.Time `json:"resets_at"`
+}
+
+type statuslineFallback struct {
+	Window     Window    `json:"window"`
+	ObservedAt time.Time `json:"observed_at"`
+}
+
 type Reading struct {
-	Source      string       `json:"source"`
-	Observation *Observation `json:"observation,omitempty"`
-	ObservedAt  time.Time    `json:"observed_at"`
-	Windows     []Window     `json:"windows"`
-	fromWatch   bool
+	StatuslineFallback *statuslineFallback `json:"statusline_fallback,omitempty"`
+	Source             string              `json:"source"`
+	Observation        *Observation        `json:"observation,omitempty"`
+	ObservedAt         time.Time           `json:"observed_at"`
+	Windows            []Window            `json:"windows"`
+	WindowConflicts    []windowConflict    `json:"window_conflicts,omitempty"`
+	fromWatch          bool
 }
 type Account struct {
 	Tool                   string     `json:"tool"`
@@ -161,6 +174,36 @@ func currentWindows(a Account, now time.Time) []Window {
 		out = append(out, w)
 	}
 	return out
+}
+
+func (r *Reading) conflictReset(id string) time.Time {
+	if r != nil {
+		for _, conflict := range r.WindowConflicts {
+			if conflict.ID == id {
+				return conflict.ResetsAt
+			}
+		}
+	}
+	return time.Time{}
+}
+
+func (r *Reading) validStatuslineEvidence(tool string, now time.Time) bool {
+	if f := r.StatuslineFallback; f != nil {
+		if tool != "claude" || r.Source != "cache" || len(r.Windows) != 1 || len(r.WindowConflicts) != 0 ||
+			f.ObservedAt.IsZero() || f.ObservedAt.After(now) || !validQuotaWindow(f.Window) ||
+			!(f.Window.ID == "five_hour" && r.Windows[0].ID == "seven_day" || f.Window.ID == "seven_day" && r.Windows[0].ID == "five_hour") {
+			return false
+		}
+	}
+	for i, conflict := range r.WindowConflicts {
+		if tool != "claude" || conflict.Reason != "statusline_conflict" || conflict.ResetsAt.IsZero() ||
+			(conflict.ID != "five_hour" && conflict.ID != "seven_day") ||
+			slices.ContainsFunc(r.WindowConflicts[:i], func(other windowConflict) bool { return other.ID == conflict.ID }) ||
+			slices.ContainsFunc(r.Windows, func(w Window) bool { return w.ID == conflict.ID }) {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *Reading) recordedAt() time.Time {

@@ -21,16 +21,18 @@ type quotaAccountList struct {
 }
 
 type quotaAccountView struct {
-	Account       string               `json:"account"`
-	Status        string               `json:"status"`
-	Credential    string               `json:"credential"`
-	ReloginBy     string               `json:"relogin_by,omitempty"`
-	Source        string               `json:"source"`
-	Delivery      string               `json:"delivery,omitempty"`
-	ObservedAt    time.Time            `json:"observed_at,omitzero"`
-	RecordedAt    time.Time            `json:"recorded_at,omitzero"`
-	FileUpdatedAt time.Time            `json:"file_updated_at,omitzero"`
-	Windows       []quotaAccountWindow `json:"windows"`
+	StatuslineFallback *statuslineFallback         `json:"statusline_fallback,omitempty"`
+	Conflicts          []usagelimit.WindowConflict `json:"window_conflicts,omitempty"`
+	Account            string                      `json:"account"`
+	Status             string                      `json:"status"`
+	Credential         string                      `json:"credential"`
+	ReloginBy          string                      `json:"relogin_by,omitempty"`
+	Source             string                      `json:"source"`
+	Delivery           string                      `json:"delivery,omitempty"`
+	ObservedAt         time.Time                   `json:"observed_at,omitzero"`
+	RecordedAt         time.Time                   `json:"recorded_at,omitzero"`
+	FileUpdatedAt      time.Time                   `json:"file_updated_at,omitzero"`
+	Windows            []quotaAccountWindow        `json:"windows"`
 }
 
 type quotaAccountWindow struct {
@@ -99,9 +101,12 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string) (quotaAccoun
 
 func newQuotaAccountView(acc account.Account, view usageView, credential credentialState, cachedOrigin string, now time.Time) quotaAccountView {
 	row := quotaAccountView{
-		Account: acc.Name, Status: constants.QuotaUnavailable, Source: constants.QuotaUnknown,
+		Conflicts: unresolvedStatuslineConflicts(view.Conflicts, usagelimit.Fresh(view.Windows, now)), Account: acc.Name, Status: constants.QuotaUnavailable, Source: constants.QuotaUnknown,
 		Credential: credential.State, ReloginBy: stampOrEmpty(credential.ReloginBy),
 		Windows: []quotaAccountWindow{},
+	}
+	if f := view.statuslineFallback; f != nil && (f.ResetsAt.IsZero() || f.ResetsAt.After(now)) {
+		row.StatuslineFallback = f
 	}
 	if row.Credential == "" {
 		row.Credential = constants.QuotaUnknown
@@ -121,7 +126,10 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 			row.FileUpdatedAt = view.ObservedAt.UTC()
 			switch {
 			case view.statusline:
-				row.Source, row.RecordedAt = constants.QuotaSourceClaudeStatusline, row.FileUpdatedAt
+				row.Source, row.RecordedAt = constants.QuotaSourceClaudeStatusline, view.ObservedAt.UTC()
+				if !view.statuslineFileAt.IsZero() {
+					row.FileUpdatedAt = view.statuslineFileAt.UTC()
+				}
 			case acc.Tool == constants.ToolCodex:
 				row.Source, row.RecordedAt = constants.QuotaSourceCodexRollout, view.RecordedAt.UTC()
 			}
@@ -192,6 +200,9 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 }
 
 func (row quotaAccountView) pickHeadroom() (float64, string) {
+	if len(row.Conflicts) != 0 {
+		return 0, constants.QuotaStatuslineConflict
+	}
 	if row.Status != constants.QuotaAvailable {
 		return 0, row.Status
 	}

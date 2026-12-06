@@ -153,6 +153,28 @@ func TestSubscriptionUsageComparesWindowsOnOneAccountRow(t *testing.T) {
 	}
 }
 
+func TestSubscriptionUsageShowsDisputedWindowBesideWeekly(t *testing.T) {
+	l10ntest.UseJapanese(t)
+	withTerminalColumns(t, 48)
+	windows := limitCellWindows()
+	items := []accountItem{{Tool: "claude", Account: "main", Usage: &usageJSON{
+		Windows: windows[1:],
+		Conflicts: []usagelimit.WindowConflict{{
+			ID: windows[0].ID, Reason: constants.QuotaStatuslineConflict, ResetsAt: windows[0].ResetsAt,
+		}},
+	}}}
+	_, out := captureStdout(t, func() int {
+		printSubscriptionUsage(items, limitCellNow, false, true)
+		return 0
+	})
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "不一致 (2h13m)") && strings.Contains(line, "95% (3d4h)") {
+			return
+		}
+	}
+	t.Fatalf("the disputed and weekly windows should share a line:\n%s", out)
+}
+
 func TestSubscriptionUsageColorsPercentAndDimsResetAndAge(t *testing.T) {
 	withLocalTimezone(t, time.FixedZone("JST", 9*60*60))
 	withTerminalColumns(t, 0)

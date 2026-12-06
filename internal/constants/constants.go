@@ -301,10 +301,11 @@ const (
 // Absent `usage` means kae has no reading for that account, never that the
 // account is under its limit.
 const (
-	UsageWindowFiveHour = "five_hour"
-	UsageWindowSevenDay = "seven_day"
-	UsageSourceLocal    = "local"
-	UsageSourceCache    = "cache"
+	UsageWindowFiveHour  = "five_hour"
+	UsageWindowSevenDay  = "seven_day"
+	UsageSourceLocal     = "local"
+	UsageSourceCache     = "cache"
+	UsageSourceAppServer = "app_server"
 	// UsageOriginLocal / UsageOriginRemote are how a cache entry was filled.
 	// The listing reports UsageSourceCache for either once the file, not a
 	// fresh local read, is what answered.

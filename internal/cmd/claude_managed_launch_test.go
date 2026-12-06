@@ -454,7 +454,7 @@ func TestClaudeSharedLoginSelectionAppearsInLocalReports(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			list, _, _, err := buildAccountItemsWithUsage(ctx, app, constants.ToolClaude, app.readState(), true)
+			list, _, _, err := buildAccountItemsWithUsage(ctx, app, constants.ToolClaude, app.readState(), true, false)
 			if err != nil || len(list) != 1 || !list[0].SharedConfigLoginAt.Equal(tc.want) {
 				t.Fatalf("cached listing did not report the matching store selection: %v", err)
 			}

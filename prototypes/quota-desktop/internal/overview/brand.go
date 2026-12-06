@@ -52,8 +52,8 @@ func menuBarPNG(width int, waiting bool, bars MenuBarQuotaBars, palette *ui.Them
 	logoInk := ink
 	if palette != nil && !bars.Previous {
 		var peak float64
-		for _, period := range bars.Periods {
-			if period.Known {
+		for i, period := range bars.Periods {
+			if period.Known && !bars.PeriodPrevious[i] {
 				peak = max(peak, period.Used)
 			}
 		}
@@ -75,7 +75,7 @@ func menuBarPNG(width int, waiting bool, bars MenuBarQuotaBars, palette *ui.Them
 			if bars.Omitted[1-i] {
 				y = 7
 			}
-			writeQuotaGauge(&svg, y, period, ink, bars.Previous, bars.Remaining, palette)
+			writeQuotaGauge(&svg, y, period, ink, bars.Previous || bars.PeriodPrevious[i], bars.Remaining, palette)
 		}
 	}
 	svg.WriteString(`</svg>`)

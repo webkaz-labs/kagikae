@@ -3,79 +3,253 @@ package claude
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-// CaptureStatuslineUsage stores the normalized windows, preserving an identical
-// private record so a repeated callback cannot make that record appear newer.
-func CaptureStatuslineUsage(input []byte, destination func() (dir, owner string)) ([]usagelimit.Window, error) {
+type StatuslineDestination struct {
+	Dir, Owner string
+	Generation time.Time
+	Current    func() bool
+}
+
+// Only the most recent two distinct callback values for each reset are retained.
+type statuslinePeriod struct {
+	Reset           int64     `json:"reset"`
+	Last            float64   `json:"last"`
+	Previous        *float64  `json:"previous,omitempty"`
+	ReceivedAt      time.Time `json:"receivedAt"`
+	Conflict        bool      `json:"conflict,omitempty"`
+	DisputedThrough int64     `json:"disputedThrough,omitempty"`
+}
+
+func (p *statuslinePeriod) update(next *usageExactWindow, now time.Time) *statuslinePeriod {
+	if p != nil && p.Conflict && p.Reset > now.Unix() && (next == nil || int64(next.ResetsAt) <= p.Reset) {
+		return p
+	}
+	if next == nil || next.ResetsAt == 0 {
+		if next == nil && p != nil && p.Reset > now.Unix() {
+			return p
+		}
+		return nil
+	}
+	reset := int64(next.ResetsAt)
+	if p == nil || p.Reset != reset {
+		period := &statuslinePeriod{Reset: reset, Last: next.UsedPercent, ReceivedAt: now.UTC()}
+		if p != nil {
+			period.DisputedThrough = p.DisputedThrough
+			if p.Conflict && reset > p.Reset {
+				period.DisputedThrough = max(period.DisputedThrough, p.Reset)
+			}
+		}
+		return period
+	}
+	if p.Last == next.UsedPercent || p.Conflict {
+		return p
+	}
+	if p.Previous != nil && *p.Previous == next.UsedPercent {
+		p.Conflict = true
+		return p
+	}
+	last := p.Last
+	p.Previous, p.Last, p.ReceivedAt = &last, next.UsedPercent, now.UTC()
+	return p
+}
+
+func (p *statuslinePeriod) rejectOlderReset(next *usageExactWindow) *usageExactWindow {
+	if p == nil || p.DisputedThrough == 0 || next == nil || int64(next.ResetsAt) > p.DisputedThrough {
+		return next
+	}
+	return &usageExactWindow{UsedPercent: p.Last, ResetsAt: float64(p.Reset)}
+}
+
+type statuslineLineage struct {
+	Generation time.Time         `json:"generation,omitzero"`
+	FiveHour   *statuslinePeriod `json:"fiveHour,omitempty"`
+	SevenDay   *statuslinePeriod `json:"sevenDay,omitempty"`
+}
+
+func CaptureStatuslineUsage(input []byte, now time.Time, destination func() StatuslineDestination) (usagelimit.Reading, error) {
 	snapshot, windows, ok := usageFromStatusline(input)
+	result := usagelimit.Reading{Windows: windows}
 	if !ok {
-		return nil, nil
+		return result, nil
 	}
-	configDir, owner := destination()
-	if configDir == "" {
-		return windows, nil
+	dest := destination()
+	if dest.Dir == "" {
+		return result, nil
 	}
-	snapshot.Owner = owner
-	record, err := json.Marshal(snapshot)
+	dir := filepath.Clean(dest.Dir)
+	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return nil, err
+		return usagelimit.Reading{}, err
 	}
-	path := filepath.Join(configDir, usageExactFile)
-	if !samePrivateStatuslineRecord(path, record) {
-		if err := patch.WriteFileAtomic(path, record, patch.CredentialFileMode); err != nil {
-			return nil, err
+	defer root.Close()
+	// Lock the directory inode. Replacing the record leaves this lock in place.
+	held, err := lockStatuslineDirectory(root)
+	if err != nil {
+		return usagelimit.Reading{}, err
+	}
+	defer held.Release()
+	directory := held.GuardFile()
+	info, err := directory.Stat()
+	if err != nil {
+		return usagelimit.Reading{}, err
+	}
+	listed, err := os.Lstat(dir)
+	privateDir := err == nil && os.SameFile(info, listed) && info.Mode().Perm()&0o022 == 0
+	if st, ok := info.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != os.Geteuid() {
+		privateDir = false
+	}
+	if dest.Owner != "" && !privateDir {
+		return usagelimit.Reading{}, os.ErrPermission
+	}
+	var previous []byte
+	var previousAt time.Time
+	if privateDir {
+		previous, previousAt = privateStatuslineBytes(directory)
+	}
+	snapshot.Owner = dest.Owner
+	if dest.Owner != "" {
+		result.Conflicts, err = snapshot.mergeStatuslinePeriods(previous, previousAt, now, dest.Generation)
+		if err != nil {
+			return usagelimit.Reading{}, err
 		}
 	}
-	return windows, nil
+
+	if dest.Owner != "" {
+		current, err := os.Lstat(dir)
+		if err != nil || !os.SameFile(current, info) || dest.Current != nil && !dest.Current() {
+			return usagelimit.Reading{}, os.ErrPermission
+		}
+	}
+	record, err := json.Marshal(snapshot)
+	if err == nil && dest.Owner != "" {
+		result.Windows, _, _ = parseUsageExact(record, dest.Owner)
+	}
+	if err == nil && !bytes.Equal(previous, record) {
+		err = patch.WriteFileAtomicRoot(root, usageExactFile, record, patch.CredentialFileMode)
+	}
+	return result, err
 }
 
-// This no-op is valid only while the open file is still the current private
-// regular record. Other callbacks may atomically replace it at any time.
-func samePrivateStatuslineRecord(path string, next []byte) bool {
-	dir := filepath.Dir(path)
-	dirFD, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+func lockStatuslineDirectory(root *os.Root) (*lock.Lock, error) {
+	retry := time.NewTicker(10 * time.Millisecond)
+	defer retry.Stop()
+	budget := time.NewTimer(250 * time.Millisecond)
+	defer budget.Stop()
+	for {
+		dir, err := root.Open(".")
+		if err != nil {
+			return nil, err
+		}
+		held, err := lock.AcquireFile(dir)
+		if !errors.Is(err, lock.ErrBusy) {
+			return held, err
+		}
+		select {
+		case <-budget.C:
+			return nil, err
+		case <-retry.C:
+		}
+	}
+}
+
+func (snapshot *usageExactSnapshot) mergeStatuslinePeriods(previous []byte, previousAt, now, generation time.Time) ([]usagelimit.WindowConflict, error) {
+	var lineage statuslineLineage
+	oldWindows, prior, valid := parseUsageExact(previous, snapshot.Owner)
+	switch {
+	case valid && prior != nil && prior.Generation.Equal(generation):
+		lineage = *prior
+	case valid && prior == nil && !previousAt.Before(generation):
+		original, err := json.Marshal(snapshot)
+		if err != nil {
+			return nil, err
+		}
+		if bytes.Equal(previous, original) {
+			return nil, nil
+		}
+		for _, w := range oldWindows {
+			if w.ResetsAt.IsZero() {
+				continue
+			}
+			period := &statuslinePeriod{Reset: w.ResetsAt.Unix(), Last: w.UsedPercent, ReceivedAt: previousAt.UTC()}
+			if w.ID == constants.UsageWindowFiveHour {
+				lineage.FiveHour = period
+			} else {
+				lineage.SevenDay = period
+			}
+		}
+	}
+	lineage.Generation = generation
+	snapshot.FiveHour = lineage.FiveHour.rejectOlderReset(snapshot.FiveHour)
+	snapshot.SevenDay = lineage.SevenDay.rejectOlderReset(snapshot.SevenDay)
+	lineage.FiveHour = lineage.FiveHour.update(snapshot.FiveHour, now)
+	lineage.SevenDay = lineage.SevenDay.update(snapshot.SevenDay, now)
+	snapshot.Lineage = &lineage
+	conflicts := lineage.conflicts(now)
+	for _, conflict := range conflicts {
+		if conflict.ID == constants.UsageWindowFiveHour {
+			snapshot.FiveHour = nil
+		} else {
+			snapshot.SevenDay = nil
+		}
+	}
+	return conflicts, nil
+}
+
+func (s *statuslineLineage) conflicts(now time.Time) []usagelimit.WindowConflict {
+	if s == nil {
+		return nil
+	}
+	var conflicts []usagelimit.WindowConflict
+	for _, item := range []struct {
+		id     string
+		period *statuslinePeriod
+	}{
+		{constants.UsageWindowFiveHour, s.FiveHour}, {constants.UsageWindowSevenDay, s.SevenDay},
+	} {
+		if p := item.period; p != nil && p.Conflict && p.Reset > now.Unix() {
+			conflicts = append(conflicts, usagelimit.WindowConflict{ID: item.id, Reason: constants.QuotaStatuslineConflict, ResetsAt: time.Unix(p.Reset, 0).UTC()})
+		}
+	}
+	return conflicts
+}
+
+func removeConflictedWindows(windows []usagelimit.Window, conflicts []usagelimit.WindowConflict) []usagelimit.Window {
+	return slices.DeleteFunc(windows, func(w usagelimit.Window) bool {
+		return slices.ContainsFunc(conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == w.ID })
+	})
+}
+
+func privateStatuslineBytes(dir *os.File) ([]byte, time.Time) {
+	fd, err := unix.Openat(int(dir.Fd()), usageExactFile, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return false
+		return nil, time.Time{}
 	}
-	defer unix.Close(dirFD)
-	var parent, listed unix.Stat_t
-	if unix.Fstat(dirFD, &parent) != nil || int(parent.Uid) != os.Geteuid() || parent.Mode&0o022 != 0 ||
-		unix.Fstatat(dirFD, usageExactFile, &listed, unix.AT_SYMLINK_NOFOLLOW) != nil || !privateStatuslineFile(listed, len(next)) {
-		return false
-	}
-	fd, err := unix.Openat(dirFD, usageExactFile, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return false
-	}
-	f := os.NewFile(uintptr(fd), path)
+	f := os.NewFile(uintptr(fd), usageExactFile)
 	defer f.Close()
-	var opened unix.Stat_t
-	if unix.Fstat(fd, &opened) != nil || !privateStatuslineFile(opened, len(next)) ||
-		listed.Dev != opened.Dev || listed.Ino != opened.Ino {
-		return false
+	var st, latest unix.Stat_t
+	if unix.Fstat(fd, &st) != nil || st.Mode&(unix.S_IFMT|0o7777) != unix.S_IFREG|0o600 ||
+		int(st.Uid) != os.Geteuid() || st.Nlink != 1 || st.Size > usageExactByteLimit {
+		return nil, time.Time{}
 	}
-	prev, err := io.ReadAll(io.LimitReader(f, int64(len(next))+1))
-	if err != nil || !bytes.Equal(prev, next) {
-		return false
+	body, err := io.ReadAll(io.LimitReader(f, st.Size+1))
+	if err != nil || int64(len(body)) != st.Size || unix.Fstatat(int(dir.Fd()), usageExactFile, &latest, unix.AT_SYMLINK_NOFOLLOW) != nil ||
+		st.Dev != latest.Dev || st.Ino != latest.Ino || st.Mtim != latest.Mtim || st.Ctim != latest.Ctim {
+		return nil, time.Time{}
 	}
-	var latest, currentDir unix.Stat_t
-	return unix.Lstat(dir, &currentDir) == nil && currentDir.Dev == parent.Dev && currentDir.Ino == parent.Ino &&
-		int(currentDir.Uid) == os.Geteuid() && currentDir.Mode&0o022 == 0 &&
-		unix.Fstatat(dirFD, usageExactFile, &latest, unix.AT_SYMLINK_NOFOLLOW) == nil &&
-		privateStatuslineFile(latest, len(next)) && latest.Dev == opened.Dev && latest.Ino == opened.Ino &&
-		latest.Mtim == opened.Mtim && latest.Ctim == opened.Ctim
-}
-
-func privateStatuslineFile(stat unix.Stat_t, size int) bool {
-	return stat.Mode&(unix.S_IFMT|0o7777) == unix.S_IFREG|0o600 &&
-		int(stat.Uid) == os.Geteuid() && stat.Nlink == 1 && stat.Size == int64(size)
+	return body, time.Unix(st.Mtim.Sec, st.Mtim.Nsec).UTC()
 }

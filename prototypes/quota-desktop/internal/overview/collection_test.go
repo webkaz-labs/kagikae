@@ -57,6 +57,7 @@ func TestSharedClaudeQuotaInWatchAndSavedInventory(t *testing.T) {
 		valid   bool
 	}{
 		{"valid", shared, true},
+		{"account conflict", strings.Replace(shared, `"windows":`, `"window_conflicts":[{"id":"seven_day","reason":"statusline_conflict","resets_at":"2026-11-17T02:00:00Z"}],"windows":`, 1), false},
 		{"missing percentage", strings.Replace(shared, `"used_percent":100,`, "", 1), false},
 		{"wrong duration", strings.Replace(shared, `"minutes":300`, `"minutes":301`, 1), false},
 		{"provider response", strings.Replace(shared, "local_file", "remote_response", 1), false},

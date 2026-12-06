@@ -734,9 +734,14 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		details = append(details, a.quotaEvidenceTime(row.Usage, readingTimeLayout))
 	}
 	for _, id := range overviewMissingPeriods(row, windows) {
-		if _, known := row.rememberedPeriod(id); !known {
+		if reset := row.Usage.conflictReset(id); reset.After(now) {
+			details = append(details, windowName(Window{ID: id})+" "+a.statuslineConflictHint(reset))
+		} else if _, known := row.rememberedPeriod(id); !known {
 			details = append(details, windowName(Window{ID: id})+" "+a.text("unknown"))
 		}
+	}
+	if f := row.statuslinePeriod(); f != nil {
+		details = append(details, a.statuslinePeriodDescription(f))
 	}
 	for _, period := range row.rememberedPeriods {
 		description := a.rememberedQuotaDescription(period, now)
@@ -981,6 +986,17 @@ func (a *App) summary(row Account, now time.Time) string {
 		windows = pastWindows(row, now)
 	}
 	if len(windows) == 0 {
+		var conflicts []string
+		if row.Usage != nil {
+			for _, conflict := range row.Usage.WindowConflicts {
+				if conflict.ResetsAt.After(now) {
+					conflicts = append(conflicts, windowName(Window{ID: conflict.ID})+" "+a.text("statuslineConflict"))
+				}
+			}
+		}
+		if len(conflicts) != 0 {
+			return strings.Join(conflicts, " · ")
+		}
 		return a.text("noReading")
 	}
 	out := ""
@@ -1065,7 +1081,9 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 				} else if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
 					source = "sourceProvider"
 					observedAt = responseAt
-					if row.LiveFileStatus == quotaLiveFileSampled {
+					if row.Usage.Source == "app_server" {
+						source = "sourceAppServer"
+					} else if row.LiveFileStatus == quotaLiveFileSampled {
 						source = "quotaLiveFileSampled"
 					}
 				}

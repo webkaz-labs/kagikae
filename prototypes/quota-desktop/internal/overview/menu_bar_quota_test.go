@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"encoding/json/v2"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -404,6 +405,35 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 	a.Now = func() time.Time { return now.Add(9 * time.Minute) }
 	if got := a.MenuBarQuota(); !got.NextChange.Equal(now.Add(59 * time.Minute)) {
 		t.Fatalf("an exact record must not extend the file's display deadline: %+v", got)
+	}
+}
+
+func TestMenuBarQuotaUpdatesFromManagedCodexWatch(t *testing.T) {
+	a, now := menuBarQuotaFixture(t, menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: "codex"})
+	a.Collector = &Collector{enabled: true, process: &refreshableFakeWatch{fakeWatch: newFakeWatch()}}
+	a.collectionState = "collecting"
+	a.Accounts = a.Accounts[:1]
+	row := &a.Accounts[0]
+	reset := now.Add(5 * 24 * time.Hour)
+	row.Usage = &Reading{
+		Source: "cache", ObservedAt: now.Add(-8 * time.Minute), Observation: &Observation{Delivery: "cache_replay", TimeBasis: "unknown"},
+		Windows: []Window{{ID: "seven_day", Minutes: 10080, Used: 48, ResetsAt: reset}},
+	}
+	a.accountObservedAt = now
+	if !a.overviewNeedsRead(now) {
+		t.Fatal("opening a recent cached Codex row skipped the owned watch refresh")
+	}
+	raw := fmt.Sprintf(`{"schema_version":1,"event":"snapshot","phase":"complete","refresh_projection":true,"observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"codex","account":"main","active":true,"state":"sampled","forecasts":[],"usage":{"source":"app_server","observed_at":%q,"observation":{"delivery":"remote_response","time_basis":"client_response","at":%q},"windows":[{"id":"seven_day","minutes":10080,"used_percent":51,"resets_at":%q}]}}]}`, now.Format(time.RFC3339), now.Format(time.RFC3339), now.Format(time.RFC3339), reset.Format(time.RFC3339))
+	snapshot, err := decodeQuota([]byte(raw))
+	if err != nil || snapshot.validLocalOnly() {
+		t.Fatalf("watch decode %v, local-only %v", err, snapshot.validLocalOnly())
+	}
+	a.applyQuota(snapshot)
+	status := a.MenuBarQuota()
+	if a.overviewNeedsRead(now) || status.Periods != [2]MenuBarQuotaGauge{{}, {true, 51}} || !status.Omitted[0] ||
+		!strings.Contains(status.Description, a.text("quotaAppServerReceived")) || !strings.Contains(status.Description, now.Local().Format(localDateTimeSeconds)) ||
+		!a.quotaAuthenticationAt(a.Accounts[0], now).IsZero() {
+		t.Fatalf("resident overview: %+v", status)
 	}
 }
 

@@ -308,7 +308,8 @@ func runLsAccount(ctx context.Context, app *App, opts commonOpts) int {
 
 func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cachedOnly bool) int {
 	loaded := app.readState()
-	report, err := buildLsWithUsage(ctx, app, loaded, cachedOnly)
+	reportDeadline := cachedOnly && opts.Format == formatJSON && app.requestsClaudeDeadline()
+	report, err := buildLsWithUsage(ctx, app, loaded, cachedOnly, reportDeadline)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -316,6 +317,14 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 		if os.Getenv(constants.EnvKaeLsGlobalSelection) == "1" {
 			isolated := globalIsolatedStatuses(app, loaded.st.Synced)
 			report.GlobalIsolated = &isolated
+		}
+		if reportDeadline {
+			now := app.Now().UTC()
+			timing := app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"
+			for i := range report.Accounts {
+				row := &report.Accounts[i]
+				row.SharedLoginObservation = row.SharedLoginObservation.forReport(now, timing)
+			}
 		}
 		return encodeJSON(report)
 	}
@@ -501,7 +510,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 		return constants.ExitOK
 	}
 	loaded := app.readState()
-	items, _, shared, accountErr := buildAccountItemsWithUsage(ctx, app, tool, loaded, false)
+	items, _, shared, accountErr := buildAccountItemsWithUsage(ctx, app, tool, loaded, false, false)
 	if accountErr != nil && opts.Format == formatJSON {
 		return finish(opts, accountErr)
 	}

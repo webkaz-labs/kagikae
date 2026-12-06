@@ -48,7 +48,8 @@ func TestMain(m *testing.M) {
 			os.Exit(3)
 		}
 		if !slices.Equal(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" ||
-			os.Getenv("KAE_LS_GLOBAL_SELECTION") != "1" || os.Getenv("KAE_QUOTA_OVERVIEW_HISTORY") != "1" {
+			os.Getenv("KAE_LS_GLOBAL_SELECTION") != "1" || os.Getenv("KAE_QUOTA_OVERVIEW_HISTORY") != "1" ||
+			os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != "1" {
 			os.Exit(3)
 		}
 		fmt.Println(`{"schema_version":1,"accounts":[]}`)
@@ -94,6 +95,13 @@ func TestMain(m *testing.M) {
 			os.Exit(3)
 		}
 		withTrend := slices.Contains(args, "--include-local-usage")
+		lineage := ""
+		if withTrend || slices.Contains(args, "--local-only") {
+			lineage = "1"
+		}
+		if os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != lineage {
+			os.Exit(3)
+		}
 		gaps := ""
 		if withTrend && projection == "1" {
 			gaps = "1"
@@ -191,6 +199,7 @@ func runQuotaSocketHelper(mode string) int {
 func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_CLAUDE_LOGIN_OBSERVATION", "1")
 	t.Setenv("KAE_CLAUDE_LOGIN_OBSERVATION_REASON", "0")
+	t.Setenv("KAE_CLAUDE_STATUSLINE_LINEAGE", "0")
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_STATUS", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_USED", "1")

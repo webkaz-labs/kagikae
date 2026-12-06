@@ -104,6 +104,7 @@ func cmdStatus(ctx context.Context, args []string, offerRenewal bool) int {
 }
 
 func runStatus(ctx context.Context, app *App, opts commonOpts) int {
+	ctx = withHumanQuotaOutput(ctx, opts)
 	report, err := buildStatus(ctx, app)
 	if err != nil {
 		return finish(opts, err)
@@ -484,6 +485,7 @@ func CmdAccounts(ctx context.Context, args []string) int {
 }
 
 func runAccounts(ctx context.Context, app *App, opts commonOpts) int {
+	ctx = withHumanQuotaOutput(ctx, opts)
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}

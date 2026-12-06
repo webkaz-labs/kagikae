@@ -16,6 +16,7 @@ const (
 	ClaudeLoginUnverified          = "unverified"
 	QuotaStatuslineConflict        = "statusline_conflict"
 	ClaudeSharedQuotaEnv           = "KAE_CLAUDE_SHARED_QUOTA"
+	ClaudeStatuslineLineageEnv     = "KAE_CLAUDE_STATUSLINE_LINEAGE"
 	UsageRecordedAtEnv             = "KAE_LOCAL_USAGE_RECORDED_AT"
 	QuotaPastWindowsEnv            = "KAE_QUOTA_PAST_WINDOWS"
 	QuotaManagedLoginEnv           = "KAE_QUOTA_MANAGED_LOGIN"

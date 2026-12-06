@@ -99,12 +99,22 @@ func newerClaudeUsage(reading, previous usagelimit.Reading) bool {
 		reading.ModTime.Equal(previous.ModTime) && reading.Path < previous.Path
 }
 
+type humanQuotaOutputKey struct{}
+
+func withHumanQuotaOutput(ctx context.Context, opts commonOpts) context.Context {
+	if opts.Format == formatJSON {
+		return ctx
+	}
+	return context.WithValue(ctx, humanQuotaOutputKey{}, true)
+}
+
 func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAccount]usageView, accounts []account.Account, now time.Time, cache *usageCache, mode claudeUsageMode) {
 	if mode == claudeUsageExcluded {
 		return
 	}
 	reader := claudeadapter.Claude{}
 	keepPast := mode == claudeUsageSeparate && os.Getenv(constants.QuotaPastWindowsEnv) == "1"
+	showLineage := ctx.Value(humanQuotaOutputKey{}) == true || os.Getenv(constants.ClaudeStatuslineLineageEnv) == "1"
 	for _, acc := range accounts {
 		if acc.Tool != constants.ToolClaude {
 			continue
@@ -136,6 +146,14 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		if !ok || !os.SameFile(info, reading.LocalFile) || reading.ModTime.After(now) {
 			continue
 		}
+		var omitted *statuslineFallback
+		if showLineage && reading.Omitted != nil {
+			omitted = &statuslineFallback{Window: reading.Omitted.Window, ObservedAt: reading.Omitted.RecordedAt}
+			if previous.Source != "" {
+				previous = previous.withStatusline(usageView{Conflicts: previous.Conflicts, statuslineOmitted: omitted})
+				views[key] = previous
+			}
+		}
 		conflicted := len(reading.Conflicts) != 0
 		if previous.Delivery == constants.UsageDeliveryRemoteResponse && !conflicted {
 			continue
@@ -148,7 +166,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 			continue
 		}
 		fresh := usagelimit.Fresh(reading.Windows, now)
-		if !conflicted && len(fresh) == 0 && (!keepPast || !previous.empty()) {
+		if !conflicted && len(fresh) == 0 && (!previous.empty() || !keepPast && omitted == nil) {
 			continue
 		}
 		laterReset := false
@@ -164,13 +182,19 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 			if !laterReset && (!localAt.After(providerAt) || localAt.Before(acc.CapturedAt) || !slices.ContainsFunc(fresh, func(w usagelimit.Window) bool {
 				return w.ID == constants.UsageWindowFiveHour
 			})) {
+				if previous.Source == "" && omitted != nil {
+					views[key] = cachedUsageView(cached, cached.Windows, now).withStatusline(usageView{statuslineOmitted: omitted})
+				}
 				continue
 			}
+		}
+		if len(fresh) == 0 && omitted != nil {
+			localAt = omitted.ObservedAt
 		}
 		view := usageView{
 			Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
 			ObservedAt: localAt, Windows: fresh, statusline: true, Conflicts: reading.Conflicts, statuslineFileAt: reading.ModTime,
-			statuslineLaterReset: laterReset,
+			statuslineLaterReset: laterReset, statuslineFallback: omitted, statuslineOmitted: omitted,
 		}
 		if keepPast {
 			view.displayWindows = reading.Windows
@@ -182,8 +206,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 	}
 }
 
-// The provider reading keeps its own windows and observation. An undisputed
-// sibling from the owned local file carries its own time for display only.
+// The owned local window carries its own record time for display only.
 type statuslineFallback struct {
 	usagelimit.Window `json:"window"`
 	ObservedAt        time.Time `json:"observed_at"`
@@ -192,16 +215,22 @@ type statuslineFallback struct {
 func (provider usageView) withStatusline(local usageView) usageView {
 	provider.Conflicts = local.Conflicts
 	provider.statuslineFallback = local.fallbackFor(provider.Windows)
+	provider.statuslineOmitted = local.statuslineOmitted
 	return provider
 }
 
 func (local usageView) fallbackFor(provided []usagelimit.Window) *statuslineFallback {
-	if len(local.Conflicts) != 1 || len(provided) != 1 || provided[0].ID != local.Conflicts[0].ID {
-		return nil
+	if local.statusline && len(local.Windows) == 1 && len(local.Conflicts) == 1 &&
+		len(provided) == 1 && provided[0].ID == local.Conflicts[0].ID {
+		return &statuslineFallback{Window: local.Windows[0], ObservedAt: local.ObservedAt}
 	}
-	fallback := local.statuslineFallback
-	if local.statusline && len(local.Windows) == 1 {
-		fallback = &statuslineFallback{Window: local.Windows[0], ObservedAt: local.ObservedAt}
+	fallback := local.statuslineOmitted
+	if fallback == nil {
+		fallback = local.statuslineFallback
+	}
+	if fallback == nil || slices.ContainsFunc(provided, func(w usagelimit.Window) bool { return w.ID == fallback.ID }) ||
+		slices.ContainsFunc(local.Conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == fallback.ID }) {
+		return nil
 	}
 	return fallback
 }

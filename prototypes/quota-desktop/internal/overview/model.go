@@ -190,9 +190,23 @@ func (r *Reading) conflictReset(id string) time.Time {
 
 func (r *Reading) validStatuslineEvidence(tool string, now time.Time) bool {
 	if f := r.StatuslineFallback; f != nil {
-		if tool != "claude" || r.Source != "cache" || len(r.Windows) != 1 || len(r.WindowConflicts) != 0 ||
-			f.ObservedAt.IsZero() || f.ObservedAt.After(now) || !validQuotaWindow(f.Window) ||
-			!(f.Window.ID == "five_hour" && r.Windows[0].ID == "seven_day" || f.Window.ID == "seven_day" && r.Windows[0].ID == "five_hour") {
+		if tool != "claude" || f.ObservedAt.IsZero() || f.ObservedAt.After(now) || !validQuotaWindow(f.Window) ||
+			(f.Window.ID != "five_hour" && f.Window.ID != "seven_day") || len(r.Windows) > 1 ||
+			(len(r.Windows) == 1 && !(f.Window.ID == "five_hour" && r.Windows[0].ID == "seven_day" ||
+				f.Window.ID == "seven_day" && r.Windows[0].ID == "five_hour")) ||
+			!r.conflictReset(f.Window.ID).IsZero() {
+			return false
+		}
+		switch r.Source {
+		case "cache":
+			if len(r.Windows) != 1 || len(r.WindowConflicts) != 0 {
+				return false
+			}
+		case "local":
+			if !r.hasLocalQuotaProvenance() || !f.ObservedAt.Before(f.Window.ResetsAt) {
+				return false
+			}
+		default:
 			return false
 		}
 	}

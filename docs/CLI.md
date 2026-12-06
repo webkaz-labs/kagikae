@@ -4194,8 +4194,13 @@ can include `usage.window_conflicts` with the window `id`,
 is empty. When a provider response or current cache entry covers only the
 disputed window, `usage.windows` contains the provider result. The other usable
 local window appears in `usage.statusline_fallback` with its own `window`
-and `observed_at` from the account's statusline record. This display field
-does not contribute to quota picks, provider samples or forecasts.
+and `observed_at` from the account's statusline record. A local callback can
+also omit a window. When its earlier reading belongs to the same registration
+and the same window is still open and undisputed, the listing can show it in
+`statusline_fallback` at its original recorded time. JSON consumers can request
+this additional case with `KAE_CLAUDE_STATUSLINE_LINEAGE=1`. The menu-bar app
+requests it, and ordinary text output includes it. Quota picks, provider
+samples and forecasts continue to use the primary observations.
 `quota list` puts `window_conflicts` and `statusline_fallback` on the account row.
 A single decrease remains eligible. Existing records in Claude config directories retain
 their account-owned read rules. An unowned legacy record can be shown

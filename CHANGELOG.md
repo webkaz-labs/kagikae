@@ -9,7 +9,9 @@
 - Claude account listings and the menu-bar app show the verified usage for each
   window. If the statusline readings disagree and no verified value is available,
   the affected window keeps its reset time while its usage is unknown. JSON reports
-  the affected periods in `window_conflicts`.
+  the affected periods in `window_conflicts`. A partial statusline update can
+  retain a still-open, undisputed window as a display fallback aged from its
+  original record.
 
 - The Native quota watch can replace stale Codex quota from a verified
   terminal-local App Server when automatic Codex login maintenance is enabled.

@@ -51,6 +51,7 @@ type usageView struct {
 	RecordedAt            time.Time
 	Conflicts             []usagelimit.WindowConflict
 	statuslineFallback    *statuslineFallback
+	statuslineOmitted     *statuslineFallback
 	statuslineFileAt      time.Time
 	statusline            bool
 	statuslineLaterReset  bool
@@ -99,7 +100,7 @@ func (v usageView) report() *usageJSON {
 	if len(v.displayWindows) != 0 {
 		windows = v.displayWindows
 	}
-	if len(windows) == 0 && len(v.Conflicts) == 0 {
+	if len(windows) == 0 && len(v.Conflicts) == 0 && v.statuslineFallback == nil {
 		return nil
 	}
 	observed := ""
@@ -273,11 +274,11 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 		current := found && len(fresh) == len(entry.Windows) && !usageOld(entry.ObservedAt, now)
 		switch {
 		case len(fresh) > 0 && (current || backedOff):
-			views[key] = cached
+			views[key] = cached.withStatusline(views[key])
 		case app.usageClient != nil && !backedOff && (claudeMode != claudeUsageSeparate || acc.Tool != constants.ToolClaude):
 			probe = append(probe, acc)
 		case len(fresh) > 0:
-			views[key] = cached
+			views[key] = cached.withStatusline(views[key])
 		}
 	}
 	if len(probe) > 0 {
@@ -299,14 +300,14 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 		for _, acc := range probe {
 			key := toolAccount{acc.Tool, acc.Name}
 			if view, ok := probed[key]; ok {
-				views[key] = view
+				views[key] = view.withStatusline(views[key])
 				cache.upsert(usageEntry{
 					Tool: key.tool, Account: key.account, Origin: constants.UsageOriginRemote,
 					ObservedAt: view.ObservedAt, CapturedAt: acc.CapturedAt, Windows: view.Windows,
 				})
 				continue
 			}
-			if _, ok := views[key]; ok {
+			if view, ok := views[key]; ok && view.statuslineFallback == nil {
 				continue
 			}
 			entry, found := cache.byAccount(acc.Tool, acc.Name)
@@ -317,7 +318,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 			if len(fresh) == 0 {
 				continue
 			}
-			views[key] = cachedUsageView(entry, fresh, now)
+			views[key] = cachedUsageView(entry, fresh, now).withStatusline(views[key])
 		}
 	}
 	if writable {
@@ -348,7 +349,7 @@ func replayCachedUsage(views map[toolAccount]usageView, captured []account.Accou
 		}
 		if entry, ok := cache.byAccount(acc.Tool, acc.Name); ok {
 			if fresh := usagelimit.Fresh(entry.Windows, now); len(fresh) > 0 {
-				views[key] = cachedUsageView(entry, fresh, now)
+				views[key] = cachedUsageView(entry, fresh, now).withStatusline(views[key])
 			}
 		}
 	}
@@ -497,7 +498,7 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 			continue
 		}
 		cache.upsert(entry)
-		views[key] = cachedUsageView(entry, entry.Windows, now)
+		views[key] = cachedUsageView(entry, entry.Windows, now).withStatusline(local)
 	}
 	display.projectManagedCodexReceipts(views, captured, now)
 	return views, shared.report()

@@ -152,3 +152,46 @@ func TestStatuslineFallbackRequiresMeasuredPercentage(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
+	const week = `{"id":"seven_day","minutes":10080,"used_percent":61,"resets_at":"2026-11-16T11:00:00Z"}`
+	const short = `{"id":"five_hour","minutes":300,"used_percent":22,"resets_at":"2026-11-16T10:00:00Z"}`
+	const otherConflict = `{"id":"five_hour","reason":"statusline_conflict","resets_at":"2026-11-16T10:00:00Z"}`
+	const localObservation = `{"delivery":"local_file","time_basis":"unknown"}`
+	const recorded = "2026-11-16T07:30:00.123Z"
+	for _, tc := range []struct {
+		name, windows, conflict, fallback, observation string
+		ok                                             bool
+	}{
+		{"partial local callback", short, "", week, localObservation, true},
+		{"local fallback alone", "", "", week, localObservation, true},
+		{"separate conflict", "", otherConflict, week, localObservation, true},
+		{"same window conflict", "", otherConflict, short, localObservation, false},
+		{"same primary", short, "", short, localObservation, false},
+		{"missing deadline", short, "", strings.Replace(week, `,"resets_at":"2026-11-16T11:00:00Z"`, "", 1), localObservation, false},
+		{"wrong delivery", short, "", week, `{"delivery":"cache_replay","time_basis":"unknown"}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"main","state":"unavailable","forecasts":[],"usage":{"source":"local","observed_at":"2026-11-16T08:58:00Z","observation":` +
+				tc.observation + `,"windows":[` + tc.windows + `],"window_conflicts":[` + tc.conflict + `],"statusline_fallback":{"observed_at":"` + recorded + `","window":` + tc.fallback + `}}}]}`)
+			watch, watchErr := decodeQuota(raw)
+			list, listErr := decodeAccountInventory(raw)
+			if (watchErr == nil) != tc.ok || (listErr == nil) != tc.ok {
+				t.Fatalf("watch=%v list=%v, valid=%t", watchErr, listErr, tc.ok)
+			}
+			if !tc.ok {
+				return
+			}
+			row := list.accounts[0]
+			now := watch.ObservedAt
+			f := row.statuslinePeriod()
+			a := &App{}
+			if !watch.validLocalOnly() || f == nil || f.ObservedAt.Format(time.RFC3339Nano) != recorded ||
+				!a.displayWindowStale(f.localAccount(row), f.Window, now) ||
+				len(currentWindows(row, now)) != len(row.Usage.Windows) ||
+				(len(row.Usage.Windows) == 1 && a.displayWindowStale(row, row.Usage.Windows[0], now)) {
+				t.Fatalf("fallback did not retain independent age: %+v", row.Usage)
+			}
+		})
+	}
+}

@@ -170,6 +170,7 @@ func runQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan 
 }
 
 func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, mode quotaFlags, refresh *quotaRefreshInput) int {
+	ctx = withHumanQuotaOutput(ctx, opts)
 	l, err := app.acquireNamedLock("quota-history", quotaBusy)
 	if err != nil {
 		return finishWatch(opts, err)
@@ -314,6 +315,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 }
 
 func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput) int {
+	ctx = withHumanQuotaOutput(ctx, opts)
 	var owners sharedUsageOwners
 	reportOverviewHistory := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
 	project := func() (quotaSnapshot, error) {

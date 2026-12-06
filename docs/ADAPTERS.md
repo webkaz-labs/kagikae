@@ -1910,8 +1910,9 @@ their final symlinks and checks that they still match before skipping the write.
 [CLI.md](CLI.md) § Claude statusline input for the shared-home scope and equal
 window ambiguity. Account-owned bridge records can include private per-window
 lineage tied to the registered capture generation. A repeated alternation for
-one reset is exported as a conflict for that window only. Legacy records without
-lineage continue to use the original window fields.
+one reset is exported as a conflict for that window only. Listings can use
+lineage to display an open, undisputed window omitted by the latest callback.
+Legacy records without lineage continue to use the original window fields.
 
 For Codex, the tail and any creator check use one open rollout, bounded by
 its size at the start of the read. The reading carries the modification time

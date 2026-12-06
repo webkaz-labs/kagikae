@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -117,39 +118,52 @@ func (Claude) UsageHome(env adapter.Env) string { return configDir(env) }
 func (Claude) UsageRecordPath(home string) string { return filepath.Join(home, usageExactFile) }
 
 func (c Claude) LocalUsage(home string) (usagelimit.Reading, bool) {
-	return c.LocalStatuslineUsage(home, "", time.Time{}, time.Time{})
+	reading, ok := c.LocalStatuslineUsage(home, "", time.Time{}, time.Time{})
+	return reading.Reading, ok
 }
 
-func (c Claude) LocalStatuslineUsage(home, owner string, generation, now time.Time) (usagelimit.Reading, bool) {
+type StatuslineObservation struct {
+	usagelimit.Window
+	RecordedAt time.Time
+}
+
+type StatuslineReading struct {
+	usagelimit.Reading
+	Omitted *StatuslineObservation
+}
+
+func (c Claude) LocalStatuslineUsage(home, owner string, generation, now time.Time) (StatuslineReading, bool) {
 	path := c.UsageRecordPath(home)
 	// A misconfigured statusline path must not wait for a pipe writer.
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return usagelimit.Reading{}, false
+		return StatuslineReading{}, false
 	}
 	f := os.NewFile(uintptr(fd), path)
 	defer f.Close()
 	return readUsageExact(f, owner, generation, now)
 }
 
-func readUsageExact(f *os.File, owner string, generation, now time.Time) (usagelimit.Reading, bool) {
+func readUsageExact(f *os.File, owner string, generation, now time.Time) (StatuslineReading, bool) {
 	before, err := f.Stat()
 	if err != nil || !before.Mode().IsRegular() || before.Size() > usageExactByteLimit {
-		return usagelimit.Reading{}, false
+		return StatuslineReading{}, false
 	}
 	path := f.Name()
 	data, err := io.ReadAll(io.LimitReader(f, before.Size()+1))
 	if err != nil || int64(len(data)) != before.Size() {
-		return usagelimit.Reading{}, false
+		return StatuslineReading{}, false
 	}
 	windows, lineage, ok := parseUsageExact(data, owner)
 	var conflicts []usagelimit.WindowConflict
 	var receivedAt time.Time
 	var windowRecordedAt map[string]time.Time
+	var omitted *StatuslineObservation
 	if owner != "" && lineage != nil {
 		if !generation.Equal(lineage.Generation) {
-			return usagelimit.Reading{}, false
+			return StatuslineReading{}, false
 		}
+		omitted = lineage.omittedStatuslineObservation(windows, generation, before.ModTime(), now)
 		conflicts = lineage.conflicts(now)
 		windows = removeConflictedWindows(windows, conflicts)
 		windowRecordedAt = make(map[string]time.Time, len(windows))
@@ -166,17 +180,46 @@ func readUsageExact(f *os.File, owner string, generation, now time.Time) (usagel
 			}
 		}
 	}
-	if !ok || len(windows) == 0 && len(conflicts) == 0 {
-		return usagelimit.Reading{}, false
+	if !ok || len(windows) == 0 && len(conflicts) == 0 && omitted == nil {
+		return StatuslineReading{}, false
 	}
 	info, err := os.Stat(path)
 	if err != nil || !os.SameFile(before, info) || before.Size() != info.Size() || !before.ModTime().Equal(info.ModTime()) {
-		return usagelimit.Reading{}, false
+		return StatuslineReading{}, false
 	}
-	return usagelimit.Reading{
+	return StatuslineReading{Reading: usagelimit.Reading{
 		Path: path, ModTime: before.ModTime(), LocalFile: before, Windows: windows,
 		Conflicts: conflicts, RecordedAt: receivedAt, WindowRecordedAt: windowRecordedAt,
-	}, true
+	}, Omitted: omitted}, true
+}
+
+func (s *statuslineLineage) omittedStatuslineObservation(windows []usagelimit.Window, generation, modTime, now time.Time) *StatuslineObservation {
+	if generation.IsZero() {
+		return nil
+	}
+	for _, item := range []struct {
+		period  *statuslinePeriod
+		id      string
+		minutes int
+	}{
+		{s.FiveHour, constants.UsageWindowFiveHour, 300},
+		{s.SevenDay, constants.UsageWindowSevenDay, 10080},
+	} {
+		p := item.period
+		if p == nil || p.Conflict || p.Reset <= p.DisputedThrough || p.Reset <= 0 || p.Reset >= 1e12 || !usagelimit.ValidPercent(p.Last) ||
+			p.ReceivedAt.Before(generation) || p.ReceivedAt.After(modTime) || p.ReceivedAt.After(now) ||
+			slices.ContainsFunc(windows, func(w usagelimit.Window) bool { return w.ID == item.id }) {
+			continue
+		}
+		reset := freshness.EpochToTime(float64(p.Reset))
+		if reset.After(now) && reset.Year() <= 9999 && p.ReceivedAt.Before(reset) {
+			return &StatuslineObservation{
+				Window:     usagelimit.Window{ID: item.id, Minutes: item.minutes, UsedPercent: p.Last, ResetsAt: reset},
+				RecordedAt: p.ReceivedAt.UTC(),
+			}
+		}
+	}
+	return nil
 }
 
 func parseUsageExact(data []byte, owner string) ([]usagelimit.Window, *statuslineLineage, bool) {

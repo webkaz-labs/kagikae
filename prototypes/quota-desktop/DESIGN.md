@@ -348,7 +348,9 @@ Acceptance checks:
   its meter empty and its reset countdown visible in the overview and details.
   The menu bar uses its unknown gauge. Explain the missing percentage in the
   period's tooltip and accessibility description. The other valid period stays
-  visible, and a new reset window can display its own value.
+  visible, and a new reset window can display its own value. If a partial
+  statusline callback omits a still-valid period, show its display fallback
+  with its own recorded time and freshness.
 - The regular provider-enabled watch can read Codex quota from the account's
   verified terminal-local App Server when Codex automatic login maintenance is
   enabled. Overview activation can request a first

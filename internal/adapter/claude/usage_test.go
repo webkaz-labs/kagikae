@@ -143,6 +143,66 @@ func TestLocalUsageBoundsStatuslineRecord(t *testing.T) {
 	}
 }
 
+func TestOwnedStatuslineOmittedPeriodValidation(t *testing.T) {
+	generation := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	now := generation.Add(20 * time.Minute)
+	recorded := generation.Add(time.Minute)
+	mtime := now.Add(-time.Minute)
+	reset := now.Add(time.Hour).Unix()
+	for _, tc := range []struct {
+		name        string
+		readOwner   string
+		readCapture time.Time
+		receivedAt  time.Time
+		reset       int64
+		disputed    int64
+		conflict    bool
+		want        bool
+	}{
+		{"same registration", "owner", generation, recorded, reset, 0, false, true},
+		{"shared", "", generation, recorded, reset, 0, false, false},
+		{"other owner", "other", generation, recorded, reset, 0, false, false},
+		{"other capture", "owner", generation.Add(time.Second), recorded, reset, 0, false, false},
+		{"missing receipt", "owner", generation, time.Time{}, reset, 0, false, false},
+		{"receipt before capture", "owner", generation, generation.Add(-time.Second), reset, 0, false, false},
+		{"receipt after file", "owner", generation, now, reset, 0, false, false},
+		{"elapsed", "owner", generation, recorded, now.Unix(), 0, false, false},
+		{"missing reset", "owner", generation, recorded, 0, 0, false, false},
+		{"disputed reset", "owner", generation, recorded, reset, reset, false, false},
+		{"conflict", "owner", generation, recorded, reset, 0, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := (Claude{}).UsageRecordPath(dir)
+			data, err := json.Marshal(usageExactSnapshot{
+				SchemaVersion: 2, Owner: "owner",
+				FiveHour: &usageExactWindow{UsedPercent: 20, ResetsAt: float64(reset)},
+				Lineage: &statuslineLineage{
+					Generation: generation,
+					SevenDay:   &statuslinePeriod{Reset: tc.reset, Last: 30, ReceivedAt: tc.receivedAt, DisputedThrough: tc.disputed, Conflict: tc.conflict},
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(path, mtime, mtime); err != nil {
+				t.Fatal(err)
+			}
+			reading, ok := (Claude{}).LocalStatuslineUsage(dir, tc.readOwner, tc.readCapture, now)
+			if (ok && reading.Omitted != nil) != tc.want {
+				t.Fatalf("omitted=%+v, ok=%t", reading.Omitted, ok)
+			}
+			if tc.want && (len(reading.Windows) != 1 || reading.Omitted.ID != constants.UsageWindowSevenDay ||
+				reading.Omitted.UsedPercent != 30 || !reading.Omitted.RecordedAt.Equal(recorded)) {
+				t.Fatalf("wrong retained window: %+v", reading)
+			}
+		})
+	}
+}
+
 func TestLocalUsageDiscardsReplacedFile(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, usageExactFile)

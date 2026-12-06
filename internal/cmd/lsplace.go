@@ -244,6 +244,7 @@ func parsePlaceArgs(verb string, f lsFlags, positionals []string) (lsRequest, in
 }
 
 func runLsRequest(ctx context.Context, app *App, opts commonOpts, req lsRequest) int {
+	ctx = withHumanQuotaOutput(ctx, opts)
 	switch {
 	case req.current || req.at != 0:
 		return runLsPick(ctx, app, opts, req)

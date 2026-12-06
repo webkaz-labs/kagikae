@@ -160,15 +160,17 @@ independently of the launch configuration and use the collected account state
 for auth and quota display. See [Claude shared-config launch](ADAPTERS.md#claude-shared-config-launch)
 and [Quota collection](SECURITY.md#quota-collection).
 
-Exercise the ordinary shell command after a global switch and confirm that a
-new request uses the selected account. For open sessions that follow the
-global selection, verify a transition at a turn boundary, preserving the
-conversation and terminal. Test the native account transition where available
-and the existing [resume route](CLI.md#resume-a-conversation-under-another-account)
-where the client needs to reopen the conversation. Confirm the destination
-before reporting success. Report a pending transition while a turn is running
-and give a recovery action if the client cannot transition. Include a pinned
-session and an account-specific run in the same test to verify their selections.
+One global switch from `kae use` or the menu bar should also reach open sessions
+that follow the global selection. Let the current turn finish on its original
+account, then carry the conversation into the next turn on the selected account
+in the same terminal. Test ordinary `claude` and `codex` launches both with and
+without the managed shell setup. Exercise reattachment where the client supports
+it and the existing [resume route](CLI.md#resume-a-conversation-under-another-account)
+where the client needs to reopen the conversation. In acceptance, verify the
+account that serves the next turn. During a switch, distinguish a saved global
+selection, a pending transition and verified application to open sessions.
+Offer a recovery action for a client that cannot transition. Verify that a
+pinned session and an explicitly named `kae run` keep their account selections.
 
 ### Start in parallel
 

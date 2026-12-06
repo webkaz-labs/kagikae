@@ -861,8 +861,9 @@ destination account. Query [connection status](#codex-connection-status) if
 the previous controller may still be attached.
 
 During a terminal launch on the shared app-server route, kae reports verified
-browser logins as complete and shows elapsed time on stderr while startup is
-pending. An explicit upstream history-index message adds an indexing notice.
+browser logins as complete and shows elapsed time on stderr while waiting
+for the app-server process and its connection endpoint. An explicit upstream
+history-index message adds an indexing notice.
 The startup message supplies no completed and total counts, so the notice uses
 elapsed time alone. The direct route uses Codex's own terminal output.
 

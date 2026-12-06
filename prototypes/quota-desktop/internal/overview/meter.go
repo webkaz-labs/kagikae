@@ -21,7 +21,7 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 	}
 	reading := row.Usage
 	observedAt := reading.displayObservationTime()
-	if readingTooOld(observedAt, now) || now.Before(observedAt) {
+	if (a.live && reading != nil && observedAt.IsZero()) || readingTooOld(observedAt, now) || now.Before(observedAt) {
 		return true
 	}
 	if !reading.hasElapsedReset(now) {
@@ -39,9 +39,6 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 // use their original freshness rules.
 func (a *App) displayWindowStale(row Account, w Window, now time.Time) bool {
 	observedAt := row.Usage.displayObservationTime()
-	if a.live && observedAt.IsZero() {
-		return true
-	}
 	if !w.ResetsAt.After(now) || observedAt.IsZero() || observedAt.After(now) {
 		return a.readingStale(row, now)
 	}

@@ -173,9 +173,14 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 		t.Fatal("refresh failure must remain visible during the display allowance")
 	}
 	a.failed = false
+	reading.Windows = reading.Windows[1:]
 	reading.ObservedAt = time.Time{}
-	if !a.displayWindowStale(row, reading.Windows[1], testNow) {
+	if !a.displayWindowStale(row, reading.Windows[0], testNow) {
 		t.Fatal("a reading without an observation time must not appear current")
+	}
+	detail.Frame()
+	if _, ok := detail.AccessByRole(ui.RoleHeading, "7d · "+a.text("previous")+"62%"); !ok {
+		t.Fatalf("the detail must describe usage without claiming current capacity: %v", detail.Texts())
 	}
 }
 

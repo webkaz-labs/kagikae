@@ -1201,6 +1201,16 @@ subscription login and returned both window IDs from the real provider.
 The installed overview displayed the selected registered Claude account's two
 windows and omitted the default-login action.
 
+The stock 2.1.332 client also returned both windows to `kae quota claude --json`
+through the SDK `get_usage` control request against the confined loopback
+provider. The successful read made one usage request with no model call or
+transcript and left the fictional credential unchanged. A 401 triggered a
+renewal attempt and changed the fictional credential file even though the
+provider refused the exchange. Kae reported quota unavailable. Consecutive
+requests on one SDK session reused the provider response. In a separate SDK
+session with only a fictional access token supplied in the environment, the
+client reported quota unavailable and made no quota request.
+
 Later on 2026-12-06, `kae ls account --cached-only --json` showed owned
 statusline readings for inactive registered accounts. The saved five-hour
 windows had elapsed and the weekly windows still had future resets. The

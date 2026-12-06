@@ -571,7 +571,10 @@ received both quota windows with the same bearer. Keep that as feasibility
 evidence. Use output from the official Claude Code client for the replacement
 collector, in view of [Anthropic's authentication rules for third-party tools](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).
 The replacement must work for registered accounts without requiring additional
-Claude configuration homes. The official one-shot CLI checks the default login.
+Claude configuration homes. The official one-shot CLI checks the default
+login through the SDK usage request on supported releases. The SDK response
+also needs independent account attribution for a registered-account collector
+and may reuse a prior response or trigger a renewal.
 For a targeted read, reuse an existing account store only when its owner and
 exclusive access can be confirmed. The confined 2.1.330 trial confirms healthy
 credential selection from a separate store. Keychain behavior and renewal

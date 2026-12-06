@@ -559,7 +559,7 @@ func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 			for _, frame := range []struct {
 				windows string
 				at      time.Time
-			}{{primary + "," + omitted, observed}, {primary, capture.Add(20 * time.Minute)}} {
+			}{{primary + "," + omitted, observed}, {strings.Replace(primary, ":22,", ":23,", 1), capture.Add(20 * time.Minute)}} {
 				summary, err := formatClaudeStatusline([]byte(`{"rate_limits":{`+frame.windows+`}}`), frame.at, destination)
 				if err != nil || strings.Contains(summary, "61%") != frame.at.Equal(observed) {
 					t.Fatalf("callback %q: %q, %v", frame.windows, summary, err)
@@ -577,9 +577,24 @@ func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 				t.Fatalf("unnegotiated JSON gained a lineage fallback: %+v, %v", legacy, err)
 			}
 			t.Setenv(constants.ClaudeStatuslineLineageEnv, "1")
+			if tc.omitted == constants.UsageWindowSevenDay {
+				cache := usageCache{Entries: []usageEntry{{
+					Tool: tool, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: acc.CapturedAt,
+					ObservedAt: capture.Add(19 * time.Minute),
+					Windows:    []usagelimit.Window{{ID: tc.omitted, Minutes: tc.minutes, UsedPercent: 78, ResetsAt: omittedReset}},
+				}}}
+				path := app.Paths.UsageCacheFile()
+				saveUsageCache(path, cache)
+				list, err := app.listQuotaAccounts(t.Context(), tool)
+				if err != nil || len(list.Accounts) != 1 || len(list.Accounts[0].Windows) != 1 ||
+					list.Accounts[0].Windows[0].UsedPercent != 23 || list.Accounts[0].StatuslineFallback != nil {
+					t.Fatalf("new local five-hour reading revived superseded weekly evidence: %+v, %v", list, err)
+				}
+				saveUsageCache(path, usageCache{})
+			}
 			assertFallback := func(f *statuslineFallback) {
 				t.Helper()
-				if f == nil || f.ID != tc.omitted || f.Minutes != tc.minutes || f.UsedPercent != 61 ||
+				if f == nil || !f.PriorCallback || f.ID != tc.omitted || f.Minutes != tc.minutes || f.UsedPercent != 61 ||
 					!f.ResetsAt.Equal(omittedReset) || !f.ObservedAt.Equal(observed) {
 					t.Fatalf("omitted period did not retain its original evidence: %+v", f)
 				}
@@ -618,6 +633,18 @@ func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 					t.Fatalf("cached inventory=%+v, err=%v", items, err)
 				}
 				assertFallback(items[0].Usage.StatuslineFallback)
+				if sample.windows == 0 {
+					t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
+					t.Setenv(constants.QuotaPastWindowsEnv, "1")
+					past, err := app.localQuotaSnapshot(t.Context(), nil)
+					if err != nil || len(past.Accounts) != 1 || past.Accounts[0].Usage == nil || len(past.Accounts[0].Usage.Windows) != 1 ||
+						past.Accounts[0].Usage.ObservedAt != capture.Add(20*time.Minute).Format(time.RFC3339) {
+						t.Fatalf("elapsed primary borrowed the fallback time: %+v, %v", past, err)
+					}
+					assertFallback(past.Accounts[0].Usage.StatuslineFallback)
+					t.Setenv(constants.ClaudeSharedQuotaEnv, "")
+					t.Setenv(constants.QuotaPastWindowsEnv, "")
+				}
 			}
 			ticks := make(chan time.Time)
 			close(ticks)
@@ -626,7 +653,7 @@ func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 				return runLocalQuotaWatch(t.Context(), app, commonOpts{}, ticks, nil)
 			})
 			mustExit(t, constants.ExitOK, code, output)
-			if !strings.Contains(output, "61%") || strings.Contains(output, "22%") {
+			if !strings.Contains(output, "61%") || strings.Contains(output, "23%") {
 				t.Fatalf("plain quota watch omitted the fallback or showed the elapsed period: %s", output)
 			}
 			t.Setenv(constants.ClaudeStatuslineLineageEnv, "1")
@@ -665,14 +692,62 @@ func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 			if err != nil || len(history.Samples) != 1 || history.Samples[0].Window.ID != tc.primary {
 				t.Fatalf("provider history mixed display fallback into samples: %+v, %v", history.Samples, err)
 			}
+			at = at.Add(11 * time.Minute)
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				at = omittedReset
+				body := fmt.Sprintf(`{%q:{"utilization":52,"resets_at":%q}}`, tc.primary, at.Add(time.Hour).Format(time.RFC3339))
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			code, output = captureStdout(t, func() int {
+				return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, ticks, quotaFlags{includeLocalUsage: true}, nil)
+			})
+			mustExit(t, constants.ExitOK, code, output)
+			decoder = json.NewDecoder(strings.NewReader(output))
+			baseline, report = quotaSnapshot{}, quotaSnapshot{}
+			if err := decoder.Decode(&baseline); err != nil || len(baseline.Accounts) != 1 || baseline.Accounts[0].Usage == nil {
+				t.Fatalf("cross-reset baseline: %v, %s", err, output)
+			}
+			assertFallback(baseline.Accounts[0].Usage.StatuslineFallback)
+			if err := decoder.Decode(&report); err != nil || len(report.Accounts) != 1 ||
+				report.Accounts[0].Usage == nil || report.Accounts[0].Usage.StatuslineFallback != nil {
+				t.Fatalf("complete watch published a window after reset: %v, %s", err, output)
+			}
 			at = omittedReset.Add(time.Second)
 			watch, err := app.localQuotaSnapshot(t.Context(), nil)
-			if err != nil || len(watch.Accounts) != 1 || watch.Accounts[0].Usage != nil {
+			if err != nil || len(watch.Accounts) != 1 || watch.Accounts[0].Usage == nil || watch.Accounts[0].Usage.StatuslineFallback != nil {
 				t.Fatalf("elapsed fallback survived: %+v, %v", watch, err)
 			}
 			if readFile(t, record) != saved {
 				t.Fatal("quota display modified the owned statusline record")
 			}
 		})
+	}
+}
+
+func TestClaudeStatuslineFallbackOnlyAtWatchPublication(t *testing.T) {
+	reset := time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC)
+	usage := (&usageView{
+		Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
+		statuslineFallback: &statuslineFallback{
+			Window:        usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 61, ResetsAt: reset},
+			ObservedAt:    reset.Add(-time.Hour),
+			PriorCallback: true,
+		},
+	}).report()
+	if parts := usage.statuslineParts(reset); len(parts) != 0 {
+		t.Fatalf("text exposed an expired percentage: %+v", parts)
+	}
+	ticks := make(chan time.Time)
+	close(ticks)
+	code, output := captureStdout(t, func() int {
+		return runQuotaStream(t.Context(), commonOpts{Format: formatJSON}, ticks, nil, nil, false,
+			func(func(quotaSnapshot) error) (quotaSnapshot, error) {
+				return quotaSnapshot{ObservedAt: reset, Accounts: []quotaAccount{{Usage: usage}}}, nil
+			})
+	})
+	mustExit(t, constants.ExitOK, code, output)
+	var report quotaSnapshot
+	if err := json.Unmarshal([]byte(output), &report); err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage != nil {
+		t.Fatalf("fallback-only watch evidence survived its reset: %v, %s", err, output)
 	}
 }

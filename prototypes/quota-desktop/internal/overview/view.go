@@ -740,7 +740,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 			details = append(details, windowName(Window{ID: id})+" "+a.text("unknown"))
 		}
 	}
-	if f := row.statuslinePeriod(); f != nil {
+	if f := row.openStatuslinePeriod(now); f != nil {
 		details = append(details, a.statuslinePeriodDescription(f))
 	}
 	for _, period := range row.rememberedPeriods {

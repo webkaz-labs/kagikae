@@ -338,6 +338,10 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
 	publish := func(report quotaSnapshot) error {
+		for i := range report.Accounts {
+			row := &report.Accounts[i]
+			row.Usage = row.Usage.withCurrentStatuslineFallback(report.ObservedAt)
+		}
 		if opts.Format == formatJSON {
 			return encoder.Encode(report)
 		}

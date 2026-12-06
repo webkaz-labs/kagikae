@@ -670,7 +670,7 @@ func subscriptionWindowPair(short, weekly string, color bool) string {
 
 func (u *usageJSON) statuslineParts(now time.Time) []usagelimit.Part {
 	f := u.StatuslineFallback
-	if f == nil {
+	if f == nil || f.PriorCallback && !f.ResetsAt.After(now) {
 		return nil
 	}
 	parts := usagelimit.Parts([]usagelimit.Window{f.Window}, now)

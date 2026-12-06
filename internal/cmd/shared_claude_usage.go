@@ -147,8 +147,11 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 			continue
 		}
 		var omitted *statuslineFallback
-		if showLineage && reading.Omitted != nil {
-			omitted = &statuslineFallback{Window: reading.Omitted.Window, ObservedAt: reading.Omitted.RecordedAt}
+		if showLineage && reading.Omitted != nil && !(cached.CapturedAt.Equal(acc.CapturedAt) &&
+			quotaRemoteCacheCurrent(cached, now) && slices.ContainsFunc(cached.Windows, func(w usagelimit.Window) bool {
+			return w.ID == reading.Omitted.ID
+		})) {
+			omitted = &statuslineFallback{Window: reading.Omitted.Window, ObservedAt: reading.Omitted.RecordedAt, PriorCallback: true}
 			if previous.Source != "" {
 				previous = previous.withStatusline(usageView{Conflicts: previous.Conflicts, statuslineOmitted: omitted})
 				views[key] = previous
@@ -188,7 +191,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 				continue
 			}
 		}
-		if len(fresh) == 0 && omitted != nil {
+		if len(fresh) == 0 && omitted != nil && (!keepPast || len(reading.Windows) == 0) {
 			localAt = omitted.ObservedAt
 		}
 		view := usageView{
@@ -210,6 +213,22 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 type statuslineFallback struct {
 	usagelimit.Window `json:"window"`
 	ObservedAt        time.Time `json:"observed_at"`
+	PriorCallback     bool      `json:"prior_callback,omitempty"`
+}
+
+func (u *usageJSON) withCurrentStatuslineFallback(now time.Time) *usageJSON {
+	if u == nil || u.StatuslineFallback == nil || !u.StatuslineFallback.PriorCallback ||
+		u.StatuslineFallback.ResetsAt.After(now) && !u.StatuslineFallback.ObservedAt.After(now) {
+		return u
+	}
+	if len(u.Windows) == 0 && !slices.ContainsFunc(u.Conflicts, func(c usagelimit.WindowConflict) bool {
+		return c.ResetsAt.After(now)
+	}) {
+		return nil
+	}
+	result := *u
+	result.StatuslineFallback = nil
+	return &result
 }
 
 func (provider usageView) withStatusline(local usageView) usageView {

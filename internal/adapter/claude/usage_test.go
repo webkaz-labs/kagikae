@@ -157,34 +157,29 @@ func TestOwnedStatuslineOmittedPeriodValidation(t *testing.T) {
 		reset       int64
 		disputed    int64
 		conflict    bool
+		last        string
 		want        bool
 	}{
-		{"same registration", "owner", generation, recorded, reset, 0, false, true},
-		{"shared", "", generation, recorded, reset, 0, false, false},
-		{"other owner", "other", generation, recorded, reset, 0, false, false},
-		{"other capture", "owner", generation.Add(time.Second), recorded, reset, 0, false, false},
-		{"missing receipt", "owner", generation, time.Time{}, reset, 0, false, false},
-		{"receipt before capture", "owner", generation, generation.Add(-time.Second), reset, 0, false, false},
-		{"receipt after file", "owner", generation, now, reset, 0, false, false},
-		{"elapsed", "owner", generation, recorded, now.Unix(), 0, false, false},
-		{"missing reset", "owner", generation, recorded, 0, 0, false, false},
-		{"disputed reset", "owner", generation, recorded, reset, reset, false, false},
-		{"conflict", "owner", generation, recorded, reset, 0, true, false},
+		{"same registration", "owner", generation, recorded, reset, 0, false, `,"last":30`, true},
+		{"zero measured", "owner", generation, recorded, reset, 0, false, `,"last":0`, true},
+		{"missing last", "owner", generation, recorded, reset, 0, false, "", false},
+		{"null last", "owner", generation, recorded, reset, 0, false, `,"last":null`, false},
+		{"shared", "", generation, recorded, reset, 0, false, `,"last":30`, false},
+		{"other owner", "other", generation, recorded, reset, 0, false, `,"last":30`, false},
+		{"other capture", "owner", generation.Add(time.Second), recorded, reset, 0, false, `,"last":30`, false},
+		{"missing receipt", "owner", generation, time.Time{}, reset, 0, false, `,"last":30`, false},
+		{"receipt before capture", "owner", generation, generation.Add(-time.Second), reset, 0, false, `,"last":30`, false},
+		{"receipt after file", "owner", generation, now, reset, 0, false, `,"last":30`, false},
+		{"elapsed", "owner", generation, recorded, now.Unix(), 0, false, `,"last":30`, false},
+		{"missing reset", "owner", generation, recorded, 0, 0, false, `,"last":30`, false},
+		{"disputed reset", "owner", generation, recorded, reset, reset, false, `,"last":30`, false},
+		{"conflict", "owner", generation, recorded, reset, 0, true, `,"last":30`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			path := (Claude{}).UsageRecordPath(dir)
-			data, err := json.Marshal(usageExactSnapshot{
-				SchemaVersion: 2, Owner: "owner",
-				FiveHour: &usageExactWindow{UsedPercent: 20, ResetsAt: float64(reset)},
-				Lineage: &statuslineLineage{
-					Generation: generation,
-					SevenDay:   &statuslinePeriod{Reset: tc.reset, Last: 30, ReceivedAt: tc.receivedAt, DisputedThrough: tc.disputed, Conflict: tc.conflict},
-				},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			data := fmt.Appendf(nil, `{"schemaVersion":2,"owner":"owner","fiveHour":{"usedPercent":20,"resetsAt":%d},"statusline":{"generation":%q,"sevenDay":{"reset":%d,"receivedAt":%q,"disputedThrough":%d,"conflict":%t%s}}}`,
+				reset, generation.Format(time.RFC3339Nano), tc.reset, tc.receivedAt.Format(time.RFC3339Nano), tc.disputed, tc.conflict, tc.last)
 			if err := os.WriteFile(path, data, 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -195,9 +190,27 @@ func TestOwnedStatuslineOmittedPeriodValidation(t *testing.T) {
 			if (ok && reading.Omitted != nil) != tc.want {
 				t.Fatalf("omitted=%+v, ok=%t", reading.Omitted, ok)
 			}
+			wantPercent := 30.0
+			if tc.last == `,"last":0` {
+				wantPercent = 0
+			}
 			if tc.want && (len(reading.Windows) != 1 || reading.Omitted.ID != constants.UsageWindowSevenDay ||
-				reading.Omitted.UsedPercent != 30 || !reading.Omitted.RecordedAt.Equal(recorded)) {
+				reading.Omitted.UsedPercent != wantPercent || !reading.Omitted.RecordedAt.Equal(recorded)) {
 				t.Fatalf("wrong retained window: %+v", reading)
+			}
+			if tc.last == "" || tc.last == `,"last":null` {
+				input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":21,"resets_at":%d}}}`, reset)
+				if _, err := CaptureStatuslineUsage(input, now, func() StatuslineDestination {
+					return StatuslineDestination{Dir: dir, Owner: "owner", Generation: generation}
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(path, now, now); err != nil {
+					t.Fatal(err)
+				}
+				if rewritten, ok := (Claude{}).LocalStatuslineUsage(dir, tc.readOwner, tc.readCapture, now); !ok || rewritten.Omitted != nil {
+					t.Fatalf("unmeasured period changed after another partial callback: %+v, ok=%t", rewritten, ok)
+				}
 			}
 		})
 	}

@@ -340,7 +340,7 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 			if slot.index >= 0 {
 				window := windows[slot.index]
 				a.overviewMeter(c, row, window, true, a.displayWindowStale(row, window, now), now)
-			} else if f := row.statuslinePeriod(); f.matches(slot.id) {
+			} else if f := row.openStatuslinePeriod(now); f.matches(slot.id) {
 				local := f.localAccount(row)
 				a.overviewMeter(c, local, f.Window, true, a.displayWindowStale(local, f.Window, now), now)
 			} else if remembered, ok := row.rememberedPeriod(slot.id); ok {
@@ -497,7 +497,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 		for _, slot := range slots {
 			i := slot.index
 			if i < 0 {
-				if f := row.statuslinePeriod(); f.matches(slot.id) {
+				if f := row.openStatuslinePeriod(now); f.matches(slot.id) {
 					local := f.localAccount(row)
 					a.overviewMeter(c, local, f.Window, true, a.displayWindowStale(local, f.Window, now), now)
 					continue

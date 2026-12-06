@@ -105,7 +105,8 @@ func (a *App) needsReadingRefresh(row Account, now time.Time) bool {
 		a.preSwitchUsage(row) || stale(row, now) || readingTooOld(row.Usage.recordedAt(), now) {
 		return true
 	}
-	if f := row.statuslinePeriod(); f != nil && (readingTooOld(f.ObservedAt, now) || !f.Window.ResetsAt.IsZero() && !f.Window.ResetsAt.After(now)) {
+	if f := row.statuslinePeriod(); f != nil && (f.PriorCallback || readingTooOld(f.ObservedAt, now) ||
+		!f.Window.ResetsAt.IsZero() && !f.Window.ResetsAt.After(now)) {
 		return true
 	}
 	windows := currentWindows(row, now)

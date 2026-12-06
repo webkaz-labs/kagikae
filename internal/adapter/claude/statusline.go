@@ -28,7 +28,7 @@ type StatuslineDestination struct {
 // Only the most recent two distinct callback values for each reset are retained.
 type statuslinePeriod struct {
 	Reset           int64     `json:"reset"`
-	Last            float64   `json:"last"`
+	Last            *float64  `json:"last"`
 	Previous        *float64  `json:"previous,omitempty"`
 	ReceivedAt      time.Time `json:"receivedAt"`
 	Conflict        bool      `json:"conflict,omitempty"`
@@ -47,7 +47,8 @@ func (p *statuslinePeriod) update(next *usageExactWindow, now time.Time) *status
 	}
 	reset := int64(next.ResetsAt)
 	if p == nil || p.Reset != reset {
-		period := &statuslinePeriod{Reset: reset, Last: next.UsedPercent, ReceivedAt: now.UTC()}
+		last := next.UsedPercent
+		period := &statuslinePeriod{Reset: reset, Last: &last, ReceivedAt: now.UTC()}
 		if p != nil {
 			period.DisputedThrough = p.DisputedThrough
 			if p.Conflict && reset > p.Reset {
@@ -56,23 +57,26 @@ func (p *statuslinePeriod) update(next *usageExactWindow, now time.Time) *status
 		}
 		return period
 	}
-	if p.Last == next.UsedPercent || p.Conflict {
+	if p.Conflict || p.Last != nil && *p.Last == next.UsedPercent {
 		return p
 	}
-	if p.Previous != nil && *p.Previous == next.UsedPercent {
+	if p.Last != nil && p.Previous != nil && *p.Previous == next.UsedPercent {
 		p.Conflict = true
 		return p
 	}
-	last := p.Last
-	p.Previous, p.Last, p.ReceivedAt = &last, next.UsedPercent, now.UTC()
+	last := next.UsedPercent
+	p.Previous, p.Last, p.ReceivedAt = p.Last, &last, now.UTC()
 	return p
 }
 
-func (p *statuslinePeriod) rejectOlderReset(next *usageExactWindow) *usageExactWindow {
+func (p *statuslinePeriod) observe(next *usageExactWindow, now time.Time) (*statuslinePeriod, *usageExactWindow) {
 	if p == nil || p.DisputedThrough == 0 || next == nil || int64(next.ResetsAt) > p.DisputedThrough {
-		return next
+		return p.update(next, now), next
 	}
-	return &usageExactWindow{UsedPercent: p.Last, ResetsAt: float64(p.Reset)}
+	if p.Last == nil {
+		return p, nil
+	}
+	return p, &usageExactWindow{UsedPercent: *p.Last, ResetsAt: float64(p.Reset)}
 }
 
 type statuslineLineage struct {
@@ -185,7 +189,7 @@ func (snapshot *usageExactSnapshot) mergeStatuslinePeriods(previous []byte, prev
 			if w.ResetsAt.IsZero() {
 				continue
 			}
-			period := &statuslinePeriod{Reset: w.ResetsAt.Unix(), Last: w.UsedPercent, ReceivedAt: previousAt.UTC()}
+			period := &statuslinePeriod{Reset: w.ResetsAt.Unix(), Last: &w.UsedPercent, ReceivedAt: previousAt.UTC()}
 			if w.ID == constants.UsageWindowFiveHour {
 				lineage.FiveHour = period
 			} else {
@@ -194,10 +198,8 @@ func (snapshot *usageExactSnapshot) mergeStatuslinePeriods(previous []byte, prev
 		}
 	}
 	lineage.Generation = generation
-	snapshot.FiveHour = lineage.FiveHour.rejectOlderReset(snapshot.FiveHour)
-	snapshot.SevenDay = lineage.SevenDay.rejectOlderReset(snapshot.SevenDay)
-	lineage.FiveHour = lineage.FiveHour.update(snapshot.FiveHour, now)
-	lineage.SevenDay = lineage.SevenDay.update(snapshot.SevenDay, now)
+	lineage.FiveHour, snapshot.FiveHour = lineage.FiveHour.observe(snapshot.FiveHour, now)
+	lineage.SevenDay, snapshot.SevenDay = lineage.SevenDay.observe(snapshot.SevenDay, now)
 	snapshot.Lineage = &lineage
 	conflicts := lineage.conflicts(now)
 	for _, conflict := range conflicts {

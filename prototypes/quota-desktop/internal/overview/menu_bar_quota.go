@@ -257,7 +257,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 					status.NextChange = deadline
 				}
 			}
-			missing = missing || periodDue
+			missing = missing || f.PriorCallback || periodDue
 		}
 		if !ok || (periodDue && w.ResetsAt.IsZero()) {
 			missing = true

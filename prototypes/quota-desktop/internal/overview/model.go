@@ -22,8 +22,9 @@ type windowConflict struct {
 }
 
 type statuslineFallback struct {
-	Window     Window    `json:"window"`
-	ObservedAt time.Time `json:"observed_at"`
+	Window        Window    `json:"window"`
+	ObservedAt    time.Time `json:"observed_at"`
+	PriorCallback bool      `json:"prior_callback,omitempty"`
 }
 
 type Reading struct {
@@ -203,10 +204,13 @@ func (r *Reading) validStatuslineEvidence(tool string, now time.Time) bool {
 				return false
 			}
 		case "local":
-			if !r.hasLocalQuotaProvenance() || !f.ObservedAt.Before(f.Window.ResetsAt) {
+			if !f.PriorCallback || !r.hasLocalQuotaProvenance() {
 				return false
 			}
 		default:
+			return false
+		}
+		if f.PriorCallback && !f.ObservedAt.Before(f.Window.ResetsAt) {
 			return false
 		}
 	}

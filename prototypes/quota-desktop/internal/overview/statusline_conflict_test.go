@@ -173,7 +173,7 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := []byte(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"main","state":"unavailable","forecasts":[],"usage":{"source":"local","observed_at":"2026-11-16T08:58:00Z","observation":` +
-				tc.observation + `,"windows":[` + tc.windows + `],"window_conflicts":[` + tc.conflict + `],"statusline_fallback":{"observed_at":"` + recorded + `","window":` + tc.fallback + `}}}]}`)
+				tc.observation + `,"windows":[` + tc.windows + `],"window_conflicts":[` + tc.conflict + `],"statusline_fallback":{"prior_callback":true,"observed_at":"` + recorded + `","window":` + tc.fallback + `}}}]}`)
 			watch, watchErr := decodeQuota(raw)
 			list, listErr := decodeAccountInventory(raw)
 			if (watchErr == nil) != tc.ok || (listErr == nil) != tc.ok {
@@ -191,6 +191,30 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 				len(currentWindows(row, now)) != len(row.Usage.Windows) ||
 				(len(row.Usage.Windows) == 1 && a.displayWindowStale(row, row.Usage.Windows[0], now)) {
 				t.Fatalf("fallback did not retain independent age: %+v", row.Usage)
+			}
+			if tc.name == "partial local callback" {
+				f.ObservedAt = now.Add(-time.Minute)
+				a.live = true
+				a.Now = func() time.Time { return now }
+				a.Accounts = []Account{row}
+				a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
+				a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: "main"}
+				if tray := a.MenuBarQuota(); !tray.Periods[1].Known || !tray.NeedsRead || !a.needsReadingRefresh(row, now) {
+					t.Fatalf("fresh fallback suppressed a gap or lost its gauge: %+v", tray)
+				}
+				atReset := f.Window.ResetsAt
+				a.Now = func() time.Time { return atReset }
+				detail := ui.NewTesterWith(func(c *ui.Context) { a.detail(c, &row, atReset, true) }, 360, 620, ui.TesterOptions{Now: atReset})
+				if tray := a.MenuBarQuota(); tray.Periods[1].Known || strings.Contains(strings.Join(detail.Texts(), " "), "61%") {
+					t.Fatalf("expired fallback percentage stayed visible: %+v, %v", tray, detail.Texts())
+				}
+				a.Now = func() time.Time { return now }
+				f.PriorCallback = false
+				row.Usage.Source = "cache"
+				row.Usage.Observation.Delivery = "cache_replay"
+				if tray := a.MenuBarQuota(); !tray.Periods[1].Known || tray.NeedsRead || a.needsReadingRefresh(row, now) {
+					t.Fatalf("existing conflict fallback freshness policy changed: %+v", tray)
+				}
 			}
 		})
 	}

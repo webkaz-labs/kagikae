@@ -42,7 +42,7 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			}
 		}
 		if matchingRegistration {
-			if prior.Usage != nil && prior.Usage.StatuslineFallback != nil {
+			if prior.Usage != nil && prior.Usage.StatuslineFallback != nil && !prior.Usage.StatuslineFallback.PriorCallback {
 				f := prior.Usage.StatuslineFallback
 				consider(f.Window, f.ObservedAt)
 			}
@@ -134,6 +134,14 @@ func (row Account) statuslinePeriod() *statuslineFallback {
 	}
 	f := row.Usage.StatuslineFallback
 	if _, superseded := row.rememberedPeriod(f.Window.ID); superseded {
+		return nil
+	}
+	return f
+}
+
+func (row Account) openStatuslinePeriod(now time.Time) *statuslineFallback {
+	f := row.statuslinePeriod()
+	if f != nil && f.PriorCallback && !f.Window.ResetsAt.After(now) {
 		return nil
 	}
 	return f

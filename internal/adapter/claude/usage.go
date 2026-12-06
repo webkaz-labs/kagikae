@@ -206,7 +206,7 @@ func (s *statuslineLineage) omittedStatuslineObservation(windows []usagelimit.Wi
 		{s.SevenDay, constants.UsageWindowSevenDay, 10080},
 	} {
 		p := item.period
-		if p == nil || p.Conflict || p.Reset <= p.DisputedThrough || p.Reset <= 0 || p.Reset >= 1e12 || !usagelimit.ValidPercent(p.Last) ||
+		if p == nil || p.Conflict || p.Reset <= p.DisputedThrough || p.Reset <= 0 || p.Reset >= 1e12 || p.Last == nil || !usagelimit.ValidPercent(*p.Last) ||
 			p.ReceivedAt.Before(generation) || p.ReceivedAt.After(modTime) || p.ReceivedAt.After(now) ||
 			slices.ContainsFunc(windows, func(w usagelimit.Window) bool { return w.ID == item.id }) {
 			continue
@@ -214,7 +214,7 @@ func (s *statuslineLineage) omittedStatuslineObservation(windows []usagelimit.Wi
 		reset := freshness.EpochToTime(float64(p.Reset))
 		if reset.After(now) && reset.Year() <= 9999 && p.ReceivedAt.Before(reset) {
 			return &StatuslineObservation{
-				Window:     usagelimit.Window{ID: item.id, Minutes: item.minutes, UsedPercent: p.Last, ResetsAt: reset},
+				Window:     usagelimit.Window{ID: item.id, Minutes: item.minutes, UsedPercent: *p.Last, ResetsAt: reset},
 				RecordedAt: p.ReceivedAt.UTC(),
 			}
 		}

@@ -318,7 +318,8 @@ func equivalentQuotaReading(left, right *Reading) bool {
 		return left == right
 	}
 	lf, rf := left.StatuslineFallback, right.StatuslineFallback
-	if (lf == nil) != (rf == nil) || lf != nil && (lf.Window != rf.Window || !lf.ObservedAt.Equal(rf.ObservedAt)) {
+	if (lf == nil) != (rf == nil) || lf != nil && (lf.Window != rf.Window || !lf.ObservedAt.Equal(rf.ObservedAt) ||
+		lf.PriorCallback != rf.PriorCallback) {
 		return false
 	}
 	return left.Source == right.Source &&

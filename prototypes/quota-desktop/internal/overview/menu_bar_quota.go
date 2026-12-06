@@ -207,13 +207,14 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		}
 	}
 
-	staleDescription := label + " · " + a.text("stale") + " · " + evidenceTime
-	old := readingTooOld(at, now) || readingTooOld(reading.ObservedAt, now)
-	previous := old || preSwitch
-	expires := at.Add(readingFreshness)
-	if fileExpires := reading.ObservedAt.Add(readingFreshness); fileExpires.Before(expires) {
-		expires = fileExpires
+	if reading.ObservedAt.Before(at) {
+		at = reading.ObservedAt
 	}
+	recheckAt := at.Add(readingFreshness)
+	readDue := readingTooOld(at, now)
+	displayUntil := at.Add(quotaDisplayFreshness)
+	previous := preSwitch || !displayUntil.After(now)
+	staleDescription := label + " · " + a.text("stale") + " · " + evidenceTime
 	var usage, omissions []string
 	missing := false
 	ids := [...]string{"five_hour", "seven_day"}
@@ -231,7 +232,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 			continue
 		}
 		w, ok := menuBarQuotaWindow(reading.Windows, id, now)
-		if !ok || (old && w.ResetsAt.IsZero()) {
+		if !ok || (readDue && w.ResetsAt.IsZero()) {
 			missing = true
 			continue
 		}
@@ -245,17 +246,19 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 			}
 		}
 		usage = append(usage, periodLabels[i]+" "+percent+" "+unit)
-		next := expires
-		if old || (!w.ResetsAt.IsZero() && w.ResetsAt.Before(expires)) {
-			next = w.ResetsAt
-		}
-		if !next.IsZero() && (status.NextChange.IsZero() || next.Before(status.NextChange)) {
-			status.NextChange = next
+		if !w.ResetsAt.IsZero() && (status.NextChange.IsZero() || w.ResetsAt.Before(status.NextChange)) {
+			status.NextChange = w.ResetsAt
 		}
 	}
 	if len(usage) != 0 {
+		if !previous && !status.NextChange.IsZero() && displayUntil.Before(status.NextChange) {
+			status.NextChange = displayUntil
+		}
+		if !readDue && (status.NextChange.IsZero() || recheckAt.Before(status.NextChange)) {
+			status.NextChange = recheckAt
+		}
 		status.Previous = previous
-		status.NeedsRead = status.Account != "" && (previous || missing)
+		status.NeedsRead = status.Account != "" && (readDue || preSwitch || missing)
 		if previous {
 			label += " · " + a.text("previousReading")
 		}
@@ -263,7 +266,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		if a.Collector != nil && !a.collectionEnabled && !demo {
 			status.Description += " · " + a.text("menuBarQuotaCollectionStopped")
 		}
-	} else if old || reading.hasElapsedReset(now) {
+	} else if readDue || reading.hasElapsedReset(now) {
 		status.Description = staleDescription
 	} else {
 		status.Description += " · " + evidenceTime

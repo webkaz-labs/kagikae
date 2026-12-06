@@ -8,13 +8,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *App) readingStale(row Account, now time.Time) bool {
+func (a *App) quotaReadingHeld(row Account) bool {
 	reading := row.Usage
 	fromWatch := row.QuotaState != "" || (reading != nil && reading.fromWatch)
-	if a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") || a.preSwitchUsage(row) ||
-		a.replacingOverview() || a.failed || (fromWatch && a.quotaStopped()) {
+	return a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") ||
+		a.preSwitchUsage(row) || a.replacingOverview() || a.failed || (fromWatch && a.quotaStopped())
+}
+
+func (a *App) readingStale(row Account, now time.Time) bool {
+	if a.quotaReadingHeld(row) {
 		return true
 	}
+	reading := row.Usage
 	observedAt := reading.displayObservationTime()
 	if readingTooOld(observedAt, now) || now.Before(observedAt) {
 		return true
@@ -28,6 +33,20 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 	freshSample := a.live && (watchSample || localReading) &&
 		!observedAt.IsZero() && !now.Before(observedAt)
 	return !freshSample || len(currentWindows(row, now)) == 0
+}
+
+// A recorded deadline can stay legible while refresh and forecasts continue to
+// use their original freshness rules.
+func (a *App) displayWindowStale(row Account, w Window, now time.Time) bool {
+	observedAt := row.Usage.displayObservationTime()
+	if !w.ResetsAt.After(now) || observedAt.IsZero() || observedAt.After(now) {
+		return a.readingStale(row, now)
+	}
+	return a.quotaReadingHeld(row) || now.Sub(observedAt) >= quotaDisplayFreshness
+}
+
+func (a *App) displayReadingStale(row Account, windows []Window, now time.Time) bool {
+	return slices.ContainsFunc(windows, func(w Window) bool { return a.displayWindowStale(row, w, now) })
 }
 
 func (a *App) hasRecordedQuota(reading *Reading) bool {
@@ -304,16 +323,16 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 	if c.Preferences().TextScale > 1 || len(slots) == 1 {
 		columns = 1
 	}
-	old := a.readingStale(row, now)
 	grid := ui.Grid(c).FillWidth().MinWidth(0).Columns(columns).AlignItems(ui.Start).GapX(t.Space(2)).GapY(t.Space(.75))
 	grid.Children(func() {
 		for _, slot := range slots {
 			if slot.index >= 0 {
-				a.overviewMeter(c, row, windows[slot.index], true, old, now)
+				window := windows[slot.index]
+				a.overviewMeter(c, row, window, true, a.displayWindowStale(row, window, now), now)
 			} else if remembered, ok := row.rememberedPeriod(slot.id); ok {
 				a.rememberedQuotaMeter(c, row, remembered, now)
 			} else {
-				a.overviewMeter(c, row, Window{ID: slot.id}, false, old, now)
+				a.overviewMeter(c, row, Window{ID: slot.id}, false, false, now)
 			}
 		}
 	})
@@ -439,7 +458,7 @@ func (a *App) overviewResetMeter(c *ui.Context, w Window, nextResetHint string) 
 func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 	t := c.Theme()
 	windows := currentWindows(row, now)
-	old := a.readingStale(row, now)
+	forecastStale := a.readingStale(row, now)
 	if len(windows) == 0 {
 		a.overviewMeters(c, row, now)
 		return
@@ -456,12 +475,13 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 		for _, slot := range slots {
 			i := slot.index
 			if i < 0 {
-				a.overviewMeter(c, row, Window{ID: slot.id}, false, old, now)
+				a.overviewMeter(c, row, Window{ID: slot.id}, false, false, now)
 				continue
 			}
 			w := windows[i]
+			old := a.displayWindowStale(row, w, now)
 			estimate := a.numericForecast(row, w, now)
-			status := a.compactForecastLabel(a.currentForecastState(row, w, now, old))
+			status := a.compactForecastLabel(a.currentForecastState(row, w, now, forecastStale))
 			meterLine := columns == 2 && w.Used < 100 && (i == short || i == week)
 			inlinePeriod := meterLine && estimate == "" && status == "" && !(old && len(windows) == 1)
 			percentByMeter := meterLine || (estimate != "" && columns > 1)

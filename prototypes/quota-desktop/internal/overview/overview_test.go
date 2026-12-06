@@ -36,7 +36,7 @@ func TestWindowsStayIndependent(t *testing.T) {
 		t.Fatal(got)
 	}
 	row.Usage.Windows[0].ResetsAt = testNow
-	if got := a.summary(row, testNow); got != "7d 95% · Stale reading" {
+	if got := a.summary(row, testNow); got != "7d 95%" {
 		t.Fatal(got)
 	}
 	row.Usage.Windows = nil
@@ -641,7 +641,7 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					row := &a.Accounts[0]
 					row.Usage.ObservedAt = now.Add(-time.Minute)
 					if test.old {
-						row.Usage.ObservedAt = now.Add(-22 * time.Minute)
+						row.Usage.ObservedAt = now.Add(-quotaDisplayFreshness)
 						row.QuotaState = "sampled"
 					}
 					row.Usage.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: test.short, ResetsAt: shortReset}, {ID: "seven_day", Minutes: 10080, Used: test.long, ResetsAt: longReset}}
@@ -718,11 +718,11 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					}
 					var recorded []string
 					if test.old {
-						label := "Previous 11/16 17:38"
+						label := "Previous 11/16 17:00"
 						if japanese {
-							label = "前回の記録 11/16 17:38"
+							label = "前回の記録 11/16 17:00"
 						}
-						if tt.HasText(label) || !strings.Contains(account.Description, "2026-11-16 17:38") {
+						if tt.HasText(label) || !strings.Contains(account.Description, "2026-11-16 17:00") {
 							t.Fatalf("stale observation time belongs in the disclosure description: %q", account.Description)
 						}
 						count := 0

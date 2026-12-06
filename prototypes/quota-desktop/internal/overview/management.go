@@ -882,9 +882,6 @@ func (a *App) fixtureBindings(c *ui.Context) {
 func (a *App) managementEnabled() bool { return !a.live || a.Reader != nil }
 
 func (a *App) credentialSummary(row Account) string {
-	if a.live && row.Tool == "codex" && row.Credential == "" {
-		return a.text("codexDeadlineUnknown")
-	}
 	if a.live && row.Credential == "ok" {
 		return a.text("authOK")
 	}
@@ -896,6 +893,16 @@ func (a *App) reloginDeadlineLabel(row Account) string {
 		return ""
 	}
 	return a.text("savedAuthDeadline") + ": " + row.ReloginBy.In(time.Local).Format(localDateTimeSeconds)
+}
+
+func (a *App) savedExpiryDescription(row Account) string {
+	if deadline := a.reloginDeadlineLabel(row); deadline != "" {
+		return deadline
+	}
+	if row.Tool == "codex" {
+		return a.text("savedAuthNoEstimate") + " · " + a.text("codexSavedAuthNoEstimate")
+	}
+	return a.text("savedAuthNoEstimate")
 }
 
 func (a *App) credentialCheckedLabel(row Account) string {
@@ -923,7 +930,13 @@ func (a *App) codexLoginLabel(row Account) string {
 
 func (a *App) loginStatusDescription(row Account) string {
 	if a.live && row.Tool == "codex" {
-		return a.text("codexManagedLogin") + " · " + a.codexLoginLabel(row)
+		status := a.text("codexManagedLogin") + " · " + a.codexLoginLabel(row)
+		if row.LiveFileStatus == quotaLiveFileSampled {
+			if at := row.quotaResponseAt(a.Now()); !at.IsZero() {
+				status += " · " + a.text("quotaLiveFileSampled") + " · " + at.Local().Format(localDateTimeSeconds)
+			}
+		}
+		return status
 	}
 	return a.text("authSessionState")
 }
@@ -946,9 +959,7 @@ func (a *App) credentialDescription(row Account) string {
 	if a.reloginApprovalPending(row) {
 		fields = append(fields, a.text("reloginBrowserPending"))
 	}
-	if deadline := a.reloginDeadlineLabel(row); deadline != "" {
-		fields = append(fields, deadline)
-	}
+	fields = append(fields, a.savedExpiryDescription(row))
 	if checked := a.credentialCheckedLabel(row); checked != "" {
 		fields = append(fields, checked)
 	}

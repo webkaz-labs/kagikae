@@ -91,7 +91,7 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 	checkAvailable := a.savedAuthAvailable(row.key())
 	heading := a.text("authSnapshot")
 	status := a.credentialSummary(row)
-	deadline := a.reloginDeadlineLabel(row)
+	deadline := a.savedExpiryDescription(row)
 	checked := a.credentialCheckedLabel(row)
 	color := t.TextMuted
 	showingCheck := checkAvailable && a.savedAuth != nil && a.savedAuth.account == row.key()
@@ -100,13 +100,14 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 		heading = a.text("savedAuthResult")
 		checkedRow := Account{Tool: row.Tool, Credential: check.credential, ReloginBy: check.reloginBy}
 		status = a.credentialSummary(checkedRow)
+		deadline = a.savedExpiryDescription(checkedRow)
 		if check.status != "" {
 			status = a.text(check.status)
+			deadline = ""
 		}
 		if check.credential == "expiring" || check.credential == "stale" {
 			color = t.Warning
 		}
-		deadline = a.reloginDeadlineLabel(checkedRow)
 		checked = ""
 		if !check.checkedAt.IsZero() {
 			checked = a.savedCredentialCheckedLabel(check.checkedAt)
@@ -120,7 +121,7 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 		summary.Role(ui.RoleStatus)
 	}
 	if deadline != "" {
-		ui.Text(c, deadline).FontSize(t.Rem(.8))
+		ui.Text(c, deadline).FillWidth().FontSize(t.Rem(.8))
 	}
 	if checked != "" {
 		ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)

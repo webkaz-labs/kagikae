@@ -441,7 +441,7 @@ func TestReloginGuideRefresh(t *testing.T) {
 	for _, tc := range []struct {
 		name, credential, verdict string
 	}{
-		{"ok", "ok", "CLI 判定: ok"},
+		{"ok", "ok", "期限の警告なし"},
 		{"omitted", "", "保存済みの認証判定はありません。"},
 		{"stale", "stale", "再ログインが必要"},
 	} {

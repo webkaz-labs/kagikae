@@ -378,9 +378,9 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 	reading.Windows[0] = short
 	reading.ObservedAt = now.Add(-10 * time.Minute)
 	cached := a.MenuBarQuota()
-	if !cached.Previous || !cached.NeedsRead || cached.Periods != [2]MenuBarQuotaGauge{{true, 99.99}, {}} ||
-		!cached.NextChange.Equal(now.Add(time.Minute)) || !strings.Contains(cached.Description, " · Previous · ") {
-		t.Fatalf("expected the unreset window to remain visible as a previous reading: %+v", cached)
+	if cached.Previous || !cached.NeedsRead || cached.Periods != [2]MenuBarQuotaGauge{{true, 99.99}, {}} ||
+		!cached.NextChange.Equal(now.Add(time.Minute)) || strings.Contains(cached.Description, " · Previous · ") {
+		t.Fatalf("expected the unreset window to stay visible while the tray requests a read: %+v", cached)
 	}
 	for _, at := range []time.Time{{}, now.Add(time.Second)} {
 		reading.ObservedAt = at
@@ -391,8 +391,8 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 	reading.ObservedAt = now.Add(-time.Minute)
 	reading.Source = "local"
 	reading.Observation = &Observation{Delivery: "local_file", TimeBasis: "unknown", RecordedAt: quotaRecordTime{now.Add(-10 * time.Minute)}}
-	if got := a.MenuBarQuota(); !got.Previous || !got.NeedsRead || !got.NextChange.Equal(now.Add(time.Minute)) {
-		t.Fatalf("recent file timestamp promoted old quota record: %+v", got)
+	if got := a.MenuBarQuota(); got.Previous || !got.NeedsRead || !got.NextChange.Equal(now.Add(time.Minute)) {
+		t.Fatalf("recent file timestamp deferred the recheck of an older quota record: %+v", got)
 	}
 
 	reading.ObservedAt = now.Add(-time.Minute)
@@ -400,6 +400,46 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 	reading.Windows = []Window{{ID: "five_hour", Used: 50, ResetsAt: now.Add(time.Hour)}}
 	if got := a.MenuBarQuota(); !got.NextChange.Equal(now.Add(9 * time.Minute)) {
 		t.Fatalf("an exact record must not extend its file's freshness: %+v", got)
+	}
+	a.Now = func() time.Time { return now.Add(9 * time.Minute) }
+	if got := a.MenuBarQuota(); !got.NextChange.Equal(now.Add(59 * time.Minute)) {
+		t.Fatalf("an exact record must not extend the file's display deadline: %+v", got)
+	}
+}
+
+func TestMenuBarQuotaDisplayAgeAndRecheck(t *testing.T) {
+	a, observed := menuBarQuotaFixture(t, menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: "codex"})
+	reading := a.Accounts[0].Usage
+	reading.ObservedAt = observed
+	reading.Windows[0].ResetsAt = observed.Add(90 * time.Minute)
+	reading.Windows = append(reading.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 62})
+	for _, tc := range []struct {
+		name             string
+		age, next        time.Duration
+		periods          [2]MenuBarQuotaGauge
+		needsRead, prior bool
+	}{
+		{"before recheck", 9 * time.Minute, 10 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {true, 62}}, false, false},
+		{"recheck due", 10 * time.Minute, time.Hour, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, false},
+		{"50-minute-old cache", 50 * time.Minute, time.Hour, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, false},
+		{"display deadline", time.Hour, 90 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, true},
+		{"reset deadline", 90 * time.Minute, 0, [2]MenuBarQuotaGauge{}, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a.Now = func() time.Time { return observed.Add(tc.age) }
+			var next time.Time
+			if tc.next != 0 {
+				next = observed.Add(tc.next)
+			}
+			got := a.MenuBarQuota()
+			if got.Periods != tc.periods || got.Previous != tc.prior || got.NeedsRead != tc.needsRead || !got.NextChange.Equal(next) {
+				t.Fatalf("wrong gauges, read state, or next deadline %v: %+v", next, got)
+			}
+			if strings.Contains(got.Description, " · Previous · ") != tc.prior ||
+				!strings.Contains(got.Description, observed.Local().Format(localDateTimeSeconds)) {
+				t.Fatalf("wrong evidence label or observation time: %q", got.Description)
+			}
+		})
 	}
 }
 

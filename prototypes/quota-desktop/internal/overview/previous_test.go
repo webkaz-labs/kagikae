@@ -189,7 +189,8 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 	}{
 		{"fresh-estimate", time.Minute, 82, false},
 		{"fresh-reached", time.Minute, 100, false},
-		{"aged", 16 * time.Minute, 100, true},
+		{"refresh due", 16 * time.Minute, 100, false},
+		{"aged", quotaDisplayFreshness, 100, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			snapshot, err := decodeQuota(quotaFixture(t))
@@ -219,6 +220,8 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 			label := fmt.Sprintf("7d · %.0f%%", tc.used)
 			if tc.old {
 				label = fmt.Sprintf("7d · %s%.0f%%", a.text("previous"), tc.used)
+			} else if tc.age >= readingFreshness {
+				label += " " + a.text("used")
 			} else if tc.used < 100 {
 				label = fmt.Sprintf("7d · 残り %.0f%%", 100-tc.used)
 			}

@@ -180,7 +180,10 @@ func (r *Reading) validateRecordTime(tool string, latest time.Time) {
 	}
 }
 
-const readingFreshness = 10 * time.Minute
+const (
+	readingFreshness      = 10 * time.Minute
+	quotaDisplayFreshness = time.Hour
+)
 
 func readingTooOld(observedAt, now time.Time) bool {
 	return !observedAt.IsZero() && now.Sub(observedAt) >= readingFreshness

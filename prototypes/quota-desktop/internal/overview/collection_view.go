@@ -67,7 +67,11 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 				card.Border(1, outline)
 			}
 			card.Children(func() {
+				displayStale := a.displayWindowStale(row, w, now)
 				reading := a.quotaCapacity(w, old)
+				if old && !displayStale {
+					reading = usagePercent(w.Used) + " " + a.text("used")
+				}
 				liveTrend := a.currentQuotaTrend(row, w, now)
 				trend := liveTrend
 				hint := a.quotaTrendHint(liveTrend)
@@ -90,7 +94,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 						group.Tooltip(hint)
 					}
 					group.Children(func() {
-						label := ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
+						label := ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, displayStale))
 						if hint != "" {
 							label.Description(hint)
 							quotaSparkline(c, trend, true)
@@ -156,15 +160,15 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 				reset := func() {
 					text := a.text("resetUnknown")
 					if !w.ResetsAt.IsZero() {
-						if old {
+						if displayStale {
 							text = a.recordedResetLabel(w.ResetsAt)
 						} else {
 							text = a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + a.localResetTime(w.ResetsAt, true)
 						}
 					}
-					resetDetails := a.resetDescription(w, now, old)
+					resetDetails := a.resetDescription(w, now, displayStale)
 					label := ui.Text(c, text).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(resetDetails).Tooltip(resetDetails)
-					if !old && w.Used == 100 && !w.ResetsAt.IsZero() {
+					if !displayStale && w.Used == 100 && !w.ResetsAt.IsZero() {
 						label.Bold().FontSize(t.Rem(.85)).TextColor(t.Text)
 					}
 				}

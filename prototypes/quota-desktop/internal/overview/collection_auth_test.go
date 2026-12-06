@@ -117,8 +117,8 @@ func TestQuotaSavedCredentialReplacesManualAndWatch(t *testing.T) {
 				t.Fatal(err)
 			}
 			openAccountReadingDetails(t, a, view)
-			if !view.HasText("保存済み認証: " + unknown) {
-				t.Fatal("detail should report that the verdict is unknown", view.Texts())
+			if !view.HasText("保存済み認証: "+unknown) || !view.HasText(a.text("savedAuthNoEstimate")) {
+				t.Fatal("detail should distinguish a missing saved verdict and a missing estimate", view.Texts())
 			}
 		})
 	}
@@ -365,8 +365,13 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			if row := a.Accounts[0]; row.QuotaState != tc.state || row.Usage.Observation.At.Format(time.RFC3339) != responseAt {
 				t.Fatalf("trial provenance replaced sample state or time: %+v", row)
 			}
+			auth := a.loginStatusDescription(a.Accounts[0])
+			verifiedAt := a.Accounts[0].Usage.Observation.At.Local().Format(localDateTimeSeconds)
+			if !strings.Contains(auth, tc.label+" · "+verifiedAt) || !strings.Contains(auth, a.text("codexLoginUnverified")) || strings.Contains(auth, a.text("codexLoginSignedIn")) {
+				t.Fatalf("file response failed to preserve its time or asserted an active managed login: %q", auth)
+			}
 			responseLabel := a.Accounts[0].Usage.Observation.At.Local().Format("01/02 15:04")
-			for _, want := range []string{tc.label, tc.forecastLabel, a.text("quotaObservationDetails"), responseLabel, a.loginStatusDescription(a.Accounts[0])} {
+			for _, want := range []string{tc.label, tc.forecastLabel, a.text("quotaObservationDetails"), responseLabel, auth} {
 				if !view.HasText(want) {
 					t.Fatalf("missing detail text %q", want)
 				}
@@ -575,7 +580,8 @@ func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
 		a.applyQuota(s)
 		label, description, _ := a.quotaAuthLabel(a.Accounts[0])
 		if label != tc.label || !strings.Contains(description, tc.label) ||
-			!strings.Contains(description, "再ログイン期限は不明") {
+			!strings.Contains(description, "保存済み認証の期限目安なし") ||
+			!strings.Contains(description, a.text("codexSavedAuthNoEstimate")) {
 			t.Fatalf("overview=%q, description=%q; want %q with separate saved deadline", label, description, tc.label)
 		}
 		if tc.fields != "" && s.validLocalOnly() {
@@ -616,10 +622,37 @@ func TestOverviewSeparatesClaudeSharedLoginFromSnapshotDeadline(t *testing.T) {
 			label, detail, dated := a.quotaAuthLabel(row)
 			selectedAt := testNow.Add(-18 * time.Minute).Local()
 			if !dated || label != "共有更新 "+selectedAt.Format("15:04") ||
-				!strings.Contains(detail, "共有実行用認証の更新") || !strings.Contains(detail, "共有実行用認証の期限は不明") ||
+				!strings.Contains(detail, "共有実行用認証の更新") || !strings.Contains(detail, "共有実行用認証の期限目安なし") ||
 				!strings.Contains(detail, "保存済み認証") || !strings.Contains(detail, testNow.Add(39*time.Hour).Local().Format(localDateTimeSeconds)) {
 				t.Fatalf("overview label %q and detail %q do not distinguish both authentication stores", label, detail)
 			}
+			row.GlobalMode, row.IsolatedAccount = "isolated", row.Name
+			label, detail, dated = a.quotaAuthLabel(row)
+			if !dated || label != "目安 "+row.ReloginBy.Local().Format("01/02") ||
+				!strings.Contains(detail, a.text("claudeSharedLoginDeadlineUnknown")) ||
+				!strings.Contains(detail, a.reloginDeadlineLabel(row)) {
+				t.Fatalf("isolated overview label %q and detail %q should show the saved expiry separately", label, detail)
+			}
 		})
+	}
+}
+
+func TestSavedExpiryEvidenceKeepsUnverifiedRowsNeutral(t *testing.T) {
+	a := testApp()
+	a.live = true
+	row := Account{Tool: "copilot", Name: "main", Usage: a.Accounts[0].Usage}
+	label, description, dated := a.quotaAuthLabel(row)
+	if label != "" || dated || a.reloginRowWarns(row) ||
+		!strings.Contains(description, a.text("authUnknown")) ||
+		!strings.Contains(description, a.text("savedAuthNoEstimate")) ||
+		!strings.Contains(description, a.text("authSessionState")) {
+		t.Fatalf("cached usage changed missing authentication evidence: %q (%q)", label, description)
+	}
+
+	row.Tool, row.Credential, row.ReloginBy = "claude", "ok", testNow.Add(30*24*time.Hour)
+	label, description, dated = a.quotaAuthLabel(row)
+	if label != "" || dated || a.reloginRowWarns(row) ||
+		!strings.Contains(description, a.reloginDeadlineLabel(row)) || strings.Contains(description, a.text("savedAuthNoEstimate")) {
+		t.Fatalf("recorded estimate changed row layout or lost its date: %q (%q)", label, description)
 	}
 }

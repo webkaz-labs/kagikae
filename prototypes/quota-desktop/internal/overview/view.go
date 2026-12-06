@@ -343,7 +343,7 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, 
 				description := a.sharedQuotaDescription(reading)
 				ui.Text(c, a.text("sharedClaudeQuota")).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2).
 					Description(description).Tooltip(description)
-				if len(currentWindows(row, now)) > 1 && a.readingStale(row, now) {
+				if windows := currentWindows(row, now); len(windows) > 1 && a.displayReadingStale(row, windows, now) {
 					ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
 				}
 			} else {
@@ -630,7 +630,8 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 	if a.live && row.Tool == "codex" {
 		return a.codexLoginLabel(row), a.credentialDescription(row), false
 	}
-	if selected := row.SharedConfigLoginAt.Local(); a.live && !selected.IsZero() {
+	if a.live && usesClaudeSharedLoginForWarning(row) {
+		selected := row.SharedConfigLoginAt.Local()
 		layout := "01/02"
 		today := a.Now().Local()
 		if selected.Year() == today.Year() && selected.YearDay() == today.YearDay() {
@@ -646,7 +647,7 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 	switch state {
 	case "stale":
 		label = a.text("savedAuthStale")
-		if row.Tool == "cursor" {
+		if row.Tool == "cursor" && !deadline.IsZero() {
 			label = a.text("savedAuthExpired")
 		}
 	case "expiring":
@@ -665,6 +666,11 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 			dated = true
 			label = a.text("savedAuthCompactDeadline") + " " + deadline.Local().Format("01/02")
 		}
+	} else if a.live {
+		fields = append(fields, a.savedExpiryDescription(row))
+	}
+	if shared := a.sharedLoginDescription(row); shared != "" {
+		fields = append(fields, shared)
 	}
 	if checked := a.credentialCheckedLabel(row); checked != "" {
 		fields = append(fields, checked)
@@ -709,7 +715,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	old := a.readingStale(row, now)
 	windows := currentWindows(row, now)
 	for _, window := range windows {
-		details = append(details, windowName(window)+" "+a.resetDescription(window, now, old))
+		details = append(details, windowName(window)+" "+a.resetDescription(window, now, a.displayWindowStale(row, window, now)))
 		if estimate := a.numericForecast(row, window, now); estimate != "" {
 			details = append(details, windowName(window)+" "+estimate)
 			hasForecast = true
@@ -770,7 +776,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	if len(windows) == 0 && !expectsOverviewPeriods(row) && indicator == a.text("quotaRowUnavailable") {
 		indicator = ""
 	}
-	stale := old && len(windows) > 0
+	stale := a.displayReadingStale(row, windows, now)
 	staleInIndicator := stale && indicator != "" && update.icon == "clock"
 	if staleInIndicator {
 		indicator += " · " + a.text("stale")
@@ -880,7 +886,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					}
 					if badge != "" && badge != a.text("authUnknown") && !savedAuthExpired {
 						color := t.Warning
-						if dated && !row.SharedConfigLoginAt.IsZero() ||
+						if dated && a.live && usesClaudeSharedLoginForWarning(row) ||
 							a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired && !a.reloginApprovalPending(row) {
 							color = t.TextMuted
 						}
@@ -988,7 +994,7 @@ func (a *App) summary(row Account, now time.Time) string {
 	if previous {
 		return a.text("previousReading") + " · " + out
 	}
-	if a.readingStale(row, now) {
+	if a.displayReadingStale(row, windows, now) {
 		out += " · " + a.text("stale")
 	}
 	return out
@@ -1090,7 +1096,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 					if instant != "" {
 						ageLabel.Tooltip(instant)
 					}
-					if a.readingStale(*row, now) {
+					if a.displayReadingStale(*row, currentWindows(*row, now), now) {
 						ui.Text(c, a.text("stale")).Bold().FontSize(t.Rem(.8)).TextColor(t.Warning)
 					}
 				})

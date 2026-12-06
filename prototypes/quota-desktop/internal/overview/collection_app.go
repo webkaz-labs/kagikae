@@ -371,6 +371,9 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		if untilStale := reading.ObservedAt.Add(readingFreshness).Sub(now); untilStale > 0 {
 			delay = min(delay, untilStale)
 		}
+		if untilStale := reading.displayObservationTime().Add(quotaDisplayFreshness).Sub(now); untilStale > 0 {
+			delay = min(delay, untilStale)
+		}
 		for _, w := range reading.Windows {
 			if untilReset := w.ResetsAt.Sub(now); untilReset > 0 {
 				delay = min(delay, untilReset)
@@ -387,6 +390,9 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 			continue
 		}
 		if freshnessAt := row.Usage.displayObservationTime(); !freshnessAt.IsZero() {
+			if untilDisplayStale := freshnessAt.Add(quotaDisplayFreshness).Sub(now); untilDisplayStale > 0 {
+				delay = min(delay, untilDisplayStale)
+			}
 			untilStale := freshnessAt.Add(readingFreshness).Sub(now)
 			if untilStale > 0 && untilStale < delay && !a.readingStale(row, now) && len(currentWindows(row, now)) > 0 {
 				delay = untilStale

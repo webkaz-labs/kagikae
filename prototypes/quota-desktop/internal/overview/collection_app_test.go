@@ -320,11 +320,12 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 	const fileTime = "2026-11-17T00:00:00Z"
 	for _, tc := range []struct {
-		name, recordTime string
-		stale            bool
+		name, recordTime    string
+		stale, displayStale bool
 	}{
-		{"fresh", "2026-11-16T23:59:12.345Z", false},
-		{"stale after unrelated append", "2026-11-16T23:50:12.345Z", true},
+		{"fresh", "2026-11-16T23:59:12.345Z", false, false},
+		{"recheck after unrelated append", "2026-11-16T23:50:12.345Z", true, false},
+		{"stale after unrelated append", "2026-11-16T23:00:12.345Z", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			observation := fmt.Sprintf(`{"delivery":"local_file","time_basis":"unknown","recorded_at":%q}`, tc.recordTime)
@@ -351,7 +352,7 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 			short := "記録時刻 " + recorded.Format("01/02 15:04")
 			node := accountDisclosure(t, list, "codex / main")
 			_, hasIndicator := list.Find(short + " · " + a.text("stale"))
-			if !strings.Contains(node.Description, "記録時刻 ") || hasIndicator != tc.stale {
+			if !strings.Contains(node.Description, "記録時刻 ") || hasIndicator != tc.displayStale {
 				t.Fatalf("unexpected account row evidence: %+v; %v", node, list.Texts())
 			}
 			a.openDetail(row.key())
@@ -364,7 +365,7 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 			if !ok || node.Offscreen || node.Description != wantHelp || strings.Contains(strings.Join(details.Texts(), "\n"), "取得時刻不明") {
 				t.Fatalf("unexpected account detail evidence: %+v; %v", node, details.Texts())
 			}
-			if tc.stale {
+			if tc.displayStale {
 				directory := os.Getenv("KAE_QUOTA_STATE_RENDERS")
 				writeTestPNG(t, directory, "codex-quota-record-time-list-ja", list.Image())
 				writeTestPNG(t, directory, "codex-quota-record-time-detail-ja", details.Image())

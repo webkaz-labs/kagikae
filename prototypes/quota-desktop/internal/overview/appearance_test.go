@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -89,6 +90,41 @@ func TestOverviewAppearancePreservesLayout(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestClearGlassFilterAccentContrast(t *testing.T) {
+	// The lightest accent in Light and the darkest accent in Dark give the
+	// lowest text contrast against the selected filter's SurfaceHover.
+	for _, tc := range []struct {
+		name   string
+		dark   bool
+		accent ui.Color
+	}{
+		{"light", false, ui.RGB(255, 255, 255)},
+		{"dark", true, ui.RGB(0, 0, 0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var theme *ui.Theme
+			ui.NewTesterWith(func(c *ui.Context) {
+				theme = overviewTheme(c, OverviewGlass)
+			}, 120, 60, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{Accent: tc.accent}})
+			fg, bg := relativeLuminance(theme.Accent), relativeLuminance(theme.SurfaceHover)
+			if ratio := (max(fg, bg) + .05) / (min(fg, bg) + .05); ratio < 4.5 {
+				t.Errorf("selected filter text contrast: %.2f, want at least 4.5", ratio)
+			}
+		})
+	}
+}
+
+func relativeLuminance(c ui.Color) float64 {
+	linear := func(channel uint8) float64 {
+		v := float64(channel) / 255
+		if v <= .04045 {
+			return v / 12.92
+		}
+		return math.Pow((v+.055)/1.055, 2.4)
+	}
+	return .2126*linear(c.R) + .7152*linear(c.G) + .0722*linear(c.B)
 }
 
 func TestHighContrastIconActionPreservesLayoutAndFeedback(t *testing.T) {

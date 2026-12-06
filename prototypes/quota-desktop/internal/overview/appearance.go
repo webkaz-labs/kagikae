@@ -94,14 +94,14 @@ func overviewTheme(c *ui.Context, background OverviewBackground) *ui.Theme {
 		t.TextMuted = ui.Hex("#e1e6f2")
 	}
 	if background == OverviewGlass {
-		accent := ui.Hex("#365e76")
+		accent := ui.Hex("#31566d")
 		t.Background, t.Surface, t.SurfaceHover = ui.Hex("#e5edf4"), ui.Hex("#f5f8fc"), ui.Hex("#e2eaf2")
 		if t.Dark {
-			accent = ui.Hex("#adc6da")
+			accent = ui.Hex("#cbdff1")
 			t.Background, t.Surface, t.SurfaceHover = ui.Hex("#293542"), ui.Hex("#354352"), ui.Hex("#435263")
 		}
 		if system := c.Preferences().Accent; system.A != 0 {
-			accent = accent.Mix(system, .22)
+			accent = accent.Mix(system, .11)
 		}
 		t.SurfacePressed = t.SurfaceHover
 		t = t.WithAccent(accent)

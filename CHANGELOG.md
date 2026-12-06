@@ -20,6 +20,10 @@
   under the selected account. Claude supports `--no-prompt`. Codex defaults to
   a daemonless launch and accepts `--terminal-local` for a compatible shared server.
 
+- Codex shared app-server launches show elapsed startup time in the terminal.
+  Startup failures add a reason and optional `codex_startup` details to the
+  existing JSON error report.
+
 - On macOS, CLI and menu-bar users can opt into background renewal for
   eligible managed Codex logins with `kae relogin --automatic`.
 

@@ -860,6 +860,25 @@ That route verifies Codex support and can join a compatible server for the
 destination account. Query [connection status](#codex-connection-status) if
 the previous controller may still be attached.
 
+During a terminal launch on the shared app-server route, kae reports verified
+browser logins as complete and shows elapsed time on stderr while startup is
+pending. An explicit upstream history-index message adds an indexing notice.
+The startup message supplies no completed and total counts, so the notice uses
+elapsed time alone. The direct route uses Codex's own terminal output.
+
+If shared startup fails, the result gives the stage and any observed
+app-server exit code, signal or recognized diagnostic. For `--json`, the
+failure keeps the standard envelope and can add `codex_startup` with
+`stage` (`setup`, `server_launch`, `server_ready`, or `session_attach`),
+optional `exit_code` or `signal`, and optional `diagnostic`
+(`configuration`, `state_database`, `history_index_timeout`, or
+`executable_unavailable`).
+The `reason` distinguishes `codex_startup_failed`, `codex_startup_exited`,
+`codex_startup_timeout`, and `codex_startup_canceled`. An exit status belongs
+to the observed app-server child, while the command's exit code describes
+the failure of the launch. A caller joining another launch can only report
+its own wait and whether the shared server became reachable.
+
 For another launch mode, per-launch `--pass-env`, or custom upstream
 arguments, use the explicit child command form and put the upstream resume
 option after `--`. Keep applicable options from the original launch.

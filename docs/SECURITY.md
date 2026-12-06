@@ -170,6 +170,12 @@ out of this interface. The terminal-local server inherits only the server
 settings listed in [CLI.md](CLI.md) § kae run Semantics. The private
 comparison record contains socket-scoped digests of the compared settings.
 Launch diagnostics show known variable names without their values.
+A launching client receives startup events from its own app-server guard over
+a private inherited pipe. The guard sends exit status and recognized diagnostic
+codes. It classifies a bounded line of startup stderr in memory and discards
+the bytes after parsing. It forwards neither raw lines nor paths. After the
+listener appears it discards subsequent stderr. Leaving startup closes the
+client's observer independently of the server and the credential leases.
 The read-only connection report exposes process IDs, account labels, route,
 thread IDs, control state and a turn-state snapshot. Turn observation uses the
 selected account's existing local App Server. Before any RPC, the connected

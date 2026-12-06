@@ -78,10 +78,10 @@ Acceptance checks:
   the selected mode's read path. The default source label explains retained
   readings.
 - Each window has its own used percentage and reset information. Windows below
-  100% have a progress bar; reached-limit windows replace the bar with a labelled
-  reset countdown and local weekday/time at the same text size. Keep them on one
-  line when they fit, and wrap the weekday and time together within its period
-  card when space is tight.
+  100% have a progress bar. At the limit, use that space for the period, reset
+  weekday and time, and percentage on one line at regular widths. Keep the
+  countdown available in account detail and hover and keyboard help. Give the
+  reset its own line when text scale or width requires it.
   A fresh window below 100% shows a compact countdown beside its period.
   The quota tooltip and account detail show the exact reset time.
   The clock shows the next eligible estimate across the filtered list.
@@ -150,7 +150,10 @@ Acceptance checks:
   period its own line. Meters use semantic colors below 80%, from 80% and at
   100%, while selection and focus use the active theme's accent. High contrast uses
   the platform foreground.
-  Stale readings have neutral meters and an explicit inline label; a remembered 100% value says Previous rather than asserting a current limit.
+  Stale readings have neutral meters and an explicit inline label. For Claude,
+  show the time of the previous reading alongside that label when it is known.
+  A remembered 100% value stays labelled Previous. Name a Cursor saved
+  authentication expiry explicitly.
   A missing Claude period shows a neutral dash and an unfilled track in its usual
   position and is announced as unknown. A measured zero keeps its period,
   percentage and meter even when the next reset time is unavailable. On opening
@@ -1005,9 +1008,9 @@ Apply focuses the compact view's Back action while progress replaces the review.
 When the source action is unavailable on return, focus its original account row
 if it is still visible.
 Running and completed outcomes stay available from the overview after dismissal.
-The compact overview result keeps the original target, scope, policy and
-reported outcome together. When credentials were applied and a reported client
-restart needs attention, the overview shows both. The target and chevron open
+The compact overview result leads with the original target and reported
+outcome. Summarize observed restarts and follow-up on the same result,
+with scope and the requested restart policy in details. The target and chevron open
 progress or result details. The separate folder shortcut opens Project after completion and
 retains the destination name in hover help and accessibility. Status is
 available to assistive technology independently of either control. The account

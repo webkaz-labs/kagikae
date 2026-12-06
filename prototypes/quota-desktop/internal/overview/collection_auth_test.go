@@ -606,9 +606,8 @@ func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
 		}
 		a.applyQuota(s)
 		label, description, _ := a.quotaAuthLabel(a.Accounts[0])
-		if label != tc.badge || !strings.Contains(description, a.text("codexManagedLogin")+" · "+tc.label) ||
-			!strings.Contains(description, "保存済み認証の期限目安なし") ||
-			!strings.Contains(description, a.text("codexSavedAuthNoEstimate")) {
+		if label != tc.badge || !strings.HasPrefix(description, a.text("codexManagedLogin")+" · "+tc.label) ||
+			!strings.Contains(description, "保存済み認証: リフレッシュトークンの期限不明") || strings.Contains(description, a.text("authUnknown")) {
 			t.Fatalf("overview=%q, description=%q; want badge %q and %q with separate saved deadline", label, description, tc.badge, tc.label)
 		}
 		if tc.fields != "" && s.validLocalOnly() {

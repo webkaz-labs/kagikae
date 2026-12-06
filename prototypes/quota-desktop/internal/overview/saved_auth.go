@@ -116,6 +116,13 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 	if shared := a.sharedLoginDescription(row); shared != "" {
 		ui.Text(c, shared).FillWidth().FontSize(t.Rem(.8))
 	}
+	login := func() {
+		ui.Text(c, a.loginStatusDescription(row)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	}
+	managedLogin := a.live && row.Tool == "codex"
+	if managedLogin {
+		login()
+	}
 	summary := ui.Text(c, heading+": "+status).FontSize(t.Rem(.8)).TextColor(color)
 	if showingCheck {
 		summary.Role(ui.RoleStatus)
@@ -133,5 +140,7 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 			rejection.Description(stamp).Tooltip(stamp)
 		}
 	}
-	ui.Text(c, a.loginStatusDescription(row)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	if !managedLogin {
+		login()
+	}
 }

@@ -885,6 +885,9 @@ func (a *App) credentialSummary(row Account) string {
 	if a.live && row.Credential == "ok" {
 		return a.text("authOK")
 	}
+	if a.live && row.Tool == "codex" && row.Credential == "" {
+		return a.text("codexSavedRefreshExpiryUnknown")
+	}
 	return a.authBadge(row)
 }
 
@@ -900,6 +903,9 @@ func (a *App) savedExpiryDescription(row Account) string {
 		return deadline
 	}
 	if row.Tool == "codex" {
+		if a.live && row.Credential == "" {
+			return ""
+		}
 		return a.text("savedAuthNoEstimate") + " · " + a.text("codexSavedAuthNoEstimate")
 	}
 	return a.text("savedAuthNoEstimate")
@@ -977,7 +983,7 @@ func (a *App) sharedLoginDescription(row Account) string {
 }
 
 func (a *App) credentialDescription(row Account) string {
-	fields := []string{}
+	var fields []string
 	if shared := a.sharedLoginDescription(row); shared != "" {
 		fields = append(fields, shared)
 	}
@@ -985,9 +991,17 @@ func (a *App) credentialDescription(row Account) string {
 	if a.reloginApprovalPending(row) {
 		fields = append(fields, a.text("reloginBrowserPending"))
 	}
-	fields = append(fields, a.savedExpiryDescription(row))
+	if expiry := a.savedExpiryDescription(row); expiry != "" {
+		fields = append(fields, expiry)
+	}
 	if checked := a.credentialCheckedLabel(row); checked != "" {
 		fields = append(fields, checked)
 	}
-	return strings.Join(append(fields, a.loginStatusDescription(row)), " · ")
+	login := a.loginStatusDescription(row)
+	if a.live && row.Tool == "codex" {
+		fields = slices.Insert(fields, 0, login)
+	} else {
+		fields = append(fields, login)
+	}
+	return strings.Join(fields, " · ")
 }

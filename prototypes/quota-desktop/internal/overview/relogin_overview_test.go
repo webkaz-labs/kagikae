@@ -228,8 +228,9 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	}
 	const quotaConfirmed = "利用枠で認証確認済み"
 	row, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel)
-	if !view.HasText(quotaConfirmed) || !ok || !strings.Contains(row.Description, a.text("codexLoginUnverified")) ||
-		!strings.Contains(row.Description, a.text("authUnknown")) || !strings.Contains(row.Description, a.text("quotaRequestAuthAccepted")) {
+	if !view.HasText(quotaConfirmed) || !ok || !strings.HasPrefix(row.Description, a.text("codexManagedLogin")+" · "+a.text("codexLoginUnverified")) ||
+		!strings.Contains(row.Description, "リフレッシュトークンの期限不明") || strings.Contains(row.Description, a.text("authUnknown")) ||
+		!strings.Contains(row.Description, a.text("quotaRequestAuthAccepted")) {
 		t.Fatal("quota authentication should keep the saved and managed scopes distinct", view.Texts(), row)
 	}
 	for _, evidence := range []string{"expired", "cache_replay", "local_file", "inventory_conflict"} {
@@ -260,7 +261,9 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 		if tc.observed == codexLoginSignedIn {
 			claudeRow, _ := view.AccessByRole(ui.RoleButton, accountLabel)
 			codexRow, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel)
-			if !ok || codexRow.Bounds.H != claudeRow.Bounds.H || !strings.Contains(codexRow.Description, a.text("codexManagedLogin")) {
+			if !ok || codexRow.Bounds.H != claudeRow.Bounds.H ||
+				!strings.HasPrefix(codexRow.Description, a.text("codexManagedLogin")+" · "+tc.label) ||
+				!strings.Contains(codexRow.Description, "リフレッシュトークンの期限不明") {
 				t.Fatal("compact Codex status should fit on one row and name its scope in the description", codexRow)
 			}
 			writeTestPNG(t, os.Getenv(folder), "overview-relogin-codex-signed-in-ja", view.Image())

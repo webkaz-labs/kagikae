@@ -69,14 +69,15 @@ func newQuotaSourceApp(t *testing.T, env map[string]string) *App {
 
 func TestQuotaFileSourceReadsOnlySelectedDefaultSharedFile(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		env      map[string]string
-		config   string
-		active   string
-		synced   map[string]string
-		recorded string
-		fragment bool
-		want     bool
+		name          string
+		env           map[string]string
+		config        string
+		active        string
+		synced        map[string]string
+		recorded      string
+		launchAccount string
+		fragment      bool
+		want          bool
 	}{
 		{name: "default path without mise config", active: "main", want: true},
 		{name: "consistent completion fragment", active: "main", fragment: true, want: true},
@@ -87,6 +88,7 @@ func TestQuotaFileSourceReadsOnlySelectedDefaultSharedFile(t *testing.T) {
 		{name: "noncanonical isolation field", active: "main", recorded: `{"schema_version":1,"active":{"codex":"main"},"Synced":{"codex":"main"}}`},
 		{name: "isolated selection", active: "main", synced: map[string]string{constants.ToolCodex: "main"}, fragment: true},
 		{name: "inherited custom home", active: "main", env: map[string]string{"CODEX_HOME": "custom"}},
+		{name: "normal overview launched from another account", active: "main", launchAccount: "side"},
 		{name: "inherited empty home", active: "main", env: map[string]string{"CODEX_HOME": ""}},
 		{name: "inherited API credential", active: "main", env: map[string]string{"OPENAI_API_KEY": "fixture"}},
 		{name: "inherited API origin", active: "main", env: map[string]string{"OPENAI_BASE_URL": "https://example.invalid"}},
@@ -97,7 +99,16 @@ func TestQuotaFileSourceReadsOnlySelectedDefaultSharedFile(t *testing.T) {
 		{name: "explicit file store", active: "main", config: "cli_auth_credentials_store = 'file'", want: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := newQuotaSourceApp(t, tc.env)
+			env := tc.env
+			if tc.launchAccount != "" {
+				env = make(map[string]string)
+			}
+			app := newQuotaSourceApp(t, env)
+			read := app.readQuotaSharedCodexFile
+			if tc.launchAccount != "" {
+				env["CODEX_HOME"] = app.codexSharedRunHome(tc.launchAccount)
+				read = app.readQuotaSelectedCodexFile
+			}
 			key := toolAccount{constants.ToolCodex, "main"}
 			tick := state.New()
 			tick.Active[key.tool], tick.Synced = tc.active, tc.synced
@@ -129,7 +140,7 @@ func TestQuotaFileSourceReadsOnlySelectedDefaultSharedFile(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer watch.Release()
-			data, ok := app.readQuotaSharedCodexFile(t.Context(), tick, captured, true)
+			data, ok := read(t.Context(), tick, captured, true)
 			if ok != tc.want || tc.want && string(data) != quotaSourceAuthFixture || !tc.want && len(data) != 0 {
 				t.Fatalf("shared file admitted=%t, bytes=%d, want admitted=%t", ok, len(data), tc.want)
 			}

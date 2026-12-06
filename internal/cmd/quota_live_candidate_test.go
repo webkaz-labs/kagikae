@@ -1096,10 +1096,12 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 
 func TestOverviewQuotaWatchUsesSelectedSharedCodexFileWithOtherCaptures(t *testing.T) {
 	const tool = constants.ToolCodex
-	app := newQuotaSourceApp(t, map[string]string{
+	env := map[string]string{
 		constants.QuotaSelectedCodexFileEnv: "1",
 		constants.QuotaLiveFileUsedEnv:      "1",
-	})
+	}
+	app := newQuotaSourceApp(t, env)
+	env["CODEX_HOME"] = app.codexSharedRunHome("main")
 	now := app.Now().UTC()
 	quotaTestAccount(t, app, tool, "main", "-main")
 	quotaTestAccount(t, app, tool, "side", "-side")

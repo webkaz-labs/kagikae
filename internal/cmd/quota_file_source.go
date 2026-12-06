@@ -57,7 +57,7 @@ func (app *App) readQuotaLiveCodexFile(ctx context.Context, tick *state.State, c
 }
 
 func (app *App) readQuotaSharedCodexFile(ctx context.Context, tick *state.State, captured account.Account, createLock bool) ([]byte, bool) {
-	if !app.quotaSharedCodexEnvAllowed() {
+	if !app.quotaSharedCodexEnvAllowed("") {
 		return nil, false
 	}
 	return app.readQuotaCodexFile(ctx, tick, captured, quotaFileShared, createLock)
@@ -65,7 +65,10 @@ func (app *App) readQuotaSharedCodexFile(ctx context.Context, tick *state.State,
 
 func (app *App) readQuotaSelectedCodexFile(ctx context.Context, tick *state.State, captured account.Account, createLock bool) ([]byte, bool) {
 	if quotaSharedSelected(tick, captured.Name) {
-		return app.readQuotaSharedCodexFile(ctx, tick, captured, createLock)
+		if !app.quotaSharedCodexEnvAllowed(app.codexSharedRunHome(captured.Name)) {
+			return nil, false
+		}
+		return app.readQuotaCodexFile(ctx, tick, captured, quotaFileShared, createLock)
 	}
 	return app.readQuotaLiveCodexFile(ctx, tick, captured, createLock)
 }
@@ -196,12 +199,15 @@ func (app *App) resolveQuotaFileSource(ctx context.Context, tick *state.State, k
 	return source, nil
 }
 
-func (app *App) quotaSharedCodexEnvAllowed() bool {
+func (app *App) quotaSharedCodexEnvAllowed(managedLaunchHome string) bool {
 	env := app.Env
 	if app.shellEnv != nil {
 		env = *app.shellEnv
 	}
-	for _, name := range []string{"CODEX_HOME", "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"} {
+	if env.IsSet("CODEX_HOME") && (managedLaunchHome == "" || env.Getenv("CODEX_HOME") != managedLaunchHome) {
+		return false
+	}
+	for _, name := range []string{"OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"} {
 		if env.IsSet(name) {
 			return false
 		}

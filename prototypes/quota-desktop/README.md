@@ -424,8 +424,9 @@ their normal styling for up to an hour when a recorded reset is still in the
 future. Refresh and forecast deadlines use their own shorter thresholds.
 The observation time is available in the tooltip or account details.
 A refresh-capable watch checks eligible gaps using its configured sources and
-retains estimates at their original times. It can retry a partly reset provider
-reading or an incomplete Claude local reading within the existing cooldown
+retains eligible estimates at their original times. A refresh replays the
+normal watch's selected Codex file reading as cached usage. It can retry a
+known reset or an incomplete Claude local reading within the existing cooldown
 rules. Account details identify the source of a fallback reading. Otherwise foreground refresh uses
 `kae ls account --cached-only --json`. In the default mode, an older CLI that
 rejects the refresh flag is retried with the original default watch command.
@@ -1056,6 +1057,7 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 フォーカスが戻るときに記録が古い、または不足していれば再確認します。対応する watch が計測中なら、
 自動更新と ⌘R は同じ watch に更新を依頼します。片方の枠がリセット済みの取得結果や、一部の枠が欠けた
 Claude の端末内記録も、既存の再試行間隔に従って取り直します。条件を満たす予測は元の時刻で表示します。
+通常の watch が Codex のファイル認証で取得した値は、再確認時に元の取得時刻を付けて表示します。
 通常モードでは、古い CLI が更新オプションを拒否した場合に、従来のコマンドで計測を起動します。
 対応する watch を利用できない場合の自動更新には `kae ls account --cached-only --json` を使います。
 20 秒で打ち切り、進行中の取得を

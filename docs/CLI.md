@@ -3208,9 +3208,9 @@ header, invalidate the corresponding in-memory forecast evidence and history see
 `KAE_QUOTA_REFRESH_GAPS=1` lets this provider-enabled watch service missing or
 stale readings on a stdin refresh. It first reads the local/cache view, then
 tries only gaps allowed by the saved-login routes, cache freshness and existing
-per-account cooldown. A cached response with a reset window and a Claude local
-record missing either standard window can qualify for a retry. Codex's
-provider-reported window set can be complete with only a weekly limit.
+per-account cooldown. A known elapsed Codex window, a replay of Codex rollout
+data without an event timestamp, or a Claude local record missing either
+standard window can qualify for a retry. Codex can report just a weekly limit.
 Live-file provider reads stay on scheduled ticks. An accepted response keeps its
 actual observation time and can add a history sample. The owned macOS overview
 watch uses this option. `--local-only` remains read-only.

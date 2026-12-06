@@ -30,6 +30,10 @@ func TestOfficialQuotaShowsOnlyExplicitMatchingReading(t *testing.T) {
 			a := testApp()
 			a.Japanese = true
 			a.Accounts = a.Accounts[2:4]
+			a.Accounts[0].Usage = nil
+			for i := range a.Accounts {
+				a.Accounts[i].GlobalMode = "shared"
+			}
 			a.selected = a.Accounts[0].key()
 			a.cliIntent, a.live = true, true
 			if tc.localOnly {
@@ -117,6 +121,62 @@ func TestOfficialQuotaShowsOnlyExplicitMatchingReading(t *testing.T) {
 	}
 }
 
+func TestOfficialCodexQuotaIsFallbackForActiveAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name, account     string
+		observedAt, reset time.Time
+		shortElapsed      bool
+		wantAction        bool
+	}{
+		{"inactive weekly cap", "side", testNow, testNow.Add(time.Hour), false, false},
+		{"inactive without usage", "side", time.Time{}, time.Time{}, false, false},
+		{"active weekly cap", "main", testNow, testNow.Add(time.Hour), false, false},
+		{"active weekly cap after short reset", "main", testNow, testNow.Add(time.Hour), true, false},
+		{"active stale weekly cap", "main", testNow.Add(-readingFreshness), testNow.Add(time.Hour), false, true},
+		{"active expired weekly cap", "main", testNow, testNow, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.cliIntent, a.live = true, true
+			a.Accounts = []Account{
+				{Tool: "codex", Name: "main", Active: true, GlobalMode: "shared"},
+				{Tool: "codex", Name: "side", GlobalMode: "shared"},
+			}
+			for i, row := range a.Accounts {
+				if row.Name == tc.account && !tc.observedAt.IsZero() {
+					usage := &Reading{Source: "cache", ObservedAt: tc.observedAt, Windows: []Window{
+						{ID: "seven_day", Minutes: 10080, Used: 100, ResetsAt: tc.reset},
+					}}
+					if tc.shortElapsed {
+						usage.Windows = append(usage.Windows, Window{ID: "five_hour", Minutes: 300, Used: 50, ResetsAt: testNow})
+					}
+					a.Accounts[i].Usage = usage
+				}
+			}
+			a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), runner.ReadCommand)
+			a.Publish = func(func()) {}
+			a.ConfigureOfficialQuota(func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{}, errRead
+			}, func() bool { return true })
+			t.Cleanup(a.Close)
+			key := "codex/" + tc.account
+			a.openDetail(key)
+			a.focusTarget = officialQuotaActionKey
+			view := ui.NewTester(a.View, 450, 600)
+			_, shown := view.Access(a.text("officialQuotaAction"))
+			if shown != tc.wantAction {
+				t.Errorf("provider action shown=%t, want %t", shown, tc.wantAction)
+			}
+			if !tc.wantAction {
+				a.checkOfficialQuota(key)
+				if a.officialQuotaDone != nil || a.focusTarget == officialQuotaActionKey || !a.detailOpen || a.selected != key {
+					t.Fatal("hidden action was dispatched, retained focus, or changed the open account")
+				}
+			}
+		})
+	}
+}
+
 func TestLeavingOverviewCancelsOfficialQuota(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -132,6 +192,19 @@ func TestLeavingOverviewCancelsOfficialQuota(t *testing.T) {
 		{"settings", (*App).requestAppSettings},
 		{"sessions", (*App).requestSessions},
 		{"current activity", (*App).requestActivity},
+		{"recorded switch", func(a *App) {
+			rows := slices.Clone(a.Accounts)
+			for i := range rows {
+				if rows[i].Tool == "codex" {
+					rows[i].GlobalMode, rows[i].IsolatedAccount = "isolated", "side"
+				}
+			}
+			a.replaceOverviewRows(rows)
+			a.checkOfficialQuota("codex/main")
+			if a.selected != "codex/main" || !a.detailOpen {
+				t.Error("recorded switch changed the open detail")
+			}
+		}},
 		{"demo", func(a *App) {
 			a.DemoSource = nil
 			a.refresh(false)
@@ -148,6 +221,8 @@ func TestLeavingOverviewCancelsOfficialQuota(t *testing.T) {
 func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 	a := testApp()
 	a.cliIntent, a.live = true, true
+	a.Accounts[2].GlobalMode, a.Accounts[3].GlobalMode = "shared", "shared"
+	a.Accounts[2].Usage = nil
 	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), runner.ReadCommand)
 	updates := make(chan func(), 1)
 	a.Publish = func(fn func()) { updates <- fn }
@@ -197,6 +272,13 @@ func TestOfficialQuotaRetryKeepsReadingUntilAccountMismatch(t *testing.T) {
 		}
 	}
 	click("officialQuotaAction")
+	a.Accounts[2].Usage = &Reading{Source: "local", ObservedAt: testNow, Windows: []Window{
+		{ID: "seven_day", Used: 100, ResetsAt: testNow.Add(time.Hour)},
+	}}
+	view.Frame()
+	if !view.Focused(a.text("officialQuotaCancel")) {
+		t.Fatal("arriving overview data hid the running provider check")
+	}
 	receiveUpdate(t, updates)()
 	resultVisible(true, "")
 	if !view.Focused(a.text("officialQuotaAction")) {
@@ -247,6 +329,8 @@ func testLeavingOverviewCancelsOfficialQuota(t *testing.T, leave func(*App)) {
 	t.Helper()
 	a := testApp()
 	a.cliIntent, a.live = true, true
+	a.Accounts[2].GlobalMode, a.Accounts[3].GlobalMode = "shared", "shared"
+	a.Accounts[2].Usage = nil
 	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), runner.ReadCommand)
 	updates := make(chan func(), 2)
 	a.Publish = func(fn func()) { updates <- fn }

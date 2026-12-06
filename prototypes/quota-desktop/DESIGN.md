@@ -789,8 +789,11 @@ may show saved data without changing that preference. Management uses separate
 local metadata reads. Session connections, transcript reads and signed-in
 one-shot provider checks require their own actions.
 
-In a connected Codex account detail, the explicit signed-in Codex action runs
-`kae quota codex --json` once. Its help discloses possible login renewal by
+In a connected overview, offer the signed-in Codex action in the active
+account's detail when its overview data has no fresh, usable quota window.
+Keep an explicit check and its status or result visible if overview data
+arrives while that detail is open. The action runs `kae quota codex --json`
+once. Its help discloses possible login renewal by
 Codex. Show a matching account's returned windows and receipt time in a
 separate detail card. An account mismatch shows a status without quota values.
 Keep the last matching receipt visible during a retry, after explicit

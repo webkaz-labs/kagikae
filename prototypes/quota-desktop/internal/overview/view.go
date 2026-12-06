@@ -33,11 +33,16 @@ func (a *App) View(c *ui.Context) {
 	}
 	sharedFocusGone := a.focusTarget == sharedClaudeDisclosureKey && (shared == nil ||
 		!slices.ContainsFunc(a.visibleAccounts(), func(row Account) bool { return row.Tool == "claude" }))
-	officialFocusGone := a.focusTarget == officialClaudeQuotaActionKey && !a.showOfficialClaudeQuota(now)
-	if sharedFocusGone || officialFocusGone {
+	claudeQuotaFocusGone := a.focusTarget == officialClaudeQuotaActionKey && !a.showOfficialClaudeQuota(now)
+	codexQuotaFocusGone := (a.focusTarget == officialQuotaActionKey || a.focusTarget == officialQuotaCancelKey) &&
+		!a.showOfficialCodexQuota(a.selected, now)
+	if sharedFocusGone || claudeQuotaFocusGone || codexQuotaFocusGone {
 		focused := ui.FocusedValue(c, &a.focusTarget)
 		if focused == "" || focused == a.focusTarget {
 			focused = overviewFilterKey + a.filter
+			if codexQuotaFocusGone && a.detailOpen {
+				focused = accountDrawerHeadingKey
+			}
 		}
 		a.focusTarget = focused
 	}

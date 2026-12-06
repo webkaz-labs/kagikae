@@ -1252,6 +1252,17 @@ the resident collector saved one verified App Server weekly window. Ordinary
 Its `observed_at` matched the App Server receipt to the listing's second
 precision. A separate Codex registration retained its own weekly reading.
 
+The same installed build showed an account-attributed Claude response for the
+selected account and a new statusline record for one inactive Claude account.
+The overview and `kae ls account --cached-only --json` matched after the panel
+was closed and reopened without a manual refresh. The selected Claude account
+showed 45% for five hours and 38% for seven days. The inactive account showed
+0% and 97% with its own reset times, which a later scheduled provider response
+confirmed. Another inactive account still showed only its earlier weekly
+record and was marked stale. Both Codex weekly windows matched the CLI. The
+inactive Codex detail separated an unverified shared App Server login from the
+absence of a saved expiry estimate.
+
 A confined fictional test on stock Claude Code 2.1.332 returned an organization
 setting that supplied a different access token. The original profile still
 matched the requested user and organization, while the usage request used the

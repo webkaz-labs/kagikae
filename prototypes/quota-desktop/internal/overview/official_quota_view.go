@@ -40,7 +40,25 @@ func (a *App) officialQuotaAvailable(key string) bool {
 	if key == officialClaudeQuotaKey {
 		return a.filter == "" || a.filter == "claude"
 	}
-	return a.detailOpen && a.selected == key && strings.HasPrefix(key, "codex/")
+	if !a.detailOpen || a.selected != key || !strings.HasPrefix(key, "codex/") || a.accountInventory.watchConflict {
+		return false
+	}
+	selected, known := recordedSwitchSelection(a.Accounts, "codex")
+	return known && key == "codex/"+selected.Account
+}
+
+func (a *App) showOfficialCodexQuota(key string, now time.Time) bool {
+	return a.officialQuotaAvailable(key) && (a.officialQuotaFor(key) != nil ||
+		!slices.ContainsFunc(a.Accounts, func(row Account) bool {
+			if row.key() != key {
+				return false
+			}
+			observedAt := row.Usage.displayObservationTime()
+			return !observedAt.IsZero() && !observedAt.After(now) && !readingTooOld(observedAt, now) &&
+				slices.ContainsFunc(currentWindows(row, now), func(w Window) bool {
+					return !a.displayWindowStale(row, w, now)
+				})
+		}))
 }
 
 func (a *App) showOfficialClaudeQuota(now time.Time) bool {
@@ -92,7 +110,17 @@ func (a *App) cancelAccountSelectionChecks() {
 }
 
 func (a *App) checkOfficialQuota(key string) {
-	if !a.officialQuotaAvailable(key) || !a.officialQuotaPresented() || a.officialQuotaDone != nil || a.mutationRunning() || a.collectionBusy {
+	if a.officialQuotaDone != nil || a.mutationRunning() || a.collectionBusy {
+		return
+	}
+	if key == officialClaudeQuotaKey {
+		if !a.officialQuotaAvailable(key) {
+			return
+		}
+	} else if !a.showOfficialCodexQuota(key, a.Now()) {
+		return
+	}
+	if !a.officialQuotaPresented() {
 		return
 	}
 	previous := a.officialQuotaFor(key)
@@ -120,10 +148,10 @@ func (a *App) checkOfficialQuota(key string) {
 			if a.officialQuotaDone == done {
 				a.officialQuotaDone = nil
 			}
-			if a.officialQuotaCheck != check || !a.officialQuotaAvailable(key) || a.Reader != reader {
+			if a.officialQuotaCheck != check || a.Reader != reader {
 				return
 			}
-			if !a.officialQuotaPresented() {
+			if !a.officialQuotaAvailable(key) || !a.officialQuotaPresented() {
 				a.cancelOfficialQuotaCheck()
 				return
 			}
@@ -155,7 +183,7 @@ func (a *App) officialQuotaFor(key string) *officialQuotaCheck {
 }
 
 func (a *App) officialQuotaDetail(c *ui.Context, key string, now time.Time) {
-	if !a.officialQuotaAvailable(key) {
+	if !a.showOfficialCodexQuota(key, now) {
 		return
 	}
 	check := a.officialQuotaFor(key)
@@ -185,7 +213,7 @@ func (a *App) officialQuotaButton(c *ui.Context, key string, check *officialQuot
 		HandleInput(ignoreRepeatedActivation).
 		OnClick(func() {
 			if checking {
-				if a.officialQuotaCheck == check && check.status != "officialQuotaCanceled" {
+				if a.officialQuotaCheck == check && a.officialQuotaDone != nil && a.officialQuotaAvailable(key) && check.status != "officialQuotaCanceled" {
 					check.cancel()
 					check.status = "officialQuotaCanceled"
 				}

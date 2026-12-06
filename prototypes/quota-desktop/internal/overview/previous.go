@@ -45,6 +45,13 @@ func (a *App) replaceOverviewRows(rows []Account) {
 	if inventoryChanged {
 		a.cancelOfficialQuotaCheck()
 	}
+	if check := a.officialQuotaCheck; check != nil && check.key != officialClaudeQuotaKey {
+		before, _ := recordedSwitchSelection(a.Accounts, "codex")
+		after, known := recordedSwitchSelection(rows, "codex")
+		if !known || before != after {
+			a.cancelOfficialQuotaCheck()
+		}
+	}
 	if preview := a.pinPreview; preview != nil &&
 		(inventoryChanged || !slices.Equal(pinActiveUnboundAccounts(a.Accounts, preview.accounts), pinActiveUnboundAccounts(rows, preview.accounts))) {
 		focusRead := a.projectPinPlanActionFocused()

@@ -7,6 +7,23 @@ var jaWarnings = map[string]string{
 	"Codex: the turn check set the managed daemon's client name until its next restart.": "Codex: ターンの確認で管理デーモンのクライアント名が設定されました。次にデーモンを再起動するまで保持されます。",
 	// run_codex_config.go.
 	"The Codex login for %s needs renewal. Approve in Chrome to continue launching Codex.": "%s の Codex 認証を更新します。Chrome で承認すると起動を続けます。",
+	"Login complete. Starting Codex.":                        "ログイン完了。Codex を起動しています。",
+	"Starting Codex and waiting for its app-server.":         "Codex を起動しています。app-server の接続待ちです。",
+	"Waiting for the Codex app-server (%d seconds elapsed).": "Codex app-server の接続を待っています（%d 秒経過）。",
+	"Codex is indexing conversation history.":                "Codex が会話履歴を索引化しています。",
+	"waiting for the app-server to accept connections":       "app-server の接続待ち",
+	"waiting for the shared app-server setup lock":           "共有 app-server の準備待ち",
+	"starting the app-server process":                        "app-server のプロセス起動",
+	"connecting the terminal to the app-server":              "端末と app-server の接続",
+	"The Codex app-server startup failed.":                   "Codex app-server を起動できませんでした。",
+	"Codex startup was canceled.":                            "Codex の起動をキャンセルしました。",
+	"Codex startup timed out.":                               "Codex の起動がタイムアウトしました。",
+	"The Codex app-server exited with code %d.":              "Codex app-server が終了しました（終了コード %d）。",
+	"The Codex app-server was terminated by signal %d.":      "Codex app-server がシグナル %d で終了しました。",
+	"Codex could not load its configuration.":                "Codex は設定を読み込めませんでした。",
+	"Codex could not initialize its local session database.": "Codex は端末内のセッションデータベースを初期化できませんでした。",
+	"Codex timed out waiting for the conversation index.":    "Codex の会話履歴の索引化がタイムアウトしました。",
+	"The Codex executable could not be found.":               "Codex の実行ファイルが見つかりませんでした。",
 
 	// claude_login_browser.go.
 	"could not set the Chrome browser for %s/%s":                  "%s/%s のログインに使うブラウザーを設定できませんでした。",

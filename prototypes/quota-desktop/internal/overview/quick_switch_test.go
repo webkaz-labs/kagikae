@@ -815,15 +815,16 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 				t.Fatal("hidden terminal outcome lost its original target/policy")
 			}
 			node, ok := tt.Access(a.text("quickSwitchViewResult"))
-			if !ok || !strings.Contains(node.Description, "codex / side / Global / shared · Restart not allowed") {
-				t.Fatal("overview result did not retain the original target, scope and restart policy", node)
-			}
-			outcome := "quickSwitchUnconfirmed"
+			outcome := "Outcome unconfirmed"
 			if confirmed {
-				outcome = "quickSwitchApplied"
+				outcome = "CLI reported credentials applied · No restart · Some sessions may need reopening"
 			}
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "codex / side / Global / shared · Restart not allowed / "+a.text(outcome)); !ok {
-				t.Fatal("overview status omitted the original target, scope, or restart policy")
+			summary := "Last switch · codex / side / " + outcome + " / Global / shared"
+			if !ok || node.Description != summary {
+				t.Fatal("overview result did not show the original target and outcome", node)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, summary); !ok {
+				t.Fatal("overview status omitted the original target and outcome")
 			}
 			if a.detailOpen {
 				tt.Key(0, ui.KeyEscape)
@@ -835,7 +836,7 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 			if confirmed {
 				status = "quickSwitchApplied"
 			}
-			if !tt.HasText(a.text(status)) || !tt.HasText("Last operation · codex / side") || tt.HasText(a.text("quickSwitchApply")) || tt.HasText("private credential diagnostic") || len(requests) != 2 {
+			if !tt.HasText(a.text(status)) || !tt.HasText("Last operation · codex / side") || !tt.HasText("Global / shared · Restart not allowed") || tt.HasText(a.text("quickSwitchApply")) || tt.HasText("private credential diagnostic") || len(requests) != 2 {
 				t.Fatal("reopening repeated execution or misreported its outcome", tt.Texts())
 			}
 			tt.Key(0, ui.KeyEscape)
@@ -957,26 +958,37 @@ func TestQuickSwitchApplyPreservesKeyboardPathDuringReadback(t *testing.T) {
 
 func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *testing.T) {
 	for _, tc := range []struct {
-		kind, observed, outcome, notice string
-		japanese                        bool
+		name     string
+		resident switchResident
+		notice   string
+		japanese bool
 	}{
-		{kind: "daemon", observed: "differs", outcome: "restarted"},
-		{kind: "session", observed: "unknown", outcome: "warned"},
-		{kind: "daemon", observed: "differs", outcome: "restart_pending", notice: "Client restart needs attention"},
-		{kind: "desktop_app", observed: "running", outcome: "relaunch_failed", notice: "クライアントの再起動を確認", japanese: true},
+		{"absent", switchResident{Kind: "daemon", Observed: "absent", Outcome: "none"}, "No restart", false},
+		{"restarted", switchResident{Kind: "daemon", Observed: "differs", Outcome: "restarted"}, "Daemon restarted · ChatGPT reopened", false},
+		{"pending", switchResident{Kind: "daemon", Observed: "differs", Outcome: "restart_pending"}, "Daemon restart pending", false},
+		{"unverified", switchResident{Kind: "daemon", Observed: "differs", Outcome: "restart_unverified"}, "Daemon restart unverified", false},
+		{"unknown", switchResident{Kind: "daemon", Observed: "unknown", Outcome: "warned"}, "Daemon state unknown", false},
+		{"closed before restart", switchResident{Kind: "desktop_app", Observed: "running", Outcome: "none"}, "ChatGPT already closed", false},
+		{"declined", switchResident{Kind: "desktop_app", Observed: "running", Outcome: "declined"}, "ChatGPT relaunch declined", false},
+		{"relaunch skipped", switchResident{Kind: "desktop_app", Observed: "running", Outcome: "warned"}, "ChatGPT relaunch skipped", false},
+		{"failed to reopen", switchResident{Kind: "desktop_app", Observed: "running", Outcome: "relaunch_failed"}, "ChatGPT は終了、再起動に失敗", true},
 	} {
-		t.Run(tc.outcome, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
 			a.Japanese = tc.japanese
 			target := switchTarget{Tool: "codex", Account: "side", Mode: switchShared, Restart: true}
+			residents := []switchResident{tc.resident}
+			if tc.resident.Outcome == "restarted" {
+				residents = append(residents, switchResident{Kind: "desktop_app", Observed: "running", Outcome: "relaunched"})
+			}
 			a.switchResult = &switchOutcome{
 				Target: target, Confirmed: true, Applied: true, Warning: true,
-				Residents: []switchResident{{Kind: tc.kind, Observed: tc.observed, Outcome: tc.outcome}},
+				Residents: append(residents, switchResident{Kind: "session", Observed: "unknown", Outcome: "warned"}),
 			}
 			view := ui.NewTester(a.View, 360, 500)
-			summary := "codex / side / " + a.switchScope(target) + " · " + a.quickSwitchPolicy(target) + " / " + a.text("quickSwitchApplied")
-			if tc.notice != "" {
-				summary += " · " + tc.notice
+			summary := "Last switch · codex / side / CLI reported credentials applied · " + tc.notice + " · Some sessions may need reopening / Global / shared"
+			if tc.japanese {
+				summary = "前回の切替 / codex / side / CLI が認証情報の適用を報告しました、" + tc.notice + "、端末によっては要再開 / グローバル / 共有モード"
 			}
 			status, ok := view.AccessByRole(ui.RoleStatus, summary)
 			if !ok || status.Offscreen {
@@ -986,8 +998,8 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			if !ok || result.Description != summary {
 				t.Fatalf("result action did not expose the full summary: %+v", result)
 			}
-			if tc.japanese && status.Bounds.H > 20 {
-				t.Fatalf("Japanese restart status wrapped in the narrow panel: %+v", status.Bounds)
+			if !view.HasText(tc.notice) || !view.HasText(a.text("quickSwitchSessionNotice")) || view.HasText(a.quickSwitchPolicy(target)) {
+				t.Fatalf("visible result did not prioritize the outcome: %q", view.Texts())
 			}
 		})
 	}

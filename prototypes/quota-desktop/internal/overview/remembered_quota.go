@@ -74,22 +74,33 @@ func (row Account) rememberedPeriod(id string) (rememberedQuotaPeriod, bool) {
 }
 
 func (a *App) rememberedQuotaDescription(period rememberedQuotaPeriod) string {
-	return a.previousWindowText(period.Window) + " · " + a.fullResetTime(period.at)
+	return a.previousWindowText(period.Window) + " · " + a.text("observed") + " " + a.fullResetTime(period.at)
+}
+
+func (a *App) previousQuotaLabel(at time.Time) string {
+	label := a.text("previousReading")
+	if !at.IsZero() {
+		label += " " + at.Local().Format("01/02 15:04")
+	}
+	return label
 }
 
 func (a *App) rememberedQuotaMeter(c *ui.Context, row Account, period rememberedQuotaPeriod, now time.Time) {
-	if !period.ResetsAt.After(now) {
-		a.overviewResetMeter(c, period.Window, "", "")
-		return
-	}
 	t := c.Theme()
 	help := a.rememberedQuotaDescription(period)
-	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Tooltip(help).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.TextMuted).Children(func() {
-			ui.Text(c, windowName(period.Window)).Grow(1).MinWidth(0).SingleLine().FontSize(t.Rem(.85))
-			ui.Icon(c, actionIcons["clock"]).Size(t.Rem(.75), t.Rem(.75)).AccessHidden(true).Shrink(0)
-			ui.Text(c, usagePercent(period.Used)).SingleLine().Shrink(0).FontSize(t.Rem(.85)).Description(help)
-		})
-		a.meter(c, row, period.Window, true).Height(t.Space(.75)).Radius(t.Space(.375)).AccessHidden(true)
+	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.5)).Tooltip(help).Children(func() {
+		if !period.ResetsAt.After(now) {
+			a.overviewResetMeter(c, period.Window, "", "")
+		} else {
+			ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.TextMuted).Children(func() {
+					ui.Text(c, windowName(period.Window)).Grow(1).MinWidth(0).SingleLine().FontSize(t.Rem(.85))
+					ui.Icon(c, actionIcons["clock"]).Size(t.Rem(.75), t.Rem(.75)).AccessHidden(true).Shrink(0)
+					ui.Text(c, usagePercent(period.Used)).SingleLine().Shrink(0).FontSize(t.Rem(.85)).Description(help)
+				})
+				a.meter(c, row, period.Window, true).Height(t.Space(.75)).Radius(t.Space(.375)).AccessHidden(true)
+			})
+		}
+		ui.Text(c, a.previousQuotaLabel(period.at)).FillWidth().MinWidth(0).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 	})
 }

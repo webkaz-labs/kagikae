@@ -640,6 +640,9 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 	switch state {
 	case "stale":
 		label = a.text("savedAuthStale")
+		if row.Tool == "cursor" {
+			label = a.text("savedAuthExpired")
+		}
 	case "expiring":
 		label = a.text("savedAuthExpiring")
 	default:
@@ -692,6 +695,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	}
 	label += " · " + a.summary(row, now)
 	badge, authDescription, dated := a.quotaAuthLabel(row)
+	savedAuthExpired := badge == a.text("savedAuthExpired")
 	if authDescription != "" {
 		details = append(details, authDescription)
 	}
@@ -727,7 +731,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	for _, period := range row.rememberedPeriods {
 		description := a.rememberedQuotaDescription(period)
 		if !period.ResetsAt.After(now) {
-			description = a.text("quotaResetElapsed") + " · " + a.recordedResetDescription(period.ResetsAt)
+			description = a.text("quotaResetElapsed") + " · " + description
 		}
 		details = append(details, windowName(period.Window)+" "+description)
 	}
@@ -861,7 +865,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					if stale && !staleInIndicator {
 						ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(a.text("stale"))
 					}
-					if badge != "" && badge != a.text("authUnknown") {
+					if badge != "" && badge != a.text("authUnknown") && !savedAuthExpired {
 						color := t.Warning
 						if dated && !row.SharedConfigLoginAt.IsZero() ||
 							a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired && !a.reloginApprovalPending(row) {
@@ -898,6 +902,12 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					}
 					ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
 				})
+				if savedAuthExpired {
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Tooltip(authDescription).Children(func() {
+						ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)
+						ui.Text(c, badge).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
+					})
+				}
 				a.overviewMeters(c, row, now)
 			})
 		})

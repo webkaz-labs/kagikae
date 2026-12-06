@@ -1307,9 +1307,11 @@ func TestForecastSyntheticViews(t *testing.T) {
 				if strings.Contains(limit.Description, a.text("limitEstimate")) || !strings.Contains(limit.Name, "100%") || !strings.Contains(limit.Description, a.text("reset")) {
 					t.Fatal("reached account accessibility invented ETA or lost reset", limit.Description)
 				}
-				if countdown, found := tt.Find("2h0m"); !found || countdown.X+countdown.W > float32(appearance.width) ||
-					countdown.Y < limit.Bounds.Y || countdown.Y+countdown.H > limit.Bounds.Y+limit.Bounds.H {
-					t.Fatalf("reached account lost its compact reset countdown: %+v", countdown)
+				resetLabel := a.text("resetHeading") + " " + a.localResetTime(usage.Windows[0].ResetsAt, false)
+				if reset, found := tt.Find(resetLabel); !found || reset.X+reset.W > float32(appearance.width) ||
+					reset.Y < limit.Bounds.Y || reset.Y+reset.H > limit.Bounds.Y+limit.Bounds.H ||
+					!strings.Contains(limit.Description, a.text("reset")+" 2h0m") {
+					t.Fatalf("reached account lost its labeled reset or accessible countdown: %+v", reset)
 				}
 
 				compactDeadline := a.text("savedAuthCompactDeadline") + " " + snapshot.Accounts[0].ReloginBy.Local().Format("01/02")

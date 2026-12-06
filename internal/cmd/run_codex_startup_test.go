@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -51,8 +53,10 @@ func TestCodexStartupCanRenewAnExpiredCaptureBeforeStartingTheServer(t *testing.
 			renewed, _ := quotaLiveLogin(user, user, workspace, app.Now().Add(time.Hour))
 			next := strings.TrimSuffix(string(renewed), "}}") + `,"refresh_token":"fixture-renewed"}}`
 			seen := false
+			var notes []message
 			home, err := prepareCodexSharedRunFixture(t, app, "main", codexTUILaunch{
-				binary: selectedCodex,
+				binary:      selectedCodex,
+				startupNote: func(note message) { notes = append(notes, note) },
 				browserLogin: func(_ context.Context, binary, temp string, _ []string, _ func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
 					if binary != selectedCodex {
 						t.Fatalf("wrong executable for staged auth: %q", binary)
@@ -74,7 +78,7 @@ func TestCodexStartupCanRenewAnExpiredCaptureBeforeStartingTheServer(t *testing.
 				t.Fatal("expected a scoped relogin with the global credential unchanged")
 			}
 			if cancel {
-				if err == nil || home != "" {
+				if err == nil || home != "" || len(notes) != 0 {
 					t.Fatalf("cancelled browser flow continued launch: %q, %v", home, err)
 				}
 				if _, err := os.Stat(filepath.Join(app.codexSharedRunHome("main"), codexSharedAuthFile)); !os.IsNotExist(err) {
@@ -82,9 +86,84 @@ func TestCodexStartupCanRenewAnExpiredCaptureBeforeStartingTheServer(t *testing.
 				}
 			} else if err != nil || readFile(t, filepath.Join(home, codexSharedAuthFile)) != next {
 				t.Fatalf("preflight did not apply the verified login: %v", err)
+			} else if len(notes) != 1 || notes[0].Error() != "Login complete. Starting Codex." {
+				t.Fatalf("post-login wait was not announced: %v", notes)
 			}
 		})
 	}
+}
+
+func TestCodexStartupReportAfterPublishedEngineDisappears(t *testing.T) {
+	for _, tc := range []struct {
+		name, reason, diagnostic string
+		event                    runner.CodexTUIStartupEvent
+	}{
+		{"clean premature exit", constants.RunReasonCodexStartupExited, "", runner.CodexTUIStartupEvent{
+			Kind: runner.CodexTUIStartupEngineExited, ExitCode: 0,
+		}},
+		{"signal", constants.RunReasonCodexStartupExited, "", runner.CodexTUIStartupEvent{
+			Kind: runner.CodexTUIStartupEngineExited, Signal: syscall.SIGKILL,
+		}},
+		{"index timeout", constants.RunReasonCodexStartupTimeout, constants.CodexStartupDiagnosticBackfillTimeout, runner.CodexTUIStartupEvent{
+			Kind: runner.CodexTUIStartupEngineExited, ExitCode: 11, Diagnostic: runner.CodexTUIStartupDiagnosticBackfillTimeout,
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ch := make(chan runner.CodexTUIStartupEvent, 2)
+			ch <- runner.CodexTUIStartupEvent{Kind: runner.CodexTUIStartupIndexing}
+			ch <- tc.event
+			close(ch)
+			captures := []string{}
+			progress := newCodexStartupProgress(func(note message) { captures = append(captures, note.Error()) })
+			progress.tick(progress.started.Add(62 * time.Second))
+			socket := retiredCodexTUITestSocket(t)
+			err := waitCodexTUIReady(t.Context(), socket, ch, progress)
+			code, output := captureStdout(t, func() int { return finish(commonOpts{Format: formatJSON}, err) })
+			var report errorReport
+			if code != constants.ExitUnsupported || json.Unmarshal([]byte(output), &report) != nil ||
+				report.Reason != tc.reason || report.CodexStartup == nil {
+				t.Fatalf("startup exit = %d, %s", code, output)
+			}
+			failure := *report.CodexStartup
+			if failure.Stage != constants.CodexStartupReady || failure.Diagnostic != tc.diagnostic ||
+				failure.Signal != int(tc.event.Signal) ||
+				(tc.event.Signal == 0 && (failure.ExitCode == nil || *failure.ExitCode != tc.event.ExitCode)) ||
+				(tc.event.Signal != 0 && failure.ExitCode != nil) {
+				t.Fatalf("wrong startup details: %s", output)
+			}
+			if len(captures) != 3 || !strings.Contains(captures[1], "62 seconds elapsed") ||
+				captures[2] != "Codex is indexing conversation history." {
+				t.Fatalf("wrong progress: %v", captures)
+			}
+		})
+	}
+}
+
+func TestCodexStartupCancellationAndTimeoutStayDistinct(t *testing.T) {
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	timedOut, done := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer done()
+	for _, tc := range []struct {
+		ctx    context.Context
+		reason string
+		exit   int
+	}{
+		{canceled, constants.RunReasonCodexStartupCanceled, constants.ExitCancelled},
+		{timedOut, constants.RunReasonCodexStartupTimeout, constants.ExitUnsupported},
+	} {
+		err := waitCodexTUIReady(tc.ctx, retiredCodexTUITestSocket(t), make(chan runner.CodexTUIStartupEvent), newCodexStartupProgress(nil))
+		var detail *cmdError
+		if !errors.As(err, &detail) || detail.exit != tc.exit || detail.reason != tc.reason ||
+			detail.codexStartup == nil || detail.codexStartup.Stage != constants.CodexStartupReady {
+			t.Fatalf("wrong outcome for %v: %v", tc.ctx.Err(), err)
+		}
+	}
+}
+
+func retiredCodexTUITestSocket(t *testing.T) string {
+	t.Helper()
+	return filepath.Join("/tmp", "kae-codex-tui-"+filepath.Base(filepath.Dir(t.TempDir())), "app.sock")
 }
 
 func TestCodexSharedLaunchRespectsDataRootLeaseAcrossRuntimes(t *testing.T) {
@@ -179,7 +258,9 @@ func testCodexStartupRecovery(t *testing.T, platform, mode, route string) {
 		binary := filepath.Join(t.TempDir(), "missing-codex")
 		_, _, client, err := app.connectCodexTUI(t.Context(), target, codexTUILaunch{binary: binary, terminal: route == constants.RunConnectionTerminalLocal})
 		client.Release()
-		if !errors.Is(err, fs.ErrNotExist) {
+		var startup *cmdError
+		if !errors.As(err, &startup) || startup.codexStartup == nil ||
+			startup.codexStartup.Diagnostic != constants.CodexStartupDiagnosticExecutable {
 			t.Fatalf("app-server launch did not reach executable lookup: %v", err)
 		}
 	}

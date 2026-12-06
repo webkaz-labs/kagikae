@@ -143,7 +143,8 @@ func TestOverviewElapsedResetKeepsCappedSibling(t *testing.T) {
 	if !found || !strings.Contains(reset.Description, a.fullResetTime(testNow)) {
 		t.Fatalf("elapsed period lacks accessible recorded reset: %+v", reset)
 	}
-	if _, hasZero := tt.Find("0%"); tt.HasText("34%") || hasZero || tt.HasText("—") || !tt.HasText("100%") || !tt.HasText("3d4h") {
+	resetLabel := a.text("resetHeading") + " " + a.localResetTime(row.Usage.Windows[1].ResetsAt, false)
+	if _, hasZero := tt.Find("0%"); tt.HasText("34%") || hasZero || tt.HasText("—") || !tt.HasText("100%") || !tt.HasText(resetLabel) {
 		t.Fatal("elapsed usage must disappear independently of the capped sibling", tt.Texts())
 	}
 	if missing := overviewMissingPeriods(row, currentWindows(row, testNow)); len(missing) > 0 {

@@ -611,9 +611,10 @@ func (app *App) editConfigChecked(mutate func(*config.Editor), check func(*confi
 // cmdError carries a deterministic exit code with its message, an l10n.Error:
 // rendered English by Error() and localized only by a human sink (finish).
 type cmdError struct {
-	exit   int
-	msg    *l10n.Error
-	reason string
+	exit         int
+	msg          *l10n.Error
+	reason       string
+	codexStartup *codexStartupFailure
 }
 
 func (e *cmdError) Error() string { return e.msg.Error() }
@@ -665,12 +666,13 @@ func exitOf(err error) int {
 
 // errorReport is the JSON error contract.
 type errorReport struct {
-	SchemaVersion  int    `json:"schema_version"`
-	OK             bool   `json:"ok"`
-	ErrorCode      string `json:"error_code"`
-	Message        string `json:"message"`
-	Reason         string `json:"reason,omitempty"`
-	PreservationID string `json:"preservation_id,omitempty"`
+	SchemaVersion  int                  `json:"schema_version"`
+	OK             bool                 `json:"ok"`
+	ErrorCode      string               `json:"error_code"`
+	Message        string               `json:"message"`
+	Reason         string               `json:"reason,omitempty"`
+	PreservationID string               `json:"preservation_id,omitempty"`
+	CodexStartup   *codexStartupFailure `json:"codex_startup,omitempty"`
 }
 
 // finish reports err in the requested format and returns the exit code.
@@ -686,8 +688,10 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 	if opts.Format == formatJSON {
 		var classified *cmdError
 		var reason string
+		var startup *codexStartupFailure
 		if errors.As(err, &classified) {
 			reason = classified.reason
+			startup = classified.codexStartup
 		}
 		if reason == "" && exit == constants.ExitLockBusy {
 			reason = opts.lockBusyReason
@@ -699,6 +703,7 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 			Message:        err.Error(),
 			Reason:         reason,
 			PreservationID: preservationID,
+			CodexStartup:   startup,
 		})
 		return exit
 	}

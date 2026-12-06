@@ -301,7 +301,11 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
 			for _, row := range a.Accounts {
 				node := accountDisclosure(t, tt, row.Tool+" / "+row.Name)
-				if node.Bounds.H <= 0 || node.Bounds.H > 60*tc.scale || node.Bounds.Y+node.Bounds.H > 500 {
+				maxHeight := 60 * tc.scale
+				if row.Tool == "claude" {
+					maxHeight += 15 * tc.scale
+				}
+				if node.Bounds.H <= 0 || node.Bounds.H > maxHeight || node.Bounds.Y+node.Bounds.H > 500 {
 					t.Fatalf("historical row no longer compact/reachable: %s %+v", row.key(), node.Bounds)
 				}
 				summary := "Previous · 5h 100% · 7d 84%"

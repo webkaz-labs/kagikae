@@ -3,6 +3,7 @@ package overview
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -294,10 +295,9 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 	if c.Preferences().TextScale > 1 || len(slots) == 1 {
 		columns = 1
 	}
-	layout := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
-	layout.Children(func() {
-		old := a.readingStale(row, now)
-		grid := ui.Grid(c).Grow(1).MinWidth(0).Columns(columns).AlignItems(ui.Start).GapX(t.Space(2)).GapY(t.Space(.75))
+	old := a.readingStale(row, now)
+	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.5)).Children(func() {
+		grid := ui.Grid(c).FillWidth().MinWidth(0).Columns(columns).AlignItems(ui.Start).GapX(t.Space(2)).GapY(t.Space(.75))
 		grid.Children(func() {
 			for _, slot := range slots {
 				if slot.index >= 0 {
@@ -309,6 +309,21 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 				}
 			}
 		})
+		if row.Tool == "claude" && len(windows) > 0 {
+			var prior []string
+			for _, w := range windows {
+				if old || !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+					prior = append(prior, windowName(w))
+				}
+			}
+			if len(prior) > 0 {
+				label := a.previousQuotaLabel(row.quotaDetailObservation(now))
+				if len(prior) < len(windows) {
+					label = strings.Join(prior, " / ") + " · " + label
+				}
+				ui.Text(c, label).FillWidth().MinWidth(0).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			}
+		}
 	})
 }
 
@@ -321,13 +336,14 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 		a.overviewResetMeter(c, w, estimate, estimatedTime)
 		return
 	}
-	countingDown := present && !old && w.Used < 100 && w.ResetsAt.After(now)
+	if present && w.Used >= 100 {
+		a.overviewReachedMeter(c, w, old, now)
+		return
+	}
+	countingDown := present && !old && w.ResetsAt.After(now)
 	value, description, color := "—", a.text("unknown"), t.TextMuted
 	if present {
 		value, description, color = usagePercent(w.Used), a.resetDescription(w, now, old), meterColor(c, w, old)
-		if old && w.Used >= 100 {
-			value = a.text("previous") + value
-		}
 	}
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
@@ -364,25 +380,29 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 			overviewEmptyTrack(c, track).FillWidth()
 			return
 		}
-		if w.Used < 100 {
-			a.meter(c, row, w, old).Height(t.Space(.75)).Radius(t.Space(.375)).Tooltip(description)
-			return
-		}
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(color).
-			Bold().FontSize(t.Rem(.85)).
-			Description(description).Tooltip(description).Children(func() {
-			ui.Icon(c, actionIcons["refresh"]).Size(t.Rem(.72), t.Rem(.72)).Shrink(0).IgnoreInput(true).AccessHidden(true)
-			if w.ResetsAt.IsZero() {
-				ui.Text(c, a.text("resetUnknown")).MinWidth(0)
-				return
-			}
-			countdown, moment := a.reachedResetParts(w, now, false)
-			timer := ui.Text(c, countdown).Shrink(0)
-			if old {
-				timer.Opacity(0).AccessHidden(true)
-			}
-			ui.Text(c, moment).Shrink(0)
+		a.meter(c, row, w, old).Height(t.Space(.75)).Radius(t.Space(.375)).Tooltip(description)
+	})
+}
+
+func (a *App) overviewReachedMeter(c *ui.Context, w Window, old bool, now time.Time) {
+	t := c.Theme()
+	color, description := meterColor(c, w, old), a.resetDescription(w, now, old)
+	value := usagePercent(w.Used)
+	reset := a.text("resetUnknown")
+	if !w.ResetsAt.IsZero() {
+		reset = a.text("resetHeading") + " " + a.localResetTime(w.ResetsAt, false)
+	}
+	if old {
+		value = a.text("previous") + value
+	}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(t.Space(.5)).
+			FontSize(t.Rem(.85)).Children(func() {
+			ui.Text(c, windowName(w)).SingleLine().Shrink(0).TextColor(t.TextMuted)
+			ui.Text(c, reset).SingleLine().Shrink(0).TextColor(color).Description(description).Tooltip(description)
+			ui.Text(c, value).SingleLine().Shrink(0).Bold().TextColor(color)
 		})
+		ui.Box(c).Height(t.Space(.75)).AccessHidden(true)
 	})
 }
 

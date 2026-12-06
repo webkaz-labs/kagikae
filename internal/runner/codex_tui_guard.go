@@ -35,7 +35,7 @@ const CodexTUIStartupTimeout = 5 * time.Minute
 // StartCodexTUIGuard detaches the account server from the launching terminal.
 // The caller holds the setup lock until the engine PID is published. The guard
 // inherits the credential and lifecycle leases, managed home and reference file.
-func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, home, ref *os.File, binary, socket, lockDir, setup, clients string) (<-chan error, error) {
+func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, home, ref *os.File, binary, socket, lockDir, setup, clients string) (*CodexTUIGuardHandle, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -51,19 +51,30 @@ func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, 
 	if err != nil {
 		return nil, err
 	}
+	status, report, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	defer report.Close()
 	guard := exec.Command(self, codexTUIGuardArg, bin, socket, lockDir, setup, clients, strconv.Itoa(len(leases)))
 	guard.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	for _, lease := range leases {
 		guard.ExtraFiles = append(guard.ExtraFiles, lease.GuardFile())
 	}
-	guard.ExtraFiles = append(guard.ExtraFiles, home, ref)
+	guard.ExtraFiles = append(guard.ExtraFiles, home, ref, report)
 	setExtraEnv(guard, env)
 	if err := guard.Start(); err != nil {
+		_ = status.Close()
 		return nil, err
 	}
 	done := make(chan error, 1)
-	go func() { done <- guard.Wait() }()
-	return done, nil
+	go func() {
+		defer close(done)
+		done <- guard.Wait()
+	}()
+	events := make(chan CodexTUIStartupEvent, 2)
+	go readCodexTUIStartupEvents(status, events)
+	return &CodexTUIGuardHandle{Startup: events, Done: done, status: status}, nil
 }
 
 // CodexTUIGuard is a private entry point. Descriptor 3 is the credential lease.
@@ -89,10 +100,17 @@ func CodexTUIGuard(args []string) (int, bool) {
 		_ = lease.Close()
 		return 1, true
 	}
-	for fd := 3; fd <= 4+count; fd++ {
+	statusFD := 5 + count
+	for fd := 3; fd <= statusFD; fd++ {
 		syscall.CloseOnExec(fd)
 	}
 	defer lease.Close()
+	status := os.NewFile(uintptr(statusFD), "codex app-server startup")
+	defer status.Close()
+	statusInfo, err := status.Stat()
+	if err != nil || statusInfo.Mode()&os.ModeNamedPipe == 0 || unix.SetNonblock(statusFD, true) != nil {
+		return 1, true
+	}
 	socketDir := filepath.Dir(socket)
 	if filepath.Dir(socketDir) != "/tmp" || filepath.Base(socket) != "app.sock" ||
 		!strings.HasPrefix(filepath.Base(socketDir), "kae-codex-tui-") {
@@ -132,6 +150,10 @@ func CodexTUIGuard(args []string) (int, bool) {
 	}
 	engine := exec.Command(bin, "app-server", "--listen", "unix://"+socket)
 	engine.Dir = home
+	startup := &codexTUIStartupStderr{statusFD: statusFD}
+	engine.Stderr = startup
+	// A child of the engine may outlive it while holding stderr open.
+	engine.WaitDelay = time.Second
 	if err := engine.Start(); err != nil {
 		engineStopped = true
 		return 1, true
@@ -152,7 +174,8 @@ func CodexTUIGuard(args []string) (int, bool) {
 		select {
 		case err := <-done:
 			engineStopped = engine.ProcessState != nil
-			if err != nil {
+			startup.reportExit(engine.ProcessState)
+			if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 				return 1, true
 			}
 			return 0, true
@@ -161,6 +184,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 			if !listenerPublished && time.Now().Before(startupDeadline) {
 				continue
 			}
+			startup.stop()
 			gate, err = lock.Acquire(lockDir, setup)
 			if err != nil {
 				continue
@@ -181,6 +205,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 			}
 			timer.Stop()
 			engineStopped = engine.ProcessState != nil
+			startup.reportExit(engine.ProcessState)
 			return 0, true
 		}
 	}

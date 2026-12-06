@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"io"
 	"io/fs"
 	"net"
@@ -89,6 +90,10 @@ func StartCodexTerminal(ctx context.Context, binary string, env []string, config
 	interrupt := context.AfterFunc(ctx, func() { _ = reader.Close() })
 	defer interrupt()
 	line, err := bufio.NewReader(io.LimitReader(reader, 128)).ReadString('\n')
+	if errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		stop()
+		return "", nil, context.DeadlineExceeded
+	}
 	path := strings.TrimSpace(line)
 	if err != nil || filepath.Dir(filepath.Dir(path)) != "/tmp" ||
 		!strings.HasPrefix(filepath.Base(filepath.Dir(path)), codexTerminalPrefix) ||

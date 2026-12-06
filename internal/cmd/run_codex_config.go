@@ -342,6 +342,7 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 		cancel()
 		if applied {
 			printManagedCodexRelogin(report)
+			launch.noteLoginComplete()
 		} else if err != nil && exitOf(err) != constants.ExitLockBusy {
 			warnf("Could not apply a saved Codex browser approval at startup. Run kae relogin codex %s to review it.", accountName)
 		}
@@ -379,7 +380,17 @@ func (app *App) recoverCodexSharedLaunchLogin(ctx context.Context, accountName s
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return checkCodexProjectSettings(ctx)
+	if err := checkCodexProjectSettings(ctx); err != nil {
+		return err
+	}
+	launch.noteLoginComplete()
+	return nil
+}
+
+func (launch codexTUILaunch) noteLoginComplete() {
+	if launch.startupNote != nil {
+		launch.startupNote(msgf("Login complete. Starting Codex."))
+	}
 }
 
 func (app *App) codexSharedSourceHome() (string, error) {

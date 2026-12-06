@@ -685,9 +685,9 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					if !strings.Contains(account.Name, test.summary) {
 						t.Fatal("account accessibility lost independent window values")
 					}
-					resetDates := map[string]string{"2h12m": "(Mon 20:12)", "4h0m": "(Mon 22:00)"}
+					resetDates := map[string]string{"2h12m": "Reset Mon 20:12", "4h0m": "Reset Mon 22:00"}
 					if japanese {
-						resetDates = map[string]string{"2h12m": "（月 20:12）", "4h0m": "（月 22:00）"}
+						resetDates = map[string]string{"2h12m": "リセット 月 20:12", "4h0m": "リセット 月 22:00"}
 					}
 					for _, relative := range test.prominent {
 						period, right := "7d", account.Bounds.X+account.Bounds.W
@@ -697,17 +697,14 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 							right = weekly.X
 						}
 						heading, headingFound := tt.Find(period)
-						countdown, countFound := tt.Find(relative)
-						if !headingFound || !countFound || countdown.W <= 0 || countdown.H < heading.H*.75 ||
-							countdown.X < heading.X || countdown.X+countdown.W > right ||
-							countdown.Y < heading.Y+heading.H || countdown.Y+countdown.H > account.Bounds.Y+account.Bounds.H {
-							t.Fatalf("collapsed countdown %s left the %s cell: heading=%+v countdown=%+v", relative, period, heading, countdown)
-						}
 						moment, found := tt.Find(resetDates[relative])
-						if !found || moment.W <= 0 || math.Abs(float64(moment.H-countdown.H)) > 1 ||
+						if !headingFound || !found || moment.W <= 0 || math.Abs(float64(moment.H-heading.H)) > 1 ||
 							moment.X < heading.X || moment.X+moment.W > right ||
 							moment.Y+moment.H > account.Bounds.Y+account.Bounds.H {
 							t.Fatalf("collapsed local reset time %q left the %s cell: %+v", resetDates[relative], period, moment)
+						}
+						if !strings.Contains(account.Description, a.text("reset")+" "+relative) {
+							t.Fatalf("collapsed row lost the accessible countdown %s", relative)
 						}
 					}
 					if len(test.prominent) > 0 && !strings.Contains(account.Description, "2026-11-16 20:12") {
@@ -721,6 +718,13 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					}
 					var recorded []string
 					if test.old {
+						label := "Previous 11/16 17:38"
+						if japanese {
+							label = "前回の記録 11/16 17:38"
+						}
+						if _, present := tt.Find(label); !present {
+							t.Fatalf("collapsed stale row lost the previous observation time: %q", label)
+						}
 						count := 0
 						for _, label := range tt.Texts() {
 							if label == a.text("staleCompact") {
@@ -793,6 +797,21 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 	}
 }
 
+func TestCursorOverviewShowsExpiryOnlyForStaleSavedCredential(t *testing.T) {
+	a := testApp()
+	a.live = true
+	a.Accounts = []Account{{Tool: "cursor", Name: "main", ReloginBy: testNow.Add(-time.Minute)}}
+	for _, state := range []string{"stale", "expiring", "ok", ""} {
+		a.Accounts[0].Credential = state
+		tt := ui.NewTester(a.View, 450, 500)
+		row := accountDisclosure(t, tt, "cursor / main")
+		const label = "Saved credentials expired"
+		if tt.HasText(label) != (state == "stale") || strings.Contains(row.Description, label) != (state == "stale") {
+			t.Fatalf("saved credential %q expiry evidence: %s, %v", state, row.Description, tt.Texts())
+		}
+	}
+}
+
 func TestRemainingAccountPeriodKeepsItsColumn(t *testing.T) {
 	for _, width := range []int{360, 450, 520} {
 		a := testApp()
@@ -833,26 +852,59 @@ func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 	if !eligible {
 		t.Fatal("test account cannot use quick switch")
 	}
-	for _, width := range []int{360, 450} {
-		tt := ui.NewTester(a.View, width, 500)
+	for _, layout := range []struct {
+		width int
+		scale float32
+	}{{360, 1}, {450, 1}, {360, 1.5}} {
+		width := layout.width
+		ordinary := slices.Clone(row.Usage.Windows)
+		for i := range ordinary {
+			ordinary[i].Used = 63
+		}
+		tt := ui.NewTesterWith(a.View, width, 520, ui.TesterOptions{Preferences: ui.Preferences{TextScale: layout.scale}})
 		account := accountDisclosure(t, tt, "claude / main")
 		action, actionFound := tt.AccessByRole(ui.RoleButton, a.quickSwitchLabel(target))
 		weekly, weeklyFound := tt.Find("7d")
 		if !actionFound || !weeklyFound || action.Offscreen || action.Bounds.X+action.Bounds.W > account.Bounds.X+1 {
 			t.Fatalf("%d DIP collapsed row lost the switch action or weekly cell: action=%t weekly=%t", width, actionFound, weeklyFound)
 		}
+		short, _ := tt.Find("5h")
+		used, _ := tt.Find("100%")
+		right := account.Bounds.X + account.Bounds.W
+		shortRight := right
+		if layout.scale == 1 {
+			shortRight = weekly.X
+		}
 		for _, reset := range []struct {
-			countdown string
-			right     float32
-		}{{"2h12m", weekly.X}, {"3d4h", account.Bounds.X + account.Bounds.W}} {
-			countdown, found := tt.Find(reset.countdown)
-			if !found || countdown.W <= 0 || countdown.X+countdown.W > reset.right || countdown.Y+countdown.H > account.Bounds.Y+account.Bounds.H {
-				t.Fatalf("%d DIP countdown %s overlaps its neighbor: %+v", width, reset.countdown, countdown)
+			label, evidence string
+			period          ui.Rect
+			right           float32
+		}{
+			{"リセット 月 20:12", "2h12m · 2026-11-16 20:12", short, shortRight},
+			{"リセット 木 22:00", "3d4h · 2026-11-19 22:00", weekly, right},
+		} {
+			box, found := tt.Find(reset.label)
+			if !found || box.W <= 0 || box.X < reset.period.X || box.X+box.W > reset.right ||
+				box.Y < reset.period.Y-1 || box.Y+box.H > account.Bounds.Y+account.Bounds.H {
+				t.Fatalf("%d DIP scale %.1f reset %q exceeds its period: text %v, period %v", width, layout.scale, reset.label, box, reset.period)
+			}
+			if width == 450 && (math.Abs(float64(box.Y-reset.period.Y)) > 1 || math.Abs(float64(used.Y-short.Y)) > 1) {
+				t.Fatalf("%q, percentage and period should share one line: reset=%v, value=%v, period=%v", reset.label, box, used, reset.period)
+			}
+			if !strings.Contains(account.Description, reset.evidence) {
+				t.Fatalf("collapsed account lost the countdown or full reset date: %s", account.Description)
 			}
 		}
-		if !tt.HasText("（月 20:12）") || !tt.HasText("（木 22:00）") ||
-			!strings.Contains(account.Description, "2026-11-16 20:12") || !strings.Contains(account.Description, "2026-11-19 22:00") {
-			t.Fatal("collapsed account lost the full reset dates from its accessible evidence")
+		if width == 450 {
+			reached := row.Usage.Windows
+			row.Usage.Windows = ordinary
+			tt.Frame()
+			other := accountDisclosure(t, tt, "claude / main")
+			row.Usage.Windows = reached
+			tt.Frame()
+			if account.Bounds.H != other.Bounds.H {
+				t.Fatalf("reached row height %v differs from ordinary row height %v", account.Bounds.H, other.Bounds.H)
+			}
 		}
 		if err := tt.Click(account.Name); err != nil {
 			t.Fatal(err)

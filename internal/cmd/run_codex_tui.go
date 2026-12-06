@@ -9,13 +9,17 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/term"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/envprofile"
@@ -42,16 +46,22 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 		}
 	}
 	startup := ctx
-	stopStartup := func() {}
-	if launch.browserLogin != nil {
-		startup, stopStartup = codexStartupSignalContext(ctx)
+	stopStartup := sync.OnceFunc(func() {})
+	if launch.browserLogin != nil || launch.resumeID != "" {
+		var stop func()
+		startup, stop = codexStartupSignalContext(ctx)
+		stopStartup = sync.OnceFunc(stop)
+	}
+	defer stopStartup()
+	if opts.Format != formatJSON && term.IsTerminal(int(os.Stderr.Fd())) {
+		launch.startupNote = func(note message) { noteMessage(note) }
 	}
 	socket, env, client, err := app.connectCodexTUI(startup, target, launch)
-	stopStartup()
 	var interruption *cmdError
-	if errors.As(context.Cause(startup), &interruption) {
+	interrupted := errors.As(context.Cause(startup), &interruption)
+	if interrupted && (err == nil || errors.Is(err, context.Canceled)) {
 		client.Release()
-		return finish(opts, interruption)
+		return finish(opts, codexStartupInterrupted(startup, constants.CodexStartupSetup))
 	}
 	if err != nil {
 		return finish(opts, err)
@@ -61,23 +71,36 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 	scope := app.codexConnectionScope(target.Account)
 	if launch.terminal {
 		clientEnv, executorEnv := codexTUITerminalEnvs(env, launch.passEnv)
-		argv, stop, err := launch.connectTerminal(ctx, socket, cwd, roots, scope, executorEnv)
+		argv, stop, err := launch.connectTerminal(startup, socket, cwd, roots, scope, executorEnv)
 		if err != nil {
-			return finish(opts, err)
+			return finish(opts, codexStartupAttachError(startup, err))
 		}
 		defer stop()
+		stopStartup()
 		return launchSharedConfigChild(ctx, opts, clientEnv, append(lifecycle, client), argv)
 	}
 
-	attachCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	attachCtx, cancel := context.WithTimeout(startup, 20*time.Second)
+	defer cancel()
 	argv, generation, err := launch.attach(attachCtx, socket, cwd)
-	cancel()
 	if err != nil {
-		return finish(opts, err)
+		return finish(opts, codexStartupAttachError(attachCtx, err))
 	}
+	cancel()
+	stopStartup()
 	locks := append(lifecycle, client)
 	return launchSharedConfigChild(runner.WithInitializedCodexSharedConnection(ctx, scope, generation, locks...),
 		opts, env, locks, argv)
+}
+
+func codexStartupAttachError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return codexStartupInterrupted(ctx, constants.CodexStartupAttach)
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+		return codexStartupFailed(constants.RunReasonCodexStartupTimeout, constants.CodexStartupAttach, nil, 0, runner.CodexTUIStartupDiagnosticUnknown)
+	}
+	return err
 }
 
 func codexStartupSignalContext(parent context.Context) (context.Context, func()) {
@@ -130,6 +153,9 @@ func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd st
 	}
 	local, stop, err := runner.StartCodexTerminal(ctx, launch.binary, env, config)
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, nil, err
+		}
 		return nil, nil, errf(constants.ExitUnsupported, "could not start the terminal-local Codex connection")
 	}
 	argv := append([]string{launch.binary, "--remote", "unix://" + local}, launch.clientOpts...)
@@ -174,7 +200,11 @@ func waitCodexTUISetup(ctx context.Context, lockDir, name string) (*lock.Lock, e
 		}
 		select {
 		case <-ctx.Done():
-			return nil, errf(constants.ExitLockBusy, "the Codex shared app-server is still starting or stopping; retry shortly")
+			result := codexStartupInterrupted(ctx, constants.CodexStartupSetup)
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				result.exit = constants.ExitLockBusy
+			}
+			return nil, result
 		case <-ticker.C:
 		}
 	}
@@ -192,7 +222,8 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 					return "", nil, err
 				}
 				gate.Release()
-				if err := waitCodexTUIReady(ctx, socket, nil); err != nil {
+				progress := newCodexStartupProgress(launch.startupNote)
+				if err := waitCodexTUIReady(ctx, socket, nil, progress); err != nil {
 					return "", nil, err
 				}
 				settings, resolveErr := filepath.EvalSymlinks(filepath.Join(home, codexSharedConfigFile))
@@ -301,18 +332,27 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		cleanup()
 		return "", nil, errCodexStoreFenceChanged()
 	}
-	done, err := runner.StartCodexTUIGuard(ctx, serverEnv, leases, homeFile, refFile, binary, socket, app.Paths.LocksDir(), setup, clients)
+	progress := newCodexStartupProgress(launch.startupNote)
+	guard, err := runner.StartCodexTUIGuard(ctx, serverEnv, leases, homeFile, refFile, binary, socket, app.Paths.LocksDir(), setup, clients)
 	if err != nil {
 		cleanup()
-		return "", nil, err
+		if ctx.Err() != nil {
+			return "", nil, codexStartupInterrupted(ctx, constants.CodexStartupLaunch)
+		}
+		diagnostic := runner.CodexTUIStartupDiagnosticUnknown
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound) {
+			diagnostic = runner.CodexTUIStartupDiagnosticExecutable
+		}
+		return "", nil, codexStartupFailed(constants.RunReasonCodexStartupFailed, constants.CodexStartupLaunch, nil, 0, diagnostic)
 	}
+	defer guard.FinishStartup()
 	lease.Close()
 	fence.lease.Close()
-	if err := waitCodexTUIEngine(ctx, socket, done); err != nil {
+	if err := waitCodexTUIEngine(ctx, socket, guard.Startup, progress); err != nil {
 		return "", nil, err
 	}
 	gate.Release()
-	if err := waitCodexTUIReady(ctx, socket, done); err != nil {
+	if err := waitCodexTUIReady(ctx, socket, guard.Startup, progress); err != nil {
 		return "", nil, err
 	}
 	return socket, env, nil
@@ -320,24 +360,30 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 
 // A detached guard can still start after the initiating terminal cancels. Keep
 // the setup lock until a compatible launch can identify the guarded engine.
-func waitCodexTUIEngine(ctx context.Context, socket string, done <-chan error) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
+func waitCodexTUIEngine(ctx context.Context, socket string, events <-chan runner.CodexTUIStartupEvent, progress *codexStartupProgress) error {
+	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
 	defer cancel()
 	ticker := time.NewTicker(40 * time.Millisecond)
 	defer ticker.Stop()
 	for !codexTUIEngineRunning(socket) {
 		select {
-		case <-ctx.Done():
-			return errf(constants.ExitUnsupported, "the Codex shared app-server did not become ready")
-		case <-done:
-			return errf(constants.ExitUnsupported, "the Codex shared app-server could not start")
-		case <-ticker.C:
+		case <-bounded.Done():
+			if ctx.Err() != nil {
+				return codexStartupInterrupted(ctx, constants.CodexStartupLaunch)
+			}
+			return codexStartupInterrupted(bounded, constants.CodexStartupLaunch)
+		case event, ok := <-events:
+			if err := progress.event(constants.CodexStartupLaunch, event, ok); err != nil {
+				return err
+			}
+		case now := <-ticker.C:
+			progress.tick(now)
 		}
 	}
 	return nil
 }
 
-func waitCodexTUIReady(ctx context.Context, socket string, done <-chan error) error {
+func waitCodexTUIReady(ctx context.Context, socket string, events <-chan runner.CodexTUIStartupEvent, progress *codexStartupProgress) error {
 	ctx, cancel := context.WithTimeout(ctx, runner.CodexTUIStartupTimeout)
 	defer cancel()
 	ticker := time.NewTicker(40 * time.Millisecond)
@@ -347,15 +393,21 @@ func waitCodexTUIReady(ctx context.Context, socket string, done <-chan error) er
 		if err == nil && codexTUIReady(ctx, socket) {
 			return nil
 		}
-		if err != nil && (!errors.Is(err, fs.ErrNotExist) || validateCodexTUIDir(socket) != nil) {
-			return errf(constants.ExitUnsupported, "the Codex shared app-server could not start")
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return codexStartupFailed(constants.RunReasonCodexStartupFailed, constants.CodexStartupReady, nil, 0, runner.CodexTUIStartupDiagnosticUnknown)
+		}
+		if errors.Is(err, fs.ErrNotExist) && events == nil && validateCodexTUIDir(socket) != nil {
+			return codexStartupFailed(constants.RunReasonCodexStartupFailed, constants.CodexStartupReady, nil, 0, runner.CodexTUIStartupDiagnosticUnknown)
 		}
 		select {
 		case <-ctx.Done():
-			return errf(constants.ExitUnsupported, "the Codex shared app-server did not become ready")
-		case <-done:
-			return errf(constants.ExitUnsupported, "the Codex shared app-server could not start")
-		case <-ticker.C:
+			return codexStartupInterrupted(ctx, constants.CodexStartupReady)
+		case event, ok := <-events:
+			if err := progress.event(constants.CodexStartupReady, event, ok); err != nil {
+				return err
+			}
+		case now := <-ticker.C:
+			progress.tick(now)
 		}
 	}
 }

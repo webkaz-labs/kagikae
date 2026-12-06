@@ -21,12 +21,15 @@ import (
 
 const codexTUIGuardFixturePeer = "KAE_TEST_CODEX_TUI_GUARD_PEER"
 
+const codexTUIFixtureBackfill = "state db backfill is running at /private/fixture-state; waiting up to 30s before retrying startup initialization"
+
 func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 	for _, fixture := range []struct {
 		name, reference string
 		runtimeGone     bool
+		observeExit     bool
 	}{
-		{name: "original", reference: "original"},
+		{name: "original", reference: "original", observeExit: true},
 		{name: "replacement", reference: "replacement"},
 		{name: "rewritten", reference: "rewritten"},
 		{name: "malformed", reference: "malformed"},
@@ -99,10 +102,11 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 			if fixture.runtimeGone {
 				env = append(env, "KAE_TEST_CODEX_TUI_REMOVE_RUNTIME=1")
 			}
-			done, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, homeFile, ref, binary, socket, cwd, "fixture-setup", "fixture-clients")
+			guard, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, homeFile, ref, binary, socket, cwd, "fixture-setup", "fixture-clients")
 			if err != nil {
 				t.Fatal(err)
 			}
+			defer guard.FinishStartup()
 			lease.Close()
 			conn, err := listener.AcceptUnix()
 			if err != nil {
@@ -111,6 +115,17 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 			defer conn.Close()
 			if err := conn.SetDeadline(deadline); err != nil {
 				t.Fatal(err)
+			}
+			if !fixture.observeExit {
+				guard.FinishStartup()
+				select {
+				case event, open := <-guard.Startup:
+					if open {
+						t.Fatalf("startup observation remained active: %+v", event)
+					}
+				case <-time.After(time.Until(deadline)):
+					t.Fatal("startup observation waited for the live guard to exit")
+				}
 			}
 			if fixture.reference == "rewritten" {
 				value = socket + "\n" + strings.Repeat("cd", 32) + "\nterminal-local"
@@ -150,8 +165,18 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 			if err != nil || string(state) != "writer protected" {
 				t.Fatalf("engine's final observation = %q, %v", state, err)
 			}
+			if fixture.observeExit {
+				select {
+				case event := <-guard.Startup:
+					if event != (CodexTUIStartupEvent{Kind: CodexTUIStartupEngineExited}) {
+						t.Fatalf("expected only exit status after listener publication, got %+v", event)
+					}
+				case <-time.After(time.Until(deadline)):
+					t.Fatal("guard did not report exit status after listener publication")
+				}
+			}
 			select {
-			case err := <-done:
+			case err := <-guard.Done:
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -172,12 +197,122 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 	}
 }
 
+func TestCodexTUIGuardReportsStartupFailures(t *testing.T) {
+	for _, fixture := range []struct {
+		name       string
+		exit       CodexTUIStartupEvent
+		indexing   bool
+		failBefore bool
+	}{
+		{name: "backfill timeout", indexing: true, exit: CodexTUIStartupEvent{Kind: CodexTUIStartupEngineExited, ExitCode: 23, Diagnostic: CodexTUIStartupDiagnosticBackfillTimeout}},
+		{name: "clean early exit", exit: CodexTUIStartupEvent{Kind: CodexTUIStartupEngineExited}},
+		{name: "signal", exit: CodexTUIStartupEvent{Kind: CodexTUIStartupEngineExited, ExitCode: -1, Signal: syscall.SIGKILL}},
+		{name: "guard refused to start engine", failBefore: true, exit: CodexTUIStartupEvent{Kind: CodexTUIStartupGuardFailed}},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			home := filepath.Join(t.TempDir(), "home")
+			if err := os.Mkdir(home, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			cwd := t.TempDir()
+			dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+			socket := filepath.Join(dir, "app.sock")
+			reference := filepath.Join(home, CodexTUIReferenceFile)
+			if err := os.WriteFile(reference, []byte(socket+"\n"+strings.Repeat("ab", 32)+"\nterminal-local"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			ref, err := os.Open(reference)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ref.Close()
+			homeFile, err := os.Open(home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer homeFile.Close()
+			lease, err := lock.Acquire(cwd, "fixture-writer")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer lease.Close()
+			binary, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			codexHome := home
+			if fixture.failBefore {
+				codexHome = filepath.Join(home, "missing")
+			}
+			env := []string{"HOME=" + home, "CODEX_HOME=" + codexHome, codexTUIGuardFixturePeer + "=" + fixture.name}
+			guard, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, homeFile, ref, binary, socket, cwd, "fixture-setup", "fixture-clients")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer guard.FinishStartup()
+			lease.Close()
+
+			deadline := time.After(10 * time.Second)
+			want := []CodexTUIStartupEvent{fixture.exit}
+			if fixture.indexing {
+				want = append([]CodexTUIStartupEvent{{Kind: CodexTUIStartupIndexing}}, want...)
+			}
+			for _, expected := range want {
+				select {
+				case event, open := <-guard.Startup:
+					if !open || event != expected {
+						t.Fatalf("startup event = %+v (open: %v), want %+v", event, open, expected)
+					}
+				case <-deadline:
+					t.Fatal("startup event did not arrive")
+				}
+			}
+			select {
+			case event, open := <-guard.Startup:
+				if open {
+					t.Fatalf("unexpected startup event: %+v", event)
+				}
+			case <-deadline:
+				t.Fatal("startup events did not close")
+			}
+			select {
+			case <-guard.Done:
+			case <-deadline:
+				t.Fatal("guard did not finish cleanup")
+			}
+			if lock.ExistingBusy(cwd, "fixture-writer") || !errors.Is(statCodexTUIGuardFixture(dir), fs.ErrNotExist) ||
+				!errors.Is(statCodexTUIGuardFixture(reference), fs.ErrNotExist) {
+				t.Fatal("guard did not release the lease and retire its startup artifacts")
+			}
+		})
+	}
+}
+
 func runCodexTUIGuardFixture(args []string) int {
 	if len(args) != 3 || args[1] != "--listen" {
 		return 1
 	}
 	path, found := strings.CutPrefix(args[2], "unix://")
 	if !found {
+		return 1
+	}
+	peer := os.Getenv(codexTUIGuardFixturePeer)
+	switch peer {
+	case "backfill timeout":
+		_, _ = io.WriteString(os.Stderr, "warning encrypted fixture token\n")
+		_, _ = io.WriteString(os.Stderr, codexTUIFixtureBackfill[:40])
+		_, _ = io.WriteString(os.Stderr, codexTUIFixtureBackfill[40:]+"\n"+codexTUIFixtureBackfill+"\n")
+		_, _ = io.WriteString(os.Stderr, "Error: failed to initialize sqlite state runtime under /private/fixture-state: timed out waiting for state db backfill at /private/fixture-state after 30s (status: running)")
+		return 23
+	case "clean early exit":
+		_, _ = io.WriteString(os.Stderr, strings.Repeat("x", 8000)+"\nwarning mentions state db backfill\n")
+		return 0
+	case "signal":
+		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 		return 1
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
@@ -187,7 +322,7 @@ func runCodexTUIGuardFixture(args []string) int {
 		return 1
 	}
 	defer server.Close()
-	conn, err := net.Dial("unix", os.Getenv(codexTUIGuardFixturePeer))
+	conn, err := net.Dial("unix", peer)
 	if err != nil {
 		return 1
 	}
@@ -195,6 +330,9 @@ func runCodexTUIGuardFixture(args []string) int {
 	select {
 	case <-ctx.Done():
 	case <-time.After(10 * time.Second):
+		return 1
+	}
+	if _, err := io.WriteString(os.Stderr, codexTUIFixtureBackfill+"\n"); err != nil {
 		return 1
 	}
 	if os.Getenv("KAE_TEST_CODEX_TUI_REMOVE_RUNTIME") == "1" {

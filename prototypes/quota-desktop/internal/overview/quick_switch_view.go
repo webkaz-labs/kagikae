@@ -226,13 +226,15 @@ func (a *App) quickSwitchReadFeedback(c *ui.Context) {
 
 func (a *App) quickSwitchStatus(c *ui.Context) {
 	var target switchTarget
-	status, action, restartNotice := "", "quickSwitchViewResult", ""
+	status, action := "", "quickSwitchViewResult"
+	var completed *switchOutcome
 	if a.switchApplying {
 		target, status, action = a.switchRunningTarget, "quickSwitchRunning", "quickSwitchViewProgress"
 		if target.Restart && target.managedRestart() {
 			status = "switchCheckingTurns"
 		}
 	} else if result := a.switchResult; result != nil {
+		completed = result
 		target, status = result.Target, "quickSwitchUnconfirmed"
 		if reason := switchTurnRefusalLabel(result.ErrorCode); reason != "" {
 			status = reason
@@ -241,8 +243,6 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 			status = "quickSwitchApplied"
 			if target.Mode == switchIsolated {
 				status = "switchIsolatedAppliedCompact"
-			} else if result.restartNeedsAttention() {
-				restartNotice = a.text("quickSwitchRestartAttention")
 			}
 		}
 	} else {
@@ -250,41 +250,58 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 	}
 	t := c.Theme()
 	label := target.Tool + " / " + target.Account
-	policy := a.quickSwitchPolicy(target)
-	context := a.switchScope(target) + " · " + policy
+	if completed != nil {
+		label = fmt.Sprintf(a.text("quickSwitchLast"), label)
+	}
 	outcome := a.text(status)
 	visibleOutcome := outcome
 	if status == "quickSwitchApplied" {
 		visibleOutcome = a.text("quickSwitchAppliedShort")
 	}
-	mode := a.text("switchModeShared")
-	if target.Mode == switchIsolated {
-		mode = a.text("switchModeIsolated")
+	warningColor := t.Warning
+	if c.Preferences().HighContrast {
+		warningColor = t.Text
 	}
 	color := t.TextMuted
-	if !a.switchApplying && a.switchResult != nil && !a.switchResult.Confirmed {
-		color = t.Warning
-		if c.Preferences().HighContrast {
-			color = t.Text
-		}
+	if completed != nil && !completed.Confirmed {
+		color = warningColor
 	}
 	spans := []ui.Span{{Text: visibleOutcome, Color: color}}
-	if restartNotice != "" {
-		attention := t.Warning
-		if c.Preferences().HighContrast {
-			attention = t.Text
+	if status == "quickSwitchApplied" && target.managedRestart() {
+		addNotice := func(key string, warning bool) {
+			noticeColor := t.TextMuted
+			if warning {
+				noticeColor = warningColor
+			}
+			notice := a.text("quickSwitchOutcomeSeparator") + a.text(key)
+			spans = append(spans, ui.Span{Text: notice, Color: noticeColor})
+			outcome += notice
 		}
-		spans = append(spans, ui.Span{Text: " · " + a.text("quickSwitchRestartAttentionShort"), Color: attention})
-		outcome += " · " + restartNotice
+		sessionNotice := false
+		for _, resident := range completed.Residents {
+			if resident.Kind == "session" && resident.Outcome == "warned" {
+				sessionNotice = true
+			}
+			key, warning := quickSwitchResidentNotice(resident)
+			if key != "" {
+				addNotice(key, warning)
+			}
+		}
+		if len(spans) == 1 {
+			addNotice("quickSwitchNoRestart", false)
+		}
+		if sessionNotice {
+			addNotice("quickSwitchSessionNotice", false)
+		}
 	}
-	spans = append(spans, ui.Span{Text: " · " + mode + " · " + policy, Color: t.TextMuted})
+	summary := label + " / " + outcome + " / " + a.switchScope(target)
 	ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Children(func() {
 		ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(1), t.Space(1.5)).Gap(t.Space(.5)).
 			Radius(t.Radius).Background(t.Surface).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 				button := ui.ButtonBase(c.Key("quick-switch-operation")).Grow(1).MinWidth(0).MinHeight(36).
 					Padding(t.Space(.5), t.Space(1)).Radius(t.Radius).Label(a.text(action)).
-					Description(label+" / "+context+" / "+outcome).Tooltip(a.text(action)+" · "+label).
+					Description(summary).Tooltip(a.text(action)+" · "+label).
 					FocusBind(&a.focusTarget, "quick-switch-operation").HandleInput(ignoreRepeatedActivation).OnClick(a.showQuickSwitchOperation)
 				if button.Hovered() {
 					button.Background(t.SurfaceHover)
@@ -306,9 +323,44 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 				}
 			})
 			ui.RichText(c.Key("quick-switch-status"), spans...).FillWidth().Padding(0, t.Space(1)).FontSize(t.Rem(.8)).Role(ui.RoleStatus).
-				Label(label + " / " + context + " / " + outcome)
+				Label(summary)
 		})
 	})
+}
+
+func quickSwitchResidentNotice(resident switchResident) (key string, warning bool) {
+	switch resident.Kind {
+	case "daemon":
+		switch resident.Outcome {
+		case "restarted":
+			return "quickSwitchDaemon:restarted", false
+		case "restart_failed", "restart_pending", "restart_unverified":
+			return "quickSwitchDaemon:" + resident.Outcome, true
+		case "warned":
+			if resident.Observed == "unknown" {
+				return "quickSwitchDaemon:unknown", true
+			}
+		}
+	case "desktop_app":
+		switch resident.Outcome {
+		case "relaunched", "declined":
+			return "quickSwitchDesktop:" + resident.Outcome, false
+		case "none":
+			if resident.Observed == "running" {
+				return "quickSwitchDesktop:closed", false
+			}
+		case "relaunch_failed", "quit_timeout", "quit_denied", "quit_failed":
+			return "quickSwitchDesktop:" + resident.Outcome, true
+		case "warned":
+			if resident.Observed == "unknown" {
+				return "quickSwitchDesktop:unknown", true
+			}
+			if resident.Observed == "running" {
+				return "quickSwitchDesktop:skipped", false
+			}
+		}
+	}
+	return "", false
 }
 
 func (a *App) quickSwitchPolicy(target switchTarget) string {

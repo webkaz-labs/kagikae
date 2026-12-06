@@ -23,4 +23,18 @@ const (
 	RunReasonCodexSharedRefreshConflict = "codex_shared_refresh_conflict"
 	RunReasonCodexSharedLoginRequired   = "codex_shared_login_required"
 	RunReasonLockBusy                   = CodeLockBusy
+	RunReasonCodexStartupFailed         = "codex_startup_failed"
+	RunReasonCodexStartupExited         = "codex_startup_exited"
+	RunReasonCodexStartupTimeout        = "codex_startup_timeout"
+	RunReasonCodexStartupCanceled       = "codex_startup_canceled"
+
+	CodexStartupSetup  = "setup"
+	CodexStartupLaunch = "server_launch"
+	CodexStartupReady  = "server_ready"
+	CodexStartupAttach = "session_attach"
+
+	CodexStartupDiagnosticConfig          = "configuration"
+	CodexStartupDiagnosticStateDB         = "state_database"
+	CodexStartupDiagnosticBackfillTimeout = "history_index_timeout"
+	CodexStartupDiagnosticExecutable      = "executable_unavailable"
 )

@@ -26,6 +26,7 @@ type codexTUILaunch struct {
 	addDirs       []string
 	resumeID      string
 	browserLogin  codexBrowserVerification
+	startupNote   func(message)
 }
 
 func parseCodexTUILaunch(child []string, terminalLocal bool) (codexTUILaunch, bool) {

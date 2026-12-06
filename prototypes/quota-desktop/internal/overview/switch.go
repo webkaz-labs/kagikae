@@ -52,16 +52,6 @@ type switchOutcome struct {
 	Fragment, Home                       string
 }
 
-func (r switchOutcome) restartNeedsAttention() bool {
-	for _, resident := range r.Residents {
-		switch resident.Outcome {
-		case "restart_unverified", "restart_failed", "restart_pending", "relaunch_failed", "quit_timeout", "quit_denied", "quit_failed":
-			return true
-		}
-	}
-	return false
-}
-
 func NewSwitcher(binary string, run runner.SwitchRun) (*Switcher, error) {
 	if !absolutePath(binary) || run == nil {
 		return nil, runner.ErrSwitch

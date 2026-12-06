@@ -2648,8 +2648,14 @@ clock rollback produces `unverified` with no check times.
 `date_not_reported` includes the observation time when the official client
 returned `null`. `not_observed` means the selected store has no observation.
 `unverified` means the stored observation or its current binding could not
-be verified. A read checks only local metadata for this field. The baseline,
-stdin-only projections and `quota watch --local-only` omit the field.
+be verified. Its optional `reason` can be `shared_selection_unverified`
+(could not verify the selected account or login route), `observation_unusable`
+(could not read or use the stored observation), `login_metadata_unavailable`
+(could not obtain the current login revision), `observation_binding_unverified`
+(could not match the observation to the current login), or `clock_reversed`
+(the local clock moved backward). A read checks only local metadata for this
+field. The baseline, stdin-only projections and `quota watch --local-only`
+omit the field.
 
 `kae relogin claude <account> --renew-managed --dry-run --json` checks whether
 the selected macOS Keychain login is eligible and due. Preview uses local

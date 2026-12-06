@@ -30,8 +30,13 @@ type claudeLoginObservation struct {
 	CheckStartedAt  time.Time `json:"check_started_at,omitzero"`
 	CheckedAt       time.Time `json:"checked_at,omitzero"`
 	State           string    `json:"state"`
+	Reason          string    `json:"reason,omitempty"`
 	ObservedAt      time.Time `json:"observed_at,omitzero"`
 	LatestExpiresAt time.Time `json:"latest_expires_at,omitzero"`
+}
+
+func unverifiedClaudeLoginObservation(reason string) *claudeLoginObservation {
+	return &claudeLoginObservation{State: constants.ClaudeLoginUnverified, Reason: reason}
 }
 
 func (app *App) requestsClaudeDeadline() bool {
@@ -44,7 +49,7 @@ func (o *claudeLoginObservation) forReport(now time.Time, timing bool) *claudeLo
 		return nil
 	}
 	if o.CheckedAt.After(now) {
-		o = &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
+		o = unverifiedClaudeLoginObservation(constants.ForecastClockReversed)
 	}
 	if !timing {
 		o.CheckStartedAt, o.CheckedAt = time.Time{}, time.Time{}
@@ -181,23 +186,22 @@ func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.
 		}
 		checkedAt := app.Now().UTC()
 		if startedAt.Before(now) || checkedAt.Before(startedAt) || result.ObservedAt.After(checkedAt) {
-			result = &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
+			result = unverifiedClaudeLoginObservation(constants.ForecastClockReversed)
 			return
 		}
 		result.CheckStartedAt, result.CheckedAt = startedAt, checkedAt
 	}()
-	unknown := &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
 	if !config.ValidFileName(capture.Name) || ctx.Err() != nil {
-		return unknown
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified)
 	}
 	configured := app.Paths.DataDir
 	pinned, err := app.withCanonicalClaudeData(ctx)
 	if err != nil {
-		return unknown
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified)
 	}
 	selection, err := pinned.claudeNativeSelection(pinned.Paths.ClaudeSharedRunDir(capture.Name))
 	if err != nil {
-		return unknown
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified)
 	}
 	home := selection.generation.path
 	if home == "" {
@@ -210,17 +214,20 @@ func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.
 	}
 	receipt, end, valid := decodeClaudeDeadlineReceipt(raw)
 	if err != nil || !valid || receipt.ObservedAt.After(now) {
-		return unknown
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonObservationUnusable)
 	}
 	owner := pinned.claudeDeadlineOwner(ctx, capture, home)
 	if owner == "" || pinned.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
-		return unknown
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified)
 	}
 	revision, err := probeClaudeLoginRevision(pinned, ctx, configured, capture.Name, owner)
-	if err != nil || revision.Modified.IsZero() || !revision.Modified.Before(receipt.ObservedAt.Truncate(time.Second)) ||
+	if err != nil || revision.Modified.IsZero() {
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonMetadataUnavailable)
+	}
+	if !revision.Modified.Before(receipt.ObservedAt.Truncate(time.Second)) ||
 		receipt.Binding != claudeDeadlineBinding(owner, revision, receipt.ObservedAt, receipt.End) || !file.current(ctx) ||
 		pinned.claudeDeadlineOwner(ctx, capture, home) != owner || pinned.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
-		return unknown
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonBindingUnverified)
 	}
 	result = &claudeLoginObservation{State: constants.ClaudeLoginDateNotReported, ObservedAt: receipt.ObservedAt}
 	if end != nil {

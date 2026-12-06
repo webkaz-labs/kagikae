@@ -48,14 +48,19 @@ func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
 				return runner.ReadResult{Stdout: []byte(inventoryJSON)}, nil
 			})
 			a.collectionState = "stopped"
-			for _, tc := range []struct{ receipt, want string }{
-				{receipt, latest},
-				{`{"state":"date_not_reported","observed_at":"2026-11-16T07:00:00Z"}`, "共有期限の報告なし"},
-				{`{"state":"unverified"}`, unverified},
-				{`{"state":"not_observed"}`, unverified},
-				{`{"state":"dated","latest_expires_at":"2027-04-10T11:00:00Z"}`, unverified},
-				{`{"state":"date_not_reported","observed_at":"2999-11-16T07:00:00Z"}`, unverified},
-				{"", unverified},
+			for _, tc := range []struct{ receipt, want, detail string }{
+				{receipt: receipt, want: latest},
+				{receipt: `{"state":"date_not_reported","observed_at":"2026-11-16T07:00:00Z"}`, want: "共有期限の報告なし"},
+				{receipt: `{"state":"unverified"}`, want: unverified, detail: "共有実行用認証の期限は未確認"},
+				{receipt: `{"state":"unverified","reason":"shared_selection_unverified"}`, want: unverified, detail: "共有実行用認証の選択や設定を確認できませんでした。"},
+				{receipt: `{"state":"unverified","reason":"observation_unusable"}`, want: unverified, detail: "保存済みの期限確認の記録を使えませんでした。"},
+				{receipt: `{"state":"unverified","reason":"login_metadata_unavailable"}`, want: unverified, detail: "現在の共有実行用認証のメタデータを読み取れませんでした。"},
+				{receipt: `{"state":"unverified","reason":"observation_binding_unverified"}`, want: unverified, detail: "保存済みの期限確認の記録が現在の共有実行用認証に対応するか確認できませんでした。"},
+				{receipt: `{"state":"unverified","reason":"/private/unrecognized-value"}`, want: unverified, detail: "共有実行用認証の期限は未確認"},
+				{receipt: `{"state":"not_observed"}`, want: unverified},
+				{receipt: `{"state":"dated","latest_expires_at":"2027-04-10T11:00:00Z"}`, want: unverified},
+				{receipt: `{"state":"date_not_reported","observed_at":"2999-11-16T07:00:00Z"}`, want: unverified},
+				{want: unverified},
 			} {
 				a.Accounts = nil
 				fields := row(tc.receipt, selected)
@@ -87,6 +92,9 @@ func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
 				if label != tc.want || a.reloginOverviewStatus(got, false) != tc.want ||
 					!strings.Contains(description, a.text("authStale")) {
 					t.Fatalf("row %q, detail %q; want %q", label, description, tc.want)
+				}
+				if !strings.Contains(description, tc.detail) || strings.Contains(description, "/private/unrecognized-value") {
+					t.Fatalf("description %q, want localized detail %q", description, tc.detail)
 				}
 				if tc.receipt == receipt {
 					at, _ := time.Parse(time.RFC3339, observed)

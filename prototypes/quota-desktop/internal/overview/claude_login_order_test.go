@@ -163,10 +163,14 @@ func TestClaudeDeadlineRollbackAtRecoveredPublication(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		withdrawal claudeLoginObservation
+		detail     string
+		quotaState string
 	}{
-		{"rollback reported without an interval", claudeLoginObservation{State: "unverified"}},
-		{"inverted interval", claudeLoginObservation{State: "dated", CheckStartedAt: at, CheckedAt: at.Add(-time.Minute), ObservedAt: at, LatestExpiresAt: dated.LatestExpiresAt}},
-		{"future interval", claudeLoginObservation{State: "dated", CheckStartedAt: at, CheckedAt: testNow.Add(time.Hour), ObservedAt: at, LatestExpiresAt: dated.LatestExpiresAt}},
+		{name: "legacy rollback without an interval", withdrawal: claudeLoginObservation{State: "unverified"}, detail: "Shared login expiry unverified"},
+		{name: "reported rollback without an interval", withdrawal: claudeLoginObservation{State: "unverified", Reason: "clock_reversed"}, detail: "The system clock moved backward during verification."},
+		{name: "reported rollback with quota withdrawal", withdrawal: claudeLoginObservation{State: "unverified", Reason: "clock_reversed"}, detail: "The system clock moved backward during verification.", quotaState: "clock_reversed"},
+		{name: "inverted interval", withdrawal: claudeLoginObservation{State: "dated", CheckStartedAt: at, CheckedAt: at.Add(-time.Minute), ObservedAt: at, LatestExpiresAt: dated.LatestExpiresAt}, detail: "Shared login expiry unverified"},
+		{name: "future interval", withdrawal: claudeLoginObservation{State: "dated", CheckStartedAt: at, CheckedAt: testNow.Add(time.Hour), ObservedAt: at, LatestExpiresAt: dated.LatestExpiresAt}, detail: "Shared login expiry unverified"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a.Accounts = nil
@@ -174,12 +178,17 @@ func TestClaudeDeadlineRollbackAtRecoveredPublication(t *testing.T) {
 			report.Accounts[0].SharedLoginObservation = dated
 			a.applyQuota(report)
 			report.Accounts[0].SharedLoginObservation = &tc.withdrawal
+			report.Accounts[0].State = tc.quotaState
 			a.applyQuota(report)
 			report.Accounts[0].SharedLoginObservation = dated
+			report.Accounts[0].State = ""
 			a.applyQuota(report)
 			got := a.Accounts[0].SharedLoginObservation
 			if got == nil || got.State != "unverified" || !got.CheckedAt.Equal(testNow) {
 				t.Fatalf("delayed date survived withdrawal at recovered publication: %+v", got)
+			}
+			if description := a.claudeDeadlineDescription(got); !strings.Contains(description, tc.detail) {
+				t.Fatalf("description = %q, want %q", description, tc.detail)
 			}
 			later := *dated
 			later.CheckStartedAt, later.CheckedAt = testNow.Add(time.Minute), testNow.Add(time.Minute)

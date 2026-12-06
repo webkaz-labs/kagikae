@@ -167,6 +167,100 @@ func TestRunClaudeLaunchDeadline(t *testing.T) {
 	}
 }
 
+func TestClaudeDeadlineReadReasons(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		wantReason string
+		wantProbes int
+	}{
+		{name: "routing override", wantReason: "shared_selection_unverified"},
+		{name: "malformed record", wantReason: "observation_unusable"},
+		{name: "future record", wantReason: "observation_unusable"},
+		{name: "metadata unavailable", wantReason: "login_metadata_unavailable", wantProbes: 1},
+		{name: "item mismatch", wantReason: "observation_binding_unverified", wantProbes: 1},
+		{name: "record replaced during read", wantReason: "observation_binding_unverified", wantProbes: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, capture, home := selectedClaudeDeadlineFixture(t)
+			ctx := t.Context()
+			pinned, err := app.withCanonicalClaudeData(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner := pinned.claudeDeadlineOwner(ctx, capture, home)
+			if owner == "" {
+				t.Fatal("fixture has no eligible registration")
+			}
+			observedAt := app.Now()
+			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: observedAt.Add(-time.Minute)}
+			if tc.name == "future record" {
+				observedAt = observedAt.Add(time.Hour)
+			}
+			path := filepath.Join(filepath.Dir(home), claudeDeadlineFile)
+			raw, err := json.Marshal(claudeDeadlineReceipt{
+				Version: constants.SchemaVersion, Binding: claudeDeadlineBinding(owner, revision, observedAt, []byte("null")),
+				ObservedAt: observedAt, End: []byte("null"),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "malformed record" {
+				raw = []byte(home)
+			}
+			writeFile(t, path, string(raw))
+			if tc.name == "routing override" {
+				app.Env.Getenv = func(key string) string {
+					if key == "ANTHROPIC_BASE_URL" {
+						return "https://example.com"
+					}
+					return ""
+				}
+			}
+			oldProbe := probeClaudeLoginRevision
+			t.Cleanup(func() { probeClaudeLoginRevision = oldProbe })
+			probes := 0
+			probeClaudeLoginRevision = func(_ *App, _ context.Context, configured, name, gotOwner string) (keychain.LoginItemRevision, error) {
+				if configured != app.Paths.DataDir || name != capture.Name || gotOwner != owner {
+					t.Fatal("metadata check targeted a different login")
+				}
+				probes++
+				switch tc.name {
+				case "metadata unavailable":
+					return keychain.LoginItemRevision{}, errors.New(home)
+				case "item mismatch":
+					revision.Identity[0]++
+				case "record replaced during read":
+					replacement := path + ".next"
+					writeFile(t, replacement, string(raw))
+					if err := os.Rename(replacement, path); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return revision, nil
+			}
+			code, stdout, stderr := captureBoth(t, func() int {
+				return runLsAccount(ctx, app, commonOpts{Format: formatJSON})
+			})
+			mustExit(t, constants.ExitOK, code, stdout+stderr)
+			var report struct {
+				Accounts []struct {
+					Observation map[string]string `json:"shared_config_login_observation"`
+				} `json:"accounts"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &report); err != nil || len(report.Accounts) != 1 {
+				t.Fatalf("invalid listing: %s %v", stdout, err)
+			}
+			got := report.Accounts[0].Observation
+			if len(got) != 2 || got["state"] != "unverified" || got["reason"] != tc.wantReason || strings.Contains(stdout+stderr, home) {
+				t.Fatalf("listing observation = %v, want unverified with reason %q and no private details", got, tc.wantReason)
+			}
+			if probes != tc.wantProbes {
+				t.Fatalf("metadata probes = %d, want %d", probes, tc.wantProbes)
+			}
+		})
+	}
+}
+
 func TestClaudeDeadlineKeepsNewerSameBinding(t *testing.T) {
 	ctx := t.Context()
 	app, capture, home := selectedClaudeDeadlineFixture(t)

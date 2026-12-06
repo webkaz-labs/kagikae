@@ -535,6 +535,12 @@ var messages = map[string][2]string{
 	"claudeSharedLoginUpdated":         {"Shared login last updated", "共有実行用認証の更新日時"},
 	"claudeSharedLoginDeadlineUnknown": {"No shared login expiry estimate", "共有実行用認証の期限目安なし"},
 
+	"claudeDeadlineReason:shared_selection_unverified":    {"Could not verify the selected shared login or its settings.", "共有実行用認証の選択や設定を確認できませんでした。"},
+	"claudeDeadlineReason:observation_unusable":           {"Could not use the saved expiry check.", "保存済みの期限確認の記録を使えませんでした。"},
+	"claudeDeadlineReason:login_metadata_unavailable":     {"Could not read the current shared login metadata.", "現在の共有実行用認証のメタデータを読み取れませんでした。"},
+	"claudeDeadlineReason:observation_binding_unverified": {"Could not match the saved expiry check to the current shared login.", "保存済みの期限確認の記録が現在の共有実行用認証に対応するか確認できませんでした。"},
+	"claudeDeadlineReason:clock_reversed":                 {"The system clock moved backward during verification.", "確認中にシステムの時刻が戻りました。"},
+
 	"claudeQuota":                 {"Claude Code default login quota", "Claude Code の標準ログインの利用枠"},
 	"officialClaudeQuotaAction":   {"Check default Claude Code login quota", "Claude Code の標準ログインの利用枠を取得"},
 	"officialClaudeQuotaHelp":     {"Check the default login once using the official Claude Code CLI. Claude Code may renew its login.", "Claude Code の標準ログインの利用枠を公式 CLI で 1 回取得します。Claude Code が認証を更新する場合があります。"},

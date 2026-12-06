@@ -368,9 +368,10 @@ Acceptance checks:
   partial cached read or an unordered clock rollback withdraws the date at
   publication. A delayed result from an earlier check cannot restore it or
   transfer its date to a different shared-config selection. Use a neutral
-  unverified label in the overview and re-login list. Give an explicit undated
-  report its own label. Descriptions retain the shared login's selection time
-  and the saved snapshot's separate deadline. Refresh keeps a
+  unverified label in the overview and re-login list. In the details or tooltip,
+  explain the verification failure when the CLI supplies a recognized reason.
+  Give an explicit undated report its own label. Descriptions retain the shared
+  login's selection time and the saved snapshot's separate deadline. Refresh keeps a
   shared observation only while the same account registration and selection
   still apply, following the CLI's cached-inventory and scheduled projections.
 - Saved-authentication views consume the CLI's snapshot `credential`/`relogin_by`

@@ -2,18 +2,29 @@ package overview
 
 import "time"
 
+const claudeLoginClockReversed = "clock_reversed"
+
 type claudeLoginObservation struct {
 	withdrawn       bool
 	CheckStartedAt  time.Time `json:"check_started_at"`
 	CheckedAt       time.Time `json:"checked_at"`
 	State           string    `json:"state"`
+	Reason          string    `json:"reason,omitempty"`
 	ObservedAt      time.Time `json:"observed_at,omitempty"`
 	LatestExpiresAt time.Time `json:"latest_expires_at,omitempty"`
+}
+
+func (o *claudeLoginObservation) reportedClockRollback() bool {
+	return o != nil && o.State == "unverified" && o.Reason == claudeLoginClockReversed &&
+		o.CheckStartedAt.IsZero() && o.CheckedAt.IsZero() && o.ObservedAt.IsZero() && o.LatestExpiresAt.IsZero()
 }
 
 func (o *claudeLoginObservation) checked(tool string, selection, now time.Time) *claudeLoginObservation {
 	if o == nil || tool != "claude" {
 		return nil
+	}
+	if o.reportedClockRollback() {
+		return o
 	}
 	if o.CheckStartedAt.IsZero() || o.CheckedAt.Before(o.CheckStartedAt) || o.CheckedAt.After(now) {
 		return &claudeLoginObservation{State: "unverified"}
@@ -63,6 +74,9 @@ func (a *App) withdrawClaudeLoginObservations(rows []Account) {
 // Scheduled and cached reads can overlap across processes. A conflicting
 // status can establish a date only when its check began after the prior check.
 func mergeClaudeLoginChecks(old, next *claudeLoginObservation, now time.Time) *claudeLoginObservation {
+	if next.reportedClockRollback() {
+		return &claudeLoginObservation{State: "unverified", Reason: next.Reason, CheckStartedAt: now, CheckedAt: now}
+	}
 	if next == nil || next.CheckedAt.IsZero() || old != nil && old.CheckedAt.IsZero() {
 		return unverifiedClaudeLogin(now, now)
 	}
@@ -104,8 +118,11 @@ func (a *App) reconcileClaudeLoginObservations(rows []Account, checked bool) {
 		if next != nil && !next.CheckStartedAt.IsZero() && !next.CheckStartedAt.After(a.claudeLoginWithdrawnAt) {
 			next = unverifiedClaudeLogin(a.claudeLoginWithdrawnAt, a.claudeLoginWithdrawnAt)
 		}
-		if row.QuotaState == "credential_changed" || row.QuotaState == "clock_reversed" {
-			row.SharedLoginObservation = unverifiedClaudeLogin(now, now)
+		if row.QuotaState == "credential_changed" || row.QuotaState == claudeLoginClockReversed {
+			if row.QuotaState != claudeLoginClockReversed || !next.reportedClockRollback() {
+				next = nil
+			}
+			row.SharedLoginObservation = mergeClaudeLoginChecks(nil, next, now)
 			continue
 		}
 		old := previous[row.key()]
@@ -155,6 +172,12 @@ func (a *App) claudeDeadlineDescription(o *claudeLoginObservation) string {
 		status = a.text("claudeDeadlineNotReported")
 	case "not_observed":
 		return a.text("claudeDeadlineNotObserved")
+	case "unverified":
+		status = a.text("claudeDeadlineUnverified")
+		if reason := a.text("claudeDeadlineReason:" + o.Reason); reason != "" {
+			status += " · " + reason
+		}
+		return status
 	default:
 		return a.text("claudeDeadlineUnverified")
 	}

@@ -1,6 +1,13 @@
 package constants
 
 const (
+	ClaudeLoginReasonSelectionUnverified = "shared_selection_unverified"
+	ClaudeLoginReasonObservationUnusable = "observation_unusable"
+	ClaudeLoginReasonMetadataUnavailable = "login_metadata_unavailable"
+	ClaudeLoginReasonBindingUnverified   = "observation_binding_unverified"
+)
+
+const (
 	ClaudeLoginObservationEnv      = "KAE_CLAUDE_LOGIN_OBSERVATION"
 	ClaudeLoginDated               = "dated"
 	ClaudeLoginDateNotReported     = "date_not_reported"

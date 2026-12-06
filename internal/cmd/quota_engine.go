@@ -679,7 +679,7 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 		row.managedQuotaDue = false
 		row.UnavailableReason = ""
 		if row.SharedLoginObservation != nil {
-			row.SharedLoginObservation = &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
+			row.SharedLoginObservation = unverifiedClaudeLoginObservation(constants.ForecastClockReversed)
 		}
 		if row.Usage != nil && row.Usage.StatuslineFallback != nil && row.Usage.StatuslineFallback.ObservedAt.After(report.ObservedAt) {
 			row.Usage.StatuslineFallback = nil

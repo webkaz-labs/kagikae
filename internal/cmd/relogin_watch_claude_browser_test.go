@@ -29,7 +29,7 @@ func TestQuotaDeadlineWithdrawalsSurviveClockRecovery(t *testing.T) {
 	}}}
 	new(quotaCollector).discardQuotaClockEvidence(&report, nil)
 	got := report.Accounts[0].SharedLoginObservation.forReport(checked.Add(time.Minute), true)
-	if got == nil || got.State != constants.ClaudeLoginUnverified || !got.CheckedAt.IsZero() || !got.LatestExpiresAt.IsZero() {
+	if got == nil || got.State != constants.ClaudeLoginUnverified || got.Reason != "clock_reversed" || !got.CheckedAt.IsZero() || !got.LatestExpiresAt.IsZero() {
 		t.Fatalf("clock recovery restored old deadline evidence: %+v", got)
 	}
 }
@@ -151,7 +151,7 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 			observation := worker.readClaudeLoginObservation(t.Context(), capture, worker.Now())
 			switch tc.label {
 			case "no consent":
-				if observation == nil || observation.State != constants.ClaudeLoginNotObserved {
+				if observation == nil || observation.State != constants.ClaudeLoginNotObserved || observation.Reason != "" {
 					t.Fatalf("observed a deadline without a status read: %+v", observation)
 				}
 			case "deadline absent", "fresh login":
@@ -159,7 +159,8 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 				if tc.deadline.IsZero() {
 					want = constants.ClaudeLoginDateNotReported
 				}
-				if observation == nil || observation.State != want || !observation.ObservedAt.Equal(worker.Now()) || !observation.LatestExpiresAt.Equal(tc.deadline) {
+				if observation == nil || observation.State != want || observation.Reason != "" ||
+					!observation.ObservedAt.Equal(worker.Now()) || !observation.LatestExpiresAt.Equal(tc.deadline) {
 					t.Fatalf("scheduled observation = %+v", observation)
 				}
 				raw, err := json.Marshal(observation)
@@ -185,7 +186,7 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 					atPublication := observation.forReport(clock().Add(-time.Hour), true)
 					for _, undone := range []*claudeLoginObservation{rollback, atPublication} {
 						raw, err := json.Marshal(undone.forReport(clock(), true))
-						if err != nil || string(raw) != `{"state":"unverified"}` {
+						if err != nil || string(raw) != `{"state":"unverified","reason":"clock_reversed"}` {
 							t.Fatalf("recovered publication ordered a rolled-back check: %s, %v", raw, err)
 						}
 					}

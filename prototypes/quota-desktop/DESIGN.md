@@ -140,7 +140,7 @@ Acceptance checks:
   reported Codex period the full meter width. At narrower widths, put the name
   above the meters. At larger text sizes, give each
   period its own line. Meters use semantic colors below 80%, from 80% and at
-  100%, while selection and focus retain the desktop accent. High contrast uses
+  100%, while selection and focus use the active theme's accent. High contrast uses
   the platform foreground.
   Stale readings have neutral meters and an explicit inline label; a remembered 100% value says Previous rather than asserting a current limit.
   A missing Claude period shows a neutral dash and an unfilled track in its usual
@@ -195,10 +195,10 @@ Acceptance checks:
   Opaque follows the platform theme and is the default. Frosted glass blurs the
   backdrop while following the selected theme. Dark glass uses white text on
   a dark translucent surface. Clear glass uses a translucent light or dark
-  surface with matching text and provider marks. Tool names and marks sit
+  surface with matching text and provider marks. In the overview, tool names and marks sit
   directly on the shared surface, with a subtle fill for account rows.
-  Reduce Transparency and Increase
-  Contrast use the opaque surface. App settings saves one background choice
+  Reduce Transparency and Increase Contrast use the opaque surface.
+  App settings saves one background choice
   and applies it to both windows. The command palette, switch review card
   and account detail popup use the
   overview's raised surface. Give it enough tint to keep the text readable

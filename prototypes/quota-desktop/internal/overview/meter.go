@@ -39,6 +39,9 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 // use their original freshness rules.
 func (a *App) displayWindowStale(row Account, w Window, now time.Time) bool {
 	observedAt := row.Usage.displayObservationTime()
+	if a.live && observedAt.IsZero() {
+		return true
+	}
 	if !w.ResetsAt.After(now) || observedAt.IsZero() || observedAt.After(now) {
 		return a.readingStale(row, now)
 	}
@@ -145,7 +148,7 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 	case a.failed && hasReading:
 		update = quotaUpdate{icon: "warning", reason: a.text("quotaRowRefreshFailed")}
 	default:
-		if !a.readingStale(row, now) || len(currentWindows(row, now)) == 0 {
+		if !a.displayReadingStale(row, currentWindows(row, now), now) {
 			return quotaUpdate{}
 		}
 	}

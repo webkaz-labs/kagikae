@@ -941,8 +941,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				if authEligible {
 					key := reloginGuidePrefix + rowKey
 					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
+					evidence := a.credentialDescription(row)
 					control := reloginIconButton(c.Key(key), label, a.reloginRowWarns(row)).
-						Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).
+						Description(evidence).Tooltip(label+"\n"+evidence).FocusBind(&a.focusTarget, key).
 						HandleInput(ignoreRepeatedActivation)
 					control.OnClick(func() { a.openReloginGuide(rowKey, control.Bounds()) })
 				}

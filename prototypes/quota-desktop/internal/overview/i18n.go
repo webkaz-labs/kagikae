@@ -518,7 +518,7 @@ var messages = map[string][2]string{
 	"savedAuthDeadline":                {"Saved expiry estimate", "保存済み認証の期限目安"},
 	"savedAuthCompactDeadline":         {"Est.", "目安"},
 	"savedAuthNoEstimate":              {"No saved expiry estimate", "保存済み認証の期限目安なし"},
-	"codexSavedAuthNoEstimate":         {"The saved Codex login records give no refresh token expiry.", "保存済みの記録から Codex の更新トークンの期限を確認できません。"},
+	"codexSavedAuthNoEstimate":         {"The saved Codex login records give no refresh token expiry.", "保存済みの記録から Codex のリフレッシュトークンの期限を確認できません。"},
 	"claudeSharedLoginCompact":         {"Shared login updated", "共有更新"},
 	"claudeSharedLoginUpdated":         {"Shared login last updated", "共有実行用認証の更新日時"},
 	"claudeSharedLoginDeadlineUnknown": {"No shared login expiry estimate", "共有実行用認証の期限目安なし"},

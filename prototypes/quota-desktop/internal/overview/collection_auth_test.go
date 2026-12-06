@@ -655,4 +655,18 @@ func TestSavedExpiryEvidenceKeepsUnverifiedRowsNeutral(t *testing.T) {
 		!strings.Contains(description, a.reloginDeadlineLabel(row)) || strings.Contains(description, a.text("savedAuthNoEstimate")) {
 		t.Fatalf("recorded estimate changed row layout or lost its date: %q (%q)", label, description)
 	}
+
+	a.Reader = &Reader{}
+	a.Manage = func() { t.Fatal("hover must not open management") }
+	view := ui.NewTester(func(c *ui.Context) { a.accountRow(c, row, testNow, 1) }, 450, 250)
+	key := a.text("reloginGuide") + " · claude / main"
+	button, ok := view.AccessByRole(ui.RoleButton, key)
+	if !ok {
+		t.Fatal("overview has no account key")
+	}
+	view.Move(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
+	view.Advance(time.Second)
+	if !strings.Contains(strings.Join(view.Texts(), "\n"), key+"\n"+a.credentialDescription(row)) {
+		t.Fatalf("hover must show the saved expiry evidence: %v", view.Texts())
+	}
 }

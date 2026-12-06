@@ -158,6 +158,9 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 	if got := currentWindows(row, testNow); len(got) != 1 || a.displayReadingStale(row, got, testNow) {
 		t.Fatalf("a reset must retire only its own window: %+v", got)
 	}
+	if update := a.quotaRowUpdate(row, testNow); update.icon != "" {
+		t.Fatalf("a due refresh must not show a previous-reading indicator: %+v", update)
+	}
 	detail := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, true) }, 450, 320)
 	if _, ok := detail.AccessByRole(ui.RoleHeading, "7d · 62% used"); !ok {
 		t.Fatalf("the detail must show observed usage while a refresh is due: %v", detail.Texts())
@@ -168,6 +171,11 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 	a.failed = true
 	if !a.displayWindowStale(row, reading.Windows[1], testNow) {
 		t.Fatal("refresh failure must remain visible during the display allowance")
+	}
+	a.failed = false
+	reading.ObservedAt = time.Time{}
+	if !a.displayWindowStale(row, reading.Windows[1], testNow) {
+		t.Fatal("a reading without an observation time must not appear current")
 	}
 }
 

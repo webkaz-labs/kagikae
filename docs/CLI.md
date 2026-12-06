@@ -4173,10 +4173,12 @@ Scheduled provider watch requests keep their existing behavior. Shared
 readings do not feed account forecasts or quota history.
 
 The desktop also sets `KAE_QUOTA_PAST_WINDOWS=1` for its account listing and
-watch. That projection retains elapsed windows from an account-owned Claude
-statusline record in `usage.windows`, with their original reset times, for
-historical display. Quota selection, forecasting, and acquisition decisions
-use only current windows. `kae quota list` reports current windows.
+watch. That projection retains elapsed windows from account-owned Claude
+statusline records and attributed Codex records in `usage.windows`, with their
+original reset times, for historical display. A Codex cache replay can include
+elapsed windows when the same cached reading still has a current window. Quota
+selection, forecasting, and acquisition decisions use only current windows.
+`kae quota list` reports current windows.
 
 
 Where the number comes from, in order:

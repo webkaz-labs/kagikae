@@ -263,8 +263,9 @@ Acceptance checks:
   displayed account. With a running watch, scheduled reads continue at the
   existing cadence after that sequence. Without a ready watch, slower cached-only
   retries continue until a usable reading arrives. A missing reported window
-  keeps its empty track. A Codex window absent from a reading that reports the
-  other standard window is omitted and noted in the tooltip. Center a single
+  keeps its empty track after reset. The desktop projection retains the original
+  reset evidence when available. A Codex window absent from a reading that reports
+  the other standard window is omitted and noted in the tooltip. Center a single
   reported bar. In the two-bar layout the five-hour window is above the
   seven-day window. Bar length defaults to
   usage, as in the overview. Choose Remaining to show available capacity.
@@ -471,7 +472,9 @@ Acceptance checks:
   selected project. Revalidate the visible tab on return or focus, coalescing
   requests and respecting the refresh interval. The Account tab reads cached
   inventory, selection and saved authentication, even with resident collection
-  stopped. Equivalent watch readings retain their original times. Cmd+R refreshes
+  stopped. When a watch result disagrees with a cached inventory observation,
+  confirm the changed account metadata through a bounded cached-only reread.
+  Preserve compatible watch readings at their original times. Cmd+R refreshes
   the current management tab. Select an absolute project path before resolving tool places;
   desktop cwd is not the current project. The selected path is the subprocess
   cwd, and the CLI owns binding/place resolution. Kae locations are the returned

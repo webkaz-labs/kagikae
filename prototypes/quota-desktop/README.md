@@ -669,8 +669,9 @@ tab or restoring management rechecks its data. Cmd+R requests a refresh of the
 current tab. The Account tab and re-login list recheck the account inventory and
 saved authentication from local records, including while collection is stopped.
 These metadata reads use the fixed
-`kae ls pin --json`, `kae ls <tool> --places-only --json`, and
-`kae ls kae --json` reports. Choose an absolute project directory before resolving
+`kae ls account --cached-only --json`, `kae ls pin --json`,
+`kae ls <tool> --places-only --json`, and `kae ls kae --json` reports.
+Choose an absolute project directory before resolving
 its tool places; the subprocess uses that directory, not the desktop's cwd.
 Hover over the project field or move keyboard focus to it for path guidance.
 The bound directory group starts collapsed, with its count and availability

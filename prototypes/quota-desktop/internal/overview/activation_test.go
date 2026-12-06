@@ -16,6 +16,48 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
+func TestMenuBarRecoveryJoinsPendingAccountInventory(t *testing.T) {
+	a := testApp()
+	t.Cleanup(a.Close)
+	updates := make(chan func(), 2)
+	a.Publish = func(fn func()) { updates <- fn }
+	called := make(chan runner.ReadRequest, 2)
+	release := make(chan struct{})
+	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		called <- request
+		select {
+		case <-release:
+			return runner.ReadResult{Stdout: []byte(accountJSON)}, nil
+		case <-ctx.Done():
+			return runner.ReadResult{}, ctx.Err()
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.overviewStarted = true
+	a.collectionState = "stopped"
+	a.readAccountInventory(true)
+	select {
+	case read := <-called:
+		if !reflect.DeepEqual(read.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+			t.Fatalf("unexpected Account read: %v", read.Args)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Account did not start a cached-only read")
+	}
+	a.RefreshMenuBarQuota()
+	if a.accountInventory.cancel == nil || a.loading {
+		t.Fatal("tray restarted the pending Account inventory read")
+	}
+	close(release)
+	receiveUpdate(t, updates)()
+	if !a.live || len(a.Accounts) == 0 {
+		t.Fatal("shared read did not publish the result")
+	}
+}
+
 func TestOverviewStartupWithoutPanel(t *testing.T) {
 	for _, mode := range []string{"watch", "stopped", "prefs-failed", "unavailable", "local-unsupported", "local-starting", "demo"} {
 		t.Run(mode, func(t *testing.T) {

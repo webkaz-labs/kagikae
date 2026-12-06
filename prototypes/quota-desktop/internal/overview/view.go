@@ -68,7 +68,7 @@ func (a *App) View(c *ui.Context) {
 	}
 	reloginRows := a.reloginOverviewRows(reloginAccounts, reloginCandidates)
 	a.reconcileReloginOverview(c, reloginRows, reloginAccounts, reloginCandidates)
-	if a.reloginOverviewOpen {
+	if a.reloginOverviewOpen || a.accountInventory.watchConflict {
 		a.readVisibleAccountInventory(c)
 	}
 	inlineRelogin, showInlineRelogin := a.inlineReloginAccount()

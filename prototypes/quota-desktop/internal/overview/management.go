@@ -899,7 +899,7 @@ func (a *App) reloginDeadlineLabel(row Account) string {
 }
 
 func (a *App) credentialCheckedLabel(row Account) string {
-	at := retainedManagementTime(a.accountInventory.observedAt, a.accountObservedAt)
+	at := retainedManagementTime(row.SavedAuthObservedAt, a.accountObservedAt)
 	if !a.live || row.Credential == "" || at.IsZero() {
 		return ""
 	}

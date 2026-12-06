@@ -1176,3 +1176,33 @@ func TestManagedSessionRelationshipsRejectInvalidGraph(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectRefreshLeavesCurrentSessionObservationFresh(t *testing.T) {
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{Stdout: []byte(sessionsJSON)}, nil
+	})
+	t.Cleanup(a.Close)
+	updates := make(chan func(), 2)
+	a.Publish = func(fn func()) { updates <- fn }
+	observedAt, err := time.Parse(time.RFC3339Nano, sessionsObservedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Now = func() time.Time { return observedAt.Add(time.Second) }
+	a.setManagementSection(managementTool)
+	a.readSessions()
+	receiveUpdate(t, updates)()
+	if a.freshSessionWaitCount(a.Now()) == 0 {
+		t.Fatal("session fixture has no fresh wait")
+	}
+	a.setManagementSection(managementProject)
+	view := ui.NewTester(a.ManagementView, 820, 650)
+	if a.managementLoading {
+		receiveUpdate(t, updates)()
+		view.Frame()
+	}
+	view.Key(ui.Cmd, ui.KeyR)
+	if a.freshSessionWaitCount(a.Now()) == 0 {
+		t.Fatal("Project metadata refresh invalidated the unchanged Sessions observation")
+	}
+}

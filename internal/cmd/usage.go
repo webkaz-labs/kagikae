@@ -52,6 +52,35 @@ type usageView struct {
 
 func (v usageView) empty() bool { return len(v.Windows) == 0 }
 
+func (v *usageView) retainElapsedCodexWindows(tool string, windows []usagelimit.Window, now time.Time) {
+	if tool != constants.ToolCodex || len(windows) <= len(v.Windows) || os.Getenv(constants.QuotaPastWindowsEnv) != "1" {
+		return
+	}
+	var elapsed []usagelimit.Window
+	for _, window := range windows {
+		if window.ResetsAt.IsZero() || window.ResetsAt.After(now) || !usagelimit.ValidPercent(window.UsedPercent) {
+			continue
+		}
+		named := window.ID == constants.UsageWindowFiveHour || window.ID == constants.UsageWindowSevenDay
+		if named && window.Minutes == 0 || window.Minutes > 0 && window.Minutes <= int((1<<63-1)/time.Minute) &&
+			window.ID == usagelimit.IDForMinutes(window.Minutes) {
+			elapsed = append(elapsed, window)
+		}
+	}
+	if len(elapsed) > 0 {
+		v.displayWindows = append(slices.Clone(v.Windows), elapsed...)
+	}
+}
+
+func cachedUsageView(entry usageEntry, fresh []usagelimit.Window, now time.Time) usageView {
+	view := usageView{
+		Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt,
+		Windows: usagelimit.Normalize(fresh), Delivery: constants.UsageDeliveryCacheReplay,
+	}
+	view.retainElapsedCodexWindows(entry.Tool, entry.Windows, now)
+	return view
+}
+
 func (v usageView) report() *usageJSON {
 	windows := v.Windows
 	if len(v.displayWindows) != 0 {
@@ -192,11 +221,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 		if found {
 			fresh = usagelimit.Fresh(entry.Windows, now)
 		}
-		cached := usageView{
-			Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt,
-			Windows:  usagelimit.Normalize(fresh),
-			Delivery: constants.UsageDeliveryCacheReplay,
-		}
+		cached := cachedUsageView(entry, fresh, now)
 		backedOff := found && entry.ProbedAt != nil && !usageOld(*entry.ProbedAt, now)
 		current := found && len(fresh) == len(entry.Windows) && !usageOld(entry.ObservedAt, now)
 		switch {
@@ -245,11 +270,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 			if len(fresh) == 0 {
 				continue
 			}
-			views[key] = usageView{
-				Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt,
-				Windows:  usagelimit.Normalize(fresh),
-				Delivery: constants.UsageDeliveryCacheReplay,
-			}
+			views[key] = cachedUsageView(entry, fresh, now)
 		}
 	}
 	if writable {
@@ -280,7 +301,7 @@ func replayCachedUsage(views map[toolAccount]usageView, captured []account.Accou
 		}
 		if entry, ok := cache.byAccount(acc.Tool, acc.Name); ok {
 			if fresh := usagelimit.Fresh(entry.Windows, now); len(fresh) > 0 {
-				views[key] = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Normalize(fresh), Delivery: constants.UsageDeliveryCacheReplay}
+				views[key] = cachedUsageView(entry, fresh, now)
 			}
 		}
 	}
@@ -612,16 +633,21 @@ func (p *localUsageProjection) complete(now time.Time, local map[toolAccount]usa
 				len(usagelimit.Fresh(prev.Windows, now)) > 0 {
 				continue
 			}
-		} else if local != nil {
+		}
+		if local != nil {
 			recordedAt := reading.RecordedAt
 			if recordedAt.After(now) {
 				recordedAt = time.Time{}
 			}
-			local[key] = usageView{
+			view := usageView{
 				Source: constants.UsageSourceLocal, ObservedAt: reading.ModTime.UTC(),
 				Windows:    usagelimit.Normalize(fresh),
 				Delivery:   constants.UsageDeliveryLocalFile,
 				RecordedAt: recordedAt,
+			}
+			view.retainElapsedCodexWindows(key.tool, reading.Windows, now)
+			if !view.empty() || len(view.displayWindows) > 0 {
+				local[key] = view
 			}
 		}
 		entry := localUsageEntry(key, reading)

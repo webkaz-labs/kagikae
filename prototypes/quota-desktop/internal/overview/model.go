@@ -28,6 +28,7 @@ type Account struct {
 	QuotaState            string     `json:"-"`
 	RequestAuthentication string     `json:"-"`
 	ManagedLogin          string     `json:"-"`
+	SavedAuthObservedAt   time.Time  `json:"-"`
 	LiveFileStatus        string     `json:"-"`
 	QuotaObservedAt       time.Time  `json:"-"`
 	IsolatedAccount       string     `json:"-"`

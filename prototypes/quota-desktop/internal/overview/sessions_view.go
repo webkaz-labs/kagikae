@@ -81,7 +81,7 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 	t := c.Theme()
 	report, generation := a.sessions, a.sessionGeneration
 	ui.Row(c).FillWidth().Wrap().Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(1)).Children(func() {
-		button := actionButton(c.Key(sessionWaitSummaryKey), "sessions", fmt.Sprintf(a.text("sessionWaitSummary"), count), true).
+		button := actionButton(c.Key(sessionWaitSummaryKey), "sessions", fmt.Sprintf(a.text("sessionWaitSummary"), count), true).Disabled(a.sessionLoading).
 			FocusBind(&a.focusTarget, sessionWaitSummaryKey).OnClick(func() {
 			a.sessionWaitShortcutFocus = false
 			if !a.sessionLoading && a.freshSessionWaitCount(a.Now()) > 0 {

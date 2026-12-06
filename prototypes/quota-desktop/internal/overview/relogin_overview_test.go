@@ -256,11 +256,12 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 		{name: "overview-relogin", overview: true},
 		{name: "account-tab-new-generation", differentGeneration: true},
 		{name: "account-tab-cache-veto", missing: true},
-		{name: "account-tab-newer-watch", late: true},
+		{name: "account-tab-watch-before-cached-publication", late: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
-			a.Now = func() time.Time { return testNow.Add(time.Minute) }
+			now := testNow.Add(time.Minute)
+			a.Now = func() time.Time { return now }
 			a.Manage = func() {}
 			updates := make(chan func(), 2)
 			a.Publish = func(fn func()) { updates <- fn }
@@ -349,6 +350,9 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 			wantCredential, wantForecasts, wantQuotaTime := "ok", 1, testNow
 			if tc.late {
 				wantCredential, wantQuotaTime = "expiring", snapshot.ObservedAt
+				if !a.accountInventory.revalidate {
+					t.Fatal("conflicting cached result did not queue a fresh inventory read")
+				}
 			}
 			if tc.differentGeneration || tc.missing {
 				wantForecasts, wantQuotaTime = 0, time.Time{}
@@ -358,6 +362,156 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 			}
 			if row.Credential != wantCredential || len(row.Forecasts) != wantForecasts || row.QuotaObservedAt != wantQuotaTime || len(requests) != 0 {
 				t.Fatalf("account refresh produced credential %q, %d forecasts at %v, %d extra requests", row.Credential, len(row.Forecasts), row.QuotaObservedAt, len(requests))
+			}
+			if tc.late {
+				a.applyQuota(snapshot)
+				now = now.Add(managementRevalidationInterval)
+				ui.NewTester(a.View, 450, 600)
+				receiveUpdate(t, updates)()
+				if req := <-requests; !slices.Equal(req.Args, []string{"ls", "account", "--cached-only", "--json"}) || a.Accounts[0].Credential != "ok" {
+					t.Fatal("fresh confirmation did not resolve the intervening watch", req, a.Accounts)
+				}
+			}
+		})
+	}
+}
+
+func TestAccountInventoryConflictingWatchRequiresCachedConfirmation(t *testing.T) {
+	a := testApp()
+	now := testNow
+	a.Now = func() time.Time { return now }
+	updates := make(chan func(), 4)
+	a.Publish = func(fn func()) { updates <- fn }
+	requests := make(chan runner.ReadRequest, 4)
+	replies := make(chan []byte, 4)
+	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		requests <- req
+		select {
+		case raw := <-replies:
+			return runner.ReadResult{Stdout: raw}, nil
+		case <-ctx.Done():
+			return runner.ReadResult{}, ctx.Err()
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	t.Cleanup(a.Close)
+	a.Collector, a.collectionState = &Collector{}, "collecting"
+	register := quotaRecordTime{Time: testNow.Add(-time.Hour)}
+	active := true
+	isolated := []isolatedSelection{}
+	latest := quotaSnapshot{ObservedAt: now, SelectionState: "known", Isolated: &isolated, Accounts: []quotaAccount{
+		{Tool: "codex", Name: "main", Active: &active, Credential: "stale", QuotaGeneration: register},
+		{Tool: "claude", Name: "main", Active: &active, Credential: "ok", QuotaGeneration: register},
+	}}
+	a.applyQuota(latest)
+	cached := func(codex string) []byte {
+		return fmt.Appendf(nil, `{"schema_version":1,"global_isolated":[],"accounts":[%s,{"tool":"claude","account":"main","active":true,"credential":"ok","quota_generation":%q}]}`, codex, register.Format(time.RFC3339))
+	}
+	old := cached(fmt.Sprintf(`{"tool":"codex","account":"main","active":true,"credential":"stale","quota_generation":%q}`, register.Format(time.RFC3339)))
+	current := cached(fmt.Sprintf(`{"tool":"codex","account":"main","active":false,"credential":"ok","quota_generation":%q},{"tool":"codex","account":"side","active":true,"credential":"ok","quota_generation":%q}`, register.Format(time.RFC3339), register.Format(time.RFC3339)))
+	awaitRead := func() {
+		t.Helper()
+		select {
+		case req := <-requests:
+			if !slices.Equal(req.Args, []string{"ls", "account", "--cached-only", "--json"}) || req.BrowserRelogin {
+				t.Fatalf("watch conflict invoked %+v", req)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("watch conflict did not start account revalidation")
+		}
+	}
+	assertCurrent := func() {
+		t.Helper()
+		if len(a.Accounts) != 3 || a.Accounts[0].Credential != "ok" || a.Accounts[0].Active || !a.Accounts[1].Active {
+			t.Fatalf("unconfirmed watch replaced cached identity, auth or selection: %+v", a.Accounts)
+		}
+	}
+	a.readAccountInventory(true)
+	awaitRead()
+	replies <- current
+	receiveUpdate(t, updates)()
+	assertCurrent()
+	now = now.Add(time.Second)
+	latest.ObservedAt = now
+	latest.Accounts[1].Usage = &Reading{Source: "cache", ObservedAt: now, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 25, ResetsAt: now.Add(time.Hour)}}}
+	a.applyQuota(latest)
+	a.applyQuota(latest)
+	assertCurrent()
+	if a.Accounts[2].Usage == nil || a.Accounts[2].Usage.Windows[0].Used != 25 || a.accountInventory.cancel != nil || !a.accountInventory.revalidate {
+		t.Fatal("late watch did not retain compatible quota or respect the inventory cooldown")
+	}
+	now = testNow.Add(managementRevalidationInterval)
+	view := ui.NewTester(a.View, 450, 600)
+	awaitRead()
+	a.applyQuota(latest)
+	view.Frame()
+	replies <- current
+	receiveUpdate(t, updates)()
+	assertCurrent()
+	if len(requests) != 0 || a.accountInventory.cancel != nil || a.accountInventory.revalidate {
+		t.Fatal("duplicate old watch triggered another reconciliation")
+	}
+	now = now.Add(managementRevalidationInterval)
+	latest.ObservedAt = now
+	a.applyQuota(latest)
+	awaitRead()
+	assertCurrent()
+	replies <- old
+	receiveUpdate(t, updates)()
+	if len(a.Accounts) != 2 || a.Accounts[0].Credential != "stale" || !a.Accounts[0].Active {
+		t.Fatalf("fresh cached confirmation of a later change was ignored: %+v", a.Accounts)
+	}
+}
+
+func TestAccountInventoryWatchWithoutCredentialProbes(t *testing.T) {
+	for _, mode := range []string{"local-only", "shared-file"} {
+		t.Run(mode, func(t *testing.T) {
+			a := testApp()
+			now := testNow
+			a.Now = func() time.Time { return now }
+			a.Manage = func() {}
+			updates := make(chan func(), 2)
+			a.Publish = func(fn func()) { updates <- fn }
+			generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
+			requests := make(chan runner.ReadRequest, 2)
+			reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				requests <- req
+				raw := fmt.Appendf(nil, `{"schema_version":1,"global_isolated":[],"accounts":[{"tool":"codex","account":"side","active":true,"credential":"expiring","quota_generation":%q}]}`, generation.Format(time.RFC3339))
+				return runner.ReadResult{Stdout: raw}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.ConfigureOverview(reader)
+			a.Collector, a.collectionState = &Collector{localOnly: mode == "local-only"}, "collecting"
+			if mode == "shared-file" {
+				a.Collector.codexSharedFile = "main"
+			}
+			t.Cleanup(a.Close)
+			isolated, active := []isolatedSelection{}, true
+			snapshot := quotaSnapshot{Phase: "complete", ObservedAt: now, SelectionState: "known", Isolated: &isolated, Accounts: []quotaAccount{
+				{Tool: "codex", Name: "side", Active: &active, QuotaGeneration: generation},
+			}}
+			a.applyQuota(snapshot)
+			a.requestManagement(managementAccount)
+			ui.NewTester(a.ManagementView, 820, 650)
+			receiveUpdate(t, updates)()
+			if req := <-requests; !slices.Equal(req.Args, []string{"ls", "account", "--cached-only", "--json"}) || req.BrowserRelogin {
+				t.Fatalf("Account issuing credential check invoked %+v", req)
+			}
+			now = now.Add(time.Second)
+			snapshot.ObservedAt = now
+			a.applyQuota(snapshot)
+			if row := a.Accounts[0]; row.Credential != "expiring" || row.SavedAuthObservedAt != testNow || a.accountInventory.revalidate {
+				t.Fatalf("unprobed watch lost saved auth or triggered a reconciliation: %+v", row)
+			}
+			snapshot.Accounts[0].QuotaGeneration = quotaRecordTime{}
+			a.applyQuota(snapshot)
+			if row := a.Accounts[0]; row.Credential != "" || !row.SavedAuthObservedAt.IsZero() || len(requests) != 0 {
+				t.Fatalf("omission retained auth without a verified registration: %+v", row)
 			}
 		})
 	}

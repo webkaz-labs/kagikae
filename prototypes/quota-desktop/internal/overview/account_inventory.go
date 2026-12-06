@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"time"
 
@@ -13,6 +14,9 @@ type accountInventoryRead struct {
 	attemptedAt, observedAt time.Time
 	status                  string
 	revalidate              bool
+	watchAuthIncomplete     bool
+	watchConflict           bool
+	watchChangedDuringRead  bool
 }
 
 func (read *accountInventoryRead) cancelRead() {
@@ -25,6 +29,12 @@ func (read *accountInventoryRead) cancelRead() {
 func (read *accountInventoryRead) reset() {
 	read.cancelRead()
 	*read = accountInventoryRead{}
+}
+
+func (read *accountInventoryRead) clearReading() {
+	attemptedAt := read.attemptedAt
+	read.reset()
+	read.attemptedAt = attemptedAt
 }
 
 func (a *App) requestAccountInventory() {
@@ -45,7 +55,7 @@ func (a *App) readVisibleAccountInventory(c *ui.Context) {
 func (a *App) accountInventoryDelay(now time.Time) time.Duration {
 	read := &a.accountInventory
 	delay := max(managementReadDelay(read.attemptedAt, now), managementReadDelay(read.observedAt, now))
-	if !a.accountPartial {
+	if !a.accountPartial && !read.watchAuthIncomplete && !a.localQuotaOnly() {
 		delay = max(delay, managementReadDelay(a.accountObservedAt, now))
 	}
 	return delay
@@ -67,6 +77,7 @@ func (a *App) readAccountInventory(force bool) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	read.revalidate = false
+	read.watchChangedDuringRead = false
 	read.cancel = cancel
 	read.attemptedAt = now
 	reader, publish, generation, clock := a.Reader, a.Publish, a.collectionGeneration, a.Now
@@ -89,9 +100,19 @@ func (a *App) readAccountInventory(force bool) {
 				read.status = "partial"
 				return
 			}
+			// A watch report's completion time cannot order its inventory read against this one.
+			if read.watchChangedDuringRead && a.watchInventoryDiffers(result.accounts, result.isolatedSelections, a.Accounts, a.isolatedSelections, a.sharedCodexTrial()) {
+				a.requestWatchInventoryConfirmation()
+				return
+			}
 			a.applyAccountInventory(result, observedAt)
 		})
 	}()
+}
+
+func (a *App) requestWatchInventoryConfirmation() {
+	a.accountInventory.watchConflict = true
+	a.requestAccountInventory()
 }
 
 func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) {
@@ -104,8 +125,11 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 			result.sharedClaudeUsage = a.sharedClaudeUsage
 		}
 	}
+	for i := range result.accounts {
+		result.accounts[i].SavedAuthObservedAt = observedAt
+	}
 	a.revalidateSwitchPreview(result.accounts)
-	a.replaceOverview(result.accounts)
+	a.replaceOverviewRows(result.accounts)
 	a.sharedClaudeUsage = result.sharedClaudeUsage
 	a.isolatedSelections = result.isolatedSelections
 	a.accountPartial = result.partial
@@ -113,6 +137,9 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 		a.accountObservedAt = observedAt
 	}
 	a.accountInventory.observedAt = observedAt
+	a.accountInventory.status = ""
+	a.accountInventory.watchConflict = false
+	a.accountInventory.revalidate = false
 	if result.partial {
 		a.accountInventory.status = "partial"
 	}
@@ -127,24 +154,104 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 	a.notifyMenuBarQuotaChanged()
 }
 
-func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time) {
-	previous := make(map[string]Account, len(a.Accounts))
-	for _, row := range a.Accounts {
-		previous[row.key()] = row
+func (a *App) watchInventoryDiffers(previous []Account, previousIsolated map[string]string, watch []Account, watchIsolated map[string]string, sharedTrial string) bool {
+	if len(previous) != len(watch) || (previousIsolated == nil) != (watchIsolated == nil) || !maps.Equal(previousIsolated, watchIsolated) {
+		return true
 	}
+	localOnly := a.localQuotaOnly()
+	byAccount := indexAccounts(previous)
+	for _, row := range watch {
+		old, exists := byAccount[row.key()]
+		if !exists || old.Active != row.Active ||
+			old.GlobalMode != row.GlobalMode || old.IsolatedAccount != row.IsolatedAccount ||
+			!old.QuotaGeneration.IsZero() && !row.QuotaGeneration.IsZero() && !sameAccountRegistration(old, row) ||
+			!watchSkipsCredential(row, localOnly, sharedTrial) && (old.Credential != row.Credential || !old.ReloginBy.Equal(row.ReloginBy)) ||
+			!old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) {
+			return true
+		}
+	}
+	return false
+}
+
+func watchSkipsCredential(row Account, localOnly bool, sharedTrial string) bool {
+	return localOnly || sharedTrial != "" && (row.Tool != "codex" || row.Name != sharedTrial)
+}
+
+func (a *App) retainUnprobedWatchAuthentication(rows []Account, sharedTrial string) bool {
+	localOnly := a.localQuotaOnly()
+	var previous map[string]Account
+	if localOnly || sharedTrial != "" {
+		previous = indexAccounts(a.Accounts)
+	}
+	incomplete := localOnly
+	for i := range rows {
+		row := &rows[i]
+		incomplete = incomplete || row.Credential == "" && (row.Tool == "claude" || row.Tool == "codex")
+		old := previous[row.key()]
+		if row.Credential == "" && old.Credential != "" && watchSkipsCredential(*row, localOnly, sharedTrial) && sameAccountRegistration(old, *row) {
+			row.Credential, row.ReloginBy = old.Credential, old.ReloginBy
+			row.SavedAuthObservedAt = retainedManagementTime(old.SavedAuthObservedAt, a.accountObservedAt)
+		}
+	}
+	return incomplete
+}
+
+func indexAccounts(rows []Account) map[string]Account {
+	byAccount := make(map[string]Account, len(rows))
+	for _, row := range rows {
+		byAccount[row.key()] = row
+	}
+	return byAccount
+}
+
+func sameAccountRegistration(left, right Account) bool {
+	return !left.QuotaGeneration.IsZero() && left.QuotaGeneration.Equal(right.QuotaGeneration.Time)
+}
+
+func matchingRecordedSelections(before, after []Account) map[string]bool {
+	matching := make(map[string]bool)
+	for _, row := range before {
+		if _, checked := matching[row.Tool]; checked {
+			continue
+		}
+		left, leftKnown := recordedSwitchSelection(before, row.Tool)
+		right, rightKnown := recordedSwitchSelection(after, row.Tool)
+		matching[row.Tool] = leftKnown && rightKnown && left == right
+	}
+	return matching
+}
+
+func (a *App) updateCompatibleWatchQuota(rows []Account) []Account {
+	current := slices.Clone(a.Accounts)
+	byAccount := indexAccounts(rows)
+	matchingSelection := matchingRecordedSelections(a.Accounts, rows)
+	for i := range current {
+		old := &current[i]
+		row := byAccount[old.key()]
+		if !matchingSelection[old.Tool] || !sameAccountRegistration(*old, row) ||
+			old.Credential != row.Credential || !old.ReloginBy.Equal(row.ReloginBy) ||
+			!old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) || row.QuotaState == "credential_changed" {
+			continue
+		}
+		old.Usage, old.Forecasts, old.QuotaHistory = row.Usage, row.Forecasts, row.QuotaHistory
+		old.QuotaState, old.RequestAuthentication = row.QuotaState, row.RequestAuthentication
+		old.QuotaObservedAt, old.LiveFileStatus = row.QuotaObservedAt, row.LiveFileStatus
+		old.ManagedLogin, old.quotaRefreshProjection = row.ManagedLogin, row.quotaRefreshProjection
+	}
+	return current
+}
+
+func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time) {
+	previous := indexAccounts(a.Accounts)
+	matchingSelection := matchingRecordedSelections(a.Accounts, rows)
 	for i := range rows {
 		row := &rows[i]
 		old := previous[row.key()]
 		if old.QuotaObservedAt.IsZero() || now.Before(old.QuotaObservedAt) || readingTooOld(old.QuotaObservedAt, now) ||
 			old.QuotaState == "credential_changed" || old.QuotaState == "clock_reversed" ||
-			old.QuotaGeneration.IsZero() || !old.QuotaGeneration.Equal(row.QuotaGeneration.Time) ||
+			!sameAccountRegistration(old, *row) ||
 			!old.ReloginBy.Equal(row.ReloginBy) || !old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) ||
-			old.Active != row.Active {
-			continue
-		}
-		before, wasKnown := recordedSwitchSelection(a.Accounts, row.Tool)
-		after, known := recordedSwitchSelection(rows, row.Tool)
-		if !wasKnown || !known || before != after {
+			old.Active != row.Active || !matchingSelection[row.Tool] {
 			continue
 		}
 		if !equivalentQuotaReading(old.Usage, row.Usage) || old.Usage != nil &&

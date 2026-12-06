@@ -33,6 +33,14 @@ func (a *App) ConfigureCollection(c *Collector, prefs CollectionPreferences) err
 
 func (a *App) localQuotaOnly() bool { return a.Collector != nil && a.Collector.localOnly }
 
+func (a *App) sharedCodexTrial() string {
+	if a.Collector == nil {
+		return ""
+	}
+	_, account := a.Collector.codexSharedFileChoice()
+	return account
+}
+
 func (a *App) StartCollection() {
 	a.startCollection(false)
 }
@@ -44,7 +52,11 @@ func (a *App) startCollection(afterAccountMutation bool) {
 	a.connectOverview()
 	a.clearOverviewTransientState()
 	a.cancelQuickSwitchRead()
-	a.accountInventory.cancelRead()
+	if afterAccountMutation {
+		a.accountInventory.reset()
+	} else {
+		a.accountInventory.cancelRead()
+	}
 	a.cancelOverviewRead()
 	a.collectionGeneration = a.Collector.SetEnabled(true)
 	a.watchAccountReadback = afterAccountMutation
@@ -98,17 +110,12 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		a.watchMarksRefresh = true
 		a.watchForegroundRead = false
 	}
-	// Replace saved authentication on every snapshot; an older CLI's omission
-	// cannot carry a classification across a possible credential change.
 	a.cancelOverviewRead()
 	var isolated map[string]string
 	if snapshot.SelectionState == "known" {
 		isolated = indexIsolatedSelections(*snapshot.Isolated)
 	}
-	var sharedTrial string
-	if a.Collector != nil {
-		_, sharedTrial = a.Collector.codexSharedFileChoice()
-	}
+	sharedTrial := a.sharedCodexTrial()
 	rows := make([]Account, 0, len(snapshot.Accounts))
 	for _, source := range snapshot.Accounts {
 		isSharedTarget := source.Tool == "codex" && source.Name == sharedTrial
@@ -126,6 +133,9 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		if !source.SampledSnapshotAt.IsZero() {
 			row.QuotaObservedAt = source.SampledSnapshotAt
 		}
+		if row.Credential != "" {
+			row.SavedAuthObservedAt = snapshot.ObservedAt
+		}
 		if sharedTrial != "" && row.QuotaState == "unavailable" && !isSharedTarget {
 			row.QuotaState = ""
 		}
@@ -135,24 +145,46 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
-	a.revalidateSwitchPreview(rows)
 	if keepManagedLogins {
 		a.retainManagedLogins(rows)
 	}
-	a.replaceOverview(rows)
-	a.isolatedSelections = isolated
+	incompleteAuth := a.retainUnprobedWatchAuthentication(rows, sharedTrial)
+	read := &a.accountInventory
+	protectInventory := !read.observedAt.IsZero() || read.watchConflict
+	differentInventory := (protectInventory || read.cancel != nil) && a.watchInventoryDiffers(a.Accounts, a.isolatedSelections, rows, isolated, sharedTrial)
+	conflict := differentInventory && protectInventory
+	var shared *Reading
 	if snapshot.SharedClaudeUsage != nil {
 		reading := *snapshot.SharedClaudeUsage
 		reading.fromWatch = true
-		a.sharedClaudeUsage = &reading
+		shared = &reading
 	}
+	if conflict {
+		rows = a.updateCompatibleWatchQuota(rows)
+		isolated, shared = a.isolatedSelections, a.sharedClaudeUsage
+	} else {
+		read.watchChangedDuringRead = read.watchChangedDuringRead || differentInventory && read.cancel != nil
+		a.accountPartial = false
+		if !incompleteAuth && !read.watchConflict && read.cancel == nil {
+			read.revalidate = false
+			read.status = ""
+		}
+	}
+	a.revalidateSwitchPreview(rows)
+	a.replaceOverviewRows(rows)
+	if !conflict {
+		a.accountObservedAt = snapshot.ObservedAt
+	}
+	a.isolatedSelections, a.sharedClaudeUsage = isolated, shared
 	a.overviewPending = false
 	a.live = true
 	a.managementCLI = true
 	a.failed = false
-	a.accountPartial = false
-	a.accountObservedAt = snapshot.ObservedAt
+	read.watchAuthIncomplete = incompleteAuth
 	a.reconcile()
+	if conflict {
+		a.requestWatchInventoryConfirmation()
+	}
 	if snapshot.Phase == "complete" && !snapshot.RefreshProjection {
 		a.refreshAutomaticRenewal()
 	}

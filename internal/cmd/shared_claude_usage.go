@@ -123,6 +123,17 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		if !ok || stat.Nlink != 1 || int(stat.Uid) != os.Geteuid() {
 			continue
 		}
+		var providerAt time.Time
+		cached, _ := cache.byAccount(key.tool, key.account)
+		if previous.Source != constants.UsageSourceLocal && quotaRemoteCacheCurrent(cached, now) {
+			providerAt = cached.ObservedAt
+			if cached.ResponseAt.After(providerAt) && !cached.ResponseAt.After(now) {
+				providerAt = cached.ResponseAt
+			}
+			if !info.ModTime().After(providerAt) || info.ModTime().Before(acc.CapturedAt) {
+				continue
+			}
+		}
 		digest := app.claudeSnapshotIdentityDigest(ctx, acc)
 		if digest == "" {
 			continue
@@ -138,13 +149,8 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		if len(fresh) == 0 && (!keepPast || !previous.empty()) {
 			continue
 		}
-		cached, _ := cache.byAccount(key.tool, key.account)
-		if previous.Source != constants.UsageSourceLocal && quotaRemoteCacheCurrent(cached, now) {
-			cachedAt := cached.ObservedAt
-			if cached.ResponseAt.After(cachedAt) && !cached.ResponseAt.After(now) {
-				cachedAt = cached.ResponseAt
-			}
-			if !reading.ModTime.After(cachedAt) || reading.ModTime.Before(acc.CapturedAt) || !slices.ContainsFunc(fresh, func(w usagelimit.Window) bool {
+		if !providerAt.IsZero() {
+			if !reading.ModTime.After(providerAt) || reading.ModTime.Before(acc.CapturedAt) || !slices.ContainsFunc(fresh, func(w usagelimit.Window) bool {
 				return w.ID == constants.UsageWindowFiveHour
 			}) {
 				continue

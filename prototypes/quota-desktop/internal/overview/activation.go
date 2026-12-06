@@ -143,11 +143,10 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 		a.notifyMenuBarQuotaChanged()
 		return
 	}
-	if a.Reader == nil {
+	if a.Reader == nil || a.accountInventory.cancel != nil {
 		return
 	}
 	a.foregroundAttempt = now
-	a.accountInventory.cancelRead()
 	if !tray {
 		a.invalidateSwitchPreview()
 	}

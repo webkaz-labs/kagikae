@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -577,3 +578,55 @@ func TestUsageResetFileProbesOnceThenUsesTheCache(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestCodexDesktopListingRetainsElapsedWindow(t *testing.T) {
+	app := testApp(t, nil)
+	_, st := seedVetoCodex(t, app, "", "")
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
+	}
+	now := app.Now()
+	reset := now.Add(-time.Minute)
+	observed := now.Add(-3 * time.Minute)
+	rollout := filepath.Join(sharedCodexHome(app), "sessions", "rollout-reset.jsonl")
+	writeFile(t, rollout, fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":100,"window_minutes":300,"resets_at":%d},"secondary":{"used_percent":28,"window_minutes":10080,"resets_at":%d}}}}`+"\n", observed.UTC().Format(time.RFC3339), reset.Unix(), now.Add(time.Hour).Unix()))
+	if err := os.Chtimes(rollout, observed, observed); err != nil {
+		t.Fatal(err)
+	}
+	read := func(enabled string) *usageJSON {
+		t.Helper()
+		t.Setenv(constants.QuotaPastWindowsEnv, enabled)
+		code, out := captureStdout(t, func() int {
+			return runLsAccountWithUsage(context.Background(), app, commonOpts{Format: formatJSON}, true)
+		})
+		mustExit(t, constants.ExitOK, code, out)
+		var report lsReport
+		if err := json.Unmarshal([]byte(out), &report); err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range report.Accounts {
+			if row.Tool == constants.ToolCodex && row.Account == "side" && row.Usage != nil {
+				return row.Usage
+			}
+		}
+		t.Fatal("attributed Codex usage missing")
+		return nil
+	}
+	if windows := read("").Windows; len(windows) != 1 || windows[0].ID != constants.UsageWindowSevenDay {
+		t.Fatalf("ordinary ls included an elapsed window: %+v", windows)
+	}
+	local := read("1")
+	if windows := local.Windows; len(windows) != 2 || windows[0].ID != constants.UsageWindowFiveHour || !windows[0].ResetsAt.Equal(reset) {
+		t.Fatalf("desktop ls lost the observed five-hour reset: %+v", windows)
+	}
+	if err := os.Remove(rollout); err != nil {
+		t.Fatal(err)
+	}
+	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
+		Tool: constants.ToolCodex, Account: "side", Origin: constants.UsageOriginLocal,
+		ObservedAt: observed, Windows: append(local.Windows, usagelimit.Window{ID: "window_25", Minutes: 25, UsedPercent: -1, ResetsAt: reset}),
+	}}})
+	if replay := read("1"); replay.Source != constants.UsageSourceCache || !slices.Equal(replay.Windows, local.Windows) {
+		t.Fatalf("cache replay lost valid reset evidence or admitted an invalid window: %+v", replay)
+	}
+}

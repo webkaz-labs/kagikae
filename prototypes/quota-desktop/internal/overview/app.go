@@ -590,8 +590,8 @@ func (a *App) readManagement() {
 	if !a.canReadManagement() || a.managementLoading {
 		return
 	}
-	a.CloseManagement()
-	a.managementProjectEditing = false
+	a.clearDesktopLinkDraft()
+	a.CloseManagementWindow()
 	a.managementCLI = true
 	a.startManagementRead(a.managementScope(), false)
 }

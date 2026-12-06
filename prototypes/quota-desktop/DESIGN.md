@@ -82,8 +82,8 @@ Acceptance checks:
   weekday and time, and percentage on one line at regular widths. Keep the
   countdown available in account detail and hover and keyboard help. Give the
   reset its own line when text scale or width requires it.
-  Below 100%, a known future reset shows a compact countdown beside its period
-  for every account, including inactive accounts and previous readings.
+  Below 100%, a known future reset shows a compact, muted countdown beside
+  its period for every account, including inactive accounts and previous readings.
   The quota tooltip and account detail show the exact reset time.
   The clock shows the next eligible estimate across the filtered list.
   Per-period forecasts are available in the account's expanded evidence and
@@ -161,9 +161,8 @@ Acceptance checks:
   the overview, a missing expected Claude period qualifies for the throttled
   recheck of available records.
   Codex and other providers show their reported windows and quota scope.
-  Put a muted countdown beside a recorded future reset even when its usage
-  reading is old. Once that reset time passes, the cell shows a small reset
-  glyph and a neutral empty track.
+  Once a recorded reset time passes, the cell shows a small reset glyph and a
+  neutral empty track.
   A fixed weekly reset can show a marked estimate. Keep the previous percentage
   in the record and show the estimate and its basis in the reset tooltip.
   Fresh exhausted windows retain the countdown and local reset time.

@@ -26,8 +26,7 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time) {
 		return
 	}
 	if current := row.Usage; current != nil {
-		at := current.readingAt()
-		if !r.view.ResponseAt.After(at) && (!current.managedCodexReplay || !r.view.ResponseAt.Equal(at)) {
+		if !r.view.ResponseAt.After(current.readingAt()) {
 			return
 		}
 	}

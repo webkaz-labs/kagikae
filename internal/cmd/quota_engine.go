@@ -172,7 +172,7 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 	}
 	c.lastTick = start
 	c.scheduleFrom = start
-	cache, writable := c.app.loadDisplayUsageCache(ctx)
+	cache, writable := loadUsageCache(c.app.Paths.UsageCacheFile())
 	cache.discardObsoleteProviderReadings(inventory, now)
 	report.cacheUnreadable = !writable
 	be, backendErr := c.app.secretBackend()
@@ -243,7 +243,6 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		baseline.Accounts = append([]quotaAccount{}, report.Accounts...)
 		baseline.Phase = constants.QuotaPhaseBaseline
 		baseline.ObservedAt = c.app.Now().UTC()
-		projectManagedCodexSnapshot(&baseline, cache.managedCodex)
 		if err := ctx.Err(); err != nil {
 			return report, nil, err
 		}
@@ -587,9 +586,6 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 			report.Accounts[i].SharedLoginObservation = c.app.readClaudeLoginObservation(observationCtx, acc, report.ObservedAt)
 		}
 	}
-	if includeLocalUsage && !clockReversed {
-		projectManagedCodexSnapshot(&report, cache.managedCodex)
-	}
 	return report, samples, ctx.Err()
 }
 
@@ -818,10 +814,9 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	}
 	inventory := captured
 	ctx = secret.WithReadAttemptCache(ctx)
-	cache, cacheReadable := app.loadDisplayUsageCache(ctx)
-	var receipts map[string]managedCodexReceipt
-	if collector != nil {
-		receipts, cache.managedCodex = cache.managedCodex, nil
+	cache, cacheReadable := loadUsageCache(app.Paths.UsageCacheFile())
+	if collector == nil {
+		cache.managedCodex, _ = app.loadManagedCodexReceipts(ctx)
 	}
 	cache.discardObsoleteProviderReadings(inventory, now)
 	var be secret.Backend
@@ -899,7 +894,6 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	if collector != nil {
 		collector.discardAbsentQuotaContinuity(present)
 		collector.retained = next
-		projectManagedCodexSnapshot(&report, receipts)
 	}
 	for i, acc := range captured {
 		report.Accounts[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)

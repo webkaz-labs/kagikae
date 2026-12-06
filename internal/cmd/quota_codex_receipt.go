@@ -124,11 +124,9 @@ func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolA
 			if entry.Origin == constants.UsageOriginRemote && entry.ResponseAt.After(cacheAt) && !entry.ResponseAt.After(now) {
 				cacheAt = entry.ResponseAt
 			}
-			if !cacheAt.After(now) && !cacheAt.Before(receipt.ReceivedAt) && (entry.Origin == constants.UsageOriginRemote || current.empty()) {
-				if existing := usagelimit.Fresh(entry.Windows, now); len(existing) > 0 {
-					views[key] = cachedUsageView(entry, existing, now)
-					continue
-				}
+			if !cacheAt.After(now) && !cacheAt.Before(receipt.ReceivedAt) && (entry.Origin == constants.UsageOriginRemote || current.empty()) &&
+				len(usagelimit.Fresh(entry.Windows, now)) > 0 {
+				continue
 			}
 		}
 		view := receipt.replay(windows)
@@ -142,26 +140,5 @@ func (r managedCodexReceipt) replay(windows []usagelimit.Window) usageView {
 		Source: constants.UsageSourceCache, Delivery: constants.UsageDeliveryCacheReplay,
 		ObservedAt: r.ReceivedAt, Windows: windows, managedCodexReplay: true, cacheOrigin: constants.UsageOriginRemote,
 		hasElapsedCodexWindow: len(windows) != len(r.Windows),
-	}
-}
-
-// Apply receipts to the outgoing snapshot after quota collection has used the
-// original rollout evidence to decide whether to request or record a sample.
-func projectManagedCodexSnapshot(report *quotaSnapshot, receipts map[string]managedCodexReceipt) {
-	for i := range report.Accounts {
-		row := &report.Accounts[i]
-		receipt, found := receipts[row.Account]
-		if row.Tool != constants.ToolCodex || !found || row.generation != accountGeneration(receipt.CapturedAt) ||
-			!receipt.valid(receipt.CapturedAt, report.ObservedAt) || !receipt.ReceivedAt.After(row.Usage.readingAt()) {
-			continue
-		}
-		if windows := usagelimit.Fresh(receipt.Windows, report.ObservedAt); len(windows) > 0 {
-			row.Usage = receipt.replay(windows).report()
-			row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""
-			row.liveFileSampledAt = time.Time{}
-			if row.State == constants.QuotaUnavailable || row.State == constants.QuotaSampled || row.State == constants.QuotaCredentialChanged {
-				row.State = constants.QuotaCacheReplay
-			}
-		}
 	}
 }

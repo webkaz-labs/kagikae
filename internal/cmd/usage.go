@@ -126,11 +126,10 @@ func (v usageView) report() *usageJSON {
 		StatuslineFallback: v.statuslineFallback,
 		Conflicts:          unresolvedStatuslineConflicts(v.Conflicts, windows),
 		Source:             v.Source, ObservedAt: observed,
-		Windows:            normalized,
-		Observation:        observation,
-		recordedAt:         v.RecordedAt,
-		observedAt:         v.ObservedAt,
-		managedCodexReplay: v.managedCodexReplay,
+		Windows:     normalized,
+		Observation: observation,
+		recordedAt:  v.RecordedAt,
+		observedAt:  v.ObservedAt,
 	}
 }
 
@@ -152,13 +151,9 @@ type usageJSON struct {
 	Observation        *usageObservation           `json:"observation,omitempty"`
 	recordedAt         time.Time
 	observedAt         time.Time
-	managedCodexReplay bool
 }
 
 func (u *usageJSON) readingAt() time.Time {
-	if u == nil {
-		return time.Time{}
-	}
 	if u.Observation != nil && u.Observation.At != "" {
 		at, _ := time.Parse(time.RFC3339Nano, u.Observation.At)
 		return at

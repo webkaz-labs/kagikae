@@ -208,6 +208,37 @@ func TestManagedCodexCacheRespectsCaptureAndRolloutTime(t *testing.T) {
 	}
 }
 
+func TestManagedCodexReceiptDoesNotSuppressDueListingRequest(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	capturedAt := app.Now()
+	now := capturedAt.Add(time.Hour)
+	app.Now = func() time.Time { return now }
+	reset := now.Add(time.Hour).Truncate(time.Second)
+	window := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 48, ResetsAt: reset}
+	app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{"main": {
+		CapturedAt: capturedAt, ReceivedAt: now.Add(-30 * time.Minute), Windows: []usagelimit.Window{window},
+	}}, now)
+	window.UsedPercent = 51
+	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
+		Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: capturedAt,
+		ObservedAt: now.Add(-20 * time.Minute), Windows: []usagelimit.Window{window},
+	}}})
+	requests := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		requests++
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolCodex, 70, reset, false)))}, nil
+	})}
+	for attempt := range 2 {
+		report, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false)
+		if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil || len(report.Accounts[0].Usage.Windows) != 1 ||
+			report.Accounts[0].Usage.Windows[0].UsedPercent != 70 || requests != 1 {
+			t.Fatalf("listing %d = %+v, err = %v, requests = %d, want 70%% and one request", attempt+1, report, err, requests)
+		}
+	}
+}
+
 func TestOfficialCodexQuotaRefusesUnverifiedWriterWithoutStartingOne(t *testing.T) {
 	for _, tc := range []struct {
 		name, reason string

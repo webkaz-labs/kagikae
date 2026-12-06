@@ -465,7 +465,7 @@ func (a *App) openDetail(key string) {
 		now := a.Now()
 		for _, row := range a.Accounts {
 			if row.key() == key && a.needsReadingRefresh(row, now) {
-				a.readForeground(false)
+				a.readOverview(false, overviewReadDetail)
 				break
 			}
 		}

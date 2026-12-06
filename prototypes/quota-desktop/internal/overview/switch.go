@@ -376,7 +376,7 @@ func (a *App) applySwitchPlan(inline bool) {
 				if inline {
 					a.readForeground(true)
 				} else {
-					a.readOverview(true, true)
+					a.readOverview(true, overviewReadTray)
 				}
 			}
 			if inline && a.focusTarget == "quick-switch:"+target.Tool+"/"+target.Account {

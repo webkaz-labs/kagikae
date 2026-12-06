@@ -102,13 +102,8 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 	switch providerLabel := a.providerQuotaStateLabel(row); {
 	case row.RequestAuthentication == quotaRequestAuthRejected:
 		update = quotaUpdate{icon: "warning", reason: a.text("quotaRowAuthRejected")}
-		if hasReading {
-			switch row.Usage.Source {
-			case "local":
-				update.reason += " · " + a.text("quotaRetainedLocal")
-			case "cache":
-				update.reason += " · " + a.text("quotaRetainedCache")
-			}
+		if source := a.retainedQuotaSource(row.Usage); source != "" {
+			update.reason += " · " + source
 		}
 		return update
 	case row.QuotaState == "pending" && !a.failed && !a.loading && (a.collectionState == "starting" || a.collectionState == "collecting"):
@@ -169,15 +164,23 @@ func (a *App) quotaUnavailableLabel(row Account) string {
 	case quotaLiveFileUnverified:
 		return a.text("quotaLiveFileUnverified")
 	}
-	if row.Usage != nil && len(row.Usage.Windows) != 0 {
-		switch row.Usage.Source {
-		case "local":
-			return a.text("quotaRetainedLocal")
-		case "cache":
-			return a.text("quotaRetainedCache")
-		}
+	if source := a.retainedQuotaSource(row.Usage); source != "" {
+		return source
 	}
 	return a.text("quotaRowUnavailable")
+}
+
+func (a *App) retainedQuotaSource(reading *Reading) string {
+	if reading == nil || len(reading.Windows) == 0 {
+		return ""
+	}
+	switch reading.Source {
+	case "local":
+		return a.text("quotaRetainedLocal")
+	case "cache":
+		return a.text("quotaRetainedCache")
+	}
+	return ""
 }
 
 func (a *App) quotaEvidenceTime(reading *Reading, layout string) string {

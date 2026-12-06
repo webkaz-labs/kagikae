@@ -90,7 +90,7 @@ func (a *App) rememberedQuotaMeter(c *ui.Context, row Account, period remembered
 	}
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Tooltip(help).Children(func() {
 		if !period.ResetsAt.After(now) {
-			a.overviewResetMeter(c, period.Window, "")
+			a.overviewResetMeter(c, period.Window, a.nextWeeklyResetHint(row, period.Window, now))
 			return
 		}
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.TextMuted).Children(func() {

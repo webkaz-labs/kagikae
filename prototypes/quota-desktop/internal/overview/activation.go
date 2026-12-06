@@ -105,12 +105,21 @@ func (a *App) RefreshMenuBarQuota() {
 		}
 		return
 	}
-	a.readOverview(true, true)
+	a.readOverview(true, overviewReadTray)
 }
 
-func (a *App) readForeground(force bool) { a.readOverview(force, false) }
+type overviewReadOrigin uint8
 
-func (a *App) readOverview(force, tray bool) {
+const (
+	overviewReadForeground overviewReadOrigin = iota
+	overviewReadDetail
+	overviewReadTray
+)
+
+func (a *App) readForeground(force bool) { a.readOverview(force, overviewReadForeground) }
+
+func (a *App) readOverview(force bool, origin overviewReadOrigin) {
+	tray := origin == overviewReadTray
 	if a.closed || !a.cliIntent || a.Publish == nil || a.loading || a.mutationRunning() || a.collectionBusy {
 		return
 	}
@@ -170,7 +179,7 @@ func (a *App) readOverview(force, tray bool) {
 				a.live = true
 				a.managementCLI = true
 				a.reconcile()
-				if !tray {
+				if origin == overviewReadForeground {
 					a.refreshAutomaticRenewal()
 				}
 				if scope != a.managementScope() {

@@ -102,10 +102,13 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 			tt.Advance(30 * time.Second)
 			resetLabel := windowName(oldWindow) + " " + a.text("quotaResetElapsed")
 			after := accountDisclosure(t, tt, name)
+			if hasEstimate := strings.Contains(after.Description, a.text("estimatedNextReset")); hasEstimate != (tc.period == "seven_day") {
+				t.Fatalf("unexpected reset estimate in the retained period help: %q", after.Description)
+			}
 			if !strings.Contains(after.Description, resetLabel) || !tt.HasText(resetLabel) ||
 				before.Bounds.H != after.Bounds.H || tt.HasText(previous) || tt.HasText("—") || tt.HasText(value) || tt.HasText("≈") ||
 				len(currentWindows(a.Accounts[0], now)) != 1 {
-				t.Fatal("at the reset the prior period must have an empty track, no current value and no forecast", tt.Texts())
+				t.Fatal("the elapsed period must have an empty track and show no current value or inline estimate", tt.Texts())
 			}
 			// A failed read keeps the presentation, and a successfully observed
 			// new window wins over all retained evidence.

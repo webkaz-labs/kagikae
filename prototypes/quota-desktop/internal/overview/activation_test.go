@@ -249,15 +249,23 @@ func TestOverviewActivationCoalescesAndWatchWins(t *testing.T) {
 	}
 	a.back()
 	a.Accounts[0].Usage = nil
+	a.renewalPresented = true
+	a.ConfigureAutomaticRenewal(runner.SwitchRun(reader.run))
 	a.openDetail(key)
-	a.ActivateOverview()
 	select {
-	case <-requests:
+	case r := <-requests:
+		if !reflect.DeepEqual(r.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+			t.Fatal(r)
+		}
 	case <-time.After(time.Second):
 		t.Fatal("opening detail for a missing reading did not request refresh")
 	}
 	replies <- runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[]}`)}
 	drainCollection(t, queue, func() bool { return !a.loading })
+	if a.automaticRenewal.request != nil || a.claudeRenewal.request != nil {
+		t.Fatal("opening quota detail requested automatic renewal status")
+	}
+	a.ConfigureAutomaticRenewal(nil)
 	if !a.live || len(a.Accounts) != 0 || a.failed {
 		t.Fatal("empty successful projection not accepted")
 	}

@@ -120,7 +120,7 @@ var messages = map[string][2]string{
 	"quotaRetainedCache":                 {"Saved reading", "保存済みの記録"},
 	"quotaRetainedLocal":                 {"Local tool reading", "ツールの記録"},
 	"quotaAuthSnapshotTime":              {"Quota snapshot time", "利用枠のスナップショット時刻"},
-	"quotaRowUnavailable":                {"No quota reading available", "利用枠の記録なし"},
+	"quotaRowUnavailable":                {"Current quota unknown", "現在の利用枠は不明"},
 	"quotaLiveFileNotSelected":           {"Outside the Codex isolated selection", "Codexの独立環境の選択対象外"},
 	"quotaLiveFileUnverified":            {"Could not verify the current Codex login", "現在のCodex認証を確認できず"},
 	"quotaLiveFileSampled":               {"Quota fetched with verified Codex file login", "確認済みの Codex ファイル認証で利用枠を取得"},

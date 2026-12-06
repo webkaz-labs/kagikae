@@ -732,6 +732,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		description := a.rememberedQuotaDescription(period, now)
 		if !period.ResetsAt.After(now) {
 			description = a.text("quotaResetElapsed") + " · " + description
+			if hint := a.nextWeeklyResetHint(row, period.Window, now); hint != "" {
+				description += " · " + hint
+			}
 		}
 		details = append(details, windowName(period.Window)+" "+description)
 	}

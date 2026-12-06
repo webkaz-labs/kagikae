@@ -78,7 +78,7 @@ func (a *App) startCollection(afterAccountMutation bool) {
 					a.failed = true
 					a.readForeground(true)
 				} else if readAfterMutation {
-					a.readOverview(true, true)
+					a.readOverview(true, overviewReadTray)
 				} else if a.watchRefreshPending {
 					a.failWatchRefresh()
 				}

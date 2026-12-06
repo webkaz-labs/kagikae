@@ -41,7 +41,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 		if !a.switchPreviewing && (a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed) {
 			a.switchPreviewButton(c, switchPreviewKey)
 			if a.accountInventory.watchConflict {
-				a.quickSwitchReadAction(c)
+				a.switchInventoryReadAction(c)
 				a.switchInventoryConfirmationStatus(c)
 			}
 		}

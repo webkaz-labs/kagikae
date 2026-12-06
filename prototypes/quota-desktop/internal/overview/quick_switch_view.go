@@ -41,7 +41,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 	}
 	target, ok := a.switchTarget()
 	canRead := !a.switchApplying && (a.Reader != nil || a.LiveSource != nil) &&
-		(a.accountInventory.watchConflict || a.quickSwitchTarget == nil && a.switchResult != nil || a.quickSwitchTarget != nil && !ok)
+		(a.quickSwitchTarget == nil && a.switchResult != nil || a.quickSwitchTarget != nil && !ok)
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(t.Space(2)).Gap(t.Space(1.5)).Children(func() {
 		back := managementIconAction(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack")).
 			Description(a.text("backToAccounts")).Tooltip(a.text("backToAccounts")).
@@ -56,7 +56,9 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			title = "quickSwitchResultTitle"
 		}
 		ui.Text(c, a.text(title)).Grow(1).Bold().FontSize(t.Rem(1.05)).Role(ui.RoleHeading).Level(1)
-		if canRead {
+		if a.accountInventory.watchConflict && a.quickSwitchTarget != nil {
+			a.switchInventoryReadAction(c)
+		} else if canRead {
 			a.quickSwitchReadAction(c)
 		}
 	})
@@ -206,7 +208,13 @@ func (a *App) quickSwitchReadAction(c *ui.Context) {
 		}
 	}
 	managementIconAction(c.Key("quick-switch-read"), "refresh", a.text(label)).
-		Disabled(a.loading || a.quickSwitchReadCancel != nil || a.accountInventory.cancel != nil || a.mutationRunning() || a.collectionBusy).OnClick(a.readQuickSwitchResult)
+		Disabled(a.loading || a.quickSwitchReadCancel != nil || a.mutationRunning() || a.collectionBusy).OnClick(a.readQuickSwitchResult)
+}
+
+func (a *App) switchInventoryReadAction(c *ui.Context) {
+	managementIconAction(c.Key("switch-inventory-read"), "refresh", a.text("quickSwitchReadState")).
+		Disabled(a.loading || a.accountInventory.cancel != nil || a.mutationRunning() || a.collectionBusy).
+		OnClick(func() { a.readAccountInventory(true) })
 }
 
 func (a *App) switchInventoryConfirmationStatus(c *ui.Context) {

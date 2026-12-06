@@ -556,6 +556,18 @@ func TestQuickSwitchReadbackWaitsForItsOwnInventoryDuringCollection(t *testing.T
 		a.quickSwitchReadCancel != nil || !a.Accounts[0].Active || a.Accounts[0].Name != "main" {
 		t.Fatal("explicit readback borrowed or replaced the watch selection", a.quickSwitchReadStatus)
 	}
+	a.accountInventory.watchConflict = true
+	_, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	a.accountInventory.cancel = cancel
+	view.Frame()
+	if err := view.Click(a.text("quickSwitchCheckLocalSelection")); err != nil {
+		t.Fatal("an inventory check must not disable the completed result's selection check", err)
+	}
+	receiveUpdate(t, updates)()
+	if a.quickSwitchReadStatus != "quickSwitchSelectionMatches" || a.quickSwitchObservedSelection.Account != "side" || !a.accountInventory.watchConflict {
+		t.Fatal("the completed result check did not preserve its independent readback and feedback", a.quickSwitchReadStatus)
+	}
 }
 
 func TestQuickSwitchReviewIndependentOfManagement(t *testing.T) {

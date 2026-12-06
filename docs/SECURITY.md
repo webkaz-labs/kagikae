@@ -486,7 +486,10 @@ Codex account on scheduled ticks. The in-memory scheduled inventory retains
 the saved-login probes for other accounts. Stdin refreshes in this mode use
 the local/cache projection and the saved-login routes. The selection, store
 configuration, expiry and identity checks for either underlying file route
-apply before the GET.
+apply before the GET. When app startup inherits the same account's canonical
+`kae run` home, shared-file eligibility follows the recorded global selection
+and reads the verified default shared store. The launch home itself supplies
+no credential to this route.
 
 The explicit `--codex-shared-file ACCOUNT` trial selects only the named
 Codex registration. Require the same recorded shared selection in the tick

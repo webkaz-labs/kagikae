@@ -1319,7 +1319,8 @@ func TestForecastSyntheticViews(t *testing.T) {
 				if !tt.HasText(compactDeadline) || !strings.Contains(account.Description, a.text("savedAuthExpiring")) {
 					t.Fatal("compact deadline or recorded expiry classification missing")
 				}
-				if !tt.HasText(a.text("codexLoginUnverified")) || !strings.Contains(limit.Description, a.text("authStale")) || tt.HasText(a.text("authUnknown")) {
+				if tt.HasText(a.text("codexLoginUnverified")) || !strings.Contains(limit.Description, a.text("codexLoginUnverified")) ||
+					!strings.Contains(limit.Description, a.text("authStale")) || tt.HasText(a.text("authUnknown")) {
 					t.Fatal("Codex login status and saved expiry should stay separate")
 				}
 				writeTestPNG(t, os.Getenv("KAE_FORECAST_SYNTHETIC_RENDERS"), name, tt.Image())

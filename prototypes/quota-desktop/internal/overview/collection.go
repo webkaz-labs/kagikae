@@ -221,7 +221,8 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[key] || a.Forecasts == nil || !slices.Contains([]string{"sampled", "cooldown", "cache_replay", "unavailable", "request_failed", "credential_changed", "clock_reversed", "pending"}, a.State) || (a.Active != nil) != (v.SelectionState == "known") {
 			return quotaSnapshot{}, errRead
 		}
-		if a.State == "pending" && v.Phase != "baseline" || v.Phase == "baseline" && len(a.Forecasts) != 0 {
+		if a.State == "pending" && v.Phase != "baseline" ||
+			v.Phase == "baseline" && (len(a.Forecasts) != 0 || a.State == "sampled" || a.State == "credential_changed") {
 			return quotaSnapshot{}, errRead
 		}
 		seen[key] = true

@@ -628,7 +628,11 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 		return a.text("reloginAction"), a.credentialDescription(row), false
 	}
 	if a.live && row.Tool == "codex" {
-		return a.codexLoginLabel(row), a.credentialDescription(row), false
+		label := ""
+		if row.ManagedLogin == codexLoginSignedIn || row.ManagedLogin == codexLoginRequired {
+			label = a.codexLoginLabel(row)
+		}
+		return label, a.credentialDescription(row), false
 	}
 	if a.live && usesClaudeSharedLoginForWarning(row) {
 		selected := row.SharedConfigLoginAt.Local()
@@ -675,7 +679,7 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 	if checked := a.credentialCheckedLabel(row); checked != "" {
 		fields = append(fields, checked)
 	}
-	return label, strings.Join(append(fields, a.text("authSessionState")), " · "), dated
+	return label, strings.Join(append(fields, a.loginStatusDescription(row)), " · "), dated
 }
 
 func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots int) {

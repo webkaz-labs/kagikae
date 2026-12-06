@@ -117,6 +117,7 @@ var messages = map[string][2]string{
 	"quotaRowFailed":                     {"Last request failed", "前回の取得に失敗"},
 	"quotaRowCredentialChanged":          {"Credentials changed · forecast restarted", "認証変更・予測を再計測"},
 	"quotaRowAuthRejected":               {"Quota request rejected (401)", "利用枠の取得時に認証を拒否（401）"},
+	"quotaRequestAuthAccepted":           {"Authentication accepted for quota", "利用枠の取得時に認証を確認"},
 	"quotaRetainedCache":                 {"Saved reading", "保存済みの記録"},
 	"quotaRetainedLocal":                 {"Local tool reading", "ツールの記録"},
 	"quotaAuthSnapshotTime":              {"Quota snapshot time", "利用枠のスナップショット時刻"},
@@ -510,7 +511,7 @@ var messages = map[string][2]string{
 	"codexLoginSignedIn":   {"Signed in", "ログイン済み"},
 	"codexLoginRequired":   {"Sign in again", "再ログインが必要"},
 	"codexLoginUnverified": {"Login unverified", "状態未確認"},
-	"codexManagedLogin":    {"Codex shared-config login", "Codex 共有設定でのログイン"},
+	"codexManagedLogin":    {"Codex shared App Server login", "Codex 共有 App Server のログイン"},
 
 	"savedAuthStale":                   {"Saved auth stale", "古い保存認証"},
 	"savedAuthExpired":                 {"Saved credentials expired", "保存済み認証の期限切れ"},

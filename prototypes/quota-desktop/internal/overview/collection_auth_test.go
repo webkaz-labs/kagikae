@@ -367,7 +367,8 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			}
 			auth := a.loginStatusDescription(a.Accounts[0])
 			verifiedAt := a.Accounts[0].Usage.Observation.At.Local().Format(localDateTimeSeconds)
-			if !strings.Contains(auth, tc.label+" · "+verifiedAt) || !strings.Contains(auth, a.text("codexLoginUnverified")) || strings.Contains(auth, a.text("codexLoginSignedIn")) {
+			if !strings.Contains(auth, tc.label+" · "+verifiedAt) || !strings.Contains(auth, "App Server") ||
+				!strings.Contains(auth, a.text("codexLoginUnverified")) || strings.Contains(auth, a.text("codexLoginSignedIn")) {
 				t.Fatalf("file response failed to preserve its time or asserted an active managed login: %q", auth)
 			}
 			responseLabel := a.Accounts[0].Usage.Observation.At.Local().Format("01/02 15:04")
@@ -389,6 +390,29 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			if view.HasText(tc.label) || view.HasText(a.text("sourceCache")) || !view.HasText(a.text("sourceProvider")) || !view.HasText(tc.forecastLabel) {
 				t.Fatal("an unmarked snapshot retained trial provenance or lost its forecast state")
 			}
+			if _, description, _ := a.quotaAuthLabel(a.Accounts[0]); !strings.Contains(description, a.text("quotaRequestAuthAccepted")+" · "+verifiedAt) ||
+				!strings.Contains(description, a.text("codexLoginUnverified")) {
+				t.Fatalf("provider response and managed login need separate evidence: %q", description)
+			}
+			for _, change := range []struct{ from, to string }{
+				{`"source":"cache"`, `"source":"local"`},
+				{`"state":"` + tc.state + `"`, `"state":"cache_replay"`},
+				{windows, "[]"},
+			} {
+				inconsistent := strings.NewReplacer(change.from, change.to, forecast, `"forecasts":[]`).Replace(unmarked)
+				decoded, err := decodeQuota([]byte(inconsistent))
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyQuota(decoded)
+				if description := a.loginStatusDescription(a.Accounts[0]); strings.Contains(description, a.text("quotaRequestAuthAccepted")) {
+					t.Fatalf("inconsistent quota reading supplied authentication evidence: %q", description)
+				}
+			}
+			baseline := strings.NewReplacer(`"phase":"complete"`, `"phase":"baseline"`, forecast, `"forecasts":[]`).Replace(unmarked)
+			if _, err := decodeQuota([]byte(baseline)); err == nil {
+				t.Fatal("accepted a sampled quota result in a request-free baseline")
+			}
 			replayJSON := strings.NewReplacer(
 				`"state":"`+tc.state+`"`, `"state":"cache_replay"`,
 				`"delivery":"remote_response","time_basis":"client_response","at":"`+responseAt+`"`,
@@ -402,6 +426,9 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			view.Frame()
 			if !view.HasText(a.text("sourceCache")) || view.HasText(a.text("sourceProvider")) || view.HasText(tc.label) {
 				t.Fatal("cache replay was not identified as saved information", view.Texts())
+			}
+			if _, description, _ := a.quotaAuthLabel(a.Accounts[0]); strings.Contains(description, a.text("quotaRequestAuthAccepted")) {
+				t.Fatalf("cache replay supplied authentication evidence: %q", description)
 			}
 			rollbackJSON := strings.NewReplacer(snapshotAt, "2026-11-16T08:59:59Z", forecast, `"forecasts":[]`).Replace(unmarked)
 			rolledBack, err := decodeQuota([]byte(rollbackJSON))
@@ -568,10 +595,10 @@ func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
 	const snapshot = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"codex","account":"main","state":"unavailable","forecasts":[]`
 	a := testApp()
 	a.Japanese = true
-	for _, tc := range []struct{ fields, label string }{
-		{`,"managed_login":"signed_in"`, "ログイン済み"},
-		{`,"managed_login":"login_required"`, "再ログインが必要"},
-		{"", "状態未確認"},
+	for _, tc := range []struct{ fields, badge, label string }{
+		{`,"managed_login":"signed_in"`, "ログイン済み", "ログイン済み"},
+		{`,"managed_login":"login_required"`, "再ログインが必要", "再ログインが必要"},
+		{"", "", "状態未確認"},
 	} {
 		s, err := decodeQuota([]byte(snapshot + tc.fields + `}]}`))
 		if err != nil {
@@ -579,10 +606,10 @@ func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
 		}
 		a.applyQuota(s)
 		label, description, _ := a.quotaAuthLabel(a.Accounts[0])
-		if label != tc.label || !strings.Contains(description, tc.label) ||
+		if label != tc.badge || !strings.Contains(description, a.text("codexManagedLogin")+" · "+tc.label) ||
 			!strings.Contains(description, "保存済み認証の期限目安なし") ||
 			!strings.Contains(description, a.text("codexSavedAuthNoEstimate")) {
-			t.Fatalf("overview=%q, description=%q; want %q with separate saved deadline", label, description, tc.label)
+			t.Fatalf("overview=%q, description=%q; want badge %q and %q with separate saved deadline", label, description, tc.badge, tc.label)
 		}
 		if tc.fields != "" && s.validLocalOnly() {
 			t.Fatal("local-only protocol accepted a managed server observation")

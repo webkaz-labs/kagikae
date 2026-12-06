@@ -929,16 +929,27 @@ func (a *App) codexLoginLabel(row Account) string {
 }
 
 func (a *App) loginStatusDescription(row Account) string {
-	if a.live && row.Tool == "codex" {
-		status := a.text("codexManagedLogin") + " · " + a.codexLoginLabel(row)
-		if row.LiveFileStatus == quotaLiveFileSampled {
-			if at := row.quotaResponseAt(a.Now()); !at.IsZero() {
-				status += " · " + a.text("quotaLiveFileSampled") + " · " + at.Local().Format(localDateTimeSeconds)
-			}
-		}
+	status := a.text("authSessionState")
+	if !a.live {
 		return status
 	}
-	return a.text("authSessionState")
+	if row.Tool == "codex" {
+		status = a.text("codexManagedLogin") + " · " + a.codexLoginLabel(row)
+	}
+	if (row.QuotaState == "sampled" || row.QuotaState == "credential_changed") &&
+		row.RequestAuthentication == "" && row.Usage != nil && row.Usage.Source == "cache" &&
+		len(row.Usage.Windows) != 0 && !a.preSwitchUsage(row) {
+		at := row.quotaResponseAt(a.Now())
+		if at.IsZero() {
+			return status
+		}
+		evidence := a.text("quotaRequestAuthAccepted")
+		if row.LiveFileStatus == quotaLiveFileSampled {
+			evidence = a.text("quotaLiveFileSampled")
+		}
+		status += " · " + evidence + " · " + at.Local().Format(localDateTimeSeconds)
+	}
+	return status
 }
 
 func (a *App) sharedLoginDescription(row Account) string {

@@ -153,7 +153,7 @@ func TestSubscriptionUsageComparesWindowsOnOneAccountRow(t *testing.T) {
 	}
 }
 
-func TestSubscriptionUsageShowsDisputedWindowBesideWeekly(t *testing.T) {
+func TestSubscriptionUsageShowsKnownResetBesideWeekly(t *testing.T) {
 	l10ntest.UseJapanese(t)
 	withTerminalColumns(t, 48)
 	windows := limitCellWindows()
@@ -167,8 +167,11 @@ func TestSubscriptionUsageShowsDisputedWindowBesideWeekly(t *testing.T) {
 		printSubscriptionUsage(items, limitCellNow, false, true)
 		return 0
 	})
+	if strings.Contains(out, "不一致") {
+		t.Fatalf("unexpected visible conflict label:\n%s", out)
+	}
 	for _, line := range strings.Split(out, "\n") {
-		if strings.Contains(line, "不一致 (2h13m)") && strings.Contains(line, "95% (3d4h)") {
+		if strings.Contains(line, "- (2h13m)") && strings.Contains(line, "95% (3d4h)") {
 			return
 		}
 	}

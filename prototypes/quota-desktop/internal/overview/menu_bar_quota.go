@@ -228,7 +228,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 	for i, id := range ids {
 		if reset := reading.conflictReset(id); reset.After(now) {
 			missing = true
-			omissions = append(omissions, periodLabels[i]+" · "+a.text("statuslineConflict")+" · "+a.statuslineConflictHint(reset))
+			omissions = append(omissions, periodLabels[i]+" · "+a.statuslineConflictHint(reset))
 			if status.NextChange.IsZero() || reset.Before(status.NextChange) {
 				status.NextChange = reset
 			}

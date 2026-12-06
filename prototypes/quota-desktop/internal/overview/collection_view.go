@@ -194,9 +194,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 		}
 		for _, conflict := range row.Usage.WindowConflicts {
 			if conflict.ResetsAt.After(now) {
-				hint := a.statuslineConflictHint(conflict.ResetsAt)
-				ui.Text(c, windowName(Window{ID: conflict.ID})+" · "+a.text("statuslineConflict")).
-					FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus).Description(hint).Tooltip(hint)
+				a.overviewMeter(c, row, Window{ID: conflict.ID}, false, false, now)
 			}
 		}
 	}

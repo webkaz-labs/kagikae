@@ -489,7 +489,7 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		if row.Usage != nil {
 			var usage string
 			usage, forecasts = quotaUsageText(row.Usage.Windows, forecasts, report.ObservedAt)
-			for _, part := range append(row.Usage.conflictParts(report.ObservedAt), row.Usage.statuslineParts(report.ObservedAt)...) {
+			for _, part := range append(conflictParts(row.Usage.Conflicts, report.ObservedAt), row.Usage.statuslineParts(report.ObservedAt)...) {
 				if usage == "" {
 					usage = part.Text()
 				} else {

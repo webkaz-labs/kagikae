@@ -366,7 +366,7 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 		value, description, color = usagePercent(w.Used), a.resetDescription(w, now, old), meterColor(c, w, old)
 	} else if reset := row.Usage.conflictReset(w.ID); reset.After(now) {
 		deadline = reset
-		value, description = a.text("statuslineConflict"), a.statuslineConflictHint(reset)
+		description = a.statuslineConflictHint(reset)
 	}
 	countingDown := deadline.After(now)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {

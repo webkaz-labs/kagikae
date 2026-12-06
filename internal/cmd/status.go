@@ -572,7 +572,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			age = dim(l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed))), color)
 			hasAge = true
 		}
-		parts := append(usagelimit.Parts(usage.Windows, now), usage.conflictParts(now)...)
+		parts := append(usagelimit.Parts(usage.Windows, now), conflictParts(usage.Conflicts, now)...)
 		parts = append(parts, usage.statuslineParts(now)...)
 		for _, part := range parts {
 			cell := subscriptionWindowCell(part, color, full)
@@ -678,15 +678,15 @@ func (u *usageJSON) statuslineParts(now time.Time) []usagelimit.Part {
 	return parts
 }
 
-func (u *usageJSON) conflictParts(now time.Time) []usagelimit.Part {
+func conflictParts(conflicts []usagelimit.WindowConflict, now time.Time) []usagelimit.Part {
 	var parts []usagelimit.Part
-	for _, conflict := range u.Conflicts {
+	for _, conflict := range conflicts {
 		if !conflict.ResetsAt.After(now) {
 			continue
 		}
 		window := usagelimit.Window{ID: conflict.ID}
 		parts = append(parts, usagelimit.Part{
-			Label: window.Label(), Percent: l10n.Sprintf("conflicting readings"), Level: usagelimit.LevelHigh,
+			Label: window.Label(), Percent: "-",
 			ResetsAt: conflict.ResetsAt, Reset: usagelimit.CompactDuration(conflict.ResetsAt.Sub(now)),
 		})
 	}
@@ -701,7 +701,10 @@ func subscriptionWindowCell(part usagelimit.Part, color, full bool) string {
 	case usagelimit.LevelHigh:
 		status = constants.StatusWarn
 	}
-	cell := paint(status, part.Percent, color)
+	cell := dimUnknown(part.Percent, color)
+	if part.Percent != "-" {
+		cell = paint(status, part.Percent, color)
+	}
 	reset := part.Reset
 	if full {
 		at := subscriptionResetAt(part.ResetsAt)

@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- Claude account listings and the menu-bar app flag conflicting statusline
-  percentages per reset window. JSON can include `window_conflicts` for the
-  affected periods.
+- Claude account listings and the menu-bar app show the verified usage for each
+  window. If the statusline readings disagree and no verified value is available,
+  the affected window keeps its reset time while its usage is unknown. JSON reports
+  the affected periods in `window_conflicts`.
 
 - The Native quota watch can replace stale Codex quota from a verified
   terminal-local App Server when automatic Codex login maintenance is enabled.

@@ -343,10 +343,12 @@ Acceptance checks:
   matching evidence, conflicting inventory, a credential or selection change,
   or stopping collection. The compact quota confirmation is also withheld
   while account inventory is in conflict.
-- A conflicting account-owned Claude statusline window shows a compact conflict
-  state and retains its reset time. Apply it to the overview, detail, and menu
-  meter for that period. Keep an independently verified provider window and
-  the other valid period visible. A new reset window can display its own value.
+- Show the independently verified provider percentage for each Claude window
+  when available. If local statusline readings disagree for a window, keep
+  its meter empty and its reset countdown visible in the overview and details.
+  The menu bar uses its unknown gauge. Explain the missing percentage in the
+  period's tooltip and accessibility description. The other valid period stays
+  visible, and a new reset window can display its own value.
 - The regular provider-enabled watch can read Codex quota from the account's
   verified terminal-local App Server when Codex automatic login maintenance is
   enabled. Overview activation can request a first

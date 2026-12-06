@@ -67,10 +67,10 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 				status := a.MenuBarQuota()
 				tt := ui.NewTesterWith(a.View, 360, 620, ui.TesterOptions{Now: testNow})
 				disc := accountDisclosure(t, tt, "claude / main")
-				if !tt.HasText("不一致") || !tt.HasText("1時間") || !strings.Contains(disc.Description, "ステータスライン") || strings.Contains(disc.Description, "89%") ||
+				if strings.Contains(strings.Join(tt.Texts(), " "), "不一致") || !tt.HasText("—") || !tt.HasText("1時間") || !strings.Contains(disc.Description, "ステータスライン") || strings.Contains(disc.Description, "89%") ||
 					tt.HasText("89%") || !tt.HasText("34%") ||
 					status.Periods[0].Known || status.Periods[1].Known != (windows != "") || !strings.Contains(status.Description, "5h") ||
-					!strings.Contains(status.Description, "不一致") || !a.needsReadingRefresh(row, testNow) || len(a.limitEvents(testNow)) != 0 {
+					!strings.Contains(status.Description, a.text("statuslineConflictHint")) || !a.needsReadingRefresh(row, testNow) || len(a.limitEvents(testNow)) != 0 {
 					t.Fatalf("overview/tray conflict presentation: %v, %+v, %v", tt.Texts(), status, disc.Description)
 				}
 				if windows == "" {
@@ -81,13 +81,14 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 					}
 				}
 				detail := ui.NewTesterWith(func(c *ui.Context) { a.detail(c, &row, testNow, true) }, 360, 620, ui.TesterOptions{Now: testNow})
-				if !detail.HasText("5h · 不一致") || strings.Contains(strings.Join(detail.Texts(), " "), "89%") {
+				text := strings.Join(detail.Texts(), " ")
+				if !detail.HasText("—") || !detail.HasText("1時間") || strings.Contains(text, "不一致") || strings.Contains(text, "89%") {
 					t.Fatalf("detail reclaimed a conflicted window: %v", detail.Texts())
 				}
 			}
 			a.Now = func() time.Time { return testNow.Add(time.Hour) }
 			expired := a.MenuBarQuota()
-			if expired.Periods[0].Known || strings.Contains(expired.Description, "不一致") || !expired.Periods[1].Known {
+			if expired.Periods[0].Known || strings.Contains(expired.Description, a.text("statuslineConflictHint")) || !expired.Periods[1].Known {
 				t.Fatalf("expired conflict: %+v", expired)
 			}
 			a.Now = func() time.Time { return testNow }

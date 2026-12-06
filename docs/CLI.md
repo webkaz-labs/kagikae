@@ -4031,8 +4031,9 @@ Each account gets one row with adjacent `5h` and `7d` columns. For example,
 In `kae ls` and `kae accounts`, a `*` marks the active account. Account/tool order
 follows the account table.
 Additional windows, such as `90m`, appear with their labels in `Other windows`.
-Missing windows show `-` in the usual columns. A row without a reading says
-`no reading`.
+Missing windows show `-` in the usual columns. When Claude statusline readings
+disagree and only the reset is known, the countdown remains visible, for
+example `- (2h13m)`. A row without a reading says `no reading`.
 
 Reset countdowns use the two largest time units (`3d4h`, `2h13m`, `45m`; under
 a minute reads `1m`). A window with no reset time shows just the percentage

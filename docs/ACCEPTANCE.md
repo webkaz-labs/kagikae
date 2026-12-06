@@ -1260,6 +1260,13 @@ The cached CLI then showed 97% used for the same five-hour period at 14:48 UTC.
 After the 14:50 UTC reset the five-hour value was absent. The weekly reading
 went from 29% to 21% and back to 29% by 14:53 UTC with the same weekly reset.
 
+The next desktop readback at 15:27 UTC returned `dated` for the active Claude
+account and both inactive accounts through the opted-in cached CLI report. The
+inactive accounts still had only their previous weekly windows. The renewal
+preview continued to report `managed_keychain_unverified` for each of these
+accounts. This verifies the current deadline observations independently of
+unattended credential access for a new quota read.
+
 On 2026-12-01, a confined Claude Code 2.1.330 `/usage` trial began with
 30 seconds of access-token lifetime. Its loopback provider accepted one
 renewal before expiry. Claude Code wrote the new access and refresh pair

@@ -139,7 +139,6 @@ var messages = map[string][2]string{
 	"previousPeriodHint":                 {"The recorded reset times have passed. Current capacity is unknown. Open details for the recorded dates and reset times.", "記録上のリセット時刻を過ぎました。現在の残量は不明です。詳細で記録の日時とリセット日時を確認できます。"},
 	"overviewPending":                    {"Waiting for the first CLI reading…", "CLI の最初の記録を取得中です。"},
 	"previousOverview":                   {"Previous overview", "前回の概要"},
-	"statuslineConflict":                 {"Conflict", "不一致"},
 	"statuslineConflictHint":             {"Claude statusline readings disagree for this reset. Usage is unknown.", "同じリセット日時のステータスライン記録で使用率が一致しません。"},
 	"previousReading":                    {"Previous", "前回の記録"},
 	"previousScope":                      {"Recorded names and usage only; current login and capacity are unknown.", "記録時の名前と使用率です。現在のログイン先や残量は不明です。"},

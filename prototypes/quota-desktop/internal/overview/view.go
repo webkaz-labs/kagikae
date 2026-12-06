@@ -986,17 +986,6 @@ func (a *App) summary(row Account, now time.Time) string {
 		windows = pastWindows(row, now)
 	}
 	if len(windows) == 0 {
-		var conflicts []string
-		if row.Usage != nil {
-			for _, conflict := range row.Usage.WindowConflicts {
-				if conflict.ResetsAt.After(now) {
-					conflicts = append(conflicts, windowName(Window{ID: conflict.ID})+" "+a.text("statuslineConflict"))
-				}
-			}
-		}
-		if len(conflicts) != 0 {
-			return strings.Join(conflicts, " · ")
-		}
 		return a.text("noReading")
 	}
 	out := ""

@@ -363,7 +363,12 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 		at = at.Add(time.Minute)
 		input := fmt.Appendf(nil, `{"session_id":"SESSION-CANARY","prompt_id":"PROMPT-CANARY","rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":29,"resets_at":%d}}}`, step.used, reset.Unix(), weeklyReset.Unix())
 		summary, err := formatClaudeStatusline(input, at, destination)
-		if err != nil || strings.Contains(summary, "readings conflict") != step.conflict {
+		short := fmt.Sprintf("5h %d%%", step.used)
+		if step.conflict {
+			short = "5h -"
+		}
+		short += " (" + usagelimit.CompactDuration(reset.Sub(at)) + ")"
+		if err != nil || !strings.Contains(summary, short) || !strings.Contains(summary, "7d 29%") || strings.Contains(summary, "conflict") {
 			t.Fatalf("step %d: %q, %v", i, summary, err)
 		}
 		if err := os.Chtimes(record, at, at); err != nil {
@@ -391,6 +396,13 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 		if err != nil || len(watch.Accounts) != 1 || watch.Accounts[0].Usage == nil || len(watch.Accounts[0].Usage.Conflicts) != 1 ||
 			len(watch.Accounts[0].Forecasts) != 0 {
 			t.Fatalf("watch=%+v err=%v", watch, err)
+		}
+		_, text := captureStdout(t, func() int {
+			printQuotaSnapshot(watch)
+			return 0
+		})
+		if !strings.Contains(text, short) || !strings.Contains(text, "7d 29%") || strings.Contains(text, "conflict") {
+			t.Fatalf("step %d watch text: %q", i, text)
 		}
 		raw := readFile(t, record)
 		if strings.Contains(raw, "SESSION-CANARY") || strings.Contains(raw, "PROMPT-CANARY") {

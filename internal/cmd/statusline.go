@@ -240,10 +240,10 @@ func formatClaudeStatusline(input []byte, now time.Time, destination func() clau
 	if err != nil {
 		return "", l10n.Errorf("cannot write Claude statusline usage")
 	}
-	summary := usagelimit.FormatAt(reading.Windows, now)
-	for _, conflict := range reading.Conflicts {
-		label := (usagelimit.Window{ID: conflict.ID}).Label()
-		summary = strings.TrimSpace(summary + " " + l10n.Sprintf("%s readings conflict", label))
+	parts := append(usagelimit.Parts(reading.Windows, now), conflictParts(reading.Conflicts, now)...)
+	var values []string
+	for _, part := range parts {
+		values = append(values, part.Text())
 	}
-	return summary, nil
+	return strings.Join(values, usagelimit.Separator), nil
 }

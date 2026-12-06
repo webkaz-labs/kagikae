@@ -515,10 +515,10 @@ file eligible. An uninterrupted quick restart can still reuse recent points.
 
 The [credential-source feasibility check](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 covers strict user and workspace matching and the selected file through the
-explicit Codex watch trial. Scheduled acquisition reads that store. Request-free
-refresh projects retained usage with its original timestamp. Validate real
-rotation and forecast continuity before deciding whether to enable the trial
-by default.
+explicit Codex watch trial. The normal overview watch can also use either
+eligible selected Codex file on scheduled ticks. Request-free refresh projects
+retained usage with its original timestamp. Validate real rotation and forecast
+continuity across the selected routes. See [kae quota Semantics](CLI.md#kae-quota-semantics).
 The explicit shared-file watch is scoped to one already-selected account in
 the default Codex home, as defined in [Quota collection](SECURITY.md#quota-collection).
 App Settings exposes this trial and keeps the full inventory visible. The

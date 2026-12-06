@@ -790,8 +790,11 @@ remain in account details.
 The native CLI children opt in to optional Codex quota recording
 times. Account details show a supplied recording time and make the original
 file update time available in the tooltip and accessibility description. Use
-the recording time for the display's stale state. Without recording time, show
-the file update time and the unknown reading time in details.
+the recording time for the display's stale state. An older dated rollout can
+give way to a current provider reading from the same account capture, as
+described under [Subscription windows in listings](../../docs/CLI.md#subscription-windows-in-listings).
+Without recording time, show the file update time and the unknown reading time
+in details.
 Keep overview
 refresh and failure separate from per-account watch outcomes. Cache replay does
 not supply a numeric forecast.

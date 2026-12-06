@@ -481,6 +481,13 @@ or history. The trial performs no
 credential, selection or config write, login, token refresh or keychain
 fallback. Keep credentials and identities out of persistence, logs and reports.
 
+The normal macOS watch can opt into both existing file rules for the selected
+Codex account on scheduled ticks. The in-memory scheduled inventory retains
+the saved-login probes for other accounts. Stdin refreshes in this mode use
+the local/cache projection and the saved-login routes. The selection, store
+configuration, expiry and identity checks for either underlying file route
+apply before the GET.
+
 The explicit `--codex-shared-file ACCOUNT` trial selects only the named
 Codex registration. Require the same recorded shared selection in the tick
 and locked state, no global isolated Codex entry, and the default Codex

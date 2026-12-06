@@ -410,11 +410,12 @@ response time after verifying the same selected file login locally.
 If the CLI rejects the trial option, collection is unavailable and the
 cached-only overview remains available. See [quota collection](../../docs/SECURITY.md#quota-collection).
 
-For an active shared Codex account, stop collection in App Settings, select
-**Use shared Codex login** beside its name, then resume. Scheduled requests
-follow that account, and all accounts remain in the overview. If the shared
-selection changes, the checkbox keeps the original name and indicates that
-the account is no longer confirmed as active.
+The normal watch can use the selected Codex account's verified shared or
+global-isolated file login on a scheduled update when its saved access token
+has expired. Other registered accounts with usable saved logins continue to
+receive updates. App Settings also offers **Use shared Codex login** to
+restrict live requests to one named shared account. The full inventory remains
+visible in that mode.
 
 At readiness with collection stopped, the app reads the saved overview once.
 Opening the overview, an account detail or the outlook, or returning focus,
@@ -423,8 +424,9 @@ their normal styling for up to an hour when a recorded reset is still in the
 future. Refresh and forecast deadlines use their own shorter thresholds.
 The observation time is available in the tooltip or account details.
 A refresh-capable watch checks eligible gaps using its configured sources and
-retains estimates at their original times. A fallback reading identifies its
-source in account details. Otherwise foreground refresh uses
+retains estimates at their original times. It can retry a partly reset provider
+reading or an incomplete Claude local reading within the existing cooldown
+rules. Account details identify the source of a fallback reading. Otherwise foreground refresh uses
 `kae ls account --cached-only --json`. In the default mode, an older CLI that
 rejects the refresh flag is retried with the original default watch command.
 Automatic refresh is bounded to 20 seconds, coalesced while running and
@@ -1044,13 +1046,16 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 予測が引き続き有効なら、元の応答時刻で表示します。CLI が試行オプションを拒否した場合は
 取得不能と表示し、保存済みの一覧は参照できます。[利用枠の取得範囲](../../docs/SECURITY.md#quota-collection)
 
-共有モードの Codex は、アプリ設定で計測を停止し、対象名が付いた「Codex の共有ログインを使う」を選んで再開します。
-定期取得の対象は指定した1件で、概要にはすべてのアカウントが表示されます。
-共有の選択を切り替えた場合は、元の対象名を残し、使用中と確認できない旨を表示します。
+通常モードの定期取得では、Codex の保存済みアクセストークンが期限切れの場合、
+選択中の共有または全体の独立環境のファイル認証を、同じユーザーとワークスペースだと確認して使います。
+有効な保存済み認証を持つほかのアカウントも、引き続き取得対象です。
+アプリ設定の「Codex の共有ログインを使う」は、問い合わせを指定した共有アカウント1件に絞る試行です。
+概要にはすべてのアカウントが表示されます。
 
 計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くときや
 フォーカスが戻るときに記録が古い、または不足していれば再確認します。対応する watch が計測中なら、
-自動更新と ⌘R は同じ watch に読み取り専用の更新を依頼します。条件を満たす予測は元の時刻で表示します。
+自動更新と ⌘R は同じ watch に更新を依頼します。片方の枠がリセット済みの取得結果や、一部の枠が欠けた
+Claude の端末内記録も、既存の再試行間隔に従って取り直します。条件を満たす予測は元の時刻で表示します。
 通常モードでは、古い CLI が更新オプションを拒否した場合に、従来のコマンドで計測を起動します。
 対応する watch を利用できない場合の自動更新には `kae ls account --cached-only --json` を使います。
 20 秒で打ち切り、進行中の取得を

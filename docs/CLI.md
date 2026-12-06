@@ -3208,9 +3208,20 @@ header, invalidate the corresponding in-memory forecast evidence and history see
 `KAE_QUOTA_REFRESH_GAPS=1` lets this provider-enabled watch service missing or
 stale readings on a stdin refresh. It first reads the local/cache view, then
 tries only gaps allowed by the saved-login routes, cache freshness and existing
-per-account cooldown. Live-file provider reads stay on scheduled ticks. An accepted
-response keeps its actual observation time and can add a history sample. The
-owned macOS overview watch uses this option. `--local-only` remains read-only.
+per-account cooldown. A cached response with a reset window and a Claude local
+record missing either standard window can qualify for a retry. Codex's
+provider-reported window set can be complete with only a weekly limit.
+Live-file provider reads stay on scheduled ticks. An accepted response keeps its
+actual observation time and can add a history sample. The owned macOS overview
+watch uses this option. `--local-only` remains read-only.
+
+`KAE_QUOTA_SELECTED_CODEX_FILE=1` lets the normal macOS overview watch use
+the applicable verified shared or global-isolated Codex file on a scheduled tick,
+after its captured bearer has expired. It checks the current selection and the
+same user and workspace under the file-trial rules. Other accounts remain
+eligible through their saved logins. In this mode a stdin refresh projects
+the existing readings and checks saved-login gaps. See
+[Quota collection](SECURITY.md#quota-collection) for the file boundary.
 
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request
@@ -4240,6 +4251,10 @@ Where the number comes from, in order:
    and no window in it has reset. Windows that have already reset are not shown.
    A provider cache entry from the current capture can replace a stale
    account-owned local reading while all the cached windows remain valid.
+   In desktop and record-tracking quota views, a current provider cache entry
+   also takes precedence over an attributed Codex rollout quota event whose
+   verified timestamp precedes the request. The time of an unrelated file
+   append does not make the quota event newer.
 3. **One usage request**, when the cache cannot answer: it is missing, any
    window in it has reset, or it is ten minutes old or older. A reading this
    process just read from the tool's own file is current and is not asked

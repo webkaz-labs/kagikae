@@ -1560,19 +1560,44 @@ func TestQuotaGapRefreshKeepsFreshRowsAndProviderBackoff(t *testing.T) {
 
 func TestQuotaGapRefreshRepairsPartialInactiveReadings(t *testing.T) {
 	for _, tc := range []struct {
-		name, tool, wantState string
-		elapsed, cooling      bool
+		name, tool, wantState, source string
+		elapsed, cooling              bool
 	}{
-		{"Codex weekly only", constants.ToolCodex, constants.QuotaCacheReplay, false, false},
-		{"Codex short window reset", constants.ToolCodex, constants.QuotaSampled, true, false},
-		{"Codex reset during cooldown", constants.ToolCodex, constants.QuotaCooldown, true, true},
-		{"Claude missing short window", constants.ToolClaude, constants.QuotaSampled, false, false},
+		{"Codex weekly only", constants.ToolCodex, constants.QuotaCacheReplay, "remote", false, false},
+		{"Codex short window reset", constants.ToolCodex, constants.QuotaSampled, "remote", true, false},
+		{"Codex reset during cooldown", constants.ToolCodex, constants.QuotaCooldown, "remote", true, true},
+		{"Codex direct rollout with short window reset", constants.ToolCodex, constants.QuotaSampled, "rollout", false, false},
+		{"Codex saved rollout without event time", constants.ToolCodex, constants.QuotaSampled, "local cache", false, false},
+		{"Claude missing short window", constants.ToolClaude, constants.QuotaSampled, "statusline", false, false},
+		{"Claude partial local reading with expired capture", constants.ToolClaude, constants.QuotaUnavailable, "expired statusline", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(constants.QuotaPastWindowsEnv, "1")
 			app := testApp(t, nil)
 			now := app.Now().UTC()
 			quotaTestAccount(t, app, tc.tool, "main", "-main")
 			quotaTestAccount(t, app, tc.tool, "side", "-side")
+			var reads *countingBackend
+			var identityRef string
+			if tc.source == "expired statusline" {
+				backend := testBackend(t, app)
+				dir := app.Paths.AccountDir(tc.tool, "side")
+				acc, found, err := account.Load(dir)
+				if err != nil || !found {
+					t.Fatalf("load fixture: found=%t err=%v", found, err)
+				}
+				identityRef = account.SecretRef(tc.tool, "side", "oauth_account")
+				acc.Artifacts["oauth_account"] = account.Artifact{Kind: "file", SecretRef: identityRef, Present: true}
+				if err := account.Save(dir, acc); err != nil {
+					t.Fatal(err)
+				}
+				expired := fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":%q,"expiresAt":%d}}`, quotaTokenCanary+"-side", now.Add(-time.Hour).UnixMilli())
+				if err := backend.Set(t.Context(), acc.Artifacts["auth"].SecretRef, expired); err != nil {
+					t.Fatal(err)
+				}
+				reads = &countingBackend{Backend: backend, gets: map[string]int{}}
+				app.backendForTest = reads
+			}
 			if _, err := app.mutateState(func(st *state.State) { st.Active[tc.tool] = "main" }); err != nil {
 				t.Fatal(err)
 			}
@@ -1582,16 +1607,28 @@ func TestQuotaGapRefreshRepairsPartialInactiveReadings(t *testing.T) {
 				ObservedAt: now.Add(-time.Minute), Windows: []usagelimit.Window{week},
 			}
 			entries := []usageEntry{main}
-			if tc.tool == constants.ToolClaude {
-				path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tc.tool, "side"), "usage-exact.json")
-				writeFile(t, path, fmt.Sprintf(`{"sevenDay":{"usedPercent":20,"resetsAt":%d}}`, week.ResetsAt.Unix()))
+			if tc.tool == constants.ToolClaude || tc.source == "rollout" {
 				observed := now.Add(-time.Minute)
+				home := app.Paths.GlobalIsolatedHomeDir(tc.tool, "side")
+				path := filepath.Join(home, "usage-exact.json")
+				payload := fmt.Sprintf(`{"sevenDay":{"usedPercent":20,"resetsAt":%d}}`, week.ResetsAt.Unix())
+				if tc.source == "rollout" {
+					path = filepath.Join(home, "sessions", "rollout-gap.jsonl")
+					payload = fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"window_minutes":300,"used_percent":100,"resets_at":%d},"secondary":{"window_minutes":10080,"used_percent":20,"resets_at":%d}}}}`+"\n",
+						observed.Format(time.RFC3339), now.Unix(), week.ResetsAt.Unix())
+				}
+				writeFile(t, path, payload)
 				if err := os.Chtimes(path, observed, observed); err != nil {
 					t.Fatal(err)
 				}
 			} else {
 				side := main
 				side.Account = "side"
+				if tc.source == "local cache" {
+					side.Origin = constants.UsageOriginLocal
+					side.SourcePath = filepath.Join(app.Paths.GlobalIsolatedHomeDir(tc.tool, "side"), "sessions", "rollout-gap.jsonl")
+					side.ModTimeUnix = side.ObservedAt.UnixNano()
+				}
 				if tc.elapsed {
 					side.Windows = append(slices.Clone(side.Windows), usagelimit.Window{
 						ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 100, ResetsAt: now,
@@ -1631,6 +1668,9 @@ func TestQuotaGapRefreshRepairsPartialInactiveReadings(t *testing.T) {
 			}
 			if hits != wantHits || len(samples) != wantHits {
 				t.Fatalf("requests=%d samples=%d, want %d", hits, len(samples), wantHits)
+			}
+			if reads != nil && reads.gets[identityRef] != 0 {
+				t.Fatal("quota refresh consulted Claude's identity settings for an expired access token")
 			}
 		})
 	}

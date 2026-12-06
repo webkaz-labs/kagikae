@@ -10,6 +10,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -689,8 +690,16 @@ func quotaGapCovered(tool string, view usageView, entry usageEntry, now time.Tim
 	if view.empty() || at.IsZero() || at.After(now) || usageOld(at, now) {
 		return false
 	}
-	if view.Delivery == constants.UsageDeliveryCacheReplay && entry.Origin == constants.UsageOriginRemote {
-		return quotaRemoteCacheCurrent(entry, now)
+	if view.Delivery == constants.UsageDeliveryCacheReplay {
+		if entry.Origin == constants.UsageOriginRemote {
+			return quotaRemoteCacheCurrent(entry, now)
+		}
+		return tool != constants.ToolCodex || entry.Origin != constants.UsageOriginLocal
+	}
+	if tool == constants.ToolCodex && slices.ContainsFunc(view.displayWindows, func(window usagelimit.Window) bool {
+		return !window.ResetsAt.IsZero() && !window.ResetsAt.After(now)
+	}) {
+		return false
 	}
 	if tool == constants.ToolClaude && view.Delivery == constants.UsageDeliveryLocalFile {
 		for _, id := range [...]string{constants.UsageWindowFiveHour, constants.UsageWindowSevenDay} {
@@ -1099,6 +1108,9 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	var savedAuth []byte
 	savedChecked := true
 	for _, name := range acc.ArtifactNames() {
+		if acc.Tool == constants.ToolClaude && name == claude.OAuthIdentityArtifact {
+			continue
+		}
 		art := acc.Artifacts[name]
 		isAuth := name == "auth" && art.SecretRef == account.SecretRef(acc.Tool, acc.Name, name)
 		if !art.Present || shared && !isAuth {

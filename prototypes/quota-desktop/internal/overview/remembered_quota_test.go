@@ -14,9 +14,10 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 	for _, tc := range []struct {
 		name, mode, period, other string
 		minutes, otherMinutes     int
+		used                      float64
 	}{
-		{"main", "shared", "five_hour", "seven_day", 300, 10080},
-		{"side", "isolated", "seven_day", "five_hour", 10080, 300},
+		{"main", "shared", "five_hour", "seven_day", 300, 10080, 96},
+		{"side", "isolated", "seven_day", "five_hour", 10080, 300, 100},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
@@ -25,7 +26,7 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 			now := testNow
 			a.Now = func() time.Time { return now }
 			previousAt := now.Add(-2 * time.Minute)
-			oldWindow := Window{ID: tc.period, Minutes: tc.minutes, Used: 96, ResetsAt: now.Add(time.Minute)}
+			oldWindow := Window{ID: tc.period, Minutes: tc.minutes, Used: tc.used, ResetsAt: now.Add(time.Minute)}
 			other := Window{ID: tc.other, Minutes: tc.otherMinutes, Used: 6, ResetsAt: now.Add(time.Hour)}
 			row := Account{
 				Tool: "claude", Name: tc.name, GlobalMode: tc.mode, Active: true,
@@ -85,8 +86,14 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 			name := "claude / " + tc.name
 			before := accountDisclosure(t, tt, name)
 			previous := "前回の記録 " + previousAt.Local().Format("01/02 15:04")
-			if tt.HasText("—") || !tt.HasText("96%") || tt.HasText(previous) || !tt.HasText("1分") || strings.Contains(before.Name, "96%") ||
-				!strings.Contains(before.Description, a.text("previousReading")+" 96%") ||
+			percent := usagePercent(tc.used)
+			value, reset := percent, "1分"
+			if tc.used == 100 {
+				value = a.text("previous") + percent
+				reset = a.text("resetHeading") + " " + a.localResetTime(oldWindow.ResetsAt, false)
+			}
+			if tt.HasText("—") || !tt.HasText(value) || tt.HasText(previous) || !tt.HasText(reset) || strings.Contains(before.Name, percent) ||
+				!strings.Contains(before.Description, a.text("previousReading")+" "+percent) || !strings.Contains(before.Description, "1m") ||
 				!strings.Contains(before.Description, a.fullResetTime(previousAt)) ||
 				len(currentWindows(a.Accounts[0], now)) != 1 || a.overviewFrameDelay(now) != 30*time.Second {
 				t.Fatal("the known period became a blank when the first partial read arrived", before, tt.Texts())
@@ -96,7 +103,7 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 			resetLabel := windowName(oldWindow) + " " + a.text("quotaResetElapsed")
 			after := accountDisclosure(t, tt, name)
 			if !strings.Contains(after.Description, resetLabel) || !tt.HasText(resetLabel) ||
-				before.Bounds.H != after.Bounds.H || tt.HasText(previous) || tt.HasText("—") || tt.HasText("96%") || tt.HasText("≈") ||
+				before.Bounds.H != after.Bounds.H || tt.HasText(previous) || tt.HasText("—") || tt.HasText(value) || tt.HasText("≈") ||
 				len(currentWindows(a.Accounts[0], now)) != 1 {
 				t.Fatal("at the reset the prior period must have an empty track, no current value and no forecast", tt.Texts())
 			}

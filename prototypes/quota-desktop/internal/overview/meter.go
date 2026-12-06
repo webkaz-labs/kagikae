@@ -319,7 +319,7 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 		return
 	}
 	if present && w.Used >= 100 {
-		a.overviewReachedMeter(c, w, old, now)
+		a.overviewReachedMeter(c, w, old, a.resetDescription(w, now, old))
 		return
 	}
 	countingDown := present && w.ResetsAt.After(now)
@@ -371,9 +371,9 @@ func (a *App) overviewResetCountdown(c *ui.Context, remaining time.Duration, des
 	})
 }
 
-func (a *App) overviewReachedMeter(c *ui.Context, w Window, old bool, now time.Time) {
+func (a *App) overviewReachedMeter(c *ui.Context, w Window, old bool, description string) {
 	t := c.Theme()
-	color, description := meterColor(c, w, old), a.resetDescription(w, now, old)
+	color := meterColor(c, w, old)
 	value := usagePercent(w.Used)
 	reset := a.text("resetUnknown")
 	if !w.ResetsAt.IsZero() {

@@ -73,13 +73,21 @@ func (row Account) rememberedPeriod(id string) (rememberedQuotaPeriod, bool) {
 	return rememberedQuotaPeriod{}, false
 }
 
-func (a *App) rememberedQuotaDescription(period rememberedQuotaPeriod) string {
-	return a.previousWindowText(period.Window) + " · " + a.text("observed") + " " + a.fullResetTime(period.at)
+func (a *App) rememberedQuotaDescription(period rememberedQuotaPeriod, now time.Time) string {
+	description := a.previousWindowText(period.Window) + " · " + a.text("observed") + " " + a.fullResetTime(period.at)
+	if period.ResetsAt.After(now) {
+		description += " · " + duration(period.ResetsAt.Sub(now))
+	}
+	return description
 }
 
 func (a *App) rememberedQuotaMeter(c *ui.Context, row Account, period rememberedQuotaPeriod, now time.Time) {
 	t := c.Theme()
-	help := a.rememberedQuotaDescription(period)
+	help := a.rememberedQuotaDescription(period, now)
+	if period.Used >= 100 && period.ResetsAt.After(now) {
+		a.overviewReachedMeter(c, period.Window, true, help)
+		return
+	}
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Tooltip(help).Children(func() {
 		if !period.ResetsAt.After(now) {
 			a.overviewResetMeter(c, period.Window, "", "")

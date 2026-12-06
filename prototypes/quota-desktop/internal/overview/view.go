@@ -729,11 +729,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		}
 	}
 	for _, period := range row.rememberedPeriods {
-		description := a.rememberedQuotaDescription(period)
+		description := a.rememberedQuotaDescription(period, now)
 		if !period.ResetsAt.After(now) {
 			description = a.text("quotaResetElapsed") + " · " + description
-		} else {
-			description += " · " + duration(period.ResetsAt.Sub(now))
 		}
 		details = append(details, windowName(period.Window)+" "+description)
 	}
@@ -1098,7 +1096,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 			}
 			a.previousWindows(c, past)
 			for _, period := range row.rememberedPeriods {
-				ui.Text(c, windowName(period.Window)+" · "+a.rememberedQuotaDescription(period)).
+				ui.Text(c, windowName(period.Window)+" · "+a.rememberedQuotaDescription(period, now)).
 					FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 			}
 			if a.live {

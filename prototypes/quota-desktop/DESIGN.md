@@ -187,13 +187,17 @@ Acceptance checks:
   previous-overview snapshot remains one row with no virtualization of its
   internal records.
 - System, Light and Dark use native appearance APIs. Copy the platform theme,
-  retain font/spacing metrics, preserve a chosen OS accent and leave high
-  contrast unchanged. Semantic status has numerical text as well as color.
+  retain font/spacing metrics and leave high contrast unchanged. Use the
+  system accent where available. Clear glass blends it into a blue-gray
+  accent tuned to the current appearance. Semantic status has numerical text
+  as well as color.
 - The macOS overview and management window share the selected background.
   Opaque follows the platform theme and is the default. Frosted glass blurs the
   backdrop while following the selected theme. Dark glass uses white text on
-  a dark translucent surface. Clear glass leaves more of the backdrop visible
-  and uses a darker surface behind text. Reduce Transparency and Increase
+  a dark translucent surface. Clear glass uses a translucent light or dark
+  surface with matching text and provider marks. Tool names and marks sit
+  directly on the shared surface, with a subtle fill for account rows.
+  Reduce Transparency and Increase
   Contrast use the opaque surface. App settings saves one background choice
   and applies it to both windows. The command palette, switch review card
   and account detail popup use the

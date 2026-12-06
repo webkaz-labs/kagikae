@@ -134,6 +134,7 @@ management action.
 
 In the macOS menu-bar app, choose **Window background** in **App settings** to apply Opaque,
 Frosted glass, Dark glass or Clear glass to the overview and management window.
+Clear glass follows the selected System, Light or Dark appearance.
 Under **Menu bar quota**, choose
 **Logo only**, **Global account** followed by a tool, or **Fixed account**
 followed by the account. The global tool picker shows the current account when
@@ -857,6 +858,7 @@ Claude の週間枠では、記録されたリセットの1週間後を目安と
 アプリとメニューバーには、鍵をかたどった K のロゴを使います。
 macOS の「アプリ設定」にある「ウィンドウの背景」で、不透明・すりガラス・
 ダークガラス・クリアガラスを選べます。選んだ背景は概要と管理画面に適用されます。
+クリアガラスの色は「システム」「ライト」「ダーク」の表示設定に従います。
 「メニューバーの利用枠」では、
 「ロゴのみ」「グローバル」「固定」を選びます。「グローバル」ならツールを、
 「固定」ならアカウントを続けて選びます。グローバルでは確認できた使用中アカウントも表示します。

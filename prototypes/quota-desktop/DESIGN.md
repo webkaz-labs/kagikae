@@ -153,6 +153,10 @@ Acceptance checks:
   period its own line. Meters use semantic colors below 80%, from 80% and at
   100%, while selection and focus use the active theme's accent. High contrast uses
   the platform foreground.
+  Refresh and display use separate deadlines. When a recorded reset is still
+  ahead, the account and menu bar meters keep their normal styling for up to an
+  hour from the observation. The existing recheck and forecast deadlines still
+  apply. A period without a recorded reset uses the shorter freshness threshold.
   Stale readings use neutral meters. Keep their observation time in tooltips,
   accessibility descriptions or account detail so it takes no extra row height.
   A remembered 100% value stays labelled Previous. Name a Cursor saved
@@ -575,6 +579,11 @@ Other rows use the neutral style. Keep the summary key beside Refresh, with coun
 tooltip and accessible name. The guide starts with a button to review where the
 login will be saved. The resulting plan offers update or browser continuation
 for that destination. Guide instructions distinguish shared and bound stores.
+Show the available saved-credential expiry estimate beside the scope it describes.
+For shared credentials, surface the checked login state or the recorded update
+time that the CLI supplies. Explain a missing expiry estimate in the key's
+help and in account details. Keep the recorded shared update time and saved
+expiry estimate independent.
 Keep browser progress and Cancel visible
 in management regardless of its current section, and keep the confirmed result
 tied to the account. During refresh, keep the guide on that account and show
@@ -799,8 +808,8 @@ weekly reset, label the next scheduled date approximate and derive it by adding
 one week to the recorded date. Drop the estimate when that date arrives. Claude's
 five-hour window starts on use, so the next reset requires a new measurement.
 For a stale reading whose recorded reset is still in the future, show the recorded
-date, weekday and time. During collection, a watch sample younger
-than ten minutes can still describe another window with a future reset.
+date, weekday and time. A reset affects the matching period independently. A
+different period follows its own deadline and the evidence for its observation.
 Account-owned Claude statusline windows carry recorded resets through the first
 overview load. Codex meters use the periods present in the reading.
 When a Claude projection omits a standard window, use its most recent recorded

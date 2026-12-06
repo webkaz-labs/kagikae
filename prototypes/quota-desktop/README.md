@@ -418,7 +418,10 @@ the account is no longer confirmed as active.
 
 At readiness with collection stopped, the app reads the saved overview once.
 Opening the overview, an account detail or the outlook, or returning focus,
-revalidates missing or stale readings.
+revalidates missing or stale readings. The account and menu bar meters keep
+their normal styling for up to an hour when a recorded reset is still in the
+future. Refresh and forecast deadlines use their own shorter thresholds.
+The observation time is available in the tooltip or account details.
 A refresh-capable watch checks eligible gaps using its configured sources and
 retains estimates at their original times. A fallback reading identifies its
 source in account details. Otherwise foreground refresh uses
@@ -562,10 +565,11 @@ the CLI usage cache or make a request under its cache policy.
 The account projection retains tool/account/active/usage and the CLI's snapshot
 credential classification/re-login deadline. Missing classification means unknown; an absent deadline supplies no countdown.
 Neither absence is a healthy-login assertion.
-For an expiring saved credential outside the Codex overview, the warning shows
-a compact local month/day when the deadline is available. Hover or open details for the classification,
-full local deadline and check time recorded with the CLI result. When the
-classification is missing, details and screen-reader output show it as unknown.
+Hover over the account's key or open details for the saved credential status,
+full local expiry estimate and check time recorded with the CLI result.
+Available estimates also appear as compact local dates for eligible accounts.
+Details explain a missing expiry estimate and show the evidence available for
+the shared-config login.
 The clock does not reclassify a
 retained credential snapshot.
 In local-only mode, **Check expiry** in account details reads the saved

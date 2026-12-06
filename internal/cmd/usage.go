@@ -42,6 +42,7 @@ const usageBodyLimit = 1 << 20
 type usageView struct {
 	Source                string
 	managedCodexReplay    bool
+	cacheOrigin           string
 	ObservedAt            time.Time
 	Windows               []usagelimit.Window
 	Delivery              string
@@ -86,7 +87,7 @@ func (v *usageView) retainElapsedCodexWindows(tool string, windows []usagelimit.
 func cachedUsageView(entry usageEntry, fresh []usagelimit.Window, now time.Time) usageView {
 	view := usageView{
 		Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt,
-		Windows: usagelimit.Normalize(fresh), Delivery: constants.UsageDeliveryCacheReplay,
+		Windows: usagelimit.Normalize(fresh), Delivery: constants.UsageDeliveryCacheReplay, cacheOrigin: entry.Origin,
 	}
 	view.retainElapsedCodexWindows(entry.Tool, entry.Windows, now)
 	return view
@@ -237,6 +238,14 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 	var probe []account.Account
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
+		if view := views[key]; view.managedCodexReplay {
+			entry, _ := cache.byAccount(acc.Tool, acc.Name)
+			if (usageOld(view.ObservedAt, now) || view.hasElapsedCodexWindow) && app.usageClient != nil &&
+				(entry.ProbedAt == nil || usageOld(*entry.ProbedAt, now)) {
+				probe = append(probe, acc)
+			}
+			continue
+		}
 		if !views[key].empty() || len(views[key].Conflicts) != 0 {
 			continue
 		}

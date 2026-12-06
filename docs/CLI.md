@@ -4308,8 +4308,10 @@ Where the number comes from, in order:
    also takes precedence over an attributed Codex rollout quota event whose
    verified timestamp precedes the request. The time of an unrelated file
    append does not make the quota event newer.
-   All listings also compare fresh managed Codex App Server receipts with the
-   rollout event time when known. The latest applicable reading wins.
+   All listings also compare managed Codex App Server receipts with the rollout
+   event time when known. The latest applicable reading wins. If a receipt is
+   ten minutes old or a window has reset, normal listings may attempt a new read
+   and keep the still-valid value and its original time if the attempt fails.
 3. **One usage request**, when the cache cannot answer: it is missing, any
    window in it has reset, or it is ten minutes old or older. A reading this
    process just read from the tool's own file is current and is not asked

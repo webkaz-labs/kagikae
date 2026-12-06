@@ -378,8 +378,9 @@ uses the account's existing request cooldown. A debounced gap refresh can
 attempt the first resident check even when a recent other-source cache exists.
 The watch saves normalized windows and the original client receipt time in
 a private display cache under the registered label and capture timestamp.
-Listings replay this quota for the same capture for up to ten minutes.
-The login result stays in memory. The receipt contributes no forecast history.
+Listings replay this quota for the same capture and retain still-open windows
+as stale after ten minutes, up to the seven-day receipt limit. The login result
+stays in memory. The receipt contributes no forecast history.
 
 `kae quota claude` is an explicit one-shot request through installed Claude
 Code. The child starts in an empty temporary working directory with its native

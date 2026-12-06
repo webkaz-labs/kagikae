@@ -316,7 +316,8 @@ func TestQuotaAccountViewPickPolicy(t *testing.T) {
 		}
 		view := usageView{ObservedAt: tc.at, Windows: windows, Delivery: constants.UsageDeliveryCacheReplay}
 		acc := account.Account{Name: tc.name, CapturedAt: now.Add(-time.Hour)}
-		row := newQuotaAccountView(acc, view, credentialState{State: tc.credential}, constants.UsageOriginRemote, now)
+		view.cacheOrigin = constants.UsageOriginRemote
+		row := newQuotaAccountView(acc, view, credentialState{State: tc.credential}, now)
 		report.Accounts = append(report.Accounts, row)
 	}
 	pick := report.pick(true)

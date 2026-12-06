@@ -171,7 +171,7 @@ func TestManagedCodexCacheRespectsCaptureAndRolloutTime(t *testing.T) {
 		{"newer rollout event", capturedAt, now.Add(-time.Minute), reset, now.Add(-time.Second), 42},
 		{"different capture", capturedAt.Add(-time.Second), now.Add(-time.Minute), reset, now.Add(-2 * time.Minute), 42},
 		{"future receipt", capturedAt, now.Add(time.Second), reset, now.Add(-2 * time.Minute), 42},
-		{"expired receipt", capturedAt, now.Add(-10 * time.Minute), reset, now.Add(-11 * time.Minute), 42},
+		{"stale receipt with usable window", capturedAt, now.Add(-10 * time.Minute), reset, now.Add(-11 * time.Minute), 51},
 		{"reset elapsed", capturedAt, now.Add(-time.Minute), now, now.Add(-2 * time.Minute), 42},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

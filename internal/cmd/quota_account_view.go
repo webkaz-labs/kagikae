@@ -93,13 +93,12 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string) (quotaAccoun
 	report.EvaluatedAt = app.Now().UTC()
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
-		entry, _ := cache.byAccount(key.tool, key.account)
-		report.Accounts = append(report.Accounts, newQuotaAccountView(acc, views[key], credentials[key], entry.Origin, report.EvaluatedAt))
+		report.Accounts = append(report.Accounts, newQuotaAccountView(acc, views[key], credentials[key], report.EvaluatedAt))
 	}
 	return report, ctx.Err()
 }
 
-func newQuotaAccountView(acc account.Account, view usageView, credential credentialState, cachedOrigin string, now time.Time) quotaAccountView {
+func newQuotaAccountView(acc account.Account, view usageView, credential credentialState, now time.Time) quotaAccountView {
 	row := quotaAccountView{
 		Conflicts: unresolvedStatuslineConflicts(view.Conflicts, usagelimit.Fresh(view.Windows, now)), Account: acc.Name, Status: constants.QuotaUnavailable, Source: constants.QuotaUnknown,
 		Credential: credential.State, ReloginBy: stampOrEmpty(credential.ReloginBy),
@@ -120,7 +119,7 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 	if len(row.Windows) > 0 {
 		row.Delivery = view.Delivery
 		switch {
-		case view.managedCodexReplay || view.Delivery == constants.UsageDeliveryCacheReplay && cachedOrigin == constants.UsageOriginRemote:
+		case view.Delivery == constants.UsageDeliveryCacheReplay && view.cacheOrigin == constants.UsageOriginRemote:
 			row.Source, row.ObservedAt = constants.UsageOriginRemote, view.ObservedAt.UTC()
 		case view.Delivery == constants.UsageDeliveryLocalFile:
 			row.FileUpdatedAt = view.ObservedAt.UTC()
@@ -133,7 +132,7 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 			case acc.Tool == constants.ToolCodex:
 				row.Source, row.RecordedAt = constants.QuotaSourceCodexRollout, view.RecordedAt.UTC()
 			}
-		case view.Delivery == constants.UsageDeliveryCacheReplay && cachedOrigin == constants.UsageOriginLocal:
+		case view.Delivery == constants.UsageDeliveryCacheReplay && view.cacheOrigin == constants.UsageOriginLocal:
 			row.FileUpdatedAt = view.ObservedAt.UTC()
 		}
 		at := row.ObservedAt

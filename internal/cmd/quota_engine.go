@@ -283,8 +283,7 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		}
 		gapCovered := gapsOnly && quotaGapCovered(acc.Tool, local, entry, now)
 		priorServer := c.managedCodexReadings[acc.Name]
-		row.managedQuotaDue = !clockReversed && writable && !cache.managedCodex[acc.Name].current(acc.CapturedAt, now) &&
-			(!gapCovered || priorServer.generation != generation || priorServer.lastCheck.IsZero()) &&
+		row.managedQuotaDue = !clockReversed && writable && (!gapCovered || priorServer.generation != generation || priorServer.lastCheck.IsZero()) &&
 			(entry.ProbedAt == nil || usageOld(*entry.ProbedAt, now))
 		if gapCovered {
 			if local.Delivery == constants.UsageDeliveryCacheReplay {
@@ -348,7 +347,7 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 			blocked = constants.ForecastClockReversed
 		case !writable:
 			blocked = constants.QuotaUnavailable
-		case local.managedCodexReplay || cached && quotaRemoteCacheCurrent(entry, probeAt):
+		case cached && quotaRemoteCacheCurrent(entry, probeAt):
 			blocked = constants.QuotaCacheReplay
 		case cached && entry.ProbedAt != nil && probeAt.Sub(*entry.ProbedAt) < usageReadingTTL:
 			blocked = constants.QuotaCooldown
@@ -720,7 +719,7 @@ func quotaGapCovered(tool string, view usageView, entry usageEntry, now time.Tim
 	}
 	if view.Delivery == constants.UsageDeliveryCacheReplay {
 		if view.managedCodexReplay {
-			return true
+			return !view.hasElapsedCodexWindow
 		}
 		if entry.Origin == constants.UsageOriginRemote {
 			return quotaRemoteCacheCurrent(entry, now)

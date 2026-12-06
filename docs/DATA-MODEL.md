@@ -539,8 +539,10 @@ to 64 KiB. Its `schema_version` is 1 and `accounts` maps a registered Codex
 label to `captured_at`, `received_at` and normalized `windows` from its verified
 App Server. An independent listing can update a shared rollout's assignment in
 `usage-cache.json` while the watch writes the receipt. Readers require the current
-capture, a receipt between capture time and now, and an age under ten minutes.
-They omit elapsed windows. These receipts supply display values only.
+capture and a receipt between capture time and now. Receipts older than ten
+minutes stay usable as stale display values until their windows reset. Readers
+ignore receipts that are seven days old or older. These receipts supply display
+values without changing rollout ownership or forecast sampling.
 
 `synced` records, per tool, the account whose private home the **global** mise
 fragment (`~/.config/mise/conf.d/kagikae.toml`) currently points the tool at

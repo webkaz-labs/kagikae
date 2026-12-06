@@ -15,7 +15,10 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-const managedCodexReceiptBytes = 64 << 10
+const (
+	managedCodexReceiptBytes    = 64 << 10
+	managedCodexReceiptLifetime = 7 * 24 * time.Hour
+)
 
 type managedCodexUsageFile struct {
 	SchemaVersion int                            `json:"schema_version"`
@@ -29,9 +32,9 @@ type managedCodexReceipt struct {
 	Windows    []usagelimit.Window `json:"windows"`
 }
 
-func (r managedCodexReceipt) current(capturedAt, now time.Time) bool {
+func (r managedCodexReceipt) valid(capturedAt, now time.Time) bool {
 	if capturedAt.IsZero() || !r.CapturedAt.Equal(capturedAt) || r.ReceivedAt.Before(capturedAt) ||
-		r.ReceivedAt.After(now) || usageOld(r.ReceivedAt, now) || len(r.Windows) == 0 || len(r.Windows) > 2 {
+		r.ReceivedAt.After(now) || now.Sub(r.ReceivedAt) >= managedCodexReceiptLifetime || len(r.Windows) == 0 || len(r.Windows) > 2 {
 		return false
 	}
 	for i, w := range r.Windows {
@@ -50,7 +53,12 @@ func (app *App) loadDisplayUsageCache(ctx context.Context) (usageCache, bool) {
 }
 
 func (app *App) loadManagedCodexReceipts(ctx context.Context) (map[string]managedCodexReceipt, bool) {
-	raw, err := readCodexPrivateRecord(ctx, app.Paths.ManagedCodexUsageFile(), managedCodexReceiptBytes)
+	path := app.Paths.ManagedCodexUsageFile()
+	raw, err := readCodexPrivateRecord(ctx, path, managedCodexReceiptBytes)
+	// An atomic writer can replace the record while the checked reader has it open.
+	if errors.Is(err, fs.ErrInvalid) && ctx.Err() == nil {
+		raw, err = readCodexPrivateRecord(ctx, path, managedCodexReceiptBytes)
+	}
 	if err != nil {
 		return nil, errors.Is(err, fs.ErrNotExist)
 	}
@@ -74,12 +82,12 @@ func (app *App) rememberManagedCodexReceipts(ctx context.Context, receipts map[s
 		prior = make(map[string]managedCodexReceipt)
 	}
 	for label, old := range prior {
-		if !config.ValidFileName(label) || !old.current(old.CapturedAt, now) {
+		if !config.ValidFileName(label) || !old.valid(old.CapturedAt, now) || len(usagelimit.Fresh(old.Windows, now)) == 0 {
 			delete(prior, label)
 		}
 	}
 	for label, receipt := range receipts {
-		if receipt.ReceivedAt.After(prior[label].ReceivedAt) && receipt.current(receipt.CapturedAt, now) {
+		if receipt.ReceivedAt.After(prior[label].ReceivedAt) && receipt.valid(receipt.CapturedAt, now) {
 			prior[label] = receipt
 		}
 	}
@@ -92,7 +100,11 @@ func (app *App) rememberManagedCodexReceipts(ctx context.Context, receipts map[s
 func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolAccount]usageView, captured []account.Account, beforeLocal *usageCache, now time.Time) {
 	for _, acc := range captured {
 		receipt, found := display.cache.managedCodex[acc.Name]
-		if acc.Tool != constants.ToolCodex || !found || !receipt.current(acc.CapturedAt, now) {
+		if acc.Tool != constants.ToolCodex || !found || !receipt.valid(acc.CapturedAt, now) {
+			continue
+		}
+		windows := usagelimit.Fresh(receipt.Windows, now)
+		if len(windows) == 0 {
 			continue
 		}
 		key := toolAccount{acc.Tool, acc.Name}
@@ -107,24 +119,26 @@ func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolA
 		if !receipt.ReceivedAt.After(at) {
 			continue
 		}
-		if entry, ok := beforeLocal.byAccount(key.tool, key.account); ok {
+		entry, ok := beforeLocal.byAccount(key.tool, key.account)
+		if !ok || entry.Origin != constants.UsageOriginRemote {
+			entry, ok = display.cache.byAccount(key.tool, key.account)
+		}
+		if ok {
 			cacheAt := entry.ObservedAt
 			if entry.Origin == constants.UsageOriginRemote && entry.ResponseAt.After(cacheAt) && !entry.ResponseAt.After(now) {
 				cacheAt = entry.ResponseAt
 			}
 			if !cacheAt.After(now) && !cacheAt.Before(receipt.ReceivedAt) && (entry.Origin == constants.UsageOriginRemote || current.empty()) {
-				if windows := usagelimit.Fresh(entry.Windows, now); len(windows) > 0 {
-					views[key] = cachedUsageView(entry, windows, now)
-					display.cache.upsert(entry)
+				if existing := usagelimit.Fresh(entry.Windows, now); len(existing) > 0 {
+					views[key] = cachedUsageView(entry, existing, now)
 					continue
 				}
 			}
 		}
-		if windows := usagelimit.Fresh(receipt.Windows, now); len(windows) > 0 {
-			views[key] = usageView{
-				Source: constants.UsageSourceCache, Delivery: constants.UsageDeliveryCacheReplay,
-				ObservedAt: receipt.ReceivedAt, Windows: windows, managedCodexReplay: true,
-			}
+		views[key] = usageView{
+			Source: constants.UsageSourceCache, Delivery: constants.UsageDeliveryCacheReplay,
+			ObservedAt: receipt.ReceivedAt, Windows: windows, managedCodexReplay: true, cacheOrigin: constants.UsageOriginRemote,
+			hasElapsedCodexWindow: len(windows) != len(receipt.Windows),
 		}
 	}
 }

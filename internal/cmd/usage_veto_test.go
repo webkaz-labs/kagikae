@@ -77,8 +77,16 @@ func sharedCodexHome(app *App) string { return filepath.Join(app.Env.Home, ".cod
 // side, at the rollout's current mtime or at an earlier one. Either way the
 // veto drops it: the creator does not change within a file.
 func TestCodexUsageVetoesAReadingAnotherCapturedAccountCreated(t *testing.T) {
-	for name, age := range map[string]time.Duration{"same mtime": 0, "earlier mtime": time.Hour} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		age     time.Duration
+		receipt bool
+	}{
+		{name: "same mtime"},
+		{name: "earlier mtime", age: time.Hour},
+		{name: "verified App Server receipt does not restore vetoed rollout", receipt: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
 			captured, st := seedVetoCodex(t, app, vetoMainID, vetoSideID)
 			path := writeRollout(t, sharedCodexHome(app), vetoMainID)
@@ -86,15 +94,29 @@ func TestCodexUsageVetoesAReadingAnotherCapturedAccountCreated(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			remembered := info.ModTime().Add(-age).UnixNano()
+			storedAt := info.ModTime().Add(-tc.age)
+			observed := "2026-06-11T00:00:00Z"
+			if tc.receipt {
+				app.Now = func() time.Time { return info.ModTime().Add(time.Minute) }
+				captured[1].CapturedAt = storedAt.Add(-time.Hour)
+				observed = storedAt.Format(time.RFC3339Nano)
+				app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{"side": {
+					CapturedAt: captured[1].CapturedAt, ReceivedAt: storedAt.Add(-time.Minute),
+					Windows: []usagelimit.Window{{
+						ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 51,
+						ResetsAt: app.Now().Add(time.Hour),
+					}},
+				}}, app.Now())
+			}
 			writeFile(t, app.Paths.UsageCacheFile(), `{"schema_version": 1, "entries": [
   {"tool": "codex", "account": "side", "origin": "local", "source_path": "`+path+`",
-   "mod_time_unix": `+strconv.FormatInt(remembered, 10)+`, "observed_at": "2026-06-11T00:00:00Z",
+   "mod_time_unix": `+strconv.FormatInt(storedAt.UnixNano(), 10)+`, "observed_at": "`+observed+`",
    "windows": [{"id": "five_hour", "used_percent": 42, "resets_at": "2027-01-15T08:00:00Z", "minutes": 300}]}]}`)
 
 			views := app.accountUsages(context.Background(), captured, st)
-			if view, ok := views[toolAccount{constants.ToolCodex, "side"}]; ok {
-				t.Fatalf("side must not take main's reading: %+v", view)
+			side, hasSide := views[toolAccount{constants.ToolCodex, "side"}]
+			if hasSide != tc.receipt || tc.receipt && (len(side.Windows) != 1 || side.Windows[0].UsedPercent != 51) {
+				t.Fatalf("side must only receive its own App Server reading: %+v", side)
 			}
 			if view, ok := views[toolAccount{constants.ToolCodex, "main"}]; ok {
 				t.Fatalf("a veto must not re-attribute the reading to main: %+v", view)

@@ -40,7 +40,7 @@ func (a *App) sessionWaitRowVisible(threadID string) bool {
 }
 
 func (a *App) canOpenSessionWaitRow() bool {
-	return a.Manage != nil && a.managementIsCLI() && a.managementTool() == "codex" && !a.mutationRunning() && !a.collectionBusy
+	return a.Manage != nil && a.managementIsCLI() && a.managementTool() == "codex" && !a.sessionLoading && !a.mutationRunning() && !a.collectionBusy
 }
 
 func (a *App) canFocusSessionWaitSummary() bool {
@@ -84,7 +84,7 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 		button := actionButton(c.Key(sessionWaitSummaryKey), "sessions", fmt.Sprintf(a.text("sessionWaitSummary"), count), true).
 			FocusBind(&a.focusTarget, sessionWaitSummaryKey).OnClick(func() {
 			a.sessionWaitShortcutFocus = false
-			if a.freshSessionWaitCount(a.Now()) > 0 {
+			if !a.sessionLoading && a.freshSessionWaitCount(a.Now()) > 0 {
 				a.setManagementTool("codex")
 				a.setManagementSection(managementTool)
 				a.sessionFilter = ""
@@ -135,7 +135,7 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 			}
 			description = row.ThreadID + " · " + *row.CWD
 		}
-		ui.ButtonBase(c.Key(fmt.Sprintf("%s@%d", key, generation))).Role(ui.RoleButton).
+		ui.ButtonBase(c.Key(fmt.Sprintf("%s@%p", key, report))).Role(ui.RoleButton).
 			Label(label).Description(description).FillWidth().Gap(t.Space(1)).
 			Padding(t.Space(.5), t.Space(2)).Radius(t.Radius).FocusBind(&a.focusTarget, key).
 			Disabled(!a.canOpenSessionWaitRow()).OnClick(func() { a.openSessionWaitRow(row.ThreadID, report, generation) }).Children(func() {
@@ -232,11 +232,16 @@ func (a *App) sessionReadControls(c *ui.Context, herdr bool, readKey string) {
 		}
 		ui.Text(c, notice).FillWidth().FontSize(t.Rem(.85)).TextColor(color).Role(ui.RoleStatus)
 	}
+	generation := a.sessionGeneration
 	actionButton(c.Key(readKey), "refresh", a.text("sessionsRead"), true).AlignSelf(ui.Start).
 		Description(notice).
 		FocusBind(&a.managementFocusTarget, readKey).
 		Disabled(missingCaller || a.sessionLoading || a.sessionRequestBusy() || a.mutationRunning() || a.collectionBusy).
-		OnClick(a.readSessions)
+		OnClick(func() {
+			if generation == a.sessionGeneration {
+				a.readSessions()
+			}
+		})
 }
 
 func (a *App) sessionReadStatus(c *ui.Context) {
@@ -377,7 +382,7 @@ func matchesSessionFilter(threadID string, cwd *string, normalizedQuery string) 
 }
 
 func (a *App) managedSessionsStale(result *sessionReport) bool {
-	return a.sessionStale || result.hasObservation() && sessionFreshnessRemaining(result.ObservedAt, a.Now()) == 0
+	return a.sessionLoading || a.sessionStale || result.hasObservation() && sessionFreshnessRemaining(result.ObservedAt, a.Now()) == 0
 }
 
 func (a *App) herdrSessionsView(c *ui.Context) {
@@ -454,9 +459,14 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 		description += " · " + a.text("sessionsStale")
 	}
 	disabled := a.mutationRunning() || a.collectionBusy
+	generation := a.sessionGeneration
 	fill, _ := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
 	button := ui.ButtonBase(c.Key(key)).Label(label).Description(description).FillWidth().Padding(t.Space(2), t.Space(3)).Radius(t.Radius).
-		HandleInput(ignoreRepeatedActivation).Disabled(disabled).OnClick(func() { a.openSessionDetail(row.id) })
+		HandleInput(ignoreRepeatedActivation).Disabled(disabled).OnClick(func() {
+		if generation == a.sessionGeneration && a.managementWindowPresented() {
+			a.openSessionDetail(row.id)
+		}
+	})
 	if !disabled && button.Hovered() {
 		fill = t.SurfaceHover
 	}
@@ -539,14 +549,22 @@ func (a *App) sessionObservedView(c *ui.Context, observedAt time.Time, stale boo
 }
 
 func (a *App) sessionObservedTime(c *ui.Context, at time.Time) {
+	observationTimeView(c, a.text("observed"), at)
+}
+
+func observationTimeView(c *ui.Context, label string, at time.Time) {
 	t := c.Theme()
-	full := a.sessionObservationLabel(at, localDateTimePrecise)
-	short := a.sessionObservationLabel(at, "01/02 15:04")
+	full := observationTimeLabel(label, at, localDateTimePrecise)
+	short := observationTimeLabel(label, at, "01/02 15:04")
 	ui.Box(c).Role(ui.RoleGroup).Label(short).Tooltip(full).Children(func() {
 		ui.Text(c, short).FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
 	})
 }
 
 func (a *App) sessionObservationLabel(at time.Time, layout string) string {
-	return a.text("observed") + " " + at.Local().Format(layout)
+	return observationTimeLabel(a.text("observed"), at, layout)
+}
+
+func observationTimeLabel(label string, at time.Time, layout string) string {
+	return label + " " + at.Local().Format(layout)
 }

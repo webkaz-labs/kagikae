@@ -41,7 +41,7 @@ func (a *App) callerActivityAvailable(id sessionIdentity, report *herdrSessionRe
 func (a *App) canOpenBoundSessionActivity() bool {
 	return !a.closed && !a.mutationRunning() && !a.collectionBusy && !a.sessionLoading &&
 		a.publishCallerActivity != nil && a.openCallerActivity != nil &&
-		a.managementSection == managementTool && a.managementIsCLI() && a.managementTool() == "codex"
+		a.managementSection == managementTool && a.managementIsCLI() && a.managementTool() == "codex" && a.managementWindowPresented()
 }
 
 func (a *App) managedSessionActivityEligible(id sessionIdentity, report *sessionReport) bool {

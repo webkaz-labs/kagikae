@@ -35,6 +35,8 @@ type (
 		Pins                             []binding
 		Places, Kae                      []place
 		PinsState, PlacesState, KaeState string
+		retainedPinsAt, retainedPlacesAt time.Time
+		retainedKaeAt                    time.Time
 	}
 )
 
@@ -138,6 +140,31 @@ func (r *Reader) management(ctx context.Context, scope managementScope) manageme
 		}
 	}
 	return result
+}
+
+func (result *managementResult) retainUnavailable(inventory, scoped *managementResult) {
+	if inventory != nil && inventory.InventoryDir == result.InventoryDir {
+		if result.PinsState == "unavailable" && inventory.Pins != nil {
+			result.Pins = inventory.Pins
+			result.retainedPinsAt = retainedManagementTime(inventory.retainedPinsAt, inventory.ObservedAt)
+		}
+		if result.KaeState == "unavailable" && inventory.Kae != nil {
+			result.Kae = inventory.Kae
+			result.retainedKaeAt = retainedManagementTime(inventory.retainedKaeAt, inventory.ObservedAt)
+		}
+	}
+	if result.PlacesState == "unavailable" && scoped != nil && scoped.InventoryDir == result.InventoryDir &&
+		scoped.Scope == result.Scope && scoped.Places != nil {
+		result.Places = scoped.Places
+		result.retainedPlacesAt = retainedManagementTime(scoped.retainedPlacesAt, scoped.ObservedAt)
+	}
+}
+
+func retainedManagementTime(retained, observed time.Time) time.Time {
+	if retained.IsZero() {
+		return observed
+	}
+	return retained
 }
 
 func readState(partial bool) string {

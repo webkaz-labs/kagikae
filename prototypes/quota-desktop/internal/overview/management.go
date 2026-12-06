@@ -77,6 +77,7 @@ func (a *App) setManagementSection(section managementSection) {
 	a.menuBarQuotaDraft = ""
 	a.clearDesktopLinkDraft()
 	if a.managementSection != section {
+		a.ActivateManagement()
 		projectToolTransition := a.managementSection == managementProject && section == managementTool ||
 			a.managementSection == managementTool && section == managementProject
 		scope := a.managementRequestedScope
@@ -564,6 +565,11 @@ func (a *App) ConfigureManagementPresentation(presented func() bool) {
 	a.managementPresented = presented
 }
 
+// ActivateManagement revalidates the visible tab on its next frame.
+func (a *App) ActivateManagement() {
+	a.managementRevalidate = true
+}
+
 func (a *App) HideManagementRead() {
 	if a.managementLoading {
 		a.cancelManagementRead()
@@ -581,6 +587,12 @@ func (a *App) managementWindowPresented() bool {
 func (a *App) ManagementView(c *ui.Context) {
 	if !a.managementReadVisible(c) {
 		a.HideManagementRead()
+	} else if a.managementSection == managementAccount && !a.managementReloginGuide {
+		if a.managementRevalidate {
+			a.managementRevalidate = false
+			a.requestAccountInventory()
+		}
+		a.readVisibleAccountInventory(c)
 	}
 	if a.managementSection == managementTool && a.sessionSource == sessionSourceHerdr && !a.sessionStale && !c.WindowHidden() {
 		if remaining := a.herdrSessions.statusFreshnessRemaining(a.Now()); remaining > 0 {
@@ -610,6 +622,13 @@ func (a *App) ManagementView(c *ui.Context) {
 	}
 	if a.managementSection == managementProject && a.pinPreview != nil {
 		c.OnShortcut(0, ui.KeyEscape, a.closeProjectPinPreview)
+	}
+	if !showSession && a.sessionActivity == nil && a.claudeParentRead == nil && a.claudeTimelineSelection == nil {
+		c.OnShortcut(ui.Cmd, ui.KeyR, func() {
+			if !c.ShortcutRepeated() && a.managementReadVisible(c) {
+				a.refreshManagementTab(c)
+			}
+		})
 	}
 	background := a.effectiveOverviewBackground(c)
 	t := overviewTheme(c, background)
@@ -699,6 +718,9 @@ func (a *App) ManagementView(c *ui.Context) {
 						ui.Text(c, a.text("managementDemo")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 					}
 				})
+				if a.managementSection == managementAccount && a.managementIsCLI() {
+					a.accountInventoryStatus(c)
+				}
 			})
 			if notice != "" {
 				ui.Text(c, a.text(notice)).
@@ -800,6 +822,22 @@ func (a *App) ManagementView(c *ui.Context) {
 	}
 }
 
+func (a *App) refreshManagementTab(c *ui.Context) {
+	if !a.managementIsCLI() {
+		return
+	}
+	switch a.managementSection {
+	case managementAccount:
+		a.readAccountInventory(true)
+	case managementProject:
+		if !a.managementProjectEditing {
+			a.readManagement()
+		}
+	case managementTool, managementApp:
+		a.readVisibleManagement(c, true)
+	}
+}
+
 func (a *App) managementCollectionPinned() bool {
 	// Keep progress and failures visible while the App tab's settings scroll.
 	return a.managementSection != managementApp || a.collectionWarning || a.collectionBusy ||
@@ -861,10 +899,11 @@ func (a *App) reloginDeadlineLabel(row Account) string {
 }
 
 func (a *App) credentialCheckedLabel(row Account) string {
-	if !a.live || row.Credential == "" || a.accountObservedAt.IsZero() {
+	at := retainedManagementTime(a.accountInventory.observedAt, a.accountObservedAt)
+	if !a.live || row.Credential == "" || at.IsZero() {
 		return ""
 	}
-	return a.savedCredentialCheckedLabel(a.accountObservedAt)
+	return a.savedCredentialCheckedLabel(at)
 }
 
 func (a *App) savedCredentialCheckedLabel(at time.Time) string {

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -139,5 +141,135 @@ func TestManagementProjectUsesSelectedToolAfterOpeningApp(t *testing.T) {
 	receiveUpdate(t, updates)()
 	if locationDir != project {
 		t.Fatalf("Tool places used %q, want selected project %q", locationDir, project)
+	}
+}
+
+func TestManagementActivationRetriesEachTabAndKeepsPriorMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		section managementSection
+		name    string
+		group   string
+	}{
+		{managementApp, "app", "kae"},
+		{managementProject, "project", "pin"},
+		{managementTool, "tool", "claude"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			a := testApp()
+			a.live = true
+			a.ManagementAccount = "claude/main"
+			a.Project = filepath.Join(root, "side-project")
+			a.managementSection = tc.section
+			now := testNow
+			a.Now = func() time.Time { return now }
+			updates := make(chan func(), 1)
+			a.Publish = func(fn func()) { updates <- fn }
+			failing := true
+			var calls []string
+			reader, err := NewReader(filepath.Join(root, "kae"), func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				group := req.Args[1]
+				calls = append(calls, group)
+				want := []string{"ls", group, "--json"}
+				dir := root
+				if group == "claude" {
+					want = []string{"ls", "claude", "--places-only", "--json"}
+					dir = a.Project
+				}
+				if !slices.Equal(req.Args, want) || req.Dir != dir {
+					t.Errorf("management request = %+v, want %v in %s", req, want, dir)
+				}
+				if failing {
+					return runner.ReadResult{}, errRead
+				}
+				raw := map[string]string{"pin": pinJSON, "kae": kaeJSON, "claude": claudePlacesJSON}[group]
+				return runner.ReadResult{Stdout: []byte(fixtureJSON(raw, root))}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.ConfigureOverview(reader)
+			t.Cleanup(a.Close)
+			view := ui.NewTester(a.ManagementView, 820, 650)
+			complete := func() {
+				t.Helper()
+				receiveUpdate(t, updates)()
+				view.Frame()
+				want := []string{"pin", "kae"}
+				if tc.section != managementApp {
+					want = append(want, "claude")
+				}
+				if !slices.Equal(calls, want) {
+					t.Fatalf("read groups = %v, want %v", calls, want)
+				}
+				calls = nil
+			}
+			reading := func() *managementResult {
+				if tc.section == managementApp {
+					return a.appManagementReading()
+				}
+				return a.management
+			}
+			state := func(result *managementResult) (string, time.Time) {
+				switch tc.group {
+				case "pin":
+					return result.PinsState, result.retainedPinsAt
+				case "kae":
+					return result.KaeState, result.retainedKaeAt
+				default:
+					return result.PlacesState, result.retainedPlacesAt
+				}
+			}
+			complete()
+			first := reading()
+			if got, _ := state(first); got != "unavailable" {
+				t.Fatalf("failed first read state = %q", got)
+			}
+			a.ActivateManagement()
+			view.Frame()
+			if a.managementLoading {
+				t.Fatal("immediate re-entry bypassed throttling")
+			}
+
+			failing = false
+			now = now.Add(managementRevalidationInterval)
+			a.ActivateManagement()
+			view.Frame()
+			if !a.managementLoading || reading() != first {
+				t.Fatal("same-scope activation after initial failure did not retry in place")
+			}
+			a.ActivateManagement()
+			view.Frame()
+			complete()
+			if got, _ := state(reading()); got != "available" {
+				t.Fatalf("retry state = %q", got)
+			}
+
+			before := reading()
+			failing = true
+			now = now.Add(time.Second)
+			view.Key(ui.Cmd, ui.KeyR)
+			if !a.managementLoading || reading() != before {
+				t.Fatal("Cmd+R did not keep the same tab's previous metadata pending")
+			}
+			complete()
+			if got, retainedAt := state(reading()); got != "unavailable" || retainedAt != before.ObservedAt {
+				t.Fatalf("failed refresh showed %q at %v, want unavailable with observation %v", got, retainedAt, before.ObservedAt)
+			}
+			switch tc.group {
+			case "pin":
+				if !reflect.DeepEqual(reading().Pins, before.Pins) {
+					t.Fatal("failed refresh erased previous bindings")
+				}
+			case "kae":
+				if !reflect.DeepEqual(reading().Kae, before.Kae) {
+					t.Fatal("failed refresh erased previous locations")
+				}
+			case "claude":
+				if !reflect.DeepEqual(reading().Places, before.Places) {
+					t.Fatal("failed refresh erased previous tool places")
+				}
+			}
+		})
 	}
 }

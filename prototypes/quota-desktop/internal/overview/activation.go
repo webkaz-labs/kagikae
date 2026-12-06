@@ -9,6 +9,11 @@ import (
 // whose first reading has not arrived yet.
 func (a *App) ConfigureOverview(reader *Reader) {
 	if a.Reader != reader {
+		a.accountInventory.reset()
+		if a.Reader != nil {
+			a.cancelManagementRead()
+			a.discardManagementReadings()
+		}
 		a.cancelAccountDetailChecks()
 		a.DismissProjectPinPreview()
 	}
@@ -50,7 +55,9 @@ func (a *App) ActivateOverview() {
 	} else {
 		a.PresentOverview()
 	}
-	if a.overviewStarted {
+	if a.reloginOverviewOpen {
+		a.requestAccountInventory()
+	} else if a.overviewStarted {
 		a.readForeground(false)
 	}
 }
@@ -140,6 +147,7 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 		return
 	}
 	a.foregroundAttempt = now
+	a.accountInventory.cancelRead()
 	if !tray {
 		a.invalidateSwitchPreview()
 	}
@@ -148,6 +156,7 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 	a.cancel = cancel
 	a.loading = true
 	a.trayQuotaPending = tray
+	a.detailQuotaPending = origin == overviewReadDetail
 	a.notifyMenuBarQuotaChanged()
 	reader, publish, generation, clock := a.Reader, a.Publish, a.collectionGeneration, a.Now
 	go func() {
@@ -224,7 +233,7 @@ func (a *App) requestWatchRefresh() {
 }
 
 func (a *App) replacingOverview() bool {
-	return a.loading && !a.watchRefreshPending && !a.trayQuotaPending
+	return a.loading && !a.watchRefreshPending && !a.trayQuotaPending && !a.detailQuotaPending
 }
 
 func (a *App) failWatchRefresh() {

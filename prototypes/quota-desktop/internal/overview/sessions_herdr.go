@@ -51,7 +51,7 @@ func (r *herdrSessionReport) statusFreshnessRemaining(now time.Time) time.Durati
 }
 
 func (a *App) herdrStatusStale(r *herdrSessionReport) bool {
-	return a.sessionStale || len(r.Sessions) > 0 && r.statusFreshnessRemaining(a.Now()) == 0
+	return a.sessionLoading || a.sessionStale || len(r.Sessions) > 0 && r.statusFreshnessRemaining(a.Now()) == 0
 }
 
 func (r *Reader) herdrSessions(ctx context.Context, expectedID string) (herdrSessionReport, error) {

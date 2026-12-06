@@ -21,6 +21,7 @@ func TestOwnedWatchRefreshPreservesSampledForecast(t *testing.T) {
 		read func(a *App)
 	}{
 		{"focus", (*App).ActivateOverview},
+		{"outlook", (*App).toggleForecast},
 		{"missing account detail", func(a *App) { a.openDetail("claude/side") }},
 		{"CmdR", func(a *App) { ui.NewTester(a.View, 450, 500).Key(ui.Cmd, ui.KeyR) }},
 	} {
@@ -88,6 +89,7 @@ func TestOwnedWatchRefreshPreservesSampledForecast(t *testing.T) {
 			if !a.loading || watch.refreshes != 1 {
 				t.Fatal("refresh did not use the same owned watch")
 			}
+			assertEstimate("while the next snapshot is pending")
 
 			snapshot.ObservedAt = displayTime
 			snapshot.Accounts[0].SampledSnapshotAt = originalSnapshotAt

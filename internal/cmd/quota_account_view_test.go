@@ -221,6 +221,39 @@ func TestQuotaAccountViewUsesAttributedStatuslineRecordTime(t *testing.T) {
 	if pick.Selected == nil || pick.Selected.Account != "main" || *pick.MinRemainingPercent != 45 {
 		t.Fatalf("incorrect statusline recommendation: %+v", pick)
 	}
+
+	for _, tc := range []struct {
+		name       string
+		responseAt time.Time
+		wantSource string
+		wantWindow string
+		wantCount  int
+	}{
+		{"newer statusline supplies five-hour evidence", recorded.Add(-time.Second), constants.QuotaSourceClaudeStatusline, constants.UsageWindowFiveHour, 2},
+		{"later provider response supplies weekly evidence only", recorded.Add(time.Second), constants.UsageOriginRemote, constants.UsageWindowSevenDay, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cache := usageCache{Entries: []usageEntry{{
+				Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote,
+				ObservedAt: recorded.Add(-2 * time.Second), ResponseAt: tc.responseAt, CapturedAt: captured.CapturedAt,
+				Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 70, ResetsAt: time.Unix(reset, 0)}},
+			}}}
+			path := app.Paths.UsageCacheFile()
+			saveUsageCache(path, cache)
+			before := readFile(t, path)
+			report, err := app.listQuotaAccounts(t.Context(), constants.ToolClaude)
+			if err != nil || len(report.Accounts) != 2 {
+				t.Fatalf("report=%+v err=%v", report, err)
+			}
+			row := report.Accounts[0]
+			if row.Source != tc.wantSource || len(row.Windows) != tc.wantCount || row.Windows[0].ID != tc.wantWindow {
+				t.Fatalf("wrong source or quota windows: %+v", row)
+			}
+			if after := readFile(t, path); after != before {
+				t.Fatal("quota list overwrote the provider cache")
+			}
+		})
+	}
 }
 
 func TestQuotaAccountViewUsesCodexRolloutEventTime(t *testing.T) {

@@ -411,10 +411,12 @@ func TestHerdrSessionActivityKeepsDistinctReportedLocations(t *testing.T) {
 	for _, savedDirectory := range []string{"/code/side-project", "/code/another/side-project"} {
 		t.Run(savedDirectory, func(t *testing.T) {
 			a, updates := herdrActivityApp(t)
+			savedAt := currentFixture().Batch.ObservedAt.Add(3*time.Minute + 4*time.Second)
 			a.ConfigureCallerActivity("main", false, func(*ActivityPreview) (func(context.Context) currentactivity.Result, func()) {
 				return func(context.Context) currentactivity.Result {
 					result := currentFixture()
 					result.WorkingDirectory = savedDirectory
+					result.Batch.ObservedAt = savedAt
 					return result
 				}, func() {}
 			}, a.Publish)
@@ -425,6 +427,10 @@ func TestHerdrSessionActivityKeepsDistinctReportedLocations(t *testing.T) {
 			at := a.herdrSessions.ObservedAt.Local()
 			if node, ok := tt.AccessByRole(ui.RoleGroup, "Observed "+at.Format("01/02 15:04")); !ok || node.Description != "Observed "+at.Format("2006-01-02 15:04:05.999999999") {
 				t.Fatal("embedded observation time lost its accessible timestamp", node)
+			}
+			savedAtLocal := savedAt.Local()
+			if node, ok := tt.AccessByRole(ui.RoleGroup, "Saved records read "+savedAtLocal.Format("01/02 15:04")); !ok || node.Description != "Saved records read "+savedAtLocal.Format("2006-01-02 15:04:05.999999999") {
+				t.Fatal("saved records lost their distinct collection timestamp", node)
 			}
 			const herdrLocation = "Herdr-reported directory: side-project"
 			if shown := tt.HasText(herdrLocation); shown != (savedDirectory != "/code/side-project") {
@@ -592,8 +598,9 @@ func TestHerdrSessionActivityDoesNotPublishAfterTeardown(t *testing.T) {
 		name string
 		end  func(*App)
 	}{
-		{"app hide", (*App).CloseSessionActivity},
+		{"app hide or minimize", (*App).HideSessionPresentation},
 		{"window hide", (*App).HideManagement},
+		{"window close", (*App).CloseManagementWindow},
 		{"source change", func(a *App) { a.setSessionSource(sessionSourceManaged) }},
 		{"other activity", func(a *App) { a.requestActivity() }},
 	} {

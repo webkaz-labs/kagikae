@@ -2,6 +2,7 @@ package overview
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -15,18 +16,21 @@ type MenuBarQuotaGauge struct {
 
 type MenuBarQuotaBars struct {
 	Periods   [2]MenuBarQuotaGauge
+	Omitted   [2]bool
 	Previous  bool
 	Remaining bool
 }
 
 type MenuBarQuotaStatus struct {
-	Enabled       bool
-	Colored       bool
-	Account       string
-	NeedsRead     bool
-	SwitchVersion uint64
-	NextChange    time.Time
-	Description   string
+	Enabled        bool
+	Colored        bool
+	Account        string
+	FallbackTarget string
+	NeedsRead      bool
+	RecoverLocal   bool
+	SwitchVersion  uint64
+	NextChange     time.Time
+	Description    string
 	MenuBarQuotaBars
 }
 
@@ -164,9 +168,14 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		MenuBarQuotaBars: MenuBarQuotaBars{Remaining: a.menuBarQuotaRemaining},
 	}
 	now := a.Now()
-	if row.Name != "" && !demo {
-		status.Account = row.key()
-		status.NeedsRead = true
+	if !demo {
+		status.RecoverLocal = !a.watchOwnsRefresh()
+		if row.Name != "" {
+			status.Account = row.key()
+		} else if status.RecoverLocal && a.cliIntent && a.Reader != nil {
+			status.FallbackTarget = string(target.Mode) + ":" + label
+		}
+		status.NeedsRead = status.Account != "" || status.FallbackTarget != ""
 	}
 	reading := row.Usage
 	if reading == nil {
@@ -205,13 +214,25 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 	if fileExpires := reading.ObservedAt.Add(readingFreshness); fileExpires.Before(expires) {
 		expires = fileExpires
 	}
-	var usage []string
-	for i, id := range [...]string{"five_hour", "seven_day"} {
+	var usage, omissions []string
+	missing := false
+	ids := [...]string{"five_hour", "seven_day"}
+	periodLabels := [...]string{"5h", "7d"}
+	if row.Tool == "codex" {
+		status.Omitted = menuBarUnreportedPeriods(reading.Windows, ids)
+	}
+	for i, id := range ids {
+		if status.Omitted[i] {
+			omissions = append(omissions, fmt.Sprintf(a.text("quotaResponseWindowOmitted"), periodLabels[i]))
+			continue
+		}
 		if _, superseded := row.rememberedPeriod(id); superseded {
+			missing = true
 			continue
 		}
 		w, ok := menuBarQuotaWindow(reading.Windows, id, now)
 		if !ok || (old && w.ResetsAt.IsZero()) {
+			missing = true
 			continue
 		}
 		status.Periods[i] = MenuBarQuotaGauge{Known: true, Used: w.Used}
@@ -223,7 +244,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 				percent = "<1%"
 			}
 		}
-		usage = append(usage, [...]string{"5h", "7d"}[i]+" "+percent+" "+unit)
+		usage = append(usage, periodLabels[i]+" "+percent+" "+unit)
 		next := expires
 		if old || (!w.ResetsAt.IsZero() && w.ResetsAt.Before(expires)) {
 			next = w.ResetsAt
@@ -234,7 +255,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 	}
 	if len(usage) != 0 {
 		status.Previous = previous
-		status.NeedsRead = status.Account != "" && (previous || len(usage) < len(status.Periods))
+		status.NeedsRead = status.Account != "" && (previous || missing)
 		if previous {
 			label += " · " + a.text("previousReading")
 		}
@@ -247,7 +268,25 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 	} else {
 		status.Description += " · " + evidenceTime
 	}
+	for _, omission := range omissions {
+		status.Description += "\n" + omission
+	}
 	return status
+}
+
+func menuBarUnreportedPeriods(windows []Window, ids [2]string) (omitted [2]bool) {
+	var reported [2]bool
+	for _, w := range windows {
+		if validQuotaWindow(w) {
+			for i, id := range ids {
+				reported[i] = reported[i] || w.ID == id
+			}
+		}
+	}
+	if reported[0] != reported[1] {
+		return [2]bool{!reported[0], !reported[1]}
+	}
+	return omitted
 }
 
 func (a *App) menuBarQuotaAccount(target menuBarQuotaTarget) (Account, bool) {

@@ -31,6 +31,7 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 	})
 	a.Publish = func(fn func()) { published <- fn }
 	a.cliIntent = true
+	a.accountObservedAt = a.Now()
 	a.ConfigureAutomaticRenewal(a.Switcher.run)
 	a.automaticRenewal.report.pendingBrowserAccounts = []string{"main", "side"}
 	a.claudeRenewal.report.pendingBrowserAccounts = []string{"side"}

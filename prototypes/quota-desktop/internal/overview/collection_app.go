@@ -44,6 +44,7 @@ func (a *App) startCollection(afterAccountMutation bool) {
 	a.connectOverview()
 	a.clearOverviewTransientState()
 	a.cancelQuickSwitchRead()
+	a.accountInventory.cancelRead()
 	a.cancelOverviewRead()
 	a.collectionGeneration = a.Collector.SetEnabled(true)
 	a.watchAccountReadback = afterAccountMutation

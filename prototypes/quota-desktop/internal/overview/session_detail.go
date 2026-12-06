@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/activity"
 )
 
 type sessionIdentity struct {
@@ -206,6 +208,9 @@ func (a *App) sessionActivityView(c *ui.Context, row observedSession, preview *A
 			}
 		}
 		a.sessionObservedView(c, row.observed, row.stale)
+		if len(preview.projections) > 0 && preview.projections[0].Availability != activity.Unavailable {
+			observationTimeView(c, preview.text("Saved records read", "保存記録の取得"), preview.projections[0].ObservedAt)
+		}
 		if row.cwd != nil && *row.cwd != preview.current.workingDirectory {
 			location := a.text(locationLabel) + ": "
 			fullPath := location + *row.cwd

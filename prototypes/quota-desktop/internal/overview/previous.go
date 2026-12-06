@@ -33,6 +33,10 @@ func inventoryKeys(rows []Account) []string {
 }
 
 func (a *App) replaceOverview(rows []Account) {
+	a.accountInventory.cancelRead()
+	a.accountInventory.status = ""
+	a.accountInventory.observedAt = time.Time{}
+	a.accountInventory.revalidate = false
 	a.sharedClaudeUsage = nil
 	a.isolatedSelections = nil
 	a.closeClaudeTimeline()

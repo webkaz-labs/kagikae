@@ -68,7 +68,7 @@ func (s *desktopTrayStatus) update() {
 }
 
 type trayQuotaRead struct {
-	account       string
+	target        string
 	switchVersion uint64
 	at            time.Time
 	attempts      int
@@ -79,23 +79,25 @@ func (r *trayQuotaRead) schedule(quota overview.MenuBarQuotaStatus, now time.Tim
 		*r = trayQuotaRead{}
 		return time.Time{}
 	}
-	if r.switchVersion != quota.SwitchVersion {
-		*r = trayQuotaRead{switchVersion: quota.SwitchVersion}
+	target := quota.Account
+	if target == "" {
+		target = quota.FallbackTarget
 	}
-	if quota.Account == "" {
+	if r.switchVersion != quota.SwitchVersion || r.target != target || !quota.NeedsRead {
+		*r = trayQuotaRead{target: target, switchVersion: quota.SwitchVersion}
+	}
+	if target == "" || !quota.NeedsRead || r.attempts >= 2 && !quota.RecoverLocal {
 		r.at = time.Time{}
-		return time.Time{}
-	}
-	if r.account != quota.Account || !quota.NeedsRead {
-		*r = trayQuotaRead{account: quota.Account, switchVersion: quota.SwitchVersion}
-	}
-	if !quota.NeedsRead || r.attempts >= 2 {
 		return time.Time{}
 	}
 	if r.at.IsZero() {
 		delay := time.Second
-		if r.attempts > 0 {
+		switch r.attempts {
+		case 0:
+		case 1:
 			delay = 30 * time.Second
+		default:
+			delay = 2 * time.Minute
 		}
 		r.at = now.Add(delay)
 	}
@@ -123,7 +125,7 @@ func (s *desktopTrayStatus) updateDeadline(deadline time.Time) {
 			s.deadline = time.Time{}
 			if !s.quotaRead.at.IsZero() && !s.quotaRead.at.After(s.app.Now()) {
 				s.quotaRead.at = time.Time{}
-				s.quotaRead.attempts++
+				s.quotaRead.attempts = min(s.quotaRead.attempts+1, 2)
 				s.app.RefreshMenuBarQuota()
 			}
 			s.update()

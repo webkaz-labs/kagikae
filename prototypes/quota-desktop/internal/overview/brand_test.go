@@ -50,6 +50,20 @@ func TestMenuBarQuotaPNGBars(t *testing.T) {
 	}
 }
 
+func TestMenuBarQuotaPNGCentersOnlyReportedGauge(t *testing.T) {
+	bars := MenuBarQuotaBars{
+		Periods: [2]MenuBarQuotaGauge{{}, {Known: true, Used: 70}},
+		Omitted: [2]bool{true, false},
+	}
+	img := decodeQuotaIcon(t, false, bars, false, false)
+	_, _, _, top := img.At(45, 10).RGBA()
+	_, _, _, center := img.At(45, 18).RGBA()
+	_, _, _, bottom := img.At(45, 26).RGBA()
+	if top != 0 || center == 0 || bottom != 0 {
+		t.Fatalf("one reported window should have a single centered gauge: %d/%d/%d", top, center, bottom)
+	}
+}
+
 func TestMenuBarQuotaPNGUsedFill(t *testing.T) {
 	bars := MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{Known: true, Used: 20}, {Known: true, Used: 80}}}
 	img := decodeQuotaIcon(t, false, bars, false, false)

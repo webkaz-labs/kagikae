@@ -222,6 +222,7 @@ func (a *App) openReloginOverview() {
 		return
 	}
 	a.reloginOverviewOpen = true
+	a.requestAccountInventory()
 	a.reloginOverviewAll = len(candidates) == 0
 	a.focusTarget = reloginToggleKey(candidates)
 	if a.reloginOverviewAll {

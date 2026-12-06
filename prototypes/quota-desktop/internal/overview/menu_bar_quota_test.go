@@ -315,6 +315,11 @@ func TestMenuBarQuotaEffectiveSelection(t *testing.T) {
 				got.Previous != (tc.name == "switch target's cached account reading") {
 				t.Fatalf("got %+v, want %v and %q", got, tc.want, tc.desc)
 			}
+			if tc.name == "isolated" || tc.name == "fixed" {
+				if got.Omitted != [2]bool{true, false} || got.NeedsRead || !strings.Contains(got.Description, "No 5h data in this reading") {
+					t.Fatalf("unreported five-hour window was treated as a missing expected gauge: %+v", got)
+				}
+			}
 		})
 	}
 }
@@ -452,10 +457,12 @@ func TestMenuBarQuotaRefreshTransitions(t *testing.T) {
 }
 
 func TestMenuBarQuotaBackgroundReadRetainsExistingValue(t *testing.T) {
-	a, _ := menuBarQuotaFixture(t, menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: "codex"})
+	a, now := menuBarQuotaFixture(t, menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: "codex"})
+	reading := a.Accounts[0].Usage
+	reading.Windows = append(reading.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 62, ResetsAt: now})
 	before := a.MenuBarQuota()
-	if !before.NeedsRead || !before.Periods[0].Known {
-		t.Fatalf("fixture must have one usable gauge: %+v", before)
+	if !before.NeedsRead || !before.Periods[0].Known || before.Omitted[1] {
+		t.Fatalf("an elapsed reported window needs refresh and keeps its slot: %+v", before)
 	}
 	updates := make(chan func(), 1)
 	a.Publish = func(fn func()) { updates <- fn }

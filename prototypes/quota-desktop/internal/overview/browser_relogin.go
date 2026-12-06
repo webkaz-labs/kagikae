@@ -168,6 +168,11 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 	default:
 		return
 	}
+	if mode == "apply" || mode == browserApplyPrepared || mode == browserApplyClaude {
+		a.accountInventory.cancelRead()
+		a.cancelOverviewRead()
+		a.cancelAccountDetailChecks()
+	}
 	timeout := 7 * time.Minute
 	if mode == "preview" || mode == browserSetup {
 		timeout = 20 * time.Second
@@ -245,15 +250,13 @@ func (a *App) reconcileBrowserLogin(row Account) {
 				break
 			}
 		}
-		// An earlier scheduled report could contain the previous login even
-		// if it was delivered after Apply. Start a fresh watch generation.
-		if a.collectionState == "starting" || a.collectionState == "collecting" {
-			a.startCollection(true)
-			a.readAutomaticRenewal()
-			return
-		}
 	}
-	a.readForeground(true)
+	// A queued report can still describe the previous login after Apply.
+	if a.collectionState == "starting" || a.collectionState == "collecting" {
+		a.startCollection(true)
+	} else {
+		a.readForeground(true)
+	}
 	a.readAutomaticRenewal()
 }
 

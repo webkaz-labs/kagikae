@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"os"
+	"slices"
 	"syscall"
 	"time"
 
@@ -110,9 +111,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		}
 		key := toolAccount{acc.Tool, acc.Name}
 		previous := views[key]
-		cached, _ := cache.byAccount(key.tool, key.account)
-		if previous.Delivery == constants.UsageDeliveryRemoteResponse ||
-			(previous.Source != constants.UsageSourceLocal && quotaRemoteCacheCurrent(cached, now)) {
+		if previous.Delivery == constants.UsageDeliveryRemoteResponse {
 			continue
 		}
 		dir := app.Paths.AccountDir(acc.Tool, acc.Name)
@@ -138,6 +137,18 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		fresh := usagelimit.Fresh(reading.Windows, now)
 		if len(fresh) == 0 && (!keepPast || !previous.empty()) {
 			continue
+		}
+		cached, _ := cache.byAccount(key.tool, key.account)
+		if previous.Source != constants.UsageSourceLocal && quotaRemoteCacheCurrent(cached, now) {
+			cachedAt := cached.ObservedAt
+			if cached.ResponseAt.After(cachedAt) && !cached.ResponseAt.After(now) {
+				cachedAt = cached.ResponseAt
+			}
+			if !reading.ModTime.After(cachedAt) || reading.ModTime.Before(acc.CapturedAt) || !slices.ContainsFunc(fresh, func(w usagelimit.Window) bool {
+				return w.ID == constants.UsageWindowFiveHour
+			}) {
+				continue
+			}
 		}
 		view := usageView{
 			Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,

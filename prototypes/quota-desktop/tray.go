@@ -298,6 +298,7 @@ func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) s
 		s.managementMaterial = desktopMaterial(a.OverviewBackground())
 		s.management = newManagementWindow(a, tr, false, s.managementMaterial)
 	}
+	a.ActivateManagement()
 	s.management.Invalidate()
 	s.management.Show()
 	s.management.Focus()
@@ -314,26 +315,29 @@ func newManagementWindow(a *overview.App, tr func(string, string) string, hidden
 	}
 	a.ConfigureClaudeParentPresentation(func() bool { return windowPresented(window) })
 	a.ConfigureManagementPresentation(func() bool { return windowPresented(window) })
-	window.OnFocus(window.Invalidate)
-	window.OnRestore(window.Invalidate)
+	activate := func() {
+		a.ActivateManagement()
+		window.Invalidate()
+	}
+	window.OnShow(activate)
+	window.OnFocus(activate)
+	window.OnRestore(activate)
 	window.OnHide(func() {
 		a.DismissClaudeSessionSnapshot()
 		a.HideManagement()
 	})
 	window.OnClosed(func() {
 		a.DismissClaudeSessionSnapshot()
-		a.CloseManagement()
+		a.CloseManagementWindow()
 	})
-	window.OnMinimize(a.CloseSessionActivity)
 	dismissManagementPreview := func() {
 		a.HideManagementRead()
-		timeline := a.DismissClaudeTimeline()
-		pin := a.DismissProjectPinPreview()
-		parent := a.DismissClaudeParent()
+		a.HideSessionPresentation()
+		a.DismissClaudeTimeline()
+		a.DismissProjectPinPreview()
+		a.DismissClaudeParent()
 		a.DismissClaudeSessionSnapshot()
-		if timeline || pin || parent {
-			window.Invalidate()
-		}
+		window.Invalidate()
 	}
 	window.OnMinimize(dismissManagementPreview)
 	// Application Hide bypasses the management window's OnHide on macOS.

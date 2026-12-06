@@ -391,6 +391,7 @@ func TestDirectManagementReloginBackRevealsAccountOnOverviewActivation(t *testin
 		return runner.ReadResult{}, errRead
 	})
 	a.cliIntent, a.overviewStarted = true, true
+	a.accountObservedAt = a.Now()
 	a.Manage = func() {}
 	a.ReturnOverview = func() {
 		a.HideManagement()

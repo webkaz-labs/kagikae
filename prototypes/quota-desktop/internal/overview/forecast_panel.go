@@ -126,6 +126,9 @@ func (a *App) toggleForecast() {
 	a.forecastRevealKey = ""
 	a.focusTarget = "forecast"
 	a.forecastList = ui.ListState{}
+	if a.forecastOpen && a.overviewStarted {
+		a.readOverview(false, overviewReadDetail)
+	}
 	if !a.forecastOpen && a.forecastReturnEvent != "" {
 		if a.detailOpen {
 			a.focusTarget = accountDrawerHeadingKey

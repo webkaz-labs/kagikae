@@ -68,6 +68,9 @@ func (a *App) View(c *ui.Context) {
 	}
 	reloginRows := a.reloginOverviewRows(reloginAccounts, reloginCandidates)
 	a.reconcileReloginOverview(c, reloginRows, reloginAccounts, reloginCandidates)
+	if a.reloginOverviewOpen {
+		a.readVisibleAccountInventory(c)
+	}
 	inlineRelogin, showInlineRelogin := a.inlineReloginAccount()
 	if !showInlineRelogin {
 		a.closeInlineRelogin()
@@ -166,6 +169,9 @@ func (a *App) View(c *ui.Context) {
 					ui.Text(c, a.text("managementDemo")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 				}
 			})
+			if a.reloginOverviewOpen {
+				a.accountInventoryStatus(c)
+			}
 			ui.Toolbar(c, func() {
 				actionButton(c.Key("sessions-open"), "sessions", a.text("sessionsAction"), false).
 					FocusBind(&a.focusTarget, "sessions-open").

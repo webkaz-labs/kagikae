@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -624,6 +625,9 @@ func (a *App) managementToolReading(c *ui.Context, tool string) {
 	stale := result.Scope != a.managementScope()
 	if stale {
 		ui.Text(c, a.text("oldScope")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
+	}
+	showProvenance := stale || !result.retainedPlacesAt.IsZero()
+	if showProvenance {
 		a.managementToolProvenance(c, result)
 	}
 	if len(result.Places) == 0 && (state == "available" || state == "partial") {
@@ -642,7 +646,7 @@ func (a *App) managementToolReading(c *ui.Context, tool string) {
 	section.Children(func() {
 		a.sessionDisclosure(c, key, a.text("toolReadingDetails"), &a.managementToolDetailsOpen)
 		if a.managementToolDetailsOpen {
-			if !stale {
+			if !showProvenance {
 				a.managementToolProvenance(c, result)
 			}
 			a.placeRows(c, result.Places)
@@ -668,7 +672,7 @@ func (a *App) managementToolProvenance(c *ui.Context, result *managementResult) 
 		scopeLabel += " / " + result.Scope.Project
 	}
 	ui.Text(c, a.text("resultScope")+": "+scopeLabel).FillWidth().Bold().FontSize(t.Rem(.85))
-	ui.Text(c, a.text("observed")+": "+result.ObservedAt.Local().Format(localDateTimeSeconds)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	a.managementReadingTime(c, retainedManagementTime(result.retainedPlacesAt, result.ObservedAt))
 }
 
 func (a *App) managementGlobalView(c *ui.Context) {
@@ -749,9 +753,10 @@ func (a *App) managementProjectView(c *ui.Context) {
 		stateColor = t.Warning
 	}
 	ui.Text(c, a.text(result.PinsState)).FontSize(t.Rem(.85)).TextColor(stateColor)
-	retained := result.Scope.Project != a.managementScope().Project
+	retained := result.Scope.Project != a.managementScope().Project || !result.retainedPinsAt.IsZero()
+	inventoryAt := retainedManagementTime(result.retainedPinsAt, result.ObservedAt)
 	if retained {
-		a.managementInventoryContext(c, result)
+		a.managementInventoryContext(c, result.InventoryDir, inventoryAt)
 	}
 	open := &a.managementBindingsOpen
 	if fromSwitch {
@@ -794,7 +799,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 		ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
 	}
 	if !retained {
-		a.managementInventoryContext(c, result)
+		a.managementInventoryContext(c, result.InventoryDir, inventoryAt)
 	}
 	a.projectBindingDetails(c, result)
 }
@@ -956,6 +961,9 @@ func (a *App) managementAppView(c *ui.Context) {
 		}
 		if result != nil && result.KaeState != "available" && result.KaeState != "" {
 			ui.Text(c, a.text(result.KaeState)).FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
+			if !result.retainedKaeAt.IsZero() {
+				a.managementReadingTime(c, result.retainedKaeAt)
+			}
 		}
 		var actions, content func()
 		if a.managementIsCLI() && a.Reader != nil {
@@ -968,7 +976,11 @@ func (a *App) managementAppView(c *ui.Context) {
 					ui.Text(c, a.text("settingsReadOnly")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
 					return
 				}
-				a.managementInventoryContext(c, result)
+				at := result.ObservedAt
+				if !result.retainedKaeAt.IsZero() {
+					at = time.Time{}
+				}
+				a.managementInventoryContext(c, result.InventoryDir, at)
 				a.placeRows(c, result.Kae)
 				if len(result.Kae) == 0 && (result.KaeState == "available" || result.KaeState == "partial") {
 					ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
@@ -996,10 +1008,15 @@ func (a *App) managementRefreshControl(c *ui.Context) {
 	})
 }
 
-func (a *App) managementInventoryContext(c *ui.Context, result *managementResult) {
-	t := c.Theme()
-	ui.Text(c, a.text("observed")+": "+result.ObservedAt.Local().Format(localDateTimeSeconds)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	ui.Text(c, a.text("inventoryContext")+": "+result.InventoryDir).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+func (a *App) managementInventoryContext(c *ui.Context, dir string, at time.Time) {
+	if !at.IsZero() {
+		a.managementReadingTime(c, at)
+	}
+	ui.Text(c, a.text("inventoryContext")+": "+dir).FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
+}
+
+func (a *App) managementReadingTime(c *ui.Context, at time.Time) {
+	ui.Text(c, a.text("observed")+": "+at.Local().Format(localDateTimeSeconds)).FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 }
 
 func (a *App) groupState(c *ui.Context, label, state string) {

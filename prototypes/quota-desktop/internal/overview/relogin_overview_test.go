@@ -2,7 +2,11 @@ package overview
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -241,5 +245,183 @@ func TestManagementBatchReloginEntryIsFictionalOnly(t *testing.T) {
 	management.Frame()
 	if management.HasText(label) || a.canDemoBatchRelogin() {
 		t.Fatal("the fictional demo entry appeared in CLI-connected mode")
+	}
+}
+
+func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
+	for _, tc := range []struct {
+		name                                         string
+		overview, differentGeneration, missing, late bool
+	}{
+		{name: "overview-relogin", overview: true},
+		{name: "account-tab-new-generation", differentGeneration: true},
+		{name: "account-tab-cache-veto", missing: true},
+		{name: "account-tab-newer-watch", late: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.Now = func() time.Time { return testNow.Add(time.Minute) }
+			a.Manage = func() {}
+			updates := make(chan func(), 2)
+			a.Publish = func(fn func()) { updates <- fn }
+			root := t.TempDir()
+			binary := filepath.Join(root, "kae")
+			generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
+			used := 16.0
+			reading := &Reading{Source: "cache", ObservedAt: testNow, Windows: []Window{
+				{ID: "five_hour", Used: used, Minutes: 300, ResetsAt: testNow.Add(time.Hour)},
+			}}
+			cachedGeneration := generation
+			if tc.differentGeneration {
+				cachedGeneration.Time = cachedGeneration.Add(time.Minute)
+			}
+			cached := struct {
+				Schema   int                 `json:"schema_version"`
+				Accounts []Account           `json:"accounts"`
+				Isolated []isolatedSelection `json:"global_isolated"`
+			}{
+				Schema: 1,
+				Accounts: []Account{{
+					Tool: "codex", Name: "main", Active: true, Credential: "ok",
+					Usage: reading, QuotaGeneration: cachedGeneration,
+				}},
+				Isolated: []isolatedSelection{},
+			}
+			if tc.missing {
+				cached.Accounts[0].Usage = nil
+			}
+			raw, err := json.Marshal(cached)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requests := make(chan runner.ReadRequest, 2)
+			reader, err := NewReader(binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				requests <- req
+				return runner.ReadResult{Stdout: raw}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.ConfigureOverview(reader)
+			a.Collector = &Collector{}
+			a.collectionState = "collecting"
+			t.Cleanup(a.Close)
+			isolated := []isolatedSelection{}
+			active := true
+			snapshot := quotaSnapshot{
+				ObservedAt: testNow, SelectionState: "known", Isolated: &isolated,
+				Accounts: []quotaAccount{{
+					Tool: "codex", Name: "main", Active: &active, Credential: "stale", Usage: reading,
+					State: "sampled", QuotaGeneration: generation, Forecasts: []Forecast{{ID: "five_hour", Minutes: 300, State: "flat"}},
+				}},
+			}
+			a.applyQuota(snapshot)
+			if tc.overview {
+				view := ui.NewTester(a.View, 360, 560)
+				label := a.text("reloginAction") + " · " + fmt.Sprintf(a.text("reloginSummaryExpired"), 1)
+				if err := view.Click(label); err != nil {
+					t.Fatal(err, view.Texts())
+				}
+				view.Frame()
+				if !a.reloginOverviewOpen || !view.HasText(a.text("readingManagement")) {
+					t.Fatal("relogin did not retain the candidate list during the read", view.Texts())
+				}
+			} else {
+				a.requestManagement(managementAccount)
+				view := ui.NewTester(a.ManagementView, 820, 650)
+				view.Key(ui.Cmd, ui.KeyR)
+				if !view.HasText(a.text("readingManagement")) {
+					t.Fatal("account tab did not start its cached inventory read", view.Texts())
+				}
+			}
+			complete := receiveUpdate(t, updates)
+			req := <-requests
+			if req.Binary != binary || req.Dir != root || !slices.Equal(req.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+				t.Fatalf("account refresh invoked %+v", req)
+			}
+			if tc.late {
+				snapshot.ObservedAt = testNow.Add(time.Second)
+				snapshot.Accounts[0].Credential = "expiring"
+				a.applyQuota(snapshot)
+			}
+			complete()
+			row := a.Accounts[0]
+			wantCredential, wantForecasts, wantQuotaTime := "ok", 1, testNow
+			if tc.late {
+				wantCredential, wantQuotaTime = "expiring", snapshot.ObservedAt
+			}
+			if tc.differentGeneration || tc.missing {
+				wantForecasts, wantQuotaTime = 0, time.Time{}
+			}
+			if tc.missing && row.Usage != nil {
+				t.Fatal("watch quota escaped the cache projection's absence")
+			}
+			if row.Credential != wantCredential || len(row.Forecasts) != wantForecasts || row.QuotaObservedAt != wantQuotaTime || len(requests) != 0 {
+				t.Fatalf("account refresh produced credential %q, %d forecasts at %v, %d extra requests", row.Credential, len(row.Forecasts), row.QuotaObservedAt, len(requests))
+			}
+		})
+	}
+}
+
+func TestAccountInventoryRevalidatesOnReturnWithCollectionStopped(t *testing.T) {
+	a := testApp()
+	t.Cleanup(a.Close)
+	now := testNow
+	a.Now = func() time.Time { return now }
+	a.live = true
+	a.collectionState = "stopped"
+	a.Manage = func() {}
+	a.Accounts = []Account{{Tool: "codex", Name: "main", Credential: "stale", Active: true}}
+	a.accountObservedAt = now
+	updates := make(chan func(), 2)
+	a.Publish = func(fn func()) { updates <- fn }
+	calls := 0
+	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		calls++
+		if !slices.Equal(req.Args, []string{"ls", "account", "--cached-only", "--json"}) || req.BrowserRelogin {
+			t.Errorf("account refresh invoked %+v", req)
+		}
+		if calls == 1 {
+			return runner.ReadResult{}, errRead
+		}
+		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","credential":"ok"},{"tool":"codex","account":"side","active":true}],"global_isolated":[]}`)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	view := ui.NewTester(a.View, 360, 560)
+	label := a.text("reloginAction") + " · " + fmt.Sprintf(a.text("reloginSummaryExpired"), 1)
+	if err := view.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	if !a.reloginOverviewOpen || a.accountInventory.cancel != nil {
+		t.Fatal("opening with a recent complete reading should reuse the inventory")
+	}
+	a.HideOverview()
+	a.ActivateOverview()
+	now = now.Add(managementRevalidationInterval)
+	view.Frame()
+	if a.accountInventory.cancel == nil || !view.HasText(a.text("readingManagement")) || a.Accounts[0].Credential != "stale" {
+		t.Fatal("resuming the list should keep the candidate visible during its revalidation")
+	}
+	a.ActivateOverview()
+	a.requestManagement(managementAccount)
+	management := ui.NewTester(a.ManagementView, 820, 650)
+	receiveUpdate(t, updates)()
+	if a.accountInventory.status != "unavailable" || a.Accounts[0].Credential != "stale" || a.accountObservedAt != testNow || calls != 1 {
+		t.Fatal("a failed account read should retain the previous authentication and share one attempt across the two views")
+	}
+	a.ActivateManagement()
+	management.Frame()
+	if a.accountInventory.cancel != nil {
+		t.Fatal("focusing Account again should respect the failed attempt's refresh interval")
+	}
+	now = now.Add(managementRevalidationInterval)
+	management.Frame()
+	receiveUpdate(t, updates)()
+	if calls != 2 || a.accountInventory.status != "" || len(a.Accounts) != 2 || a.Accounts[0].Credential != "ok" ||
+		a.Accounts[0].Active || !a.Accounts[1].Active || a.accountObservedAt != now || a.collectionState != "stopped" {
+		t.Fatalf("Account revalidation did not apply the new auth and selection with collection stopped: %+v", a.Accounts)
 	}
 }

@@ -25,7 +25,16 @@ func TestTrayQuotaReadSchedulesBoundedChecks(t *testing.T) {
 	}
 	read.at, read.attempts = time.Time{}, 2
 	if got := read.schedule(missing, second); !got.IsZero() {
-		t.Fatalf("missing usage caused unbounded checks: %v", got)
+		t.Fatalf("ongoing watch must retain its regular cadence: %v", got)
+	}
+	missing.RecoverLocal = true
+	slow := read.schedule(missing, second)
+	if slow.Sub(second) != 2*time.Minute || !read.schedule(missing, second.Add(time.Second)).Equal(slow) {
+		t.Fatalf("local recovery must continue with a stable, slower retry: %v", slow)
+	}
+	read.at = time.Time{}
+	if got := read.schedule(missing, slow); got.Sub(slow) != 2*time.Minute {
+		t.Fatalf("repeated local recovery must stay at the slow cadence: %v", got)
 	}
 	missing.SwitchVersion++
 	if got := read.schedule(missing, second); got.IsZero() {

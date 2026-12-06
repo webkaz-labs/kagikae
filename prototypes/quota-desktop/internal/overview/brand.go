@@ -68,7 +68,14 @@ func menuBarPNG(width int, waiting bool, bars MenuBarQuotaBars, palette *ui.Them
 	}
 	if width == menuBarWidth {
 		for i, period := range bars.Periods {
-			writeQuotaGauge(&svg, 3+8*i, period, ink, bars.Previous, bars.Remaining, palette)
+			if bars.Omitted[i] {
+				continue
+			}
+			y := 3 + 8*i
+			if bars.Omitted[1-i] {
+				y = 7
+			}
+			writeQuotaGauge(&svg, y, period, ink, bars.Previous, bars.Remaining, palette)
 		}
 	}
 	svg.WriteString(`</svg>`)

@@ -87,22 +87,39 @@ func (r *Reader) sessions(ctx context.Context) (sessionReport, error) {
 }
 
 func (a *App) invalidateSessions() {
-	a.closeSessionDetail()
-	a.sessionGeneration++
+	a.cancelSessionRead()
+	a.markSessionObservationStale()
+	if a.SessionWaitChanged != nil {
+		a.SessionWaitChanged(false)
+	}
+}
+
+func (a *App) markSessionObservationStale() {
 	if a.sessionExpiry != nil {
 		a.sessionExpiry.Stop()
 		a.sessionExpiry = nil
 	}
+	a.sessionStale = a.sessions != nil || a.herdrSessions != nil
+}
+
+func (a *App) cancelSessionRead() {
+	a.closeSessionDetail()
+	a.sessionGeneration++
 	if a.sessionCancel != nil {
 		a.sessionCancel()
 		a.sessionCancel = nil
 	}
 	a.sessionLoading = false
-	if a.sessions != nil || a.herdrSessions != nil {
-		a.sessionStale = true
+}
+
+// HideSessionPresentation cancels pending work while the last completed observation ages in place.
+func (a *App) HideSessionPresentation() {
+	if a.sessionDetail == (sessionIdentity{}) && a.sessionActivity == nil {
+		a.CloseSessionActivity()
 	}
+	a.cancelSessionRead()
 	if a.SessionWaitChanged != nil {
-		a.SessionWaitChanged(false)
+		a.SessionWaitChanged(a.freshSessionWaitCount(a.Now()) > 0)
 	}
 }
 
@@ -121,7 +138,7 @@ func (a *App) setSessionSource(source string) {
 
 func (a *App) canReadSessions() bool {
 	return !a.closed && !a.mutationRunning() && !a.collectionBusy && !a.sessionLoading && !a.sessionRequestBusy() &&
-		a.managementTool() == "codex" && a.managementIsCLI() && a.Reader != nil && a.Publish != nil
+		a.managementTool() == "codex" && a.managementIsCLI() && a.managementWindowPresented() && a.Reader != nil && a.Publish != nil
 }
 
 func (a *App) canReadHerdrAfterManagedFailure() bool {
@@ -143,15 +160,18 @@ func (a *App) readSessions() {
 	if !a.canReadSessions() {
 		return
 	}
-	a.invalidateSessions()
+	a.cancelSessionRead()
 	if a.sessionSource == sessionSourceHerdr && !a.herdrCallerPresent {
+		a.markSessionObservationStale()
 		a.sessionState = "unavailable"
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.sessionCancel = cancel
 	a.sessionLoading = true
-	a.sessionState = ""
+	if a.SessionWaitChanged != nil {
+		a.SessionWaitChanged(false)
+	}
 	generation, scope, source := a.sessionGeneration, a.managementScope(), a.sessionSource
 	expectedID := a.herdrExpectedSessionID
 	reader, publish := a.Reader, a.Publish
@@ -172,9 +192,14 @@ func (a *App) readSessions() {
 			if a.closed || ctx.Err() != nil || generation != a.sessionGeneration || source != a.sessionSource || scope != a.managementScope() || !a.managementIsCLI() {
 				return
 			}
+			if !a.managementWindowPresented() {
+				a.HideSessionPresentation()
+				return
+			}
 			a.sessionLoading = false
 			a.sessionCancel = nil
 			cancel()
+			a.markSessionObservationStale()
 			if err != nil {
 				a.sessionState = "unavailable"
 			} else if source == sessionSourceHerdr {
@@ -190,7 +215,7 @@ func (a *App) readSessions() {
 					a.sessionStale = false
 				}
 				if result.hasObservation() {
-					a.expireSessionObservation(generation, publish)
+					a.expireSessionObservation(a.sessions, publish)
 				}
 			}
 			if source == sessionSourceManaged && a.sessions.hasObservation() && (a.sessionState == "unavailable" || a.sessionState == "unsupported") {
@@ -226,16 +251,16 @@ func sessionRowWaiting(row sessionRow) bool {
 	return len(row.ActiveFlags) > 0
 }
 
-func (a *App) expireSessionObservation(generation uint64, publish func(func())) {
+func (a *App) expireSessionObservation(report *sessionReport, publish func(func())) {
 	now := a.Now()
-	remaining := sessionFreshnessRemaining(a.sessions.ObservedAt, now)
+	remaining := sessionFreshnessRemaining(report.ObservedAt, now)
 	if remaining == 0 {
 		a.sessionStale = true
 		return
 	}
 	a.sessionExpiry = time.AfterFunc(remaining, func() {
 		publish(func() {
-			if a.closed || generation != a.sessionGeneration {
+			if a.closed || a.sessionExpiry == nil || a.sessions != report {
 				return
 			}
 			a.sessionExpiry = nil

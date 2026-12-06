@@ -560,7 +560,7 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	reader, _ := NewReader(a.Switcher.binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 		if req.Args[0] == "ls" {
 			cachedReads.Add(1)
-			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":true}],"global_isolated":[]}`)}, nil
+			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":true,"credential":"stale"}],"global_isolated":[]}`)}, nil
 		}
 		if slices.Contains(req.Args, "claude") {
 			return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"status":"active","running":true}`)}, nil
@@ -605,6 +605,8 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	a.readForeground(true)
 	old.lines <- watchReport(codexLoginRequired)
 	oldWatch := receiveUpdate(t, updates)
+	a.readAccountInventory(true)
+	oldInventory := receiveUpdate(t, updates)
 	a.Manage = func() { t.Fatal("inline relogin opened Management") }
 	view := ui.NewTester(a.View, 450, 500)
 	keyLabel := a.text("reloginGuide") + " · codex / main"
@@ -620,8 +622,9 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	receiveUpdate(t, updates)()
 	oldRenewal()
 	oldWatch()
+	oldInventory()
 	if a.reloginApprovalPending(row) || !slices.Contains(a.automaticRenewal.report.pendingBrowserAccounts, "side") ||
-		a.Accounts[0].ManagedLogin != "" || a.watchRefreshPending {
+		a.Accounts[0].ManagedLogin != "" || a.Accounts[0].Credential != "" || a.watchRefreshPending {
 		t.Fatalf("old login evidence returned after Apply: %+v, %+v", a.Accounts[0], a.automaticRenewal.report)
 	}
 	select {
@@ -640,8 +643,8 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 		return a.Accounts[0].ManagedLogin == codexLoginSignedIn &&
 			slices.Equal(a.automaticRenewal.report.pendingBrowserAccounts, []string{"alt"})
 	})
-	if count := cachedReads.Load(); count != 0 {
-		t.Fatalf("successful watch replacement started %d extra cached reads", count)
+	if count := cachedReads.Load(); count != 1 {
+		t.Fatalf("watch replacement cached reads = %d, want only the queued pre-Apply read", count)
 	}
 	view.Frame()
 	if !view.HasText(a.text("reloginBrowserApplied")) {

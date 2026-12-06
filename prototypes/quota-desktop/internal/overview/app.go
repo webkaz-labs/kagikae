@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"time"
 
@@ -37,6 +38,7 @@ type App struct {
 	watchForegroundRead  bool // Cleared by a marked reply or a new watch generation.
 	watchMarksRefresh    bool
 	trayQuotaPending     bool
+	detailQuotaPending   bool
 	switchUsageAfter     time.Time
 	quotaSwitchVersion   uint64
 	switchFutureUsage    map[switchUsageObservation]struct{}
@@ -103,6 +105,7 @@ type App struct {
 	quickSwitchScroll                ui.ScrollState
 	accountPartial                   bool
 	accountObservedAt                time.Time
+	accountInventory                 accountInventoryRead
 	savedAuth                        *savedAuthCheck
 	officialQuotaRun                 runner.ReadRun
 	officialQuotaPresented           func() bool
@@ -174,6 +177,7 @@ type App struct {
 	managementRequestedScope         managementScope
 	managementAutomaticRead          bool
 	managementPresented              func() bool
+	managementRevalidate             bool
 	managementProjectEditing         bool
 	sessions                         *sessionReport
 	herdrSessions                    *herdrSessionReport
@@ -294,6 +298,7 @@ func (a *App) CloseOverview() {
 	a.closeInlineRelogin()
 	a.clearOverviewTransientState()
 	a.cancelQuickSwitchRead()
+	a.accountInventory.cancelRead()
 	a.cancelOverviewRead()
 }
 
@@ -308,6 +313,7 @@ func (a *App) cancelOverviewRead() {
 	a.loading = false
 	a.watchRefreshPending = false
 	a.trayQuotaPending = false
+	a.detailQuotaPending = false
 }
 
 func (a *App) chooseFilter(tool string) {
@@ -344,6 +350,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	defer a.notifyMenuBarQuotaChanged()
 	a.invalidateSwitchPreview()
 	if !live {
+		a.accountInventory.reset()
 		a.automaticRenewal.reset()
 		a.claudeRenewal.reset()
 		a.renewalPresented = false
@@ -389,6 +396,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	if source == nil && !(live && a.Reader != nil) {
 		return
 	}
+	a.accountInventory.cancelRead()
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	if a.quickSwitchReadCancel == nil {
@@ -487,14 +495,17 @@ func (a *App) CloseManagement() {
 
 func (a *App) HideManagement() {
 	a.menuBarQuotaDraft = ""
-	a.switchRestartAccount = ""
 	a.projectAccountReturn = nil
-	a.managementProjectEditing = false
-	a.closeManagement(!a.sessionLoading && a.freshSessionWaitCount(a.Now()) > 0)
+	a.CloseManagementWindow()
 }
 
-func (a *App) closeManagement(keepWaitObservation bool) {
-	a.clearDesktopLinkDraft()
+func (a *App) CloseManagementWindow() {
+	a.switchRestartAccount = ""
+	a.managementProjectEditing = false
+	a.closeManagement(true)
+}
+
+func (a *App) closeManagement(keepSessionObservation bool) {
 	a.DismissProjectPinPreview()
 	a.confirmClearHistory = false
 	a.claudeSessionFilter = ""
@@ -507,9 +518,10 @@ func (a *App) closeManagement(keepWaitObservation bool) {
 	if a.quickSwitchTarget == nil {
 		a.invalidateSwitchPreview()
 	}
-	if keepWaitObservation {
-		a.closeSessionDetail()
+	if keepSessionObservation {
+		a.HideSessionPresentation()
 	} else {
+		a.clearDesktopLinkDraft()
 		a.invalidateSessions()
 	}
 	a.cancelManagementRead()
@@ -600,25 +612,44 @@ func (a *App) discardManagementReadings() {
 	a.managementAppReading = nil
 }
 
+const managementRevalidationInterval = 30 * time.Second
+
+func managementReadDelay(observedAt, now time.Time) time.Duration {
+	if observedAt.IsZero() || now.Before(observedAt) {
+		return 0
+	}
+	return max(0, managementRevalidationInterval-now.Sub(observedAt))
+}
+
 func (a *App) readVisibleManagement(c *ui.Context, retry bool) {
 	if !a.managementReadVisible(c) || !a.canReadManagement() || !a.managementIsCLI() || (a.loading && !a.cliIntent) {
 		return
 	}
 	scope := a.managementScope()
+	var previous *managementResult
 	switch a.managementSection {
 	case managementApp:
-		if !retry && a.appManagementReading() != nil {
-			return
-		}
 		scope = managementScope{}
+		previous = a.appManagementReading()
 	case managementTool:
 		if scope.Project == "" || (scope.Tool != "claude" && scope.Tool != "codex") || a.currentProjectPinOperation() != nil {
 			return
 		}
+		if a.management != nil && a.management.Scope == scope {
+			previous = a.management
+		}
 	case managementProject:
-		if a.managementProjectEditing || a.currentProjectPinOperation() != nil ||
-			!retry && scope.Project == "" && a.managementAppReading != nil {
+		if a.managementProjectEditing || a.currentProjectPinOperation() != nil {
 			return
+		}
+		if a.management != nil {
+			lastScope := a.management.Scope
+			if scope.Project == "" || lastScope.Tool == scope.Tool && lastScope.Project == scope.Project {
+				previous = a.management
+			}
+		}
+		if previous == nil && scope.Project == "" {
+			previous = a.managementAppReading
 		}
 	default:
 		return
@@ -629,13 +660,16 @@ func (a *App) readVisibleManagement(c *ui.Context, retry bool) {
 		}
 		a.cancelManagementRead()
 	}
-	if !retry && a.management != nil {
-		previous := a.management.Scope
-		if previous == scope || a.managementSection == managementProject &&
-			(scope.Project == "" || previous.Tool == scope.Tool && previous.Project == scope.Project) {
+	if !retry && previous != nil {
+		if !a.managementRevalidate {
+			return
+		}
+		if delay := managementReadDelay(previous.ObservedAt, a.Now()); delay > 0 {
+			c.After(delay)
 			return
 		}
 	}
+	a.managementRevalidate = false
 	a.startManagementRead(scope, true)
 }
 
@@ -665,9 +699,15 @@ func (a *App) startManagementRead(scope managementScope, automatic bool) {
 			if !automatic {
 				a.recordPinReadback(&result)
 			}
-			if a.managementSection == managementProject && a.pinPreview != nil {
+			if a.managementSection == managementProject && a.pinPreview != nil &&
+				(a.management == nil || result.PinsState != a.management.PinsState || !reflect.DeepEqual(result.Pins, a.management.Pins)) {
+				focusRead := a.projectPinPlanActionFocused()
 				a.DismissProjectPinPreview()
+				if focusRead {
+					a.focusProjectRead()
+				}
 			}
+			result.retainUnavailable(a.appManagementReading(), a.management)
 			if appReading {
 				a.managementAppReading = &result
 			} else {

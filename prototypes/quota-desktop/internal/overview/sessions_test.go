@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -158,7 +159,7 @@ func TestSessionsExplicitReadAndRetention(t *testing.T) {
 	original := a.sessions
 	fail = true
 	a.readSessions()
-	if !a.sessionStale || wait {
+	if !a.managedSessionsStale(original) || wait {
 		t.Fatal("loading presented retained observations as fresh")
 	}
 	receiveUpdate(t, updates)()
@@ -223,8 +224,96 @@ func TestSessionWaitBadgeFreshEvidence(t *testing.T) {
 	}
 }
 
+func TestManagementDismissalRetainsCompletedSessionObservation(t *testing.T) {
+	managedWithoutWaits := strings.ReplaceAll(sessionsJSON, `"waiting_on_approval"`, "")
+	for _, tc := range []struct {
+		name    string
+		raw     string
+		dismiss func(*App)
+	}{
+		{"window hide with managed sessions without waits", managedWithoutWaits, (*App).HideManagement},
+		{"window hide with Herdr session", herdrSessionsJSON, (*App).HideManagement},
+		{"window close with managed waits", sessionsJSON, (*App).CloseManagementWindow},
+		{"minimize or app hide with managed sessions without waits", managedWithoutWaits, (*App).HideSessionPresentation},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			updates := make(chan func(), 2)
+			calls := 0
+			a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				calls++
+				return runner.ReadResult{Stdout: []byte(tc.raw)}, nil
+			})
+			t.Cleanup(a.Close)
+			a.Publish = func(fn func()) { updates <- fn }
+			var observation struct {
+				ObservedAt time.Time `json:"observed_at"`
+				Source     string    `json:"source"`
+			}
+			if err := json.Unmarshal([]byte(tc.raw), &observation); err != nil {
+				t.Fatal(err)
+			}
+			now := observation.ObservedAt.Add(20 * time.Second)
+			a.Now = func() time.Time { return now }
+			a.herdrCallerPresent, a.herdrExpectedSessionID = true, "main"
+			a.setSessionSource(observation.Source)
+			a.setManagementSection(managementTool)
+			a.readSessions()
+			receiveUpdate(t, updates)()
+			tc.dismiss(a)
+			view := ui.NewTester(a.ManagementView, 560, 650)
+			label := a.sessionObservationLabel(observation.ObservedAt, "01/02 15:04")
+			if !view.HasText(label) || view.HasText(a.text("sessionsStale")) || calls != 1 {
+				t.Fatal("reopened management lost or marked the completed observation old", view.Texts(), calls)
+			}
+			now = observation.ObservedAt.Add(sessionWaitFreshness)
+			view.Frame()
+			if !view.HasText(label) || !view.HasText(a.text("sessionsStale")) || calls != 1 {
+				t.Fatal("reopened observation did not age from its original timestamp", view.Texts(), calls)
+			}
+		})
+	}
+}
+
+func TestManagementHideCancelsRefreshAndRetainsLastSessionObservation(t *testing.T) {
+	updates := make(chan func(), 2)
+	started := make(chan struct{})
+	canceled := make(chan struct{})
+	initialRead := true
+	a := sessionApp(t, func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+		if initialRead {
+			initialRead = false
+			return runner.ReadResult{Stdout: []byte(sessionsJSON)}, nil
+		}
+		close(started)
+		<-ctx.Done()
+		close(canceled)
+		return runner.ReadResult{}, ctx.Err()
+	})
+	t.Cleanup(a.Close)
+	a.Publish = func(fn func()) { updates <- fn }
+	observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
+	a.Now = func() time.Time { return observedAt.Add(time.Second) }
+	var waiting bool
+	a.SessionWaitChanged = func(value bool) { waiting = value }
+	a.setManagementSection(managementTool)
+	a.readSessions()
+	receiveUpdate(t, updates)()
+	original, expiry := a.sessions, a.sessionExpiry
+	if original == nil || expiry == nil || !waiting {
+		t.Fatal("initial observation or wait indication missing")
+	}
+	a.readSessions()
+	waitSignal(t, started, "refresh did not start")
+	a.HideManagement()
+	waitSignal(t, canceled, "hiding management did not cancel the refresh")
+	receiveUpdate(t, updates)()
+	if a.sessions != original || !a.sessions.ObservedAt.Equal(observedAt) || a.sessionExpiry != expiry || a.sessionLoading || a.sessionStale || a.sessionState != "available" || !waiting {
+		t.Fatal("canceled refresh changed the last observation, expiry or wait indication")
+	}
+}
+
 func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
-	reads := 0
+	var sessionReads atomic.Int32
 	longProject := strings.Repeat("long-project-", 30)
 	var report sessionReport
 	if err := json.Unmarshal([]byte(sessionsJSON), &report); err != nil {
@@ -244,15 +333,18 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
-		reads++
+	a := sessionApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if len(req.Args) == 0 || req.Args[0] != "sessions" {
+			return runner.ReadResult{}, errRead
+		}
+		sessionReads.Add(1)
 		return runner.ReadResult{Stdout: raw}, nil
 	})
 	defer a.Close()
 	observedAt, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
 	now := observedAt
 	a.Now = func() time.Time { return now }
-	updates := make(chan func(), 1)
+	updates := make(chan func(), 4)
 	a.Publish = func(fn func()) { updates <- fn }
 	opens := 0
 	a.Manage = func() { opens++ }
@@ -334,7 +426,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	}
 	a.sessionFilter = "thread-main"
 	panel.Key(0, ui.KeyEnter)
-	if opens != 1 || reads != 1 || a.managementSection != managementTool || a.managementScope() != scope {
+	if opens != 1 || a.sessionLoading || sessionReads.Load() != 1 || a.managementSection != managementTool || a.managementScope() != scope {
 		t.Fatal("waiting row triggered a read, changed observation scope or missed the session section")
 	}
 	management := ui.NewTester(a.ManagementView, 450, 900)
@@ -350,19 +442,21 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	}
 	panel.Frame()
 	if !panel.Focused("thread-side") || a.listScroll.Y != scroll || a.selected != account || a.sessionSource != sessionSourceManaged {
-		t.Fatal("return lost the originating row, overview scroll, account or source")
+		t.Fatalf("return: row focused %v, focus target %q, scroll %v (want %v), account %q (want %q), source %q",
+			panel.Focused("thread-side"), a.focusTarget, a.listScroll.Y, scroll, a.selected, account, a.sessionSource)
 	}
 	a.sessionFilter = "missing"
 	if !a.FocusSessionWaitSummary() {
 		t.Fatal("shortcut could not target a fresh waiting count")
 	}
 	panel.Frame()
-	if !panel.Focused(label) || opens != 1 || reads != 1 || a.selected != account || a.managementScope() != scope {
-		t.Fatal("shortcut changed selection, read sessions, or failed to focus the count")
+	if !panel.Focused(label) || opens != 1 || a.sessionLoading || sessionReads.Load() != 1 || a.selected != account || a.managementScope() != scope {
+		t.Fatalf("shortcut: count focused %v, focus target %q, opens %d, session reads %d, loading %v, account %q (want %q), scope %+v (want %+v)",
+			panel.Focused(label), a.focusTarget, opens, sessionReads.Load(), a.sessionLoading, a.selected, account, a.managementScope(), scope)
 	}
 	panel.Key(0, ui.KeyEnter)
 	management.Frame()
-	if opens != 2 || reads != 1 || a.managementScope() != scope {
+	if opens != 2 || a.sessionLoading || sessionReads.Load() != 1 || a.managementScope() != scope {
 		t.Fatal("count triggered a read, changed observation scope or missed the session section")
 	}
 	if a.sessionFilter != "" || !management.Focused(a.text("sessionsManagedActions")) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText("thread-main") {

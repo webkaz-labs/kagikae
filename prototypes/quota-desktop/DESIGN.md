@@ -82,7 +82,8 @@ Acceptance checks:
   weekday and time, and percentage on one line at regular widths. Keep the
   countdown available in account detail and hover and keyboard help. Give the
   reset its own line when text scale or width requires it.
-  A fresh window below 100% shows a compact countdown beside its period.
+  Below 100%, a known future reset shows a compact countdown beside its period
+  for every account, including inactive accounts and previous readings.
   The quota tooltip and account detail show the exact reset time.
   The clock shows the next eligible estimate across the filtered list.
   Per-period forecasts are available in the account's expanded evidence and
@@ -150,8 +151,8 @@ Acceptance checks:
   period its own line. Meters use semantic colors below 80%, from 80% and at
   100%, while selection and focus use the active theme's accent. High contrast uses
   the platform foreground.
-  Stale readings have neutral meters and an explicit inline label. For Claude,
-  show the time of the previous reading alongside that label when it is known.
+  Stale readings use neutral meters. Keep their observation time in tooltips,
+  accessibility descriptions or account detail so it takes no extra row height.
   A remembered 100% value stays labelled Previous. Name a Cursor saved
   authentication expiry explicitly.
   A missing Claude period shows a neutral dash and an unfilled track in its usual
@@ -160,8 +161,9 @@ Acceptance checks:
   the overview, a missing expected Claude period qualifies for the throttled
   recheck of available records.
   Codex and other providers show their reported windows and quota scope.
-  Fresh periods put a muted countdown beside usage. Once a recorded reset
-  time passes, the cell shows a small reset glyph and a neutral empty track.
+  Put a muted countdown beside a recorded future reset even when its usage
+  reading is old. Once that reset time passes, the cell shows a small reset
+  glyph and a neutral empty track.
   A fixed weekly reset can show a marked estimate. Keep the previous percentage
   in the record and show the estimate and its basis in the reset tooltip.
   Fresh exhausted windows retain the countdown and local reset time.

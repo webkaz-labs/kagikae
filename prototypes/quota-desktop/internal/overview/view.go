@@ -733,7 +733,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	} else if len(windows) > 0 && (a.live || old) && !row.Usage.ObservedAt.IsZero() && indicator == "" {
 		details = append(details, a.quotaEvidenceTime(row.Usage, readingTimeLayout))
 	}
-	for _, id := range overviewMissingPeriods(row, windows) {
+	for _, id := range overviewMissingPeriods(row, windows, now) {
 		if reset := row.Usage.conflictReset(id); reset.After(now) {
 			details = append(details, windowName(Window{ID: id})+" "+a.statuslineConflictHint(reset))
 		} else if _, known := row.rememberedPeriod(id); !known {

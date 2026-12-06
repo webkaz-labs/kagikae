@@ -75,7 +75,7 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 				current := currentWindows(a.Accounts[0], now)
 				status := a.MenuBarQuota()
 				if slices.ContainsFunc(current, func(w Window) bool { return w.ID == tc.period }) ||
-					!slices.Contains(overviewMissingPeriods(a.Accounts[0], current), tc.period) ||
+					!slices.Contains(overviewMissingPeriods(a.Accounts[0], current, now), tc.period) ||
 					status.Periods[gaugeIndex].Known || !status.NeedsRead {
 					t.Fatalf("unverified replay at %v displaced the retained observation or suppressed a refresh: %+v", replayTime, status)
 				}

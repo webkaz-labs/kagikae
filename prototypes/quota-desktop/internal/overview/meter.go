@@ -301,10 +301,11 @@ func overviewPeriodSlots(row Account, windows []Window) []overviewPeriodSlot {
 	return slots
 }
 
-func overviewMissingPeriods(row Account, windows []Window) []string {
+func overviewMissingPeriods(row Account, windows []Window, now time.Time) []string {
 	var missing []string
+	fallback := row.openStatuslinePeriod(now)
 	for _, slot := range overviewPeriodSlots(row, windows) {
-		if slot.index >= 0 || row.statuslinePeriod().matches(slot.id) {
+		if slot.index >= 0 || fallback.matches(slot.id) {
 			continue
 		}
 		_, superseded := row.rememberedPeriod(slot.id)

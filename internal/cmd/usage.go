@@ -335,9 +335,10 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 // cachedAccountUsages resolves the listing projection in memory only. The
 // caller owns the loaded cache; this path neither probes nor persists it.
 func (app *App) cachedAccountUsages(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners) map[toolAccount]usageView {
+	beforeLocal := usageCache{Entries: slices.Clone(cache.Entries)}
 	views := app.localAccountUsages(ctx, captured, st, now, cache, owners)
 	replayCachedUsage(views, captured, now, cache)
-	app.addClaudeStatuslineUsage(ctx, views, captured, now, cache, claudeUsageLegacy)
+	app.addClaudeStatuslineUsage(ctx, views, captured, now, cache, &beforeLocal, claudeUsageLegacy)
 	return views
 }
 
@@ -471,7 +472,7 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 		ObservedAt: reading.ModTime, Windows: usagelimit.Fresh(reading.Windows, now),
 	}
 	views := display.views(now)
-	app.addClaudeStatuslineUsage(ctx, views, captured, now, cache, claudeMode)
+	app.addClaudeStatuslineUsage(ctx, views, captured, now, cache, &beforeLocal, claudeMode)
 	useCodexRecordTime := (owners != nil && owners.matchRecords) || os.Getenv(constants.QuotaPastWindowsEnv) == "1"
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}

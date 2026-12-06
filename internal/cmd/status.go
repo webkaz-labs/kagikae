@@ -559,8 +559,8 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			name += " " + activeMark(true, color)
 		}
 		row := []string{item.Tool, name, "-", "-"}
-		usage := item.Usage
-		if usage == nil || len(usage.Windows) == 0 && len(usage.Conflicts) == 0 {
+		usage := item.Usage.withCurrentStatuslineFallback(now)
+		if usage == nil || len(usage.Windows) == 0 && len(usage.Conflicts) == 0 && usage.StatuslineFallback == nil {
 			hasAge = true
 			rows = append(rows, append(row, dim(l10n.Sprintf("no reading"), color)))
 			continue

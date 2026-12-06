@@ -202,7 +202,7 @@ func TestOverviewElapsedResetKeepsCappedSibling(t *testing.T) {
 	if _, hasZero := tt.Find("0%"); tt.HasText("34%") || hasZero || tt.HasText("—") || !tt.HasText("100%") || !tt.HasText(resetLabel) {
 		t.Fatal("elapsed usage must disappear independently of the capped sibling", tt.Texts())
 	}
-	if missing := overviewMissingPeriods(row, currentWindows(row, testNow)); len(missing) > 0 {
+	if missing := overviewMissingPeriods(row, currentWindows(row, testNow), testNow); len(missing) > 0 {
 		t.Fatalf("the elapsed period was reported missing: %v", missing)
 	}
 }

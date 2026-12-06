@@ -110,7 +110,7 @@ func (a *App) needsReadingRefresh(row Account, now time.Time) bool {
 		return true
 	}
 	windows := currentWindows(row, now)
-	return len(windows) == 0 || (row.Tool == "claude" && len(overviewMissingPeriods(row, windows)) != 0)
+	return len(windows) == 0 || (row.Tool == "claude" && len(overviewMissingPeriods(row, windows, now)) != 0)
 }
 
 // RefreshMenuBarQuota reads the existing local or cached quota projection.

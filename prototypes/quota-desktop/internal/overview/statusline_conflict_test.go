@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -205,7 +206,9 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 				atReset := f.Window.ResetsAt
 				a.Now = func() time.Time { return atReset }
 				detail := ui.NewTesterWith(func(c *ui.Context) { a.detail(c, &row, atReset, true) }, 360, 620, ui.TesterOptions{Now: atReset})
-				if tray := a.MenuBarQuota(); tray.Periods[1].Known || strings.Contains(strings.Join(detail.Texts(), " "), "61%") {
+				missing := overviewMissingPeriods(row, currentWindows(row, atReset), atReset)
+				if tray := a.MenuBarQuota(); tray.Periods[1].Known || !slices.Contains(missing, "seven_day") ||
+					strings.Contains(strings.Join(detail.Texts(), " "), "61%") {
 					t.Fatalf("expired fallback percentage stayed visible: %+v, %v", tray, detail.Texts())
 				}
 				a.Now = func() time.Time { return now }

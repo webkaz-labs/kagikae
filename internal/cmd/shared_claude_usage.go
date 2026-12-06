@@ -108,7 +108,7 @@ func withHumanQuotaOutput(ctx context.Context, opts commonOpts) context.Context 
 	return context.WithValue(ctx, humanQuotaOutputKey{}, true)
 }
 
-func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAccount]usageView, accounts []account.Account, now time.Time, cache *usageCache, mode claudeUsageMode) {
+func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAccount]usageView, accounts []account.Account, now time.Time, cache, beforeLocal *usageCache, mode claudeUsageMode) {
 	if mode == claudeUsageExcluded {
 		return
 	}
@@ -147,14 +147,16 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 			continue
 		}
 		var omitted *statuslineFallback
-		if showLineage && reading.Omitted != nil && !(cached.CapturedAt.Equal(acc.CapturedAt) &&
-			quotaRemoteCacheCurrent(cached, now) && slices.ContainsFunc(cached.Windows, func(w usagelimit.Window) bool {
-			return w.ID == reading.Omitted.ID
-		})) {
-			omitted = &statuslineFallback{Window: reading.Omitted.Window, ObservedAt: reading.Omitted.RecordedAt, PriorCallback: true}
-			if previous.Source != "" {
-				previous = previous.withStatusline(usageView{Conflicts: previous.Conflicts, statuslineOmitted: omitted})
-				views[key] = previous
+		if showLineage && reading.Omitted != nil {
+			provider, _ := beforeLocal.byAccount(key.tool, key.account)
+			providerCoversWindow := provider.CapturedAt.Equal(acc.CapturedAt) && quotaRemoteCacheCurrent(provider, now) &&
+				slices.ContainsFunc(provider.Windows, func(w usagelimit.Window) bool { return w.ID == reading.Omitted.ID })
+			if !providerCoversWindow {
+				omitted = &statuslineFallback{Window: reading.Omitted.Window, ObservedAt: reading.Omitted.RecordedAt, PriorCallback: true}
+				if previous.Source != "" {
+					previous = previous.withStatusline(usageView{Conflicts: previous.Conflicts, statuslineOmitted: omitted})
+					views[key] = previous
+				}
 			}
 		}
 		conflicted := len(reading.Conflicts) != 0

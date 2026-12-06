@@ -590,6 +590,20 @@ func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 					list.Accounts[0].Windows[0].UsedPercent != 23 || list.Accounts[0].StatuslineFallback != nil {
 					t.Fatalf("new local five-hour reading revived superseded weekly evidence: %+v, %v", list, err)
 				}
+				legacyRecord := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, "main"), "usage-exact.json")
+				writeFile(t, legacyRecord, fmt.Sprintf(`{"fiveHour":{"usedPercent":24,"resetsAt":%d}}`, primaryReset.Unix()))
+				legacyAt := capture.Add(19*time.Minute + 30*time.Second)
+				if err := os.Chtimes(legacyRecord, legacyAt, legacyAt); err != nil {
+					t.Fatal(err)
+				}
+				list, err = app.listQuotaAccounts(t.Context(), tool)
+				if err != nil || len(list.Accounts) != 1 || len(list.Accounts[0].Windows) != 1 ||
+					list.Accounts[0].Windows[0].UsedPercent != 23 || list.Accounts[0].StatuslineFallback != nil {
+					t.Fatalf("legacy local projection hid the provider evidence: %+v, %v", list, err)
+				}
+				if err := os.Remove(legacyRecord); err != nil {
+					t.Fatal(err)
+				}
 				saveUsageCache(path, usageCache{})
 			}
 			assertFallback := func(f *statuslineFallback) {
@@ -655,6 +669,13 @@ func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 			mustExit(t, constants.ExitOK, code, output)
 			if !strings.Contains(output, "61%") || strings.Contains(output, "23%") {
 				t.Fatalf("plain quota watch omitted the fallback or showed the elapsed period: %s", output)
+			}
+			code, output = captureStdout(t, func() int {
+				return runLsRequest(t.Context(), app, commonOpts{}, lsRequest{target: constants.PlaceGroupAccount, cachedOnly: true})
+			})
+			mustExit(t, constants.ExitOK, code, output)
+			if !strings.Contains(output, "61%") || strings.Contains(output, "23%") {
+				t.Fatalf("plain account listing omitted the fallback or showed the elapsed period: %s", output)
 			}
 			t.Setenv(constants.ClaudeStatuslineLineageEnv, "1")
 			cache := usageCache{Entries: []usageEntry{{

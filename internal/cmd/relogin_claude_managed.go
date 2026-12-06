@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -346,7 +347,11 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		return errf(constants.ExitUnsafeRefused, "could not verify the saved Claude account and workspace").
 			withReason(constants.ReloginReasonOwnershipUnverified)
 	}
+	var successorDeadline claudeadapter.LoginDeadline
+	var successorCheckedAt time.Time
+	var successorCapture account.Account
 	if scheduled != nil {
+		successorCapture, _ = app.claudeBrowserCapture(ctx, name)
 		binary, err := app.claudeBrowserExecutable(ctx)
 		if err != nil || !authorize(ctx) {
 			return claudeBrowserVerificationFailure()
@@ -366,7 +371,9 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		if err := checkCandidatePath(); err != nil {
 			return err
 		}
-		deadline, err := scheduled.deadline(guarded, binary, app.Env, candidateHome)
+		observed, err := scheduled.deadline(guarded, binary, app.Env, candidateHome)
+		deadline := observed.Latest
+		successorDeadline, successorCheckedAt = observed, app.Now()
 		if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
 			preserveCandidate = true
 			return cleanupFailure()
@@ -400,6 +407,18 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		return err
 	}
 	applied = true
+	if scheduled != nil && approvedRevision != nil && successorCapture.Name == name {
+		verifySelected := func(ctx context.Context) bool {
+			if !scheduled.allowed(ctx) || app.checkClaudeConfiguredData(configuredData) != nil ||
+				checkCandidatePath() != nil || !app.reloginProfileStillSelected(profile) || !app.allowsBackgroundRelogin(profile.dedicatedID) {
+				return false
+			}
+			current, err := scheduled.revision(ctx, app.Env, candidateHome)
+			return err == nil && current == *approvedRevision
+		}
+		owner := app.claudeDeadlineOwner(ctx, successorCapture, candidateHome)
+		app.saveClaudeLoginDeadline(ctx, successorCapture, candidateHome, *approvedRevision, successorDeadline, successorCheckedAt, owner, verifySelected)
+	}
 	return nil
 }
 

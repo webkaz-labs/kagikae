@@ -202,6 +202,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		collector.readLiveQuota = app.readQuotaSharedCodexFile
 	}
 	liveFileJSON := (mode.codexLiveFile || mode.codexSharedFile != "") && opts.Format == formatJSON
+	collector.reportClaudeDeadline = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "1"
 	reportManagedLogin := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaManagedLoginEnv) == "1"
 	reportLiveFileStatus := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
 	reportLiveFileUsed := (liveFileJSON || (selectedCodexFile || managedCodexFile) && opts.Format == formatJSON) &&

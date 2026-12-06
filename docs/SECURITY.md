@@ -112,6 +112,15 @@ intended release binary must be verified under its existing signing and
 notarization conditions. The native calls are synchronous, so a Go context
 deadline can prevent the next action but cannot interrupt a call in progress.
 
+The optional Claude deadline observation reuses a result from the existing
+guarded automatic browser-maintenance check. Store the official date or
+explicit null, the observation time and a local binding digest in the private
+selector root. Before reuse, verify the registered account, selector
+publication, selected store, routing and exact item revision. The read uses
+silent metadata lookup and starts no Claude process. The digest and item
+address remain private. No password, token, provider identity or raw status
+output is stored in the observation. See [CLI.md](CLI.md) § Claude shared-config relogin.
+
 ### Secret enumeration (v0.8.1 `secret_orphan`)
 
 The base `Backend` interface is get/set/delete by key only. `secret.Enumerator`

@@ -23,6 +23,7 @@ vocabulary for `kae`.
 | global-isolated (`use -i` / `run -i`) homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/isolation/global/<tool>/<account>/` (a kae-owned mise fragment points `CLAUDE_CONFIG_DIR` / `CODEX_HOME` here; the real `~/.<tool>` is never touched) |
 | Codex shared-config source | `isolation/global/codex/<account>/.shared-run/.kae-shared-source` under the data directory. This private file holds the resolved absolute source path as text. A fresh launch records it after validating the shared links. See [Codex shared-config relogin](CLI.md#codex-shared-config-relogin) for earlier stores. |
 | selected Claude shared-config login | `isolation/global/claude/<account>/.shared-run/.native-login/` under the data directory. The private `active` file names the selected `store-<id>` directory. Each directory has its own Claude credential namespace. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
+| observed Claude shared-config login deadline | Private `login-deadline.json` beside the selected Claude store's `active` file. It holds the official date or null, observation time and local binding digest. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
 | file-backend secrets (opt-in) | `${XDG_DATA_HOME:-~/.local/share}/kagikae/secrets/...` |
 | state | `${XDG_STATE_HOME:-~/.local/state}/kagikae/state.json` |
 | scheduled Codex renewal retries | state directory `relogin-watch-retry.json` |

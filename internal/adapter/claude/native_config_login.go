@@ -25,31 +25,30 @@ var ErrNativeConfigLoginExpired = l10n.Errorf("managed Claude login expired")
 // managed directory without importing or refreshing its credential.
 func CheckNativeConfigLogin(ctx context.Context, binary string, env adapter.Env, home string) error {
 	deadline, err := nativeConfigStatusDeadline(ctx, binary, env, home, "")
-	if err == nil && !deadline.IsZero() && !deadline.After(time.Now()) {
+	if err == nil && !deadline.Latest.IsZero() && !deadline.Latest.After(time.Now()) {
 		return ErrNativeConfigLoginExpired
 	}
 	return err
 }
 
 // NativeConfigLoginDeadline observes the verified store's official subscription deadline.
-// A zero deadline means that Claude did not report a date.
-func NativeConfigLoginDeadline(ctx context.Context, binary string, env adapter.Env, home, loginKeychain string) (time.Time, error) {
+func NativeConfigLoginDeadline(ctx context.Context, binary string, env adapter.Env, home, loginKeychain string) (LoginDeadline, error) {
 	if env.GOOS != "darwin" || loginKeychain == "" {
-		return time.Time{}, errBrowserLogin
+		return LoginDeadline{}, errBrowserLogin
 	}
 	return nativeConfigStatusDeadline(ctx, binary, env, home, loginKeychain)
 }
 
-func nativeConfigStatusDeadline(ctx context.Context, binary string, env adapter.Env, home, loginKeychain string) (time.Time, error) {
+func nativeConfigStatusDeadline(ctx context.Context, binary string, env adapter.Env, home, loginKeychain string) (LoginDeadline, error) {
 	if !filepath.IsAbs(binary) || !filepath.IsAbs(env.Home) || !filepath.IsAbs(home) {
-		return time.Time{}, errBrowserLogin
+		return LoginDeadline{}, errBrowserLogin
 	}
 	if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
-		return time.Time{}, err
+		return LoginDeadline{}, err
 	}
 	candidate, err := openPrivateClaudeNativeConfig(home)
 	if err != nil {
-		return time.Time{}, err
+		return LoginDeadline{}, err
 	}
 	defer candidate.Close()
 	child := []string{
@@ -59,14 +58,14 @@ func nativeConfigStatusDeadline(ctx context.Context, binary string, env adapter.
 	}
 	child = appendClaudeSessionEnv(child, env)
 	if err := checkNativeConfigStore(ctx, env, home, loginKeychain); err != nil {
-		return time.Time{}, err
+		return LoginDeadline{}, err
 	}
 	deadline, err := nativeConfigLoginDeadline(ctx, binary, home, home, child)
 	if err != nil {
-		return time.Time{}, err
+		return LoginDeadline{}, err
 	}
 	if !sameClaudeNativeConfig(candidate, home) {
-		return time.Time{}, errBrowserLogin
+		return LoginDeadline{}, errBrowserLogin
 	}
 	return deadline, checkNativeConfigStore(ctx, env, home, loginKeychain)
 }
@@ -117,18 +116,18 @@ func appendClaudeSessionEnv(child []string, env adapter.Env) []string {
 
 func checkNativeConfigLogin(ctx context.Context, binary, work, home string, child []string) error {
 	deadline, err := nativeConfigLoginDeadline(ctx, binary, work, home, child)
-	if err == nil && !deadline.IsZero() && !deadline.After(time.Now()) {
+	if err == nil && !deadline.Latest.IsZero() && !deadline.Latest.After(time.Now()) {
 		return ErrNativeConfigLoginExpired
 	}
 	return err
 }
 
-func nativeConfigLoginDeadline(ctx context.Context, binary, work, home string, child []string) (time.Time, error) {
+func nativeConfigLoginDeadline(ctx context.Context, binary, work, home string, child []string) (LoginDeadline, error) {
 	ctx, stop := context.WithTimeout(ctx, 8*time.Second)
 	defer stop()
-	var deadline time.Time
+	var deadline LoginDeadline
 	if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
-		return time.Time{}, err
+		return LoginDeadline{}, err
 	}
 	err := runner.RunOwnedStdioGroup(ctx, binary, work, child, []string{"auth", "status", "--json"}, func(in io.WriteCloser, out io.Reader) error {
 		if err := in.Close(); err != nil {
@@ -139,7 +138,7 @@ func nativeConfigLoginDeadline(ctx context.Context, binary, work, home string, c
 		return err
 	})
 	if err != nil {
-		return time.Time{}, err
+		return LoginDeadline{}, err
 	}
 	return deadline, nil
 }

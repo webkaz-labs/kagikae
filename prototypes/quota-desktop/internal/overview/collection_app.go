@@ -12,7 +12,7 @@ import (
 func (a *App) ConfigureCollection(c *Collector, prefs CollectionPreferences) error {
 	a.connectOverview()
 	if a.Collector != c {
-		a.clearManagedLogins()
+		a.clearLoginObservations()
 		a.cancelAccountDetailChecks()
 	}
 	a.Collector = c
@@ -85,7 +85,7 @@ func (a *App) startCollection(afterAccountMutation bool) {
 				a.watchAccountReadback = false
 				a.overviewPending = false
 				a.collectionState = "unavailable"
-				a.clearManagedLogins()
+				a.clearLoginObservations()
 				if !a.live {
 					a.failed = true
 					a.readForeground(true)
@@ -119,8 +119,9 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row := Account{
 			Tool: source.Tool, Name: source.Name,
 			Credential: source.Credential, ReloginBy: source.ReloginBy,
-			SharedConfigLoginAt: source.SharedConfigLoginAt,
-			Usage:               source.Usage, Forecasts: source.Forecasts, QuotaHistory: source.QuotaHistory,
+			SharedConfigLoginAt:    source.SharedConfigLoginAt,
+			SharedLoginObservation: source.SharedLoginObservation,
+			Usage:                  source.Usage, Forecasts: source.Forecasts, QuotaHistory: source.QuotaHistory,
 			QuotaGeneration: source.QuotaGeneration,
 			QuotaState:      source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
 			LiveFileStatus:         source.LiveFileStatus,
@@ -143,6 +144,11 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		}
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
+	}
+	if !a.watchChecksClaudeDeadline(snapshot, sharedTrial) {
+		a.retainClaudeLoginObservations(rows)
+	} else if a.accountInventory.cancel != nil {
+		a.accountInventory.watchCheckedClaudeLogin = true
 	}
 	incompleteAuth := a.retainUnprobedWatchAuthentication(rows, sharedTrial)
 	if snapshot.RefreshProjection {
@@ -194,6 +200,17 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	if scope != a.managementScope() {
 		a.invalidateSessions()
 	}
+}
+
+func (a *App) watchChecksClaudeDeadline(snapshot quotaSnapshot, sharedTrial string) bool {
+	if snapshot.Phase != "complete" || snapshot.RefreshProjection || a.localQuotaOnly() || sharedTrial != "" {
+		return false
+	}
+	if a.Collector != nil {
+		_, liveTrial := a.Collector.codexLiveFileChoice()
+		return !liveTrial
+	}
+	return true
 }
 
 func (a *App) retainManagedLogins(rows []Account, now time.Time) {
@@ -276,9 +293,10 @@ func (a *App) SetCollectionEnabled(enabled bool) {
 	}()
 }
 
-func (a *App) clearManagedLogins() {
+func (a *App) clearLoginObservations() {
 	for i := range a.Accounts {
 		a.Accounts[i].managedLogin = codexLoginObservation{}
+		a.Accounts[i].SharedLoginObservation = nil
 	}
 }
 
@@ -291,7 +309,7 @@ func (a *App) suspendCollection(state string) {
 	a.overviewPending = false
 	a.collectionGeneration = a.Collector.SetEnabled(false)
 	a.collectionState = state
-	a.clearManagedLogins()
+	a.clearLoginObservations()
 }
 
 func (a *App) ClearCollection() {

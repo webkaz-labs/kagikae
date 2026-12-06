@@ -10,7 +10,7 @@ import (
 func (a *App) ConfigureOverview(reader *Reader) {
 	if a.Reader != reader {
 		a.cancelOverviewRead()
-		a.clearManagedLogins()
+		a.clearLoginObservations()
 		a.accountInventory.reset()
 		if a.Reader != nil {
 			a.cancelManagementRead()
@@ -168,6 +168,9 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 				return
 			}
 			a.cancelOverviewRead()
+			if err != nil {
+				a.clearClaudeLoginObservations()
+			}
 			if tray && err != nil {
 				return
 			}

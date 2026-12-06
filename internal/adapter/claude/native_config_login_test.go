@@ -26,8 +26,10 @@ func TestCheckNativeConfigLogin(t *testing.T) {
 		noFile       bool
 		wantErr      bool
 		wantDeadline string
+		reported     bool
 	}{
 		{name: "first-party selected store"},
+		{name: "undated login", mutate: func(status map[string]any) { status["loginExpiresAt"] = nil }, reported: true},
 		{name: "other store", mutate: func(status map[string]any) {
 			status["configDirectory"] = "/other/config"
 		}, wantErr: true},
@@ -40,7 +42,7 @@ func TestCheckNativeConfigLogin(t *testing.T) {
 		}, wantErr: true},
 		{name: "expired login", mutate: func(status map[string]any) {
 			status["loginExpiresAt"] = "2001-01-01T00:00:00Z"
-		}, wantErr: true, wantDeadline: "2001-01-01T00:00:00Z"},
+		}, wantErr: true, reported: true, wantDeadline: "2001-01-01T00:00:00Z"},
 		{name: "not signed in", mutate: func(status map[string]any) {
 			status["loggedIn"] = false
 		}, wantErr: true},
@@ -88,9 +90,9 @@ exec /bin/cat status.json
 				}
 				return ""
 			}}
-			if tc.wantDeadline != "" {
+			if !tc.wantErr || tc.wantDeadline != "" {
 				date, err := nativeConfigStatusDeadline(t.Context(), binary, env, home, "")
-				if err != nil || date.Format(time.RFC3339) != tc.wantDeadline {
+				if err != nil || date.Reported != tc.reported || tc.wantDeadline == "" && !date.Latest.IsZero() || tc.wantDeadline != "" && date.Latest.Format(time.RFC3339) != tc.wantDeadline {
 					t.Fatalf("official deadline = %v, error = %v", date, err)
 				}
 			}

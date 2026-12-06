@@ -23,22 +23,23 @@ type Reading struct {
 	fromWatch   bool
 }
 type Account struct {
-	Tool                  string     `json:"tool"`
-	Forecasts             []Forecast `json:"-"`
-	QuotaState            string     `json:"-"`
-	RequestAuthentication string     `json:"-"`
-	managedLogin          codexLoginObservation
-	SavedAuthObservedAt   time.Time `json:"-"`
-	LiveFileStatus        string    `json:"-"`
-	QuotaObservedAt       time.Time `json:"-"`
-	IsolatedAccount       string    `json:"-"`
-	GlobalMode            string    `json:"-"`
-	Name                  string    `json:"account"`
-	Active                bool      `json:"active"`
-	Credential            string    `json:"credential"`
-	ReloginBy             time.Time `json:"relogin_by"`
-	SharedConfigLoginAt   time.Time `json:"shared_config_login_at"`
-	Usage                 *Reading  `json:"usage"`
+	Tool                   string     `json:"tool"`
+	Forecasts              []Forecast `json:"-"`
+	QuotaState             string     `json:"-"`
+	RequestAuthentication  string     `json:"-"`
+	managedLogin           codexLoginObservation
+	SavedAuthObservedAt    time.Time               `json:"-"`
+	LiveFileStatus         string                  `json:"-"`
+	QuotaObservedAt        time.Time               `json:"-"`
+	IsolatedAccount        string                  `json:"-"`
+	GlobalMode             string                  `json:"-"`
+	Name                   string                  `json:"account"`
+	Active                 bool                    `json:"active"`
+	Credential             string                  `json:"credential"`
+	ReloginBy              time.Time               `json:"relogin_by"`
+	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
+	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at"`
+	Usage                  *Reading                `json:"usage"`
 
 	QuotaHistory           quotaOverviewHistory `json:"quota_history,omitempty"`
 	QuotaGeneration        quotaRecordTime      `json:"quota_generation,omitzero"`

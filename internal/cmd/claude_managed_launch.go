@@ -43,9 +43,10 @@ func (app *App) selectedClaudeNativeGeneration(sharedHome string) (guardedSource
 const claudeReloginSelectorAbsent = "absent"
 
 type claudeNativeStoreSelection struct {
-	generation guardedSourceRoot
-	reviewID   string
-	selectedAt time.Time
+	generation    guardedSourceRoot
+	reviewID      string
+	selectedAt    time.Time
+	selectorInode uint64
 }
 
 func (app *App) claudeNativeSelection(sharedHome string) (claudeNativeStoreSelection, error) {
@@ -114,37 +115,46 @@ func (app *App) claudeNativeSelection(sharedHome string) (claudeNativeStoreSelec
 		return claudeNativeStoreSelection{}, refusal
 	}
 	return claudeNativeStoreSelection{
-		generation: guardedSourceRoot{path: filepath.Join(dataDir, relative, name), dir: info},
-		reviewID:   selectorID,
-		selectedAt: time.Unix(stat.Mtim.Sec, stat.Mtim.Nsec).UTC(),
+		generation:    guardedSourceRoot{path: filepath.Join(dataDir, relative, name), dir: info},
+		reviewID:      selectorID,
+		selectedAt:    time.Unix(stat.Mtim.Sec, stat.Mtim.Nsec).UTC(),
+		selectorInode: stat.Ino,
 	}, nil
 }
 
 func (app *App) claudeSharedLoginAt(ctx context.Context, capture account.Account, now time.Time) time.Time {
-	if capture.Tool != constants.ToolClaude || capture.ClaudeIdentityDigest == "" || app.Env.GOOS != "darwin" || ctx.Err() != nil {
+	at := app.matchingClaudeLoginSelection(ctx, capture).selectedAt
+	if at.After(now) {
 		return time.Time{}
+	}
+	return at
+}
+
+func (app *App) matchingClaudeLoginSelection(ctx context.Context, capture account.Account) claudeNativeStoreSelection {
+	if capture.Tool != constants.ToolClaude || capture.ClaudeIdentityDigest == "" || app.Env.GOOS != "darwin" || ctx.Err() != nil {
+		return claudeNativeStoreSelection{}
 	}
 	shared := app.Paths.ClaudeSharedRunDir(capture.Name)
 	selection, err := app.claudeNativeSelection(shared)
-	if err != nil || selection.generation.path == "" || selection.selectedAt.After(now) {
-		return time.Time{}
+	if err != nil || selection.generation.path == "" {
+		return claudeNativeStoreSelection{}
 	}
 	identity := quotaSourceFile{root: &selection.generation, maxBytes: claudeadapter.BrowserLoginIdentityLimit}
 	data, err := identity.readInParent(ctx, filepath.Join(selection.generation.path, claudeRunConfigName), false, &selection.generation.dir)
 	if err != nil || claudeadapter.NativeConfigWorkspaceDigestFromJSON(data) != capture.ClaudeIdentityDigest {
-		return time.Time{}
+		return claudeNativeStoreSelection{}
 	}
 	currentCapture, err := app.readAccountMetadata(ctx, capture.Tool, capture.Name)
 	if err != nil || !sameClaudeRenewalCapture(capture, currentCapture) {
-		return time.Time{}
+		return claudeNativeStoreSelection{}
 	}
 	current, err := app.claudeNativeSelection(shared)
-	if err != nil || current.reviewID != selection.reviewID ||
+	if err != nil || current.reviewID != selection.reviewID || current.selectorInode != selection.selectorInode ||
 		current.generation.path != selection.generation.path || !selection.generation.matches(current.generation.dir) ||
 		!current.selectedAt.Equal(selection.selectedAt) || !identity.current(ctx) {
-		return time.Time{}
+		return claudeNativeStoreSelection{}
 	}
-	return selection.selectedAt
+	return selection
 }
 
 func validClaudeNativeStoreName(name string) bool {

@@ -72,7 +72,7 @@ func scheduledClaudeBrowserPass(ctx context.Context, app *App, allowed func() bo
 				allowed: func(ctx context.Context) bool {
 					return allowed(ctx) && pinned.checkClaudeConfiguredData(configured.DataDir) == nil
 				},
-				deadline: func(ctx context.Context, binary string, env adapter.Env, home string) (time.Time, error) {
+				deadline: func(ctx context.Context, binary string, env adapter.Env, home string) (claude.LoginDeadline, error) {
 					return claude.NativeConfigLoginDeadline(ctx, binary, env, home, loginKeychain)
 				},
 				revision: func(ctx context.Context, env adapter.Env, home string) (keychain.LoginItemRevision, error) {

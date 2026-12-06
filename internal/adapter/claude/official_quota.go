@@ -110,13 +110,20 @@ func readOfficialQuotaLogin(out io.Reader, expectedConfig string) error {
 
 func readOfficialQuotaLoginAt(out io.Reader, expectedConfig string, now time.Time) error {
 	deadline, err := officialQuotaLoginDeadline(out, expectedConfig, !now.IsZero())
-	if err == nil && !now.IsZero() && !deadline.IsZero() && !deadline.After(now) {
+	if err == nil && !now.IsZero() && !deadline.Latest.IsZero() && !deadline.Latest.After(now) {
 		return ErrNativeConfigLoginExpired
 	}
 	return err
 }
 
-func officialQuotaLoginDeadline(out io.Reader, expectedConfig string, readDeadline bool) (time.Time, error) {
+// LoginDeadline is Claude's estimate for the selected configuration. A reported
+// zero time is an explicit null. Older clients can omit the field entirely.
+type LoginDeadline struct {
+	Latest   time.Time
+	Reported bool
+}
+
+func officialQuotaLoginDeadline(out io.Reader, expectedConfig string, readDeadline bool) (LoginDeadline, error) {
 	data, err := io.ReadAll(io.LimitReader(out, officialQuotaOutputLimit+1))
 	var status struct {
 		LoggedIn         bool           `json:"loggedIn"`
@@ -128,28 +135,28 @@ func officialQuotaLoginDeadline(out io.Reader, expectedConfig string, readDeadli
 	}
 	if err != nil || len(data) > officialQuotaOutputLimit || json.Unmarshal(data, &status) != nil || !status.LoggedIn ||
 		status.AuthMethod != "claude.ai" || status.APIProvider != "firstParty" || strings.TrimSpace(status.SubscriptionType) == "" {
-		return time.Time{}, errOfficialQuota
+		return LoginDeadline{}, errOfficialQuota
 	}
 	if expectedConfig != "" {
 		var actualConfig string
 		if json.Unmarshal(status.ConfigDirectory, &actualConfig) != nil || actualConfig != expectedConfig {
-			return time.Time{}, errOfficialQuota
+			return LoginDeadline{}, errOfficialQuota
 		}
 	}
 	if !readDeadline || len(status.LoginExpiresAt) == 0 {
-		return time.Time{}, nil
+		return LoginDeadline{}, nil
 	}
 	var expiresAt *time.Time
 	if json.Unmarshal(status.LoginExpiresAt, &expiresAt) != nil {
-		return time.Time{}, errOfficialQuota
+		return LoginDeadline{}, errOfficialQuota
 	}
 	if expiresAt == nil {
-		return time.Time{}, nil
+		return LoginDeadline{Reported: true}, nil
 	}
 	if expiresAt.IsZero() {
-		return time.Time{}, errOfficialQuota
+		return LoginDeadline{}, errOfficialQuota
 	}
-	return *expiresAt, nil
+	return LoginDeadline{Reported: true, Latest: expiresAt.UTC()}, nil
 }
 
 type officialQuotaReport struct {

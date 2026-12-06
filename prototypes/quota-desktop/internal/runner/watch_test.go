@@ -39,6 +39,9 @@ func TestMain(m *testing.M) {
 		if mode == "cached" {
 			args = append(args, "--cached-only")
 		}
+		if (os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") == "1") != (mode == "cached") {
+			os.Exit(3)
+		}
 		if !slices.Equal(os.Args[1:], append(args, "--json")) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" ||
 			os.Getenv("KAE_LS_GLOBAL_SELECTION") != "1" || os.Getenv("KAE_QUOTA_OVERVIEW_HISTORY") != "1" {
 			os.Exit(3)
@@ -88,6 +91,9 @@ func TestMain(m *testing.M) {
 			gaps = "1"
 		}
 		if os.Getenv("KAE_QUOTA_REFRESH_GAPS") != gaps {
+			os.Exit(3)
+		}
+		if (os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") == "1") != (mode == "overview") {
 			os.Exit(3)
 		}
 		trend := os.Getenv("KAE_QUOTA_FORECAST_TREND")
@@ -171,6 +177,7 @@ func runQuotaSocketHelper(mode string) int {
 }
 
 func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
+	t.Setenv("KAE_CLAUDE_LOGIN_OBSERVATION", "1")
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_STATUS", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_USED", "1")

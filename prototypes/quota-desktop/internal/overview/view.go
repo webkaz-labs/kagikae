@@ -635,7 +635,7 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 		return label, a.credentialDescription(row), false
 	}
 	if a.live && usesClaudeSharedLoginForWarning(row) {
-		return a.sharedLoginUpdatedLabel(row.SharedConfigLoginAt), a.credentialDescription(row), true
+		return a.sharedLoginCompact(row), a.credentialDescription(row), true
 	}
 	state, deadline := row.Credential, row.ReloginBy
 	if !a.live {

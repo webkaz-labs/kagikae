@@ -243,9 +243,10 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 func (a *App) reconcileBrowserLogin(row Account) {
 	a.retireReloginApproval(row)
 	a.cancelOverviewRead()
-	if row.Tool == "codex" {
+	if row.Tool == "codex" || row.Tool == "claude" {
 		for i := range a.Accounts {
 			if a.Accounts[i].Tool == row.Tool && a.Accounts[i].Name == row.Name {
+				a.Accounts[i].SharedLoginObservation = nil
 				a.Accounts[i].managedLogin = codexLoginObservation{}
 				break
 			}

@@ -432,6 +432,9 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 			a.loading = false
 			a.overviewPending = false
 			a.failed = err != nil
+			if live && err != nil {
+				a.clearClaudeLoginObservations()
+			}
 			if a.quickSwitchReadCancel == nil {
 				a.completeQuickSwitchRead(rows, partial, err)
 			}
@@ -444,6 +447,9 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				a.accountPartial = partial
 				a.accountObservedAt = completedAt
 				if live && !partial {
+					if !cachedOnly {
+						a.retainClaudeLoginObservations(rows)
+					}
 					a.retainManagedLogins(rows, completedAt)
 				}
 				a.replaceOverview(rows)

@@ -2634,6 +2634,18 @@ still describe the saved snapshot. The selection time is local metadata and
 can appear in `--local-only` output. It does not report a login expiry or session
 health and is not saved in quota history.
 
+`KAE_CLAUDE_LOGIN_OBSERVATION=1` enables `shared_config_login_observation` on
+the cached-only JSON listing and on eligible scheduled reports from
+`quota watch --include-local-usage --json`. The native app requests this field
+on those routes. The field describes the selected macOS shared-config store's
+last revalidated deadline observation, separate from the saved snapshot.
+`dated` includes `observed_at` and `latest_expires_at` in RFC 3339 UTC.
+`date_not_reported` includes the observation time when the official client
+returned `null`. `not_observed` means the selected store has no observation.
+`unverified` means the stored observation or its current binding could not
+be verified. A read checks only local metadata for this field. The baseline,
+stdin-only projections and `quota watch --local-only` omit the field.
+
 `kae relogin claude <account> --renew-managed --dry-run --json` checks whether
 the selected macOS Keychain login is eligible and due. Preview uses local
 reads and can check existing locks. It creates neither lock files nor a

@@ -285,8 +285,13 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	}
 	items := accountItems(st, captured, states, usages)
 	now := app.Now()
+	observationCtx, cancelObservation := context.WithTimeout(ctx, app.residentProbeLimit())
+	defer cancelObservation()
 	for i := range items {
 		items[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, captured[i], now)
+		if cachedOnly && app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "1" {
+			items[i].SharedLoginObservation = app.readClaudeLoginObservation(observationCtx, captured[i], now)
+		}
 	}
 	if app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1" {
 		for i, acc := range captured {

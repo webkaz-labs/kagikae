@@ -1,6 +1,11 @@
 package constants
 
 const (
+	ClaudeLoginObservationEnv      = "KAE_CLAUDE_LOGIN_OBSERVATION"
+	ClaudeLoginDated               = "dated"
+	ClaudeLoginDateNotReported     = "date_not_reported"
+	ClaudeLoginNotObserved         = "not_observed"
+	ClaudeLoginUnverified          = "unverified"
 	ClaudeSharedQuotaEnv           = "KAE_CLAUDE_SHARED_QUOTA"
 	UsageRecordedAtEnv             = "KAE_LOCAL_USAGE_RECORDED_AT"
 	QuotaPastWindowsEnv            = "KAE_QUOTA_PAST_WINDOWS"

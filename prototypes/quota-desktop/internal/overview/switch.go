@@ -346,6 +346,7 @@ func (a *App) applySwitchPlan(inline bool) {
 		row.IsolatedAccount = ""
 		row.Credential = ""
 		row.managedLogin = codexLoginObservation{}
+		row.SharedLoginObservation = nil
 		row.ReloginBy = time.Time{}
 		row.Forecasts = nil
 	}

@@ -596,9 +596,9 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					revisionReads := 0
 					schedule := &claudeBrowserSchedule{
 						allowed: func(context.Context) bool { return true },
-						deadline: func(_ context.Context, _ string, _ adapter.Env, selected string) (time.Time, error) {
+						deadline: func(_ context.Context, _ string, _ adapter.Env, selected string) (claude.LoginDeadline, error) {
 							if selected == previous || tc.scheduled == "same deadline" {
-								return currentDeadline, nil
+								return claude.LoginDeadline{Reported: true, Latest: currentDeadline}, nil
 							}
 							if selected != home {
 								t.Fatalf("deadline read from an unexpected store %q", selected)
@@ -610,12 +610,12 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 								t.Fatal("deadline was read after the initial revision changed")
 							}
 							if tc.scheduled == "review refused" {
-								return time.Time{}, errReviewedChromeProfileChanged()
+								return claude.LoginDeadline{}, errReviewedChromeProfileChanged()
 							}
 							if tc.scheduled == "status writer" {
-								return time.Time{}, runner.ErrOwnedGroupStillRunning
+								return claude.LoginDeadline{}, runner.ErrOwnedGroupStillRunning
 							}
-							return currentDeadline.Add(24 * time.Hour), nil
+							return claude.LoginDeadline{Reported: true, Latest: currentDeadline.Add(24 * time.Hour)}, nil
 						},
 						revision: func(_ context.Context, _ adapter.Env, selected string) (keychain.LoginItemRevision, error) {
 							if selected == previous {
@@ -656,6 +656,22 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 						},
 					}
 					err = app.reloginManagedClaudeWithSchedule(ctx, name, stage, false, schedule)
+					if tc.scheduled == "success" || tc.scheduled == "same deadline" {
+						originalReader := selectedClaudeBrowserRevision
+						t.Cleanup(func() { selectedClaudeBrowserRevision = originalReader })
+						selectedClaudeBrowserRevision = func(ctx context.Context, app *App, home string) (keychain.LoginItemRevision, error) {
+							return schedule.revision(ctx, app.Env, home)
+						}
+						capture, valid := app.claudeBrowserCapture(ctx, name)
+						observed := app.readClaudeLoginObservation(ctx, capture, app.Now())
+						want := currentDeadline
+						if tc.scheduled == "success" {
+							want = currentDeadline.Add(24 * time.Hour)
+						}
+						if !valid || observed == nil || !observed.LatestExpiresAt.Equal(want) {
+							t.Fatalf("wrong observation after attempted adoption: %+v, want %v", observed, want)
+						}
+					}
 					return
 				}
 				if !wantSuccess {

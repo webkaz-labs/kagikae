@@ -452,9 +452,10 @@ type accountItem struct {
 	// schema_version stays 1; both absent when kae could not judge the snapshot —
 	// an opaque payload, one recording no usable deadline, or an unreadable secret
 	// store. Absent is never "fine".
-	Credential          string    `json:"credential,omitempty"`
-	ReloginBy           string    `json:"relogin_by,omitempty"`
-	SharedConfigLoginAt time.Time `json:"shared_config_login_at,omitzero"`
+	Credential             string                  `json:"credential,omitempty"`
+	ReloginBy              string                  `json:"relogin_by,omitempty"`
+	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
+	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at,omitzero"`
 	// Usage is this account's subscription windows. Additive and omitempty.
 	// Absent means kae has no reading, never that the account is under its
 	// limit. source is local when this process read the tool's own file, and

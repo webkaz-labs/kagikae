@@ -967,10 +967,13 @@ func (a *App) sharedLoginUpdatedLabel(at time.Time) string {
 func (a *App) sharedLoginDescription(row Account) string {
 	selected := row.SharedConfigLoginAt
 	if selected.IsZero() {
+		if row.SharedLoginObservation != nil {
+			return a.claudeDeadlineDescription(row.SharedLoginObservation)
+		}
 		return ""
 	}
-	return a.text("claudeSharedLoginUpdated") + " · " + selected.Local().Format(localDateTimeMinutes) +
-		" · " + a.text("claudeSharedLoginDeadlineUnknown")
+	updated := a.text("claudeSharedLoginUpdated") + " · " + selected.Local().Format(localDateTimeMinutes)
+	return updated + " · " + a.claudeDeadlineDescription(row.SharedLoginObservation)
 }
 
 func (a *App) credentialDescription(row Account) string {

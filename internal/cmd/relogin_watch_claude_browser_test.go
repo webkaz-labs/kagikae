@@ -2,9 +2,11 @@ package cmd
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,9 +52,13 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 
 	originalRevision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: app.Now().Add(-time.Hour).Truncate(time.Second)}
 	revision := originalRevision
+	allowRevision := true
 	savedReader := selectedClaudeBrowserRevision
 	t.Cleanup(func() { selectedClaudeBrowserRevision = savedReader })
 	selectedClaudeBrowserRevision = func(_ context.Context, _ *App, candidate string) (keychain.LoginItemRevision, error) {
+		if !allowRevision {
+			t.Fatal("unrequested Keychain revision lookup")
+		}
 		if candidate != selected {
 			t.Fatal("observed revision for the wrong store")
 		}
@@ -112,17 +118,50 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 					}
 					return selectedClaudeBrowserRevision(ctx, worker, store)
 				},
-				deadline: func(_ context.Context, binary string, _ adapter.Env, configDir string) (time.Time, error) {
+				deadline: func(_ context.Context, binary string, _ adapter.Env, configDir string) (claude.LoginDeadline, error) {
 					authStatusCalls++
 					if binary != "/fixture/claude" || configDir != selected {
 						t.Fatal("observed status for the wrong store")
 					}
-					return tc.deadline, nil
+					return claude.LoginDeadline{Reported: true, Latest: tc.deadline}, nil
 				},
 			}
 			err := worker.reloginManagedClaudeWithSchedule(t.Context(), name, stage, false, schedule)
 			if got := claudeScheduledBrowserStatus(err); got != tc.want {
 				t.Fatalf("status = %q, want %q: %v", got, tc.want, err)
+			}
+			observation := worker.readClaudeLoginObservation(t.Context(), capture, worker.Now())
+			switch tc.label {
+			case "no consent":
+				if observation == nil || observation.State != constants.ClaudeLoginNotObserved {
+					t.Fatalf("observed a deadline without a status read: %+v", observation)
+				}
+			case "deadline absent", "fresh login":
+				want := constants.ClaudeLoginDated
+				if tc.deadline.IsZero() {
+					want = constants.ClaudeLoginDateNotReported
+				}
+				if observation == nil || observation.State != want || !observation.ObservedAt.Equal(worker.Now()) || !observation.LatestExpiresAt.Equal(tc.deadline) {
+					t.Fatalf("scheduled observation = %+v", observation)
+				}
+				raw, err := json.Marshal(observation)
+				if err != nil || strings.Contains(string(raw), "binding") || strings.Contains(string(raw), "fixture") || strings.Contains(string(raw), home) {
+					t.Fatal("public observation contained private data", err)
+				}
+				if tc.label == "fresh login" {
+					checkClaudeDeadlineReadModes(t, home, tc.deadline, &allowRevision)
+					allowRevision = true
+					revision.Identity[0]++
+					if changed := worker.readClaudeLoginObservation(t.Context(), capture, worker.Now()); changed == nil || changed.State != constants.ClaudeLoginUnverified {
+						t.Fatal("a different item kept the confirmed date", changed)
+					}
+					revision = originalRevision
+					revision.Modified = revision.Modified.Add(time.Second)
+					if changed := worker.readClaudeLoginObservation(t.Context(), capture, worker.Now()); changed == nil || changed.State != constants.ClaudeLoginUnverified {
+						t.Fatal("a modified item kept the confirmed date", changed)
+					}
+					revision = originalRevision
+				}
 			}
 		})
 	}
@@ -179,5 +218,77 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 	}
 	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolClaude, ""); len(rows) != 1 || rows[0] != name {
 		t.Fatalf("the pre-upgrade browser handoff was lost: %v", rows)
+	}
+	selectedClaudeBrowserRevision = func(context.Context, *App, string) (keychain.LoginItemRevision, error) { return originalRevision, nil }
+	latest := app.Now().Add(3 * time.Hour)
+	receipt := filepath.Join(root, claudeDeadlineFile)
+	writeFile(t, filepath.Join(otherRoot, claudeDeadlineFile), readFile(t, receipt))
+	if copied := app.readClaudeLoginObservation(t.Context(), other, latest); copied == nil || copied.State != constants.ClaudeLoginUnverified {
+		t.Fatal("another registered selection inherited the receipt", copied)
+	}
+	selector := filepath.Join(root, claudeNativeSelectorName)
+	replacement := selector + ".next"
+	writeFile(t, replacement, fixtureClaudeNativeStoreName+"\n")
+	if err := os.Rename(replacement, selector); err != nil {
+		t.Fatal(err)
+	}
+	if changed := app.readClaudeLoginObservation(t.Context(), capture, latest); changed == nil || changed.State != constants.ClaudeLoginUnverified {
+		t.Fatal("a new selector publication reused the old observation", changed)
+	}
+	selectedClaudeBrowserRevision = func(context.Context, *App, string) (keychain.LoginItemRevision, error) {
+		t.Fatal("unsafe receipt reached the Keychain")
+		return keychain.LoginItemRevision{}, os.ErrInvalid
+	}
+	if err := os.Link(receipt, receipt+".other"); err != nil {
+		t.Fatal(err)
+	}
+	if changed := app.readClaudeLoginObservation(t.Context(), capture, latest); changed == nil || changed.State != constants.ClaudeLoginUnverified {
+		t.Fatal("hard-linked receipt was accepted", changed)
+	}
+}
+
+func checkClaudeDeadlineReadModes(t *testing.T, home string, deadline time.Time, allowRevision *bool) {
+	t.Helper()
+	// This account has a managed selection but is not globally active.
+	for _, optIn := range []bool{false, true} {
+		env := map[string]string{}
+		if optIn {
+			env[constants.ClaudeLoginObservationEnv] = "1"
+		}
+		viewer := testAppAtHome(home, env)
+		viewer.Env.GOOS = "darwin"
+		*allowRevision = optIn
+		list, _, _, err := buildAccountItemsWithUsage(t.Context(), viewer, constants.ToolClaude, viewer.readState(), true)
+		if err != nil || len(list) != 1 || list[0].Active || (list[0].SharedLoginObservation != nil) != optIn {
+			t.Fatalf("cached inventory opt-in %t: %+v, %v", optIn, list, err)
+		}
+		*allowRevision = false
+		local, err := viewer.localQuotaSnapshot(t.Context(), nil)
+		if err != nil || len(local.Accounts) != 1 || local.Accounts[0].SharedLoginObservation != nil {
+			t.Fatal("local-only watch reported a current Keychain observation", err)
+		}
+		if optIn && !list[0].SharedLoginObservation.LatestExpiresAt.Equal(deadline) {
+			t.Fatal("cached inventory lost the inactive account's official deadline")
+		}
+		if optIn {
+			collector := newQuotaCollector(viewer)
+			collector.reportClaudeDeadline = true
+			complete, _, err := collector.tickWithUsage(t.Context(), true, func(baseline quotaSnapshot) error {
+				if len(baseline.Accounts) != 1 || baseline.Accounts[0].SharedLoginObservation != nil {
+					t.Fatal("baseline acquired a deadline observation")
+				}
+				*allowRevision = true
+				return nil
+			})
+			if err != nil || len(complete.Accounts) != 1 || complete.Accounts[0].SharedLoginObservation == nil ||
+				!complete.Accounts[0].SharedLoginObservation.LatestExpiresAt.Equal(deadline) {
+				t.Fatal("scheduled watch lost the official deadline", err)
+			}
+			*allowRevision = false
+			projection, _, err := collector.collectUsage(t.Context(), true, true, nil)
+			if err != nil || len(projection.Accounts) != 1 || projection.Accounts[0].SharedLoginObservation != nil {
+				t.Fatal("stdin gap refresh acquired a deadline observation", err)
+			}
+		}
 	}
 }

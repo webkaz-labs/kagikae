@@ -348,9 +348,12 @@ Acceptance checks:
   Codex discards the affected account's previous managed-login observation. If
   its watch is running, begin a fresh generation to verify the managed login.
 - For a matching Claude shared-config selection, the overview and re-login
-  list show the local update time. Their descriptions identify the shared login, show
-  its expiry as unknown, and retain the saved snapshot's separate deadline.
-  Use the CLI's `shared_config_login_at` metadata from the cached listing or watch.
+  list show the latest expected end when an official deadline observation is
+  available. The observation retains its original check time. Explicitly
+  undated reports and local selection metadata give separate fallback labels.
+  Descriptions retain the saved snapshot's separate deadline. Refresh keeps a
+  shared observation only while the same account registration and selection
+  still apply, following the CLI's cached-inventory and scheduled projections.
 - Saved-authentication views consume the CLI's snapshot `credential`/`relogin_by`
   classification. Missing classification means unknown; it does not establish
   healthy authentication. Usage reset, access-token renewal and the saved expiry

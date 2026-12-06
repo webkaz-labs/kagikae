@@ -76,19 +76,20 @@ const (
 )
 
 type quotaAccount struct {
-	Tool                  string     `json:"tool"`
-	Name                  string     `json:"account"`
-	Active                *bool      `json:"active,omitempty"`
-	Credential            string     `json:"credential,omitempty"`
-	ReloginBy             time.Time  `json:"relogin_by,omitzero"`
-	SharedConfigLoginAt   time.Time  `json:"shared_config_login_at,omitzero"`
-	State                 string     `json:"state"`
-	SampledSnapshotAt     time.Time  `json:"sampled_snapshot_at,omitzero"`
-	RequestAuthentication string     `json:"request_authentication,omitempty"`
-	ManagedLogin          string     `json:"managed_login,omitempty"`
-	LiveFileStatus        string     `json:"live_file_status,omitempty"`
-	Usage                 *Reading   `json:"usage,omitempty"`
-	Forecasts             []Forecast `json:"forecasts"`
+	Tool                   string                  `json:"tool"`
+	Name                   string                  `json:"account"`
+	Active                 *bool                   `json:"active,omitempty"`
+	Credential             string                  `json:"credential,omitempty"`
+	ReloginBy              time.Time               `json:"relogin_by,omitzero"`
+	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
+	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at,omitzero"`
+	State                  string                  `json:"state"`
+	SampledSnapshotAt      time.Time               `json:"sampled_snapshot_at,omitzero"`
+	RequestAuthentication  string                  `json:"request_authentication,omitempty"`
+	ManagedLogin           string                  `json:"managed_login,omitempty"`
+	LiveFileStatus         string                  `json:"live_file_status,omitempty"`
+	Usage                  *Reading                `json:"usage,omitempty"`
+	Forecasts              []Forecast              `json:"forecasts"`
 
 	QuotaHistory    quotaOverviewHistory `json:"quota_history,omitempty"`
 	QuotaGeneration quotaRecordTime      `json:"quota_generation,omitzero"`
@@ -216,6 +217,12 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		}
 		if a.Tool != "claude" || a.SharedConfigLoginAt.After(recordTimeLimit) {
 			a.SharedConfigLoginAt = time.Time{}
+		}
+		if a.SharedLoginObservation != nil {
+			if a.Tool != "claude" || v.Phase != "complete" || v.RefreshProjection {
+				return quotaSnapshot{}, errRead
+			}
+			a.SharedLoginObservation = a.SharedLoginObservation.checked(a.Tool, a.SharedConfigLoginAt, recordTimeLimit)
 		}
 		key := a.Tool + "/" + a.Name
 		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[key] || a.Forecasts == nil || !slices.Contains([]string{"sampled", "cooldown", "cache_replay", "unavailable", "request_failed", "credential_changed", "clock_reversed", "pending"}, a.State) || (a.Active != nil) != (v.SelectionState == "known") {
@@ -416,7 +423,7 @@ func (s quotaSnapshot) validLocalOnly() bool {
 		return false
 	}
 	for _, row := range s.Accounts {
-		if len(row.Forecasts) > 0 || !row.SampledSnapshotAt.IsZero() || row.Credential != "" || !row.ReloginBy.IsZero() || row.RequestAuthentication != "" || row.ManagedLogin != "" || row.LiveFileStatus != "" {
+		if len(row.Forecasts) > 0 || !row.SampledSnapshotAt.IsZero() || row.Credential != "" || !row.ReloginBy.IsZero() || row.RequestAuthentication != "" || row.ManagedLogin != "" || row.SharedLoginObservation != nil || row.LiveFileStatus != "" {
 			return false
 		}
 		if row.Usage == nil {

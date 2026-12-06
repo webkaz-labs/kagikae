@@ -108,7 +108,13 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	}
 	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
 	cmd.Dir = request.Dir
-	cmd.Env = withoutQuotaHandoff(cmd.Environ())
+	cmd.Env = slices.DeleteFunc(withoutQuotaHandoff(cmd.Environ()), func(value string) bool {
+		name, _, _ := strings.Cut(value, "=")
+		return strings.EqualFold(name, claudeLoginObservationEnv)
+	})
+	if slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+		cmd.Env = append(cmd.Env, claudeLoginObservationEnv+"=1")
+	}
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
 		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaOverviewHistoryEnv+"=1")
 	}

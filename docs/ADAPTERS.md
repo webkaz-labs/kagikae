@@ -60,6 +60,12 @@ reported. Read the deadline after the item's recorded second has ended.
 Cleanup addresses the same verified Keychain explicitly.
 Other routes and Claude's file fallback require separate evidence.
 
+The adapter retains whether the official status returned an expiry estimate,
+explicit null or an absent field. The scheduled path can make a revalidated
+date or explicit null available for display under the verified shared-config
+selection. The date is the official client's latest expected sign-in end.
+See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin).
+
 After approval, read the selected store again and verify the registered
 identity and a later sign-in deadline before reporting renewal. In-flight
 work and existing sessions may still hold the previous credential. Leave

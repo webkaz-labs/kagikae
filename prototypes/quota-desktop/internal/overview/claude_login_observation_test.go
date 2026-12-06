@@ -1,0 +1,183 @@
+package overview
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
+
+func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
+	const selected = "2026-11-15T04:00:00Z"
+	const registered = "2026-11-14T04:00:00Z"
+	const observed = "2026-11-16T07:00:00Z"
+	const receipt = `{"state":"dated","observed_at":"2026-11-16T07:00:00Z","latest_expires_at":"2027-04-10T11:00:00Z"}`
+	row := func(observation, selection string) string {
+		fields := fmt.Sprintf(`"tool":"claude","account":"side","active":false,"credential":"stale","shared_config_login_at":%q,"quota_generation":%q`, selection, registered)
+		if observation != "" {
+			fields += `,"shared_config_login_observation":` + observation
+		}
+		return fields
+	}
+	selectedAt, err := time.Parse(time.RFC3339, selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := "共有更新 " + selectedAt.Local().Format("01/02")
+	latest := "共有期限 最長 " + time.Date(2027, 4, 10, 11, 0, 0, 0, time.UTC).Local().Format("01/02")
+	for _, origin := range []string{"cached inventory", "scheduled watch"} {
+		t.Run(origin, func(t *testing.T) {
+			a := testApp()
+			a.Japanese, a.live = true, true
+			a.Manage = func() {}
+			a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Fatal("rendering initiated a child process")
+				return runner.ReadResult{}, errRead
+			})
+			a.collectionState = "stopped"
+			for _, tc := range []struct{ receipt, want string }{
+				{receipt, latest},
+				{`{"state":"date_not_reported","observed_at":"2026-11-16T07:00:00Z"}`, "共有期限の報告なし"},
+				{`{"state":"unverified"}`, updated},
+				{`{"state":"not_observed"}`, updated},
+				{`{"state":"dated","latest_expires_at":"2027-04-10T11:00:00Z"}`, updated},
+				{`{"state":"date_not_reported","observed_at":"2999-11-16T07:00:00Z"}`, updated},
+				{"", updated},
+			} {
+				fields := row(tc.receipt, selected)
+				if origin == "cached inventory" {
+					raw := fmt.Sprintf(`{"schema_version":1,"global_isolated":[],"accounts":[{%s}]}`, fields)
+					result, err := decodeAccountInventory([]byte(raw))
+					if err != nil {
+						t.Fatal(err)
+					}
+					a.applyAccountInventory(result, testNow)
+				} else {
+					raw := fmt.Sprintf(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","global_isolated":[],"selection_state":"known","accounts":[{%s,"state":"unavailable","forecasts":[]}]}`, fields)
+					report, err := decodeQuota([]byte(raw))
+					if err != nil {
+						t.Fatal(err)
+					}
+					a.applyQuota(report)
+				}
+				got := a.Accounts[0]
+				label, description, _ := a.quotaAuthLabel(got)
+				if label != tc.want || a.reloginOverviewStatus(got, false) != tc.want ||
+					!strings.Contains(description, a.text("authStale")) {
+					t.Fatalf("row %q, detail %q; want %q", label, description, tc.want)
+				}
+				if tc.receipt == receipt {
+					at, _ := time.Parse(time.RFC3339, observed)
+					if !strings.Contains(description, "Claude Code") || !strings.Contains(description, at.Local().Format(localDateTimeMinutes)) {
+						t.Fatal("missing original observation source or time", description)
+					}
+					render := ui.NewTester(a.View, 360, 560)
+					if err := render.Click(a.text("reloginAction")); err != nil {
+						t.Fatal(err)
+					}
+					render.Frame()
+					_, shown := render.AccessByRole(ui.RoleButton, a.text("reloginGuide")+" · claude / side")
+					if !shown || !render.HasText(tc.want) {
+						t.Fatal("missing visible inactive account receipt", render.Texts())
+					}
+					writeTestPNG(t, os.Getenv("KAE_RELOGIN_BULK_RENDER_DIR"), "relogin-claude-deadline-ja", render.Image())
+				}
+			}
+		})
+	}
+}
+
+func TestClaudeLoginObservationRefreshBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		action string
+		keep   bool
+	}{
+		{"projection", true},
+		{"other active account", true},
+		{"another registration", false},
+		{"changed shared selection", false},
+		{"credential change", false},
+		{"scheduled unverified", false},
+		{"conflicting watch", false},
+		{"stop", false},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			a := testApp()
+			t.Cleanup(a.Close)
+			a.collectionState = "collecting"
+			a.Collector = &Collector{}
+			at := testNow.Add(-time.Hour)
+			receipt := &claudeLoginObservation{State: "dated", ObservedAt: at, LatestExpiresAt: at.Add(30 * 24 * time.Hour)}
+			frame := quotaSnapshot{
+				Phase: "complete", ObservedAt: testNow, SelectionState: "known", Isolated: &[]isolatedSelection{},
+				Accounts: []quotaAccount{{Tool: "claude", Name: "side", Active: new(false), QuotaGeneration: quotaRecordTime{Time: at.Add(-time.Hour)}, SharedConfigLoginAt: at, SharedLoginObservation: receipt}},
+			}
+			a.applyQuota(frame)
+			frame.RefreshProjection = true
+			row := &frame.Accounts[0]
+			row.SharedLoginObservation = nil
+			switch tc.action {
+			case "other active account":
+				frame.Accounts = append(frame.Accounts, quotaAccount{Tool: "claude", Name: "main", Active: new(true)})
+			case "another registration":
+				row.QuotaGeneration = quotaRecordTime{Time: testNow}
+			case "changed shared selection":
+				row.SharedConfigLoginAt = testNow
+			case "credential change":
+				row.State = "credential_changed"
+			case "scheduled unverified":
+				frame.RefreshProjection = false
+				row.SharedLoginObservation = &claudeLoginObservation{State: "unverified"}
+			case "conflicting watch":
+				a.accountInventory.observedAt = testNow
+				row.SharedConfigLoginAt = testNow
+			case "stop":
+				a.suspendCollection("stopped")
+			}
+			if tc.action != "stop" {
+				a.applyQuota(frame)
+			}
+			got := a.Accounts[0].SharedLoginObservation
+			if (got != nil && *got == *receipt) != tc.keep {
+				t.Fatalf("observation after %s: %+v", tc.action, got)
+			}
+		})
+	}
+}
+
+func TestQueuedInventoryCannotReviveUnverifiedClaudeLogin(t *testing.T) {
+	a := testApp()
+	t.Cleanup(a.Close)
+	queue := make(chan func(), 1)
+	a.Publish = func(fn func()) { queue <- fn }
+	const raw = `{"schema_version":1,"global_isolated":[],"accounts":[{"tool":"claude","account":"side","active":true,"shared_config_login_at":"2026-11-15T04:00:00Z","quota_generation":"2026-11-14T04:00:00Z","shared_config_login_observation":{"state":"dated","observed_at":"2026-11-16T07:00:00Z","latest_expires_at":"2027-04-10T11:00:00Z"}}]}`
+	reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{Stdout: []byte(raw)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.Collector, a.collectionState = &Collector{}, "collecting"
+	a.readAccountInventory(true)
+	receiveUpdate(t, queue)()
+	row := a.Accounts[0]
+	a.readAccountInventory(true)
+	late := receiveUpdate(t, queue)
+	frame := quotaSnapshot{Phase: "complete", ObservedAt: testNow, SelectionState: "known", Isolated: &[]isolatedSelection{}, Accounts: []quotaAccount{{
+		Tool: row.Tool, Name: row.Name, Active: new(true), QuotaGeneration: row.QuotaGeneration, SharedConfigLoginAt: row.SharedConfigLoginAt,
+		SharedLoginObservation: &claudeLoginObservation{State: "unverified"},
+	}}}
+	a.applyQuota(frame)
+	late()
+	if o := a.Accounts[0].SharedLoginObservation; o != nil && o.State == "dated" {
+		t.Fatal("cached result published the withdrawn deadline")
+	}
+}

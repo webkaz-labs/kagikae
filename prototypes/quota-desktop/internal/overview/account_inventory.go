@@ -18,6 +18,7 @@ type accountInventoryRead struct {
 	watchConflict           bool
 	conflictingWatch        *accountResult
 	watchChangedDuringRead  bool
+	watchCheckedClaudeLogin bool
 }
 
 func (read *accountInventoryRead) cancelRead() {
@@ -79,6 +80,7 @@ func (a *App) readAccountInventory(force bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	read.revalidate = false
 	read.watchChangedDuringRead = false
+	read.watchCheckedClaudeLogin = false
 	read.cancel = cancel
 	read.attemptedAt = now
 	reader, publish, generation, clock := a.Reader, a.Publish, a.collectionGeneration, a.Now
@@ -94,10 +96,12 @@ func (a *App) readAccountInventory(force bool) {
 				return
 			}
 			if err != nil {
+				a.clearClaudeLoginObservations()
 				read.status = "unavailable"
 				return
 			}
 			if result.partial && a.live {
+				a.clearClaudeLoginObservations()
 				read.status = "partial"
 				return
 			}
@@ -107,6 +111,17 @@ func (a *App) readAccountInventory(force bool) {
 				a.noteConflictingWatch(a.Accounts, a.isolatedSelections, sharedTrial)
 				a.requestWatchInventoryConfirmation()
 				return
+			}
+			if read.watchCheckedClaudeLogin {
+				// Neither completion time orders these two reads of the selected keychain item.
+				previous := indexAccounts(a.Accounts)
+				for i := range result.accounts {
+					row := &result.accounts[i]
+					prior := previous[row.key()].SharedLoginObservation
+					if next := row.SharedLoginObservation; next != nil && (prior == nil || *next != *prior) {
+						row.SharedLoginObservation = nil
+					}
+				}
 			}
 			a.applyAccountInventory(result, observedAt)
 		})
@@ -137,7 +152,7 @@ func (a *App) requestWatchInventoryConfirmation() {
 		a.revalidateSwitchPreview(nil)
 	}
 	a.accountInventory.watchConflict = true
-	a.clearManagedLogins()
+	a.clearLoginObservations()
 	a.requestAccountInventory()
 }
 
@@ -258,12 +273,14 @@ func (a *App) updateCompatibleWatchQuota(rows []Account) []Account {
 	for i := range current {
 		old := &current[i]
 		old.managedLogin = codexLoginObservation{}
+		old.SharedLoginObservation = nil
 		row := byAccount[old.key()]
 		if !matchingSelection[old.Tool] || !sameAccountRegistration(*old, row) ||
 			old.Credential != row.Credential || !old.ReloginBy.Equal(row.ReloginBy) ||
 			!old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) || row.QuotaState == "credential_changed" {
 			continue
 		}
+		old.SharedLoginObservation = row.SharedLoginObservation
 		old.Usage, old.Forecasts, old.QuotaHistory = row.Usage, row.Forecasts, row.QuotaHistory
 		old.QuotaState, old.RequestAuthentication = row.QuotaState, row.RequestAuthentication
 		old.QuotaObservedAt, old.LiveFileStatus = row.QuotaObservedAt, row.LiveFileStatus

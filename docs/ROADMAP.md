@@ -352,10 +352,11 @@ have distinct apply conditions:
 
 Extend the existing watch and native overview as the single-account flow is
 built. Show saved-login freshness, verified live account status, and request
-rejection distinctly. Treat an unverified live status as unknown. Check
-whether the supported version of Claude
-[`auth status`](https://code.claude.com/docs/en/cli-reference#cli-commands)
-reports a login expiry estimate for the resolved store. The
+rejection distinctly. Treat an unverified live status as unknown. Claude's
+existing automatic check can publish an expiry observation for the verified
+shared-config selection. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin).
+Verify readback from the installed native version for selected and inactive
+registrations after a qualifying scheduled check. The
 [isolated file fixture](ACCEPTANCE.md#claude-cli-login-expiry-in-a-file-fixture-2026-11-27)
 observed both a stored deadline and an unknown deadline. Its cached account
 label cannot establish identity for a credential write. Keep

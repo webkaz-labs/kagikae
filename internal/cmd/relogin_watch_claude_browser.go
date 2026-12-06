@@ -16,7 +16,7 @@ import (
 
 type claudeBrowserSchedule struct {
 	allowed  func(context.Context) bool
-	deadline func(context.Context, string, adapter.Env, string) (time.Time, error)
+	deadline func(context.Context, string, adapter.Env, string) (claude.LoginDeadline, error)
 	revision func(context.Context, adapter.Env, string) (keychain.LoginItemRevision, error)
 }
 
@@ -119,10 +119,13 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, configuredDat
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	deadline, err := schedule.deadline(ctx, binary, app.Env, previous)
+	owner := app.claudeDeadlineOwner(ctx, capture, previous)
+	observed, err := schedule.deadline(ctx, binary, app.Env, previous)
 	if err != nil || !allowed(ctx) {
 		return nil, time.Time{}, os.ErrInvalid
 	}
+	app.saveClaudeLoginDeadline(ctx, capture, previous, revision, observed, app.Now(), owner, allowed)
+	deadline := observed.Latest
 	if deadline.IsZero() || deadline.After(app.Now().Add(reloginLeadTime)) {
 		return nil, time.Time{}, claudeBrowserNotDue{}
 	}

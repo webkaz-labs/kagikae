@@ -278,7 +278,7 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
 
 func (a *App) reloginOverviewStatus(row Account, savedWarning bool) string {
 	if usesClaudeSharedLoginForWarning(row) {
-		return a.sharedLoginUpdatedLabel(row.SharedConfigLoginAt)
+		return a.sharedLoginCompact(row)
 	}
 	saved := a.credentialSummary(row)
 	if !a.live || row.Tool != "codex" {

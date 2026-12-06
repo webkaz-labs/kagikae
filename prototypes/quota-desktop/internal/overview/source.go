@@ -75,6 +75,7 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 		if a.Tool != "claude" || a.SharedConfigLoginAt.After(now) {
 			a.SharedConfigLoginAt = time.Time{}
 		}
+		a.SharedLoginObservation = a.SharedLoginObservation.checked(a.Tool, a.SharedConfigLoginAt, now)
 		if a.Usage != nil {
 			if (a.Usage.Source != "local" && a.Usage.Source != "cache") || a.Usage.Windows == nil {
 				return accountResult{}, errRead

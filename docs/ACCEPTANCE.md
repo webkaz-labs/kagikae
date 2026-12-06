@@ -1242,7 +1242,14 @@ account displayed a fresh weekly response at its limit and identified the
 accepted quota authentication in the details, with zero reported managed
 terminal connections. The live App Server login remained unverified.
 
-A later read-only comparison of the active Claude account found a five-hour
+A separate readback that evening identified a stale-source lag on the
+active Codex account. Its native weekly display and cached listing used a
+48% reading from 14:17 UTC. `kae quota codex --json` at 14:25 UTC obtained
+51% used for the same registered account and reset from its running managed
+App Server. No model turn was needed. The CLI reports used percentage, so
+the newer result corresponds to 49% remaining.
+
+Another read-only comparison of the active Claude account found a five-hour
 statusline value of 89%, followed by 48%, then 89% again. The account-owned
 record and the CLI projection were examined separately. All three reported the
 same reset at 14:50 UTC. The independent shared Claude record also reported the

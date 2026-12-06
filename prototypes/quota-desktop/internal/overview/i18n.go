@@ -523,6 +523,12 @@ var messages = map[string][2]string{
 	"savedAuthNoEstimate":              {"No saved expiry estimate", "保存済み認証の期限目安なし"},
 	"codexSavedAuthNoEstimate":         {"The saved Codex login records give no refresh token expiry.", "保存済みの記録から Codex のリフレッシュトークンの期限を確認できません。"},
 	"claudeSharedLoginCompact":         {"Shared login updated", "共有更新"},
+	"claudeSharedDeadlineCompact":      {"Shared login ends by", "共有期限 最長"},
+	"claudeSharedDeadline":             {"Latest possible shared login expiry", "共有実行用認証の最長期限"},
+	"claudeDeadlineNotReported":        {"No expiry reported", "共有期限の報告なし"},
+	"claudeDeadlineUnverified":         {"Shared login expiry unverified", "共有実行用認証の期限は未確認"},
+	"claudeDeadlineNotObserved":        {"No shared login expiry check recorded", "共有実行用認証の期限確認の記録なし"},
+	"claudeDeadlineObserved":           {"Claude Code auth status checked", "Claude Code の認証状態の確認日時"},
 	"claudeSharedLoginUpdated":         {"Shared login last updated", "共有実行用認証の更新日時"},
 	"claudeSharedLoginDeadlineUnknown": {"No shared login expiry estimate", "共有実行用認証の期限目安なし"},
 

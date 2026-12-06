@@ -162,9 +162,10 @@ Acceptance checks:
   recheck of available records.
   Codex and other providers show their reported windows and quota scope.
   Once a recorded reset time passes, the cell shows a small reset glyph and a
-  neutral empty track.
-  A fixed weekly reset can show a marked estimate. Keep the previous percentage
-  in the record and show the estimate and its basis in the reset tooltip.
+  neutral empty track across providers. Resume the inline countdown when a
+  new record supplies a future deadline. A supported fixed weekly cadence can
+  supply an estimate in the reset tooltip. Keep the previous percentage in the
+  record.
   Fresh exhausted windows retain the countdown and local reset time.
   Meters do not animate or request extra refreshes.
 - Account selection survives refresh when the account remains visible. Changing
@@ -714,14 +715,16 @@ startup window is still shown and its first watch result has not arrived after
 a short grace period, it tries the cached-only listing once. The watch stays
 active and its next accepted result takes precedence. An unopened tray has no
 startup fallback timer. Once a
-refresh-capable watch is collecting, opening the overview, returning focus
-with stale or missing usage, and manual refresh ask the same child to project
+refresh-capable watch is collecting, opening the overview, returning focus or opening an account detail with stale or
+missing usage, and manual refresh ask the same child to project
 the saved view and acquire eligible gaps through its configured routes. A retained sample uses its original response and snapshot time for
 forecast eligibility. An older default CLI that exits with a usage error before
 emitting output is retried with the original watch command. With no refresh-capable
 watch ready, foreground reads use `kae ls account --cached-only --json`.
 The foreground fallback is a bounded, coalesced and throttled local projection.
-The child retains the existing per-account cooldown. Check actual readings, original times
+The child retains the existing per-account cooldown. For an unavailable provider
+read, identify a usable local or saved record by source and show a missing-record
+status when neither exists. Check actual readings, original times
 and reset boundaries rather than the enclosing snapshot's age alone. For
 Codex local readings, foreground revalidation considers both the file update
 time and the verified recording time. A newer watch result invalidates an

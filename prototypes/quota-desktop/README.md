@@ -416,15 +416,17 @@ selection changes, the checkbox keeps the original name and indicates that
 the account is no longer confirmed as active.
 
 At readiness with collection stopped, the app reads the saved overview once.
-Opening the overview or returning focus revalidates missing/stale readings.
-A refresh-capable watch provides an updated view and retains eligible estimates
-at their original times. Otherwise foreground refresh uses
+Opening the overview or an account detail, or returning focus, revalidates
+missing or stale readings.
+A refresh-capable watch checks eligible gaps using its configured sources and
+retains estimates at their original times. A fallback reading identifies its
+source in account details. Otherwise foreground refresh uses
 `kae ls account --cached-only --json`. In the default mode, an older CLI that
 rejects the refresh flag is retried with the original default watch command.
 Automatic refresh is bounded to 20 seconds, coalesced while running and
-throttled to one attempt per 30 seconds. It reads local/cache data
-without provider requests or cache writes, and does not restart collection or
-change the saved stop choice. A newer watch snapshot cancels an older foreground
+throttled to one attempt per 30 seconds. Cached-only refresh reads local and
+saved data without provider requests or writes. Foreground refresh keeps the
+saved collection choice. A newer watch snapshot cancels an older foreground
 read. Explicit demo selection stays synthetic. Management and session views
 use their own reads. Returning to Overview can run the normal activation reads
 for automatic-renewal status and cached account data.
@@ -432,8 +434,8 @@ for automatic-renewal status and cached account data.
 Each reading keeps its original source and timestamp. For a local file, the
 account details show the update time and the unknown reading time side by side.
 After a reset, the row uses a reset glyph and an empty track until the next
-usage measurement. Previous usage remains available with its original evidence
-in the row details. Account-owned Claude statusline records provide this on
+usage measurement. This layout is the same across providers. Row details keep
+previous usage with its original evidence. Account-owned Claude statusline records provide this on
 startup. A weekly Claude estimate comes from the most recent recorded reset
 plus one week and expires with that date. Its tooltip shows the date and time.
 In the default mode the source label's help explains retained readings. The

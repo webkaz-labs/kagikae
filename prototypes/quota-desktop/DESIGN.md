@@ -386,8 +386,8 @@ Acceptance checks:
   projection using its optional fields, independently of usage success. Missing
   fields replace prior values with unknown; late snapshots from a stopped or
   superseded collector are rejected. Account details label the managed Codex scope
-  explicitly. A verified file login or a matching official Codex quota response
-  describes that quota request’s account and time.
+  explicitly. Account-attributed quota responses identify the account and time
+  of the request.
   In local-only mode, the expanded account detail offers an explicit expiry check
   using the cached-only listing. It reads saved accounts and presents the selected
   account's result in the credential section with its own check time. The result
@@ -786,24 +786,12 @@ time and the verified recording time. A newer watch result invalidates an
 older foreground request. Explicit demo selection
 stays demo. Stop still prevents resident watch/history writes; foreground reads
 may show saved data without changing that preference. Management uses separate
-local metadata reads. Session connections, transcript reads and signed-in
-one-shot provider checks require their own actions.
+local metadata reads. Session connections, transcript reads and the Claude
+default-login quota check require their own actions.
 
-In a connected overview, offer the signed-in Codex action in the active
-account's detail when its overview data has no fresh, usable quota window.
-Keep an explicit check and its status or result visible if overview data
-arrives while that detail is open. The action runs `kae quota codex --json`
-once. Its help discloses possible login renewal by
-Codex. Show a matching account's returned windows and receipt time in a
-separate detail card. An account mismatch shows a status without quota values.
-Keep the last matching receipt visible during a retry, after explicit
-cancellation, and after a failed request. Wait for the canceled request to
-finish before enabling a new check.
-After the observed window resets or the reading becomes stale, retain its
-observed value with a stale label and the recorded reset time.
-Cancel and discard the detail read on close, hide, navigation or account
-selection change. Keep the result out of the overview reading and forecast
-history. Local-only launches omit the action.
+Codex account details use account-attributed overview readings. The standalone
+[`kae quota codex`](../../docs/CLI.md#kae-quota-semantics) command uses the Codex
+home selected by its calling environment and can renew that home's login.
 
 Expose one explicit `kae quota claude --json` action near the shared Claude
 reading in the connected overview. Label the result as the default Claude Code

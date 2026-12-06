@@ -34,15 +34,10 @@ func (a *App) View(c *ui.Context) {
 	sharedFocusGone := a.focusTarget == sharedClaudeDisclosureKey && (shared == nil ||
 		!slices.ContainsFunc(a.visibleAccounts(), func(row Account) bool { return row.Tool == "claude" }))
 	claudeQuotaFocusGone := a.focusTarget == officialClaudeQuotaActionKey && !a.showOfficialClaudeQuota(now)
-	codexQuotaFocusGone := (a.focusTarget == officialQuotaActionKey || a.focusTarget == officialQuotaCancelKey) &&
-		!a.showOfficialCodexQuota(a.selected, now)
-	if sharedFocusGone || claudeQuotaFocusGone || codexQuotaFocusGone {
+	if sharedFocusGone || claudeQuotaFocusGone {
 		focused := ui.FocusedValue(c, &a.focusTarget)
 		if focused == "" || focused == a.focusTarget {
 			focused = overviewFilterKey + a.filter
-			if codexQuotaFocusGone && a.detailOpen {
-				focused = accountDrawerHeadingKey
-			}
 		}
 		a.focusTarget = focused
 	}
@@ -339,7 +334,7 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, 
 	row := Account{Tool: "claude", Usage: reading}
 	t := c.Theme()
 	ui.Column(c.Key("shared-claude-quota")).FillWidth().Padding(0, t.Space(2)).Gap(t.Space(.5)).Children(func() {
-		check := a.officialQuotaFor(officialClaudeQuotaKey)
+		check := a.officialQuotaCheck
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
 			if reading == nil || !inClaudeGroup {
 				providerMark(c, row.Tool, 14)
@@ -355,7 +350,7 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, 
 				ui.Text(c, a.text("claudeQuota")).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2)
 			}
 			if canCheck {
-				a.officialQuotaButton(c, officialClaudeQuotaKey, check)
+				a.officialQuotaButton(c, check)
 				a.officialQuotaStatus(c, check)
 			}
 		})
@@ -363,7 +358,7 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, 
 			a.accountMeters(c, row, now)
 		}
 		if canCheck {
-			a.officialQuotaResult(c, officialClaudeQuotaKey, check, now)
+			a.officialQuotaResult(c, check, now)
 		}
 	})
 }
@@ -1061,7 +1056,6 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 			ui.Text(c, a.summary(*row, now)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		}
 		a.quotaDetail(c, *row, now, !showHeading)
-		a.officialQuotaDetail(c, row.key(), now)
 		evidence := func() {
 			if update := a.quotaRowUpdate(*row, now); update.reason != "" && row.RequestAuthentication != quotaRequestAuthRejected {
 				ui.Text(c, update.text()).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)

@@ -318,7 +318,7 @@ func (a *App) cancelOverviewRead() {
 
 func (a *App) chooseFilter(tool string) {
 	a.filter = tool
-	if tool != "" && tool != "claude" && a.officialQuotaFor(officialClaudeQuotaKey) != nil {
+	if tool != "" && tool != "claude" {
 		a.cancelOfficialQuotaCheck()
 	}
 	a.reconcile()
@@ -331,7 +331,7 @@ func (a *App) reconcile() {
 			return
 		}
 	}
-	a.cancelAccountSelectionChecks()
+	a.cancelSavedAuthCheck()
 	a.detailOpen = false
 	a.selected = ""
 	if len(rows) > 0 {

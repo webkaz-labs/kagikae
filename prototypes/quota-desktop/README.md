@@ -305,20 +305,12 @@ action is also available from the overview.
 
 ## CLI connection and collection
 
-When the active Codex account has no fresh usage window in the overview,
-**Check signed-in Codex quota** in its detail reads the official quota once
-through a CLI build with `kae quota codex`. A matching reading appears
-in the detail with its receipt time. You can cancel a check and keep the last
-confirmed reading visible while retrying. If Codex reports a different account,
-the detail clears the reading. Codex may renew its own login. Local-only launches
-omit the action.
+Codex account details show readings attributed by overview collection. To
+check the Codex login selected by your shell once, use [`kae quota codex`](../../docs/CLI.md#kae-quota-semantics).
 
-概要に有効な Codex アカウントの新しい利用枠の記録がない場合、その詳細にある
-「ログイン中の Codex の利用枠を取得」で、公式の利用枠を1回取得できます。
-アカウントが一致すると、取得時刻と利用枠を詳細に表示します。再取得中は前回確認した
-利用枠を表示し、取得を中止できます。異なるアカウントが報告された場合は表示をクリアします。
-Codex が認証を更新する
-場合があります。端末内の記録のみで起動した場合は、この操作を表示しません。
+Codex のアカウント詳細には、概要で取得した、そのアカウントの利用枠を表示します。
+シェルで選択されている Codex のログイン先の利用枠を1回取得するには、
+[`kae quota codex`](../../docs/CLI.md#kae-quota-semantics) を使います。
 
 In All or Claude, the default-login quota action is available when the selected
 Claude account has no current usage window or the selection is unknown.

@@ -357,8 +357,11 @@ Acceptance checks:
   verified terminal-local App Server when Codex automatic login maintenance is
   enabled. Overview activation can request a first
   server read before the previous cache expires. The watch coalesces requests
-  and keeps previous readings while it checks. Details and menu bar tooltips
-  identify the server as the source and retain the original receipt time.
+  and keeps previous readings while it checks. A usable saved App Server
+  reading for the same registration can reappear after the watch restarts or
+  loses its connection. Age that reading from its original receipt time, and
+  keep the saved quota separate from the current login status and forecast.
+  Details and menu bar tooltips preserve the reading's source and time.
 - After a confirmed browser login update, retire the affected account's previous
   approval notice and refresh the account listing and automatic renewal status.
   Codex discards the affected account's previous managed-login observation. If

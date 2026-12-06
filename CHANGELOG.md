@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The menu-bar app retains a verified Codex App Server quota reading at its
+  original time when the watch restarts or the server is temporarily unavailable.
+
 - Claude automatic maintenance can check the sign-in deadline for an idle,
   verified shared-config login even before dedicated Chrome setup.
 

@@ -97,7 +97,7 @@ func (app *App) rememberManagedCodexReceipts(ctx context.Context, receipts map[s
 	}
 }
 
-func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolAccount]usageView, captured []account.Account, now time.Time) {
+func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolAccount]usageView, captured []account.Account, now time.Time, fallback map[toolAccount]managedCodexReceipt) {
 	for _, acc := range captured {
 		receipt, found := display.cache.managedCodex[acc.Name]
 		if acc.Tool != constants.ToolCodex || !found || !receipt.valid(acc.CapturedAt, now) {
@@ -129,16 +129,49 @@ func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolA
 				continue
 			}
 		}
-		view := receipt.replay(windows)
-		view.retainElapsedCodexWindows(acc.Tool, receipt.Windows, now)
+		if fallback != nil {
+			// A provider watch uses the same source checks without treating a
+			// stored receipt as evidence for acquisition or forecasting.
+			fallback[key] = receipt
+			continue
+		}
+		view := receipt.replay(windows, now)
 		view.replacedLocalUsage = current.Delivery == constants.UsageDeliveryLocalFile && !current.empty()
 		views[key] = view
 	}
 }
 
-func (r managedCodexReceipt) replay(windows []usagelimit.Window) usageView {
-	return usageView{
+// Apply display fallback only after collection, ownership and forecast decisions.
+func (report *quotaSnapshot) projectManagedCodexFallback() {
+	if len(report.managedFallback) == 0 {
+		return
+	}
+	for i := range report.Accounts {
+		row := &report.Accounts[i]
+		receipt, found := report.managedFallback[toolAccount{row.Tool, row.Account}]
+		if !found || row.State == constants.ForecastClockReversed || receipt.ReceivedAt.After(report.ObservedAt) ||
+			row.Usage != nil && !receipt.ReceivedAt.After(row.Usage.readingAt()) {
+			continue
+		}
+		if windows := usagelimit.Fresh(receipt.Windows, report.ObservedAt); len(windows) > 0 {
+			row.Usage = receipt.replay(windows, report.ObservedAt).report()
+			row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""
+			if row.LiveFileStatus == constants.QuotaLiveFileSampled {
+				row.LiveFileStatus = ""
+			}
+			switch row.State {
+			case constants.QuotaUnavailable, constants.QuotaSampled, constants.QuotaCredentialChanged:
+				row.State = constants.QuotaCacheReplay
+			}
+		}
+	}
+}
+
+func (r managedCodexReceipt) replay(windows []usagelimit.Window, now time.Time) usageView {
+	view := usageView{
 		Source: constants.UsageSourceCache, Delivery: constants.UsageDeliveryCacheReplay,
 		ObservedAt: r.ReceivedAt, Windows: windows, managedCodexReplay: true, cacheOrigin: constants.UsageOriginRemote,
 	}
+	view.retainElapsedCodexWindows(constants.ToolCodex, r.Windows, now)
+	return view
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -707,13 +708,19 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
 				}
 			case 2:
 				watchTime = shortReset
+			case 3:
+				watchTime = now.Add(10 * time.Minute)
+				if err := os.Rename(ref, ref+".pending"); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}
 		return env[key]
 	}
-	refresh := &quotaRefreshInput{ready: make(chan struct{}, 2)}
-	refresh.ready <- struct{}{}
-	refresh.ready <- struct{}{}
+	refresh := &quotaRefreshInput{ready: make(chan struct{}, 3)}
+	for range cap(refresh.ready) {
+		refresh.ready <- struct{}{}
+	}
 	close(refresh.ready)
 	code, stdout, stderr := captureBoth(t, func() int {
 		return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, make(chan time.Time), quotaFlags{includeLocalUsage: true}, refresh)
@@ -722,10 +729,10 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
 		t.Fatalf("watch status %d: %s%s", code, stdout, stderr)
 	}
 	lines := strings.Split(strings.TrimSpace(stdout), "\n")
-	if len(lines) != 4 {
+	if len(lines) != 5 {
 		t.Fatalf("got %d watch reports: %s", len(lines), stdout)
 	}
-	for i, line := range lines {
+	for i, line := range lines[:4] {
 		var report quotaSnapshot
 		if err := json.Unmarshal([]byte(line), &report); err != nil || len(report.Accounts) != 1 {
 			t.Fatalf("report %d: %s (%v)", i, line, err)
@@ -759,6 +766,7 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
 		}
 		t.Logf("snapshot %d: %s %s, %s %.0f%% used, reset %s", i, row.Usage.Source, row.Usage.ObservedAt, weekly.ID, want, reset.Format(time.RFC3339))
 	}
+	assertManagedCodexWatchReplay(t, lines[4], now, withFiveHour, true)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -823,7 +831,56 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
 			t.Errorf("%s projected incorrect five-hour evidence: %s", tc.name, result)
 		}
 	}
+	// A restarted Native watch still displays the receipt on either selection.
+	reader = testAppAtHome(app.Env.Home, map[string]string{constants.QuotaManagedCodexServerEnv: "1"})
+	reader.Now = func() time.Time { return now.Add(10 * time.Minute) }
+	t.Setenv(constants.QuotaPastWindowsEnv, "1")
+	for _, active := range []bool{true, false} {
+		_, err := reader.mutateState(func(st *state.State) {
+			if active {
+				st.Active[constants.ToolCodex] = "main"
+			} else {
+				delete(st.Active, constants.ToolCodex)
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, output, stderr := captureBoth(t, func() int {
+			return runQuotaWatchWithUsage(t.Context(), reader, opts, ticks, quotaFlags{includeLocalUsage: true}, nil)
+		})
+		reports := strings.Split(strings.TrimSpace(output), "\n")
+		if code != 0 || len(reports) != 2 {
+			t.Fatalf("restarted watch status %d: %s%s", code, output, stderr)
+		}
+		for _, report := range reports {
+			assertManagedCodexWatchReplay(t, report, now, withFiveHour, active)
+		}
+	}
 	if readFile(t, reader.Paths.ManagedCodexUsageFile()) != disk {
 		t.Fatal("a display read changed the managed Codex quota receipt")
+	}
+}
+
+func assertManagedCodexWatchReplay(t *testing.T, line string, receivedAt time.Time, withFiveHour, active bool) {
+	t.Helper()
+	var report quotaSnapshot
+	if err := json.Unmarshal([]byte(line), &report); err != nil || len(report.Accounts) != 1 {
+		t.Fatalf("watch replay: %s (%v)", line, err)
+	}
+	row := report.Accounts[0]
+	if row.Account != "main" || row.Active == nil || *row.Active != active || row.State != constants.QuotaCacheReplay ||
+		row.Usage == nil || row.Usage.Source != constants.UsageSourceCache || row.Usage.ObservedAt != receivedAt.Format(time.RFC3339Nano) ||
+		row.Usage.Observation == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay ||
+		row.Usage.Observation.At != "" || len(row.Forecasts) != 0 || row.ManagedLogin != "" || row.SampledSnapshotAt != "" {
+		t.Fatalf("watch replay lost its original evidence or gained current evidence: %s", line)
+	}
+	windows := row.Usage.Windows
+	wantWindows := 1
+	if withFiveHour {
+		wantWindows = 2
+	}
+	if len(windows) != wantWindows || windows[wantWindows-1].ID != constants.UsageWindowSevenDay || windows[wantWindows-1].UsedPercent != 51 {
+		t.Fatalf("watch replay lost the quota windows: %s", line)
 	}
 }

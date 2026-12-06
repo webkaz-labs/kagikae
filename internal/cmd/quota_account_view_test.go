@@ -416,7 +416,7 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 	}}}
 	key := toolAccount{tool, "main"}
 	st, _ := app.loadState()
-	views, _ := app.projectLocalReadings(t.Context(), []account.Account{acc}, st, at, &provider, nil, nil, claudeUsageOwned)
+	views, _ := app.projectLocalReadings(t.Context(), []account.Account{acc}, st, at, &provider, nil, nil, claudeUsageOwned, nil)
 	if got := views[key]; got.Delivery != constants.UsageDeliveryCacheReplay || len(got.Windows) != 2 || got.Windows[0].UsedPercent != 12 || len(got.report().Conflicts) != 0 {
 		t.Fatalf("provider adjustment lost: %+v", got)
 	}

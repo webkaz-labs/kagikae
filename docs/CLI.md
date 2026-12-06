@@ -3402,11 +3402,12 @@ uses this route for `terminal-local` servers when Codex automatic login
 maintenance is enabled. It can replace an older cache for the same registered account
 with `usage.source: "app_server"` and the original client receipt time. It
 honors the account request cooldown and retains no forecast sample from the
-App Server response. Ordinary `kae ls`, cached listings and local-only quota
-views can replay those windows for the same capture. After ten minutes, usable
-windows remain visible as stale until reset or the seven-day receipt limit.
-They report `cache_replay` with the original receipt time in `observed_at`.
-Replaying this reading makes no App Server request.
+App Server response. This watch, ordinary `kae ls`, cached listings and
+local-only quota views can replay those windows for the same capture. After
+ten minutes, usable windows remain visible as stale until reset or the
+seven-day receipt limit. A replay uses `cache_replay` with the original receipt
+time in `observed_at`. It adds no current login evidence and leaves the watch's
+acquisition cadence independent of the displayed fallback.
 
 ### Conditional forecasts
 

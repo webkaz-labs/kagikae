@@ -338,6 +338,7 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
 	publish := func(report quotaSnapshot) error {
+		report.projectManagedCodexFallback()
 		for i := range report.Accounts {
 			row := &report.Accounts[i]
 			row.Usage = row.Usage.withCurrentStatuslineFallback(report.ObservedAt)

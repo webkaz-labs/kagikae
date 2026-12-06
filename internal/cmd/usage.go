@@ -249,7 +249,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 			}
 		}
 	}
-	views, shared := app.projectLocalReadings(ctx, captured, st, now, &cache, nil, nil, claudeMode)
+	views, shared := app.projectLocalReadings(ctx, captured, st, now, &cache, nil, nil, claudeMode, nil)
 	var probe []account.Account
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
@@ -448,7 +448,7 @@ func (app *App) localAccountUsages(ctx context.Context, captured []account.Accou
 	return projection.views(now)
 }
 
-func (app *App) projectLocalReadings(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners, saved *localUsageProjection, claudeMode claudeUsageMode) (map[toolAccount]usageView, *usageJSON) {
+func (app *App) projectLocalReadings(ctx context.Context, captured []account.Account, st *state.State, now time.Time, cache *usageCache, owners *sharedUsageOwners, saved *localUsageProjection, claudeMode claudeUsageMode, managedFallback map[toolAccount]managedCodexReceipt) (map[toolAccount]usageView, *usageJSON) {
 	cache.discardObsoleteProviderReadings(captured, now)
 	beforeLocal := usageCache{Entries: slices.Clone(cache.Entries)}
 	display := newLocalUsageProjection(cache, owners)
@@ -501,7 +501,7 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 		cache.upsert(entry)
 		views[key] = cachedUsageView(entry, entry.Windows, now).withStatusline(local)
 	}
-	display.projectManagedCodexReceipts(views, captured, now)
+	display.projectManagedCodexReceipts(views, captured, now, managedFallback)
 	return views, shared.report()
 }
 

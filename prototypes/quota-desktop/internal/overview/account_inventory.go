@@ -268,6 +268,7 @@ func (a *App) updateCompatibleWatchQuota(rows []Account) []Account {
 	for i := range current {
 		old := &current[i]
 		old.managedLogin = codexLoginObservation{}
+		old.UnavailableReason = ""
 		row := byAccount[old.key()]
 		if !matchingSelection[old.Tool] || !sameAccountRegistration(*old, row) ||
 			old.Credential != row.Credential || !old.ReloginBy.Equal(row.ReloginBy) ||
@@ -277,6 +278,7 @@ func (a *App) updateCompatibleWatchQuota(rows []Account) []Account {
 		old.SharedLoginObservation = row.SharedLoginObservation
 		old.Usage, old.Forecasts, old.QuotaHistory = row.Usage, row.Forecasts, row.QuotaHistory
 		old.QuotaState, old.RequestAuthentication = row.QuotaState, row.RequestAuthentication
+		old.UnavailableReason = row.UnavailableReason
 		old.QuotaObservedAt, old.LiveFileStatus = row.QuotaObservedAt, row.LiveFileStatus
 		old.managedLogin, old.quotaRefreshProjection = row.managedLogin, row.quotaRefreshProjection
 	}

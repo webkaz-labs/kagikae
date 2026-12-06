@@ -39,6 +39,7 @@ type Account struct {
 	Tool                   string     `json:"tool"`
 	Forecasts              []Forecast `json:"-"`
 	QuotaState             string     `json:"-"`
+	UnavailableReason      string     `json:"-"`
 	RequestAuthentication  string     `json:"-"`
 	managedLogin           codexLoginObservation
 	SavedAuthObservedAt    time.Time               `json:"-"`

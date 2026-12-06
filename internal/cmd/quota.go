@@ -458,6 +458,9 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		if row.State == constants.QuotaUnavailable && retainedReading != "" {
 			state = retainedReading
 		}
+		if row.UnavailableReason == constants.QuotaSavedAccessExpired && quotaClaudeReadingIncomplete(row.Usage, report.ObservedAt) {
+			state += "; " + l10n.Sprintf("saved access token expired")
+		}
 		switch row.liveFileFailure {
 		case quotaLiveFileNotSelected:
 			state += "; " + l10n.Sprintf("account outside Codex isolated selection")
@@ -511,6 +514,14 @@ func printQuotaSnapshot(report quotaSnapshot) {
 			fmt.Printf("    %s: %s\n", quotaForecastLabel(f), text)
 		}
 	}
+}
+
+func quotaClaudeReadingIncomplete(usage *usageJSON, now time.Time) bool {
+	if usage == nil {
+		return true
+	}
+	at := usage.readingAt()
+	return at.IsZero() || at.After(now) || usageOld(at, now) || !quotaHasClaudeWindows(usagelimit.Fresh(usage.Windows, now))
 }
 
 func printSharedClaudeUsage(reading *usageJSON, now time.Time) {

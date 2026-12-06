@@ -140,7 +140,7 @@ func (a *App) sharedLoginCompact(row Account) string {
 			return a.text("claudeDeadlineNotReported")
 		}
 	}
-	return a.sharedLoginUpdatedLabel(row.SharedConfigLoginAt)
+	return a.text("claudeSharedExpiryUnverified")
 }
 
 func (a *App) claudeDeadlineDescription(o *claudeLoginObservation) string {

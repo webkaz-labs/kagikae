@@ -26,11 +26,7 @@ func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
 		}
 		return fields
 	}
-	selectedAt, err := time.Parse(time.RFC3339, selected)
-	if err != nil {
-		t.Fatal(err)
-	}
-	updated := "共有更新 " + selectedAt.Local().Format("01/02")
+	const unverified = "共有期限 未確認"
 	latest := "共有期限 最長 " + time.Date(2027, 4, 10, 11, 0, 0, 0, time.UTC).Local().Format("01/02")
 	for _, origin := range []string{"cached inventory", "scheduled watch"} {
 		t.Run(origin, func(t *testing.T) {
@@ -45,11 +41,11 @@ func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
 			for _, tc := range []struct{ receipt, want string }{
 				{receipt, latest},
 				{`{"state":"date_not_reported","observed_at":"2026-11-16T07:00:00Z"}`, "共有期限の報告なし"},
-				{`{"state":"unverified"}`, updated},
-				{`{"state":"not_observed"}`, updated},
-				{`{"state":"dated","latest_expires_at":"2027-04-10T11:00:00Z"}`, updated},
-				{`{"state":"date_not_reported","observed_at":"2999-11-16T07:00:00Z"}`, updated},
-				{"", updated},
+				{`{"state":"unverified"}`, unverified},
+				{`{"state":"not_observed"}`, unverified},
+				{`{"state":"dated","latest_expires_at":"2027-04-10T11:00:00Z"}`, unverified},
+				{`{"state":"date_not_reported","observed_at":"2999-11-16T07:00:00Z"}`, unverified},
+				{"", unverified},
 			} {
 				a.Accounts = nil
 				fields := row(tc.receipt, selected)

@@ -41,6 +41,7 @@ type quotaAccount struct {
 	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
 	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at,omitzero"`
 	State                  string                  `json:"state"`
+	UnavailableReason      string                  `json:"unavailable_reason,omitempty"`
 	RequestAuthentication  string                  `json:"request_authentication,omitempty"`
 	ManagedLogin           string                  `json:"managed_login,omitempty"`
 	LiveFileStatus         string                  `json:"live_file_status,omitempty"`
@@ -82,12 +83,13 @@ type quotaSeries struct {
 	windows         map[quotaWindowKey][]usagelimit.Sample
 }
 type quotaProbe struct {
-	prober          adapter.UsageProber
-	saved           *http.Request
-	readLive        func(createLock bool) (req *http.Request, checkResponse func([]byte) bool, resolvedAt time.Time, attempted bool)
-	liveFileFailure quotaLiveFileFailure
-	liveCandidate   bool
-	savedChecked    bool
+	prober             adapter.UsageProber
+	saved              *http.Request
+	readLive           func(createLock bool) (req *http.Request, checkResponse func([]byte) bool, resolvedAt time.Time, attempted bool)
+	liveFileFailure    quotaLiveFileFailure
+	liveCandidate      bool
+	savedChecked       bool
+	savedAccessExpired bool
 }
 
 type quotaCollector struct {
@@ -327,6 +329,9 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		}
 		if scope == (quotaRequestScope{}) && !live {
 			row.liveFileFailure = probe.liveFileFailure
+			if probe.savedChecked && probe.savedAccessExpired && !clockReversed {
+				row.UnavailableReason = constants.QuotaSavedAccessExpired
+			}
 			if err := revokeUnavailableSeed(probeAt); err != nil {
 				return report, nil, err
 			}
@@ -669,6 +674,7 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
 		row.managedQuotaDue = false
+		row.UnavailableReason = ""
 		if row.SharedLoginObservation != nil {
 			row.SharedLoginObservation = &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
 		}
@@ -726,11 +732,13 @@ func quotaGapCovered(tool string, view usageView, entry usageEntry, now time.Tim
 	if view.hasElapsedCodexWindow {
 		return false
 	}
-	if tool == constants.ToolClaude && view.Delivery == constants.UsageDeliveryLocalFile {
-		for _, id := range [...]string{constants.UsageWindowFiveHour, constants.UsageWindowSevenDay} {
-			if !slices.ContainsFunc(view.Windows, func(window usagelimit.Window) bool { return window.ID == id }) {
-				return false
-			}
+	return tool != constants.ToolClaude || view.Delivery != constants.UsageDeliveryLocalFile || quotaHasClaudeWindows(view.Windows)
+}
+
+func quotaHasClaudeWindows(windows []usagelimit.Window) bool {
+	for _, id := range [...]string{constants.UsageWindowFiveHour, constants.UsageWindowSevenDay} {
+		if !slices.ContainsFunc(windows, func(window usagelimit.Window) bool { return window.ID == id }) {
+			return false
 		}
 	}
 	return true
@@ -1143,6 +1151,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		return quotaProbe{}
 	}
 	var savedAuth []byte
+	var savedAccessExpired bool
 	savedChecked := true
 	for _, name := range acc.ArtifactNames() {
 		if acc.Tool == constants.ToolClaude && name == claude.OAuthIdentityArtifact {
@@ -1162,8 +1171,13 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 			continue
 		}
 		if !shared {
-			if req, ok := prober.ProbeUsage(data, now()); ok {
+			checkedAt := now()
+			if req, ok := prober.ProbeUsage(data, checkedAt); ok {
 				return quotaProbe{prober: prober, saved: req, savedChecked: savedChecked}
+			}
+			if !baseline && acc.Tool == constants.ToolClaude && name == credentialArtifactName(acc.Tool) &&
+				art.SecretRef == account.SecretRef(acc.Tool, acc.Name, name) {
+				savedAccessExpired = claude.Claude{}.HasExpiredQuotaCapture(data, checkedAt)
 			}
 		}
 		if isAuth {
@@ -1171,7 +1185,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		}
 	}
 	if acc.Tool != constants.ToolCodex || st == nil || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
-		return quotaProbe{savedChecked: savedChecked}
+		return quotaProbe{savedChecked: savedChecked, savedAccessExpired: savedAccessExpired}
 	}
 	readLive := c.readLiveQuota
 	managed := c.readManagedCodexQuota != nil && quotaManagedCodexInactive(st, acc.Name) && codexSharedAuthAllowed(savedAuth)

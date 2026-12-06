@@ -23,7 +23,8 @@ import (
 
 func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 	for _, tc := range []struct {
-		name, tool, state, credential           string
+		name, tool, state, credential, reason   string
+		refAccount                              string
 		payload                                 func(time.Time) string
 		cached, cooldown, missing, backendError bool
 		status, reads, requests                 int
@@ -34,7 +35,8 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 		{name: "cooldown", state: constants.QuotaCooldown, credential: constants.CredentialExpiring, cooldown: true, reads: 1, deadline: true},
 		{name: "HTTP 401", state: constants.QuotaRequestFailed, credential: constants.CredentialExpiring, status: http.StatusUnauthorized, reads: 1, requests: 1, deadline: true},
 		{name: "HTTP 403", state: constants.QuotaRequestFailed, credential: constants.CredentialExpiring, status: http.StatusForbidden, reads: 1, requests: 1, deadline: true},
-		{name: "expired access known refresh expiry", state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
+		{name: "expired access known refresh expiry", state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, reason: constants.QuotaSavedAccessExpired, payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
+		{name: "expired access at unverified address", state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, refAccount: "side", payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
 		{name: "stale marker no deadline", state: constants.QuotaUnavailable, credential: constants.CredentialStale, payload: func(time.Time) string { return `{"expiresAt":0,"accessToken":"","refreshToken":""}` }, reads: 1},
 		{name: "Codex unpublished refresh expiry", tool: constants.ToolCodex, state: constants.QuotaSampled, payload: func(now time.Time) string {
 			return fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"access_token":%q,"refresh_token":%q,"account_id":%q}}`, jwtWithExp(now.Add(3*24*time.Hour)), quotaTokenCanary, quotaIdentityCanary)
@@ -57,8 +59,17 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 			if tool == "" {
 				tool = constants.ToolClaude
 			}
-			quotaTestAccount(t, app, tool, "main", "")
 			ref := account.SecretRef(tool, "main", "auth")
+			if tool == constants.ToolClaude {
+				refAccount := tc.refAccount
+				if refAccount == "" {
+					refAccount = "main"
+				}
+				ref = account.SecretRef(tool, refAccount, credentialArtifactName(tool))
+				saveQuotaWatchClaudeCapture(t, app, "main", ref)
+			} else {
+				quotaTestAccount(t, app, tool, "main", "")
+			}
 			payload := endOfLifeClaudeCred(now, 3*24*time.Hour, quotaTokenCanary)
 			if tc.payload != nil {
 				payload = tc.payload(now)
@@ -133,6 +144,13 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 			if got := string(fields["request_authentication"]); tc.status == http.StatusUnauthorized && got != `"rejected"` || tc.status != http.StatusUnauthorized && got != "" {
 				t.Errorf("request_authentication = %q for HTTP status %d", got, tc.status)
 			}
+			wantReason := ""
+			if tc.reason != "" {
+				wantReason = fmt.Sprintf("%q", tc.reason)
+			}
+			if got := string(fields["unavailable_reason"]); got != wantReason {
+				t.Errorf("unavailable_reason = %q, want %q", got, wantReason)
+			}
 			var credential, deadline string
 			if raw, ok := fields["credential"]; ok {
 				if err := json.Unmarshal(raw, &credential); err != nil {
@@ -189,7 +207,7 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 				}
 			}
 			for _, disk := range []string{string(history), string(cache)} {
-				for _, field := range []string{`"credential"`, `"relogin_by"`, `"request_authentication"`} {
+				for _, field := range []string{`"credential"`, `"relogin_by"`, `"request_authentication"`, `"unavailable_reason"`} {
 					if strings.Contains(disk, field) {
 						t.Errorf("stream-only field persisted: %s", field)
 					}
@@ -201,6 +219,126 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 						t.Errorf("saved credential observation leaked %q", canary)
 					}
 				}
+			}
+		})
+	}
+}
+
+func saveQuotaWatchClaudeCapture(t *testing.T, app *App, name, ref string) {
+	t.Helper()
+	tool := constants.ToolClaude
+	artifactName := credentialArtifactName(tool)
+	acc := account.Account{
+		Version: 1, Tool: tool, Name: name, Driver: constants.DriverClaudeFilePatch, CapturedAt: app.Now().UTC(),
+		Artifacts: map[string]account.Artifact{
+			artifactName: {Kind: constants.KindJSONPointer, Pointer: "/claudeAiOauth", Present: true, SecretRef: ref},
+		},
+	}
+	if err := account.Save(app.Paths.AccountDir(tool, name), acc); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestQuotaWatchClaudeAccessExpiryKeepsAccountReadings(t *testing.T) {
+	app := testApp(t, nil)
+	start := app.Now()
+	clock := start
+	app.Now = func() time.Time { return clock }
+	mem := secrettest.NewMem()
+	counter := &countingBackend{Backend: mem, gets: map[string]int{}}
+	app.backendForTest = counter
+	artifactName := credentialArtifactName(constants.ToolClaude)
+	mainRef := account.SecretRef(constants.ToolClaude, "main", artifactName)
+	saveQuotaWatchClaudeCapture(t, app, "main", mainRef)
+	mem.Values[mainRef] = []byte(endOfLifeClaudeCred(start, 24*time.Hour, quotaTokenCanary))
+	ref := account.SecretRef(constants.ToolClaude, "alt", artifactName)
+	saveQuotaWatchClaudeCapture(t, app, "alt", ref)
+	valid := []byte(endOfLifeClaudeCred(start, 24*time.Hour, quotaTokenCanary+"-alt"))
+	hits := map[string]int{}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		hits[req.Header.Get("Authorization")]++
+		body := quotaResponse(constants.ToolClaude, 23, start.Add(5*time.Hour), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	for _, step := range []struct {
+		name        string
+		payload     []byte
+		wantReason  string
+		altRequests int
+	}{
+		{"seed verified reading", valid, "", 1},
+		{"expired with recoverable refresh", []byte(refreshBackedClaudeCred(start, 3*24*time.Hour)), constants.QuotaSavedAccessExpired, 0},
+		{"unknown expiry", []byte(`{"accessToken":"a","expiresAt":"unknown"}`), "", 0},
+		{"successful new reading", valid, "", 1},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			mem.Values[ref] = step.payload
+			clear(hits)
+			counter.reset()
+			report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+			if err != nil || len(report.Accounts) != 2 {
+				t.Fatalf("watch report=%+v err=%v", report, err)
+			}
+			alt, main := report.Accounts[0], report.Accounts[1]
+			if alt.Account != "alt" || alt.UnavailableReason != step.wantReason || alt.RequestAuthentication != "" ||
+				main.Account != "main" || main.State != constants.QuotaSampled || main.UnavailableReason != "" {
+				t.Fatalf("unexpected account evidence: %+v", report.Accounts)
+			}
+			if hits["Bearer "+quotaTokenCanary] != 1 || hits["Bearer "+quotaTokenCanary+"-alt"] != step.altRequests ||
+				len(hits) != 1+step.altRequests || len(samples) != 1+step.altRequests || counter.gets[ref] != 1 {
+				t.Fatalf("request/sample/read counts: requests=%d, samples=%d, alt reads=%d", len(hits), len(samples), counter.gets[ref])
+			}
+			if alt.Usage == nil || alt.Usage.Windows[0].UsedPercent != 23 {
+				t.Fatal("lost the account-attributed value")
+			}
+			if step.wantReason != "" {
+				if alt.Credential != constants.CredentialExpiring || alt.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay ||
+					!alt.Usage.readingAt().Equal(start) {
+					t.Fatal("expiry changed login freshness or replay provenance", alt)
+				}
+				projected, err := app.projectQuotaSnapshot(t.Context(), nil, collector)
+				if err != nil || len(projected.Accounts) != 2 || projected.Accounts[0].UnavailableReason != "" ||
+					projected.Accounts[0].Usage == nil || len(hits) != 1 {
+					t.Fatalf("request-free projection carried request evidence: %+v, %v", projected, err)
+				}
+			}
+			clock = clock.Add(usageReadingTTL)
+		})
+	}
+}
+
+func TestQuotaWatchClaudeAccessExpiryText(t *testing.T) {
+	now := time.Unix(1800000000, 0)
+	fresh := usageJSON{
+		Source: constants.UsageSourceCache, observedAt: now,
+		Windows: []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 23, ResetsAt: now.Add(time.Hour)},
+			{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 55, ResetsAt: now.Add(24 * time.Hour)},
+		},
+	}
+	old := fresh
+	old.observedAt = now.Add(-usageReadingTTL)
+	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{
+		{Tool: constants.ToolClaude, Account: "alt", State: constants.QuotaUnavailable, UnavailableReason: constants.QuotaSavedAccessExpired, Usage: &old},
+		{Tool: constants.ToolClaude, Account: "main", State: constants.QuotaUnavailable, UnavailableReason: constants.QuotaSavedAccessExpired, Usage: &fresh},
+	}}
+	for _, tc := range []struct{ locale, reason string }{
+		{"en", "saved access token expired"},
+		{"ja", "保存済みアクセストークンの期限切れ"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			if tc.locale == "ja" {
+				l10ntest.UseJapanese(t)
+			}
+			_, output := captureStdout(t, func() int {
+				printQuotaSnapshot(report)
+				return constants.ExitOK
+			})
+			beforeMain, _, found := strings.Cut(output, "claude/main")
+			if !found || !strings.Contains(beforeMain, tc.reason) || strings.Count(output, tc.reason) != 1 ||
+				strings.Count(output, "23%") != 2 || strings.Count(output, "55%") != 2 {
+				t.Fatalf("reason should accompany the stale reading only: %s", output)
 			}
 		})
 	}

@@ -261,6 +261,92 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 	}
 }
 
+func TestQuotaSavedAccessExpiryContract(t *testing.T) {
+	const prefix = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[`
+	const account = `{"tool":"claude","account":"alt","state":"unavailable","forecasts":[]`
+	const marker = `,"unavailable_reason":"saved_access_token_expired"`
+	const end = `}]}`
+	legacy, err := decodeQuota([]byte(prefix + account + end))
+	if err != nil || legacy.Accounts[0].UnavailableReason != "" || !legacy.validLocalOnly() {
+		t.Fatal("legacy quota snapshot rejected", err)
+	}
+	raw := prefix + account + marker + end
+	snapshot, err := decodeQuota([]byte(raw))
+	if err != nil || snapshot.Accounts[0].UnavailableReason != quotaSavedAccessExpired || snapshot.validLocalOnly() {
+		t.Fatal("provider expiry evidence rejected or accepted for local-only", err)
+	}
+	for _, tc := range []struct{ name, from, to string }{
+		{"unknown", `"saved_access_token_expired"`, `"CANARY"`},
+		{"empty", `"saved_access_token_expired"`, `""`},
+		{"null", `"saved_access_token_expired"`, `null`},
+		{"other provider", `"claude"`, `"codex"`},
+		{"with sample", `"state":"unavailable"`, `"state":"sampled"`},
+		{"with rejection", marker, marker + `,"request_authentication":"rejected"`},
+		{"baseline", `"complete"`, `"baseline"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := decodeQuota([]byte(strings.Replace(raw, tc.from, tc.to, 1))); err != errRead {
+				t.Fatal("invalid expiry evidence accepted", err)
+			}
+		})
+	}
+}
+
+func TestQuotaSavedAccessExpiryInNativeOverview(t *testing.T) {
+	const expired = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"alt","state":"unavailable","unavailable_reason":"saved_access_token_expired","credential":"ok","relogin_by":"2026-12-17T00:00:00Z","forecasts":[],"usage":{"source":"cache","observed_at":"2026-11-16T22:00:00Z","windows":[{"id":"five_hour","minutes":300,"used_percent":23,"resets_at":"2026-11-17T01:00:00Z"},{"id":"seven_day","minutes":10080,"used_percent":55,"resets_at":"2026-11-18T01:00:00Z"}],"observation":{"delivery":"cache_replay","time_basis":"unknown"}}}]}`
+	snapshot, err := decodeQuota([]byte(expired))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		locale, reason string
+		japanese       bool
+	}{
+		{"en", "Saved access token expired", false},
+		{"ja", "保存済みアクセストークンの期限切れ", true},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			a := testApp()
+			t.Cleanup(a.Close)
+			a.Japanese = tc.japanese
+			a.Now = func() time.Time { return snapshot.ObservedAt }
+			a.applyQuota(snapshot)
+			a.collectionState = "collecting"
+			view := ui.NewTester(a.View, 450, 1000)
+			view.Frame()
+			row := a.Accounts[0]
+			node := accountDisclosure(t, view, "claude / alt")
+			update := a.quotaRowUpdate(row, a.Now()).text()
+			glyph, ok := view.Find(update)
+			if !ok || glyph.W != 14 || !strings.Contains(node.Description, tc.reason) ||
+				!view.HasText("23%") || !view.HasText("55%") || a.reloginRowWarns(row) {
+				t.Fatal("collapsed overview lacks expiry evidence or changed quota/login status", node, view.Texts())
+			}
+			a.selected = row.key()
+			a.openDetail(row.key())
+			view.Frame()
+			openAccountReadingDetails(t, a, view)
+			if !view.HasText(update) {
+				t.Fatal("reading details omitted expiry reason", view.Texts())
+			}
+			fresh := strings.Replace(expired, "2026-11-16T22:00:00Z", "2026-11-16T23:59:00Z", 1)
+			unknown := strings.Replace(expired, `,"unavailable_reason":"saved_access_token_expired"`, "", 1)
+			success := strings.ReplaceAll(string(quotaFixture(t)), `"account":"main"`, `"account":"alt"`)
+			for _, nextRaw := range []string{fresh, unknown, success} {
+				next, err := decodeQuota([]byte(nextRaw))
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyQuota(next)
+				nextRow := a.Accounts[0]
+				if strings.Contains(a.quotaRowUpdate(nextRow, a.Now()).text(), tc.reason) {
+					t.Fatal("new reading or unmarked update retained the expiry message")
+				}
+			}
+		})
+	}
+}
+
 func TestQuotaLiveFileStatusInNativeOverview(t *testing.T) {
 	const prefix = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[`
 	for _, tc := range []struct {
@@ -650,8 +736,7 @@ func TestOverviewSeparatesClaudeSharedLoginFromSnapshotDeadline(t *testing.T) {
 				row = result.accounts[0]
 			}
 			label, detail, dated := a.quotaAuthLabel(row)
-			selectedAt := testNow.Add(-18 * time.Minute).Local()
-			if !dated || label != "共有更新 "+selectedAt.Format("15:04") ||
+			if !dated || label != "共有期限 未確認" ||
 				!strings.Contains(detail, "共有実行用認証の更新") || !strings.Contains(detail, "共有実行用認証の期限目安なし") ||
 				!strings.Contains(detail, "保存済み認証") || !strings.Contains(detail, testNow.Add(39*time.Hour).Local().Format(localDateTimeSeconds)) {
 				t.Fatalf("overview label %q and detail %q do not distinguish both authentication stores", label, detail)

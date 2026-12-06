@@ -961,15 +961,6 @@ func (a *App) quotaAuthenticationAt(row Account, now time.Time) time.Time {
 	return row.quotaResponseAt(now)
 }
 
-func (a *App) sharedLoginUpdatedLabel(at time.Time) string {
-	selected, today := at.Local(), a.Now().Local()
-	layout := "01/02"
-	if selected.Year() == today.Year() && selected.YearDay() == today.YearDay() {
-		layout = "15:04"
-	}
-	return a.text("claudeSharedLoginCompact") + " " + selected.Format(layout)
-}
-
 func (a *App) sharedLoginDescription(row Account) string {
 	selected := row.SharedConfigLoginAt
 	if selected.IsZero() {

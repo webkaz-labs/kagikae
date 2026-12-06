@@ -121,6 +121,7 @@ var jaReports = map[string]string{
 	// quota.go.
 	"Claude shared record (account unverified)":                                 "Claude 共有の記録（アカウント未確認）",
 	"scheduled quota requests paused because the usage cache could not be read": "利用枠のキャッシュを読み取れないため、定期取得を保留しています",
+	"saved access token expired":                                                "保存済みアクセストークンの期限切れ",
 
 	"stale":                     "古い",
 	"saved login stale":         "保存済み認証が古い",

@@ -219,12 +219,12 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	claude.SharedConfigLoginAt = now.Add(-26 * time.Hour)
 	view.Frame()
 	writeTestPNG(t, os.Getenv(folder), "relogin-provider-status-ja", view.Image())
-	wantShared := "共有更新 " + claude.SharedConfigLoginAt.Local().Format("01/02")
+	const wantShared = "共有期限 未確認"
 	claudeButton, ok := view.AccessByRole(ui.RoleButton, accountLabel)
 	if !ok || !view.HasText(wantShared) || view.HasText(a.text("authStale")) ||
 		!strings.Contains(claudeButton.Description, a.text("claudeSharedLoginDeadlineUnknown")) ||
 		!strings.Contains(claudeButton.Description, a.text("authStale")) {
-		t.Fatal("Claude row should show the shared update and describe its separate saved expiry", view.Texts(), claudeButton)
+		t.Fatal("Claude row should show the unverified shared expiry and describe its separate saved expiry", view.Texts(), claudeButton)
 	}
 	const quotaConfirmed = "利用枠で認証確認済み"
 	row, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel)

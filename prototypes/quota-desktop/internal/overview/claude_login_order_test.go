@@ -52,7 +52,7 @@ func TestClaudeCheckOrderAcrossInventoryAndWatch(t *testing.T) {
 			}
 			if tc.want == "dated" {
 				a.Now = func() time.Time { return testNow.Add(-100 * time.Minute) }
-				if a.sharedLoginCompact(row) != a.sharedLoginUpdatedLabel(row.SharedConfigLoginAt) {
+				if a.sharedLoginCompact(row) != a.text("claudeSharedExpiryUnverified") {
 					t.Fatal("clock rollback retained a future check at presentation")
 				}
 				report.RefreshProjection = true

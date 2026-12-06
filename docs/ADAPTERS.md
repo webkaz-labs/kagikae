@@ -25,6 +25,11 @@ caller. See [kae quota](CLI.md#kae-quota-semantics) for the
 verified releases and [Quota collection](SECURITY.md#quota-collection)
 for subprocess and retention boundaries.
 
+The quota watch uses the saved access token's deadline when deciding whether
+it can send an authenticated request. It can report a confirmed expired access
+token independently of any refresh token or saved re-login deadline. See the
+[watch stream contract](CLI.md#watch-stream).
+
 [Claude browser login verification](CLI.md#claude-browser-login-verification)
 uses the `BROWSER` delegate in Claude Code 2.1.330 and 2.1.332 on macOS.
 The child has a

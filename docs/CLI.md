@@ -3282,6 +3282,9 @@ keeps the failure or authentication rejection and identifies any local or saved
 reading shown below it.
 An authentication rejection also identifies any retained reading when the
 heading reports a change in credentials.
+For Claude, a saved access-token expiry reason appears in the heading while
+either standard window is missing or its reading is stale. Existing readings
+remain visible according to the same retention rules.
 If the usage cache cannot be read, the human watch output explains why
 scheduled requests are paused. The collector checks the cache again on its
 next scheduled tick.
@@ -3332,6 +3335,15 @@ switching or credential refresh. Other responses do not set this field.
 It is independent of `state`, which may remain `credential_changed` when the
 request scope changed.
 
+A provider-enabled watch can emit `unavailable_reason: "saved_access_token_expired"`
+on a Claude row with state `unavailable`. The existing read of that account's
+saved credential confirmed its access token had expired at request admission,
+so the collector could send no authenticated quota request. This describes the
+saved access token; the saved re-login deadline and HTTP 401 report their own
+evidence. The reason is omitted when expiry is unknown, the credential check
+was skipped, or the snapshot is a baseline or request-free projection. It is
+stream-only and adds no history sample.
+
 `selection_state` is `known` when the tick loads recorded state successfully;
 a missing `state.json` uses the existing known-empty default.
 Account `active` then describes the shared active selection, and
@@ -3359,7 +3371,7 @@ provider request. `credential`, `relogin_by` and `request_authentication` are
 stream-only and are not saved in history. Strict consumers must support these
 optional fields, including `shared_config_login_at`, before adopting this producer; use a compatible native build or
 update CLI and native together. A consumer that ignores unknown fields may omit
-`request_authentication` and its rejection detail; a strict older consumer may
+`request_authentication`, `unavailable_reason` and their details; a strict older consumer may
 reject the snapshot.
 
 `KAE_QUOTA_MANAGED_LOGIN=1` opts `quota watch --include-local-usage --json`

@@ -125,6 +125,8 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 			update.reason += " · " + source
 		}
 		return update
+	case providerWatch && row.UnavailableReason == quotaSavedAccessExpired && a.claudeQuotaIncomplete(row, now):
+		update = quotaUpdate{icon: "info", reason: a.text("quotaSavedAccessExpired")}
 	case row.QuotaState == "pending" && !a.failed && !a.loading && (a.collectionState == "starting" || a.collectionState == "collecting"):
 		update = quotaUpdate{icon: "refresh", reason: a.text("quotaRowPending")}
 	case row.QuotaState == "request_failed":
@@ -153,6 +155,12 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 		update.recordingTime = a.quotaEvidenceTime(row.Usage, "01/02 15:04")
 	}
 	return update
+}
+
+func (a *App) claudeQuotaIncomplete(row Account, now time.Time) bool {
+	windows := currentWindows(row, now)
+	return slices.ContainsFunc(overviewPeriodSlots(row, windows), func(slot overviewPeriodSlot) bool { return slot.index < 0 }) ||
+		a.displayReadingStale(row, windows, now)
 }
 
 func (a *App) providerQuotaStateLabel(row Account) string {

@@ -43,6 +43,7 @@ const (
 	QuotaPickSelected              = "selected"
 	QuotaPickNoEligibleAccount     = "no_eligible_account"
 	QuotaUnavailable               = "unavailable"
+	QuotaSavedAccessExpired        = "saved_access_token_expired"
 	QuotaRequestFailed             = "request_failed"
 	QuotaRequestAuthRejected       = "rejected"
 	QuotaCredentialChanged         = "credential_changed"

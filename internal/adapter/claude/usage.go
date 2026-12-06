@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"io"
 	"net/http"
 	"os"
@@ -223,7 +224,8 @@ func (w *storedUsageWindow) window(id string, minutes int) (usagelimit.Window, b
 }
 
 func (Claude) ProbeUsage(payload []byte, now time.Time) (*http.Request, bool) {
-	token, expires, ok := claudeAccess(payload)
+	obj, _ := decodeOAuthCredential(payload)
+	token, expires, ok := claudeAccess(obj)
 	if !ok || !expires.After(now) || !headerSafe(token) {
 		return nil, false
 	}
@@ -235,6 +237,17 @@ func (Claude) ProbeUsage(payload []byte, now time.Time) (*http.Request, bool) {
 	req.Header.Set("anthropic-beta", usageBeta)
 	req.Header.Set("User-Agent", "claude-code/"+Claude{}.VerifiedVersion())
 	return req, true
+}
+
+// HasExpiredQuotaCapture reports positive expiry evidence for a saved access token.
+func (Claude) HasExpiredQuotaCapture(payload []byte, now time.Time) bool {
+	obj, valid := decodeOAuthCredential(payload)
+	if !valid || !jsontext.Value(payload).IsValid() {
+		return false
+	}
+	token, expires, ok := claudeAccess(obj)
+	return ok && expires.Unix() > 0 && !expires.After(now) &&
+		strings.IndexFunc(token, func(r rune) bool { return r <= ' ' || r >= 0x7f }) < 0
 }
 
 func (Claude) ParseUsageBody(body []byte, _ time.Time) (usagelimit.Reading, bool) {
@@ -280,11 +293,7 @@ func (w *apiUsageWindow) window(id string, minutes int) (usagelimit.Window, bool
 	return out, true
 }
 
-// claudeAccess reads the access token and its expiry from either nesting the
-// credential is stored in: the keychain wrapper, or the inner object the file
-// driver snapshots.
-func claudeAccess(payload []byte) (token string, expires time.Time, ok bool) {
-	obj, _ := decodeOAuthCredential(payload)
+func claudeAccess(obj map[string]json.RawMessage) (token string, expires time.Time, ok bool) {
 	var access string
 	if err := json.Unmarshal(obj["accessToken"], &access); err != nil || access == "" {
 		return "", time.Time{}, false

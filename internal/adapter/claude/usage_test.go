@@ -204,6 +204,31 @@ func TestProbeUsageRefusesAnExpiredToken(t *testing.T) {
 	}
 }
 
+func TestSavedQuotaExpiryRequiresUnambiguousDatedAccessToken(t *testing.T) {
+	now := time.Unix(1800000000, 0)
+	for _, tc := range []struct {
+		name, payload string
+		expired       bool
+	}{
+		{"at deadline", `{"accessToken":"fixture-token","expiresAt":1800000000000}`, true},
+		{"nested past deadline", `{"claudeAiOauth":{"accessToken":"fixture-token","expiresAt":1799999999000}}`, true},
+		{"future", `{"accessToken":"fixture-token","expiresAt":1800000001000}`, false},
+		{"tombstone", `{"accessToken":"","expiresAt":1799999999000}`, false},
+		{"malformed header", `{"accessToken":"fixture\t-token","expiresAt":1799999999000}`, false},
+		{"zero expiry", `{"accessToken":"fixture-token","expiresAt":0}`, false},
+		{"malformed expiry", `{"accessToken":"fixture-token","expiresAt":"1799999999000"}`, false},
+		{"overflowing expiry", `{"accessToken":"fixture-token","expiresAt":1e30}`, false},
+		{"malformed wrapper", `{"claudeAiOauth":[],"accessToken":"fixture-token","expiresAt":1799999999000}`, false},
+		{"ambiguous expiry", `{"accessToken":"fixture-token","expiresAt":1800000001000,"expiresAt":1799999999000}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := (Claude{}).HasExpiredQuotaCapture([]byte(tc.payload), now); got != tc.expired {
+				t.Errorf("expired = %t, want %t", got, tc.expired)
+			}
+		})
+	}
+}
+
 func TestParseUsageBody(t *testing.T) {
 	body := []byte(`{"five_hour":{"utilization":10,"resets_at":"2026-07-01T00:00:00Z"},"seven_day":{"utilization":20,"resets_at":"2026-07-08T00:00:00Z"},"seven_day_opus":null}`)
 	reading, ok := (Claude{}).ParseUsageBody(body, time.Time{})

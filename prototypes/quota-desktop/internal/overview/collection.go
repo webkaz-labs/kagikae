@@ -68,6 +68,7 @@ func indexIsolatedSelections(rows []isolatedSelection) map[string]string {
 
 const (
 	quotaRequestAuthRejected = "rejected"
+	quotaSavedAccessExpired  = "saved_access_token_expired"
 	codexLoginSignedIn       = "signed_in"
 	codexLoginRequired       = "login_required"
 	quotaLiveFileNotSelected = "outside_isolated_selection"
@@ -84,6 +85,7 @@ type quotaAccount struct {
 	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
 	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at,omitzero"`
 	State                  string                  `json:"state"`
+	UnavailableReason      string                  `json:"unavailable_reason,omitempty"`
 	SampledSnapshotAt      time.Time               `json:"sampled_snapshot_at,omitzero"`
 	RequestAuthentication  string                  `json:"request_authentication,omitempty"`
 	ManagedLogin           string                  `json:"managed_login,omitempty"`
@@ -153,6 +155,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			ReloginBy             json.RawMessage   `json:"relogin_by"`
 			SampledSnapshotAt     json.RawMessage   `json:"sampled_snapshot_at"`
 			RequestAuthentication json.RawMessage   `json:"request_authentication"`
+			UnavailableReason     json.RawMessage   `json:"unavailable_reason"`
 			ManagedLogin          json.RawMessage   `json:"managed_login"`
 			LiveFileStatus        json.RawMessage   `json:"live_file_status"`
 			Usage                 *quotaPercentages `json:"usage"`
@@ -176,6 +179,12 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			return quotaSnapshot{}, errRead
 		}
 		if len(account.RequestAuthentication) > 0 && decoded.RequestAuthentication != quotaRequestAuthRejected {
+			return quotaSnapshot{}, errRead
+		}
+		if len(account.UnavailableReason) > 0 && (decoded.UnavailableReason != quotaSavedAccessExpired ||
+			decoded.Tool != "claude" || decoded.State != "unavailable" || v.Phase == "baseline" ||
+			decoded.RequestAuthentication != "" ||
+			decoded.Usage != nil && decoded.Usage.Observation != nil && decoded.Usage.Observation.Delivery == "remote_response") {
 			return quotaSnapshot{}, errRead
 		}
 		if len(account.ManagedLogin) > 0 && (decoded.Tool != "codex" || v.Phase != "complete" || v.RefreshProjection ||
@@ -432,7 +441,9 @@ func (s quotaSnapshot) validLocalOnly() bool {
 		return false
 	}
 	for _, row := range s.Accounts {
-		if len(row.Forecasts) > 0 || !row.SampledSnapshotAt.IsZero() || row.Credential != "" || !row.ReloginBy.IsZero() || row.RequestAuthentication != "" || row.ManagedLogin != "" || row.SharedLoginObservation != nil || row.LiveFileStatus != "" {
+		if len(row.Forecasts) > 0 || !row.SampledSnapshotAt.IsZero() || row.Credential != "" || !row.ReloginBy.IsZero() ||
+			row.RequestAuthentication != "" || row.UnavailableReason != "" || row.ManagedLogin != "" ||
+			row.SharedLoginObservation != nil || row.LiveFileStatus != "" {
 			return false
 		}
 		if row.Usage == nil {

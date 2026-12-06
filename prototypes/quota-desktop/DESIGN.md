@@ -367,9 +367,10 @@ Acceptance checks:
   checks dated in the future leave the deadline unverified. A failed or
   partial cached read or an unordered clock rollback withdraws the date at
   publication. A delayed result from an earlier check cannot restore it or
-  transfer its date to a different shared-config selection. Explicitly
-  undated reports and local selection metadata give separate fallback labels.
-  Descriptions retain the saved snapshot's separate deadline. Refresh keeps a
+  transfer its date to a different shared-config selection. Use a neutral
+  unverified label in the overview and re-login list. Give an explicit undated
+  report its own label. Descriptions retain the shared login's selection time
+  and the saved snapshot's separate deadline. Refresh keeps a
   shared observation only while the same account registration and selection
   still apply, following the CLI's cached-inventory and scheduled projections.
 - Saved-authentication views consume the CLI's snapshot `credential`/`relogin_by`
@@ -716,7 +717,13 @@ In expanded details, place the rejection with the authentication evidence.
 Its help and accessibility description give the quota snapshot time. Mark
 the source of a file-login response as a quota read using the verified Codex
 file login.
-The field's contract and collection side effects are defined by
+For Claude's `unavailable_reason: "saved_access_token_expired"`, show the
+reason in the compact update tooltip, accessibility description and expanded
+reading details when a standard window is missing or stale. Keep the window
+values and their evidence visible under the usual rules. The reason describes
+the saved access token used for quota eligibility. The re-login badge and
+actions still use their own authentication evidence.
+The fields and collection side effects are defined by
 [the watch stream contract](../../docs/CLI.md#watch-stream).
 
 An explicit `--quota-local-only` launch option requires `--kae-binary` and

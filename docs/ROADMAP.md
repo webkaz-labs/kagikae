@@ -598,6 +598,10 @@ The same acceptance section shows that server-managed settings can replace the
 active token after the client verifies the original account. The collector
 needs evidence for the account used by the quota request itself, while retaining
 managed authentication policy.
+The current Mac refuses non-interactive password reads of the registered
+capture items. Use the existing account-specific Claude store only after the
+official client is shown to select it for the actual quota request and the
+read can complete without interactive Keychain access or a credential write.
 
 [Claude's official Usage settings](https://claude.ai/settings/usage) provide
 a manual check across Claude surfaces. Cached local login metadata and a

@@ -1268,6 +1268,12 @@ immediate or delayed authentication override and with a failed policy fetch.
 This provides a possible admission check for the pinned client in a fresh
 directory. Account-specific real reads through that route remain unverified.
 
+A local read-only check found the exact saved Claude Keychain items for three
+registrations. The non-interactive password read was refused for each item.
+The check recorded only the refusal class and did not call the provider. This
+applies to kagikae's captured items and does not establish the access policy
+for Claude Code's own managed login items.
+
 In a menu bar readback that same day, the CLI and native overview both displayed
 the registered active account's five-hour and weekly readings. The two inactive
 Claude accounts had only their previous weekly readings. The inactive Codex

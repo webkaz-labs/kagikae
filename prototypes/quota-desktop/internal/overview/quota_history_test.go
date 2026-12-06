@@ -46,11 +46,11 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	row.Usage = &Reading{
 		Source: "cache", ObservedAt: last.Add(-2 * time.Second),
 		Observation: &Observation{Delivery: "cache_replay", TimeBasis: "unknown"},
-		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 10}},
+		Windows:     []Window{{ID: "seven_day", Minutes: 10080, Used: 50, ResetsAt: latestReset}},
 	}
 	view.Frame()
-	replayed, hasReplay := view.AccessByRole(ui.RoleHeading, "5h · "+a.quotaCapacity(row.Usage.Windows[0], true))
-	if !hasReplay || replayed.Description != "" || !view.HasText("5h · 10% 使用") {
+	replayed, hasReplay := view.AccessByRole(ui.RoleHeading, "7d · "+a.quotaCapacity(row.Usage.Windows[0], true))
+	if !hasReplay || replayed.Description != "" || !view.HasText("7d · 50% 使用") {
 		t.Fatalf("show saved history without a second point at cache probe time: %+v, %v", replayed, view.Texts())
 	}
 

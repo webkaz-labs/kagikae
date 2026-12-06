@@ -340,6 +340,7 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 		windows []Window
 	}{
 		{"duplicate", []Window{short, short, long}},
+		{"duplicate with an elapsed window", []Window{{ID: "five_hour", Used: 50, ResetsAt: now}, short, long}},
 		{"elapsed", []Window{{ID: "five_hour", Used: 50, ResetsAt: now}, long}},
 		{"invalid percent", []Window{{ID: "five_hour", Used: math.NaN(), ResetsAt: short.ResetsAt}, long}},
 		{"generic window", []Window{{ID: "window_300", Used: 50, Minutes: 300, ResetsAt: short.ResetsAt}, long}},

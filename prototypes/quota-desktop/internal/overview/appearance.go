@@ -84,7 +84,7 @@ func (a *App) effectiveOverviewBackground(c *ui.Context) OverviewBackground {
 
 func overviewTheme(c *ui.Context, background OverviewBackground) *ui.Theme {
 	base := *c.Theme()
-	white := background == OverviewWhiteText || background == OverviewGlass
+	white := background == OverviewWhiteText
 	if white {
 		base.Dark = true
 	}
@@ -92,6 +92,23 @@ func overviewTheme(c *ui.Context, background OverviewBackground) *ui.Theme {
 	if white {
 		t.Text = ui.Hex("#ffffff")
 		t.TextMuted = ui.Hex("#e1e6f2")
+	}
+	if background == OverviewGlass {
+		accent := ui.Hex("#365e76")
+		t.Background, t.Surface, t.SurfaceHover = ui.Hex("#e5edf4"), ui.Hex("#f5f8fc"), ui.Hex("#e2eaf2")
+		if t.Dark {
+			accent = ui.Hex("#adc6da")
+			t.Background, t.Surface, t.SurfaceHover = ui.Hex("#293542"), ui.Hex("#354352"), ui.Hex("#435263")
+		}
+		if system := c.Preferences().Accent; system.A != 0 {
+			accent = accent.Mix(system, .22)
+		}
+		t.SurfacePressed = t.SurfaceHover
+		t = t.WithAccent(accent)
+		if t.Dark {
+			t.AccentText = ui.Hex("#121a23")
+		}
+		t.Focus = accent
 	}
 	return t
 }
@@ -106,11 +123,8 @@ func overviewPanelBackground(c *ui.Context, panel ui.Element, background Overvie
 	case OverviewWhiteText:
 		panel.Background(overviewDarkBackground())
 	case OverviewGlass:
-		c.Root().LinearGradient(ui.LinearGradient{
-			From:  ui.RGBA(19, 32, 55, .28),
-			To:    ui.RGBA(36, 27, 58, .31),
-			Angle: 145,
-		})
+		t := c.Theme()
+		c.Root().LinearGradient(ui.LinearGradient{From: t.Surface.Alpha(.82), To: t.Background.Alpha(.82), Angle: 145})
 	}
 }
 
@@ -120,24 +134,9 @@ func overviewGlassBezel(c *ui.Context) {
 		Material(glass.Glass{Style: glass.Clear, Clarity: .8})
 }
 
-func overviewGlassRow(c *ui.Context, selected bool) {
-	tint := ui.RGBA(140, 164, 222, .055)
-	if selected {
-		tint = ui.RGBA(120, 166, 242, .20)
-	}
-	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).ZIndex(-1).
-		Radius(10).Opacity(.22).PassThrough().AccessHidden(true).
-		Material(glass.Glass{Tint: tint})
-}
-
-var (
-	overviewDarkTint  = ui.RGB(13, 18, 28)
-	overviewGlassTint = ui.RGB(12, 18, 30)
-)
+var overviewDarkTint = ui.RGB(13, 18, 28)
 
 func overviewDarkBackground() ui.Color { return overviewDarkTint.Alpha(.73) }
-
-func overviewGlassShade() ui.Color { return overviewGlassTint.Alpha(.54) }
 
 func overviewRaisedSurface(c *ui.Context, background OverviewBackground) (fill, edge ui.Color) {
 	t := c.Theme()
@@ -151,27 +150,8 @@ func overviewRaisedSurface(c *ui.Context, background OverviewBackground) (fill, 
 	case OverviewWhiteText:
 		return overviewDarkTint.Mix(t.Surface, .35).Alpha(.98), edge
 	case OverviewGlass:
-		return overviewGlassTint.Mix(t.Surface, .65).Alpha(.97), edge
+		return t.Surface.Alpha(.97), edge
 	default:
 		return t.Surface, edge
 	}
-}
-
-func overviewTextSurface(e ui.Element, background OverviewBackground) ui.Element {
-	if background == OverviewGlass {
-		e.Background(overviewGlassShade())
-	}
-	return e
-}
-
-func overviewAppearanceSection(c *ui.Context, background OverviewBackground, fill bool, content func()) {
-	if background != OverviewGlass {
-		content()
-		return
-	}
-	section := ui.Column(c).FillWidth().Background(overviewGlassShade())
-	if fill {
-		section.Grow(1).MinHeight(0)
-	}
-	section.Children(content)
 }

@@ -63,13 +63,20 @@ func TestOverviewAppearanceSettingsSaveFailure(t *testing.T) {
 
 func TestOverviewAppearancePreservesLayout(t *testing.T) {
 	a := testApp()
-	view := ui.NewTester(a.View, 450, 620)
+	var dark bool
+	view := ui.NewTester(func(c *ui.Context) {
+		a.View(c)
+		dark = c.Theme().Dark
+	}, 450, 620)
 	view.SetVibrancy(true)
 	labels := []string{"kagikae", a.text("refresh"), a.text("accountSearch"), a.Accounts[0].Name}
 	bounds := make(map[string]ui.Rect)
 	for _, background := range overviewBackgrounds {
 		a.overviewBackground = background
 		view.Frame()
+		if background == OverviewGlass && dark {
+			t.Error("Clear glass forced Dark appearance in a light window")
+		}
 		for _, label := range labels {
 			got, found := view.Find(label)
 			if !found || got.W <= 0 || got.H <= 0 {

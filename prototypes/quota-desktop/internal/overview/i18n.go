@@ -805,7 +805,7 @@ var messages = map[string][2]string{
 	"overviewAppearance:white-text":       {"Dark glass", "ダークガラス"},
 	"overviewAppearance:white-text:help":  {"White text on an evenly darkened, translucent background.", "暗い半透明の背景に白い文字。"},
 	"overviewAppearance:glass":            {"Clear glass", "クリアガラス"},
-	"overviewAppearance:glass:help":       {"Clearer gaps with dark surfaces beneath white labels.", "行のすき間がより透け、文字の下には暗い下地が付きます。"},
+	"overviewAppearance:glass:help":       {"A translucent surface that follows Light and Dark.", "ライトとダークに合わせて色が変わる半透明の背景です。"},
 	"overviewAppearanceReadFailed":        {"Could not read the window background setting.", "ウィンドウの背景設定を読み込めませんでした。"},
 	"overviewAppearanceSaveFailed":        {"Could not save the window background setting.", "ウィンドウの背景設定を保存できませんでした。"},
 	"menuBarQuota":                        {"Menu bar quota", "メニューバーの利用枠"},

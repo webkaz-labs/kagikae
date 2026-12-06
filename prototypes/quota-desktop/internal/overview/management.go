@@ -701,7 +701,7 @@ func (a *App) ManagementView(c *ui.Context) {
 				})
 			})
 			if notice != "" {
-				overviewTextSurface(ui.Text(c, a.text(notice)), background).
+				ui.Text(c, a.text(notice)).
 					FillWidth().Padding(0, t.Space(3), t.Space(1)).TextColor(t.Warning).FontSize(t.Rem(.85))
 			}
 			if a.Collector != nil && a.managementCollectionPinned() {
@@ -709,7 +709,7 @@ func (a *App) ManagementView(c *ui.Context) {
 				if a.collectionWarning || a.collectionState == "clearFailed" || a.collectionState == "prefsFailed" || a.collectionState == "unavailable" {
 					role, color = ui.RoleAlert, t.Warning
 				}
-				overviewTextSurface(ui.Text(c, a.collectionStatus()), background).
+				ui.Text(c, a.collectionStatus()).
 					FillWidth().Padding(0, t.Space(3), t.Space(1)).FontSize(t.Rem(.8)).TextColor(color).Role(role)
 			}
 		})

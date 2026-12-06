@@ -138,11 +138,11 @@ func (a *App) View(c *ui.Context) {
 		}
 		a.quickSwitchPreviewNotice(c)
 		if a.quickSwitchOpen {
-			overviewAppearanceSection(c, background, true, func() { a.quickSwitchView(c, background) })
+			a.quickSwitchView(c, background)
 			return
 		}
 		header := ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(t.Space(2)).Gap(t.Space(1.5))
-		overviewTextSurface(header, background).Children(func() {
+		header.Children(func() {
 			switch {
 			case a.reloginOverviewOpen:
 				actionButton(c.Key(reloginSummaryBackKey), "back", a.text("backAccountsShort"), true).
@@ -181,23 +181,21 @@ func (a *App) View(c *ui.Context) {
 				}
 			}).Label(a.text("actions"))
 		})
-		overviewAppearanceSection(c, background, false, func() {
-			a.quickSwitchStatus(c)
-			a.sessionWaitSummary(c, now)
-		})
+		a.quickSwitchStatus(c)
+		a.sessionWaitSummary(c, now)
 		a.filters(c.Key("overview-filter-bar"), providers, now, forecastEvents, !a.reloginOverviewOpen, func(controls *ui.Context) {
 			a.overviewUpdateControls(controls, !a.forecastOpen && forecastAccount == nil && len(reloginAccounts) != 0, reloginCandidates)
 		})
 		if !a.forecastOpen && forecastAccount == nil {
 			if a.reloginOverviewOpen {
-				overviewAppearanceSection(c, background, true, func() { a.reloginOverviewList(c, reloginRows) })
+				a.reloginOverviewList(c, reloginRows)
 				return
 			}
 		}
 		if forecastAccount != nil {
 			ui.Scroll(c.Key("forecast-account-detail")).FillWidth().Grow(1).Children(func() { a.detail(c, forecastAccount, now, true) })
 		} else if a.forecastOpen {
-			overviewAppearanceSection(c, background, true, func() { a.forecastPanel(c, now, forecastEvents) })
+			a.forecastPanel(c, now, forecastEvents)
 		} else {
 			ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				a.virtualAccounts(c, now, shared)
@@ -390,7 +388,7 @@ func (a *App) filters(c *ui.Context, providers []string, now time.Time, events [
 	}
 	t := c.Theme()
 	filters := ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(0, t.Space(2), t.Space(1)).Gap(t.Space(.5)).Label(a.text("filter"))
-	overviewTextSurface(filters, a.effectiveOverviewBackground(c)).Children(func() {
+	filters.Children(func() {
 		tabPadding := t.Space(2)
 		if len(providers) >= 4 {
 			tabPadding = t.Space(1)
@@ -569,9 +567,6 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 	ui.List(c.Key("accounts"), &a.accountList, len(refs), func(i int) {
 		ref := refs[i]
 		item := ui.Column(c).FillWidth().Gap(t.Space(1))
-		if ref.kind != "account" {
-			overviewTextSurface(item, a.effectiveOverviewBackground(c))
-		}
 		item.Children(func() {
 			switch ref.kind {
 			case "renewal":
@@ -791,14 +786,15 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		}
 		container.Border(1, ui.RGBA(255, 255, 255, .16))
 	case OverviewGlass:
-		container.Radius(10).Background(ui.RGBA(12, 18, 30, .48)).Border(1, ui.Transparent)
+		fill := surface.Alpha(.38)
+		if selected {
+			fill = t.Surface.Mix(t.Accent, .18).Alpha(.74)
+		}
+		container.Background(fill).Border(1, edge.Alpha(.38))
 	default:
 		container.Background(surface).Border(1, edge)
 	}
 	container.Children(func() {
-		if background == OverviewGlass {
-			overviewGlassRow(c, selected)
-		}
 		mode := row.GlobalMode
 		if a.switchApplying && a.quickSwitchPrevious.Tool == row.Tool && a.quickSwitchPrevious.Account == row.Name {
 			mode = "shared"

@@ -37,7 +37,7 @@ func overviewAppearanceSample(c *ui.Context, background OverviewBackground) {
 	case OverviewWhiteText:
 		shade = overviewDarkBackground()
 	case OverviewGlass:
-		shade = overviewGlassShade()
+		shade = t.Background.Alpha(.82)
 	}
 	ui.Box(c).Size(40, 22).Radius(5).Clip().AccessHidden(true).
 		LinearGradient(ui.LinearGradient{From: ui.Hex("#5778a8"), To: ui.Hex("#c2a7c7"), Angle: 145}).

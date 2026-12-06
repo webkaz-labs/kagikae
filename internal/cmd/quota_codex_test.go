@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -156,6 +157,10 @@ func TestManagedCodexCacheRespectsCaptureAndRolloutTime(t *testing.T) {
 	chdirTemp(t)
 	app := testApp(t, nil)
 	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Error("listing requested provider usage despite a usable rollout")
+		return nil, os.ErrPermission
+	})}
 	capturedAt := app.Now()
 	now := capturedAt.Add(time.Hour)
 	app.Now = func() time.Time { return now }
@@ -188,10 +193,12 @@ func TestManagedCodexCacheRespectsCaptureAndRolloutTime(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeFile(t, app.Paths.ManagedCodexUsageFile(), string(data))
-			report, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false)
-			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil || len(report.Accounts[0].Usage.Windows) != 1 ||
-				report.Accounts[0].Usage.Windows[0].UsedPercent != tc.want {
-				t.Fatalf("listing = %+v, err = %v, want %.0f%%", report, err, tc.want)
+			for attempt := range 2 {
+				report, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false)
+				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil || len(report.Accounts[0].Usage.Windows) != 1 ||
+					report.Accounts[0].Usage.Windows[0].UsedPercent != tc.want {
+					t.Fatalf("listing %d = %+v, err = %v, want %.0f%%", attempt+1, report, err, tc.want)
+				}
 			}
 			cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
 			if owner, ok := cache.bySource(rollout, now); !ok || owner.Account != "main" {

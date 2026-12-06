@@ -194,7 +194,7 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 	localReset := map[toolAccount]bool{}
 	if includeLocalUsage {
 		report.Phase = constants.QuotaPhaseComplete
-		displayCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...), managedCodex: cache.managedCodex}
+		displayCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
 		fallback, report.SharedClaudeUsage = c.projectLocalUsage(ctx, inventory, st, now, &displayCache, &cache)
 		for _, working := range cache.Entries {
 			key := toolAccount{working.Tool, working.Account}
@@ -243,6 +243,7 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		baseline.Accounts = append([]quotaAccount{}, report.Accounts...)
 		baseline.Phase = constants.QuotaPhaseBaseline
 		baseline.ObservedAt = c.app.Now().UTC()
+		projectManagedCodexSnapshot(&baseline, cache.managedCodex)
 		if err := ctx.Err(); err != nil {
 			return report, nil, err
 		}
@@ -586,6 +587,9 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 			report.Accounts[i].SharedLoginObservation = c.app.readClaudeLoginObservation(observationCtx, acc, report.ObservedAt)
 		}
 	}
+	if includeLocalUsage && !clockReversed {
+		projectManagedCodexSnapshot(&report, cache.managedCodex)
+	}
 	return report, samples, ctx.Err()
 }
 
@@ -718,9 +722,6 @@ func quotaGapCovered(tool string, view usageView, entry usageEntry, now time.Tim
 		return false
 	}
 	if view.Delivery == constants.UsageDeliveryCacheReplay {
-		if view.managedCodexReplay {
-			return !view.hasElapsedCodexWindow
-		}
 		if entry.Origin == constants.UsageOriginRemote {
 			return quotaRemoteCacheCurrent(entry, now)
 		}
@@ -818,6 +819,10 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	inventory := captured
 	ctx = secret.WithReadAttemptCache(ctx)
 	cache, cacheReadable := app.loadDisplayUsageCache(ctx)
+	var receipts map[string]managedCodexReceipt
+	if collector != nil {
+		receipts, cache.managedCodex = cache.managedCodex, nil
+	}
 	cache.discardObsoleteProviderReadings(inventory, now)
 	var be secret.Backend
 	var credentials map[toolAccount]credentialState
@@ -894,6 +899,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	if collector != nil {
 		collector.discardAbsentQuotaContinuity(present)
 		collector.retained = next
+		projectManagedCodexSnapshot(&report, receipts)
 	}
 	for i, acc := range captured {
 		report.Accounts[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
@@ -1017,7 +1023,7 @@ func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bo
 }
 
 func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {
-	if view.managedCodexReplay || prior.responseAt.After(prior.snapshotAt) || now.Before(prior.snapshotAt) ||
+	if prior.responseAt.After(prior.snapshotAt) || now.Before(prior.snapshotAt) ||
 		now.Sub(prior.responseAt) >= usagelimit.ForecastMaxAge ||
 		(entry.ProbedAt != nil && !entry.ProbedAt.Before(prior.responseAt)) {
 		return false

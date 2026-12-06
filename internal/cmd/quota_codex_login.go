@@ -26,13 +26,7 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time) {
 		return
 	}
 	if current := row.Usage; current != nil {
-		at := current.recordedAt
-		if at.IsZero() {
-			at = current.observedAt
-		}
-		if current.Observation != nil && current.Observation.At != "" {
-			at, _ = time.Parse(time.RFC3339Nano, current.Observation.At)
-		}
+		at := current.readingAt()
 		if !r.view.ResponseAt.After(at) && (!current.managedCodexReplay || !r.view.ResponseAt.Equal(at)) {
 			return
 		}

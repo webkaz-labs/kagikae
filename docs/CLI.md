@@ -3378,7 +3378,8 @@ maintenance is enabled. It can replace an older cache for the same registered ac
 with `usage.source: "app_server"` and the original client receipt time. It
 honors the account request cooldown and retains no forecast sample from the
 App Server response. Ordinary `kae ls`, cached listings and local-only quota
-views can replay those windows for the same capture for up to ten minutes.
+views can replay those windows for the same capture. After ten minutes, usable
+windows remain visible as stale until reset or the seven-day receipt limit.
 They report `cache_replay` with the original receipt time in `observed_at`.
 Replaying this reading makes no App Server request.
 

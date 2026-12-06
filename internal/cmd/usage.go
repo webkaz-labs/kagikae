@@ -43,6 +43,7 @@ type usageView struct {
 	Source                string
 	managedCodexReplay    bool
 	cacheOrigin           string
+	replacedLocalUsage    bool
 	ObservedAt            time.Time
 	Windows               []usagelimit.Window
 	Delivery              string
@@ -154,6 +155,20 @@ type usageJSON struct {
 	managedCodexReplay bool
 }
 
+func (u *usageJSON) readingAt() time.Time {
+	if u == nil {
+		return time.Time{}
+	}
+	if u.Observation != nil && u.Observation.At != "" {
+		at, _ := time.Parse(time.RFC3339Nano, u.Observation.At)
+		return at
+	}
+	if !u.recordedAt.IsZero() {
+		return u.recordedAt
+	}
+	return u.observedAt
+}
+
 type usageHome struct {
 	path      string
 	account   string
@@ -240,7 +255,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 		key := toolAccount{acc.Tool, acc.Name}
 		if view := views[key]; view.managedCodexReplay {
 			entry, _ := cache.byAccount(acc.Tool, acc.Name)
-			if (usageOld(view.ObservedAt, now) || view.hasElapsedCodexWindow) && app.usageClient != nil &&
+			if !view.replacedLocalUsage && (usageOld(view.ObservedAt, now) || view.hasElapsedCodexWindow) && app.usageClient != nil &&
 				(entry.ProbedAt == nil || usageOld(*entry.ProbedAt, now)) {
 				probe = append(probe, acc)
 			}
@@ -485,7 +500,7 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 		cache.upsert(entry)
 		views[key] = cachedUsageView(entry, entry.Windows, now)
 	}
-	display.projectManagedCodexReceipts(views, captured, &beforeLocal, now)
+	display.projectManagedCodexReceipts(views, captured, now)
 	return views, shared.report()
 }
 

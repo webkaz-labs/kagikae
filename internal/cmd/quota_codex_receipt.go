@@ -56,7 +56,7 @@ func (app *App) loadManagedCodexReceipts(ctx context.Context) (map[string]manage
 	path := app.Paths.ManagedCodexUsageFile()
 	raw, err := readCodexPrivateRecord(ctx, path, managedCodexReceiptBytes)
 	// An atomic writer can replace the record while the checked reader has it open.
-	if errors.Is(err, fs.ErrInvalid) && ctx.Err() == nil {
+	if (errors.Is(err, fs.ErrInvalid) || errors.Is(err, quotaSourceBindingChanged)) && ctx.Err() == nil {
 		raw, err = readCodexPrivateRecord(ctx, path, managedCodexReceiptBytes)
 	}
 	if err != nil {
@@ -97,7 +97,7 @@ func (app *App) rememberManagedCodexReceipts(ctx context.Context, receipts map[s
 	}
 }
 
-func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolAccount]usageView, captured []account.Account, beforeLocal *usageCache, now time.Time) {
+func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolAccount]usageView, captured []account.Account, now time.Time) {
 	for _, acc := range captured {
 		receipt, found := display.cache.managedCodex[acc.Name]
 		if acc.Tool != constants.ToolCodex || !found || !receipt.valid(acc.CapturedAt, now) {
@@ -119,11 +119,7 @@ func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolA
 		if !receipt.ReceivedAt.After(at) {
 			continue
 		}
-		entry, ok := beforeLocal.byAccount(key.tool, key.account)
-		if !ok || entry.Origin != constants.UsageOriginRemote {
-			entry, ok = display.cache.byAccount(key.tool, key.account)
-		}
-		if ok {
+		if entry, ok := display.cache.byAccount(key.tool, key.account); ok {
 			cacheAt := entry.ObservedAt
 			if entry.Origin == constants.UsageOriginRemote && entry.ResponseAt.After(cacheAt) && !entry.ResponseAt.After(now) {
 				cacheAt = entry.ResponseAt
@@ -135,10 +131,37 @@ func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolA
 				}
 			}
 		}
-		views[key] = usageView{
-			Source: constants.UsageSourceCache, Delivery: constants.UsageDeliveryCacheReplay,
-			ObservedAt: receipt.ReceivedAt, Windows: windows, managedCodexReplay: true, cacheOrigin: constants.UsageOriginRemote,
-			hasElapsedCodexWindow: len(windows) != len(receipt.Windows),
+		view := receipt.replay(windows)
+		view.replacedLocalUsage = current.Delivery == constants.UsageDeliveryLocalFile && !current.empty()
+		views[key] = view
+	}
+}
+
+func (r managedCodexReceipt) replay(windows []usagelimit.Window) usageView {
+	return usageView{
+		Source: constants.UsageSourceCache, Delivery: constants.UsageDeliveryCacheReplay,
+		ObservedAt: r.ReceivedAt, Windows: windows, managedCodexReplay: true, cacheOrigin: constants.UsageOriginRemote,
+		hasElapsedCodexWindow: len(windows) != len(r.Windows),
+	}
+}
+
+// Apply receipts to the outgoing snapshot after quota collection has used the
+// original rollout evidence to decide whether to request or record a sample.
+func projectManagedCodexSnapshot(report *quotaSnapshot, receipts map[string]managedCodexReceipt) {
+	for i := range report.Accounts {
+		row := &report.Accounts[i]
+		receipt, found := receipts[row.Account]
+		if row.Tool != constants.ToolCodex || !found || row.generation != accountGeneration(receipt.CapturedAt) ||
+			!receipt.valid(receipt.CapturedAt, report.ObservedAt) || !receipt.ReceivedAt.After(row.Usage.readingAt()) {
+			continue
+		}
+		if windows := usagelimit.Fresh(receipt.Windows, report.ObservedAt); len(windows) > 0 {
+			row.Usage = receipt.replay(windows).report()
+			row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""
+			row.liveFileSampledAt = time.Time{}
+			if row.State == constants.QuotaUnavailable || row.State == constants.QuotaSampled || row.State == constants.QuotaCredentialChanged {
+				row.State = constants.QuotaCacheReplay
+			}
 		}
 	}
 }

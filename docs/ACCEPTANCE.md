@@ -1235,6 +1235,26 @@ An exact, metadata-only Keychain lookup found the expected generic password
 items. This established item presence while the unattended credential check
 remained unavailable.
 
+On 2026-12-07 (JST), the installed menu-bar build `ed10bffa` exposed the
+same readings through accessibility as the cached CLI listing. Both inactive
+Claude accounts showed their older weekly windows. Both Codex account rows
+matched the CLI. The active Claude account showed no percentages because both
+reset periods had conflicting callbacks. The cached report retained both reset
+times and the overview omitted the conflict label. The supported one-shot
+Claude command independently returned both windows for the default login. Its
+response carried no registered account identity. The separate official Codex
+command returned a current weekly window and identified its registered account
+through the running App Server.
+
+A confined fictional test on stock Claude Code 2.1.332 returned an organization
+setting that supplied a different access token. The original profile still
+matched the requested user and organization, while the usage request used the
+other token and returned its meters. The documented host-provider option kept
+the original token in the Max and Team fixtures by taking precedence over that
+managed setting. The route remains experimental pending an account-binding
+check that respects managed policy. Neither test sent a model request, renewed
+credentials, or created a transcript.
+
 In a menu bar readback that same day, the CLI and native overview both displayed
 the registered active account's five-hour and weekly readings. The two inactive
 Claude accounts had only their previous weekly readings. The inactive Codex

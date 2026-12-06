@@ -594,6 +594,10 @@ must require a new matching user and organization and keep already-authorized
 credential reads within their storage boundary. Verify the exact production
 credential source, behavior on an unreadable or expired source, and the
 absence of renewal and live-store writes before enabling automatic collection.
+The same acceptance section shows that server-managed settings can replace the
+active token after the client verifies the original account. The collector
+needs evidence for the account used by the quota request itself, while retaining
+managed authentication policy.
 
 [Claude's official Usage settings](https://claude.ai/settings/usage) provide
 a manual check across Claude surfaces. Cached local login metadata and a

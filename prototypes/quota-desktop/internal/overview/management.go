@@ -612,8 +612,17 @@ func (a *App) ManagementView(c *ui.Context) {
 		c.OnShortcut(0, ui.KeyEscape, a.closeProjectPinPreview)
 	}
 	background := a.effectiveOverviewBackground(c)
-	c.SetTheme(overviewTheme(c, background))
-	t := c.Theme()
+	t := overviewTheme(c, background)
+	if background == OverviewWhiteText || background == OverviewGlass {
+		t.Surface = t.Surface.Mix(t.SurfaceHover, .65)
+		t.Background = t.Background.Mix(t.Surface, .65)
+		t.TextMuted = t.TextMuted.Mix(t.Text, .20)
+		t.Warning = t.Warning.Mix(t.Text, .62)
+	} else if background == OverviewTranslucent && !t.Dark {
+		t.TextMuted = t.TextMuted.Mix(t.Text, .18)
+		t.Warning = t.Warning.Mix(t.Text, .25)
+	}
+	c.SetTheme(t)
 	lang, font := "en", ""
 	if a.Japanese {
 		lang = "ja"
@@ -636,12 +645,15 @@ func (a *App) ManagementView(c *ui.Context) {
 		root.Grid().ColumnTracks(ui.Fixed(railWidth), ui.Fr(1)).RowTracks(ui.FitContent(), ui.Fr(1))
 	}
 	overviewPanelBackground(c, root, background)
-	overviewTextSurface(root, background)
 	switch background {
 	case OverviewStandard:
 		root.Background(t.Surface)
 	case OverviewTranslucent:
-		root.Background(t.Surface.Alpha(.91))
+		root.Background(t.Surface.Alpha(.84))
+	case OverviewWhiteText:
+		root.Background(t.SurfaceHover.Alpha(.72))
+	case OverviewGlass:
+		root.Background(t.SurfaceHover.Alpha(.46))
 	}
 	root.Children(func() {
 		if background == OverviewGlass {
@@ -708,7 +720,7 @@ func (a *App) ManagementView(c *ui.Context) {
 			fill = fill.Mix(t.Surface, .4)
 		}
 		if background != OverviewStandard {
-			fill = fill.Alpha(.24)
+			fill = fill.Alpha(.12)
 		}
 		panel.Background(fill)
 		if rail {

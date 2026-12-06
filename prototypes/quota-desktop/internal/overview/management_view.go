@@ -272,7 +272,11 @@ func (a *App) managementAccountView(c *ui.Context) {
 
 func (a *App) managementSurface(c *ui.Context, section ui.Element) ui.Element {
 	t := c.Theme()
-	fill, edge := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
+	background := a.effectiveOverviewBackground(c)
+	fill, edge := overviewRaisedSurface(c, background)
+	if background != OverviewStandard {
+		fill = t.Surface.Alpha(.78)
+	}
 	return section.FillWidth().MinWidth(0).Padding(t.Space(2), t.Space(2.5)).Gap(t.Space(1.5)).
 		Radius(t.Radius*1.5).Background(fill).Border(1, edge)
 }

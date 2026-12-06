@@ -466,8 +466,9 @@ Acceptance checks:
   contrast, a custom accent and 1.5× text scale are exercised with the native
   tester; actual OS assistive technology remains a desktop acceptance check.
 - In Management, the title area and sidebar share a surface. Use a slightly
-  deeper tone for content and a restrained divider. On macOS, inset the header
-  around the standard window controls and make its free space draggable. Keep
+  deeper tone for content and a restrained divider. Glass backgrounds show
+  through the content with a lighter tint on grouped cards. On macOS, inset
+  the header around the standard window controls and make its free space draggable. Keep
   content and provider icons readable across solid and translucent appearances.
 - Startup creates a tray icon without opening a panel. Demo startup does not
   read the CLI or collection preference. An explicit CLI binary starts the owned

@@ -112,6 +112,7 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 		wantReceipt bool
 	}{
 		{name: "no profile", wantCalls: 1, wantReceipt: true},
+		{name: "private appearance preference", wantCalls: 1, wantReceipt: true},
 		{name: "busy browser", wantCalls: 1, wantReceipt: true},
 		{name: "configured data alias", wantCalls: 1, wantReceipt: true},
 		{name: "profile appears during observation", wantCalls: 1, wantReceipt: true},
@@ -119,6 +120,7 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 		{name: "busy account"},
 		{name: "no selected store"},
 		{name: "private credential file"},
+		{name: "authentication override"},
 		{name: "revision changed", wantCalls: 1},
 		{name: "selector republished", wantCalls: 1},
 		{name: "consent withdrawn", wantCalls: 1},
@@ -164,6 +166,12 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 				}
 			case "private credential file":
 				writeFile(t, filepath.Join(home, ".credentials.json"), "private login")
+			case "private appearance preference":
+				settings := filepath.Join(home, claudeRunConfigName)
+				original := strings.TrimSuffix(readFile(t, settings), "}")
+				writeFile(t, settings, original+`,"theme":"light"}`)
+			case "authentication override":
+				writeFile(t, filepath.Join(home, "settings.json"), `{"env":{"ANTHROPIC_API_KEY":"fixture"}}`)
 			}
 			originalProbe, originalStatus := probeClaudeLoginRevision, runner.RunOwnedStdioGroup
 			t.Cleanup(func() { probeClaudeLoginRevision, runner.RunOwnedStdioGroup = originalProbe, originalStatus })

@@ -131,6 +131,9 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, name, previou
 	if observed.latest.IsZero() || observed.latest.After(now.Add(reloginLeadTime)) {
 		return nil, claudeBrowserNotDue{}
 	}
+	if err := app.prepareClaudeReloginSettings(ctx, app.Paths.ClaudeSharedRunDir(name), previous, ""); err != nil {
+		return nil, err
+	}
 	if !allowed(ctx) {
 		return nil, os.ErrInvalid
 	}

@@ -109,8 +109,10 @@ func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string, fore
 	if _, _, err := app.claudeNativeRootLocation(shared); err != nil {
 		return "", err
 	}
-	if err := app.prepareClaudeReloginSettings(ctx, shared, previous, ""); err != nil {
-		return "", err
+	if foreground {
+		if err := app.prepareClaudeReloginSettings(ctx, shared, previous, ""); err != nil {
+			return "", err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err

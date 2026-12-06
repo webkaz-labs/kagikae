@@ -444,14 +444,9 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			if row := a.Accounts[0]; a.reloginOverviewStatus(row, false) != tc.badge {
 				t.Fatal("re-login list omitted scoped file-login evidence")
 			}
-			gapJSON := strings.Replace(raw, `"phase":"complete"`, `"phase":"complete","refresh_projection":true`, 1)
-			gap, err := decodeQuota([]byte(gapJSON))
-			if err != nil {
-				t.Fatal(err)
-			}
-			a.applyQuota(gap)
-			if got := a.reloginOverviewStatus(a.Accounts[0], false); got != tc.badge {
-				t.Fatalf("genuine gap response lost file authentication evidence: %q", got)
+			almostExpired := snapshot.Accounts[0].Usage.Observation.At.Add(readingFreshness - 500*time.Millisecond)
+			if got := a.overviewFrameDelay(almostExpired); got != 500*time.Millisecond {
+				t.Fatalf("file authentication expiry requested a redraw after %v", got)
 			}
 			if tc.state == "credential_changed" {
 				if _, ok := view.Find(a.text("quotaRowCredentialChanged")); !ok {

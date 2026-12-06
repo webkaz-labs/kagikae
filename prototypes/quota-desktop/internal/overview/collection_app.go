@@ -398,6 +398,11 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		if row.managedLogin.stateAt(now) != "" {
 			delay = min(delay, row.managedLogin.observedAt.Add(managedLoginFreshness).Sub(now))
 		}
+		if row.LiveFileStatus == quotaLiveFileSampled {
+			if at := a.quotaAuthenticationAt(row, now); !at.IsZero() {
+				delay = min(delay, at.Add(readingFreshness).Sub(now))
+			}
+		}
 		for _, period := range row.rememberedPeriods {
 			if untilReset := period.ResetsAt.Sub(now); untilReset > 0 {
 				delay = min(delay, untilReset)

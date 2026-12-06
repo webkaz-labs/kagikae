@@ -70,7 +70,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 			context := target.Tool + " / " + target.Account + " · " + a.switchScope(target) + " · " + a.quickSwitchPolicy(target)
 			ui.Text(c, context).FillWidth().Bold().FontSize(t.Rem(.8))
 			apply := ui.PrimaryButton(c.Key("switch-apply"), a.text("switchConfirm")).AlignSelf(ui.Start).Description(context).
-				Disabled(a.mutationRunning() || a.collectionBusy)
+				Disabled(a.mutationRunning() || a.collectionBusy || a.accountInventory.watchConflict)
 			apply.OnClick(func() {
 				focused := apply.Focused()
 				a.applySwitch()
@@ -132,7 +132,7 @@ func (a *App) switchIsolatedImpactView(c *ui.Context) {
 
 func (a *App) switchPreviewButton(c *ui.Context, key string) {
 	button := actionButton(c.Key(key), "activity", a.text("switchPreview"), true).AlignSelf(ui.Start).
-		Disabled(a.collectionBusy || a.mutationRunning() || a.switchPreviewing).
+		Disabled(a.collectionBusy || a.mutationRunning() || a.switchPreviewing || a.accountInventory.watchConflict).
 		FocusBind(&a.managementFocusTarget, key)
 	button.OnClick(func() {
 		if button.Focused() {

@@ -1651,3 +1651,68 @@ func TestQuickSwitchResultCLIReadFeedback(t *testing.T) {
 		t.Fatal("a dismissed read announced its outcome on reentry", tt.Texts())
 	}
 }
+
+func TestUnconfirmedSelectionConflictBlocksSwitchApply(t *testing.T) {
+	a := testApp()
+	t.Cleanup(a.Close)
+	updates := make(chan func(), 2)
+	a.Publish = func(fn func()) { updates <- fn }
+	binary := filepath.Join(t.TempDir(), "kae")
+	reader, err := NewReader(binary, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{}, errRead
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests := make(chan runner.ReadRequest, 1)
+	a.Switcher, err = NewSwitcher(binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		requests <- req
+		return runner.ReadResult{}, runner.ErrSwitch
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.Collector, a.collectionState = &Collector{}, "collecting"
+	now := testNow
+	a.Now = func() time.Time { return now }
+	generation := quotaRecordTime{Time: now.Add(-time.Hour)}
+	a.applyAccountInventory(accountResult{
+		accounts: []Account{
+			{Tool: "codex", Name: "main", Active: true, GlobalMode: "shared", Credential: "ok", QuotaGeneration: generation},
+			{Tool: "codex", Name: "side", GlobalMode: "shared", Credential: "ok", QuotaGeneration: generation},
+		}, isolatedSelections: map[string]string{},
+	}, now)
+	target := switchTarget{Tool: "codex", Account: "side", Mode: switchShared, Restart: true, KeepDesktop: true}
+	a.quickSwitchTarget, a.quickSwitchAuto, a.switchPreviewing = &target, true, true
+	now = now.Add(time.Second)
+	isolation := []isolatedSelection{{Tool: "codex", Account: "main", Home: filepath.Dir(binary)}}
+	active, inactive := true, false
+	a.applyQuota(quotaSnapshot{ObservedAt: now, SelectionState: "known", Isolated: &isolation, Accounts: []quotaAccount{
+		{Tool: "codex", Name: "main", Active: &active, Credential: "ok", QuotaGeneration: generation},
+		{Tool: "codex", Name: "side", Active: &inactive, Credential: "ok", QuotaGeneration: generation},
+	}})
+	if !a.accountInventory.watchConflict || !a.accountInventory.revalidate {
+		t.Fatal("fixture did not leave a selection conflict pending confirmation")
+	}
+	if a.quickSwitchAuto && a.switchPreviewing {
+		a.switchPreviewing = false
+		result := switchOutcome{Target: target, Preview: true, Confirmed: true}
+		a.switchPlan = &result
+		a.finishQuickSwitchPreview(target, result)
+	}
+	if a.switchApplying || a.switchPreviewing || a.quickSwitchAuto || !a.quickSwitchOpen {
+		t.Fatal("conflict did not move the in-flight switch to review")
+	}
+	// A stale confirmed plan must also be refused at the final Apply boundary.
+	a.switchPlan = &switchOutcome{Target: target, Preview: true, Confirmed: true}
+	a.applySwitch()
+	if a.switchApplying {
+		select {
+		case request := <-requests:
+			t.Fatalf("unconfirmed selection authorized inline Apply with %v", request.Args)
+		case <-time.After(3 * time.Second):
+			t.Fatal("unconfirmed selection entered the Apply workflow")
+		}
+	}
+}

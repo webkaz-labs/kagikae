@@ -150,7 +150,8 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 	})
 	if a.quickSwitchTarget != nil && !a.switchApplying {
 		plan := a.switchPlan
-		ready := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchPreviewing && !a.collectionBusy && !a.mutationRunning()
+		ready := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchPreviewing && !a.collectionBusy &&
+			!a.mutationRunning() && !a.accountInventory.watchConflict
 		label := intent.Tool + " / " + intent.Account
 		policy := a.quickSwitchPolicy(intent)
 		footer := policy

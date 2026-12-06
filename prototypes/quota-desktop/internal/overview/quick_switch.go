@@ -130,7 +130,7 @@ func (a *App) quickSwitchDisabledReason() string {
 		return a.text("quickSwitchBlockedOperation")
 	case a.collectionBusy:
 		return a.text("quickSwitchBlockedCollection")
-	case a.loading && !a.trayQuotaPending:
+	case a.accountInventory.watchConflict || a.loading && !a.trayQuotaPending:
 		return a.text("quickSwitchBlockedRefresh")
 	case a.failed:
 		return a.text("quickSwitchBlockedRefreshFailed")

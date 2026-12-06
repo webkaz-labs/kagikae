@@ -111,6 +111,9 @@ func (a *App) readAccountInventory(force bool) {
 }
 
 func (a *App) requestWatchInventoryConfirmation() {
+	if !a.accountInventory.watchConflict {
+		a.revalidateSwitchPreview(nil)
+	}
 	a.accountInventory.watchConflict = true
 	a.requestAccountInventory()
 }

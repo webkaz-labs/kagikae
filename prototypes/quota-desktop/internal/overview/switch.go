@@ -270,7 +270,7 @@ func (a *App) previewSwitch() { a.startSwitchPreview(false) }
 
 func (a *App) startSwitchPreview(auto bool) {
 	target, ok := a.switchTarget()
-	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.switchPreviewing || a.Publish == nil {
+	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.accountInventory.watchConflict || a.switchPreviewing || a.Publish == nil {
 		return
 	}
 	a.invalidateSwitchPreview()
@@ -308,7 +308,8 @@ func (a *App) applySwitch() { a.applySwitchPlan(false) }
 
 func (a *App) applySwitchPlan(inline bool) {
 	target, ok := a.switchTarget()
-	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target || a.Publish == nil {
+	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.accountInventory.watchConflict ||
+		a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target || a.Publish == nil {
 		return
 	}
 	if inline {

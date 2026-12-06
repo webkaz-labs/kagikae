@@ -240,6 +240,44 @@ func TestManagedCodexReceiptDoesNotSuppressDueListingRequest(t *testing.T) {
 	}
 }
 
+func TestManagedCodexWatchFallbackPreservesStateAndReceiptLifetime(t *testing.T) {
+	received := time.Date(2026, time.June, 12, 1, 0, 0, 0, time.UTC)
+	cutoff := received.Add(managedCodexReceiptLifetime)
+	key := toolAccount{constants.ToolCodex, "main"}
+	receipt := managedCodexReceipt{
+		CapturedAt: received.Add(-time.Hour), ReceivedAt: received,
+		Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 51}},
+	}
+	for _, tc := range []struct {
+		name string
+		at   time.Time
+		gen  time.Time
+		want bool
+	}{
+		{"just before expiry", cutoff.Add(-time.Nanosecond), receipt.CapturedAt, true},
+		{"expired before publication", cutoff, receipt.CapturedAt, false},
+		{"different registration", cutoff.Add(-time.Nanosecond), received, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := quotaSnapshot{
+				ObservedAt:      tc.at,
+				managedFallback: map[toolAccount]managedCodexReceipt{key: receipt},
+				Accounts: []quotaAccount{{
+					Tool:       key.tool,
+					Account:    key.account,
+					State:      constants.QuotaCredentialChanged,
+					generation: accountGeneration(tc.gen),
+				}},
+			}
+			report.projectManagedCodexFallback()
+			row := report.Accounts[0]
+			if (row.Usage != nil) != tc.want || row.State != constants.QuotaCredentialChanged {
+				t.Fatalf("publishing fallback at %s changed eligibility or collection state: %+v", tc.at, row)
+			}
+		})
+	}
+}
+
 func TestOfficialCodexQuotaRefusesUnverifiedWriterWithoutStartingOne(t *testing.T) {
 	for _, tc := range []struct {
 		name, reason string

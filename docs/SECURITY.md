@@ -491,6 +491,19 @@ apply before the GET. When app startup inherits the same account's canonical
 and reads the verified default shared store. The launch home itself supplies
 no credential to this route.
 
+The provider-enabled macOS watch can also opt into a separate source for an
+inactive Codex registration. Use the existing dedicated shared-config home
+only when the recorded global selection excludes the account and the
+scheduled quota request is eligible. A dated expired capture is required.
+Under the shared state lock, recheck the account registration, selection and
+global fragment. Verify the private store, seed, recorded source home and
+file-backed configuration. Read the private regular credential file and
+compare user and workspace against the capture before using the existing GET.
+The watch leaves the dedicated store unopened during baseline, local-only and
+stdin refresh operations. This source leaves credentials and configuration
+unchanged and uses the same request and response identity rules as the
+selected file sources.
+
 The explicit `--codex-shared-file ACCOUNT` trial selects only the named
 Codex registration. Require the same recorded shared selection in the tick
 and locked state, no global isolated Codex entry, and the default Codex

@@ -3223,6 +3223,15 @@ eligible through their saved logins. In this mode a stdin refresh projects
 the existing readings and checks saved-login gaps. See
 [Quota collection](SECURITY.md#quota-collection) for the file boundary.
 
+`KAE_QUOTA_MANAGED_CODEX_FILE=1` allows the provider-enabled overview watch to
+try an inactive Codex account's existing dedicated shared-config file store
+when the saved access token has expired. It applies the same local user and
+workspace checks and uses the same quota request and cadence. The source
+requires a verified account store and file configuration. A successful
+response can supply `file_login_sampled` and a forecast sample under the
+existing opt-ins. Cache-only projections and stdin refreshes leave this
+credential store unopened. See [Quota collection](SECURITY.md#quota-collection).
+
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request
 scope or disappeared account discards the corresponding live buffer. A renamed

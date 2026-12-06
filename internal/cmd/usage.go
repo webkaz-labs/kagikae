@@ -41,6 +41,7 @@ const usageBodyLimit = 1 << 20
 // usageView is one account's windows as a listing will show them.
 type usageView struct {
 	Source                string
+	managedCodexReplay    bool
 	ObservedAt            time.Time
 	Windows               []usagelimit.Window
 	Delivery              string
@@ -123,9 +124,11 @@ func (v usageView) report() *usageJSON {
 		StatuslineFallback: v.statuslineFallback,
 		Conflicts:          unresolvedStatuslineConflicts(v.Conflicts, windows),
 		Source:             v.Source, ObservedAt: observed,
-		Windows:     normalized,
-		Observation: observation,
-		recordedAt:  v.RecordedAt,
+		Windows:            normalized,
+		Observation:        observation,
+		recordedAt:         v.RecordedAt,
+		observedAt:         v.ObservedAt,
+		managedCodexReplay: v.managedCodexReplay,
 	}
 }
 
@@ -146,6 +149,8 @@ type usageJSON struct {
 	Windows            []usagelimit.Window         `json:"windows"`
 	Observation        *usageObservation           `json:"observation,omitempty"`
 	recordedAt         time.Time
+	observedAt         time.Time
+	managedCodexReplay bool
 }
 
 type usageHome struct {
@@ -157,6 +162,7 @@ type usageHome struct {
 type usageCache struct {
 	SchemaVersion int          `json:"schema_version"`
 	Entries       []usageEntry `json:"entries"`
+	managedCodex  map[string]managedCodexReceipt
 }
 
 type usageEntry struct {
@@ -218,7 +224,7 @@ func (app *App) accountUsages(ctx context.Context, captured []account.Account, s
 
 func (app *App) accountUsagesProjected(ctx context.Context, captured []account.Account, st *state.State, claudeMode claudeUsageMode) (map[toolAccount]usageView, *usageJSON) {
 	now := app.Now()
-	cache, writable := loadUsageCache(app.Paths.UsageCacheFile())
+	cache, writable := app.loadDisplayUsageCache(ctx)
 	var legacyClaude []usageEntry
 	if claudeMode.separatesClaude() {
 		for _, entry := range cache.Entries {
@@ -470,6 +476,7 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 		cache.upsert(entry)
 		views[key] = cachedUsageView(entry, entry.Windows, now)
 	}
+	display.projectManagedCodexReceipts(views, captured, &beforeLocal, now)
 	return views, shared.report()
 }
 

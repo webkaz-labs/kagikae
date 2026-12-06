@@ -30,6 +30,7 @@ vocabulary for `kae`.
 | Claude Keychain renewal reservation | canonical data directory `claude-renewal-<refresh-token-sha256>` |
 | scheduled Claude renewal cursor | canonical data directory `claude-renewal-cursor` |
 | quota history | `${XDG_STATE_HOME:-~/.local/state}/kagikae/quota/history.json` — usage statistics only; see § Quota history |
+| managed Codex quota display cache | state directory `managed-codex-usage.json` |
 | direct installation receipt | state directory `installations/<path-sha256>.json`; previous records under `installations/history/<path-sha256>/<record-sha256>.json` |
 | preservation records (metadata) | `${XDG_STATE_HOME:-~/.local/state}/kagikae/preservations/<id>.json` |
 | backups (metadata) | `${XDG_STATE_HOME:-~/.local/state}/kagikae/backups/<id>.json` |
@@ -532,6 +533,15 @@ The explicit `kae quota watch` collector also updates the same remote reading
 and failed-request fields. Cache replay is not
 a history sample ([CLI.md](CLI.md) § kae quota Semantics).
 
+The watch writes `managed-codex-usage.json` beside the listing cache under its
+existing quota-history lock. This private, atomically replaced file is limited
+to 64 KiB. Its `schema_version` is 1 and `accounts` maps a registered Codex
+label to `captured_at`, `received_at` and normalized `windows` from its verified
+App Server. An independent listing can update a shared rollout's assignment in
+`usage-cache.json` while the watch writes the receipt. Readers require the current
+capture, a receipt between capture time and now, and an age under ten minutes.
+They omit elapsed windows. These receipts supply display values only.
+
 `synced` records, per tool, the account whose private home the **global** mise
 fragment (`~/.config/mise/conf.d/kagikae.toml`) currently points the tool at
 (global isolated, `kae use -i` / `kae run -i`). kae regenerates that
@@ -607,7 +617,7 @@ The dedicated nonblocking `quota-history.lock` under the existing runtime locks
 directory serializes watch and actual clear deletion. Watch holds it for its
 lifetime, without holding the shared state lock. A busy writer makes deletion fail;
 stop and await watch exit before `kae quota clear --yes`. Clear removes the history
-file, not the listing usage cache. `clear --dry-run` previews that operation without reading
+file. Both listing display caches retain their original expiry rules. `clear --dry-run` previews that operation without reading
 history contents, acquiring this lock or changing storage. Cancellation is checked
 after an in-flight response and before history writing, and the writer lock prevents
 a clear from racing that response. Forced termination limits are in

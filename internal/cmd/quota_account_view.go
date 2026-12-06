@@ -86,7 +86,7 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string) (quotaAccoun
 	})
 	st, _ := app.loadState()
 	ctx = secret.WithReadCache(ctx)
-	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+	cache, _ := app.loadDisplayUsageCache(ctx)
 	owners := &sharedUsageOwners{matchRecords: true}
 	views, _ := app.projectQuotaLocalUsage(ctx, captured, st, app.Now().UTC(), &cache, owners, nil, configuredClaudeUsageMode(tool))
 	credentials := app.capturedCredentialStates(ctx, captured)
@@ -120,7 +120,7 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 	if len(row.Windows) > 0 {
 		row.Delivery = view.Delivery
 		switch {
-		case view.Delivery == constants.UsageDeliveryCacheReplay && cachedOrigin == constants.UsageOriginRemote:
+		case view.managedCodexReplay || view.Delivery == constants.UsageDeliveryCacheReplay && cachedOrigin == constants.UsageOriginRemote:
 			row.Source, row.ObservedAt = constants.UsageOriginRemote, view.ObservedAt.UTC()
 		case view.Delivery == constants.UsageDeliveryLocalFile:
 			row.FileUpdatedAt = view.ObservedAt.UTC()

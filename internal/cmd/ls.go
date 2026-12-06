@@ -272,7 +272,7 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	if cachedOnly {
 		ctx = secret.WithReadCache(ctx)
 		states = app.capturedCredentialStates(ctx, captured)
-		cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+		cache, _ := app.loadDisplayUsageCache(ctx)
 		var owners *sharedUsageOwners
 		if len(app.quotaHandoff) > 0 {
 			owners = &sharedUsageOwners{matchRecords: true}

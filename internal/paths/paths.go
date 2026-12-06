@@ -107,6 +107,11 @@ func (p Paths) StateFile() string { return filepath.Join(p.StateDir, "state.json
 // not currently describe.
 func (p Paths) UsageCacheFile() string { return filepath.Join(p.StateDir, "usage-cache.json") }
 
+// ManagedCodexUsageFile holds the watch's latest account-scoped quota receipts.
+func (p Paths) ManagedCodexUsageFile() string {
+	return filepath.Join(p.StateDir, "managed-codex-usage.json")
+}
+
 // InstallationsDir contains direct-install receipts and retained removal records.
 func (p Paths) InstallationsDir() string { return filepath.Join(p.StateDir, "installations") }
 

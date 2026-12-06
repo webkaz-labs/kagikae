@@ -152,6 +152,55 @@ func TestOfficialCodexQuotaRequiresUniqueStableRegistration(t *testing.T) {
 	}
 }
 
+func TestManagedCodexCacheRespectsCaptureAndRolloutTime(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	capturedAt := app.Now()
+	now := capturedAt.Add(time.Hour)
+	app.Now = func() time.Time { return now }
+	reset := now.Add(time.Hour)
+	rollout := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "main"), "sessions", "rollout.jsonl")
+	for _, tc := range []struct {
+		name                     string
+		generation, receipt, end time.Time
+		record                   time.Time
+		want                     float64
+	}{
+		{"old record recently appended", capturedAt, now.Add(-time.Minute), reset, now.Add(-2 * time.Minute), 51},
+		{"newer rollout event", capturedAt, now.Add(-time.Minute), reset, now.Add(-time.Second), 42},
+		{"different capture", capturedAt.Add(-time.Second), now.Add(-time.Minute), reset, now.Add(-2 * time.Minute), 42},
+		{"future receipt", capturedAt, now.Add(time.Second), reset, now.Add(-2 * time.Minute), 42},
+		{"expired receipt", capturedAt, now.Add(-10 * time.Minute), reset, now.Add(-11 * time.Minute), 42},
+		{"reset elapsed", capturedAt, now.Add(-time.Minute), now, now.Add(-2 * time.Minute), 42},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeFile(t, rollout, fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":42,"window_minutes":300,"resets_at":%d}}}}`+"\n"+
+				`{"type":"response_item"}`+"\n", tc.record.Format(time.RFC3339Nano), reset.Unix()))
+			if err := os.Chtimes(rollout, now, now); err != nil {
+				t.Fatal(err)
+			}
+			data, err := json.Marshal(managedCodexUsageFile{SchemaVersion: constants.SchemaVersion, Accounts: map[string]managedCodexReceipt{"main": {
+				CapturedAt: tc.generation, ReceivedAt: tc.receipt,
+				Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 51, ResetsAt: tc.end}},
+			}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, app.Paths.ManagedCodexUsageFile(), string(data))
+			report, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false)
+			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil || len(report.Accounts[0].Usage.Windows) != 1 ||
+				report.Accounts[0].Usage.Windows[0].UsedPercent != tc.want {
+				t.Fatalf("listing = %+v, err = %v, want %.0f%%", report, err, tc.want)
+			}
+			cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+			if owner, ok := cache.bySource(rollout, now); !ok || owner.Account != "main" {
+				t.Fatal("listing lost the rollout's owner mapping")
+			}
+		})
+	}
+}
+
 func TestOfficialCodexQuotaRefusesUnverifiedWriterWithoutStartingOne(t *testing.T) {
 	for _, tc := range []struct {
 		name, reason string
@@ -635,5 +684,47 @@ func TestQuotaWatchManagedCodexReplacesRecentCacheOnRefresh(t *testing.T) {
 	history, err := loadQuotaHistory(app.quotaHistoryFile())
 	if err != nil || len(history.Samples) != 0 || strings.Contains(stdout, officialQuotaFixtureWorkspace) || strings.Contains(stdout, officialQuotaFixtureUser) {
 		t.Fatal("resident response entered history or exposed private identifiers", err)
+	}
+	reader := testAppAtHome(app.Env.Home, nil)
+	reader.dialUnix = func(context.Context, string, string) (net.Conn, error) {
+		t.Fatal("a listing or local watch connected to the resident server")
+		return nil, os.ErrPermission
+	}
+	reader.Now = func() time.Time { return now.Add(time.Minute) }
+	// An independently running listing may commit an older usage cache after the watch.
+	saveUsageCache(reader.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
+		Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: capturedAt,
+		ObservedAt: now.Add(-8 * time.Minute), Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 47, ResetsAt: reset}},
+	}}})
+	disk := readFile(t, app.Paths.ManagedCodexUsageFile())
+	for _, private := range []string{officialQuotaFixtureWorkspace, officialQuotaFixtureUser, "auth.json", socket, home, "managed_login", "response_at", "snapshot_at"} {
+		if strings.Contains(disk, private) {
+			t.Fatalf("resident receipt retained %q", private)
+		}
+	}
+	opts := commonOpts{Format: formatJSON}
+	for _, tc := range []struct {
+		name string
+		run  func() int
+	}{
+		{"ls", func() int { return runLs(t.Context(), reader, opts) }},
+		{"ls account --cached-only", func() int { return runLsAccountWithUsage(t.Context(), reader, opts, true) }},
+		{"quota list", func() int { return runQuotaAccountView(t.Context(), reader, opts, constants.ToolCodex, false, false) }},
+		{"quota watch --local-only", func() int { return runLocalQuotaWatch(t.Context(), reader, opts, ticks, nil) }},
+	} {
+		code, stdout, stderr := captureBoth(t, tc.run)
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, []byte(stdout)); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		result := compact.String()
+		if code != 0 || !strings.Contains(result, `"used_percent":51`) || !strings.Contains(result, `"cache_replay"`) ||
+			!strings.Contains(result, `"observed_at":"`+now.Format(time.RFC3339)+`"`) ||
+			strings.Contains(result, `"used_percent":47`) || strings.Contains(result, `"managed_login"`) {
+			t.Errorf("%s returned %d: %s%s", tc.name, code, stdout, stderr)
+		}
+	}
+	if readFile(t, reader.Paths.ManagedCodexUsageFile()) != disk {
+		t.Fatal("a display read changed the managed Codex quota receipt")
 	}
 }

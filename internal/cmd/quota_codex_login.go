@@ -28,12 +28,12 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time) {
 	if current := row.Usage; current != nil {
 		at := current.recordedAt
 		if at.IsZero() {
-			at, _ = time.Parse(time.RFC3339Nano, current.ObservedAt)
+			at = current.observedAt
 		}
 		if current.Observation != nil && current.Observation.At != "" {
 			at, _ = time.Parse(time.RFC3339Nano, current.Observation.At)
 		}
-		if !r.view.ResponseAt.After(at) {
+		if !r.view.ResponseAt.After(at) && (!current.managedCodexReplay || !r.view.ResponseAt.Equal(at)) {
 			return
 		}
 	}
@@ -46,11 +46,12 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time) {
 	}
 }
 
-func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaSnapshot, reportLogin bool) {
+func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaSnapshot, reportLogin bool) map[string]managedCodexReceipt {
 	app := c.app
 	if app.ConfigErr != nil {
-		return
+		return nil
 	}
+	var receipts map[string]managedCodexReceipt
 	ctx, cancel := context.WithTimeout(ctx, app.residentProbeLimit())
 	defer cancel()
 	readings := c.managedCodexReadings
@@ -96,6 +97,13 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 				ResponseAt: received, Delivery: constants.UsageDeliveryRemoteResponse, Windows: windows,
 			}
 			report.ObservedAt = received
+			capturedAt, err := time.Parse(time.RFC3339Nano, row.generation)
+			if err == nil && !received.Before(capturedAt) {
+				if receipts == nil {
+					receipts = make(map[string]managedCodexReceipt)
+				}
+				receipts[row.Account] = managedCodexReceipt{CapturedAt: capturedAt, ReceivedAt: received, Windows: windows}
+			}
 		}
 		if readings != nil {
 			if login != constants.QuotaManagedLoginSignedIn {
@@ -105,6 +113,7 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 		}
 		prior.project(row, report.ObservedAt)
 	}
+	return receipts
 }
 
 func (app *App) managedCodexQuotaConsented() bool {

@@ -3046,7 +3046,8 @@ A missing duration or reset time is unknown.
 account-owned bridge record), `codex_rollout`, or `unknown` (including legacy
 local records without specific provenance). `delivery`, when present, is
 `cache_replay` or `local_file`. `observed_at` carries the cached client time for the start of
-a remote read. The time does not identify when the response arrived. `recorded_at` is the Codex rollout event time when known,
+a remote read, or the receipt time for a verified managed Codex App Server reading.
+`recorded_at` is the Codex rollout event time when known,
 or the update time of the attributed Claude bridge record. `file_updated_at`,
 when known, is local file metadata. These fields describe the stored evidence
 and provide no upstream measurement timestamp. Unavailable timestamps are omitted.
@@ -3376,8 +3377,10 @@ uses this route for `terminal-local` servers when Codex automatic login
 maintenance is enabled. It can replace an older cache for the same registered account
 with `usage.source: "app_server"` and the original client receipt time. It
 honors the account request cooldown and retains no forecast sample from the
-App Server response. Local-only mode remains a local read. Ordinary `kae ls`
-continues to use the local and saved usage projection.
+App Server response. Ordinary `kae ls`, cached listings and local-only quota
+views can replay those windows for the same capture for up to ten minutes.
+They report `cache_replay` with the original receipt time in `observed_at`.
+Replaying this reading makes no App Server request.
 
 ### Conditional forecasts
 
@@ -4305,6 +4308,8 @@ Where the number comes from, in order:
    also takes precedence over an attributed Codex rollout quota event whose
    verified timestamp precedes the request. The time of an unrelated file
    append does not make the quota event newer.
+   All listings also compare fresh managed Codex App Server receipts with the
+   rollout event time when known. The latest applicable reading wins.
 3. **One usage request**, when the cache cannot answer: it is missing, any
    window in it has reset, or it is ten minutes old or older. A reading this
    process just read from the tool's own file is current and is not asked

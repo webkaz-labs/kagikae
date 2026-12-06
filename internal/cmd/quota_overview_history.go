@@ -80,12 +80,10 @@ func historicalQuotaForecast(tool string, points []usagelimit.Sample) usagelimit
 }
 
 func (r *quotaSnapshot) addOverviewHistory(samples []quotaHistorySample) {
-	if len(samples) == 0 {
-		return
-	}
 	projected := overviewQuotaHistory(samples, r.ObservedAt)
 	for i := range r.Accounts {
 		row := &r.Accounts[i]
+		row.QuotaGeneration = row.generation
 		row.QuotaHistory = projected[quotaHistoryOwner{toolAccount{row.Tool, row.Account}, row.generation}]
 	}
 }

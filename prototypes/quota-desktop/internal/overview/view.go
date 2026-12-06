@@ -68,6 +68,10 @@ func (a *App) View(c *ui.Context) {
 	}
 	reloginRows := a.reloginOverviewRows(reloginAccounts, reloginCandidates)
 	a.reconcileReloginOverview(c, reloginRows, reloginAccounts, reloginCandidates)
+	inlineRelogin, showInlineRelogin := a.inlineReloginAccount()
+	if !showInlineRelogin {
+		a.closeInlineRelogin()
+	}
 	var forecastAccount *Account
 	if a.forecastDetail.event != "" {
 		if a.live {
@@ -204,6 +208,9 @@ func (a *App) View(c *ui.Context) {
 		}
 	})
 	a.commandPalette(c, background, showAccounts, len(reloginAccounts) != 0)
+	if showInlineRelogin {
+		a.inlineReloginPanel(c, inlineRelogin, background)
+	}
 }
 
 func (a *App) accountDrawer(c *ui.Context, background OverviewBackground, now time.Time) {
@@ -717,8 +724,17 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	} else if len(windows) > 0 && a.live && !row.Usage.ObservedAt.IsZero() && indicator == "" {
 		details = append(details, a.quotaEvidenceTime(row.Usage, readingTimeLayout))
 	}
-	for _, period := range overviewMissingPeriods(row, windows) {
-		details = append(details, period+" "+a.text("unknown"))
+	for _, id := range overviewMissingPeriods(row, windows) {
+		if _, known := row.rememberedPeriod(id); !known {
+			details = append(details, windowName(Window{ID: id})+" "+a.text("unknown"))
+		}
+	}
+	for _, period := range row.rememberedPeriods {
+		description := a.rememberedQuotaDescription(period)
+		if !period.ResetsAt.After(now) {
+			description = a.text("quotaResetElapsed") + " · " + a.recordedResetDescription(period.ResetsAt)
+		}
+		details = append(details, windowName(period.Window)+" "+description)
 	}
 	sharedOnly := len(windows) == 0 && row.Tool == "claude" && a.currentSharedClaudeQuota(now) != nil
 	if sharedOnly {
@@ -907,9 +923,10 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				if authEligible {
 					key := reloginGuidePrefix + rowKey
 					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
-					reloginIconButton(c.Key(key), label, a.reloginRowWarns(row)).
+					control := reloginIconButton(c.Key(key), label, a.reloginRowWarns(row)).
 						Description(a.credentialDescription(row)).FocusBind(&a.focusTarget, key).
-						HandleInput(ignoreRepeatedActivation).OnClick(func() { a.openReloginGuide(rowKey) })
+						HandleInput(ignoreRepeatedActivation)
+					control.OnClick(func() { a.openReloginGuide(rowKey, control.Bounds()) })
 				}
 			})
 		}
@@ -1075,6 +1092,10 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 				}
 			}
 			a.previousWindows(c, past)
+			for _, period := range row.rememberedPeriods {
+				ui.Text(c, windowName(period.Window)+" · "+a.rememberedQuotaDescription(period)).
+					FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			}
 			if a.live {
 				a.credentialDetail(c, *row)
 				if a.Reader == nil {

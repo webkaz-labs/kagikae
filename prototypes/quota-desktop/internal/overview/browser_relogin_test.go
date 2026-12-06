@@ -630,7 +630,7 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	}
 }
 
-func TestClaudeBrowserApplyFromOverview(t *testing.T) {
+func TestClaudeBrowserApplyFromOverviewSummary(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("the CLI browser login requires macOS")
 	}
@@ -772,6 +772,142 @@ func TestClaudeBrowserApplyFromOverview(t *testing.T) {
 			overview.Frame()
 			if !overview.Focused(accountLabel) || a.filter != "codex" {
 				t.Fatal("returning after Apply lost account focus or the prior filter")
+			}
+		})
+	}
+}
+
+func TestOverviewAccountKeyBrowserRelogin(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	for _, tool := range []string{"claude", "codex"} {
+		t.Run(tool, func(t *testing.T) {
+			const approvalID = "0123456789abcdef0123456789abcdef"
+			updates := make(chan func(), 4)
+			requests := make(chan runner.ReadRequest, 4)
+			target := fmt.Sprintf(`"schema_version":1,"tool":%q,"account":"side","scope":"shared-config"`, tool)
+			attempts := 0
+			a := switchApp(t, func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				requests <- req
+				switch {
+				case slices.Contains(req.Args, "--dry-run"):
+					return runner.ReadResult{Stdout: []byte(`{` + target +
+						`,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_present"},"chrome_review_id":"` +
+						fixtureChromeReview + `"}`)}, nil
+				case tool == "codex" && !slices.Contains(req.Args, "--browser-login"):
+					return runner.ReadResult{Stdout: []byte(`{` + target + `,"status":"prepared","prepared_id":"` + approvalID + `"}`)}, nil
+				}
+				attempts++
+				if attempts == 1 {
+					if tool == "claude" {
+						<-ctx.Done()
+						return runner.ReadResult{}, ctx.Err()
+					}
+					return runner.ReadResult{ExitCode: 4, Stdout: []byte(`{"schema_version":1,"error_code":"lock_busy"}`)}, nil
+				}
+				return runner.ReadResult{Stdout: []byte(`{` + target + `,"status":"applied"}`)}, nil
+			})
+			t.Cleanup(a.Close)
+			a.Manage = func() { t.Error("standard re-login opened Management") }
+			a.Publish = func(update func()) { updates <- update }
+			a.Accounts = []Account{{Tool: tool, Name: "main"}, {Tool: tool, Name: "side", Credential: "stale"}}
+			reader, err := NewReader(a.Switcher.binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				requests <- req
+				return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"accounts":[{"tool":%q,"account":"main"},{"tool":%q,"account":"side","credential":"ok"}]}`, tool, tool)}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.ConfigureOverview(reader)
+			a.chooseFilter(tool)
+			view := ui.NewTester(a.View, 360, 500)
+			click := func(label string) {
+				t.Helper()
+				if err := view.Click(label); err != nil {
+					t.Fatal(err, view.Texts())
+				}
+				view.Frame()
+			}
+			expect := func(browser bool, reviewID string, args ...string) {
+				t.Helper()
+				select {
+				case req := <-requests:
+					if !slices.Equal(req.Args, args) || req.BrowserRelogin != browser || req.ReviewedChromeProfile != reviewID {
+						t.Fatalf("unexpected request: %+v", req)
+					}
+				case <-time.After(3 * time.Second):
+					t.Fatal("missing request", args)
+				}
+			}
+			publish := func() {
+				t.Helper()
+				receiveUpdate(t, updates)()
+				view.Frame()
+			}
+			args := []string{"relogin", tool, "side", "--json", "--scope", "shared-config"}
+			review := a.text("reloginBrowserReview")
+			apply := a.text("reloginBrowserContinueChrome")
+			if tool == "codex" {
+				apply = a.text("reloginBrowserStart")
+			}
+			keyLabel := a.text("reloginGuide") + " · " + tool + " / side"
+			click(keyLabel)
+			if !view.HasText(a.text("reloginAction")+" · "+tool+" / side") || !view.Focused(review) ||
+				view.HasText(apply) || len(requests) != 0 || a.selected != tool+"/main" {
+				t.Fatal("account key did not open the exact target with read-only review focused", view.Texts())
+			}
+			view.KeyDown(ui.KeyEnter)
+			expect(false, "", append(args, "--dry-run")...)
+			publish()
+			view.KeyRepeat(0, ui.KeyEnter)
+			view.KeyUp(ui.KeyEnter)
+			if !view.Focused(apply) || len(requests) != 0 {
+				t.Fatal("review did not stop at the separate approval action", view.Texts())
+			}
+			view.Key(0, ui.KeyEnter)
+			expect(true, fixtureChromeReview, args...)
+			if !view.Focused(a.text("reloginBrowserCancel")) || !view.HasText(a.text("reloginBrowserUpdating")) || a.CanQuit() {
+				t.Fatal("approval did not expose busy progress and Cancel", view.Texts())
+			}
+			if tool == "claude" {
+				view.Key(0, ui.KeyEnter)
+				publish()
+				retry := a.text("reloginBrowserReviewAgain")
+				if !view.HasText(a.text("reloginBrowserStopped")) || !view.Focused(retry) {
+					t.Fatal("cancel did not return focus to a fresh review", view.Texts())
+				}
+				view.Key(0, ui.KeyEnter)
+				expect(false, "", append(args, "--dry-run")...)
+				publish()
+				view.Key(0, ui.KeyEnter)
+				expect(true, fixtureChromeReview, args...)
+			} else {
+				publish()
+				preparedArgs := append(args, "--browser-login", "apply:"+approvalID)
+				expect(true, "", preparedArgs...)
+				publish()
+				if !view.HasText(a.text("reloginBrowserSavedBusy")) || !view.Focused(a.text("reloginBrowserApplySaved")) {
+					t.Fatal("busy apply did not retain the saved approval and retry focus", view.Texts())
+				}
+				view.Key(0, ui.KeyEnter)
+				expect(true, "", preparedArgs...)
+			}
+			publish()
+			expect(false, "", "ls", "account", "--cached-only", "--json")
+			publish()
+			status := "reloginBrowserApplied"
+			if tool == "claude" {
+				status = "reloginBrowserClaudeApplied"
+			}
+			if !view.HasText(a.text(status)) || !view.HasText(a.text("authOK")) || !a.CanQuit() ||
+				view.HasText(a.text("reloginBrowserVerify")) || view.HasText(a.text("reloginBrowserSetup")) {
+				t.Fatal("panel did not retain the applied outcome and updated account status", view.Texts())
+			}
+			view.Key(0, ui.KeyEscape)
+			view.Frame()
+			if !view.Focused(keyLabel) || a.filter != tool || a.selected != tool+"/main" {
+				t.Fatal("Escape did not restore the account key and Overview state")
 			}
 		})
 	}

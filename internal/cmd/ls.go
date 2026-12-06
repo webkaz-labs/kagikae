@@ -289,6 +289,9 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 		items[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, captured[i], now)
 	}
 	if cachedOnly && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1" {
+		for i, acc := range captured {
+			items[i].QuotaGeneration = accountGeneration(acc.CapturedAt)
+		}
 		if history, err := readQuotaHistory(app.quotaHistoryFile(), now); err == nil && len(history.Samples) > 0 {
 			projected := overviewQuotaHistory(history.Samples, now)
 			for i, acc := range captured {

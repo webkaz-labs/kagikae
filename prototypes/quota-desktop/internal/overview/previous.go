@@ -52,6 +52,7 @@ func (a *App) replaceOverview(rows []Account) {
 	lost := false
 	now := a.Now()
 	for i, row := range rows {
+		var prior Account
 		if a.previousOverview != nil && row.Usage != nil {
 			for _, record := range a.previousOverview.Records {
 				if record.Tool == row.Tool && record.Name == row.Name && record.Source != row.Usage.Source {
@@ -64,6 +65,9 @@ func (a *App) replaceOverview(rows []Account) {
 		}
 		for _, old := range a.Accounts {
 			if row.key() == old.key() {
+				if a.live && !a.historyInvalid {
+					prior = old
+				}
 				if a.live && a.claudeSessionSnapshot.supplied &&
 					(old.GlobalMode == "shared" || old.GlobalMode == "isolated") &&
 					(row.GlobalMode == "shared" || row.GlobalMode == "isolated") &&
@@ -92,6 +96,7 @@ func (a *App) replaceOverview(rows []Account) {
 		}
 		// The projection remains independent of the retained display records.
 		rows[i].Usage = cloneReading(row.Usage)
+		rows[i].rememberedPeriods = rememberClaudePeriods(row, prior, now)
 	}
 	if invalid {
 		a.discardPrevious()

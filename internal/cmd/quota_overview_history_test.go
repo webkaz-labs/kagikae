@@ -39,6 +39,9 @@ func TestCachedOverviewProjectsBoundedHistoryWithoutSampling(t *testing.T) {
 		t.Fatalf("cached overview mixed observed quota, generations, or history: %+v, %v", items, err)
 	}
 	f := items[0].QuotaHistory[0]
+	if items[0].QuotaGeneration != accountGeneration(start) || items[1].QuotaGeneration != accountGeneration(start) {
+		t.Fatal("the overview needs the current registration even for an account with no history")
+	}
 	if len(f.Trend) != 3 || f.State != constants.ForecastNumeric || f.SecondsToLimit == nil || !f.ResetsAt.Equal(reset) {
 		t.Fatalf("expected three dated observations and an estimate bounded by the first reset: %+v", f)
 	}
@@ -49,6 +52,8 @@ func TestCachedOverviewProjectsBoundedHistoryWithoutSampling(t *testing.T) {
 	})
 	var snapshot quotaSnapshot
 	if code != constants.ExitOK || json.Unmarshal([]byte(raw), &snapshot) != nil || len(snapshot.Accounts) != 2 ||
+		snapshot.Accounts[0].QuotaGeneration != items[0].QuotaGeneration ||
+		snapshot.Accounts[1].QuotaGeneration != items[1].QuotaGeneration ||
 		len(snapshot.Accounts[0].QuotaHistory) != 1 || len(snapshot.Accounts[1].QuotaHistory) != 0 || len(snapshot.Accounts[0].Forecasts) != 0 {
 		t.Fatalf("local watch promoted history into a live forecast or missed it: %s", raw)
 	}

@@ -133,6 +133,8 @@ type App struct {
 	reloginGuideOrigin               reloginGuideOrigin
 	reloginOverviewOpen              bool
 	reloginOverviewAll               bool
+	inlineReloginKey                 string
+	inlineReloginAnchor              ui.Rect
 	browserRelogin                   *browserRelogin
 	chromeMapping                    *chromeMapping
 	browserApprovalOutcomes          map[string]*browserRelogin
@@ -288,6 +290,7 @@ func (a *App) Close() {
 func (a *App) QuotaHandoff() *runner.QuotaHandoff { return &a.quotaHandoff }
 
 func (a *App) CloseOverview() {
+	a.closeInlineRelogin()
 	a.clearOverviewTransientState()
 	a.cancelQuickSwitchRead()
 	a.cancelOverviewRead()
@@ -487,7 +490,7 @@ func (a *App) closeManagement(keepWaitObservation bool) {
 	a.claudeSessionFilter = ""
 	a.managementReloginGuide = false
 	a.managementBatchRelogin = nil
-	a.discardBrowserReloginReview()
+	a.discardBrowserReloginReview(false)
 	a.managementSwitchMode = switchShared
 	a.DismissClaudeParent()
 	a.closeClaudeTimeline()

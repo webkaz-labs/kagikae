@@ -104,6 +104,9 @@ limits also show the local reset time. After a recorded reset, a small reset
 glyph and an empty track take the place of usage. A Claude weekly window can
 show an approximate time until the next scheduled reset. Open the row for the
 previous reading.
+If a Claude refresh omits one window, a saved reading tied to that registration
+can keep its original reset visible. A clock identifies a previous measurement
+that still has a future reset. The next measurement takes its place.
 The search icon or Command+F (Ctrl+F on Windows and Linux) narrows the current
 tool filter by account name. Search uses case-insensitive partial matching.
 Command+K (Ctrl+K on Windows and Linux) opens the command palette when
@@ -153,6 +156,8 @@ selected name room and groups its authentication actions and status icons.
 In Management, settings are grouped by purpose. Compact actions sit beside
 their setting when there is room. In smaller windows or at larger text sizes,
 actions can move below the label and status. Hover over an icon for its action name.
+On macOS, the window controls sit in the header above the sidebar and content.
+Drag the free space in the header to move the window.
 Open **Reading details** for exact status and timestamps. Global switching
 has its own panel beside them at wider sizes and below them in a narrow
 layout or with larger text. Review the switch plan to see its impact before
@@ -579,8 +584,12 @@ With no CLI connected, **Try batch re-login** in Management → Account
 lets you select fictional accounts and review approval, failure, and skip
 results one account at a time. The demo stays within the window.
 
-Each connected Claude and Codex account row has a key that opens its guide
-directly, regardless of the global selection. A highlighted key indicates an
+Each connected Claude and Codex account row has a key, regardless of the
+global selection. On macOS it opens re-login beside the row. Review the login
+destination, then confirm the update. The app brings the reviewed Chrome profile
+forward when approval is needed. Close the panel with Escape to return to the key.
+**Advanced options in Management** opens profile setup, other destinations and
+terminal recovery. A highlighted key indicates an
 expiry warning, a saved approval waiting to be applied or, when browser sign-in
 is available, stale credentials or a rejected usage request. Other rows use a neutral key.
 **Recover from the terminal** expands the instructions for shared and
@@ -833,6 +842,8 @@ Codexの観測で待機を確認すると、パネルに件数・観測時刻・
 「—」で記録がない枠を示します。Codex は記録に含まれる利用枠を表示します。
 取得した使用率の横にリセットまでの時間を表示します。100%に達した枠では時刻も表示します。
 記録されたリセット時刻を過ぎた枠はリセットの印と空のバーで示し、以前の使用率は行の詳細で確認できます。
+Claude の再取得で片方の枠が抜けたときも、同じ登録に照合できた前回の記録があれば、リセットの情報を表示します。
+時刻がまだ先の記録には時計の印を付け、新しい計測が入ると切り替えます。
 アカウントを照合できた Claude のステータスライン記録では、起動時から表示します。
 Claude の週間枠では、記録されたリセットの1週間後を目安として表示し、日時をツールチップで確認できます。
 行を開くと、リセット・取得時刻・予測を詳しく確認できます。ツールチップにも

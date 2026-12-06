@@ -31,6 +31,7 @@ func TestClaudeGlobalReloginGuideCopiesExactScope(t *testing.T) {
 	if err := view.Click(a.text("reloginGuide") + " · claude / side"); err != nil {
 		t.Fatal(err)
 	}
+	openAdvancedReloginIfAvailable(t, a, view)
 	guide := ui.NewTester(a.ManagementView, 360, 600)
 	copyLabel := a.text("reloginClaudeGlobalCopy")
 	if runtime.GOOS == "darwin" {
@@ -109,15 +110,78 @@ func TestOverviewRejectedRequestOffersReloginWithFreshCapture(t *testing.T) {
 			if err := overview.Click(a.text("reloginGuide") + " · " + tool + " / side"); err != nil {
 				t.Fatal(err)
 			}
-			management := ui.NewTester(a.ManagementView, 360, 600)
-			if !management.HasText(a.text("reloginRequestRejected")) || !management.HasText(a.text("reloginBrowserReview")) {
-				t.Fatal("rejected request did not lead to the account's browser guide", management.Texts())
+			if !overview.HasText(a.text("reloginRequestRejected")) || !overview.HasText(a.text("reloginBrowserReview")) {
+				t.Fatal("rejected request did not lead to the account's panel", overview.Texts())
 			}
-			if tool == "codex" && (!management.HasText(a.loginStatusDescription(row)) || !management.HasText(a.text("authOK"))) {
-				t.Fatal("the rejected request obscured Codex login or saved status", management.Texts())
+			if tool == "codex" && (!overview.HasText(a.loginStatusDescription(row)) || !overview.HasText(a.text("authOK"))) {
+				t.Fatal("the rejected request obscured Codex login or saved status", overview.Texts())
 			}
 		})
 	}
+}
+
+func openAdvancedReloginIfAvailable(t *testing.T, a *App, overview *ui.Tester) {
+	t.Helper()
+	if runtime.GOOS == "darwin" {
+		if err := overview.Click(a.text("reloginAdvanced")); err != nil {
+			t.Fatal(err, overview.Texts())
+		}
+	}
+}
+
+func TestOverviewInlineReloginPreservesScrolledAccount(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("navigation invoked the runner")
+		return runner.ReadResult{}, errRead
+	})
+	a.Publish = func(func()) { t.Error("navigation published a CLI result") }
+	opened := false
+	a.Manage = func() { opened = true }
+	a.ReturnOverview = func() {
+		a.HideManagement()
+		a.RestoreManagementFocus()
+		opened = false
+	}
+	a.Accounts = manyAccountRows()
+	a.chooseFilter("codex")
+	overview := ui.NewTester(a.View, 360, 500)
+	list, _ := overview.AccessByRole(ui.RoleList, a.text("accounts"))
+	overview.Scroll(180, list.Bounds.Y+30, 0, 500.375)
+	account := firstWholeAccountInViewport(t, a, overview)
+	top := accountViewportTop(t, a, overview, account)
+	if a.listScroll.Y <= 0 {
+		t.Fatal("fixture did not scroll")
+	}
+	keyLabel := a.text("reloginGuide") + " · " + strings.Replace(account, "/", " / ", 1)
+	assertReturn := func() {
+		t.Helper()
+		overview.Frame()
+		if got := accountViewportTop(t, a, overview, account); math.Abs(float64(got-top)) > 1 ||
+			!overview.Focused(keyLabel) || a.filter != "codex" || opened {
+			t.Fatalf("return moved the account from %.3f to %.3f or lost filter or focus", top, got)
+		}
+	}
+	if err := overview.Click(keyLabel); err != nil {
+		t.Fatal(err)
+	}
+	if err := overview.Click(a.text("closeReloginPanel")); err != nil {
+		t.Fatal(err)
+	}
+	assertReturn()
+
+	overview.Key(0, ui.KeyEnter)
+	openAdvancedReloginIfAvailable(t, a, overview)
+	management := ui.NewTester(a.ManagementView, 360, 600)
+	if !opened || a.managementOrigin != reloginGuidePrefix+account || !management.HasText(a.text("reloginBrowserReview")) {
+		t.Fatal("Advanced did not open the exact account guide", management.Texts())
+	}
+	if err := management.Click(a.text("managementOverview")); err != nil {
+		t.Fatal(err)
+	}
+	assertReturn()
 }
 
 func TestReloginGuideNavigation(t *testing.T) {
@@ -171,6 +235,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if err := overview.Click(label); err != nil {
 				t.Fatal(err)
 			}
+			openAdvancedReloginIfAvailable(t, a, overview)
 			management := ui.NewTester(a.ManagementView, tc.width, 600)
 			if !opened || a.managementSection != managementAccount || a.managementOrigin != reloginGuidePrefix+target.key() || !management.Focused(a.text("managementOverview")) {
 				t.Fatal("did not open exact account with return focus")
@@ -239,6 +304,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 				t.Fatal("return lost overview filter, disclosure, selection or guidance focus")
 			}
 			overview.Key(0, ui.KeyEnter)
+			openAdvancedReloginIfAvailable(t, a, overview)
 			management.Frame()
 			if !opened || management.HasText("kae relogin "+tc.tool) {
 				t.Fatal("keyboard activation did not reopen the guide with terminal help collapsed")
@@ -265,6 +331,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 				t.Fatal("a healthy, non-global account should keep its neutral key and return focus")
 			}
 			overview.Key(0, ui.KeyEnter)
+			openAdvancedReloginIfAvailable(t, a, overview)
 			management.Frame()
 			if !opened || a.managementOrigin != reloginGuidePrefix+target.key() || target.Active ||
 				!management.HasText(a.text("reloginCLIHelp")) {

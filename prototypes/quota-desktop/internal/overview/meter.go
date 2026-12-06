@@ -272,7 +272,7 @@ func overviewMissingPeriods(row Account, windows []Window) []string {
 		}) {
 			continue
 		}
-		missing = append(missing, windowName(Window{ID: slot.id}))
+		missing = append(missing, slot.id)
 	}
 	return missing
 }
@@ -301,6 +301,8 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 			for _, slot := range slots {
 				if slot.index >= 0 {
 					a.overviewMeter(c, row, windows[slot.index], true, old, now)
+				} else if remembered, ok := row.rememberedPeriod(slot.id); ok {
+					a.rememberedQuotaMeter(c, row, remembered, now)
 				} else {
 					a.overviewMeter(c, row, Window{ID: slot.id}, false, old, now)
 				}
@@ -314,7 +316,8 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 	period := windowName(w)
 	elapsed := present && !w.ResetsAt.IsZero() && !w.ResetsAt.After(now)
 	if elapsed {
-		a.overviewResetMeter(c, row, w, now)
+		estimate, estimatedTime := a.nextWeeklyReset(row, w, now)
+		a.overviewResetMeter(c, w, estimate, estimatedTime)
 		return
 	}
 	countingDown := present && !old && w.Used < 100 && w.ResetsAt.After(now)
@@ -387,10 +390,9 @@ func overviewEmptyTrack(c *ui.Context, color ui.Color) ui.Element {
 	return ui.Box(c).Height(t.Space(.75)).Radius(t.Space(.375)).Background(color).AccessHidden(true)
 }
 
-func (a *App) overviewResetMeter(c *ui.Context, row Account, w Window, now time.Time) {
+func (a *App) overviewResetMeter(c *ui.Context, w Window, estimate, estimatedTime string) {
 	t := c.Theme()
 	status := a.text("quotaResetElapsed")
-	estimate, estimatedTime := a.nextWeeklyReset(row, w, now)
 	description := a.recordedResetDescription(w.ResetsAt)
 	if estimatedTime != "" {
 		description += " · " + estimatedTime
@@ -410,7 +412,7 @@ func (a *App) overviewResetMeter(c *ui.Context, row Account, w Window, now time.
 				countdown.Grow(1)
 			}
 			ui.Icon(c, actionIcons["refresh"]).Size(t.Rem(.85), t.Rem(.85)).Shrink(0).
-				Label(windowName(w) + " " + status).Description(description).Tooltip(status + " · " + description)
+				Role(ui.RoleImage).Label(windowName(w) + " " + status).Description(description).Tooltip(status + " · " + description)
 		})
 		if !inlineTrack {
 			overviewEmptyTrack(c, track).FillWidth()

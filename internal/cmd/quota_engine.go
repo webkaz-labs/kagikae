@@ -46,6 +46,7 @@ type quotaAccount struct {
 	Usage                 *usageJSON            `json:"usage,omitempty"`
 	Forecasts             []usagelimit.Forecast `json:"forecasts"`
 	QuotaHistory          []usagelimit.Forecast `json:"quota_history,omitempty"`
+	QuotaGeneration       string                `json:"quota_generation,omitempty"`
 
 	generation        string
 	liveFileFailure   quotaLiveFileFailure

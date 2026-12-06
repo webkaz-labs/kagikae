@@ -89,7 +89,8 @@ type quotaAccount struct {
 	Usage                 *Reading   `json:"usage,omitempty"`
 	Forecasts             []Forecast `json:"forecasts"`
 
-	QuotaHistory quotaOverviewHistory `json:"quota_history,omitempty"`
+	QuotaHistory    quotaOverviewHistory `json:"quota_history,omitempty"`
+	QuotaGeneration quotaRecordTime      `json:"quota_generation,omitzero"`
 }
 type quotaSnapshot struct {
 	Phase             string               `json:"phase,omitempty"`
@@ -209,6 +210,9 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 	for i := range v.Accounts {
 		a := &v.Accounts[i]
 		a.QuotaHistory = a.QuotaHistory.through(recordTimeLimit)
+		if a.QuotaGeneration.After(recordTimeLimit) {
+			a.QuotaGeneration = quotaRecordTime{}
+		}
 		if a.Tool != "claude" || a.SharedConfigLoginAt.After(recordTimeLimit) {
 			a.SharedConfigLoginAt = time.Time{}
 		}

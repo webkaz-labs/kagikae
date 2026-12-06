@@ -92,7 +92,7 @@ func (a *App) setManagementSection(section managementSection) {
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
 	a.managementBatchRelogin = nil
-	a.discardBrowserReloginReview()
+	a.discardBrowserReloginReview(false)
 	a.projectAccountReturn = nil
 	a.DismissClaudeParent()
 	a.closeClaudeTimeline()
@@ -215,9 +215,13 @@ func (a *App) reloginRowWarns(row Account) bool {
 		(credential == "stale" || row.RequestAuthentication == quotaRequestAuthRejected)
 }
 
-func (a *App) openReloginGuide(key string) {
+func (a *App) openReloginGuide(key string, anchor ui.Rect) {
 	for _, row := range a.visibleAccounts() {
 		if row.key() == key && a.reloginGuideAvailable(row) {
+			if a.canBrowserRelogin(row) {
+				a.openInlineRelogin(row, anchor)
+				return
+			}
 			a.showReloginGuide(key, reloginFromOverview)
 			return
 		}
@@ -632,20 +636,29 @@ func (a *App) ManagementView(c *ui.Context) {
 		root.Grid().ColumnTracks(ui.Fixed(railWidth), ui.Fr(1)).RowTracks(ui.FitContent(), ui.Fr(1))
 	}
 	overviewPanelBackground(c, root, background)
-	overviewTextSurface(root, background).Children(func() {
+	overviewTextSurface(root, background)
+	switch background {
+	case OverviewStandard:
+		root.Background(t.Surface)
+	case OverviewTranslucent:
+		root.Background(t.Surface.Alpha(.91))
+	}
+	root.Children(func() {
 		if background == OverviewGlass {
 			overviewGlassBezel(c)
 		}
 		header := ui.Column(c.Key("management-header")).FillWidth()
-		if background != OverviewStandard {
-			fill, _ := overviewRaisedSurface(c, background)
-			header.Background(fill)
-		}
 		if rail {
-			header.ColumnStart(2).RowStart(1)
+			header.ColumnStart(1).ColumnSpan(2).RowStart(1)
 		}
 		header.Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(t.Space(1), t.Space(3)).Gap(t.Space(1)).Children(func() {
+			bar := c.TitleBar()
+			row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).
+				Padding(t.Space(1), bar.Right+t.Space(3), t.Space(1), bar.Left+t.Space(3))
+			if bar != (ui.TitleBar{}) {
+				row.MinHeight(max(bar.Height, bar.Bottom)).DragWindow()
+			}
+			row.Children(func() {
 				if a.projectAccountReturn != nil {
 					back := managementIconAction(c.Key(projectAccountBackFocus), "back", a.text("projectAccountBack")).
 						FocusBind(&a.managementFocusTarget, projectAccountBackFocus).HandleInput(ignoreRepeatedActivation).OnClick(a.returnToProjectAccountOrigin)
@@ -676,18 +689,28 @@ func (a *App) ManagementView(c *ui.Context) {
 				})
 			})
 			if notice != "" {
-				ui.Text(c, a.text(notice)).FillWidth().Padding(0, t.Space(3), t.Space(1)).TextColor(t.Warning).FontSize(t.Rem(.85))
+				overviewTextSurface(ui.Text(c, a.text(notice)), background).
+					FillWidth().Padding(0, t.Space(3), t.Space(1)).TextColor(t.Warning).FontSize(t.Rem(.85))
 			}
 			if a.Collector != nil && a.managementCollectionPinned() {
 				role, color := ui.RoleStatus, t.TextMuted
 				if a.collectionWarning || a.collectionState == "clearFailed" || a.collectionState == "prefsFailed" || a.collectionState == "unavailable" {
 					role, color = ui.RoleAlert, t.Warning
 				}
-				ui.Text(c, a.collectionStatus()).FillWidth().Padding(0, t.Space(3), t.Space(1)).FontSize(t.Rem(.8)).TextColor(color).Role(role)
+				overviewTextSurface(ui.Text(c, a.collectionStatus()), background).
+					FillWidth().Padding(0, t.Space(3), t.Space(1)).FontSize(t.Rem(.8)).TextColor(color).Role(role)
 			}
 		})
 		activeTab, tabLabel := a.managementTabs(c.Key("management-tabs"), rail)
 		panel := ui.Column(c.Key("management-panel")).Grow(1).FillWidth().Role(ui.RoleTabPanel).Label(tabLabel)
+		fill := t.Background
+		if t.Dark && !c.Preferences().HighContrast {
+			fill = fill.Mix(t.Surface, .4)
+		}
+		if background != OverviewStandard {
+			fill = fill.Alpha(.24)
+		}
+		panel.Background(fill)
 		if rail {
 			panel.ColumnStart(2).RowStart(2).MinWidth(0).MinHeight(0)
 		}

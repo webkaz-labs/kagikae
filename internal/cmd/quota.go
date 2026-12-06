@@ -283,9 +283,11 @@ func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-
 	project := func() (quotaSnapshot, error) {
 		report, err := app.localQuotaSnapshot(ctx, &owners)
 		if err == nil && reportOverviewHistory {
-			if history, err := readQuotaHistory(app.quotaHistoryFile(), report.ObservedAt); err == nil {
-				report.addOverviewHistory(history.Samples)
+			history, historyErr := readQuotaHistory(app.quotaHistoryFile(), report.ObservedAt)
+			if historyErr != nil {
+				history.Samples = nil
 			}
+			report.addOverviewHistory(history.Samples)
 		}
 		return report, err
 	}

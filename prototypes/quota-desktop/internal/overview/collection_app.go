@@ -109,7 +109,8 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			Credential: source.Credential, ReloginBy: source.ReloginBy,
 			SharedConfigLoginAt: source.SharedConfigLoginAt,
 			Usage:               source.Usage, Forecasts: source.Forecasts, QuotaHistory: source.QuotaHistory,
-			QuotaState: source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
+			QuotaGeneration: source.QuotaGeneration,
+			QuotaState:      source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
 			LiveFileStatus:         source.LiveFileStatus,
 			ManagedLogin:           source.ManagedLogin,
 			quotaRefreshProjection: snapshot.RefreshProjection && isSharedTarget,
@@ -256,6 +257,9 @@ func (a *App) ClearCollection() {
 	}
 	a.CloseOverview()
 	a.discardPrevious()
+	for i := range a.Accounts {
+		a.Accounts[i].rememberedPeriods = nil
+	}
 	a.historyInvalid = true
 	a.collectionEnabled = false
 	a.suspendCollection("clearing")
@@ -288,6 +292,7 @@ func (a *App) ClearCollection() {
 			if err == nil {
 				for i := range a.Accounts {
 					a.Accounts[i].Forecasts = nil
+					a.Accounts[i].QuotaHistory = nil
 				}
 			}
 		})
@@ -329,6 +334,11 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		}
 	}
 	for _, row := range a.Accounts {
+		for _, period := range row.rememberedPeriods {
+			if untilReset := period.ResetsAt.Sub(now); untilReset > 0 {
+				delay = min(delay, untilReset)
+			}
+		}
 		if row.Usage == nil {
 			continue
 		}

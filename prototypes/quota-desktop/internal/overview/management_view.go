@@ -108,16 +108,13 @@ func (a *App) managementTabs(c *ui.Context, rail bool) (current ui.Element, curr
 	tabs := ui.TabsBase(c, &selected, len(managementSections))
 	list := tabs.List.Label(a.text("managementNavigation")).FillWidth().Gap(t.Space(1))
 	background := a.effectiveOverviewBackground(c)
-	fill, edge := overviewRaisedSurface(c, background)
 	if rail {
-		list.Column().ColumnStart(1).RowStart(1).RowSpan(-1).AlignItems(ui.Stretch).
+		_, edge := overviewRaisedSurface(c, background)
+		list.Column().ColumnStart(1).RowStart(2).AlignItems(ui.Stretch).
 			Orientation(ui.Vertical).FocusGroup(ui.Vertical).Padding(t.Space(3), t.Space(2)).
-			Background(fill).BorderColor(edge).BorderEndWidth(1)
+			BorderColor(edge).BorderEndWidth(1)
 	} else {
 		list.Wrap().Padding(0, t.Space(3), t.Space(1))
-		if background != OverviewStandard {
-			list.Background(fill)
-		}
 	}
 	list.OnChange(func() { activate(selected) }).Children(func() {
 		for i, section := range managementSections {
@@ -454,7 +451,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		ui.Text(c, a.text("reloginScope")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	})
 	if a.canBrowserRelogin(row) {
-		a.browserReloginView(c, row)
+		a.browserReloginView(c, row, false)
 		if action := a.browserReloginFor(row.key()); action != nil && action.status == "reloginBrowserApplyUnknown" {
 			return
 		}

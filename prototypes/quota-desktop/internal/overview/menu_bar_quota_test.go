@@ -558,7 +558,7 @@ func TestMenuBarQuotaRestoresWhenPreviewIsDismissed(t *testing.T) {
 	}
 	restored := false
 	a.MenuBarQuotaChanged = func() { restored = a.MenuBarQuota().Periods[0].Known }
-	a.discardBrowserReloginReview()
+	a.discardBrowserReloginReview(false)
 	if ctx.Err() == nil || !restored {
 		t.Fatal("dismissing the preview must cancel the worker and restore the gauge immediately")
 	}

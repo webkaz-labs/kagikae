@@ -9,11 +9,103 @@ import (
 )
 
 const (
-	reloginSummaryKey       = "relogin-summary"
-	reloginQuickKey         = "relogin-quick"
-	reloginSummaryBackKey   = "relogin-summary-back"
-	reloginSummaryRowPrefix = "relogin-summary:"
+	reloginSummaryKey          = "relogin-summary"
+	reloginQuickKey            = "relogin-quick"
+	reloginSummaryBackKey      = "relogin-summary-back"
+	reloginSummaryRowPrefix    = "relogin-summary:"
+	inlineReloginAdvancedFocus = "inline-relogin-advanced"
 )
+
+func (a *App) inlineReloginAccount() (Account, bool) {
+	if a.inlineReloginKey != "" {
+		for _, row := range a.visibleAccounts() {
+			if row.key() == a.inlineReloginKey && a.reloginGuideAvailable(row) && a.canBrowserRelogin(row) {
+				return row, true
+			}
+		}
+	}
+	return Account{}, false
+}
+
+func (a *App) openInlineRelogin(row Account, anchor ui.Rect) {
+	a.reloginGuideGeneration++
+	a.inlineReloginKey = row.key()
+	a.inlineReloginAnchor = anchor
+	a.focusTarget = browserPrimaryFocus
+	if action := a.browserReloginFor(row.key()); action != nil {
+		if action.cancel != nil && action.mode != "preview" {
+			a.focusTarget = browserCancelFocus
+		} else if action.status == "reloginBrowserApplyUnknown" {
+			a.focusTarget = inlineReloginAdvancedFocus
+		}
+	}
+}
+
+func (a *App) closeInlineRelogin() {
+	if key := a.inlineReloginKey; key != "" {
+		a.inlineReloginKey = ""
+		a.inlineReloginAnchor = ui.Rect{}
+		a.discardBrowserReloginReview(true)
+		a.focusTarget = a.reloginGuideFocus(key)
+	}
+}
+
+func (a *App) inlineReloginPanel(c *ui.Context, row Account, background OverviewBackground) {
+	t := c.Theme()
+	title := a.text("reloginAction") + " · " + row.Tool + " / " + row.Name
+	fill, edge := overviewRaisedSurface(c, background)
+	_, height := c.Size()
+	ui.Overlay(c, func() {
+		backdrop := ui.Box(c.Key("inline-relogin-backdrop")).Absolute().Top(0).Right(0).Bottom(0).Left(0).Modal()
+		if backdrop.OverlayShortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
+			a.closeInlineRelogin()
+			return
+		}
+		inset := t.Space(2)
+		backdrop.Children(func() {
+			panel := ui.Column(c.Key(row.key())).Absolute().Left(inset).Right(inset).
+				Radius(t.Radius*2).Clip().Background(fill).Border(1, edge).
+				Shadow(0, 2, 10, 0, t.Background.Alpha(.55)).Role(ui.RoleDialog).Label(title)
+			anchor := a.inlineReloginAnchor
+			above, below := anchor.Y-2*inset, height-anchor.Y-anchor.H-2*inset
+			switch {
+			case anchor.H == 0 || max(above, below) < t.Rem(13):
+				panel.Bottom(inset).MaxHeightPercent(85)
+			case below >= above:
+				panel.Top(anchor.Y + anchor.H + inset).MaxHeight(below)
+			default:
+				panel.Bottom(height - anchor.Y + inset).MaxHeight(above)
+			}
+			panel.Children(func() {
+				ui.Row(c).FillWidth().Padding(t.Space(1), inset).Gap(t.Space(1)).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Text(c, title).Bold().Grow(1).Role(ui.RoleHeading).Level(2)
+					actionButton(c.Key("inline-relogin-close"), "close", a.text("closeReloginPanel"), false).
+						HandleInput(ignoreRepeatedActivation).OnClick(a.closeInlineRelogin)
+				})
+				ui.Scroll(c.Key("inline-relogin-content")).FillWidth().MinHeight(0).Shrink(1).Children(func() {
+					ui.Column(c).FillWidth().Padding(0, inset, inset).Gap(t.Space(1)).Children(func() {
+						if row.Tool == "codex" {
+							ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85))
+						}
+						ui.Text(c, a.credentialSummary(row)).FontSize(t.Rem(.85))
+						if row.RequestAuthentication == quotaRequestAuthRejected {
+							ui.Text(c, a.text("reloginRequestRejected")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+						}
+						ui.Text(c, a.text("reloginInlineScope")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+						a.browserReloginView(c, row, true)
+						actionButton(c.Key(inlineReloginAdvancedFocus), "settings", a.text("reloginAdvanced"), true).
+							FocusBind(&a.focusTarget, inlineReloginAdvancedFocus).HandleInput(ignoreRepeatedActivation).OnClick(func() {
+							if current, ok := a.inlineReloginAccount(); ok && current.key() == row.key() {
+								a.closeInlineRelogin()
+								a.showReloginGuide(row.key(), reloginFromOverview)
+							}
+						})
+					})
+				})
+			})
+		})
+	})
+}
 
 func (a *App) isReloginOverviewCandidate(row Account) bool {
 	credential := savedCredentialForReloginWarning(row)

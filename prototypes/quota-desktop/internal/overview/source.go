@@ -59,6 +59,9 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 	for i := range report.Accounts {
 		a := &report.Accounts[i]
 		a.QuotaHistory = a.QuotaHistory.through(now)
+		if a.QuotaGeneration.After(now) {
+			a.QuotaGeneration = quotaRecordTime{}
+		}
 		if !tools[a.Tool] || !safeName.MatchString(a.Name) || seen[a.key()] {
 			return accountResult{}, errRead
 		}

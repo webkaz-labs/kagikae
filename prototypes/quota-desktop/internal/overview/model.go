@@ -40,6 +40,8 @@ type Account struct {
 	Usage                 *Reading   `json:"usage"`
 
 	QuotaHistory           quotaOverviewHistory `json:"quota_history,omitempty"`
+	QuotaGeneration        quotaRecordTime      `json:"quota_generation,omitzero"`
+	rememberedPeriods      []rememberedQuotaPeriod
 	quotaRefreshProjection bool
 }
 

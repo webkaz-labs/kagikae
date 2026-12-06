@@ -34,6 +34,7 @@ type browserRelogin struct {
 	profileReviewed, approvalPending         bool
 	dedicatedMissing, prepareOnRelogin       bool
 	claudeApplySupported                     bool
+	inline                                   bool
 	guide                                    uint64
 	switcher                                 *Switcher
 }
@@ -72,19 +73,23 @@ func (a *App) browserReloginFor(key string) *browserRelogin {
 	return a.browserApprovalOutcomes[key]
 }
 
-func (a *App) browserReloginApplyMode(row Account) string {
+func (a *App) browserReloginApplyMode(row Account, inline bool) string {
 	action := a.browserReloginFor(row.key())
 	if action == nil {
 		return ""
 	}
-	if row.Tool == "claude" && (action.guide != a.reloginGuideGeneration || action.switcher != a.Switcher) {
+	if (row.Tool == "claude" || action.mode == "preview") && !a.browserReloginReviewCurrent(action, inline) {
 		return ""
 	}
 	return action.applyMode()
 }
 
-func (a *App) discardBrowserReloginReview() {
-	if action := a.browserRelogin; action != nil && action.mode == "preview" {
+func (a *App) browserReloginReviewCurrent(action *browserRelogin, inline bool) bool {
+	return action.inline == inline && action.guide == a.reloginGuideGeneration && action.switcher == a.Switcher
+}
+
+func (a *App) discardBrowserReloginReview(inline bool) {
+	if action := a.browserRelogin; action != nil && action.mode == "preview" && action.inline == inline {
 		if action.cancel != nil {
 			action.cancel()
 		}
@@ -99,27 +104,42 @@ func (a *App) canBrowserRelogin(row Account) bool {
 }
 
 func (a *App) startBrowserRelogin(row Account, mode string) {
-	a.runBrowserRelogin(row, mode, false)
+	a.runBrowserRelogin(row, mode, false, false)
 }
 
-func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
+func (a *App) browserReloginPresented(key string, inline bool) bool {
+	if inline {
+		row, ok := a.inlineReloginAccount()
+		return ok && row.key() == key
+	}
+	return a.managementReloginGuide && a.managementOrigin == reloginGuidePrefix+key
+}
+
+func (a *App) browserReloginFocus(inline bool) *string {
+	if inline {
+		return &a.focusTarget
+	}
+	return &a.managementFocusTarget
+}
+
+func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool) {
 	key := row.key()
 	saved := a.browserApprovalOutcomes[key]
 	if a.closed || !a.canBrowserRelogin(row) || a.collectionBusy || a.mutationRunning() ||
-		!a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+key ||
+		!a.browserReloginPresented(key, inline) ||
 		(saved != nil && (mode != browserApplyPrepared || saved.applyMode() != mode)) {
 		return
 	}
 	action := a.browserReloginFor(key)
 	guide := a.reloginGuideGeneration
-	mapped := action != nil && action.guide == guide && action.mapped
+	mapped := action != nil && action.inline == inline && action.guide == guide && action.mapped
 	args := []string{"relogin", row.Tool, row.Name, "--json"}
 	var chromeReview, preparedID string
 	switch mode {
 	case "preview":
 		args = append(args, "--scope", browserSharedScope, "--dry-run")
 	case "apply", browserApplyPrepared:
-		if row.Tool != "codex" || a.browserReloginApplyMode(row) != mode {
+		if row.Tool != "codex" || a.browserReloginApplyMode(row, inline) != mode {
 			return
 		}
 		args = append(args, "--scope", browserSharedScope)
@@ -130,15 +150,18 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 			chromeReview = action.chromeReview
 		}
 	case browserApplyClaude:
-		if row.Tool != "claude" || a.browserReloginApplyMode(row) != mode {
+		if row.Tool != "claude" || a.browserReloginApplyMode(row, inline) != mode {
 			return
 		}
 		args = append(args, "--scope", browserSharedScope)
 		chromeReview = action.chromeReview
 	case "verify":
+		if inline {
+			return
+		}
 		args = append(args, "--verify-browser")
 	case browserSetup:
-		if mapped {
+		if inline || mapped {
 			return
 		}
 		args = append(args, "--setup-browser")
@@ -150,13 +173,14 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 		timeout = 20 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	state := &browserRelogin{key: key, mode: mode, cancel: cancel, done: make(chan struct{})}
+	switcher, publish := a.Switcher, a.Publish
+	state := &browserRelogin{key: key, mode: mode, inline: inline, guide: guide, switcher: switcher, cancel: cancel, done: make(chan struct{})}
 	a.browserRelogin = state
 	a.notifyMenuBarQuotaChanged()
+	focus := a.browserReloginFocus(inline)
 	if mode != "preview" && !automatic {
-		a.managementFocusTarget = browserCancelFocus
+		*focus = browserCancelFocus
 	}
-	switcher, publish := a.Switcher, a.Publish
 	go func() {
 		raw, err := switcher.run(ctx, runner.ReadRequest{Binary: switcher.binary, Dir: filepath.Dir(switcher.binary), Args: args, BrowserRelogin: mode != "preview", ReviewedChromeProfile: chromeReview})
 		result := decodeBrowserRelogin(row, mode, raw, err)
@@ -165,6 +189,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 		}
 		result.guide = guide
 		result.switcher = switcher
+		result.inline = inline
 		if !result.profileReviewed {
 			result.mapped = result.mapped || mapped
 		}
@@ -188,14 +213,16 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic bool) {
 			}
 			if mode == "apply" && result.status == "reloginBrowserPrepared" && ctx.Err() == nil &&
 				a.Switcher == switcher && a.reloginGuideGeneration == guide {
-				a.runBrowserRelogin(row, browserApplyPrepared, true)
+				a.runBrowserRelogin(row, browserApplyPrepared, true, inline)
 				if a.browserRelogin != &result {
 					return
 				}
 			}
-			if a.managementReloginGuide && a.reloginGuideGeneration == guide &&
-				a.managementFocusTarget == browserCancelFocus {
-				a.managementFocusTarget = browserPrimaryFocus
+			if a.browserReloginPresented(key, inline) && (inline || a.reloginGuideGeneration == guide) && *focus == browserCancelFocus {
+				*focus = browserPrimaryFocus
+				if inline && result.status == "reloginBrowserApplyUnknown" {
+					*focus = inlineReloginAdvancedFocus
+				}
 			}
 			switch {
 			case result.status == "reloginBrowserApplied", result.status == "reloginBrowserClaudeApplied":
@@ -485,13 +512,13 @@ func (a *App) browserReloginHeader(c *ui.Context) {
 	}
 	if action.cancel != nil {
 		ui.Text(c, action.key).Bold()
-		a.browserReloginPendingView(c, action)
+		a.browserReloginPendingView(c, action, &a.managementFocusTarget)
 	} else if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+action.key {
 		ui.Text(c, action.key+" · "+a.text(action.status)).Role(ui.RoleStatus)
 	}
 }
 
-func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
+func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin, focus *string) {
 	key := "reloginBrowserWaiting"
 	if action.stopping {
 		key = "reloginBrowserStopping"
@@ -508,27 +535,34 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin) {
 		cancelKey = "reloginBrowserCancelSetup"
 	}
 	actionButton(c.Key(browserCancelFocus), "close", a.text(cancelKey), true).
-		FocusBind(&a.managementFocusTarget, browserCancelFocus).HandleInput(ignoreRepeatedActivation).
+		FocusBind(focus, browserCancelFocus).HandleInput(ignoreRepeatedActivation).
 		Disabled(action.stopping).OnClick(func() {
+		if a.browserRelogin != action || action.stopping {
+			return
+		}
 		action.stopping = true
 		action.cancel()
 	})
 }
 
-func (a *App) browserReloginView(c *ui.Context, row Account) {
+func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	t := c.Theme()
+	focus := a.browserReloginFocus(inline)
 	action := a.browserReloginFor(row.key())
-	if action != nil && action.status == "reloginBrowserSetupMapped" && action.guide != a.reloginGuideGeneration {
+	if action != nil && (action.mode == "preview" || action.status == "reloginBrowserSetupMapped") &&
+		!a.browserReloginReviewCurrent(action, inline) {
 		action = nil
 	}
-	applyMode := a.browserReloginApplyMode(row)
+	applyMode := a.browserReloginApplyMode(row, inline)
 	label, mode := "reloginBrowserReview", "preview"
 	needsSetup := false
 	if action != nil {
 		if action.cancel != nil {
 			if action.mode == "preview" {
 				ui.Text(c.Key(browserPrimaryFocus), a.text("reloginBrowserChecking")).Role(ui.RoleStatus).Focusable().
-					FocusBind(&a.managementFocusTarget, browserPrimaryFocus)
+					FocusBind(focus, browserPrimaryFocus)
+			} else if inline {
+				a.browserReloginPendingView(c, action, focus)
 			}
 			return
 		}
@@ -584,9 +618,12 @@ func (a *App) browserReloginView(c *ui.Context, row Account) {
 	}
 	busy := a.collectionBusy || a.mutationRunning()
 	ui.PrimaryButton(c.Key(browserPrimaryFocus), a.text(label)).AlignSelf(ui.Start).
-		FocusBind(&a.managementFocusTarget, browserPrimaryFocus).
+		FocusBind(focus, browserPrimaryFocus).
 		HandleInput(ignoreRepeatedActivation).Disabled(busy).
-		OnClick(func() { a.startBrowserRelogin(row, mode) })
+		OnClick(func() { a.runBrowserRelogin(row, mode, false, inline) })
+	if inline {
+		return
+	}
 	setupAvailable := applyMode != browserApplyPrepared && (action == nil || action.guide != a.reloginGuideGeneration || !action.mapped)
 	setup := func() {
 		actionButton(c.Key("relogin-browser-setup"), "settings", a.text("reloginBrowserSetup"), true).

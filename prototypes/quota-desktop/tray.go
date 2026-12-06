@@ -304,7 +304,11 @@ func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) s
 }
 
 func newManagementWindow(a *overview.App, tr func(string, string) string, hidden bool, material mygo.Vibrancy) *mygo.Window {
-	window := mygo.NewWindow(mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Hidden: hidden, Content: ui.View(a.ManagementView), Vibrancy: material})
+	opts := mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Hidden: hidden, Content: ui.View(a.ManagementView), Vibrancy: material}
+	if runtime.GOOS == "darwin" {
+		opts.TitleBarStyle = mygo.TitleBarHiddenInset
+	}
+	window := mygo.NewWindow(opts)
 	if material == mygo.VibrancyGlassClear {
 		window.SetActiveAppearance(true)
 	}

@@ -298,7 +298,7 @@ Acceptance checks:
   it. Missing or ambiguous observations show an unverified state. Details
   identify the scope and report the saved relogin deadline separately. The
   state applies to the observed server. Other sessions and stores have their
-  own authentication. The relogin control opens the guide in all three states. A foreground or manual refresh uses stored data. It clears the
+  own authentication. The row key opens re-login in all three states. A foreground or manual refresh uses stored data. It clears the
   displayed observation until a scheduled check reports it again. Stopping the
   watch also clears the observation. A background menu bar quota refresh keeps
   the observation for the same account and recorded selection unless the quota
@@ -359,7 +359,12 @@ Acceptance checks:
   control if the user has not moved focus. Holding Enter or Space through
   a status retry cannot submit a newly focused Claude choice. Renewal stays
   separate from quota collection and the deadline shown for each account.
-- On macOS, **Review login destination** is the account guide's initial action
+- On macOS, open the common re-login path beside its Overview row when space
+  allows. Keep the list and its scroll position in place. The modal panel
+  restores focus to its row key on Escape or Close. Keep an authorized sign-in
+  attached to the same account when the menu-bar panel hides as Chrome takes
+  focus. Use **Advanced options in Management** for profile settings, additional destinations
+  and recovery in Management. **Review login destination** is the initial action
   for Claude and Codex. Opening the guide uses the selected account already in
   memory. The button requests a read-only shared-config preview. The reviewed
   destination and profile precede a separate confirmation to update the login.
@@ -460,6 +465,10 @@ Acceptance checks:
   locations without growing the compact panel. Larger text remains reachable by scrolling. High
   contrast, a custom accent and 1.5× text scale are exercised with the native
   tester; actual OS assistive technology remains a desktop acceptance check.
+- In Management, the title area and sidebar share a surface. Use a slightly
+  deeper tone for content and a restrained divider. On macOS, inset the header
+  around the standard window controls and make its free space draggable. Keep
+  content and provider icons readable across solid and translucent appearances.
 - Startup creates a tray icon without opening a panel. Demo startup does not
   read the CLI or collection preference. An explicit CLI binary starts the owned
   watch after readiness unless the saved collection choice is stopped. The
@@ -757,6 +766,12 @@ date, weekday and time. During collection, a watch sample younger
 than ten minutes can still describe another window with a future reset.
 Account-owned Claude statusline windows carry recorded resets through the first
 overview load. Codex meters use the periods present in the reading.
+When a Claude projection omits a standard window, use its most recent recorded
+period from the same registered capture, when available. Use the original reset
+date, a clock with the saved measurement while that date is in the future, and
+the reset mark and empty track after it passes. A new measurement of the same
+window takes over. Keep remembered evidence out of current capacity, refresh
+eligibility and forecasts. The account detail identifies its original time.
 Foreground refresh continues to revalidate elapsed resets. An estimate can
 return when the watch publishes a new eligible sample. If a later projection loses those readings,
 retain at most one independent, collapsed previous-overview snapshot containing

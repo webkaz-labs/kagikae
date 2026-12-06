@@ -79,6 +79,22 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 			panel.Children(func() {
 				ui.Row(c).FillWidth().Padding(t.Space(1), inset).Gap(t.Space(1)).AlignItems(ui.Center).Shrink(0).Children(func() {
 					ui.Text(c, title).Bold().Grow(1).Role(ui.RoleHeading).Level(2)
+					label := a.text("reloginAdvanced")
+					advanced := actionButtonBase(c.Key(inlineReloginAdvancedFocus), "settings", label, false).
+						FocusBind(&a.focusTarget, inlineReloginAdvancedFocus).HandleInput(ignoreRepeatedActivation).OnClick(func() {
+						if current, ok := a.inlineReloginAccount(); ok && current.key() == row.key() {
+							a.closeInlineRelogin()
+							a.showReloginGuide(row.key(), reloginFromOverview)
+						}
+					})
+					ui.TooltipBase(c, advanced, func(tip ui.Element) {
+						tip.Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).
+							Background(t.Text).TextColor(t.Background).FontSize(t.Rem(.85)).
+							Children(func() { ui.Text(c, label) })
+						if tip.OverlayShortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
+							a.closeInlineRelogin()
+						}
+					})
 					actionButton(c.Key("inline-relogin-close"), "close", a.text("closeReloginPanel"), false).
 						HandleInput(ignoreRepeatedActivation).OnClick(a.closeInlineRelogin)
 				})
@@ -87,19 +103,12 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 						if row.Tool == "codex" {
 							ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85))
 						}
-						ui.Text(c, a.credentialSummary(row)).FontSize(t.Rem(.85))
+						ui.Text(c, a.text("reloginInlineScope")+" · "+a.credentialSummary(row)).
+							FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 						if row.RequestAuthentication == quotaRequestAuthRejected {
 							ui.Text(c, a.text("reloginRequestRejected")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
 						}
-						ui.Text(c, a.text("reloginInlineScope")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 						a.browserReloginView(c, row, true)
-						actionButton(c.Key(inlineReloginAdvancedFocus), "settings", a.text("reloginAdvanced"), true).
-							FocusBind(&a.focusTarget, inlineReloginAdvancedFocus).HandleInput(ignoreRepeatedActivation).OnClick(func() {
-							if current, ok := a.inlineReloginAccount(); ok && current.key() == row.key() {
-								a.closeInlineRelogin()
-								a.showReloginGuide(row.key(), reloginFromOverview)
-							}
-						})
 					})
 				})
 			})

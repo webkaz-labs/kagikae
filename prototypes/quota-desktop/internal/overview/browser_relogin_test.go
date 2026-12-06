@@ -602,10 +602,18 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	a.readForeground(true)
 	old.lines <- watchReport(codexLoginRequired)
 	oldWatch := receiveUpdate(t, updates)
-	a.managementReloginGuide = true
-	a.managementOrigin = reloginGuidePrefix + row.key()
-	a.browserRelogin = &browserRelogin{key: row.key(), status: "reloginBrowserReady"}
-	a.startBrowserRelogin(row, "apply")
+	a.Manage = func() { t.Fatal("inline relogin opened Management") }
+	view := ui.NewTester(a.View, 450, 500)
+	keyLabel := a.text("reloginGuide") + " · codex / main"
+	if err := view.Click(keyLabel); err != nil {
+		t.Fatal(err)
+	}
+	a.browserRelogin = &browserRelogin{key: row.key(), status: "reloginBrowserReady", inline: true}
+	view.Frame()
+	if err := view.Click(a.text("reloginBrowserStart")); err != nil {
+		t.Fatal(err)
+	}
+	a.HideOverview()
 	receiveUpdate(t, updates)()
 	oldRenewal()
 	oldWatch()
@@ -623,7 +631,14 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 		return a.Accounts[0].ManagedLogin == codexLoginSignedIn &&
 			slices.Equal(a.automaticRenewal.report.pendingBrowserAccounts, []string{"alt"})
 	})
-	view := ui.NewTester(a.View, 450, 500)
+	view.Frame()
+	if !view.HasText(a.text("reloginBrowserApplied")) {
+		t.Fatal("reopening Overview lost the outcome during the watch restart", view.Texts())
+	}
+	view.Key(0, ui.KeyEscape)
+	if !view.Focused(keyLabel) {
+		t.Fatal("Escape did not return focus to the account key", view.Texts())
+	}
 	if description := accountDisclosure(t, view, "codex / main").Description; !strings.Contains(description, "ログイン済み") ||
 		strings.Contains(description, "承認待ち") || strings.Contains(description, "再ログインが必要") {
 		t.Fatal("overview did not show the new observation", description)

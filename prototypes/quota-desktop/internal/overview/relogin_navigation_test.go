@@ -147,7 +147,13 @@ func TestOverviewInlineReloginPreservesScrolledAccount(t *testing.T) {
 	}
 	a.Accounts = manyAccountRows()
 	a.chooseFilter("codex")
-	overview := ui.NewTester(a.View, 360, 500)
+	a.Japanese = true
+	overview := ui.NewTesterWith(func(c *ui.Context) {
+		theme := *c.Theme()
+		theme.TooltipDelay = -1
+		c.SetTheme(&theme)
+		a.View(c)
+	}, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
 	list, _ := overview.AccessByRole(ui.RoleList, a.text("accounts"))
 	overview.Scroll(180, list.Bounds.Y+30, 0, 500.375)
 	account := firstWholeAccountInViewport(t, a, overview)
@@ -169,6 +175,23 @@ func TestOverviewInlineReloginPreservesScrolledAccount(t *testing.T) {
 	}
 	if err := overview.Click(a.text("closeReloginPanel")); err != nil {
 		t.Fatal(err)
+	}
+	assertReturn()
+
+	overview.Key(0, ui.KeyEnter)
+	label := a.text("reloginAdvanced")
+	advanced, found := overview.AccessByRole(ui.RoleButton, label)
+	if !found || advanced.Bounds.X+advanced.Bounds.W > 360 {
+		t.Fatal("the advanced action was clipped at the narrow width", advanced)
+	}
+	overview.Move(advanced.Bounds.X+advanced.Bounds.W/2, advanced.Bounds.Y+advanced.Bounds.H/2)
+	overview.Frame()
+	if _, shown := overview.AccessByRole(ui.RoleTooltip, label); !shown {
+		t.Fatal("hover did not open the advanced action's tooltip")
+	}
+	overview.Key(0, ui.KeyEscape)
+	if _, open := overview.AccessByRole(ui.RoleDialog, ""); open {
+		t.Fatal("the tooltip intercepted Escape")
 	}
 	assertReturn()
 

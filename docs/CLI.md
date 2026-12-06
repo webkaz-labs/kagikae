@@ -3327,15 +3327,17 @@ replay or retained response can keep its original points on a
 read-only refresh. The optional projection does not change quota history or the
 forecast calculation.
 
-`KAE_QUOTA_OVERVIEW_HISTORY=1` adds `quota_generation` and available
-`quota_history` to account rows from `kae ls account --cached-only --json`
-and overview JSON watches. The generation is the registered capture's
-RFC 3339 UTC time at full precision. It lets the overview match consecutive
-readings of the same registered account, including when history is empty.
+`KAE_QUOTA_OVERVIEW_HISTORY=1` adds `quota_generation` to account rows from
+`kae ls account --json` and overview JSON watches. The generation is the
+registered capture's RFC 3339 UTC time at full precision. It lets the overview
+match consecutive readings of the same registered account, including when
+history is empty. Cached-only account reads and overview watches can also
+include `quota_history`.
 The optional read-only history projection contains at most twelve observations for each
 standard quota window in the registered account's current capture generation.
 Each entry uses the forecast shape and describes the latest recorded segment.
-Any estimate is anchored to its final `trend` point. A Claude segment may span
+`latest_resets_at` records the reset from the final `trend` point, when known.
+Any estimate is anchored to that point. A Claude segment may span
 up to one second across recorded reset deadlines. Use the earliest reported
 deadline when estimating. Gaps, rollover and decreases end the segment.
 This field is independent from the current reading and its `forecasts`.

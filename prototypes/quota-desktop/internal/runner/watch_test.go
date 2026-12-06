@@ -34,9 +34,13 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv("KAE_INERT_QUOTA_SOCKET_HELPER"); mode != "" {
 		os.Exit(runQuotaSocketHelper(mode))
 	}
-	if os.Getenv("KAE_INERT_QUOTA_ACCOUNT_HELPER") == "1" {
-		if !reflect.DeepEqual(os.Args[1:], []string{"ls", "account", "--cached-only", "--json"}) ||
-			os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" || os.Getenv("KAE_LS_GLOBAL_SELECTION") != "1" {
+	if mode := os.Getenv("KAE_INERT_QUOTA_ACCOUNT_HELPER"); mode != "" {
+		args := []string{"ls", "account"}
+		if mode == "cached" {
+			args = append(args, "--cached-only")
+		}
+		if !slices.Equal(os.Args[1:], append(args, "--json")) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" ||
+			os.Getenv("KAE_LS_GLOBAL_SELECTION") != "1" || os.Getenv("KAE_QUOTA_OVERVIEW_HISTORY") != "1" {
 			os.Exit(3)
 		}
 		fmt.Println(`{"schema_version":1,"accounts":[]}`)

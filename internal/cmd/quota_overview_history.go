@@ -69,6 +69,7 @@ func historicalQuotaForecast(tool string, points []usagelimit.Sample) usagelimit
 	}
 	segment := points[start:]
 	forecast := usagelimit.EstimateWithResetRange(segment, last.At, tolerance)
+	forecast.LatestResetsAt = last.Window.ResetsAt.UTC()
 	if earliest, ok := usagelimit.ContinuousReset(segment, last.Window.ResetsAt, tolerance); ok {
 		forecast.ResetsAt = earliest
 	}

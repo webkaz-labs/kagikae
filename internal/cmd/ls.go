@@ -288,14 +288,16 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	for i := range items {
 		items[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, captured[i], now)
 	}
-	if cachedOnly && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1" {
+	if app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1" {
 		for i, acc := range captured {
 			items[i].QuotaGeneration = accountGeneration(acc.CapturedAt)
 		}
-		if history, err := readQuotaHistory(app.quotaHistoryFile(), now); err == nil && len(history.Samples) > 0 {
-			projected := overviewQuotaHistory(history.Samples, now)
-			for i, acc := range captured {
-				items[i].QuotaHistory = projected[quotaHistoryOwner{toolAccount{acc.Tool, acc.Name}, accountGeneration(acc.CapturedAt)}]
+		if cachedOnly {
+			if history, err := readQuotaHistory(app.quotaHistoryFile(), now); err == nil && len(history.Samples) > 0 {
+				projected := overviewQuotaHistory(history.Samples, now)
+				for i, acc := range captured {
+					items[i].QuotaHistory = projected[quotaHistoryOwner{toolAccount{acc.Tool, acc.Name}, items[i].QuotaGeneration}]
+				}
 			}
 		}
 	}

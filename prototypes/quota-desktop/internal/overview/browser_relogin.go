@@ -248,7 +248,9 @@ func (a *App) reconcileBrowserLogin(row Account) {
 		// An earlier scheduled report could contain the previous login even
 		// if it was delivered after Apply. Start a fresh watch generation.
 		if a.collectionState == "starting" || a.collectionState == "collecting" {
-			a.StartCollection()
+			a.startCollection(true)
+			a.readAutomaticRenewal()
+			return
 		}
 	}
 	a.readForeground(true)
@@ -513,7 +515,7 @@ func (a *App) browserReloginHeader(c *ui.Context) {
 	if action.cancel != nil {
 		ui.Text(c, action.key).Bold()
 		a.browserReloginPendingView(c, action, &a.managementFocusTarget)
-	} else if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+action.key {
+	} else if !a.managementReloginGuide {
 		ui.Text(c, action.key+" · "+a.text(action.status)).Role(ui.RoleStatus)
 	}
 }

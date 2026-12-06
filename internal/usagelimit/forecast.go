@@ -27,6 +27,7 @@ type Forecast struct {
 	Basis          string          `json:"basis"`
 	SecondsToLimit *int64          `json:"seconds_to_limit,omitempty"`
 	ResetsAt       time.Time       `json:"resets_at,omitempty"`
+	LatestResetsAt time.Time       `json:"latest_resets_at,omitzero"`
 	Trend          []ForecastPoint `json:"trend,omitempty"`
 	responseAt     time.Time
 	limitAt        time.Time

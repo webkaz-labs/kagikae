@@ -96,7 +96,9 @@ func (a *App) replaceOverview(rows []Account) {
 		}
 		// The projection remains independent of the retained display records.
 		rows[i].Usage = cloneReading(row.Usage)
-		rows[i].rememberedPeriods = rememberClaudePeriods(row, prior, now)
+		if !a.historyInvalid {
+			rows[i].rememberedPeriods = rememberClaudePeriods(row, prior, now)
+		}
 	}
 	if invalid {
 		a.discardPrevious()
@@ -138,6 +140,9 @@ func pastWindows(row Account, now time.Time) []Window {
 	var out []Window
 	if row.Usage != nil {
 		for _, w := range row.Usage.Windows {
+			if _, superseded := row.rememberedPeriod(w.ID); superseded {
+				continue
+			}
 			if validQuotaWindow(w) && !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
 				out = append(out, w)
 			}

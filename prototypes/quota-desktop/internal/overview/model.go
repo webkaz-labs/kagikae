@@ -131,6 +131,9 @@ func currentWindows(a Account, now time.Time) []Window {
 		return out
 	}
 	for _, w := range a.Usage.Windows {
+		if _, superseded := a.rememberedPeriod(w.ID); superseded {
+			continue
+		}
 		if math.IsNaN(w.Used) || math.IsInf(w.Used, 0) || w.Used < 0 || w.Used > 100 || w.Minutes < 0 {
 			continue
 		}

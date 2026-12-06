@@ -37,21 +37,27 @@ func TestCommandBoundaries(t *testing.T) {
 }
 
 func TestAccountReadOptsIntoNativeProjections(t *testing.T) {
-	t.Setenv("KAE_INERT_QUOTA_ACCOUNT_HELPER", "1")
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
 	t.Setenv("KAE_LS_GLOBAL_SELECTION", "0")
+	t.Setenv("KAE_QUOTA_OVERVIEW_HISTORY", "0")
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
-	defer cancel()
-	result, err := ReadCommand(ctx, ReadRequest{
-		Binary: binary,
-		Args:   []string{"ls", "account", "--cached-only", "--json"},
-	})
-	if err != nil || strings.TrimSpace(string(result.Stdout)) != `{"schema_version":1,"accounts":[]}` {
-		t.Fatalf("account read did not use the compatible opt-in: %+v, %v", result, err)
+	for _, mode := range []string{"cached", "manual"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("KAE_INERT_QUOTA_ACCOUNT_HELPER", mode)
+			args := []string{"ls", "account"}
+			if mode == "cached" {
+				args = append(args, "--cached-only")
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			result, err := ReadCommand(ctx, ReadRequest{Binary: binary, Args: append(args, "--json")})
+			if err != nil || strings.TrimSpace(string(result.Stdout)) != `{"schema_version":1,"accounts":[]}` {
+				t.Fatalf("account read did not use the compatible opt-in: %+v, %v", result, err)
+			}
+		})
 	}
 }
 

@@ -833,6 +833,12 @@ func TestManagementTabLayoutAndKeyboardFocus(t *testing.T) {
 			a.setManagementSection(managementAccount)
 			a.ReturnOverview = func() {}
 			tt := ui.NewTesterWith(a.ManagementView, tc.width, 650, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
+			bar := ui.TitleBar{Height: 26, Left: 80, Bottom: 26}
+			tt.SetTitleBar(bar)
+			back, backOK := tt.AccessByRole(ui.RoleButton, a.text("managementOverview"))
+			if !backOK || back.Bounds.X < bar.Left {
+				t.Fatal("the app's back control overlaps the native title-bar buttons", back)
+			}
 			account := a.text("managementAccount")
 			accountTab, ok := tt.AccessByRole(ui.RoleTab, account)
 			toolTab, toolOK := tt.AccessByRole(ui.RoleTab, a.text("managementTool"))

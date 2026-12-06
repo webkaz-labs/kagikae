@@ -42,7 +42,14 @@ func TestCachedOverviewProjectsBoundedHistoryWithoutSampling(t *testing.T) {
 	if items[0].QuotaGeneration != accountGeneration(start) || items[1].QuotaGeneration != accountGeneration(start) {
 		t.Fatal("the overview needs the current registration even for an account with no history")
 	}
-	if len(f.Trend) != 3 || f.State != constants.ForecastNumeric || f.SecondsToLimit == nil || !f.ResetsAt.Equal(reset) {
+	app.usageClient = nil
+	refreshed, _, _, err := buildAccountItemsWithUsage(t.Context(), app, "claude", app.readState(), false)
+	if err != nil || len(refreshed) != 2 || refreshed[0].QuotaGeneration != items[0].QuotaGeneration ||
+		refreshed[1].QuotaGeneration != items[1].QuotaGeneration || len(refreshed[0].QuotaHistory) != 0 {
+		t.Fatalf("manual refresh lost the registration or projected cached-only history: %+v, %v", refreshed, err)
+	}
+	if len(f.Trend) != 3 || f.State != constants.ForecastNumeric || f.SecondsToLimit == nil || !f.ResetsAt.Equal(reset) ||
+		!f.LatestResetsAt.Equal(reset.Add(600*time.Millisecond)) {
 		t.Fatalf("expected three dated observations and an estimate bounded by the first reset: %+v", f)
 	}
 	ticks := make(chan time.Time)

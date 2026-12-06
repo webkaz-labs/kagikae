@@ -37,12 +37,14 @@ func (a *App) StartCollection() {
 	a.startCollection(false)
 }
 
-func (a *App) startCollection(afterSwitch bool) {
+func (a *App) startCollection(afterAccountMutation bool) {
 	if a.closed || a.Collector == nil || !a.collectionEnabled || a.collectionBusy || a.mutationRunning() || a.Publish == nil {
 		return
 	}
 	a.connectOverview()
-	a.CloseOverview()
+	a.clearOverviewTransientState()
+	a.cancelQuickSwitchRead()
+	a.cancelOverviewRead()
 	a.collectionGeneration = a.Collector.SetEnabled(true)
 	a.watchMarksRefresh = false
 	a.watchForegroundRead = false
@@ -63,14 +65,14 @@ func (a *App) startCollection(afterSwitch bool) {
 				}
 			}
 			if event.Unavailable {
-				readAfterSwitch := afterSwitch && a.collectionState == "starting"
+				readAfterMutation := afterAccountMutation && a.collectionState == "starting"
 				a.overviewPending = false
 				a.collectionState = "unavailable"
 				a.clearManagedLogins()
 				if !a.live {
 					a.failed = true
 					a.readForeground(true)
-				} else if readAfterSwitch {
+				} else if readAfterMutation {
 					a.readOverview(true, true)
 				} else if a.watchRefreshPending {
 					a.failWatchRefresh()

@@ -1,6 +1,8 @@
 package overview
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,23 +33,48 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 			if tc.mode == "isolated" {
 				row.IsolatedAccount = row.Name
 			}
-			use := func(windows ...Window) {
+			isolated := []isolatedSelection{}
+			if tc.mode == "isolated" {
+				isolated = append(isolated, isolatedSelection{Tool: "claude", Account: row.Name, Home: "/fixture/side"})
+			}
+			use := func(source string, at time.Time, windows ...Window) {
+				t.Helper()
 				next := row
-				next.Usage = &Reading{Source: "local", ObservedAt: now, Windows: windows}
-				a.replaceOverview([]Account{next})
+				next.Usage = &Reading{Source: source, ObservedAt: at, Windows: windows}
+				raw, err := json.Marshal(struct {
+					Schema   int                 `json:"schema_version"`
+					Accounts []Account           `json:"accounts"`
+					Isolated []isolatedSelection `json:"global_isolated"`
+				}{1, []Account{next}, isolated})
+				if err != nil {
+					t.Fatal(err)
+				}
+				rows, err := decode(raw)
+				if err != nil || rows[0].GlobalMode != tc.mode {
+					t.Fatalf("fixture inventory: %v, mode %s", err, tc.mode)
+				}
+				a.replaceOverview(rows)
 			}
 			a.Accounts = nil
-			use(oldWindow, other)
+			use("local", now, oldWindow, other)
 			now = now.Add(30 * time.Second)
-			use(other)
+			use("local", now, other)
+			older := oldWindow
+			older.Used, older.ResetsAt = 21, now.Add(2*time.Minute)
+			use("cache", testNow.Add(-time.Minute), older, other)
+			if slices.ContainsFunc(currentWindows(a.Accounts[0], now), func(w Window) bool { return w.ID == tc.period }) {
+				t.Fatal("a late cache replay replaced the newer, retained observation")
+			}
+			use("local", now, other)
 			tt := ui.NewTester(a.View, 450, 620)
 			name := "claude / " + tc.name
 			before := accountDisclosure(t, tt, name)
-			if tt.HasText("—") || !strings.Contains(before.Description, a.rememberedQuotaDescription(rememberedQuotaPeriod{oldWindow, testNow})) {
+			if tt.HasText("—") || !tt.HasText("96%") || strings.Contains(before.Name, "96%") ||
+				!strings.Contains(before.Description, a.text("previousReading")+" 96%") ||
+				len(currentWindows(a.Accounts[0], now)) != 1 || a.overviewFrameDelay(now) != 30*time.Second {
 				t.Fatal("the known period became a blank when the first partial read arrived", before, tt.Texts())
 			}
 			now = oldWindow.ResetsAt
-			use(other)
 			tt.Frame()
 			resetLabel := windowName(oldWindow) + " " + a.text("quotaResetElapsed")
 			if !strings.Contains(accountDisclosure(t, tt, name).Description, resetLabel) || !tt.HasText(resetLabel) ||
@@ -64,7 +91,7 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 			}
 			a.failed = false
 			fresh := Window{ID: tc.period, Minutes: tc.minutes, Used: 5, ResetsAt: now.Add(time.Duration(tc.minutes) * time.Minute)}
-			use(fresh, other)
+			use("local", now, fresh, other)
 			tt.Frame()
 			if _, known := a.Accounts[0].rememberedPeriod(tc.period); known || !tt.HasText("5%") {
 				t.Fatal("the new measurement did not replace the retained display", tt.Texts())
@@ -92,8 +119,8 @@ func TestRememberedClaudeQuotaRequiresMatchingRegistration(t *testing.T) {
 		{"changed live login", Account{Tool: "claude", Name: "main", QuotaGeneration: generation, SharedConfigLoginAt: testNow}, false},
 		{"credential change", Account{Tool: "claude", Name: "main", QuotaGeneration: generation, QuotaState: "credential_changed"}, false},
 		{"legacy response without proof", Account{Tool: "claude", Name: "main"}, false},
-		{"same-generation history on startup", Account{Tool: "claude", Name: "main", QuotaHistory: quotaOverviewHistory{
-			{ID: w.ID, Minutes: w.Minutes, ResetsAt: w.ResetsAt, Trend: forecastTrend{{at: at, used: w.Used}}},
+		{"same-generation history on startup", Account{Tool: "claude", Name: "main", QuotaGeneration: generation, QuotaHistory: quotaOverviewHistory{
+			{ID: w.ID, Minutes: w.Minutes, ResetsAt: w.ResetsAt.Add(-time.Second), LatestResetsAt: quotaRecordTime{w.ResetsAt}, Trend: forecastTrend{{at: at, used: w.Used}}},
 		}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -101,6 +128,13 @@ func TestRememberedClaudeQuotaRequiresMatchingRegistration(t *testing.T) {
 			if (len(record) > 0) != tc.want {
 				t.Fatalf("remembered periods = %+v", record)
 			}
+			if tc.want && !record[0].ResetsAt.Equal(w.ResetsAt) {
+				t.Fatalf("substituted the forecast deadline for the original reset: %+v", record[0])
+			}
 		})
+	}
+	prior.Usage.Source = "cache"
+	if recovered := rememberClaudePeriods(Account{Tool: "claude", Name: "main", QuotaGeneration: generation}, prior, testNow); len(recovered) != 0 {
+		t.Fatalf("legacy cache was attributed to a current capture: %+v", recovered)
 	}
 }

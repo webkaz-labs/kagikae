@@ -50,6 +50,11 @@ func TestMain(m *testing.M) {
 	if code, handled := ExecLockGuard(os.Args[1:]); handled {
 		os.Exit(code)
 	}
+	if os.Getenv(testCodexConnectionServer) == "boot_timeout" {
+		if code, handled := codexTerminalGuard(os.Args[1:], 50*time.Millisecond); handled {
+			os.Exit(code)
+		}
+	}
 	if code, handled := CodexTerminalGuard(os.Args[1:]); handled {
 		os.Exit(code)
 	}
@@ -77,7 +82,7 @@ func TestCodexTerminalReportsExecutorBootTimeout(t *testing.T) {
 	if stop != nil {
 		stop()
 	}
-	if !errors.Is(err, context.DeadlineExceeded) {
+	if !errors.Is(err, errCodexTerminalBootTimeout) {
 		t.Fatalf("relay lost its executor boot timeout: %v", err)
 	}
 }

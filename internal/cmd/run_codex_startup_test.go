@@ -191,6 +191,7 @@ func TestCodexStartupAttachErrorRetainsPhase(t *testing.T) {
 		reason string
 	}{
 		{context.DeadlineExceeded, constants.RunReasonCodexStartupTimeout},
+		{os.ErrDeadlineExceeded, constants.RunReasonCodexStartupTimeout},
 		{errf(constants.ExitUnsupported, "could not start the terminal-local Codex connection"), constants.RunReasonCodexStartupFailed},
 	} {
 		err := codexStartupAttachError(t.Context(), tc.err)

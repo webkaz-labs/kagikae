@@ -3,6 +3,8 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -171,6 +173,9 @@ func codexTUICall(exchange *wsrpc.Exchange, id int, method string, params, resul
 	}
 	response, err := exchange.Call(append(preceding, request), id)
 	if err != nil {
+		if errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+			return context.DeadlineExceeded
+		}
 		return l10n.Errorf("could not complete Codex %s", method)
 	}
 	var envelope struct {

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
 
@@ -33,6 +34,8 @@ const (
 	codexTerminalPrefix   = "kae-codex-terminal-"
 	codexTerminalTimedOut = "timeout\n"
 )
+
+var errCodexTerminalBootTimeout = l10n.Errorf("terminal executor startup timed out: %w", context.DeadlineExceeded)
 
 type CodexTerminalConfig struct {
 	Socket          string
@@ -95,7 +98,11 @@ func StartCodexTerminal(ctx context.Context, binary string, env []string, config
 		stop()
 		return "", nil, contextErr
 	}
-	if errors.Is(err, os.ErrDeadlineExceeded) || (err == nil && line == codexTerminalTimedOut) {
+	if err == nil && line == codexTerminalTimedOut {
+		stop()
+		return "", nil, errCodexTerminalBootTimeout
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) {
 		stop()
 		return "", nil, context.DeadlineExceeded
 	}
@@ -110,6 +117,10 @@ func StartCodexTerminal(ctx context.Context, binary string, env []string, config
 }
 
 func CodexTerminalGuard(args []string) (int, bool) {
+	return codexTerminalGuard(args, 10*time.Second)
+}
+
+func codexTerminalGuard(args []string, bootTimeout time.Duration) (int, bool) {
 	if len(args) == 0 || args[0] != codexTerminalArg {
 		return 0, false
 	}
@@ -134,8 +145,8 @@ func CodexTerminalGuard(args []string) (int, bool) {
 	if err := json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&config); err != nil {
 		return 1, true
 	}
-	if err := runCodexTerminalGuard(ctx, args[2], config); err != nil && ctx.Err() == nil {
-		if errors.Is(err, context.DeadlineExceeded) {
+	if err := runCodexTerminalGuard(ctx, args[2], config, bootTimeout); err != nil && ctx.Err() == nil {
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded) {
 			_, _ = io.WriteString(os.Stdout, codexTerminalTimedOut)
 		}
 		return 1, true
@@ -143,7 +154,7 @@ func CodexTerminalGuard(args []string) (int, bool) {
 	return 0, true
 }
 
-func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTerminalConfig) error {
+func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTerminalConfig, bootTimeout time.Duration) error {
 	id := "terminal-" + strings.ToLower(rand.Text())
 	control := newCodexTerminalPolicy(config, id, func(threadID string) bool {
 		return codexThreadNotLoaded(ctx, config.Socket, threadID)
@@ -168,7 +179,7 @@ func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTermi
 		stopWorker()
 		_ = worker.Wait()
 	}()
-	boot, cancelBoot := context.WithTimeout(ctx, 10*time.Second)
+	boot, cancelBoot := context.WithTimeout(ctx, bootTimeout)
 	defer cancelBoot()
 	interrupt := context.AfterFunc(boot, func() { _ = stdout.Close() })
 	endpoint, err := codexExecutorEndpoint(stdout)

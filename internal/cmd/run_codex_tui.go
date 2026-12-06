@@ -121,7 +121,6 @@ func codexStartupSignalContext(parent context.Context) (context.Context, func() 
 	go func() {
 		defer close(done)
 		if sig, ok := <-received; ok {
-			signal.Stop(received)
 			cancel(errf(128+int(sig.(syscall.Signal)), "relogin cancelled"))
 		}
 	}()

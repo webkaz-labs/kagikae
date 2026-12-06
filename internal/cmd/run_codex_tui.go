@@ -118,14 +118,16 @@ func codexStartupSignalContext(parent context.Context) (context.Context, func() 
 	received := make(chan os.Signal, 1)
 	done := make(chan struct{})
 	signal.Notify(received, syscall.SIGINT, syscall.SIGTERM)
+	stopSignals := sync.OnceFunc(func() { signal.Stop(received) })
 	go func() {
 		defer close(done)
 		if sig, ok := <-received; ok {
+			stopSignals()
 			cancel(errf(128+int(sig.(syscall.Signal)), "relogin cancelled"))
 		}
 	}()
 	return ctx, sync.OnceValue(func() error {
-		signal.Stop(received)
+		stopSignals()
 		close(received)
 		<-done
 		err := ctx.Err()

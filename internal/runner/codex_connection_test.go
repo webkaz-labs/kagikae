@@ -62,11 +62,24 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "exec-server" && os.Getenv(testCodexConnectionServer) != "" {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 		defer stop()
-		fmt.Println("ws://127.0.0.1:8123")
+		if os.Getenv(testCodexConnectionServer) != "boot_timeout" {
+			fmt.Println("ws://127.0.0.1:8123")
+		}
 		<-ctx.Done()
 		return
 	}
 	os.Exit(m.Run())
+}
+
+func TestCodexTerminalReportsExecutorBootTimeout(t *testing.T) {
+	t.Setenv(testCodexConnectionServer, "boot_timeout")
+	_, stop, err := StartCodexTerminal(t.Context(), os.Args[0], nil, CodexTerminalConfig{Directory: t.TempDir()})
+	if stop != nil {
+		stop()
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("relay lost its executor boot timeout: %v", err)
+	}
 }
 
 func TestCodexConnectionScopeAndLiveness(t *testing.T) {

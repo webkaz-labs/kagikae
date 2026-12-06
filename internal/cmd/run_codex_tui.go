@@ -46,20 +46,16 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 		}
 	}
 	startup := ctx
-	stopStartup := sync.OnceFunc(func() {})
+	stopStartup := ctx.Err
 	if launch.browserLogin != nil || launch.resumeID != "" {
-		var stop func()
-		startup, stop = codexStartupSignalContext(ctx)
-		stopStartup = sync.OnceFunc(stop)
+		startup, stopStartup = codexStartupSignalContext(ctx)
 	}
 	defer stopStartup()
 	if opts.Format != formatJSON && term.IsTerminal(int(os.Stderr.Fd())) {
 		launch.startupNote = func(note message) { noteMessage(note) }
 	}
 	socket, env, client, err := app.connectCodexTUI(startup, target, launch)
-	var interruption *cmdError
-	interrupted := errors.As(context.Cause(startup), &interruption)
-	if interrupted && (err == nil || errors.Is(err, context.Canceled)) {
+	if startup.Err() != nil && (err == nil || errors.Is(err, startup.Err())) {
 		client.Release()
 		return finish(opts, codexStartupInterrupted(startup, constants.CodexStartupSetup))
 	}
@@ -76,7 +72,9 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 			return finish(opts, codexStartupAttachError(startup, err))
 		}
 		defer stop()
-		stopStartup()
+		if err := codexStartupBeforeClient(startup, stopStartup); err != nil {
+			return finish(opts, err)
+		}
 		return launchSharedConfigChild(ctx, opts, clientEnv, append(lifecycle, client), argv)
 	}
 
@@ -87,7 +85,9 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 		return finish(opts, codexStartupAttachError(attachCtx, err))
 	}
 	cancel()
-	stopStartup()
+	if err := codexStartupBeforeClient(startup, stopStartup); err != nil {
+		return finish(opts, err)
+	}
 	locks := append(lifecycle, client)
 	return launchSharedConfigChild(runner.WithInitializedCodexSharedConnection(ctx, scope, generation, locks...),
 		opts, env, locks, argv)
@@ -100,10 +100,20 @@ func codexStartupAttachError(ctx context.Context, err error) error {
 	if errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
 		return codexStartupFailed(constants.RunReasonCodexStartupTimeout, constants.CodexStartupAttach, nil, 0, runner.CodexTUIStartupDiagnosticUnknown)
 	}
-	return err
+	failure := errf(exitOf(err), "%w Stage was %s.", err, codexStartupPhase(constants.CodexStartupAttach)).
+		withReason(constants.RunReasonCodexStartupFailed)
+	failure.codexStartup = &codexStartupFailure{Stage: constants.CodexStartupAttach}
+	return failure
 }
 
-func codexStartupSignalContext(parent context.Context) (context.Context, func()) {
+func codexStartupBeforeClient(ctx context.Context, stop func() error) error {
+	if stop() != nil {
+		return codexStartupInterrupted(ctx, constants.CodexStartupAttach)
+	}
+	return nil
+}
+
+func codexStartupSignalContext(parent context.Context) (context.Context, func() error) {
 	ctx, cancel := context.WithCancelCause(parent)
 	received := make(chan os.Signal, 1)
 	done := make(chan struct{})
@@ -115,12 +125,14 @@ func codexStartupSignalContext(parent context.Context) (context.Context, func())
 			cancel(errf(128+int(sig.(syscall.Signal)), "relogin cancelled"))
 		}
 	}()
-	return ctx, func() {
+	return ctx, sync.OnceValue(func() error {
 		signal.Stop(received)
 		close(received)
 		<-done
+		err := ctx.Err()
 		cancel(nil)
-	}
+		return err
+	})
 }
 
 func (launch codexTUILaunch) terminalPaths(cwd string) (string, []string, error) {
@@ -264,7 +276,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		return "", nil, err
 	}
 	if !fence.current(ctx) {
-		return "", nil, errCodexStoreFenceChanged()
+		return "", nil, codexLaunchFenceError(ctx)
 	}
 	env := codexTUIEnv(home, target)
 	if terminal {
@@ -330,7 +342,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 	leases := append(append([]*lock.Lock{lease}, lifecycle...), fence.lease)
 	if !fence.current(ctx) {
 		cleanup()
-		return "", nil, errCodexStoreFenceChanged()
+		return "", nil, codexLaunchFenceError(ctx)
 	}
 	progress := newCodexStartupProgress(launch.startupNote)
 	guard, err := runner.StartCodexTUIGuard(ctx, serverEnv, leases, homeFile, refFile, binary, socket, app.Paths.LocksDir(), setup, clients)

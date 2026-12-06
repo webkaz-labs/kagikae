@@ -12,7 +12,7 @@ var jaWarnings = map[string]string{
 	"Waiting for the Codex app-server (%d seconds elapsed).": "Codex app-server の接続を待っています（%d 秒経過）。",
 	"Codex is indexing conversation history.":                "Codex が会話履歴を索引化しています。",
 	"waiting for the app-server to accept connections":       "app-server の接続待ち",
-	"waiting for the shared app-server setup lock":           "共有 app-server の準備待ち",
+	"preparing the account and shared app-server":            "アカウントと共有 app-server の準備",
 	"starting the app-server process":                        "app-server のプロセス起動",
 	"connecting the terminal to the app-server":              "端末と app-server の接続",
 	"The Codex app-server startup failed.":                   "Codex app-server を起動できませんでした。",

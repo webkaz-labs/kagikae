@@ -166,6 +166,42 @@ func retiredCodexTUITestSocket(t *testing.T) string {
 	return filepath.Join("/tmp", "kae-codex-tui-"+filepath.Base(filepath.Dir(t.TempDir())), "app.sock")
 }
 
+func TestCodexStartupDoesNotLaunchAfterAttachReceivesCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	stop := func() error {
+		cancel(errf(128+int(syscall.SIGTERM), "relogin cancelled"))
+		return ctx.Err()
+	}
+	err := codexStartupBeforeClient(ctx, stop)
+	var detail *cmdError
+	if !errors.As(err, &detail) || detail.exit != 128+int(syscall.SIGTERM) ||
+		detail.reason != constants.RunReasonCodexStartupCanceled ||
+		detail.codexStartup == nil || detail.codexStartup.Stage != constants.CodexStartupAttach {
+		t.Fatalf("cancellation at client launch was lost: %v", err)
+	}
+	if !errors.Is(codexLaunchFenceError(ctx), context.Canceled) {
+		t.Fatal("a canceled startup was reported as a changed store")
+	}
+}
+
+func TestCodexStartupAttachErrorRetainsPhase(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		reason string
+	}{
+		{context.DeadlineExceeded, constants.RunReasonCodexStartupTimeout},
+		{errf(constants.ExitUnsupported, "could not start the terminal-local Codex connection"), constants.RunReasonCodexStartupFailed},
+	} {
+		err := codexStartupAttachError(t.Context(), tc.err)
+		var detail *cmdError
+		if !errors.As(err, &detail) || detail.reason != tc.reason ||
+			detail.codexStartup == nil || detail.codexStartup.Stage != constants.CodexStartupAttach {
+			t.Fatalf("wrong attach error for %v: %v", tc.err, err)
+		}
+	}
+}
+
 func TestCodexSharedLaunchRespectsDataRootLeaseAcrossRuntimes(t *testing.T) {
 	t.Chdir(t.TempDir())
 	app := testApp(t, nil)

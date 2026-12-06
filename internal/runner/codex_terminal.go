@@ -29,8 +29,9 @@ import (
 )
 
 const (
-	codexTerminalArg    = "__codex-terminal"
-	codexTerminalPrefix = "kae-codex-terminal-"
+	codexTerminalArg      = "__codex-terminal"
+	codexTerminalPrefix   = "kae-codex-terminal-"
+	codexTerminalTimedOut = "timeout\n"
 )
 
 type CodexTerminalConfig struct {
@@ -90,7 +91,11 @@ func StartCodexTerminal(ctx context.Context, binary string, env []string, config
 	interrupt := context.AfterFunc(ctx, func() { _ = reader.Close() })
 	defer interrupt()
 	line, err := bufio.NewReader(io.LimitReader(reader, 128)).ReadString('\n')
-	if errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if contextErr := ctx.Err(); contextErr != nil {
+		stop()
+		return "", nil, contextErr
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) || (err == nil && line == codexTerminalTimedOut) {
 		stop()
 		return "", nil, context.DeadlineExceeded
 	}
@@ -129,7 +134,10 @@ func CodexTerminalGuard(args []string) (int, bool) {
 	if err := json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&config); err != nil {
 		return 1, true
 	}
-	if runCodexTerminalGuard(ctx, args[2], config) != nil && ctx.Err() == nil {
+	if err := runCodexTerminalGuard(ctx, args[2], config); err != nil && ctx.Err() == nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			_, _ = io.WriteString(os.Stdout, codexTerminalTimedOut)
+		}
 		return 1, true
 	}
 	return 0, true
@@ -165,13 +173,13 @@ func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTermi
 	interrupt := context.AfterFunc(boot, func() { _ = stdout.Close() })
 	endpoint, err := codexExecutorEndpoint(stdout)
 	if err != nil {
-		return err
+		return errors.Join(err, boot.Err())
 	}
 	interrupt()
 	go func() { _, _ = io.Copy(io.Discard, stdout) }()
 	generation, err := registerCodexExecutor(boot, config.Socket, id, endpoint, token)
 	if err != nil {
-		return err
+		return errors.Join(err, boot.Err())
 	}
 	dir, err := os.MkdirTemp("/tmp", codexTerminalPrefix)
 	if err != nil {

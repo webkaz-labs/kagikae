@@ -302,6 +302,13 @@ func errCodexStoreFenceChanged() error {
 	return errf(constants.ExitUnsafeRefused, "Codex's shared-config store overlaps the shared home or uses redirected paths")
 }
 
+func codexLaunchFenceError(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return errCodexStoreFenceChanged()
+}
+
 func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, launch codexTUILaunch, fence *codexStoreFence) (string, error) {
 	if err := ensureCodexTUIStopped(ctx, fence); err != nil {
 		return "", err
@@ -312,7 +319,7 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 	}
 	home := fence.home
 	if !codexSharedSourceSeparate(shared, home, fence.data) || !fence.current(ctx) {
-		return "", errCodexStoreFenceChanged()
+		return "", codexLaunchFenceError(ctx)
 	}
 	sharedRoot, err := openCodexRoot(shared)
 	if err != nil {
@@ -348,7 +355,7 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 		}
 	}
 	if !fence.current(ctx) {
-		return "", errCodexStoreFenceChanged()
+		return "", codexLaunchFenceError(ctx)
 	}
 	if err := app.checkCodexSharedAuth(ctx, accountName, home, fence.homeRoot, launch.existingLogin); err != nil {
 		if err := app.recoverCodexSharedLaunchLogin(ctx, accountName, err, launch, fence); err != nil {
@@ -365,7 +372,7 @@ func (app *App) recoverCodexSharedLaunchLogin(ctx context.Context, accountName s
 		return startupErr
 	}
 	if !fence.current(ctx) {
-		return errCodexStoreFenceChanged()
+		return codexLaunchFenceError(ctx)
 	}
 	profile := app.reloginChromeProfile(constants.ToolCodex, accountName)
 	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {

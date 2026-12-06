@@ -334,6 +334,7 @@ var jaErrors = map[string]string{
 	"another Codex shared-config run is using %s; retry after it exits": "別の Codex shared-config の起動が %s を使用中です。終了後に再試行してください",
 	"%s Stage was %s.":    "%s 段階は%sです。",
 	"%s Stage was %s. %s": "%s 段階は%sです。%s",
+	"%w Stage was %s.":    "%w 段階は%sです。",
 	"could not start the terminal-local Codex connection":                                      "端末内で Codex の実行用接続を開始できませんでした",
 	"could not resolve a Codex additional writable directory":                                  "Codex の追加の書き込み先を解決できませんでした",
 	"the previous Codex shared app-server has not finished cleanup":                            "前回の共有 Codex app-server の後処理が完了していません",

@@ -79,16 +79,21 @@ func codexStartupInterrupted(ctx context.Context, stage string) *cmdError {
 	return codexStartupFailed(constants.RunReasonCodexStartupTimeout, stage, nil, 0, runner.CodexTUIStartupDiagnosticUnknown)
 }
 
-func codexStartupFailed(reason, stage string, code *int, signal syscall.Signal, diagnostic runner.CodexTUIStartupDiagnostic) *cmdError {
-	phase := msgf("waiting for the app-server to accept connections")
+func codexStartupPhase(stage string) message {
 	switch stage {
 	case constants.CodexStartupSetup:
-		phase = msgf("waiting for the shared app-server setup lock")
+		return msgf("preparing the account and shared app-server")
 	case constants.CodexStartupLaunch:
-		phase = msgf("starting the app-server process")
+		return msgf("starting the app-server process")
 	case constants.CodexStartupAttach:
-		phase = msgf("connecting the terminal to the app-server")
+		return msgf("connecting the terminal to the app-server")
+	default:
+		return msgf("waiting for the app-server to accept connections")
 	}
+}
+
+func codexStartupFailed(reason, stage string, code *int, signal syscall.Signal, diagnostic runner.CodexTUIStartupDiagnostic) *cmdError {
+	phase := codexStartupPhase(stage)
 	exit := constants.ExitUnsupported
 	detail := msgf("The Codex app-server startup failed.")
 	switch {

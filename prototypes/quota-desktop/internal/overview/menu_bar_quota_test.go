@@ -527,69 +527,105 @@ func TestMenuBarQuotaBackgroundReadRetainsExistingValue(t *testing.T) {
 	}
 }
 
-func TestMenuBarQuotaRefreshPreservesManagedLogin(t *testing.T) {
-	for _, route := range []string{"cached", "watch background", "watch foreground", "watch changed credentials", "watch changed selection", "watch ambiguous selection", "watch missing isolated account"} {
+func TestOverviewRefreshKeepsOnlyApplicableManagedLogin(t *testing.T) {
+	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
+	for _, route := range []string{
+		"menu bar", "foreground", "Cmd+R", "account inventory", "watch background", "watch foreground",
+		"changed credential", "changed deadline", "changed registration", "missing registration", "changed selection", "ambiguous selection", "missing isolated account",
+		"unverified scheduled report", "stopped", "expired", "future report",
+	} {
 		t.Run(route, func(t *testing.T) {
 			a := testApp()
 			t.Cleanup(a.Close)
-			a.live = true
 			a.Japanese = true
-			a.Accounts = []Account{{Tool: "codex", Name: "main", Active: true, GlobalMode: "shared", ManagedLogin: codexLoginSignedIn}}
-			a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "side", GlobalMode: "shared", ManagedLogin: codexLoginSignedIn})
-			queue := make(chan func(), 1)
+			now := testNow
+			a.Now = func() time.Time { return now }
+			queue := make(chan func(), 4)
 			a.Publish = func(fn func()) { queue <- fn }
-			reader, _ := NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
-				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":true}],"global_isolated":[]}`)}, nil
+			reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":true,"credential":"ok","quota_generation":"2026-11-16T08:00:00Z","usage":{"source":"cache","observed_at":"2026-11-16T09:01:00Z","windows":[{"id":"seven_day","used_percent":100}]}}],"global_isolated":[]}`)}, nil
 			})
+			if err != nil {
+				t.Fatal(err)
+			}
 			a.ConfigureOverview(reader)
+			a.Collector, a.collectionState = &Collector{}, "collecting"
 			a.overviewStarted = true
+			report := quotaSnapshot{
+				Phase: "complete", ObservedAt: now, SelectionState: "known", Isolated: &[]isolatedSelection{},
+				Accounts: []quotaAccount{{
+					Tool: "codex", Name: "main", Active: new(true), State: "unavailable",
+					Credential: "ok", QuotaGeneration: generation, ManagedLogin: codexLoginSignedIn,
+				}},
+			}
+			if route == "missing isolated account" {
+				report.Isolated = &[]isolatedSelection{{Tool: "codex", Account: "side"}}
+			}
+			a.applyQuota(report)
+			report.Accounts[0].ManagedLogin = ""
+			now = now.Add(time.Minute)
+			report.RefreshProjection, report.ObservedAt = true, now
 			want := "ログイン済み"
-			name := "main"
-			if route == "cached" {
-				a.RefreshMenuBarQuota()
+			switch route {
+			case "menu bar", "foreground", "Cmd+R", "account inventory":
+				switch route {
+				case "menu bar":
+					a.RefreshMenuBarQuota()
+				case "foreground":
+					a.ActivateOverview()
+				case "Cmd+R":
+					view := ui.NewTester(a.View, 450, 500)
+					view.Key(ui.Cmd, ui.KeyR)
+				case "account inventory":
+					a.readAccountInventory(true)
+				}
 				receiveUpdate(t, queue)()
-			} else {
-				active := true
-				state := "unavailable"
-				if route == "watch changed credentials" {
-					state = "credential_changed"
+			case "watch foreground":
+				a.Collector = &Collector{enabled: true, process: &refreshableFakeWatch{fakeWatch: newFakeWatch()}}
+				a.ActivateOverview()
+				// A scheduled response can arrive before the requested projection.
+				report.RefreshProjection = false
+				report.Accounts[0].ManagedLogin = codexLoginRequired
+				a.applyQuota(report)
+				report.RefreshProjection = true
+				report.Accounts[0].ManagedLogin = ""
+				a.applyQuota(report)
+				want = "再ログインが必要"
+			case "watch background":
+				a.applyQuota(report)
+			case "expired", "future report":
+				a.applyQuota(report)
+				now = testNow.Add(15 * time.Minute)
+				if route == "future report" {
+					now = testNow.Add(-time.Second)
 				}
-				if route != "watch background" {
-					want = "状態未確認"
+				want = "状態未確認"
+			case "stopped":
+				a.suspendCollection("stopped")
+				want = "状態未確認"
+			default:
+				switch route {
+				case "changed credential":
+					report.Accounts[0].State = "credential_changed"
+				case "changed deadline":
+					report.Accounts[0].ReloginBy = now.Add(time.Hour)
+				case "missing registration":
+					report.Accounts[0].QuotaGeneration = quotaRecordTime{}
+				case "changed registration":
+					report.Accounts[0].QuotaGeneration = quotaRecordTime{Time: now}
+				case "changed selection":
+					report.Accounts[0].Active = new(false)
+					report.Accounts = append(report.Accounts, quotaAccount{Tool: "codex", Name: "side", Active: new(true)})
+				case "ambiguous selection":
+					report.Accounts[0].Active = new(false)
+				case "unverified scheduled report":
+					report.RefreshProjection = false
 				}
-				rows := []quotaAccount{{Tool: "codex", Name: "main", Active: &active, State: state}}
-				if route == "watch changed selection" {
-					active = false
-					name = "side"
-					rows = append(rows, quotaAccount{Tool: "codex", Name: "side", Active: &active, State: state})
-					rows = append(rows, quotaAccount{Tool: "codex", Name: "alt", Active: new(true), State: state})
-				} else if route == "watch ambiguous selection" {
-					active = false
-					a.Accounts[0].Active = false
-				}
-				snapshot := quotaSnapshot{
-					Phase: "complete", RefreshProjection: true, SelectionState: "known", Isolated: &[]isolatedSelection{},
-					Accounts: rows,
-				}
-				if route == "watch missing isolated account" {
-					a.Accounts = a.Accounts[:1]
-					a.Accounts[0].setGlobalSelection(map[string]string{"codex": "side"})
-					snapshot.Isolated = &[]isolatedSelection{{Tool: "codex", Account: "side"}}
-				}
-				if route == "watch foreground" {
-					a.Collector = &Collector{enabled: true, process: &refreshableFakeWatch{fakeWatch: newFakeWatch()}}
-					a.collectionState = "collecting"
-					a.readForeground(true)
-					scheduled := snapshot
-					scheduled.RefreshProjection = false
-					scheduled.Accounts[0].ManagedLogin = codexLoginSignedIn
-					a.applyQuota(scheduled)
-					snapshot.Accounts[0].ManagedLogin = ""
-				}
-				a.applyQuota(snapshot)
+				a.applyQuota(report)
+				want = "状態未確認"
 			}
 			view := ui.NewTester(a.View, 450, 500)
-			if description := accountDisclosure(t, view, "codex / "+name).Description; !strings.Contains(description, want) {
+			if description := accountDisclosure(t, view, "codex / main").Description; !strings.Contains(description, a.text("codexManagedLogin")+" · "+want) {
 				t.Fatalf("wrong login shown after %s: %s", route, description)
 			}
 		})

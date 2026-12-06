@@ -332,20 +332,21 @@ Acceptance checks:
   distinguishes a rejected quota request from the server login state. A dated,
   attributable provider response shows that authentication was accepted for
   that quota request. A cached or local usage reading provides no such evidence.
-  Details identify the server scope and report the saved relogin deadline
-  separately. Other sessions and stores have their own authentication. The row
-  key opens re-login in all three states. A foreground or manual refresh uses
-  stored data. It clears the displayed
-  observation until a scheduled check reports it again. Stopping the
-  watch also clears the observation. A background menu bar quota refresh keeps
-  the observation for the same account and recorded selection unless the quota
-  result reports a credential change.
+  The re-login list can show that scoped quota confirmation during collection
+  when neither managed login nor saved expiry is known. Details identify the
+  server scope and report the saved relogin deadline independently. Other
+  sessions and stores have their own authentication. The row key opens
+  re-login in all three states. Foreground, manual and menu bar projections
+  keep the original managed observation for the same registration, recorded
+  selection and saved credential classification. The observation expires
+  after 15 minutes and is withdrawn by a completed scheduled report without
+  matching evidence, a credential or selection change, or stopping collection.
 - After a confirmed browser login update, retire the affected account's previous
   approval notice and refresh the account listing and automatic renewal status.
   Codex discards the affected account's previous managed-login observation. If
   its watch is running, begin a fresh generation to verify the managed login.
-- For a matching Claude shared-config selection, the overview shows the local
-  update time. Its tooltip and account details identify the shared login, show
+- For a matching Claude shared-config selection, the overview and re-login
+  list show the local update time. Their descriptions identify the shared login, show
   its expiry as unknown, and retain the saved snapshot's separate deadline.
   Use the CLI's `shared_config_login_at` metadata from the cached listing or watch.
 - Saved-authentication views consume the CLI's snapshot `credential`/`relogin_by`
@@ -472,7 +473,10 @@ Acceptance checks:
   recovery commands are under a collapsed disclosure. Back from an Overview
   entry preserves its filters. Back from a direct Management entry reveals and
   focuses the account in Overview, clearing or changing filters that hide it.
-  Opening or returning to the re-login list can refresh cached account metadata.
+  The re-login list uses the overview's header icon buttons. The back icon
+  returns focus to the overview and names the account-list destination in its
+  accessibility label and tooltip. Opening or returning to the re-login list
+  can refresh cached account metadata.
   Opening an individual guide preserves the selected account and its review
   focus. Navigation adds no preview or provider request. Native Overview
   activation still reads the local automatic-renewal status and revalidates

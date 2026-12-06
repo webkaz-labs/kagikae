@@ -269,7 +269,7 @@ func TestManagementAccountGrid(t *testing.T) {
 	a.requestManagementFor(managementAccount, "codex/side", "detail-manage")
 	for i := range a.Accounts {
 		if a.Accounts[i].key() == "codex/side" {
-			a.Accounts[i].ManagedLogin = codexLoginSignedIn
+			a.Accounts[i].managedLogin = codexLoginObservation{codexLoginSignedIn, a.Now()}
 			a.Accounts[i].Credential = "ok"
 		}
 	}

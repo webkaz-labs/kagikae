@@ -9,6 +9,8 @@ import (
 // whose first reading has not arrived yet.
 func (a *App) ConfigureOverview(reader *Reader) {
 	if a.Reader != reader {
+		a.cancelOverviewRead()
+		a.clearManagedLogins()
 		a.accountInventory.reset()
 		if a.Reader != nil {
 			a.cancelManagementRead()
@@ -175,9 +177,9 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 				scope := a.managementScope()
 				if tray {
 					a.revalidateSwitchPreview(result.accounts)
-					if !result.partial {
-						a.retainManagedLogins(result.accounts)
-					}
+				}
+				if !result.partial {
+					a.retainManagedLogins(result.accounts, completedAt)
 				}
 				a.replaceOverview(result.accounts)
 				a.sharedClaudeUsage = result.sharedClaudeUsage
@@ -213,7 +215,6 @@ func (a *App) requestWatchRefresh() {
 	a.cancel = cancel
 	a.loading = true
 	a.watchRefreshPending = true
-	a.watchForegroundRead = true
 	a.failed = false
 	publish := a.Publish
 	go func() {

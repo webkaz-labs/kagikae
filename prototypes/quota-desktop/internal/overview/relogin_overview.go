@@ -276,6 +276,31 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
 	})
 }
 
+func (a *App) reloginOverviewStatus(row Account, savedWarning bool) string {
+	if usesClaudeSharedLoginForWarning(row) {
+		return a.sharedLoginUpdatedLabel(row.SharedConfigLoginAt)
+	}
+	saved := a.credentialSummary(row)
+	if !a.live || row.Tool != "codex" {
+		return saved
+	}
+	now := a.Now()
+	if row.managedLogin.stateAt(now) == "" {
+		if row.Credential != "" {
+			return saved
+		}
+		at := a.quotaAuthenticationAt(row, now)
+		if a.collectionState == "collecting" && !a.failed && !at.IsZero() && !readingTooOld(at, now) {
+			return a.text("quotaRequestAuthCompact")
+		}
+	}
+	status := a.text("codexLoginScope") + " · " + a.codexLoginLabel(row)
+	if savedWarning {
+		status += " · " + a.text("authSnapshot") + ": " + saved
+	}
+	return status
+}
+
 func (a *App) reloginOverviewList(c *ui.Context, rows []Account) {
 	t := c.Theme()
 	ui.Scroll(c.Key("relogin-overview-list")).FillWidth().Grow(1).Label(a.text("reloginGuide")).Children(func() {
@@ -303,21 +328,13 @@ func (a *App) reloginOverviewList(c *ui.Context, rows []Account) {
 					ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 						toolIdentity(c, row.Tool)
 						ui.Text(c, row.Name).Bold().Grow(1)
-						status := a.credentialSummary(row)
-						if usesClaudeSharedLoginForWarning(row) {
-							status = a.text("claudeSharedLoginDeadlineUnknown")
-						} else if a.live && row.Tool == "codex" && (row.ManagedLogin != "" || row.Credential == "") {
-							status = a.text("codexLoginScope") + " · " + a.codexLoginLabel(row)
-							if savedWarning {
-								status += " · " + a.text("authSnapshot") + ": " + a.credentialSummary(row)
-							}
-						}
+						status := a.reloginOverviewStatus(row, savedWarning)
 						if quotaRejected {
 							status += " · " + a.text("quotaRowAuthRejected")
 						}
 						if status != "" {
 							statusColor := t.TextMuted
-							if savedWarning || row.ManagedLogin == codexLoginRequired || quotaRejected {
+							if savedWarning || row.managedLogin.stateAt(a.Now()) == codexLoginRequired || quotaRejected {
 								statusColor = t.Warning
 							}
 							ui.Text(c, status).FontSize(t.Rem(.8)).TextColor(statusColor)

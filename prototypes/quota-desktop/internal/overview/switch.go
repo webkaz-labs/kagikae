@@ -345,7 +345,7 @@ func (a *App) applySwitchPlan(inline bool) {
 		row.GlobalMode = "unknown"
 		row.IsolatedAccount = ""
 		row.Credential = ""
-		row.ManagedLogin = ""
+		row.managedLogin = codexLoginObservation{}
 		row.ReloginBy = time.Time{}
 		row.Forecasts = nil
 	}

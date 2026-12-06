@@ -144,6 +144,9 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 	scope := a.managementScope()
 	watchRunning := a.collectionState == "collecting" && a.Collector != nil
 	if watchRunning {
+		if !result.partial {
+			a.retainManagedLogins(result.accounts, observedAt)
+		}
 		a.retainEquivalentWatchQuota(result.accounts, observedAt)
 		if a.sharedClaudeUsage != nil && a.sharedClaudeUsage.fromWatch &&
 			equivalentQuotaReading(a.sharedClaudeUsage, result.sharedClaudeUsage) {
@@ -253,6 +256,7 @@ func (a *App) updateCompatibleWatchQuota(rows []Account) []Account {
 	matchingSelection := matchingRecordedSelections(a.Accounts, rows)
 	for i := range current {
 		old := &current[i]
+		old.managedLogin = codexLoginObservation{}
 		row := byAccount[old.key()]
 		if !matchingSelection[old.Tool] || !sameAccountRegistration(*old, row) ||
 			old.Credential != row.Credential || !old.ReloginBy.Equal(row.ReloginBy) ||
@@ -262,7 +266,7 @@ func (a *App) updateCompatibleWatchQuota(rows []Account) []Account {
 		old.Usage, old.Forecasts, old.QuotaHistory = row.Usage, row.Forecasts, row.QuotaHistory
 		old.QuotaState, old.RequestAuthentication = row.QuotaState, row.RequestAuthentication
 		old.QuotaObservedAt, old.LiveFileStatus = row.QuotaObservedAt, row.LiveFileStatus
-		old.ManagedLogin, old.quotaRefreshProjection = row.ManagedLogin, row.quotaRefreshProjection
+		old.managedLogin, old.quotaRefreshProjection = row.managedLogin, row.quotaRefreshProjection
 	}
 	return current
 }
@@ -290,7 +294,6 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time) {
 		row.RequestAuthentication = old.RequestAuthentication
 		row.QuotaObservedAt = old.QuotaObservedAt
 		row.LiveFileStatus = old.LiveFileStatus
-		row.ManagedLogin = old.ManagedLogin
 		row.quotaRefreshProjection = old.quotaRefreshProjection
 	}
 }

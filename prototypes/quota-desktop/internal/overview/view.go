@@ -148,8 +148,8 @@ func (a *App) View(c *ui.Context) {
 		header.Children(func() {
 			switch {
 			case a.reloginOverviewOpen:
-				actionButton(c.Key(reloginSummaryBackKey), "back", a.text("backAccountsShort"), true).
-					Label(a.text("backToAccounts")).Tooltip(a.text("backToAccounts")).Shrink(0).
+				label := a.text("backToAccounts")
+				actionButton(c.Key(reloginSummaryBackKey), "back", label, false).Tooltip(label).Shrink(0).
 					FocusBind(&a.focusTarget, reloginSummaryBackKey).OnClick(a.closeReloginOverview)
 			case forecastAccount != nil:
 				actionButton(c.Key("back"), "back", a.text("forecastBackShort"), true).
@@ -629,19 +629,13 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 	}
 	if a.live && row.Tool == "codex" {
 		label := ""
-		if row.ManagedLogin == codexLoginSignedIn || row.ManagedLogin == codexLoginRequired {
+		if row.managedLogin.stateAt(a.Now()) != "" {
 			label = a.codexLoginLabel(row)
 		}
 		return label, a.credentialDescription(row), false
 	}
 	if a.live && usesClaudeSharedLoginForWarning(row) {
-		selected := row.SharedConfigLoginAt.Local()
-		layout := "01/02"
-		today := a.Now().Local()
-		if selected.Year() == today.Year() && selected.YearDay() == today.YearDay() {
-			layout = "15:04"
-		}
-		return a.text("claudeSharedLoginCompact") + " " + selected.Format(layout), a.credentialDescription(row), true
+		return a.sharedLoginUpdatedLabel(row.SharedConfigLoginAt), a.credentialDescription(row), true
 	}
 	state, deadline := row.Credential, row.ReloginBy
 	if !a.live {
@@ -891,7 +885,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					if badge != "" && badge != a.text("authUnknown") && !savedAuthExpired {
 						color := t.Warning
 						if dated && a.live && usesClaudeSharedLoginForWarning(row) ||
-							a.live && row.Tool == "codex" && row.ManagedLogin != codexLoginRequired && !a.reloginApprovalPending(row) {
+							a.live && row.Tool == "codex" && row.managedLogin.stateAt(a.Now()) != codexLoginRequired && !a.reloginApprovalPending(row) {
 							color = t.TextMuted
 						}
 						switch {

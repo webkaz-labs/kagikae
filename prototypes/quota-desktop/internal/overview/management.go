@@ -918,7 +918,7 @@ func (a *App) savedCredentialCheckedLabel(at time.Time) string {
 }
 
 func (a *App) codexLoginLabel(row Account) string {
-	switch row.ManagedLogin {
+	switch row.managedLogin.stateAt(a.Now()) {
 	case codexLoginSignedIn:
 		return a.text("codexLoginSignedIn")
 	case codexLoginRequired:
@@ -936,13 +936,7 @@ func (a *App) loginStatusDescription(row Account) string {
 	if row.Tool == "codex" {
 		status = a.text("codexManagedLogin") + " · " + a.codexLoginLabel(row)
 	}
-	if (row.QuotaState == "sampled" || row.QuotaState == "credential_changed") &&
-		row.RequestAuthentication == "" && row.Usage != nil && row.Usage.Source == "cache" &&
-		len(row.Usage.Windows) != 0 && !a.preSwitchUsage(row) {
-		at := row.quotaResponseAt(a.Now())
-		if at.IsZero() {
-			return status
-		}
+	if at := a.quotaAuthenticationAt(row, a.Now()); !at.IsZero() {
 		evidence := a.text("quotaRequestAuthAccepted")
 		if row.LiveFileStatus == quotaLiveFileSampled {
 			evidence = a.text("quotaLiveFileSampled")
@@ -950,6 +944,24 @@ func (a *App) loginStatusDescription(row Account) string {
 		status += " · " + evidence + " · " + at.Local().Format(localDateTimeSeconds)
 	}
 	return status
+}
+
+func (a *App) quotaAuthenticationAt(row Account, now time.Time) time.Time {
+	if !a.live || (row.QuotaState != "sampled" && row.QuotaState != "credential_changed") ||
+		row.RequestAuthentication != "" || row.Usage == nil || row.Usage.Source != "cache" ||
+		len(row.Usage.Windows) == 0 || row.QuotaObservedAt.After(now) || a.preSwitchUsage(row) {
+		return time.Time{}
+	}
+	return row.quotaResponseAt(now)
+}
+
+func (a *App) sharedLoginUpdatedLabel(at time.Time) string {
+	selected, today := at.Local(), a.Now().Local()
+	layout := "01/02"
+	if selected.Year() == today.Year() && selected.YearDay() == today.YearDay() {
+		layout = "15:04"
+	}
+	return a.text("claudeSharedLoginCompact") + " " + selected.Format(layout)
 }
 
 func (a *App) sharedLoginDescription(row Account) string {

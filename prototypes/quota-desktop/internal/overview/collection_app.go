@@ -61,7 +61,6 @@ func (a *App) startCollection(afterAccountMutation bool) {
 	a.collectionGeneration = a.Collector.SetEnabled(true)
 	a.watchAccountReadback = afterAccountMutation
 	a.watchMarksRefresh = false
-	a.watchForegroundRead = false
 	generation := a.collectionGeneration
 	collector, publish := a.Collector, a.Publish
 	a.collectionState = "starting"
@@ -105,10 +104,8 @@ func (a *App) startCollection(afterAccountMutation bool) {
 
 func (a *App) applyQuota(snapshot quotaSnapshot) {
 	scope := a.managementScope()
-	keepManagedLogins := snapshot.RefreshProjection && !a.watchForegroundRead
 	if snapshot.RefreshProjection {
 		a.watchMarksRefresh = true
-		a.watchForegroundRead = false
 	}
 	a.cancelOverviewRead()
 	var isolated map[string]string
@@ -127,8 +124,10 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			QuotaGeneration: source.QuotaGeneration,
 			QuotaState:      source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
 			LiveFileStatus:         source.LiveFileStatus,
-			ManagedLogin:           source.ManagedLogin,
 			quotaRefreshProjection: snapshot.RefreshProjection && isSharedTarget,
+		}
+		if snapshot.Phase == "complete" && !snapshot.RefreshProjection && source.ManagedLogin != "" {
+			row.managedLogin = codexLoginObservation{source.ManagedLogin, snapshot.ObservedAt}
 		}
 		if !source.SampledSnapshotAt.IsZero() {
 			row.QuotaObservedAt = source.SampledSnapshotAt
@@ -145,10 +144,10 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
-	if keepManagedLogins {
-		a.retainManagedLogins(rows)
-	}
 	incompleteAuth := a.retainUnprobedWatchAuthentication(rows, sharedTrial)
+	if snapshot.RefreshProjection {
+		a.retainManagedLogins(rows, a.Now())
+	}
 	read := &a.accountInventory
 	protectInventory := !read.observedAt.IsZero() || read.watchConflict
 	differentInventory := (protectInventory || read.cancel != nil) && a.watchInventoryDiffers(a.Accounts, a.isolatedSelections, rows, isolated, sharedTrial)
@@ -197,7 +196,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	}
 }
 
-func (a *App) retainManagedLogins(rows []Account) {
+func (a *App) retainManagedLogins(rows []Account, now time.Time) {
 	mode, shared, isolated := recordedGlobalSelection(a.Accounts, "codex")
 	nextMode, nextShared, nextIsolated := recordedGlobalSelection(rows, "codex")
 	_, known := recordedSwitchSelection(a.Accounts, "codex")
@@ -205,15 +204,15 @@ func (a *App) retainManagedLogins(rows []Account) {
 	if !known || !nextKnown || mode != nextMode || shared != nextShared || isolated != nextIsolated {
 		return
 	}
+	previous := indexAccounts(a.Accounts)
 	for i, row := range rows {
-		if row.Tool != "codex" || row.ManagedLogin != "" || row.QuotaState == "credential_changed" {
+		if row.Tool != "codex" || row.QuotaState == "credential_changed" || row.QuotaState == "clock_reversed" {
 			continue
 		}
-		for _, old := range a.Accounts {
-			if old.Tool == row.Tool && old.Name == row.Name {
-				rows[i].ManagedLogin = old.ManagedLogin
-				break
-			}
+		old := previous[row.key()]
+		if old.managedLogin.stateAt(now) != "" && sameAccountRegistration(old, row) &&
+			old.Credential == row.Credential && old.ReloginBy.Equal(row.ReloginBy) {
+			rows[i].managedLogin = old.managedLogin
 		}
 	}
 }
@@ -279,7 +278,7 @@ func (a *App) SetCollectionEnabled(enabled bool) {
 
 func (a *App) clearManagedLogins() {
 	for i := range a.Accounts {
-		a.Accounts[i].ManagedLogin = ""
+		a.Accounts[i].managedLogin = codexLoginObservation{}
 	}
 }
 
@@ -381,6 +380,9 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		}
 	}
 	for _, row := range a.Accounts {
+		if row.managedLogin.stateAt(now) != "" {
+			delay = min(delay, row.managedLogin.observedAt.Add(managedLoginFreshness).Sub(now))
+		}
 		for _, period := range row.rememberedPeriods {
 			if untilReset := period.ResetsAt.Sub(now); untilReset > 0 {
 				delay = min(delay, untilReset)

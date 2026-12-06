@@ -35,7 +35,6 @@ type App struct {
 	overviewPending      bool
 	watchRefreshPending  bool
 	watchAccountReadback bool
-	watchForegroundRead  bool // Cleared by a marked reply or a new watch generation.
 	watchMarksRefresh    bool
 	trayQuotaPending     bool
 	detailQuotaPending   bool
@@ -444,6 +443,9 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				a.discardManagementReadings()
 				a.accountPartial = partial
 				a.accountObservedAt = completedAt
+				if live && !partial {
+					a.retainManagedLogins(rows, completedAt)
+				}
 				a.replaceOverview(rows)
 				a.sharedClaudeUsage = sharedClaudeUsage
 				a.isolatedSelections = isolatedSelections

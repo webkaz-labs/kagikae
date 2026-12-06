@@ -592,7 +592,7 @@ func TestQuotaLiveFileRefreshRetainsOriginalForecastTime(t *testing.T) {
 }
 
 func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
-	const snapshot = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"codex","account":"main","state":"unavailable","forecasts":[]`
+	const snapshot = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","selection_state":"unknown","accounts":[{"tool":"codex","account":"main","state":"unavailable","forecasts":[]`
 	a := testApp()
 	a.Japanese = true
 	for _, tc := range []struct{ fields, badge, label string }{
@@ -614,6 +614,10 @@ func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
 		if tc.fields != "" && s.validLocalOnly() {
 			t.Fatal("local-only protocol accepted a managed server observation")
 		}
+	}
+	projection := strings.Replace(snapshot, `"phase":"complete"`, `"phase":"complete","refresh_projection":true`, 1)
+	if _, err := decodeQuota([]byte(projection + `,"managed_login":"signed_in"}]}`)); err == nil {
+		t.Fatal("a local projection supplied a new server login observation")
 	}
 	if _, err := decodeQuota([]byte(snapshot + `,"managed_login":"unknown"}]}`)); err == nil {
 		t.Fatal("unknown managed login token was accepted")

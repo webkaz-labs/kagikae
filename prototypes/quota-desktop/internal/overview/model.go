@@ -27,23 +27,39 @@ type Account struct {
 	Forecasts             []Forecast `json:"-"`
 	QuotaState            string     `json:"-"`
 	RequestAuthentication string     `json:"-"`
-	ManagedLogin          string     `json:"-"`
-	SavedAuthObservedAt   time.Time  `json:"-"`
-	LiveFileStatus        string     `json:"-"`
-	QuotaObservedAt       time.Time  `json:"-"`
-	IsolatedAccount       string     `json:"-"`
-	GlobalMode            string     `json:"-"`
-	Name                  string     `json:"account"`
-	Active                bool       `json:"active"`
-	Credential            string     `json:"credential"`
-	ReloginBy             time.Time  `json:"relogin_by"`
-	SharedConfigLoginAt   time.Time  `json:"shared_config_login_at"`
-	Usage                 *Reading   `json:"usage"`
+	managedLogin          codexLoginObservation
+	SavedAuthObservedAt   time.Time `json:"-"`
+	LiveFileStatus        string    `json:"-"`
+	QuotaObservedAt       time.Time `json:"-"`
+	IsolatedAccount       string    `json:"-"`
+	GlobalMode            string    `json:"-"`
+	Name                  string    `json:"account"`
+	Active                bool      `json:"active"`
+	Credential            string    `json:"credential"`
+	ReloginBy             time.Time `json:"relogin_by"`
+	SharedConfigLoginAt   time.Time `json:"shared_config_login_at"`
+	Usage                 *Reading  `json:"usage"`
 
 	QuotaHistory           quotaOverviewHistory `json:"quota_history,omitempty"`
 	QuotaGeneration        quotaRecordTime      `json:"quota_generation,omitzero"`
 	rememberedPeriods      []rememberedQuotaPeriod
 	quotaRefreshProjection bool
+}
+
+// A scheduled watch checks the managed server every ten minutes. Allow one
+// interval plus five minutes for a pending check before withdrawing its result.
+const managedLoginFreshness = 15 * time.Minute
+
+type codexLoginObservation struct {
+	state      string
+	observedAt time.Time
+}
+
+func (o codexLoginObservation) stateAt(now time.Time) string {
+	if o.observedAt.IsZero() || now.Before(o.observedAt) || now.Sub(o.observedAt) >= managedLoginFreshness {
+		return ""
+	}
+	return o.state
 }
 
 func (a Account) key() string { return a.Tool + "/" + a.Name }

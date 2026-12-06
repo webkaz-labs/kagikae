@@ -204,10 +204,50 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 		t.Fatal("manual re-login list should show registered supported accounts with their known verdicts", view.Texts())
 	}
 	a.Accounts[1].Credential = ""
+	codex := &a.Accounts[1]
+	now := a.Now()
+	response := &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: now}
+	codex.QuotaState, codex.QuotaObservedAt = "sampled", now
+	codex.Usage = &Reading{
+		Source: "cache", ObservedAt: now, Observation: response,
+		Windows: []Window{{ID: "seven_day", Minutes: 10080, Used: 100, ResetsAt: now.Add(time.Hour)}},
+	}
+	a.collectionState = "collecting"
+	claude := &a.Accounts[0]
+	claude.GlobalMode, claude.Active = "shared", true
+	claude.Credential = "stale"
+	claude.SharedConfigLoginAt = now.Add(-26 * time.Hour)
+	view.Frame()
+	writeTestPNG(t, os.Getenv(folder), "relogin-provider-status-ja", view.Image())
+	wantShared := "共有更新 " + claude.SharedConfigLoginAt.Local().Format("01/02")
+	claudeButton, ok := view.AccessByRole(ui.RoleButton, accountLabel)
+	if !ok || !view.HasText(wantShared) || view.HasText(a.text("authStale")) ||
+		!strings.Contains(claudeButton.Description, a.text("claudeSharedLoginDeadlineUnknown")) ||
+		!strings.Contains(claudeButton.Description, a.text("authStale")) {
+		t.Fatal("Claude row should show the shared update and describe its separate saved expiry", view.Texts(), claudeButton)
+	}
+	const quotaConfirmed = "利用枠で認証確認済み"
+	row, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel)
+	if !view.HasText(quotaConfirmed) || !ok || !strings.Contains(row.Description, a.text("codexLoginUnverified")) ||
+		!strings.Contains(row.Description, a.text("authUnknown")) || !strings.Contains(row.Description, a.text("quotaRequestAuthAccepted")) {
+		t.Fatal("quota authentication should keep the saved and managed scopes distinct", view.Texts(), row)
+	}
+	for _, evidence := range []string{"expired", "cache_replay", "local_file"} {
+		response.Delivery, response.At = evidence, now
+		if evidence == "expired" {
+			response.Delivery, response.At = "remote_response", now.Add(-15*time.Minute)
+		}
+		view.Frame()
+		if view.HasText(quotaConfirmed) || !view.HasText("共有ログイン · 状態未確認") {
+			t.Fatal("quota authentication claimed without a fresh attributable response", evidence, view.Texts())
+		}
+	}
+	codex.Usage = nil
+	claude.SharedConfigLoginAt, claude.Credential = time.Time{}, ""
 	for _, tc := range []struct{ observed, label string }{
 		{"", "状態未確認"}, {codexLoginSignedIn, "ログイン済み"}, {codexLoginRequired, "再ログインが必要"},
 	} {
-		a.Accounts[1].ManagedLogin = tc.observed
+		a.Accounts[1].managedLogin = codexLoginObservation{tc.observed, a.Now()}
 		view.Frame()
 		if !view.HasText("共有ログイン · " + tc.label) {
 			t.Fatal("missing account-scoped Codex sign-in state", tc.observed, view.Texts())
@@ -246,7 +286,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 		{codexLoginSignedIn, "共有ログイン · " + a.text("codexLoginSignedIn") +
 			" · " + a.text("authSnapshot") + ": " + a.text("authStale")},
 	} {
-		a.Accounts[1].ManagedLogin = tc.observed
+		a.Accounts[1].managedLogin = codexLoginObservation{tc.observed, a.Now()}
 		view.Frame()
 		rejected := a.text("quotaRowAuthRejected")
 		if !view.HasText(tc.status + " · " + rejected) {

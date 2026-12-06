@@ -177,7 +177,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		if len(account.RequestAuthentication) > 0 && decoded.RequestAuthentication != quotaRequestAuthRejected {
 			return quotaSnapshot{}, errRead
 		}
-		if len(account.ManagedLogin) > 0 && (decoded.Tool != "codex" || v.Phase != "complete" ||
+		if len(account.ManagedLogin) > 0 && (decoded.Tool != "codex" || v.Phase != "complete" || v.RefreshProjection ||
 			(decoded.ManagedLogin != codexLoginSignedIn && decoded.ManagedLogin != codexLoginRequired)) {
 			return quotaSnapshot{}, errRead
 		}

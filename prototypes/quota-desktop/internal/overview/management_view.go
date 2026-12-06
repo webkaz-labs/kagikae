@@ -344,7 +344,12 @@ func (a *App) managementAccountMarks(c *ui.Context, row Account, saved string) {
 	}
 	if row.Tool == "codex" {
 		icon, color := "info", t.TextMuted
-		switch row.ManagedLogin {
+		now := a.Now()
+		state := row.managedLogin.stateAt(now)
+		if state != "" && !c.WindowHidden() {
+			c.After(row.managedLogin.observedAt.Add(managedLoginFreshness).Sub(now))
+		}
+		switch state {
 		case codexLoginSignedIn:
 			icon, color = "key", t.Success
 		case codexLoginRequired:

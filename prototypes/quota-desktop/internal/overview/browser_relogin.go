@@ -246,7 +246,7 @@ func (a *App) reconcileBrowserLogin(row Account) {
 	if row.Tool == "codex" {
 		for i := range a.Accounts {
 			if a.Accounts[i].Tool == row.Tool && a.Accounts[i].Name == row.Name {
-				a.Accounts[i].ManagedLogin = ""
+				a.Accounts[i].managedLogin = codexLoginObservation{}
 				break
 			}
 		}

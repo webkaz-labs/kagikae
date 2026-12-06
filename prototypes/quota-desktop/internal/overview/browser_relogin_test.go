@@ -624,7 +624,7 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	oldWatch()
 	oldInventory()
 	if a.reloginApprovalPending(row) || !slices.Contains(a.automaticRenewal.report.pendingBrowserAccounts, "side") ||
-		a.Accounts[0].ManagedLogin != "" || a.Accounts[0].Credential != "" || a.watchRefreshPending {
+		a.Accounts[0].managedLogin.stateAt(a.Now()) != "" || a.Accounts[0].Credential != "" || a.watchRefreshPending {
 		t.Fatalf("old login evidence returned after Apply: %+v, %+v", a.Accounts[0], a.automaticRenewal.report)
 	}
 	select {
@@ -640,7 +640,7 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	}
 	next.lines <- watchReport(codexLoginSignedIn)
 	drainCollection(t, updates, func() bool {
-		return a.Accounts[0].ManagedLogin == codexLoginSignedIn &&
+		return a.Accounts[0].managedLogin.stateAt(a.Now()) == codexLoginSignedIn &&
 			slices.Equal(a.automaticRenewal.report.pendingBrowserAccounts, []string{"alt"})
 	})
 	if count := cachedReads.Load(); count != 1 {

@@ -101,7 +101,7 @@ func TestOverviewRejectedRequestOffersReloginWithFreshCapture(t *testing.T) {
 			})
 			row := Account{Tool: tool, Name: "side", Credential: "ok", RequestAuthentication: quotaRequestAuthRejected}
 			if tool == "codex" {
-				row.ManagedLogin = codexLoginSignedIn
+				row.managedLogin = codexLoginObservation{codexLoginSignedIn, a.Now()}
 			}
 			a.Accounts = []Account{row}
 			a.Manage = func() {}

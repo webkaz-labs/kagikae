@@ -347,7 +347,8 @@ and adds no forecast sample.
 Opted-in scheduled native watch reports can query already-initialized kae-managed
 shared-config Codex App Servers. This path reuses the private-store route
 checks and leases above. It identifies an account from the managed file and
-unique registered capture, rechecks the file after the exchange, and connects
+unique registered capture. The capture must be the generation used by the
+current quota report. It rechecks the file after the exchange and connects
 only to the verified engine. It performs initialization and one `account/read`
 with `refreshToken: false`, with a shared two-second budget across the report.
 It sends no usage, session or login requests. It does not create a server or

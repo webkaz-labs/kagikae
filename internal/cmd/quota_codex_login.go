@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
@@ -22,22 +23,29 @@ func (app *App) reportManagedCodexLogins(ctx context.Context, report *quotaSnaps
 		if ctx.Err() != nil {
 			break
 		}
-		if row.Tool != constants.ToolCodex || !config.ValidFileName(row.Account) {
+		if row.Tool != constants.ToolCodex || !config.ValidFileName(row.Account) || row.generation == "" {
 			continue
 		}
 		home := app.codexSharedRunHome(row.Account)
 		if _, err := os.Lstat(filepath.Join(home, codexTUIReference)); err == nil {
-			row.ManagedLogin = app.readManagedCodexLogin(ctx, home, row.Account)
+			row.ManagedLogin = app.readManagedCodexLogin(ctx, home, row.Account, row.generation)
 		}
 	}
 }
 
-func (app *App) readManagedCodexLogin(ctx context.Context, home, label string) string {
+func (app *App) readManagedCodexLogin(ctx context.Context, home, label, generation string) string {
 	locks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
 		return ""
 	}
 	defer releaseLocks(locks)
+
+	captures, err := account.ListForTool(app.Paths.AccountsDir(), constants.ToolCodex)
+	if err != nil || !slices.ContainsFunc(captures, func(capture account.Account) bool {
+		return capture.Name == label && accountGeneration(capture.CapturedAt) == generation
+	}) {
+		return ""
+	}
 
 	ad := codex.Codex{}
 	route, err := app.codexQuotaRouteForHome(ctx, ad, home, label)
@@ -48,10 +56,6 @@ func (app *App) readManagedCodexLogin(ctx context.Context, home, label string) s
 
 	principal, ok := route.storedPrincipal(ctx, ad)
 	if !ok {
-		return ""
-	}
-	captures, err := account.ListForTool(app.Paths.AccountsDir(), constants.ToolCodex)
-	if err != nil {
 		return ""
 	}
 	backend, err := app.secretBackend()

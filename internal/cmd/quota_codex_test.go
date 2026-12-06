@@ -430,14 +430,15 @@ func pointOfficialQuotaFixtureAtSocket(t *testing.T, home, peer string, pid int,
 func TestManagedCodexLoginRequiresVerifiedServerAndAccount(t *testing.T) {
 	for _, tc := range []struct {
 		name, result, want string
-		initialized        bool
+		initialized, stale bool
 	}{
-		{"matching sign-in", officialQuotaFixturePrincipal(officialQuotaFixtureUser), constants.QuotaManagedLoginSignedIn, true},
-		{"explicitly signed out", `{"account":null,"requiresOpenaiAuth":true}`, constants.QuotaManagedLoginRequired, true},
-		{"other sign-in", officialQuotaFixturePrincipal(officialQuotaFixtureOtherUser), "", true},
-		{"missing account field", `{"requiresOpenaiAuth":true}`, "", true},
-		{"contradictory logged-out reply", `{"account":null,"requiresOpenaiAuth":true,"workspaceRouting":{"chatgptAccountId":"fixture-workspace"}}`, "", true},
-		{"uninitialized engine", officialQuotaFixturePrincipal(officialQuotaFixtureUser), "", false},
+		{"matching sign-in", officialQuotaFixturePrincipal(officialQuotaFixtureUser), constants.QuotaManagedLoginSignedIn, true, false},
+		{"explicitly signed out", `{"account":null,"requiresOpenaiAuth":true}`, constants.QuotaManagedLoginRequired, true, false},
+		{"other sign-in", officialQuotaFixturePrincipal(officialQuotaFixtureOtherUser), "", true, false},
+		{"missing account field", `{"requiresOpenaiAuth":true}`, "", true, false},
+		{"contradictory logged-out reply", `{"account":null,"requiresOpenaiAuth":true,"workspaceRouting":{"chatgptAccountId":"fixture-workspace"}}`, "", true, false},
+		{"uninitialized engine", officialQuotaFixturePrincipal(officialQuotaFixtureUser), "", false, false},
+		{"account recaptured since report inventory", officialQuotaFixturePrincipal(officialQuotaFixtureUser), "", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, map[string]string{"CODEX_HOME": filepath.Join(t.TempDir(), "unmanaged")})
@@ -449,7 +450,7 @@ func TestManagedCodexLoginRequiresVerifiedServerAndAccount(t *testing.T) {
 			mode := constants.RunConnectionTerminalLocal
 			var socket string
 			var done <-chan error
-			if tc.initialized {
+			if tc.initialized && !tc.stale {
 				socket, done = wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
 					if err := peer.Upgrade(); err != nil {
 						return err
@@ -478,7 +479,7 @@ func TestManagedCodexLoginRequiresVerifiedServerAndAccount(t *testing.T) {
 			} else {
 				socket, _ = wsrpctest.ServeEach(t, func(*wsrpctest.Peer) {})
 				app.dialUnix = func(context.Context, string, string) (net.Conn, error) {
-					t.Fatal("uninitialized server was dialed")
+					t.Fatal("server was dialed for an unverified engine or capture")
 					return nil, os.ErrPermission
 				}
 			}
@@ -489,8 +490,12 @@ func TestManagedCodexLoginRequiresVerifiedServerAndAccount(t *testing.T) {
 				generation = runner.CodexAppServerGeneration(current, os.Getpid())
 			}
 			observeOfficialQuotaFixtureTerminal(t, app, mode, generation)
+			capturedAt := app.Now()
+			if tc.stale {
+				capturedAt = capturedAt.Add(-time.Minute)
+			}
 			report := quotaSnapshot{Accounts: []quotaAccount{
-				{Tool: constants.ToolCodex, Account: "main", Credential: "expiring"},
+				{Tool: constants.ToolCodex, Account: "main", Credential: "expiring", generation: accountGeneration(capturedAt)},
 				{Tool: constants.ToolCodex, Account: "side"},
 			}}
 			app.reportManagedCodexLogins(t.Context(), &report)

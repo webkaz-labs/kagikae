@@ -345,11 +345,8 @@ func (a *App) managementAccountMarks(c *ui.Context, row Account, saved string) {
 	if row.Tool == "codex" {
 		icon, color := "info", t.TextMuted
 		now := a.Now()
-		state := row.managedLogin.stateAt(now)
-		if state != "" && !c.WindowHidden() {
-			c.After(row.managedLogin.observedAt.Add(managedLoginFreshness).Sub(now))
-		}
-		switch state {
+		scheduleManagedLoginExpiry(c, row, now)
+		switch row.managedLogin.stateAt(now) {
 		case codexLoginSignedIn:
 			icon, color = "key", t.Success
 		case codexLoginRequired:
@@ -367,6 +364,12 @@ func (a *App) managementAccountMarks(c *ui.Context, row Account, saved string) {
 		icon, color = "clock", t.Warning
 	}
 	mark(icon, saved, color)
+}
+
+func scheduleManagedLoginExpiry(c *ui.Context, row Account, now time.Time) {
+	if row.managedLogin.stateAt(now) != "" && !c.WindowHidden() {
+		c.After(row.managedLogin.observedAt.Add(managedLoginFreshness).Sub(now))
+	}
 }
 
 func (a *App) managementAccountStatus(c *ui.Context, row Account) {
@@ -437,6 +440,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		})
 		verdict := a.credentialSummary(row)
 		if row.Tool == "codex" {
+			scheduleManagedLoginExpiry(c, row, a.Now())
 			ui.Text(c, a.loginStatusDescription(row)).Bold().FontSize(t.Rem(.9))
 		} else if row.Credential == "" {
 			verdict = a.text("reloginVerdictMissing")

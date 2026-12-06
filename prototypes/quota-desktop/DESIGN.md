@@ -340,7 +340,9 @@ Acceptance checks:
   keep the original managed observation for the same registration, recorded
   selection and saved credential classification. The observation expires
   after 15 minutes and is withdrawn by a completed scheduled report without
-  matching evidence, a credential or selection change, or stopping collection.
+  matching evidence, conflicting inventory, a credential or selection change,
+  or stopping collection. The compact quota confirmation is also withheld
+  while account inventory is in conflict.
 - After a confirmed browser login update, retire the affected account's previous
   approval notice and refresh the account listing and automatic renewal status.
   Codex discards the affected account's previous managed-login observation. If

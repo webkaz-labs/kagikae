@@ -290,7 +290,7 @@ func (a *App) reloginOverviewStatus(row Account, savedWarning bool) string {
 			return saved
 		}
 		at := a.quotaAuthenticationAt(row, now)
-		if a.collectionState == "collecting" && !a.failed && !at.IsZero() && !readingTooOld(at, now) {
+		if a.collectionState == "collecting" && !a.failed && !a.accountInventory.watchConflict && !at.IsZero() && !readingTooOld(at, now) {
 			return a.text("quotaRequestAuthCompact")
 		}
 	}

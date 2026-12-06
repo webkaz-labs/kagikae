@@ -18,6 +18,30 @@ import (
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
 )
 
+func TestManagementReloginGuideWithdrawsExpiredCodexLoginWhileIdle(t *testing.T) {
+	a := New(true)
+	a.live = true
+	var view *ui.Tester
+	var start time.Time
+	a.Now = func() time.Time {
+		if view == nil {
+			return testNow
+		}
+		return testNow.Add(view.Now().Sub(start))
+	}
+	row := Account{Tool: "codex", Name: "main", managedLogin: codexLoginObservation{codexLoginSignedIn, testNow}}
+	view = ui.NewTester(func(c *ui.Context) { a.managementReloginView(c, row) }, 450, 600)
+	start = view.Now()
+	scope := a.text("codexManagedLogin") + " · "
+	if !view.HasText(scope + a.text("codexLoginSignedIn")) {
+		t.Fatal("guide did not show the confirmed login")
+	}
+	view.Advance(managedLoginFreshness)
+	if !view.HasText(scope + a.text("codexLoginUnverified")) {
+		t.Fatal("guide kept the expired login without any user action", view.Texts())
+	}
+}
+
 func TestClaudeGlobalReloginGuideCopiesExactScope(t *testing.T) {
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		t.Error("copying the command invoked the runner")

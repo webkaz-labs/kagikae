@@ -137,6 +137,7 @@ func (a *App) requestWatchInventoryConfirmation() {
 		a.revalidateSwitchPreview(nil)
 	}
 	a.accountInventory.watchConflict = true
+	a.clearManagedLogins()
 	a.requestAccountInventory()
 }
 

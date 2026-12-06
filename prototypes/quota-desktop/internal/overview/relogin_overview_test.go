@@ -232,16 +232,21 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 		!strings.Contains(row.Description, a.text("authUnknown")) || !strings.Contains(row.Description, a.text("quotaRequestAuthAccepted")) {
 		t.Fatal("quota authentication should keep the saved and managed scopes distinct", view.Texts(), row)
 	}
-	for _, evidence := range []string{"expired", "cache_replay", "local_file"} {
+	for _, evidence := range []string{"expired", "cache_replay", "local_file", "inventory_conflict"} {
 		response.Delivery, response.At = evidence, now
-		if evidence == "expired" {
+		switch evidence {
+		case "expired":
 			response.Delivery, response.At = "remote_response", now.Add(-15*time.Minute)
+		case "inventory_conflict":
+			response.Delivery = "remote_response"
+			a.accountInventory.watchConflict = true
 		}
 		view.Frame()
 		if view.HasText(quotaConfirmed) || !view.HasText("共有ログイン · 状態未確認") {
 			t.Fatal("quota authentication claimed without a fresh attributable response", evidence, view.Texts())
 		}
 	}
+	a.accountInventory.watchConflict = false
 	codex.Usage = nil
 	claude.SharedConfigLoginAt, claude.Credential = time.Time{}, ""
 	for _, tc := range []struct{ observed, label string }{
@@ -418,7 +423,9 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 			}
 			if tc.late {
 				snapshot.ObservedAt = testNow.Add(time.Second)
+				snapshot.Phase = "complete"
 				snapshot.Accounts[0].Credential = "expiring"
+				snapshot.Accounts[0].ManagedLogin = codexLoginSignedIn
 				a.applyQuota(snapshot)
 			}
 			complete()
@@ -428,6 +435,9 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 				wantCredential, wantQuotaTime = "expiring", snapshot.ObservedAt
 				if !a.accountInventory.revalidate {
 					t.Fatal("conflicting cached result did not queue a fresh inventory read")
+				}
+				if row.managedLogin.stateAt(now) != "" {
+					t.Fatal("a conflicting inventory result left an unconfirmed login visible")
 				}
 			}
 			if tc.differentGeneration || tc.missing {
@@ -441,6 +451,9 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 			}
 			if tc.late {
 				a.applyQuota(snapshot)
+				if a.Accounts[0].managedLogin.stateAt(now) != "" {
+					t.Fatal("a watch report restored login state during conflicting inventory")
+				}
 				now = now.Add(managementRevalidationInterval)
 				ui.NewTester(a.View, 450, 600)
 				receiveUpdate(t, updates)()

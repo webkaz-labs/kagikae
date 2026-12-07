@@ -584,10 +584,8 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 	} else if c.managedCodexReadings != nil {
 		for i := range report.Accounts {
 			row := &report.Accounts[i]
-			c.managedCodexReadings[row.Account].project(row, report.ObservedAt)
-			if _, received := report.managedCodexReceipts[row.Account]; row.managedQuotaAttempted && !received {
-				row.State = constants.QuotaRequestFailed
-			}
+			_, received := report.managedCodexReceipts[row.Account]
+			c.managedCodexReadings[row.Account].project(row, report.ObservedAt, row.managedQuotaAttempted && !received)
 		}
 	}
 	if writable && (cacheChanged || includeLocalUsage && !gapsOnly && c.sharedCodexAccount == "") {
@@ -714,6 +712,7 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
 		row.managedQuotaDue = false
+		row.ManagedLogin = ""
 		if row.managedQuotaAttempted {
 			row.State = constants.ForecastClockReversed
 		}

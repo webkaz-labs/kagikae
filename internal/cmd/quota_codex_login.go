@@ -20,7 +20,7 @@ type managedCodexQuotaReading struct {
 	view       usageView
 }
 
-func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time) {
+func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, replay bool) {
 	if row.Tool != constants.ToolCodex || r.generation != row.generation ||
 		r.view.ResponseAt.IsZero() || now.Before(r.view.ResponseAt) || usageOld(r.view.ResponseAt, now) {
 		return
@@ -35,8 +35,14 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time) {
 	if len(view.Windows) == 0 {
 		return
 	}
-	view.retainElapsedCodexWindows(row.Tool, r.view.Windows, now)
-	row.State, row.Usage = constants.QuotaSampled, view.report()
+	if replay {
+		receipt := managedCodexReceipt{ReceivedAt: view.ResponseAt, Windows: r.view.Windows}
+		view = receipt.replay(view.Windows, now)
+	} else {
+		view.retainElapsedCodexWindows(row.Tool, r.view.Windows, now)
+		row.State = constants.QuotaSampled
+	}
+	row.Usage = view.report()
 	row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""
 	row.liveFileFailure = ""
 }
@@ -87,13 +93,16 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 				return true
 			}
 		}
-		login, windows := app.readManagedCodexStatus(ctx, home, row.Account, row.generation, begin)
-		if reportLogin {
-			row.ManagedLogin = login
-		}
+		login, windows := app.readManagedCodexStatus(ctx, home, row.Account, row.generation, reportLogin, begin)
 		received := app.Now().UTC()
-		if useQuota && (received.Before(now) || row.managedQuotaAttempted && received.Before(c.attempts[key])) {
+		loginObserved := reportLogin && login != ""
+		if (useQuota || loginObserved) && (received.Before(now) || received.Before(report.ObservedAt) ||
+			row.managedQuotaAttempted && received.Before(c.attempts[key])) {
 			clockReversed = true
+		}
+		if loginObserved && !clockReversed {
+			row.ManagedLogin = login
+			report.ObservedAt = received
 		}
 		if row.managedQuotaAttempted && !clockReversed && len(windows) > 0 {
 			prior.view = usageView{
@@ -124,7 +133,7 @@ func (app *App) managedCodexQuotaConsented() bool {
 	return err == nil && cfg.AutomaticLoginMaintenance != nil && *cfg.AutomaticLoginMaintenance
 }
 
-func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generation string, beginQuota func() bool) (string, []usagelimit.Window) {
+func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generation string, reportLogin bool, beginQuota func() bool) (string, []usagelimit.Window) {
 	locks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
 		return "", nil
@@ -144,6 +153,9 @@ func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generat
 		return "", nil
 	}
 	defer route.client.Release()
+	if !reportLogin && route.mode != constants.RunConnectionTerminalLocal {
+		return "", nil
+	}
 
 	principal, ok := route.storedPrincipal(ctx, ad)
 	if !ok {

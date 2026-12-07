@@ -239,12 +239,16 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if err != nil || ctx.Err() != nil {
 			return report, err
 		}
+		loginClockReversed := false
 		if collector.reportManagedLogin && !gapsOnly && collector.managedCodexReadings == nil {
-			collector.observeManagedCodex(ctx, &report, true)
+			_, loginClockReversed = collector.observeManagedCodex(ctx, &report, true)
 		}
 		historyAt := app.Now().UTC()
 		if historyAt.Before(report.ObservedAt) {
 			report.ObservedAt = historyAt
+			loginClockReversed = true
+		}
+		if loginClockReversed {
 			samples = collector.discardQuotaClockEvidence(&report, samples)
 		} else if len(report.managedCodexReceipts) > 0 && ctx.Err() == nil {
 			app.rememberManagedCodexReceipts(ctx, report.managedCodexReceipts, historyAt)
@@ -299,7 +303,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 			if err == nil && collector.managedCodexReadings != nil {
 				for i := range report.Accounts {
 					row := &report.Accounts[i]
-					collector.managedCodexReadings[row.Account].project(row, report.ObservedAt)
+					collector.managedCodexReadings[row.Account].project(row, report.ObservedAt, false)
 				}
 			}
 			if err == nil && reportOverviewHistory {

@@ -783,7 +783,7 @@ func TestQuotaWatchManagedCodexFailedRetryReplaysPriorResponse(t *testing.T) {
 	collector.managedCodexReadings = make(map[string]managedCodexQuotaReading)
 	reset := now.Add(time.Hour).Truncate(time.Second)
 	quota := fmt.Sprintf(`{"accountId":%q,"rateLimits":{"primary":null,"secondary":{"usedPercent":51,"windowDurationMins":10080,"resetsAt":%d}}}`, officialQuotaFixtureWorkspace, reset.Unix())
-	collect := func(reply string, mayCloseEarly bool) quotaAccount {
+	collect := func(reply string, mayCloseEarly bool) quotaSnapshot {
 		t.Helper()
 		const mode = constants.RunConnectionTerminalLocal
 		socket, done := serveManagedCodexWatch(t, officialQuotaFixturePrincipal(officialQuotaFixtureUser), reply, mayCloseEarly)
@@ -794,9 +794,9 @@ func TestQuotaWatchManagedCodexFailedRetryReplaysPriorResponse(t *testing.T) {
 			t.Fatalf("watch reply: %+v, %v", report, err)
 		}
 		requireManagedCodexWatchExchange(t, done)
-		return report.Accounts[0]
+		return report
 	}
-	first := collect(quota, false)
+	first := collect(quota, false).Accounts[0]
 	if first.Usage == nil || first.Usage.Source != constants.UsageSourceAppServer {
 		t.Fatalf("first read did not come from App Server: %+v", first)
 	}
@@ -806,13 +806,19 @@ func TestQuotaWatchManagedCodexFailedRetryReplaysPriorResponse(t *testing.T) {
 		t.Fatal("fixture did not overlap the request cooldown and receipt freshness")
 	}
 	app.Now = func() time.Time { return retryAt }
-	failed := collect(`{}`, true)
+	report := collect(`{}`, true)
+	failed := report.Accounts[0]
 	if failed.State != constants.QuotaRequestFailed || failed.ManagedLogin != constants.QuotaManagedLoginSignedIn ||
 		failed.Usage == nil || failed.Usage.Source != constants.UsageSourceCache || failed.Usage.Observation == nil ||
 		failed.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay || failed.Usage.Observation.At != "" ||
 		!failed.Usage.readingAt().Equal(receivedAt) || len(failed.Usage.Windows) != 1 ||
 		failed.Usage.Windows[0].UsedPercent != 51 || len(failed.Forecasts) != 0 {
 		t.Fatalf("failed retry lost the cached value or reported a fresh response: %+v", failed)
+	}
+	report.ObservedAt = receivedAt.Add(-time.Nanosecond)
+	collector.discardQuotaClockEvidence(&report, nil)
+	if row := report.Accounts[0]; row.Usage != nil || row.State != constants.ForecastClockReversed || row.ManagedLogin != "" {
+		t.Fatalf("clock rollback before publication retained future quota evidence: %+v", row)
 	}
 }
 

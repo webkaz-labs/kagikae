@@ -727,7 +727,8 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 				row.Usage.StatuslineFallback = nil
 			}
 		}
-		if row.Usage != nil && row.Usage.Source == constants.UsageSourceAppServer {
+		if row.Usage != nil && (row.Usage.Source == constants.UsageSourceAppServer ||
+			row.managedQuotaAttempted && row.Usage.readingAt().After(report.ObservedAt)) {
 			row.Usage, row.State = nil, constants.ForecastClockReversed
 		}
 		if row.SharedConfigLoginAt.After(report.ObservedAt) {

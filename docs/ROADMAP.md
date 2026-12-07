@@ -174,9 +174,10 @@ and optional managed launch, and the installed CLI and Native readouts, followin
 
 Converge supported launches on the account's verified provider-managed store
 where the client can use it safely. Keep the original upstream store working
-for direct launches and treat independent logins as distinct until verified.
-Keep project settings and conversation storage in their existing scopes. Retain
-saved captures for recovery.
+for direct launches. Independently issued logins retain their own stores and
+renewal paths. Group their display evidence by account when ownership is
+verified. Keep project settings and conversation storage in their existing
+scopes. Retain saved captures for recovery.
 
 Claude's pinned and isolated routes can already share an account credential
 directory independently of their settings. An enrolled shared-config route

@@ -219,9 +219,10 @@ shows the complete workflow from first launch.
   registration, readout, global switching and re-login work with an
   unconfigured shell. An account's first registration reuses its verified
   login wherever the intended store already has it.
-- A global `kae use` or the Overview switch changes the upstream default
-  used by subsequent ordinary launches and the recorded global selection
-  used by subsequent managed launches. Optional managed shell integration
+- A shared global switch (`kae use -s`, the default mode, or the corresponding
+  Overview action) changes the upstream default for subsequent ordinary
+  launches and the recorded global selection for subsequent managed launches.
+  Optional managed shell integration
   provides account-scoped launch and lifecycle coordination under the same
   command names. `kae run <tool> <account>` selects an account for that
   process tree. An active `kae pin` selects the account for its directory.
@@ -293,8 +294,8 @@ re-login or changing the account selection.
 
 ### Renewal and re-login
 
-- Distinguish the official client's access-token refresh from extending the
-  subscription sign-in. On supported platforms, offer automatic maintenance in
+- Show access-token state separately from the estimated end of the subscription
+  sign-in. On supported platforms, offer automatic maintenance in
   the CLI and menu bar using one saved choice per tool. Once enabled, use
   official renewal for eligible ordinary and managed stores with verified
   ownership and coordination with existing writers. Use Claude's ordinary
@@ -328,9 +329,9 @@ re-login or changing the account selection.
 
 ### Account switching and running sessions
 
-- A single `kae use` or the Overview's global switch selects the new account
-  for subsequent ordinary and managed launches and applies it to eligible
-  running sessions that follow the global selection. A directory binding or an
+- A shared global switch selects the new account for subsequent ordinary and
+  managed launches and applies it to eligible running sessions that follow
+  the global selection. A directory binding or an
   explicitly named `kae run` keeps its own selection. Renewing the same account
   can update its verified credential across those contexts without changing
   their selection.
@@ -361,7 +362,7 @@ re-login or changing the account selection.
 | Register and launch | Reuse an existing verified login without opening a browser. Verify a new registration, ordinary launch without shell integration, optional managed shell launch, an active binding and a named launch. Verify the real request identity and preserved settings and history. |
 | Refresh quota | Verify a single account row from multiple attributable launch modes. Exercise reopen, manual and scheduled triggers, selected and unselected accounts, missing windows, stale/replayed readings, cooldown and paused collection. Read original times and values through CLI and Native. |
 | Renew or re-login | Open the mapped browser from CLI and Overview for ordinary and managed stores. Verify natural renewal and later turns on existing sessions, including overlapping same-account clients. Exercise real Keychain where used, browser approval, cancellation, wrong user or organization, ambiguous scope and a busy store. Verify persistence and readback before success. |
-| Switch with ongoing work | Verify the upstream default in a new direct launch. For Claude, check that the global shared-store update reaches a subsequent request in the already-open conversation and that a request already sent retains its original authorization. For Codex shared-daemon clients, check that the original account finishes the turn and the new account serves the next turn. Check pinned and explicitly named sessions, same-organization and supported cross-organization switches, direct `--no-daemon` resume, and the desktop confirmation when applicable. |
+| Switch with ongoing work | Verify the upstream default in a new direct launch after a shared global switch. For Claude, verify next-request adoption in an open file-backed client. Measure adoption with the real Keychain, and verify that a delayed session stays pending until adoption is confirmed. Check that a request already sent retains its original authorization. For Codex shared-daemon clients, check that the original account finishes the turn and the new account serves the next turn. Check pinned and explicitly named sessions, same-organization and supported cross-organization switches, direct `--no-daemon` resume, and the desktop confirmation when applicable. |
 
 ## Product Boundaries
 

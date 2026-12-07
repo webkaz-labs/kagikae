@@ -110,6 +110,37 @@ func mustCwdAbs(t *testing.T) string {
 // negative cases are the whole risk: pinnedDirs deliberately keeps a store that
 // nothing points at any more, so listing a store as a bound directory would name
 // a directory that is not bound and a re-bind that lands where nothing reads.
+func TestLsOrdinaryClaudeDeadlineStaysOutsideAccountRows(t *testing.T) {
+	app := testApp(t, nil)
+	deadline := app.Now().Add(24 * time.Hour)
+	report := lsReport{
+		SchemaVersion:         constants.SchemaVersion,
+		OrdinaryStoreDeadline: deadline,
+		Accounts: []accountItem{
+			{Tool: "claude", Account: "main", Active: true},
+			{Tool: "claude", Account: "side"},
+		},
+	}
+	_, out := captureStdout(t, func() int {
+		printLsReport(app, &report, commonOpts{NoColor: true})
+		return constants.ExitOK
+	})
+	if expected := deadline.Local().Format("2006-01-02 15:04"); strings.Count(out, expected) != 1 {
+		t.Fatalf("the ordinary date must appear once below the rows: %s", out)
+	}
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil {
+		t.Fatal(err)
+	}
+	if len(top["ordinary_store_deadline"]) == 0 || strings.Count(string(raw), `"ordinary_store_deadline"`) != 1 {
+		t.Fatalf("ordinary date was repeated or changed the account report: %s", raw)
+	}
+}
+
 func TestLsPinsListsOnlyLiveBindings(t *testing.T) {
 	app := overlayTestApp(t)
 	root := t.TempDir()

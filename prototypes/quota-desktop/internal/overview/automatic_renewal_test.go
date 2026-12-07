@@ -74,11 +74,16 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	app := testApp()
 	app.cliIntent = true
 	updates := make(chan func(), 2)
+	ordinaryDeadlineRequests := make(chan bool, 3)
 	app.Publish = func(update func()) { updates <- update }
 	reader, err := NewReader("/fixture/bin/kae", func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 		raw := `{"schema_version":1,"status":"enabled","running":true}`
 		if len(request.Args) == 5 && request.Args[3] == "claude" {
+			ordinaryDeadlineRequests <- request.IncludeOrdinaryDeadline
 			raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"]}`
+			if request.IncludeOrdinaryDeadline {
+				raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"],"ordinary_store_deadline":"2026-12-19T12:00:00Z"}`
+			}
 		}
 		return runner.ReadResult{Stdout: []byte(raw)}, nil
 	})
@@ -102,12 +107,6 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	if app.automaticRenewal.request != nil || app.claudeRenewal.request != nil {
 		t.Fatal("refocusing immediately repeated the status reads")
 	}
-	app.setManagementSection(managementApp)
-	app.HideOverview()
-	app.PresentOverview()
-	if app.automaticRenewal.request != nil || app.claudeRenewal.request != nil {
-		t.Fatal("moving to Settings and reopening the panel repeated fresh renewal status reads")
-	}
 	app.Now = func() time.Time { return testNow.Add(time.Minute) }
 	app.ActivateOverview()
 	drainCollection(t, updates, func() bool { return app.automaticRenewal.request == nil && app.claudeRenewal.request == nil })
@@ -115,6 +114,24 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 		len(app.automaticRenewal.report.pendingBrowserAccounts) != 0 {
 		t.Fatal("refocusing did not update the correct provider's pending approval")
 	}
+	assertDateRead := func(want bool) {
+		t.Helper()
+		drainCollection(t, updates, func() bool { return app.automaticRenewal.request == nil && app.claudeRenewal.request == nil })
+		select {
+		case got := <-ordinaryDeadlineRequests:
+			if got != want || app.claudeRenewal.report.ordinaryStoreDeadline.IsZero() {
+				t.Fatalf("date probe request = %v, want %v with a visible date", got, want)
+			}
+		default:
+			t.Fatal("missing Claude status request")
+		}
+	}
+	assertDateRead(true)
+	app.setManagementSection(managementApp)
+	assertDateRead(false)
+	app.HideOverview()
+	app.PresentOverview()
+	assertDateRead(false)
 }
 
 func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {

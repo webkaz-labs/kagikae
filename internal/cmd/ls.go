@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -20,11 +21,12 @@ import (
 // It reuses the existing accountItem / profileStatus row shapes (docs/CLI.md);
 // read-only, no new state.
 type lsReport struct {
-	SchemaVersion     int                     `json:"schema_version"`
-	Accounts          []accountItem           `json:"accounts"`
-	SharedClaudeUsage *usageJSON              `json:"shared_claude_usage,omitempty"`
-	Profiles          []profileStatus         `json:"profiles"`
-	GlobalIsolated    *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
+	SchemaVersion         int                     `json:"schema_version"`
+	Accounts              []accountItem           `json:"accounts"`
+	SharedClaudeUsage     *usageJSON              `json:"shared_claude_usage,omitempty"`
+	OrdinaryStoreDeadline time.Time               `json:"ordinary_store_deadline,omitzero"`
+	Profiles              []profileStatus         `json:"profiles"`
+	GlobalIsolated        *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
 }
 
 func (report *lsReport) finishClaudeLoginObservations(now time.Time, timing bool) {
@@ -318,9 +320,27 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	return items, st, shared, nil
 }
 
+func (app *App) lsOrdinaryClaudeDeadline(ctx context.Context, opts commonOpts, items []accountItem) time.Time {
+	if opts.Format == formatJSON && app.Env.Getenv(constants.ClaudeOrdinaryStoreDeadlineEnv) != "1" ||
+		!slices.ContainsFunc(items, func(row accountItem) bool { return row.Tool == constants.ToolClaude && row.Active }) ||
+		!app.automaticReloginEnvironment(constants.ToolClaude) ||
+		!app.claudeOrdinaryObservationConsented() {
+		return time.Time{}
+	}
+	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
+	defer cancel()
+	agent := newAutomaticClaudeAgent(app.Env.Home)
+	status := claudeAutomaticStatus(ctx, agent, app.Config.ClaudeAutomaticLoginMaintenance, scheduledClaudeAutomaticPass)
+	if status.Status != constants.ReloginAutomaticActive {
+		return time.Time{}
+	}
+	return app.ordinaryClaudeStoreDeadline(ctx, status.binding)
+}
+
 func printLsReport(app *App, report *lsReport, opts commonOpts) {
 	printAccountItems(app, report.Accounts, "kae add <tool>", opts)
 	printSharedClaudeUsage(report.SharedClaudeUsage, app.Now())
+	printOrdinaryClaudeStoreDeadline(report.OrdinaryStoreDeadline)
 	fmt.Println()
 	printProfileList(report.Profiles)
 }

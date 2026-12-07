@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -264,20 +265,22 @@ func runLsRequest(ctx context.Context, app *App, opts commonOpts, req lsRequest)
 // bareLsReport is bare `kae ls --json`: the account group's keys, with every
 // other group's places beside them.
 type bareLsReport struct {
-	SharedClaudeUsage *usageJSON      `json:"shared_claude_usage,omitempty"`
-	SchemaVersion     int             `json:"schema_version"`
-	Accounts          []accountItem   `json:"accounts"`
-	Profiles          []profileStatus `json:"profiles"`
-	Places            []placeRow      `json:"places"`
+	SharedClaudeUsage     *usageJSON      `json:"shared_claude_usage,omitempty"`
+	OrdinaryStoreDeadline time.Time       `json:"ordinary_store_deadline,omitzero"`
+	SchemaVersion         int             `json:"schema_version"`
+	Accounts              []accountItem   `json:"accounts"`
+	Profiles              []profileStatus `json:"profiles"`
+	Places                []placeRow      `json:"places"`
 }
 
 // toolLsReport is `kae ls <tool> --json`: that tool's accounts and places.
 type toolLsReport struct {
-	SharedClaudeUsage *usageJSON    `json:"shared_claude_usage,omitempty"`
-	SchemaVersion     int           `json:"schema_version"`
-	Tool              string        `json:"tool"`
-	Accounts          []accountItem `json:"accounts"`
-	Places            []placeRow    `json:"places"`
+	SharedClaudeUsage     *usageJSON    `json:"shared_claude_usage,omitempty"`
+	OrdinaryStoreDeadline time.Time     `json:"ordinary_store_deadline,omitzero"`
+	SchemaVersion         int           `json:"schema_version"`
+	Tool                  string        `json:"tool"`
+	Accounts              []accountItem `json:"accounts"`
+	Places                []placeRow    `json:"places"`
 }
 
 // toolPlacesReport omits account data for the places-only projection.
@@ -317,6 +320,9 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 	if reportDeadline {
 		timing := opts.Format == formatJSON && app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"
 		report.finishClaudeLoginObservations(app.Now().UTC(), timing)
+	}
+	if !cachedOnly {
+		report.OrdinaryStoreDeadline = app.lsOrdinaryClaudeDeadline(ctx, opts, report.Accounts)
 	}
 	if opts.Format == formatJSON {
 		if os.Getenv(constants.EnvKaeLsGlobalSelection) == "1" {
@@ -370,15 +376,17 @@ func runLs(ctx context.Context, app *App, opts commonOpts) int {
 	g := app.collectPlaceGroups(ctx, loaded, warnGroupOnce(accountErr))
 	if accountErr == nil {
 		report.finishClaudeLoginObservations(app.Now().UTC(), false)
+		report.OrdinaryStoreDeadline = app.lsOrdinaryClaudeDeadline(ctx, opts, report.Accounts)
 	}
 
 	if opts.Format == formatJSON {
 		return encodeJSON(bareLsReport{
-			SchemaVersion:     constants.SchemaVersion,
-			Accounts:          report.Accounts,
-			SharedClaudeUsage: report.SharedClaudeUsage,
-			Profiles:          report.Profiles,
-			Places:            g.places(),
+			SchemaVersion:         constants.SchemaVersion,
+			Accounts:              report.Accounts,
+			SharedClaudeUsage:     report.SharedClaudeUsage,
+			OrdinaryStoreDeadline: report.OrdinaryStoreDeadline,
+			Profiles:              report.Profiles,
+			Places:                g.places(),
 		})
 	}
 	code := constants.ExitOK
@@ -519,11 +527,18 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 		return finish(opts, err)
 	}
 	rows, placeErr := app.toolPlaces(ctx, pc, tool)
+	var ordinaryDeadline time.Time
+	if tool == constants.ToolClaude && req.explicit == nil && accountErr == nil && placeErr == nil {
+		ordinaryDeadline = app.lsOrdinaryClaudeDeadline(ctx, opts, items)
+	}
 	if opts.Format == formatJSON {
 		if placeErr != nil {
 			return finish(opts, placeErr)
 		}
-		return encodeJSON(toolLsReport{SchemaVersion: constants.SchemaVersion, Tool: tool, Accounts: items, Places: rows, SharedClaudeUsage: shared})
+		return encodeJSON(toolLsReport{
+			SchemaVersion: constants.SchemaVersion, Tool: tool, Accounts: items, Places: rows,
+			SharedClaudeUsage: shared, OrdinaryStoreDeadline: ordinaryDeadline,
+		})
 	}
 	code := constants.ExitOK
 	if accountErr != nil {
@@ -531,6 +546,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 	} else {
 		printAccountItems(app, items, "kae add "+tool, opts)
 		printSharedClaudeUsage(shared, app.Now())
+		printOrdinaryClaudeStoreDeadline(ordinaryDeadline)
 		fmt.Println()
 	}
 	if placeErr != nil {

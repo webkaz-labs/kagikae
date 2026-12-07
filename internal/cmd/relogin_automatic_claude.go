@@ -77,14 +77,18 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 		fmt.Fprintln(os.Stderr, "kae:", l10n.Render(report.message()))
 	} else {
 		reportMessage(report.message())
-		if !report.OrdinaryStoreDeadline.IsZero() {
-			reportMessage(msgf("Ordinary Claude login deadline: %s", utcStamp(report.OrdinaryStoreDeadline)))
-		}
+		printOrdinaryClaudeStoreDeadline(report.OrdinaryStoreDeadline)
 		if report.OrdinaryReloginAccount != "" {
 			reportMessage(msgf("The ordinary Claude login needs attention. To sign in again, run: kae relogin claude %s --scope global", report.OrdinaryReloginAccount))
 		}
 	}
 	return code
+}
+
+func printOrdinaryClaudeStoreDeadline(deadline time.Time) {
+	if !deadline.IsZero() {
+		reportMessage(msgf("Ordinary Claude login deadline: %s", deadline.Local().Format("2006-01-02 15:04")))
+	}
 }
 
 func (app *App) setOrdinaryClaudeReloginStatus(ctx context.Context, report *claudeAutomaticReport, opts commonOpts) {

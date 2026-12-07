@@ -37,7 +37,7 @@ const sessionsParentThreadIDEnv = "KAE_SESSIONS_PARENT_THREAD_ID=1"
 const (
 	pendingBrowserAccountsEnv = "KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1"
 	ordinaryClaudeReloginEnv  = "KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=1"
-	ordinaryClaudeDeadlineEnv = "KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1"
+	ordinaryClaudeDeadlineEnv = "KAE_CLAUDE_ORDINARY_STORE_DEADLINE"
 )
 
 // Run accepts the account reader's fixed argv without a shell.
@@ -47,11 +47,12 @@ type Run func(context.Context, string, ...string) ([]byte, error)
 type (
 	ReadRun     func(context.Context, ReadRequest) (ReadResult, error)
 	ReadRequest struct {
-		Binary, Dir           string
-		Args                  []string
-		CaptureQuotaHandoff   bool
-		BrowserRelogin        bool
-		ReviewedChromeProfile string
+		Binary, Dir             string
+		Args                    []string
+		CaptureQuotaHandoff     bool
+		BrowserRelogin          bool
+		ReviewedChromeProfile   string
+		IncludeOrdinaryDeadline bool
 	}
 )
 
@@ -120,7 +121,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	cmd.Env = slices.DeleteFunc(withoutQuotaHandoff(cmd.Environ()), func(value string) bool {
 		name, _, _ := strings.Cut(value, "=")
 		return strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeStatuslineLineageEnv) ||
-			strings.EqualFold(name, claudePreviousVerifiedEnv)
+			strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, ordinaryClaudeDeadlineEnv)
 	})
 	cachedAccountRead := slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"})
 	if cachedAccountRead || slices.Equal(request.Args, []string{"ls", "account", "--json"}) {
@@ -137,7 +138,10 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	case slices.Equal(request.Args, []string{"relogin", "--automatic", "status", "--json"}):
 		cmd.Env = append(cmd.Env, pendingBrowserAccountsEnv)
 	case slices.Equal(request.Args, []string{"relogin", "--automatic", "status", "claude", "--json"}):
-		cmd.Env = append(cmd.Env, pendingBrowserAccountsEnv, ordinaryClaudeReloginEnv, ordinaryClaudeDeadlineEnv)
+		cmd.Env = append(cmd.Env, pendingBrowserAccountsEnv, ordinaryClaudeReloginEnv)
+		if request.IncludeOrdinaryDeadline {
+			cmd.Env = append(cmd.Env, ordinaryClaudeDeadlineEnv+"=1")
+		}
 	}
 	// Bound pipe cleanup if a child leaves inherited output descriptors open.
 	cmd.WaitDelay = 100 * time.Millisecond

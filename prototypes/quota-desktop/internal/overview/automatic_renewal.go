@@ -36,10 +36,11 @@ type automaticRenewalRequest struct {
 }
 
 type automaticRenewal struct {
-	write   runner.SwitchRun
-	report  automaticRenewalReport
-	request *automaticRenewalRequest
-	failed  bool
+	write                  runner.SwitchRun
+	report                 automaticRenewalReport
+	request                *automaticRenewalRequest
+	ordinaryDeadlineReadAt time.Time
+	failed                 bool
 }
 
 func (r *automaticRenewal) writing() bool {
@@ -109,12 +110,9 @@ func (a *App) readAutomaticRenewal() {
 }
 
 func (a *App) refreshAutomaticRenewal() {
-	if a.renewalPresented {
-		a.readAutomaticRenewalIfDue()
+	if !a.renewalPresented {
+		return
 	}
-}
-
-func (a *App) readAutomaticRenewalIfDue() {
 	now := a.Now()
 	elapsed := now.Sub(a.renewalReadAt)
 	if a.renewalReadAt.IsZero() || elapsed < 0 || elapsed >= time.Minute {
@@ -163,6 +161,12 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 	if r.writing() {
 		a.notifyMenuBarQuotaChanged()
 	}
+	readAt := a.Now()
+	includeOrdinaryDeadline := false
+	if claude && action == "status" {
+		elapsed := readAt.Sub(r.ordinaryDeadlineReadAt)
+		includeOrdinaryDeadline = r.ordinaryDeadlineReadAt.IsZero() || elapsed < 0 || elapsed >= time.Minute
+	}
 	reader, write, publish := a.Reader, r.write, a.Publish
 	usePersistent := persistent != nil && (action != "status" || claude && !persistent.unavailable)
 	go func() {
@@ -170,7 +174,10 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 		if claude {
 			args = append(args, "claude")
 		}
-		requestArgs := runner.ReadRequest{Binary: reader.binary, Dir: reader.dir, Args: append(args, "--json")}
+		requestArgs := runner.ReadRequest{
+			Binary: reader.binary, Dir: reader.dir, Args: append(args, "--json"),
+			IncludeOrdinaryDeadline: includeOrdinaryDeadline,
+		}
 		run := write
 		if action == "status" {
 			run = runner.SwitchRun(reader.run)
@@ -213,6 +220,13 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 				if ok {
 					if action != "status" {
 						report.pendingBrowserAccounts = r.report.pendingBrowserAccounts
+						r.ordinaryDeadlineReadAt = time.Time{}
+					} else if includeOrdinaryDeadline && report.status == "active" {
+						r.ordinaryDeadlineReadAt = readAt
+					} else if report.status == "active" {
+						report.ordinaryStoreDeadline = r.report.ordinaryStoreDeadline
+					} else {
+						r.ordinaryDeadlineReadAt = time.Time{}
 					}
 					r.report = report
 				}

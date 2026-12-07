@@ -2341,8 +2341,8 @@ a Claude JSON status read for the optional `ordinary_relogin_account` field.
 It names the current ordinary registration only while the reminder applies.
 The managed-store browser handoff remains in `pending_browser_accounts`.
 
-The text status and the menu-bar status read can also show the official
-estimate for the ordinary default login. JSON readers opt in with
+The text status, account listings and the menu-bar status read can also show
+the official estimate for the ordinary default login. JSON readers opt in with
 `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1` to receive the optional
 `ordinary_store_deadline` timestamp. This field describes the default login
 store. The named reminder still requires a verified grant match.
@@ -4412,6 +4412,15 @@ Where the number comes from, in order:
 
 The cache write is best-effort and takes no lock. `--pins` does not read or
 write it.
+
+The human account section in `kae ls`, `kae ls account`, and
+`kae ls claude` can show one ordinary Claude login deadline below the
+account readings when automatic maintenance and ordinary observation are
+enabled. It uses the same default-store estimate as
+[Automatic login maintenance](#automatic-login-maintenance). JSON readers
+can opt in with `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1`. The optional
+`ordinary_store_deadline` timestamp is separate from the account rows.
+Cached-only listings and place selectors skip the check.
 
 ### `kae ls --json`
 

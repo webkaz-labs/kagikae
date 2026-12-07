@@ -259,6 +259,9 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		baseline.ObservedAt = c.app.Now().UTC()
 		if clockReversed || baseline.ObservedAt.Before(now) {
 			baseline.managedFallback = nil
+			for i := range baseline.Accounts {
+				baseline.Accounts[i].discardFuturePreviousVerified(baseline.ObservedAt)
+			}
 		}
 		if err := ctx.Err(); err != nil {
 			return report, nil, err
@@ -755,14 +758,11 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 }
 
 func (row *quotaAccount) discardFuturePreviousVerified(now time.Time) {
-	if row.Usage == nil || !row.Usage.previousVerified {
-		return
+	usage := row.Usage.withoutFuturePreviousVerified(now)
+	if usage == nil && row.Usage != nil {
+		row.State = constants.QuotaUnavailable
 	}
-	if row.Usage.readingAt().After(now) {
-		row.Usage, row.State = nil, constants.ForecastClockReversed
-	} else if f := row.Usage.StatuslineFallback; f != nil && f.ObservedAt.After(now) {
-		row.Usage.StatuslineFallback = nil
-	}
+	row.Usage = usage
 }
 
 func quotaRemoteCacheCurrent(entry usageEntry, now time.Time) bool {
@@ -1097,7 +1097,7 @@ func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bo
 }
 
 func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {
-	if prior.responseAt.After(prior.snapshotAt) || now.Before(prior.snapshotAt) ||
+	if view.previousVerified || prior.responseAt.After(prior.snapshotAt) || now.Before(prior.snapshotAt) ||
 		now.Sub(prior.responseAt) >= usagelimit.ForecastMaxAge ||
 		(entry.ProbedAt != nil && !entry.ProbedAt.Before(prior.responseAt)) {
 		return false

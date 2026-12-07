@@ -175,6 +175,21 @@ func (u *usageJSON) readingAt() time.Time {
 	return u.observedAt
 }
 
+func (u *usageJSON) withoutFuturePreviousVerified(now time.Time) *usageJSON {
+	if u == nil || !u.previousVerified {
+		return u
+	}
+	if u.readingAt().After(now) {
+		return nil
+	}
+	if f := u.StatuslineFallback; f != nil && f.ObservedAt.After(now) {
+		usage := *u
+		usage.StatuslineFallback = nil
+		return &usage
+	}
+	return u
+}
+
 type usageHome struct {
 	path      string
 	account   string

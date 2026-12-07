@@ -638,6 +638,49 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 		}
 		now = now.Add(usageReadingTTL)
 	}
+	for _, baselineAt := range []time.Time{receivedAt.Add(-time.Second), receivedAt.Add(time.Minute)} {
+		firstRead := true
+		app.Now = func() time.Time {
+			if firstRead {
+				firstRead = false
+				return now
+			}
+			return baselineAt
+		}
+		collector := newQuotaCollector(app)
+		report, _, err := collector.tickWithUsage(t.Context(), true, func(baseline quotaSnapshot) error {
+			if !baseline.ObservedAt.Equal(baselineAt) || len(baseline.Accounts) != 1 {
+				t.Fatalf("unexpected baseline: %+v", baseline)
+			}
+			view := baseline.Accounts[0].Usage
+			if baselineAt.Before(receivedAt) && view != nil ||
+				baselineAt.After(receivedAt) && (view == nil || !view.PreviousVerified || view.StatuslineFallback != nil) {
+				t.Fatalf("baseline published future evidence at %v: %+v", baselineAt, view)
+			}
+			app.Now = func() time.Time { return now }
+			return nil
+		})
+		if err != nil || len(report.Accounts) != 1 {
+			t.Fatalf("unexpected complete report: %+v, %v", report, err)
+		}
+		check(report.Accounts[0].Usage)
+	}
+	weekly := entry.Windows[1]
+	previous := usageView{
+		Source: constants.UsageSourceCache, Windows: []usagelimit.Window{weekly},
+		ObservedAt: receivedAt, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: receivedAt,
+	}
+	retained := quotaSampledRow{
+		responseAt: receivedAt, snapshotAt: entry.SnapshotAt, usage: *previous.report(),
+		forecasts: []usagelimit.Forecast{{ID: weekly.ID, Minutes: weekly.Minutes, ResetsAt: weekly.ResetsAt}},
+	}
+	view := previous
+	view.previousVerified = true
+	view.Conflicts = []usagelimit.WindowConflict{{ID: weekly.ID, ResetsAt: weekly.ResetsAt}}
+	var row quotaAccount
+	if retained.project(&row, view, entry, receivedAt.Add(11*time.Minute)) || len(row.Forecasts) != 0 {
+		t.Fatalf("a display-only reading restored the retained forecast: %+v", row)
+	}
 	for _, tc := range []struct {
 		name   string
 		change func(*usageEntry)
@@ -663,6 +706,22 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 				t.Fatalf("unmatched previous evidence replaced the conflict: %+v %v", report, err)
 			}
 		})
+	}
+	saveUsageCache(cacheFile, usageCache{Entries: []usageEntry{entry}})
+	for i, used := range []int{23, 22, 22} {
+		at := shortReset.Add(time.Duration(i-1) * time.Minute)
+		input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":30,"resets_at":%d}}}`, used, shortReset.Unix(), weeklyReset.Unix())
+		if _, err := formatClaudeStatusline(input, at, destination); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report, err := app.localQuotaSnapshot(t.Context(), nil)
+	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil ||
+		!report.Accounts[0].Usage.PreviousVerified || report.Accounts[0].Usage.StatuslineFallback != nil {
+		t.Fatalf("elapsed disputed short window reappeared: %+v, %v", report, err)
 	}
 }
 

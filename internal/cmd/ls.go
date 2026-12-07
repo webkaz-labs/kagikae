@@ -296,6 +296,7 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	observationCtx, cancelObservation := context.WithTimeout(ctx, app.residentProbeLimit())
 	defer cancelObservation()
 	for i := range items {
+		items[i].Usage = items[i].Usage.withoutFuturePreviousVerified(now)
 		items[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, captured[i], now)
 		if reportDeadline {
 			items[i].SharedLoginObservation = app.readClaudeLoginObservation(observationCtx, captured[i], now)

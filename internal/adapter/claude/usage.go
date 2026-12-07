@@ -172,7 +172,8 @@ func readUsageExact(f *os.File, owner string, generation, now time.Time) (Status
 			if w.ID == constants.UsageWindowSevenDay {
 				period = lineage.SevenDay
 			}
-			if period == nil || period.Reset != w.ResetsAt.Unix() || period.ReceivedAt.IsZero() ||
+			if period == nil || period.Conflict || period.Reset <= period.DisputedThrough || period.Last == nil ||
+				*period.Last != w.UsedPercent || period.Reset != w.ResetsAt.Unix() || period.ReceivedAt.IsZero() ||
 				period.ReceivedAt.Before(generation) || period.ReceivedAt.After(before.ModTime()) || period.ReceivedAt.After(now) ||
 				!period.ReceivedAt.Before(w.ResetsAt) {
 				continue

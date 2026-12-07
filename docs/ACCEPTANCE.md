@@ -1874,6 +1874,16 @@ sign-in deadline, respectively. The trial held the response access TTL fixed
 and made no model requests. The responses were fixture-controlled. The live
 provider's lifetime policy and scheduled browser renewal still need verification.
 
+The 2026-12-07 comparison repeated the sign-in-deadline controls on stock
+Claude Code 2.1.337 and observed the same shortened, extended, and absent
+deadlines. In a separate simulated Keychain trial on both 2.1.332 and
+2.1.337, two ordinary terminals sent their next turns concurrently after
+one explicit grant renewal. Each used the replacement credential and
+retained its own prior conversation. Both releases retried after the
+loopback provider rejected the old credential. The comparison disabled
+terminal title generation so the recorded requests represented the turns.
+The two terminals shared the fixture item and did not compete to write it.
+
 A follow-up exercised the uncommitted named-relogin candidate based on
 `875ba205` through `kae relogin claude main --scope global --yes`. A
 temporary registered account had no dedicated browser mapping. The

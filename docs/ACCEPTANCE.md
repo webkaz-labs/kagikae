@@ -1897,6 +1897,19 @@ was simulated, and the only credential writer was the official login
 process. The ordinary login Keychain, a concurrent token exchange, and
 scheduled renewal against the live provider remain unverified.
 
+On 2026-12-07, the installed kagikae build from `5e7ad209` successfully
+enabled ordinary deadline observation on the existing Claude job.
+`claude auth status --json` from the ordinary route reported a first-party
+login and a date. The default login Keychain was the only user search
+entry, and no file fallback existed. The launchd run counter advanced
+from 4571 to 4575, the account cursor advanced, and the most recent
+pass exited 0. No ordinary deadline receipt appeared for the active
+registration during a full account rotation. This verified the
+installation, running job and ordinary CLI status. The reason why the
+job could not publish a deadline remains undetermined. Agent Desktop
+opened and closed the installed Japanese Overview and verified that
+there were no open kagikae windows afterward.
+
 A follow-up exercised the uncommitted named-relogin candidate based on
 `875ba205` through `kae relogin claude main --scope global --yes`. A
 temporary registered account had no dedicated browser mapping. The

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Display the last verified Claude quota for a still-open disputed window
+  when the account's statusline has no usable percentage.
+
 - The menu-bar app retains a verified Codex App Server quota reading at its
   original time when the watch restarts or the server is temporarily unavailable.
 

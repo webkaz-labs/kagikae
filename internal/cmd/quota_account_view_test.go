@@ -524,6 +524,117 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 	}
 }
 
+func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *testing.T) {
+	app := testApp(t, nil)
+	const tool, name = constants.ToolClaude, "main"
+	capturedAt := app.Now()
+	ref := account.SecretRef(tool, name, credentialArtifactName(tool))
+	saveQuotaWatchClaudeCapture(t, app, name, ref)
+	if err := testBackend(t, app).Set(t.Context(), ref, []byte(refreshBackedClaudeCred(capturedAt, 72*time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Error("the expired saved login attempted a provider request")
+		return nil, os.ErrPermission
+	})}
+	dir := app.Paths.AccountDir(tool, name)
+	acc, _, err := account.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acc.ClaudeIdentityDigest = claudeadapter.OAuthIdentityDigest([]byte(claudeOAuthAccount("fixture-main", "you@example.com")))
+	if err := account.Save(dir, acc); err != nil {
+		t.Fatal(err)
+	}
+	receivedAt := capturedAt.Add(time.Hour)
+	now := capturedAt.Add(8 * time.Hour)
+	app.Now = func() time.Time { return now }
+	weeklyReset := now.Add(3 * 24 * time.Hour).Truncate(time.Second)
+	destination := func() claudeadapter.StatuslineDestination {
+		return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: capturedAt}
+	}
+	for i, used := range []int{30, 21, 30} {
+		at := now.Add(time.Duration(i-3) * time.Minute)
+		input := fmt.Appendf(nil, `{"rate_limits":{"seven_day":{"used_percentage":%d,"resets_at":%d}}}`, used, weeklyReset.Unix())
+		if _, err := formatClaudeStatusline(input, at, destination); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entry := usageEntry{
+		Tool:       tool,
+		Account:    name,
+		Origin:     constants.UsageOriginRemote,
+		CapturedAt: capturedAt,
+		ObservedAt: receivedAt.Add(-time.Second),
+		ResponseAt: receivedAt,
+		SnapshotAt: receivedAt.Add(time.Second),
+		Windows: []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, UsedPercent: 64, Minutes: 300, ResetsAt: now.Add(-time.Hour)},
+			{ID: constants.UsageWindowSevenDay, UsedPercent: 41, Minutes: 10080, ResetsAt: weeklyReset.Add(200 * time.Millisecond)},
+		},
+	}
+	cacheFile := app.Paths.UsageCacheFile()
+	saveUsageCache(cacheFile, usageCache{Entries: []usageEntry{entry}})
+	check := func(view *usageJSON) {
+		t.Helper()
+		if view == nil || view.Source != constants.UsageSourceCache || view.ObservedAt != receivedAt.Format(time.RFC3339) ||
+			view.Observation == nil || view.Observation.Delivery != constants.UsageDeliveryCacheReplay || view.Observation.At != "" ||
+			len(view.Conflicts) != 0 || len(view.Windows) != 1 || view.Windows[0].ID != constants.UsageWindowSevenDay ||
+			view.Windows[0].UsedPercent != 41 {
+			t.Fatalf("wanted only the historical verified weekly window, got %+v", view)
+		}
+	}
+	items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), true, false)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("cached inventory: %+v %v", items, err)
+	}
+	check(items[0].Usage)
+	local, err := app.localQuotaSnapshot(t.Context(), nil)
+	if err != nil || len(local.Accounts) != 1 {
+		t.Fatalf("local watch: %+v %v", local, err)
+	}
+	check(local.Accounts[0].Usage)
+	list, err := app.listQuotaAccounts(t.Context(), tool)
+	if err != nil || len(list.Accounts) != 1 || list.Accounts[0].Status != constants.QuotaStale ||
+		list.pick(true).Selected != nil {
+		t.Fatalf("historical quota was eligible for account picking: %+v %v", list, err)
+	}
+	collector := newQuotaCollector(app)
+	for range 2 {
+		report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+		if err != nil || len(report.Accounts) != 1 || len(samples) != 0 || len(report.Accounts[0].Forecasts) != 0 ||
+			report.Accounts[0].UnavailableReason != constants.QuotaSavedAccessExpired {
+			t.Fatalf("watch made new quota or masked saved-access expiry: %+v %+v %v", report, samples, err)
+		}
+		check(report.Accounts[0].Usage)
+		now = now.Add(usageReadingTTL)
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*usageEntry)
+	}{
+		{"other capture", func(e *usageEntry) { e.CapturedAt = e.CapturedAt.Add(-time.Second) }},
+		{"other reset", func(e *usageEntry) { e.Windows[1].ResetsAt = weeklyReset.Add(time.Minute) }},
+		{"missing response", func(e *usageEntry) { e.ResponseAt = time.Time{} }},
+		{"future snapshot", func(e *usageEntry) { e.SnapshotAt = now.Add(time.Second) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := entry
+			candidate.Windows = append([]usagelimit.Window(nil), entry.Windows...)
+			tc.change(&candidate)
+			saveUsageCache(cacheFile, usageCache{Entries: []usageEntry{candidate}})
+			report, err := app.localQuotaSnapshot(t.Context(), nil)
+			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil ||
+				len(report.Accounts[0].Usage.Windows) != 0 || len(report.Accounts[0].Usage.Conflicts) != 1 {
+				t.Fatalf("unmatched previous evidence replaced the conflict: %+v %v", report, err)
+			}
+		})
+	}
+}
+
 func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 	for _, tc := range []struct {
 		primary, omitted string

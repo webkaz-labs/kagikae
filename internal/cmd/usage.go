@@ -477,12 +477,21 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
 		entry, found := beforeLocal.byAccount(key.tool, key.account)
-		if !found || acc.CapturedAt.IsZero() || !entry.CapturedAt.Equal(acc.CapturedAt) ||
-			!quotaRemoteCacheCurrent(entry, now) {
+		if !found || acc.CapturedAt.IsZero() || !entry.CapturedAt.Equal(acc.CapturedAt) {
 			continue
 		}
 		local, ok := views[key]
 		if local.statuslineLaterReset {
+			continue
+		}
+		if !quotaRemoteCacheCurrent(entry, now) {
+			if prior, valid := previousClaudeConflictReading(entry, local, now); valid {
+				views[key] = prior
+				cache.upsert(entry)
+				if saved != nil {
+					saved.cache.upsert(entry)
+				}
+			}
 			continue
 		}
 		if len(local.Conflicts) != 0 {

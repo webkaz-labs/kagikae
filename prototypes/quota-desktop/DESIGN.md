@@ -346,8 +346,11 @@ Acceptance checks:
   or stopping collection. The compact quota confirmation is also withheld
   while account inventory is in conflict.
 - Show the independently verified provider percentage for each Claude window
-  when available. If local statusline readings disagree for a window, keep
-  its meter empty and its reset countdown visible in the overview and details.
+  when available. When statusline readings supply no usable percentage, an
+  attributable previous provider reading for the same unelapsed reset can
+  fill the disputed meter at its original age. With no matching provider
+  reading, keep the disputed meter empty and its reset countdown visible in the
+  overview and details.
   The menu bar uses its unknown gauge. Explain the missing percentage in the
   period's tooltip and accessibility description. The other valid period stays
   visible, and a new reset window can display its own value. If a partial

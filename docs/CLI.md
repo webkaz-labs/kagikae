@@ -4201,7 +4201,12 @@ can include `usage.window_conflicts` with the window `id`,
 is empty. When a provider response or current cache entry covers only the
 disputed window, `usage.windows` contains the provider result. The other usable
 local window appears in `usage.statusline_fallback` with its own `window`
-and `observed_at` from the account's statusline record. A local callback can
+and `observed_at` from the account's statusline record. When all current
+statusline percentages are unavailable, a verified saved provider response
+for the same registration can show a still-open disputed window with a matching
+reset. The display uses `cache_replay` and the original response time. A replay
+continues to age from that time for refresh, forecast and account selection.
+A local callback can
 also omit a window. When its earlier reading belongs to the same registration
 and the same window is still open and undisputed, the listing can show it in
 `statusline_fallback` at its original recorded time. JSON consumers can request

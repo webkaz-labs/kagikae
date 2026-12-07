@@ -240,6 +240,25 @@ func (provider usageView) withStatusline(local usageView) usageView {
 	return provider
 }
 
+func previousClaudeConflictReading(entry usageEntry, local usageView, now time.Time) (usageView, bool) {
+	if entry.Tool != constants.ToolClaude || entry.Origin != constants.UsageOriginRemote ||
+		!local.statusline || !local.empty() || len(local.Conflicts) == 0 ||
+		entry.ObservedAt.Before(entry.CapturedAt) || entry.ResponseAt.Before(entry.ObservedAt) ||
+		entry.SnapshotAt.Before(entry.ResponseAt) || entry.SnapshotAt.After(now) {
+		return usageView{}, false
+	}
+	windows := slices.DeleteFunc(usagelimit.Fresh(entry.Windows, now), func(window usagelimit.Window) bool {
+		return !window.ResetsAt.After(now) || !slices.ContainsFunc(local.Conflicts, func(conflict usagelimit.WindowConflict) bool {
+			return window.ID == conflict.ID && conflict.ResetsAt.After(now) && window.ResetsAt.Sub(conflict.ResetsAt).Abs() <= time.Second
+		})
+	})
+	if len(windows) == 0 {
+		return usageView{}, false
+	}
+	entry.ObservedAt = entry.ResponseAt
+	return cachedUsageView(entry, windows, now).withStatusline(local), true
+}
+
 func (local usageView) fallbackFor(provided []usagelimit.Window) *statuslineFallback {
 	if local.statusline && len(local.Windows) == 1 && len(local.Conflicts) == 1 &&
 		len(provided) == 1 && provided[0].ID == local.Conflicts[0].ID {

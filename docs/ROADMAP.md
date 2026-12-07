@@ -166,9 +166,21 @@ switching.
    usable during migration.
 
 Provider trials can run alongside the CLI consolidation when they use separate
-stores. Close the workflow with in-place or resumed request identity, ordinary
-and optional managed launch, and the installed CLI and Native readouts, following
-[the complete acceptance matrix](PRODUCT.md#acceptance-for-the-complete-workflow).
+stores. Start the ordinary-store renewal and sharing trials alongside the
+direct-launch journey. Verify the stock clients' actual credential routes,
+refresh ownership, and how another launch can share the login without copying
+it. For Claude, include the actual Keychain routing. For Codex, qualify the
+official shared daemon and the idle default store separately. Use the
+existing maintenance worker for eligible routes.
+
+Require scheduled pre-expiry renewal in the ordinary login and readback from a
+same-account managed or bound client sharing that login before accepting the
+ordinary workflow. Switch the global account and confirm that ordinary
+global clients follow the switch on supported connections and fixed clients
+keep their original account. Use these results to scope when managed startup
+or the optional alias adds useful lifecycle coordination. Keep the existing
+routes through that evaluation. The [complete acceptance matrix](PRODUCT.md#acceptance-for-the-complete-workflow)
+covers the installed CLI and Native readouts, in-place adoption and resume.
 
 ### Per-account credential store convergence
 

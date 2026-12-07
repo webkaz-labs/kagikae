@@ -222,11 +222,12 @@ shows the complete workflow from first launch.
 - A shared global switch (`kae use -s`, the default mode, or the corresponding
   Overview action) changes the upstream default for subsequent ordinary
   launches and the recorded global selection for subsequent managed launches.
-  Optional managed shell integration
-  provides account-scoped launch and lifecycle coordination under the same
-  command names. `kae run <tool> <account>` selects an account for that
-  process tree. An active `kae pin` selects the account for its directory.
-  A configured independent home follows its own scope.
+  Optional managed shell integration provides account-scoped launch and
+  lifecycle coordination under the same command names. Ordinary clients that
+  use the upstream default follow the global switch without this integration.
+  `kae run <tool> <account>` selects an account for that process tree. An active
+  `kae pin` selects the account for its directory. A configured independent home
+  follows its own scope.
 - Desktop launches and clients started outside the configured shell use
   their own upstream login routes. Use evidence about the store or connection
   they actually use to determine which readouts and actions apply to them.
@@ -310,6 +311,13 @@ re-login or changing the account selection.
   scopes. A non-interactive caller receives the reason and next available action
   in structured output. Ordinary re-login starts and reports progress from the
   overview. Detailed inspection belongs in management.
+- Proactive maintenance of the ordinary upstream login is a completion
+  requirement for both tools on supported platforms. With maintenance enabled,
+  the worker uses the same login as plain `claude` or `codex` from an
+  unconfigured shell. Apply a verified extension wherever a managed or bound
+  client shares that login. A separate managed enrollment alone does not meet
+  this requirement. Where the upstream tool requires independent logins,
+  maintain each verified store without copying its rotating grant.
 - When renewal needs sign-in, use the official flow and the account's mapped
   browser profile from `kae relogin` or Overview, regardless of how the user's
   client started. Prepare a dedicated profile when needed and allow editing
@@ -334,7 +342,8 @@ re-login or changing the account selection.
   the global selection. A directory binding or an
   explicitly named `kae run` keeps its own selection. Renewing the same account
   can update its verified credential across those contexts without changing
-  their selection.
+  their selection. Shared authentication for the same account does not bind a
+  fixed client to a global slot that can switch to a different account.
 - For Claude clients that use the effective global shared store, apply the
   selected login to that store as soon as the switch is validated. Keep the
   running client and conversation open. The target is for the next provider
@@ -361,8 +370,9 @@ re-login or changing the account selection.
 | --- | --- |
 | Register and launch | Reuse an existing verified login without opening a browser. Verify a new registration, ordinary launch without shell integration, optional managed shell launch, an active binding and a named launch. Verify the real request identity and preserved settings and history. |
 | Refresh quota | Verify a single account row from multiple attributable launch modes. Exercise reopen, manual and scheduled triggers, selected and unselected accounts, missing windows, stale/replayed readings, cooldown and paused collection. Read original times and values through CLI and Native. |
+| Proactive renewal from ordinary launch | For each tool on a supported platform, start an ordinary client without shell integration. With maintenance enabled, exercise the actual scheduled renewal before expiry and verify the new deadline or credential in the store that client reads. Check a later request in that client and an eligible managed or bound client sharing the same login, with no second sign-in. When the provider requires an approval, verify the pending state and complete through the mapped browser. |
 | Renew or re-login | Open the mapped browser from CLI and Overview for ordinary and managed stores. Verify natural renewal and later turns on existing sessions, including overlapping same-account clients. Exercise real Keychain where used, browser approval, cancellation, wrong user or organization, ambiguous scope and a busy store. Verify persistence and readback before success. |
-| Switch with ongoing work | Verify the upstream default in a new direct launch after a shared global switch. For Claude, verify next-request adoption in an open file-backed client. Measure adoption with the real Keychain, and verify that a delayed session stays pending until adoption is confirmed. Check that a request already sent retains its original authorization. For Codex shared-daemon clients, check that the original account finishes the turn and the new account serves the next turn. Check pinned and explicitly named sessions, same-organization and supported cross-organization switches, direct `--no-daemon` resume, and the desktop confirmation when applicable. |
+| Switch with ongoing work | Verify the upstream default in a new direct launch after a shared global switch. For Claude, verify next-request adoption in an open file-backed client. Measure adoption with the real Keychain, and verify that a delayed session stays pending until adoption is confirmed. Check that a request already sent retains its original authorization. For Codex shared-daemon clients, check that the original account finishes the turn and the new account serves the next turn. Switch the default from `main` to `side` while a named or pinned `main` session keeps using `main`, even if it shared the previous default login. Check same-organization and supported cross-organization switches, direct `--no-daemon` resume, and the desktop confirmation when applicable. |
 
 ## Product Boundaries
 

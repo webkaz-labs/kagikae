@@ -1830,6 +1830,24 @@ new one on a turn about 32 seconds later. The turns completed without
 restarting that terminal. The trials leave an in-flight request and the
 production login Keychain unverified.
 
+On 2026-12-07, stock Claude Code 2.1.332 ran in two confined terminal
+processes against a loopback provider with fictional credentials. The first
+used the default credential directory under a disposable HOME. The second
+used separate configuration and project directories and pointed
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` to the first client's credential directory.
+Both clients first completed a turn with the original access credential. A
+separate official `claude auth login --claudeai` process exchanged the file's
+refresh grant once and saved the replacement pair in that file, with a later
+access expiry and the same owner. The provider rejected the original access
+credential on a control request. Both original terminal processes then
+completed their next turn using the replacement, with no additional exchange.
+A competing login in the second configuration directory stayed byte-identical.
+This tests file-store sharing and adoption after an explicitly triggered
+official exchange. The scheduled worker, kae-managed launch, production
+provider and real Keychain remain separate checks. For Keychain, the adapter
+addresses the default login and the explicit directory override as different
+items. See [credential resolution](CREDENTIAL-RULES.md#resolving-a-credentials-location).
+
 A follow-up exercised the uncommitted named-relogin candidate based on
 `875ba205` through `kae relogin claude main --scope global --yes`. A
 temporary registered account had no dedicated browser mapping. The
@@ -2486,6 +2504,14 @@ used the newly selected login for two users in the same workspace. With
 accounts in different workspaces, recovery asked for sign-in again.
 These loopback trials cover those responses. Real-provider responses and
 natural expiry remain unverified.
+
+A 2026-12-07 feasibility check started the stock 0.173.0 stdio App Server
+with a disposable default HOME. The sandbox denied real-home reads,
+unapproved TCP and Unix sockets, and Mach lookups. The first read-only
+`account/read` failed after managed-preference synchronization failed.
+The fixture stopped the server before attempting a refresh. This marks
+the limit of that confinement setup. It supplies no new evidence for
+scheduled renewal on the ordinary daemon.
 
 With candidate `5bfa8cc5`, the first terminal also ran through
 `kae run codex main -- codex --no-daemon`. After its normal exit,

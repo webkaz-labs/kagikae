@@ -1837,6 +1837,18 @@ override in the project settings alone used the original credential.
 This compares fresh processes and local settings. It does not measure
 live managed settings changes.
 
+On 2026-12-07, stock Claude Code 2.1.332 on macOS arm64 used separate
+launcher-provided configuration and secure storage directories in a confined
+loopback trial. The selected credential and the competing credential in the
+configuration directory represented different fictional users and organizations.
+The official client completed a turn as the selected user and kept its project
+working directory. Both credential files were unchanged. A separate run with
+two simulated Keychain services and no credential files selected the intended
+service, left the competing service untouched and completed a turn under the
+selected identity. These trials cover a fresh launch. The real Keychain,
+concurrent launches and natural token renewal remain unverified for this
+split configuration.
+
 With combined candidate `5bfa8cc5`, stock Claude Code 2.1.332 started a
 file-backed Enterprise fixture request under the outgoing credential. The
 loopback provider held its response until an official named relogin

@@ -460,7 +460,7 @@ mise 管理版・導入記録のない実行ファイルには手動手順を案
 
 | 文書 | 内容 |
 |---|---|
-| [製品概要](docs/PRODUCT.ja.md) | 目的、使い分け、対応範囲 |
+| [製品概要](docs/PRODUCT.ja.md) | 目的、使い分け、対応範囲、[アカウント運用の完成時仕様と図解](docs/PRODUCT.ja.md#claude-と-codex-の完成時の仕様) |
 | [利用ガイド](docs/GUIDE.ja.md) | 日常操作、設定、診断、復旧、安全性 |
 | [英語 README](README.md) | コマンド一覧と詳しい導入説明 |
 | [CLI 仕様](docs/CLI.md) | コマンドの詳細、終了コード、JSON 契約 |

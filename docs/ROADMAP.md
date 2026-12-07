@@ -132,17 +132,51 @@ App Server and the local quota watch. Keep observation separate from operations
 that renew or replace a login. A failed login or quota read must never switch to
 API billing.
 The [target account workflow](PRODUCT.md#target-account-workflow) defines the
-shared behavior and acceptance across launch, quota, re-login and switching.
-Consolidate existing account resolution, readback and refresh logic first.
-Qualify new provider routes independently, then replace overlapping routes as
-their acceptance cases pass.
+behavior and acceptance for ordinary and managed launch, quota, re-login and
+switching.
+
+### Account workflow delivery order
+
+1. **Preserve the direct-launch journey.** Exercise registration of an existing
+   login, ordinary `claude` and `codex` without shell integration, `kae ls` and
+   Overview, and global switching on a stock client. Check open sessions using
+   the shared store or daemon and the direct `--no-daemon` resume route. Keep the
+   existing switch transaction and backup. Use the same CLI results in Overview
+   to describe the recorded default, a pending transition, and verified adoption.
+2. **Consolidate CLI decisions.** Share account attribution and source selection
+   across listings and the existing quota watch. Use the verified CLI snapshot in
+   Native and retire its source-specific watch branches as equivalent cases pass.
+   Extend the existing re-login target resolution across preview, apply and
+   maintenance preflight. Exercise a single resolvable store, distinct valid
+   stores, identity mismatch and a target that changes before apply. Quota
+   projection and re-login target work can run in parallel.
+3. **Make the official browser route consistent.** Reuse the account's profile
+   selection for ordinary Codex re-login alongside the existing ordinary Claude
+   route. Prove the CLI and Overview journey before extending unattended
+   maintenance to verified ordinary stores. Gate that extension separately for
+   each provider on ownership, safe coordination with existing writers, and
+   readback using the store the normal client actually uses. Check focus and
+   pending approval through restart.
+4. **Converge eligible stores and remove redundant routes.** Share the
+   verified Claude store by reference among the launch modes that can honor its
+   lease. For Codex, use the existing private home and App Server where the launch
+   needs them and avoid activating copied refresh grants. Remove legacy store
+   preparation or snapshot seeding from migrated routes once renew, launch and
+   recovery tests pass. Keep recovery and separately verified ordinary stores
+   usable during migration.
+
+Provider trials can run alongside the CLI consolidation when they use separate
+stores. Close the workflow with in-place or resumed request identity, ordinary
+and optional managed launch, and the installed CLI and Native readouts, following
+[the complete acceptance matrix](PRODUCT.md#acceptance-for-the-complete-workflow).
 
 ### Per-account credential store convergence
 
-Use one active provider-managed credential store per registered account across
-managed launches. Keep project settings and conversation storage in their
-existing scopes. Retain saved captures for recovery. A fresh registration
-follows the same store selection and owner checks as an existing one.
+Converge supported launches on the account's verified provider-managed store
+where the client can use it safely. Keep the original upstream store working
+for direct launches and treat independent logins as distinct until verified.
+Keep project settings and conversation storage in their existing scopes. Retain
+saved captures for recovery.
 
 Claude's pinned and isolated routes can already share an account credential
 directory independently of their settings. An enrolled shared-config route

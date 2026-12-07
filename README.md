@@ -799,7 +799,7 @@ contract documents below own detailed behavior and verification procedures.
 
 | Document | Purpose |
 |----------|---------|
-| [docs/PRODUCT.md](docs/PRODUCT.md) | Mission, modes, boundaries. |
+| [docs/PRODUCT.md](docs/PRODUCT.md) | Mission, modes, boundaries, and the [target Claude and Codex workflow](docs/PRODUCT.md#target-account-workflow). |
 | [docs/CONTEXT.md](docs/CONTEXT.md) | The vocabulary — what each term names. Naming only; it states no rule. Not for JSON contract tokens: those are `internal/constants`', documented in docs/DATA-MODEL.md. |
 | [docs/ADAPTERS.md](docs/ADAPTERS.md) | Per-tool switched/preserved contract. |
 | [docs/ADAPTERS-COMPANION.md](docs/ADAPTERS-COMPANION.md) | Companion-auth (git/gh/cloud CLI) switched/preserved contract. |

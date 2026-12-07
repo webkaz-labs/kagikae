@@ -208,35 +208,64 @@ authentication and quota in the CLI and menu bar, and reuse that registration
 when launching, renewing, re-signing in, or switching. This section defines
 the intended behavior. [CLI.md](CLI.md) documents the commands available today,
 and [ROADMAP.md](ROADMAP.md#authentication-maintenance) tracks the remaining work.
+The [illustrated Japanese overview](PRODUCT.ja.md#claude-と-codex-の完成時の仕様)
+shows the complete workflow from first launch.
+
+### Launch and scope
+
+- Retain direct `claude` and `codex` as the default daily workflow. Register
+  an existing verified login once, keep using the official launcher, and see
+  its attributable quota and authentication in `kae ls` or Overview. Basic
+  registration, readout, global switching and re-login work with an
+  unconfigured shell. An account's first registration reuses its verified
+  login wherever the intended store already has it.
+- A global `kae use` or the Overview switch changes the upstream default
+  used by subsequent ordinary launches and the recorded global selection
+  used by subsequent managed launches. Optional managed shell integration
+  provides account-scoped launch and lifecycle coordination under the same
+  command names. `kae run <tool> <account>` selects an account for that
+  process tree. An active `kae pin` selects the account for its directory.
+  A configured independent home follows its own scope.
+- Desktop launches and clients started outside the configured shell use
+  their own upstream login routes. Use evidence about the store or connection
+  they actually use to determine which readouts and actions apply to them.
 
 ### Account and credential store
 
-- Resolve each registered account to one active, provider-managed credential
-  store across supported managed launches. The account identity includes the
-  provider user and the organization or workspace where applicable. Resolve
-  the regular managed command, a directory binding, and an explicitly named
-  launch through the same account and store selection rules.
+- The account identity includes the provider user and the organization or
+  workspace where applicable. Resolve the ordinary default, managed launch,
+  directory binding and explicitly named launch using the same identity and
+  store-selection rules. Converge supported launches on the account's active
+  provider-managed credential store wherever the client can use it safely.
+  The upstream default store and independently issued logins remain distinct
+  where the client uses them separately. Report their authentication evidence
+  under the same account only after verifying ownership.
 - Keep each launch mode's project settings, working directory, approvals and
   conversation storage. Share the selected account's credential by reference.
-  Coordinate updates with the users of that store so overlapping processes
-  cannot rotate independent copies of one login or restore an older copy.
+  Coordinate updates with the users of that store. A rotating grant has one
+  authoritative writer at a time. Keep independently issued logins separate
+  and prevent a recovery copy from becoming a second active writer or
+  overwriting a newer login.
   Keep a verified recovery copy when the existing preservation rules allow it.
   A legacy store with ambiguous ownership stays identifiable until verified.
-- Register an existing verified login without asking the user to sign in again.
-  Apply the same identity and store checks to a new account as to existing ones.
+- Apply the same identity and store checks to a new account as to existing ones.
   Report saved authentication, verified live authentication, and global account
-  selection independently. An estimated expiry carries its source and time.
+  selection independently. An estimated expiry identifies its source, time and
+  applicable store. Show an unresolved store or unknown session adoption as
+  such, and keep store detail available from the account row.
 
 ### Target behavior for account quota refresh
 
-The CLI and menu-bar overview use the same account attribution, period and
-freshness rules, including for inactive accounts. The resident CLI watch owns
-native acquisition, scheduling and per-account cooldown. The app requests
-work from that watch and displays the snapshots. The watch discovers the
-current attributable login automatically, including when an older saved capture
-has expired. A mismatched or unverified login leaves that account's new reading
-unavailable. Report a provider rejection without starting re-login or changing
-the account selection.
+The CLI and menu-bar overview use the same account attribution, source
+selection, period and freshness rules, including for inactive accounts. Show
+one row per registered account, with the freshest eligible observation per
+window across verified ordinary, managed and bound sources. The resident CLI
+watch owns native acquisition, scheduling and per-account cooldown. The app
+requests work from that watch and displays its snapshots. The watch discovers
+the current attributable login automatically, including when an older saved
+capture has expired. A mismatched or unverified login leaves that account's
+new reading unavailable. Report a provider rejection without starting
+re-login or changing the account selection.
 
 | Trigger | Required behavior |
 | --- | --- |
@@ -264,15 +293,16 @@ the account selection.
 
 ### Renewal and re-login
 
-- On supported platforms, offer automatic maintenance in the CLI and menu bar
-  using one saved choice per tool. Once enabled, use official renewal in the
-  account's verified store. Continue the supported background job with the
-  overview closed. Coalesce same-account work and preserve the account and
-  current session while renewal runs. Give each eligible account a turn.
-  Use Claude's ordinary Keychain routing with its existing access policy.
-  When silent verification is unavailable, offer the explicit browser flow.
-  Show the access token's state separately
-  from the estimated end of the subscription sign-in.
+- Distinguish the official client's access-token refresh from extending the
+  subscription sign-in. On supported platforms, offer automatic maintenance in
+  the CLI and menu bar using one saved choice per tool. Once enabled, use
+  official renewal for eligible ordinary and managed stores with verified
+  ownership and coordination with existing writers. Use Claude's ordinary
+  Keychain routing with its existing access policy. Use an eligible existing
+  Codex App Server or a verified idle store. Continue the supported background
+  job with Overview closed, coalesce work, and give each eligible account a
+  turn. Preserve the account selection and ongoing sessions during renewal.
+  If silent verification is unavailable, offer the explicit browser flow.
 - Make `kae relogin` and the overview action choose the effective account and
   store when they are unambiguous. An explicit account targets that account.
   Present the target before a change when the caller must choose among several
@@ -280,8 +310,12 @@ the account selection.
   in structured output. Ordinary re-login starts and reports progress from the
   overview. Detailed inspection belongs in management.
 - When renewal needs sign-in, use the official flow and the account's mapped
-  browser profile. Prepare a dedicated profile when needed and allow editing
-  that association. Preserve the user's focus during background preparation.
+  browser profile from `kae relogin` or Overview, regardless of how the user's
+  client started. Prepare a dedicated profile when needed and allow editing
+  that association. Reusing a verified login on registration can prepare the
+  profile without opening a browser. An in-client login on a directly launched
+  tool uses its existing browser setup. Preserve the user's focus during
+  background preparation.
   Bring the official approval page forward when the user chooses to continue
   a challenge. Unattended approval requires provider permission and separate
   consent for that action. Retry confirmed transient failures before approval
@@ -294,23 +328,26 @@ the account selection.
 
 ### Account switching and running sessions
 
-- A single `kae use` or the overview's global switch selects the new account
-  for subsequent managed launches and applies it to eligible running sessions
-  that follow the global selection. A directory binding or an explicitly named
-  `kae run` keeps its own selection. Renewing the same account can update its
-  verified credential across those contexts without changing their selection.
+- A single `kae use` or the Overview's global switch selects the new account
+  for subsequent ordinary and managed launches and applies it to eligible
+  running sessions that follow the global selection. A directory binding or an
+  explicitly named `kae run` keeps its own selection. Renewing the same account
+  can update its verified credential across those contexts without changing
+  their selection.
 - For Claude clients that use the effective global shared store, apply the
   selected login to that store as soon as the switch is validated. Keep the
   running client and conversation open. The target is for the next provider
   request to use the new login in place. A request already sent keeps its
   original authorization. The shared write and the client's adoption can occur
   at different times. Show the session as pending until adoption is observed.
-- For a Codex managed handoff, let the active turn finish under the previous
-  account and reattach the same conversation in the same terminal when
-  supported. Use the resume route when a client has to reopen its conversation.
+- For Codex clients connected to the eligible shared daemon, including ordinary
+  launches, let the active turn finish under the previous account and reattach
+  the same conversation in the same terminal when supported. Use the resume
+  route when a client has to reopen its conversation, including direct
+  `--no-daemon` clients that retain their login.
   Ask for confirmation before interrupting an application or terminal with
   user work. Preserve the working directory and required launch settings when
-  resuming, including Codex `--no-daemon`.
+  resuming.
 - Report the recorded global selection, any session transitions still pending,
   and the sessions verified on the new account separately. If a session cannot
   transition, name the affected scope and available recovery action. Verify the
@@ -321,10 +358,10 @@ the account selection.
 
 | Scenario | Evidence required |
 | --- | --- |
-| Register and launch | Use an existing account and a new registration through ordinary managed commands, at least one binding and an explicitly named launch. Verify the real request identity and preserved settings and history. |
-| Refresh quota | Verify reopen, manual and scheduled triggers, selected and unselected accounts, missing windows, stale/replayed readings, cooldown and paused collection. Read original times and values through CLI and Native. |
-| Renew or re-login | Verify natural renewal and later turns on existing sessions, including overlapping same-account clients. Exercise real Keychain where used, browser approval, cancellation, wrong user or organization, and a busy store. Verify persistence and readback before success. |
-| Switch with ongoing work | For Claude, check that the global shared-store update reaches the next request in the already-open conversation and verify that a request already sent retains its original authorization. For a Codex managed handoff, check that the original account finishes the turn and the new account serves the next turn. Check pinned, explicitly launched and fresh sessions, same-organization and supported cross-organization switches, and resume where needed. |
+| Register and launch | Reuse an existing verified login without opening a browser. Verify a new registration, ordinary launch without shell integration, optional managed shell launch, an active binding and a named launch. Verify the real request identity and preserved settings and history. |
+| Refresh quota | Verify a single account row from multiple attributable launch modes. Exercise reopen, manual and scheduled triggers, selected and unselected accounts, missing windows, stale/replayed readings, cooldown and paused collection. Read original times and values through CLI and Native. |
+| Renew or re-login | Open the mapped browser from CLI and Overview for ordinary and managed stores. Verify natural renewal and later turns on existing sessions, including overlapping same-account clients. Exercise real Keychain where used, browser approval, cancellation, wrong user or organization, ambiguous scope and a busy store. Verify persistence and readback before success. |
+| Switch with ongoing work | Verify the upstream default in a new direct launch. For Claude, check that the global shared-store update reaches a subsequent request in the already-open conversation and that a request already sent retains its original authorization. For Codex shared-daemon clients, check that the original account finishes the turn and the new account serves the next turn. Check pinned and explicitly named sessions, same-organization and supported cross-organization switches, direct `--no-daemon` resume, and the desktop confirmation when applicable. |
 
 ## Product Boundaries
 

@@ -33,6 +33,25 @@ func TestAutomaticRenewalDecodesPendingBrowserAccounts(t *testing.T) {
 	}
 }
 
+func TestOrdinaryClaudeReloginReportKeepsBrowserHandoffSeparate(t *testing.T) {
+	raw := []byte(`{"schema_version":1,"status":"active","running":false,"pending_browser_accounts":["side"],"ordinary_relogin_account":"main"}`)
+	report, ok := decodeToolAutomaticRenewal(raw, true)
+	if !ok || report.ordinaryReloginAccount != "main" || !reflect.DeepEqual(report.pendingBrowserAccounts, []string{"side"}) {
+		t.Fatalf("ordinary and managed handoffs overlapped: %+v, valid = %v", report, ok)
+	}
+	for _, invalid := range []string{
+		strings.Replace(string(raw), "main", "../main", 1),
+		strings.Replace(string(raw), "active", "disabled", 1),
+	} {
+		if _, ok := decodeToolAutomaticRenewal([]byte(invalid), true); ok {
+			t.Fatalf("accepted invalid ordinary re-login notice: %s", invalid)
+		}
+	}
+	if _, ok := decodeToolAutomaticRenewal(raw, false); ok {
+		t.Fatal("Codex accepted a Claude-specific re-login notice")
+	}
+}
+
 func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	app := testApp()
 	app.cliIntent = true

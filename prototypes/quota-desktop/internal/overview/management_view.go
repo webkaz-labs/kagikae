@@ -469,8 +469,9 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		if action := a.browserReloginFor(row.key()); action != nil && action.status == "reloginBrowserApplyUnknown" {
 			return
 		}
-	} else if a.canCopyClaudeGlobalRelogin(row) {
-		a.claudeGlobalReloginView(c, row)
+	}
+	if a.ordinaryClaudeReloginDue(row) || (!a.canBrowserRelogin(row) && a.canCopyClaudeGlobalRelogin(row)) {
+		a.claudeGlobalReloginView(c, row, false)
 	}
 	a.sessionDisclosure(c, "management-relogin-cli-help", a.text("reloginCLIHelp"), &a.managementReloginHelpOpen)
 	if !a.managementReloginHelpOpen {
@@ -502,17 +503,26 @@ func (a *App) canCopyClaudeGlobalRelogin(row Account) bool {
 	return mode == "shared" && active == row.Name
 }
 
-func (a *App) claudeGlobalReloginView(c *ui.Context, row Account) {
+const claudeGlobalReloginCopyFocus = "copy-claude-global-relogin"
+
+func (a *App) claudeGlobalReloginView(c *ui.Context, row Account, inline bool) {
 	t := c.Theme()
 	section := ui.Column(c.Key(a.reloginGuideGeneration)).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface)
 	feedback := ui.Local(section, "copy", func() string { return "" })
 	section.Children(func() {
 		ui.Text(c, a.text("reloginClaudeGlobal")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
 		ui.Text(c, a.text("reloginClaudeGlobalHint")).FillWidth().FontSize(t.Rem(.85))
-		actionButton(c.Key("copy-claude-global-relogin"), "copy", a.text("reloginClaudeGlobalCopy"), true).
-			Disabled(a.mutationRunning()).OnClick(func() {
-			if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+row.key() ||
-				a.mutationRunning() || !a.canCopyClaudeGlobalRelogin(row) {
+		key := claudeGlobalReloginCopyFocus
+		button := actionButton(c.Key(key), "copy", a.text("reloginClaudeGlobalCopy"), true)
+		if inline {
+			button.FocusBind(&a.focusTarget, key)
+		}
+		button.Disabled(a.mutationRunning()).OnClick(func() {
+			current := a.managementReloginGuide && a.managementOrigin == reloginGuidePrefix+row.key()
+			if inline {
+				current = a.inlineReloginKey == row.key() && a.ordinaryClaudeReloginDue(row)
+			}
+			if !current || a.mutationRunning() || !a.canCopyClaudeGlobalRelogin(row) {
 				return
 			}
 			c.WriteClipboardThen("kae relogin claude "+row.Name+" --scope global", func(err error) {

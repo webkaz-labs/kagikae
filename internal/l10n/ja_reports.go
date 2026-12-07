@@ -10,15 +10,16 @@ var jaReports = map[string]string{
 	"Automatic renewal configured": "認証の自動更新を設定済み",
 	"Disable automatic login maintenance with kae relogin --automatic disable before uninstalling. If a renewal is still running, retry after it finishes.": "アンインストール前に kae relogin --automatic disable で認証の自動更新をオフにしてください。更新中なら、終わってからもう一度実行してください。",
 
-	"Claude automatic login maintenance is scheduled.":                                   "Claude の認証の自動更新を設定済みです。",
-	"Claude automatic login maintenance is off.":                                         "Claude の認証の自動更新はオフです。",
-	"Claude automatic login maintenance has not been set up.":                            "Claude の認証の自動更新はまだ設定されていません。",
-	"Scheduled Claude renewal is unavailable in this build.":                             "このビルドでは Claude の認証の自動更新を利用できません。",
-	"Run kae init before configuring Claude automatic login maintenance.":                "Claude の認証の自動更新を設定する前に kae init を実行してください。",
-	"Could not read or save the Claude automatic login maintenance choice.":              "Claude の認証の自動更新設定を読み取り、または保存できません。",
-	"Claude automatic login maintenance requires trusted kae and Claude executables.":    "Claude の認証の自動更新には、信頼できる kae と Claude の実行ファイルが必要です。",
-	"The Claude job uses a different installation. Disable it before enabling it again.": "Claude の自動更新ジョブは別のインストール先を使っています。オフにしてから、もう一度オンにしてください。",
-	"Could not verify a scheduled Claude job in the macOS user session.":                 "macOS のユーザーセッションで Claude の自動更新ジョブを確認できません。",
+	"The ordinary Claude login needs attention. To sign in again, run: kae relogin claude %s --scope global": "通常起動の Claude のログイン期限を確認してください。再ログイン: kae relogin claude %s --scope global",
+	"Claude automatic login maintenance is scheduled.":                                                       "Claude の認証の自動更新を設定済みです。",
+	"Claude automatic login maintenance is off.":                                                             "Claude の認証の自動更新はオフです。",
+	"Claude automatic login maintenance has not been set up.":                                                "Claude の認証の自動更新はまだ設定されていません。",
+	"Scheduled Claude renewal is unavailable in this build.":                                                 "このビルドでは Claude の認証の自動更新を利用できません。",
+	"Run kae init before configuring Claude automatic login maintenance.":                                    "Claude の認証の自動更新を設定する前に kae init を実行してください。",
+	"Could not read or save the Claude automatic login maintenance choice.":                                  "Claude の認証の自動更新設定を読み取り、または保存できません。",
+	"Claude automatic login maintenance requires trusted kae and Claude executables.":                        "Claude の認証の自動更新には、信頼できる kae と Claude の実行ファイルが必要です。",
+	"The Claude job uses a different installation. Disable it before enabling it again.":                     "Claude の自動更新ジョブは別のインストール先を使っています。オフにしてから、もう一度オンにしてください。",
+	"Could not verify a scheduled Claude job in the macOS user session.":                                     "macOS のユーザーセッションで Claude の自動更新ジョブを確認できません。",
 
 	"The scheduled Claude job is loaded and its binding file is missing. Verify ownership before removing the job.": "Claude の自動更新ジョブは登録されていますが、対応する設定ファイルがありません。ジョブを削除する前に所有元を確認してください。",
 
@@ -332,9 +333,9 @@ var jaReports = map[string]string{
 	"errors found; fix them before switching":                                     "エラーが見つかりました。切り替える前に修正してください",
 	"Check token companion identity over the network (e.g. gh api user)? [y/N]: ": "周辺ツールのトークンのログインを、ネットワークに接続して確認する場合（例: gh api user）は y を入力してください [y/N]: ",
 	// resident_desktop.go: the ChatGPT app's confirmation (docs/L10N-JA.md fixes its short question).
-	"Turn on automatic login maintenance for eligible Codex accounts while signed in to this Mac? [y/N]: ":  "この Mac にログインしている間、対応する Codex アカウントの認証を自動更新しますか [y/N]: ",
-	"Turn on automatic login maintenance for eligible Claude accounts while signed in to this Mac? [y/N]: ": "この Mac にログインしている間、対応する Claude アカウントの認証をバックグラウンドで自動更新する場合は y を入力してください [y/N]: ",
-	"Quit and relaunch ChatGPT now? Running tasks will be interrupted. [y/N]: ":                             "ChatGPT アプリを終了して再起動しますか（実行中のタスクは中断されます）[y/N]: ",
+	"Turn on automatic login maintenance for eligible Codex accounts while signed in to this Mac? [y/N]: ": "この Mac にログインしている間、対応する Codex アカウントの認証を自動更新しますか [y/N]: ",
+	"Turn on Claude automatic login maintenance and ordinary-login reminders on this Mac? [y/N]: ":         "この Mac で Claude の認証の自動更新と通常起動のログイン期限の通知を有効にしますか？ [y/N]: ",
+	"Quit and relaunch ChatGPT now? Running tasks will be interrupted. [y/N]: ":                            "ChatGPT アプリを終了して再起動しますか（実行中のタスクは中断されます）[y/N]: ",
 	"Config OK: %s": "設定は問題ありません: %s",
 
 	// completion_install.go.

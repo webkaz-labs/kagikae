@@ -19,7 +19,8 @@ const (
 func (a *App) inlineReloginAccount() (Account, bool) {
 	if a.inlineReloginKey != "" {
 		for _, row := range a.visibleAccounts() {
-			if row.key() == a.inlineReloginKey && a.reloginGuideAvailable(row) && a.canBrowserRelogin(row) {
+			if row.key() == a.inlineReloginKey && a.reloginGuideAvailable(row) &&
+				(a.canBrowserRelogin(row) || a.ordinaryClaudeReloginDue(row)) {
 				return row, true
 			}
 		}
@@ -35,10 +36,20 @@ func (a *App) openInlineRelogin(row Account, anchor ui.Rect) {
 	if action := a.browserReloginFor(row.key()); action != nil {
 		if action.cancel != nil && action.mode != "preview" {
 			a.focusTarget = browserCancelFocus
-		} else if action.status == "reloginBrowserApplyUnknown" {
+			return
+		}
+		if action.status == "reloginBrowserApplyUnknown" {
 			a.focusTarget = inlineReloginAdvancedFocus
+			return
 		}
 	}
+	if a.preferOrdinaryClaudeRelogin(row) {
+		a.focusTarget = claudeGlobalReloginCopyFocus
+	}
+}
+
+func (a *App) preferOrdinaryClaudeRelogin(row Account) bool {
+	return a.ordinaryClaudeReloginDue(row) && !a.reloginApprovalPending(row) && a.browserReloginFor(row.key()) == nil
 }
 
 func (a *App) closeInlineRelogin() {
@@ -100,16 +111,25 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 				})
 				ui.Scroll(c.Key("inline-relogin-content")).FillWidth().MinHeight(0).Shrink(1).Children(func() {
 					ui.Column(c).FillWidth().Padding(0, inset, inset).Gap(t.Space(1)).Children(func() {
-						credential := a.text("reloginInlineScope") + " · " + a.credentialSummary(row)
-						if row.Tool == "codex" {
-							ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85))
-							credential = a.text("authSnapshot") + ": " + a.credentialSummary(row)
+						ordinaryFirst := a.preferOrdinaryClaudeRelogin(row)
+						if ordinaryFirst {
+							a.claudeGlobalReloginView(c, row, true)
 						}
-						ui.Text(c, credential).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-						if row.RequestAuthentication == quotaRequestAuthRejected {
-							ui.Text(c, a.text("reloginRequestRejected")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+						if a.canBrowserRelogin(row) {
+							credential := a.text("reloginInlineScope") + " · " + a.credentialSummary(row)
+							if row.Tool == "codex" {
+								ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85))
+								credential = a.text("authSnapshot") + ": " + a.credentialSummary(row)
+							}
+							ui.Text(c, credential).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+							if row.RequestAuthentication == quotaRequestAuthRejected {
+								ui.Text(c, a.text("reloginRequestRejected")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+							}
+							a.browserReloginView(c, row, true)
 						}
-						a.browserReloginView(c, row, true)
+						if !ordinaryFirst && a.ordinaryClaudeReloginDue(row) {
+							a.claudeGlobalReloginView(c, row, true)
+						}
 					})
 				})
 			})
@@ -119,7 +139,7 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 
 func (a *App) isReloginOverviewCandidate(row Account) bool {
 	credential := savedCredentialForReloginWarning(row)
-	return a.reloginGuideAvailable(row) && (credential == "stale" || credential == "expiring")
+	return a.reloginGuideAvailable(row) && (a.ordinaryClaudeReloginDue(row) || credential == "stale" || credential == "expiring")
 }
 
 func usesClaudeSharedLoginForWarning(row Account) bool {
@@ -141,10 +161,10 @@ func (a *App) reloginOverviewAccounts() (accounts, candidates []Account) {
 			continue
 		}
 		accounts = append(accounts, row)
-		switch savedCredentialForReloginWarning(row) {
-		case "stale":
+		switch {
+		case a.ordinaryClaudeReloginDue(row), savedCredentialForReloginWarning(row) == "stale":
 			candidates = append(candidates, row)
-		case "expiring":
+		case savedCredentialForReloginWarning(row) == "expiring":
 			expiring = append(expiring, row)
 		}
 	}
@@ -251,18 +271,26 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
 	label := a.text("reloginAction")
 	key := reloginToggleKey(candidates)
 	if len(candidates) != 0 {
-		stale := 0
+		var stale, soon int
+		ordinary := false
 		for _, row := range candidates {
-			if row.Credential == "stale" {
+			ordinary = ordinary || a.ordinaryClaudeReloginDue(row)
+			switch savedCredentialForReloginWarning(row) {
+			case "stale":
 				stale++
+			case "expiring":
+				soon++
 			}
 		}
 		labels := []string{label}
 		if stale > 0 {
 			labels = append(labels, fmt.Sprintf(a.text("reloginSummaryExpired"), stale))
 		}
-		if soon := len(candidates) - stale; soon > 0 {
+		if soon > 0 {
 			labels = append(labels, fmt.Sprintf(a.text("reloginSummaryExpiring"), soon))
+		}
+		if ordinary {
+			labels = append(labels, a.text("reloginOrdinaryClaudeDue"))
 		}
 		label = strings.Join(labels, " · ")
 	}
@@ -278,6 +306,9 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
 }
 
 func (a *App) reloginOverviewStatus(row Account, savedWarning bool) string {
+	if a.ordinaryClaudeReloginDue(row) {
+		return a.text("reloginOrdinaryClaudeDue")
+	}
 	if usesClaudeSharedLoginForWarning(row) {
 		return a.sharedLoginCompact(row)
 	}

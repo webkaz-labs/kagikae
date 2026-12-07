@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -83,6 +84,49 @@ func nativeConfigStatusDeadline(ctx context.Context, binary string, env adapter.
 		return LoginDeadline{}, errBrowserLogin
 	}
 	return deadline, verifyStore(ctx)
+}
+
+// OrdinaryLoginRevision reads the metadata of the default Claude item.
+func OrdinaryLoginRevision(ctx context.Context, env adapter.Env, loginKeychain string) (keychain.LoginItemRevision, error) {
+	if env.GOOS != "darwin" || loginKeychain == "" || ctx.Err() != nil {
+		return keychain.LoginItemRevision{}, errBrowserLogin
+	}
+	return keychain.ObserveLoginItemRevision(loginKeychain, KeychainService, keychainAccount(env))
+}
+
+// ReadOrdinaryLoginDeadlineSilently reads the deadline from the default item.
+// Only the parsed date leaves this process. A locked or inaccessible item
+// returns an error without prompting or changing Keychain settings.
+func ReadOrdinaryLoginDeadlineSilently(ctx context.Context, env adapter.Env, loginKeychain string, capture []byte) (LoginDeadline, error) {
+	if env.GOOS != "darwin" || loginKeychain == "" || ctx.Err() != nil {
+		return LoginDeadline{}, errBrowserLogin
+	}
+	raw, found, err := keychain.ReadLoginSilently(loginKeychain, KeychainService, keychainAccount(env))
+	defer clear(raw)
+	if err != nil || !found || ctx.Err() != nil {
+		return LoginDeadline{}, errBrowserLogin
+	}
+	return ordinaryLoginDeadline(raw, capture)
+}
+
+func ordinaryLoginDeadline(raw, capture []byte) (LoginDeadline, error) {
+	if live := ordinaryRefreshToken(raw); live == "" || live != ordinaryRefreshToken(capture) {
+		return LoginDeadline{}, errBrowserLogin
+	}
+	info := (Claude{}).Freshness(raw)
+	if !info.Known || !info.HasRefresh || info.Revoked {
+		return LoginDeadline{}, errBrowserLogin
+	}
+	return LoginDeadline{Latest: info.RefreshExpiresAt, Reported: true}, nil
+}
+
+func ordinaryRefreshToken(data []byte) string {
+	fields, valid := decodeOAuthCredential(data)
+	var token string
+	if !valid || json.Unmarshal(fields["refreshToken"], &token) != nil || !nativeRenewalToken(token) {
+		return ""
+	}
+	return token
 }
 
 // CheckNativeConfigStore checks the scoped credential's location without reading its contents.

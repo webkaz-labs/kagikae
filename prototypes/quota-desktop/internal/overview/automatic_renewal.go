@@ -20,6 +20,7 @@ type automaticRenewalReport struct {
 	running                bool
 	reason                 string
 	pendingBrowserAccounts []string
+	ordinaryReloginAccount string
 }
 
 func (r automaticRenewalReport) claudeCleanupPending() bool {
@@ -73,6 +74,12 @@ func (a *App) reloginApprovalPending(row Account) bool {
 		renewal = &a.claudeRenewal
 	}
 	return !renewal.failed && slices.Contains(renewal.report.pendingBrowserAccounts, row.Name)
+}
+
+func (a *App) ordinaryClaudeReloginDue(row Account) bool {
+	renewal := &a.claudeRenewal
+	return !a.localQuotaOnly() && !renewal.failed && renewal.report.status == "active" &&
+		row.Name != "" && renewal.report.ordinaryReloginAccount == row.Name && a.canCopyClaudeGlobalRelogin(row)
 }
 
 func (a *App) retireReloginApproval(row Account) {
@@ -237,16 +244,17 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		return automaticRenewalReport{}, false
 	}
 	var wire automaticRenewalWire
-	var reason string
+	var reason, ordinaryAccount string
 	if claude {
 		var response struct {
 			automaticRenewalWire
-			Reason string `json:"reason"`
+			Reason                 string `json:"reason"`
+			OrdinaryReloginAccount string `json:"ordinary_relogin_account"`
 		}
 		if json.Unmarshal(raw, &response, json.RejectUnknownMembers(true)) != nil {
 			return automaticRenewalReport{}, false
 		}
-		wire, reason = response.automaticRenewalWire, response.Reason
+		wire, reason, ordinaryAccount = response.automaticRenewalWire, response.Reason, response.OrdinaryReloginAccount
 	} else if json.Unmarshal(raw, &wire, json.RejectUnknownMembers(true)) != nil {
 		return automaticRenewalReport{}, false
 	}
@@ -262,9 +270,14 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 			return automaticRenewalReport{}, false
 		}
 	}
+	if ordinaryAccount != "" && (wire.Status != "active" ||
+		!(switchTarget{Tool: "claude", Account: ordinaryAccount, Mode: switchIsolated}).eligible()) {
+		return automaticRenewalReport{}, false
+	}
 	report, ok := decodeAutomaticRenewalStatus(wire, reason, claude)
 	if ok {
 		report.pendingBrowserAccounts = wire.PendingBrowserAccounts
+		report.ordinaryReloginAccount = ordinaryAccount
 	}
 	return report, ok
 }

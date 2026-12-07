@@ -48,6 +48,7 @@ func validKnobName(name string) bool { return knobNameRE.MatchString(name) }
 type Config struct {
 	Version                         int                `toml:"version"`
 	AutomaticLoginMaintenance       *bool              `toml:"automatic_login_maintenance"`
+	ClaudeOrdinaryLoginObservation  bool               `toml:"claude_ordinary_login_observation,omitempty"`
 	ClaudeAutomaticLoginMaintenance *bool              `toml:"claude_automatic_login_maintenance"`
 	DefaultProfile                  string             `toml:"default_profile"`
 	Security                        Security           `toml:"security"`

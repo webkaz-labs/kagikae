@@ -34,7 +34,10 @@ const reviewedChromeProfileEnv = "KAE_RELOGIN_REVIEWED_CHROME_PROFILE="
 
 const sessionsParentThreadIDEnv = "KAE_SESSIONS_PARENT_THREAD_ID=1"
 
-const pendingBrowserAccountsEnv = "KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1"
+const (
+	pendingBrowserAccountsEnv = "KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1"
+	ordinaryClaudeReloginEnv  = "KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=1"
+)
 
 // Run accepts the account reader's fixed argv without a shell.
 type Run func(context.Context, string, ...string) ([]byte, error)
@@ -129,9 +132,11 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	if slices.Equal(request.Args, []string{"sessions", "codex", "--json"}) {
 		cmd.Env = append(cmd.Env, sessionsParentThreadIDEnv)
 	}
-	if slices.Equal(request.Args, []string{"relogin", "--automatic", "status", "--json"}) ||
-		slices.Equal(request.Args, []string{"relogin", "--automatic", "status", "claude", "--json"}) {
+	switch {
+	case slices.Equal(request.Args, []string{"relogin", "--automatic", "status", "--json"}):
 		cmd.Env = append(cmd.Env, pendingBrowserAccountsEnv)
+	case slices.Equal(request.Args, []string{"relogin", "--automatic", "status", "claude", "--json"}):
+		cmd.Env = append(cmd.Env, pendingBrowserAccountsEnv, ordinaryClaudeReloginEnv)
 	}
 	// Bound pipe cleanup if a child leaves inherited output descriptors open.
 	cmd.WaitDelay = 100 * time.Millisecond

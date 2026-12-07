@@ -2326,6 +2326,20 @@ the same account is idle and maintenance remains enabled. When the browser
 requires user action, the job waits for named relogin and skips repeat
 browser attempts for the same selected store and profile.
 
+Claude enablement also authorizes reminders for the ordinary global login.
+If you enabled the preceding managed-only feature, run
+`kae relogin --automatic enable claude` again to opt in to the additional
+check. The job verifies that the default Keychain item can be read silently
+and the current refresh grant matches the active registration's saved
+grant. Without that match, the ordinary reminder is unavailable. An
+elapsed deadline or one within seven days prompts a manual
+`kae relogin claude <account> --scope global`. The menu-bar app offers this
+command in the re-login panel. Status validates that the default item is
+still the observed revision. Set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=1` on
+a Claude JSON status read for the optional `ordinary_relogin_account` field.
+It names the current ordinary registration only while the reminder applies.
+The managed-store browser handoff remains in `pending_browser_accounts`.
+
 ### Login maintenance watch
 
 `kae relogin --watch` checks registered Claude and Codex accounts immediately

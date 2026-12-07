@@ -639,7 +639,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 		setup()
 	}
 	verifyAvailable := applyMode != browserApplyPrepared && (action == nil || !action.dedicatedMissing)
-	copyGlobal := a.canCopyClaudeGlobalRelogin(row)
+	copyGlobal := a.canCopyClaudeGlobalRelogin(row) && !a.ordinaryClaudeReloginDue(row)
 	if !verifyAvailable && !setupAvailable && !copyGlobal {
 		return
 	}
@@ -659,6 +659,6 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	})
 	a.chromeMappingView(c, row)
 	if copyGlobal {
-		a.claudeGlobalReloginView(c, row)
+		a.claudeGlobalReloginView(c, row, false)
 	}
 }

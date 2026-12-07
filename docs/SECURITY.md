@@ -124,6 +124,16 @@ Keychain metadata lookup in a bounded child with a private pipe. Display
 starts no Claude process.
 The digest and item address remain private. See [CLI.md](CLI.md) § Claude shared-config relogin.
 
+The Claude worker checks separate ordinary-observation consent before
+accessing the default item through the exact login Keychain reader. The
+bounded child compares the current and captured refresh grants in memory,
+and returns only the parsed date and item revision on the private pipe.
+The worker revalidates consent, the ordinary account binding and the
+item revision before writing the private date receipt. Status reads only
+item metadata and discards a receipt for a changed or unverifiable item.
+The ordinary observation triggers a manual re-login reminder without a
+provider exchange or a Keychain write.
+
 ### Secret enumeration (v0.8.1 `secret_orphan`)
 
 The base `Backend` interface is get/set/delete by key only. `secret.Enumerator`

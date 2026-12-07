@@ -624,7 +624,7 @@ func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading
 }
 
 func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool) {
-	if a.reloginApprovalPending(row) {
+	if a.reloginApprovalPending(row) || a.ordinaryClaudeReloginDue(row) {
 		return a.text("reloginAction"), a.credentialDescription(row), false
 	}
 	if a.live && row.Tool == "codex" {

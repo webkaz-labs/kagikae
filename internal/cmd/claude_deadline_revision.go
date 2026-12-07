@@ -28,35 +28,51 @@ type claudeDeadlineRevisionRequest struct {
 	ConfiguredData string
 	Account        string
 	Owner          string
+	Ordinary       bool `json:",omitzero"`
+	Observe        bool `json:",omitzero"`
 }
 
 var probeClaudeLoginRevision = (*App).boundedClaudeLoginRevision
 
+type claudeDeadlineRevisionResponse struct {
+	keychain.LoginItemRevision
+	Deadline *claude.LoginDeadline `json:",omitempty"`
+}
+
 func (app *App) boundedClaudeLoginRevision(ctx context.Context, configured, name, owner string) (keychain.LoginItemRevision, error) {
-	ctx, cancel := context.WithTimeout(ctx, claudeDeadlineRevisionBudget)
+	response, err := app.boundedClaudeStoreRevision(ctx, configured, name, owner, false, false)
+	return response.LoginItemRevision, err
+}
+
+func (app *App) boundedClaudeStoreRevision(ctx context.Context, configured, name, owner string, ordinary, observe bool) (claudeDeadlineRevisionResponse, error) {
+	budget := claudeDeadlineRevisionBudget
+	if observe {
+		budget = time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	if ctx.Err() != nil {
-		return keychain.LoginItemRevision{}, ctx.Err()
+		return claudeDeadlineRevisionResponse{}, ctx.Err()
 	}
 	if claudeNativeRoutingOverride(app.Env) || len((claude.Claude{}).CredentialOverrideWarnings(app.Env)) != 0 {
-		return keychain.LoginItemRevision{}, os.ErrInvalid
+		return claudeDeadlineRevisionResponse{}, os.ErrInvalid
 	}
 	self, err := os.Executable()
 	if err != nil {
-		return keychain.LoginItemRevision{}, err
+		return claudeDeadlineRevisionResponse{}, err
 	}
 	configPath, err := filepath.Abs(app.ConfigPath)
 	if err != nil {
-		return keychain.LoginItemRevision{}, err
+		return claudeDeadlineRevisionResponse{}, err
 	}
-	request := claudeDeadlineRevisionRequest{Config: configPath, ConfiguredData: configured, Account: name, Owner: owner}
+	request := claudeDeadlineRevisionRequest{Config: configPath, ConfiguredData: configured, Account: name, Owner: owner, Ordinary: ordinary, Observe: observe}
 	env := []string{"HOME=" + app.Env.Home}
 	for _, name := range []string{"XDG_DATA_HOME", "USER", "LOGNAME", "SECURITYSESSIONID", "__CF_USER_TEXT_ENCODING"} {
 		if value := app.Env.Getenv(name); value != "" {
 			env = append(env, name+"="+value)
 		}
 	}
-	var revision keychain.LoginItemRevision
+	var response claudeDeadlineRevisionResponse
 	err = runner.RunOwnedProtocolPipeGroup(ctx, self, app.Env.Home, env, []string{claudeDeadlineRevisionCommand}, func(in io.WriteCloser, out io.Reader) error {
 		if err := json.MarshalWrite(in, request); err != nil {
 			return err
@@ -68,12 +84,13 @@ func (app *App) boundedClaudeLoginRevision(ctx context.Context, configured, name
 		if err != nil || len(raw) > claudeDeadlineReceiptLimit {
 			return os.ErrInvalid
 		}
-		return json.Unmarshal(raw, &revision, json.RejectUnknownMembers(true))
+		return json.Unmarshal(raw, &response, json.RejectUnknownMembers(true))
 	})
-	if err != nil || ctx.Err() != nil || revision.Identity == [32]byte{} || revision.Modified.IsZero() || revision.Modified.Nanosecond() != 0 {
-		return keychain.LoginItemRevision{}, os.ErrInvalid
+	if err != nil || ctx.Err() != nil || response.Identity == [32]byte{} || response.Modified.IsZero() || response.Modified.Nanosecond() != 0 ||
+		observe != (response.Deadline != nil) || (observe && !response.Deadline.Reported) {
+		return claudeDeadlineRevisionResponse{}, os.ErrInvalid
 	}
-	return revision, nil
+	return response, nil
 }
 
 // The legacy Keychain and OS account lookups are synchronous. Run them in a
@@ -99,11 +116,12 @@ func exchangeClaudeDeadlineRevision(ctx context.Context, in io.Reader, out io.Wr
 	raw, err := io.ReadAll(io.LimitReader(in, claudeDeadlineRequestLimit+1))
 	var request claudeDeadlineRevisionRequest
 	if err != nil || len(raw) > claudeDeadlineRequestLimit || json.Unmarshal(raw, &request, json.RejectUnknownMembers(true)) != nil ||
-		!filepath.IsAbs(request.Config) || !config.ValidFileName(request.Account) || !validDedicatedChromeHex(request.Owner, 32) {
+		(request.Observe && !request.Ordinary) || !filepath.IsAbs(request.Config) || !config.ValidFileName(request.Account) || !validDedicatedChromeHex(request.Owner, 32) {
 		return constants.ExitUnsafeRefused
 	}
 	app := loadApp(request.Config)
-	if app.ConfigErr != nil || app.Paths.DataDir != request.ConfiguredData {
+	if app.ConfigErr != nil || app.Paths.DataDir != request.ConfiguredData ||
+		request.Ordinary && !app.automaticReloginEnvironment(constants.ToolClaude) {
 		return constants.ExitUnsafeRefused
 	}
 	pinned, err := app.withCanonicalClaudeData(ctx)
@@ -114,16 +132,32 @@ func exchangeClaudeDeadlineRevision(ctx context.Context, in io.Reader, out io.Wr
 	if err != nil || capture.Name != request.Account || capture.CapturedAt.IsZero() {
 		return constants.ExitUnsafeRefused
 	}
-	home, err := pinned.selectedClaudeNativeHome(pinned.Paths.ClaudeSharedRunDir(request.Account))
-	if err != nil || pinned.claudeDeadlineOwner(ctx, capture, home) != request.Owner {
-		return constants.ExitUnsafeRefused
+	var owner func(context.Context, account.Account) string
+	var response claudeDeadlineRevisionResponse
+	if request.Ordinary {
+		owner = pinned.ordinaryClaudeDeadlineOwner
+		if owner(ctx, capture) != request.Owner {
+			return constants.ExitUnsafeRefused
+		}
+		response, err = pinned.ordinaryClaudeLoginRevision(ctx, capture, request.Observe)
+	} else {
+		home, homeErr := pinned.selectedClaudeNativeHome(pinned.Paths.ClaudeSharedRunDir(request.Account))
+		if homeErr != nil {
+			return constants.ExitUnsafeRefused
+		}
+		owner = func(ctx context.Context, capture account.Account) string {
+			return pinned.claudeDeadlineOwner(ctx, capture, home)
+		}
+		if owner(ctx, capture) != request.Owner {
+			return constants.ExitUnsafeRefused
+		}
+		response.LoginItemRevision, err = selectedClaudeBrowserRevision(ctx, pinned, home)
 	}
-	revision, err := selectedClaudeBrowserRevision(ctx, pinned, home)
-	if err != nil || pinned.claudeDeadlineOwner(ctx, capture, home) != request.Owner ||
+	if err != nil || owner(ctx, capture) != request.Owner ||
 		pinned.checkClaudeConfiguredData(request.ConfiguredData) != nil || ctx.Err() != nil {
 		return constants.ExitUnsafeRefused
 	}
-	if json.MarshalWrite(out, revision) != nil {
+	if json.MarshalWrite(out, response) != nil {
 		return constants.ExitUnsafeRefused
 	}
 	return constants.ExitOK

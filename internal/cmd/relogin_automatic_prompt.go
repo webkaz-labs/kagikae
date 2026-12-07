@@ -51,7 +51,7 @@ func (app *App) offerAutomaticRelogin(ctx context.Context, opts commonOpts) {
 	if err != nil || !app.claudeAutomaticExecutablesAvailable(ctx, executable) {
 		return
 	}
-	action, err := readAutomaticReloginChoice(input, rw, l10n.Sprintf("Turn on automatic login maintenance for eligible Claude accounts while signed in to this Mac? [y/N]: "))
+	action, err := readAutomaticReloginChoice(input, rw, l10n.Sprintf("Turn on Claude automatic login maintenance and ordinary-login reminders on this Mac? [y/N]: "))
 	if err != nil || action == "" {
 		return
 	}

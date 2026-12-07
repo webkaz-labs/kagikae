@@ -50,6 +50,11 @@ func (app *App) scheduledClaudeWatchPass(ctx context.Context,
 func scheduledClaudeBrowserPass(ctx context.Context, app *App, allowed func() bool) error {
 	_, err := app.scheduledClaudeAccountPass(ctx, func(context.Context) bool { return allowed() },
 		func(ctx context.Context, pinned *App, configured paths.Paths, acc account.Account, allowed func(context.Context) bool) reloginWatchRow {
+			if pinned.claudeOrdinaryObservationConsented() {
+				pinned.observeOrdinaryClaudeDeadline(ctx, configured.DataDir, acc, func(ctx context.Context) bool {
+					return allowed(ctx) && pinned.claudeOrdinaryObservationConsented()
+				})
+			}
 			if stores := pinned.claudeRenewal; stores != nil && stores.namespaceVerified != nil && stores.replacementIdentityVerified != nil {
 				refreshed := pinned.watchManagedClaude(ctx, configured, acc, pinned.Now(), func(ctx context.Context, _ string) bool {
 					return allowed(ctx)

@@ -445,6 +445,10 @@ Acceptance checks:
   destination and profile precede a separate confirmation to update the login.
   Require the CLI preview's Chrome review identifier for confirmation.
   A change to the reviewed account, store or profile returns the user to review.
+  A verified ordinary Claude reminder offers **Copy re-login command** in
+  Overview. Keep managed browser actions and any in-progress result in
+  the same panel. When there is an active managed sign-in, its controls
+  retain focus.
   A verified pending browser approval is surfaced on the matching account row.
   The confirmed guide offers **Continue in Chrome** for a pending approval.
   It opens the reviewed profile only after the user's action.

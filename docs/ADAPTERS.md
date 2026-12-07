@@ -73,6 +73,15 @@ publication when the exact Keychain item revision or account selection cannot
 be confirmed. The date is the official client's latest expected sign-in end.
 See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin).
 
+For an ordinary global login, the scheduled worker can read the stored
+sign-in estimate from the verified default Keychain item using the same
+silent reader. It checks the global registration, compares the live refresh
+grant to its saved capture within the helper, and revalidates the item
+revision before saving an observation. A rotated grant without a match
+leaves the ordinary reminder unavailable. The date comes
+from Claude's `refreshTokenExpiresAt` field. It only drives a reminder to
+use the named global re-login command.
+
 After approval, read the selected store again and verify the registered
 identity and a later sign-in deadline before reporting renewal. In-flight
 work and existing sessions may still hold the previous credential. Leave

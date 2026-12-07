@@ -212,14 +212,14 @@ func (a *App) reloginGuideAvailable(row Account) bool {
 
 func (a *App) reloginRowWarns(row Account) bool {
 	credential := savedCredentialForReloginWarning(row)
-	return a.reloginApprovalPending(row) || credential == "expiring" || a.canBrowserRelogin(row) &&
+	return a.reloginApprovalPending(row) || a.ordinaryClaudeReloginDue(row) || credential == "expiring" || a.canBrowserRelogin(row) &&
 		(credential == "stale" || row.RequestAuthentication == quotaRequestAuthRejected)
 }
 
 func (a *App) openReloginGuide(key string, anchor ui.Rect) {
 	for _, row := range a.visibleAccounts() {
 		if row.key() == key && a.reloginGuideAvailable(row) {
-			if a.canBrowserRelogin(row) {
+			if a.canBrowserRelogin(row) || a.ordinaryClaudeReloginDue(row) {
 				a.openInlineRelogin(row, anchor)
 				return
 			}
@@ -991,6 +991,9 @@ func (a *App) credentialDescription(row Account) string {
 	fields = append(fields, a.text("authSnapshot")+": "+a.credentialSummary(row))
 	if a.reloginApprovalPending(row) {
 		fields = append(fields, a.text("reloginBrowserPending"))
+	}
+	if a.ordinaryClaudeReloginDue(row) {
+		fields = append(fields, a.text("reloginOrdinaryClaudeDue"))
 	}
 	if expiry := a.savedExpiryDescription(row); expiry != "" {
 		fields = append(fields, expiry)

@@ -156,6 +156,61 @@ func openAdvancedReloginIfAvailable(t *testing.T, a *App, overview *ui.Tester) {
 	}
 }
 
+func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Fatal("opening the ordinary re-login guide invoked the CLI")
+		return runner.ReadResult{}, errRead
+	})
+	a.Manage = func() { t.Fatal("opening the ordinary guide left Overview") }
+	a.Japanese = true
+	a.Accounts = []Account{
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared"},
+		{Tool: "claude", Name: "side", GlobalMode: "shared"},
+	}
+	a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryReloginAccount: "main"}
+	view := ui.NewTester(a.View, 360, 500)
+	key := a.text("reloginGuide") + " · claude / main"
+	if _, candidates := a.reloginOverviewAccounts(); len(candidates) != 1 || candidates[0].Name != "main" {
+		t.Fatalf("ordinary warning attached to the wrong account: %+v", candidates)
+	}
+	if err := view.Click(key); err != nil {
+		t.Fatal(err, view.Texts())
+	}
+	view.Frame()
+	if !view.Focused(a.text("reloginClaudeGlobalCopy")) {
+		t.Fatal("the ordinary panel did not focus the global command", view.Texts())
+	}
+	view.Key(0, ui.KeyEscape)
+	if !view.Focused(key) {
+		t.Fatal("closing the ordinary panel did not restore focus")
+	}
+	if runtime.GOOS == "darwin" {
+		a.Publish = func(func()) { t.Fatal("opening a guide unexpectedly published a result") }
+		a.claudeRenewal.report.pendingBrowserAccounts = []string{"main"}
+		browserCtx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		a.browserRelogin = &browserRelogin{key: "claude/main", mode: browserApplyClaude, cancel: cancel}
+		if err := view.Click(key); err != nil {
+			t.Fatal(err)
+		}
+		view.Frame()
+		cancelLabel := a.text("reloginBrowserCancel")
+		if !view.Focused(cancelLabel) || !view.HasText(a.text("reloginClaudeGlobal")) {
+			t.Fatal("the managed Cancel action and ordinary command did not coexist", view.Texts())
+		}
+		if err := view.Click(cancelLabel); err != nil || browserCtx.Err() == nil {
+			t.Fatalf("managed cancellation did not reach the browser operation: %v", err)
+		}
+		view.Key(0, ui.KeyEscape)
+		a.browserRelogin = nil
+	}
+
+	a.Accounts[0].Active, a.Accounts[1].Active = false, true
+	if _, candidates := a.reloginOverviewAccounts(); len(candidates) != 0 {
+		t.Fatalf("changing the global account kept a stale ordinary warning: %+v", candidates)
+	}
+}
+
 func TestOverviewInlineReloginPreservesScrolledAccount(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("the CLI browser login requires macOS")

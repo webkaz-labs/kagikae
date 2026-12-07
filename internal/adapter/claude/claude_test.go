@@ -100,3 +100,25 @@ func TestClaudeFreshnessDeadlineUncertaintyDoesNotRevokeTokens(t *testing.T) {
 		})
 	}
 }
+
+func TestOrdinaryLoginDeadlineRequiresMatchingSavedGrant(t *testing.T) {
+	const fixture = `{"claudeAiOauth":{"accessToken":"temporary","refreshToken":"saved-grant","expiresAt":1830000000000,"refreshTokenExpiresAt":1831000000000}}`
+	for _, tc := range []struct {
+		capture string
+		want    bool
+	}{
+		{`{"refreshToken":"saved-grant"}`, true},
+		{`{"claudeAiOauth":{"refreshToken":"saved-grant"}}`, true},
+		{`{"refreshToken":"another-grant"}`, false},
+		{`{"refreshToken":false}`, false},
+	} {
+		deadline, err := ordinaryLoginDeadline([]byte(fixture), []byte(tc.capture))
+		if tc.want {
+			if err != nil || !deadline.Reported || !deadline.Latest.Equal(time.UnixMilli(1831000000000)) {
+				t.Fatalf("matching grant did not report the stored date: %+v, %v", deadline, err)
+			}
+		} else if err == nil || deadline.Reported {
+			t.Fatalf("unmatched grant reported a date: %+v, %v", deadline, err)
+		}
+	}
+}

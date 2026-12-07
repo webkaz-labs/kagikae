@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -98,6 +99,15 @@ func claudeDeadlineBinding(owner string, revision keychain.LoginItemRevision, at
 func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Account, home string, revision keychain.LoginItemRevision,
 	result claude.LoginDeadline, observedAt time.Time, owner string, authorized func(context.Context) bool,
 ) {
+	app.saveClaudeDeadlineReceipt(ctx, filepath.Dir(home), claudeDeadlineFile, revision, result, observedAt, owner,
+		func(ctx context.Context) bool {
+			return authorized(ctx) && app.claudeDeadlineOwner(ctx, capture, home) == owner
+		})
+}
+
+func (app *App) saveClaudeDeadlineReceipt(ctx context.Context, parent, name string, revision keychain.LoginItemRevision,
+	result claude.LoginDeadline, observedAt time.Time, owner string, authorized func(context.Context) bool,
+) {
 	if ctx.Err() != nil || !result.Reported || owner == "" || observedAt.IsZero() || revision.Modified.IsZero() ||
 		!revision.Modified.Before(observedAt.Truncate(time.Second)) {
 		return
@@ -114,7 +124,6 @@ func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Acc
 	if err != nil {
 		return
 	}
-	parent := filepath.Dir(home)
 	relative, err := filepath.Rel(app.Paths.DataDir, parent)
 	if err != nil || !filepath.IsLocal(relative) {
 		return
@@ -129,7 +138,7 @@ func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Acc
 		return
 	}
 	writer := quotaSourceFile{root: app.claudeNativeData}
-	file, err := writer.open(ctx, lock.Path(parent, "login-deadline"), true, &parentInfo, true)
+	file, err := writer.open(ctx, lock.Path(parent, strings.TrimSuffix(name, ".json")), true, &parentInfo, true)
 	if err != nil {
 		return
 	}
@@ -142,7 +151,7 @@ func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Acc
 		return
 	}
 	leaf := quotaSourceFile{root: app.claudeNativeData, maxBytes: claudeDeadlineReceiptLimit}
-	existing, err := leaf.readInParent(ctx, filepath.Join(parent, claudeDeadlineFile), true, &parentInfo)
+	existing, err := leaf.readInParent(ctx, filepath.Join(parent, name), true, &parentInfo)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return
 	}
@@ -157,7 +166,7 @@ func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Acc
 		return
 	}
 	verify := func() error {
-		if !authorized(ctx) || app.claudeDeadlineOwner(ctx, capture, home) != owner || !writer.current(ctx) || !leaf.current(ctx) || !safeTime() {
+		if !authorized(ctx) || !writer.current(ctx) || !leaf.current(ctx) || !safeTime() {
 			return os.ErrInvalid
 		}
 		reopened, err := app.openClaudeNativeRoot(app.Paths.DataDir, relative, false)
@@ -170,7 +179,7 @@ func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Acc
 		}
 		return nil
 	}
-	if publishClaudePrivateFile(ctx, root, claudeDeadlineFile, string(raw), verify) == nil {
+	if publishClaudePrivateFile(ctx, root, name, string(raw), verify) == nil {
 		_ = root.Sync()
 	}
 }

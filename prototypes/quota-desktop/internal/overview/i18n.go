@@ -64,7 +64,7 @@ var messages = map[string][2]string{
 	"claudeRenewalBindingMissing": {"Verify job ownership before retrying removal.", "ジョブの所有者を確認してから、削除を再試行してください。"},
 	"claudeRenewalEnable":         {"Enable for Claude", "Claude の更新を有効にする"},
 	"claudeRenewalDecline":        {"Keep off for Claude", "Claude はオフのまま"},
-	"claudeRenewalConsent":        {"kae schedules a job to check eligible managed Claude logins and renew them near expiry. The job can run after you quit the app.", "kae は定期実行ジョブを登録し、対象の管理下にある Claude ログインを確認して、期限が近づいたら更新します。アプリの終了後も動作します。"},
+	"claudeRenewalConsent":        {"kae renews eligible managed Claude logins and checks the ordinary login for sign-in reminders. The job also runs when the app is closed.", "管理起動の Claude 認証を自動更新し、通常起動のログイン期限を確認して再ログインを案内します。アプリを閉じても動作します。"},
 	"automaticRenewalEnable":      {"Enable automatic renewal", "自動更新を有効にする"},
 	"automaticRenewalDecline":     {"Keep off", "オフのままにする"},
 	"automaticRenewalDisable":     {"Turn off automatic renewal", "自動更新をオフにする"},
@@ -646,6 +646,7 @@ var messages = map[string][2]string{
 	"reloginBrowserClaudeSettingsConflict": {"Review the private Claude settings before updating the shared-config login.", "共有実行用認証を更新する前に、Claudeの個別設定を確認してください。"},
 
 	"reloginClaudeGlobal":           {"Active global Claude login", "有効な Claude のグローバルログイン"},
+	"reloginOrdinaryClaudeDue":      {"The ordinary Claude login needs attention", "通常起動の Claude のログイン期限を確認してください"},
 	"reloginClaudeGlobalHint":       {"Stop sessions using this login, then run the command in a terminal outside bound directories.", "この認証情報を使うセッションを終了し、固定したディレクトリの外でコマンドを実行してください。"},
 	"reloginClaudeGlobalCopy":       {"Copy re-login command", "再ログインコマンドをコピー"},
 	"reloginClaudeGlobalCopied":     {"Re-login command copied.", "再ログインコマンドをコピーしました。"},

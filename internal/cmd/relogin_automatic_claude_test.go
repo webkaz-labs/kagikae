@@ -155,7 +155,7 @@ func TestClaudeAutomaticEnableDisable(t *testing.T) {
 	}
 	runner.With(launcher, func() {
 		report, code := app.claudeAutomaticAction(t.Context(), claudeAutomaticFirstEnable, binding.kae, pass)
-		if code != 0 || report.Status != "active" || report.Running || !app.claudeAutomaticConsented() {
+		if code != 0 || report.Status != "active" || report.Running || !app.claudeOrdinaryObservationConsented() {
 			t.Fatalf("enable: %+v (exit %d)", report, code)
 		}
 		info, err := os.Lstat(agent.path)
@@ -170,9 +170,15 @@ func TestClaudeAutomaticEnableDisable(t *testing.T) {
 		if _, err := newAutomaticReloginAgent(app.Env.Home).parse([]byte(data)); err == nil {
 			t.Fatal("legacy agent accepted Claude's separate job")
 		}
+		if err := app.editConfig(func(edit *config.Editor) { edit.SetClaudeOrdinaryLoginObservation(false) }); err != nil {
+			t.Fatal(err)
+		}
+		if app.claudeOrdinaryObservationConsented() || !app.claudeAutomaticConsented() {
+			t.Fatal("legacy consent must only enable managed renewal")
+		}
 		report, code = app.claudeAutomaticAction(t.Context(), "enable", binding.kae, pass)
-		if code != 0 || report.Status != "active" {
-			t.Fatalf("idempotent enable: %+v (exit %d)", report, code)
+		if code != 0 || report.Status != "active" || !app.claudeOrdinaryObservationConsented() || launcher.bootstraps != 1 {
+			t.Fatalf("explicit re-enable did not enable observation on the existing job: %+v (exit %d)", report, code)
 		}
 		launcher.interval = "90 seconds"
 		report, code = app.claudeAutomaticAction(t.Context(), "status", "", pass)
@@ -205,7 +211,7 @@ func TestClaudeAutomaticEnableDisable(t *testing.T) {
 		t.Fatalf("disable left the job behind: %v", err)
 	}
 	cfg, _, err := config.Load(app.ConfigPath)
-	if err != nil || cfg.ClaudeAutomaticLoginMaintenance == nil || *cfg.ClaudeAutomaticLoginMaintenance || cfg.AutomaticLoginMaintenance != nil {
+	if err != nil || cfg.ClaudeAutomaticLoginMaintenance == nil || *cfg.ClaudeAutomaticLoginMaintenance || cfg.AutomaticLoginMaintenance != nil || cfg.ClaudeOrdinaryLoginObservation {
 		t.Fatalf("choices did not round-trip independently: %q (%v)", readFile(t, app.ConfigPath), err)
 	}
 }
@@ -232,7 +238,8 @@ func TestClaudeAutomaticEnableRevalidatesExecutable(t *testing.T) {
 			t.Fatalf("enable accepted a vanished executable: %+v (exit %d)", report, code)
 		}
 	})
-	if launcher.bootstraps != 0 || app.claudeAutomaticConsented() {
+	cfg, _, err := config.Load(app.ConfigPath)
+	if err != nil || launcher.bootstraps != 0 || app.claudeAutomaticConsented() || cfg.ClaudeOrdinaryLoginObservation {
 		t.Fatal("enable registered a job or saved consent for a vanished executable")
 	}
 	if _, err := os.Lstat(agent.path); !os.IsNotExist(err) {

@@ -20,6 +20,7 @@ const (
 	automaticClaudeServiceCommand = "__relogin-automatic-claude-pass"
 	claudeAutomaticFirstEnable    = "enable-first-use"
 	automaticClaudeWatchLock      = "relogin-watch-claude"
+	ordinaryClaudeReloginEnv      = "KAE_CLAUDE_ORDINARY_RELOGIN_STATUS"
 	automaticClaudePassBudget     = 45 * time.Second
 )
 
@@ -31,7 +32,8 @@ var scheduledClaudeAutomaticPass claudeAutomaticPass = scheduledClaudeBrowserPas
 
 type claudeAutomaticReport struct {
 	automaticReloginReport
-	Reason string `json:"reason,omitempty"`
+	Reason                 string `json:"reason,omitempty"`
+	OrdinaryReloginAccount string `json:"ordinary_relogin_account,omitempty"`
 }
 
 func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action string) int {
@@ -53,6 +55,9 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 			code = constants.ExitUnsupported
 		}
 	}
+	if action == "status" {
+		app.setOrdinaryClaudeReloginStatus(ctx, &report, opts)
+	}
 	if opts.Format == formatJSON {
 		if action == "status" && code == constants.ExitOK && app.requireConfigFile() == nil &&
 			app.Env.Getenv(automaticPendingBrowserEnv) == "1" {
@@ -69,8 +74,21 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 		fmt.Fprintln(os.Stderr, "kae:", l10n.Render(report.message()))
 	} else {
 		reportMessage(report.message())
+		if report.OrdinaryReloginAccount != "" {
+			reportMessage(msgf("The ordinary Claude login needs attention. To sign in again, run: kae relogin claude %s --scope global", report.OrdinaryReloginAccount))
+		}
 	}
 	return code
+}
+
+func (app *App) setOrdinaryClaudeReloginStatus(ctx context.Context, report *claudeAutomaticReport, opts commonOpts) {
+	if report.Status != constants.ReloginAutomaticActive || (opts.Format == formatJSON && app.Env.Getenv(ordinaryClaudeReloginEnv) != "1") ||
+		!app.claudeOrdinaryObservationConsented() {
+		return
+	}
+	if account := app.ordinaryClaudeReloginDue(ctx); account != "" && app.claudeOrdinaryObservationConsented() {
+		report.OrdinaryReloginAccount = account
+	}
 }
 
 func (app *App) claudeAutomaticExecutablesAvailable(ctx context.Context, executable string) bool {
@@ -205,15 +223,30 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 		return claudeAutomaticStatus(ctx, agent, current, pass), constants.ExitOK
 	}
 	save := func(enabled bool) bool {
-		if current != nil && *current == enabled {
+		if current != nil && *current == enabled && (enabled || !app.Config.ClaudeOrdinaryLoginObservation) {
 			return true
 		}
-		err := app.editConfig(func(edit *config.Editor) { edit.SetClaudeAutomaticLoginMaintenance(new(enabled)) })
+		err := app.editConfig(func(edit *config.Editor) {
+			edit.SetClaudeAutomaticLoginMaintenance(new(enabled))
+			if !enabled {
+				edit.SetClaudeOrdinaryLoginObservation(false)
+			}
+		})
 		if err != nil {
 			report.Reason = constants.ReloginAutomaticConfigWriteFailed
 			return false
 		}
 		current = app.Config.ClaudeAutomaticLoginMaintenance
+		return true
+	}
+	enableOrdinaryObservation := func() bool {
+		if cfg.ClaudeOrdinaryLoginObservation {
+			return true
+		}
+		if err := app.editConfig(func(edit *config.Editor) { edit.SetClaudeOrdinaryLoginObservation(true) }); err != nil {
+			report.Reason = constants.ReloginAutomaticConfigWriteFailed
+			return false
+		}
 		return true
 	}
 	switch action {
@@ -274,6 +307,9 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 			return report, constants.ExitUnsupported
 		}
 		if verified && registrationErr == nil && current != nil && *current {
+			if !enableOrdinaryObservation() {
+				return report, constants.ExitError
+			}
 			report.Status = constants.ReloginAutomaticActive
 			report.Running = running
 			return report, constants.ExitOK
@@ -314,6 +350,9 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 			report.Running = false
 			report.Reason = constants.ReloginAutomaticJobUnverified
 			return report, exitOf(err)
+		}
+		if !enableOrdinaryObservation() {
+			return report, constants.ExitError
 		}
 		report.Status = constants.ReloginAutomaticActive
 		return report, constants.ExitOK
@@ -389,8 +428,17 @@ func claudeAutomaticRegistration(ctx context.Context, agent automaticReloginAgen
 }
 
 func (app *App) claudeAutomaticConsented() bool {
+	return app.claudeConsent(false)
+}
+
+func (app *App) claudeOrdinaryObservationConsented() bool {
+	return app.claudeConsent(true)
+}
+
+func (app *App) claudeConsent(ordinary bool) bool {
 	cfg, _, err := config.Load(app.ConfigPath)
-	return err == nil && cfg.ToolEnabled(constants.ToolClaude) && cfg.ClaudeAutomaticLoginMaintenance != nil && *cfg.ClaudeAutomaticLoginMaintenance
+	return err == nil && cfg.ToolEnabled(constants.ToolClaude) && cfg.ClaudeAutomaticLoginMaintenance != nil &&
+		*cfg.ClaudeAutomaticLoginMaintenance && (!ordinary || cfg.ClaudeOrdinaryLoginObservation)
 }
 
 func runClaudeAutomaticService(ctx context.Context, args []string) int {

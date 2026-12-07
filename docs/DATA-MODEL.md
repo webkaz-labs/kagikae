@@ -24,6 +24,7 @@ vocabulary for `kae`.
 | Codex shared-config source | `isolation/global/codex/<account>/.shared-run/.kae-shared-source` under the data directory. This private file holds the resolved absolute source path as text. A fresh launch records it after validating the shared links. See [Codex shared-config relogin](CLI.md#codex-shared-config-relogin) for earlier stores. |
 | selected Claude shared-config login | `isolation/global/claude/<account>/.shared-run/.native-login/` under the data directory. The private `active` file names the selected `store-<id>` directory. Each directory has its own Claude credential namespace. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
 | observed Claude shared-config login deadline | Private `login-deadline.json` beside the selected Claude store's `active` file. It holds the official date or null, observation time and local binding digest. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
+| observed ordinary Claude login deadline | Private `ordinary-login-deadline.json` in the registered account directory. It holds the stored date or null, observation time and a local binding to the verified Keychain item revision. See [Automatic login maintenance](CLI.md#automatic-login-maintenance). |
 | file-backend secrets (opt-in) | `${XDG_DATA_HOME:-~/.local/share}/kagikae/secrets/...` |
 | state | `${XDG_STATE_HOME:-~/.local/state}/kagikae/state.json` |
 | scheduled Codex renewal retries | state directory `relogin-watch-retry.json` |
@@ -206,6 +207,11 @@ first choice. `true` permits the background watch and `false` turns it off.
 The menu-bar app and CLI use the same configuration. Use
 [automatic login maintenance](CLI.md#automatic-login-maintenance) to manage
 the setting and the macOS user job.
+
+The top-level `claude_ordinary_login_observation` boolean authorizes the
+existing Claude job to check the ordinary global login for deadline reminders.
+Explicit Claude enablement records the choice. Disable clears it. A missing
+value preserves the earlier managed-only behavior.
 
 The top-level `claude_automatic_login_maintenance` boolean stores Claude's
 own choice. Absence means the user has yet to choose, `true` permits

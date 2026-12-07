@@ -170,6 +170,16 @@ func (e *Editor) SetClaudeAutomaticLoginMaintenance(choice *bool) {
 	e.setAutomaticLoginMaintenance(key, *choice)
 }
 
+// SetClaudeOrdinaryLoginObservation scopes consent to observing the default login.
+func (e *Editor) SetClaudeOrdinaryLoginObservation(enabled bool) {
+	const key = "claude_ordinary_login_observation"
+	if enabled {
+		e.setAutomaticLoginMaintenance(key, true)
+	} else {
+		e.doc.First(key).Remove()
+	}
+}
+
 func (e *Editor) setAutomaticLoginMaintenance(key string, enabled bool) {
 	val := parser.MustValue(strconv.FormatBool(enabled))
 	if cur := e.doc.First(key); cur != nil && cur.IsMapping() {

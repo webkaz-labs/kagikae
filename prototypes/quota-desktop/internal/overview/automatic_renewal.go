@@ -227,6 +227,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 					} else if report.ordinaryStoreObservationAllowed {
 						report.ordinaryStoreDeadline = r.report.ordinaryStoreDeadline
 					} else {
+						report.ordinaryStoreDeadline = time.Time{}
 						r.ordinaryDeadlineReadAt = time.Time{}
 					}
 					r.report = report

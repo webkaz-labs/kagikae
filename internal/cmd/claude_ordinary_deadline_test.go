@@ -163,40 +163,13 @@ func assertOrdinaryClaudeStatusJSON(t *testing.T, app *App, name string) {
 	}
 }
 
-func TestOrdinaryClaudeStoreDeadlineEligibility(t *testing.T) {
-	for _, consent := range []bool{true, false} {
-		app, binding := automaticClaudeFixture(t)
-		app.Env.GOOS = "darwin"
-		writeFile(t, app.ConfigPath, fmt.Sprintf("version = 1\nclaude_automatic_login_maintenance = true\nclaude_ordinary_login_observation = %t\n", consent))
-		app.Env.Getenv = func(key string) string {
-			if key == constants.ClaudeOrdinaryStoreDeadlineEnv {
-				return constants.ClaudeOrdinaryStoreDeadlineEligibility
-			}
-			return ""
-		}
-		old := observeOrdinaryClaudeStatus
-		t.Cleanup(func() { observeOrdinaryClaudeStatus = old })
-		observeOrdinaryClaudeStatus = func(context.Context, string, adapter.Env) (claude.LoginDeadline, error) {
-			t.Fatal("eligibility read called the official provider")
-			return claude.LoginDeadline{}, nil
-		}
-		report := claudeAutomaticReport{binding: binding, automaticReloginReport: automaticReloginReport{
-			SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticActive,
-		}}
-		app.setOrdinaryClaudeReloginStatus(t.Context(), &report, commonOpts{Format: formatJSON})
-		if report.OrdinaryStoreObservationAllowed != consent || !report.OrdinaryStoreDeadline.IsZero() {
-			t.Fatalf("ordinary observation consent = %t, got %+v", consent, report)
-		}
-		observeOrdinaryClaudeStatus = old
-	}
-}
-
 func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
-	for _, scenario := range []string{"verified store", "changed item", "changed binding", "no opt-in"} {
+	for _, scenario := range []string{"verified store", "changed item", "changed binding", "no opt-in", "eligibility", "revoked eligibility"} {
 		t.Run(scenario, func(t *testing.T) {
 			app, binding := automaticClaudeFixture(t)
 			app.Env.GOOS = "darwin"
-			writeFile(t, app.ConfigPath, "version = 1\nclaude_automatic_login_maintenance = true\nclaude_ordinary_login_observation = true\n")
+			consent := scenario != "revoked eligibility"
+			writeFile(t, app.ConfigPath, fmt.Sprintf("version = 1\nclaude_automatic_login_maintenance = true\nclaude_ordinary_login_observation = %t\n", consent))
 			agent := newAutomaticClaudeAgent(app.Env.Home)
 			if err := agent.ensurePlistDirectory(); err != nil {
 				t.Fatal(err)
@@ -221,7 +194,13 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 			ordinaryHome := filepath.Join(app.Env.Home, ".claude")
 			mkdirs(t, ordinaryHome)
 			app.Env.Getenv = func(key string) string {
-				if scenario == "no opt-in" {
+				switch scenario {
+				case "no opt-in":
+					return ""
+				case "eligibility", "revoked eligibility":
+					if key == constants.ClaudeOrdinaryStoreDeadlineEnv {
+						return constants.ClaudeOrdinaryStoreDeadlineEligibility
+					}
 					return ""
 				}
 				switch key {
@@ -274,9 +253,12 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 			if bytes.Contains(raw, []byte("fixture-user")) || report.OrdinaryReloginAccount != "" {
 				t.Fatalf("store date supplied account routing or provider identity: %s", raw)
 			}
-			if scenario == "no opt-in" {
+			if wantEligibility := scenario == "eligibility"; bytes.Contains(raw, []byte(`"ordinary_store_observation_allowed":true`)) != wantEligibility {
+				t.Fatalf("eligibility field did not match the request and consent: %s", raw)
+			}
+			if scenario == "no opt-in" || scenario == "eligibility" || scenario == "revoked eligibility" {
 				if providerCalls != 0 || report.OrdinaryObservation != "" {
-					t.Fatalf("ordinary status ran for an old consumer: %s", raw)
+					t.Fatalf("a compatibility or eligibility read probed the provider: %s", raw)
 				}
 			} else if providerCalls != 1 || report.OrdinaryObservation != constants.ClaudeOrdinaryObservationSnapshot {
 				t.Fatalf("ordinary diagnostic changed, calls %d: %s", providerCalls, raw)

@@ -4425,8 +4425,8 @@ enabled. It uses the same default-store estimate as
 [Automatic login maintenance](#automatic-login-maintenance). JSON readers
 can opt in with `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1`. The optional
 `ordinary_store_deadline` timestamp is separate from the account rows.
-Interactive listings allow up to three seconds for the check. Cached-only
-listings and place selectors skip it.
+Interactive listings cancel the check after three seconds and wait for
+subprocess cleanup. Cached-only listings and place selectors skip it.
 
 ### `kae ls --json`
 

@@ -31,6 +31,22 @@ func TestMain(m *testing.M) {
 		fmt.Println("fixture")
 		os.Exit(0)
 	}
+	if mode := os.Getenv("KAE_INERT_AUTOMATIC_STATUS_HELPER"); mode != "" {
+		args := []string{"relogin", "--automatic", "status"}
+		want := ""
+		if mode != "codex" {
+			args = append(args, "claude")
+			want = mode
+			if mode == "deadline" {
+				want = "1"
+			}
+		}
+		if !slices.Equal(os.Args[1:], append(args, "--json")) || os.Getenv("KAE_CLAUDE_ORDINARY_STORE_DEADLINE") != want {
+			os.Exit(3)
+		}
+		fmt.Println("fixture")
+		os.Exit(0)
+	}
 	if mode := os.Getenv("KAE_INERT_QUOTA_SOCKET_HELPER"); mode != "" {
 		os.Exit(runQuotaSocketHelper(mode))
 	}

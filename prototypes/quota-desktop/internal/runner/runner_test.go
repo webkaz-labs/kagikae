@@ -67,6 +67,39 @@ func TestAccountReadOptsIntoNativeProjections(t *testing.T) {
 	}
 }
 
+func TestAutomaticStatusOrdinaryDeadlineProjection(t *testing.T) {
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KAE_CLAUDE_ORDINARY_STORE_DEADLINE", "inherited")
+	for _, tc := range []struct {
+		mode    string
+		claude  bool
+		include bool
+	}{
+		{mode: "deadline", claude: true, include: true},
+		{mode: "eligibility", claude: true},
+		{mode: "codex", include: true},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			t.Setenv("KAE_INERT_AUTOMATIC_STATUS_HELPER", tc.mode)
+			args := []string{"relogin", "--automatic", "status"}
+			if tc.claude {
+				args = append(args, "claude")
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			result, err := ReadCommand(ctx, ReadRequest{
+				Binary: binary, Dir: t.TempDir(), Args: append(args, "--json"), IncludeOrdinaryDeadline: tc.include,
+			})
+			if err != nil || result.ExitCode != 0 || strings.TrimSpace(string(result.Stdout)) != "fixture" {
+				t.Fatalf("automatic status argv or deadline opt-in changed: %+v, %v", result, err)
+			}
+		})
+	}
+}
+
 func TestRunnerProcess(t *testing.T) {
 	args := os.Args
 	if len(args) < 3 || args[len(args)-2] != "quota-runner" {

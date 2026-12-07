@@ -86,6 +86,8 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 				raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"],"ordinary_store_deadline":"2026-12-19T12:00:00Z"}`
 			} else if !observationRevoked {
 				raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"],"ordinary_store_observation_allowed":true}`
+			} else {
+				raw = `{"schema_version":1,"status":"active","running":true,"ordinary_store_deadline":"2026-12-20T12:00:00Z"}`
 			}
 		}
 		return runner.ReadResult{Stdout: []byte(raw)}, nil

@@ -2348,8 +2348,9 @@ the official estimate for the ordinary default login. JSON readers opt in with
 to also receive `ordinary_store_account` and `ordinary_store_generation` when
 a complete account and organization record matches the ordinary configuration.
 The generation is the registration timestamp in RFC 3339 with fractional
-seconds when available. Consumers match both fields against their current
-account inventory before labelling the estimate. The named re-login reminder
+seconds when available. Consumers match both fields against the account name
+and `quota_generation` in their current
+[account inventory](#conditional-forecasts) before labelling the estimate. The named re-login reminder
 still requires a verified grant match. The estimate is checked on a status
 read after ordinary observation consent.
 For a cached display, `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=eligibility` on a JSON

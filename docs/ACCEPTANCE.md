@@ -1918,6 +1918,14 @@ same date in local time. Agent Desktop hid the panel and confirmed zero
 open kagikae windows. Isolated dispatch fixtures cover the account
 listings and their cached-only and place-only exclusions.
 
+The installed `c5423c2f` build returned the ordinary estimate, matching
+registration name and generation through the opt-in CLI status read.
+The installed CLI matched the menu-bar helper byte for byte. The Native
+fixtures verified the compact estimate and its withdrawal on registration
+or selection changes. Agent Desktop found the installed menu-bar item.
+Its semantic press timed out waiting for the Overview panel, so the new
+placed row was verified in the fixture only.
+
 A follow-up exercised the uncommitted named-relogin candidate based on
 `875ba205` through `kae relogin claude main --scope global --yes`. A
 temporary registered account had no dedicated browser mapping. The

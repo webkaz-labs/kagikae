@@ -415,8 +415,11 @@ replacement and later access expiry in the addressed item, fresh official
 readback, stable user and workspace, and absence of fallback files, other
 credential writes, model requests, browser launches, or secrets in argv and
 diagnostics. Repeat with a rejected Keychain write after provider acceptance
-and confirm the old grant remains reserved. Access-token advancement alone
-does not establish a later subscription sign-in deadline. Unattended
+and confirm the old grant remains reserved. Compare the sign-in deadline
+reported by the official CLI before and after the exchange. The
+[same-store controls](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
+show that a successful grant exchange can advance access expiry while
+the sign-in deadline gets shorter or becomes unavailable. Unattended
 activation additionally requires independent Claude action consent.
 The internal watch gives one Claude account a bounded turn per pass. Its
 durable data-root cursor advances before dispatch, including for busy or

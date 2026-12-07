@@ -1864,6 +1864,16 @@ covers the brokered macOS store and access-token adoption. It leaves the
 ordinary login Keychain, scheduled renewal, subscription sign-in extension,
 and concurrent credential writers unverified.
 
+In a separate 2026-12-07 loopback trial, stock Claude Code 2.1.332
+exchanged one fictional grant per case against the emulated default Keychain
+address. All cases advanced the access expiry. With the sign-in TTL omitted
+from the response, the existing sign-in deadline disappeared from the stored
+item and `claude auth status --json` reported no date. A shorter or longer
+`refresh_token_expires_in` shortened or extended both the stored and reported
+sign-in deadline, respectively. The trial held the response access TTL fixed
+and made no model requests. The responses were fixture-controlled. The live
+provider's lifetime policy and scheduled browser renewal still need verification.
+
 A follow-up exercised the uncommitted named-relogin candidate based on
 `875ba205` through `kae relogin claude main --scope global --yes`. A
 temporary registered account had no dedicated browser mapping. The

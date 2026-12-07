@@ -99,12 +99,16 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string) (quotaAccoun
 }
 
 func newQuotaAccountView(acc account.Account, view usageView, credential credentialState, now time.Time) quotaAccountView {
+	if view.previousVerified && view.ObservedAt.After(now) {
+		view.Windows = nil
+	}
 	row := quotaAccountView{
 		Conflicts: unresolvedStatuslineConflicts(view.Conflicts, usagelimit.Fresh(view.Windows, now)), Account: acc.Name, Status: constants.QuotaUnavailable, Source: constants.QuotaUnknown,
 		Credential: credential.State, ReloginBy: stampOrEmpty(credential.ReloginBy),
 		Windows: []quotaAccountWindow{},
 	}
-	if f := view.statuslineFallback; f != nil && (f.ResetsAt.IsZero() || f.ResetsAt.After(now)) {
+	if f := view.statuslineFallback; f != nil && (f.ResetsAt.IsZero() || f.ResetsAt.After(now)) &&
+		(!view.previousVerified || !f.ObservedAt.After(now)) {
 		row.StatuslineFallback = f
 	}
 	if row.Credential == "" {

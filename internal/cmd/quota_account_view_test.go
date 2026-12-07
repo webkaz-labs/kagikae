@@ -681,6 +681,16 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 	if retained.project(&row, view, entry, receivedAt.Add(11*time.Minute)) || len(row.Forecasts) != 0 {
 		t.Fatalf("a display-only reading restored the retained forecast: %+v", row)
 	}
+	short := entry.Windows[0]
+	retained.usage.Windows = []usagelimit.Window{short, weekly}
+	retained.forecasts = append(retained.forecasts, usagelimit.Forecast{ID: short.ID, Minutes: short.Minutes, ResetsAt: short.ResetsAt})
+	if !retained.project(&row, view, entry, receivedAt.Add(11*time.Minute)) ||
+		len(row.Forecasts) != 1 || row.Forecasts[0].ID != short.ID || len(row.Usage.Conflicts) != 1 {
+		t.Fatalf("lost an unaffected retained forecast: %+v", row)
+	}
+	if quota := newQuotaAccountView(acc, view, credentialState{}, receivedAt.Add(-time.Second)); len(quota.Windows) != 0 || len(quota.Conflicts) != 1 {
+		t.Fatalf("quota listing kept a future historical window: %+v", quota)
+	}
 	for _, tc := range []struct {
 		name   string
 		change func(*usageEntry)

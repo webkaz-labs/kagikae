@@ -1097,10 +1097,13 @@ func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bo
 }
 
 func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {
-	if view.previousVerified || prior.responseAt.After(prior.snapshotAt) || now.Before(prior.snapshotAt) ||
+	if prior.responseAt.After(prior.snapshotAt) || now.Before(prior.snapshotAt) ||
 		now.Sub(prior.responseAt) >= usagelimit.ForecastMaxAge ||
 		(entry.ProbedAt != nil && !entry.ProbedAt.Before(prior.responseAt)) {
 		return false
+	}
+	if view.previousVerified {
+		view.Windows = nil
 	}
 
 	windows := []usagelimit.Window{}

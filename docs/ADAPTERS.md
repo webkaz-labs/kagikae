@@ -83,8 +83,9 @@ from Claude's `refreshTokenExpiresAt` field. It only drives a reminder to
 use the named global re-login command.
 
 The consented status read can get the default-store estimate from stock
-`claude auth status --json` when it verifies the ordinary route and the
-Keychain item revision remains stable. The command runs from an empty
+`claude auth status --json` when it verifies the ordinary route, the current
+global registration agrees with the local identity cache, and the Keychain item
+revision remains stable. The command runs from an empty
 temporary directory with the storage overrides unset. The adapter checks the
 reported configuration directory and first-party sign-in before returning
 the date. This estimate describes the default store and can remain available

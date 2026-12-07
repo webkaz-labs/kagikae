@@ -70,7 +70,7 @@ func (a *App) PresentOverview() {
 		return
 	}
 	a.renewalPresented = true
-	a.readAutomaticRenewal()
+	a.readAutomaticRenewalIfDue()
 }
 
 // ReadInitialOverviewFallback gives a shown startup window saved readings while

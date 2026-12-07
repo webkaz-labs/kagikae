@@ -36,6 +36,7 @@ type claudeAutomaticReport struct {
 	OrdinaryReloginAccount string    `json:"ordinary_relogin_account,omitempty"`
 	OrdinaryObservation    string    `json:"ordinary_observation,omitempty"`
 	OrdinaryStoreDeadline  time.Time `json:"ordinary_store_deadline,omitzero"`
+	binding                automaticAgentBinding
 }
 
 func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action string) int {
@@ -98,7 +99,7 @@ func (app *App) setOrdinaryClaudeReloginStatus(ctx context.Context, report *clau
 		return
 	}
 	if opts.Format != formatJSON || app.Env.Getenv(constants.ClaudeOrdinaryStoreDeadlineEnv) == "1" {
-		report.OrdinaryStoreDeadline = app.ordinaryClaudeStoreDeadline(ctx)
+		report.OrdinaryStoreDeadline = app.ordinaryClaudeStoreDeadline(ctx, report.binding)
 	}
 	if opts.Format == formatJSON && mode != "1" && mode != "2" {
 		return
@@ -408,6 +409,7 @@ func claudeAutomaticStatus(ctx context.Context, agent automaticReloginAgent, cho
 			report.Running, report.Reason = claudeAutomaticRegistration(ctx, agent, binding)
 			if report.Reason == "" {
 				report.Status = constants.ReloginAutomaticActive
+				report.binding = binding
 			}
 		}
 	}

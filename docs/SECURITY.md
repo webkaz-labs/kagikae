@@ -129,8 +129,9 @@ accessing the default item through the exact login Keychain reader. The
 bounded child compares the current and captured refresh grants in memory,
 and returns only the parsed date and item revision on the private pipe.
 The worker revalidates consent, the ordinary account binding and the
-item revision before writing the private date receipt. Status reads only
-item metadata and discards a receipt for a changed or unverifiable item.
+item revision before writing the private date receipt. Ordinary status
+uses item metadata to revalidate a saved receipt. An explicit diagnosis can
+repeat the consented silent read if the receipt is unavailable.
 The ordinary observation triggers a manual re-login reminder without a
 provider exchange or a Keychain write.
 

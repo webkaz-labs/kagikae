@@ -104,6 +104,61 @@ exec /bin/cat status.json
 	}
 }
 
+func TestObserveDefaultLoginDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		redirect bool
+	}{
+		{name: "ordinary user settings"},
+		{name: "reported config redirect", redirect: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			binary := filepath.Join(home, "claude")
+			config := filepath.Join(home, ".claude")
+			if tc.redirect {
+				config = filepath.Join(home, "another-home")
+			}
+			want := time.Date(2026, time.December, 16, 21, 20, 0, 0, time.UTC)
+			raw, err := json.Marshal(map[string]any{
+				"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty",
+				"subscriptionType": "fixture", "configDirectory": config,
+				"loginExpiresAt": want, "email": "you@example.com",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(home, "status.json"), raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			const fixture = `#!/bin/sh
+[ "$*" = 'auth status --json' ] || exit 2
+[ "$PWD" != "$HOME" ] && [ "$PWD" != "$HOME/.claude" ] || exit 3
+[ -z "${CLAUDE_CONFIG_DIR+x}${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}${ANTHROPIC_API_KEY+x}" ] || exit 4
+exec /bin/cat "$HOME/status.json"
+`
+			if err := os.WriteFile(binary, []byte(fixture), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			env := adapter.Env{GOOS: "darwin", Home: home, Getenv: func(key string) string {
+				switch key {
+				case "CLAUDE_CONFIG_DIR", EnvSecureStorageDir, "ANTHROPIC_API_KEY":
+					return "excluded"
+				}
+				return ""
+			}}
+			result, err := ObserveDefaultLoginDeadline(t.Context(), binary, env)
+			if tc.redirect {
+				if err == nil || result.Reported {
+					t.Fatalf("accepted the redirected store: %+v, %v", result, err)
+				}
+			} else if err != nil || !result.Reported || !result.Latest.Equal(want) {
+				t.Fatalf("did not report the official estimate: %+v, %v", result, err)
+			}
+		})
+	}
+}
+
 func TestStageNativeConfigLogin(t *testing.T) {
 	for _, tc := range []struct {
 		name, loginMode  string

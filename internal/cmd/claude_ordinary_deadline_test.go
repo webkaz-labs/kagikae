@@ -4,19 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -165,7 +163,7 @@ func assertOrdinaryClaudeStatusJSON(t *testing.T, app *App, name string) {
 }
 
 func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
-	for _, scenario := range []string{"verified store", "changed item", "redirected config", "no opt-in"} {
+	for _, scenario := range []string{"verified store", "changed item", "changed binding", "no opt-in"} {
 		t.Run(scenario, func(t *testing.T) {
 			app, binding := automaticClaudeFixture(t)
 			app.Env.GOOS = "darwin"
@@ -177,7 +175,6 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 			if err := agent.writePlist(binding, false, false); err != nil {
 				t.Fatal(err)
 			}
-			const statusCanary = "do-not-report-this@example.com"
 			identity := claudeOAuthAccount("fixture-user", "you@example.com")
 			capture := account.Account{
 				Tool: constants.ToolClaude, Name: "main", CapturedAt: app.Now(),
@@ -206,9 +203,9 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 				}
 				return ""
 			}
-			previousProbe, previousStatus := probeClaudeOrdinaryRevision, runner.RunOwnedStdioGroup
+			previousProbe, previousStatus := probeClaudeOrdinaryRevision, observeOrdinaryClaudeStatus
 			t.Cleanup(func() {
-				probeClaudeOrdinaryRevision, runner.RunOwnedStdioGroup = previousProbe, previousStatus
+				probeClaudeOrdinaryRevision, observeOrdinaryClaudeStatus = previousProbe, previousStatus
 			})
 			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: app.Now().Add(-time.Minute).Truncate(time.Second)}
 			probeClaudeOrdinaryRevision = func(_ *App, _ context.Context, _, _, _ string, ordinary, observe bool) (claudeDeadlineRevisionResponse, error) {
@@ -222,37 +219,22 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 			}
 			providerCalls := 0
 			want := app.Now().UTC().Add(time.Hour)
-			runner.RunOwnedStdioGroup = func(_ context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+			observeOrdinaryClaudeStatus = func(_ context.Context, binary string, env adapter.Env) (claude.LoginDeadline, error) {
 				providerCalls++
-				if binary != binding.toolPath || dir == ordinaryHome || dir == app.Env.Home ||
-					!slices.Equal(args, []string{"auth", "status", "--json"}) ||
-					!slices.Contains(env, "HOME="+app.Env.Home) ||
-					slices.ContainsFunc(env, func(item string) bool {
-						return strings.HasPrefix(item, "CLAUDE_CONFIG_DIR=") || strings.HasPrefix(item, "CLAUDE_SECURESTORAGE_CONFIG_DIR=")
-					}) {
-					t.Fatalf("ordinary status used an unexpected route")
+				if binary != binding.toolPath || env.Home != app.Env.Home {
+					t.Fatal("status did not use the verified scheduled executable and home")
 				}
-				configPath := ordinaryHome
-				if scenario == "redirected config" {
-					configPath = filepath.Join(app.Env.Home, "redirected")
-				}
-				if scenario == "changed item" {
+				switch scenario {
+				case "changed item":
 					revision.Modified = revision.Modified.Add(time.Second)
+				case "changed binding":
+					if err := agent.writePlist(automaticAgentBinding{kae: binding.kae, toolPath: binding.kae}, true, false); err != nil {
+						t.Fatal(err)
+					}
 				}
-				payload, err := json.Marshal(map[string]any{
-					"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty",
-					"subscriptionType": "fixture", "configDirectory": configPath,
-					"loginExpiresAt": want, "email": statusCanary,
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				pr, pw := io.Pipe()
-				defer pr.Close()
-				defer pw.Close()
-				return exchange(pw, bytes.NewReader(payload))
+				return claude.LoginDeadline{Reported: true, Latest: want}, nil
 			}
-			report := claudeAutomaticReport{automaticReloginReport: automaticReloginReport{
+			report := claudeAutomaticReport{binding: binding, automaticReloginReport: automaticReloginReport{
 				SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticActive,
 			}}
 			app.setOrdinaryClaudeReloginStatus(t.Context(), &report, commonOpts{Format: formatJSON})
@@ -260,7 +242,7 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if bytes.Contains(raw, []byte(statusCanary)) || report.OrdinaryReloginAccount != "" {
+			if bytes.Contains(raw, []byte("fixture-user")) || report.OrdinaryReloginAccount != "" {
 				t.Fatalf("store date supplied account routing or provider identity: %s", raw)
 			}
 			if scenario == "no opt-in" {

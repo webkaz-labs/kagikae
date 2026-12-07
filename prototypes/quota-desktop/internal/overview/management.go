@@ -102,7 +102,7 @@ func (a *App) setManagementSection(section managementSection) {
 	a.managementScroll = ui.ScrollState{}
 	a.managementFocusTarget = ""
 	if section == managementApp {
-		a.readAutomaticRenewal()
+		a.readAutomaticRenewalIfDue()
 	}
 }
 

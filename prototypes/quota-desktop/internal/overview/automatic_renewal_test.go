@@ -102,6 +102,12 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	if app.automaticRenewal.request != nil || app.claudeRenewal.request != nil {
 		t.Fatal("refocusing immediately repeated the status reads")
 	}
+	app.setManagementSection(managementApp)
+	app.HideOverview()
+	app.PresentOverview()
+	if app.automaticRenewal.request != nil || app.claudeRenewal.request != nil {
+		t.Fatal("moving to Settings and reopening the panel repeated fresh renewal status reads")
+	}
 	app.Now = func() time.Time { return testNow.Add(time.Minute) }
 	app.ActivateOverview()
 	drainCollection(t, updates, func() bool { return app.automaticRenewal.request == nil && app.claudeRenewal.request == nil })

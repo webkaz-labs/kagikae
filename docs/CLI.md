@@ -2674,8 +2674,9 @@ health and is not saved in quota history.
 
 `kae ls` and `kae ls account` put the account snapshot's status in **Saved
 credential**. **Managed login estimate** appears when there is an observation or
-a check result for an account's macOS shared-config login. A verified estimate
-shows the local date and time. The account's JSON uses
+a check result for an account's macOS shared-config login. A future estimate
+shows the local date and time. An elapsed estimate shows **Past estimate**.
+The account's JSON uses
 `shared_config_login_observation` for this result.
 `KAE_CLAUDE_LOGIN_OBSERVATION=1` also enables the field on the cached-only JSON
 listing and eligible scheduled reports from
@@ -3919,7 +3920,7 @@ in the same transaction.
   table, each row prints as a block instead: the first two cells as a title line,
   then an indented `Header  value` entry per remaining non-empty cell.
   Subscription blocks can pair their primary windows (§ Subscription windows in
-  listings). Subscription values that need more space wrap onto aligned
+  listings). Managed login estimates and subscription values that need more space use
   continuation lines. Non-TTY output keeps the table layout. Columns align by
   display width.
   With color (not `--no-color`, `NO_COLOR` unset, stdout a terminal), headers and
@@ -5294,7 +5295,10 @@ still depends on the host, terminal, installed Codex, configuration and account.
   |---|---|---|
   | `kae` / `kae status` | `Tool / Account / Auth / Credential / Notes` | `Identity` after `Account`, `Driver` before `Auth` |
   | `kae accounts` | `Tool / Account / Active / Credential / Captured` | `Identity` after `Account`, `Driver` after `Active` |
-  | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Active / Credential` | `Identity` after `Account`, `Driver` after `Active` |
+  | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Active / Saved credential` | `Identity` after `Account`, `Driver` after `Active` |
+
+  Bare `kae ls` and `kae ls account` append **Managed login estimate** when a
+  Claude account has a managed login observation or check result.
 - `use --dry-run` prints a `Would switch` plan grouped per tool with the
   patched targets and an explicit `preserved` reminder line.
 - Color is semantic only (ok green, warn yellow, error red) and disabled for

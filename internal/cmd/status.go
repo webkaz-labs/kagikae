@@ -634,7 +634,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 				pairWidth = displayWidth(pair)
 			}
 			if pairWidth+2 > limit {
-				printStacked(header, [][]string{row}, color, limit)
+				printStacked(header, [][]string{row}, color, limit, false)
 				continue
 			}
 			title := bold(row[0]+"  "+row[1], color)

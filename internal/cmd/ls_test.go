@@ -172,7 +172,7 @@ func TestLsOrdinaryClaudeDeadlineDispatch(t *testing.T) {
 				}
 			} else {
 				at := strings.Join([]string{"Accounts:", "Ordinary Claude login deadline"}, "\n")
-				if strings.Count(out, deadline.Local().Format(localLoginDeadlineLayout)) != calls ||
+				if strings.Count(out, deadline.Local().Format("2006-01-02 15:04")) != calls ||
 					strings.Contains(out, at) != tc.want {
 					t.Fatalf("deadline should appear once before the account rows: %s", out)
 				}

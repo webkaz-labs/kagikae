@@ -124,7 +124,7 @@ var terminalColumns = stdoutColumns
 // cell. Output that is not a terminal keeps the table. With color, headers
 // and titles are bold and "-" cells are dim.
 func printTable(header []string, rows [][]string, color bool) {
-	printTableLayout(header, rows, color, func(_ int) { printStacked(header, rows, color, 0) })
+	printTableLayout(header, rows, color, func(_ int) { printStacked(header, rows, color, 0, false) })
 }
 
 func printTableLayout(header []string, rows [][]string, color bool, stack func(int)) {
@@ -241,6 +241,12 @@ func printAccountTable(cols []column, rows [][]string, full, color bool) {
 			narrowed[r][k] = cells[i]
 		}
 	}
+	if slices.Contains(cols, colManagedLoginEstimate) {
+		printTableLayout(header, narrowed, color, func(width int) {
+			printStacked(header, narrowed, color, width, true)
+		})
+		return
+	}
 	printTable(header, narrowed, color)
 }
 
@@ -253,7 +259,7 @@ func dimUnknown(cell string, color bool) string {
 }
 
 // printStacked is printTable's narrow layout.
-func printStacked(header []string, rows [][]string, color bool, wrapWidth int) {
+func printStacked(header []string, rows [][]string, color bool, wrapWidth int, separateLongValues bool) {
 	label := 0
 	for _, h := range header[2:] {
 		label = max(label, displayWidth(h))
@@ -268,6 +274,11 @@ func printStacked(header []string, rows [][]string, color bool, wrapWidth int) {
 		fmt.Println(bold(strings.Join(title, "  "), color))
 		for i := 2; i < len(row) && i < len(header); i++ {
 			if row[i] == "" {
+				continue
+			}
+			if separateLongValues && displayWidth(row[i]) > wrapWidth-label-4 {
+				fmt.Println("  " + dim(header[i], color))
+				printStackedCell("", row[i], color, 0, wrapWidth)
 				continue
 			}
 			printStackedCell(header[i], row[i], color, label, wrapWidth)

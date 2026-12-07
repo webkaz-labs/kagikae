@@ -96,11 +96,11 @@ func TestJapaneseLsSeparatesLoginScopes(t *testing.T) {
 	lines := strings.Split(out, "\n")
 	want := []string{
 		"アカウント:",
-		"通常起動の Claude のログイン期限目安 " + ordinary.Local().Format(localLoginDeadlineLayout),
+		"通常起動の Claude のログイン期限目安 " + ordinary.Local().Format("2006-01-02 15:04"),
 		"ツール アカウント 有効 保存済み認証 管理起動の期限目安",
 		"claude main * ok 確認できず",
 		"claude alt 残り 1 日 確認できず",
-		"claude side ok " + managed.Local().Format(localLoginDeadlineLayout),
+		"claude side ok " + managed.Local().Format("2006-01-02 15:04"),
 		"codex main ok",
 	}
 	for i, line := range want {
@@ -109,6 +109,20 @@ func TestJapaneseLsSeparatesLoginScopes(t *testing.T) {
 		}
 	}
 	t.Log(out)
+	withTerminalColumns(t, 35)
+	_, narrow := captureStdout(t, func() int {
+		printAccountItems(app, rows, "kae add <tool>", time.Time{}, commonOpts{NoColor: true})
+		return constants.ExitOK
+	})
+	accounts, _, _ := strings.Cut(narrow, "利用枠:")
+	if !strings.Contains(accounts, "  管理起動の期限目安\n    "+managed.Local().Format("2006-01-02 15:04")+"\n") {
+		t.Fatalf("narrow terminal split the managed date or detached its label:\n%s", accounts)
+	}
+	for _, line := range strings.Split(accounts, "\n") {
+		if displayWidth(line) > 35 {
+			t.Fatalf("account line exceeds 35 columns: %q", line)
+		}
+	}
 }
 
 // The stacked layout keeps the same choice: the labels are the Japanese headers,

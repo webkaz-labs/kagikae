@@ -131,6 +131,11 @@ login and renewal. Reuse the existing account stores, Codex's account-scoped
 App Server and the local quota watch. Keep observation separate from operations
 that renew or replace a login. A failed login or quota read must never switch to
 API billing.
+The [target account workflow](PRODUCT.md#target-account-workflow) defines the
+shared behavior and acceptance across launch, quota, re-login and switching.
+Consolidate existing account resolution, readback and refresh logic first.
+Qualify new provider routes independently, then replace overlapping routes as
+their acceptance cases pass.
 
 ### Per-account credential store convergence
 
@@ -526,6 +531,9 @@ still require evidence that binds a login to the selected running session.
 
 > これって自動でできないと現実的ではないのでは？
 > では忘れないようにロードマップか何かに入れといて必須だねこれは。
+
+The [quota refresh target](PRODUCT.md#target-behavior-for-account-quota-refresh)
+defines when new observations are needed and how existing readings are shown.
 
 Quota observation must not depend on the operator manually rerunning
 `kae add --no-login` whenever a saved access token is no longer usable. The

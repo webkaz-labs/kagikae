@@ -720,6 +720,8 @@ bounded local history and estimation under [kae quota Semantics](../../docs/CLI.
 The default watch currently builds requests from captured credentials. Removing the
 manual recapture requirement is mandatory work tracked in the
 [roadmap](../../docs/ROADMAP.md#required--automatic-quota-credential-acquisition).
+The [account workflow target](../../docs/PRODUCT.md#target-account-workflow)
+defines the intended CLI and desktop behavior across acquisition and account actions.
 The desktop does not load history or call
 providers directly. Cache replay and a file timestamp change alone are not new
 response evidence. Client-response provenance does not prove a new internal

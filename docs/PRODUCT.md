@@ -201,6 +201,124 @@ three exist, the tool stays at Tier 2 and kae writes nothing it cannot verify.
 API-key and Vertex-style profiles are handled later by `env` mode, not by
 mutating live credential stores.
 
+## Target account workflow
+
+The target for Claude and Codex is to register an account once, see its
+authentication and quota in the CLI and menu bar, and reuse that registration
+when launching, renewing, re-signing in, or switching. This section defines
+the intended behavior. [CLI.md](CLI.md) documents the commands available today,
+and [ROADMAP.md](ROADMAP.md#authentication-maintenance) tracks the remaining work.
+
+### Account and credential store
+
+- Resolve each registered account to one active, provider-managed credential
+  store across supported managed launches. The account identity includes the
+  provider user and the organization or workspace where applicable. Resolve
+  the regular managed command, a directory binding, and an explicitly named
+  launch through the same account and store selection rules.
+- Keep each launch mode's project settings, working directory, approvals and
+  conversation storage. Share the selected account's credential by reference.
+  Coordinate updates with the users of that store so overlapping processes
+  cannot rotate independent copies of one login or restore an older copy.
+  Keep a verified recovery copy when the existing preservation rules allow it.
+  A legacy store with ambiguous ownership stays identifiable until verified.
+- Register an existing verified login without asking the user to sign in again.
+  Apply the same identity and store checks to a new account as to existing ones.
+  Report saved authentication, verified live authentication, and global account
+  selection independently. An estimated expiry carries its source and time.
+
+### Target behavior for account quota refresh
+
+The CLI and menu-bar overview use the same account attribution, period and
+freshness rules, including for inactive accounts. The resident CLI watch owns
+native acquisition, scheduling and per-account cooldown. The app requests
+work from that watch and displays the snapshots. The watch discovers the
+current attributable login automatically, including when an older saved capture
+has expired. A mismatched or unverified login leaves that account's new reading
+unavailable. Report a provider rejection without starting re-login or changing
+the account selection.
+
+| Trigger | Required behavior |
+| --- | --- |
+| Open or reopen Overview | Show the previous readings immediately and check stale or missing periods in the background. |
+| Press Refresh | Request an immediate check through the same watch. Coalesce concurrent requests and honor the provider cooldown. |
+| Scheduled tick | Check eligible accounts with the same source selection, ownership checks and cooldown. |
+| Paused or local-only collection | Show local and saved readings while honoring the saved collection preference. |
+
+- Claude's target live source is the official client's Agent SDK usage read.
+  Admit it to automatic collection after verifying the identity used by the
+  quota request itself, detecting replay and proving that the read completes
+  without prompting or changing the credential store. Codex uses its verified
+  App Server where available and retains eligible existing sources. The verified
+  server can renew within a quota read under the Codex automatic-maintenance
+  choice. Keep the default-login Claude check as a separately labeled diagnostic while the SDK
+  cannot return a reading that can be attributed to a registered account.
+  A shared watch dispatches each source only on its verified triggers.
+- Retain usable statusline, rollout and saved provider readings through a refresh
+  or failure. Preserve each original source, observation time and reset time.
+  Show stale, missing, elapsed, unsupported and rejected results distinctly.
+  A new attributable observation advances the observation time. Forecasts use
+  eligible past measurements from the same account, verified login scope and
+  reset period. Replaying a measurement adds no point. After a reset, elapsed
+  values remain historical.
+
+### Renewal and re-login
+
+- On supported platforms, offer automatic maintenance in the CLI and menu bar
+  using one saved choice per tool. Once enabled, use official renewal in the
+  account's verified store. Continue the supported background job with the
+  overview closed. Coalesce same-account work and preserve the account and
+  current session while renewal runs. Give each eligible account a turn.
+  Use Claude's ordinary Keychain routing with its existing access policy.
+  When silent verification is unavailable, offer the explicit browser flow.
+  Show the access token's state separately
+  from the estimated end of the subscription sign-in.
+- Make `kae relogin` and the overview action choose the effective account and
+  store when they are unambiguous. An explicit account targets that account.
+  Present the target before a change when the caller must choose among several
+  scopes. A non-interactive caller receives the reason and next available action
+  in structured output. Ordinary re-login starts and reports progress from the
+  overview. Detailed inspection belongs in management.
+- When renewal needs sign-in, use the official flow and the account's mapped
+  browser profile. Prepare a dedicated profile when needed and allow editing
+  that association. Preserve the user's focus during background preparation.
+  Bring the official approval page forward when the user chooses to continue
+  a challenge. Unattended approval requires provider permission and separate
+  consent for that action. Retry confirmed transient failures before approval
+  with backoff. Keep uncertain approval visible across restarts and leave the
+  next action to the user. When the verified approval cannot yet be applied
+  to a busy store, show it as awaiting safe application. Recheck ownership and
+  read back the usable credential in the intended store before reporting
+  completion. A failed or canceled flow leaves the existing selection and login
+  in place. Subscription operations stay on the subscription route on failure.
+
+### Account switching and running sessions
+
+- A single `kae use` or the overview's global switch selects the new account
+  for subsequent managed launches and applies it to eligible running sessions
+  that follow the global selection. A directory binding or an explicitly named
+  `kae run` keeps its own selection. Renewing the same account can update its
+  verified credential across those contexts without changing their selection.
+- Let an active turn finish under the previous account. Prefer reattaching the
+  same conversation in the same terminal, with the new account serving the
+  next turn. Use the supported resume route when the client has to reopen the
+  conversation. Ask for confirmation before a switch requires interrupting an
+  application or terminal with user work. Preserve the working directory and
+  required launch settings when resuming, including Codex `--no-daemon`.
+- Report the recorded global selection, any session transitions still pending,
+  and the sessions verified on the new account separately. If a session cannot
+  transition, name the affected scope and available recovery action. Verify the
+  identity serving the next turn before claiming the switch reached that session.
+
+### Acceptance for the complete workflow
+
+| Scenario | Evidence required |
+| --- | --- |
+| Register and launch | Use an existing account and a new registration through ordinary managed commands, at least one binding and an explicitly named launch. Verify the real request identity and preserved settings and history. |
+| Refresh quota | Verify reopen, manual and scheduled triggers, selected and unselected accounts, missing windows, stale/replayed readings, cooldown and paused collection. Read original times and values through CLI and Native. |
+| Renew or re-login | Verify natural renewal and later turns on existing sessions, including overlapping same-account clients. Exercise real Keychain where used, browser approval, cancellation, wrong user or organization, and a busy store. Verify persistence and readback before success. |
+| Switch with ongoing work | Verify the original account finishes its turn and the new account serves the next turn. Check pinned and explicitly launched sessions, an unopened session, same-organization and supported cross-organization switches, and resume where needed. |
+
 ## Product Boundaries
 
 One boundary is what can run at the same time. A global shared switch

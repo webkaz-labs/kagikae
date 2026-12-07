@@ -65,13 +65,14 @@ func TestReloginOverviewAttributesOrdinaryDeadlineOnlyToCurrentClaudeAccount(t *
 		return runner.ReadResult{}, nil
 	})
 	a.Manage = func() {}
+	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
 	a.Accounts = []Account{
-		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", Credential: "stale"},
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", Credential: "stale", QuotaGeneration: generation},
 		{Tool: "claude", Name: "side", GlobalMode: "shared", Credential: "stale"},
 	}
 	a.reloginOverviewOpen = true
 	a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryStore: ordinaryClaudeStoreEstimate{
-		account: "main", deadline: time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local),
+		account: "main", generation: generation, deadline: time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local),
 	}}
 	const deadline = "Ordinary login deadline estimate 2026-12-19 12:00"
 	const badge = "Ordinary est. 12/19"
@@ -107,6 +108,9 @@ func TestReloginOverviewAttributesOrdinaryDeadlineOnlyToCurrentClaudeAccount(t *
 	a.Accounts[0].Active, a.Accounts[1].Active = false, true
 	assertGeneric()
 	a.Accounts[0].Active, a.Accounts[1].Active = true, false
+	a.Accounts[0].QuotaGeneration = quotaRecordTime{Time: testNow}
+	assertGeneric()
+	a.Accounts[0].QuotaGeneration = generation
 	a.claudeRenewal.report.ordinaryStore.account = ""
 	assertGeneric()
 	a.claudeRenewal.failed = true

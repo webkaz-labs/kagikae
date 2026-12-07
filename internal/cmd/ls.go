@@ -29,9 +29,9 @@ type lsReport struct {
 	GlobalIsolated *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
 }
 
-func (report *lsReport) finishClaudeLoginObservations(now time.Time, timing bool) {
-	for i := range report.Accounts {
-		account := &report.Accounts[i]
+func finishClaudeLoginObservations(items []accountItem, now time.Time, timing bool) {
+	for i := range items {
+		account := &items[i]
 		account.SharedLoginObservation = account.SharedLoginObservation.forReport(now, timing)
 	}
 }
@@ -328,7 +328,11 @@ func (app *App) lsOrdinaryClaudeDeadline(ctx context.Context, opts commonOpts, i
 		!slices.ContainsFunc(items, func(row accountItem) bool { return row.Tool == constants.ToolClaude && row.Active }) {
 		return ordinaryClaudeLoginEstimate{}
 	}
-	return observeLsOrdinaryClaudeDeadline(app, ctx).forOutput(opts, mode)
+	estimate := observeLsOrdinaryClaudeDeadline(app, ctx)
+	if !slices.ContainsFunc(items, estimate.matches) {
+		return estimate.withoutAccount()
+	}
+	return estimate.forOutput(opts, mode)
 }
 
 func (app *App) observeLsOrdinaryClaudeDeadline(ctx context.Context) ordinaryClaudeLoginEstimate {
@@ -421,7 +425,8 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 
 func (estimate ordinaryClaudeLoginEstimate) matches(row accountItem) bool {
 	return row.Tool == constants.ToolClaude && row.Active && estimate.OrdinaryStoreAccount != "" &&
-		row.Account == estimate.OrdinaryStoreAccount && !estimate.OrdinaryStoreDeadline.IsZero()
+		row.Account == estimate.OrdinaryStoreAccount && !estimate.OrdinaryStoreDeadline.IsZero() &&
+		!estimate.OrdinaryStoreGeneration.IsZero() && row.capturedAt.Equal(estimate.OrdinaryStoreGeneration)
 }
 
 func loginEstimateDate(deadline, now time.Time) string {

@@ -317,6 +317,7 @@ func accountItems(st *state.State, captured []account.Account, states map[toolAc
 			Driver:     acc.Driver,
 			Active:     st.Active[acc.Tool] == acc.Name,
 			CapturedAt: acc.CapturedAt.UTC().Format(time.RFC3339),
+			capturedAt: acc.CapturedAt,
 			Credential: cred.State,
 			ReloginBy:  stampOrEmpty(cred.ReloginBy),
 			Usage:      usages[toolAccount{acc.Tool, acc.Name}].report(),
@@ -447,6 +448,7 @@ type accountItem struct {
 	Identity   string `json:"identity,omitempty"`
 	Driver     string `json:"driver"`
 	Active     bool   `json:"active"`
+	capturedAt time.Time
 	CapturedAt string `json:"captured_at"`
 	// Credential is the snapshot's freshness state (constants.Credential*) and
 	// ReloginBy the deadline it was judged against. Additive and omitempty, so

@@ -318,7 +318,7 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 	}
 	if reportDeadline {
 		timing := opts.Format == formatJSON && app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"
-		report.finishClaudeLoginObservations(app.Now().UTC(), timing)
+		finishClaudeLoginObservations(report.Accounts, app.Now().UTC(), timing)
 	}
 	if !cachedOnly {
 		report.ordinaryClaudeLoginEstimate = app.lsOrdinaryClaudeDeadline(ctx, opts, report.Accounts)
@@ -374,7 +374,7 @@ func runLs(ctx context.Context, app *App, opts commonOpts) int {
 	// level; the account error is already reported, so it is not warned again.
 	g := app.collectPlaceGroups(ctx, loaded, warnGroupOnce(accountErr))
 	if accountErr == nil {
-		report.finishClaudeLoginObservations(app.Now().UTC(), false)
+		finishClaudeLoginObservations(report.Accounts, app.Now().UTC(), false)
 		report.ordinaryClaudeLoginEstimate = app.lsOrdinaryClaudeDeadline(ctx, opts, report.Accounts)
 	}
 
@@ -544,6 +544,9 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 	if accountErr != nil {
 		code = reportGroupError(accountErr)
 	} else {
+		if reportManaged {
+			finishClaudeLoginObservations(items, app.Now().UTC(), false)
+		}
 		printAccountItems(app, items, "kae add "+tool, ordinaryDeadline, opts)
 		printSharedClaudeUsage(shared, app.Now())
 		fmt.Println()

@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -60,14 +61,52 @@ func (a *App) ordinaryClaudeStoreDeadline() time.Time {
 }
 
 func (a *App) ordinaryClaudeRowDeadline(row Account) time.Time {
-	if !a.live || a.failed || row.Tool != "claude" || row.Name == "" || row.Name != a.claudeRenewal.report.ordinaryStore.account {
+	estimate := a.claudeRenewal.report.ordinaryStore
+	if !a.live || a.failed || row.Tool != "claude" || row.Name == "" || row.Name != estimate.account ||
+		row.QuotaGeneration.IsZero() || !row.QuotaGeneration.Equal(estimate.generation.Time) {
 		return time.Time{}
 	}
 	mode, active, _ := recordedGlobalSelection(a.Accounts, "claude")
 	if mode != "shared" || active != row.Name {
 		return time.Time{}
 	}
+	if current := claudeRegistration(a.Accounts, row.Name); !sameAccountRegistration(row, current) {
+		return time.Time{}
+	}
 	return a.ordinaryClaudeStoreDeadline()
+}
+
+func claudeRegistration(rows []Account, name string) Account {
+	i := slices.IndexFunc(rows, func(row Account) bool { return row.Tool == "claude" && row.Name == name })
+	if i < 0 {
+		return Account{}
+	}
+	return rows[i]
+}
+
+func (a *App) reconcileOrdinaryClaudeStore(rows []Account) {
+	before, known := recordedSwitchSelection(a.Accounts, "claude")
+	if !known {
+		return
+	}
+	after, known := recordedSwitchSelection(rows, "claude")
+	if known && before == after {
+		prior := claudeRegistration(a.Accounts, before.Account)
+		current := claudeRegistration(rows, after.Account)
+		if prior.QuotaGeneration.IsZero() || sameAccountRegistration(prior, current) {
+			return
+		}
+	}
+	a.invalidateOrdinaryClaudeStore()
+}
+
+func (a *App) invalidateOrdinaryClaudeStore() {
+	renewal := &a.claudeRenewal
+	renewal.clearOrdinaryStore()
+	if request := renewal.request; request != nil && request.action == "status" {
+		request.cancel()
+		renewal.request = nil
+	}
 }
 
 func (a *App) ordinaryClaudeDeadlineLabel(at time.Time) string {

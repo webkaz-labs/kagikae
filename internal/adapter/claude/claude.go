@@ -29,6 +29,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/text/unicode/norm"
@@ -396,48 +397,61 @@ func oauthAccountSpec(env adapter.Env) artifact.Spec {
 }
 
 func OAuthIdentityDigest(data []byte) string {
+	digest, _ := oauthIdentityRecord(data)
+	return digest
+}
+
+func oauthIdentityRecord(data []byte) (digest string, organizationKnown bool) {
 	var object map[string]string
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(data, &fields) != nil {
-		return ""
+		return "", false
 	}
 	object = make(map[string]string, len(oauthIdentityKeys))
 	for _, key := range oauthIdentityKeys {
 		var value string
 		if raw := fields[key]; raw != nil && json.Unmarshal(raw, &value) != nil {
-			return ""
+			return "", false
 		}
 		object[key] = value
 	}
 	if object["accountUuid"] == "" {
-		return ""
+		return "", false
 	}
 	normalized, _ := json.Marshal(object)
-	return fmt.Sprintf("%x", sha256.Sum256(normalized))
+	organization := object["organizationUuid"]
+	return fmt.Sprintf("%x", sha256.Sum256(normalized)), organization != "" && !strings.ContainsFunc(organization, invalidBrowserLoginRune)
 }
 
 func LiveOAuthIdentityDigest(env adapter.Env) string {
+	digest, _ := LiveOAuthIdentityRecord(env)
+	return digest
+}
+
+// LiveOAuthIdentityRecord returns the local account-record digest and whether
+// the record includes an organization.
+func LiveOAuthIdentityRecord(env adapter.Env) (digest string, organizationKnown bool) {
 	const limit = 8 << 20
 	spec := oauthAccountSpec(env)
 	fd, err := unix.Open(spec.Target, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	f := os.NewFile(uintptr(fd), spec.Target)
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-		return ""
+		return "", false
 	}
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil || len(data) > limit {
-		return ""
+		return "", false
 	}
 	value, found, err := patch.GetPointer(data, spec.Pointer)
 	if err != nil || !found {
-		return ""
+		return "", false
 	}
-	return OAuthIdentityDigest(value)
+	return oauthIdentityRecord(value)
 }
 
 // Artifacts returns the credential first, then the identity cache. Detect reads

@@ -21,36 +21,41 @@ var probeClaudeOrdinaryRevision = (*App).boundedClaudeStoreRevision
 
 var observeOrdinaryClaudeStatus = claude.ObserveDefaultLoginDeadline
 
-// Verify the current registration and local routing around every revision
-// check. The observation also requires an exact match of the saved grant.
 func (app *App) ordinaryClaudeDeadlineOwner(ctx context.Context, capture account.Account) string {
+	owner, _ := app.ordinaryClaudeDeadlineIdentity(ctx, capture)
+	return owner
+}
+
+// Verify the current registration and local routing around every revision check.
+func (app *App) ordinaryClaudeDeadlineIdentity(ctx context.Context, capture account.Account) (owner string, organizationKnown bool) {
 	if ctx.Err() != nil || app.Env.GOOS != "darwin" || capture.Tool != constants.ToolClaude ||
 		!config.ValidFileName(capture.Name) || strings.HasPrefix(capture.Name, "-") || capture.ClaudeIdentityDigest == "" ||
 		claudeNativeRoutingOverride(app.Env) || len((claude.Claude{}).CredentialOverrideWarnings(app.Env)) > 0 {
-		return ""
+		return "", false
 	}
 	st, err := app.loadState()
 	if err != nil || st.Active[constants.ToolClaude] != capture.Name {
-		return ""
+		return "", false
 	}
 	if _, isolated := st.Synced[constants.ToolClaude]; isolated {
-		return ""
+		return "", false
 	}
 	home := filepath.Join(app.Env.Home, ".claude")
 	if app.realToolHome(constants.ToolClaude) != home || app.checkNamedGlobalClaudeStore() != nil ||
 		checkClaudeNativePolicy(app.Env.GOOS) != nil ||
 		validateClaudeAuthSettingsFiles(ctx, claudeAuthNative, filepath.Join(home, "settings.json"), filepath.Join(home, "settings.local.json")) != nil {
-		return ""
+		return "", false
 	}
 	if _, err := os.Lstat(filepath.Join(home, ".credentials.json")); !errors.Is(err, os.ErrNotExist) {
-		return ""
+		return "", false
 	}
 	current, err := app.readAccountMetadata(ctx, constants.ToolClaude, capture.Name)
+	digest, organizationKnown := claude.LiveOAuthIdentityRecord(app.Env)
 	if err != nil || !sameClaudeRenewalCapture(current, capture) ||
-		claude.LiveOAuthIdentityDigest(app.Env) != capture.ClaudeIdentityDigest {
-		return ""
+		digest != capture.ClaudeIdentityDigest {
+		return "", false
 	}
-	return reloginReviewDigest("claude-ordinary-default-login", capture.Name, capture.ClaudeIdentityDigest, capture.CapturedAt.UTC().Format(time.RFC3339Nano))
+	return reloginReviewDigest("claude-ordinary-default-login", capture.Name, capture.ClaudeIdentityDigest, capture.CapturedAt.UTC().Format(time.RFC3339Nano)), organizationKnown
 }
 
 func (app *App) ordinaryClaudeLoginRevision(ctx context.Context, capture account.Account, observe bool) (claudeDeadlineRevisionResponse, error) {
@@ -117,14 +122,21 @@ func (app *App) selectOrdinaryClaudeRegistration(ctx context.Context) (*App, acc
 }
 
 type ordinaryClaudeLoginEstimate struct {
-	OrdinaryStoreDeadline time.Time `json:"ordinary_store_deadline,omitzero"`
-	OrdinaryStoreAccount  string    `json:"ordinary_store_account,omitempty"`
+	OrdinaryStoreDeadline   time.Time `json:"ordinary_store_deadline,omitzero"`
+	OrdinaryStoreAccount    string    `json:"ordinary_store_account,omitempty"`
+	OrdinaryStoreGeneration time.Time `json:"ordinary_store_generation,omitzero"`
 }
 
 func (estimate ordinaryClaudeLoginEstimate) forOutput(opts commonOpts, mode string) ordinaryClaudeLoginEstimate {
 	if opts.Format == formatJSON && mode != constants.ClaudeOrdinaryStoreDeadlineWithAccount {
-		estimate.OrdinaryStoreAccount = ""
+		return estimate.withoutAccount()
 	}
+	return estimate
+}
+
+func (estimate ordinaryClaudeLoginEstimate) withoutAccount() ordinaryClaudeLoginEstimate {
+	estimate.OrdinaryStoreAccount = ""
+	estimate.OrdinaryStoreGeneration = time.Time{}
 	return estimate
 }
 
@@ -139,7 +151,7 @@ func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automat
 	if err != nil {
 		return ordinaryClaudeLoginEstimate{}
 	}
-	owner := pinned.ordinaryClaudeDeadlineOwner(ctx, capture)
+	owner, organizationKnown := pinned.ordinaryClaudeDeadlineIdentity(ctx, capture)
 	if owner == "" {
 		return ordinaryClaudeLoginEstimate{}
 	}
@@ -168,13 +180,19 @@ func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automat
 		return ordinaryClaudeLoginEstimate{}
 	}
 	after, err := probeClaudeOrdinaryRevision(pinned, ctx, configured, capture.Name, owner, true, false)
+	currentOwner, currentOrganizationKnown := pinned.ordinaryClaudeDeadlineIdentity(ctx, capture)
 	if err != nil || after.LoginItemRevision != before.LoginItemRevision || ctx.Err() != nil ||
-		pinned.ordinaryClaudeDeadlineOwner(ctx, capture) != owner ||
+		currentOwner != owner ||
 		pinned.checkClaudeConfiguredData(configured) != nil || !app.claudeOrdinaryObservationConsented() ||
 		!bindingCurrent() || app.Now().UTC().Before(started) {
 		return ordinaryClaudeLoginEstimate{}
 	}
-	return ordinaryClaudeLoginEstimate{OrdinaryStoreDeadline: deadline.Latest, OrdinaryStoreAccount: capture.Name}
+	estimate := ordinaryClaudeLoginEstimate{OrdinaryStoreDeadline: deadline.Latest}
+	if organizationKnown && currentOrganizationKnown && !capture.CapturedAt.IsZero() {
+		estimate.OrdinaryStoreAccount = capture.Name
+		estimate.OrdinaryStoreGeneration = capture.CapturedAt.UTC()
+	}
+	return estimate
 }
 
 func (app *App) diagnoseOrdinaryClaudeDeadline(ctx context.Context) string {

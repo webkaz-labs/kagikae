@@ -27,8 +27,9 @@ type automaticRenewalReport struct {
 }
 
 type ordinaryClaudeStoreEstimate struct {
-	account  string
-	deadline time.Time
+	account    string
+	generation quotaRecordTime
+	deadline   time.Time
 }
 
 func (r automaticRenewalReport) claudeCleanupPending() bool {
@@ -52,6 +53,11 @@ type automaticRenewal struct {
 
 func (r *automaticRenewal) writing() bool {
 	return r.request != nil && r.request.action != "status"
+}
+
+func (r *automaticRenewal) clearOrdinaryStore() {
+	r.report.ordinaryStore = ordinaryClaudeStoreEstimate{}
+	r.ordinaryDeadlineReadAt = time.Time{}
 }
 
 func (r *automaticRenewal) reset() {
@@ -222,8 +228,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 				persistent.unavailable = true
 			}
 			if !ok {
-				r.report.ordinaryStore = ordinaryClaudeStoreEstimate{}
-				r.ordinaryDeadlineReadAt = time.Time{}
+				r.clearOrdinaryStore()
 			}
 			// Update the cleanup reason while waiting for disable to confirm removal.
 			if !r.report.claudeCleanupPending() || ok && (report.claudeCleanupPending() || action == "disable" && report.status == "disabled") {
@@ -285,6 +290,7 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 			OrdinaryReloginAccount          string         `json:"ordinary_relogin_account"`
 			OrdinaryStoreDeadline           time.Time      `json:"ordinary_store_deadline"`
 			OrdinaryStoreAccount            jsontext.Value `json:"ordinary_store_account"`
+			OrdinaryStoreGeneration         jsontext.Value `json:"ordinary_store_generation"`
 			OrdinaryStoreObservationAllowed bool           `json:"ordinary_store_observation_allowed"`
 		}
 		if json.Unmarshal(raw, &response, json.RejectUnknownMembers(true)) != nil {
@@ -295,6 +301,12 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		if response.OrdinaryStoreAccount != nil &&
 			(json.Unmarshal(response.OrdinaryStoreAccount, &ordinaryStore.account) != nil || ordinaryStore.deadline.IsZero() ||
 				!(switchTarget{Tool: "claude", Account: ordinaryStore.account, Mode: switchIsolated}).eligible()) {
+			return automaticRenewalReport{}, false
+		}
+		if response.OrdinaryStoreGeneration == nil {
+			ordinaryStore.account = ""
+		} else if ordinaryStore.account == "" || json.Unmarshal(response.OrdinaryStoreGeneration, &ordinaryStore.generation) != nil ||
+			ordinaryStore.generation.IsZero() {
 			return automaticRenewalReport{}, false
 		}
 		ordinaryObservationAllowed = response.OrdinaryStoreObservationAllowed

@@ -521,11 +521,25 @@ func checkClaudeDeadlineReadModes(t *testing.T, home string, deadline time.Time,
 			t.Fatalf("ordinary listing lost the inactive account's shared deadline: %s", stdout)
 		}
 	}
+	tool, code := parseLsRequest(lsFlags{}, []string{constants.ToolClaude})
+	mustExit(t, constants.ExitOK, code, "")
+	listTool := func(ctx context.Context, app *App, opts commonOpts) int {
+		return runLsRequest(ctx, app, opts, tool)
+	}
+	for _, list := range []func(context.Context, *App, commonOpts) int{runLsAccount, listTool} {
+		code, stdout, stderr := captureBoth(t, func() int {
+			return list(t.Context(), ordinary, commonOpts{Format: formatText, NoColor: true})
+		})
+		if code != 0 || !strings.Contains(stdout, "(managed launch)") || !strings.Contains(stdout, deadline.Local().Format("2006-01-02 15:04")) {
+			t.Fatalf("text inventory omitted the shared deadline: %s %s", stdout, stderr)
+		}
+	}
+	*allowRevision = false
 	code, stdout, stderr := captureBoth(t, func() int {
-		return runLsAccount(t.Context(), ordinary, commonOpts{Format: formatText, NoColor: true})
+		return listTool(t.Context(), ordinary, commonOpts{Format: formatJSON})
 	})
-	if code != 0 || !strings.Contains(stdout, "(managed launch)") || !strings.Contains(stdout, deadline.Local().Format(localLoginDeadlineLayout)) {
-		t.Fatalf("ordinary text inventory omitted the shared deadline: %s %s", stdout, stderr)
+	if code != 0 || strings.Contains(stdout, "shared_config_login_observation") {
+		t.Fatalf("tool JSON unexpectedly observed the managed deadline: %s %s", stdout, stderr)
 	}
 	for _, version := range []string{"", "1", "2"} {
 		optIn := version != ""

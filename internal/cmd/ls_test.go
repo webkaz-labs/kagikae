@@ -149,7 +149,7 @@ func TestLsOrdinaryClaudeDeadlineDispatch(t *testing.T) {
 			t.Cleanup(func() { observeLsOrdinaryClaudeDeadline = original })
 			observeLsOrdinaryClaudeDeadline = func(*App, context.Context) ordinaryClaudeLoginEstimate {
 				calls++
-				return ordinaryClaudeLoginEstimate{OrdinaryStoreDeadline: deadline, OrdinaryStoreAccount: "main"}
+				return ordinaryClaudeLoginEstimate{OrdinaryStoreDeadline: deadline, OrdinaryStoreAccount: "main", OrdinaryStoreGeneration: app.Now()}
 			}
 			req, code := parseLsRequest(tc.flags, tc.args)
 			mustExit(t, constants.ExitOK, code, "")
@@ -169,7 +169,8 @@ func TestLsOrdinaryClaudeDeadlineDispatch(t *testing.T) {
 				}
 				if (len(top["ordinary_store_deadline"]) != 0) != tc.want ||
 					strings.Count(out, `"ordinary_store_deadline"`) != calls ||
-					(string(top["ordinary_store_account"]) == `"main"`) != (tc.want && tc.optIn == "2") {
+					(string(top["ordinary_store_account"]) == `"main"`) != (tc.want && tc.optIn == "2") ||
+					(len(top["ordinary_store_generation"]) != 0) != (tc.want && tc.optIn == "2") {
 					t.Fatalf("unexpected deadline in listing: %s", out)
 				}
 			} else {

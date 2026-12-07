@@ -338,6 +338,9 @@ func (a *App) applySwitchPlan(inline bool) {
 	collectionState := a.collectionState
 	a.suspendCollection("switchPaused")
 	// Neither a plan nor a terminal CLI result proves current selection/auth.
+	if target.Tool == "claude" {
+		a.invalidateOrdinaryClaudeStore()
+	}
 	a.isolatedSelections = nil
 	for i := range a.Accounts {
 		row := &a.Accounts[i]

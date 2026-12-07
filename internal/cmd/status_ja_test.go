@@ -78,13 +78,13 @@ func TestJapaneseLsSeparatesLoginScopes(t *testing.T) {
 	withTerminalColumns(t, 80)
 	app := testApp(t, nil)
 	now := app.Now()
-	ordinary := ordinaryClaudeLoginEstimate{OrdinaryStoreDeadline: now.Add(21 * 24 * time.Hour), OrdinaryStoreAccount: "main"}
+	ordinary := ordinaryClaudeLoginEstimate{OrdinaryStoreDeadline: now.Add(21 * 24 * time.Hour), OrdinaryStoreAccount: "main", OrdinaryStoreGeneration: now}
 	ordinaryDate := ordinary.OrdinaryStoreDeadline.Local().Format("2006-01-02 15:04")
 	managed := now.Add(24 * 24 * time.Hour)
 	managedDate := managed.Local().Format("2006-01-02 15:04")
 	unverified := &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
 	rows := []accountItem{
-		{Tool: "claude", Account: "main", Active: true, Credential: constants.CredentialOK, SharedLoginObservation: unverified},
+		{Tool: "claude", Account: "main", Active: true, capturedAt: now, Credential: constants.CredentialOK, SharedLoginObservation: unverified},
 		{Tool: "claude", Account: "alt", Credential: constants.CredentialExpiring, ReloginBy: utcStamp(now.Add(24 * time.Hour)), SharedLoginObservation: unverified},
 		{Tool: "claude", Account: "side", Credential: constants.CredentialOK, SharedLoginObservation: &claudeLoginObservation{
 			State: constants.ClaudeLoginDated, LatestExpiresAt: managed,
@@ -122,6 +122,12 @@ func TestJapaneseLsSeparatesLoginScopes(t *testing.T) {
 	if shifted := render(ordinary, false); !strings.Contains(shifted, "通常起動の Claude のログイン期限目安 "+ordinaryDate) ||
 		strings.Contains(shifted, ordinaryDate+"（通常起動）") {
 		t.Fatalf("a change of global selection reassigned the ordinary observation:\n%s", shifted)
+	}
+	rows[0].Active, rows[1].Active = true, false
+	rows[0].capturedAt = now.Add(time.Nanosecond)
+	if replaced := render(ordinary, false); strings.Contains(replaced, ordinaryDate+"（通常起動）") ||
+		!strings.Contains(replaced, "通常起動の Claude のログイン期限目安 "+ordinaryDate) {
+		t.Fatalf("same-name registration inherited the ordinary observation:\n%s", replaced)
 	}
 	withTerminalColumns(t, 35)
 	narrow := render(ordinaryClaudeLoginEstimate{}, true)

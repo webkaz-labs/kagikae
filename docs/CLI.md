@@ -2345,10 +2345,13 @@ The text status, account listings and the menu-bar status read can also show
 the official estimate for the ordinary default login. JSON readers opt in with
 `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1` to receive the optional
 `ordinary_store_deadline` timestamp. Set `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=2`
-to also receive `ordinary_store_account`, the registration whose local account
-and organization record matches the ordinary configuration. The name labels the
-estimate for display. The named re-login reminder still requires a verified grant
-match. The estimate is checked on a status read after ordinary observation consent.
+to also receive `ordinary_store_account` and `ordinary_store_generation` when
+a complete account and organization record matches the ordinary configuration.
+The generation is the registration timestamp in RFC 3339 with fractional
+seconds when available. Consumers match both fields against their current
+account inventory before labelling the estimate. The named re-login reminder
+still requires a verified grant match. The estimate is checked on a status
+read after ordinary observation consent.
 For a cached display, `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=eligibility` on a JSON
 status read returns `ordinary_store_observation_allowed: true` only while
 ordinary observation is enabled and the maintenance job is active. It skips
@@ -2677,7 +2680,8 @@ health and is not saved in quota history.
 In the human account table, **Login estimate** prefers the ordinary estimate
 for the matching global Claude registration and otherwise uses the managed login
 observation for that account. It labels each estimate by launch mode. When the
-account has neither estimate, the cell reports an unverified deadline.
+Claude account has neither estimate, the cell reports an unverified deadline.
+For other tools, the cell labels a known snapshot state as saved.
 `--full` shows **Saved credential** and the separate **Managed login estimate**
 when there is a result for the account's macOS shared-config login. A future
 estimate shows the local date and time. An elapsed estimate shows **Past
@@ -4433,8 +4437,9 @@ on the matching globally selected row. The full table and a result without a
 matching row show it above the table. It uses the same default-store estimate
 as [Automatic login maintenance](#automatic-login-maintenance). JSON readers
 can opt in with `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1` for the optional
-`ordinary_store_deadline` timestamp or `=2` for the timestamp and
-`ordinary_store_account`. These fields sit outside the account rows.
+`ordinary_store_deadline` timestamp or `=2` for the timestamp, registration
+name, and registration generation. These fields sit outside the account
+rows.
 Interactive listings cancel the check after three seconds and wait for
 subprocess cleanup. Cached-only listings and place selectors skip it.
 

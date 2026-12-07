@@ -735,6 +735,142 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 	}
 }
 
+func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing.T) {
+	t.Setenv(constants.ClaudeStatuslineLineageEnv, "1")
+	t.Setenv(constants.ClaudePreviousVerifiedEnv, "1")
+	t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
+	t.Setenv(constants.QuotaPastWindowsEnv, "1")
+	app := testApp(t, nil)
+	const tool, name = constants.ToolClaude, "side"
+	capturedAt := app.Now().UTC().Truncate(time.Second)
+	app.Now = func() time.Time { return capturedAt }
+	ref := account.SecretRef(tool, name, credentialArtifactName(tool))
+	saveQuotaWatchClaudeCapture(t, app, name, ref)
+	if err := testBackend(t, app).Set(t.Context(), ref, []byte(refreshBackedClaudeCred(capturedAt, 72*time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Error("the cache projection attempted a provider request")
+		return nil, os.ErrPermission
+	})}
+	dir := app.Paths.AccountDir(tool, name)
+	acc, _, err := account.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acc.ClaudeIdentityDigest = claudeadapter.OAuthIdentityDigest([]byte(claudeOAuthAccount("fixture-side", "you@example.com")))
+	if err := account.Save(dir, acc); err != nil {
+		t.Fatal(err)
+	}
+	localAt := capturedAt.Add(time.Hour)
+	providerAt := localAt.Add(time.Minute)
+	now := localAt.Add(14 * time.Minute)
+	app.Now = func() time.Time { return now }
+	shortReset := localAt.Add(5 * time.Minute)
+	weeklyReset := localAt.Add(72 * time.Hour)
+	destination := func() claudeadapter.StatuslineDestination {
+		return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: capturedAt}
+	}
+	input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":51,"resets_at":%d},"seven_day":{"used_percentage":97,"resets_at":%d}}}`, shortReset.Unix(), weeklyReset.Unix())
+	if _, err := formatClaudeStatusline(input, localAt, destination); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), localAt, localAt); err != nil {
+		t.Fatal(err)
+	}
+	entry := usageEntry{
+		Tool: tool, Account: name, Origin: constants.UsageOriginRemote, CapturedAt: capturedAt,
+		ObservedAt: providerAt.Add(-time.Second), ResponseAt: providerAt, SnapshotAt: providerAt.Add(time.Second),
+		Windows: []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, UsedPercent: 72, Minutes: 300, ResetsAt: now.Add(time.Hour)},
+			{ID: constants.UsageWindowSevenDay, UsedPercent: 99, Minutes: 10080, ResetsAt: weeklyReset.Add(200 * time.Millisecond)},
+		},
+	}
+	cacheFile := app.Paths.UsageCacheFile()
+	for _, tc := range []struct {
+		name   string
+		change func(*usageEntry)
+		replay bool
+	}{
+		{name: "newer provider", replay: true},
+		{name: "same percentage", replay: true, change: func(e *usageEntry) { e.Windows[1].UsedPercent = 97 }},
+		{name: "newer local", change: func(e *usageEntry) {
+			e.ObservedAt, e.ResponseAt = localAt.Add(-time.Minute), localAt.Add(-time.Second)
+		}},
+		{name: "same time", change: func(e *usageEntry) { e.ResponseAt, e.ObservedAt = localAt, localAt }},
+		{name: "different reset", change: func(e *usageEntry) { e.Windows[1].ResetsAt = weeklyReset.Add(2 * time.Second) }},
+		{name: "missing window", change: func(e *usageEntry) { e.Windows = e.Windows[:1] }},
+		{name: "other capture", change: func(e *usageEntry) { e.CapturedAt = e.CapturedAt.Add(-time.Second) }},
+		{name: "missing response", change: func(e *usageEntry) { e.ResponseAt = time.Time{} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := entry
+			candidate.Windows = slices.Clone(entry.Windows)
+			if tc.change != nil {
+				tc.change(&candidate)
+			}
+			saveUsageCache(cacheFile, usageCache{Entries: []usageEntry{candidate}})
+			report, err := app.localQuotaSnapshot(t.Context(), nil)
+			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil {
+				t.Fatalf("local quota: %+v %v", report, err)
+			}
+			view := report.Accounts[0].Usage
+			if !tc.replay {
+				if view.PreviousVerified || view.Source != constants.UsageSourceLocal || len(view.Windows) != 2 || view.Windows[1].UsedPercent != 97 {
+					t.Fatalf("unmatched provider reading displaced the local record: %+v", view)
+				}
+				return
+			}
+			assertReplay := func(usage *usageJSON) {
+				t.Helper()
+				if usage == nil || !usage.PreviousVerified || usage.Source != constants.UsageSourceCache ||
+					usage.ObservedAt != providerAt.Format(time.RFC3339) || len(usage.Windows) != 1 || usage.Windows[0] != candidate.Windows[1] {
+					t.Fatalf("wanted the original, newer verified weekly observation: %+v", usage)
+				}
+				if sibling := usage.StatuslineFallback; sibling == nil || sibling.ID != constants.UsageWindowFiveHour ||
+					sibling.UsedPercent != 51 || !sibling.ResetsAt.Equal(shortReset) || !sibling.ObservedAt.Equal(localAt) {
+					t.Fatalf("lost the original local five-hour observation: %+v", sibling)
+				}
+			}
+			assertReplay(view)
+			if tc.change != nil {
+				return
+			}
+			items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), true, false)
+			if err != nil || len(items) != 1 {
+				t.Fatalf("cached inventory: %+v %v", items, err)
+			}
+			assertReplay(items[0].Usage)
+			collector := newQuotaCollector(app)
+			tick, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+			if err != nil || len(tick.Accounts) != 1 || len(samples) != 0 || len(tick.Accounts[0].Forecasts) != 0 {
+				t.Fatalf("cache replay produced provider evidence: %+v %+v %v", tick, samples, err)
+			}
+			assertReplay(tick.Accounts[0].Usage)
+			saved, ok := loadUsageCache(cacheFile)
+			cached, found := saved.byAccount(tool, name)
+			if !ok || !found || !cached.ObservedAt.Equal(entry.ObservedAt) || !cached.ResponseAt.Equal(entry.ResponseAt) ||
+				!cached.SnapshotAt.Equal(entry.SnapshotAt) || !sameUsageWindows(cached.Windows, entry.Windows) {
+				t.Fatalf("display rewrote the verified source: %+v", cached)
+			}
+			list, err := app.listQuotaAccounts(t.Context(), tool)
+			if err != nil || len(list.Accounts) != 1 || list.pick(true).Selected != nil || len(list.Accounts[0].Windows) != 1 || list.Accounts[0].Windows[0].UsedPercent != 97 {
+				t.Fatalf("display changed the underlying quota-pick evidence: %+v %v", list, err)
+			}
+			views, _ := app.projectQuotaLocalUsage(t.Context(), []account.Account{acc}, nil, now, &saved, nil, nil, claudeUsageSeparate)
+			retainedWindow := entry.Windows[1]
+			retainedWindow.ResetsAt = weeklyReset
+			prior := quotaSampledRow{
+				responseAt: localAt, snapshotAt: localAt,
+				usage: usageJSON{Windows: []usagelimit.Window{retainedWindow}},
+			}
+			if prior.project(&quotaAccount{}, views[toolAccount{tool, name}], usageEntry{}, now) {
+				t.Fatal("display replay hid the local evidence that contradicts a retained forecast")
+			}
+		})
+	}
+}
+
 func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 	for _, tc := range []struct {
 		primary, omitted string

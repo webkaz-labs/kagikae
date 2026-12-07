@@ -4205,9 +4205,13 @@ and `observed_at` from the account's statusline record. When all current
 statusline percentages are unavailable, a verified saved provider response
 for the same registration can show a still-open disputed window with a matching
 reset after the response has aged out of current quota. The display uses
-`cache_replay` and the original response time. An elapsed statusline sibling
-can keep its own time in `statusline_fallback`. The replay's age keeps it out
-of account picks and new forecast samples.
+`cache_replay` and the original response time. Listings with `usage` and
+watches that include local usage can also display a historical provider
+response for the same capture when it arrived after the dated, account-owned
+callback for the same still-open window. Both replays match reset times within
+one second. A remaining statusline window can keep its own time in
+`statusline_fallback`, including an elapsed window in the desktop overview.
+Quota picks and forecasts keep using their primary observations.
 A local callback can
 also omit a window. When its earlier reading belongs to the same registration
 and the same window is still open and undisputed, the listing can show it in

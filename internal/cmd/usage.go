@@ -56,6 +56,7 @@ type usageView struct {
 	statuslineWindowAt    map[string]time.Time
 	statusline            bool
 	previousVerified      bool
+	statuslineReplay      *usageView
 	statuslineLaterReset  bool
 	hasElapsedCodexWindow bool
 	displayWindows        []usagelimit.Window
@@ -98,6 +99,9 @@ func cachedUsageView(entry usageEntry, fresh []usagelimit.Window, now time.Time)
 }
 
 func (v usageView) report() *usageJSON {
+	if v.statuslineReplay != nil {
+		v = *v.statuslineReplay
+	}
 	windows := v.Windows
 	if len(v.displayWindows) != 0 {
 		windows = v.displayWindows
@@ -508,10 +512,16 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 		if !quotaRemoteCacheCurrent(entry, now) {
 			if prior, valid := previousClaudeConflictReading(entry, local, now); valid {
 				views[key] = prior
-				cache.upsert(entry)
-				if saved != nil {
-					saved.cache.upsert(entry)
-				}
+			} else if replay, valid := newerCachedClaudeReading(entry, local, now); valid {
+				// Forecast reconciliation and quota picks use the original local observation.
+				local.statuslineReplay = &replay
+				views[key] = local
+			} else {
+				continue
+			}
+			cache.upsert(entry)
+			if saved != nil {
+				saved.cache.upsert(entry)
 			}
 			continue
 		}

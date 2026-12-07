@@ -199,11 +199,10 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		view := usageView{
 			Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
 			ObservedAt: localAt, Windows: fresh, statusline: true, Conflicts: reading.Conflicts, statuslineFileAt: reading.ModTime,
-			statuslineLaterReset: laterReset, statuslineFallback: omitted, statuslineOmitted: omitted,
+			statuslineLaterReset: laterReset, statuslineFallback: omitted, statuslineOmitted: omitted, statuslineWindowAt: reading.WindowRecordedAt,
 		}
 		if keepPast {
 			view.displayWindows = reading.Windows
-			view.statuslineWindowAt = reading.WindowRecordedAt
 		}
 		if previous.Delivery == constants.UsageDeliveryRemoteResponse {
 			view = previous.withStatusline(view)
@@ -241,11 +240,21 @@ func (provider usageView) withStatusline(local usageView) usageView {
 	return provider
 }
 
+func historicalClaudeReceipt(entry usageEntry, now time.Time) bool {
+	return entry.Tool == constants.ToolClaude && entry.Origin == constants.UsageOriginRemote &&
+		!entry.CapturedAt.IsZero() && !entry.ObservedAt.Before(entry.CapturedAt) && !entry.ResponseAt.Before(entry.ObservedAt) &&
+		!entry.SnapshotAt.Before(entry.ResponseAt) && !entry.SnapshotAt.After(now) && usageOld(entry.ResponseAt, now)
+}
+
+func historicalClaudeView(entry usageEntry, windows []usagelimit.Window, local usageView, now time.Time) usageView {
+	entry.ObservedAt = entry.ResponseAt
+	view := cachedUsageView(entry, windows, now).withStatusline(local)
+	view.previousVerified = true
+	return view
+}
+
 func previousClaudeConflictReading(entry usageEntry, local usageView, now time.Time) (usageView, bool) {
-	if entry.Tool != constants.ToolClaude || entry.Origin != constants.UsageOriginRemote ||
-		!local.statusline || !local.empty() || len(local.Conflicts) == 0 ||
-		entry.ObservedAt.Before(entry.CapturedAt) || entry.ResponseAt.Before(entry.ObservedAt) ||
-		entry.SnapshotAt.Before(entry.ResponseAt) || entry.SnapshotAt.After(now) || !usageOld(entry.ResponseAt, now) {
+	if !local.statusline || !local.empty() || len(local.Conflicts) == 0 || !historicalClaudeReceipt(entry, now) {
 		return usageView{}, false
 	}
 	windows := slices.DeleteFunc(usagelimit.Fresh(entry.Windows, now), func(window usagelimit.Window) bool {
@@ -256,15 +265,46 @@ func previousClaudeConflictReading(entry usageEntry, local usageView, now time.T
 	if len(windows) == 0 {
 		return usageView{}, false
 	}
-	entry.ObservedAt = entry.ResponseAt
-	view := cachedUsageView(entry, windows, now).withStatusline(local)
-	view.previousVerified = true
+	view := historicalClaudeView(entry, windows, local, now)
 	if view.statuslineFallback == nil && len(windows) == 1 && len(local.displayWindows) == 1 {
 		past := local.displayWindows[0]
 		at := local.statuslineWindowAt[past.ID]
 		if past.ID != windows[0].ID && !past.ResetsAt.After(now) && !at.IsZero() && len(local.Conflicts) == 1 {
 			view.statuslineFallback = &statuslineFallback{Window: past, ObservedAt: at}
 		}
+	}
+	return view, true
+}
+
+func newerCachedClaudeReading(entry usageEntry, local usageView, now time.Time) (usageView, bool) {
+	if !local.statusline || local.empty() || !historicalClaudeReceipt(entry, now) {
+		return usageView{}, false
+	}
+	windows := slices.DeleteFunc(usagelimit.Fresh(entry.Windows, now), func(provider usagelimit.Window) bool {
+		at := local.statuslineWindowAt[provider.ID]
+		return at.IsZero() || !entry.ResponseAt.After(at) || !provider.ResetsAt.After(now) ||
+			!slices.ContainsFunc(local.Windows, func(w usagelimit.Window) bool {
+				return w.ID == provider.ID && w.Minutes == provider.Minutes && w.ResetsAt.After(now) &&
+					w.ResetsAt.Sub(provider.ResetsAt).Abs() <= time.Second
+			})
+	})
+	if len(windows) == 0 {
+		return usageView{}, false
+	}
+	view := historicalClaudeView(entry, windows, local, now)
+	localWindows := local.Windows
+	if len(local.displayWindows) != 0 {
+		localWindows = local.displayWindows
+	}
+	for _, sibling := range localWindows {
+		if slices.ContainsFunc(windows, func(w usagelimit.Window) bool { return w.ID == sibling.ID }) {
+			continue
+		}
+		at := local.statuslineWindowAt[sibling.ID]
+		if at.IsZero() {
+			return usageView{}, false
+		}
+		view.statuslineFallback = &statuslineFallback{Window: sibling, ObservedAt: at}
 	}
 	return view, true
 }

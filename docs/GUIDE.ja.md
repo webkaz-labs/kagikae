@@ -387,6 +387,8 @@ kae run codex side -- codex --no-daemon -c 'sandbox_mode="read-only"' resume <�
 `kae use -s claude side` の後に通常の `claude` を新しく起動した場合も、
 切替記録とログイン情報が一致すれば `side` に記録します。
 最新の記録に片方の枠しか含まれないときも、同じアカウントの照合済みの枠がまだリセットされていなければ、前回の値を表示できます。
+一覧と Native では、同じ認証の保存時点とリセット時刻に対応する照合済みの応答が
+statusline の記録より新しければ、応答を受けた時刻とともにその値を表示できます。
 
 同じ起動環境で `kae statusline claude --diagnose` を実行すると、利用枠を記録せずに
 アカウントの照合結果や確認できなかった理由を表示します。

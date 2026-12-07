@@ -1,6 +1,10 @@
 package overview
 
-import "github.com/egoist/mygo/ui"
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+)
 
 const (
 	claudeRenewalProgressFocus = "claude-renewal-progress"
@@ -46,6 +50,15 @@ func (a *App) claudeRenewalOverview(c *ui.Context) {
 	})
 }
 
+func (a *App) ordinaryClaudeStoreDeadlineLabel() string {
+	r := &a.claudeRenewal
+	at := r.report.ordinaryStoreDeadline
+	if r.failed || r.report.status != "active" || at.IsZero() || a.localQuotaOnly() {
+		return ""
+	}
+	return fmt.Sprintf(a.text("claudeOrdinaryStoreDeadline"), at.Local().Format(localDateTimeMinutes))
+}
+
 func (a *App) claudeRenewalOverviewStatus() string {
 	r := &a.claudeRenewal
 	if !a.automaticRenewalAvailable() || r.report.status == "" || r.report.status == "pending" {
@@ -55,7 +68,11 @@ func (a *App) claudeRenewalOverviewStatus() string {
 	if r.failed {
 		status = "automaticRenewalFailed"
 	}
-	return a.text("claudeRenewalOverview") + " · " + a.text(status)
+	label := a.text("claudeRenewalOverview") + " · " + a.text(status)
+	if deadline := a.ordinaryClaudeStoreDeadlineLabel(); deadline != "" {
+		return label + "\n" + deadline
+	}
+	return label
 }
 
 func claudeRenewalStatus(report automaticRenewalReport) string {

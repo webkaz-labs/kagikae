@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -157,5 +161,122 @@ func assertOrdinaryClaudeStatusJSON(t *testing.T, app *App, name string) {
 		} else if len(fields) != 3 || strings.Contains(string(raw), "ordinary") {
 			t.Fatalf("legacy status changed: %s", raw)
 		}
+	}
+}
+
+func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
+	for _, scenario := range []string{"verified store", "changed item", "redirected config", "no opt-in"} {
+		t.Run(scenario, func(t *testing.T) {
+			app, binding := automaticClaudeFixture(t)
+			app.Env.GOOS = "darwin"
+			writeFile(t, app.ConfigPath, "version = 1\nclaude_automatic_login_maintenance = true\nclaude_ordinary_login_observation = true\n")
+			agent := newAutomaticClaudeAgent(app.Env.Home)
+			if err := agent.ensurePlistDirectory(); err != nil {
+				t.Fatal(err)
+			}
+			if err := agent.writePlist(binding, false, false); err != nil {
+				t.Fatal(err)
+			}
+			const statusCanary = "do-not-report-this@example.com"
+			identity := claudeOAuthAccount("fixture-user", "you@example.com")
+			capture := account.Account{
+				Tool: constants.ToolClaude, Name: "main", CapturedAt: app.Now(),
+				ClaudeIdentityDigest: claude.OAuthIdentityDigest([]byte(identity)),
+			}
+			writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":`+identity+`}`)
+			if err := account.Save(app.Paths.AccountDir(capture.Tool, capture.Name), capture); err != nil {
+				t.Fatal(err)
+			}
+			active := state.New()
+			active.Active[constants.ToolClaude] = capture.Name
+			if err := state.Save(app.Paths.StateFile(), active); err != nil {
+				t.Fatal(err)
+			}
+			ordinaryHome := filepath.Join(app.Env.Home, ".claude")
+			mkdirs(t, ordinaryHome)
+			app.Env.Getenv = func(key string) string {
+				if scenario == "no opt-in" {
+					return ""
+				}
+				switch key {
+				case ordinaryClaudeReloginEnv:
+					return "2"
+				case constants.ClaudeOrdinaryStoreDeadlineEnv:
+					return "1"
+				}
+				return ""
+			}
+			previousProbe, previousStatus := probeClaudeOrdinaryRevision, runner.RunOwnedStdioGroup
+			t.Cleanup(func() {
+				probeClaudeOrdinaryRevision, runner.RunOwnedStdioGroup = previousProbe, previousStatus
+			})
+			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: app.Now().Add(-time.Minute).Truncate(time.Second)}
+			probeClaudeOrdinaryRevision = func(_ *App, _ context.Context, _, _, _ string, ordinary, observe bool) (claudeDeadlineRevisionResponse, error) {
+				if !ordinary {
+					t.Fatal("ordinary lookup used the managed scope")
+				}
+				if observe {
+					return claudeDeadlineRevisionResponse{Failure: constants.ClaudeOrdinaryObservationSnapshot}, nil
+				}
+				return claudeDeadlineRevisionResponse{LoginItemRevision: revision}, nil
+			}
+			providerCalls := 0
+			want := app.Now().UTC().Add(time.Hour)
+			runner.RunOwnedStdioGroup = func(_ context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+				providerCalls++
+				if binary != binding.toolPath || dir == ordinaryHome || dir == app.Env.Home ||
+					!slices.Equal(args, []string{"auth", "status", "--json"}) ||
+					!slices.Contains(env, "HOME="+app.Env.Home) ||
+					slices.ContainsFunc(env, func(item string) bool {
+						return strings.HasPrefix(item, "CLAUDE_CONFIG_DIR=") || strings.HasPrefix(item, "CLAUDE_SECURESTORAGE_CONFIG_DIR=")
+					}) {
+					t.Fatalf("ordinary status used an unexpected route")
+				}
+				configPath := ordinaryHome
+				if scenario == "redirected config" {
+					configPath = filepath.Join(app.Env.Home, "redirected")
+				}
+				if scenario == "changed item" {
+					revision.Modified = revision.Modified.Add(time.Second)
+				}
+				payload, err := json.Marshal(map[string]any{
+					"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty",
+					"subscriptionType": "fixture", "configDirectory": configPath,
+					"loginExpiresAt": want, "email": statusCanary,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				pr, pw := io.Pipe()
+				defer pr.Close()
+				defer pw.Close()
+				return exchange(pw, bytes.NewReader(payload))
+			}
+			report := claudeAutomaticReport{automaticReloginReport: automaticReloginReport{
+				SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticActive,
+			}}
+			app.setOrdinaryClaudeReloginStatus(t.Context(), &report, commonOpts{Format: formatJSON})
+			raw, err := json.Marshal(report)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(raw, []byte(statusCanary)) || report.OrdinaryReloginAccount != "" {
+				t.Fatalf("store date supplied account routing or provider identity: %s", raw)
+			}
+			if scenario == "no opt-in" {
+				if providerCalls != 0 || report.OrdinaryObservation != "" {
+					t.Fatalf("ordinary status ran for an old consumer: %s", raw)
+				}
+			} else if providerCalls != 1 || report.OrdinaryObservation != constants.ClaudeOrdinaryObservationSnapshot {
+				t.Fatalf("ordinary diagnostic changed, calls %d: %s", providerCalls, raw)
+			}
+			if scenario == "verified store" {
+				if !report.OrdinaryStoreDeadline.Equal(want) {
+					t.Fatalf("did not report the default store deadline: %s", raw)
+				}
+			} else if !report.OrdinaryStoreDeadline.IsZero() {
+				t.Fatalf("unverified date was reported: %s", raw)
+			}
+		})
 	}
 }

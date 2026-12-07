@@ -32,8 +32,10 @@ var scheduledClaudeAutomaticPass claudeAutomaticPass = scheduledClaudeBrowserPas
 
 type claudeAutomaticReport struct {
 	automaticReloginReport
-	Reason                 string `json:"reason,omitempty"`
-	OrdinaryReloginAccount string `json:"ordinary_relogin_account,omitempty"`
+	Reason                 string    `json:"reason,omitempty"`
+	OrdinaryReloginAccount string    `json:"ordinary_relogin_account,omitempty"`
+	OrdinaryObservation    string    `json:"ordinary_observation,omitempty"`
+	OrdinaryStoreDeadline  time.Time `json:"ordinary_store_deadline,omitzero"`
 }
 
 func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action string) int {
@@ -74,6 +76,9 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 		fmt.Fprintln(os.Stderr, "kae:", l10n.Render(report.message()))
 	} else {
 		reportMessage(report.message())
+		if !report.OrdinaryStoreDeadline.IsZero() {
+			reportMessage(msgf("Ordinary Claude login deadline: %s", utcStamp(report.OrdinaryStoreDeadline)))
+		}
 		if report.OrdinaryReloginAccount != "" {
 			reportMessage(msgf("The ordinary Claude login needs attention. To sign in again, run: kae relogin claude %s --scope global", report.OrdinaryReloginAccount))
 		}
@@ -82,8 +87,20 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 }
 
 func (app *App) setOrdinaryClaudeReloginStatus(ctx context.Context, report *claudeAutomaticReport, opts commonOpts) {
-	if report.Status != constants.ReloginAutomaticActive || (opts.Format == formatJSON && app.Env.Getenv(ordinaryClaudeReloginEnv) != "1") ||
-		!app.claudeOrdinaryObservationConsented() {
+	if report.Status != constants.ReloginAutomaticActive {
+		return
+	}
+	mode := app.Env.Getenv(ordinaryClaudeReloginEnv)
+	if opts.Format == formatJSON && mode == "2" {
+		report.OrdinaryObservation = app.diagnoseOrdinaryClaudeDeadline(ctx)
+	}
+	if !app.claudeOrdinaryObservationConsented() {
+		return
+	}
+	if opts.Format != formatJSON || app.Env.Getenv(constants.ClaudeOrdinaryStoreDeadlineEnv) == "1" {
+		report.OrdinaryStoreDeadline = app.ordinaryClaudeStoreDeadline(ctx)
+	}
+	if opts.Format == formatJSON && mode != "1" && mode != "2" {
 		return
 	}
 	if account := app.ordinaryClaudeReloginDue(ctx); account != "" && app.claudeOrdinaryObservationConsented() {

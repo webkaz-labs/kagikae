@@ -86,6 +86,25 @@ func nativeConfigStatusDeadline(ctx context.Context, binary string, env adapter.
 	return deadline, verifyStore(ctx)
 }
 
+// ObserveDefaultLoginDeadline reads Claude's ordinary status from a neutral cwd.
+// A caller must verify the default login route before and after the command.
+func ObserveDefaultLoginDeadline(ctx context.Context, binary string, env adapter.Env) (LoginDeadline, error) {
+	if env.GOOS != "darwin" || !filepath.IsAbs(binary) || !filepath.IsAbs(env.Home) {
+		return LoginDeadline{}, errBrowserLogin
+	}
+	work, err := os.MkdirTemp("", "kae-claude-ordinary-status-")
+	if err != nil {
+		return LoginDeadline{}, errBrowserLogin
+	}
+	defer os.RemoveAll(work)
+	child := appendClaudeSessionEnv([]string{
+		"HOME=" + env.Home, "PATH=/usr/bin:/bin", "LANG=en_US.UTF-8",
+		"DISABLE_TELEMETRY=1", "DISABLE_ERROR_REPORTING=1", "DISABLE_AUTOUPDATER=1",
+		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+	}, env)
+	return nativeConfigLoginDeadline(ctx, binary, work, filepath.Join(env.Home, ".claude"), child)
+}
+
 // OrdinaryLoginRevision reads the metadata of the default Claude item.
 func OrdinaryLoginRevision(ctx context.Context, env adapter.Env, loginKeychain string) (keychain.LoginItemRevision, error) {
 	if env.GOOS != "darwin" || loginKeychain == "" || ctx.Err() != nil {
@@ -94,28 +113,33 @@ func OrdinaryLoginRevision(ctx context.Context, env adapter.Env, loginKeychain s
 	return keychain.ObserveLoginItemRevision(loginKeychain, KeychainService, keychainAccount(env))
 }
 
+var (
+	ErrOrdinaryLoginRead      = l10n.Errorf("ordinary Claude login could not be read silently")
+	ErrOrdinaryLoginUnmatched = l10n.Errorf("ordinary Claude login could not be matched to the saved credential")
+)
+
 // ReadOrdinaryLoginDeadlineSilently reads the deadline from the default item.
 // Only the parsed date leaves this process. A locked or inaccessible item
 // returns an error without prompting or changing Keychain settings.
 func ReadOrdinaryLoginDeadlineSilently(ctx context.Context, env adapter.Env, loginKeychain string, capture []byte) (LoginDeadline, error) {
 	if env.GOOS != "darwin" || loginKeychain == "" || ctx.Err() != nil {
-		return LoginDeadline{}, errBrowserLogin
+		return LoginDeadline{}, ErrOrdinaryLoginRead
 	}
 	raw, found, err := keychain.ReadLoginSilently(loginKeychain, KeychainService, keychainAccount(env))
 	defer clear(raw)
 	if err != nil || !found || ctx.Err() != nil {
-		return LoginDeadline{}, errBrowserLogin
+		return LoginDeadline{}, ErrOrdinaryLoginRead
 	}
 	return ordinaryLoginDeadline(raw, capture)
 }
 
 func ordinaryLoginDeadline(raw, capture []byte) (LoginDeadline, error) {
 	if live := ordinaryRefreshToken(raw); live == "" || live != ordinaryRefreshToken(capture) {
-		return LoginDeadline{}, errBrowserLogin
+		return LoginDeadline{}, ErrOrdinaryLoginUnmatched
 	}
 	info := (Claude{}).Freshness(raw)
 	if !info.Known || !info.HasRefresh || info.Revoked {
-		return LoginDeadline{}, errBrowserLogin
+		return LoginDeadline{}, ErrOrdinaryLoginUnmatched
 	}
 	return LoginDeadline{Latest: info.RefreshExpiresAt, Reported: true}, nil
 }

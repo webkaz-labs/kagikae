@@ -52,6 +52,24 @@ func TestOrdinaryClaudeReloginReportKeepsBrowserHandoffSeparate(t *testing.T) {
 	}
 }
 
+func TestOrdinaryClaudeStoreDeadlineHasNoNamedAction(t *testing.T) {
+	raw := []byte(`{"schema_version":1,"status":"active","running":false,"ordinary_store_deadline":"2026-12-19T12:00:00Z"}`)
+	report, ok := decodeToolAutomaticRenewal(raw, true)
+	if !ok || report.ordinaryStoreDeadline.IsZero() || report.ordinaryReloginAccount != "" {
+		t.Fatalf("invalid ordinary store report: %+v (%v)", report, ok)
+	}
+	a := testApp()
+	a.Japanese = true
+	a.claudeRenewal.report = report
+	if label := a.ordinaryClaudeStoreDeadlineLabel(); !strings.Contains(label, "通常起動") ||
+		strings.Contains(label, "main") {
+		t.Fatalf("store label did not show the unassigned date: %q", label)
+	}
+	if _, ok := decodeToolAutomaticRenewal(raw, false); ok {
+		t.Fatal("Codex accepted an ordinary Claude store estimate")
+	}
+}
+
 func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	app := testApp()
 	app.cliIntent = true

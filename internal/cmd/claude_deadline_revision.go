@@ -37,6 +37,7 @@ var probeClaudeLoginRevision = (*App).boundedClaudeLoginRevision
 type claudeDeadlineRevisionResponse struct {
 	keychain.LoginItemRevision
 	Deadline *claude.LoginDeadline `json:",omitempty"`
+	Failure  string                `json:",omitempty"`
 }
 
 func (app *App) boundedClaudeLoginRevision(ctx context.Context, configured, name, owner string) (keychain.LoginItemRevision, error) {
@@ -86,7 +87,16 @@ func (app *App) boundedClaudeStoreRevision(ctx context.Context, configured, name
 		}
 		return json.Unmarshal(raw, &response, json.RejectUnknownMembers(true))
 	})
-	if err != nil || ctx.Err() != nil || response.Identity == [32]byte{} || response.Modified.IsZero() || response.Modified.Nanosecond() != 0 ||
+	if err == nil && ctx.Err() == nil && ordinary && observe && response.Deadline == nil &&
+		response.LoginItemRevision == (keychain.LoginItemRevision{}) {
+		switch response.Failure {
+		case constants.ClaudeOrdinaryObservationConsent, constants.ClaudeOrdinaryObservationItem,
+			constants.ClaudeOrdinaryObservationSnapshot, constants.ClaudeOrdinaryObservationKeychainRead,
+			constants.ClaudeOrdinaryObservationGrant, constants.ClaudeOrdinaryObservationChanged:
+			return response, nil
+		}
+	}
+	if err != nil || ctx.Err() != nil || response.Failure != "" || response.Identity == [32]byte{} || response.Modified.IsZero() || response.Modified.Nanosecond() != 0 ||
 		observe != (response.Deadline != nil) || (observe && !response.Deadline.Reported) {
 		return claudeDeadlineRevisionResponse{}, os.ErrInvalid
 	}

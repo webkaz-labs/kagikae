@@ -64,6 +64,7 @@ var messages = map[string][2]string{
 	"claudeRenewalBindingMissing": {"Verify job ownership before retrying removal.", "ジョブの所有者を確認してから、削除を再試行してください。"},
 	"claudeRenewalEnable":         {"Enable for Claude", "Claude の更新を有効にする"},
 	"claudeRenewalDecline":        {"Keep off for Claude", "Claude はオフのまま"},
+	"claudeOrdinaryStoreDeadline": {"Claude · Ordinary login deadline %s", "Claude · 通常起動のログイン期限目安 %s"},
 	"claudeRenewalConsent":        {"kae renews eligible managed Claude logins and checks the ordinary login for sign-in reminders. The job also runs when the app is closed.", "管理起動の Claude 認証を自動更新し、通常起動のログイン期限を確認して再ログインを案内します。アプリを閉じても動作します。"},
 	"automaticRenewalEnable":      {"Enable automatic renewal", "自動更新を有効にする"},
 	"automaticRenewalDecline":     {"Keep off", "オフのままにする"},

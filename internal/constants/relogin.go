@@ -97,3 +97,18 @@ const (
 	ReloginWatchReloginSoon        = "relogin_soon"
 	ReloginWatchReloginNeeded      = "relogin_needed"
 )
+
+const (
+	ClaudeOrdinaryStoreDeadlineEnv        = "KAE_CLAUDE_ORDINARY_STORE_DEADLINE"
+	ClaudeOrdinaryObservationConsent      = "consent_required"
+	ClaudeOrdinaryObservationRoute        = "ordinary_route_unverified"
+	ClaudeOrdinaryObservationItem         = "keychain_item_unverified"
+	ClaudeOrdinaryObservationSnapshot     = "registered_credential_unavailable"
+	ClaudeOrdinaryObservationKeychainRead = "keychain_read_unavailable"
+	ClaudeOrdinaryObservationGrant        = "credential_unmatched"
+	ClaudeOrdinaryObservationChanged      = "observation_changed"
+	ClaudeOrdinaryObservationChild        = "observation_unavailable"
+	ClaudeOrdinaryObservationNoDate       = "deadline_not_reported"
+	ClaudeOrdinaryObservationNoReceipt    = "deadline_not_published"
+	ClaudeOrdinaryObservationVerified     = "verified"
+)

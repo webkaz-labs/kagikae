@@ -82,6 +82,14 @@ leaves the ordinary reminder unavailable. The date comes
 from Claude's `refreshTokenExpiresAt` field. It only drives a reminder to
 use the named global re-login command.
 
+The consented status read can get the default-store estimate from stock
+`claude auth status --json` when it verifies the ordinary route and the
+Keychain item revision remains stable. The command runs from an empty
+temporary directory with the storage overrides unset. The adapter checks the
+reported configuration directory and first-party sign-in before returning
+the date. This estimate describes the default store and can remain available
+after normal credential rotation.
+
 After approval, read the selected store again and verify the registered
 identity and a later sign-in deadline before reporting renewal. In-flight
 work and existing sessions may still hold the previous credential. Leave

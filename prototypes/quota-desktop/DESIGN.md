@@ -448,7 +448,9 @@ Acceptance checks:
   A verified ordinary Claude reminder offers **Copy re-login command** in
   Overview. Keep managed browser actions and any in-progress result in
   the same panel. When there is an active managed sign-in, its controls
-  retain focus.
+  retain focus. Put a default-store Claude deadline estimate above the
+  re-login list and in the Settings tooltip. Keep it independent of
+  registered-account rows and their actions.
   A verified pending browser approval is surfaced on the matching account row.
   The confirmed guide offers **Continue in Chrome** for a pending approval.
   It opens the reviewed profile only after the user's action.

@@ -134,6 +134,12 @@ item metadata and discards a receipt for a changed or unverifiable item.
 The ordinary observation triggers a manual re-login reminder without a
 provider exchange or a Keychain write.
 
+The consented status read can also run the registered executable's official
+`auth status` for the ordinary default store. The bounded child output
+contributes only the estimate on a matching first-party configuration and
+an unchanged Keychain item revision. The store-level estimate grants no
+authority to associate the login with a registration or to renew it.
+
 ### Secret enumeration (v0.8.1 `secret_orphan`)
 
 The base `Backend` interface is get/set/delete by key only. `secret.Enumerator`

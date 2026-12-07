@@ -37,6 +37,7 @@ const sessionsParentThreadIDEnv = "KAE_SESSIONS_PARENT_THREAD_ID=1"
 const (
 	pendingBrowserAccountsEnv = "KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1"
 	ordinaryClaudeReloginEnv  = "KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=1"
+	ordinaryClaudeDeadlineEnv = "KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1"
 )
 
 // Run accepts the account reader's fixed argv without a shell.
@@ -136,7 +137,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	case slices.Equal(request.Args, []string{"relogin", "--automatic", "status", "--json"}):
 		cmd.Env = append(cmd.Env, pendingBrowserAccountsEnv)
 	case slices.Equal(request.Args, []string{"relogin", "--automatic", "status", "claude", "--json"}):
-		cmd.Env = append(cmd.Env, pendingBrowserAccountsEnv, ordinaryClaudeReloginEnv)
+		cmd.Env = append(cmd.Env, pendingBrowserAccountsEnv, ordinaryClaudeReloginEnv, ordinaryClaudeDeadlineEnv)
 	}
 	// Bound pipe cleanup if a child leaves inherited output descriptors open.
 	cmd.WaitDelay = 100 * time.Millisecond

@@ -194,6 +194,10 @@ func (a *App) View(c *ui.Context) {
 		})
 		if !a.forecastOpen && forecastAccount == nil {
 			if a.reloginOverviewOpen {
+				if deadline := a.ordinaryClaudeStoreDeadlineLabel(); deadline != "" {
+					ui.Text(c.Key("claude-ordinary-store-deadline"), deadline).FillWidth().
+						Padding(t.Space(.5), t.Space(2)).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+				}
 				a.reloginOverviewList(c, reloginRows)
 				return
 			}

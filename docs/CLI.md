@@ -2260,7 +2260,8 @@ Choosing No records the opt-out. A first-use prompt only applies while the
 choice is unset. To change the choice, use
 `kae relogin --automatic enable` or `kae relogin --automatic disable`
 for Codex. Add `claude` after the action for Claude.
-`kae relogin --automatic status` only reads the setting and job status.
+`kae relogin --automatic status` reads the setting and job status.
+The Claude variant can also read the ordinary login deadline.
 
 The job uses the same Codex eligibility checks as [Login maintenance watch](#login-maintenance-watch).
 Claude login deadlines remain available in the menu-bar app and foreground
@@ -2339,6 +2340,22 @@ still the observed revision. Set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=1` on
 a Claude JSON status read for the optional `ordinary_relogin_account` field.
 It names the current ordinary registration only while the reminder applies.
 The managed-store browser handoff remains in `pending_browser_accounts`.
+
+The text status and the menu-bar status read can also show the official
+estimate for the ordinary default login. JSON readers opt in with
+`KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1` to receive the optional
+`ordinary_store_deadline` timestamp. This field describes the default login
+store. The named reminder still requires a verified grant match.
+The estimate is checked on a status read after ordinary observation consent.
+
+For troubleshooting, set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=2` on a JSON
+status read to get `ordinary_observation`. It reports `consent_required`,
+`ordinary_route_unverified`, `keychain_item_unverified`,
+`registered_credential_unavailable`, `keychain_read_unavailable`,
+`credential_unmatched`, `observation_changed`, `observation_unavailable`,
+`deadline_not_reported`, `deadline_not_published`, or `verified`.
+This diagnostic checks the consented ordinary route without publishing a
+deadline observation.
 
 ### Login maintenance watch
 

@@ -10,6 +10,9 @@ var jaReports = map[string]string{
 	"Automatic renewal configured": "認証の自動更新を設定済み",
 	"Disable automatic login maintenance with kae relogin --automatic disable before uninstalling. If a renewal is still running, retry after it finishes.": "アンインストール前に kae relogin --automatic disable で認証の自動更新をオフにしてください。更新中なら、終わってからもう一度実行してください。",
 
+	"ordinary Claude login could not be read silently":                                                       "通常起動の Claude 認証を確認操作なしで読み取れませんでした",
+	"ordinary Claude login could not be matched to the saved credential":                                     "通常起動の Claude 認証を保存済み認証と照合できませんでした",
+	"Ordinary Claude login deadline: %s":                                                                     "通常起動の Claude のログイン期限目安 %s",
 	"The ordinary Claude login needs attention. To sign in again, run: kae relogin claude %s --scope global": "通常起動の Claude のログイン期限を確認してください。再ログイン: kae relogin claude %s --scope global",
 	"Claude automatic login maintenance is scheduled.":                                                       "Claude の認証の自動更新を設定済みです。",
 	"Claude automatic login maintenance is off.":                                                             "Claude の認証の自動更新はオフです。",

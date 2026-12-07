@@ -155,7 +155,13 @@ provider adapter and the verified official route where they cover the operation.
   refresh for a Codex-managed ChatGPT login, and check the official login flow
   when approval is needed. Confirm account, grant, persisted renewal, and
   subsequent request identity. Qualify the official default daemon separately
-  from the account-scoped server used by `kae run`.
+  from the account-scoped server used by `kae run`. In
+  [Codex 0.173.0](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server/src/request_processors/account_processor/workspace_routing.rs#L251-L295),
+  `account/read` can return account details after an unsuccessful refresh.
+  Check persisted renewal and the original client's next request. Include
+  cold workspace discovery in testing because it can trigger the server's
+  [401 recovery](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server/src/request_processors/account_processor/workspace_routing.rs#L418-L454)
+  even when the caller did not request a refresh.
 
 1. **Preserve the direct-launch journey.** Exercise registration of an existing
    login, ordinary `claude` and `codex` without shell integration, `kae ls` and
@@ -326,7 +332,14 @@ explicitly named `kae run` keep their account selections.
   official login without changing their launch route. Verify the existing
   store and its ownership before an unattended attempt. Test real macOS
   login Keychain routing, settings that redirect secure storage, and a
-  request already in flight. A matching `auth status` email and configuration
+  request already in flight. The
+  [Claude Code 2.1.337 release](https://github.com/anthropics/claude-code/releases/tag/v2.1.337)
+  reports a fix for a slow token renewal superseding a fresh login. Compare
+  the earlier verified release with the deployment candidate. Hold a
+  refresh response from an already-open client until official browser
+  sign-in has saved its result. Verify that the later deadline and the
+  new login survive the delayed response and serve the next request.
+  A matching `auth status` email and configuration
   directory can still hide a secure-storage redirect. Team and Enterprise
   [server-managed settings](https://code.claude.com/docs/en/server-managed-settings#fetch-and-caching-behavior)
   can change configuration and provider environment during a session.

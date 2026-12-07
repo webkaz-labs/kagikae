@@ -299,16 +299,23 @@ the account selection.
   that follow the global selection. A directory binding or an explicitly named
   `kae run` keeps its own selection. Renewing the same account can update its
   verified credential across those contexts without changing their selection.
-- Let an active turn finish under the previous account. Prefer reattaching the
-  same conversation in the same terminal, with the new account serving the
-  next turn. Use the supported resume route when the client has to reopen the
-  conversation. Ask for confirmation before a switch requires interrupting an
-  application or terminal with user work. Preserve the working directory and
-  required launch settings when resuming, including Codex `--no-daemon`.
+- For Claude clients that use the effective global shared store, apply the
+  selected login to that store as soon as the switch is validated. Keep the
+  running client and conversation open. The target is for the next provider
+  request to use the new login in place. A request already sent keeps its
+  original authorization. The shared write and the client's adoption can occur
+  at different times. Show the session as pending until adoption is observed.
+- For a Codex managed handoff, let the active turn finish under the previous
+  account and reattach the same conversation in the same terminal when
+  supported. Use the resume route when a client has to reopen its conversation.
+  Ask for confirmation before interrupting an application or terminal with
+  user work. Preserve the working directory and required launch settings when
+  resuming, including Codex `--no-daemon`.
 - Report the recorded global selection, any session transitions still pending,
   and the sessions verified on the new account separately. If a session cannot
   transition, name the affected scope and available recovery action. Verify the
-  identity serving the next turn before claiming the switch reached that session.
+  identity serving the subsequent request before claiming the switch reached
+  that session.
 
 ### Acceptance for the complete workflow
 
@@ -317,7 +324,7 @@ the account selection.
 | Register and launch | Use an existing account and a new registration through ordinary managed commands, at least one binding and an explicitly named launch. Verify the real request identity and preserved settings and history. |
 | Refresh quota | Verify reopen, manual and scheduled triggers, selected and unselected accounts, missing windows, stale/replayed readings, cooldown and paused collection. Read original times and values through CLI and Native. |
 | Renew or re-login | Verify natural renewal and later turns on existing sessions, including overlapping same-account clients. Exercise real Keychain where used, browser approval, cancellation, wrong user or organization, and a busy store. Verify persistence and readback before success. |
-| Switch with ongoing work | Verify the original account finishes its turn and the new account serves the next turn. Check pinned and explicitly launched sessions, an unopened session, same-organization and supported cross-organization switches, and resume where needed. |
+| Switch with ongoing work | For Claude, check that the global shared-store update reaches the next request in the already-open conversation and verify that a request already sent retains its original authorization. For a Codex managed handoff, check that the original account finishes the turn and the new account serves the next turn. Check pinned, explicitly launched and fresh sessions, same-organization and supported cross-organization switches, and resume where needed. |
 
 ## Product Boundaries
 

@@ -869,6 +869,26 @@ new-process local readback and shows why the status output cannot bind a
 credential to an account. Provider authentication and the macOS Keychain
 switch path remain separate checks.
 
+### Global shared switch in a running Claude client
+
+On 2026-12-07, `5f54e544` and stock Claude Code 2.1.332 ran against a
+confined loopback provider on macOS arm64 with two fictional file-backed
+accounts. After the first response in an interactive terminal,
+`kae use -s --no-restart --json --dry-run claude side` left the shared
+files unchanged. The same command without `--dry-run` applied the target
+credential and identity. The next input in the same interactive process
+completed normally, and the provider attributed the two requests to the
+outgoing and incoming accounts respectively. No client restart or resume
+command occurred. This checks adoption between turns in the file driver.
+
+The same stock client and command also ran with a scoped, simulated macOS
+Keychain service and file fallback disabled. The shared item and identity
+changed when the command completed. The immediate next turn still used the
+outgoing account. A turn entered about 34 seconds after the switch used the
+new account in the original process. This bounds the observed transition
+in that fixture. The production Keychain and a switch during an in-flight
+request remain outside these trials.
+
 ### Claude CLI login expiry in a file fixture (2026-11-27)
 
 Claude Code 2.1.330 ran `claude auth status --json` with a temporary home

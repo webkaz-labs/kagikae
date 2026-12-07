@@ -171,16 +171,19 @@ for auth and quota display. See [Claude shared-config launch](ADAPTERS.md#claude
 and [Quota collection](SECURITY.md#quota-collection).
 
 One global switch from `kae use` or the menu bar should also reach open sessions
-that follow the global selection. Let the current turn finish on its original
-account, then carry the conversation into the next turn on the selected account
-in the same terminal. Test ordinary `claude` and `codex` launches both with and
-without the managed shell setup. Exercise reattachment where the client supports
-it and the existing [resume route](CLI.md#resume-a-conversation-under-another-account)
-where the client needs to reopen the conversation. In acceptance, verify the
-account that serves the next turn. During a switch, distinguish a saved global
-selection, a pending transition and verified application to open sessions.
-Offer a recovery action for a client that cannot transition. Verify that a
-pinned session and an explicitly named `kae run` keep their account selections.
+that follow the global selection. Follow the distinct Claude in-place and Codex
+managed-handoff behavior in the
+[switching target](PRODUCT.md#account-switching-and-running-sessions).
+The [Claude shared-switch trials](ACCEPTANCE.md#global-shared-switch-in-a-running-claude-client)
+verified next-request adoption in the file driver and delayed adoption in a
+simulated Keychain. Verify the production Keychain and switching during an
+in-flight request separately.
+Test ordinary `claude` and `codex` launches both with and without the managed
+shell setup. Verify the subsequent request's account and preservation of the
+same conversation. Exercise the existing
+[resume route](CLI.md#resume-a-conversation-under-another-account) for clients
+that need to reopen their conversation. Verify that a pinned session and an
+explicitly named `kae run` keep their account selections.
 
 ### Start in parallel
 

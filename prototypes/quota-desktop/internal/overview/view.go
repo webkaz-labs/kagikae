@@ -194,8 +194,9 @@ func (a *App) View(c *ui.Context) {
 		})
 		if !a.forecastOpen && forecastAccount == nil {
 			if a.reloginOverviewOpen {
-				if deadline := a.ordinaryClaudeStoreDeadlineLabel(); deadline != "" {
-					ui.Text(c.Key("claude-ordinary-store-deadline"), deadline).FillWidth().
+				if deadline := a.ordinaryClaudeDeadlineLabel(a.ordinaryClaudeStoreDeadline()); deadline != "" &&
+					!slices.ContainsFunc(reloginRows, func(row Account) bool { return !a.ordinaryClaudeRowDeadline(row).IsZero() }) {
+					ui.Text(c.Key("claude-ordinary-store-deadline"), "Claude · "+deadline).FillWidth().
 						Padding(t.Space(.5), t.Space(2)).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 				}
 				a.reloginOverviewList(c, reloginRows)
@@ -631,6 +632,9 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 	if a.reloginApprovalPending(row) || a.ordinaryClaudeReloginDue(row) {
 		return a.text("reloginAction"), a.credentialDescription(row), false
 	}
+	if deadline := a.ordinaryClaudeRowDeadline(row); !deadline.IsZero() {
+		return fmt.Sprintf(a.text("claudeOrdinaryDeadlineCompact"), deadline.Local().Format("01/02")), a.credentialDescription(row), true
+	}
 	if a.live && row.Tool == "codex" {
 		label := ""
 		now := a.Now()
@@ -896,7 +900,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					}
 					if badge != "" && badge != a.text("authUnknown") && !savedAuthExpired {
 						color := t.Warning
-						if dated && a.live && usesClaudeSharedLoginForWarning(row) ||
+						if dated && a.live && (usesClaudeSharedLoginForWarning(row) || !a.ordinaryClaudeRowDeadline(row).IsZero()) ||
 							a.live && row.Tool == "codex" && row.managedLogin.stateAt(a.Now()) != codexLoginRequired && !a.reloginApprovalPending(row) {
 							color = t.TextMuted
 						}

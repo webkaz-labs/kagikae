@@ -985,6 +985,9 @@ func (a *App) sharedLoginDescription(row Account) string {
 
 func (a *App) credentialDescription(row Account) string {
 	var fields []string
+	if deadline := a.ordinaryClaudeDeadlineLabel(a.ordinaryClaudeRowDeadline(row)); deadline != "" {
+		fields = append(fields, deadline)
+	}
 	if shared := a.sharedLoginDescription(row); shared != "" {
 		fields = append(fields, shared)
 	}

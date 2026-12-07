@@ -2344,9 +2344,11 @@ The managed-store browser handoff remains in `pending_browser_accounts`.
 The text status, account listings and the menu-bar status read can also show
 the official estimate for the ordinary default login. JSON readers opt in with
 `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1` to receive the optional
-`ordinary_store_deadline` timestamp. This field describes the default login
-store. The named reminder still requires a verified grant match.
-The estimate is checked on a status read after ordinary observation consent.
+`ordinary_store_deadline` timestamp. Set `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=2`
+to also receive `ordinary_store_account`, the registration whose local account
+and organization record matches the ordinary configuration. The name labels the
+estimate for display. The named re-login reminder still requires a verified grant
+match. The estimate is checked on a status read after ordinary observation consent.
 For a cached display, `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=eligibility` on a JSON
 status read returns `ordinary_store_observation_allowed: true` only while
 ordinary observation is enabled and the maintenance job is active. It skips

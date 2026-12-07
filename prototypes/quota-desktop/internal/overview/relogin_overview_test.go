@@ -59,6 +59,63 @@ func TestOverviewReloginWarningUsesSelectedLoginScope(t *testing.T) {
 	}
 }
 
+func TestReloginOverviewAttributesOrdinaryDeadlineOnlyToCurrentClaudeAccount(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("showing the ordinary deadline invoked the CLI runner")
+		return runner.ReadResult{}, nil
+	})
+	a.Manage = func() {}
+	a.Accounts = []Account{
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", Credential: "stale"},
+		{Tool: "claude", Name: "side", GlobalMode: "shared", Credential: "stale"},
+	}
+	a.reloginOverviewOpen = true
+	a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryStore: ordinaryClaudeStoreEstimate{
+		account: "main", deadline: time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local),
+	}}
+	const deadline = "Ordinary login deadline estimate 2026-12-19 12:00"
+	const badge = "Ordinary est. 12/19"
+	const header = "Claude · " + deadline
+	main, side := a.Accounts[0], a.Accounts[1]
+	if !a.canCopyClaudeGlobalRelogin(main) || a.ordinaryClaudeReloginDue(main) || a.reloginApprovalPending(main) {
+		t.Fatal("the named estimate changed re-login action eligibility")
+	}
+	if label, description, dated := a.quotaAuthLabel(main); label != badge || !strings.HasPrefix(description, deadline) || !dated {
+		t.Fatalf("the Overview row did not prioritize the estimate: %q, %q, %v", label, description, dated)
+	}
+	a.claudeRenewal.report.ordinaryReloginAccount = "main"
+	if label, _, dated := a.quotaAuthLabel(main); label != a.text("reloginAction") || dated {
+		t.Fatalf("the estimate masked a verified re-login warning: %q, %v", label, dated)
+	}
+	a.claudeRenewal.report.ordinaryReloginAccount = ""
+	view := ui.NewTester(a.View, 480, 560)
+	mainLabel := a.text("reloginGuide") + " · claude / main"
+	row, found := view.AccessByRole(ui.RoleButton, mainLabel)
+	if !found || !strings.HasPrefix(row.Description, deadline) || !slices.Contains(view.Texts(), deadline) || view.HasText(header) {
+		t.Fatalf("the matching row should show the estimate before the saved evidence and omit the header: %v, %q", view.Texts(), row.Description)
+	}
+	if description := a.credentialDescription(side); strings.Contains(description, deadline) {
+		t.Fatalf("the other Claude account showed the estimate: %q", description)
+	}
+	assertGeneric := func() {
+		t.Helper()
+		view.Frame()
+		if slices.Contains(view.Texts(), deadline) || !view.HasText(header) {
+			t.Fatalf("the estimate should only appear as a generic date: %v", view.Texts())
+		}
+	}
+	a.Accounts[0].Active, a.Accounts[1].Active = false, true
+	assertGeneric()
+	a.Accounts[0].Active, a.Accounts[1].Active = true, false
+	a.claudeRenewal.report.ordinaryStore.account = ""
+	assertGeneric()
+	a.claudeRenewal.failed = true
+	view.Frame()
+	if view.HasText(deadline) || view.HasText(header) {
+		t.Fatalf("a failed status still showed the date: %v", view.Texts())
+	}
+}
+
 func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		t.Error("relogin summary navigation invoked the CLI runner")

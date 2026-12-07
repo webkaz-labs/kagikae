@@ -306,8 +306,16 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
 }
 
 func (a *App) reloginOverviewStatus(row Account, savedWarning bool) string {
+	deadline := a.ordinaryClaudeDeadlineLabel(a.ordinaryClaudeRowDeadline(row))
 	if a.ordinaryClaudeReloginDue(row) {
-		return a.text("reloginOrdinaryClaudeDue")
+		label := a.text("reloginOrdinaryClaudeDue")
+		if deadline != "" {
+			label += " · " + deadline
+		}
+		return label
+	}
+	if deadline != "" {
+		return deadline
 	}
 	if usesClaudeSharedLoginForWarning(row) {
 		return a.sharedLoginCompact(row)
@@ -368,7 +376,8 @@ func (a *App) reloginOverviewList(c *ui.Context, rows []Account) {
 						}
 						if status != "" {
 							statusColor := t.TextMuted
-							if savedWarning || row.managedLogin.stateAt(a.Now()) == codexLoginRequired || quotaRejected {
+							if savedWarning && (a.ordinaryClaudeReloginDue(row) || a.ordinaryClaudeRowDeadline(row).IsZero()) ||
+								row.managedLogin.stateAt(a.Now()) == codexLoginRequired || quotaRejected {
 								statusColor = t.Warning
 							}
 							ui.Text(c, status).FontSize(t.Rem(.8)).TextColor(statusColor)

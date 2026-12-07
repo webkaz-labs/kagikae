@@ -448,9 +448,11 @@ Acceptance checks:
   A verified ordinary Claude reminder offers **Copy re-login command** in
   Overview. Keep managed browser actions and any in-progress result in
   the same panel. When there is an active managed sign-in, its controls
-  retain focus. Put a default-store Claude deadline estimate above the
-  re-login list and in the Settings tooltip. Keep it independent of
-  registered-account rows and their actions.
+  retain focus. Show a compact ordinary Claude deadline estimate on the matching
+  globally selected Overview row, with the full date and time in its tooltip
+  and the re-login list. Keep a date without a matching visible account above
+  the re-login list. Settings can show the estimate
+  in the renewal tooltip. Re-login actions use the CLI's separate handoff.
   A verified pending browser approval is surfaced on the matching account row.
   The confirmed guide offers **Continue in Chrome** for a pending approval.
   It opens the reviewed profile only after the user's action.

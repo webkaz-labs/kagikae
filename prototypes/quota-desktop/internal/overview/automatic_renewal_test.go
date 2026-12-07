@@ -52,21 +52,33 @@ func TestOrdinaryClaudeReloginReportKeepsBrowserHandoffSeparate(t *testing.T) {
 	}
 }
 
-func TestOrdinaryClaudeStoreDeadlineHasNoNamedAction(t *testing.T) {
-	raw := []byte(`{"schema_version":1,"status":"active","running":false,"ordinary_store_deadline":"2026-12-19T12:00:00Z"}`)
-	report, ok := decodeToolAutomaticRenewal(raw, true)
-	if !ok || report.ordinaryStoreDeadline.IsZero() || report.ordinaryReloginAccount != "" {
-		t.Fatalf("invalid ordinary store report: %+v (%v)", report, ok)
-	}
-	a := testApp()
-	a.Japanese = true
-	a.claudeRenewal.report = report
-	if label := a.ordinaryClaudeStoreDeadlineLabel(); !strings.Contains(label, "通常起動") ||
-		strings.Contains(label, "main") {
-		t.Fatalf("store label did not show the unassigned date: %q", label)
-	}
-	if _, ok := decodeToolAutomaticRenewal(raw, false); ok {
-		t.Fatal("Codex accepted an ordinary Claude store estimate")
+func TestOrdinaryClaudeStoreDeadlineDecoding(t *testing.T) {
+	const date = `,"ordinary_store_deadline":"2026-12-19T12:00:00Z"`
+	const main = `,"ordinary_store_account":"main"`
+	wantDeadline := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, status, fields, account string
+		claude, ok                    bool
+	}{
+		{"anonymous date", "active", date, "", true, true},
+		{"named date", "active", date + main, "main", true, true},
+		{"named without date", "active", main, "", true, false},
+		{"invalid date", "active", `,"ordinary_store_deadline":"tomorrow"` + main, "", true, false},
+		{"inactive", "disabled", date + main, "", true, false},
+		{"path name", "active", date + `,"ordinary_store_account":"../main"`, "", true, false},
+		{"flag name", "active", date + `,"ordinary_store_account":"--main"`, "", true, false},
+		{"empty name", "active", date + `,"ordinary_store_account":""`, "", true, false},
+		{"null name", "active", date + `,"ordinary_store_account":null`, "", true, false},
+		{"codex", "enabled", date + main, "", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := fmt.Appendf(nil, `{"schema_version":1,"status":%q,"running":false%s}`, tc.status, tc.fields)
+			report, ok := decodeToolAutomaticRenewal(raw, tc.claude)
+			if ok != tc.ok || ok && (report.ordinaryStore.account != tc.account || !report.ordinaryStore.deadline.Equal(wantDeadline) ||
+				report.ordinaryReloginAccount != "") {
+				t.Fatalf("decoded ordinary store report: %+v (%v)", report, ok)
+			}
+		})
 	}
 }
 
@@ -75,15 +87,18 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	app.cliIntent = true
 	updates := make(chan func(), 2)
 	ordinaryDeadlineRequests := make(chan bool, 3)
-	observationRevoked := false
+	observationRevoked, statusFailed := false, false
 	app.Publish = func(update func()) { updates <- update }
 	reader, err := NewReader("/fixture/bin/kae", func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 		raw := `{"schema_version":1,"status":"enabled","running":true}`
 		if len(request.Args) == 5 && request.Args[3] == "claude" {
 			ordinaryDeadlineRequests <- request.IncludeOrdinaryDeadline
+			if statusFailed {
+				return runner.ReadResult{}, errRead
+			}
 			raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"]}`
 			if request.IncludeOrdinaryDeadline {
-				raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"],"ordinary_store_deadline":"2026-12-19T12:00:00Z"}`
+				raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"],"ordinary_store_deadline":"2026-12-19T12:00:00Z","ordinary_store_account":"main"}`
 			} else if !observationRevoked {
 				raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"],"ordinary_store_observation_allowed":true}`
 			} else {
@@ -124,8 +139,10 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 		drainCollection(t, updates, func() bool { return app.automaticRenewal.request == nil && app.claudeRenewal.request == nil })
 		select {
 		case got := <-ordinaryDeadlineRequests:
-			if got != want || app.claudeRenewal.report.ordinaryStoreDeadline.IsZero() {
-				t.Fatalf("date probe request = %v, want %v with a visible date", got, want)
+			estimate := app.claudeRenewal.report.ordinaryStore
+			if got != want || estimate.account != "main" ||
+				!estimate.deadline.Equal(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)) {
+				t.Fatalf("date probe request = %v, estimate = %+v, want reader opt-in %v with a paired date", got, estimate, want)
 			}
 		default:
 			t.Fatal("missing Claude status request")
@@ -134,18 +151,36 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	assertDateRead(true)
 	app.setManagementSection(managementApp)
 	assertDateRead(false)
-	observationRevoked = true
-	app.HideOverview()
-	app.PresentOverview()
-	drainCollection(t, updates, func() bool { return app.automaticRenewal.request == nil && app.claudeRenewal.request == nil })
-	select {
-	case got := <-ordinaryDeadlineRequests:
-		if got || !app.claudeRenewal.report.ordinaryStoreDeadline.IsZero() || app.claudeRenewal.report.status != "active" {
-			t.Fatal("revoking ordinary observation kept its date or stopped managed renewal")
-		}
-	default:
-		t.Fatal("missing Claude status request")
+
+	present := func() {
+		app.HideOverview()
+		app.PresentOverview()
 	}
+	assertCleared := func(wantFailed bool) {
+		t.Helper()
+		drainCollection(t, updates, func() bool { return app.automaticRenewal.request == nil && app.claudeRenewal.request == nil })
+		select {
+		case got := <-ordinaryDeadlineRequests:
+			r := &app.claudeRenewal
+			if got || r.report.ordinaryStore != (ordinaryClaudeStoreEstimate{}) || r.failed != wantFailed || r.report.status != "active" {
+				t.Fatalf("status left ordinary evidence or changed managed renewal: probe=%v report=%+v failed=%v", got, r.report, r.failed)
+			}
+		default:
+			t.Fatal("missing Claude status request")
+		}
+	}
+	observationRevoked = true
+	present()
+	assertCleared(false)
+	observationRevoked = false
+	present()
+	assertDateRead(true)
+	statusFailed = true
+	present()
+	assertCleared(true)
+	statusFailed = false
+	present()
+	assertDateRead(true)
 }
 
 func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {

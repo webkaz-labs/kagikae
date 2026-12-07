@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -50,10 +51,27 @@ func (a *App) claudeRenewalOverview(c *ui.Context) {
 	})
 }
 
-func (a *App) ordinaryClaudeStoreDeadlineLabel() string {
+func (a *App) ordinaryClaudeStoreDeadline() time.Time {
 	r := &a.claudeRenewal
-	at := r.report.ordinaryStoreDeadline
-	if r.failed || r.report.status != "active" || at.IsZero() || a.localQuotaOnly() {
+	if r.failed || r.report.status != "active" || a.localQuotaOnly() {
+		return time.Time{}
+	}
+	return r.report.ordinaryStore.deadline
+}
+
+func (a *App) ordinaryClaudeRowDeadline(row Account) time.Time {
+	if !a.live || a.failed || row.Tool != "claude" || row.Name == "" || row.Name != a.claudeRenewal.report.ordinaryStore.account {
+		return time.Time{}
+	}
+	mode, active, _ := recordedGlobalSelection(a.Accounts, "claude")
+	if mode != "shared" || active != row.Name {
+		return time.Time{}
+	}
+	return a.ordinaryClaudeStoreDeadline()
+}
+
+func (a *App) ordinaryClaudeDeadlineLabel(at time.Time) string {
+	if at.IsZero() {
 		return ""
 	}
 	return fmt.Sprintf(a.text("claudeOrdinaryStoreDeadline"), at.Local().Format(localDateTimeMinutes))
@@ -69,8 +87,8 @@ func (a *App) claudeRenewalOverviewStatus() string {
 		status = "automaticRenewalFailed"
 	}
 	label := a.text("claudeRenewalOverview") + " · " + a.text(status)
-	if deadline := a.ordinaryClaudeStoreDeadlineLabel(); deadline != "" {
-		return label + "\n" + deadline
+	if deadline := a.ordinaryClaudeDeadlineLabel(a.ordinaryClaudeStoreDeadline()); deadline != "" {
+		return label + "\nClaude · " + deadline
 	}
 	return label
 }

@@ -140,7 +140,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	case slices.Equal(request.Args, []string{"relogin", "--automatic", "status", "claude", "--json"}):
 		cmd.Env = append(cmd.Env, pendingBrowserAccountsEnv, ordinaryClaudeReloginEnv)
 		if request.IncludeOrdinaryDeadline {
-			cmd.Env = append(cmd.Env, ordinaryClaudeDeadlineEnv+"=1")
+			cmd.Env = append(cmd.Env, ordinaryClaudeDeadlineEnv+"=2")
 		} else {
 			cmd.Env = append(cmd.Env, ordinaryClaudeDeadlineEnv+"=eligibility")
 		}

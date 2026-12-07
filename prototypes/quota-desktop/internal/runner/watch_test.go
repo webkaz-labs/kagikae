@@ -38,7 +38,7 @@ func TestMain(m *testing.M) {
 			args = append(args, "claude")
 			want = mode
 			if mode == "deadline" {
-				want = "1"
+				want = "2"
 			}
 		}
 		if !slices.Equal(os.Args[1:], append(args, "--json")) || os.Getenv("KAE_CLAUDE_ORDINARY_STORE_DEADLINE") != want {

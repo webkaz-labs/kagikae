@@ -1910,6 +1910,14 @@ job could not publish a deadline remains undetermined. Agent Desktop
 opened and closed the installed Japanese Overview and verified that
 there were no open kagikae windows afterward.
 
+The follow-up build `2e99d1ef` reported
+`registered_credential_unavailable` for the silent verification of the
+saved grant. Its official default-store estimate was present in the
+opt-in CLI status JSON. The Japanese Overview re-login list showed the
+same date in local time. Agent Desktop hid the panel and confirmed zero
+open kagikae windows. Isolated dispatch fixtures cover the account
+listings and their cached-only and place-only exclusions.
+
 A follow-up exercised the uncommitted named-relogin candidate based on
 `875ba205` through `kae relogin claude main --scope global --yes`. A
 temporary registered account had no dedicated browser mapping. The

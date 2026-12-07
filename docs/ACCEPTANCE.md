@@ -1848,6 +1848,22 @@ provider and real Keychain remain separate checks. For Keychain, the adapter
 addresses the default login and the explicit directory override as different
 items. See [credential resolution](CREDENTIAL-RULES.md#resolving-a-credentials-location).
 
+A 2026-12-07 follow-up used a broker to map stock Claude Code 2.1.332's
+default logical Keychain service to one item in a disposable macOS Keychain.
+Creating the disposable Keychain left the default and search list unchanged.
+Two ordinary clients without storage overrides completed turns as the original
+fictional login. An official `claude auth login --claudeai` exchanged its
+grant once and the broker read the replacement back from the same item, with
+a later access expiry. On their next turns, both original processes received
+a fixture HTTP 401 for the old token, reread the item, and retried successfully
+with the new token. No extra grant exchange or plaintext fallback occurred.
+Naming the default directory explicitly selected a different logical item.
+An empty secure-storage override in a separate configuration selected the
+ordinary global item, so it cannot establish a pinned account. This trial
+covers the brokered macOS store and access-token adoption. It leaves the
+ordinary login Keychain, scheduled renewal, subscription sign-in extension,
+and concurrent credential writers unverified.
+
 A follow-up exercised the uncommitted named-relogin candidate based on
 `875ba205` through `kae relogin claude main --scope global --yes`. A
 temporary registered account had no dedicated browser mapping. The
@@ -2507,11 +2523,15 @@ natural expiry remain unverified.
 
 A 2026-12-07 feasibility check started the stock 0.173.0 stdio App Server
 with a disposable default HOME. The sandbox denied real-home reads,
-unapproved TCP and Unix sockets, and Mach lookups. The first read-only
+unapproved TCP and Unix sockets, and Keychain access. The first read-only
 `account/read` failed after managed-preference synchronization failed.
-The fixture stopped the server before attempting a refresh. This marks
-the limit of that confinement setup. It supplies no new evidence for
-scheduled renewal on the ordinary daemon.
+A repeat permitting only the system preferences daemon's Mach lookup still
+returned `-32603` before reaching the loopback provider. In the repeat,
+Codex logged that its own refresh failed because the application network
+policy was unavailable. The fixture stopped both stdio servers before
+sending `account/read` with `refreshToken: true`. The default-daemon trial
+stopped in preflight without launching Codex. Scheduled renewal on the
+ordinary daemon remains open.
 
 With candidate `5bfa8cc5`, the first terminal also ran through
 `kae run codex main -- codex --no-daemon`. After its normal exit,

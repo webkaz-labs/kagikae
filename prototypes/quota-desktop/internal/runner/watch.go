@@ -102,12 +102,12 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 			strings.EqualFold(name, quotaProjectionEnv) || strings.EqualFold(name, quotaRefreshGapsEnv) || strings.EqualFold(name, quotaSelectedCodexEnv) ||
 			strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaOverviewHistoryEnv) ||
 			strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeLoginReasonEnv) ||
-			strings.EqualFold(name, claudeStatuslineLineageEnv) || strings.EqualFold(name, quotaManagedServerEnv) ||
+			strings.EqualFold(name, claudeStatuslineLineageEnv) || strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, quotaManagedServerEnv) ||
 			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv)
 	})
 	cmd.Env = append(env, localUsageRecordedAtEnv)
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
-		cmd.Env = append(cmd.Env, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaOverviewHistoryEnv+"=1", claudeStatuslineLineageEnv+"=2")
+		cmd.Env = append(cmd.Env, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaOverviewHistoryEnv+"=1", claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1")
 	}
 	if slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, quotaForecastTrendEnv+"=1", quotaManagedLoginEnv+"=1")

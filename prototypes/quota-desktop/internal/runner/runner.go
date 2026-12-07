@@ -19,7 +19,10 @@ var (
 
 const separateSharedClaudeEnv = "KAE_CLAUDE_SHARED_QUOTA=1"
 
-const claudeStatuslineLineageEnv = "KAE_CLAUDE_STATUSLINE_LINEAGE"
+const (
+	claudeStatuslineLineageEnv = "KAE_CLAUDE_STATUSLINE_LINEAGE"
+	claudePreviousVerifiedEnv  = "KAE_CLAUDE_PREVIOUS_VERIFIED"
+)
 
 const localUsageRecordedAtEnv = "KAE_LOCAL_USAGE_RECORDED_AT=1"
 
@@ -112,7 +115,8 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	cmd.Dir = request.Dir
 	cmd.Env = slices.DeleteFunc(withoutQuotaHandoff(cmd.Environ()), func(value string) bool {
 		name, _, _ := strings.Cut(value, "=")
-		return strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeStatuslineLineageEnv)
+		return strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeStatuslineLineageEnv) ||
+			strings.EqualFold(name, claudePreviousVerifiedEnv)
 	})
 	cachedAccountRead := slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"})
 	if cachedAccountRead || slices.Equal(request.Args, []string{"ls", "account", "--json"}) {
@@ -120,7 +124,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	}
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
 		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, separateSharedClaudeEnv, quotaPastWindowsEnv,
-			quotaOverviewHistoryEnv+"=1", claudeStatuslineLineageEnv+"=2")
+			quotaOverviewHistoryEnv+"=1", claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1")
 	}
 	if slices.Equal(request.Args, []string{"sessions", "codex", "--json"}) {
 		cmd.Env = append(cmd.Env, sessionsParentThreadIDEnv)

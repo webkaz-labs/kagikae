@@ -1912,6 +1912,9 @@ window ambiguity. Account-owned bridge records can include private per-window
 lineage tied to the registered capture generation. A repeated alternation for
 one reset is exported as a conflict for that window only. Listings can use
 lineage to display an open, undisputed window omitted by the latest callback.
+The adapter also supplies the original per-window observation time for an
+elapsed window with verified lineage. Elapsed windows do not set the reading's
+observation time.
 Legacy records without lineage continue to use the original window fields.
 
 For Codex, the tail and any creator check use one open rollout, bounded by

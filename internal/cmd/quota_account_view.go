@@ -142,7 +142,7 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 		switch {
 		case at.IsZero() || at.After(now):
 			row.Status = constants.QuotaUnknown
-		case at.Before(acc.CapturedAt) || usageOld(at, now):
+		case view.previousVerified || at.Before(acc.CapturedAt) || usageOld(at, now):
 			row.Status = constants.QuotaStale
 		default:
 			row.Status = constants.QuotaAvailable

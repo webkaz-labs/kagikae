@@ -167,16 +167,20 @@ func readUsageExact(f *os.File, owner string, generation, now time.Time) (Status
 		conflicts = lineage.conflicts(now)
 		windows = removeConflictedWindows(windows, conflicts)
 		windowRecordedAt = make(map[string]time.Time, len(windows))
-		for _, w := range usagelimit.Fresh(windows, now) {
+		for _, w := range windows {
 			period := lineage.FiveHour
 			if w.ID == constants.UsageWindowSevenDay {
 				period = lineage.SevenDay
 			}
-			if period != nil && period.Reset == w.ResetsAt.Unix() && !period.ReceivedAt.IsZero() {
-				windowRecordedAt[w.ID] = period.ReceivedAt.UTC()
-				if receivedAt.IsZero() || period.ReceivedAt.Before(receivedAt) {
-					receivedAt = period.ReceivedAt.UTC()
-				}
+			if period == nil || period.Reset != w.ResetsAt.Unix() || period.ReceivedAt.IsZero() ||
+				period.ReceivedAt.Before(generation) || period.ReceivedAt.After(before.ModTime()) || period.ReceivedAt.After(now) ||
+				!period.ReceivedAt.Before(w.ResetsAt) {
+				continue
+			}
+			at := period.ReceivedAt.UTC()
+			windowRecordedAt[w.ID] = at
+			if w.ResetsAt.After(now) && (receivedAt.IsZero() || at.Before(receivedAt)) {
+				receivedAt = at
 			}
 		}
 	}

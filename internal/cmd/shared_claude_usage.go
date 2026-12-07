@@ -114,8 +114,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 	}
 	reader := claudeadapter.Claude{}
 	keepPast := mode == claudeUsageSeparate && os.Getenv(constants.QuotaPastWindowsEnv) == "1"
-	lineage := os.Getenv(constants.ClaudeStatuslineLineageEnv)
-	showLineage := ctx.Value(humanQuotaOutputKey{}) == true || lineage == "1" || lineage == "2"
+	showLineage := ctx.Value(humanQuotaOutputKey{}) == true || os.Getenv(constants.ClaudeStatuslineLineageEnv) == "1"
 	for _, acc := range accounts {
 		if acc.Tool != constants.ToolClaude {
 			continue
@@ -204,6 +203,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		}
 		if keepPast {
 			view.displayWindows = reading.Windows
+			view.statuslineWindowAt = reading.WindowRecordedAt
 		}
 		if previous.Delivery == constants.UsageDeliveryRemoteResponse {
 			view = previous.withStatusline(view)
@@ -261,8 +261,9 @@ func previousClaudeConflictReading(entry usageEntry, local usageView, now time.T
 	view.previousVerified = true
 	if view.statuslineFallback == nil && len(windows) == 1 && len(local.displayWindows) == 1 {
 		past := local.displayWindows[0]
-		if past.ID != windows[0].ID && !past.ResetsAt.IsZero() && !past.ResetsAt.After(now) && len(local.Conflicts) == 1 {
-			view.statuslineFallback = &statuslineFallback{Window: past, ObservedAt: local.ObservedAt}
+		at := local.statuslineWindowAt[past.ID]
+		if past.ID != windows[0].ID && !past.ResetsAt.After(now) && !at.IsZero() && len(local.Conflicts) == 1 {
+			view.statuslineFallback = &statuslineFallback{Window: past, ObservedAt: at}
 		}
 	}
 	return view, true

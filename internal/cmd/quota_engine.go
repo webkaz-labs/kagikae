@@ -720,6 +720,7 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 		if row.SharedLoginObservation != nil {
 			row.SharedLoginObservation = unverifiedClaudeLoginObservation(constants.ForecastClockReversed)
 		}
+		row.discardFuturePreviousVerified(report.ObservedAt)
 		if row.Usage != nil && row.Usage.StatuslineFallback != nil && row.Usage.StatuslineFallback.ObservedAt.After(report.ObservedAt) {
 			if row.Usage.StatuslineFallback.PriorCallback {
 				row.Usage = row.Usage.withCurrentStatuslineFallback(report.ObservedAt)
@@ -728,7 +729,7 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 			}
 		}
 		if row.Usage != nil && (row.Usage.Source == constants.UsageSourceAppServer ||
-			(row.managedQuotaAttempted || row.Usage.PreviousVerified) && row.Usage.readingAt().After(report.ObservedAt)) {
+			row.managedQuotaAttempted && row.Usage.readingAt().After(report.ObservedAt)) {
 			row.Usage, row.State = nil, constants.ForecastClockReversed
 		}
 		if row.SharedConfigLoginAt.After(report.ObservedAt) {
@@ -751,6 +752,17 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 	return slices.DeleteFunc(samples, func(sample quotaHistorySample) bool {
 		return sample.At.After(report.ObservedAt)
 	})
+}
+
+func (row *quotaAccount) discardFuturePreviousVerified(now time.Time) {
+	if row.Usage == nil || !row.Usage.previousVerified {
+		return
+	}
+	if row.Usage.readingAt().After(now) {
+		row.Usage, row.State = nil, constants.ForecastClockReversed
+	} else if f := row.Usage.StatuslineFallback; f != nil && f.ObservedAt.After(now) {
+		row.Usage.StatuslineFallback = nil
+	}
 }
 
 func quotaRemoteCacheCurrent(entry usageEntry, now time.Time) bool {
@@ -932,6 +944,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		if view.Delivery == constants.UsageDeliveryCacheReplay {
 			row.State = constants.QuotaCacheReplay
 		}
+		row.discardFuturePreviousVerified(report.ObservedAt)
 		if collector != nil && (collector.series[key] != nil || collector.canSeed[key]) {
 			generation := accountGeneration(acc.CapturedAt)
 			var probe quotaProbe

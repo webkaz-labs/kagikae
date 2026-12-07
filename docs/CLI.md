@@ -4212,8 +4212,9 @@ A local callback can
 also omit a window. When its earlier reading belongs to the same registration
 and the same window is still open and undisputed, the listing can show it in
 `statusline_fallback` at its original recorded time. JSON consumers can request
-this additional case with `KAE_CLAUDE_STATUSLINE_LINEAGE=1`. Value `2` also
-adds `usage.previous_verified: true` for the historical provider replay above.
+this additional case with `KAE_CLAUDE_STATUSLINE_LINEAGE=1`.
+`KAE_CLAUDE_PREVIOUS_VERIFIED=1` adds `usage.previous_verified: true` for the
+historical provider replay above.
 A fallback from an
 earlier callback carries `prior_callback: true`. The menu-bar app requests it,
 and ordinary text output includes it. An omitted primary window still qualifies

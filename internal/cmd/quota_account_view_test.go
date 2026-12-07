@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -525,7 +526,8 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 }
 
 func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *testing.T) {
-	t.Setenv(constants.ClaudeStatuslineLineageEnv, "2")
+	t.Setenv(constants.ClaudeStatuslineLineageEnv, "1")
+	t.Setenv(constants.ClaudePreviousVerifiedEnv, "1")
 	t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
 	t.Setenv(constants.QuotaPastWindowsEnv, "1")
 	app := testApp(t, nil)
@@ -593,7 +595,7 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 		}
 		past := view.StatuslineFallback
 		if past == nil || past.ID != constants.UsageWindowFiveHour || past.UsedPercent != 22 ||
-			!past.ResetsAt.Equal(shortReset) || past.ObservedAt.Before(localAt) || !past.ObservedAt.Before(shortReset) {
+			!past.ResetsAt.Equal(shortReset) || !past.ObservedAt.Equal(localAt) {
 			t.Fatalf("lost the elapsed local sibling's own observation: %+v", past)
 		}
 	}
@@ -621,10 +623,17 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 		}
 		check(report.Accounts[0].Usage)
 		if pass == 1 {
-			report.ObservedAt = receivedAt.Add(-time.Nanosecond)
-			collector.discardQuotaClockEvidence(&report, nil)
-			if report.Accounts[0].Usage != nil {
-				t.Fatal("kept future-dated display evidence after the clock moved backward")
+			for _, marker := range []bool{true, false} {
+				rolledBack := report
+				rolledBack.Accounts = slices.Clone(report.Accounts)
+				usage := *rolledBack.Accounts[0].Usage
+				usage.PreviousVerified = marker
+				rolledBack.Accounts[0].Usage = &usage
+				rolledBack.ObservedAt = receivedAt.Add(-time.Nanosecond)
+				collector.discardQuotaClockEvidence(&rolledBack, nil)
+				if rolledBack.Accounts[0].Usage != nil {
+					t.Fatal("kept future-dated display evidence after the clock moved backward")
+				}
 			}
 		}
 		now = now.Add(usageReadingTTL)

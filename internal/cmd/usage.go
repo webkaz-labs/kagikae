@@ -53,6 +53,7 @@ type usageView struct {
 	statuslineFallback    *statuslineFallback
 	statuslineOmitted     *statuslineFallback
 	statuslineFileAt      time.Time
+	statuslineWindowAt    map[string]time.Time
 	statusline            bool
 	previousVerified      bool
 	statuslineLaterReset  bool
@@ -130,13 +131,14 @@ func (v usageView) report() *usageJSON {
 	}
 	return &usageJSON{
 		StatuslineFallback: v.statuslineFallback,
-		PreviousVerified:   v.previousVerified && os.Getenv(constants.ClaudeStatuslineLineageEnv) == "2",
+		PreviousVerified:   v.previousVerified && os.Getenv(constants.ClaudePreviousVerifiedEnv) == "1",
 		Conflicts:          unresolvedStatuslineConflicts(v.Conflicts, windows),
 		Source:             v.Source, ObservedAt: observed,
-		Windows:     normalized,
-		Observation: observation,
-		recordedAt:  v.RecordedAt,
-		observedAt:  v.ObservedAt,
+		Windows:          normalized,
+		Observation:      observation,
+		recordedAt:       v.RecordedAt,
+		observedAt:       v.ObservedAt,
+		previousVerified: v.previousVerified,
 	}
 }
 
@@ -159,6 +161,7 @@ type usageJSON struct {
 	Observation        *usageObservation           `json:"observation,omitempty"`
 	recordedAt         time.Time
 	observedAt         time.Time
+	previousVerified   bool
 }
 
 func (u *usageJSON) readingAt() time.Time {

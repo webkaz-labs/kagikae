@@ -39,6 +39,7 @@ func TestCommandBoundaries(t *testing.T) {
 func TestAccountReadOptsIntoNativeProjections(t *testing.T) {
 	t.Setenv("KAE_CLAUDE_LOGIN_OBSERVATION", "1")
 	t.Setenv("KAE_CLAUDE_STATUSLINE_LINEAGE", "0")
+	t.Setenv("KAE_CLAUDE_PREVIOUS_VERIFIED", "0")
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
 	t.Setenv("KAE_LS_GLOBAL_SELECTION", "0")
 	t.Setenv("KAE_QUOTA_OVERVIEW_HISTORY", "0")

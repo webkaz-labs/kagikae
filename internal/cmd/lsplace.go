@@ -544,9 +544,8 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 	if accountErr != nil {
 		code = reportGroupError(accountErr)
 	} else {
-		printAccountItems(app, items, "kae add "+tool, opts)
+		printAccountItems(app, items, "kae add "+tool, ordinaryDeadline, opts)
 		printSharedClaudeUsage(shared, app.Now())
-		printOrdinaryClaudeStoreDeadline(ordinaryDeadline)
 		fmt.Println()
 	}
 	if placeErr != nil {

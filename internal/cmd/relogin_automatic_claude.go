@@ -86,9 +86,11 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 	return code
 }
 
+const localLoginDeadlineLayout = "2006-01-02 15:04"
+
 func printOrdinaryClaudeStoreDeadline(deadline time.Time) {
 	if !deadline.IsZero() {
-		reportMessage(msgf("Ordinary Claude login deadline: %s", deadline.Local().Format("2006-01-02 15:04")))
+		reportMessage(msgf("Ordinary Claude login deadline: %s", deadline.Local().Format(localLoginDeadlineLayout)))
 	}
 }
 

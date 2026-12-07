@@ -2672,9 +2672,11 @@ still describe the saved snapshot. The selection time is local metadata and
 can appear in `--local-only` output. It does not report a login expiry or session
 health and is not saved in quota history.
 
-`kae ls` and `kae ls account` show the selected macOS shared-config login's last
-revalidated deadline observation alongside the saved snapshot's status. JSON
-uses `shared_config_login_observation` for that account.
+`kae ls` and `kae ls account` put the account snapshot's status in **Saved
+credential**. **Managed login estimate** appears when there is an observation or
+a check result for an account's macOS shared-config login. A verified estimate
+shows the local date and time. The account's JSON uses
+`shared_config_login_observation` for this result.
 `KAE_CLAUDE_LOGIN_OBSERVATION=1` also enables the field on the cached-only JSON
 listing and eligible scheduled reports from
 `quota watch --include-local-usage --json`. The native app requests value `2` on
@@ -4419,8 +4421,8 @@ The cache write is best-effort and takes no lock. `--pins` does not read or
 write it.
 
 The human account section in `kae ls`, `kae ls account`, and
-`kae ls claude` can show one ordinary Claude login deadline below the
-account readings when automatic maintenance and ordinary observation are
+`kae ls claude` can show one ordinary Claude login deadline above the
+account rows when automatic maintenance and ordinary observation are
 enabled. It uses the same default-store estimate as
 [Automatic login maintenance](#automatic-login-maintenance). JSON readers
 can opt in with `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1`. The optional

@@ -346,9 +346,8 @@ func (app *App) observeLsOrdinaryClaudeDeadline(ctx context.Context) time.Time {
 }
 
 func printLsReport(app *App, report *lsReport, opts commonOpts) {
-	printAccountItems(app, report.Accounts, "kae add <tool>", opts)
+	printAccountItems(app, report.Accounts, "kae add <tool>", report.OrdinaryStoreDeadline, opts)
 	printSharedClaudeUsage(report.SharedClaudeUsage, app.Now())
-	printOrdinaryClaudeStoreDeadline(report.OrdinaryStoreDeadline)
 	fmt.Println()
 	printProfileList(report.Profiles)
 }
@@ -371,46 +370,51 @@ func printProfileList(profiles []profileStatus) {
 
 // printAccountItems is the Accounts table, shared by the account group and a tool
 // group; addHint is the command the empty case suggests.
-func printAccountItems(app *App, items []accountItem, addHint string, opts commonOpts) {
+func printAccountItems(app *App, items []accountItem, addHint string, ordinaryDeadline time.Time, opts commonOpts) {
 	if len(items) == 0 {
 		reportf("Accounts: (none); run: %s", addHint)
 		return
 	}
 	reportf("Accounts:")
+	printOrdinaryClaudeStoreDeadline(ordinaryDeadline)
 	now := app.Now()
 	color := colorEnabled(opts.NoColor)
-	rows := [][]string{}
-	for _, item := range items {
-		active := activeMark(item.Active, color)
-		credential := credentialCell(item.Credential, item.ReloginBy, now)
-		if shared := sharedLoginDeadlineCell(item.SharedLoginObservation, now); shared != "" {
-			credential += " · " + shared
-		}
-		rows = append(rows, []string{
-			item.Tool, item.Account, item.Identity, active, item.Driver, credential,
-		})
+	cols := []column{colTool, colAccount, colIdentity, colActive, colDriver, colSavedCredential}
+	showManagedDeadline := slices.ContainsFunc(items, func(item accountItem) bool { return item.SharedLoginObservation != nil })
+	if showManagedDeadline {
+		cols = append(cols, colManagedLoginEstimate)
 	}
-	printAccountTable([]column{colTool, colAccount, colIdentity, colActive, colDriver, colCredential}, rows, opts.Full, color)
+	rows := make([][]string, 0, len(items))
+	for _, item := range items {
+		row := []string{
+			item.Tool, item.Account, item.Identity, activeMark(item.Active, color), item.Driver,
+			credentialCell(item.Credential, item.ReloginBy, now),
+		}
+		if showManagedDeadline {
+			row = append(row, managedLoginEstimateCell(item.SharedLoginObservation, now))
+		}
+		rows = append(rows, row)
+	}
+	printAccountTable(cols, rows, opts.Full, color)
 	printSubscriptionUsage(items, now, color, opts.Full)
 }
 
-func sharedLoginDeadlineCell(observation *claudeLoginObservation, now time.Time) string {
+func managedLoginEstimateCell(observation *claudeLoginObservation, now time.Time) string {
 	if observation == nil {
 		return ""
 	}
 	switch observation.State {
 	case constants.ClaudeLoginDated:
-		remaining := observation.LatestExpiresAt.Sub(now)
-		if remaining <= 0 {
-			return l10n.Sprintf("shared deadline passed")
+		if !observation.LatestExpiresAt.After(now) {
+			return l10n.Sprintf("Past estimate")
 		}
-		return l10n.Sprintf("shared login up to %s", leadTimeMessage(remaining))
+		return observation.LatestExpiresAt.Local().Format(localLoginDeadlineLayout)
 	case constants.ClaudeLoginDateNotReported:
-		return l10n.Sprintf("shared login end date not reported")
+		return l10n.Sprintf("No date reported")
 	case constants.ClaudeLoginNotObserved:
-		return l10n.Sprintf("shared deadline not checked yet")
+		return l10n.Sprintf("No check recorded")
 	case constants.ClaudeLoginUnverified:
-		return l10n.Sprintf("shared deadline unverified")
+		return l10n.Sprintf("Could not verify")
 	default:
 		return ""
 	}

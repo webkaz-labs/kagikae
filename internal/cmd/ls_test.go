@@ -170,8 +170,12 @@ func TestLsOrdinaryClaudeDeadlineDispatch(t *testing.T) {
 					strings.Count(out, `"ordinary_store_deadline"`) != calls {
 					t.Fatalf("unexpected deadline in listing: %s", out)
 				}
-			} else if strings.Count(out, deadline.Local().Format("2006-01-02 15:04")) != calls {
-				t.Fatalf("deadline should appear once below the account rows: %s", out)
+			} else {
+				at := strings.Join([]string{"Accounts:", "Ordinary Claude login deadline"}, "\n")
+				if strings.Count(out, deadline.Local().Format(localLoginDeadlineLayout)) != calls ||
+					strings.Contains(out, at) != tc.want {
+					t.Fatalf("deadline should appear once before the account rows: %s", out)
+				}
 			}
 		})
 	}
@@ -526,7 +530,7 @@ func TestInventoryCommandsReportCredentialFreshness(t *testing.T) {
 	// The human table: a column, and the lead time spelled out rather than a state
 	// word the user has to translate.
 	_, text := captureStdout(t, func() int { return runLs(ctx, app, opts) })
-	for _, want := range []string{"Credential", "saved login stale", "3 day(s) left", constants.CredentialOK} {
+	for _, want := range []string{"Saved credential", "saved login stale", "3 day(s) left", constants.CredentialOK} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ls table missing %q:\n%s", want, text)
 		}
@@ -568,7 +572,7 @@ func TestInventoryLeavesUndatableCredentialsUnjudged(t *testing.T) {
 		t.Fatalf("unjudged rows must omit the fields entirely: %s", out)
 	}
 	_, text := captureStdout(t, func() int { return runLs(ctx, app, opts) })
-	if !strings.Contains(text, "Credential") {
+	if !strings.Contains(text, "Saved credential") {
 		t.Fatalf("the column stays even when every row is unknown:\n%s", text)
 	}
 }

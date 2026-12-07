@@ -180,6 +180,8 @@ const (
 	colCredential
 	colNotes
 	colCaptured
+	colSavedCredential
+	colManagedLoginEstimate
 )
 
 // fullOnly reports whether a column is one that only --full shows
@@ -204,6 +206,10 @@ func columnHeader(c column) string {
 		return l10n.Sprintf("Auth")
 	case colCredential:
 		return l10n.Sprintf("Credential")
+	case colSavedCredential:
+		return l10n.Sprintf("Saved credential")
+	case colManagedLoginEstimate:
+		return l10n.Sprintf("Managed login estimate")
 	case colNotes:
 		return l10n.Sprintf("Notes")
 	case colCaptured:

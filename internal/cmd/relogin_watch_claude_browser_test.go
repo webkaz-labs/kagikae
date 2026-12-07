@@ -524,7 +524,7 @@ func checkClaudeDeadlineReadModes(t *testing.T, home string, deadline time.Time,
 	code, stdout, stderr := captureBoth(t, func() int {
 		return runLsAccount(t.Context(), ordinary, commonOpts{Format: formatText, NoColor: true})
 	})
-	if code != 0 || !strings.Contains(stdout, "shared login up to") {
+	if code != 0 || !strings.Contains(stdout, "Managed login estimate") || !strings.Contains(stdout, deadline.Local().Format(localLoginDeadlineLayout)) {
 		t.Fatalf("ordinary text inventory omitted the shared deadline: %s %s", stdout, stderr)
 	}
 	for _, version := range []string{"", "1", "2"} {

@@ -44,14 +44,14 @@ func TestJapaneseAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
 	wantFull := map[string]string{
 		"status":    "ツール アカウント 識別子 ドライバー 認証 認証情報 備考",
 		"accounts":  "ツール アカウント 識別子 有効 ドライバー 認証情報 登録日時",
-		"ls":        "ツール アカウント 識別子 有効 ドライバー 認証情報",
-		"ls claude": "ツール アカウント 識別子 有効 ドライバー 認証情報",
+		"ls":        "ツール アカウント 識別子 有効 ドライバー 保存済み認証",
+		"ls claude": "ツール アカウント 識別子 有効 ドライバー 保存済み認証",
 	}
 	wantDefault := map[string]string{
 		"status":    "ツール アカウント 認証 認証情報 備考",
 		"accounts":  "ツール アカウント 有効 認証情報 登録日時",
-		"ls":        "ツール アカウント 有効 認証情報",
-		"ls claude": "ツール アカウント 有効 認証情報",
+		"ls":        "ツール アカウント 有効 保存済み認証",
+		"ls claude": "ツール アカウント 有効 保存済み認証",
 	}
 	for name, run := range accountTableRunners(context.Background(), app) {
 		code, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })
@@ -73,6 +73,44 @@ func TestJapaneseAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
 	}
 }
 
+func TestJapaneseLsSeparatesLoginScopes(t *testing.T) {
+	l10ntest.UseJapanese(t)
+	withTerminalColumns(t, 80)
+	app := testApp(t, nil)
+	now := app.Now()
+	ordinary := now.Add(21 * 24 * time.Hour)
+	managed := now.Add(24 * 24 * time.Hour)
+	unverified := &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
+	rows := []accountItem{
+		{Tool: "claude", Account: "main", Active: true, Credential: constants.CredentialOK, SharedLoginObservation: unverified},
+		{Tool: "claude", Account: "alt", Credential: constants.CredentialExpiring, ReloginBy: utcStamp(now.Add(24 * time.Hour)), SharedLoginObservation: unverified},
+		{Tool: "claude", Account: "side", Credential: constants.CredentialOK, SharedLoginObservation: &claudeLoginObservation{
+			State: constants.ClaudeLoginDated, LatestExpiresAt: managed,
+		}},
+		{Tool: "codex", Account: "main", Credential: constants.CredentialOK},
+	}
+	_, out := captureStdout(t, func() int {
+		printAccountItems(app, rows, "kae add <tool>", ordinary, commonOpts{NoColor: true})
+		return constants.ExitOK
+	})
+	lines := strings.Split(out, "\n")
+	want := []string{
+		"アカウント:",
+		"通常起動の Claude のログイン期限目安 " + ordinary.Local().Format(localLoginDeadlineLayout),
+		"ツール アカウント 有効 保存済み認証 管理起動の期限目安",
+		"claude main * ok 確認できず",
+		"claude alt 残り 1 日 確認できず",
+		"claude side ok " + managed.Local().Format(localLoginDeadlineLayout),
+		"codex main ok",
+	}
+	for i, line := range want {
+		if i >= len(lines) || strings.Join(strings.Fields(lines[i]), " ") != line {
+			t.Fatalf("expected line %d to show %q:\n%s", i+1, line, out)
+		}
+	}
+	t.Log(out)
+}
+
 // The stacked layout keeps the same choice: the labels are the Japanese headers,
 // and the Identity and Driver labels appear only with --full.
 func TestJapaneseStackedAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
@@ -83,7 +121,11 @@ func TestJapaneseStackedAccountTablesHideIdentityAndDriverUnlessFull(t *testing.
 	l10ntest.UseJapanese(t)
 	for name, run := range accountTableRunners(context.Background(), app) {
 		_, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })
-		if strings.Contains(out, "ツール ") || !strings.Contains(out, "  認証情報") {
+		credentialLabel := "認証情報"
+		if strings.HasPrefix(name, "ls") {
+			credentialLabel = "保存済み認証"
+		}
+		if strings.Contains(out, "ツール ") || !strings.Contains(out, "  "+credentialLabel) {
 			t.Fatalf("%s should be stacked at 20 columns:\n%s", name, out)
 		}
 		if strings.Contains(out, "  識別子") || strings.Contains(out, "  ドライバー") || strings.Contains(out, "main-uuid@example.com") {

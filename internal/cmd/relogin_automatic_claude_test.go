@@ -411,7 +411,7 @@ func TestClaudeAutomaticEnableRequiresRegistrationReadback(t *testing.T) {
 				t.Fatal(err)
 			}
 			choice := cfg.ClaudeAutomaticLoginMaintenance
-			if (choice == nil) != (tc.choice == nil) || choice != nil && *choice != *tc.choice {
+			if cfg.ClaudeOrdinaryLoginObservation || (choice == nil) != (tc.choice == nil) || choice != nil && *choice != *tc.choice {
 				t.Fatalf("failed enable did not restore the prior choice: %s", readFile(t, app.ConfigPath))
 			}
 			if saved, verified, err := agent.readBinding(); err != nil || saved != binding || verified {

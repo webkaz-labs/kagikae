@@ -164,7 +164,7 @@ func assertOrdinaryClaudeStatusJSON(t *testing.T, app *App, name string) {
 }
 
 func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
-	for _, scenario := range []string{"verified store", "changed item", "changed binding", "no opt-in", "eligibility", "revoked eligibility"} {
+	for _, scenario := range []string{"verified store", "legacy date only", "changed item", "changed binding", "changed organization", "no opt-in", "eligibility", "revoked eligibility"} {
 		t.Run(scenario, func(t *testing.T) {
 			app, binding := automaticClaudeFixture(t)
 			app.Env.GOOS = "darwin"
@@ -207,7 +207,10 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 				case ordinaryClaudeReloginEnv:
 					return "2"
 				case constants.ClaudeOrdinaryStoreDeadlineEnv:
-					return "1"
+					if scenario == "legacy date only" {
+						return "1"
+					}
+					return "2"
 				}
 				return ""
 			}
@@ -235,6 +238,9 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 				switch scenario {
 				case "changed item":
 					revision.Modified = revision.Modified.Add(time.Second)
+				case "changed organization":
+					changed := strings.Replace(identity, "org-1", "org-2", 1)
+					writeFile(t, filepath.Join(env.Home, ".claude.json"), `{"oauthAccount":`+changed+`}`)
 				case "changed binding":
 					if err := agent.writePlist(automaticAgentBinding{kae: binding.kae, toolPath: binding.kae}, true, false); err != nil {
 						t.Fatal(err)
@@ -263,7 +269,11 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 			} else if providerCalls != 1 || report.OrdinaryObservation != constants.ClaudeOrdinaryObservationSnapshot {
 				t.Fatalf("ordinary diagnostic changed, calls %d: %s", providerCalls, raw)
 			}
-			if scenario == "verified store" {
+			if (report.OrdinaryStoreAccount == capture.Name) != (scenario == "verified store") ||
+				(bytes.Contains(raw, []byte(`"ordinary_store_account":"main"`)) != (scenario == "verified store")) {
+				t.Fatalf("estimate was attributed without matching identity and opt-in: %s", raw)
+			}
+			if scenario == "verified store" || scenario == "legacy date only" {
 				if !report.OrdinaryStoreDeadline.Equal(want) {
 					t.Fatalf("did not report the default store deadline: %s", raw)
 				}

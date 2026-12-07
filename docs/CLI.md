@@ -2672,12 +2672,15 @@ still describe the saved snapshot. The selection time is local metadata and
 can appear in `--local-only` output. It does not report a login expiry or session
 health and is not saved in quota history.
 
-`kae ls` and `kae ls account` put the account snapshot's status in **Saved
-credential**. **Managed login estimate** appears when there is an observation or
-a check result for an account's macOS shared-config login. A future estimate
-shows the local date and time. An elapsed estimate shows **Past estimate**.
-The account's JSON uses
-`shared_config_login_observation` for this result.
+In the human account table, **Login estimate** prefers the ordinary estimate
+for the matching global Claude registration and otherwise uses the managed login
+observation for that account. It labels each estimate by launch mode. When the
+account has neither estimate, the cell reports an unverified deadline.
+`--full` shows **Saved credential** and the separate **Managed login estimate**
+when there is a result for the account's macOS shared-config login. A future
+estimate shows the local date and time. An elapsed estimate shows **Past
+estimate**. The account's JSON uses `shared_config_login_observation` for the
+managed result.
 `KAE_CLAUDE_LOGIN_OBSERVATION=1` also enables the field on the cached-only JSON
 listing and eligible scheduled reports from
 `quota watch --include-local-usage --json`. The native app requests value `2` on
@@ -4422,12 +4425,14 @@ The cache write is best-effort and takes no lock. `--pins` does not read or
 write it.
 
 The human account section in `kae ls`, `kae ls account`, and
-`kae ls claude` can show one ordinary Claude login deadline above the
-account rows when automatic maintenance and ordinary observation are
-enabled. It uses the same default-store estimate as
-[Automatic login maintenance](#automatic-login-maintenance). JSON readers
-can opt in with `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1`. The optional
-`ordinary_store_deadline` timestamp is separate from the account rows.
+`kae ls claude` can show one ordinary Claude login deadline when automatic
+maintenance and ordinary observation are enabled. The usual table shows it
+on the matching globally selected row. The full table and a result without a
+matching row show it above the table. It uses the same default-store estimate
+as [Automatic login maintenance](#automatic-login-maintenance). JSON readers
+can opt in with `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1` for the optional
+`ordinary_store_deadline` timestamp or `=2` for the timestamp and
+`ordinary_store_account`. These fields sit outside the account rows.
 Interactive listings cancel the check after three seconds and wait for
 subprocess cleanup. Cached-only listings and place selectors skip it.
 
@@ -5295,10 +5300,7 @@ still depends on the host, terminal, installed Codex, configuration and account.
   |---|---|---|
   | `kae` / `kae status` | `Tool / Account / Auth / Credential / Notes` | `Identity` after `Account`, `Driver` before `Auth` |
   | `kae accounts` | `Tool / Account / Active / Credential / Captured` | `Identity` after `Account`, `Driver` after `Active` |
-  | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Active / Saved credential` | `Identity` after `Account`, `Driver` after `Active` |
-
-  Bare `kae ls` and `kae ls account` append **Managed login estimate** when a
-  Claude account has a managed login observation or check result.
+  | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Global selection / Login estimate` | `Identity` after `Account`, `Driver` after `Global selection`. Replaces `Login estimate` with `Saved credential` and adds `Managed login estimate` when available. |
 - `use --dry-run` prints a `Would switch` plan grouped per tool with the
   patched targets and an explicit `preserved` reminder line.
 - Color is semantic only (ok green, warn yellow, error red) and disabled for

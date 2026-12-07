@@ -138,8 +138,10 @@ provider exchange or a Keychain write.
 The consented status read can also run the registered executable's official
 `auth status` for the ordinary default store. The bounded child output
 contributes only the estimate on a matching first-party configuration and
-an unchanged Keychain item revision. The store-level estimate grants no
-authority to associate the login with a registration or to renew it.
+an unchanged Keychain item revision. The display may label the estimate with
+the registration that matches the ordinary configuration's local account and
+organization record. The label authorizes display only. Re-login handoff and
+renewal keep their own grant and store verification.
 
 ### Secret enumeration (v0.8.1 `secret_orphan`)
 

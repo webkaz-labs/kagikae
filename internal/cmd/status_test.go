@@ -204,14 +204,14 @@ func TestAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
 	wantFull := map[string]string{
 		"status":    "Tool Account Identity Driver Auth Credential Notes",
 		"accounts":  "Tool Account Identity Active Driver Credential Captured",
-		"ls":        "Tool Account Identity Active Driver Saved credential",
-		"ls claude": "Tool Account Identity Active Driver Saved credential",
+		"ls":        "Tool Account Identity Global selection Driver Saved credential",
+		"ls claude": "Tool Account Identity Global selection Driver Saved credential",
 	}
 	wantDefault := map[string]string{
 		"status":    "Tool Account Auth Credential Notes",
 		"accounts":  "Tool Account Active Credential Captured",
-		"ls":        "Tool Account Active Saved credential",
-		"ls claude": "Tool Account Active Saved credential",
+		"ls":        "Tool Account Global selection Login estimate",
+		"ls claude": "Tool Account Global selection Login estimate",
 	}
 	for name, run := range accountTableRunners(context.Background(), app) {
 		code, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })
@@ -244,7 +244,7 @@ func TestStackedAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
 		_, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })
 		credentialLabel := "Credential"
 		if strings.HasPrefix(name, "ls") {
-			credentialLabel = "Saved credential"
+			credentialLabel = "Login estimate"
 		}
 		if strings.Contains(out, "Tool ") || !strings.Contains(out, "  "+credentialLabel) {
 			t.Fatalf("%s should be stacked at 20 columns:\n%s", name, out)

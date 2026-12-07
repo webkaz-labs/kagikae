@@ -44,14 +44,14 @@ func TestJapaneseAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
 	wantFull := map[string]string{
 		"status":    "ツール アカウント 識別子 ドライバー 認証 認証情報 備考",
 		"accounts":  "ツール アカウント 識別子 有効 ドライバー 認証情報 登録日時",
-		"ls":        "ツール アカウント 識別子 有効 ドライバー 保存済み認証",
-		"ls claude": "ツール アカウント 識別子 有効 ドライバー 保存済み認証",
+		"ls":        "ツール アカウント 識別子 全体選択 ドライバー 保存済み認証",
+		"ls claude": "ツール アカウント 識別子 全体選択 ドライバー 保存済み認証",
 	}
 	wantDefault := map[string]string{
 		"status":    "ツール アカウント 認証 認証情報 備考",
 		"accounts":  "ツール アカウント 有効 認証情報 登録日時",
-		"ls":        "ツール アカウント 有効 保存済み認証",
-		"ls claude": "ツール アカウント 有効 保存済み認証",
+		"ls":        "ツール アカウント 全体選択 ログインの目安",
+		"ls claude": "ツール アカウント 全体選択 ログインの目安",
 	}
 	for name, run := range accountTableRunners(context.Background(), app) {
 		code, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })
@@ -78,8 +78,10 @@ func TestJapaneseLsSeparatesLoginScopes(t *testing.T) {
 	withTerminalColumns(t, 80)
 	app := testApp(t, nil)
 	now := app.Now()
-	ordinary := now.Add(21 * 24 * time.Hour)
+	ordinary := ordinaryClaudeLoginEstimate{OrdinaryStoreDeadline: now.Add(21 * 24 * time.Hour), OrdinaryStoreAccount: "main"}
+	ordinaryDate := ordinary.OrdinaryStoreDeadline.Local().Format("2006-01-02 15:04")
 	managed := now.Add(24 * 24 * time.Hour)
+	managedDate := managed.Local().Format("2006-01-02 15:04")
 	unverified := &claudeLoginObservation{State: constants.ClaudeLoginUnverified}
 	rows := []accountItem{
 		{Tool: "claude", Account: "main", Active: true, Credential: constants.CredentialOK, SharedLoginObservation: unverified},
@@ -89,40 +91,49 @@ func TestJapaneseLsSeparatesLoginScopes(t *testing.T) {
 		}},
 		{Tool: "codex", Account: "main", Credential: constants.CredentialOK},
 	}
-	_, out := captureStdout(t, func() int {
-		printAccountItems(app, rows, "kae add <tool>", ordinary, commonOpts{NoColor: true})
-		return constants.ExitOK
-	})
+	render := func(estimate ordinaryClaudeLoginEstimate, full bool) string {
+		_, out := captureStdout(t, func() int {
+			printAccountItems(app, rows, "kae add <tool>", estimate, commonOpts{NoColor: true, Full: full})
+			return constants.ExitOK
+		})
+		accounts, _, _ := strings.Cut(out, "利用枠:")
+		return accounts
+	}
+	out := render(ordinary, false)
 	lines := strings.Split(out, "\n")
 	want := []string{
 		"アカウント:",
-		"通常起動の Claude のログイン期限目安 " + ordinary.Local().Format("2006-01-02 15:04"),
-		"ツール アカウント 有効 保存済み認証 管理起動の期限目安",
-		"claude main * ok 確認できず",
-		"claude alt 残り 1 日 確認できず",
-		"claude side ok " + managed.Local().Format("2006-01-02 15:04"),
-		"codex main ok",
+		"ツール アカウント 全体選択 ログインの目安",
+		"claude main * " + ordinaryDate + "（通常起動）",
+		"claude alt 確認できず（管理起動）",
+		"claude side " + managedDate + "（管理起動）",
+		"codex main 保存済み ok",
 	}
 	for i, line := range want {
 		if i >= len(lines) || strings.Join(strings.Fields(lines[i]), " ") != line {
 			t.Fatalf("expected line %d to show %q:\n%s", i+1, line, out)
 		}
 	}
-	t.Log(out)
-	withTerminalColumns(t, 35)
-	_, narrow := captureStdout(t, func() int {
-		printAccountItems(app, rows, "kae add <tool>", time.Time{}, commonOpts{NoColor: true})
-		return constants.ExitOK
-	})
-	accounts, _, _ := strings.Cut(narrow, "利用枠:")
-	if !strings.Contains(accounts, "  管理起動の期限目安\n    "+managed.Local().Format("2006-01-02 15:04")+"\n") {
-		t.Fatalf("narrow terminal split the managed date or detached its label:\n%s", accounts)
+	if full := render(ordinary, true); !strings.Contains(full, "保存済み認証") ||
+		!strings.Contains(full, "管理起動の期限目安") || !strings.Contains(full, "残り 1 日") {
+		t.Fatalf("full view lost the saved and managed login detail:\n%s", full)
 	}
-	for _, line := range strings.Split(accounts, "\n") {
+	rows[0].Active, rows[1].Active = false, true
+	if shifted := render(ordinary, false); !strings.Contains(shifted, "通常起動の Claude のログイン期限目安 "+ordinaryDate) ||
+		strings.Contains(shifted, ordinaryDate+"（通常起動）") {
+		t.Fatalf("a change of global selection reassigned the ordinary observation:\n%s", shifted)
+	}
+	withTerminalColumns(t, 35)
+	narrow := render(ordinaryClaudeLoginEstimate{}, true)
+	if !strings.Contains(narrow, "  管理起動の期限目安\n    "+managedDate+"\n") {
+		t.Fatalf("narrow terminal split the managed date or detached its label:\n%s", narrow)
+	}
+	for _, line := range strings.Split(narrow, "\n") {
 		if displayWidth(line) > 35 {
 			t.Fatalf("account line exceeds 35 columns: %q", line)
 		}
 	}
+	t.Log(out)
 }
 
 // The stacked layout keeps the same choice: the labels are the Japanese headers,
@@ -137,7 +148,7 @@ func TestJapaneseStackedAccountTablesHideIdentityAndDriverUnlessFull(t *testing.
 		_, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })
 		credentialLabel := "認証情報"
 		if strings.HasPrefix(name, "ls") {
-			credentialLabel = "保存済み認証"
+			credentialLabel = "ログインの目安"
 		}
 		if strings.Contains(out, "ツール ") || !strings.Contains(out, "  "+credentialLabel) {
 			t.Fatalf("%s should be stacked at 20 columns:\n%s", name, out)

@@ -88,8 +88,9 @@ global registration agrees with the local identity cache, and the Keychain item
 revision remains stable. The command runs from an empty
 temporary directory with the storage overrides unset. The adapter checks the
 reported configuration directory and first-party sign-in before returning
-the date. This estimate describes the default store and can remain available
-after normal credential rotation.
+the date. The status report can display the date beside the matching
+registration even after normal credential rotation. The match describes
+the local identity record and the default store used for this observation.
 
 After approval, read the selected store again and verify the registered
 identity and a later sign-in deadline before reporting renewal. In-flight

@@ -116,26 +116,38 @@ func (app *App) selectOrdinaryClaudeRegistration(ctx context.Context) (*App, acc
 	return pinned, capture, err
 }
 
-// The official estimate describes the default store. Matching the store
-// and config does not identify the holder of a rotated refresh grant.
-func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automaticAgentBinding) time.Time {
+type ordinaryClaudeLoginEstimate struct {
+	OrdinaryStoreDeadline time.Time `json:"ordinary_store_deadline,omitzero"`
+	OrdinaryStoreAccount  string    `json:"ordinary_store_account,omitempty"`
+}
+
+func (estimate ordinaryClaudeLoginEstimate) forOutput(opts commonOpts, mode string) ordinaryClaudeLoginEstimate {
+	if opts.Format == formatJSON && mode != constants.ClaudeOrdinaryStoreDeadlineWithAccount {
+		estimate.OrdinaryStoreAccount = ""
+	}
+	return estimate
+}
+
+// Use the matching registration metadata to label the official date for display.
+// Re-login handoff separately requires the current grant to match the saved one.
+func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automaticAgentBinding) ordinaryClaudeLoginEstimate {
 	if !app.claudeOrdinaryObservationConsented() {
-		return time.Time{}
+		return ordinaryClaudeLoginEstimate{}
 	}
 	configured := app.Paths.DataDir
 	pinned, capture, err := app.selectOrdinaryClaudeRegistration(ctx)
 	if err != nil {
-		return time.Time{}
+		return ordinaryClaudeLoginEstimate{}
 	}
 	owner := pinned.ordinaryClaudeDeadlineOwner(ctx, capture)
 	if owner == "" {
-		return time.Time{}
+		return ordinaryClaudeLoginEstimate{}
 	}
 	agent := newAutomaticClaudeAgent(app.Env.Home)
 	binary := binding.toolPath
 	executable, err := os.Stat(binary)
 	if err != nil {
-		return time.Time{}
+		return ordinaryClaudeLoginEstimate{}
 	}
 	bindingCurrent := func() bool {
 		current, err := agent.read()
@@ -149,20 +161,20 @@ func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automat
 	before, err := probeClaudeOrdinaryRevision(pinned, ctx, configured, capture.Name, owner, true, false)
 	if err != nil || !before.Modified.Before(started.Truncate(time.Second)) ||
 		!bindingCurrent() || !app.claudeOrdinaryObservationConsented() {
-		return time.Time{}
+		return ordinaryClaudeLoginEstimate{}
 	}
 	deadline, err := observeOrdinaryClaudeStatus(ctx, binary, pinned.Env)
 	if err != nil || !deadline.Reported || deadline.Latest.IsZero() {
-		return time.Time{}
+		return ordinaryClaudeLoginEstimate{}
 	}
 	after, err := probeClaudeOrdinaryRevision(pinned, ctx, configured, capture.Name, owner, true, false)
 	if err != nil || after.LoginItemRevision != before.LoginItemRevision || ctx.Err() != nil ||
 		pinned.ordinaryClaudeDeadlineOwner(ctx, capture) != owner ||
 		pinned.checkClaudeConfiguredData(configured) != nil || !app.claudeOrdinaryObservationConsented() ||
 		!bindingCurrent() || app.Now().UTC().Before(started) {
-		return time.Time{}
+		return ordinaryClaudeLoginEstimate{}
 	}
-	return deadline.Latest
+	return ordinaryClaudeLoginEstimate{OrdinaryStoreDeadline: deadline.Latest, OrdinaryStoreAccount: capture.Name}
 }
 
 func (app *App) diagnoseOrdinaryClaudeDeadline(ctx context.Context) string {

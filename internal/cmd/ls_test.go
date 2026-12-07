@@ -112,22 +112,23 @@ func TestLsOrdinaryClaudeDeadlineDispatch(t *testing.T) {
 		args  []string
 		flags lsFlags
 		json  bool
-		optIn bool
+		optIn string
 		want  bool
 	}{
 		{name: "bare text", want: true},
 		{name: "account text", args: []string{"account"}, want: true},
 		{name: "tool text", args: []string{"claude"}, want: true},
-		{name: "JSON opt in", json: true, optIn: true, want: true},
+		{name: "legacy JSON date", json: true, optIn: "1", want: true},
+		{name: "JSON estimate", json: true, optIn: "2", want: true},
 		{name: "default JSON", json: true},
-		{name: "cached only", args: []string{"account"}, flags: lsFlags{cachedOnly: true}, json: true, optIn: true},
-		{name: "places only", args: []string{"claude"}, flags: lsFlags{placesOnly: true}, json: true, optIn: true},
-		{name: "other tool", args: []string{"codex"}, json: true, optIn: true},
+		{name: "cached only", args: []string{"account"}, flags: lsFlags{cachedOnly: true}, json: true, optIn: "2"},
+		{name: "places only", args: []string{"claude"}, flags: lsFlags{placesOnly: true}, json: true, optIn: "2"},
+		{name: "other tool", args: []string{"codex"}, json: true, optIn: "2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{}
-			if tc.optIn {
-				env[constants.ClaudeOrdinaryStoreDeadlineEnv] = "1"
+			if tc.optIn != "" {
+				env[constants.ClaudeOrdinaryStoreDeadlineEnv] = tc.optIn
 			}
 			app := testApp(t, env)
 			for _, name := range []string{"main", "side"} {
@@ -146,9 +147,9 @@ func TestLsOrdinaryClaudeDeadlineDispatch(t *testing.T) {
 			calls := 0
 			original := observeLsOrdinaryClaudeDeadline
 			t.Cleanup(func() { observeLsOrdinaryClaudeDeadline = original })
-			observeLsOrdinaryClaudeDeadline = func(*App, context.Context) time.Time {
+			observeLsOrdinaryClaudeDeadline = func(*App, context.Context) ordinaryClaudeLoginEstimate {
 				calls++
-				return deadline
+				return ordinaryClaudeLoginEstimate{OrdinaryStoreDeadline: deadline, OrdinaryStoreAccount: "main"}
 			}
 			req, code := parseLsRequest(tc.flags, tc.args)
 			mustExit(t, constants.ExitOK, code, "")
@@ -167,14 +168,14 @@ func TestLsOrdinaryClaudeDeadlineDispatch(t *testing.T) {
 					t.Fatal(err)
 				}
 				if (len(top["ordinary_store_deadline"]) != 0) != tc.want ||
-					strings.Count(out, `"ordinary_store_deadline"`) != calls {
+					strings.Count(out, `"ordinary_store_deadline"`) != calls ||
+					(string(top["ordinary_store_account"]) == `"main"`) != (tc.want && tc.optIn == "2") {
 					t.Fatalf("unexpected deadline in listing: %s", out)
 				}
 			} else {
-				at := strings.Join([]string{"Accounts:", "Ordinary Claude login deadline"}, "\n")
 				if strings.Count(out, deadline.Local().Format("2006-01-02 15:04")) != calls ||
-					strings.Contains(out, at) != tc.want {
-					t.Fatalf("deadline should appear once before the account rows: %s", out)
+					strings.Contains(out, "(ordinary launch)") != tc.want || strings.Contains(out, "Ordinary Claude login deadline:") {
+					t.Fatalf("matched deadline should appear once on the account row: %s", out)
 				}
 			}
 		})
@@ -527,8 +528,7 @@ func TestInventoryCommandsReportCredentialFreshness(t *testing.T) {
 		}
 	}
 
-	// The human table: a column, and the lead time spelled out rather than a state
-	// word the user has to translate.
+	opts.Full = true
 	_, text := captureStdout(t, func() int { return runLs(ctx, app, opts) })
 	for _, want := range []string{"Saved credential", "saved login stale", "3 day(s) left", constants.CredentialOK} {
 		if !strings.Contains(text, want) {
@@ -572,8 +572,8 @@ func TestInventoryLeavesUndatableCredentialsUnjudged(t *testing.T) {
 		t.Fatalf("unjudged rows must omit the fields entirely: %s", out)
 	}
 	_, text := captureStdout(t, func() int { return runLs(ctx, app, opts) })
-	if !strings.Contains(text, "Saved credential") {
-		t.Fatalf("the column stays even when every row is unknown:\n%s", text)
+	if !strings.Contains(text, "Login deadline unverified") {
+		t.Fatalf("no estimate must remain explicit when every row is unknown:\n%s", text)
 	}
 }
 

@@ -32,11 +32,11 @@ var scheduledClaudeAutomaticPass claudeAutomaticPass = scheduledClaudeBrowserPas
 
 type claudeAutomaticReport struct {
 	automaticReloginReport
-	Reason                          string    `json:"reason,omitempty"`
-	OrdinaryReloginAccount          string    `json:"ordinary_relogin_account,omitempty"`
-	OrdinaryObservation             string    `json:"ordinary_observation,omitempty"`
-	OrdinaryStoreDeadline           time.Time `json:"ordinary_store_deadline,omitzero"`
-	OrdinaryStoreObservationAllowed bool      `json:"ordinary_store_observation_allowed,omitempty"`
+	Reason                 string `json:"reason,omitempty"`
+	OrdinaryReloginAccount string `json:"ordinary_relogin_account,omitempty"`
+	OrdinaryObservation    string `json:"ordinary_observation,omitempty"`
+	ordinaryClaudeLoginEstimate
+	OrdinaryStoreObservationAllowed bool `json:"ordinary_store_observation_allowed,omitempty"`
 	binding                         automaticAgentBinding
 }
 
@@ -106,8 +106,8 @@ func (app *App) setOrdinaryClaudeReloginStatus(ctx context.Context, report *clau
 		return
 	}
 	deadlineMode := app.Env.Getenv(constants.ClaudeOrdinaryStoreDeadlineEnv)
-	if opts.Format != formatJSON || deadlineMode == "1" {
-		report.OrdinaryStoreDeadline = app.ordinaryClaudeStoreDeadline(ctx, report.binding)
+	if opts.Format != formatJSON || deadlineMode == "1" || deadlineMode == constants.ClaudeOrdinaryStoreDeadlineWithAccount {
+		report.ordinaryClaudeLoginEstimate = app.ordinaryClaudeStoreDeadline(ctx, report.binding).forOutput(opts, deadlineMode)
 	} else if deadlineMode == constants.ClaudeOrdinaryStoreDeadlineEligibility {
 		report.OrdinaryStoreObservationAllowed = true
 	}

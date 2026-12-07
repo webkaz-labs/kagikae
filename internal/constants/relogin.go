@@ -113,4 +113,7 @@ const (
 	ClaudeOrdinaryObservationVerified     = "verified"
 )
 
-const ClaudeOrdinaryStoreDeadlineEligibility = "eligibility"
+const (
+	ClaudeOrdinaryStoreDeadlineEligibility = "eligibility"
+	ClaudeOrdinaryStoreDeadlineWithAccount = "2"
+)

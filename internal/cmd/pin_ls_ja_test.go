@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
@@ -153,7 +152,7 @@ func TestLsReportsInJapanese(t *testing.T) {
 	_, out = captureStdout(t, func() int {
 		printProfileList([]profileStatus{{Name: "main", Accounts: map[string]string{"claude": "main"}, Active: true}})
 		printProfileList(nil)
-		printAccountItems(app, nil, "kae add <tool>", time.Time{}, commonOpts{Format: formatText})
+		printAccountItems(app, nil, "kae add <tool>", ordinaryClaudeLoginEstimate{}, commonOpts{Format: formatText})
 		return 0
 	})
 	for _, want := range []string{

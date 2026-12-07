@@ -21,12 +21,12 @@ import (
 // It reuses the existing accountItem / profileStatus row shapes (docs/CLI.md);
 // read-only, no new state.
 type lsReport struct {
-	SchemaVersion         int                     `json:"schema_version"`
-	Accounts              []accountItem           `json:"accounts"`
-	SharedClaudeUsage     *usageJSON              `json:"shared_claude_usage,omitempty"`
-	OrdinaryStoreDeadline time.Time               `json:"ordinary_store_deadline,omitzero"`
-	Profiles              []profileStatus         `json:"profiles"`
-	GlobalIsolated        *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
+	SchemaVersion     int           `json:"schema_version"`
+	Accounts          []accountItem `json:"accounts"`
+	SharedClaudeUsage *usageJSON    `json:"shared_claude_usage,omitempty"`
+	ordinaryClaudeLoginEstimate
+	Profiles       []profileStatus         `json:"profiles"`
+	GlobalIsolated *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
 }
 
 func (report *lsReport) finishClaudeLoginObservations(now time.Time, timing bool) {
@@ -322,31 +322,32 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 
 var observeLsOrdinaryClaudeDeadline = (*App).observeLsOrdinaryClaudeDeadline
 
-func (app *App) lsOrdinaryClaudeDeadline(ctx context.Context, opts commonOpts, items []accountItem) time.Time {
-	if opts.Format == formatJSON && app.Env.Getenv(constants.ClaudeOrdinaryStoreDeadlineEnv) != "1" ||
+func (app *App) lsOrdinaryClaudeDeadline(ctx context.Context, opts commonOpts, items []accountItem) ordinaryClaudeLoginEstimate {
+	mode := app.Env.Getenv(constants.ClaudeOrdinaryStoreDeadlineEnv)
+	if opts.Format == formatJSON && mode != "1" && mode != constants.ClaudeOrdinaryStoreDeadlineWithAccount ||
 		!slices.ContainsFunc(items, func(row accountItem) bool { return row.Tool == constants.ToolClaude && row.Active }) {
-		return time.Time{}
+		return ordinaryClaudeLoginEstimate{}
 	}
-	return observeLsOrdinaryClaudeDeadline(app, ctx)
+	return observeLsOrdinaryClaudeDeadline(app, ctx).forOutput(opts, mode)
 }
 
-func (app *App) observeLsOrdinaryClaudeDeadline(ctx context.Context) time.Time {
+func (app *App) observeLsOrdinaryClaudeDeadline(ctx context.Context) ordinaryClaudeLoginEstimate {
 	if !app.automaticReloginEnvironment(constants.ToolClaude) ||
 		!app.claudeOrdinaryObservationConsented() {
-		return time.Time{}
+		return ordinaryClaudeLoginEstimate{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
 	defer cancel()
 	agent := newAutomaticClaudeAgent(app.Env.Home)
 	status := claudeAutomaticStatus(ctx, agent, app.Config.ClaudeAutomaticLoginMaintenance, scheduledClaudeAutomaticPass)
 	if status.Status != constants.ReloginAutomaticActive {
-		return time.Time{}
+		return ordinaryClaudeLoginEstimate{}
 	}
 	return app.ordinaryClaudeStoreDeadline(ctx, status.binding)
 }
 
 func printLsReport(app *App, report *lsReport, opts commonOpts) {
-	printAccountItems(app, report.Accounts, "kae add <tool>", report.OrdinaryStoreDeadline, opts)
+	printAccountItems(app, report.Accounts, "kae add <tool>", report.ordinaryClaudeLoginEstimate, opts)
 	printSharedClaudeUsage(report.SharedClaudeUsage, app.Now())
 	fmt.Println()
 	printProfileList(report.Profiles)
@@ -370,33 +371,64 @@ func printProfileList(profiles []profileStatus) {
 
 // printAccountItems is the Accounts table, shared by the account group and a tool
 // group; addHint is the command the empty case suggests.
-func printAccountItems(app *App, items []accountItem, addHint string, ordinaryDeadline time.Time, opts commonOpts) {
+func printAccountItems(app *App, items []accountItem, addHint string, ordinary ordinaryClaudeLoginEstimate, opts commonOpts) {
 	if len(items) == 0 {
 		reportf("Accounts: (none); run: %s", addHint)
 		return
 	}
 	reportf("Accounts:")
-	printOrdinaryClaudeStoreDeadline(ordinaryDeadline)
+	if opts.Full || !slices.ContainsFunc(items, ordinary.matches) {
+		printOrdinaryClaudeStoreDeadline(ordinary.OrdinaryStoreDeadline)
+	}
 	now := app.Now()
 	color := colorEnabled(opts.NoColor)
-	cols := []column{colTool, colAccount, colIdentity, colActive, colDriver, colSavedCredential}
-	showManagedDeadline := slices.ContainsFunc(items, func(item accountItem) bool { return item.SharedLoginObservation != nil })
+	cols := []column{colTool, colAccount, colIdentity, colGlobalSelection, colDriver}
+	if opts.Full {
+		cols = append(cols, colSavedCredential)
+	} else {
+		cols = append(cols, colLoginEstimate)
+	}
+	showManagedDeadline := opts.Full && slices.ContainsFunc(items, func(item accountItem) bool { return item.SharedLoginObservation != nil })
 	if showManagedDeadline {
 		cols = append(cols, colManagedLoginEstimate)
 	}
 	rows := make([][]string, 0, len(items))
 	for _, item := range items {
-		row := []string{
-			item.Tool, item.Account, item.Identity, activeMark(item.Active, color), item.Driver,
-			credentialCell(item.Credential, item.ReloginBy, now),
+		saved := credentialCell(item.Credential, item.ReloginBy, now)
+		managed := managedLoginEstimateCell(item.SharedLoginObservation, now)
+		login := saved
+		if !opts.Full {
+			switch {
+			case ordinary.matches(item):
+				login = l10n.Sprintf("%s (ordinary launch)", loginEstimateDate(ordinary.OrdinaryStoreDeadline, now))
+			case managed != "":
+				login = l10n.Sprintf("%s (managed launch)", managed)
+			case item.Tool == constants.ToolClaude:
+				login = l10n.Sprintf("Login deadline unverified")
+			case item.Credential == constants.CredentialOK || item.Credential == constants.CredentialExpiring:
+				login = l10n.Sprintf("Saved copy: %s", saved)
+			}
 		}
+		row := []string{item.Tool, item.Account, item.Identity, activeMark(item.Active, color), item.Driver, login}
 		if showManagedDeadline {
-			row = append(row, managedLoginEstimateCell(item.SharedLoginObservation, now))
+			row = append(row, managed)
 		}
 		rows = append(rows, row)
 	}
 	printAccountTable(cols, rows, opts.Full, color)
 	printSubscriptionUsage(items, now, color, opts.Full)
+}
+
+func (estimate ordinaryClaudeLoginEstimate) matches(row accountItem) bool {
+	return row.Tool == constants.ToolClaude && row.Active && estimate.OrdinaryStoreAccount != "" &&
+		row.Account == estimate.OrdinaryStoreAccount && !estimate.OrdinaryStoreDeadline.IsZero()
+}
+
+func loginEstimateDate(deadline, now time.Time) string {
+	if !deadline.After(now) {
+		return l10n.Sprintf("Past estimate")
+	}
+	return deadline.Local().Format(localLoginDeadlineLayout)
 }
 
 func managedLoginEstimateCell(observation *claudeLoginObservation, now time.Time) string {
@@ -405,10 +437,7 @@ func managedLoginEstimateCell(observation *claudeLoginObservation, now time.Time
 	}
 	switch observation.State {
 	case constants.ClaudeLoginDated:
-		if !observation.LatestExpiresAt.After(now) {
-			return l10n.Sprintf("Past estimate")
-		}
-		return observation.LatestExpiresAt.Local().Format(localLoginDeadlineLayout)
+		return loginEstimateDate(observation.LatestExpiresAt, now)
 	case constants.ClaudeLoginDateNotReported:
 		return l10n.Sprintf("No date reported")
 	case constants.ClaudeLoginNotObserved:

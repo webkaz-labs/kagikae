@@ -181,6 +181,8 @@ const (
 	colNotes
 	colCaptured
 	colSavedCredential
+	colLoginEstimate
+	colGlobalSelection
 	colManagedLoginEstimate
 )
 
@@ -200,12 +202,16 @@ func columnHeader(c column) string {
 		return l10n.Sprintf("Identity")
 	case colActive:
 		return l10n.Sprintf("Active")
+	case colGlobalSelection:
+		return l10n.Sprintf("Global selection")
 	case colDriver:
 		return l10n.Sprintf("Driver")
 	case colAuth:
 		return l10n.Sprintf("Auth")
 	case colCredential:
 		return l10n.Sprintf("Credential")
+	case colLoginEstimate:
+		return l10n.Sprintf("Login estimate")
 	case colSavedCredential:
 		return l10n.Sprintf("Saved credential")
 	case colManagedLoginEstimate:
@@ -241,7 +247,7 @@ func printAccountTable(cols []column, rows [][]string, full, color bool) {
 			narrowed[r][k] = cells[i]
 		}
 	}
-	if slices.Contains(cols, colManagedLoginEstimate) {
+	if slices.Contains(cols, colManagedLoginEstimate) || slices.Contains(cols, colLoginEstimate) {
 		printTableLayout(header, narrowed, color, func(width int) {
 			printStacked(header, narrowed, color, width, true)
 		})

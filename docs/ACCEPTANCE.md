@@ -1294,6 +1294,16 @@ request. For the registrations with unverified shared deadlines, the
 shared-config relogin preview reported that the account lease was in use.
 The cached listing still showed the independent saved expiry for each account.
 
+The installed `ba8b8e3f` CLI and menu bar on 2026-12-07 showed the selected
+Claude account's previous verified weekly reading at 41%, with a receipt time
+of 03:35 JST. The overview marked it stale and kept it after closing and
+reopening. The five-hour window had elapsed and supplied no current value.
+The two nonselected Claude accounts still displayed older weekly observations.
+The selected and nonselected Codex accounts both had recent weekly readings.
+This check covers display and reopening. Fresh Claude quota, a new
+account switch and a new provider-authenticated expiry check were outside
+this readback.
+
 In a menu bar readback that same day, the CLI and native overview both displayed
 the registered active account's five-hour and weekly readings. The two inactive
 Claude accounts had only their previous weekly readings. The inactive Codex

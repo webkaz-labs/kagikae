@@ -137,6 +137,26 @@ switching.
 
 ### Account workflow delivery order
 
+Before choosing or changing a quota, renewal, or session-adoption route,
+check the official client interface and the version being tested. Verify in
+an isolated trial which account and store the request uses, what it can write,
+and whether an already-open client adopts the result. Reuse the existing
+provider adapter and the verified official route where they cover the operation.
+
+- **Claude.** Check [Agent SDK `accountInfo()`](https://code.claude.com/docs/en/agent-sdk/typescript#query-object)
+  and [structured usage](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
+  against the actual request's identity. Account metadata alone cannot bind a
+  reading to the selected credential. For renewal, check the official
+  [`claude auth` flow and sign-in deadline](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
+  on the ordinary macOS Keychain item. Measure the subscription sign-in deadline
+  separately from access-token expiry, and verify adoption in an open client.
+- **Codex.** Check the [official App Server account methods](https://learn.chatgpt.com/docs/app-server#api-overview)
+  on the stock server the client actually uses. Verify `account/read` with
+  refresh for a Codex-managed ChatGPT login, and check the official login flow
+  when approval is needed. Confirm account, grant, persisted renewal, and
+  subsequent request identity. Qualify the official default daemon separately
+  from the account-scoped server used by `kae run`.
+
 1. **Preserve the direct-launch journey.** Exercise registration of an existing
    login, ordinary `claude` and `codex` without shell integration, `kae ls` and
    Overview, and global switching on a stock client. Check open sessions using

@@ -348,7 +348,9 @@ Acceptance checks:
 - Show the independently verified provider percentage for each Claude window
   when available. When statusline readings supply no usable percentage, an
   attributable previous provider reading for the same unelapsed reset can
-  fill the disputed meter at its original age. With no matching provider
+  fill the disputed meter at its original age. Use the verified replay ahead
+  of a remembered local percentage for that reset. An elapsed sibling keeps
+  the timestamp of its own statusline record. With no matching provider
   reading, keep the disputed meter empty and its reset countdown visible in the
   overview and details.
   The menu bar uses its unknown gauge. Explain the missing percentage in the

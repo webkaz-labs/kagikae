@@ -29,6 +29,7 @@ type statuslineFallback struct {
 
 type Reading struct {
 	StatuslineFallback *statuslineFallback `json:"statusline_fallback,omitempty"`
+	PreviousVerified   bool                `json:"previous_verified,omitempty"`
 	Source             string              `json:"source"`
 	Observation        *Observation        `json:"observation,omitempty"`
 	ObservedAt         time.Time           `json:"observed_at"`
@@ -190,6 +191,13 @@ func (r *Reading) conflictReset(id string) time.Time {
 }
 
 func (r *Reading) validStatuslineEvidence(tool string, now time.Time) bool {
+	if r.PreviousVerified && (tool != "claude" || r.Source != "cache" || !r.hasLocalQuotaProvenance() ||
+		r.ObservedAt.IsZero() || r.ObservedAt.After(now) || len(r.Windows) == 0 ||
+		slices.ContainsFunc(r.Windows, func(w Window) bool {
+			return !w.ResetsAt.After(r.ObservedAt)
+		})) {
+		return false
+	}
 	if f := r.StatuslineFallback; f != nil {
 		if tool != "claude" || f.ObservedAt.IsZero() || f.ObservedAt.After(now) || !validQuotaWindow(f.Window) ||
 			(f.Window.ID != "five_hour" && f.Window.ID != "seven_day") || len(r.Windows) > 1 ||

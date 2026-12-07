@@ -49,7 +49,7 @@ func TestMain(m *testing.M) {
 		}
 		if !slices.Equal(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" ||
 			os.Getenv("KAE_LS_GLOBAL_SELECTION") != "1" || os.Getenv("KAE_QUOTA_OVERVIEW_HISTORY") != "1" ||
-			os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != "1" {
+			os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != "2" {
 			os.Exit(3)
 		}
 		fmt.Println(`{"schema_version":1,"accounts":[]}`)
@@ -97,7 +97,7 @@ func TestMain(m *testing.M) {
 		withTrend := slices.Contains(args, "--include-local-usage")
 		lineage := ""
 		if withTrend || slices.Contains(args, "--local-only") {
-			lineage = "1"
+			lineage = "2"
 		}
 		if os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != lineage {
 			os.Exit(3)

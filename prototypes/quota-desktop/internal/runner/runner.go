@@ -120,7 +120,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	}
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
 		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, separateSharedClaudeEnv, quotaPastWindowsEnv,
-			quotaOverviewHistoryEnv+"=1", claudeStatuslineLineageEnv+"=1")
+			quotaOverviewHistoryEnv+"=1", claudeStatuslineLineageEnv+"=2")
 	}
 	if slices.Equal(request.Args, []string{"sessions", "codex", "--json"}) {
 		cmd.Env = append(cmd.Env, sessionsParentThreadIDEnv)

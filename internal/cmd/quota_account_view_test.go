@@ -525,6 +525,9 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 }
 
 func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *testing.T) {
+	t.Setenv(constants.ClaudeStatuslineLineageEnv, "2")
+	t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
+	t.Setenv(constants.QuotaPastWindowsEnv, "1")
 	app := testApp(t, nil)
 	const tool, name = constants.ToolClaude, "main"
 	capturedAt := app.Now()
@@ -550,12 +553,14 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 	now := capturedAt.Add(8 * time.Hour)
 	app.Now = func() time.Time { return now }
 	weeklyReset := now.Add(3 * 24 * time.Hour).Truncate(time.Second)
+	shortReset := capturedAt.Add(5 * time.Hour).Truncate(time.Second)
+	localAt := shortReset.Add(-time.Hour)
 	destination := func() claudeadapter.StatuslineDestination {
 		return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: capturedAt}
 	}
 	for i, used := range []int{30, 21, 30} {
-		at := now.Add(time.Duration(i-3) * time.Minute)
-		input := fmt.Appendf(nil, `{"rate_limits":{"seven_day":{"used_percentage":%d,"resets_at":%d}}}`, used, weeklyReset.Unix())
+		at := localAt.Add(time.Duration(i) * time.Minute)
+		input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":22,"resets_at":%d},"seven_day":{"used_percentage":%d,"resets_at":%d}}}`, shortReset.Unix(), used, weeklyReset.Unix())
 		if _, err := formatClaudeStatusline(input, at, destination); err != nil {
 			t.Fatal(err)
 		}
@@ -580,11 +585,16 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 	saveUsageCache(cacheFile, usageCache{Entries: []usageEntry{entry}})
 	check := func(view *usageJSON) {
 		t.Helper()
-		if view == nil || view.Source != constants.UsageSourceCache || view.ObservedAt != receivedAt.Format(time.RFC3339) ||
+		if view == nil || !view.PreviousVerified || view.Source != constants.UsageSourceCache || view.ObservedAt != receivedAt.Format(time.RFC3339) ||
 			view.Observation == nil || view.Observation.Delivery != constants.UsageDeliveryCacheReplay || view.Observation.At != "" ||
 			len(view.Conflicts) != 0 || len(view.Windows) != 1 || view.Windows[0].ID != constants.UsageWindowSevenDay ||
 			view.Windows[0].UsedPercent != 41 {
 			t.Fatalf("wanted only the historical verified weekly window, got %+v", view)
+		}
+		past := view.StatuslineFallback
+		if past == nil || past.ID != constants.UsageWindowFiveHour || past.UsedPercent != 22 ||
+			!past.ResetsAt.Equal(shortReset) || past.ObservedAt.Before(localAt) || !past.ObservedAt.Before(shortReset) {
+			t.Fatalf("lost the elapsed local sibling's own observation: %+v", past)
 		}
 	}
 	items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), true, false)
@@ -603,13 +613,20 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 		t.Fatalf("historical quota was eligible for account picking: %+v %v", list, err)
 	}
 	collector := newQuotaCollector(app)
-	for range 2 {
+	for pass := range 2 {
 		report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
 		if err != nil || len(report.Accounts) != 1 || len(samples) != 0 || len(report.Accounts[0].Forecasts) != 0 ||
 			report.Accounts[0].UnavailableReason != constants.QuotaSavedAccessExpired {
 			t.Fatalf("watch made new quota or masked saved-access expiry: %+v %+v %v", report, samples, err)
 		}
 		check(report.Accounts[0].Usage)
+		if pass == 1 {
+			report.ObservedAt = receivedAt.Add(-time.Nanosecond)
+			collector.discardQuotaClockEvidence(&report, nil)
+			if report.Accounts[0].Usage != nil {
+				t.Fatal("kept future-dated display evidence after the clock moved backward")
+			}
+		}
 		now = now.Add(usageReadingTTL)
 	}
 	for _, tc := range []struct {
@@ -620,6 +637,11 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 		{"other reset", func(e *usageEntry) { e.Windows[1].ResetsAt = weeklyReset.Add(time.Minute) }},
 		{"missing response", func(e *usageEntry) { e.ResponseAt = time.Time{} }},
 		{"future snapshot", func(e *usageEntry) { e.SnapshotAt = now.Add(time.Second) }},
+		{"response still within freshness period", func(e *usageEntry) {
+			e.ObservedAt = now.Add(-usageReadingTTL - time.Millisecond)
+			e.ResponseAt = now.Add(-usageReadingTTL + time.Millisecond)
+			e.SnapshotAt = e.ResponseAt
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			candidate := entry
@@ -627,8 +649,8 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 			tc.change(&candidate)
 			saveUsageCache(cacheFile, usageCache{Entries: []usageEntry{candidate}})
 			report, err := app.localQuotaSnapshot(t.Context(), nil)
-			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil ||
-				len(report.Accounts[0].Usage.Windows) != 0 || len(report.Accounts[0].Usage.Conflicts) != 1 {
+			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil || report.Accounts[0].Usage.PreviousVerified ||
+				len(usagelimit.Fresh(report.Accounts[0].Usage.Windows, now)) != 0 || len(report.Accounts[0].Usage.Conflicts) != 1 {
 				t.Fatalf("unmatched previous evidence replaced the conflict: %+v %v", report, err)
 			}
 		})

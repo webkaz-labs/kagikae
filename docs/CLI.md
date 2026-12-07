@@ -4204,13 +4204,17 @@ local window appears in `usage.statusline_fallback` with its own `window`
 and `observed_at` from the account's statusline record. When all current
 statusline percentages are unavailable, a verified saved provider response
 for the same registration can show a still-open disputed window with a matching
-reset. The display uses `cache_replay` and the original response time. A replay
-continues to age from that time for refresh, forecast and account selection.
+reset after the response has aged out of current quota. The display uses
+`cache_replay` and the original response time. An elapsed statusline sibling
+can keep its own time in `statusline_fallback`. The replay's age keeps it out
+of account picks and new forecast samples.
 A local callback can
 also omit a window. When its earlier reading belongs to the same registration
 and the same window is still open and undisputed, the listing can show it in
 `statusline_fallback` at its original recorded time. JSON consumers can request
-this additional case with `KAE_CLAUDE_STATUSLINE_LINEAGE=1`. A fallback from an
+this additional case with `KAE_CLAUDE_STATUSLINE_LINEAGE=1`. Value `2` also
+adds `usage.previous_verified: true` for the historical provider replay above.
+A fallback from an
 earlier callback carries `prior_callback: true`. The menu-bar app requests it,
 and ordinary text output includes it. An omitted primary window still qualifies
 for refresh. Quota picks, provider samples and forecasts continue to use the

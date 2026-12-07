@@ -114,7 +114,8 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 	}
 	reader := claudeadapter.Claude{}
 	keepPast := mode == claudeUsageSeparate && os.Getenv(constants.QuotaPastWindowsEnv) == "1"
-	showLineage := ctx.Value(humanQuotaOutputKey{}) == true || os.Getenv(constants.ClaudeStatuslineLineageEnv) == "1"
+	lineage := os.Getenv(constants.ClaudeStatuslineLineageEnv)
+	showLineage := ctx.Value(humanQuotaOutputKey{}) == true || lineage == "1" || lineage == "2"
 	for _, acc := range accounts {
 		if acc.Tool != constants.ToolClaude {
 			continue
@@ -244,7 +245,7 @@ func previousClaudeConflictReading(entry usageEntry, local usageView, now time.T
 	if entry.Tool != constants.ToolClaude || entry.Origin != constants.UsageOriginRemote ||
 		!local.statusline || !local.empty() || len(local.Conflicts) == 0 ||
 		entry.ObservedAt.Before(entry.CapturedAt) || entry.ResponseAt.Before(entry.ObservedAt) ||
-		entry.SnapshotAt.Before(entry.ResponseAt) || entry.SnapshotAt.After(now) {
+		entry.SnapshotAt.Before(entry.ResponseAt) || entry.SnapshotAt.After(now) || !usageOld(entry.ResponseAt, now) {
 		return usageView{}, false
 	}
 	windows := slices.DeleteFunc(usagelimit.Fresh(entry.Windows, now), func(window usagelimit.Window) bool {
@@ -256,7 +257,15 @@ func previousClaudeConflictReading(entry usageEntry, local usageView, now time.T
 		return usageView{}, false
 	}
 	entry.ObservedAt = entry.ResponseAt
-	return cachedUsageView(entry, windows, now).withStatusline(local), true
+	view := cachedUsageView(entry, windows, now).withStatusline(local)
+	view.previousVerified = true
+	if view.statuslineFallback == nil && len(windows) == 1 && len(local.displayWindows) == 1 {
+		past := local.displayWindows[0]
+		if past.ID != windows[0].ID && !past.ResetsAt.IsZero() && !past.ResetsAt.After(now) && len(local.Conflicts) == 1 {
+			view.statuslineFallback = &statuslineFallback{Window: past, ObservedAt: local.ObservedAt}
+		}
+	}
+	return view, true
 }
 
 func (local usageView) fallbackFor(provided []usagelimit.Window) *statuslineFallback {

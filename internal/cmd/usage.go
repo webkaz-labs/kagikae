@@ -54,6 +54,7 @@ type usageView struct {
 	statuslineOmitted     *statuslineFallback
 	statuslineFileAt      time.Time
 	statusline            bool
+	previousVerified      bool
 	statuslineLaterReset  bool
 	hasElapsedCodexWindow bool
 	displayWindows        []usagelimit.Window
@@ -129,6 +130,7 @@ func (v usageView) report() *usageJSON {
 	}
 	return &usageJSON{
 		StatuslineFallback: v.statuslineFallback,
+		PreviousVerified:   v.previousVerified && os.Getenv(constants.ClaudeStatuslineLineageEnv) == "2",
 		Conflicts:          unresolvedStatuslineConflicts(v.Conflicts, windows),
 		Source:             v.Source, ObservedAt: observed,
 		Windows:     normalized,
@@ -149,6 +151,7 @@ type usageObservation struct {
 // usageJSON is the additive `usage` object on account and status rows.
 type usageJSON struct {
 	StatuslineFallback *statuslineFallback         `json:"statusline_fallback,omitempty"`
+	PreviousVerified   bool                        `json:"previous_verified,omitempty"`
 	Conflicts          []usagelimit.WindowConflict `json:"window_conflicts,omitempty"`
 	Source             string                      `json:"source"`
 	ObservedAt         string                      `json:"observed_at,omitempty"`

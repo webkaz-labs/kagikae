@@ -33,28 +33,6 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 		if !row.Usage.conflictReset(id).IsZero() {
 			continue
 		}
-		var latest rememberedQuotaPeriod
-		consider := func(w Window, at time.Time) {
-			const retention = 7 * 24 * time.Hour
-			if w.ID == id && validQuotaWindow(w) && !w.ResetsAt.IsZero() && at.After(latest.at) &&
-				!at.Before(row.QuotaGeneration.Time) && !at.After(now) && now.Sub(at) <= retention {
-				latest = rememberedQuotaPeriod{Window: w, at: at}
-			}
-		}
-		if matchingRegistration {
-			if prior.Usage != nil && prior.Usage.StatuslineFallback != nil && !prior.Usage.StatuslineFallback.PriorCallback {
-				f := prior.Usage.StatuslineFallback
-				consider(f.Window, f.ObservedAt)
-			}
-			for _, previous := range prior.rememberedPeriods {
-				consider(previous.Window, previous.at)
-			}
-			if !previousAt.IsZero() {
-				for _, w := range prior.Usage.Windows {
-					consider(w, previousAt)
-				}
-			}
-		}
 		var window Window
 		if row.Usage != nil {
 			for _, w := range row.Usage.Windows {
@@ -65,6 +43,30 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			}
 		}
 		present := window.ID != ""
+		verifiedReplay := present && row.Usage.PreviousVerified
+		var latest rememberedQuotaPeriod
+		consider := func(w Window, at time.Time, retained bool) {
+			const retention = 7 * 24 * time.Hour
+			if w.ID == id && validQuotaWindow(w) && !w.ResetsAt.IsZero() && at.After(latest.at) &&
+				!at.Before(row.QuotaGeneration.Time) && !at.After(now) && now.Sub(at) <= retention &&
+				(!retained || !verifiedReplay || w.ResetsAt.Sub(window.ResetsAt) > time.Second) {
+				latest = rememberedQuotaPeriod{Window: w, at: at}
+			}
+		}
+		if matchingRegistration {
+			if prior.Usage != nil && prior.Usage.StatuslineFallback != nil && !prior.Usage.StatuslineFallback.PriorCallback {
+				f := prior.Usage.StatuslineFallback
+				consider(f.Window, f.ObservedAt, true)
+			}
+			for _, previous := range prior.rememberedPeriods {
+				consider(previous.Window, previous.at, true)
+			}
+			if !previousAt.IsZero() {
+				for _, w := range prior.Usage.Windows {
+					consider(w, previousAt, true)
+				}
+			}
+		}
 		recordedReplay := present && row.Usage.Source == "cache" && row.Usage.hasLocalQuotaProvenance() &&
 			!row.Usage.ObservedAt.IsZero() && !row.Usage.ObservedAt.After(now)
 		// A replay may carry a newer saved measurement than the history. Its
@@ -75,10 +77,13 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 				if recordedReplay && (!last.at.After(row.Usage.ObservedAt) || h.matchesLatestWindow(window)) {
 					continue
 				}
-				consider(Window{ID: h.ID, Minutes: h.Minutes, Used: last.used, ResetsAt: h.LatestResetsAt.Time}, last.at)
+				consider(Window{ID: h.ID, Minutes: h.Minutes, Used: last.used, ResetsAt: h.LatestResetsAt.Time}, last.at, false)
 			}
 		}
 		periodAt := currentAt
+		if verifiedReplay {
+			periodAt = row.Usage.ObservedAt
+		}
 		if row.Usage != nil && row.Usage.StatuslineFallback != nil && row.Usage.StatuslineFallback.Window.ID == id {
 			present, periodAt = true, row.Usage.StatuslineFallback.ObservedAt
 		}

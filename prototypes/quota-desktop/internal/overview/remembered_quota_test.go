@@ -10,6 +10,76 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestClaudePreviousVerifiedReplaySupersedesRememberedDisputedWindow(t *testing.T) {
+	now := testNow
+	registered := quotaRecordTime{Time: now.Add(-4 * time.Hour)}
+	weeklyReset := now.Add(3 * 24 * time.Hour)
+	past := Window{ID: "five_hour", Minutes: 300, Used: 22, ResetsAt: now.Add(-time.Hour)}
+	prior := Account{
+		Tool: "claude", Name: "main", Active: true, QuotaGeneration: registered, GlobalMode: "shared",
+		Usage: &Reading{Source: "local", ObservedAt: now.Add(-2 * time.Minute), Windows: []Window{
+			{ID: "seven_day", Minutes: 10080, Used: 30, ResetsAt: weeklyReset},
+		}},
+	}
+	replayed := prior
+	replayed.Usage = &Reading{
+		Source: "cache", PreviousVerified: true, ObservedAt: now.Add(-2 * time.Hour),
+		Observation:        &Observation{Delivery: "cache_replay", TimeBasis: "unknown"},
+		Windows:            []Window{{ID: "seven_day", Minutes: 10080, Used: 41, ResetsAt: weeklyReset.Add(200 * time.Millisecond)}},
+		StatuslineFallback: &statuslineFallback{Window: past, ObservedAt: now.Add(-90 * time.Minute)},
+	}
+	for _, stream := range []bool{false, true} {
+		a := testApp()
+		a.Japanese, a.live, a.managementCLI = true, true, true
+		a.Now = func() time.Time { return now }
+		a.Accounts = []Account{prior}
+		a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
+		a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: "main"}
+		isolated := []isolatedSelection{}
+		if stream {
+			active := true
+			row := quotaAccount{
+				Tool: "claude", Name: "main", Active: &active, QuotaGeneration: registered,
+				State: "unavailable", Usage: replayed.Usage, Forecasts: []Forecast{},
+			}
+			snapshot := quotaSnapshot{
+				Schema: 1, Event: "snapshot", Phase: "complete", ObservedAt: now, SelectionState: "known", Isolated: &isolated,
+				Accounts: []quotaAccount{row},
+			}
+			raw, err := json.Marshal(snapshot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read, err := decodeQuota(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.applyQuota(read)
+		} else {
+			raw, err := json.Marshal(map[string]any{"schema_version": 1, "accounts": []Account{replayed}, "global_isolated": isolated})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows, err := decode(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.replaceOverview(rows)
+		}
+		windows := currentWindows(a.Accounts[0], now)
+		menu := a.MenuBarQuota()
+		if len(windows) != 1 || windows[0].Used != 41 || !menu.Periods[1].Known || menu.Periods[1].Used != 41 ||
+			menu.Periods[0].Known || !menu.NeedsRead || a.Accounts[0].statuslinePeriod() == nil {
+			t.Fatalf("stream=%t lost historical replay or local sibling: windows=%+v menu=%+v", stream, windows, menu)
+		}
+		view := ui.NewTester(a.View, 450, 620)
+		view.Frame()
+		if !view.HasText("41%") || view.HasText("30%") {
+			t.Fatalf("stream=%t remembered the disputed local value: %v", stream, view.Texts())
+		}
+	}
+}
+
 func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 	for _, tc := range []struct {
 		name, mode, period, other string

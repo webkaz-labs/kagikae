@@ -115,7 +115,7 @@ type quotaPercentages struct {
 }
 
 func validSharedClaudeQuota(u *Reading, fields *quotaPercentages) bool {
-	if u == nil || fields == nil || u.Source != "local" || !u.hasLocalQuotaProvenance() ||
+	if u == nil || fields == nil || u.Source != "local" || u.PreviousVerified || !u.hasLocalQuotaProvenance() ||
 		u.ObservedAt.IsZero() || u.StatuslineFallback != nil || len(u.WindowConflicts) != 0 ||
 		!u.recordedAt().IsZero() || len(u.Windows) == 0 || len(u.Windows) > 2 ||
 		len(fields.Windows) != len(u.Windows) {

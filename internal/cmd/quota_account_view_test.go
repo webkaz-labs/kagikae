@@ -833,6 +833,9 @@ func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing
 				}
 			}
 			assertReplay(view)
+			if report.Accounts[0].State != constants.QuotaCacheReplay {
+				t.Fatalf("local-only watch reports a cache replay as %q", report.Accounts[0].State)
+			}
 			if tc.change != nil {
 				return
 			}

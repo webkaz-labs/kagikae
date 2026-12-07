@@ -941,7 +941,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		view := views[key]
 		row.Usage = view.report()
-		if view.Delivery == constants.UsageDeliveryCacheReplay {
+		if row.Usage != nil && row.Usage.Observation != nil && row.Usage.Observation.Delivery == constants.UsageDeliveryCacheReplay {
 			row.State = constants.QuotaCacheReplay
 		}
 		row.discardFuturePreviousVerified(report.ObservedAt)

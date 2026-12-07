@@ -414,10 +414,11 @@ record. Input with one valid window stores just that window. Owned callbacks
 serialize updates and retain at most two distinct percentages per current reset
 deadline for the verified registration. If the callbacks alternate in that
 window, the local percentage is withheld. Independently attributed quota can
-supply that window. A historical verified provider response for the same
-capture can supply a still-open disputed window or supersede an older dated
-account-owned callback for the same window. Both require a matching future
-reset and keep the original response time.
+supply that window. For display, a historical verified provider response for
+the same capture can supply a still-open disputed window when no current
+statusline percentage for the account is usable. It can also supersede an
+older dated account-owned callback for the same undisputed window. Both require
+a matching future reset and keep the original response time.
 No session identifier or input payload is retained.
 The command never edits Claude settings or hooks. The user opts in by configuring
 their statusline and must compose an existing custom statusline themselves. The

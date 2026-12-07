@@ -193,7 +193,7 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 			ts.Identity = selected.Identity
 			cred := credentials[toolAccount{tool, *ts.Account}]
 			ts.Credential, ts.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
-			ts.Usage = usages[toolAccount{tool, *ts.Account}].report()
+			ts.Usage = usages[toolAccount{tool, *ts.Account}].report().withoutFuturePreviousVerified(now)
 		}
 		if det := detections[i]; det.err != nil {
 			ts.Warnings = append(ts.Warnings, l10n.Of(det.err))

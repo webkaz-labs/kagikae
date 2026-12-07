@@ -1884,6 +1884,19 @@ loopback provider rejected the old credential. The comparison disabled
 terminal title generation so the recorded requests represented the turns.
 The two terminals shared the fixture item and did not compete to write it.
 
+A follow-up on 2026-12-07 exercised stock Claude Code 2.1.332 and
+2.1.337's official browser sign-in with a simulated loopback approval.
+Both ordinary clients stayed open during sign-in. A broker mapped their
+default logical service to one item in a disposable macOS Keychain.
+For both releases, sign-in replaced the fictional login for the same user
+and organization, and a fresh `claude auth status --json` reported the
+longer deadline persisted in that item. Both original terminals then
+retried after a fixture 401, completed their next turns under the new
+credential, and retained their prior conversation context. The callback
+was simulated, and the only credential writer was the official login
+process. The ordinary login Keychain, a concurrent token exchange, and
+scheduled renewal against the live provider remain unverified.
+
 A follow-up exercised the uncommitted named-relogin candidate based on
 `875ba205` through `kae relogin claude main --scope global --yes`. A
 temporary registered account had no dedicated browser mapping. The

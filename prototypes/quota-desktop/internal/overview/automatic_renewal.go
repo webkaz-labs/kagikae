@@ -16,12 +16,13 @@ import (
 const automaticRenewalTimeout = 20 * time.Second
 
 type automaticRenewalReport struct {
-	status                 string
-	running                bool
-	reason                 string
-	pendingBrowserAccounts []string
-	ordinaryReloginAccount string
-	ordinaryStoreDeadline  time.Time
+	status                          string
+	running                         bool
+	reason                          string
+	pendingBrowserAccounts          []string
+	ordinaryReloginAccount          string
+	ordinaryStoreDeadline           time.Time
+	ordinaryStoreObservationAllowed bool
 }
 
 func (r automaticRenewalReport) claudeCleanupPending() bool {
@@ -223,7 +224,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 						r.ordinaryDeadlineReadAt = time.Time{}
 					} else if includeOrdinaryDeadline && report.status == "active" {
 						r.ordinaryDeadlineReadAt = readAt
-					} else if report.status == "active" {
+					} else if report.ordinaryStoreObservationAllowed {
 						report.ordinaryStoreDeadline = r.report.ordinaryStoreDeadline
 					} else {
 						r.ordinaryDeadlineReadAt = time.Time{}
@@ -264,18 +265,21 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 	var wire automaticRenewalWire
 	var reason, ordinaryAccount string
 	var ordinaryDeadline time.Time
+	var ordinaryObservationAllowed bool
 	if claude {
 		var response struct {
 			automaticRenewalWire
-			Reason                 string    `json:"reason"`
-			OrdinaryReloginAccount string    `json:"ordinary_relogin_account"`
-			OrdinaryStoreDeadline  time.Time `json:"ordinary_store_deadline"`
+			Reason                          string    `json:"reason"`
+			OrdinaryReloginAccount          string    `json:"ordinary_relogin_account"`
+			OrdinaryStoreDeadline           time.Time `json:"ordinary_store_deadline"`
+			OrdinaryStoreObservationAllowed bool      `json:"ordinary_store_observation_allowed"`
 		}
 		if json.Unmarshal(raw, &response, json.RejectUnknownMembers(true)) != nil {
 			return automaticRenewalReport{}, false
 		}
 		wire, reason = response.automaticRenewalWire, response.Reason
 		ordinaryAccount, ordinaryDeadline = response.OrdinaryReloginAccount, response.OrdinaryStoreDeadline
+		ordinaryObservationAllowed = response.OrdinaryStoreObservationAllowed
 	} else if json.Unmarshal(raw, &wire, json.RejectUnknownMembers(true)) != nil {
 		return automaticRenewalReport{}, false
 	}
@@ -295,7 +299,7 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		!(switchTarget{Tool: "claude", Account: ordinaryAccount, Mode: switchIsolated}).eligible()) {
 		return automaticRenewalReport{}, false
 	}
-	if !ordinaryDeadline.IsZero() && wire.Status != "active" {
+	if (!ordinaryDeadline.IsZero() || ordinaryObservationAllowed) && wire.Status != "active" {
 		return automaticRenewalReport{}, false
 	}
 	report, ok := decodeAutomaticRenewalStatus(wire, reason, claude)
@@ -303,6 +307,7 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		report.pendingBrowserAccounts = wire.PendingBrowserAccounts
 		report.ordinaryReloginAccount = ordinaryAccount
 		report.ordinaryStoreDeadline = ordinaryDeadline
+		report.ordinaryStoreObservationAllowed = ordinaryObservationAllowed
 	}
 	return report, ok
 }

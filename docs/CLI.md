@@ -2347,6 +2347,11 @@ the official estimate for the ordinary default login. JSON readers opt in with
 `ordinary_store_deadline` timestamp. This field describes the default login
 store. The named reminder still requires a verified grant match.
 The estimate is checked on a status read after ordinary observation consent.
+For a cached display, `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=eligibility` on a JSON
+status read returns `ordinary_store_observation_allowed: true` only while
+ordinary observation is enabled and the maintenance job is active. It skips
+the official deadline query. Clear the cached display if the field is absent
+on a successful read.
 
 For troubleshooting, set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=2` on a JSON
 status read to get `ordinary_observation`. It reports `consent_required`,
@@ -4420,7 +4425,8 @@ enabled. It uses the same default-store estimate as
 [Automatic login maintenance](#automatic-login-maintenance). JSON readers
 can opt in with `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=1`. The optional
 `ordinary_store_deadline` timestamp is separate from the account rows.
-Cached-only listings and place selectors skip the check.
+Interactive listings allow up to three seconds for the check. Cached-only
+listings and place selectors skip it.
 
 ### `kae ls --json`
 

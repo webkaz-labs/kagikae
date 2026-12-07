@@ -75,6 +75,7 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	app.cliIntent = true
 	updates := make(chan func(), 2)
 	ordinaryDeadlineRequests := make(chan bool, 3)
+	observationRevoked := false
 	app.Publish = func(update func()) { updates <- update }
 	reader, err := NewReader("/fixture/bin/kae", func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 		raw := `{"schema_version":1,"status":"enabled","running":true}`
@@ -83,6 +84,8 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 			raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"]}`
 			if request.IncludeOrdinaryDeadline {
 				raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"],"ordinary_store_deadline":"2026-12-19T12:00:00Z"}`
+			} else if !observationRevoked {
+				raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"],"ordinary_store_observation_allowed":true}`
 			}
 		}
 		return runner.ReadResult{Stdout: []byte(raw)}, nil
@@ -129,9 +132,18 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	assertDateRead(true)
 	app.setManagementSection(managementApp)
 	assertDateRead(false)
+	observationRevoked = true
 	app.HideOverview()
 	app.PresentOverview()
-	assertDateRead(false)
+	drainCollection(t, updates, func() bool { return app.automaticRenewal.request == nil && app.claudeRenewal.request == nil })
+	select {
+	case got := <-ordinaryDeadlineRequests:
+		if got || !app.claudeRenewal.report.ordinaryStoreDeadline.IsZero() || app.claudeRenewal.report.status != "active" {
+			t.Fatal("revoking ordinary observation kept its date or stopped managed renewal")
+		}
+	default:
+		t.Fatal("missing Claude status request")
+	}
 }
 
 func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {

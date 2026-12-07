@@ -112,3 +112,5 @@ const (
 	ClaudeOrdinaryObservationNoReceipt    = "deadline_not_published"
 	ClaudeOrdinaryObservationVerified     = "verified"
 )
+
+const ClaudeOrdinaryStoreDeadlineEligibility = "eligibility"

@@ -32,11 +32,12 @@ var scheduledClaudeAutomaticPass claudeAutomaticPass = scheduledClaudeBrowserPas
 
 type claudeAutomaticReport struct {
 	automaticReloginReport
-	Reason                 string    `json:"reason,omitempty"`
-	OrdinaryReloginAccount string    `json:"ordinary_relogin_account,omitempty"`
-	OrdinaryObservation    string    `json:"ordinary_observation,omitempty"`
-	OrdinaryStoreDeadline  time.Time `json:"ordinary_store_deadline,omitzero"`
-	binding                automaticAgentBinding
+	Reason                          string    `json:"reason,omitempty"`
+	OrdinaryReloginAccount          string    `json:"ordinary_relogin_account,omitempty"`
+	OrdinaryObservation             string    `json:"ordinary_observation,omitempty"`
+	OrdinaryStoreDeadline           time.Time `json:"ordinary_store_deadline,omitzero"`
+	OrdinaryStoreObservationAllowed bool      `json:"ordinary_store_observation_allowed,omitempty"`
+	binding                         automaticAgentBinding
 }
 
 func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action string) int {
@@ -102,14 +103,20 @@ func (app *App) setOrdinaryClaudeReloginStatus(ctx context.Context, report *clau
 	if !app.claudeOrdinaryObservationConsented() {
 		return
 	}
-	if opts.Format != formatJSON || app.Env.Getenv(constants.ClaudeOrdinaryStoreDeadlineEnv) == "1" {
+	deadlineMode := app.Env.Getenv(constants.ClaudeOrdinaryStoreDeadlineEnv)
+	if opts.Format != formatJSON || deadlineMode == "1" {
 		report.OrdinaryStoreDeadline = app.ordinaryClaudeStoreDeadline(ctx, report.binding)
+	} else if deadlineMode == constants.ClaudeOrdinaryStoreDeadlineEligibility {
+		report.OrdinaryStoreObservationAllowed = true
 	}
 	if opts.Format == formatJSON && mode != "1" && mode != "2" {
 		return
 	}
 	if account := app.ordinaryClaudeReloginDue(ctx); account != "" && app.claudeOrdinaryObservationConsented() {
 		report.OrdinaryReloginAccount = account
+	}
+	if report.OrdinaryStoreObservationAllowed && !app.claudeOrdinaryObservationConsented() {
+		report.OrdinaryStoreObservationAllowed = false
 	}
 }
 

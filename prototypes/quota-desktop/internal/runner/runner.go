@@ -141,6 +141,8 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 		cmd.Env = append(cmd.Env, pendingBrowserAccountsEnv, ordinaryClaudeReloginEnv)
 		if request.IncludeOrdinaryDeadline {
 			cmd.Env = append(cmd.Env, ordinaryClaudeDeadlineEnv+"=1")
+		} else {
+			cmd.Env = append(cmd.Env, ordinaryClaudeDeadlineEnv+"=eligibility")
 		}
 	}
 	// Bound pipe cleanup if a child leaves inherited output descriptors open.

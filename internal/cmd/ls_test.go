@@ -105,42 +105,83 @@ func mustCwdAbs(t *testing.T) string {
 	return dir
 }
 
+func TestLsOrdinaryClaudeDeadlineDispatch(t *testing.T) {
+	chdirTemp(t)
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		flags lsFlags
+		json  bool
+		optIn bool
+		want  bool
+	}{
+		{name: "bare text", want: true},
+		{name: "account text", args: []string{"account"}, want: true},
+		{name: "tool text", args: []string{"claude"}, want: true},
+		{name: "JSON opt in", json: true, optIn: true, want: true},
+		{name: "default JSON", json: true},
+		{name: "cached only", args: []string{"account"}, flags: lsFlags{cachedOnly: true}, json: true, optIn: true},
+		{name: "places only", args: []string{"claude"}, flags: lsFlags{placesOnly: true}, json: true, optIn: true},
+		{name: "other tool", args: []string{"codex"}, json: true, optIn: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := map[string]string{}
+			if tc.optIn {
+				env[constants.ClaudeOrdinaryStoreDeadlineEnv] = "1"
+			}
+			app := testApp(t, env)
+			for _, name := range []string{"main", "side"} {
+				row := account.Account{Tool: constants.ToolClaude, Name: name, CapturedAt: app.Now()}
+				if err := account.Save(app.Paths.AccountDir(row.Tool, row.Name), row); err != nil {
+					t.Fatal(err)
+				}
+			}
+			st := state.New()
+			st.Active[constants.ToolClaude] = "main"
+			if err := state.Save(app.Paths.StateFile(), st); err != nil {
+				t.Fatal(err)
+			}
+
+			deadline := app.Now().Add(24 * time.Hour)
+			calls := 0
+			original := observeLsOrdinaryClaudeDeadline
+			t.Cleanup(func() { observeLsOrdinaryClaudeDeadline = original })
+			observeLsOrdinaryClaudeDeadline = func(*App, context.Context) time.Time {
+				calls++
+				return deadline
+			}
+			req, code := parseLsRequest(tc.flags, tc.args)
+			mustExit(t, constants.ExitOK, code, "")
+			opts := commonOpts{Format: formatText, NoColor: true}
+			if tc.json {
+				opts.Format = formatJSON
+			}
+			code, out := captureStdout(t, func() int { return runLsRequest(t.Context(), app, opts, req) })
+			mustExit(t, constants.ExitOK, code, out)
+			if calls > 1 || (calls == 1) != tc.want {
+				t.Fatalf("deadline reader called %d times, want deadline %v", calls, tc.want)
+			}
+			if tc.json {
+				var top map[string]json.RawMessage
+				if err := json.Unmarshal([]byte(out), &top); err != nil {
+					t.Fatal(err)
+				}
+				if (len(top["ordinary_store_deadline"]) != 0) != tc.want ||
+					strings.Count(out, `"ordinary_store_deadline"`) != calls {
+					t.Fatalf("unexpected deadline in listing: %s", out)
+				}
+			} else if strings.Count(out, deadline.Local().Format("2006-01-02 15:04")) != calls {
+				t.Fatalf("deadline should appear once below the account rows: %s", out)
+			}
+		})
+	}
+}
+
 // `kae ls --pins` answers "what is bound right now", from anywhere — the question
 // `kae status` cannot answer when every worktree is a separate binding. The two
 // negative cases are the whole risk: pinnedDirs deliberately keeps a store that
 // nothing points at any more, so listing a store as a bound directory would name
 // a directory that is not bound and a re-bind that lands where nothing reads.
-func TestLsOrdinaryClaudeDeadlineStaysOutsideAccountRows(t *testing.T) {
-	app := testApp(t, nil)
-	deadline := app.Now().Add(24 * time.Hour)
-	report := lsReport{
-		SchemaVersion:         constants.SchemaVersion,
-		OrdinaryStoreDeadline: deadline,
-		Accounts: []accountItem{
-			{Tool: "claude", Account: "main", Active: true},
-			{Tool: "claude", Account: "side"},
-		},
-	}
-	_, out := captureStdout(t, func() int {
-		printLsReport(app, &report, commonOpts{NoColor: true})
-		return constants.ExitOK
-	})
-	if expected := deadline.Local().Format("2006-01-02 15:04"); strings.Count(out, expected) != 1 {
-		t.Fatalf("the ordinary date must appear once below the rows: %s", out)
-	}
-	raw, err := json.Marshal(report)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &top); err != nil {
-		t.Fatal(err)
-	}
-	if len(top["ordinary_store_deadline"]) == 0 || strings.Count(string(raw), `"ordinary_store_deadline"`) != 1 {
-		t.Fatalf("ordinary date was repeated or changed the account report: %s", raw)
-	}
-}
-
 func TestLsPinsListsOnlyLiveBindings(t *testing.T) {
 	app := overlayTestApp(t)
 	root := t.TempDir()

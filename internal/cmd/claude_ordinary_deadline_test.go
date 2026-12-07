@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -159,6 +160,34 @@ func assertOrdinaryClaudeStatusJSON(t *testing.T, app *App, name string) {
 		} else if len(fields) != 3 || strings.Contains(string(raw), "ordinary") {
 			t.Fatalf("legacy status changed: %s", raw)
 		}
+	}
+}
+
+func TestOrdinaryClaudeStoreDeadlineEligibility(t *testing.T) {
+	for _, consent := range []bool{true, false} {
+		app, binding := automaticClaudeFixture(t)
+		app.Env.GOOS = "darwin"
+		writeFile(t, app.ConfigPath, fmt.Sprintf("version = 1\nclaude_automatic_login_maintenance = true\nclaude_ordinary_login_observation = %t\n", consent))
+		app.Env.Getenv = func(key string) string {
+			if key == constants.ClaudeOrdinaryStoreDeadlineEnv {
+				return constants.ClaudeOrdinaryStoreDeadlineEligibility
+			}
+			return ""
+		}
+		old := observeOrdinaryClaudeStatus
+		t.Cleanup(func() { observeOrdinaryClaudeStatus = old })
+		observeOrdinaryClaudeStatus = func(context.Context, string, adapter.Env) (claude.LoginDeadline, error) {
+			t.Fatal("eligibility read called the official provider")
+			return claude.LoginDeadline{}, nil
+		}
+		report := claudeAutomaticReport{binding: binding, automaticReloginReport: automaticReloginReport{
+			SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticActive,
+		}}
+		app.setOrdinaryClaudeReloginStatus(t.Context(), &report, commonOpts{Format: formatJSON})
+		if report.OrdinaryStoreObservationAllowed != consent || !report.OrdinaryStoreDeadline.IsZero() {
+			t.Fatalf("ordinary observation consent = %t, got %+v", consent, report)
+		}
+		observeOrdinaryClaudeStatus = old
 	}
 }
 

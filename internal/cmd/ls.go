@@ -320,10 +320,18 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	return items, st, shared, nil
 }
 
+var observeLsOrdinaryClaudeDeadline = (*App).observeLsOrdinaryClaudeDeadline
+
 func (app *App) lsOrdinaryClaudeDeadline(ctx context.Context, opts commonOpts, items []accountItem) time.Time {
 	if opts.Format == formatJSON && app.Env.Getenv(constants.ClaudeOrdinaryStoreDeadlineEnv) != "1" ||
-		!slices.ContainsFunc(items, func(row accountItem) bool { return row.Tool == constants.ToolClaude && row.Active }) ||
-		!app.automaticReloginEnvironment(constants.ToolClaude) ||
+		!slices.ContainsFunc(items, func(row accountItem) bool { return row.Tool == constants.ToolClaude && row.Active }) {
+		return time.Time{}
+	}
+	return observeLsOrdinaryClaudeDeadline(app, ctx)
+}
+
+func (app *App) observeLsOrdinaryClaudeDeadline(ctx context.Context) time.Time {
+	if !app.automaticReloginEnvironment(constants.ToolClaude) ||
 		!app.claudeOrdinaryObservationConsented() {
 		return time.Time{}
 	}

@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -10,7 +11,52 @@ import (
 // calculations and reads that use the latest measurement to choose an account.
 type rememberedQuotaPeriod struct {
 	Window
-	at time.Time
+	at            time.Time
+	selectedByCLI bool
+}
+
+const rememberedQuotaRetention = 7 * 24 * time.Hour
+
+func (p rememberedQuotaPeriod) visibleAt(now time.Time) bool {
+	return !p.selectedByCLI || !p.at.After(now) && now.Sub(p.at) < rememberedQuotaRetention
+}
+
+type quotaPreviousPeriod struct {
+	Window     Window    `json:"window"`
+	ObservedAt time.Time `json:"observed_at"`
+}
+
+type quotaPreviousPeriods []quotaPreviousPeriod
+
+func (periods *quotaPreviousPeriods) UnmarshalJSON(raw []byte) error {
+	*periods = nil
+	var decoded []quotaPreviousPeriod
+	if strictJSON(raw, &decoded) && len(decoded) <= 2 {
+		*periods = decoded
+	}
+	return nil
+}
+
+func (periods quotaPreviousPeriods) checked(tool string, generation time.Time, usage *Reading, now time.Time) quotaPreviousPeriods {
+	if tool != "claude" || generation.IsZero() || generation.After(now) {
+		return nil
+	}
+	var fallback *statuslineFallback
+	if usage != nil {
+		fallback = usage.StatuslineFallback
+	}
+	for i, p := range periods {
+		w, at := p.Window, p.ObservedAt
+		if !(w.ID == "five_hour" && w.Minutes == 300 || w.ID == "seven_day" && w.Minutes == 10080) ||
+			!validQuotaWindow(w) || at.IsZero() || at.Before(generation) || at.After(now) || w.ResetsAt.IsZero() ||
+			now.Sub(at) >= rememberedQuotaRetention ||
+			slices.ContainsFunc(periods[:i], func(prior quotaPreviousPeriod) bool { return prior.Window.ID == w.ID }) ||
+			usage.conflictReset(w.ID).After(now) || fallback.openAt(now) && fallback.matches(w.ID) ||
+			usage != nil && slices.ContainsFunc(usage.Windows, func(primary Window) bool { return primary.ID == w.ID }) {
+			return nil
+		}
+	}
+	return periods
 }
 
 func claudeQuotaObservation(row Account, now time.Time) time.Time {
@@ -28,9 +74,22 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 		row.SharedConfigLoginAt.Equal(prior.SharedConfigLoginAt) && prior.QuotaState != "credential_changed" && prior.QuotaState != "clock_reversed"
 	previousAt := claudeQuotaObservation(prior, now)
 	currentAt := claudeQuotaObservation(row, now)
+	selected := row.QuotaPreviousPeriods.checked(row.Tool, row.QuotaGeneration.Time, row.Usage, now)
+	hasPreviousSelection := slices.ContainsFunc(selected, func(p quotaPreviousPeriod) bool {
+		return p.Window.ResetsAt.After(p.ObservedAt)
+	})
 	var periods []rememberedQuotaPeriod
 	for _, id := range []string{"five_hour", "seven_day"} {
-		if !row.Usage.conflictReset(id).IsZero() {
+		var latest rememberedQuotaPeriod
+		if i := slices.IndexFunc(selected, func(p quotaPreviousPeriod) bool { return p.Window.ID == id }); i >= 0 {
+			p := selected[i]
+			latest = rememberedQuotaPeriod{Window: p.Window, at: p.ObservedAt, selectedByCLI: true}
+			if p.Window.ResetsAt.After(p.ObservedAt) {
+				periods = append(periods, latest)
+				continue
+			}
+		}
+		if latest.at.IsZero() && !row.Usage.conflictReset(id).IsZero() {
 			continue
 		}
 		var window Window
@@ -43,27 +102,36 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			}
 		}
 		present := window.ID != ""
+		var fallback *statuslineFallback
+		if row.Usage != nil {
+			fallback = row.Usage.StatuslineFallback
+		}
+		hasFallback := fallback.matches(id) && (latest.at.IsZero() || fallback.openAt(now))
+		covered := present || hasFallback
+		if hasPreviousSelection && covered {
+			continue
+		}
 		verifiedReplay := present && row.Usage.PreviousVerified
-		var latest rememberedQuotaPeriod
-		consider := func(w Window, at time.Time, retained bool) {
-			const retention = 7 * 24 * time.Hour
-			if w.ID == id && validQuotaWindow(w) && !w.ResetsAt.IsZero() && at.After(latest.at) &&
-				!at.Before(row.QuotaGeneration.Time) && !at.After(now) && now.Sub(at) <= retention &&
-				(!retained || !verifiedReplay || w.ResetsAt.Sub(window.ResetsAt) > time.Second) {
+		consider := func(w Window, at time.Time) {
+			if w.ID == id && validQuotaWindow(w) && at.After(latest.at) &&
+				!at.Before(row.QuotaGeneration.Time) && !at.After(now) && now.Sub(at) < rememberedQuotaRetention &&
+				(!verifiedReplay || w.ResetsAt.Sub(window.ResetsAt) > time.Second) {
 				latest = rememberedQuotaPeriod{Window: w, at: at}
 			}
 		}
 		if matchingRegistration {
 			if prior.Usage != nil && prior.Usage.StatuslineFallback != nil && !prior.Usage.StatuslineFallback.PriorCallback {
 				f := prior.Usage.StatuslineFallback
-				consider(f.Window, f.ObservedAt, true)
+				consider(f.Window, f.ObservedAt)
 			}
 			for _, previous := range prior.rememberedPeriods {
-				consider(previous.Window, previous.at, true)
+				if !previous.selectedByCLI || !covered {
+					consider(previous.Window, previous.at)
+				}
 			}
 			if !previousAt.IsZero() {
 				for _, w := range prior.Usage.Windows {
-					consider(w, previousAt, true)
+					consider(w, previousAt)
 				}
 			}
 		}
@@ -77,17 +145,22 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 				if recordedReplay && (!last.at.After(row.Usage.ObservedAt) || h.matchesLatestWindow(window)) {
 					continue
 				}
-				consider(Window{ID: h.ID, Minutes: h.Minutes, Used: last.used, ResetsAt: h.LatestResetsAt.Time}, last.at, false)
+				consider(Window{ID: h.ID, Minutes: h.Minutes, Used: last.used, ResetsAt: h.latestReset()}, last.at)
 			}
 		}
 		periodAt := currentAt
-		if verifiedReplay {
+		if recordedReplay || verifiedReplay {
 			periodAt = row.Usage.ObservedAt
+			// A replay of the same measurement can lose receipt precision on the wire.
+			if latest.Used == window.Used && latest.ResetsAt.Equal(window.ResetsAt) &&
+				latest.at.Truncate(time.Second).Equal(periodAt) {
+				periodAt = latest.at
+			}
 		}
-		if row.Usage != nil && row.Usage.StatuslineFallback != nil && row.Usage.StatuslineFallback.Window.ID == id {
-			present, periodAt = true, row.Usage.StatuslineFallback.ObservedAt
+		if hasFallback {
+			present, periodAt = true, fallback.ObservedAt
 		}
-		if !latest.at.IsZero() && (!present || latest.at.After(periodAt)) {
+		if !latest.ResetsAt.IsZero() && (!present || latest.at.After(periodAt)) {
 			periods = append(periods, latest)
 		}
 	}
@@ -104,7 +177,11 @@ func (row Account) rememberedPeriod(id string) (rememberedQuotaPeriod, bool) {
 }
 
 func (a *App) rememberedQuotaDescription(period rememberedQuotaPeriod, now time.Time) string {
-	description := a.previousWindowText(period.Window) + " · " + a.text("observed") + " " + a.fullResetTime(period.at)
+	observed := a.text("observed") + " " + a.fullResetTime(period.at)
+	if !period.ResetsAt.After(period.at) {
+		return a.text("quotaResetElapsed") + " " + a.fullResetTime(period.ResetsAt) + " · " + observed
+	}
+	description := a.previousWindowText(period.Window) + " · " + observed
 	if period.ResetsAt.After(now) {
 		description += " · " + duration(period.ResetsAt.Sub(now))
 	}
@@ -146,10 +223,14 @@ func (row Account) statuslinePeriod() *statuslineFallback {
 
 func (row Account) openStatuslinePeriod(now time.Time) *statuslineFallback {
 	f := row.statuslinePeriod()
-	if f != nil && f.PriorCallback && !f.Window.ResetsAt.After(now) {
+	if !f.openAt(now) {
 		return nil
 	}
 	return f
+}
+
+func (f *statuslineFallback) openAt(now time.Time) bool {
+	return f != nil && (!f.PriorCallback || f.Window.ResetsAt.After(now))
 }
 
 func (f *statuslineFallback) matches(id string) bool { return f != nil && f.Window.ID == id }

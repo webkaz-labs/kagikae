@@ -12,7 +12,7 @@ import (
 func TestClaudeStatuslineConflictProjections(t *testing.T) {
 	const short = `{"id":"five_hour","minutes":300,"used_percent":89,"resets_at":"2026-11-16T10:00:00Z"}`
 	const week = `{"id":"seven_day","minutes":10080,"used_percent":34,"resets_at":"2026-11-20T00:00:00Z"}`
-	const conflict = `,"window_conflicts":[{"id":"five_hour","reason":"statusline_conflict","resets_at":"2026-11-16T10:00:00Z"}]`
+	const conflict = `,"window_conflicts":[{"id":"five_hour","reason":"statusline_conflict","resets_at":"2026-11-16T10:00:00Z","last_callback":{"used_percent":48,"observed_at":"2026-11-16T08:12:00Z"}}]`
 	const history = `"quota_history":[{"id":"five_hour","minutes":300,"latest_resets_at":"2026-11-16T10:00:00Z","trend":[{"observed_at":"2026-11-16T08:58:00Z","used_percent":89}]}],`
 	for _, ingress := range []string{"inventory", "watch"} {
 		t.Run(ingress, func(t *testing.T) {
@@ -21,22 +21,22 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 			a.Accounts = nil
 			a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
 			a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: "main"}
-			project := func(windows, conflicts, source string) {
+			project := func(windows, detail, source, observedAt string, liveResponse bool) {
 				t.Helper()
 				delivery, state := `"delivery":"local_file","time_basis":"unknown"`, "unavailable"
 				if source == "cache" {
 					delivery, state = `"delivery":"cache_replay","time_basis":"unknown"`, "cache_replay"
-					if ingress == "watch" {
-						delivery, state = `"delivery":"remote_response","time_basis":"client_response","at":"2026-11-16T09:00:00Z"`, "sampled"
+					if ingress == "watch" && liveResponse {
+						delivery, state = `"delivery":"remote_response","time_basis":"client_response","at":"`+observedAt+`"`, "sampled"
 					}
 				}
 				row := `{"tool":"claude","account":"main","active":true,"quota_generation":"2026-11-01T00:00:00Z",` + history +
-					`"state":"` + state + `","forecasts":[],"usage":{"source":"` + source + `","observed_at":"2026-11-16T09:00:00Z",` +
-					`"observation":{` + delivery + `},"windows":[` + windows + `]` + conflicts + `}}`
+					`"state":"` + state + `","forecasts":[],"usage":{"source":"` + source + `","observed_at":"` + observedAt + `",` +
+					`"observation":{` + delivery + `},"windows":[` + windows + `]` + detail + `}}`
 				raw := []byte(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","global_isolated":[],"selection_state":"known","accounts":[` + row + `]}`)
 				if ingress == "watch" {
 					snapshot, err := decodeQuota(raw)
-					if err != nil || snapshot.validLocalOnly() != (source == "local") {
+					if err != nil || snapshot.validLocalOnly() != (state != "sampled") {
 						t.Fatalf("watch: %v, local %t", err, snapshot.validLocalOnly())
 					}
 					a.applyQuota(snapshot)
@@ -50,7 +50,7 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 			}
 			partial := strings.Replace(short, "89", "12", 1)
 			fallback := `,"statusline_fallback":{"observed_at":"2026-11-16T07:30:00Z","window":` + strings.Replace(week, "34", "29", 1) + `}`
-			project(partial, fallback, "cache")
+			project(partial, fallback, "cache", "2026-11-16T09:00:00Z", true)
 			mixed := a.Accounts[0]
 			tray := a.MenuBarQuota()
 			if len(currentWindows(mixed, testNow)) != 1 || tray.Periods != [2]MenuBarQuotaGauge{{true, 12}, {true, 29}} ||
@@ -61,18 +61,43 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 			if !strings.Contains(strings.Join(mixedDetails.Texts(), " "), "7d 29% · "+a.text("sourceLocal")) {
 				t.Fatalf("missing local evidence: %v", mixedDetails.Texts())
 			}
-			project(short+","+week, "", "local")
+			replay := `,"previous_verified":true` + strings.Replace(fallback, "07:30:00Z", "08:58:00Z", 1)
+			project(partial, replay, "cache", "2026-11-16T08:48:00Z", false)
+			mixed = a.Accounts[0]
+			tray = a.MenuBarQuota()
+			if tray.Periods != [2]MenuBarQuotaGauge{{true, 12}, {true, 29}} ||
+				tray.PeriodPrevious != [2]bool{true, false} ||
+				!a.displayWindowStale(mixed, mixed.Usage.Windows[0], testNow) ||
+				a.displayWindowStale(mixed.statuslinePeriod().localAccount(mixed), mixed.statuslinePeriod().Window, testNow) {
+				t.Fatalf("aged mixed projection did not keep the periods independent: %+v, %+v", mixed, tray)
+			}
+			unknownReset := strings.Replace(replay, `,"resets_at":"2026-11-20T00:00:00Z"`, "", 1)
+			project(partial, unknownReset, "cache", "2026-11-16T08:48:00Z", false)
+			if tray := a.MenuBarQuota(); tray.Periods != [2]MenuBarQuotaGauge{{true, 12}, {true, 29}} ||
+				tray.PeriodPrevious != [2]bool{true, false} || !a.Accounts[0].statuslinePeriod().Window.ResetsAt.IsZero() {
+				t.Fatalf("missing weekly reset hid a reading or added a reset: %+v", tray)
+			}
+			project(short+","+week, "", "local", "2026-11-16T09:00:00Z", false)
 			for _, windows := range []string{"", week} {
-				project(windows, conflict, "local")
+				project(windows, conflict, "local", "2026-11-16T09:00:00Z", false)
 				row := a.Accounts[0]
 				status := a.MenuBarQuota()
 				tt := ui.NewTesterWith(a.View, 360, 620, ui.TesterOptions{Now: testNow})
 				disc := accountDisclosure(t, tt, "claude / main")
-				if strings.Contains(strings.Join(tt.Texts(), " "), "不一致") || !tt.HasText("—") || !tt.HasText("1時間") || !strings.Contains(disc.Description, "ステータスライン") || strings.Contains(disc.Description, "89%") ||
+				if strings.Contains(strings.Join(tt.Texts(), " "), "不一致") || !tt.HasText("前回 48%") || !tt.HasText("1時間") || !strings.Contains(disc.Description, "ステータスライン") || strings.Contains(disc.Description, "89%") ||
 					tt.HasText("89%") || !tt.HasText("34%") ||
 					status.Periods[0].Known || status.Periods[1].Known != (windows != "") || !strings.Contains(status.Description, "5h") ||
-					!strings.Contains(status.Description, a.text("statuslineConflictHint")) || !a.needsReadingRefresh(row, testNow) || len(a.limitEvents(testNow)) != 0 {
+					!strings.Contains(status.Description, a.text("statuslineConflictHint")) || !a.needsReadingRefresh(row, testNow) || len(a.limitEvents(testNow)) != 0 ||
+					!strings.Contains(status.Description, a.text("previousReading")+" 48%") || !strings.Contains(disc.Description, a.text("previousReading")+" 48%") {
 					t.Fatalf("overview/tray conflict presentation: %v, %+v, %v", tt.Texts(), status, disc.Description)
+				}
+				previousBounds, previousOK := tt.Find("前回 48%")
+				resetBounds, resetOK := tt.Find("1時間")
+				weekBounds, weekOK := tt.Find("7d")
+				if !previousOK || !resetOK || !weekOK || resetBounds.W <= 0 ||
+					resetBounds.X+resetBounds.W > previousBounds.X || previousBounds.X+previousBounds.W > weekBounds.X ||
+					previousBounds.Y >= resetBounds.Y+resetBounds.H || resetBounds.Y >= previousBounds.Y+previousBounds.H {
+					t.Fatalf("compact quota slot did not fit: previous=%+v reset=%+v week=%+v", previousBounds, resetBounds, weekBounds)
 				}
 				if windows == "" {
 					previous := a.previousOverview
@@ -82,9 +107,21 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 					}
 				}
 				detail := ui.NewTesterWith(func(c *ui.Context) { a.detail(c, &row, testNow, true) }, 360, 620, ui.TesterOptions{Now: testNow})
+				if err := detail.Click(a.text("accountReadingDetails")); err != nil {
+					t.Fatal(err)
+				}
+				detail.Advance(250 * time.Millisecond)
 				text := strings.Join(detail.Texts(), " ")
-				if !detail.HasText("—") || !detail.HasText("1時間") || strings.Contains(text, "不一致") || strings.Contains(text, "89%") {
+				if !detail.HasText("前回 48%") || !detail.HasText("1時間") || strings.Contains(text, "不一致") || strings.Contains(text, "89%") ||
+					!strings.Contains(text, a.text("previousReading")+" 48%") || !strings.Contains(text, a.fullResetTime(time.Date(2026, 11, 16, 8, 12, 0, 0, time.UTC))) {
 					t.Fatalf("detail reclaimed a conflicted window: %v", detail.Texts())
+				}
+			}
+			for _, invalidTime := range []string{"2026-10-31T08:12:00Z", "2026-11-16T09:12:00Z"} {
+				project(week, strings.Replace(conflict, "2026-11-16T08:12:00Z", invalidTime, 1), "local", "2026-11-16T09:00:00Z", false)
+				tt := ui.NewTesterWith(a.View, 360, 620, ui.TesterOptions{Now: testNow})
+				if !tt.HasText("—") || tt.HasText("前回 48%") || !tt.HasText("1時間") {
+					t.Fatalf("invalid prior observation %s: %v", invalidTime, tt.Texts())
 				}
 			}
 			a.Now = func() time.Time { return testNow.Add(time.Hour) }
@@ -93,13 +130,13 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 				t.Fatalf("expired conflict: %+v", expired)
 			}
 			a.Now = func() time.Time { return testNow }
-			project(strings.Replace(short, "89", "48", 1)+","+week, "", "cache")
+			project(strings.Replace(short, "89", "48", 1)+","+week, "", "cache", "2026-11-16T09:00:00Z", true)
 			if gauge := a.MenuBarQuota().Periods[0]; !gauge.Known || gauge.Used != 48 {
 				t.Fatalf("new provider response did not restore 5h: %+v", gauge)
 			}
-			project(week, conflict, "local")
+			project(week, conflict, "local", "2026-11-16T09:00:00Z", false)
 			nextReset := strings.Replace(short, "10:00:00Z", "15:00:00Z", 1)
-			project(nextReset+","+week, "", "local")
+			project(nextReset+","+week, "", "local", "2026-11-16T09:00:00Z", false)
 			if gauge := a.MenuBarQuota().Periods[0]; !gauge.Known || gauge.Used != 89 {
 				t.Fatalf("new statusline window did not restore 5h: %+v", gauge)
 			}

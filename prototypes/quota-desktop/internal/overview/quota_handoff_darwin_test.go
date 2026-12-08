@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,7 +66,10 @@ func runOverviewSocketHelper(args string) int {
 			var refresh [1]byte
 			_, _ = io.ReadFull(os.Stdin, refresh[:])
 		} else {
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+			defer stop()
 			fmt.Println(snapshot)
+			<-ctx.Done()
 		}
 	case "use -s --json --dry-run --no-restart codex side", "use -s --json --no-restart claude side", "use -i --json --no-restart codex side":
 		if !publicOnly() {

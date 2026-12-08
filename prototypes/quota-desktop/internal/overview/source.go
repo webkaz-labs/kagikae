@@ -77,16 +77,27 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 		}
 		a.SharedLoginObservation = a.SharedLoginObservation.checked(a.Tool, a.SharedConfigLoginAt, now)
 		if a.Usage != nil {
-			if (a.Usage.Source != "local" && a.Usage.Source != "cache") || a.Usage.Windows == nil || !a.Usage.validStatuslineEvidence(a.Tool, now) {
+			u := a.Usage
+			if u.Windows == nil || !u.validStatuslineEvidence(a.Tool, now) {
 				return accountResult{}, errRead
 			}
-			for _, w := range a.Usage.Windows {
+			if u.Source == "app_server" {
+				if a.Tool != "codex" || len(u.Windows) == 0 || !u.Observation.hasResponseBy(now) ||
+					(!u.ObservedAt.Equal(u.Observation.At) && !u.ObservedAt.Equal(u.Observation.At.Truncate(time.Second))) {
+					return accountResult{}, errRead
+				}
+				a.QuotaObservedAt = u.Observation.At
+			} else if u.Source != "local" && u.Source != "cache" {
+				return accountResult{}, errRead
+			}
+			for _, w := range u.Windows {
 				if !validQuotaWindow(w) {
 					return accountResult{}, errRead
 				}
 			}
-			a.Usage.validateRecordTime(a.Tool, now)
+			u.validateRecordTime(a.Tool, now)
 		}
+		a.QuotaPreviousPeriods = a.QuotaPreviousPeriods.checked(a.Tool, a.QuotaGeneration.Time, a.Usage, now)
 	}
 	result := accountResult{accounts: report.Accounts, isolatedSelections: isolated}
 	if len(report.Shared) != 0 {

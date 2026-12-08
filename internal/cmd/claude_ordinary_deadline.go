@@ -141,7 +141,7 @@ func (estimate ordinaryClaudeLoginEstimate) withoutAccount() ordinaryClaudeLogin
 }
 
 // Use the matching registration metadata to label the official date for display.
-// Re-login handoff separately requires the current grant to match the saved one.
+// A verified re-login reminder separately requires the current grant to match the saved one.
 func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automaticAgentBinding) ordinaryClaudeLoginEstimate {
 	if !app.claudeOrdinaryObservationConsented() {
 		return ordinaryClaudeLoginEstimate{}
@@ -267,22 +267,22 @@ func (app *App) observeOrdinaryClaudeDeadline(ctx context.Context, configured st
 		observation.LoginItemRevision, *observation.Deadline, at, owner, verify)
 }
 
-func (app *App) ordinaryClaudeReloginDue(ctx context.Context) string {
+func (app *App) ordinaryClaudeReloginDue(ctx context.Context) (string, time.Time) {
 	configured := app.Paths.DataDir
 	pinned, capture, err := app.selectOrdinaryClaudeRegistration(ctx)
 	if err != nil {
-		return ""
+		return "", time.Time{}
 	}
 	name := capture.Name
 	file, receipt, end, valid := pinned.readOrdinaryClaudeDeadlineReceipt(ctx, name)
 	if !valid || end == nil || end.After(app.Now().Add(reloginLeadTime)) {
-		return ""
+		return "", time.Time{}
 	}
 	owner := pinned.ordinaryClaudeDeadlineOwner(ctx, capture)
 	if owner == "" || !pinned.ordinaryClaudeReceiptCurrent(ctx, configured, owner, capture, file, receipt) {
-		return ""
+		return "", time.Time{}
 	}
-	return name
+	return name, capture.CapturedAt.UTC()
 }
 
 func (app *App) readOrdinaryClaudeDeadlineReceipt(ctx context.Context, name string) (*quotaSourceFile, claudeDeadlineReceipt, *time.Time, bool) {

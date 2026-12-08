@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -344,6 +345,9 @@ func (p *uninstallPlan) inspectFile(kind, path, directory string, recognize func
 		return
 	}
 	remainder, owned := recognize(string(f.Content))
+	if owned && remainder != nil && bytes.Equal(f.Content, remainder) {
+		return
+	}
 	if !owned {
 		if kind == constants.UninstallLegacy && !strings.Contains(string(f.Content), miseBlockStart) && !strings.Contains(string(f.Content), "kae completion") {
 			return
@@ -356,8 +360,10 @@ func (p *uninstallPlan) inspectFile(kind, path, directory string, recognize func
 		return
 	}
 	action := constants.UninstallRemove
-	if len(remainder) > 0 {
+	if len(remainder) > 0 || (kind == constants.UninstallShellAliases && remainder != nil) {
 		action = constants.UninstallEdit
+	} else {
+		remainder = nil
 	}
 	p.operations = append(p.operations, uninstallOperation{
 		item: uninstallItem{Kind: kind, Path: path, Action: action, Outcome: constants.UninstallPlanned, Reason: constants.UninstallOwned},

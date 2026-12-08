@@ -127,6 +127,102 @@ func TestUsageRefetchesAStaleRememberedReading(t *testing.T) {
 	}
 }
 
+func TestListingKeepsConcurrentWatchReceipt(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		failureFirst bool
+		priorReading bool
+	}{
+		{name: "receipt first", priorReading: true},
+		{name: "backoff first", failureFirst: true, priorReading: true},
+		{name: "backoff first without a prior reading", failureFirst: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chdirTemp(t)
+			app := testApp(t, nil)
+			ctx := t.Context()
+			now := app.Now()
+			app.Now = func() time.Time { return now.Add(-2 * time.Hour) }
+			seedClaudeOAuth(t, app, endOfLifeClaudeCred(now, 3*24*time.Hour, mainToken))
+			if code, out := captureStdout(t, func() int {
+				return runCapture(ctx, app, commonOpts{Format: formatText, NoColor: true}, constants.ToolClaude, "main")
+			}); code != constants.ExitOK {
+				t.Fatalf("capture: %s", out)
+			}
+			capturedAt := app.Now()
+			app.Now = func() time.Time { return now }
+			cachePath := app.Paths.UsageCacheFile()
+			if tc.priorReading {
+				saveUsageCache(cachePath, usageCache{Entries: []usageEntry{{
+					Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote,
+					CapturedAt: capturedAt, ObservedAt: now.Add(-time.Hour), Windows: []usagelimit.Window{{
+						ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 70, ResetsAt: now.Add(time.Hour),
+					}},
+				}}})
+			}
+			watchAt := now.Add(time.Second)
+			receipt := usageEntry{
+				Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote,
+				CapturedAt: capturedAt, ObservedAt: watchAt, ResponseAt: watchAt, SnapshotAt: watchAt,
+				Windows: []usagelimit.Window{
+					{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 10, ResetsAt: time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)},
+					{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 20, ResetsAt: time.Date(2026, 7, 8, 0, 0, 0, 0, time.UTC)},
+				},
+				providerResponse: true,
+			}
+			var listingErr error
+			list := func() { _, _, listingErr = buildAccountItems(ctx, app, constants.ToolClaude) }
+			// A legacy watch can have a response in flight without the Claude acquisition lock.
+			publishLegacyReceipt := func() {
+				base, readable := loadUsageCache(cachePath)
+				if !readable {
+					t.Error("legacy watch could not read the cache before its request")
+					return
+				}
+				if tc.failureFirst {
+					list()
+					cache, _ := loadUsageCache(cachePath)
+					entry, _ := cache.byAccount(constants.ToolClaude, "main")
+					if entry.ProbedAt == nil || !entry.ProbedAt.Equal(now) {
+						t.Error("listing did not publish its backoff before the legacy receipt")
+					}
+				}
+				commitUsageCache(cachePath, base.Entries, []usageEntry{receipt})
+			}
+			requests := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				requests++
+				if !tc.failureFirst {
+					publishLegacyReceipt()
+				}
+				return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody}, nil
+			})}
+			if tc.failureFirst {
+				publishLegacyReceipt()
+			} else {
+				list()
+			}
+			if listingErr != nil || requests != 1 {
+				t.Fatalf("listing requests=%d, error=%v", requests, listingErr)
+			}
+			cache, readable := loadUsageCache(cachePath)
+			entry, found := cache.byAccount(constants.ToolClaude, "main")
+			if !readable || !found || !entry.ObservedAt.Equal(watchAt) || !entry.ResponseAt.IsZero() || !entry.SnapshotAt.IsZero() || entry.ClaudeCaptureVerified || entry.ProbedAt != nil {
+				t.Fatalf("cache did not retain the legacy response as ordinary display: %+v", entry)
+			}
+			reader := testAppAtHome(app.Env.Home, nil)
+			reader.Now = func() time.Time { return watchAt.Add(time.Minute) }
+			rows, _, err := buildAccountItems(ctx, reader, constants.ToolClaude)
+			if err != nil || len(rows) != 1 || rows[0].Usage == nil {
+				t.Fatalf("next listing: %+v, %v", rows, err)
+			}
+			if got := usagelimit.Format(rows[0].Usage.Windows); got != "5h 10% · 7d 20%" {
+				t.Fatalf("next listing windows = %q", got)
+			}
+		})
+	}
+}
+
 // The original shared-home record and identical statusline callbacks retain
 // the outgoing assignment. Changed windows follow the shared-home rule.
 func TestSwitchKeepsTheSharedHomeReadingWithTheOutgoingAccount(t *testing.T) {

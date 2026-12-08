@@ -42,7 +42,7 @@ func (a *App) displayWindowStale(row Account, w Window, now time.Time) bool {
 	if !w.ResetsAt.After(now) || observedAt.IsZero() || observedAt.After(now) {
 		return a.readingStale(row, now)
 	}
-	return a.quotaReadingHeld(row) || now.Sub(observedAt) >= quotaDisplayFreshness
+	return a.quotaReadingHeld(row) || now.Sub(observedAt) >= row.Usage.displayFreshness()
 }
 
 func (a *App) displayReadingStale(row Account, windows []Window, now time.Time) bool {
@@ -127,6 +127,8 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 		return update
 	case providerWatch && row.UnavailableReason == quotaSavedAccessExpired && a.claudeQuotaIncomplete(row, now):
 		update = quotaUpdate{icon: "info", reason: a.text("quotaSavedAccessExpired")}
+	case providerWatch && row.UnavailableReason == quotaSavedCredentialUnreadable:
+		update = quotaUpdate{icon: "info", reason: a.text("quotaSavedCredentialUnreadable")}
 	case row.QuotaState == "pending" && !a.failed && !a.loading && (a.collectionState == "starting" || a.collectionState == "collecting"):
 		update = quotaUpdate{icon: "refresh", reason: a.text("quotaRowPending")}
 	case row.QuotaState == "request_failed":
@@ -211,8 +213,13 @@ func (a *App) retainedQuotaSource(reading *Reading) string {
 }
 
 func (a *App) quotaEvidenceTime(reading *Reading, layout string) string {
-	if reading.Source == "app_server" && reading.Observation != nil && !reading.Observation.At.IsZero() {
-		return a.text("quotaAppServerReceived") + " " + reading.Observation.At.Local().Format(layout)
+	if o := reading.Observation; o != nil {
+		if !o.AppServerReceivedAt.IsZero() {
+			return a.text("quotaAppServerReceived") + " " + o.AppServerReceivedAt.Local().Format(layout)
+		}
+		if reading.Source == "app_server" && !o.At.IsZero() {
+			return a.text("quotaAppServerReceived") + " " + o.At.Local().Format(layout)
+		}
 	}
 	if recorded := reading.recordedAt(); !recorded.IsZero() {
 		return a.text("quotaRecordTime") + " " + recorded.Local().Format(layout)
@@ -344,7 +351,7 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 			} else if f := row.openStatuslinePeriod(now); f.matches(slot.id) {
 				local := f.localAccount(row)
 				a.overviewMeter(c, local, f.Window, true, a.displayWindowStale(local, f.Window, now), now)
-			} else if remembered, ok := row.rememberedPeriod(slot.id); ok {
+			} else if remembered, ok := row.rememberedPeriod(slot.id); ok && remembered.visibleAt(now) {
 				a.rememberedQuotaMeter(c, row, remembered, now)
 			} else {
 				a.overviewMeter(c, row, Window{ID: slot.id}, false, false, now)
@@ -353,8 +360,31 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 	})
 }
 
-func (a *App) statuslineConflictHint(reset time.Time) string {
-	return a.text("statuslineConflictHint") + " · " + a.recordedResetDescription(reset)
+func (a *App) statuslineConflictHint(row Account, id string, now time.Time) string {
+	conflict := row.Usage.windowConflict(id)
+	hint := a.text("statuslineConflictHint") + " · " + a.recordedResetDescription(conflict.ResetsAt)
+	if previous := a.lastStatuslineReading(row, conflict, now, true); previous != "" {
+		hint += " · " + previous
+	}
+	return hint
+}
+
+func (a *App) lastStatuslineReading(row Account, conflict windowConflict, now time.Time, includeObservedAt bool) string {
+	previous := conflict.LastCallback
+	if previous == nil || previous.UsedPercent == nil || !conflict.ResetsAt.After(now) ||
+		row.QuotaGeneration.IsZero() || previous.ObservedAt.Before(row.QuotaGeneration.Time) ||
+		previous.ObservedAt.After(now) || now.Sub(previous.ObservedAt) >= rememberedQuotaRetention {
+		return ""
+	}
+	window := Window{ID: conflict.ID, Used: *previous.UsedPercent, ResetsAt: conflict.ResetsAt}
+	if !validQuotaWindow(window) {
+		return ""
+	}
+	percent := usagePercent(window.Used)
+	if includeObservedAt {
+		return a.text("previousReading") + " " + percent + " · " + a.text("observed") + " " + a.fullResetTime(previous.ObservedAt)
+	}
+	return a.text("previous") + " " + percent
 }
 
 func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old bool, now time.Time) {
@@ -373,9 +403,12 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 	value, description, color := "—", a.text("unknown"), t.TextMuted
 	if present {
 		value, description, color = usagePercent(w.Used), a.resetDescription(w, now, old), meterColor(c, w, old)
-	} else if reset := row.Usage.conflictReset(w.ID); reset.After(now) {
-		deadline = reset
-		description = a.statuslineConflictHint(reset)
+	} else if conflict := row.Usage.windowConflict(w.ID); conflict.ResetsAt.After(now) {
+		deadline = conflict.ResetsAt
+		description = a.statuslineConflictHint(row, w.ID, now)
+		if previous := a.lastStatuslineReading(row, conflict, now, false); previous != "" {
+			value = previous
+		}
 	}
 	countingDown := deadline.After(now)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {

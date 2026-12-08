@@ -219,7 +219,7 @@ func (a *App) reloginRowWarns(row Account) bool {
 func (a *App) openReloginGuide(key string, anchor ui.Rect) {
 	for _, row := range a.visibleAccounts() {
 		if row.key() == key && a.reloginGuideAvailable(row) {
-			if a.canBrowserRelogin(row) || a.ordinaryClaudeReloginDue(row) {
+			if a.canBrowserRelogin(row) || a.canCopyInlineClaudeGlobalRelogin(row) {
 				a.openInlineRelogin(row, anchor)
 				return
 			}

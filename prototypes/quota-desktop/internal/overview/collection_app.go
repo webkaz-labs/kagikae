@@ -122,8 +122,9 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			SharedConfigLoginAt:    source.SharedConfigLoginAt,
 			SharedLoginObservation: source.SharedLoginObservation,
 			Usage:                  source.Usage, Forecasts: source.Forecasts, QuotaHistory: source.QuotaHistory,
-			QuotaGeneration: source.QuotaGeneration,
-			QuotaState:      source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
+			QuotaGeneration:      source.QuotaGeneration,
+			QuotaPreviousPeriods: source.QuotaPreviousPeriods,
+			QuotaState:           source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
 			UnavailableReason:      source.UnavailableReason,
 			LiveFileStatus:         source.LiveFileStatus,
 			quotaRefreshProjection: snapshot.RefreshProjection && isSharedTarget,
@@ -146,10 +147,19 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		row.setGlobalSelection(isolated)
 		rows = append(rows, row)
 	}
-	a.reconcileClaudeLoginObservations(rows, a.watchChecksClaudeDeadline(snapshot, sharedTrial))
-	incompleteAuth := a.retainUnprobedWatchAuthentication(rows, sharedTrial)
+	baseline := snapshot.Phase == "baseline" && a.defaultProviderWatch(sharedTrial)
+	var incompleteAuth bool
+	if baseline {
+		incompleteAuth = a.retainUnprobedWatchAuthentication(rows, sharedTrial, true, false)
+		a.reconcileClaudeLoginObservations(rows, false)
+	} else {
+		a.reconcileClaudeLoginObservations(rows, a.watchChecksClaudeDeadline(snapshot, sharedTrial))
+		incompleteAuth = a.retainUnprobedWatchAuthentication(rows, sharedTrial, false, false)
+	}
 	if snapshot.RefreshProjection {
-		a.retainManagedLogins(rows, a.Now())
+		now := a.Now()
+		a.retainManagedLogins(rows, now)
+		a.retainEquivalentWatchQuota(rows, now, true)
 	}
 	read := &a.accountInventory
 	protectInventory := !read.observedAt.IsZero() || read.watchConflict
@@ -166,7 +176,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		shared = &reading
 	}
 	if conflict {
-		rows = a.updateCompatibleWatchQuota(rows)
+		rows = a.updateCompatibleWatchQuota(rows, a.defaultProviderWatch(sharedTrial))
 		isolated, shared = a.isolatedSelections, a.sharedClaudeUsage
 	} else {
 		read.watchChangedDuringRead = read.watchChangedDuringRead || differentInventory && read.cancel != nil
@@ -200,7 +210,11 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 }
 
 func (a *App) watchChecksClaudeDeadline(snapshot quotaSnapshot, sharedTrial string) bool {
-	if snapshot.Phase != "complete" || snapshot.RefreshProjection || a.localQuotaOnly() || sharedTrial != "" {
+	return snapshot.Phase == "complete" && !snapshot.RefreshProjection && a.defaultProviderWatch(sharedTrial)
+}
+
+func (a *App) defaultProviderWatch(sharedTrial string) bool {
+	if a.localQuotaOnly() || sharedTrial != "" {
 		return false
 	}
 	if a.Collector != nil {
@@ -404,8 +418,11 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 			}
 		}
 		for _, period := range row.rememberedPeriods {
-			if untilReset := period.ResetsAt.Sub(now); untilReset > 0 {
+			if untilReset := period.ResetsAt.Sub(now); period.visibleAt(now) && untilReset > 0 {
 				delay = min(delay, untilReset)
+			}
+			if untilExpiry := period.at.Add(rememberedQuotaRetention).Sub(now); period.selectedByCLI && untilExpiry > 0 {
+				delay = min(delay, untilExpiry)
 			}
 		}
 		if row.Usage == nil {
@@ -417,7 +434,7 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 			}
 		}
 		if freshnessAt := row.Usage.displayObservationTime(); !freshnessAt.IsZero() {
-			if untilDisplayStale := freshnessAt.Add(quotaDisplayFreshness).Sub(now); untilDisplayStale > 0 {
+			if untilDisplayStale := freshnessAt.Add(row.Usage.displayFreshness()).Sub(now); untilDisplayStale > 0 {
 				delay = min(delay, untilDisplayStale)
 			}
 			untilStale := freshnessAt.Add(readingFreshness).Sub(now)

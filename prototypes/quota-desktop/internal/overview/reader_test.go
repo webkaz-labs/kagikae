@@ -124,6 +124,56 @@ func TestAccountListingIgnoresInvalidGlobalSelection(t *testing.T) {
 	}
 }
 
+func TestAccountListingShowsCodexAppServerReceipt(t *testing.T) {
+	const observedAt = "2026-11-16T08:58:00Z"
+	const receivedAt = "2026-11-16T08:58:00.123Z"
+	const usage = `{"source":"app_server","observed_at":"` + observedAt + `","observation":{"delivery":"remote_response","time_basis":"client_response","at":"` + receivedAt + `"},"windows":[{"id":"seven_day","minutes":10080,"used_percent":42,"resets_at":"2026-11-20T00:00:00Z"}]}`
+	for _, tc := range []struct {
+		name, tool, reading string
+		valid               bool
+	}{
+		{"verified Codex receipt", "codex", usage, true},
+		{"wrong provider", "claude", usage, false},
+		{"cache cannot claim immediate receipt", "codex", strings.Replace(usage, "remote_response", "cache_replay", 1), false},
+		{"different observed time", "codex", strings.Replace(usage, observedAt, "2026-11-16T08:57:00Z", 1), false},
+		{"future receipt", "codex", strings.ReplaceAll(strings.ReplaceAll(usage, receivedAt, "2099-11-16T08:58:00.123Z"), observedAt, "2099-11-16T08:58:00Z"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := fmt.Appendf(nil, `{"schema_version":1,"global_isolated":[],"accounts":[{"tool":%q,"account":"main","active":true,"usage":%s}]}`, tc.tool, tc.reading)
+			rows, err := decode(raw)
+			if !tc.valid {
+				if err == nil {
+					t.Fatal("unverified App Server reply was accepted")
+				}
+				return
+			}
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("loading App Server quota: rows=%d, err=%v", len(rows), err)
+			}
+			row := rows[0]
+			if at := row.quotaResponseAt(testNow); at.Format(time.RFC3339Nano) != receivedAt {
+				t.Fatalf("receipt time = %v", at)
+			}
+			a := testApp()
+			a.Accounts = rows
+			a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
+			a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "codex", Account: "main"}
+			tray := a.MenuBarQuota()
+			if tray.Periods[0].Known || tray.Periods[1] != (MenuBarQuotaGauge{true, 42}) ||
+				!strings.Contains(tray.Description, a.text("quotaAppServerReceived")) {
+				t.Fatalf("weekly-only receipt lost its value or source: %+v", tray)
+			}
+			detail := ui.NewTesterWith(func(c *ui.Context) { a.detail(c, &row, testNow, true) }, 360, 620, ui.TesterOptions{Now: testNow})
+			if err := detail.Click(a.text("accountReadingDetails")); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(strings.Join(detail.Texts(), " "), a.text("sourceAppServer")) {
+				t.Fatalf("details lost App Server provenance: %v", detail.Texts())
+			}
+		})
+	}
+}
+
 func TestAccountCredentialProjectionUsesCLIState(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "kae")

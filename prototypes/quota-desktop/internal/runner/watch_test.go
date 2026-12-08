@@ -37,6 +37,9 @@ func TestMain(m *testing.M) {
 		if mode != "codex" {
 			args = append(args, "claude")
 			want = mode
+			if os.Getenv("KAE_CLAUDE_ORDINARY_RELOGIN_STATUS") != "3" {
+				os.Exit(3)
+			}
 			if mode == "deadline" {
 				want = "2"
 			}
@@ -63,9 +66,10 @@ func TestMain(m *testing.M) {
 		if os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") != deadlineMode {
 			os.Exit(3)
 		}
-		if !slices.Equal(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" ||
+		if !slices.Equal(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" || os.Getenv("KAE_QUOTA_APP_SERVER_RECEIPT") != "1" ||
 			os.Getenv("KAE_LS_GLOBAL_SELECTION") != "1" || os.Getenv("KAE_QUOTA_OVERVIEW_HISTORY") != "1" ||
-			os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != "1" || os.Getenv("KAE_CLAUDE_PREVIOUS_VERIFIED") != "1" {
+			os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != "1" || os.Getenv("KAE_CLAUDE_PREVIOUS_VERIFIED") != "1" ||
+			os.Getenv("KAE_CLAUDE_STATUSLINE_HISTORY") != "1" {
 			os.Exit(3)
 		}
 		fmt.Println(`{"schema_version":1,"accounts":[]}`)
@@ -90,7 +94,7 @@ func TestMain(m *testing.M) {
 				os.Exit(3)
 			}
 		} else if mode == "overview" {
-			if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "" || os.Getenv("KAE_QUOTA_LIVE_FILE_USED") != "1" ||
+			if os.Getenv("KAE_QUOTA_LIVE_FILE_STATUS") != "1" || os.Getenv("KAE_QUOTA_LIVE_FILE_USED") != "1" ||
 				os.Getenv("KAE_QUOTA_SELECTED_CODEX_FILE") != "1" || os.Getenv("KAE_QUOTA_MANAGED_CODEX_FILE") != "1" || os.Getenv("KAE_QUOTA_MANAGED_CODEX_SERVER") != "1" {
 				os.Exit(3)
 			}
@@ -115,7 +119,11 @@ func TestMain(m *testing.M) {
 		if withTrend || slices.Contains(args, "--local-only") {
 			lineage = "1"
 		}
-		if os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != lineage || os.Getenv("KAE_CLAUDE_PREVIOUS_VERIFIED") != lineage {
+		if os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != lineage || os.Getenv("KAE_CLAUDE_PREVIOUS_VERIFIED") != lineage ||
+			os.Getenv("KAE_CLAUDE_STATUSLINE_HISTORY") != lineage {
+			os.Exit(3)
+		}
+		if os.Getenv("KAE_QUOTA_PREVIOUS_PERIODS") != lineage {
 			os.Exit(3)
 		}
 		gaps := ""
@@ -132,11 +140,19 @@ func TestMain(m *testing.M) {
 		if os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") != deadlineMode || os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION_REASON") != deadlineReason {
 			os.Exit(3)
 		}
+		savedReadFailure := "1"
+		if mode == "shared-file" || slices.Contains(args, "--local-only") {
+			savedReadFailure = ""
+		}
+		if os.Getenv("KAE_QUOTA_SAVED_CREDENTIAL_REASON") != savedReadFailure {
+			os.Exit(3)
+		}
 		trend := os.Getenv("KAE_QUOTA_FORECAST_TREND")
 		if withTrend && trend != "1" || !withTrend && trend != "" {
 			os.Exit(3)
 		}
-		if !reflect.DeepEqual(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" {
+		if !reflect.DeepEqual(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" ||
+			(slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage")) != (os.Getenv("KAE_QUOTA_APP_SERVER_RECEIPT") == "1") {
 			os.Exit(3)
 		}
 		signals := make(chan os.Signal, 1)
@@ -225,6 +241,9 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_QUOTA_SELECTED_CODEX_FILE", "0")
 	t.Setenv("KAE_QUOTA_MANAGED_CODEX_FILE", "1")
 	t.Setenv("KAE_QUOTA_MANAGED_CODEX_SERVER", "1")
+	t.Setenv("KAE_QUOTA_APP_SERVER_RECEIPT", "1")
+	t.Setenv("KAE_QUOTA_PREVIOUS_PERIODS", "inherited")
+	t.Setenv("KAE_QUOTA_SAVED_CREDENTIAL_REASON", "inherited")
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

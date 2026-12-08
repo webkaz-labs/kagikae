@@ -110,15 +110,16 @@ func TestScheduledClaudeOrdinaryDeadline(t *testing.T) {
 			if scenario == "changed after saving" {
 				revision.Modified = revision.Modified.Add(time.Second)
 			}
-			want := ""
+			want, generation := "", time.Time{}
 			if scenario == "due" {
 				want = capture.Name
+				generation = capture.CapturedAt
 			}
-			if got := app.ordinaryClaudeReloginDue(ctx); got != want {
-				t.Fatalf("ordinary re-login account = %q, want %q", got, want)
+			if got, capturedAt := app.ordinaryClaudeReloginDue(ctx); got != want || !capturedAt.Equal(generation) {
+				t.Fatalf("ordinary re-login account = %q at %v, want %q at %v", got, capturedAt, want, generation)
 			}
 			if scenario == "due" {
-				assertOrdinaryClaudeStatusJSON(t, app, capture.Name)
+				assertOrdinaryClaudeStatusJSON(t, app, capture)
 			}
 			if scenario == "file fallback" || scenario == "different active account" || scenario == "legacy consent" || scenario == "flag-like account" {
 				if reads != 0 {
@@ -131,14 +132,14 @@ func TestScheduledClaudeOrdinaryDeadline(t *testing.T) {
 	}
 }
 
-func assertOrdinaryClaudeStatusJSON(t *testing.T, app *App, name string) {
+func assertOrdinaryClaudeStatusJSON(t *testing.T, app *App, capture account.Account) {
 	t.Helper()
 	env := app.Env.Getenv
 	t.Cleanup(func() { app.Env.Getenv = env })
-	for _, optIn := range []bool{false, true} {
+	for _, mode := range []string{"", "1", "2", constants.ClaudeOrdinaryReloginWithGeneration} {
 		app.Env.Getenv = func(key string) string {
-			if optIn && key == ordinaryClaudeReloginEnv {
-				return "1"
+			if key == ordinaryClaudeReloginEnv {
+				return mode
 			}
 			return env(key)
 		}
@@ -153,12 +154,27 @@ func assertOrdinaryClaudeStatusJSON(t *testing.T, app *App, name string) {
 		if err := json.Unmarshal(raw, &fields); err != nil {
 			t.Fatal(err)
 		}
-		if optIn {
-			if len(fields) != 4 || fields["ordinary_relogin_account"] != name {
-				t.Fatalf("ordinary status must report only the confirmed name: %s", raw)
+		wantFields := 3
+		if mode != "" {
+			wantFields++
+			if fields["ordinary_relogin_account"] != capture.Name {
+				t.Fatalf("ordinary status lost the confirmed name in mode %q: %s", mode, raw)
 			}
-		} else if len(fields) != 3 || strings.Contains(string(raw), "ordinary") {
-			t.Fatalf("legacy status changed: %s", raw)
+		}
+		if mode == "2" {
+			wantFields++
+			if fields["ordinary_observation"] != constants.ClaudeOrdinaryObservationVerified {
+				t.Fatalf("ordinary status lost the verified observation: %s", raw)
+			}
+		}
+		if mode == constants.ClaudeOrdinaryReloginWithGeneration {
+			wantFields++
+			if fields["ordinary_relogin_generation"] != capture.CapturedAt.UTC().Format(time.RFC3339Nano) {
+				t.Fatalf("ordinary status lost the confirmed registration: %s", raw)
+			}
+		}
+		if len(fields) != wantFields {
+			t.Fatalf("unexpected ordinary status fields in mode %q: %s", mode, raw)
 		}
 	}
 }

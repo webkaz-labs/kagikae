@@ -79,13 +79,13 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 	if err != nil {
 		return scheduledClaudeDeadline{}, err
 	}
-	proof := app.beginClaudeSelectedDeadline(ctx, configured, home, capture)
+	proof := app.beginClaudeSelectedLogin(ctx, configured, home, capture)
 	if proof == nil {
 		return scheduledClaudeDeadline{}, os.ErrInvalid
 	}
 	selected := func(ctx context.Context) error {
 		if ctx.Err() != nil || !schedule.allowed(ctx) || app.checkClaudeConfiguredData(configured) != nil ||
-			app.claudeDeadlineOwner(ctx, capture, home) != proof.owner || app.Now().UTC().Before(proof.statusStarted) {
+			app.claudeDeadlineOwner(ctx, capture, home) != proof.owner || app.Now().UTC().Before(proof.checkedAt) {
 			return os.ErrInvalid
 		}
 		return nil

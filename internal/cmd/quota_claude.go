@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -13,33 +14,47 @@ import (
 )
 
 type officialClaudeQuotaReport struct {
-	SchemaVersion int                 `json:"schema_version"`
-	Tool          string              `json:"tool"`
-	ReceivedAt    time.Time           `json:"received_at"`
-	Windows       []usagelimit.Window `json:"windows"`
+	SchemaVersion int                         `json:"schema_version"`
+	Tool          string                      `json:"tool"`
+	ReceivedAt    time.Time                   `json:"received_at"`
+	Windows       []officialClaudeQuotaWindow `json:"windows"`
+}
+
+type officialClaudeQuotaWindow struct {
+	ID          string    `json:"id"`
+	UsedPercent float64   `json:"used_percent"`
+	ResetsAt    time.Time `json:"resets_at,omitzero"`
+	Minutes     int       `json:"minutes"`
 }
 
 func runOfficialClaudeQuota(ctx context.Context, app *App, opts commonOpts) int {
-	unavailable := l10n.Errorf("could not read Claude quota (requires a supported Claude Code version (%s) and a subscription)", claude.OfficialQuotaVersionList())
 	work, err := os.MkdirTemp("", "kae-claude-quota-")
 	if err != nil {
-		return finish(opts, unavailable)
+		return finish(opts, errf(constants.ExitError, "could not create a temporary directory for the Claude quota check").withReason(constants.QuotaClaudeSetupFailed))
 	}
 	defer os.RemoveAll(work)
 	windows, err := (claude.Claude{}).ReadOfficialQuota(ctx, app.Env, work)
-	if err != nil {
-		return finish(opts, unavailable)
+	switch {
+	case errors.Is(err, claude.ErrQuotaClientUnavailable):
+		return finish(opts, &cmdError{exit: constants.ExitError, msg: claude.ErrQuotaClientUnavailable, reason: constants.QuotaClaudeClientUnavailable})
+	case errors.Is(err, claude.ErrQuotaVersionUnsupported):
+		return finish(opts, &cmdError{exit: constants.ExitError, msg: claude.ErrQuotaVersionUnsupported, reason: constants.QuotaClaudeVersionUnsupported})
+	case errors.Is(err, claude.ErrQuotaLoginUnavailable):
+		return finish(opts, &cmdError{exit: constants.ExitError, msg: claude.ErrQuotaLoginUnavailable, reason: constants.QuotaClaudeLoginUnavailable})
 	}
 	now := app.Now().UTC()
 	windows = usagelimit.Fresh(windows, now)
-	if len(windows) == 0 {
-		return finish(opts, unavailable)
+	if err != nil || len(windows) == 0 {
+		return finish(opts, errf(constants.ExitError, "could not read current Claude quota windows").withReason(constants.QuotaClaudeReadingUnavailable))
 	}
-	report := officialClaudeQuotaReport{constants.SchemaVersion, constants.ToolClaude, now, windows}
 	if opts.Format == formatJSON {
-		return encodeJSON(report)
+		meters := make([]officialClaudeQuotaWindow, 0, len(windows))
+		for _, w := range windows {
+			meters = append(meters, officialClaudeQuotaWindow{w.ID, w.UsedPercent, w.ResetsAt, w.Minutes})
+		}
+		return encodeJSON(officialClaudeQuotaReport{constants.SchemaVersion, constants.ToolClaude, now, meters})
 	}
-	usage, _ := quotaUsageText(report.Windows, nil, report.ReceivedAt)
+	usage, _ := quotaUsageText(windows, nil, now)
 	fmt.Printf("%s  %s\n", l10n.Sprintf("Default Claude Code login"), usage)
 	return constants.ExitOK
 }

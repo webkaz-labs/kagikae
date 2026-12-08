@@ -11,8 +11,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
@@ -156,10 +159,12 @@ func TestOfficialCodexQuotaRequiresUniqueStableRegistration(t *testing.T) {
 
 func TestManagedCodexCacheRespectsCaptureAndRolloutTime(t *testing.T) {
 	chdirTemp(t)
+	t.Setenv(constants.UsageRecordedAtEnv, "1")
 	app := testApp(t, nil)
 	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	gets := 0
 	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		t.Error("listing requested provider usage despite a usable rollout")
+		gets++
 		return nil, os.ErrPermission
 	})}
 	capturedAt := app.Now()
@@ -172,17 +177,24 @@ func TestManagedCodexCacheRespectsCaptureAndRolloutTime(t *testing.T) {
 		generation, receipt, end time.Time
 		record                   time.Time
 		want                     float64
+		wantGET                  int
 	}{
-		{"old record recently appended", capturedAt, now.Add(-time.Minute), reset, now.Add(-2 * time.Minute), 51},
-		{"newer rollout event", capturedAt, now.Add(-time.Minute), reset, now.Add(-time.Second), 42},
-		{"different capture", capturedAt.Add(-time.Second), now.Add(-time.Minute), reset, now.Add(-2 * time.Minute), 42},
-		{"future receipt", capturedAt, now.Add(time.Second), reset, now.Add(-2 * time.Minute), 42},
-		{"stale receipt with usable window", capturedAt, now.Add(-10 * time.Minute), reset, now.Add(-11 * time.Minute), 51},
-		{"reset elapsed", capturedAt, now.Add(-time.Minute), now, now.Add(-2 * time.Minute), 42},
+		{"old record recently appended", capturedAt, now.Add(-time.Minute), reset, now.Add(-2 * time.Minute), 51, 0},
+		{"undated rollout recently appended", capturedAt, now.Add(-time.Minute), reset, time.Time{}, 51, 0},
+		{"newer rollout event", capturedAt, now.Add(-time.Minute), reset, now.Add(-time.Second), 42, 0},
+		{"different capture", capturedAt.Add(-time.Second), now.Add(-time.Minute), reset, now.Add(-2 * time.Minute), 42, 0},
+		{"future receipt", capturedAt, now.Add(time.Second), reset, now.Add(-2 * time.Minute), 42, 0},
+		{"stale receipt with usable window", capturedAt, now.Add(-10 * time.Minute), reset, now.Add(-11 * time.Minute), 51, 1},
+		{"reset elapsed", capturedAt, now.Add(-time.Minute), now, now.Add(-2 * time.Minute), 42, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			writeFile(t, rollout, fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":42,"window_minutes":300,"resets_at":%d}}}}`+"\n"+
-				`{"type":"response_item"}`+"\n", tc.record.Format(time.RFC3339Nano), reset.Unix()))
+			gets = 0
+			timestamp := ""
+			if !tc.record.IsZero() {
+				timestamp = fmt.Sprintf(`"timestamp":%q,`, tc.record.Format(time.RFC3339Nano))
+			}
+			writeFile(t, rollout, fmt.Sprintf(`{%s"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":42,"window_minutes":300,"resets_at":%d}}}}`+"\n"+
+				`{"type":"response_item"}`+"\n", timestamp, reset.Unix()))
 			if err := os.Chtimes(rollout, now, now); err != nil {
 				t.Fatal(err)
 			}
@@ -201,9 +213,31 @@ func TestManagedCodexCacheRespectsCaptureAndRolloutTime(t *testing.T) {
 					t.Fatalf("listing %d = %+v, err = %v, want %.0f%%", attempt+1, report, err, tc.want)
 				}
 			}
+			if gets != tc.wantGET {
+				t.Fatalf("listing sent %d GETs, want %d", gets, tc.wantGET)
+			}
 			cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
 			if owner, ok := cache.bySource(rollout, now); !ok || owner.Account != "main" {
 				t.Fatal("listing lost the rollout's owner mapping")
+			}
+			if err := os.Remove(rollout); err != nil {
+				t.Fatal(err)
+			}
+			report, err := buildLsWithUsage(t.Context(), app, app.readState(), true, false)
+			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil ||
+				len(report.Accounts[0].Usage.Windows) != 1 || report.Accounts[0].Usage.Windows[0].UsedPercent != tc.want {
+				t.Fatalf("cached listing after rollout rotation: %+v, error = %v, want %.0f%%", report, err, tc.want)
+			}
+			obs := report.Accounts[0].Usage.Observation
+			if obs == nil || obs.Delivery != constants.UsageDeliveryCacheReplay || obs.TimeBasis != constants.UsageTimeBasisUnknown {
+				t.Fatalf("unexpected cache observation: %+v", obs)
+			}
+			if tc.want == 51 {
+				if obs.RecordedAt != "" || obs.AppServerReceivedAt != tc.receipt.Format(time.RFC3339Nano) {
+					t.Fatalf("managed receipt carries the wrong time evidence: %+v", obs)
+				}
+			} else if obs.AppServerReceivedAt != "" || obs.RecordedAt != tc.record.Format(time.RFC3339Nano) {
+				t.Fatalf("local replay carries the wrong time evidence: %+v", obs)
 			}
 		})
 	}
@@ -237,6 +271,476 @@ func TestManagedCodexReceiptDoesNotSuppressDueListingRequest(t *testing.T) {
 			report.Accounts[0].Usage.Windows[0].UsedPercent != 70 || requests != 1 {
 			t.Fatalf("listing %d = %+v, err = %v, requests = %d, want 70%% and one request", attempt+1, report, err, requests)
 		}
+	}
+}
+
+func TestListingRefreshesStaleCodexRolloutEvent(t *testing.T) {
+	t.Setenv(constants.QuotaPastWindowsEnv, "")
+	for _, name := range []string{"dated", "undated"} {
+		t.Run(name, func(t *testing.T) {
+			chdirTemp(t)
+			testListingRefreshesStaleCodexRollout(t, name == "dated")
+		})
+	}
+}
+
+func TestListingInactiveCodexRefreshUsesRolloutEventAge(t *testing.T) {
+	chdirTemp(t)
+	for _, tc := range []struct {
+		name            string
+		rolloutReset    time.Duration
+		recordTimestamp bool
+	}{
+		{name: "fresh dated cache then stale at the same mtime", rolloutReset: time.Hour, recordTimestamp: true},
+		{name: "legacy cache with no recorded time", rolloutReset: time.Hour},
+		{name: "elapsed cached window", rolloutReset: -time.Minute, recordTimestamp: true},
+		{name: "missing cache"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const tool, label, mode = constants.ToolCodex, "main", constants.RunConnectionTerminalLocal
+			app := testApp(t, nil)
+			writeFile(t, app.ConfigPath, "version = 1\nautomatic_login_maintenance = true\n")
+			captureOfficialQuotaFixture(t, app, label, officialQuotaFixtureUser)
+			captureOfficialQuotaFixture(t, app, "side", officialQuotaFixtureOtherUser)
+			now := app.Now().Add(time.Hour)
+			app.Now = func() time.Time { return now }
+			if tc.rolloutReset != 0 {
+				eventAt, modifiedAt := now.Add(-9*time.Minute), now.Add(-time.Minute)
+				path := filepath.Join(app.Env.Home, ".codex", "sessions", "rollout.jsonl")
+				timestamp := ""
+				if tc.recordTimestamp {
+					timestamp = fmt.Sprintf(`"timestamp":%q,`, eventAt.Format(time.RFC3339Nano))
+				}
+				writeFile(t, path, fmt.Sprintf(`{%s"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":13,"window_minutes":300,"resets_at":%d}}}}`+"\n"+
+					`{"type":"response_item"}`+"\n", timestamp, now.Add(tc.rolloutReset).Unix()))
+				if err := os.Chtimes(path, modifiedAt, modifiedAt); err != nil {
+					t.Fatal(err)
+				}
+				outgoing := state.New()
+				outgoing.Active[tool] = label
+				app.recordSharedUsage(t.Context(), outgoing, map[string]string{tool: "side"})
+				cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+				entry, found := cache.bySource(path, modifiedAt)
+				if !found || !entry.ObservedAt.Equal(modifiedAt) || entry.Account != label {
+					t.Fatalf("switch did not remember the outgoing rollout's owner and mtime: %+v", entry)
+				}
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := app.saveActive(map[string]string{tool: "side"}, ""); err != nil {
+				t.Fatal(err)
+			}
+
+			home := app.codexSharedRunHome(label)
+			payload, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, now.Add(time.Hour))
+			writeFile(t, filepath.Join(home, "auth.json"), string(payload))
+			holdQuotaFixtureLease(t, app, "codex-shared-run-"+label)
+			socket, done := serveManagedCodexWatch(t, officialQuotaFixturePrincipal(officialQuotaFixtureUser), officialQuotaFixtureResult, false)
+			ref := pointOfficialQuotaFixtureAtSocket(t, home, socket, os.Getpid(), mode)
+			observeOfficialQuotaFixtureTerminal(t, app, mode, runner.CodexAppServerGeneration(ref, os.Getpid()))
+			dials := 0
+			app.dialUnix = func(ctx context.Context, network, address string) (net.Conn, error) {
+				dials++
+				if address != ref {
+					t.Fatalf("unexpected quota socket %q", address)
+				}
+				return (&net.Dialer{}).DialContext(ctx, network, address)
+			}
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				t.Error("unexpected HTTPS quota request for an expired capture")
+				return nil, os.ErrInvalid
+			})}
+			checkListing := func(source, delivery string, percent float64, wantDials int) {
+				t.Helper()
+				report, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				index := slices.IndexFunc(report.Accounts, func(row accountItem) bool { return row.Account == label })
+				if index < 0 || report.Accounts[index].Active {
+					t.Fatalf("expected the inactive account in listing: %+v", report.Accounts)
+				}
+				usage := report.Accounts[index].Usage
+				if usage == nil || len(usage.Windows) != 1 || usage.Observation == nil || usage.Source != source ||
+					usage.Observation.Delivery != delivery || usage.Windows[0].UsedPercent != percent || dials != wantDials {
+					t.Fatalf("inactive listing: usage=%+v, dials=%d, want %s/%s at %.0f%% with %d dial(s)", usage, dials, source, delivery, percent, wantDials)
+				}
+			}
+			if tc.recordTimestamp && tc.rolloutReset > 0 {
+				checkListing(constants.UsageSourceCache, constants.UsageDeliveryCacheReplay, 13, 0)
+				now = now.Add(2 * time.Minute)
+			}
+			checkListing(constants.UsageSourceAppServer, constants.UsageDeliveryRemoteResponse, 47, 1)
+			requireManagedCodexWatchExchange(t, done)
+			checkListing(constants.UsageSourceCache, constants.UsageDeliveryCacheReplay, 47, 1)
+		})
+	}
+}
+
+func testListingRefreshesStaleCodexRollout(t *testing.T, dated bool) {
+	t.Helper()
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	now := app.Now().Add(time.Hour)
+	app.Now = func() time.Time { return now }
+	reset := now.Add(time.Hour)
+	rollout := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "main"), "sessions", "rollout.jsonl")
+	writeRollout := func(recordedAt time.Time) {
+		timestamp := ""
+		if dated {
+			timestamp = fmt.Sprintf(`"timestamp":%q,`, recordedAt.Format(time.RFC3339Nano))
+		}
+		writeFile(t, rollout, fmt.Sprintf(`{%s"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":42,"window_minutes":300,"resets_at":%d}}}}`+"\n"+
+			`{"type":"response_item"}`+"\n", timestamp, reset.Unix()))
+	}
+	writeRollout(now.Add(-20 * time.Minute))
+	gets := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		gets++
+		if gets > 1 {
+			return nil, os.ErrPermission
+		}
+		body := quotaResponse(constants.ToolCodex, 57, reset, false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	observed := now.Format(time.RFC3339)
+	for i, wantGET := range []int{1, 1, 2, 2} {
+		if i == 1 && dated {
+			// An older quota event can arrive on disk after the provider reading.
+			writeRollout(now.Add(-6 * time.Minute))
+		}
+		if err := os.Chtimes(rollout, now, now); err != nil {
+			t.Fatal(err)
+		}
+		report, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false)
+		if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil || len(report.Accounts[0].Usage.Windows) != 1 ||
+			report.Accounts[0].Usage.Windows[0].UsedPercent != 57 || report.Accounts[0].Usage.ObservedAt != observed || gets != wantGET {
+			t.Fatalf("listing = %+v, error = %v, requests = %d, want 57%% at %s and %d requests", report, err, gets, observed, wantGET)
+		}
+		now = now.Add(5 * time.Minute)
+	}
+}
+
+func TestCodexListingCooldownSurvivesAppendsAndExpiresOnRecapture(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	now := app.Now().Add(time.Hour)
+	app.Now = func() time.Time { return now }
+	getCount := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		getCount++
+		return nil, os.ErrPermission
+	})}
+	rollout := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "main"), "sessions", "rollout.jsonl")
+	line := fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":42,"window_minutes":300,"resets_at":%d}}}}`+"\n",
+		now.Add(-20*time.Minute).Format(time.RFC3339Nano), now.Add(time.Hour).Unix())
+	for i, wantGET := range []int{1, 1, 1, 2} {
+		if i == 3 {
+			quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+		}
+		writeFile(t, rollout, line+strings.Repeat(`{"type":"response_item"}`+"\n", i))
+		if err := os.Chtimes(rollout, now, now); err != nil {
+			t.Fatal(err)
+		}
+		report, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false)
+		if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil || getCount != wantGET {
+			t.Fatalf("listing %d: usage missing or GET count = %d, want %d; error = %v", i+1, getCount, wantGET, err)
+		}
+		now = now.Add(time.Minute)
+	}
+}
+
+func TestCodexQuotaAcquisitionCoordinatesSeparateRuntimeDirectories(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	lease := app.acquireQuotaProvider(t.Context(), constants.ToolCodex)
+	if lease == nil {
+		t.Fatal("could not hold the first invocation's acquisition lease")
+	}
+	defer lease.Release()
+	other := testAppAtHome(app.Env.Home, map[string]string{"XDG_RUNTIME_DIR": t.TempDir()})
+	quotaTestAccount(t, other, constants.ToolClaude, "main", "")
+	var requested []string
+	other.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requested = append(requested, req.URL.Host)
+		return nil, os.ErrPermission
+	})}
+	for _, watch := range []bool{false, true} {
+		requested = nil
+		code, _ := captureStdout(t, func() int {
+			if watch {
+				ticks := make(chan time.Time)
+				close(ticks)
+				return runQuotaWatch(t.Context(), other, commonOpts{Format: formatJSON}, ticks)
+			}
+			return runLs(t.Context(), other, commonOpts{Format: formatJSON})
+		})
+		if code != constants.ExitOK || (len(requested) != 0 && !slices.Equal(requested, []string{"api.anthropic.com"})) {
+			t.Fatalf("watch = %v, exit = %d, unexpected provider hosts = %v", watch, code, requested)
+		}
+		if !watch && len(requested) != 1 {
+			t.Fatal("contending Codex lease suppressed a due Claude request")
+		}
+	}
+}
+
+func TestContendingCodexListingDoesNotOverwriteProviderOutcome(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	now := app.Now().Add(time.Hour)
+	app.Now = func() time.Time { return now }
+	rollout := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "main"), "sessions", "rollout.jsonl")
+	writeFile(t, rollout, fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":42,"window_minutes":300,"resets_at":%d}}}}`+"\n",
+		now.Add(-20*time.Minute).Format(time.RFC3339Nano), now.Add(time.Hour).Unix()))
+	if err := os.Chtimes(rollout, now, now); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		close(entered)
+		<-release
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolCodex, 57, now.Add(time.Hour), false)))}, nil
+	})}
+	completed := make(chan error, 1)
+	go func() {
+		_, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false)
+		completed <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-completed:
+		t.Fatalf("first listing did not reach GET: %v", err)
+	}
+	_, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false)
+	close(release)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-completed; err != nil {
+		t.Fatal(err)
+	}
+	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+	entry, found := cache.byAccount(constants.ToolCodex, "main")
+	if !found || entry.Origin != constants.UsageOriginRemote || len(entry.Windows) != 1 || entry.Windows[0].UsedPercent != 57 {
+		t.Fatalf("contending listing lost the provider outcome: %+v", entry)
+	}
+}
+
+func TestCodexQuotaWatchBindsSavedRequestsToCurrentCapture(t *testing.T) {
+	app := testApp(t, nil)
+	now := app.Now()
+	app.Now = func() time.Time { return now }
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "-initial")
+	collector := newQuotaCollector(app)
+	var requests []string
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requests = append(requests, req.Header.Get("ChatGPT-Account-Id"))
+		writer, err := lock.Acquire(app.Paths.LocksDir(), constants.ToolCodex)
+		writer.Release()
+		if !errors.Is(err, lock.ErrBusy) {
+			t.Error("watch did not hold the Codex tool lease during the saved GET")
+		}
+		body := quotaResponse(constants.ToolCodex, 57, now.Add(time.Hour), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	_, samples, err := collector.tickWithUsage(t.Context(), true, func(snapshot quotaSnapshot) error {
+		if len(snapshot.Accounts) != 1 || snapshot.Accounts[0].State != constants.QuotaPending {
+			return errors.New("initial capture was not eligible in the baseline")
+		}
+		writer, err := lock.Acquire(app.Paths.LocksDir(), constants.ToolCodex)
+		if err != nil {
+			return err
+		}
+		defer writer.Release()
+		now = now.Add(time.Minute)
+		quotaTestAccount(t, app, constants.ToolCodex, "main", "-replacement")
+		return nil
+	})
+	if err != nil || len(samples) != 0 || len(requests) != 0 {
+		t.Fatalf("watch sent an obsolete capture after baseline: samples=%d, requests=%d, error=%v", len(samples), len(requests), err)
+	}
+	if _, samples, err = collector.tick(t.Context()); err != nil || len(samples) != 1 {
+		t.Fatalf("watch did not acquire the new capture: samples=%d, error=%v", len(samples), err)
+	}
+	now = now.Add(time.Minute)
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "-recaptured")
+	if _, samples, err = collector.tick(t.Context()); err != nil || len(samples) != 1 ||
+		!slices.Equal(requests, []string{quotaIdentityCanary + "-replacement", quotaIdentityCanary + "-recaptured"}) {
+		t.Fatalf("watch inherited another capture's cooldown: samples=%d, requests=%d, error=%v", len(samples), len(requests), err)
+	}
+}
+
+func TestCodexWatchPreservesReadingWhileCaptureIsLocked(t *testing.T) {
+	app := testApp(t, nil)
+	now := app.Now()
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "-main")
+	requests := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		requests++
+		body := quotaResponse(constants.ToolCodex, 45, now.Add(4*time.Hour), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	first, _, err := collector.tick(t.Context())
+	if err != nil || len(first.Accounts) != 1 || first.Accounts[0].State != constants.QuotaSampled || first.Accounts[0].Usage == nil {
+		t.Fatalf("first tick = %+v, %v", first, err)
+	}
+	app.Now = func() time.Time { return now.Add(time.Minute) }
+	held, err := lock.Acquire(app.Paths.LocksDir(), constants.ToolCodex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	paused, samples, err := collector.tick(t.Context())
+	if err != nil || len(paused.Accounts) != 1 || requests != 1 || len(samples) != 0 {
+		t.Fatalf("busy tick = %+v, %v, requests=%d, samples=%d", paused, err, requests, len(samples))
+	}
+	row := paused.Accounts[0]
+	previous := first.Accounts[0].Usage
+	if row.State != constants.QuotaCooldown || row.Usage == nil || row.Usage.ObservedAt != previous.ObservedAt ||
+		!sameUsageWindows(row.Usage.Windows, previous.Windows) || collector.series[toolAccount{constants.ToolCodex, "main"}] == nil {
+		t.Fatalf("busy tick lost its prior reading or continuity: %+v", row)
+	}
+}
+
+func TestCodexWatchKeepsNewerStaleCacheOnFailureOrContention(t *testing.T) {
+	chdirTemp(t)
+	for _, busy := range []bool{false, true} {
+		app := testApp(t, nil)
+		quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+		captured := app.Now()
+		now := captured.Add(time.Hour)
+		app.Now = func() time.Time { return now }
+		reset, prior := now.Add(time.Hour), now.Add(-20*time.Minute)
+		rollout := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "main"), "sessions", "rollout.jsonl")
+		writeFile(t, rollout, fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":42,"window_minutes":300,"resets_at":%d}}}}`+"\n",
+			prior.Add(-time.Minute).Format(time.RFC3339Nano), reset.Unix()))
+		if err := os.Chtimes(rollout, now, now); err != nil {
+			t.Fatal(err)
+		}
+		saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
+			Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: captured, ObservedAt: prior,
+			Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 57, ResetsAt: reset}},
+		}}})
+		gets, wantGET := 0, 1
+		if busy {
+			lease := app.acquireQuotaProvider(t.Context(), constants.ToolCodex)
+			if lease == nil {
+				t.Fatal("failed to set up contention")
+			}
+			t.Cleanup(lease.Release)
+			wantGET = 0
+		}
+		app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			gets++
+			return nil, os.ErrPermission
+		})}
+		ticks := make(chan time.Time)
+		close(ticks)
+		code, _ := captureStdout(t, func() int {
+			return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, ticks, quotaFlags{includeLocalUsage: true}, nil)
+		})
+		cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+		entry, _ := cache.byAccount(constants.ToolCodex, "main")
+		if code != constants.ExitOK || gets != wantGET || entry.Origin != constants.UsageOriginRemote || !entry.ObservedAt.Equal(prior) ||
+			len(entry.Windows) != 1 || entry.Windows[0].UsedPercent != 57 {
+			t.Fatalf("busy=%t: watch lost the prior provider reading: %+v, exit=%d, GETs=%d", busy, entry, code, gets)
+		}
+	}
+}
+
+func TestListingFinalClockFallsBackPastFutureAppServerReceipts(t *testing.T) {
+	now := time.Date(2026, time.June, 11, 1, 23, 45, 0, time.UTC)
+	window := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 47, ResetsAt: now.Add(time.Hour)}
+	prior := usageView{
+		Source: constants.UsageSourceCache, ObservedAt: now.Add(-time.Minute), Windows: []usagelimit.Window{window},
+		Delivery: constants.UsageDeliveryCacheReplay, cacheOrigin: constants.UsageOriginRemote,
+	}
+	receipt := managedCodexReceipt{ReceivedAt: now.Add(time.Second), Windows: []usagelimit.Window{window}}
+	replay := receipt.replay(receipt.Windows, receipt.ReceivedAt)
+	replay.appServerFallback = &prior
+	live := receipt.liveView(receipt.ReceivedAt)
+	live.appServerFallback = &replay
+	if got := live.report().withoutFutureQuotaEvidence(now); got == nil || !got.readingAt().Equal(prior.ObservedAt) || got.managedCodexReplay {
+		t.Fatalf("final listing clock did not retain the prior non-resident reading: %+v", got)
+	}
+	registration := account.Account{Tool: constants.ToolCodex, Name: "main"}
+	if got := newQuotaAccountView(registration, replay, credentialState{}, now); !got.ObservedAt.Equal(prior.ObservedAt) ||
+		!got.AppServerReceivedAt.IsZero() || len(got.Windows) != 1 {
+		t.Fatalf("quota listing retained future App Server evidence: %+v", got)
+	}
+	replay.appServerFallback = nil
+	if got := newQuotaAccountView(registration, replay, credentialState{}, now); !got.AppServerReceivedAt.IsZero() || len(got.Windows) != 0 {
+		t.Fatalf("quota listing exposed future-only App Server evidence: %+v", got)
+	}
+}
+
+func TestListingCodexGETUsesCurrentCaptureGeneration(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	captures, err := account.ListForTool(app.Paths.AccountsDir(), constants.ToolCodex)
+	if err != nil || len(captures) != 1 {
+		t.Fatalf("original capture: %+v, %v", captures, err)
+	}
+	ctx := secret.WithReadCache(t.Context())
+	backend := testBackend(t, app)
+	ref := account.SecretRef(constants.ToolCodex, "main", "auth")
+	if _, found, err := secret.Cached(backend).Get(ctx, ref); err != nil || !found {
+		t.Fatalf("original credential: found=%t, error=%v", found, err)
+	}
+	now := app.Now().Add(time.Hour)
+	app.Now = func() time.Time { return now }
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	bearer := jwtWithExp(now.Add(time.Hour))
+	if err := backend.Set(t.Context(), ref, []byte(codexChatGPTAuth("", bearer))); err != nil {
+		t.Fatal(err)
+	}
+	gets := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		gets++
+		if req.Header.Get("Authorization") != "Bearer "+bearer || req.Header.Get("ChatGPT-Account-Id") != "" {
+			t.Error("usage GET did not use the freshly checked historical saved credential")
+		}
+		body := quotaResponse(constants.ToolCodex, 57, now.Add(time.Hour), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	app.accountUsagesProjected(ctx, captures, app.readState().st, claudeUsageLegacy)
+	if gets != 0 {
+		t.Fatal("old capture generation sent a request")
+	}
+	report, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false)
+	if err != nil || gets != 1 || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil || report.Accounts[0].Usage.Windows[0].UsedPercent != 57 {
+		t.Fatalf("current capture without workspace header did not produce a reading: %+v, GETs=%d, error=%v", report, gets, err)
+	}
+}
+
+func TestCancelledListingCodexGETKeepsCooldown(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	gets := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		gets++
+		cancel()
+		return nil, req.Context().Err()
+	})}
+	if _, err := buildLsWithUsage(ctx, app, app.readState(), false, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false); err != nil {
+		t.Fatal(err)
+	}
+	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+	entry, _ := cache.byAccount(constants.ToolCodex, "main")
+	if gets != 1 || !entry.ProbeCapturedAt.Equal(app.Now()) || entry.ProbedAt == nil {
+		t.Fatalf("cancelled GET lost its generation's cooldown: %+v, GETs=%d", entry, gets)
 	}
 }
 
@@ -276,6 +780,50 @@ func TestManagedCodexWatchFallbackPreservesStateAndReceiptLifetime(t *testing.T)
 			}
 		})
 	}
+	t.Run("undated rollout does not displace a verified receipt", func(t *testing.T) {
+		now := received.Add(time.Minute)
+		report := quotaSnapshot{
+			ObservedAt:      now,
+			managedFallback: map[toolAccount]managedCodexReceipt{key: receipt},
+			Accounts: []quotaAccount{{
+				Tool: key.tool, Account: key.account, generation: accountGeneration(receipt.CapturedAt),
+				Usage: usageView{
+					Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile, ObservedAt: now,
+					Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 42}},
+				}.report(),
+			}},
+		}
+		row := &report.Accounts[0]
+		local := row.Usage
+		cached := cachedUsageView(usageEntry{
+			Tool: key.tool, Origin: constants.UsageOriginLocal, ObservedAt: now,
+		}, local.Windows, now).report()
+		for _, previous := range []*usageJSON{local, cached} {
+			row.Usage = previous
+			report.projectManagedCodexFallback()
+			usage := row.Usage
+			if usage.Windows[0].UsedPercent != 51 || !usage.readingAt().Equal(received) {
+				t.Fatalf("watch used the rollout modification time: %+v", usage)
+			}
+		}
+	})
+	t.Run("retained in-memory receipt after file mismatch", func(t *testing.T) {
+		generation := accountGeneration(receipt.CapturedAt)
+		r := managedCodexQuotaReading{generation: generation, view: usageView{
+			Source: constants.UsageSourceAppServer, ObservedAt: received, ResponseAt: received,
+			Delivery: constants.UsageDeliveryRemoteResponse, Windows: receipt.Windows,
+		}}
+		row := quotaAccount{
+			Tool: key.tool, Account: key.account, generation: generation,
+			State: constants.QuotaUnavailable, liveFileFailure: quotaLiveFileUnverified,
+		}
+		r.project(&row, received.Add(time.Second), false)
+		if row.State != constants.QuotaUnavailable || row.liveFileFailure != quotaLiveFileUnverified ||
+			row.Usage == nil || !row.Usage.readingAt().Equal(received) || row.Usage.Windows[0].UsedPercent != 51 ||
+			row.Usage.Observation == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay {
+			t.Fatalf("retained receipt obscured file mismatch or appeared newly sampled: %+v", row)
+		}
+	})
 }
 
 func TestOfficialCodexQuotaRefusesUnverifiedWriterWithoutStartingOne(t *testing.T) {
@@ -626,6 +1174,99 @@ func TestManagedCodexLoginRequiresVerifiedServerAndAccount(t *testing.T) {
 	}
 }
 
+func TestManagedCodexObservationPreservesBudgetForNextAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		reportLogin bool
+		sideMode    string
+		wantLogin   string
+	}{
+		{"listing", false, constants.RunConnectionTerminalLocal, ""},
+		{"watch", true, constants.RunConnectionTerminalLocal, constants.QuotaManagedLoginSignedIn},
+		{"listing with later shared route", false, constants.RunConnectionShared, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			writeFile(t, app.ConfigPath, "version = 1\nautomatic_login_maintenance = true\n")
+			stalledSocket, _ := wsrpctest.ServeEach(t, func(*wsrpctest.Peer) {})
+			sideSocket, sideDone := serveManagedCodexWatch(t, officialQuotaFixturePrincipal(officialQuotaFixtureOtherUser), officialQuotaFixtureResult, false)
+			generations := map[runner.CodexConnectionScope]string{}
+			references := make([]string, 0, 2)
+			report := quotaSnapshot{ObservedAt: app.Now()}
+			for _, route := range []struct{ label, user, socket, mode string }{
+				{"main", officialQuotaFixtureUser, stalledSocket, constants.RunConnectionTerminalLocal},
+				{"side", officialQuotaFixtureOtherUser, sideSocket, tc.sideMode},
+			} {
+				captureOfficialQuotaFixture(t, app, route.label, route.user)
+				home := app.codexSharedRunHome(route.label)
+				payload, _ := quotaLiveLogin(route.user, route.user, officialQuotaFixtureWorkspace, app.Now().Add(-time.Hour))
+				writeFile(t, filepath.Join(home, "auth.json"), string(payload))
+				holdQuotaFixtureLease(t, app, "codex-shared-run-"+route.label)
+				ref := pointOfficialQuotaFixtureAtSocket(t, home, route.socket, os.Getpid(), route.mode)
+				generation := runner.CodexAppServerGeneration(ref, os.Getpid())
+				if generation == "" {
+					t.Fatal("cannot determine the fixture engine generation")
+				}
+				generations[app.codexConnectionScope(route.label)] = generation
+				references = append(references, ref)
+				report.Accounts = append(report.Accounts, quotaAccount{
+					Tool: constants.ToolCodex, Account: route.label, generation: accountGeneration(app.Now()), managedQuotaDue: true,
+				})
+			}
+			original := hasInitializedCodexServer
+			t.Cleanup(func() { hasInitializedCodexServer = original })
+			hasInitializedCodexServer = func(scope runner.CodexConnectionScope, generation, mode string) (bool, error) {
+				return (mode == constants.RunConnectionTerminalLocal || mode == constants.RunConnectionShared) && generations[scope] == generation, nil
+			}
+			wantSideQuota := tc.sideMode == constants.RunConnectionTerminalLocal
+			wantDials := 1
+			wantReceipts := 0
+			if wantSideQuota {
+				wantDials++
+				wantReceipts++
+			}
+			deadline := time.Now().Add(1500 * time.Millisecond)
+			ctx, cancel := context.WithDeadline(t.Context(), deadline)
+			defer cancel()
+			dials := 0
+			app.dialUnix = func(ctx context.Context, network, address string) (net.Conn, error) {
+				probeDeadline, ok := ctx.Deadline()
+				if !ok || dials >= wantDials || address != references[dials] {
+					t.Fatal("unexpected managed Codex dial")
+				}
+				dials++
+				if address == references[0] {
+					if wantSideQuota && !probeDeadline.Before(deadline) {
+						t.Fatalf("first route deadline = %v, want earlier than shared deadline %v", probeDeadline, deadline)
+					}
+					if !wantSideQuota && !probeDeadline.Equal(deadline) {
+						t.Fatalf("only eligible route deadline = %v, want shared deadline %v", probeDeadline, deadline)
+					}
+					return nil, context.DeadlineExceeded
+				}
+				if !probeDeadline.Equal(deadline) {
+					t.Fatalf("second route deadline = %v, want shared deadline %v", probeDeadline, deadline)
+				}
+				return (&net.Dialer{}).DialContext(ctx, network, address)
+			}
+			collector := newQuotaCollector(app)
+			collector.managedCodexReadings = make(map[string]managedCodexQuotaReading)
+			receipts, reversed := collector.observeManagedCodex(ctx, &report, tc.reportLogin)
+			if reversed || len(receipts) != wantReceipts || len(receipts["side"].Windows) != wantReceipts ||
+				report.Accounts[0].managedQuotaAttempted || report.Accounts[1].managedQuotaAttempted != wantSideQuota ||
+				report.Accounts[0].ManagedLogin != "" || report.Accounts[1].ManagedLogin != tc.wantLogin {
+				t.Fatalf("stalled route starved the next account or began a quota request: rows=%+v receipts=%+v", report.Accounts, receipts)
+			}
+			if dials != wantDials {
+				t.Fatalf("probed %d routes, want %d", dials, wantDials)
+			}
+			if wantSideQuota {
+				requireManagedCodexWatchExchange(t, sideDone)
+			}
+		})
+	}
+}
+
 func serveManagedCodexWatch(t *testing.T, principal, quota string, allowEOF bool) (string, <-chan error) {
 	t.Helper()
 	return wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
@@ -742,16 +1383,185 @@ func TestQuotaWatchManagedCodexPrecedesSavedGET(t *testing.T) {
 	}
 }
 
-func TestQuotaWatchManagedCodexReplacesRecentCacheOnRefresh(t *testing.T) {
+func TestListingUsesVerifiedManagedCodexBeforeSavedGET(t *testing.T) {
+	chdirTemp(t)
 	for _, tc := range []struct {
-		name         string
-		withFiveHour bool
+		name, quota, firstSource, replaySource string
+		consent                                bool
+		percent                                float64
+		gets                                   int
 	}{
-		{"weekly-only response", false},
-		{"five-hour reset before second refresh", true},
+		{"verified weekly-only reading", strings.Replace(officialQuotaFixtureResult, `"windowDurationMins":300`, `"windowDurationMins":10080`, 1), constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0},
+		{"weekly reading with a short window elapsed at receipt", `{"accountId":"fixture-workspace","rateLimits":{"primary":{"usedPercent":13,"windowDurationMins":300,"resetsAt":1},"secondary":{"usedPercent":47,"windowDurationMins":10080,"resetsAt":1800000000}}}`, constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0},
+		{"failed quota retains old reading", `{}`, constants.UsageSourceCache, constants.UsageSourceCache, true, 13, 0},
+		{"consent declined uses the saved capture", "", constants.UsageSourceCache, constants.UsageSourceCache, false, 28, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			testManagedCodexWatchRefresh(t, tc.withFiveHour)
+			app := testApp(t, nil)
+			writeFile(t, app.ConfigPath, fmt.Sprintf("version = 1\nautomatic_login_maintenance = %t\n", tc.consent))
+			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+			captured := app.Now()
+			now := captured.Add(time.Hour)
+			prior := now.Add(-20 * time.Minute)
+			app.Now = func() time.Time { return now }
+			reset := now.Add(time.Hour)
+			payload, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, now.Add(time.Hour))
+			if err := testBackend(t, app).Set(t.Context(), account.SecretRef(constants.ToolCodex, "main", "auth"), payload); err != nil {
+				t.Fatal(err)
+			}
+			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
+				Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: captured, ObservedAt: prior,
+				Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 13, ResetsAt: reset}},
+			}}})
+			var done <-chan error
+			if tc.consent {
+				home := app.codexSharedRunHome("main")
+				writeFile(t, filepath.Join(home, "auth.json"), string(payload))
+				holdQuotaFixtureLease(t, app, "codex-shared-run-main")
+				var socket string
+				socket, done = serveManagedCodexWatch(t, officialQuotaFixturePrincipal(officialQuotaFixtureUser), tc.quota, tc.quota == `{}`)
+				current := pointOfficialQuotaFixtureAtSocket(t, home, socket, os.Getpid(), constants.RunConnectionTerminalLocal)
+				observeOfficialQuotaFixtureTerminal(t, app, constants.RunConnectionTerminalLocal, runner.CodexAppServerGeneration(current, os.Getpid()))
+			}
+			gets, dials := 0, 0
+			app.dialUnix = func(ctx context.Context, network, address string) (net.Conn, error) {
+				dials++
+				return (&net.Dialer{}).DialContext(ctx, network, address)
+			}
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				gets++
+				if req.Header.Get("ChatGPT-Account-Id") != officialQuotaFixtureWorkspace {
+					t.Error("saved GET used the wrong capture")
+				}
+				body := quotaResponse(constants.ToolCodex, 28, reset, false)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			read := func(cachedOnly bool) *usageJSON {
+				t.Helper()
+				report, err := buildLsWithUsage(t.Context(), app, app.readState(), cachedOnly, false)
+				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil || len(report.Accounts[0].Usage.Windows) != 1 {
+					t.Fatalf("invalid account report: %+v, error = %v", report, err)
+				}
+				return report.Accounts[0].Usage
+			}
+			if cached := read(true); cached.Windows[0].UsedPercent != 13 || gets != 0 || dials != 0 {
+				t.Fatal("cached-only listing attempted acquisition")
+			}
+			first, again := read(false), read(false)
+			wantDials := 0
+			if tc.consent {
+				wantDials = 1
+				requireManagedCodexWatchExchange(t, done)
+			}
+			if first.Source != tc.firstSource || again.Source != tc.replaySource || first.Windows[0].UsedPercent != tc.percent ||
+				again.Windows[0].UsedPercent != tc.percent || first.ObservedAt != again.ObservedAt || gets != tc.gets || dials != wantDials {
+				t.Fatalf("first = %+v, replay = %+v, GETs = %d, dials = %d", first, again, gets, dials)
+			}
+			if tc.percent == 13 && first.ObservedAt != prior.Format(time.RFC3339) {
+				t.Error("failed quota changed the original observation time")
+			}
+			if tc.firstSource == constants.UsageSourceAppServer {
+				cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+				entry, _ := cache.byAccount(constants.ToolCodex, "main")
+				if entry.ProbedAt != nil {
+					t.Error("successful App Server reading recorded a failed attempt")
+				}
+			}
+		})
+	}
+}
+
+func TestListingManagedCodexChecksCaptureAndFinalClock(t *testing.T) {
+	chdirTemp(t)
+	t.Run("clock rolls back", func(t *testing.T) { testDiscardedListingManagedCodexReceipt(t, false) })
+	t.Run("later GET cancels listing", func(t *testing.T) { testDiscardedListingManagedCodexReceipt(t, true) })
+}
+
+func testDiscardedListingManagedCodexReceipt(t *testing.T, cancelGET bool) {
+	t.Helper()
+	app := testApp(t, nil)
+	writeFile(t, app.ConfigPath, "version = 1\nautomatic_login_maintenance = true\n")
+	captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+	captureOfficialQuotaFixture(t, app, "side", officialQuotaFixtureOtherUser)
+	captured := app.Now()
+	now := captured.Add(time.Hour)
+	side, _ := quotaLiveLogin(officialQuotaFixtureOtherUser, officialQuotaFixtureOtherUser, officialQuotaFixtureWorkspace, now.Add(time.Hour))
+	if err := testBackend(t, app).Set(t.Context(), account.SecretRef(constants.ToolCodex, "side", "auth"), side); err != nil {
+		t.Fatal(err)
+	}
+	var clock atomic.Int64
+	app.Now = func() time.Time { return time.Unix(clock.Load(), 0).UTC() }
+	clock.Store(captured.Add(-time.Second).Unix())
+	payload, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, now.Add(time.Hour))
+	home := app.codexSharedRunHome("main")
+	writeFile(t, filepath.Join(home, "auth.json"), string(payload))
+	holdQuotaFixtureLease(t, app, "codex-shared-run-main")
+	socket, done := serveManagedCodexWatch(t, officialQuotaFixturePrincipal(officialQuotaFixtureUser), officialQuotaFixtureResult, false)
+	mode := constants.RunConnectionTerminalLocal
+	current := pointOfficialQuotaFixtureAtSocket(t, home, socket, os.Getpid(), mode)
+	observeOfficialQuotaFixtureTerminal(t, app, mode, runner.CodexAppServerGeneration(current, os.Getpid()))
+	gets, dials := 0, 0
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	app.dialUnix = func(ctx context.Context, network, address string) (net.Conn, error) {
+		dials++
+		return (&net.Dialer{}).DialContext(ctx, network, address)
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		gets++
+		if cancelGET {
+			cancel()
+			return nil, ctx.Err()
+		}
+		clock.Store(now.Add(-time.Minute).Unix())
+		return nil, os.ErrPermission
+	})}
+	if _, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false); err != nil || gets != 0 || dials != 0 {
+		t.Fatalf("future capture started acquisition: GETs=%d, dials=%d, error=%v", gets, dials, err)
+	}
+	clock.Store(now.Unix())
+	prior := now.Add(-20 * time.Minute)
+	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
+		Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: captured, ObservedAt: prior,
+		Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 13, ResetsAt: now.Add(time.Hour)}},
+	}}})
+	report, err := buildLsWithUsage(ctx, app, app.readState(), false, false)
+	requireManagedCodexWatchExchange(t, done)
+	if err != nil || gets != 1 || dials != 1 || len(report.Accounts) != 2 || report.Accounts[0].Usage == nil ||
+		report.Accounts[0].Usage.Source != constants.UsageSourceCache || report.Accounts[0].Usage.ObservedAt != prior.Format(time.RFC3339) {
+		t.Fatalf("listing exposed a discarded App Server reply: %+v, GETs=%d, dials=%d, error=%v", report, gets, dials, err)
+	}
+	if _, err := os.Stat(app.Paths.ManagedCodexUsageFile()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("listing saved a discarded App Server receipt: %v", err)
+	}
+	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+	entry, _ := cache.byAccount(constants.ToolCodex, "main")
+	if cancelGET {
+		if entry.ProbedAt == nil || !entry.ProbedAt.Equal(now) || !entry.ProbeCapturedAt.Equal(captured) {
+			t.Fatal("cancelled listing lost the completed App Server attempt's cooldown")
+		}
+		watch := newQuotaCollector(app)
+		watch.managedCodexReadings = make(map[string]managedCodexQuotaReading)
+		if _, _, err := watch.tickWithUsage(t.Context(), true, nil); err != nil || gets != 1 || dials != 1 {
+			t.Fatalf("fresh watch ignored the cancelled listing's cooldown: GETs=%d, dials=%d, error=%v", gets, dials, err)
+		}
+	} else if entry.ProbedAt != nil {
+		t.Fatal("clock rollback saved a future cooldown")
+	}
+}
+
+func TestQuotaWatchManagedCodexReplacesRecentCacheOnRefresh(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		withFiveHour   bool
+		firstDialFails bool
+	}{
+		{"weekly-only response", false, false},
+		{"five-hour reset before second refresh", true, false},
+		{"initialized route with a failed first dial", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testManagedCodexWatchRefresh(t, tc.withFiveHour, tc.firstDialFails)
 		})
 	}
 }
@@ -801,7 +1611,7 @@ func TestQuotaWatchManagedCodexFailedRetryReplaysPriorResponse(t *testing.T) {
 		t.Fatalf("first read did not come from App Server: %+v", first)
 	}
 	receivedAt := first.Usage.readingAt()
-	retryAt := collector.attempts[toolAccount{constants.ToolCodex, label}].Add(usageReadingTTL)
+	retryAt := collector.attempts[toolAccount{constants.ToolCodex, label}].at.Add(usageReadingTTL)
 	if usageOld(receivedAt, retryAt) {
 		t.Fatal("fixture did not overlap the request cooldown and receipt freshness")
 	}
@@ -816,8 +1626,9 @@ func TestQuotaWatchManagedCodexFailedRetryReplaysPriorResponse(t *testing.T) {
 		t.Fatalf("failed retry lost the cached value or reported a fresh response: %+v", failed)
 	}
 	report.ObservedAt = receivedAt.Add(-time.Nanosecond)
+	report.Accounts[0].liveFileFailure = quotaLiveFileUnverified
 	collector.discardQuotaClockEvidence(&report, nil)
-	if row := report.Accounts[0]; row.Usage != nil || row.State != constants.ForecastClockReversed || row.ManagedLogin != "" {
+	if row := report.Accounts[0]; row.Usage != nil || row.State != constants.ForecastClockReversed || row.ManagedLogin != "" || row.liveFileFailure != "" {
 		t.Fatalf("clock rollback before publication retained future quota evidence: %+v", row)
 	}
 }
@@ -834,7 +1645,7 @@ func requireManagedCodexWatchExchange(t *testing.T, done <-chan error) {
 	}
 }
 
-func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
+func testManagedCodexWatchRefresh(t *testing.T, withFiveHour, firstDialFails bool) {
 	t.Helper()
 	t.Setenv(constants.QuotaPastWindowsEnv, "1")
 	env := map[string]string{constants.QuotaManagedCodexServerEnv: "1", constants.QuotaManagedLoginEnv: "1", constants.QuotaRefreshGapsEnv: "1"}
@@ -867,9 +1678,15 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
 	mode := constants.RunConnectionTerminalLocal
 	current := pointOfficialQuotaFixtureAtSocket(t, home, socket, os.Getpid(), mode)
 	observeOfficialQuotaFixtureTerminal(t, app, mode, runner.CodexAppServerGeneration(current, os.Getpid()))
+	observedTerminal := hasInitializedCodexServer
+	ready := true
+	hasInitializedCodexServer = func(scope runner.CodexConnectionScope, generation, route string) (bool, error) {
+		initialized, err := observedTerminal(scope, generation, route)
+		return ready && initialized, err
+	}
 	ticks := make(chan time.Time)
 	close(ticks)
-	prevDial := app.dialUnix
+	dial := app.unixDialer()
 	app.dialUnix = func(context.Context, string, string) (net.Conn, error) {
 		t.Fatal("local-only watch dialed a resident engine")
 		return nil, os.ErrPermission
@@ -887,22 +1704,28 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
 		t.Fatalf("default watch status %d: %s%s", code, plain, stderr)
 	}
 	env[constants.QuotaManagedCodexServerEnv], env[constants.QuotaManagedLoginEnv] = "1", "1"
-	app.dialUnix = prevDial
 
-	// Connect the terminal after the first scheduled report, before the activation refresh.
+	// The store publishes its reference before a terminal initializes.
 	ref := filepath.Join(home, codexTUIReference)
-	if err := os.Rename(ref, ref+".pending"); err != nil {
-		t.Fatal(err)
-	}
 	refreshes := 0
+	ready = firstDialFails
+	dialFailed := false
+	app.dialUnix = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if refreshes == 0 && firstDialFails {
+			dialFailed = true
+			return nil, os.ErrNotExist
+		}
+		if refreshes != 1 {
+			t.Fatal("watch dialed before terminal initialization or after its first quota request")
+		}
+		return dial(ctx, network, address)
+	}
 	app.Env.Getenv = func(key string) string {
 		if key == constants.QuotaRefreshGapsEnv {
 			refreshes++
 			switch refreshes {
 			case 1:
-				if err := os.Rename(ref+".pending", ref); err != nil {
-					t.Fatal(err)
-				}
+				ready = true
 			case 2:
 				watchTime = shortReset
 			case 3:
@@ -924,6 +1747,9 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
 	})
 	if code != 0 {
 		t.Fatalf("watch status %d: %s%s", code, stdout, stderr)
+	}
+	if dialFailed != firstDialFails {
+		t.Fatal("the fixture did not reach the expected dial state before refresh")
 	}
 	lines := strings.Split(strings.TrimSpace(stdout), "\n")
 	if len(lines) != 5 {
@@ -996,42 +1822,52 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name, optIn string
-		pastWindows bool
-		run         func() int
+		name         string
+		pastWindows  bool
+		receipt      bool
+		observedTime time.Time
+		run          func() int
 	}{
-		{"ls", "", false, func() int { return runLs(t.Context(), reader, opts) }},
-		{"ls account --cached-only", "", false, func() int { return runLsAccountWithUsage(t.Context(), reader, opts, true) }},
-		{"desktop cached listing", "1", true, func() int { return runLsAccountWithUsage(t.Context(), reader, opts, true) }},
-		{"quota list", "1", false, func() int { return runQuotaAccountView(t.Context(), reader, opts, constants.ToolCodex, false, false) }},
-		{"desktop local-only watch", "1", true, func() int { return runLocalQuotaWatch(t.Context(), reader, opts, ticks, nil) }},
+		{"ls", false, true, now.Truncate(time.Second), func() int { return runLs(t.Context(), reader, opts) }},
+		{"ls codex", false, true, now.Truncate(time.Second), func() int {
+			return runLsTool(t.Context(), reader, opts, lsRequest{target: constants.ToolCodex})
+		}},
+		{"ls account --cached-only", false, true, now.Truncate(time.Second), func() int { return runLsAccountWithUsage(t.Context(), reader, opts, true) }},
+		{"desktop cached listing", true, true, now, func() int { return runLsAccountWithUsage(t.Context(), reader, opts, true) }},
+		{"quota list", false, true, now, func() int { return runQuotaAccountView(t.Context(), reader, opts, constants.ToolCodex, false, false) }},
+		{"local-only watch", false, false, now.Truncate(time.Second), func() int { return runLocalQuotaWatch(t.Context(), reader, opts, ticks, nil) }},
+		{"desktop local-only watch", true, true, now, func() int { return runLocalQuotaWatch(t.Context(), reader, opts, ticks, nil) }},
 	} {
-		t.Setenv(constants.QuotaPastWindowsEnv, tc.optIn)
+		pastWindows := ""
+		if tc.pastWindows {
+			pastWindows = "1"
+		}
+		t.Setenv(constants.QuotaPastWindowsEnv, pastWindows)
+		t.Setenv(constants.QuotaAppServerReceiptEnv, pastWindows)
 		code, stdout, stderr := captureBoth(t, tc.run)
 		var compact bytes.Buffer
 		if err := json.Compact(&compact, []byte(stdout)); err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		result := compact.String()
-		wantTime := now.Format(time.RFC3339)
-		if tc.optIn == "1" {
-			wantTime = now.Format(time.RFC3339Nano)
-		}
 		if code != 0 || !strings.Contains(result, `"used_percent":51`) || !strings.Contains(result, `"cache_replay"`) ||
-			!strings.Contains(result, `"observed_at":"`+wantTime+`"`) ||
+			!strings.Contains(result, `"observed_at":"`+tc.observedTime.Format(time.RFC3339Nano)+`"`) ||
 			strings.Contains(result, `"used_percent":47`) || strings.Contains(result, `"managed_login"`) {
 			t.Errorf("%s returned %d: %s%s", tc.name, code, stdout, stderr)
 		}
 		expectPast := withFiveHour && tc.pastWindows
+		if strings.Contains(result, `"app_server_received_at":"`+now.Format(time.RFC3339Nano)+`"`) != tc.receipt {
+			t.Errorf("%s projected incorrect App Server provenance: %s", tc.name, result)
+		}
 		if strings.Contains(result, `"id":"five_hour"`) != expectPast ||
 			expectPast && !strings.Contains(result, string(shortEvidence)) {
 			t.Errorf("%s projected incorrect five-hour evidence: %s", tc.name, result)
 		}
 	}
-	// A restarted Native watch still displays the receipt on either selection.
-	reader = testAppAtHome(app.Env.Home, map[string]string{constants.QuotaManagedCodexServerEnv: "1"})
+	// A regular restarted watch can display the receipt without the permission to open a server.
 	reader.Now = func() time.Time { return now.Add(10 * time.Minute) }
 	t.Setenv(constants.QuotaPastWindowsEnv, "1")
+	t.Setenv(constants.QuotaAppServerReceiptEnv, "1")
 	for _, active := range []bool{true, false} {
 		_, err := reader.mutateState(func(st *state.State) {
 			if active {
@@ -1052,7 +1888,16 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour bool) {
 		}
 		for _, report := range reports {
 			assertManagedCodexWatchReplay(t, report, now, withFiveHour, active)
+			if !strings.Contains(report, `"app_server_received_at":"`+now.Format(time.RFC3339Nano)+`"`) {
+				t.Errorf("restarted watch lost App Server provenance: %s", report)
+			}
 		}
+	}
+	code, output, stderr := captureBoth(t, func() int {
+		return runQuotaWatchWithUsage(t.Context(), reader, commonOpts{}, ticks, quotaFlags{includeLocalUsage: true}, nil)
+	})
+	if code != 0 || !strings.Contains(output, "Codex App Server") || !strings.Contains(output, now.Local().Format("15:04")) {
+		t.Errorf("human watch lost the original App Server receipt time: %d: %s%s", code, output, stderr)
 	}
 	if readFile(t, reader.Paths.ManagedCodexUsageFile()) != disk {
 		t.Fatal("a display read changed the managed Codex quota receipt")

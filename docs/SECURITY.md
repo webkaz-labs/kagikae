@@ -112,9 +112,12 @@ intended release binary must be verified under its existing signing and
 notarization conditions. The native calls are synchronous, so a Go context
 deadline can prevent the next action but cannot interrupt a call in progress.
 
-The Claude deadline observation reuses the official status response from an
-idle managed-store maintenance check or managed launch preflight. Require the
-same exact Keychain item revision across the observation. Keep the official
+The Claude deadline observation reuses the official status response from
+managed-store maintenance or managed launch preflight. While the account is
+in use, maintenance can observe under shared lifecycle, runtime
+and native store leases. Browser renewal and store selection require the
+exclusive account leases. Require the same exact Keychain item revision
+across the observation. Keep the official
 date or explicit null, observation time and local binding digest in the
 private selector root. Writers serialize publication and retain newer
 observations of the same revision that agree with the current clock.
@@ -317,13 +320,15 @@ records contain no prompts, credentials, environment values or socket paths.
   names a creator; no account id is written to the usage cache, argv, stdout,
   or stderr, and a redaction test pins that. The network read runs only when the cache cannot answer
   (CLI.md § Subscription windows in listings, **One usage request**), at most
-  once per ten minutes for an account whose request failed. It sends the captured access
-  token in the `Authorization` header to `api.anthropic.com` or `chatgpt.com`
+  once per ten minutes for an account whose request failed. An eligible HTTPS
+  read sends the access token in the `Authorization` header to
+  `api.anthropic.com` or `chatgpt.com`
   only, does not follow redirects, and times out after two seconds. The token
   is not written to the usage cache, argv, stdout, or stderr. A redaction test
   pins that. Claude's request uses the `User-Agent` of the verified Claude Code
   release because that endpoint throttles other agents before it returns the
-  windows; the header is not a claim that kae is Claude Code.
+  windows. See [Quota collection](#quota-collection) for the verified Codex
+  App Server and file routes.
 - `codex app-server daemon restart` and `codex app-server daemon version` (the
   managed daemon's own lifecycle commands), `osascript` and `open -b` (the ChatGPT
   app on macOS) run through
@@ -381,7 +386,9 @@ checks and leases above. It identifies an account from the managed file and
 unique registered capture. The capture must be the generation used by the
 current quota report. It rechecks the file after the exchange and connects
 only to the verified engine. It performs initialization and one `account/read`
-with `refreshToken: false`, with a shared two-second budget across the report.
+with `refreshToken: false`. Account observations divide the remaining time
+in a shared two-second budget across candidates with a local server reference.
+Time unused by an earlier observation stays available to later candidates.
 It sends no usage, session or login requests. It does not create a server or
 connect to the real-home upstream daemon. Codex retains control of its own
 discovery and automatic renewal. The only exported evidence is the
@@ -389,9 +396,10 @@ account-scoped state described in [CLI.md](CLI.md) § kae quota Semantics.
 A failed observation supplies no state. The login-only probe runs on scheduled
 reports. Local-only mode runs neither probe.
 
-The regular native and opt-in CLI watches can also read quota from the verified
-App Server. A combined login and quota check reuses one connection and the
-same time budget. It reads the principal on both sides of the quota request and
+The regular native and opt-in CLI watches and ordinary account listings can
+also read quota from the verified App Server. A combined login and quota check
+reuses one connection and a shared time budget. It reads the principal on both
+sides of the quota request and
 requires the exact registered capture generation. The quota RPC is limited to
 terminal-local connections, where the terminal policy rejects account switching,
 and checks existing Codex automatic login maintenance consent immediately before
@@ -401,12 +409,30 @@ request cooldown.
 Eligible saved-login and file routes can run in the same pass if the App Server
 quota request cannot begin. A debounced gap refresh can attempt the first
 resident check even when a recent reading from another source exists.
-The watch saves normalized windows and the original client receipt time in
+The resident check interval starts once the verified terminal-local route
+reaches the status exchange. A gap refresh can use a terminal that finished
+initializing after the previous check.
+Both callers save normalized windows and the original client receipt time in
 a private display cache under the registered label and capture timestamp.
-Listings and the opted-in watch replay this quota for the same capture and
+Listings and regular watches with local usage replay this quota for the same capture and
 retain still-open windows as stale after ten minutes, up to the seven-day
 receipt limit. The watch treats replay as display evidence only. The login
 result stays in memory and the receipt contributes no forecast history.
+The ordinary listing uses the same file checks described below when the
+App Server route could not send a quota request and the saved access token
+has expired. Before a listing or watch sends the saved GET, it verifies the
+current capture generation and canonical secret reference under the Codex tool
+lock. It reads the credential and sends the GET under that lock. Listings and
+watch use the corresponding Claude tool lock to recheck the capture, read the
+canonical saved credential and send its request before recording eligible
+Claude receipt times. A Claude request from a legacy noncanonical capture carries
+no verified receipt timestamps. Listings and watch coordinate Claude and Codex
+acquisition under separate nonblocking
+private locks in the state directory. Watch publishes its baseline before taking
+the locks and then reads current admission evidence. A busy provider keeps its
+display values and defers its cache changes. A provider outside the watch scope
+also keeps its cache entries. Cached-only listings and local-only watches skip
+these locks.
 
 `kae quota claude` is an explicit one-shot request through installed Claude
 Code. The child starts in an empty temporary working directory with its native
@@ -422,6 +448,66 @@ them detached from the registered account list. It saves no provider output,
 cache entry or forecast sample and makes no direct authenticated Claude request
 on this path.
 
+The opt-in managed-store read uses the same SDK requests in a child process
+group. The child's HOME is a new private directory whose only entry is
+`Library/Keychains/login.keychain-db`, a symbolic link to the effective login
+user's exact login Keychain. The system `security` tool then resolves that
+Keychain as the login and default store. No other file in the user's home is
+reachable through HOME. Before creating the link and after the client exits,
+the worker checks that the user's HOME is the effective login user's home and
+verifies the exact path and the presence of the selected item with
+the [unattended login route checks](CREDENTIAL-RULES.md#exact-keychain-address-for-an-unattended-read)
+and without reading the password. A failed check before the start prevents the
+client from starting; a failed check afterwards discards the result. The child
+starts with a private work directory and an empty `CLAUDE_CONFIG_DIR`. `CLAUDE_SECURESTORAGE_CONFIG_DIR` names the
+registration's selected managed store. Kae never reads that store's password.
+Claude Code reads its own Keychain item and fetches the account profile
+with the same credential. Kae reads only that new profile's identity and the
+item's metadata revision. A plaintext credential in the default Claude home
+stays outside the child's HOME and does not block this read. If a plaintext
+file appears in the private HOME or the new configuration directory, the link
+no longer names the verified path, a revision changes, or the identity differs,
+the SDK result is discarded. The
+client runs under a detached kae worker in its own session. The worker
+inherits the shared managed-login lease and an exclusive per-account read
+lease. Before starting the client, the worker checks the named lock files and
+asserts shared and exclusive ownership on the respective inherited descriptors.
+The client does not inherit them. The request names no work directory
+or environment: the worker builds the client's environment and owns the
+client's pipes. It removes only the private work directory it created, after the
+client exits. The caller's deadline, cancellation or exit ends only the
+caller's wait and the worker ignores hangup and interrupt signals, so a running
+managed client does not block the read, a re-login or restore does, and a second
+read of the same store does not start while the worker runs. Claude Code renews
+through a lock in the store, which the stock 2.1.339 client takes before its
+quota reply. While the client holds that lock, or a lock appeared during the
+read whose owner record cannot be attributed, the worker keeps the client's
+input open and never signals it; closing the input during a renewal can lose
+the rotated grant. A lock held by another live client does not block closing.
+One loop supervises the client from its start: without a reply, the worker
+stops it a minute after the last renewal lock it attributed to this read, so a
+client that stalls after its renewal ends is still stopped. After the input
+closes or the client exits, the worker stops the client's process group if
+the exchange or the client has not ended ten seconds after the later of the
+close and the last observed renewal. This covers a client that ignores EOF,
+a client that closes its output but keeps running, and a descendant that
+keeps the output open. A
+client that exited but has not been reaped counts as exited. Its renewal can
+still be in flight in another member of its process group: until the worker's
+runner reaps the exited client, its process ID stays allocated, so its group ID
+still names the client's group. A lock held by a live member of that group,
+including one reparented when the client exited, counts as the client's
+renewal. A newly appeared lock with an inconclusive owner record also delays
+cleanup while a live group member could be renewing. The exchange ends only
+after the leader exits and those renewals end, or after the worker stops an
+unresponsive group. If the runner
+cannot confirm that the group stopped, the worker keeps its work directory
+and holds the leases while the group still has members, for at most ten
+minutes; the runner identifies such a member only by its group. A client that hangs while holding its lock keeps the worker and its
+leases until it exits. A short quiet period without a lock is not treated as
+proof that no renewal will start. A lock or owner record left after group
+supervision, a changed revision, or an expired caller deadline discards the reading.
+
 `kae statusline claude` is an explicit local bridge for Claude Code's documented
 statusline stdin. It accepts at most 1 MiB, extracts only the 5-hour and 7-day
 `rate_limits` windows, and atomically writes the account's `usage-exact.json`
@@ -431,13 +517,15 @@ no provider request and reads only identity metadata from older snapshots
 that lack an identity digest. Input with no valid windows keeps the previous
 record. Input with one valid window stores just that window. Owned callbacks
 serialize updates and retain at most two distinct percentages per current reset
-deadline for the verified registration. If the callbacks alternate in that
+deadline for the verified registration. An elapsed reset cannot replace a
+still-open window of the same registration. If the callbacks alternate in that
 window, the local percentage is withheld. Independently attributed quota can
 supply that window. For display, a historical verified provider response for
-the same capture can supply a still-open disputed window when no current
-statusline percentage for the account is usable. It can also supersede an
-older dated account-owned callback for the same undisputed window. Both require
-a matching future reset and keep the original response time.
+the same capture can supply a still-open disputed window independently of
+the account's other window. It can also supersede an older dated account-owned
+callback for the same undisputed window. A verified provider response can fill
+an omitted callback while the response is fresh or retained. These projections
+require a matching future reset and keep the original response time.
 No session identifier or input payload is retained.
 The command never edits Claude settings or hooks. The user opts in by configuring
 their statusline and must compose an existing custom statusline themselves. The
@@ -507,9 +595,10 @@ recheck saved credentials through the existing backend to verify continuity of
 the watch's previously sampled rows. That recheck uses request fields only in
 memory. By default it leaves the provider cadence and persisted quota data unchanged.
 Reports carry the original sample timestamps and the current projection time.
-With the explicit gap-refresh option, the same collector can attempt a read for
-missing or stale rows through its saved-login routes and existing rate limits.
-The request never carries an account or credential through stdin.
+With gap refresh enabled, the collector can attempt a read for missing or
+stale rows through the saved-login routes and the verified normal Overview file
+routes below. Both use the existing rate limits. An input trigger carries
+only a newline.
 
 The request keeps the existing HTTPS host allowlist (`api.anthropic.com` and
 `chatgpt.com`), two-second client timeout, 1 MiB response read cap and no redirects.
@@ -544,27 +633,25 @@ credential, selection or config write, login, token refresh or keychain
 fallback. Keep credentials and identities out of persistence, logs and reports.
 
 The normal macOS watch can opt into both existing file rules for the selected
-Codex account on scheduled ticks. The in-memory scheduled inventory retains
-the saved-login probes for other accounts. Stdin refreshes in this mode use
-the local/cache projection and the saved-login routes. The selection, store
-configuration, expiry and identity checks for either underlying file route
-apply before the GET. When app startup inherits the same account's canonical
-`kae run` home, shared-file eligibility follows the recorded global selection
-and reads the verified default shared store. The launch home itself supplies
-no credential to this route.
+Codex account. It applies the same selection, store configuration, expiry and
+identity checks on scheduled ticks and on gap-enabled stdin refreshes.
+Provider locking, cache freshness and per-account cooldown apply to both
+triggers. When app startup inherits the same account's canonical `kae run`
+home, shared-file eligibility follows the recorded global selection and reads
+the verified default shared store. The launch home supplies no credential to
+this route.
 
-The provider-enabled macOS watch can also opt into a separate source for an
-inactive Codex registration. Use the existing dedicated shared-config home
-only when the recorded global selection excludes the account and the
-scheduled quota request is eligible. A dated expired capture is required.
-Under the shared state lock, recheck the account registration, selection and
-global fragment. Verify the private store, seed, recorded source home and
-file-backed configuration. Read the private regular credential file and
-compare user and workspace against the capture before using the existing GET.
-The watch leaves the dedicated store unopened during baseline, local-only and
-stdin refresh operations. This source leaves credentials and configuration
-unchanged and uses the same request and response identity rules as the
-selected file sources.
+The provider-enabled macOS watch can also opt into an inactive Codex
+registration's dedicated shared-config home. Require a dated expired capture,
+an eligible scheduled or foreground quota request and a recorded global
+selection that excludes the account. Under the shared state lock, recheck the
+account registration, selection and global fragment. Verify the private store,
+seed, recorded source home and file-backed configuration. Read the private
+regular credential file and compare user and workspace against the capture
+before using the existing GET. Baseline, local-only and cache-only projections
+leave the dedicated store unopened. The source leaves credentials and
+configuration unchanged and uses the selected file source's request and response
+identity checks.
 
 The explicit `--codex-shared-file ACCOUNT` trial selects only the named
 Codex registration. Require the same recorded shared selection in the tick
@@ -837,6 +924,16 @@ an available preservation ID on a write failure. A missing or unusable result
 from either route leaves the managed write unconfirmed. Check the managed
 login before repeating an unconfirmed operation.
 
+Ordinary Codex preparation uses a separate secret for the selected global
+file-backed login. The target includes the default store, registration and
+both existing credential fingerprints. The browser exchange takes place in
+a temporary store and the new grant must be independent of both the saved
+capture and live file when present. Preparation and discard operate on the
+separate pending approval. An unconfirmed preparation write may have replaced
+the previous ordinary approval. Use scoped discard to clear it before a new
+browser approval. Ordinary `apply` reports the verified approval as pending
+until ordinary-store coordination and readback are supported.
+
 A named Codex relogin and the explicit [maintenance watch](CLI.md#login-maintenance-watch)
 can ask a verified kae-managed App Server to refresh its current login over the
 terminal-local route. The server must have the same user, workspace, and
@@ -850,15 +947,18 @@ exits. A failed persistence check leaves the outcome unconfirmed.
 
 Default named relogin and explicit prepared approval can apply a browser
 login to a verified managed terminal-local App Server running stock Codex
-0.172.0. For explicit apply, kae rechecks the preparation deadline and consumes
-the pending secret before replacing the file under the native lock. The official
-approval completes in a separate temporary store. Kae rechecks the initial private
+0.172.0 or 0.173.0. For explicit apply, kae rechecks the preparation deadline and consumes
+the pending secret before replacing the file under the native commit locks.
+The official approval completes in a separate temporary store. Kae rechecks the initial private
 file, saved capture, and authenticated socket peer after approval. The old
 and new credentials must share the verified user and workspace and use
 grants independent of the saved capture and global file login. Kae verifies
 the server's active login owner, preserves the previous private credential,
-and uses the native file lock to replace the unchanged private file while
-retaining that owner. The reload takes place after releasing the write locks.
+and replaces the unchanged private file while retaining that owner. The file
+writer takes the home `auth.lock` followed by the resolved file's
+`auth.json.lock` and rechecks both locks before replacing the file. The reload
+takes place after releasing the write locks. A refresh can exchange a token
+before it takes these commit locks.
 
 These refresh and running-server browser flows check the recorded launch
 source, when present, and the effective global home for shared grants. After
@@ -944,8 +1044,8 @@ owns the limits on how.
 name, argv or pid.** It does not enumerate processes and does not read another
 process's argv. It observes a resident process through the credential probe
 below, the separate session observations (§ Existing Codex session observation
-and § Active Codex turns before a named shared switch),
-`codex app-server daemon version` (doctor and the named shared switch),
+and § Active Codex turns before a shared switch),
+`codex app-server daemon version` (doctor and manual shared switches),
 the report `codex app-server daemon restart` prints, and an `osascript` query
 of whether the app is running. For account switches it acts through two paths:
 
@@ -982,7 +1082,7 @@ exists. Every limit below governs the credential probe:
   `getAuthStatus`, which can return a token, are never sent. kae answers no request
   the server sends.
 - The answer's email, account id and plan are PII. kae compares the account id in
-  memory. A named shared switch also compares the opaque user digests when the
+  memory. A manual shared switch also compares the opaque user digests when the
   daemon supplies its first-party user ID and the saved login proves the same
   claim shape. Kae writes no user or account identifier, email, or plan to
   stdout, stderr, logs, JSON reports, caches
@@ -1019,10 +1119,12 @@ hangup of kae's terminal does not reach it either. A failed restart does not rol
 the switch back. That is not the mixed-state rule of § Mutation Safety Rules,
 which governs files kae writes; the daemon's memory is not one of them.
 
-### Active Codex turns before a named shared switch
+<a id="active-codex-turns-before-a-named-shared-switch"></a>
 
-A named global shared `kae use codex <account>` that can restart its daemon
-checks only the declared real-home socket. When that socket exists, Kae checks
+### Active Codex turns before a shared switch
+
+A manual global shared `kae use` that applies a Codex account and can restart
+its daemon checks only the declared real-home socket. When that socket exists, Kae checks
 current-UID ownership and requires the official `codex app-server daemon
 version` command to report a running PID-managed backend at that socket, with
 `CODEX_HOME` set explicitly to the real home and a five-second command deadline.

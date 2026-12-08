@@ -84,6 +84,7 @@ func runLeasedStdio(ctx context.Context, binary, dir string, env, args []string,
 		}
 	case <-time.After(3 * time.Second):
 		// The detached guard retains the leases until its writer is gone.
+		return ErrOwnedGroupStillRunning
 	}
 	return failure
 }

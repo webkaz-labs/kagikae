@@ -94,7 +94,8 @@ func quotaRecordSnapshot(account string) []byte {
 }
 
 func TestOptionalQuotaRecordTime(t *testing.T) {
-	const recorded = `,"recorded_at":"2026-11-17T00:00:00.123456789Z"`
+	const recordTime = "2026-11-17T00:00:00.123456789Z"
+	const recorded = `,"recorded_at":"` + recordTime + `"`
 	for _, tc := range []struct {
 		name, tool, source, state, observation string
 		localOnly, valid                       bool
@@ -104,9 +105,13 @@ func TestOptionalQuotaRecordTime(t *testing.T) {
 		{"malformed", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown","recorded_at":{"CANARY":true}`, true, false},
 		{"non-UTC", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown","recorded_at":"2026-11-17T09:00:00+09:00"`, true, false},
 		{"after file update", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown","recorded_at":"2026-11-17T00:00:01Z"`, true, false},
-		{"future", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown","recorded_at":"2999-11-17T00:00:00Z"`, true, false},
+		{"future", "codex", "cache", "cache_replay", `"delivery":"cache_replay","time_basis":"unknown","recorded_at":"2999-11-17T00:00:00Z"`, true, false},
 		{"Claude", "claude", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown"` + recorded, true, false},
-		{"cache", "codex", "cache", "cache_replay", `"delivery":"cache_replay","time_basis":"unknown"` + recorded, true, false},
+		{"cached rollout with nanoseconds", "codex", "cache", "cache_replay", `"delivery":"cache_replay","time_basis":"unknown"` + recorded, true, true},
+		{"Claude cache", "claude", "cache", "cache_replay", `"delivery":"cache_replay","time_basis":"unknown"` + recorded, true, false},
+		{"cache with local delivery", "codex", "cache", "cache_replay", `"delivery":"local_file","time_basis":"unknown"` + recorded, false, false},
+		{"cache with client time basis", "codex", "cache", "cache_replay", `"delivery":"cache_replay","time_basis":"client_response"` + recorded, false, false},
+		{"cache after file update", "codex", "cache", "cache_replay", `"delivery":"cache_replay","time_basis":"unknown","recorded_at":"2026-11-17T00:00:01Z"`, true, false},
 		{"remote response", "codex", "cache", "sampled", `"delivery":"remote_response","time_basis":"client_response","at":"2026-11-17T00:00:00Z"` + recorded, false, false},
 		{"local with response time", "codex", "local", "unavailable", `"delivery":"local_file","time_basis":"unknown","at":"2026-11-17T00:00:00Z"` + recorded, false, false},
 	} {
@@ -127,7 +132,11 @@ func TestOptionalQuotaRecordTime(t *testing.T) {
 			a := testApp()
 			for _, usage := range []*Reading{s.Accounts[0].Usage, rows[0].Usage} {
 				at := a.quotaEvidenceTime(usage, time.RFC3339Nano)
-				if got := strings.HasPrefix(at, "Recorded at "); got != tc.valid {
+				want := time.Time{}
+				if tc.valid {
+					want = mustQuotaTestTime(t, recordTime)
+				}
+				if strings.HasPrefix(at, "Recorded at ") != tc.valid || !usage.recordedAt().Equal(want) {
 					t.Errorf("reading time = %q", at)
 				}
 				if !usage.ObservedAt.Equal(mustQuotaTestTime(t, mtime)) || len(usage.Windows) != 1 || usage.Windows[0].Used != 100 {
@@ -145,6 +154,46 @@ func mustQuotaTestTime(t *testing.T, value string) time.Time {
 		t.Fatal(err)
 	}
 	return at
+}
+
+func TestAppServerReceiptEvidence(t *testing.T) {
+	const recv = `2026-11-17T00:00:00.123456789Z`
+	for _, tc := range []struct {
+		name, tool, receivedAt string
+		valid                  bool
+	}{
+		{"Codex receipt", "codex", recv, true},
+		{"foreign tool", "claude", recv, false},
+		{"after snapshot", "codex", "2026-11-17T00:00:02Z", false},
+		{"mismatched time", "codex", "2026-11-16T23:59:59Z", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const recorded = "2026-11-16T23:40:00Z"
+			observation := fmt.Sprintf(`{"delivery":"cache_replay","time_basis":"unknown","app_server_received_at":%q,"recorded_at":%q}`, tc.receivedAt, recorded)
+			account := fmt.Sprintf(quotaRecordAccount, tc.tool, "cache_replay", "cache", "2026-11-17T00:00:00Z", observation)
+			snapshot, err := decodeQuota(quotaRecordSnapshot(account))
+			if err != nil || !snapshot.validLocalOnly() {
+				t.Fatalf("display-only replay: %v", err)
+			}
+			rows, err := decode([]byte(`{"schema_version":1,"accounts":[` + account + `]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := testApp()
+			for _, reading := range []*Reading{snapshot.Accounts[0].Usage, rows[0].Usage} {
+				label := a.quotaEvidenceTime(reading, time.RFC3339Nano)
+				want := reading.ObservedAt
+				if !tc.valid && tc.tool == "codex" {
+					want = mustQuotaTestTime(t, recorded)
+				}
+				if strings.HasPrefix(label, a.text("quotaAppServerReceived")) != tc.valid ||
+					reading.Observation.hasResponseBy(snapshot.ObservedAt) || len(reading.Windows) != 1 ||
+					(reading.displayFreshness() == readingFreshness) != tc.valid || !reading.displayObservationTime().Equal(want) {
+					t.Fatalf("receipt changed reading or new response evidence: %q, %+v", label, reading)
+				}
+			}
+		})
+	}
 }
 
 func TestCollectionPreferences(t *testing.T) {

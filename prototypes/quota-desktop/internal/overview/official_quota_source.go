@@ -27,6 +27,9 @@ func readOfficialQuota(ctx context.Context, binary, tool string, run runner.Read
 	result, err := run(ctx, runner.ReadRequest{
 		Binary: binary, Dir: filepath.Dir(binary), Args: []string{"quota", tool, "--json"},
 	})
+	if failure, ok := err.(runner.OfficialQuotaFailure); ok && tool == "claude" && ctx.Err() == nil {
+		return officialQuotaReading{}, failure
+	}
 	if ctx.Err() != nil || err != nil || result.ExitCode != 0 || len(result.Stdout) > 1<<20 {
 		return officialQuotaReading{}, errRead
 	}
@@ -71,10 +74,11 @@ func decodeOfficialQuota(raw []byte, tool string, now time.Time) (officialQuotaR
 			return officialQuotaReading{}, errRead
 		}
 		w := Window{ID: item.ID, Used: *item.Used, Minutes: item.Minutes}
-		if item.Reset != nil && (item.Reset.Kind() != jsontext.KindString || json.Unmarshal(item.Reset, &w.ResetsAt) != nil) {
+		if item.Reset != nil && (item.Reset.Kind() != jsontext.KindString || json.Unmarshal(item.Reset, &w.ResetsAt) != nil ||
+			tool == "claude" && w.ResetsAt.IsZero()) {
 			return officialQuotaReading{}, errRead
 		}
-		if tool == "claude" && (w.ResetsAt.IsZero() || (w.Minutes != 300 && w.Minutes != 10080)) {
+		if tool == "claude" && w.Minutes != 300 && w.Minutes != 10080 {
 			return officialQuotaReading{}, errRead
 		}
 		if !validQuotaWindow(w) || w.Minutes == 300 && w.ID != "five_hour" || w.Minutes == 10080 && w.ID != "seven_day" ||

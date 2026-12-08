@@ -44,6 +44,12 @@ func reloginReviewTargetID(target, selector string) string {
 }
 
 func (app *App) reloginReviewTargetParts(ctx context.Context, tool, name string) (target, selector string) {
+	if ordinary, ok := ctx.Value(ordinaryCodexReloginTargetKey{}).(ordinaryCodexReloginReview); ok && tool == constants.ToolCodex {
+		if name == ordinary.name && ordinary.current(ctx) {
+			return ordinary.reviewID(), ""
+		}
+		return "", ""
+	}
 	dataDir, err := app.claudeNativeDataDir()
 	if err != nil || ctx.Err() != nil {
 		return "", ""

@@ -139,7 +139,7 @@ func claudeStatuslineAccount(ctx context.Context, p paths.Paths, name, configPat
 
 func (app *App) recordClaudeSharedSelection(st *state.State, name string) {
 	home := app.Env.Getenv(isolationEnvVar(constants.ToolClaude))
-	if name == "" || (home != "" && !filepath.IsAbs(home)) || app.isKaeManagedHome(home) ||
+	if name == "" || (home != "" && !filepath.IsAbs(home)) || app.isKaeManagedHomeOverride(home) ||
 		app.Env.Getenv(credentialEnvVar(constants.ToolClaude)) != "" {
 		st.ClaudeSharedSelection = nil
 		return
@@ -240,7 +240,7 @@ func formatClaudeStatusline(input []byte, now time.Time, destination func() clau
 	if err != nil {
 		return "", l10n.Errorf("cannot write Claude statusline usage")
 	}
-	parts := append(usagelimit.Parts(reading.Windows, now), conflictParts(reading.Conflicts, now)...)
+	parts := append(usagelimit.Parts(reading.Windows, now), conflictParts(reading.Conflicts, now, false)...)
 	var values []string
 	for _, part := range parts {
 		values = append(values, part.Text())

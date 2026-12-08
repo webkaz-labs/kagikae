@@ -153,6 +153,116 @@ func TestSubscriptionUsageComparesWindowsOnOneAccountRow(t *testing.T) {
 	}
 }
 
+func TestSubscriptionUsageCodexOnlyPrimaryColumns(t *testing.T) {
+	windows := limitCellWindows()
+	short, weekly := windows[0], windows[1]
+	other := usagelimit.Window{ID: "window_90", Minutes: 90, UsedPercent: 50}
+	for _, tc := range []struct {
+		name       string
+		main, side []usagelimit.Window
+		otherTool  bool
+		want       string
+		mainValue  string
+	}{
+		{name: "weekly only", main: []usagelimit.Window{weekly, other}, side: []usagelimit.Window{weekly}, want: "Tool Account 7d Other windows Reading age"},
+		{name: "five hours only", main: []usagelimit.Window{short}, want: "Tool Account 5h Reading age", mainValue: "16% (2h13m)"},
+		{name: "both across rows", main: []usagelimit.Window{short}, side: []usagelimit.Window{weekly}, want: "Tool Account 5h 7d Reading age"},
+		{name: "neither", main: []usagelimit.Window{other}, want: "Tool Account 5h 7d Other windows Reading age"},
+		{name: "mixed tools", main: []usagelimit.Window{weekly}, otherTool: true, want: "Tool Account 5h 7d Reading age"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTerminalColumns(t, 0)
+			items := []accountItem{
+				{Tool: constants.ToolCodex, Account: "main", Active: true, Usage: &usageJSON{Windows: tc.main}},
+				{Tool: constants.ToolCodex, Account: "side"},
+				{Tool: constants.ToolCodex, Account: "alt"},
+			}
+			if len(tc.side) > 0 {
+				items[1].Usage = &usageJSON{Windows: tc.side}
+			}
+			if tc.otherTool {
+				items[2].Tool = constants.ToolClaude
+			}
+			_, out := captureStdout(t, func() int { printSubscriptionUsage(items, limitCellNow, false, false); return 0 })
+			lines := strings.Split(strings.TrimSpace(out), "\n")
+			if len(lines) != 5 || strings.Join(strings.Fields(lines[1]), " ") != tc.want || !strings.Contains(lines[4], "no reading") {
+				t.Fatalf("want columns %q and retained unread account:\n%s", tc.want, out)
+			}
+			if !strings.Contains(lines[2], tc.mainValue) {
+				t.Errorf("missing %q in the first account row: %s", tc.mainValue, lines[2])
+			}
+		})
+	}
+}
+
+func TestSubscriptionUsageCodexOnlyWeeklyKeepsReadingDetails(t *testing.T) {
+	withLocalTimezone(t, time.FixedZone("JST", 9*60*60))
+	items := []accountItem{
+		{Tool: constants.ToolCodex, Account: "main", Active: true, Usage: &usageJSON{
+			ObservedAt: limitCellNow.Add(-22*time.Hour - 13*time.Minute).Format(time.RFC3339),
+			Windows:    append(limitCellWindows()[1:], usagelimit.Window{ID: "window_90", Minutes: 90, UsedPercent: 50}),
+		}},
+		{Tool: constants.ToolCodex, Account: "side"},
+	}
+	for _, tc := range []struct {
+		name    string
+		columns int
+		full    bool
+		want    []string
+	}{
+		{name: "wide full", full: true, want: []string{"Tool Account 7d Other windows Reading age", "95% (3d4h, 2026-10-02 Fri 23:00 +09:00)"}},
+		{name: "narrow default", columns: 34, want: []string{"7d 95% (3d4h)"}},
+		{name: "narrow full", columns: 34, full: true, want: []string{"7d 95% (3d4h)", "7d reset 2026-10-02 Fri 23:00 +09:00"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTerminalColumns(t, tc.columns)
+			_, out := captureStdout(t, func() int { printSubscriptionUsage(items, limitCellNow, true, tc.full); return 0 })
+			plain := stripANSI(out)
+			if strings.Contains(plain, "5h") || !strings.Contains(out, "\x1b[33m95%\x1b[0m") {
+				t.Fatalf("expected only the weekly column and a colored reading:\n%s", out)
+			}
+			normalized := strings.Join(strings.Fields(plain), " ")
+			for _, want := range append(tc.want, "codex main *", "90m 50%", "22h13m ago", "no reading") {
+				if !strings.Contains(normalized, want) {
+					t.Errorf("missing %q:\n%s", want, plain)
+				}
+			}
+			for _, line := range strings.Split(plain, "\n")[2:] {
+				if tc.columns > 0 && displayWidth(line) > tc.columns {
+					t.Errorf("line exceeds %d columns: %q", tc.columns, line)
+				}
+			}
+		})
+	}
+}
+
+func TestSubscriptionUsageCodexOnlyFullFitsWithoutSpaceForResetLabel(t *testing.T) {
+	withLocalTimezone(t, time.UTC)
+	items := []accountItem{{Tool: constants.ToolCodex, Account: "main", Usage: &usageJSON{Windows: []usagelimit.Window{{
+		ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 0, ResetsAt: limitCellNow.Add(time.Minute),
+	}}}}}
+	for _, tc := range []struct {
+		language string
+		columns  int
+	}{{"en", 12}, {"ja", 15}} {
+		t.Run(tc.language, func(t *testing.T) {
+			if tc.language == "ja" {
+				l10ntest.UseJapanese(t)
+			}
+			withTerminalColumns(t, tc.columns)
+			_, out := captureStdout(t, func() int { printSubscriptionUsage(items, limitCellNow, false, true); return 0 })
+			for _, line := range strings.Split(strings.TrimSpace(out), "\n")[1:] {
+				if displayWidth(line) > tc.columns {
+					t.Errorf("line exceeds %d columns: %q", tc.columns, line)
+				}
+			}
+			if strings.Contains(out, "5h") || !strings.Contains(out, "0%") || !strings.Contains(out, "+00:00") {
+				t.Fatalf("expected only the weekly reading with reset details:\n%s", out)
+			}
+		})
+	}
+}
+
 func TestSubscriptionUsageShowsKnownResetBesideWeekly(t *testing.T) {
 	l10ntest.UseJapanese(t)
 	withTerminalColumns(t, 48)
@@ -161,21 +271,93 @@ func TestSubscriptionUsageShowsKnownResetBesideWeekly(t *testing.T) {
 		Windows: windows[1:],
 		Conflicts: []usagelimit.WindowConflict{{
 			ID: windows[0].ID, Reason: constants.QuotaStatuslineConflict, ResetsAt: windows[0].ResetsAt,
+			LastCallback: &usagelimit.CallbackReading{UsedPercent: 38, ObservedAt: limitCellNow.Add(-20 * time.Minute)},
 		}},
 	}}}
 	_, out := captureStdout(t, func() int {
 		printSubscriptionUsage(items, limitCellNow, false, true)
 		return 0
 	})
-	if strings.Contains(out, "不一致") {
-		t.Fatalf("unexpected visible conflict label:\n%s", out)
+	if strings.Contains(out, "不一致") || !strings.Contains(out, "5h 20m 前") {
+		t.Fatalf("expected callback age and compact account display:\n%s", out)
 	}
 	for _, line := range strings.Split(out, "\n") {
-		if strings.Contains(line, "- (2h13m)") && strings.Contains(line, "95% (3d4h)") {
+		if strings.Contains(line, "38% · 前回 (2h13m)") && strings.Contains(line, "95% (3d4h)") {
 			return
 		}
 	}
 	t.Fatalf("the disputed and weekly windows should share a line:\n%s", out)
+}
+
+func TestSubscriptionUsageLabelsSeparateWindowAgesWithoutWideningQuotaCells(t *testing.T) {
+	l10ntest.UseJapanese(t)
+	withLocalTimezone(t, time.FixedZone("JST", 9*60*60))
+	withTerminalColumns(t, 0)
+	windows := limitCellWindows()
+	items := []accountItem{{Tool: "claude", Account: "main", Usage: &usageJSON{
+		ObservedAt: limitCellNow.Add(-24 * time.Hour).Format(time.RFC3339),
+		Windows:    windows[1:],
+		StatuslineFallback: &statuslineFallback{
+			Window: windows[0], ObservedAt: limitCellNow.Add(-3 * time.Minute),
+		},
+	}}}
+	_, brief := captureStdout(t, func() int {
+		printSubscriptionUsage(items, limitCellNow, false, false)
+		return 0
+	})
+	if got := strings.Join(strings.Fields(strings.TrimSpace(brief)), " "); !strings.Contains(got, "claude main 16% (2h13m) 95% (3d4h) 7d 1d0h 前") {
+		t.Fatalf("brief quota cells and age =\n%s", brief)
+	}
+	_, full := captureStdout(t, func() int {
+		printSubscriptionUsage(items, limitCellNow, false, true)
+		return 0
+	})
+	if !strings.Contains(full, "5h 3m 前 · 7d 1d0h 前") || strings.Contains(full, "端末内の利用枠の記録") {
+		t.Fatalf("full quota ages =\n%s", full)
+	}
+}
+
+func TestSubscriptionUsageKeepsEachWindowsReadingAge(t *testing.T) {
+	withTerminalColumns(t, 0)
+	windows := limitCellWindows()
+	hourAgo := limitCellNow.Add(-time.Hour)
+	fiveMinutesAgo := limitCellNow.Add(-5 * time.Minute)
+	for _, tc := range []struct {
+		name  string
+		view  usageView
+		prior []quotaPreviousPeriod
+	}{
+		{
+			name: "independently recorded statusline windows",
+			view: usageView{Windows: windows, ObservedAt: hourAgo, statuslineWindowAt: map[string]time.Time{
+				constants.UsageWindowFiveHour: fiveMinutesAgo,
+				constants.UsageWindowSevenDay: hourAgo,
+			}},
+		},
+		{
+			name:  "current five hour with earlier weekly reading",
+			view:  usageView{Windows: windows[:1], ObservedAt: fiveMinutesAgo},
+			prior: []quotaPreviousPeriod{{Window: windows[1], ObservedAt: hourAgo}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			items := []accountItem{{Tool: constants.ToolClaude, Account: "main", Usage: tc.view.report(), QuotaPreviousPeriods: tc.prior}}
+			_, brief := captureStdout(t, func() int {
+				printSubscriptionUsage(items, limitCellNow, false, false)
+				return 0
+			})
+			if !strings.Contains(brief, "7d 1h0m ago") || strings.Contains(brief, "5h 5m ago") {
+				t.Fatalf("compact reading ages are not scoped to their windows:\n%s", brief)
+			}
+			_, full := captureStdout(t, func() int {
+				printSubscriptionUsage(items, limitCellNow, false, true)
+				return 0
+			})
+			if !strings.Contains(full, "5h 5m ago · 7d 1h0m ago") {
+				t.Fatalf("both windows need their original age:\n%s", full)
+			}
+		})
+	}
 }
 
 func TestSubscriptionUsageColorsPercentAndDimsResetAndAge(t *testing.T) {

@@ -2,16 +2,726 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
+func TestClaudeVerifiedSiblingAcrossQuotaReads(t *testing.T) {
+	chdirTemp(t)
+	t.Run("legacy singular cache", func(t *testing.T) {
+		const tool, name = constants.ToolClaude, "main"
+		app := testApp(t, map[string]string{constants.QuotaPreviousPeriodsEnv: "1"})
+		start := time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
+		app.Now = func() time.Time { return start }
+		saveQuotaWatchClaudeCapture(t, app, name, account.SecretRef(tool, name, credentialArtifactName(tool)))
+		app.Now = func() time.Time { return start.Add(time.Minute) }
+		writeFile(t, app.Paths.UsageCacheFile(), `{
+			"schema_version": 1,
+			"entries": [{
+				"tool": "claude", "account": "main", "origin": "remote",
+				"observed_at": "2026-06-11T01:23:47Z",
+				"captured_at": "2026-06-11T01:23:45Z",
+				"response_at": "2026-06-11T01:23:48Z",
+				"snapshot_at": "2026-06-11T01:23:49Z",
+				"windows": [{"id":"five_hour","minutes":300,"used_percent":14,"resets_at":"2026-06-11T05:23:45Z"}],
+				"claude_capture_verified": true,
+				"claude_previous_period": {
+					"window": {"id":"seven_day","minutes":10080,"used_percent":41,"resets_at":"2026-06-17T01:23:45Z"},
+					"observed_at": "2026-06-11T01:23:46Z",
+					"captured_at": "2026-06-11T01:23:45Z"
+				}
+			}]
+		}`)
+		items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), true, false)
+		want := quotaPreviousPeriod{
+			Window:     usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 41, ResetsAt: start.Add(6 * 24 * time.Hour)},
+			ObservedAt: start.Add(time.Second),
+		}
+		if err != nil || len(items) != 1 || items[0].Usage == nil || usagelimit.Format(items[0].Usage.Windows) != "5h 14%" ||
+			!slices.Equal(items[0].QuotaPreviousPeriods, []quotaPreviousPeriod{want}) {
+			t.Fatalf("legacy singular cache projection = %+v, err=%v", items, err)
+		}
+	})
+	for _, firstReader := range []string{"listing", "watch"} {
+		t.Run(firstReader, func(t *testing.T) {
+			const tool, name = constants.ToolClaude, "main"
+			app := testApp(t, map[string]string{constants.QuotaPreviousPeriodsEnv: "1"})
+			start := app.Now()
+			now := start
+			app.Now = func() time.Time { return now }
+			ref := account.SecretRef(tool, name, credentialArtifactName(tool))
+			saveQuotaWatchClaudeCapture(t, app, name, ref)
+			if err := testBackend(t, app).Set(t.Context(), ref, []byte(endOfLifeClaudeCred(start, 24*time.Hour, quotaTokenCanary))); err != nil {
+				t.Fatal(err)
+			}
+			five, weekly := start.Add(4*time.Hour), start.Add(6*24*time.Hour)
+			want := quotaPreviousPeriod{Window: usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 41, ResetsAt: weekly}, ObservedAt: start.Add(time.Second)}
+			body := fmt.Sprintf(`{"five_hour":{"utilization":14,"resets_at":%q},"seven_day":{"utilization":41,"resets_at":%q}}`, five.Format(time.RFC3339), weekly.Format(time.RFC3339))
+			calls := 0
+			advance := time.Second
+			status := http.StatusOK
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				calls++
+				now = now.Add(advance)
+				if req.Method != http.MethodGet || !usageRequestAllowed(req) || req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary {
+					t.Error("wrong saved-capture GET boundary")
+				}
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			list := func(app *App, cachedOnly bool) accountItem {
+				t.Helper()
+				items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), cachedOnly, false)
+				if err != nil || len(items) != 1 {
+					t.Fatalf("account listing rows=%d error=%v", len(items), err)
+				}
+				return items[0]
+			}
+			collector := newQuotaCollector(app)
+			read := func(samples ...quotaHistorySample) (accountItem, []quotaHistorySample) {
+				t.Helper()
+				if firstReader == "listing" {
+					return list(app, false), nil
+				}
+				report, points, err := collector.tickWithUsage(t.Context(), true, nil)
+				if err != nil || len(report.Accounts) != 1 {
+					t.Fatalf("watch rows=%d error=%v", len(report.Accounts), err)
+				}
+				report.addPreviousClaudePeriods(samples, false)
+				row := report.Accounts[0]
+				return accountItem{Usage: row.Usage, QuotaPreviousPeriods: row.QuotaPreviousPeriods, QuotaGeneration: row.QuotaGeneration}, points
+			}
+			first, _ := read()
+			if first.Usage == nil || usagelimit.Format(first.Usage.Windows) != "5h 14% · 7d 41%" || first.QuotaPreviousPeriods != nil {
+				t.Fatalf("first response = %+v", first)
+			}
+			advance = 0
+			check := func(row accountItem) {
+				t.Helper()
+				if row.Usage == nil || usagelimit.Format(row.Usage.Windows) != "5h 18%" || row.Usage.StatuslineFallback != nil ||
+					!slices.Equal(row.QuotaPreviousPeriods, []quotaPreviousPeriod{want}) || row.QuotaGeneration != accountGeneration(start) {
+					t.Errorf("partial response lost or promoted the verified sibling: usage=%+v previous=%+v generation=%q", row.Usage, row.QuotaPreviousPeriods, row.QuotaGeneration)
+				}
+			}
+			body = quotaResponse(tool, 18, five, false)
+			for range 2 {
+				now = now.Add(usageReadingTTL)
+				partial, points := read()
+				check(partial)
+				for _, p := range points {
+					if p.Window.ID != constants.UsageWindowFiveHour {
+						t.Fatalf("retained sibling entered history: %+v", p)
+					}
+				}
+			}
+			if calls != 3 {
+				t.Fatalf("%d GETs, want 3", calls)
+			}
+			if _, err := os.Stat(app.quotaHistoryFile()); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("restart fixture unexpectedly has quota history: %v", err)
+			}
+			reopened := testAppAtHome(app.Env.Home, map[string]string{constants.QuotaPreviousPeriodsEnv: "1"})
+			reopened.Now = app.Now
+			check(list(reopened, true))
+			ticks := make(chan time.Time)
+			close(ticks)
+			code, raw := captureStdout(t, func() int {
+				return runLocalQuotaWatch(t.Context(), reopened, commonOpts{Format: formatJSON}, ticks, nil)
+			})
+			var snapshot quotaSnapshot
+			if code != constants.ExitOK || json.Unmarshal([]byte(raw), &snapshot) != nil || len(snapshot.Accounts) != 1 {
+				t.Fatalf("request-free watch did not reopen the cache: %s", raw)
+			}
+			row := snapshot.Accounts[0]
+			check(accountItem{Usage: row.Usage, QuotaPreviousPeriods: row.QuotaPreviousPeriods, QuotaGeneration: row.QuotaGeneration})
+			if len(row.Forecasts) != 0 {
+				t.Fatalf("request-free watch forecasted from the sibling: %+v", row.Forecasts)
+			}
+			now = now.Add(usageReadingTTL)
+			local := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, name), "usage-exact.json")
+			writeFile(t, local, fmt.Sprintf(`{"fiveHour":{"usedPercent":19,"resetsAt":%d}}`, five.Unix()))
+			if err := os.Chtimes(local, now, now); err != nil {
+				t.Fatal(err)
+			}
+			status = http.StatusServiceUnavailable
+			afterFailure, _ := read()
+			if afterFailure.Usage == nil || usagelimit.Format(afterFailure.Usage.Windows) != "5h 19%" ||
+				!slices.Equal(afterFailure.QuotaPreviousPeriods, []quotaPreviousPeriod{want}) {
+				t.Errorf("local priority or retained weekly window was lost: %+v", afterFailure)
+			}
+			if reopenedRow := list(reopened, true); !slices.Equal(reopenedRow.QuotaPreviousPeriods, []quotaPreviousPeriod{want}) {
+				t.Errorf("local cache projection removed the retained weekly window: %+v", reopenedRow.QuotaPreviousPeriods)
+			}
+			now = now.Add(usageReadingTTL)
+			writeFile(t, local, fmt.Sprintf(`{"fiveHour":{"usedPercent":20,"resetsAt":%d}}`, now.Add(-time.Second).Unix()))
+			if err := os.Chtimes(local, now, now); err != nil {
+				t.Fatal(err)
+			}
+			afterReset, _ := read()
+			for _, projected := range []accountItem{afterReset, list(reopened, true)} {
+				if projected.Usage != nil && len(projected.Usage.Windows) != 0 ||
+					!slices.Equal(projected.QuotaPreviousPeriods, []quotaPreviousPeriod{want}) {
+					t.Errorf("elapsed local evidence revived the primary or lost the sibling: %+v", projected)
+				}
+			}
+			if err := os.Remove(local); err != nil {
+				t.Fatal(err)
+			}
+			if firstReader == "listing" {
+				now = now.Add(usageReadingTTL)
+				callsBefore := calls
+				read()
+				read()
+				if calls != callsBefore+1 {
+					t.Fatalf("failed refresh after local file removal made %d requests, want 1", calls-callsBefore)
+				}
+			}
+			status = http.StatusOK
+			beforeExpiry := now
+			now = weekly
+			elapsed := list(reopened, true)
+			if !slices.Equal(elapsed.QuotaPreviousPeriods, []quotaPreviousPeriod{want}) {
+				t.Errorf("cache lost the original reset evidence: %+v", elapsed.QuotaPreviousPeriods)
+			}
+			_, text := captureStdout(t, func() int { printSubscriptionUsage([]accountItem{elapsed}, now, false, false); return 0 })
+			if !strings.Contains(text, "quota window reset") || strings.Contains(text, "41%") {
+				t.Errorf("expired sibling appeared as an open percentage: %s", text)
+			}
+			now = want.ObservedAt.Add(quotaHistoryRetention)
+			if got := list(reopened, true).QuotaPreviousPeriods; len(got) != 0 {
+				t.Fatalf("past-retention cache returned an expired sibling: %+v", got)
+			}
+			now = beforeExpiry
+			priorPoint := quotaHistorySample{Tool: tool, Account: name, AccountGeneration: accountGeneration(start), Sample: usagelimit.Sample{At: want.ObservedAt, Window: want.Window}}
+			history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{priorPoint}}
+			if err := writeQuotaHistory(app.quotaHistoryFile(), &history, now); err != nil {
+				t.Fatal(err)
+			}
+			deadline := now.Add(usageReadingTTL + time.Second)
+			advance = 2 * time.Second
+			body = fmt.Sprintf(`{"five_hour":{"utilization":18,"resets_at":%q},"seven_day":{"utilization":42,"resets_at":%q}}`, five.Format(time.RFC3339), deadline.Format(time.RFC3339))
+			resetReceipt := quotaPreviousPeriod{
+				Window:     usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 42, ResetsAt: deadline},
+				ObservedAt: now.Add(usageReadingTTL + advance),
+			}
+			for _, response := range []string{body, quotaResponse(tool, 18, five, false)} {
+				body = response
+				now = now.Add(usageReadingTTL)
+				row, _ := read(priorPoint)
+				for _, projected := range []accountItem{row, list(reopened, true)} {
+					if projected.Usage == nil || usagelimit.Format(projected.Usage.Windows) != "5h 18%" ||
+						!slices.Equal(projected.QuotaPreviousPeriods, []quotaPreviousPeriod{resetReceipt}) || projected.QuotaGeneration != accountGeneration(start) {
+						t.Errorf("the explicit elapsed reset did not replace earlier weekly evidence: %+v", projected)
+					}
+				}
+				advance = 0
+			}
+			ticks = make(chan time.Time)
+			close(ticks)
+			code, raw = captureStdout(t, func() int {
+				return runLocalQuotaWatch(t.Context(), reopened, commonOpts{Format: formatJSON}, ticks, nil)
+			})
+			var watched quotaSnapshot
+			if code != constants.ExitOK || json.Unmarshal([]byte(raw), &watched) != nil || len(watched.Accounts) != 1 ||
+				!slices.Equal(watched.Accounts[0].QuotaPreviousPeriods, []quotaPreviousPeriod{resetReceipt}) {
+				t.Fatalf("local watch did not emit the elapsed weekly reset: %s", raw)
+			}
+			code, raw = captureStdout(t, func() int {
+				return runLsAccountWithUsage(t.Context(), reopened, commonOpts{Format: formatJSON}, true)
+			})
+			var listed lsReport
+			if code != constants.ExitOK || json.Unmarshal([]byte(raw), &listed) != nil || len(listed.Accounts) != 1 ||
+				!slices.Equal(listed.Accounts[0].QuotaPreviousPeriods, []quotaPreviousPeriod{resetReceipt}) {
+				t.Fatalf("saved projection did not emit the elapsed weekly reset: %s", raw)
+			}
+			_, displayed := captureStdout(t, func() int {
+				printSubscriptionUsage(listed.Accounts, now, false, false)
+				return 0
+			})
+			if !strings.Contains(displayed, "quota window reset") || strings.Contains(displayed, "42%") {
+				t.Fatalf("listing did not show the elapsed weekly reset without a percentage: %s", displayed)
+			}
+			now = now.Add(usageReadingTTL)
+			saveQuotaWatchClaudeCapture(t, reopened, name, ref)
+			if got := list(reopened, true).QuotaPreviousPeriods; got != nil {
+				t.Fatalf("cache returned an earlier capture's history: %+v", got)
+			}
+			rowAfterCapture, _ := read()
+			if rowAfterCapture.Usage == nil || usagelimit.Format(rowAfterCapture.Usage.Windows) != "5h 18%" || rowAfterCapture.QuotaPreviousPeriods != nil {
+				t.Fatalf("first partial response in the new capture supplied a weekly reading: %+v", rowAfterCapture)
+			}
+			if firstReader == "listing" {
+				previous := "5h 18%"
+				for i, responseStatus := range []int{http.StatusOK, http.StatusServiceUnavailable} {
+					now = now.Add(usageReadingTTL + time.Second)
+					percent := 21 + i
+					body = quotaResponse(tool, float64(percent), five, false)
+					advance, status = -2*time.Second, responseStatus
+					if rolledBack, _ := read(); rolledBack.Usage == nil || usagelimit.Format(rolledBack.Usage.Windows) != previous {
+						t.Fatalf("listing accepted quota during a backward clock jump: %+v", rolledBack.Usage)
+					}
+					advance, status = 0, http.StatusOK
+					now = now.Add(2 * time.Second)
+					previous = fmt.Sprintf("5h %d%%", percent)
+					if restored, _ := read(); restored.Usage == nil || usagelimit.Format(restored.Usage.Windows) != previous {
+						t.Fatalf("future cooldown blocked a later valid observation: %+v", restored.Usage)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestClaudeElapsedOnlyAcrossQuotaReads(t *testing.T) {
+	chdirTemp(t)
+	for _, firstReader := range []string{"listing", "watch"} {
+		t.Run(firstReader, func(t *testing.T) {
+			const tool, name = constants.ToolClaude, "main"
+			env := map[string]string{constants.QuotaPreviousPeriodsEnv: "1"}
+			app := testApp(t, env)
+			start := app.Now()
+			now := start
+			app.Now = func() time.Time { return now }
+			ref := account.SecretRef(tool, name, credentialArtifactName(tool))
+			saveQuotaWatchClaudeCapture(t, app, name, ref)
+			if err := testBackend(t, app).Set(t.Context(), ref, []byte(endOfLifeClaudeCred(start, 24*time.Hour, quotaTokenCanary))); err != nil {
+				t.Fatal(err)
+			}
+			five, weekly := start.Add(4*time.Hour), start.Add(6*24*time.Hour)
+			response := func(fiveAt, weekAt time.Time) string {
+				if fiveAt.IsZero() {
+					return fmt.Sprintf(`{"seven_day":{"utilization":41,"resets_at":%q}}`, weekAt.Format(time.RFC3339))
+				}
+				return fmt.Sprintf(`{"five_hour":{"utilization":14,"resets_at":%q},"seven_day":{"utilization":41,"resets_at":%q}}`,
+					fiveAt.Format(time.RFC3339), weekAt.Format(time.RFC3339))
+			}
+			body := response(five, weekly)
+			status, calls := http.StatusOK, 0
+			var advance time.Duration
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if req.Method != http.MethodGet || !usageRequestAllowed(req) || req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary {
+					t.Error("wrong saved-capture GET boundary")
+				}
+				now = now.Add(advance)
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			opts := commonOpts{Format: formatJSON}
+			list := func(app *App, cachedOnly bool) accountItem {
+				t.Helper()
+				code, raw := captureStdout(t, func() int {
+					return runLsAccountWithUsage(t.Context(), app, opts, cachedOnly)
+				})
+				var report lsReport
+				if code != constants.ExitOK || json.Unmarshal([]byte(raw), &report) != nil || len(report.Accounts) != 1 {
+					t.Fatalf("account listing exit=%d: %s", code, raw)
+				}
+				return report.Accounts[0]
+			}
+			watch := func(app *App, localOnly bool) quotaAccount {
+				t.Helper()
+				ticks := make(chan time.Time)
+				close(ticks)
+				code, raw := captureStdout(t, func() int {
+					if localOnly {
+						return runLocalQuotaWatch(t.Context(), app, opts, ticks, nil)
+					}
+					return runQuotaWatchWithUsage(t.Context(), app, opts, ticks, quotaFlags{includeLocalUsage: true}, nil)
+				})
+				var report quotaSnapshot
+				lines := strings.Split(strings.TrimSpace(raw), "\n")
+				if code != constants.ExitOK || json.Unmarshal([]byte(lines[len(lines)-1]), &report) != nil || len(report.Accounts) != 1 {
+					t.Fatalf("quota watch exit=%d: %s", code, raw)
+				}
+				return report.Accounts[0]
+			}
+			var lastWatch quotaAccount
+			read := func() accountItem {
+				t.Helper()
+				if firstReader == "listing" {
+					return list(app, false)
+				}
+				row := watch(app, false)
+				lastWatch = row
+				if row.Usage == nil && (row.State == constants.QuotaSampled || len(row.Forecasts) != 0 || row.SampledSnapshotAt != "" || row.RequestAuthentication != "") {
+					t.Errorf("elapsed-only watch emitted response telemetry: %+v", row)
+				}
+				return accountItem{Usage: row.Usage, QuotaPreviousPeriods: row.QuotaPreviousPeriods, QuotaGeneration: row.QuotaGeneration}
+			}
+			if first := read(); first.Usage == nil || usagelimit.Format(first.Usage.Windows) != "5h 14% · 7d 41%" {
+				t.Fatalf("first reading did not establish both windows: %+v", first)
+			}
+			reopened := testAppAtHome(app.Env.Home, env)
+			reopened.Now = app.Now
+			check := func(row accountItem, want []quotaPreviousPeriod) {
+				t.Helper()
+				if row.Usage != nil || !slices.Equal(row.QuotaPreviousPeriods, want) || row.QuotaGeneration != accountGeneration(start) {
+					t.Errorf("elapsed-only reading = %+v; want previous periods %+v and no current usage", row, want)
+				}
+			}
+			checkReopened := func(want []quotaPreviousPeriod) {
+				t.Helper()
+				check(list(reopened, true), want)
+				row := watch(reopened, true)
+				check(accountItem{Usage: row.Usage, QuotaPreviousPeriods: row.QuotaPreviousPeriods, QuotaGeneration: row.QuotaGeneration}, want)
+				if len(row.Forecasts) != 0 {
+					t.Errorf("request-free watch forecast from reset evidence: %+v", row.Forecasts)
+				}
+			}
+			historyBefore, err := readQuotaHistory(app.quotaHistoryFile(), now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now = now.Add(usageReadingTTL)
+			body = response(time.Time{}, now)
+			want := []quotaPreviousPeriod{
+				{Window: usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 14, ResetsAt: five}, ObservedAt: start},
+				{Window: usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 41, ResetsAt: now}, ObservedAt: now},
+			}
+			check(read(), want)
+			checkReopened(want)
+
+			now = now.Add(usageReadingTTL)
+			body, status = response(now, now), http.StatusServiceUnavailable
+			check(read(), want)
+			checkReopened(want)
+			status, advance = http.StatusOK, -time.Second
+			now = now.Add(usageReadingTTL)
+			read()
+			checkReopened(want)
+
+			now = now.Add(time.Second)
+			advance = 0
+			fiveReset, weeklyReset := now.Add(-time.Second), now
+			body = response(fiveReset, weeklyReset)
+			want[0].Window.ResetsAt, want[0].ObservedAt = fiveReset, now
+			want[1].Window.ResetsAt, want[1].ObservedAt = weeklyReset, now
+			check(read(), want)
+			if firstReader == "watch" {
+				_, displayed := captureStdout(t, func() int {
+					printQuotaSnapshot(quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{lastWatch}})
+					return 0
+				})
+				if lastWatch.State != constants.QuotaUnavailable || strings.Count(displayed, "quota window reset") != 2 ||
+					strings.Contains(displayed, "request failed") || strings.Contains(displayed, "response received") {
+					t.Errorf("verified elapsed-only response rendered an incorrect watch state: %s", displayed)
+				}
+			}
+			checkReopened(want)
+			code, raw := captureStdout(t, func() int {
+				return runQuotaAccountView(t.Context(), reopened, opts, tool, true, false)
+			})
+			var pick quotaAccountPick
+			if code != constants.ExitOK || json.Unmarshal([]byte(raw), &pick) != nil ||
+				pick.Selected != nil || pick.Status != constants.QuotaPickNoEligibleAccount {
+				t.Errorf("quota pick accepted an elapsed-only account: %s", raw)
+			}
+			restoreAt := now
+			now = now.Add(-time.Second)
+			read()
+			now = restoreAt
+			checkReopened(want)
+			if calls != 5 {
+				t.Errorf("made %d provider requests, want 5", calls)
+			}
+			historyAfter, err := readQuotaHistory(app.quotaHistoryFile(), now)
+			if err != nil || !slices.Equal(historyAfter.Samples, historyBefore.Samples) {
+				t.Errorf("elapsed-only responses affected the history: err=%v before=%+v after=%+v", err, historyBefore.Samples, historyAfter.Samples)
+			}
+			_, displayed := captureStdout(t, func() int {
+				printSubscriptionUsage([]accountItem{list(reopened, true)}, now, false, false)
+				return 0
+			})
+			if strings.Count(displayed, "quota window reset") != 2 || strings.Contains(displayed, "14%") || strings.Contains(displayed, "41%") {
+				t.Errorf("listing did not show both resets without percentages: %s", displayed)
+			}
+			now = now.Add(usageReadingTTL)
+			local := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, name), "usage-exact.json")
+			localReset := now.Add(time.Minute)
+			writeFile(t, local, fmt.Sprintf(`{"fiveHour":{"usedPercent":19,"resetsAt":%d}}`, localReset.Unix()))
+			if err := os.Chtimes(local, now, now); err != nil {
+				t.Fatal(err)
+			}
+			status = http.StatusServiceUnavailable
+			localRow := read()
+			if localRow.Usage == nil || usagelimit.Format(localRow.Usage.Windows) != "5h 19%" ||
+				!slices.Equal(localRow.QuotaPreviousPeriods, want[1:]) {
+				t.Errorf("local usage did not preserve the independent reset: %+v", localRow)
+			}
+			now = localReset
+			checkReopened(want)
+
+			saveQuotaWatchClaudeCapture(t, reopened, name, ref)
+			if row := list(reopened, true); len(row.QuotaPreviousPeriods) != 0 {
+				t.Errorf("new capture received previous capture's reset evidence: %+v", row)
+			}
+		})
+	}
+}
+
+func TestClaudeElapsedOnlyCutsOffForecastHistoryAcrossCacheWrites(t *testing.T) {
+	chdirTemp(t)
+	const tool, name, failingName = constants.ToolClaude, "side", "main"
+	app := testApp(t, map[string]string{constants.QuotaForecastTrendEnv: "1", constants.QuotaPreviousPeriodsEnv: "1"})
+	start := app.Now()
+	now := start
+	rollbackOnClockRead := 0
+	clockReadsAfterResponse := -1
+	app.Now = func() time.Time {
+		if rollbackOnClockRead > 0 && clockReadsAfterResponse >= 0 {
+			clockReadsAfterResponse++
+			if clockReadsAfterResponse >= rollbackOnClockRead {
+				return now.Add(-time.Second)
+			}
+		}
+		return now
+	}
+	ref := account.SecretRef(tool, name, credentialArtifactName(tool))
+	saveQuotaWatchClaudeCapture(t, app, name, ref)
+	if err := testBackend(t, app).Set(t.Context(), ref, []byte(endOfLifeClaudeCred(start, 24*time.Hour, quotaTokenCanary))); err != nil {
+		t.Fatal(err)
+	}
+	reset := start.Add(2 * time.Hour)
+	body := quotaResponse(tool, 30, reset, false)
+	calls := 0
+	failedCalls := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Header.Get("Authorization") == "Bearer "+quotaTokenCanary+"-main" {
+			failedCalls++
+			return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}
+		calls++
+		if req.Method != http.MethodGet || !usageRequestAllowed(req) || req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary {
+			t.Error("wrong saved-capture GET boundary")
+		}
+		if rollbackOnClockRead > 0 {
+			clockReadsAfterResponse = 0
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	opts := commonOpts{Format: formatJSON}
+	watch := func() quotaAccount {
+		t.Helper()
+		ticks := make(chan time.Time)
+		close(ticks)
+		code, raw := captureStdout(t, func() int {
+			return runQuotaWatchWithUsage(t.Context(), app, opts, ticks, quotaFlags{includeLocalUsage: true}, nil)
+		})
+		var report quotaSnapshot
+		lines := strings.Split(strings.TrimSpace(raw), "\n")
+		if code != constants.ExitOK || json.Unmarshal([]byte(lines[len(lines)-1]), &report) != nil {
+			t.Fatalf("quota watch exit=%d: %s", code, raw)
+		}
+		i := slices.IndexFunc(report.Accounts, func(row quotaAccount) bool { return row.Account == name })
+		if i < 0 {
+			t.Fatalf("quota watch omitted %s: %s", name, raw)
+		}
+		return report.Accounts[i]
+	}
+	if row := watch(); row.State != constants.QuotaSampled {
+		t.Fatalf("first watch did not sample: %+v", row)
+	}
+	cutoff := start.Add(usageReadingTTL)
+	now = cutoff
+	body = fmt.Sprintf(`{"seven_day":{"utilization":41,"resets_at":%q}}`, cutoff.Format(time.RFC3339))
+	if row := watch(); row.State == constants.QuotaSampled || len(row.QuotaPreviousPeriods) != 2 {
+		t.Fatalf("elapsed-only watch did not establish the cutoff: %+v", row)
+	}
+	local := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, name), "usage-exact.json")
+	writeFile(t, local, fmt.Sprintf(`{"fiveHour":{"usedPercent":31,"resetsAt":%d}}`, reset.Unix()))
+	if err := os.Chtimes(local, cutoff.Add(-2*time.Second), cutoff.Add(-2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	list := func(cachedOnly bool) accountItem {
+		t.Helper()
+		code, raw := captureStdout(t, func() int { return runLsAccountWithUsage(t.Context(), app, opts, cachedOnly) })
+		var report lsReport
+		if code != constants.ExitOK || json.Unmarshal([]byte(raw), &report) != nil {
+			t.Fatalf("account listing exit=%d: %s", code, raw)
+		}
+		i := slices.IndexFunc(report.Accounts, func(row accountItem) bool { return row.Account == name })
+		if i < 0 {
+			t.Fatalf("account listing omitted %s: %s", name, raw)
+		}
+		return report.Accounts[i]
+	}
+	now = cutoff.Add(-time.Second)
+	body = fmt.Sprintf(`{"seven_day":{"utilization":92,"resets_at":%q}}`, now.Format(time.RFC3339))
+	list(false)
+	if calls != 2 {
+		t.Errorf("listing made %d requests during rollback, want 2 total", calls)
+	}
+	now = cutoff.Add(time.Minute)
+	if row := list(false); row.Usage == nil || usagelimit.Format(row.Usage.Windows) != "5h 31%" || len(row.QuotaPreviousPeriods) != 1 ||
+		row.QuotaPreviousPeriods[0].Window.UsedPercent != 41 || !row.QuotaPreviousPeriods[0].ObservedAt.Equal(cutoff) {
+		t.Errorf("local cache write lost the prior elapsed observation: %+v", row)
+	}
+	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+	if entry, _ := cache.byAccount(tool, name); entry.Origin != constants.UsageOriginLocal {
+		t.Fatalf("ordinary listing did not replace the provider entry with local usage: %+v", entry)
+	}
+	now = cutoff.Add(usageReadingTTL)
+	firstFresh := now
+	body = quotaResponse(tool, 40, reset, false)
+	if row := watch(); row.State != constants.QuotaSampled || len(row.Forecasts) != 1 || len(row.Forecasts[0].Trend) != 0 {
+		t.Errorf("restarted watch seeded history from before the cutoff: %+v", row)
+	}
+	now = now.Add(usageReadingTTL)
+	body = quotaResponse(tool, 45, reset, false)
+	wantTrend := []usagelimit.ForecastPoint{{ObservedAt: firstFresh, UsedPercent: 40}, {ObservedAt: now, UsedPercent: 45}}
+	if row := watch(); row.State != constants.QuotaSampled || len(row.Forecasts) != 1 ||
+		!slices.Equal(row.Forecasts[0].Trend, wantTrend) {
+		t.Errorf("after the fresh overwrite, watch trend = %+v, want only %+v", row, wantTrend)
+	}
+	history, err := readQuotaHistory(app.quotaHistoryFile(), now)
+	if err != nil || len(history.Samples) != 3 || !history.Samples[0].At.Equal(start) ||
+		history.Samples[0].AccountGeneration != accountGeneration(start) {
+		t.Errorf("cutoff modified stored historical samples: %+v, err=%v", history.Samples, err)
+	}
+
+	now = now.Add(usageReadingTTL)
+	mixedAt := now
+	body = fmt.Sprintf(`{"five_hour":{"utilization":50,"resets_at":%q},"seven_day":{"utilization":52,"resets_at":%q}}`,
+		reset.Format(time.RFC3339), mixedAt.Format(time.RFC3339))
+	wantWeekly := quotaPreviousPeriod{
+		Window:     usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 52, ResetsAt: mixedAt},
+		ObservedAt: mixedAt,
+	}
+	if row := watch(); row.State != constants.QuotaSampled || !slices.Equal(row.QuotaPreviousPeriods, []quotaPreviousPeriod{wantWeekly}) {
+		t.Fatalf("mixed response did not establish the newer weekly observation: %+v", row)
+	}
+	now = mixedAt.Add(usageReadingTTL)
+	body = fmt.Sprintf(`{"five_hour":{"utilization":60,"resets_at":%q},"seven_day":{"utilization":62,"resets_at":%q}}`,
+		reset.Format(time.RFC3339), now.Format(time.RFC3339))
+	originalCache := readFile(t, app.Paths.UsageCacheFile())
+	cache, _ = loadUsageCache(app.Paths.UsageCacheFile())
+	originalEntry, _ := cache.byAccount(tool, name)
+	for _, tc := range []struct {
+		boundary    string
+		clockRead   int
+		failedProbe bool
+	}{
+		{"collector snapshot time", 2, false},
+		{"watch history time", 3, true},
+	} {
+		t.Run(tc.boundary, func(t *testing.T) {
+			if tc.failedProbe {
+				failingRef := account.SecretRef(tool, failingName, credentialArtifactName(tool))
+				saveQuotaWatchClaudeCapture(t, app, failingName, failingRef)
+				if err := testBackend(t, app).Set(t.Context(), failingRef, []byte(endOfLifeClaudeCred(start, 24*time.Hour, quotaTokenCanary+"-main"))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The first read after the provider response is its receipt time.
+			clockReadsAfterResponse = -1
+			rollbackOnClockRead = tc.clockRead
+			watchedAt := calls
+			watch()
+			rollbackOnClockRead = 0
+			if calls != watchedAt+1 || clockReadsAfterResponse < tc.clockRead {
+				t.Fatalf("watch did not reach the rollback: requests=%d clock reads=%d", calls-watchedAt, clockReadsAfterResponse)
+			}
+			if row := list(true); !slices.Equal(row.QuotaPreviousPeriods, []quotaPreviousPeriod{wantWeekly}) {
+				t.Errorf("late watch rollback replaced the cached weekly observation: %+v", row.QuotaPreviousPeriods)
+			}
+			cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+			if tc.failedProbe {
+				failed, found := cache.byAccount(tool, failingName)
+				if failedCalls != 1 || !found || failed.ProbedAt == nil || !failed.ProbedAt.Equal(now) {
+					t.Errorf("rollback lost the other account's failed request cooldown: calls=%d, probed_at=%v", failedCalls, failed.ProbedAt)
+				}
+			}
+			entry, _ := cache.byAccount(tool, name)
+			if !reflect.DeepEqual(entry, originalEntry) {
+				t.Errorf("late watch rollback changed the usage cache")
+				writeFile(t, app.Paths.UsageCacheFile(), originalCache)
+			}
+		})
+	}
+
+	now = mixedAt.Add(-usageReadingTTL / 2)
+	if err := os.Chtimes(local, now, now); err != nil {
+		t.Fatal(err)
+	}
+	body = fmt.Sprintf(`{"seven_day":{"utilization":92,"resets_at":%q}}`, now.Format(time.RFC3339))
+	listedAt := calls
+	list(false)
+	list(false)
+	if calls != listedAt {
+		t.Errorf("listing made %d requests before its newer provider frontier", calls-listedAt)
+	}
+	now = mixedAt
+	if row := list(true); !slices.Equal(row.QuotaPreviousPeriods, []quotaPreviousPeriod{wantWeekly}) {
+		t.Errorf("listing rollback replaced the newer weekly observation: %+v", row.QuotaPreviousPeriods)
+	}
+}
+
+func TestClaudeElapsedOnlyKeepsVerifiedFreshCacheDuringRollback(t *testing.T) {
+	chdirTemp(t)
+	const tool, name = constants.ToolClaude, "main"
+	app := testApp(t, nil)
+	start := app.Now()
+	now := start
+	app.Now = func() time.Time { return now }
+	ref := account.SecretRef(tool, name, credentialArtifactName(tool))
+	saveQuotaWatchClaudeCapture(t, app, name, ref)
+	if err := testBackend(t, app).Set(t.Context(), ref, []byte(endOfLifeClaudeCred(start, 24*time.Hour, quotaTokenCanary))); err != nil {
+		t.Fatal(err)
+	}
+	reset := start.Add(2 * time.Hour)
+	body := quotaResponse(tool, 30, reset, false)
+	calls := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.Method != http.MethodGet || !usageRequestAllowed(req) || req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary {
+			t.Error("wrong saved-capture GET boundary")
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	now = start.Add(2 * time.Minute)
+	if report, samples, err := newQuotaCollector(app).tickWithUsage(t.Context(), true, nil); err != nil ||
+		len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaSampled || len(samples) != 1 {
+		t.Fatalf("first watch did not establish the fresh reading: %+v, samples=%d, err=%v", report, len(samples), err)
+	}
+	path := app.Paths.UsageCacheFile()
+	original := readFile(t, path)
+	now = start.Add(time.Minute)
+	local := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, name), "usage-exact.json")
+	writeFile(t, local, fmt.Sprintf(`{"fiveHour":{"usedPercent":29,"resetsAt":%d}}`, reset.Unix()))
+	if err := os.Chtimes(local, now, now); err != nil {
+		t.Fatal(err)
+	}
+	body = fmt.Sprintf(`{"seven_day":{"utilization":61,"resets_at":%q}}`, now.Format(time.RFC3339))
+
+	if _, samples, err := newQuotaCollector(app).tickWithUsage(t.Context(), true, nil); err != nil || len(samples) != 0 ||
+		calls != 1 || readFile(t, path) != original {
+		t.Errorf("rolled-back watch replaced the verified fresh cache: calls=%d, samples=%d, err=%v", calls, len(samples), err)
+	}
+	writeFile(t, path, original)
+	callsBeforeListing := calls
+	if _, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), false, false); err != nil ||
+		calls != callsBeforeListing || readFile(t, path) != original {
+		t.Errorf("rolled-back listing replaced the verified fresh cache: calls=%d, err=%v", calls, err)
+	}
+}
+
 func TestCachedOverviewProjectsBoundedHistoryWithoutSampling(t *testing.T) {
 	chdirTemp(t)
-	app := testApp(t, map[string]string{constants.QuotaOverviewHistoryEnv: "1"})
+	env := map[string]string{constants.QuotaOverviewHistoryEnv: "1", constants.QuotaPreviousPeriodsEnv: "1"}
+	app := testApp(t, env)
 	start := app.Now().UTC()
 	quotaTestAccount(t, app, "claude", "main", "")
 	quotaTestAccount(t, app, "claude", "side", "side")
@@ -39,14 +749,36 @@ func TestCachedOverviewProjectsBoundedHistoryWithoutSampling(t *testing.T) {
 		t.Fatalf("cached overview mixed observed quota, generations, or history: %+v, %v", items, err)
 	}
 	f := items[0].QuotaHistory[0]
+	last := history.Samples[4]
+	wantPrevious := []quotaPreviousPeriod{{Window: last.Window, ObservedAt: last.At}}
+	if !slices.Equal(items[0].QuotaPreviousPeriods, wantPrevious) || items[1].QuotaPreviousPeriods != nil {
+		t.Fatalf("cached overview lost or misattributed the previous period: %+v", items)
+	}
 	if items[0].QuotaGeneration != accountGeneration(start) || items[1].QuotaGeneration != accountGeneration(start) {
 		t.Fatal("the overview needs the current registration even for an account with no history")
 	}
 	app.usageClient = nil
 	refreshed, _, _, err := buildAccountItemsWithUsage(t.Context(), app, "claude", app.readState(), false, false)
 	if err != nil || len(refreshed) != 2 || refreshed[0].QuotaGeneration != items[0].QuotaGeneration ||
-		refreshed[1].QuotaGeneration != items[1].QuotaGeneration || len(refreshed[0].QuotaHistory) != 0 {
+		refreshed[1].QuotaGeneration != items[1].QuotaGeneration || len(refreshed[0].QuotaHistory) != 0 ||
+		!slices.Equal(refreshed[0].QuotaPreviousPeriods, wantPrevious) {
 		t.Fatalf("manual refresh lost the registration or projected cached-only history: %+v, %v", refreshed, err)
+	}
+	if _, err := app.mutateState(func(st *state.State) { st.Active[constants.ToolClaude] = "main" }); err != nil {
+		t.Fatal(err)
+	}
+	for _, listing := range []struct {
+		name string
+		run  func() int
+	}{
+		{"kae", func() int { return runStatus(t.Context(), app, commonOpts{}) }},
+		{"kae accounts", func() int { return runAccounts(t.Context(), app, commonOpts{}) }},
+	} {
+		code, output := captureStdout(t, listing.run)
+		usage := strings.SplitN(output, "Subscription usage:", 2)
+		if code != constants.ExitOK || len(usage) != 2 || !strings.Contains(usage[1], "50% · previous reading") {
+			t.Errorf("%s lost the previous reading with no SDK available: exit=%d output=%q", listing.name, code, output)
+		}
 	}
 	if len(f.Trend) != 3 || f.State != constants.ForecastNumeric || f.SecondsToLimit == nil || !f.ResetsAt.Equal(reset) ||
 		!f.LatestResetsAt.Equal(reset.Add(600*time.Millisecond)) {
@@ -61,11 +793,126 @@ func TestCachedOverviewProjectsBoundedHistoryWithoutSampling(t *testing.T) {
 	if code != constants.ExitOK || json.Unmarshal([]byte(raw), &snapshot) != nil || len(snapshot.Accounts) != 2 ||
 		snapshot.Accounts[0].QuotaGeneration != items[0].QuotaGeneration ||
 		snapshot.Accounts[1].QuotaGeneration != items[1].QuotaGeneration ||
-		len(snapshot.Accounts[0].QuotaHistory) != 1 || len(snapshot.Accounts[1].QuotaHistory) != 0 || len(snapshot.Accounts[0].Forecasts) != 0 {
+		len(snapshot.Accounts[0].QuotaHistory) != 1 || len(snapshot.Accounts[1].QuotaHistory) != 0 || len(snapshot.Accounts[0].Forecasts) != 0 ||
+		!slices.Equal(snapshot.Accounts[0].QuotaPreviousPeriods, wantPrevious) ||
+		snapshot.Accounts[1].QuotaPreviousPeriods != nil || snapshot.Accounts[0].Usage != nil {
 		t.Fatalf("local watch promoted history into a live forecast or missed it: %s", raw)
 	}
 	if readFile(t, app.quotaHistoryFile()) != original {
 		t.Fatal("read-only projections rewrote quota history")
+	}
+	delete(env, constants.QuotaPreviousPeriodsEnv)
+	_, legacy := captureStdout(t, func() int {
+		return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks, nil)
+	})
+	if !strings.Contains(legacy, `"quota_history"`) || strings.Contains(legacy, `"quota_previous_periods"`) {
+		t.Fatalf("legacy overview consumer received new wire fields: %s", legacy)
+	}
+	env[constants.QuotaPreviousPeriodsEnv] = "1"
+	code, raw = captureStdout(t, func() int {
+		return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, ticks, quotaFlags{includeLocalUsage: true}, nil)
+	})
+	lines := strings.Split(strings.TrimSpace(raw), "\n")
+	if code != constants.ExitOK || json.Unmarshal([]byte(lines[len(lines)-1]), &snapshot) != nil ||
+		len(snapshot.Accounts) != 2 || !slices.Equal(snapshot.Accounts[0].QuotaPreviousPeriods, wantPrevious) ||
+		snapshot.Accounts[0].Usage != nil || len(snapshot.Accounts[0].Forecasts) != 0 {
+		t.Fatalf("provider watch lost or promoted the supplemental period: %s", raw)
+	}
+	_, opened := captureStdout(t, func() int { printSubscriptionUsage(refreshed, now, false, false); return 0 })
+	_, resetOutput := captureStdout(t, func() int {
+		printSubscriptionUsage(refreshed, reset.Add(time.Minute), false, false)
+		return 0
+	})
+	if !strings.Contains(opened, "50%") || strings.Contains(resetOutput, "50%") {
+		t.Fatalf("the previous percentage should disappear at its reset: open %q reset %q", opened, resetOutput)
+	}
+}
+
+func TestMissingPreviousClaudePeriodsDefersToCurrentEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	short := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 89, ResetsAt: now.Add(time.Hour)}
+	weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 47, ResetsAt: now.Add(24 * time.Hour)}
+	elapsed := short
+	elapsed.ResetsAt = now.Add(-time.Minute)
+	prior := [2]quotaPreviousPeriod{{Window: short, ObservedAt: now.Add(-time.Hour)}, {Window: weekly, ObservedAt: now.Add(-time.Hour)}}
+	for _, tc := range []struct {
+		name  string
+		usage usageJSON
+		want  []quotaPreviousPeriod
+	}{
+		{"weekly only", usageJSON{Windows: []usagelimit.Window{weekly}}, prior[:1]},
+		{"statusline supplies the week", usageJSON{StatuslineFallback: &statuslineFallback{Window: weekly}}, prior[:1]},
+		{"statusline fallback reset during refresh", usageJSON{StatuslineFallback: &statuslineFallback{
+			Window: usagelimit.Window{ID: weekly.ID, ResetsAt: now}, PriorCallback: true, ObservedAt: now.Add(-time.Minute),
+		}}, prior[:]},
+		{"open short conflict with verified previous reading", usageJSON{Conflicts: []usagelimit.WindowConflict{{ID: short.ID, ResetsAt: short.ResetsAt}}}, prior[:]},
+		{"open short conflict with a different reset", usageJSON{Conflicts: []usagelimit.WindowConflict{{ID: short.ID, ResetsAt: short.ResetsAt.Add(time.Hour)}}}, prior[1:]},
+		{"known elapsed window", usageJSON{Windows: []usagelimit.Window{elapsed}}, prior[1:]},
+		{"both present", usageJSON{Windows: []usagelimit.Window{short, weekly}}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := missingPreviousClaudePeriods(prior, nil, &tc.usage, now, true); !slices.Equal(got, tc.want) {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+	conflicted := &usageJSON{Conflicts: []usagelimit.WindowConflict{{ID: short.ID, ResetsAt: short.ResetsAt}}}
+	if got := missingPreviousClaudePeriods(prior, nil, conflicted, now, false); !slices.Equal(got, prior[1:]) {
+		t.Fatalf("JSON must keep the conflict separate from the visible previous periods: %+v", got)
+	}
+	_, rendered := captureStdout(t, func() int {
+		printSubscriptionUsage([]accountItem{{
+			Tool: constants.ToolClaude, Account: "main", Usage: conflicted,
+			QuotaPreviousPeriods: missingPreviousClaudePeriods(prior, nil, conflicted, now, true),
+		}}, now, false, false)
+		return 0
+	})
+	if !strings.Contains(rendered, "89% · previous reading") || strings.Contains(rendered, "Other windows") {
+		t.Fatalf("the previous reading should fill the 5h cell once: %q", rendered)
+	}
+	for _, skew := range []time.Duration{-500 * time.Millisecond, 500 * time.Millisecond} {
+		conflictReset := short.ResetsAt.Add(skew)
+		conflicted.Conflicts[0].ResetsAt = conflictReset
+		renderAt := short.ResetsAt
+		if conflictReset.Before(renderAt) {
+			renderAt = conflictReset
+		}
+		conflicts, previous := displayQuotaEvidence(conflicted, prior[:1], renderAt)
+		parts := previousQuotaParts(previous, renderAt)
+		if len(conflicts) != 0 || len(parts) != 1 || parts[0].Percent != "-" || !prior[0].Window.ResetsAt.Equal(short.ResetsAt) {
+			t.Fatalf("skew=%s: a reset should replace both display readings without editing the receipt: %+v %+v", skew, conflicts, parts)
+		}
+	}
+}
+
+func TestPreviousClaudePeriodDoesNotReviveAnOlderReset(t *testing.T) {
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	generation := accountGeneration(now.Add(-2 * time.Hour))
+	sample := quotaHistorySample{Tool: constants.ToolClaude, Account: "main", AccountGeneration: generation, Sample: usagelimit.Sample{
+		At: now.Add(-time.Hour), Window: usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 92, ResetsAt: now.Add(time.Hour)},
+	}}
+	newer := sample
+	newer.At = now.Add(-time.Minute)
+	newer.Window.ResetsAt = time.Time{}
+	for _, tc := range []struct {
+		name     string
+		samples  []quotaHistorySample
+		reversed bool
+		want     int
+	}{
+		{"dated observation", []quotaHistorySample{sample}, false, 1},
+		{"new reset unknown", []quotaHistorySample{sample, newer}, false, 0},
+		{"clock reversed with reading unavailable", []quotaHistorySample{sample}, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := quotaSnapshot{ObservedAt: now, clockReversed: tc.reversed, Accounts: []quotaAccount{{
+				Tool: constants.ToolClaude, Account: "main", generation: generation, State: constants.QuotaUnavailable,
+			}}}
+			report.addPreviousClaudePeriods(tc.samples, false)
+			if periods := report.Accounts[0].QuotaPreviousPeriods; len(periods) != tc.want {
+				t.Fatalf("unexpected previous periods: %+v", periods)
+			}
+		})
 	}
 }
 

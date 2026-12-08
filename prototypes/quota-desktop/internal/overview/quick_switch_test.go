@@ -990,15 +990,22 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			a.Japanese = tc.japanese
 			target := switchTarget{Tool: "codex", Account: "side", Mode: switchShared, Restart: true}
 			residents := []switchResident{tc.resident}
-			if tc.resident.Outcome == "restarted" {
+			restarted := tc.resident.Outcome == "restarted"
+			if restarted {
 				residents = append(residents, switchResident{Kind: "desktop_app", Observed: "running", Outcome: "relaunched"})
 			}
 			a.switchResult = &switchOutcome{
 				Target: target, Confirmed: true, Applied: true, Warning: true,
-				Residents: append(residents, switchResident{Kind: "session", Observed: "unknown", Outcome: "warned"}),
+				Residents:                 append(residents, switchResident{Kind: "session", Observed: "unknown", Outcome: "warned"}),
+				SessionAdoptionUnverified: restarted,
 			}
 			view := ui.NewTester(a.View, 360, 500)
-			summary := "Last switch · codex / side / CLI reported credentials applied · " + tc.notice + " · Some sessions may need reopening / Global / shared"
+			summary := "Last switch · codex / side / CLI reported credentials applied · " + tc.notice + " · Some sessions may need reopening"
+			const adoption = "New login in open sessions unverified"
+			if restarted {
+				summary += " · " + adoption
+			}
+			summary += " / Global / shared"
 			if tc.japanese {
 				summary = "前回の切替 / codex / side / CLI が認証情報の適用を報告しました、" + tc.notice + "、端末によっては要再開 / グローバル / 共有モード"
 			}
@@ -1010,7 +1017,8 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			if !ok || result.Description != summary {
 				t.Fatalf("result action did not expose the full summary: %+v", result)
 			}
-			if !view.HasText(tc.notice) || !view.HasText(a.text("quickSwitchSessionNotice")) || view.HasText(a.quickSwitchPolicy(target)) {
+			if !view.HasText(tc.notice) || !view.HasText(a.text("quickSwitchSessionNotice")) ||
+				view.HasText(adoption) != restarted || view.HasText(a.quickSwitchPolicy(target)) {
 				t.Fatalf("visible result did not prioritize the outcome: %q", view.Texts())
 			}
 		})

@@ -1299,20 +1299,330 @@ immediate or delayed authentication override and with a failed policy fetch.
 This provides a possible admission check for the pinned client in a fresh
 directory. Account-specific real reads through that route remain unverified.
 
+On 2026-12-08, a confined stock Claude Code 2.1.332 process read settings before
+and after the SDK usage request. An empty policy returned `ok` with no setting
+source. An immediate override and an override delivered before initialization
+finished returned `ok` with a policy source and a different effective
+credential. A failed policy fetch left the state `failed` even though the
+usage response succeeded. Repeating the usage call in the same process returned
+the same windows without a new provider request. In fresh profiles, the saved
+usage timestamp and windows appeared by process exit. The saved entry used the
+original profile UUID even when the request used the alternate credential.
+The timestamp can help detect replay. Binding the result to an account still
+requires evidence about the active credential and effective settings. These
+trials used fictional logins and did not cover a policy change after the
+precheck or reading a registered macOS Keychain store.
+
+In a follow-up confined trial on Claude Code 2.1.332, the mock provider
+returned identical percentages and reset times for the original and
+overriding credentials. With empty policy, profile and quota used the
+original credential. With the policy response held for eight seconds,
+the client had not reported successful initialization when the hold ended.
+The quota request used the overriding credential. The profile request used
+the original.
+Both SDK calls succeeded with identical window values. The trial observed
+no credential refresh, credential file, or transcript. This control shows
+why matching the values cannot attribute an SDK response. It did not
+exercise a policy change after initialization.
+
+A follow-up confined trial offered alternate fictional policy after successful
+initialization. Stock Claude Code 2.1.332 made no post-initialization settings
+request during a four-second hold. The settings snapshots stayed empty and the
+profile and quota requests used the original credential. The stock client's
+polling timer uses a one-hour interval. This verifies the short-lived process
+behavior in the empty-policy fixture. Attribution after a delivered policy
+change and real Keychain admission remain open.
+
+In a separate confined 2026-12-08 run, stock Claude Code 2.1.337 used a
+fictional native file login. With Team labels in the saved file and provider
+profile, the client requested server-managed settings before reading quota.
+Changing only the saved plan hint to Max left the provider profile on Team.
+The client then skipped the settings endpoint and the SDK reported Max in
+both its initialization and usage replies. The quota request still used the
+selected file in both cases. An immediate Team settings response containing
+a competing OAuth token did not change the token on the first quota request
+in this native-file fixture. These runs also saw ancillary GETs that the
+loopback fixture rejected. The trials sent no inference or refresh
+exchange or wrote a credential. The result disqualifies the reported plan
+label as an independent check of the effective account and settings route.
+
+On 2026-12-08, the installed kae `4506e705` command `kae quota claude --json`
+returned both subscription windows and reset times through the ordinary
+Claude Code 2.1.332 login. The response exposed no registration label or
+request owner. This verifies the live read through the official SDK path.
+When the selected registration's disputed five-hour reset elapsed, a
+subsequent `kae ls account --cached-only --json` stopped reporting that
+conflict. Its weekly reading remained available. The next five-hour value
+had not arrived from an attributable source.
+
+A separate Claude Code 2.1.332 trial used a named synthetic file store with a
+competing login in the home and a fresh client configuration. Process isolation
+denied writes and renames to both stores, and the loopback proxy did not
+forward requests. In both runs the profile and quota requests used the
+selected store and both stores remained unchanged. The healthy response yielded
+both windows. On a quota `401`, the SDK reported availability without either
+window. The proxy saw no refresh attempt or model request in either run.
+Both runs also made ancillary GET requests, so the fixture's narrower network
+assertion failed. Repeating the same cases with Claude Code 2.1.337 confirmed
+the selected file and the same distinction between two meters on success and
+an availability flag with empty meters on `401`. Follow-up 2.1.337 runs on
+2026-12-08 exercised an unexpired credential with a quota `401`, a credential
+within 30 seconds of expiry, and an expired credential. The loopback proxy
+observed no renewal connection or model request. The selected and competing
+stores stayed unchanged, and the latter two runs returned meters because the
+fixture accepted the bearer. Ancillary GETs still failed the narrow network
+assertion. The trials used fictional file stores. A native Keychain read and
+the production provider's handling of expired credentials remain unverified.
+
+Two confined stock 2.1.337 runs used the exact `CLAUDE_CONFIG_DIR` of a
+fictional account without a separate secure-storage override, matching the
+managed launch's environment selection. A different fictional login was
+readable in the fixture home. Each run obtained a profile and one quota
+response under the selected login, despite both accounts returning equal
+meters. The selected configuration was read-only. The client left both
+stores unchanged, made no model request or grant exchange, and contacted
+only the loopback provider. A third run denied reads of the selected file
+while leaving the other login readable. The SDK reported no meters and made
+no provider request. This verifies the tested file-backed route with a stable
+managed selection. The trials did not access macOS Keychain or exercise an
+account lease or remote policy override.
+
+The same stock Claude SDK read both fictional accounts from separate
+disposable macOS Keychains through a read-only test broker. Each
+`CLAUDE_CONFIG_DIR` selected its own Keychain service. The loopback provider
+observed the same account on the profile and quota requests even though both
+accounts had equal meters. With the selected Keychain unreadable and the
+other still available to the broker, the SDK made no provider request and
+returned no meters. The Keychain payloads, default store and search list
+remained unchanged. This trial exercised native Keychain storage and the
+client's service selection. It used a broker in place of the stock `security`
+lookup, so ordinary login-Keychain access and its prompts remain open.
+
+In a confined Claude Code 2.1.339 trial on 2026-12-08, an explicitly empty
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` selected the ordinary unsuffixed service
+while `CLAUDE_CONFIG_DIR` pointed at a fresh isolated configuration. The
+system `security` executable read the fictional item in a disposable database
+through a broker restricted to the fixture. The loopback provider received
+the same login on the profile and quota requests. When the ordinary item was
+unavailable, the client returned no meters and made no provider request even
+though the alternate broker item was readable. The alternate account
+returned the same percentages in its own test. All fixture databases kept
+their original bytes. These runs establish selection by service name within
+the fixture. Search-list resolution and prompts on the real login Keychain
+remain separate acceptance cases.
+
+A separate stock 2.1.339 loopback run used a mock `security` lookup with the
+ordinary service and a clean configuration. A fresh profile request and the
+quota request used the same fictional account, despite a different cached
+profile in the fixture home. With the item absent, near expiry or expired,
+the client sent neither request and returned no meters. When quota returned
+`401`, the client returned no meters despite reporting availability. No
+credential writes or grant exchanges occurred in these cases. With a
+competing home credential file present, separate runs observed both possible
+sources. A clean probe must exclude the file fallback before attributing a
+reading to the ordinary Keychain service.
+
+The same mock Keychain routes were tried with fictional Team records and a
+loopback server-managed settings response. Under empty settings, the ordinary
+and managed probes both obtained current windows under the selected login.
+When settings supplied a competing OAuth token, both probes still fetched
+the selected profile and reported the override in SDK settings. Neither made
+a quota request or returned windows. The fixture's expectation of a quota
+response for every case failed. No credential writes or grant exchanges were
+observed. This covers the tested configuration differences with mock Keychain
+lookups. Prompt-free operation and prevention of writes on the actual
+Keychain remain separate checks.
+
+In a stock 2.1.339 loopback trial, a session-only Mod returned the official
+authorization handle's kind for fictional Max and Team logins. Both reported
+`bearer` and neither reported an account ID from the identity method. The
+Mod command sent no model request and recorded no token or handle value.
+In separate SDK runs, a user-tier pass-through Mod started successfully but
+did not report the fixture quota response marker. The provider returned the
+expected windows in the ordinary Max and the ordinary and managed Team
+cases. Authorization for a new quota request and silent startup with the
+actual Keychain remain unverified.
+
+A follow-up read the decrypt ACL metadata of the disposable items with
+Keychain interaction disabled. The trusted-app identity matched the fixture
+creator in both items and differed from the system `security` tool. The
+fixture files stayed byte-identical. The stock `security` trial stopped at
+preflight because the host session provided GUI access and creation of a
+separate non-graphical security session was denied. The metadata result covers
+only the helper-created items. See [Apple's ACL contents API](https://developer.apple.com/documentation/security/secaclcopycontents%28_%3A_%3A_%3A_%3A%29?language=objc).
+
+On 2026-12-08, a supervised macOS trial used signed Claude Code 2.1.339
+with a fresh configuration and the selected managed credential directory.
+Both the selected registration and an inactive registration returned
+five-hour and seven-day windows with a matching profile and stable item
+revision. A second inactive registration returned both windows and the
+expected profile, but the item revision changed and the probe discarded
+the first result. A supervised retry returned both windows with stable
+revision and matching identity. The cause of the initial change remains
+unverified. The operator saw no Keychain prompt in these runs. With the
+same managed configuration and a temporary HOME, a supervised trial
+could not obtain a profile or usage. The system `security default-keychain
+-d user` command then found no default Keychain. Retaining the user's HOME
+keeps the Keychain search configuration visible to the client.
+
+On 2026-12-09, stock 2.1.339 ran a one-shot `/usage` with a fictional
+managed Keychain item and a loopback quota fixture. With ample access-token
+lifetime, the structured reply contained the session and weekly meters.
+The profile and quota requests used the same fixture login, and the renewal
+lock was absent after exit. With the token near expiry and renewal configured
+to respond slowly, the process exited successfully without a quota request
+or a structured meter. The renewal lock remained and the fixture still held
+its original grant. A successful one-shot exit alone cannot establish either
+a current reading or completed renewal.
+
+In a confined 2.1.339 trial with both directory variables unset, changing
+only HOME reached the standard Keychain service and obtained both windows.
+The client also attempted to update that item. When the fixture denied the
+update, the client wrote a private fallback file and attempted to delete the
+standard item. A fixture with initial setup completed behaved the same way.
+This configuration is unsuitable for ordinary login observation.
+
+A confined follow-up on 2.1.339 compared writable and read-only fixture homes
+while explicitly selecting the ordinary Keychain service. With a writable
+home, the client tried to update the standard item even with a healthy grant.
+When the Keychain stub denied that update, the client created a fallback
+credential file and attempted to delete the item. With home writes blocked,
+the same client obtained both windows without those operations. That
+restriction was measured with a stub and does not establish real Keychain
+access or prompt behavior. This trial gives no basis for enabling the ordinary
+SDK route on an unrestricted home.
+
+A separate supervised run exercised the managed-store collector in
+`6df1ac96` for an inactive registration on macOS. The stock 2.1.339 client
+returned both windows and a weekly reset time, and the collector accepted
+them after validating the profile and Keychain revision. The five-hour
+window arrived without a reset time. Replay of the response verified the
+overview, account detail and menu-bar gauges in the native UI. The targeted
+collector did not write into the live quota cache. This run covers the
+managed store for that registration.
+
+A supervised follow-up launched the installed menu-bar executable with
+`--kae-binary` pointing to a one-pass helper. The app started its watch
+without opening the overview. The helper reused the same managed-store read
+and emitted the normal watch snapshot shape. Registrations with held leases
+were skipped. An available inactive store returned both windows. Replaying
+that snapshot in the overview test verified the account row, detail and
+menu-bar gauges. The scope was the SDK read and native handoff. The regular
+collector's persistence and unattended browser or Keychain behavior
+were outside this trial.
+
+The confined 2.1.337 client preserved mock account, organization and
+observation fields placed in the usage response body. The proof fields
+placed only in HTTP headers did not reach the SDK response. The built
+`kae quota claude --json` adapter against the confined stock 2.1.337
+client returned both fixture windows on a successful read and rejected a
+401 with no meters. The fixture saw one quota request per invocation,
+unchanged credential stores, and no grant exchange or model request.
+
+In a separate confined 2.1.337 trial, the SDK reported a settings change
+after initialization and before quota collection. Two clean processes used
+their respective fictional file logins and received identical quota values.
+A third run reported a flag-setting override for the alternate fictional
+credential while the initial profile and quota requests both used the
+original file login. Effective settings alone cannot identify the credential
+used for a quota request. The fixture made no grant exchange or model request
+and kept both credential stores unchanged. Delivery of a server-managed
+change after initialization remains unverified.
+
+In the same harness, the parent atomically replaced the selected fictional
+credential file after the profile response and before the quota request.
+Claude Code used the replacement credential for quota and kept the original
+profile in its cache. The meters were identical in both control accounts and
+the replacement case. The child made no credential write. A named file and
+a fresh profile cannot establish account ownership if the file can change
+before the quota request.
+
+A confined file-alias comparison on Claude Code 2.1.337 tested how to hold
+the selected credential across the exchange. A normal symlink to the
+fictional credential file worked. A symlink to an inherited read-only
+descriptor under `/dev/fd` yielded no profile or quota request. A hard link
+to the original file kept both requests on the original account after the
+parent atomically replaced the original pathname. Overwriting that same
+inode in place instead sent quota under the replacement account and left the
+original profile cached. The child made no credential writes, renewal or
+model requests. This comparison covers fixture file binding on macOS.
+It leaves the real login Keychain and concurrent production writers unverified.
+
+In a confined 2.1.337 run, the selected fictional login file was unreadable,
+the cached profile still named that account, and a second fictional login file
+was readable. The SDK reported rate limits unavailable and returned no meters.
+The loopback provider received no request, and both credential stores stayed
+unchanged. This establishes the tested file behavior on denied reads. A named
+Keychain test that denied every credential read observed two calls naming the
+selected service, one unclassified call, and no calls naming the default service.
+The SDK again returned no meters
+and made no provider request. The test emulated Keychain. The behavior of an
+actual Keychain store and the identity of a successful quota response remain
+separate acceptance cases.
+
+On 2026-12-08, the signed macOS arm64 Claude Code 2.1.339 from the
+[latest channel](https://downloads.claude.ai/claude-code-releases/latest)
+passed the confined SDK exchange for two fictional accounts with equal
+meters. The loopback provider observed the selected login on the quota
+request. Denial of the selected file yielded no request or meters despite
+the readable competing login. Checks found the original credential stores
+unchanged and no refresh or inference. The structured quota result carried
+the two meter values and resets. It supplied no account, organization, or
+observation time fields. The built `kae quota claude --json` returned the
+two meters on success and `claude_quota_reading_unavailable` with no meters
+on an HTTP 401. Each invocation made one quota request in the fixture.
+The production Keychain and per-request identity remain separate checks.
+
+A confined follow-up on 2.1.339 compared a fictional Team login with empty
+server-managed settings and with settings providing a competing access token.
+Both runs received settings before SDK initialization completed. The latter
+SDK settings snapshot showed the competing credential, while the loopback
+server observed the selected native file login on both quota requests.
+The reports had identical percentages and resets. With only `TMPDIR` set,
+the client first tried to use the shared macOS temporary directory and exited
+before reading quota. Setting `CLAUDE_CODE_TMPDIR` to the existing private
+work directory let both runs finish under the same sandbox profile. The
+normal `kae quota claude --json` entry point also returned both windows with
+the fix, after the prior build exited without sending a quota request. The
+selected and competing files stayed unchanged. This comparison covers those
+fixture settings and file routing. Production Keychain remains a separate case.
+
+A separate 2.1.339 Team fixture compared the SDK settings before and after
+quota. A failed managed-settings fetch produced `served_settings_state:
+"failed"` and still returned both quota windows. In an empty-policy run,
+temporarily replacing the selected credential file made quota use the
+competing fictional login. The fixture restored the original inode and bytes
+before the quota reply. Both settings snapshots reported `ok`, identical
+effective settings and the same sources. The original file's metadata had
+changed. The provider observed exactly one quota request in each run, with no
+renewal or inference. The SDK settings and matching endpoint values alone
+cannot identify the account used for the request.
+
+On 2026-12-08, one-shot checks of the default login with the installed
+Claude Code 2.1.332 and a signature-verified 2.1.337 binary both returned
+the two subscription windows. The 2.1.337 check used kagikae source at
+`b7360521` with a diagnostic overlay for the SDK usage response parser.
+The diagnostic reported whether the tested identity and observation fields
+had non-null values. All those fields were absent or null in the response
+and its rate-limit objects. Account attribution and provider observation time
+still need independent evidence.
+
 A local read-only check found the exact saved Claude Keychain items for three
 registrations. The non-interactive password read was refused for each item.
 The check recorded only the refusal class and did not call the provider. This
 applies to kagikae's captured items and does not establish the access policy
 for Claude Code's own managed login items.
 
-The cached listing later verified a recent official deadline for an inactive
-account whose quota remained stale. A read-only diagnostic checked its
-selected native store and exact Keychain revision before and after the
-non-interactive lookup. The password read for that native item was also
-refused. The diagnostic reported only the result class and made no provider
-request. For the registrations with unverified shared deadlines, the
-shared-config relogin preview reported that the account lease was in use.
-The cached listing still showed the independent saved expiry for each account.
+On 2026-12-08, `kae ls account --cached-only --json` showed a verified
+managed login deadline for every registered Claude account. Quota windows
+were still stale or missing on these rows. The `--renew-managed --dry-run`
+check returned `managed_keychain_unverified` for the idle registration and
+`lock_busy` for the two registrations with an active lease. The preview made
+no provider request. The ordinary `kae quota claude --json` check returned both
+subscription windows in the same session. The Go adapter still lacks evidence
+to attribute that response to a registered row. Verify the stock Claude child
+with its own Keychain item to establish whether this route can read an idle
+managed login without prompting.
 
 The installed `ba8b8e3f` CLI and menu bar on 2026-12-07 showed the selected
 Claude account's previous verified weekly reading at 41%, with a receipt time
@@ -1338,6 +1648,38 @@ active Codex account. Its native weekly display and cached listing used a
 App Server. No model turn was needed. The CLI reports used percentage, so
 the newer result corresponds to 49% remaining.
 
+On 2026-12-08, a normal Japanese `kae ls` on the installed `b8d796de`
+build showed 41% for the selected Claude account's weekly window.
+`kae quota claude --json` read 49% for the same reset from the ordinary
+login. Its response did not identify the registered account. The selected
+account's latest owned callback supplied only the five-hour window. One
+inactive account's callback supplied only the weekly window, and both
+windows in the other inactive account's latest callback had already reset.
+This comparison locates the missing fresh readings before text formatting.
+In a separate build with only the text formatter fix, a real listing kept
+the two percentages and countdowns adjacent and labeled the weekly reading's
+age separately. `--full` showed both observation ages.
+
+On 2026-12-08, local install of `895dc868` started the menu-bar app
+and its bundled CLI matched the installed executable byte for byte. The
+ordinary Japanese `kae ls account` showed the selected Claude account's
+previous weekly callback at 38%, with a separate age. The opted-in JSON
+included the original receipt time and the default JSON retained the
+existing conflict shape. The bundled helper's local watch returned the same
+callback receipt for the current registration with no weekly current value
+or forecast. The selected account and one inactive account still lacked a
+usable five-hour reading. The other inactive account lacked a weekly
+reading. Both Codex rows showed their weekly readings in the normal
+listing. The native fixtures checked receipt time in the expanded detail and
+kept the corresponding menu-bar gauge unknown. Agent Desktop
+1.4.0 could see the running app, but enumerated no display or overview
+surface in that inspection. The installed panel contents remain unverified.
+
+The confined elapsed-only fixture shows verified resets in both the listing
+and watch without a failed-request warning or new forecast samples. A clock
+rollback at watch completion preserves the previous receipt and the cooldown
+for another account whose request failed in the same pass.
+
 Another read-only comparison of the active Claude account found a five-hour
 statusline value of 89%, followed by 48%, then 89% again. The account-owned
 record and the CLI projection were examined separately. All three reported the
@@ -1355,6 +1697,14 @@ inactive accounts still had only their previous weekly windows. The renewal
 preview continued to report `managed_keychain_unverified` for each of these
 accounts. This verifies the current deadline observations independently of
 unattended credential access for a new quota read.
+
+On 2026-12-08 the installed CLI returned an ordinary Claude deadline with
+the selected registration and its generation. The managed-store metadata
+read reported an unverified observation binding for the selected registration
+and one inactive registration. The other inactive managed store reported a
+dated observation. A managed renewal preview for the inactive registration
+with an unverified binding returned `lock_busy`. These reads verified status
+and metadata without starting renewal.
 
 On 2026-12-01, a confined Claude Code 2.1.330 `/usage` trial began with
 30 seconds of access-token lifetime. Its loopback provider accepted one
@@ -1687,6 +2037,99 @@ Both processes obtained usage data using the replacement token, and the
 original mock login stayed byte-identical without a plaintext fallback file.
 The OS Keychain itself was inaccessible to the trial.
 
+A follow-up on 2026-12-08 used stock Claude Code 2.1.339 with two SDK
+clients, separate configuration directories, and one credential directory
+backed by an emulated Keychain item. With a valid access credential, both
+clients read quota without changing the item. In the completed concurrent
+expiry cases, the fixture observed a single refresh, no use of the stale
+refresh grant, and only the successful refresher writing the replacement.
+The second client either read quota with the replacement or returned no
+windows. The clients wrote the refresh lock under the shared credential
+directory. When the fixture delayed the response past client completion,
+the original pair remained and an owner file was left behind. This checks
+the SDK paths against a loopback provider. An interactive foreground
+session, the system Keychain and browser sign-in renewal are separate cases.
+
+A follow-up used the same stock release and loopback fixture with an
+interactive Claude terminal and a separate quota SDK client. Both used
+the same credential directory and its refresh lock. When either client
+completed the refresh, the terminal continued on the replacement and the
+SDK read quota. Ending the SDK after the terminal's refresh left the
+replacement usable. A separate delayed-response case killed the SDK
+during its own refresh. The fixture had invalidated the old grant, and
+the new one was never stored. The terminal's next refresh was rejected
+and a subsequent turn required sign-in. This result depends on the
+fixture's one-time grant rotation and does not establish the live
+provider's retry policy. It exposes a cancellation risk even if no
+interactive client is open when the quota reader starts.
+
+The same 2.1.339 fixture compared shutdown methods while the quota SDK
+was waiting for a delayed refresh. EOF, SIGINT, and SIGTERM also ended the
+SDK before it saved the replacement. A quota response had already
+arrived, so waiting for that response before sending EOF also lost the
+fixture login. Keeping the input open and draining the output until the
+new item revision was saved and the refresh locks disappeared allowed
+normal exit. The interactive client then completed both turns with the
+stored replacement. This tests an SDK shutdown sequence after a known
+refresh started. Detecting the safe point when a refresh starts late
+or a child remains stuck is outside that trial.
+
+A boundary trial on the same stock release saw the quota process's
+refresh lock appear before the early quota response. The control with
+a healthy credential did not start a refresh while waiting after its
+response. A silent loopback provider caused the refresh lock to clear
+while the SDK process stayed alive. With the terminal holding the
+refresh lock, closing a separate quota reader left the terminal's
+refresh intact. The observed lock owner record distinguished the two
+processes. The file names, ownership format and timing are observations
+of this release. They are outside the public client contract.
+
+A Go prototype using fictional child processes let the caller stop
+waiting or exit abruptly while a detached supervisor retained the SDK
+pipes and leases. A second quota reader for the same account was
+refused. In the completion case, the child saved after the caller
+exited and then acknowledged EOF. In the failure case, the provider
+fixture ended without a replacement and the quota lease was released.
+This verifies the supervision structure separately from Claude's
+refresh-completion check. A separate overlay exercised the actual SDK
+stream parser with a simulated completion notification. A successful quota
+reply or an initialization failure could arrive while the notification was
+pending. In both cases the parser kept stdin open and drained stdout until
+the notification. Malformed background output invalidated the reading while
+still letting the simulated refresh finish. A fixture using the normal
+quota watch collection loop also confirmed that a timed-out worker retained
+its quota lease and finished without queuing a duplicate read. The
+notification was supplied by the fixture. The prototype has no stock SDK
+source for it yet.
+
+A combined fixture based on `34e8c213` connected the SDK parser, the detached
+supervisor and refresh ownership observation. It saved a delayed rotation
+after the caller cancelled and refused a duplicate quota worker. A separate
+case started the rotation at stdin close. The item stayed on its old revision
+and the owner record remained after the child exited. The fixture could
+detect that case after exit. A finite interval without a visible refresh lock
+left the race open. Another case left an unrecognized lock and required a
+fixture cleanup because the worker continued to wait. Both cases remain
+deployment checks for automatic collection.
+
+The detached-worker candidate `5cf3dfec` kept both account leases while a
+fictional SDK client finished its refresh after the caller exited. A
+second read was refused during that refresh. The next read used the saved
+replacement. The process fixtures also exercised a client that ignored
+EOF, a descendant that kept stdout open, and a renewal that finished before
+a stalled client was stopped. The worker retained its private directory
+when the runner could not confirm process group shutdown. Automatic
+collection still requires checks with the stock client and its live store.
+
+The CLI regression on `5cf3dfec` used a managed-store SDK fixture with an
+idle five-hour window at zero and no reset. `kae`, `kae ls` and
+`kae ls account` put both windows on the account row. `kae ls --json` and
+the quota watch agreed on the windows and original observation time,
+including when either command read first. The listings replayed the
+receipt after the store opt-in was removed and the reading aged.
+Ordinary acquisition from the SDK remains subject to the
+[automatic acquisition checks](ROADMAP.md#required--automatic-quota-credential-acquisition).
+
 In a private Herdr session, two panes launched the same fixture account with
 `kae run --exec --no-prompt`. With onboarding and project trust inherited,
 both reached the prompt without an interactive setup step. Herdr identified
@@ -1819,6 +2262,22 @@ windows. The Claude helper returned the updated shared login time alongside
 the earlier saved-snapshot expiry estimate. The window capture did not expose
 readable pixels, so the rendered login timestamp was not verified.
 
+On 2026-12-08, the installed scheduled job at `811d0449` published current
+managed sign-in deadline observations for the registered Claude accounts. An
+account with an active shared lease had previously reported
+`observation_binding_unverified`. After its turn in the job, it reported
+`dated` in the bundled CLI's cached listing. This verifies a current deadline
+observation while a managed session holds a lease. Credential replacement and
+adoption were outside this observation.
+
+The bundled CLI's cached account JSON was also fed into the native account
+decoder in a headless test. The available windows and reset times reached
+the Overview and account detail. Both selected and nonselected
+Codex rows supplied their weekly gauge to the menu-bar model. The re-login
+list showed the managed deadlines for the Claude rows. This checks the real
+CLI data against the native presentation. The installed tray panel was closed
+during this test.
+
 On 2026-12-02, stock Claude Code 2.1.332 used a temporary default HOME
 on macOS arm64 and a loopback provider. Two official browser login
 callbacks enrolled the same fictional account into the same store. With
@@ -1874,6 +2333,14 @@ sign-in deadline, respectively. The trial held the response access TTL fixed
 and made no model requests. The responses were fixture-controlled. The live
 provider's lifetime policy and scheduled browser renewal still need verification.
 
+On 2026-12-08, stock Claude Code 2.1.339 exchanged a fictional grant through
+`auth login --claudeai` using a loopback provider. The client made one exchange
+and saved the replacement once at the selected managed Keychain address in the
+simulator. The access expiry advanced. A fresh `auth status --json` process
+read that item and reported the expected configuration and identity without
+making a provider request. The fixture denied access to the real Keychain and
+observed no plaintext fallback or model request.
+
 The 2026-12-07 comparison repeated the sign-in-deadline controls on stock
 Claude Code 2.1.337 and observed the same shortened, extended, and absent
 deadlines. In a separate simulated Keychain trial on both 2.1.332 and
@@ -1925,6 +2392,17 @@ fixtures verified the compact estimate and its withdrawal on registration
 or selection changes. Agent Desktop found the installed menu-bar item.
 Its semantic press timed out waiting for the Overview panel, so the new
 placed row was verified in the fixture only.
+
+On 2026-12-08, the installed `b8d796de` Claude automatic-status command
+with `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=2` returned the current registration
+and generation. Its date matched `loginExpiresAt` from the stock Claude Code
+2.1.332 default login exactly. In the same environment, the cached listing
+reported `observation_binding_unverified` for two managed-store observations,
+including the selected registration. The third managed store still had a
+dated observation. A managed-renewal dry run returned `lock_busy` for the
+first two stores and `managed_keychain_unverified` for the third. The checks
+exercised the ordinary estimate, local managed-store diagnostics and renewal
+admission. They did not establish a renewal or equivalence between stores.
 
 A follow-up exercised the uncommitted named-relogin candidate based on
 `875ba205` through `kae relogin claude main --scope global --yes`. A
@@ -2193,6 +2671,26 @@ continuations. In both cases a fresh server read the exact persisted
 candidate with the original login owner. The OAuth and model endpoints
 were loopback fixtures.
 
+On 2026-12-08, a disposable macOS default home ran stock Codex 0.173.0
+with two ordinary terminal clients. A fixture replaced the file login while
+retaining the verified user, workspace and login-owner ID. The running
+daemon read back the replacement access token after a local refresh request
+while one turn was still held at the loopback provider. That turn completed,
+and the next turn from each original terminal used the replacement token on
+its original thread and the same daemon. The fixture made no OAuth exchange.
+This checks the in-place stock reload for the same account. It does not
+qualify the application command or coordinate unrelated store writers.
+
+A separate stock 0.173.0 run kept the same fictional user and workspace
+and replaced the login-owner ID. While the model response was held, the
+App Server returned the new access token and reported the new owner as
+active. The original turn then emitted an application network permission
+error. Reading its original thread from the same App Server returned turn
+status `failed`. No OAuth exchange occurred, and the fixture stopped the
+daemon and reaped both terminals. A positive token and owner readback is
+therefore insufficient evidence that a change of owner preserves an
+active turn.
+
 On 2026-12-01, kae `44525299` and stock Codex 0.172.0 ran a single
 live-provider turn in an isolated terminal-local session. The turn was
 waiting for input when Chrome approved a new login for the same user and
@@ -2211,6 +2709,23 @@ process. A new mise shell ran `codex`, and a second terminal selected the same
 account using `kae run --shared-config --terminal-local codex <account> -- codex -c check_for_update_on_startup=false`.
 The connection status reported both clients and their threads at the same time
 under that account. Token renewal was outside this trial.
+
+On 2026-12-08, the installed kae `4506e705` command `kae quota codex --json`
+returned a weekly window from an existing stock Codex CLI 0.173.0
+terminal-local App Server.
+`KAE_QUOTA_APP_SERVER_RECEIPT=1 kae ls codex --json` showed the same usage
+and reset from an earlier watch receipt, with its original receipt time in
+`usage.observation.app_server_received_at`. A second registered account had no
+terminal-local connection and showed a cached weekly window without a server
+receipt. This verifies the
+live read and ordinary listing replay for the connected account.
+
+The installed `fb94ab1f` build was checked with both registered Codex accounts
+on 2026-12-08. `kae ls codex --json` returned distinct weekly values and reset
+times for the selected and nonselected rows. The selected row retained its
+App Server receipt. A headless run with the same listing showed both values
+in the native overview and account details and verified each menu-bar gauge
+with its account selected. The panel was closed during the check.
 
 On 2026-11-27, the built `93fd03f2` kae CLI started two
 `kae run --exec --terminal-local` clients in separate PTYs against a
@@ -2562,6 +3077,55 @@ Cancellation returned exit 10 and left the original login, selection and
 daemon in place while both outgoing turns finished. Both fixture daemons
 exited and removed their sockets after the stop command.
 
+On 2026-12-08, a disposable macOS default home held the stock 0.173.0
+daemon's operation lock while a separate `codex app-server daemon start`
+ran. The start waited without creating its control socket. The fixture
+replaced the fictional file login while holding the lock, then released it.
+The official startup succeeded and the first turn from a plain Codex terminal
+used the replacement access token at the loopback provider, with no OAuth
+exchange.
+The terminal was reaped and the stock stop retired the fixture socket and
+socket lock. The trial excludes real home, Keychain and network egress.
+It verifies explicit managed startup after publication.
+
+A follow-up held a fixture turn in the provider while the outgoing daemon
+received `SIGHUP`. An independent managed start waited on the operation lock.
+The old credential stayed in place until the turn response was released and
+the kernel reported the old process had exited. After shutdown, the operation
+lock path still named the held inode. The fixture published the replacement
+before releasing the lock, and the waiting command started a new verified
+daemon. Socket retirement came before process exit in an earlier run.
+An initial test did not see the expected response in the original TUI.
+A repeat timed out waiting for a transcript redraw before submitting a turn.
+With the stock test's `--no-alt-screen` mode, both original terminals redrew
+and the outgoing turn was recorded as completed on the same thread. Each
+original terminal then completed a new turn on its own original thread with
+the replacement access token at the loopback provider. This run used the
+same fictional account and a new login-owner ID. It made no OAuth exchange,
+and the stock stop retired the fixture socket and lock.
+
+The same stock 0.173.0 drain trial also passed with two distinct fictional
+users in distinct workspaces. The provider accepted an old-user request
+only with the old workspace header, and a new-user request only with the
+new workspace header. The in-flight turn completed with the old login.
+After drain, both original terminals completed a new turn on their original
+threads with the new login, while a competing official start waited until
+publication. No OAuth exchange occurred.
+
+A separate trial launched only the stock terminal with implicit daemon
+selection while holding the operation lock. The terminal rendered its startup
+wait, and the fixture saw neither a control socket nor a turn request before
+publication. After the fixture replaced the file login and released the lock,
+the terminal started a daemon with a verified socket peer and completed its
+first turn using the replacement access token. No OAuth exchange occurred.
+The trial reaped the terminal and retired the fixture socket and socket lock.
+This result covers successful implicit daemon attachment. The
+[stock TUI can fall back to an embedded server](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/tui/src/lib.rs#L506-L526)
+when the implicit connection fails. A competing explicit startup and changes
+by separate login writers remain unverified. The trial that started both
+the explicit command and the terminal timed out in the isolated process
+verification setup before either demonstrated which credential it used.
+
 ### Codex direct launch without the shared daemon
 
 On 2026-12-02, stock Codex 0.173.0 ran as `codex --no-daemon` on macOS
@@ -2592,8 +3156,54 @@ returned `-32603` before reaching the loopback provider. In the repeat,
 Codex logged that its own refresh failed because the application network
 policy was unavailable. The fixture stopped both stdio servers before
 sending `account/read` with `refreshToken: true`. The default-daemon trial
-stopped in preflight without launching Codex. Scheduled renewal on the
-ordinary daemon remains open.
+stopped in preflight without launching Codex.
+
+On 2026-12-08, stock Codex 0.173.0 used its default file login in a
+disposable macOS home and a loopback provider over stdio. With both the
+system and user preferences lookups permitted, the initial account read
+completed without a refresh. Both threads first completed a turn with the
+original credential. After the access expiry approached within five minutes,
+their next turns used the replacement credential on the same process and
+threads. One OAuth exchange advanced the stored refresh time for the same
+login owner. The stock client made the exchange without an explicit refresh
+request from the fixture. A separate control obtained the same adoption after
+one explicit `account/read` refresh. The fixtures used fictional credentials
+and stopped their App Server and loopback provider.
+
+The first confined default-daemon repeat stopped before either terminal
+opened because the daemon could not verify its child's start time. A repeat
+with a bounded, verified child process lookup opened two ordinary Codex
+terminals on the stock 0.173.0 default daemon. One explicit
+`account/read` refresh saved the replacement credential for the same fictional
+login. Both original terminals completed their next turns on their original
+threads and daemon using the replacement credential. The fixture stopped
+the daemon and provider and verified removal of its socket and lock.
+This qualifies the stock default daemon's explicit renewal route with a
+loopback provider.
+
+In an isolated default-home trial on 2026-12-08, a candidate kae watch loop
+ran with consent and an ordinary terminal attached to the same stock 0.173.0
+daemon. Before the renewal window, the worker made no exchange and the
+ordinary credential file stayed unchanged. Inside the window the worker
+caused one OAuth exchange for the same fictional login. It advanced the
+file revision and retained the owner and workspace. The fixture kept the
+ordinary terminal and daemon open throughout. In a follow-up, two ordinary
+terminals kept their original threads on the same daemon. Each next turn
+used the replacement credential after the fixture rejected old access.
+The worker caused one exchange for both terminals. The harness invoked
+the worker loop directly. This route remains a trial because the stock daemon
+can begin discovery during initialization, before the caller can establish
+the resident store and authorization. LaunchAgent scheduling and the live
+provider remain separate acceptance cases.
+
+A repeat used the production LaunchAgent `PATH` with an executable bound
+through the application's resolver. The original candidate bypassed that
+resolver, made no scheduled exchange and left the credential unchanged.
+An explicit refresh on the same stock daemon made one exchange and persisted
+the replacement for the same login. The fixed worker resolved the bound
+executable once inside the renewal window and made one scheduled exchange.
+Two ordinary terminals then completed their next turns on the same threads
+using the replacement access. Both fixtures used a loopback provider.
 
 With candidate `5bfa8cc5`, the first terminal also ran through
 `kae run codex main -- codex --no-daemon`. After its normal exit,
@@ -3315,6 +3925,26 @@ had aged, with the same-pace condition and the observed 64% to 78% trend.
 The fixture remained inactive and unfocused and closed after the check.
 This verifies the conditional display from real account data.
 
+On 2026-12-08, `mise run install` placed and started candidate `34e8c213`.
+Go build metadata and byte comparison matched the installed CLI and the app's
+bundled CLI, and the installer received the app's menu-bar readiness signal.
+A native rendering test read redacted output from
+`kae ls account --cached-only --json` on that installation, with
+`KAE_QUOTA_OVERVIEW_HISTORY=1` and `KAE_CLAUDE_STATUSLINE_HISTORY=1`.
+It rendered the previous Claude weekly percentage beside the reset countdown,
+an independent Claude five-hour reading and the retained weekly readings for
+both Codex accounts. The previous Claude weekly value left its tray gauge
+unknown. This measures installed-CLI data through the native renderer.
+The desktop tool observed the background process.
+
+A follow-up on `0d06cf40` connected the shared-store fixture's actual watch
+JSON to the native decoder. After the first successful sample, a request
+failure replayed its two windows. The Overview and tray retained both values
+at the original observation time. The native regression includes a replay
+whose receipt time has been truncated to seconds. The cached observation
+does not produce a new forecast sample. The fixture used fictional account
+data and exercised the watch-to-display boundary.
+
 ### Codex official live quota read (2026-11-23)
 
 On candidate `aa55518`, the real-home managed control socket was absent.
@@ -3333,6 +3963,19 @@ The same CLI generated the V2 schemas in a disposable home. The
 The notification schema still only contains `rateLimits`. Its snapshot and
 window definitions carry neither account identity nor an observation timestamp.
 
+A disposable-home schema generation on Codex 0.173.0 included experimental
+fields. `GetAccountRateLimitsResponse` still contains `accountId` and
+carries no quota-response user or session identifier.
+The `chatgptAuthTokens` login variant is marked for internal OpenAI use.
+This inspection generated schemas and made no requests to an App Server.
+
+A separate confined Codex 0.173.0 trial used scratch homes with an empty
+refresh token and with a full fictional grant. The App Server exited with
+`Operation not permitted` before answering `initialize` in both cases.
+The confinement controls denied access outside the fixture and permitted
+the fixture's loopback port. Neither run reached the quota endpoint or
+changed its credential file. This leaves access-only quota reads unverified.
+
 On candidate `93e6d3e`, a follow-up bracketed the official quota read with
 `account/read` requests using `refreshToken: false`. Both reported the same user
 and workspace. The quota response's `accountId` matched that workspace. A
@@ -3343,6 +3986,88 @@ The trial kept identifiers and payloads in memory and recorded aggregate counts.
 It ended the owned app-server. This establishes a unique registration for the
 observed account. A same-workspace user change within the quota call remains
 an open attribution case.
+
+On 2026-12-08, a confined stock Codex 0.173.0 default daemon served an
+explicit App Server quota read while two ordinary terminals remained open.
+The surrounding account reads agreed on user, workspace and official origin.
+The quota request used the same fictional login, and its response named the
+workspace and returned both fixture windows and reset times. The credential
+file and its revision stayed unchanged, and the provider observed no OAuth
+exchange. The official stop retired the fixture daemon, socket and lock.
+This covers a healthy ordinary connection against the loopback provider.
+The ordinary daemon route remains a trial. Its `initialize` can set the
+originator of later threads when the daemon has no initialized terminal.
+In [0.173.0](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server/src/request_processors/initialize_processor.rs#L121-L187)
+and [0.174.0](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server/src/request_processors/initialize_processor.rs#L121-L187),
+an originating client also sets a process-wide User-Agent suffix, even
+after another terminal has connected. A successful WebSocket initialization
+can schedule workspace discovery before the caller can check store ownership.
+See the [connection initialization](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server/src/lib.rs#L1249-L1269)
+and [workspace routing](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server/src/request_processors/account_processor/workspace_routing.rs#L223-L249).
+The shipped quota command retains the managed and standalone routes. The
+ordinary daemon needs a connection with its own client name that preserves
+process metadata and lets the caller check ownership before provider work.
+
+On 2026-12-08, a confined stock Codex 0.173.0 fixture used the default file
+store in an isolated home. A stock `exec --no-daemon` turn used the original
+fictional grant. Discarding a staged replacement left that file unchanged,
+and a new invocation still used the original grant. After an atomic
+same-account replacement under the native file lock, stock
+`exec --no-daemon resume` reopened the original thread and used the new grant
+for its loopback request. The replacement stayed unchanged, and the fixture
+saw no OAuth exchange. This checks a reopened conversation with the new
+credential.
+
+A separate 2026-12-08 stock 0.173.0 stdio run held the original grant's
+refresh response at the loopback provider until after a same-user,
+same-workspace replacement under `auth.lock`. The replacement bytes and new
+login-owner ID survived the delayed refresh. The already-open server
+completed another turn on the original thread with the original access
+token. The trial checked that the child could use only the fixture provider
+and could not access the real home or Keychain. This bounds the evidence to
+disk persistence and the observed request behavior of the stock client.
+Live browser cancellation and coordination with ordinary login writers
+remain acceptance cases.
+
+A 2026-12-08 stock Codex 0.173.0 file-store trial paused
+`codex logout` at the loopback provider while it revoked a fictional grant.
+A same-account replacement was written and read back under `auth.lock`
+and `auth.json.lock`. The replacement survived in the control, where no
+logout ran. After the trial released the revocation response, stock logout
+exited successfully and removed the replacement file. The disposable home
+contained no daemon artifacts. The result shows that reading back a
+replacement under both locks cannot establish that a prior logout has
+settled. See [logout and file removal](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/login/src/auth/manager.rs#L1024-L1049).
+
+In confined macOS trials on 2026-12-08, stock Codex 0.173.0 served a
+conversation from its default file-backed login over stdio. The browser
+login RPC returned its authorization URL without opening a browser. After
+`account/login/cancel`, the store was byte-identical and the next request on
+the original thread used the original login. The fixture saw no credential
+exchange. A separate trial completed the local callback and success redirect
+after the original turn had completed. The server saved the new login for the
+same user and workspace with a different login-owner ID. The original thread
+and process used the new login on the next request.
+
+When the fixture held an existing model request open, completing the same
+browser flow failed that turn with `application network permission was revoked`.
+The server still reported successful login. There was no browser, provider
+egress or real credential access in these trials. They exercised the stock
+browser RPC on an owned stdio server. Admission of new turns by other clients
+during approval and connection to an existing default daemon remain separate
+checks. See the [browser login RPC implementation](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server/src/request_processors/account_processor.rs#L674-L746).
+
+A follow-up on 2026-12-08 used the same stock version with a private loopback
+WebSocket and separate RPC clients. After the first client started browser
+login, the second reached the fixture provider under the old login while
+approval was pending. Completing the synthetic callback saved the new login
+and failed the second client's in-flight turn with
+`application network permission was revoked`. The next turn on that
+client's same thread used the new login on the same server process. The
+fixture blocked real home, Keychain and provider access. This covers admission
+and failure across connections on the stock App Server. Discovery of an
+existing ordinary daemon and attachment from the terminal UI remain separate
+checks.
 
 The command candidate based on `98ba111` ran `kae quota codex --json` using
 installed Codex 0.171.0 and an existing login. The first strict envelope refused

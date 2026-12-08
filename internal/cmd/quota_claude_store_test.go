@@ -1,0 +1,553 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+// claudeStoreQuotaFixture is a canonical registration with a selected managed
+// store whose saved Keychain copy is absent, so only the store route can read.
+func claudeStoreQuotaFixture(t *testing.T, optIn bool) (*App, account.Account, string) {
+	t.Helper()
+	app, capture, home := selectedClaudeDeadlineFixture(t)
+	app.Env.LookPath = func(string) (string, error) { return "/fixture/claude", nil }
+	if optIn {
+		getenv := app.Env.Getenv
+		app.Env.Getenv = func(key string) string {
+			if key == constants.QuotaClaudeStoreEnv {
+				return "1"
+			}
+			return getenv(key)
+		}
+	}
+	primary := credentialArtifactName(constants.ToolClaude)
+	capture.Version, capture.Driver = 1, constants.DriverClaudeFilePatch
+	capture.Artifacts = map[string]account.Artifact{primary: {
+		Kind: constants.KindJSONPointer, Pointer: "/claudeAiOauth", Present: true,
+		SecretRef: account.SecretRef(constants.ToolClaude, capture.Name, primary),
+	}}
+	if err := account.Save(app.Paths.AccountDir(capture.Tool, capture.Name), capture); err != nil {
+		t.Fatal(err)
+	}
+	app.backendForTest = secrettest.NewMem()
+	return app, capture, home
+}
+
+func stubClaudeStoreRevision(t *testing.T, probe func(call int) (keychain.LoginItemRevision, error)) *int {
+	t.Helper()
+	calls := 0
+	previous := probeClaudeLoginRevision
+	t.Cleanup(func() { probeClaudeLoginRevision = previous })
+	probeClaudeLoginRevision = func(*App, context.Context, string, string, string) (keychain.LoginItemRevision, error) {
+		calls++
+		return probe(calls)
+	}
+	return &calls
+}
+
+func stubStoreClaudeQuota(t *testing.T, read func(work, store string) (claude.StoreQuota, error)) *int {
+	t.Helper()
+	calls := 0
+	previous := readStoreClaudeQuota
+	t.Cleanup(func() { readStoreClaudeQuota = previous })
+	readStoreClaudeQuota = func(_ claude.Claude, _ context.Context, _ adapter.Env, binary, work, store string, leases claude.StoreQuotaLeases) (claude.StoreQuota, error) {
+		if leases.Native == nil || leases.Reader == nil || !filepath.IsAbs(leases.Dir) || leases.Account == "" {
+			t.Fatalf("store read did not hand over the account and reader leases: %+v", leases)
+		}
+		for _, prefix := range []string{claude.NativeLeasePrefix, claude.StoreQuotaLeasePrefix} {
+			if _, err := os.Lstat(lock.Path(leases.Dir, prefix+leases.Account)); err != nil {
+				t.Fatalf("lease %s is not in the handed-over directory: %v", prefix, err)
+			}
+		}
+		calls++
+		if binary != "/fixture/claude" {
+			t.Fatalf("unexpected executable %q", binary)
+		}
+		return read(work, store)
+	}
+	return &calls
+}
+
+func TestClaudeStoreQuotaBindsTheReadingToTheRegistration(t *testing.T) {
+	windows := []usagelimit.Window{
+		{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 21, ResetsAt: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 48, ResetsAt: time.Date(2099, 1, 3, 0, 0, 0, 0, time.UTC)},
+	}
+	other := claude.OAuthIdentityDigest([]byte(claudeOAuthAccount("fixture-side", "you@example.com")))
+	for _, tc := range []struct {
+		name                string
+		optOut              bool
+		identity            string
+		readErr             error
+		revisionErr         error
+		sameSecond, changed bool
+		reselect, leaseBusy bool
+		sharedLease         bool
+		// heldNative holds the managed lease of the account named this
+		// prefix followed by the registration's name.
+		heldNative             string
+		readerBusy             bool
+		wantRead, wantRevision int
+		want                   bool
+	}{
+		{name: "matching profile and stable item", wantRead: 1, wantRevision: 2, want: true},
+		{name: "equal meters from another login", identity: other, wantRead: 1, wantRevision: 1},
+		{name: "store item missing or unusable", revisionErr: errors.New("item not found"), wantRevision: 1},
+		{name: "client could not read the item", readErr: errors.New("quota unavailable"), wantRead: 1, wantRevision: 1},
+		{name: "version check still owns its directory", readErr: runner.ErrOwnedGroupStillRunning, wantRead: 1, wantRevision: 1},
+		{name: "stopped waiting for the SDK worker", readErr: runner.ErrDetachedTaskWaitEnded, wantRead: 1, wantRevision: 1},
+		{name: "item replaced while the client ran", changed: true, wantRead: 1, wantRevision: 2},
+		{name: "item written in the starting second", sameSecond: true, wantRevision: 1},
+		{name: "selection replaced while the client ran", reselect: true, wantRead: 1, wantRevision: 2},
+		{name: "re-login holds the account lease", leaseBusy: true},
+		{name: "a running managed client shares the account lease", leaseBusy: true, sharedLease: true, wantRead: 1, wantRevision: 2, want: true},
+		{name: "route not enabled", optOut: true},
+		{name: "an account named like the reader prefix", heldNative: claude.StoreQuotaLeasePrefix, wantRead: 1, wantRevision: 2, want: true},
+		{name: "an account named store-quota-<name>", heldNative: "store-quota-", wantRead: 1, wantRevision: 2, want: true},
+		{name: "an earlier worker still reads the store", readerBusy: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, capture, home := claudeStoreQuotaFixture(t, !tc.optOut)
+			now := app.Now()
+			app.Now = func() time.Time { return now }
+			revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
+			revisions := stubClaudeStoreRevision(t, func(call int) (keychain.LoginItemRevision, error) {
+				if tc.revisionErr != nil {
+					return keychain.LoginItemRevision{}, tc.revisionErr
+				}
+				current := revision
+				if tc.sameSecond {
+					current.Modified = now.Truncate(time.Second)
+				}
+				if tc.changed && call > 1 {
+					current.Modified = now.Truncate(time.Second)
+				}
+				return current, nil
+			})
+			var preflightDir string
+			reads := stubStoreClaudeQuota(t, func(work, store string) (claude.StoreQuota, error) {
+				preflightDir = work
+				t.Cleanup(func() { _ = os.RemoveAll(work) })
+				if store != home || !filepath.IsAbs(work) {
+					t.Fatalf("read used store %q from %q", store, work)
+				}
+				if entries, err := os.ReadDir(work); err != nil || len(entries) != 0 {
+					t.Fatalf("store read did not start from an empty private directory: %v %v", entries, err)
+				}
+				if tc.reselect {
+					writeFile(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":`+claudeOAuthAccount("fixture-side", "you@example.com")+`}`)
+				}
+				identity := capture.ClaudeIdentityDigest
+				if tc.identity != "" {
+					identity = tc.identity
+				}
+				return claude.StoreQuota{Windows: windows, IdentityDigest: identity, Started: true}, tc.readErr
+			})
+			if tc.leaseBusy {
+				pinned, err := app.withCanonicalClaudeData(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				held, err := pinned.acquireClaudeNativeLease(t.Context(), capture.Name, tc.sharedLease, false)
+				if err != nil || held == nil {
+					t.Fatalf("could not hold the lease: %v", err)
+				}
+				t.Cleanup(held.Release)
+			}
+			if tc.heldNative != "" || tc.readerBusy {
+				pinned, err := app.withCanonicalClaudeData(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				kind, name := claude.NativeLeasePrefix, tc.heldNative+capture.Name
+				if tc.readerBusy {
+					kind, name = claude.StoreQuotaLeasePrefix, capture.Name
+				}
+				held, err := pinned.acquireClaudeDataLease(t.Context(), kind, name, false, false)
+				if err != nil || held == nil {
+					t.Fatalf("could not hold the lease: %v", err)
+				}
+				t.Cleanup(held.Release)
+			}
+			probe := app.claudeStoreQuotaProbe(t.Context(), capture)
+			if tc.optOut {
+				if probe != nil {
+					t.Fatal("store route ran without the opt-in")
+				}
+				return
+			}
+			if probe == nil || probe.scope.endpoint != claudeStoreQuotaScope || probe.scope.authorization == "" {
+				t.Fatalf("eligible registration has no store probe: %+v", probe)
+			}
+			reading, ok, started := probe.read(t.Context())
+			if *reads != tc.wantRead || *revisions != tc.wantRevision {
+				t.Fatalf("client reads = %d, revision probes = %d", *reads, *revisions)
+			}
+			if ok != tc.want || started != (tc.wantRead > 0) || tc.want && len(reading.Windows) != 2 || !tc.want && reading.Windows != nil {
+				t.Fatalf("reading = %+v, ok = %v, client started = %v", reading, ok, started)
+			}
+			if preflightDir != "" {
+				_, err := os.Stat(preflightDir)
+				if tc.readErr == runner.ErrOwnedGroupStillRunning && err != nil ||
+					tc.readErr != runner.ErrOwnedGroupStillRunning && !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("preflight directory after %v: %v", tc.readErr, err)
+				}
+			}
+			// The lease is released after every outcome.
+			if !tc.leaseBusy {
+				dataDir, err := filepath.EvalSymlinks(app.Paths.DataDir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.Stat(lock.Path(dataDir, "claude-native-"+capture.Name)); tc.wantRevision > 0 && err != nil {
+					t.Fatalf("store read did not take the account lease: %v", err)
+				}
+				if lock.ExistingBusy(dataDir, "claude-native-"+capture.Name) {
+					t.Fatal("store read kept the account lease")
+				}
+			}
+		})
+	}
+}
+
+func listClaudeStoreAccount(t *testing.T, app *App, name string) *usageJSON {
+	t.Helper()
+	code, stdout, stderr := captureBoth(t, func() int {
+		return runLsRequest(t.Context(), app, commonOpts{Format: formatJSON}, lsRequest{})
+	})
+	mustExit(t, constants.ExitOK, code, stdout+stderr)
+	var report bareLsReport
+	if err := json.Unmarshal([]byte(stdout), &report); err != nil || len(report.Accounts) != 1 ||
+		report.Accounts[0].Tool != constants.ToolClaude || report.Accounts[0].Account != name {
+		t.Fatalf("invalid listing: %s %v", stdout, err)
+	}
+	return report.Accounts[0].Usage
+}
+
+func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
+	reset5h, reset7d := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2099, 1, 3, 0, 0, 0, 0, time.UTC)
+	reading := []usagelimit.Window{
+		{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 21, ResetsAt: reset5h},
+		{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 48, ResetsAt: reset7d},
+	}
+	percents := func(u *usageJSON) []float64 {
+		if u == nil {
+			return nil
+		}
+		var out []float64
+		for _, w := range u.Windows {
+			out = append(out, w.UsedPercent)
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name               string
+		watchFirst         bool
+		backendUnavailable bool
+	}{
+		{name: "watch reads first", watchFirst: true},
+		{name: "listing reads first"},
+		{name: "watch reads first with unavailable snapshot backend", watchFirst: true, backendUnavailable: true},
+		{name: "listing reads first with unavailable snapshot backend", backendUnavailable: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, capture, _ := claudeStoreQuotaFixture(t, true)
+			if tc.backendUnavailable {
+				app.backendForTest = nil
+				app.Config.Security.SecretBackend = secret.BackendLibsecret
+				lookPath := app.Env.LookPath
+				app.Env.LookPath = func(name string) (string, error) {
+					if name == "secret-tool" {
+						return "", os.ErrNotExist
+					}
+					return lookPath(name)
+				}
+				if _, err := app.secretBackend(); !errors.Is(err, secret.ErrUnavailable) {
+					t.Fatalf("fixture backend should be unavailable, got %v", err)
+				}
+			}
+			now := app.Now()
+			app.Now = func() time.Time { return now }
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				t.Error("store route sent a direct provider request")
+				return nil, errors.New("unexpected request")
+			})}
+			stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) {
+				return keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}, nil
+			})
+			identity, readErr, started := capture.ClaudeIdentityDigest, error(nil), true
+			reads := stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+				return claude.StoreQuota{Windows: reading, IdentityDigest: identity, Started: started}, readErr
+			})
+			collector := newQuotaCollector(app)
+			firstAt := now.UTC()
+			if tc.watchFirst {
+				report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaSampled || len(samples) != 2 {
+					t.Fatalf("watch did not sample the bound reading: %+v samples=%d err=%v", report.Accounts, len(samples), err)
+				}
+			}
+			listed := listClaudeStoreAccount(t, app, capture.Name)
+			if *reads != 1 || !slices.Equal(percents(listed), []float64{21, 48}) || listed.ObservedAt != firstAt.Format(time.RFC3339) {
+				t.Fatalf("listing reads=%d usage=%+v", *reads, listed)
+			}
+			cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+			entry, found := cache.byAccount(constants.ToolClaude, capture.Name)
+			if !found || !verifiedClaudeReceipt(entry, app.Now()) || !entry.ObservedAt.Equal(firstAt) || len(entry.Windows) != 2 {
+				t.Fatalf("bound reading is not a verified receipt for the registration: %+v", entry)
+			}
+			if tc.watchFirst {
+				refreshed, err := app.projectQuotaSnapshot(t.Context(), nil, collector)
+				if err != nil || len(refreshed.Accounts) != 1 {
+					t.Fatalf("read-only refresh: rows=%d err=%v", len(refreshed.Accounts), err)
+				}
+				row := refreshed.Accounts[0]
+				if *reads != 1 || row.SampledSnapshotAt != firstAt.Format(time.RFC3339) ||
+					len(row.Forecasts) != 2 || !slices.Equal(percents(row.Usage), []float64{21, 48}) {
+					t.Fatalf("read-only refresh lost the sampled reading or forecast: reads=%d row=%+v", *reads, row)
+				}
+			}
+
+			// A later wrong login or failed read keeps the verified reading and its time.
+			for i, failure := range []struct {
+				setup func()
+				state string
+			}{
+				{func() {
+					identity, readErr, started = "", errors.New("client did not start"), false
+					now = now.Add(usageReadingTTL + time.Minute)
+					key := toolAccount{capture.Tool, capture.Name}
+					if series := collector.series[key]; series != nil {
+						series.scope = quotaRequestScope{endpoint: "https://example.com/old-source", authorization: "fixture"}
+					}
+				}, constants.QuotaUnavailable},
+				{func() {
+					identity = claude.OAuthIdentityDigest([]byte(claudeOAuthAccount("fixture-side", "you@example.com")))
+					readErr, started = nil, true
+				}, constants.QuotaRequestFailed},
+				{func() {
+					identity, readErr = capture.ClaudeIdentityDigest, errors.New("item unavailable")
+					now = now.Add(usageReadingTTL + time.Minute)
+				}, constants.QuotaRequestFailed},
+			} {
+				failure.setup()
+				report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+				if err != nil || len(report.Accounts) != 1 || *reads != 2+i {
+					t.Fatalf("failed tick %d: reads=%d err=%v", i, *reads, err)
+				}
+				row := report.Accounts[0]
+				if row.State != failure.state || len(samples) != 0 || len(row.Forecasts) != 0 ||
+					!slices.Equal(percents(row.Usage), []float64{21, 48}) || row.Usage.ObservedAt != firstAt.Format(time.RFC3339) {
+					t.Fatalf("failed tick %d replaced or re-timed the previous reading: %+v samples=%d", i, row, len(samples))
+				}
+				cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+				entry, _ := cache.byAccount(constants.ToolClaude, capture.Name)
+				if !entry.ObservedAt.Equal(firstAt) || len(entry.Windows) != 2 || entry.Windows[0].UsedPercent != 21 {
+					t.Fatalf("failed tick %d changed the saved reading: %+v", i, entry)
+				}
+			}
+		})
+	}
+}
+
+func TestClaudeStoreQuotaRotationSkipsNoOpRefresh(t *testing.T) {
+	app, main, mainHome := claudeStoreQuotaFixture(t, true)
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("store fixture contacted a provider directly")
+		return nil, os.ErrInvalid
+	})}
+	now := app.Now()
+	app.Now = func() time.Time { return now }
+	side := main
+	side.Name = "side"
+	identity := claudeOAuthAccount("fixture-side", "you@example.com")
+	side.ClaudeIdentityDigest = claude.OAuthIdentityDigest([]byte(identity))
+	primary := credentialArtifactName(constants.ToolClaude)
+	auth := main.Artifacts[primary]
+	auth.SecretRef = account.SecretRef(constants.ToolClaude, side.Name, primary)
+	side.Artifacts = map[string]account.Artifact{primary: auth}
+	if err := account.Save(app.Paths.AccountDir(side.Tool, side.Name), side); err != nil {
+		t.Fatal(err)
+	}
+	root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(side.Name))
+	writeFile(t, filepath.Join(root, claudeNativeSelectorName), fixtureClaudeNativeStoreName+"\n")
+	writeFile(t, filepath.Join(root, fixtureClaudeNativeStoreName, ".claude.json"), `{"oauthAccount":`+identity+`}`)
+	sideHome, err := filepath.EvalSymlinks(filepath.Join(root, fixtureClaudeNativeStoreName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) {
+		return keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour)}, nil
+	})
+	var order []string
+	stubStoreClaudeQuota(t, func(_, home string) (claude.StoreQuota, error) {
+		var acc account.Account
+		switch home {
+		case mainHome:
+			acc = main
+		case sideHome:
+			acc = side
+		default:
+			t.Fatalf("unexpected fixture store %q", home)
+		}
+		order = append(order, acc.Name)
+		return claude.StoreQuota{IdentityDigest: acc.ClaudeIdentityDigest, Started: true, Windows: []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 21, ResetsAt: now.Add(time.Hour)},
+			{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 48, ResetsAt: now.Add(7 * 24 * time.Hour)},
+		}}, nil
+	})
+	collector := newQuotaCollector(app)
+	if _, _, err := collector.tickWithUsage(t.Context(), true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(order, []string{"main", "side"}) {
+		t.Fatalf("initial order = %v", order)
+	}
+	if _, _, err := collector.collectUsage(t.Context(), true, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(order) != 2 {
+		t.Fatalf("gaps-only refresh should replay the fresh readings: %v", order)
+	}
+	now = now.Add(usageReadingTTL + time.Minute)
+	if _, _, err := collector.tickWithUsage(t.Context(), true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(order, []string{"main", "side", "side", "main"}) {
+		t.Fatalf("gaps-only refresh changed the next store order: %v", order)
+	}
+}
+
+func TestClaudeStoreQuotaReachesOrdinaryListings(t *testing.T) {
+	weekly := time.Date(2099, 1, 3, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name       string
+		windows    []usagelimit.Window
+		weeklyText string
+	}{
+		// The stock client reports an idle five-hour window as 0% with a null reset.
+		{"idle five-hour window without a reset", []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 0},
+			{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 97, ResetsAt: weekly},
+		}, "97%"},
+		{"both windows at zero", []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 0},
+			{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 0, ResetsAt: weekly},
+		}, "0%"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, capture, _ := claudeStoreQuotaFixture(t, true)
+			st := state.New()
+			st.Active[capture.Tool] = capture.Name
+			if err := state.Save(app.Paths.StateFile(), st); err != nil {
+				t.Fatal(err)
+			}
+			disabled := false
+			for _, tool := range constants.Tools {
+				if tool != constants.ToolClaude {
+					app.Config.Tools[tool] = config.Tool{Enabled: &disabled}
+				}
+			}
+			getenv := app.Env.Getenv
+			app.Env.Getenv = func(key string) string {
+				if key == constants.EnvKaeClaudeDriver {
+					return constants.DriverValueFile
+				}
+				return getenv(key)
+			}
+			now := app.Now()
+			app.Now = func() time.Time { return now }
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				t.Error("store route sent a direct provider request")
+				return nil, errors.New("unexpected request")
+			})}
+			stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) {
+				return keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}, nil
+			})
+			reads := stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+				return claude.StoreQuota{Windows: tc.windows, IdentityDigest: capture.ClaudeIdentityDigest, Started: true}, nil
+			})
+			firstAt := now.UTC().Format(time.RFC3339)
+			check := func(label string, wantReads int, wantDelivery string) {
+				t.Helper()
+				listed := listClaudeStoreAccount(t, app, capture.Name)
+				if *reads != wantReads || listed == nil || listed.ObservedAt != firstAt || len(listed.Windows) != 2 ||
+					listed.Observation == nil || listed.Observation.Delivery != wantDelivery {
+					t.Fatalf("%s: reads=%d usage=%+v", label, *reads, listed)
+				}
+				for i, w := range listed.Windows {
+					want := tc.windows[i]
+					if w.ID != want.ID || w.UsedPercent != want.UsedPercent || !w.ResetsAt.Equal(want.ResetsAt) {
+						t.Fatalf("%s: window %d = %+v, want %+v", label, i, w, want)
+					}
+				}
+				for _, entry := range []struct {
+					name string
+					run  func() int
+				}{
+					{"kae", func() int { return runStatus(t.Context(), app, commonOpts{}) }},
+					{"kae ls", func() int { return runLsRequest(t.Context(), app, commonOpts{}, lsRequest{}) }},
+					{"kae ls account", func() int { return runLsAccount(t.Context(), app, commonOpts{}) }},
+				} {
+					code, stdout, stderr := captureBoth(t, entry.run)
+					mustExit(t, constants.ExitOK, code, stdout+stderr)
+					row := ""
+					for _, line := range strings.Split(stdout, "\n") {
+						if strings.HasPrefix(line, "claude  "+capture.Name+" ") && strings.Contains(line, "%") {
+							row = line
+						}
+					}
+					var periods []string
+					fields := strings.Fields(row)
+					for i, field := range fields {
+						if strings.HasSuffix(field, "%") {
+							if i+1 < len(fields) && strings.HasPrefix(fields[i+1], "(") {
+								field += " (reset)"
+							}
+							periods = append(periods, field)
+						}
+					}
+					want := []string{"0%", tc.weeklyText + " (reset)"}
+					if !slices.Equal(periods, want) {
+						t.Fatalf("%s, %s: text row %q should show periods %v in\n%s", label, entry.name, row, want, stdout)
+					}
+				}
+			}
+			check("opt-in listing", 1, constants.UsageDeliveryRemoteResponse)
+			// The same machine without the opt-in replays the verified receipt
+			// for this capture with its original time and starts no client.
+			optedInEnv := app.Env.Getenv
+			app.Env.Getenv = func(key string) string {
+				if key == constants.QuotaClaudeStoreEnv {
+					return ""
+				}
+				return optedInEnv(key)
+			}
+			now = now.Add(2 * time.Minute)
+			check("ordinary listing", 1, constants.UsageDeliveryCacheReplay)
+			now = now.Add(usageReadingTTL)
+			check("ordinary listing after the reading ages", 1, constants.UsageDeliveryCacheReplay)
+		})
+	}
+}

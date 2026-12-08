@@ -223,41 +223,116 @@ func TestCredStoreDirsOfTwoAccountsAreDistinct(t *testing.T) {
 	}
 }
 
-// The masking that keeps a global command out of a bound directory's credential.
-// applyGlobalScope hid the config dir already; hiding one of the pair and not the
-// other would have `kae use` write claude's credential into the directory's store
-// while reading and reporting the real home.
 func TestGlobalScopeHidesBothHalvesOfABinding(t *testing.T) {
-	app := overlayTestApp(t)
-	credDir := app.credStoreDir(constants.ToolClaude, "main")
-	env := map[string]string{
-		"CLAUDE_CONFIG_DIR":                    app.Paths.SharedDir("deadbeefdeadbeef", constants.ToolClaude),
-		credentialEnvVar(constants.ToolClaude): credDir,
-		"UNRELATED":                            "kept",
-	}
-	app.Env.Getenv = func(key string) string { return env[key] }
-	app.applyGlobalScope()
+	const tool = constants.ToolClaude
+	for _, tc := range []struct {
+		name                                                                string
+		switchAlias, bindingAlias, isolationAlias, independent, leafAliases bool
+	}{
+		{name: "same data path"},
+		{name: "switch uses data alias", switchAlias: true},
+		{name: "binding uses data alias", bindingAlias: true},
+		{name: "binding uses canonical isolation root", isolationAlias: true},
+		{name: "independent credential alias", independent: true},
+		{name: "independent leaf aliases into managed stores", leafAliases: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			app := testAppAtHome(home, nil)
+			captureClaudeAt(t, app, "side", sideToken, app.Now().Add(time.Hour))
 
-	for _, key := range []string{"CLAUDE_CONFIG_DIR", credentialEnvVar(constants.ToolClaude)} {
-		if got := app.Env.Getenv(key); got != "" {
-			t.Errorf("a kae-managed %s must be hidden from global scope, got %q", key, got)
-		}
-	}
-	if got := app.Env.Getenv("UNRELATED"); got != "kept" {
-		t.Errorf("only kae's own values are hidden, got %q", got)
-	}
-	// A value the user set themselves stays honored, the same way the config dir's
-	// does: kae masks what it wrote, not the variable.
-	app2 := overlayTestApp(t)
-	app2.Env.Getenv = func(key string) string {
-		if key == credentialEnvVar(constants.ToolClaude) {
-			return "/somewhere/of/their/own"
-		}
-		return ""
-	}
-	app2.applyGlobalScope()
-	if got := app2.Env.Getenv(credentialEnvVar(constants.ToolClaude)); got != "/somewhere/of/their/own" {
-		t.Errorf("a user-set credential dir must survive global scope, got %q", got)
+			dataAlias := filepath.Join(home, "data-alias")
+			if err := os.Symlink(filepath.Dir(app.Paths.DataDir), dataAlias); err != nil {
+				t.Fatal(err)
+			}
+			env := map[string]string{"UNRELATED": "kept"}
+			if tc.switchAlias {
+				env["XDG_DATA_HOME"] = dataAlias
+			}
+			bindingPaths := app.Paths
+			if tc.bindingAlias {
+				bindingPaths.DataDir = filepath.Join(dataAlias, "kagikae")
+			}
+			configDir := bindingPaths.SharedDir("deadbeefdeadbeef", tool)
+			if tc.isolationAlias {
+				isolation := filepath.Join(home, "isolation-storage")
+				mkdirs(t, isolation)
+				if err := os.Symlink(isolation, app.Paths.IsolationDir()); err != nil {
+					t.Fatal(err)
+				}
+				relative, err := filepath.Rel(app.Paths.IsolationDir(), configDir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				configDir = filepath.Join(isolation, relative)
+			}
+			credentialDir := bindingPaths.CredStoreDir(tool, "main")
+			mkdirs(t, configDir, credentialDir)
+			wantHome := filepath.Join(home, ".claude")
+			wantCredential := "~/.claude/.credentials.json"
+			wantIdentity := "~/.claude.json"
+			wantWarning := 1
+			if tc.independent {
+				independent := filepath.Join(home, "custom-credentials")
+				mkdirs(t, independent)
+				credentialDir = filepath.Join(home, "custom-credentials-alias")
+				if err := os.Symlink(independent, credentialDir); err != nil {
+					t.Fatal(err)
+				}
+				wantCredential = "~/custom-credentials-alias/.credentials.json"
+			}
+			if tc.leafAliases {
+				custom := paths.Paths{DataDir: filepath.Join(home, "custom", "kagikae")}
+				configAlias := custom.SharedDir("deadbeefdeadbeef", tool)
+				credentialAlias := custom.CredStoreDir(tool, "main")
+				mkdirs(t, filepath.Dir(configAlias), filepath.Dir(credentialAlias))
+				if err := os.Symlink(configDir, configAlias); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(credentialDir, credentialAlias); err != nil {
+					t.Fatal(err)
+				}
+				configDir, credentialDir = configAlias, credentialAlias
+				wantHome = configAlias
+				wantCredential = "~/custom/kagikae/credstore/claude/main/.credentials.json"
+				wantIdentity = "~/custom/kagikae/isolation/deadbeefdeadbeef/claude/shared/.claude.json"
+				wantWarning = 0
+			}
+			env[isolationEnvVar(tool)] = configDir
+			env[credentialEnvVar(tool)] = credentialDir
+
+			switchApp := testAppAtHome(home, env)
+			if got, want := switchApp.toolIsolated(tool), !tc.leafAliases; got != want {
+				t.Errorf("isolated tool = %t, want %t", got, want)
+			}
+			if got := switchApp.realToolHome(tool); got != wantHome {
+				t.Errorf("real tool home = %q, want %q", got, wantHome)
+			}
+			var report *switchReport
+			_, stderr := captureStderr(t, func() int {
+				report, err = buildSwitch(t.Context(), switchApp, commonOpts{DryRun: true}, tool, "side")
+				return exitOf(err)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Count(stderr, "this directory is bound (shared);") != wantWarning {
+				t.Errorf("expected %d shared binding warnings, got %q", wantWarning, stderr)
+			}
+			want := []action{
+				{Kind: constants.KindJSONPointer, Target: wantCredential, Pointer: "/claudeAiOauth"},
+				{Kind: constants.KindJSONPointer, Target: wantIdentity, Pointer: "/oauthAccount"},
+			}
+			if len(report.Results) != 1 || !slices.Equal(report.Results[0].Actions, want) {
+				t.Fatalf("switch planned the wrong stores: %+v, want actions %+v", report.Results, want)
+			}
+			if got := switchApp.Env.Getenv("UNRELATED"); got != "kept" {
+				t.Errorf("global scope masked an unrelated variable: got %q", got)
+			}
+		})
 	}
 }
 

@@ -75,6 +75,9 @@ const (
 	ReloginReasonManagedKeychainUnverified  = "managed_keychain_unverified"
 	ReloginReasonManagedNamespaceUnverified = "managed_namespace_unverified"
 
+	ReloginReasonOrdinaryApplyPending           = "ordinary_login_awaiting_safe_application"
+	ReloginReasonOrdinaryPreparationUnconfirmed = "ordinary_login_preparation_unconfirmed"
+
 	ReloginReasonAmbiguous    = "ambiguous_scope"
 	ReloginReasonUnavailable  = "scope_unavailable"
 	ReloginReasonToolRequired = "relogin_tool_required"
@@ -116,4 +119,5 @@ const (
 const (
 	ClaudeOrdinaryStoreDeadlineEligibility = "eligibility"
 	ClaudeOrdinaryStoreDeadlineWithAccount = "2"
+	ClaudeOrdinaryReloginWithGeneration    = "3"
 )

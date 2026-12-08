@@ -3,7 +3,9 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,7 +44,8 @@ type toolStatus struct {
 	LiveReloginBy  string `json:"live_relogin_by,omitempty"`
 	// Usage is the active account's subscription windows. Same object as
 	// accountItem.Usage; absent when kae has no reading.
-	Usage *usageJSON `json:"usage,omitempty"`
+	Usage                *usageJSON `json:"usage,omitempty"`
+	quotaPreviousPeriods []quotaPreviousPeriod
 }
 
 // toolAccount is a (tool, account) map key for the captured-identity lookup.
@@ -109,6 +112,10 @@ func runStatus(ctx context.Context, app *App, opts commonOpts) int {
 	if err != nil {
 		return finish(opts, err)
 	}
+	now := app.Now()
+	for i := range report.Tools {
+		report.Tools[i].Usage = report.Tools[i].Usage.withoutFutureQuotaEvidence(now)
+	}
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
@@ -153,7 +160,11 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 			pinnedAccounts = info.Accounts
 		}
 	}
-	credentials, usages := app.accountReadings(ctx, captured, st)
+	readings := make(map[toolAccount]accountItem, len(captured))
+	human, _ := ctx.Value(statuslineLineageKey{}).(bool)
+	for _, item := range app.accountReadings(ctx, captured, st, human) {
+		readings[toolAccount{item.Tool, item.Account}] = item
+	}
 	activeProfile := app.activeProfileName(st)
 	if activeProfile != "" {
 		report.ActiveProfile = &activeProfile
@@ -191,9 +202,10 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 		if ts.Account != nil {
 			selected = metadata[toolAccount{tool, *ts.Account}]
 			ts.Identity = selected.Identity
-			cred := credentials[toolAccount{tool, *ts.Account}]
-			ts.Credential, ts.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
-			ts.Usage = usages[toolAccount{tool, *ts.Account}].report().withoutFuturePreviousVerified(now)
+			reading := readings[toolAccount{tool, *ts.Account}]
+			ts.Credential, ts.ReloginBy = reading.Credential, reading.ReloginBy
+			ts.Usage = reading.Usage.withoutFutureClaudeReplay(now)
+			ts.quotaPreviousPeriods = reading.QuotaPreviousPeriods
 		}
 		if det := detections[i]; det.err != nil {
 			ts.Warnings = append(ts.Warnings, l10n.Of(det.err))
@@ -420,7 +432,9 @@ func printStatusReport(app *App, report *statusReport, opts commonOpts) {
 		}
 		rows = append(rows, []string{ts.Tool, accountName, orDash(ts.Identity), ts.Driver, auth, cred, notes})
 		if ts.Account != nil {
-			usageItems = append(usageItems, accountItem{Tool: ts.Tool, Account: accountName, Usage: ts.Usage})
+			usageItems = append(usageItems, accountItem{
+				Tool: ts.Tool, Account: accountName, Usage: ts.Usage, QuotaPreviousPeriods: ts.quotaPreviousPeriods,
+			})
 		}
 	}
 	printAccountTable([]column{colTool, colAccount, colIdentity, colDriver, colAuth, colCredential, colNotes}, rows, opts.Full, color)
@@ -463,9 +477,10 @@ type accountItem struct {
 	// Absent means kae has no reading, never that the account is under its
 	// limit. source is local when this process read the tool's own file, and
 	// cache when the number is a prior reading.
-	Usage           *usageJSON            `json:"usage,omitempty"`
-	QuotaHistory    []usagelimit.Forecast `json:"quota_history,omitempty"`
-	QuotaGeneration string                `json:"quota_generation,omitempty"`
+	Usage                *usageJSON            `json:"usage,omitempty"`
+	QuotaHistory         []usagelimit.Forecast `json:"quota_history,omitempty"`
+	QuotaGeneration      string                `json:"quota_generation,omitempty"`
+	QuotaPreviousPeriods []quotaPreviousPeriod `json:"quota_previous_periods,omitempty"`
 }
 
 type accountsReport struct {
@@ -499,11 +514,12 @@ func runAccounts(ctx context.Context, app *App, opts commonOpts) int {
 	if err != nil {
 		return finish(opts, err)
 	}
-	states, usages := app.accountReadings(ctx, captured, st)
 	report := accountsReport{
 		SchemaVersion: constants.SchemaVersion,
-		Accounts:      accountItems(st, captured, states, usages),
+		Accounts:      app.accountReadings(ctx, captured, st, true),
 	}
+	now := app.Now()
+	finishAccountQuota(report.Accounts, now)
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
@@ -511,7 +527,6 @@ func runAccounts(ctx context.Context, app *App, opts commonOpts) int {
 		reportf("no captured accounts; run: kae add <tool> <account>")
 		return constants.ExitOK
 	}
-	now := app.Now()
 	color := colorEnabled(opts.NoColor)
 	rows := [][]string{}
 	for _, item := range report.Accounts {
@@ -554,6 +569,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 	if full {
 		primary = make([][2]usagelimit.Part, len(items))
 	}
+	var hasFiveHour, hasWeekly bool
 	otherColumns, hasAge := 0, false
 	for i, item := range items {
 		name := item.Account
@@ -562,32 +578,38 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		}
 		row := []string{item.Tool, name, "-", "-"}
 		usage := item.Usage.withCurrentStatuslineFallback(now)
-		if usage == nil || len(usage.Windows) == 0 && len(usage.Conflicts) == 0 && usage.StatuslineFallback == nil {
+		conflicts, previousPeriods := displayQuotaEvidence(usage, item.QuotaPreviousPeriods, now)
+		previous := previousQuotaParts(previousPeriods, now)
+		if len(previous) == 0 && (usage == nil || len(usage.Windows) == 0 && len(usage.Conflicts) == 0 && usage.StatuslineFallback == nil) {
 			hasAge = true
 			rows = append(rows, append(row, dim(l10n.Sprintf("no reading"), color)))
 			continue
 		}
-		age := ""
-		observed := usage.recordedAt
-		if observed.IsZero() || observed.After(now) {
-			observed, _ = time.Parse(time.RFC3339, usage.ObservedAt)
+		parts := previous
+		var statusline []usagelimit.Part
+		if usage != nil {
+			statusline = usage.statuslineParts(now)
+			current := append(usagelimit.Parts(usage.Windows, now), conflictParts(conflicts, now, true)...)
+			current = append(current, statusline...)
+			parts = append(current, previous...)
 		}
-		if !observed.IsZero() && (full || usageOld(observed, now)) {
-			age = dim(l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed))), color)
+		age := subscriptionWindowAges(usage, conflicts, len(statusline) > 0, previousPeriods, now, full)
+		if age != "" {
 			hasAge = true
+			age = dim(age, color)
 		}
-		parts := append(usagelimit.Parts(usage.Windows, now), conflictParts(usage.Conflicts, now)...)
-		parts = append(parts, usage.statuslineParts(now)...)
 		for _, part := range parts {
 			cell := subscriptionWindowCell(part, color, full)
 			switch {
 			case part.Label == "5h" && row[fiveHourColumn] == "-":
 				row[fiveHourColumn] = cell
+				hasFiveHour = true
 				if full {
 					primary[i][0] = part
 				}
 			case part.Label == "7d" && row[weeklyColumn] == "-":
 				row[weeklyColumn] = cell
+				hasWeekly = true
 				if full {
 					primary[i][1] = part
 				}
@@ -607,6 +629,20 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 	if hasAge {
 		header = append(header, l10n.Sprintf("Reading age"))
 	}
+	firstPrimaryPart := 0
+	if hasFiveHour != hasWeekly && !slices.ContainsFunc(items, func(item accountItem) bool { return item.Tool != constants.ToolCodex }) {
+		omitted := weeklyColumn
+		if hasWeekly {
+			omitted = fiveHourColumn
+			firstPrimaryPart = 1
+		}
+		header = slices.Delete(header, omitted, omitted+1)
+		for i, row := range rows {
+			rows[i] = slices.Delete(row, omitted, omitted+1)
+		}
+		baseColumns--
+	}
+	primaryLabels := header[fiveHourColumn:baseColumns]
 	for i, row := range rows {
 		last := len(row) - 1
 		aligned := make([]string, len(header))
@@ -621,38 +657,52 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		for _, label := range header[baseColumns:] {
 			labelWidth = max(labelWidth, displayWidth(label))
 		}
+		resetLabels := make([]string, len(primaryLabels))
+		resetLabelWidth := labelWidth
+		if full {
+			for i, label := range primaryLabels {
+				resetLabels[i] = l10n.Sprintf("%s reset", label)
+				resetLabelWidth = max(resetLabelWidth, displayWidth(resetLabels[i]))
+			}
+		}
 		for index, row := range rows {
-			pair := subscriptionWindowPair(row[fiveHourColumn], row[weeklyColumn], color)
-			pairWidth := displayWidth(pair)
-			dateDetails := full && pairWidth+2 > limit
+			windows := subscriptionPrimaryWindows(primaryLabels, row[fiveHourColumn:baseColumns], color)
+			windowsWidth := displayWidth(windows)
+			dateDetails := full && windowsWidth+2 > limit
+			if dateDetails && limit-resetLabelWidth-4 < 2 {
+				printStacked(header, [][]string{row}, color, limit, false)
+				continue
+			}
+			var parts []usagelimit.Part
 			if dateDetails {
-				compact := [2]string{"-", "-"}
-				for i, part := range primary[index] {
+				parts = primary[index][firstPrimaryPart : firstPrimaryPart+len(primaryLabels)]
+				compact := make([]string, len(parts))
+				for i, part := range parts {
+					compact[i] = "-"
 					if part.Label != "" {
 						compact[i] = subscriptionWindowCell(part, color, false)
 					}
 				}
-				pair = subscriptionWindowPair(compact[0], compact[1], color)
-				pairWidth = displayWidth(pair)
+				windows = subscriptionPrimaryWindows(primaryLabels, compact, color)
+				windowsWidth = displayWidth(windows)
 			}
-			if pairWidth+2 > limit {
+			if windowsWidth+2 > limit {
 				printStacked(header, [][]string{row}, color, limit, false)
 				continue
 			}
 			title := bold(row[0]+"  "+row[1], color)
-			if displayWidth(title)+2+pairWidth <= limit {
-				fmt.Println(title + "  " + pair)
+			if displayWidth(title)+2+windowsWidth <= limit {
+				fmt.Println(title + "  " + windows)
 			} else {
 				fmt.Println(title)
-				fmt.Println("  " + pair)
+				fmt.Println("  " + windows)
 			}
 			detailLabelWidth := labelWidth
 			if dateDetails {
-				labels := [2]string{l10n.Sprintf("%s reset", "5h"), l10n.Sprintf("%s reset", "7d")}
-				detailLabelWidth = max(labelWidth, displayWidth(labels[0]), displayWidth(labels[1]))
-				for i, part := range primary[index] {
+				detailLabelWidth = resetLabelWidth
+				for i, part := range parts {
 					if part.Label != "" {
-						printStackedCell(labels[i], dim(subscriptionResetAt(part.ResetsAt), color), color, detailLabelWidth, limit)
+						printStackedCell(resetLabels[i], dim(subscriptionResetAt(part.ResetsAt), color), color, detailLabelWidth, limit)
 					}
 				}
 			}
@@ -665,9 +715,78 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 	})
 }
 
-func subscriptionWindowPair(short, weekly string, color bool) string {
-	return dim("5h", color) + " " + dimUnknown(short, color) +
-		usagelimit.Separator + dim("7d", color) + " " + dimUnknown(weekly, color)
+func subscriptionWindowAges(usage *usageJSON, conflicts []usagelimit.WindowConflict, showFallback bool,
+	previous []quotaPreviousPeriod, now time.Time, full bool,
+) string {
+	var windows []usagelimit.Window
+	observations := map[string]time.Time{}
+	var observed time.Time
+	if usage != nil {
+		observed = usage.readingAt()
+		if observed.IsZero() || observed.After(now) {
+			observed, _ = time.Parse(time.RFC3339, usage.ObservedAt)
+		}
+		windows = slices.Clone(usage.Windows)
+		for _, window := range windows {
+			at := usage.windowRecordedAt[window.ID]
+			if at.IsZero() || at.After(now) {
+				at = observed
+			}
+			observations[window.ID] = at
+		}
+		for _, conflict := range conflicts {
+			if prev := conflict.PreviousAt(now); prev != nil {
+				window := usagelimit.Window{ID: conflict.ID}
+				windows = append(windows, window)
+				observations[window.ID] = prev.ObservedAt
+			}
+		}
+		if showFallback {
+			fallback := usage.StatuslineFallback
+			windows = append(windows, fallback.Window)
+			observations[fallback.ID] = fallback.ObservedAt
+		}
+	}
+	for _, period := range previous {
+		if !period.usableAt(now) {
+			continue
+		}
+		if _, exists := observations[period.Window.ID]; !exists {
+			windows = append(windows, period.Window)
+			observations[period.Window.ID] = period.ObservedAt
+		}
+	}
+	if len(windows) == 0 {
+		return subscriptionReadingAge(observed, now, full)
+	}
+	first := observations[windows[0].ID]
+	if !slices.ContainsFunc(windows[1:], func(window usagelimit.Window) bool {
+		return !first.Equal(observations[window.ID])
+	}) {
+		return subscriptionReadingAge(first, now, full)
+	}
+	var ages []string
+	for _, window := range usagelimit.Normalize(windows) {
+		if age := subscriptionReadingAge(observations[window.ID], now, full); age != "" {
+			ages = append(ages, window.Label()+" "+age)
+		}
+	}
+	return strings.Join(ages, usagelimit.Separator)
+}
+
+func subscriptionReadingAge(observed, now time.Time, full bool) string {
+	if observed.IsZero() || !full && !usageOld(observed, now) {
+		return ""
+	}
+	return l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed)))
+}
+
+func subscriptionPrimaryWindows(labels, cells []string, color bool) string {
+	windows := make([]string, len(labels))
+	for i, label := range labels {
+		windows[i] = dim(label, color) + " " + dimUnknown(cells[i], color)
+	}
+	return strings.Join(windows, usagelimit.Separator)
 }
 
 func (u *usageJSON) statuslineParts(now time.Time) []usagelimit.Part {
@@ -675,24 +794,51 @@ func (u *usageJSON) statuslineParts(now time.Time) []usagelimit.Part {
 	if f == nil || f.PriorCallback && !f.ResetsAt.After(now) {
 		return nil
 	}
-	parts := usagelimit.Parts([]usagelimit.Window{f.Window}, now)
-	for i := range parts {
-		parts[i].Percent += " · " + l10n.Sprintf("local usage reading") + " " + f.ObservedAt.Local().Format(time.RFC3339)
+	return usagelimit.Parts([]usagelimit.Window{f.Window}, now)
+}
+
+func previousQuotaParts(periods []quotaPreviousPeriod, now time.Time) []usagelimit.Part {
+	var parts []usagelimit.Part
+	for _, period := range periods {
+		if !period.usableAt(now) {
+			continue
+		}
+		window := period.Window
+		if !window.ResetsAt.After(now) {
+			parts = append(parts, usagelimit.Part{
+				Label: window.Label(), Percent: "-", Reset: l10n.Sprintf("quota window reset"),
+				ResetsAt: window.ResetsAt,
+			})
+			continue
+		}
+		for _, part := range usagelimit.Parts([]usagelimit.Window{window}, now) {
+			part.Percent += " · " + l10n.Sprintf("previous reading")
+			part.Level = usagelimit.LevelOK
+			parts = append(parts, part)
+		}
 	}
 	return parts
 }
 
-func conflictParts(conflicts []usagelimit.WindowConflict, now time.Time) []usagelimit.Part {
+func conflictParts(conflicts []usagelimit.WindowConflict, now time.Time, showPrevious bool) []usagelimit.Part {
 	var parts []usagelimit.Part
 	for _, conflict := range conflicts {
 		if !conflict.ResetsAt.After(now) {
 			continue
 		}
-		window := usagelimit.Window{ID: conflict.ID}
-		parts = append(parts, usagelimit.Part{
+		window := usagelimit.Window{ID: conflict.ID, ResetsAt: conflict.ResetsAt}
+		part := usagelimit.Part{
 			Label: window.Label(), Percent: "-",
 			ResetsAt: conflict.ResetsAt, Reset: usagelimit.CompactDuration(conflict.ResetsAt.Sub(now)),
-		})
+		}
+		if previous := conflict.PreviousAt(now); showPrevious && previous != nil {
+			window.UsedPercent = previous.UsedPercent
+			reading := usagelimit.Parts([]usagelimit.Window{window}, now)
+			if len(reading) > 0 {
+				part.Percent = reading[0].Percent + " · " + l10n.Sprintf("previous reading")
+			}
+		}
+		parts = append(parts, part)
 	}
 	return parts
 }

@@ -97,8 +97,10 @@ and choose System, Light, or Dark directly in App settings. When the CLI is
 connected and a normal startup window is open, the app can load saved readings
 while waiting for the first watch result. Each outlined account row shows
 its reported quota windows at a glance. Claude keeps the 5h and 7d positions
-visible and uses a dash for a missing measurement. Codex shows reported
-periods. Fresh readings show the time
+visible. If the latest statusline percentage is unclear, the last verified
+callback can appear as a previous value in the same slot. A dash indicates
+that no usable measurement is available. Codex shows reported periods.
+Fresh readings show the time
 until reset alongside usage. A measured 0% keeps its number and meter. Reached
 limits also show the local reset time. After a recorded reset, a small reset
 glyph and an empty track take the place of usage. A Claude weekly window can
@@ -312,16 +314,23 @@ Codex のアカウント詳細には、概要で取得した、そのアカウ�
 シェルで選択されている Codex のログイン先の利用枠を1回取得するには、
 [`kae quota codex`](../../docs/CLI.md#kae-quota-semantics) を使います。
 
-In All or Claude, the default-login quota action is available when the selected
-Claude account has no current usage window or the selection is unknown.
+In All or Claude, the Claude group heading offers the default-login quota
+action when the selected account has a missing or stale period or the selection
+is unknown. With no Claude accounts in view, the action appears on its own.
 It checks the default Claude Code login once.
 It shows the receipt separately from registered accounts and estimates. Claude
 Code manages its login and may renew it. Local-only launches omit this action.
+On failure, the overview shows the stage when the CLI reports a recognized
+reason. Otherwise it shows a general failure message. A failed retry keeps
+the previous reading and its receipt time visible.
 
-「すべて」または「Claude」の一覧で、選択中の Claude アカウントにリセット前の利用枠がないか、
-選択先が不明なときは、Claude Code の標準ログインの利用枠を1回取得できます。
+「すべて」または「Claude」の一覧で、選択中のアカウントに未取得・古い利用枠があるか、
+選択先が不明なときは、Claude の見出しから標準ログインの利用枠を1回取得できます。
+Claude のアカウント行が表示されていない場合は、専用の項目に操作が出ます。
 結果は登録済みアカウントや予測と分けて表示します。Claude Code が認証を更新する場合が
-あります。端末内の記録のみで起動した場合、この操作は表示しません。
+あります。取得に失敗した場合、対応する理由を CLI が返せば失敗した段階を表示します。
+理由を特定できないときは取得に失敗したことを表示します。再試行が失敗しても、前回の記録と
+取得時刻を残します。端末内の記録のみで起動した場合、この操作は表示しません。
 
 To load the account/usage overview automatically, enable resident collection and explicit switch controls:
 
@@ -508,8 +517,10 @@ Numeric labels need a recent client-response observation, a matching future
 reset and a positive ETA before that reset. Cache replays, unknown/future timing, a response after its
 snapshot, stale/elapsed estimates and unavailable continuity supply no numeric
 label. Response time is the client's receipt time, not proof of a new provider
-measurement. At 100%, the account overview gives priority to the reset countdown
-and weekday/time in both modes. An elapsed ETA never changes a reading into 100%.
+measurement. At 100% with a known future reset, the compact account row shows
+the reset weekday and time beside the recorded percentage. For current readings,
+the reset tooltip and account details also show the countdown in both modes.
+An elapsed ETA never changes a reading into 100%.
 In the default mode, **Estimate and response details** shows the estimate's
 assumptions and recorded response time. An unavailable reason remains beside its
 period. With focus on the expanded disclosure, Escape closes it first.
@@ -636,10 +647,13 @@ If the store is in use, close the Claude sessions using it and review it again.
 Approve in Chrome to select the login for subsequent `kae run claude <account>`
 shared-config launches. The guide confirms selection from the CLI's Apply
 result. Older CLI previews still let you verify a temporary login.
-For the recorded active Claude account in shared global mode, **Copy re-login command** under **Other sign-in options** copies
-`kae relogin claude <account> --scope global`. Paste it in a terminal outside
-bound directories after stopping sessions that use the global login. The
-command is shown directly when browser re-login is unavailable.
+For the active Claude account in shared global mode, **Copy re-login command**
+copies `kae relogin claude <account> --scope global`. Look in the Overview
+sign-in panel when the account has a matching ordinary deadline or reminder.
+The Management guide shows the command directly for an ordinary reminder or
+when browser re-login is unavailable. Otherwise it appears under **Other
+sign-in options**. Paste it in a terminal outside bound directories after
+stopping sessions that use the global login.
 Use **Cancel sign-in** to interrupt browser approval. Check the saved login
 before retrying with **Review destination again**. Back from an Overview entry
 preserves its filters. Back from a guide opened directly in Management reveals
@@ -1197,8 +1211,10 @@ Claude では、CLI のプレビューで更新できることと、Chrome プ�
 保存先が使用中の場合は、その保存先を使う Claude セッションを終了してから、もう一度確認してください。
 Chrome で承認し、CLI が選択した認証は、以後の `kae run claude <account>` で共有設定を使う起動に適用されます。
 古い CLI を使う場合も一時ログインを確認できます。
-グローバルの共有モードで有効な Claude アカウントは「その他のログイン操作」で
-「再ログインコマンドをコピー」を選べます。ブラウザで再ログインできない環境では、案内に直接表示します。
+グローバルの共有モードで有効な Claude アカウントに通常起動の期限や案内がある場合は、
+概要の再ログインパネルで「再ログインコマンドをコピー」を選べます。
+通常起動の再ログイン案内がある場合やブラウザで再ログインできない場合は、管理画面にも直接表示します。
+それ以外の場合は、管理画面の「その他のログイン操作」にあります。
 対象の認証を使うセッションを終了してから、固定したディレクトリの外でコマンドを実行してください。
 「ログインを中止」でブラウザでの承認を中断できます。
 再試行する場合は保存済み認証を確認してから「保存先を再確認」を選んでください。

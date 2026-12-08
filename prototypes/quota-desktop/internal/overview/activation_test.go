@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -75,6 +76,17 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 				}
 				return runner.ReadResult{Stdout: []byte(accountJSON)}, nil
 			})
+			expectCachedRead := func() {
+				t.Helper()
+				select {
+				case request := <-calls:
+					if !reflect.DeepEqual(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+						t.Errorf("overview read = %v, want cached-only account listing", request.Args)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("no saved overview read")
+				}
+			}
 			p := newFakeWatch()
 			starts := make(chan struct{}, 4)
 			newCollector := NewCollector
@@ -155,11 +167,23 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 				if a.loading {
 					t.Fatal("accepted baseline started a cached fallback")
 				}
+				view := ui.NewTester(a.View, 450, 500)
+				if err := view.Click(a.text("refreshLive")); err != nil {
+					t.Fatal(err)
+				}
+				expectCachedRead()
+				close(release)
+				lateManualResult := receiveUpdate(t, queue)
+
 				snapshot.Phase = "complete"
 				snapshot.Accounts[0].State = "sampled"
 				raw, _ = json.Marshal(snapshot)
 				p.lines <- raw
 				drainCollection(t, queue, func() bool { return a.collectionState == "collecting" })
+				lateManualResult()
+				if a.loading || len(a.Accounts) != 1 || a.Accounts[0].QuotaState != "sampled" {
+					t.Fatal("late manual listing replaced the scheduled watch result")
+				}
 				select {
 				case <-calls:
 					t.Fatal("parallel startup listing")
@@ -172,14 +196,7 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 				if mode == "local-starting" {
 					a.refresh(true)
 				}
-				select {
-				case request := <-calls:
-					if !reflect.DeepEqual(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
-						t.Fatal(request)
-					}
-				case <-time.After(time.Second):
-					t.Fatal("no saved initial overview")
-				}
+				expectCachedRead()
 				if !a.loading {
 					t.Fatal("delayed read not pending")
 				}
@@ -187,6 +204,11 @@ func TestOverviewStartupWithoutPanel(t *testing.T) {
 				drainCollection(t, queue, func() bool { return !a.loading })
 				if !a.live || len(a.Accounts) != 4 {
 					t.Fatal("saved overview missing")
+				}
+				if mode == "stopped" {
+					a.refresh(true)
+					expectCachedRead()
+					drainCollection(t, queue, func() bool { return !a.loading })
 				}
 				if mode != "unavailable" && mode != "local-unsupported" && mode != "local-starting" {
 					select {
@@ -371,6 +393,58 @@ func TestOverviewFreshnessUsesActualReading(t *testing.T) {
 			// A missing shared reading is normal when Claude has no statusline sample.
 			if got := a.overviewNeedsRead(testNow); got != (needsRead && mode != "missing" && mode != "claude-weekly-only") {
 				t.Fatalf("shared Claude reading: got %t", got)
+			}
+		})
+	}
+}
+
+func TestWarmOverviewRevalidatesInactiveCodexRollout(t *testing.T) {
+	for _, tc := range []struct {
+		name, recorded string
+		recheck        bool
+	}{
+		{"old rollout", "2026-11-16T23:00:00Z", true},
+		{"recent rollout", "2026-11-17T00:13:00Z", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			t.Cleanup(a.Close)
+			now := mustQuotaTestTime(t, "2026-11-17T00:15:00Z")
+			a.Now = func() time.Time { return now }
+			a.ConfigureMenuBarQuota(MenuBarQuotaPreferences{Path: filepath.Join(t.TempDir(), "menu-bar.json")})
+			a.setMenuBarQuotaTarget(menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "codex", Account: "main"})
+			updates := make(chan func(), 2)
+			a.Publish = func(fn func()) { updates <- fn }
+			observation := fmt.Sprintf(`{"delivery":"cache_replay","time_basis":"unknown","recorded_at":%q}`, tc.recorded)
+			account := fmt.Sprintf(quotaRecordAccount, "codex", "cache_replay", "cache", "2026-11-17T00:14:00Z", observation)
+			reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				if !reflect.DeepEqual(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+					t.Errorf("unexpected overview read: %v", request.Args)
+				}
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[` + account + `]}`)}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.ConfigureOverview(reader)
+			a.StartOverview()
+			receiveUpdate(t, updates)()
+			if !a.live || len(a.Accounts) != 1 || a.Accounts[0].Active {
+				t.Fatal("overview did not load the inactive account")
+			}
+			reopenedAt := now.Add(time.Minute)
+			a.Now = func() time.Time { return reopenedAt }
+			tray := a.MenuBarQuota()
+			if tray.Account != "codex/main" || !tray.Periods[0].Known || tray.NeedsRead != tc.recheck ||
+				!strings.Contains(tray.Description, "Recorded at "+mustQuotaTestTime(t, tc.recorded).Local().Format(localDateTimeSeconds)) {
+				t.Errorf("fixed account tray reading: %+v", tray)
+			}
+			a.ActivateOverview()
+			if a.loading != tc.recheck {
+				t.Fatalf("warm overview rechecking = %t, want %t", a.loading, tc.recheck)
+			}
+			if tc.recheck {
+				receiveUpdate(t, updates)()
 			}
 		})
 	}

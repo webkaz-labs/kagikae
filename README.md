@@ -492,8 +492,9 @@ completion loaders above; add the rc line for `kae cd`. To write a completion fi
 by hand, use `kae completion zsh --no-function > ~/.zfunc/_kae` (the completion
 alone).
 
-With mise already activated, run `kae mise shared-login enable` once to share
-the managed `kae run` login with ordinary `claude` and `codex` commands.
+Keep launching the official `claude` and `codex` commands for everyday use.
+If you want those command names to use managed launch in a mise-activated
+shell, opt in with `kae mise shared-login enable`.
 See [Use the managed login from ordinary shell commands](docs/CLI.md#use-the-managed-login-from-ordinary-shell-commands).
 
 …or install a completion file:
@@ -597,7 +598,8 @@ binary does not imply support for every adapter.
 
 The subscription section in `kae`, `kae ls` and `kae accounts` shows the five-hour
 and weekly windows side by side for each account. A cell such as `16% (2h13m)`
-shows the percentage used and time until reset.
+shows the percentage used and time until reset. The age column labels windows
+that come from separate readings.
 
 | Command | Purpose |
 |---------|---------|
@@ -651,18 +653,22 @@ The default source never falls back to Herdr. See [the caller-pane contract](doc
 
 ## Quota collection and forecasts
 
+Ordinary account listings can refresh due Codex quota through a verified App
+Server or an eligible login. Use `kae ls account --cached-only` to display
+recorded values without a provider request.
+
 Use `kae quota codex` to check the signed-in Codex account once. Codex may renew
 its own login, and the result stays out of forecast history. The private
 shared-config store needs a verified running App Server for that account.
 Use `kae quota claude` to check the default Claude Code login once. Claude Code
 manages its login, and its readings stay separate from registered accounts and
-forecast history.
+forecast history. See [quota semantics](docs/CLI.md#kae-quota-semantics) for
+supported Claude Code versions.
 
 Use `kae quota list --tool claude --json` to read saved and local quota for
 registered accounts, and `kae quota pick --tool claude --json` to recommend an
 account from fresh readings. Add `--explain` to the pick command to see why each
 account was selected or skipped. Both commands also accept `--tool codex` and run locally.
-See [quota semantics](docs/CLI.md#kae-quota-semantics).
 
 ```bash
 kae quota watch

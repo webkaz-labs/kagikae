@@ -5,12 +5,15 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 
 	// Tool adapters register themselves with internal/adapter.
 	_ "github.com/webkaz-labs/kagikae/internal/adapter/agy"
-	_ "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	_ "github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	_ "github.com/webkaz-labs/kagikae/internal/adapter/copilot"
 	_ "github.com/webkaz-labs/kagikae/internal/adapter/cursor"
@@ -57,6 +60,12 @@ func Root(args []string) int {
 	switch args[0] {
 	case claudeDeadlineRevisionCommand:
 		return runClaudeDeadlineRevision(ctx, args[1:])
+	case claudeadapter.StoreQuotaWorkerCommand:
+		if len(args) != 1 {
+			return constants.ExitUsage
+		}
+		signal.Ignore(syscall.SIGPIPE, syscall.SIGHUP, syscall.SIGINT)
+		return claudeadapter.ServeStoreQuotaWorker(os.Stdin, os.Stdout)
 	case "__chrome-profiles":
 		return cmdChromeProfiles(ctx, args[1:])
 	case "__install":

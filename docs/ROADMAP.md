@@ -27,7 +27,15 @@ stage 3 of the docs scan, filed below.
 
 ## Current work order
 
-Prioritize [authentication maintenance](#authentication-maintenance).
+Prioritize the normal account workflow in `kae ls` and the menu-bar Overview.
+Deliver the [account quota refresh target](PRODUCT.md#target-behavior-for-account-quota-refresh)
+through the existing watch and provider adapters. For Claude, verify that an
+eligible existing managed store supplies both windows while another session
+holds a shared lease, and that the result reaches both CLI and native views.
+Cover the retained-reading fallback in the same acceptance. Continue the
+[SDK refresh-shutdown work](#authentication-maintenance) in parallel. The
+shared-store SDK read can itself start a refresh, so verify that cancellation
+leaves the existing login usable before enabling automatic collection.
 Continue the browser-profile trials and collect live renewal evidence when
 the right sessions are available.
 Continue the [native management sequence](#native-management-sequence)
@@ -80,13 +88,21 @@ both accounts share one workspace** in § Hardening backlog — daily-use robust
   `kae use codex side` in global shared mode, including when the selected
   account uses a different workspace. The [isolated managed-daemon trial](ACCEPTANCE.md#shared-codex-daemon-account-switch-with-open-terminals)
   establishes that stock clients can reconnect to the same threads after
-  a graceful drain and continue under the new account. Named shared switches wait
+  a graceful drain and continue under the new account. Manual shared switches wait
   for observed active turns and recheck the daemon just before taking a backup
   ([CLI.md](CLI.md) § kae use Semantics). A new turn can start after the last
   read. For a coordinated handoff, establish lifecycle coordination that leaves the outgoing
   credential in place through drain, prevents a competing start under it,
-  and does not force an active turn to stop. Recovery remains to be measured
-  on client disconnect, concurrent starts or updates, and a failed switch transaction. Codex 0.172.0 daemon recovery selects persisted root
+  and does not force an active turn to stop. The same fixture section records
+  that an explicit start and a separate implicit terminal start each waited
+  while the stock daemon's operation lock was held. Each trial's first turn
+  used the replacement credential.
+  The combined drain and startup trial resumed both original terminals under
+  a new fictional user and workspace while a competing official start waited.
+  Cover embedded fallback and standalone credential writers before adopting
+  the sequence for ordinary launches.
+  Recovery remains to be measured on client disconnect, updater activity and
+  a failed switch transaction. Codex 0.172.0 daemon recovery selects persisted root
   threads. Verify separately whether loaded children and runtime settings
   survive handoff. Its account-session API selects a workspace inside the
   current login. A cross-account handoff needs an owner-controlled drain
@@ -172,6 +188,16 @@ provider adapter and the verified official route where they cover the operation.
 2. **Consolidate CLI decisions.** Share account attribution and source selection
    across listings and the existing quota watch. Use the verified CLI snapshot in
    Native and retire its source-specific watch branches as equivalent cases pass.
+   For quota display, project each period once per registration in the CLI.
+   Carry the original source, observation and reset times into the overview,
+   detail and menu bar. Keep replays available as previous readings while
+   the period is open and keep display-only evidence out of picks and
+   forecasts. Verify partial Claude readings through the account list, watch,
+   overview, detail and menu bar. Cover a disputed five-hour callback with a
+   matched provider receipt and an independently usable seven-day callback,
+   then repeat after cache expiry, a new reset, and an account recapture.
+   Verify restart and older CLI compatibility before removing Native's
+   separate retained-period decisions.
    Extend the existing re-login target resolution across preview, apply and
    maintenance preflight. Exercise a single resolvable store, distinct valid
    stores, identity mismatch and a target that changes before apply. Quota
@@ -182,7 +208,11 @@ provider adapter and the verified official route where they cover the operation.
    maintenance to verified ordinary stores. Gate that extension separately for
    each provider on ownership, safe coordination with existing writers, and
    readback using the store the normal client actually uses. Check focus and
-   pending approval through restart.
+   pending approval through restart. In stock Codex 0.173.0,
+   [`codex login` attempts to revoke the prior login before browser approval](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/cli/src/login.rs#L119-L162).
+   Stage approval separately and verify cancellation, the default store's
+   coordination with other writers, and adoption by a plain Codex launch before
+   using it for the ordinary re-login action.
 4. **Converge eligible stores and remove redundant routes.** Share the
    verified Claude store by reference among the launch modes that can honor its
    lease. For Codex, use the existing private home and App Server where the launch
@@ -195,9 +225,19 @@ Provider trials can run alongside the CLI consolidation when they use separate
 stores. Start the ordinary-store renewal and sharing trials alongside the
 direct-launch journey. Verify the stock clients' actual credential routes,
 refresh ownership, and how another launch can share the login without copying
-it. For Claude, include the actual Keychain routing. For Codex, qualify the
-official shared daemon and the idle default store separately. Use the
-existing maintenance worker for eligible routes.
+it. For Claude, include the actual Keychain routing. For Codex, an isolated
+worker trial confirmed adoption on two original terminals through the
+official shared daemon. Keep the ambient daemon out of scheduled renewal
+until the caller can verify its startup store and grant before the connection
+triggers provider work. See the [daemon connection evidence](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23).
+The idle ordinary store and the application of a prepared ordinary browser
+approval need separate verification.
+The [stock browser RPC trials](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
+show that direct approval between turns can keep the thread and server. A
+separate client can start a turn while browser approval is pending. The
+callback can fail that turn even when login succeeds. A resident browser
+login path needs to coordinate turn admission and authentication activation
+across connected clients.
 
 Use the ordinary-renewal and global-switch cases in the
 [complete acceptance matrix](PRODUCT.md#acceptance-for-the-complete-workflow)
@@ -247,6 +287,10 @@ The [Claude shared-switch trials](ACCEPTANCE.md#global-shared-switch-in-a-runnin
 verified next-request adoption in the file driver and delayed adoption in a
 simulated Keychain. Verify the production Keychain and switching during an
 in-flight request separately.
+[Claude Code 2.1.339](https://code.claude.com/docs/en/changelog#2-1-339)
+adds a terminal confirmation for continuing a conversation under a different
+account or organization. Verify when it appears during a global switch and
+preserve the pending state until the next request confirms adoption.
 Test ordinary `claude` and `codex` launches both with and without the managed
 shell setup. Verify the subsequent request's account and preservation of the
 same conversation. Exercise the existing
@@ -325,6 +369,26 @@ explicitly named `kae run` keep their account selections.
   provider. The provider fixture covers the near-expiry trigger and the
   next noninteractive managed turn. Verify those two cases against the
   live provider when a managed login naturally approaches expiry.
+- **Managed Claude sessions left open.** Measure background quota reads and
+  sign-in renewal with an existing Claude process waiting for input. Deadline
+  observation and status-line collection can continue while it holds a
+  shared lease. Compare the stock SDK's short-lived quota process against
+  a foreground client using the same Keychain item, including an access
+  token expiring during both requests. The [loopback trials](ACCEPTANCE.md#concurrent-claude-shared-config-launch)
+  confirm a common refresh lock. Killing the quota process during a
+  refresh lost the fixture login. Separate the deadline for a displayed
+  result from the SDK's lifetime, or verify a provider-supported read
+  that cannot refresh the store. The fixture also lost the login after
+  EOF and graceful signals during refresh. A quota response can arrive
+  before the new login is saved. Verify a separate completion check,
+  including a refresh that starts near shutdown, caller exit and a stalled
+  response. Keep duplicate reads for the same store from accumulating.
+  Complete these checks before enabling regular collection or allowing
+  live quota under a shared lease. For browser renewal, evaluate preparing a new
+  login independently of the active store. Before allowing it to update an
+  existing session, verify the delayed-writer cases and the next request
+  on the original session. Selection of a new managed directory alone
+  establishes the login for future launches.
 - **Claude sign-in maintenance with ordinary launches.** Follow
   [ADAPTERS.md](ADAPTERS.md#claude-login-maintenance-and-ordinary-launches).
   The [same-store trial](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
@@ -405,6 +469,11 @@ job acceptance above. The [Native account guide](../prototypes/quota-desktop/REA
 requires explicit CLI preview support for Claude Apply. Verify the preview
 and Apply reports together, including first enrollment, before closing native
 acceptance.
+For the ordinary global store, the overview offers the scoped terminal
+command. Native Apply needs a scope-specific result after official approval
+and readback from the ordinary store. Stage approval before replacing its
+credential and verify that cancellation, a different identity, a changed
+Keychain item, or a busy writer preserves the original login.
 The [settings fixture](ACCEPTANCE.md#claude-dedicated-credential-store-pilot)
 shows why named relogin checks for explicit refresh grants in its environment
 and inspected settings. Production Keychain and consistently attributable
@@ -731,13 +800,42 @@ credential reads within their storage boundary. Verify the exact production
 credential source, behavior on an unreadable or expired source, and the
 absence of renewal and live-store writes before enabling automatic collection.
 The same acceptance section shows that server-managed settings can replace the
-active token after the client verifies the original account. The collector
-needs evidence for the account used by the quota request itself, while retaining
-managed authentication policy.
+active token after the client verifies the original account. It also shows a
+temporary file replacement changing the request's account while SDK settings
+stay stable. Verify the live store revision across the request in addition to
+checking effective settings. The collector needs evidence for the account used
+by the quota request itself, while retaining managed authentication policy.
 The current Mac refuses non-interactive password reads of the registered
 capture items. Use the existing account-specific Claude store only after the
 official client is shown to select it for the actual quota request and the
 read can complete without interactive Keychain access or a credential write.
+The [ordinary service-name trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+confirms the stock client can select the unsuffixed service with a fresh
+configuration in a confined SDK child. Check the ordinary store and payment
+route through the stock lookup before using this for registered accounts.
+
+The selected provider-owned login from shared-config enrollment is the SDK
+source for registered accounts behind `KAE_QUOTA_CLAUDE_STORE=1`
+([CLI.md](CLI.md#watch-stream)). It shares the account lease with a running
+managed client and leaves everyday `claude` startup and the global selection
+alone. A detached worker keeps a renewing client alive when the kae process
+ends. Before enabling it by default, obtain upstream evidence of when a
+renewal can start after the quota reply, since a quiet period without a lock
+is not proof, and decide how to recover a client that hangs while holding the
+renewal lock. The [Agent SDK shutdown sequence](https://code.claude.com/docs/en/agent-sdk/typescript#spawnoptions)
+gives the client a grace period after closing stdin. It provides no signal
+that a store renewal finished, so it does not settle when a quota worker can
+close stdin without losing an update.
+The client runs in a new configuration with the store named by
+`CLAUDE_SECURESTORAGE_CONFIG_DIR`, because the exact managed directory reuses
+its cached profile and quota on a repeated read. The [confined tests](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+confirm selection and profile attribution with competing file logins and
+disposable Keychain logins behind a read-only broker. Before enabling the route
+by default on macOS, confirm with a real managed store that the official client
+reads its own Keychain item through this variable without prompting or
+writing, and that the new profile names the registration. Registrations
+without a selected managed store, including those used only through ordinary
+launches, still need an attributable source for the default login.
 
 [Claude's official Usage settings](https://claude.ai/settings/usage) provide
 a manual check across Claude surfaces. Cached local login metadata and a
@@ -754,6 +852,9 @@ also run for timer and UI changes. Leave these records out of forecast history
 until a supported source can tie a quota observation to a specific response
 and account. [Status-line updates](https://code.claude.com/docs/en/statusline#when-the-status-line-updates)
 · [Event correlation attributes](https://code.claude.com/docs/en/monitoring-usage#event-correlation-attributes)
+The official Mods `session.measure` event carries the displayed meters and
+changed categories. Its [input type](https://raw.githubusercontent.com/anthropics/claude-code/main/mods/types/claude-code.d.ts)
+has no request or account key for a join with OpenTelemetry.
 
 Claude's organization analytics report historical usage and cost. An account
 can refill its five-hour or weekly allowance through a courtesy reset while

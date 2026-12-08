@@ -36,6 +36,15 @@ func finishClaudeLoginObservations(items []accountItem, now time.Time, timing bo
 	}
 }
 
+func finishAccountQuota(items []accountItem, now time.Time) {
+	for i := range items {
+		items[i].Usage = items[i].Usage.withoutFutureQuotaEvidence(now).withCurrentStatuslineFallback(now)
+		items[i].QuotaPreviousPeriods = slices.DeleteFunc(items[i].QuotaPreviousPeriods, func(period quotaPreviousPeriod) bool {
+			return !period.usableAt(now)
+		})
+	}
+}
+
 // boundDir is one directory `kae pin` has bound, as `kae ls --pins` reports it.
 // Every field but Directory comes from that directory's mise fragment, which is
 // the binding itself; the store under isolation/<pin-id> only says a binding once
@@ -278,6 +287,7 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	var states map[toolAccount]credentialState
 	var usages map[toolAccount]usageView
 	var shared *usageJSON
+	var previousCache usageCache
 	claudeMode := configuredClaudeUsageMode(tool)
 	if cachedOnly {
 		ctx = secret.WithReadCache(ctx)
@@ -288,35 +298,25 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 			owners = &sharedUsageOwners{matchRecords: true}
 		}
 		usages, shared = app.projectQuotaLocalUsage(ctx, captured, st, app.Now(), &cache, owners, nil, claudeMode)
+		previousCache = cache
 	} else {
 		ctx = secret.WithReadCache(ctx)
+		usages, shared, previousCache = app.accountUsagesProjected(ctx, captured, st, claudeMode)
 		states = app.capturedCredentialStates(ctx, captured)
-		usages, shared = app.accountUsagesProjected(ctx, captured, st, claudeMode)
 	}
 	items := accountItems(st, captured, states, usages)
 	now := app.Now()
 	observationCtx, cancelObservation := context.WithTimeout(ctx, app.residentProbeLimit())
 	defer cancelObservation()
 	for i := range items {
-		items[i].Usage = items[i].Usage.withoutFuturePreviousVerified(now)
+		items[i].Usage = items[i].Usage.withoutFutureClaudeReplay(now).withCurrentStatuslineFallback(now)
 		items[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, captured[i], now)
 		if reportDeadline {
 			items[i].SharedLoginObservation = app.readClaudeLoginObservation(observationCtx, captured[i], now)
 		}
 	}
-	if app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1" {
-		for i, acc := range captured {
-			items[i].QuotaGeneration = accountGeneration(acc.CapturedAt)
-		}
-		if cachedOnly {
-			if history, err := readQuotaHistory(app.quotaHistoryFile(), now); err == nil && len(history.Samples) > 0 {
-				projected := overviewQuotaHistory(history.Samples, now)
-				for i, acc := range captured {
-					items[i].QuotaHistory = projected[quotaHistoryOwner{toolAccount{acc.Tool, acc.Name}, items[i].QuotaGeneration}]
-				}
-			}
-		}
-	}
+	includeHistory := app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
+	app.projectAccountQuotaHistory(ctx, items, captured, usages, previousCache, now, includeHistory, includeHistory && cachedOnly)
 	return items, st, shared, nil
 }
 

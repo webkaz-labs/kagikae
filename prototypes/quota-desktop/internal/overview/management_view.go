@@ -511,16 +511,20 @@ func (a *App) claudeGlobalReloginView(c *ui.Context, row Account, inline bool) {
 	feedback := ui.Local(section, "copy", func() string { return "" })
 	section.Children(func() {
 		ui.Text(c, a.text("reloginClaudeGlobal")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
-		ui.Text(c, a.text("reloginClaudeGlobalHint")).FillWidth().FontSize(t.Rem(.85))
+		hint := a.text("reloginClaudeGlobalHint")
+		if !inline || a.ordinaryClaudeReloginDue(row) {
+			ui.Text(c, hint).FillWidth().FontSize(t.Rem(.85))
+		}
 		key := claudeGlobalReloginCopyFocus
-		button := actionButton(c.Key(key), "copy", a.text("reloginClaudeGlobalCopy"), true)
+		button := actionButton(c.Key(key), "copy", a.text("reloginClaudeGlobalCopy"), true).
+			Description(hint).Tooltip(hint).HandleInput(ignoreRepeatedActivation)
 		if inline {
 			button.FocusBind(&a.focusTarget, key)
 		}
 		button.Disabled(a.mutationRunning()).OnClick(func() {
 			current := a.managementReloginGuide && a.managementOrigin == reloginGuidePrefix+row.key()
 			if inline {
-				current = a.inlineReloginKey == row.key() && a.ordinaryClaudeReloginDue(row)
+				current = a.inlineReloginKey == row.key() && a.canCopyInlineClaudeGlobalRelogin(row)
 			}
 			if !current || a.mutationRunning() || !a.canCopyClaudeGlobalRelogin(row) {
 				return

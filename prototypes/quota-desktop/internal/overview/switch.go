@@ -48,6 +48,7 @@ type switchOutcome struct {
 	Preview, Confirmed, Applied, Warning bool
 	Actions                              []switchAction
 	Residents                            []switchResident
+	SessionAdoptionUnverified            bool
 	ErrorCode                            string
 	Fragment, Home                       string
 }
@@ -108,13 +109,14 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 		ErrorCode string          `json:"error_code"`
 		Reason    string          `json:"reason"`
 		Results   []struct {
-			Tool      string           `json:"tool"`
-			Account   string           `json:"account"`
-			Driver    string           `json:"driver"`
-			Applied   *bool            `json:"applied"`
-			Actions   []switchAction   `json:"actions"`
-			Warnings  []string         `json:"warnings"`
-			Residents []switchResident `json:"residents"`
+			Tool            string           `json:"tool"`
+			Account         string           `json:"account"`
+			Driver          string           `json:"driver"`
+			Applied         *bool            `json:"applied"`
+			SessionAdoption string           `json:"session_adoption"`
+			Actions         []switchAction   `json:"actions"`
+			Warnings        []string         `json:"warnings"`
+			Residents       []switchResident `json:"residents"`
 		} `json:"results"`
 	}
 	if json.Unmarshal(raw.Stdout, &report) != nil || report.Schema != 1 || report.OK == nil {
@@ -149,6 +151,7 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 	}
 	result.Confirmed = true
 	result.Applied = *row.Applied
+	result.SessionAdoptionUnverified = result.Applied && row.SessionAdoption == "unverified"
 	result.Warning = result.Warning || len(row.Warnings) > 0
 	result.Actions = row.Actions
 	result.Residents = row.Residents

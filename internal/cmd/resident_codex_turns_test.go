@@ -25,6 +25,20 @@ import (
 )
 
 func TestUseCodexWaitsForObservedTurnsBeforeSwitch(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		target string
+	}{
+		{name: "account", target: constants.ToolCodex},
+		{name: "profile", target: "all"},
+		{name: "bare profile"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { testUseCodexWaitsForObservedTurns(t, tc.target) })
+	}
+}
+
+func testUseCodexWaitsForObservedTurns(t *testing.T, target string) {
+	t.Helper()
 	f := newResidentFixture(t)
 	f.app.codexTurnPollInterval = time.Millisecond
 	authPath := filepath.Join(f.app.Env.Home, ".codex", "auth.json")
@@ -53,7 +67,27 @@ func TestUseCodexWaitsForObservedTurnsBeforeSwitch(t *testing.T) {
 	})
 	f.stubRestart(t, f.restartTo(t))
 
-	stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
+	code, stdout, stderr := captureBoth(t, func() int {
+		opts := commonOpts{Format: formatJSON}
+		if target == "" {
+			return runUseBare(t.Context(), f.app, opts, false, "main", false)
+		}
+		return runSwitch(t.Context(), f.app, opts, target, "main")
+	})
+	mustExit(t, constants.ExitOK, code, stdout+stderr)
+	var report switchReport
+	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+		t.Fatal(err)
+	}
+	adoptionUnverified := false
+	for _, result := range report.Results {
+		if result.Tool == constants.ToolCodex {
+			adoptionUnverified = result.Applied && result.SessionAdoption == constants.SwitchSessionAdoptionUnverified
+		}
+	}
+	if !adoptionUnverified {
+		t.Fatal("the Codex restart report did not distinguish the applied default from session adoption")
+	}
 	if earlyWrite.Load() || reads.Load() != 3 || f.liveAccountID(t) != residentMain || f.restartCount() != 1 {
 		t.Fatalf("switch sequence: early write %v, reads %d, restarts %d", earlyWrite.Load(), reads.Load(), f.restartCount())
 	}
@@ -68,6 +102,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 		name, reason, list string
 		unknownOwner       bool
 		cancelOnRead       bool
+		profile            bool
 		lateStatusFailure  bool
 		lateDeadline       bool
 		socketChange       string
@@ -80,6 +115,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 		{name: "deadline", reason: constants.CodexTurnWaitTimeout, list: `{"id":2,"result":{"data":["fixture-thread"]}}`},
 		{name: "canceled", reason: constants.CodexTurnWaitCanceled, cancelOnRead: true},
 		{name: "late active", reason: constants.CodexTurnStarted, list: `{"id":2,"result":{"data":["fixture-thread"]}}`, wantScans: 2, wantStatusQueries: 2},
+		{name: "late active profile", reason: constants.CodexTurnStarted, list: `{"id":2,"result":{"data":["fixture-thread"]}}`, profile: true, wantScans: 2, wantStatusQueries: 2},
 		{name: "late unreadable", reason: constants.CodexTurnStatusUnavailable, list: `{"id":2,"error":{"code":-32601,"message":"CONTENT-CANARY"}}`, wantScans: 2, wantStatusQueries: 2},
 		{name: "late unmanaged", reason: constants.CodexTurnStatusUnavailable, lateStatusFailure: true, wantScans: 1, wantStatusQueries: 2},
 		{name: "late canceled", reason: constants.CodexTurnWaitCanceled, cancelOnRead: true, wantScans: 2, wantStatusQueries: 2},
@@ -210,13 +246,18 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			}
 			authPath := filepath.Join(f.app.Env.Home, ".codex", "auth.json")
 			authBefore := readFile(t, authPath)
+			claudeBefore := claudeCreds(t, f.app)
 			stateBefore := readFile(t, f.app.Paths.StateFile())
 			backupBefore, backupErr := os.ReadDir(f.app.Paths.BackupsDir())
 			if backupErr != nil && !errors.Is(backupErr, os.ErrNotExist) {
 				t.Fatal(backupErr)
 			}
 			code, stdout, stderr := captureBoth(t, func() int {
-				return runSwitch(ctx, f.app, commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
+				target := constants.ToolCodex
+				if test.profile {
+					target = "all"
+				}
+				return runSwitch(ctx, f.app, commonOpts{Format: formatJSON}, target, "main")
 			})
 			var result errorReport
 			if json.Unmarshal([]byte(stdout), &result) != nil || result.Reason != test.reason ||
@@ -229,6 +270,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 				t.Fatal(afterBackupErr)
 			}
 			if readFile(t, authPath) != authBefore || guard.writes != 0 || f.restartCount() != 0 ||
+				claudeCreds(t, f.app) != claudeBefore ||
 				readFile(t, f.app.Paths.StateFile()) != stateBefore ||
 				(backupErr == nil) != (afterBackupErr == nil) || !reflect.DeepEqual(backupBefore, backupAfter) {
 				t.Fatal("the refused switch changed state")

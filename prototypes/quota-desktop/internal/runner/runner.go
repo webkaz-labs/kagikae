@@ -21,12 +21,16 @@ const separateSharedClaudeEnv = "KAE_CLAUDE_SHARED_QUOTA=1"
 
 const (
 	claudeStatuslineLineageEnv = "KAE_CLAUDE_STATUSLINE_LINEAGE"
+	claudeStatuslineHistoryEnv = "KAE_CLAUDE_STATUSLINE_HISTORY"
 	claudePreviousVerifiedEnv  = "KAE_CLAUDE_PREVIOUS_VERIFIED"
 )
 
 const localUsageRecordedAtEnv = "KAE_LOCAL_USAGE_RECORDED_AT=1"
 
-const quotaPastWindowsEnv = "KAE_QUOTA_PAST_WINDOWS=1"
+const (
+	quotaPastWindowsEnv      = "KAE_QUOTA_PAST_WINDOWS=1"
+	quotaAppServerReceiptEnv = "KAE_QUOTA_APP_SERVER_RECEIPT"
+)
 
 const lsGlobalSelectionEnv = "KAE_LS_GLOBAL_SELECTION=1"
 
@@ -36,7 +40,7 @@ const sessionsParentThreadIDEnv = "KAE_SESSIONS_PARENT_THREAD_ID=1"
 
 const (
 	pendingBrowserAccountsEnv = "KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1"
-	ordinaryClaudeReloginEnv  = "KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=1"
+	ordinaryClaudeReloginEnv  = "KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=3"
 	ordinaryClaudeDeadlineEnv = "KAE_CLAUDE_ORDINARY_STORE_DEADLINE"
 )
 
@@ -121,15 +125,16 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	cmd.Env = slices.DeleteFunc(withoutQuotaHandoff(cmd.Environ()), func(value string) bool {
 		name, _, _ := strings.Cut(value, "=")
 		return strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeStatuslineLineageEnv) ||
-			strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, ordinaryClaudeDeadlineEnv)
+			strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, ordinaryClaudeDeadlineEnv) ||
+			strings.EqualFold(name, claudeStatuslineHistoryEnv)
 	})
 	cachedAccountRead := slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"})
 	if cachedAccountRead || slices.Equal(request.Args, []string{"ls", "account", "--json"}) {
 		cmd.Env = append(cmd.Env, claudeLoginObservationEnv+"=2")
 	}
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
-		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, separateSharedClaudeEnv, quotaPastWindowsEnv,
-			quotaOverviewHistoryEnv+"=1", claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1")
+		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaAppServerReceiptEnv+"=1",
+			quotaOverviewHistoryEnv+"=1", claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1", claudeStatuslineHistoryEnv+"=1")
 	}
 	if slices.Equal(request.Args, []string{"sessions", "codex", "--json"}) {
 		cmd.Env = append(cmd.Env, sessionsParentThreadIDEnv)

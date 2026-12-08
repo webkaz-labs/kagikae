@@ -19,6 +19,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
@@ -123,6 +124,182 @@ func TestLsAndStatusShowLocalUsage(t *testing.T) {
 	}
 }
 
+func TestListingRefreshesIncompleteOrStaleClaudeConfigUsage(t *testing.T) {
+	chdirTemp(t)
+	t.Setenv(constants.ClaudeSharedQuotaEnv, "")
+	start := time.Date(2026, 12, 8, 8, 0, 0, 0, time.UTC)
+	five, weekly := start.Add(4*time.Hour), start.Add(6*24*time.Hour)
+	complete := fmt.Sprintf(`{"fiveHour":{"usedPercent":14,"resetsAt":%d},"sevenDay":{"usedPercent":41,"resetsAt":%d}}`, five.Unix(), weekly.Unix())
+	const partial = `{"fiveHour":{"usedPercent":0}}`
+	const localComplete = "5h 14% · 7d 41%"
+	const remote = "5h 24% · 7d 42%"
+	for _, tc := range []struct {
+		name, input, want string
+		age               time.Duration
+		status, wantCalls int
+		foreignCapture    bool
+		partialResponse   bool
+	}{
+		{"fresh complete", complete, localComplete, time.Minute, http.StatusOK, 0, false, false},
+		{"stale complete", complete, remote, usageReadingTTL, http.StatusOK, 1, false, false},
+		{"fresh partial undated", partial, remote, time.Minute, http.StatusOK, 1, false, false},
+		{"current partial response", partial, "5h 24%", time.Minute, http.StatusOK, 1, false, true},
+		{"failed refresh keeps local with cooldown", partial, "5h 0%", time.Minute, http.StatusServiceUnavailable, 1, false, false},
+		{"foreign capture keeps local", partial, "5h 0%", time.Minute, http.StatusOK, 0, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			now := start
+			app.Now = func() time.Time { return now }
+			const tool, name = constants.ToolClaude, "side"
+			ref := account.SecretRef(tool, name, credentialArtifactName(tool))
+			if tc.foreignCapture {
+				ref = account.SecretRef(tool, "alt", credentialArtifactName(tool))
+			}
+			saveQuotaWatchClaudeCapture(t, app, name, ref)
+			saved := fmt.Appendf(nil, `{"accessToken":%q,"expiresAt":%d}`, quotaTokenCanary, start.Add(time.Hour).UnixMilli())
+			if err := testBackend(t, app).Set(t.Context(), ref, saved); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, name), "usage-exact.json")
+			writeFile(t, path, tc.input)
+			observed := start.Add(time.Minute)
+			if err := os.Chtimes(path, observed, observed); err != nil {
+				t.Fatal(err)
+			}
+			now = observed.Add(tc.age)
+			if tc.foreignCapture {
+				saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
+					Tool: tool, Account: name, Origin: constants.UsageOriginRemote, CapturedAt: start, ObservedAt: now,
+					Windows: []usagelimit.Window{
+						{ID: constants.UsageWindowFiveHour, UsedPercent: 24, Minutes: 300, ResetsAt: five},
+						{ID: constants.UsageWindowSevenDay, UsedPercent: 42, Minutes: 10080, ResetsAt: weekly},
+					},
+				}}})
+			}
+			calls := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				calls++
+				now = now.Add(time.Second)
+				if req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary {
+					t.Error("listing did not use the registered Claude capture")
+				}
+				body := fmt.Sprintf(`{"five_hour":{"utilization":24,"resets_at":%q},"seven_day":{"utilization":42,"resets_at":%q}}`,
+					five.Format(time.RFC3339), weekly.Format(time.RFC3339))
+				if tc.partialResponse {
+					body = quotaResponse(tool, 24, five, false)
+				}
+				return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			check := func(wantAt time.Time) {
+				t.Helper()
+				items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), false, false)
+				if err != nil || len(items) != 1 || items[0].Usage == nil {
+					t.Fatalf("listing did not return account usage: rows=%d error=%v", len(items), err)
+				}
+				if got := usagelimit.Format(items[0].Usage.Windows); got != tc.want || calls != tc.wantCalls {
+					t.Fatalf("listing: %d requests and %q, want %d requests and %q", calls, got, tc.wantCalls, tc.want)
+				}
+				if got := items[0].Usage.readingAt(); !got.Equal(wantAt) {
+					t.Fatalf("listing changed observation time to %s, want %s", got, wantAt)
+				}
+				if tc.want != remote && !tc.partialResponse {
+					return
+				}
+				list, err := app.listQuotaAccounts(t.Context(), tool, false)
+				if err != nil || len(list.Accounts) != 1 || !list.Accounts[0].ObservedAt.Equal(wantAt) ||
+					!slices.EqualFunc(list.Accounts[0].Windows, items[0].Usage.Windows, func(a quotaAccountWindow, b usagelimit.Window) bool {
+						return a.ID == b.ID && a.UsedPercent == b.UsedPercent && a.ResetsAt.Equal(b.ResetsAt)
+					}) {
+					t.Fatalf("quota list did not keep the listing's reading: %+v, %v", list, err)
+				}
+			}
+			wantAt := observed
+			if tc.want == remote || tc.partialResponse {
+				wantAt = now.Add(time.Second)
+			}
+			check(wantAt)
+			now = now.Add(time.Minute)
+			check(wantAt)
+			if tc.age >= usageReadingTTL && tc.want == remote {
+				now = wantAt.Add(usageReadingTTL)
+				tc.status = http.StatusServiceUnavailable
+				tc.wantCalls++
+				check(wantAt)
+			}
+		})
+	}
+}
+
+func TestListingKeepsComplementaryClaudeQuotaWithoutSDK(t *testing.T) {
+	chdirTemp(t)
+	const tool, name = constants.ToolClaude, "side"
+	start := time.Date(2026, 12, 8, 8, 0, 0, 0, time.UTC)
+	five := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 24, ResetsAt: start.Add(4 * time.Hour)}
+	weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 42, ResetsAt: start.Add(6 * 24 * time.Hour)}
+	for _, tc := range []struct {
+		name, local        string
+		saved, localWindow usagelimit.Window
+		localAfterReceipt  bool
+		weeklyResetSeen    bool
+	}{
+		{"newer local five-hour window", "fiveHour", weekly, five, true, false},
+		{"newer saved five-hour window", "sevenDay", five, weekly, false, false},
+		{"saved response marked the week elapsed", "sevenDay", five, weekly, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			app.Now = func() time.Time { return start }
+			saveQuotaWatchClaudeCapture(t, app, name, account.SecretRef(tool, name, credentialArtifactName(tool)))
+			receiptAt := start.Add(2 * time.Minute)
+			localAt := start.Add(time.Minute)
+			if tc.localAfterReceipt {
+				localAt = start.Add(3 * time.Minute)
+			}
+			path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, name), "usage-exact.json")
+			writeFile(t, path, fmt.Sprintf(`{%q:{"usedPercent":%v,"resetsAt":%d}}`, tc.local, tc.localWindow.UsedPercent, tc.localWindow.ResetsAt.Unix()))
+			if err := os.Chtimes(path, localAt, localAt); err != nil {
+				t.Fatal(err)
+			}
+			entry := usageEntry{
+				Tool: tool, Account: name, Origin: constants.UsageOriginRemote, CapturedAt: start,
+				ObservedAt: receiptAt, ResponseAt: receiptAt, SnapshotAt: receiptAt, ClaudeCaptureVerified: true,
+				Windows: []usagelimit.Window{tc.saved},
+			}
+			if tc.weeklyResetSeen {
+				elapsed := weekly
+				elapsed.ResetsAt = receiptAt
+				entry.recordClaudePreviousPeriods(usageEntry{}, []usagelimit.Window{five, elapsed})
+			}
+			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
+			app.Now = func() time.Time { return start.Add(5 * time.Minute) }
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				t.Error("existing attributed evidence should require no provider request")
+				return nil, errors.New("unexpected provider request")
+			})}
+			for _, cachedOnly := range []bool{false, true} {
+				items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), cachedOnly, false)
+				if err != nil || len(items) != 1 || items[0].Usage == nil || usagelimit.Format(items[0].Usage.Windows) != "5h 24%" {
+					t.Fatalf("cached-only=%v: rows=%+v err=%v", cachedOnly, items, err)
+				}
+				row := items[0]
+				if tc.localAfterReceipt {
+					want := []quotaPreviousPeriod{{Window: weekly, ObservedAt: receiptAt}}
+					if !slices.Equal(row.QuotaPreviousPeriods, want) {
+						t.Fatalf("cached-only=%v: saved weekly window was lost: %+v", cachedOnly, row.QuotaPreviousPeriods)
+					}
+				} else if f := row.Usage.StatuslineFallback; tc.weeklyResetSeen {
+					if f != nil || len(row.QuotaPreviousPeriods) != 1 || !row.QuotaPreviousPeriods[0].Window.ResetsAt.Equal(receiptAt) {
+						t.Fatalf("cached-only=%v: a verified reset should suppress the local weekly window: %+v", cachedOnly, row)
+					}
+				} else if f == nil || f.Window != weekly || !f.ObservedAt.Equal(localAt) {
+					t.Fatalf("cached-only=%v: local weekly window was lost: %+v", cachedOnly, f)
+				}
+			}
+		})
+	}
+}
+
 // A remembered reading (the usage cache in the shape the listing writes it,
 // observed_at with nanoseconds) older than ten minutes shows its age with or
 // without --full, and --json is byte-identical with and without it.
@@ -201,7 +378,7 @@ func TestCodexLocalUsageAgeUsesRecordTimeWithoutChangingLegacyJSON(t *testing.T)
 		t.Fatal(err)
 	}
 	now := app.Now()
-	recorded := now.Add(-32 * time.Minute)
+	recorded := now.Add(-32*time.Minute - 123*time.Nanosecond)
 	fileUpdated := now.Add(-time.Minute)
 	rollout := filepath.Join(sharedCodexHome(app), "sessions", "rollout-time.jsonl")
 	line := `{"timestamp":"` + recorded.UTC().Format(time.RFC3339Nano) + `","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":42,"window_minutes":300,"resets_at":1800000000}}}}`
@@ -231,9 +408,25 @@ func TestCodexLocalUsageAgeUsesRecordTimeWithoutChangingLegacyJSON(t *testing.T)
 		!strings.Contains(enriched, fileUpdated.UTC().Format(time.RFC3339)) || strings.Contains(enriched, `"time_basis": "client_response"`) {
 		t.Fatalf("opt-in JSON did not separate the two time sources: %s", enriched)
 	}
-	if cache := readFile(t, app.Paths.UsageCacheFile()); strings.Contains(cache, "recorded_at") {
-		t.Fatal("the display timestamp was persisted in the cache")
+	if err := os.Remove(rollout); err != nil {
+		t.Fatal(err)
 	}
+	if text := run(formatText); !strings.Contains(text, "32m ago") {
+		t.Fatalf("cache replay did not use the quota record's age: %s", text)
+	}
+	replayed := run(formatJSON)
+	if !strings.Contains(replayed, `"recorded_at": "`+recorded.UTC().Format(time.RFC3339Nano)+`"`) ||
+		!strings.Contains(replayed, fileUpdated.UTC().Format(time.RFC3339)) ||
+		!strings.Contains(replayed, `"delivery": "cache_replay"`) || !strings.Contains(replayed, `"time_basis": "unknown"`) ||
+		strings.Contains(replayed, `"at":`) || strings.Contains(replayed, `"app_server_received_at"`) {
+		t.Fatalf("opt-in replay did not preserve the two time sources: %s", replayed)
+	}
+	t.Setenv(constants.UsageRecordedAtEnv, "")
+	if legacyReplay := run(formatJSON); strings.Contains(legacyReplay, "recorded_at") ||
+		!strings.Contains(legacyReplay, fileUpdated.UTC().Format(time.RFC3339)) {
+		t.Fatalf("default replay JSON did not preserve the file timestamp: %s", legacyReplay)
+	}
+	t.Setenv(constants.UsageRecordedAtEnv, "1")
 	future := now.Add(time.Minute)
 	futureFile := future.Add(time.Minute)
 	writeFile(t, rollout, strings.Replace(line, recorded.UTC().Format(time.RFC3339Nano), future.UTC().Format(time.RFC3339Nano), 1)+"\n")
@@ -243,6 +436,115 @@ func TestCodexLocalUsageAgeUsesRecordTimeWithoutChangingLegacyJSON(t *testing.T)
 	if report := run(formatJSON); strings.Contains(report, "recorded_at") ||
 		!strings.Contains(report, futureFile.UTC().Format(time.RFC3339)) || !strings.Contains(report, `"used_percent": 42`) {
 		t.Fatalf("future recording time changed available quota or JSON metadata: %s", report)
+	}
+	if cache := readFile(t, app.Paths.UsageCacheFile()); strings.Contains(cache, "recorded_at") {
+		t.Fatalf("future recording time was persisted: %s", cache)
+	}
+}
+
+func TestCodexUsageReplayOmitsUnusableRecordingTime(t *testing.T) {
+	t.Setenv(constants.UsageRecordedAtEnv, "1")
+	now := time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
+	recent, future := now.Add(-time.Minute), now.Add(time.Minute)
+	for _, tc := range []struct {
+		name, tool, origin, timestamp string
+		modifiedAt                    time.Time
+	}{
+		{"malformed", constants.ToolCodex, constants.UsageOriginLocal, "missing time", recent},
+		{"after file update", constants.ToolCodex, constants.UsageOriginLocal, now.Format(time.RFC3339Nano), recent},
+		{"after projection time", constants.ToolCodex, constants.UsageOriginLocal, future.Format(time.RFC3339Nano), future},
+		{"remote", constants.ToolCodex, constants.UsageOriginRemote, recent.Format(time.RFC3339Nano), recent},
+		{"other tool", constants.ToolClaude, constants.UsageOriginLocal, recent.Format(time.RFC3339Nano), recent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			windows := []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 42, ResetsAt: future}}
+			entry := usageEntry{
+				Tool: tc.tool, Origin: tc.origin, SourcePath: "rollout.jsonl",
+				ObservedAt: now, ModTimeUnix: tc.modifiedAt.UnixNano(), RecordedAt: rolloutTimestamp(tc.timestamp), Windows: windows,
+			}
+			report := cachedUsageView(entry, windows, now).report()
+			if report == nil || len(report.Windows) != 1 || report.Windows[0].UsedPercent != 42 ||
+				report.ObservedAt != now.Format(time.RFC3339) || report.Observation == nil || report.Observation.RecordedAt != "" {
+				t.Fatalf("invalid optional time changed replay evidence: %+v", report)
+			}
+		})
+	}
+}
+
+func TestMalformedOptionalRolloutTimeKeepsCachedWindows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "usage-cache.json")
+	writeFile(t, path, `{"schema_version":1,"entries":[{"tool":"codex","account":"main","origin":"local",
+		"source_path":"rollout.jsonl","mod_time_unix":1781141025000000000,
+		"observed_at":"2026-06-11T01:23:45Z","recorded_at":{"bad":true},
+		"windows":[{"id":"five_hour","used_percent":13,"minutes":300,"resets_at":"2026-06-11T02:23:45Z"}]}]}`)
+	cache, ok := loadUsageCache(path)
+	if !ok || len(cache.Entries) != 1 || len(cache.Entries[0].Windows) != 1 ||
+		cache.Entries[0].Windows[0].UsedPercent != 13 || cache.Entries[0].RecordedAt != "" {
+		t.Fatalf("invalid recording time changed cached windows: readable=%t, entries=%+v", ok, cache.Entries)
+	}
+}
+
+func TestQuotaRollbackOmitsFutureRolloutTime(t *testing.T) {
+	t.Setenv(constants.UsageRecordedAtEnv, "1")
+	now := time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
+	entry := usageEntry{
+		Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginLocal,
+		SourcePath: "rollout.jsonl", ModTimeUnix: now.UnixNano(), ObservedAt: now,
+		RecordedAt: rolloutTimestamp(now.Format(time.RFC3339Nano)),
+		Windows:    []usagelimit.Window{{ID: constants.UsageWindowFiveHour, UsedPercent: 13, ResetsAt: now.Add(time.Hour)}},
+	}
+	cached := cachedUsageView(entry, entry.Windows, now).report()
+	direct := usageView{
+		Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
+		ObservedAt: now, RecordedAt: now, Windows: entry.Windows,
+	}.report()
+	rolledBack := now.Add(-time.Second)
+	for _, tc := range []struct {
+		name  string
+		usage *usageJSON
+		state string
+	}{
+		{"cached", cached, constants.QuotaCacheReplay},
+		{"direct", direct, constants.QuotaAvailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := []accountItem{{Usage: tc.usage}}
+			finishAccountQuota(rows, rolledBack)
+			checkRolloutAfterRollback(t, rows[0].Usage, tc.usage)
+
+			row := quotaAccount{Tool: constants.ToolCodex, State: tc.state, Usage: tc.usage}
+			rolledBackRow := row
+			rolledBackRow.discardFutureQuotaReplay(rolledBack)
+			checkRolloutAfterRollback(t, rolledBackRow.Usage, tc.usage)
+			if rolledBackRow.State != tc.state {
+				t.Fatalf("rollback changed usage state: %s", rolledBackRow.State)
+			}
+
+			ticks := make(chan time.Time)
+			close(ticks)
+			code, out := captureStdout(t, func() int {
+				return runQuotaStream(t.Context(), commonOpts{Format: formatJSON}, ticks, nil, nil, false,
+					func(func(quotaSnapshot) error) (quotaSnapshot, error) {
+						return quotaSnapshot{ObservedAt: rolledBack, Accounts: []quotaAccount{row}}, nil
+					})
+			})
+			var snapshot quotaSnapshot
+			if err := json.Unmarshal([]byte(out), &snapshot); code != constants.ExitOK || err != nil || len(snapshot.Accounts) != 1 {
+				t.Fatalf("watch = exit %d, parse %v, output %s", code, err, out)
+			}
+			checkRolloutAfterRollback(t, snapshot.Accounts[0].Usage, tc.usage)
+			if tc.usage.Observation.RecordedAt == "" {
+				t.Fatal("rollback changed the original projection")
+			}
+		})
+	}
+}
+
+func checkRolloutAfterRollback(t *testing.T, replayed, original *usageJSON) {
+	t.Helper()
+	if replayed == nil || replayed.ObservedAt != original.ObservedAt || replayed.Observation == nil ||
+		replayed.Observation.RecordedAt != "" || !replayed.recordedAt.IsZero() || !sameUsageWindows(replayed.Windows, original.Windows) {
+		t.Fatalf("rollback changed available windows or exposed a future event time: %+v", replayed)
 	}
 }
 
@@ -318,6 +620,131 @@ func TestUsageProbeDoesNotLeakTheTokenAndUsesTheCache(t *testing.T) {
 	}
 }
 
+func TestCommitUsageCacheMergesIndependentChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "usage-cache.json")
+	now := time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
+	entry := func(name string, observed time.Time) usageEntry {
+		return usageEntry{Tool: constants.ToolClaude, Account: name, ObservedAt: observed}
+	}
+	later := now.Add(time.Minute)
+	base := []usageEntry{entry("main", now), entry("side", now), entry("alt", now)}
+	newMain := entry("main", later)
+	newAlt := entry("alt", later)
+	newBeta := entry("beta", later)
+	saveUsageCache(path, usageCache{Entries: []usageEntry{newMain, entry("side", now), entry("alt", now), newBeta}})
+
+	// The projection removes main and side, and updates alt from the older cache.
+	commitUsageCache(path, base, []usageEntry{newAlt})
+	cache, readable := loadUsageCache(path)
+	if !readable || len(cache.Entries) != 3 {
+		t.Fatalf("written cache: %+v, readable=%t", cache, readable)
+	}
+	for _, want := range []usageEntry{newMain, newAlt, newBeta} {
+		entry, found := cache.byAccount(want.Tool, want.Account)
+		if !found || !entry.ObservedAt.Equal(want.ObservedAt) {
+			t.Errorf("%s entry = %+v, want %s", want.Account, entry, want.ObservedAt)
+		}
+	}
+}
+
+func TestCommitUsageCacheKeepsConcurrentSharedFileOwner(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "usage-cache.json")
+	main := usageEntry{
+		Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginLocal,
+		SourcePath: filepath.Join(dir, "rollout.jsonl"), ModTimeUnix: 1,
+	}
+	side := main
+	side.Account = "side"
+	alt := main
+	alt.Account, alt.ModTimeUnix = "alt", 2
+
+	commitUsageCache(path, nil, []usageEntry{main})
+	commitUsageCache(path, nil, []usageEntry{side, alt})
+	cache, readable := loadUsageCache(path)
+	if !readable || len(cache.Entries) != 2 || cache.Entries[0].Account != "alt" || cache.Entries[1].Account != "main" {
+		t.Fatalf("merged ownership: %+v, readable=%t", cache, readable)
+	}
+
+	now := time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
+	newMain := main
+	newMain.Windows = []usagelimit.Window{{ID: constants.UsageWindowFiveHour, UsedPercent: 45, ResetsAt: now.Add(time.Hour)}}
+	commitUsageCache(path, cache.Entries, []usageEntry{newMain, alt})
+	commitUsageCache(path, cache.Entries, []usageEntry{side, alt})
+	cache, readable = loadUsageCache(path)
+	if !readable || len(cache.Entries) != 2 || cache.Entries[0].Account != "alt" || cache.Entries[1].Account != "main" ||
+		!sameUsageWindows(cache.Entries[1].Windows, newMain.Windows) {
+		t.Fatalf("ownership after conflicting transfer: %+v, readable=%t", cache, readable)
+	}
+
+	backedOff := newMain
+	backedOff.ProbedAt = &now
+	commitUsageCache(path, cache.Entries, []usageEntry{backedOff, alt})
+	commitUsageCache(path, cache.Entries, []usageEntry{side, alt})
+	cache, readable = loadUsageCache(path)
+	if !readable || len(cache.Entries) != 2 || cache.Entries[0].Account != "alt" || cache.Entries[1].Account != "side" {
+		t.Fatalf("updated ownership: %+v, readable=%t", cache, readable)
+	}
+}
+
+func TestCommitUsageCacheMergesInvalidationWithConcurrentBackoff(t *testing.T) {
+	now := time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
+	later := now.Add(time.Minute)
+	base := usageEntry{
+		Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginLocal,
+		ObservedAt: now.Add(-time.Hour), SourcePath: "rollout.jsonl", ModTimeUnix: 1,
+		Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, UsedPercent: 45, ResetsAt: now.Add(time.Hour)}},
+	}
+	current := base
+	current.ProbedAt = &later
+	olderBackoff := base
+	olderBackoff.ProbedAt = &now
+	invalidated := usageEntry{Tool: base.Tool, Account: base.Account, Origin: constants.UsageOriginRemote, ProbedAt: &now}
+	newSource := current
+	newSource.ModTimeUnix++
+	for _, tc := range []struct {
+		name      string
+		current   usageEntry
+		projected []usageEntry
+		want      *usageEntry
+	}{
+		{name: "veto removes the same source", current: current},
+		{name: "veto and failed request clear windows and keep the later backoff", current: current, projected: []usageEntry{invalidated}, want: &invalidated},
+		{name: "older failure keeps the later backoff", current: current, projected: []usageEntry{olderBackoff}, want: &current},
+		{name: "veto from an older version leaves changed evidence in place", current: newSource, want: &newSource},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "usage-cache.json")
+			saveUsageCache(path, usageCache{Entries: []usageEntry{tc.current}})
+			commitUsageCache(path, []usageEntry{base}, tc.projected)
+			cache, readable := loadUsageCache(path)
+			entry, found := cache.byAccount(base.Tool, base.Account)
+			if !readable || found != (tc.want != nil) {
+				t.Fatalf("written cache: %+v, readable=%t", cache, readable)
+			}
+			if tc.want != nil && (entry.SourcePath != tc.want.SourcePath || entry.ModTimeUnix != tc.want.ModTimeUnix ||
+				!sameUsageWindows(entry.Windows, tc.want.Windows) || entry.ProbedAt == nil || !entry.ProbedAt.Equal(later)) {
+				t.Fatalf("written entry: %+v", entry)
+			}
+		})
+	}
+}
+
+func TestCommitUsageCacheSkipsContestedWrite(t *testing.T) {
+	dir := t.TempDir()
+	file := "usage-cache.json"
+	path := filepath.Join(dir, file)
+	held, err := lock.Acquire(dir, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	commitUsageCache(path, nil, []usageEntry{{Tool: constants.ToolCodex, Account: "main"}})
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("contested write stat error = %v, want not exist", err)
+	}
+}
+
 func TestUsageObservationLocalAndCacheStayUnknown(t *testing.T) {
 	app, ctx := seedActiveClaudeMain(t)
 	path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), "usage-exact.json")
@@ -377,6 +804,8 @@ func TestUsageObservationDistinguishesSameValueResponsesAndReplay(t *testing.T) 
 	app := testApp(t, nil)
 	ctx := context.Background()
 	const token = "sk-ant-oat01-OBSERVATION-CANARY"
+	const firstResponseAt = "2026-06-11T01:23:47.000000123Z"
+	const secondResponseAt = "2026-06-11T01:33:47.000000123Z"
 	seedClaudeOAuth(t, app, `{"accessToken":"`+token+`","refreshToken":"PRIVATE-REFRESH-CANARY","expiresAt":1800000000000}`)
 	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, commonOpts{Format: formatText}, "claude", "main") }); code != constants.ExitOK {
 		t.Fatalf("capture: %s", out)
@@ -395,13 +824,13 @@ func TestUsageObservationDistinguishesSameValueResponsesAndReplay(t *testing.T) 
 		}, nil
 	})}
 	for _, tc := range []struct {
-		name, delivery, at string
-		requestAt          time.Time
-		wantHits           int
+		name, delivery, at, receiptAt string
+		requestAt                     time.Time
+		wantHits                      int
 	}{
-		{"first response", constants.UsageDeliveryRemoteResponse, "2026-06-11T01:23:47.000000123Z", start, 1},
-		{"replay", constants.UsageDeliveryCacheReplay, "", start, 1},
-		{"same value second response", constants.UsageDeliveryRemoteResponse, "2026-06-11T01:33:47.000000123Z", start.Add(usageReadingTTL), 2},
+		{"first response", constants.UsageDeliveryRemoteResponse, firstResponseAt, firstResponseAt, start, 1},
+		{"replay", constants.UsageDeliveryCacheReplay, "", firstResponseAt, start, 1},
+		{"same value second response", constants.UsageDeliveryRemoteResponse, secondResponseAt, secondResponseAt, start.Add(usageReadingTTL), 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.wantHits == 2 {
@@ -422,14 +851,22 @@ func TestUsageObservationDistinguishesSameValueResponsesAndReplay(t *testing.T) 
 			if usage.Observation == nil || *usage.Observation != want || hits != tc.wantHits || usage.ObservedAt != tc.requestAt.UTC().Format(time.RFC3339) || usage.Source != constants.UsageSourceCache || usagelimit.Format(usage.Windows) != "5h 10% · 7d 20%" {
 				t.Fatalf("usage = %+v, observation = %+v, want %+v, hits=%d want %d", usage, usage.Observation, want, hits, tc.wantHits)
 			}
+			cache := readFile(t, app.Paths.UsageCacheFile())
 			for _, private := range []string{token, "PRIVATE-REFRESH-CANARY", "PRIVATE-PATH-CANARY", "PRIVATE-IDENTITY-CANARY"} {
-				if strings.Contains(out+stderr, private) {
-					t.Fatalf("observation exposed %q: %s / %s", private, out, stderr)
+				if strings.Contains(out+stderr+cache, private) {
+					t.Fatalf("observation exposed %q in the listing or cache", private)
 				}
 			}
-			cache := readFile(t, app.Paths.UsageCacheFile())
-			if strings.Contains(cache, "observation") || strings.Contains(cache, "response_at") || strings.Contains(cache, "time_basis") {
-				t.Fatalf("observation metadata must not be persisted: %s", cache)
+			if strings.Contains(cache, `"observation"`) || strings.Contains(cache, `"time_basis"`) {
+				t.Fatalf("the listing's observation object was persisted: %s", cache)
+			}
+			var saved usageCache
+			if err := json.Unmarshal([]byte(cache), &saved); err != nil || len(saved.Entries) != 1 {
+				t.Fatalf("saved usage: %v: %s", err, cache)
+			}
+			entry := saved.Entries[0]
+			if !entry.ClaudeCaptureVerified || entry.ResponseAt.Format(time.RFC3339Nano) != tc.receiptAt || entry.SnapshotAt.Format(time.RFC3339Nano) != tc.receiptAt {
+				t.Fatalf("saved verified=%t, response time=%s, snapshot time=%s, want verified at %s", entry.ClaudeCaptureVerified, entry.ResponseAt, entry.SnapshotAt, tc.receiptAt)
 			}
 		})
 	}

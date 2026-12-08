@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Codex shared switches distinguish the updated default login from a daemon
+  restart and unverified adoption by open sessions in the CLI and Native.
+
+- `kae mise shared-login enable` registers shell aliases in mise's untracked
+  `config.local.toml` and migrates the previous `conf.d` registration.
+
+- Manual shared profile switches that include Codex wait for active turns,
+  then recheck the daemon before applying the profile. A refusal leaves all
+  profile accounts in place and uses the existing switch reason codes.
+
+- `kae quota claude --json` reports a reason when the one-shot quota check
+  fails. The menu-bar overview shows the corresponding message.
+
+- Ordinary listings can refresh due Codex quota through the same verified
+  App Server and file sources as the menu-bar watch. Cached-only listings stay offline.
+  Listing JSON includes the original App Server receipt time on replay by default.
+
+- Usage-window JSON omits an unknown reset time while preserving the reported
+  percentage. Existing records with an explicit zero time remain readable.
+
 - Display the last verified Claude quota for a still-open disputed window
   when the account's statusline has no usable percentage.
 

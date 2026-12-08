@@ -375,7 +375,7 @@ func TestSharedClaudeQuotaListingPreservesLegacyCache(t *testing.T) {
 	cache.upsert(localUsageEntry(toolAccount{constants.ToolClaude, "main"}, usagelimit.Reading{
 		Path: path, ModTime: now.Add(-2 * time.Minute),
 		Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 61, ResetsAt: reset}},
-	}))
+	}, now))
 	cachePath := app.Paths.UsageCacheFile()
 	saveUsageCache(cachePath, cache)
 	before, err := os.ReadFile(cachePath)

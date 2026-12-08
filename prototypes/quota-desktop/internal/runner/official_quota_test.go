@@ -32,6 +32,12 @@ func init() {
 	case "failure":
 		fmt.Fprint(os.Stdout, "private outcome")
 		os.Exit(10)
+	case "claude failure":
+		fmt.Fprint(os.Stdout, `{"schema_version":1,"ok":false,"error_code":"error","reason":"claude_quota_login_unavailable","message":"private diagnostic"}`)
+		os.Exit(1)
+	case "unknown Claude failure":
+		fmt.Fprint(os.Stdout, `{"schema_version":1,"ok":false,"error_code":"error","reason":"private diagnostic"}`)
+		os.Exit(1)
 	case "oversized":
 		fmt.Fprint(os.Stdout, strings.Repeat("x", (1<<20)+1))
 	case "interrupt", "stubborn":
@@ -114,6 +120,27 @@ func TestReadOfficialQuotaBoundaries(t *testing.T) {
 			defer cancel()
 			if got, err := ReadOfficialQuota(ctx, request); err != ErrRead || got.ExitCode != -1 || got.Stdout != nil {
 				t.Fatal("invalid request was not refused before starting the child")
+			}
+		})
+	}
+}
+
+func TestReadOfficialQuotaKeepsOnlyKnownClaudeFailureReason(t *testing.T) {
+	for _, test := range []struct {
+		mode, tool string
+		want       error
+	}{
+		{"claude failure", "claude", OfficialQuotaFailure("claude_quota_login_unavailable")},
+		{"claude failure", "codex", ErrRead},
+		{"unknown Claude failure", "claude", ErrRead},
+	} {
+		t.Run(test.mode+"/"+test.tool, func(t *testing.T) {
+			request := officialQuotaRequest(t, test.mode, test.tool)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			result, err := ReadOfficialQuota(ctx, request)
+			if err != test.want || result.ExitCode != 1 || result.Stdout != nil {
+				t.Fatalf("outcome exit=%d bytes=%d err=%v", result.ExitCode, len(result.Stdout), err)
 			}
 		})
 	}

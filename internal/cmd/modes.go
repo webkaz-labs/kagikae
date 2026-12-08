@@ -198,7 +198,7 @@ func (app *App) kaeIsolationVar(tool string) (envVar string, globalIsolated bool
 		if _, perDirectory := bindModeFor(app.kaeManagedHomeKind(value)); perDirectory {
 			return name, false
 		}
-		if t == tool && app.isKaeManagedHome(value) {
+		if t == tool && app.isKaeManagedHomeOverride(value) {
 			return name, ownHomeIsGlobal
 		}
 	}
@@ -248,13 +248,13 @@ func (app *App) credStoreDir(tool, account string) string {
 }
 
 // isKaeManagedCredStore reports whether dir lies inside kae's per-account
-// credential store root. The sibling of isKaeManagedHome, for the second
+// credential store root. The sibling of isKaeManagedHomeOverride, for the second
 // variable: applyGlobalScope has to hide a kae-set credential dir exactly as it
 // hides a kae-set config dir, or a global command run inside a bound directory
 // resolves the *directory's* credential and switches the account there instead
 // of in the real home.
 func (app *App) isKaeManagedCredStore(dir string) bool {
-	return dir != "" && pathWithin(dir, app.Paths.CredStoreRoot())
+	return managedRootRelative(dir, app.Paths.CredStoreRoot()) != ""
 }
 
 // realToolHome resolves the tool's live home directory for per-directory shared
@@ -284,23 +284,26 @@ func (app *App) realToolHome(tool string) string {
 // directory of their own, that is, not one kae's own binding exported.
 func (app *App) userToolHomeEnv(tool string) (string, bool) {
 	dir := app.Env.Getenv(isolationEnvVar(tool))
-	return dir, dir != "" && !app.isKaeManagedHome(dir)
+	return dir, dir != "" && !app.isKaeManagedHomeOverride(dir)
 }
 
-// isKaeManagedHome reports whether dir lies inside kae's isolation data root. Any
-// path there is kae's, including one kaeManagedHomeKind cannot classify: that is
-// what keeps a kae-set value from being taken for the user's own home
-// (realToolHome) and a kae link from being taken for the user's (storelink).
+func (app *App) isKaeManagedHomeOverride(dir string) bool {
+	return app.managedIsolationRelative(dir) != ""
+}
+
+func (app *App) managedIsolationRelative(dir string) string {
+	root := app.Paths.IsolationDir()
+	if rel := managedRootRelative(dir, root); rel != "" {
+		return rel
+	}
+	return relativePathWithinResolvedRoot(dir, root)
+}
+
+// isKaeManagedHome checks a literal store link target against the configured
+// and canonical isolation roots for link ownership.
 func (app *App) isKaeManagedHome(dir string) bool {
 	root := app.Paths.IsolationDir()
-	if pathWithin(dir, root) {
-		return true
-	}
-	if !filepath.IsAbs(dir) {
-		return false
-	}
-	resolved, err := filepath.EvalSymlinks(root)
-	return err == nil && pathWithin(dir, resolved)
+	return pathWithin(dir, root) || relativePathWithinResolvedRoot(dir, root) != ""
 }
 
 // kaeManagedHomeKind classifies dir against kae's isolation data root. Returns
@@ -317,17 +320,10 @@ func (app *App) isKaeManagedHome(dir string) bool {
 //
 // A store segment no bindModes row names answers "" rather than a guess, so a newer
 // kae's mechanism is not labelled shared in `kae status` or in pinnedGlobalScope's
-// warning. Nothing safety-relevant reads the kind: whether
-// the path is kae's is isKaeManagedHome's question, and that does not depend on it.
+// warning.
 func (app *App) kaeManagedHomeKind(dir string) string {
-	if !app.isKaeManagedHome(dir) {
-		return ""
-	}
-	if claudeSharedRunAccount(app.Paths, dir) != "" {
-		return ""
-	}
-	rel, err := filepath.Rel(app.Paths.IsolationDir(), filepath.Clean(dir))
-	if err != nil {
+	rel := app.managedIsolationRelative(dir)
+	if rel == "" || claudeSharedRunAccount(app.Paths, filepath.Join(app.Paths.IsolationDir(), rel)) != "" {
 		return ""
 	}
 	parts := strings.SplitN(rel, string(filepath.Separator), 4)
@@ -383,16 +379,61 @@ func (app *App) firstKaeManagedIsolation() string {
 // a kae-owned isolated home (kae pin, kae use -i). It is the per-tool half of
 // firstKaeManagedIsolation, for callers that care about a single tool rather than
 // the directory's bind kind. A tool with no isolation env var reads an empty
-// value, which isKaeManagedHome already rejects.
+// value, which isKaeManagedHomeOverride already rejects.
 func (app *App) toolIsolated(tool string) bool {
-	return app.isKaeManagedHome(app.Env.Getenv(isolationEnvVar(tool)))
+	return app.isKaeManagedHomeOverride(app.Env.Getenv(isolationEnvVar(tool)))
 }
 
 // pathWithin reports whether dir lies inside root (lexical; symlinks are
 // not resolved).
 func pathWithin(dir, root string) bool {
+	return relativePathWithin(dir, root) != ""
+}
+
+func relativePathWithin(dir, root string) string {
 	rel, err := filepath.Rel(root, filepath.Clean(dir))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	return rel
+}
+
+func relativePathWithinResolvedRoot(dir, root string) string {
+	if !filepath.IsAbs(dir) {
+		return ""
+	}
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return ""
+	}
+	return relativePathWithin(dir, resolved)
+}
+
+// managedRootRelative resolves aliases of the app data directory. The store
+// suffix stays literal because its spelling can select a different Keychain item.
+func managedRootRelative(dir, root string) string {
+	if rel := relativePathWithin(dir, root); rel != "" || !filepath.IsAbs(dir) {
+		return rel
+	}
+	dataDir := filepath.Dir(root)
+	store := filepath.Base(root)
+	resolvedData, err := filepath.EvalSymlinks(dataDir)
+	if err != nil {
+		return ""
+	}
+	if rel := relativePathWithin(dir, filepath.Join(resolvedData, store)); rel != "" {
+		return rel
+	}
+	for candidate := filepath.Clean(dir); candidate != filepath.Dir(candidate); candidate = filepath.Dir(candidate) {
+		candidateData := filepath.Dir(candidate)
+		if filepath.Base(candidate) != store || filepath.Base(candidateData) != filepath.Base(dataDir) {
+			continue
+		}
+		if resolved, err := filepath.EvalSymlinks(candidateData); err == nil && resolved == resolvedData {
+			return relativePathWithin(dir, candidate)
+		}
+	}
+	return ""
 }
 
 func dirExists(path string) bool {
@@ -477,7 +518,7 @@ func (app *App) applyGlobalScope() {
 	// bury the reason for it.
 	inner, innerLookup := app.Env.Getenv, app.Env.LookupEnv
 	masked := func(key, value string) bool {
-		return (isolated[key] && app.isKaeManagedHome(value)) ||
+		return (isolated[key] && app.isKaeManagedHomeOverride(value)) ||
 			(credential[key] && app.isKaeManagedCredStore(value))
 	}
 	app.Env.Getenv = func(key string) string {

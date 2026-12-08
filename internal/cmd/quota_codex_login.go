@@ -2,8 +2,6 @@ package cmd
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"slices"
 	"time"
 
@@ -25,17 +23,16 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, repl
 		r.view.ResponseAt.IsZero() || now.Before(r.view.ResponseAt) || usageOld(r.view.ResponseAt, now) {
 		return
 	}
-	if current := row.Usage; current != nil {
-		if !r.view.ResponseAt.After(current.readingAt()) {
-			return
-		}
+	if !r.view.ResponseAt.After(row.Usage.codexQuotaEvidenceAt()) {
+		return
 	}
 	view := r.view
 	view.Windows = usagelimit.Fresh(r.view.Windows, now)
 	if len(view.Windows) == 0 {
 		return
 	}
-	if replay {
+	fileUnverified := row.State == constants.QuotaUnavailable && row.liveFileFailure == quotaLiveFileUnverified
+	if replay || fileUnverified {
 		receipt := managedCodexReceipt{ReceivedAt: view.ResponseAt, Windows: r.view.Windows}
 		view = receipt.replay(view.Windows, now)
 	} else {
@@ -44,7 +41,9 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, repl
 	}
 	row.Usage = view.report()
 	row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""
-	row.liveFileFailure = ""
+	if !fileUnverified {
+		row.liveFileFailure = ""
+	}
 }
 
 func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaSnapshot, reportLogin bool) (map[string]managedCodexReceipt, bool) {
@@ -56,32 +55,69 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 	clockReversed := false
 	ctx, cancel := context.WithTimeout(ctx, app.residentProbeLimit())
 	defer cancel()
+	deadline, _ := ctx.Deadline()
 	readings := c.managedCodexReadings
 	allowQuota := readings != nil && app.managedCodexQuotaConsented()
+	quotaDue := func(row *quotaAccount, now time.Time) bool {
+		prior := readings[row.Account]
+		key := toolAccount{row.Tool, row.Account}
+		return allowQuota && row.managedQuotaDue && !clockReversed &&
+			usageOld(c.attemptedAt(key, row.generation), now) &&
+			(prior.generation != row.generation || usageOld(prior.lastCheck, now))
+	}
+	type candidate struct {
+		row        *quotaAccount
+		home       string
+		capturedAt time.Time
+	}
+	var candidates []candidate
+	scanAt := app.Now()
 	for i := range report.Accounts {
+		if ctx.Err() != nil {
+			break
+		}
 		row := &report.Accounts[i]
 		if row.Tool != constants.ToolCodex || !config.ValidFileName(row.Account) || row.generation == "" {
 			continue
 		}
+		capturedAt, err := time.Parse(time.RFC3339Nano, row.generation)
+		if err != nil || capturedAt.After(scanAt) {
+			continue
+		}
+		clockReversed = clockReversed || allowQuota && scanAt.Before(report.ObservedAt)
+		if !reportLogin && !quotaDue(row, scanAt) {
+			continue
+		}
+		home := app.codexSharedRunHome(row.Account)
+		// Budget from the reference. The locked probe verifies the route again.
+		ref, err := readCodexTUIReference(ctx, home)
+		eligibleMode := ref.mode == constants.RunConnectionTerminalLocal || reportLogin && ref.mode == constants.RunConnectionShared
+		if err != nil || !eligibleMode || validateCodexTUIDir(ref.socket) != nil {
+			continue
+		}
+		candidates = append(candidates, candidate{row: row, home: home, capturedAt: capturedAt})
+	}
+	for i, candidate := range candidates {
+		if ctx.Err() != nil {
+			break
+		}
+		row, capturedAt := candidate.row, candidate.capturedAt
 		key := toolAccount{row.Tool, row.Account}
 		now := app.Now()
+		if capturedAt.After(now) {
+			continue
+		}
+		clockReversed = clockReversed || allowQuota && now.Before(report.ObservedAt)
+		useQuota := quotaDue(row, now)
+		if !reportLogin && !useQuota {
+			continue
+		}
 		prior := readings[row.Account]
 		if prior.generation != row.generation {
 			prior = managedCodexQuotaReading{generation: row.generation}
 		}
-		clockReversed = clockReversed || allowQuota && now.Before(report.ObservedAt)
-		useQuota := allowQuota && row.managedQuotaDue && !clockReversed &&
-			usageOld(c.attempts[key], now) && usageOld(prior.lastCheck, now)
-		if ctx.Err() != nil || !reportLogin && !useQuota {
-			continue
-		}
-		home := app.codexSharedRunHome(row.Account)
-		if _, err := os.Lstat(filepath.Join(home, codexTUIReference)); err != nil {
-			continue
-		}
 		var begin func() bool
 		if useQuota {
-			prior.lastCheck = now
 			begin = func() bool {
 				start := app.Now()
 				if start.Before(now) {
@@ -89,29 +125,34 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 					return false
 				}
 				row.managedQuotaAttempted = true
-				c.attempts[key], c.scheduleFrom = start, start
+				c.attempts[key], c.scheduleFrom = quotaAttempt{at: start, generation: row.generation}, start
 				return true
 			}
 		}
-		login, windows := app.readManagedCodexStatus(ctx, home, row.Account, row.generation, reportLogin, begin)
+		// Later candidates share any time an earlier observation did not use.
+		probeCtx, cancelProbe := context.WithTimeout(ctx, time.Until(deadline)/time.Duration(len(candidates)-i))
+		login, windows, checked := app.readManagedCodexStatus(probeCtx, candidate.home, row.Account, row.generation, reportLogin, begin)
+		cancelProbe()
+		if checked {
+			prior.lastCheck = now
+		}
 		received := app.Now().UTC()
 		loginObserved := reportLogin && login != ""
 		if (useQuota || loginObserved) && (received.Before(now) || received.Before(report.ObservedAt) ||
-			row.managedQuotaAttempted && received.Before(c.attempts[key])) {
+			row.managedQuotaAttempted && received.Before(c.attempts[key].at)) {
 			clockReversed = true
 		}
 		if loginObserved && !clockReversed {
 			row.ManagedLogin = login
 			report.ObservedAt = received
 		}
-		if row.managedQuotaAttempted && !clockReversed && len(windows) > 0 {
+		if row.managedQuotaAttempted && !clockReversed && len(usagelimit.Fresh(windows, received)) > 0 {
 			prior.view = usageView{
 				Source: constants.UsageSourceAppServer, ObservedAt: received,
 				ResponseAt: received, Delivery: constants.UsageDeliveryRemoteResponse, Windows: windows,
 			}
 			report.ObservedAt = received
-			capturedAt, err := time.Parse(time.RFC3339Nano, row.generation)
-			if err == nil && !received.Before(capturedAt) {
+			if !received.Before(capturedAt) {
 				if receipts == nil {
 					receipts = make(map[string]managedCodexReceipt)
 				}
@@ -133,10 +174,10 @@ func (app *App) managedCodexQuotaConsented() bool {
 	return err == nil && cfg.AutomaticLoginMaintenance != nil && *cfg.AutomaticLoginMaintenance
 }
 
-func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generation string, reportLogin bool, beginQuota func() bool) (string, []usagelimit.Window) {
+func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generation string, reportLogin bool, beginQuota func() bool) (string, []usagelimit.Window, bool) {
 	locks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
-		return "", nil
+		return "", nil, false
 	}
 	defer releaseLocks(locks)
 
@@ -144,49 +185,48 @@ func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generat
 	if err != nil || !slices.ContainsFunc(captures, func(capture account.Account) bool {
 		return capture.Name == label && accountGeneration(capture.CapturedAt) == generation
 	}) {
-		return "", nil
+		return "", nil, false
 	}
 
 	ad := codex.Codex{}
 	route, err := app.codexQuotaRouteForHome(ctx, ad, home, label)
 	if err != nil {
-		return "", nil
+		return "", nil, false
 	}
 	defer route.client.Release()
 	if !reportLogin && route.mode != constants.RunConnectionTerminalLocal {
-		return "", nil
+		return "", nil, false
 	}
 
 	principal, ok := route.storedPrincipal(ctx, ad)
 	if !ok {
-		return "", nil
+		return "", nil, false
 	}
 	backend, err := app.secretBackend()
 	if err != nil || matchOfficialCodexCapture(ctx, backend, captures, ad, principal) != label {
-		return "", nil
+		return "", nil, false
 	}
 
 	var authorize func(codex.OfficialQuotaPrincipal) bool
 	if beginQuota != nil && route.mode == constants.RunConnectionTerminalLocal {
 		authorize = func(held codex.OfficialQuotaPrincipal) bool {
-			if !held.Same(principal) || !route.matches(ctx, ad, held) || !app.managedCodexQuotaConsented() {
-				return false
-			}
-			return beginQuota()
+			return held.Same(principal) && route.matches(ctx, ad, held) && app.managedCodexQuotaConsented()
 		}
 	}
-	status, err := codex.ReadManagedCodexStatus(ctx, app.codexAppServerDialer(route.generation), route.socket, authorize)
+	status, err := codex.ReadManagedCodexStatus(ctx, app.codexAppServerDialer(route.generation), route.socket, authorize, beginQuota)
+	// Count an opened exchange even when its reply is unusable.
+	checked := authorize != nil && status.Connected
 	if ctx.Err() != nil || !route.matches(ctx, ad, principal) {
-		return "", nil
+		return "", nil, checked
 	}
 	if status.Principal.Same(principal) {
 		if err != nil {
-			return constants.QuotaManagedLoginSignedIn, nil
+			return constants.QuotaManagedLoginSignedIn, nil, checked
 		}
-		return constants.QuotaManagedLoginSignedIn, status.Windows
+		return constants.QuotaManagedLoginSignedIn, status.Windows, checked
 	}
 	if err == nil && status.LoginRequired {
-		return constants.QuotaManagedLoginRequired, nil
+		return constants.QuotaManagedLoginRequired, nil, checked
 	}
-	return "", nil
+	return "", nil, checked
 }

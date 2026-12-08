@@ -3,6 +3,7 @@ package overview
 import (
 	"encoding/json/v2"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -178,6 +179,35 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		}
 		status.NeedsRead = status.Account != "" || status.FallbackTarget != ""
 	}
+	if a.quotaStopped() && !row.QuotaObservedAt.IsZero() {
+		return status
+	}
+	status = a.menuBarCurrentQuota(row, label, now, status)
+	if a.historyInvalid {
+		return status
+	}
+	for _, period := range row.rememberedPeriods {
+		if !period.selectedByCLI || !period.visibleAt(now) || !period.ResetsAt.After(now) || row.Usage.conflictReset(period.ID).After(now) {
+			continue
+		}
+		i := 0
+		if period.ID == "seven_day" {
+			i = 1
+		}
+		status.Periods[i] = MenuBarQuotaGauge{Known: true, Used: period.Used}
+		status.PeriodPrevious[i] = true
+		status.Description += "\n" + a.menuBarPeriodUsage(period.Window) + " · " + a.text("previousReading") + " · " +
+			a.text("observed") + " " + a.fullResetTime(period.at) + " · " + a.recordedResetDescription(period.ResetsAt)
+		for _, deadline := range []time.Time{period.ResetsAt, period.at.Add(rememberedQuotaRetention)} {
+			if status.NextChange.IsZero() || deadline.Before(status.NextChange) {
+				status.NextChange = deadline
+			}
+		}
+	}
+	return status
+}
+
+func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, status MenuBarQuotaStatus) MenuBarQuotaStatus {
 	reading := row.Usage
 	if reading == nil {
 		return status
@@ -187,8 +217,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		(reading.Observation.Delivery != "cache_replay" && reading.Observation.Delivery != "remote_response")) {
 		return status
 	}
-	if (reading.Source != "cache" && reading.Source != "local" && reading.Source != "app_server") ||
-		(a.quotaStopped() && !row.QuotaObservedAt.IsZero()) {
+	if reading.Source != "cache" && reading.Source != "local" && reading.Source != "app_server" {
 		return status
 	}
 	at := reading.displayObservationTime()
@@ -215,8 +244,9 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 	}
 	recheckAt := at.Add(readingFreshness)
 	readDue := readingTooOld(at, now)
-	displayUntil := at.Add(quotaDisplayFreshness)
-	previous := preSwitch || !displayUntil.After(now)
+	displayUntil := at.Add(reading.displayFreshness())
+	overviewRefreshing := a.replacingOverview() || a.watchRefreshPending
+	previous := a.failed || row.QuotaState == "request_failed" || overviewRefreshing || preSwitch || !displayUntil.After(now)
 	staleDescription := label + " · " + a.text("stale") + " · " + evidenceTime
 	var usage, omissions []string
 	missing := false
@@ -228,7 +258,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 	for i, id := range ids {
 		if reset := reading.conflictReset(id); reset.After(now) {
 			missing = true
-			omissions = append(omissions, periodLabels[i]+" · "+a.statuslineConflictHint(reset))
+			omissions = append(omissions, periodLabels[i]+" · "+a.statuslineConflictHint(row, id, now))
 			if status.NextChange.IsZero() || reset.Before(status.NextChange) {
 				status.NextChange = reset
 			}
@@ -250,7 +280,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 			w, ok = menuBarQuotaWindow(local.Usage.Windows, id, now)
 			ok = ok && !a.preSwitchUsage(local)
 			periodDue = readingTooOld(f.ObservedAt, now)
-			periodPrevious = now.Sub(f.ObservedAt) >= quotaDisplayFreshness
+			periodPrevious = a.failed || overviewRefreshing || now.Sub(f.ObservedAt) >= quotaDisplayFreshness
 			source = " · " + a.text("sourceLocal") + " · " + a.fullResetTime(f.ObservedAt)
 			for _, deadline := range []time.Time{f.ObservedAt.Add(readingFreshness), f.ObservedAt.Add(quotaDisplayFreshness)} {
 				if deadline.After(now) && (status.NextChange.IsZero() || deadline.Before(status.NextChange)) {
@@ -270,15 +300,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 				source += " · " + a.text("previousReading")
 			}
 		}
-		percent, unit := usagePercent(w.Used), a.text("used")
-		if status.Remaining {
-			left := 100 - w.Used
-			percent, unit = usagePercent(left), a.text("menuBarQuotaRemaining")
-			if left > 0 && left <= .5 {
-				percent = "<1%"
-			}
-		}
-		usage = append(usage, periodLabels[i]+" "+percent+" "+unit+source)
+		usage = append(usage, a.menuBarPeriodUsage(w)+source)
 		if !w.ResetsAt.IsZero() && (status.NextChange.IsZero() || w.ResetsAt.Before(status.NextChange)) {
 			status.NextChange = w.ResetsAt
 		}
@@ -291,12 +313,12 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 			status.NextChange = recheckAt
 		}
 		status.Previous = previous && reading.StatuslineFallback == nil
-		status.NeedsRead = status.Account != "" && (readDue || preSwitch || missing)
+		status.NeedsRead = status.Account != "" && (a.failed || readDue || preSwitch || missing)
 		if status.Previous {
 			label += " · " + a.text("previousReading")
 		}
 		status.Description = label + " · " + strings.Join(usage, " · ") + "\n" + evidenceTime
-		if a.Collector != nil && !a.collectionEnabled && !demo {
+		if a.Collector != nil && !a.collectionEnabled {
 			status.Description += " · " + a.text("menuBarQuotaCollectionStopped")
 		}
 	} else if readDue || reading.hasElapsedReset(now) {
@@ -308,6 +330,18 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		status.Description += "\n" + omission
 	}
 	return status
+}
+
+func (a *App) menuBarPeriodUsage(w Window) string {
+	percent, unit := usagePercent(w.Used), a.text("used")
+	if a.menuBarQuotaRemaining {
+		left := 100 - w.Used
+		percent, unit = usagePercent(left), a.text("menuBarQuotaRemaining")
+		if left > 0 && left <= .5 {
+			percent = "<1%"
+		}
+	}
+	return windowName(w) + " " + percent + " " + unit
 }
 
 func menuBarUnreportedPeriods(windows []Window, ids [2]string) (omitted [2]bool) {
@@ -326,7 +360,7 @@ func menuBarUnreportedPeriods(windows []Window, ids [2]string) (omitted [2]bool)
 }
 
 func (a *App) menuBarQuotaAccount(target menuBarQuotaTarget) (Account, bool) {
-	if a.closed || a.failed || a.overviewPending || a.replacingOverview() || a.mutationRunning() ||
+	if a.closed || a.overviewPending || a.mutationRunning() ||
 		a.collectionState == "switchPaused" || a.collectionState == "clearing" {
 		return Account{}, false
 	}
@@ -335,6 +369,7 @@ func (a *App) menuBarQuotaAccount(target menuBarQuotaTarget) (Account, bool) {
 		return Account{}, false
 	}
 	name := target.Account
+	conflict := a.accountInventory.conflictingWatch
 	if target.Mode == menuBarQuotaActive {
 		if a.accountPartial {
 			return Account{}, false
@@ -353,6 +388,12 @@ func (a *App) menuBarQuotaAccount(target menuBarQuotaTarget) (Account, bool) {
 			if !ok {
 				return Account{}, false
 			}
+			if conflict != nil {
+				other, known := recordedSwitchSelection(conflict.accounts, target.Tool)
+				if !known || other != selection {
+					return Account{}, false
+				}
+			}
 			name = selection.Account
 		}
 	}
@@ -361,6 +402,11 @@ func (a *App) menuBarQuotaAccount(target menuBarQuotaTarget) (Account, bool) {
 		if row.Tool == target.Tool && row.Name == name && name != "" {
 			if match.Name != "" {
 				return Account{}, demo
+			}
+			if conflict != nil && !slices.ContainsFunc(conflict.accounts, func(other Account) bool {
+				return other.key() == row.key() && sameAccountRegistration(row, other)
+			}) {
+				return Account{}, false
 			}
 			match = row
 		}

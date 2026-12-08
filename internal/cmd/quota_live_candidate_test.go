@@ -71,12 +71,12 @@ func TestRetainedLiveForecastOnlyRevalidatesCurrentEvidence(t *testing.T) {
 			wantReads: 1, wantFirstState: constants.ForecastStale, wantForecastCount: 2,
 		},
 		{
-			name: "normal overview only reads the selected file on a scheduled tick", now: at.Add(time.Minute),
+			name: "normal overview cache projection leaves the selected file unopened", now: at.Add(time.Minute),
 			windows: []usagelimit.Window{short}, forecasts: []usagelimit.Forecast{forecast(short, 3600)},
 			selectedFile: true,
 		},
 		{
-			name: "normal overview only reads the dedicated file on a scheduled tick", now: at.Add(time.Minute),
+			name: "normal overview cache projection leaves the dedicated file unopened", now: at.Add(time.Minute),
 			windows: []usagelimit.Window{short}, forecasts: []usagelimit.Forecast{forecast(short, 3600)},
 			managedFile: true,
 		},
@@ -1085,12 +1085,15 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, entry := range entries {
-				if entry.Name() != "quota-history.lock" && entry.Name() != "state.lock" {
+				switch entry.Name() {
+				case "quota-history.lock", "codex.lock":
+				case "state.lock":
+					if !tc.flag {
+						t.Error("default watch created a state lock")
+					}
+				default:
 					t.Errorf("unexpected lock created: %s", entry.Name())
 				}
-			}
-			if !tc.flag && len(entries) != 1 {
-				t.Error("default watch created a state lock")
 			}
 			for path, contents := range before {
 				if readFile(t, path) != contents {
@@ -1101,6 +1104,82 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 				if strings.Contains(raw, token) {
 					t.Fatal("private credential data escaped output")
 				}
+			}
+		})
+	}
+}
+
+func TestListingUsesSelectedCodexFileWhenCaptureExpires(t *testing.T) {
+	for _, mismatch := range []bool{false, true} {
+		name := "verified response"
+		if mismatch {
+			name = "conflicting response retains original reading"
+		}
+		t.Run(name, func(t *testing.T) {
+			const tool = constants.ToolCodex
+			app := newQuotaSourceApp(t, nil)
+			quotaTestAccount(t, app, tool, "main", "")
+			captured := app.Now()
+			now := captured.Add(time.Hour)
+			app.Now = func() time.Time { return now }
+			reset := now.Add(time.Hour)
+			prior := now.Add(-20 * time.Minute)
+			if _, err := app.mutateState(func(st *state.State) { st.Active[tool] = "main" }); err != nil {
+				t.Fatal(err)
+			}
+			const user, workspace = "fixture-user", "fixture-workspace"
+			saved, _ := quotaLiveLogin(user, user, workspace, now.Add(-time.Hour))
+			live, bearer := quotaLiveLogin(user, user, workspace, now.Add(time.Hour))
+			if err := testBackend(t, app).Set(t.Context(), account.SecretRef(tool, "main", "auth"), saved); err != nil {
+				t.Fatal(err)
+			}
+			auth := filepath.Join(app.Env.Home, ".codex", "auth.json")
+			writeFile(t, auth, string(live))
+			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
+				Tool: tool, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: captured, ObservedAt: prior,
+				Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 18, ResetsAt: reset}},
+			}}})
+			gets := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				gets++
+				if req.Method != http.MethodGet || req.Header.Get("Authorization") != "Bearer "+bearer || req.Header.Get("ChatGPT-Account-Id") != workspace {
+					t.Error("usage GET did not use the verified file credential")
+				}
+				body := quotaResponse(tool, 36, reset, false)
+				if mismatch {
+					body = `{"account_id":"wrong-fixture-workspace",` + body[1:]
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			check := func(req lsRequest, percent float64, observed time.Time, wantGET int) {
+				t.Helper()
+				code, raw := captureStdout(t, func() int {
+					return runLsRequest(t.Context(), app, commonOpts{Format: formatJSON}, req)
+				})
+				var report bareLsReport
+				if code != constants.ExitOK || json.Unmarshal([]byte(raw), &report) != nil || len(report.Accounts) != 1 {
+					t.Fatalf("invalid listing, exit=%d", code)
+				}
+				usage := report.Accounts[0].Usage
+				if gets != wantGET || usage == nil || len(usage.Windows) != 1 || usage.Windows[0].UsedPercent != percent || usage.ObservedAt != observed.Format(time.RFC3339Nano) {
+					t.Fatalf("usage = %+v, GET count = %d, want data %g%% at %s and %d GETs", usage, gets, percent, observed, wantGET)
+				}
+				if strings.Contains(raw, bearer) || strings.Contains(raw, workspace) {
+					t.Fatal("usage output contains private request material")
+				}
+			}
+			check(lsRequest{target: constants.PlaceGroupAccount, cachedOnly: true}, 18, prior, 0)
+			wantPercent, wantAt := 36.0, now
+			if mismatch {
+				wantPercent, wantAt = 18, prior
+			}
+			check(lsRequest{}, wantPercent, wantAt, 1)
+			check(lsRequest{}, wantPercent, wantAt, 1)
+			if readFile(t, auth) != string(live) {
+				t.Fatal("listing changed the live credential")
+			}
+			if _, err := os.Stat(app.quotaHistoryFile()); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("listing left a history file: %v", err)
 			}
 		})
 	}
@@ -1161,6 +1240,142 @@ func TestOverviewQuotaWatchUsesSelectedSharedCodexFileWithOtherCaptures(t *testi
 	}
 }
 
+func TestOverviewQuotaWatchRefreshesVerifiedCodexFilesBeforeNextTick(t *testing.T) {
+	const tool = constants.ToolCodex
+	app := newQuotaSourceApp(t, map[string]string{
+		constants.QuotaRefreshGapsEnv:       "1",
+		constants.QuotaRefreshProjectionEnv: "1",
+		constants.QuotaSelectedCodexFileEnv: "1",
+		constants.QuotaManagedCodexFileEnv:  "1",
+		constants.QuotaLiveFileStatusEnv:    "1",
+		constants.QuotaLiveFileUsedEnv:      "1",
+	})
+	start := app.Now().UTC()
+	now := start.Add(-time.Hour)
+	app.Now = func() time.Time { return now }
+	if _, err := app.mutateState(func(st *state.State) { st.Active[tool] = "main" }); err != nil {
+		t.Fatal(err)
+	}
+	ordinary := filepath.Join(app.Env.Home, ".codex")
+	dedicated := app.codexSharedRunHome("side")
+	writeFile(t, filepath.Join(dedicated, codexSharedSourceFile), ordinary)
+	writeFile(t, filepath.Join(dedicated, codexSharedSeededFile), "")
+	homes := map[string]string{"main": ordinary, "side": dedicated}
+	var entries []usageEntry
+	bearers := map[string]string{}
+	var sideLogin []byte
+	for _, name := range []string{"main", "side"} {
+		quotaTestAccount(t, app, tool, name, "")
+		workspace := "fixture-" + name
+		saved, _ := quotaLiveLogin("owner", "owner", workspace, start.Add(-time.Hour))
+		live, bearer := quotaLiveLogin("owner", "owner", workspace, start.Add(time.Hour))
+		bearers[workspace] = "Bearer " + bearer
+		if name == "side" {
+			sideLogin = live
+			live, _ = quotaLiveLogin("other-user", "other-user", workspace, start.Add(time.Hour))
+		}
+		if err := testBackend(t, app).Set(t.Context(), account.SecretRef(tool, name, "auth"), saved); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(homes[name], codexSharedAuthFile), string(live))
+		entries = append(entries, usageEntry{
+			Tool: tool, Account: name, Origin: constants.UsageOriginRemote,
+			CapturedAt: now, ObservedAt: start.Add(-9 * time.Minute),
+			Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 35, ResetsAt: start.Add(time.Hour)}},
+		})
+	}
+	now = start
+	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: entries})
+	var routes []string
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		workspace := req.Header.Get("ChatGPT-Account-Id")
+		routes = append(routes, workspace)
+		if want := bearers[workspace]; want == "" || req.Header.Get("Authorization") != want {
+			t.Error("request did not use the verified account file")
+		}
+		body := quotaResponse(tool, 68, start.Add(time.Hour), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+
+	output, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { output.Close(); writer.Close() })
+	stdout := os.Stdout
+	os.Stdout = writer
+	t.Cleanup(func() { os.Stdout = stdout })
+	ctx, cancel := context.WithCancel(t.Context())
+	ready := make(chan struct{})
+	ticks := make(chan time.Time)
+	done := make(chan int, 1)
+	go func() {
+		done <- runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, ticks,
+			quotaFlags{includeLocalUsage: true}, &quotaRefreshInput{ready: ready})
+		close(done)
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	stream := json.NewDecoder(output)
+	decode := func() quotaSnapshot {
+		t.Helper()
+		if err := output.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		var snapshot quotaSnapshot
+		if err := stream.Decode(&snapshot); err != nil || len(snapshot.Accounts) != 2 {
+			t.Fatalf("invalid overview snapshot: %+v, error=%v", snapshot, err)
+		}
+		return snapshot
+	}
+	baseline, first := decode(), decode()
+	if baseline.Phase != constants.QuotaPhaseBaseline || first.Accounts[0].State != constants.QuotaCacheReplay ||
+		first.Accounts[1].State != constants.QuotaCacheReplay {
+		t.Fatalf("startup did not display the previous readings: %+v", first.Accounts)
+	}
+	refreshedAt := start.Add(2 * time.Minute)
+	now = refreshedAt
+	checkSample := func(row quotaAccount) {
+		t.Helper()
+		if row.State != constants.QuotaSampled || row.LiveFileStatus != constants.QuotaLiveFileSampled ||
+			row.Usage == nil || len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != 68 ||
+			row.Usage.ObservedAt != refreshedAt.Format(time.RFC3339) {
+			t.Errorf("%s did not refresh with its own live login: %+v", row.Account, row)
+		}
+	}
+	ready <- struct{}{}
+	refreshed := decode()
+	checkSample(refreshed.Accounts[0])
+	refused := refreshed.Accounts[1]
+	if !refreshed.RefreshProjection || refused.State != constants.QuotaUnavailable ||
+		refused.LiveFileStatus != constants.QuotaLiveFileUnverified || refused.Usage == nil ||
+		len(refused.Usage.Windows) != 1 || refused.Usage.Windows[0].UsedPercent != 35 ||
+		refused.Usage.ObservedAt != start.Add(-9*time.Minute).Format(time.RFC3339) {
+		t.Fatalf("foreground refresh lost the previous reading or mismatch diagnostic: %+v", refused)
+	}
+	writeFile(t, filepath.Join(dedicated, codexSharedAuthFile), string(sideLogin))
+	ready <- struct{}{}
+	checkSample(decode().Accounts[1])
+	ready <- struct{}{}
+	for _, row := range decode().Accounts {
+		if row.Usage == nil || row.Usage.ObservedAt != refreshedAt.Format(time.RFC3339) {
+			t.Errorf("%s immediate repeat lost its observation time: %+v", row.Account, row)
+		}
+	}
+	ticks <- refreshedAt
+	if scheduled := decode(); scheduled.Phase != constants.QuotaPhaseComplete ||
+		scheduled.Accounts[0].State != constants.QuotaCacheReplay ||
+		scheduled.Accounts[1].State != constants.QuotaCacheReplay {
+		t.Fatalf("scheduled poll did not share the foreground cooldown: %+v", scheduled.Accounts)
+	}
+	close(ready)
+	if code := <-done; code != constants.ExitOK {
+		t.Fatalf("overview watch exited %d", code)
+	}
+	if !slices.Equal(routes, []string{"fixture-main", "fixture-side"}) {
+		t.Fatalf("expected one request per account through the foreground refresh: %v", routes)
+	}
+}
+
 func TestOverviewQuotaWatchUsesInactiveManagedCodexFile(t *testing.T) {
 	const tool = constants.ToolCodex
 	for _, tc := range []struct {
@@ -1190,10 +1405,14 @@ func TestOverviewQuotaWatchUsesInactiveManagedCodexFile(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{
 				constants.QuotaSelectedCodexFileEnv: "1",
+				constants.QuotaLiveFileStatusEnv:    "1",
 				constants.QuotaLiveFileUsedEnv:      "1",
 			}
 			if tc.mode != "default" {
 				env[constants.QuotaManagedCodexFileEnv] = "1"
+			}
+			if tc.change == "user" {
+				env[constants.QuotaManagedCodexServerEnv] = "1"
 			}
 			app := newQuotaSourceApp(t, env)
 			now := app.Now()
@@ -1282,6 +1501,16 @@ func TestOverviewQuotaWatchUsesInactiveManagedCodexFile(t *testing.T) {
 					Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 35, ResetsAt: now.Add(time.Hour)}},
 				}}})
 			}
+			if tc.change == "user" {
+				registered, found, err := account.Load(app.Paths.AccountDir(tool, "side"))
+				if err != nil || !found {
+					t.Fatalf("load account for receipt: found=%t, err=%v", found, err)
+				}
+				app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{"side": {
+					CapturedAt: registered.CapturedAt, ReceivedAt: now,
+					Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 64, ResetsAt: now.Add(time.Hour)}},
+				}}, now)
+			}
 			var requested []string
 			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				requested = append(requested, req.Header.Get("Authorization"))
@@ -1310,6 +1539,11 @@ func TestOverviewQuotaWatchUsesInactiveManagedCodexFile(t *testing.T) {
 				t.Fatalf("invalid overview watch output, exit=%d", code)
 			}
 			row := report.Accounts[0]
+			if tc.change == "user" && (row.LiveFileStatus != constants.QuotaLiveFileUnverified || row.State != constants.QuotaUnavailable || baseline.Accounts[0].LiveFileStatus != "" ||
+				row.Usage == nil || row.Usage.ObservedAt != now.UTC().Format(time.RFC3339) ||
+				len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != 64) {
+				t.Fatalf("normal watch lost the retained receipt or the reason for refusing a different user: %+v", row)
+			}
 			if tc.wantManaged {
 				if !slices.Equal(requested, []string{"Bearer " + liveBearer}) || row.State != constants.QuotaSampled ||
 					row.LiveFileStatus != constants.QuotaLiveFileSampled || row.Usage == nil {

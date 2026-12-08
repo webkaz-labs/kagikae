@@ -114,11 +114,49 @@ func TestOfficialClaudeQuotaIsFallbackForSelectedAccount(t *testing.T) {
 	}
 	a.Accounts[0].Usage = quota
 	view.Frame()
+	if _, shown := view.Access(action); !shown || view.HasText(a.text("claudeQuota")) {
+		t.Fatal("a partly observed selected account should offer the check in the existing group heading")
+	}
+	complete := *quota
+	complete.Windows = append(slices.Clone(quota.Windows), Window{ID: "seven_day", Minutes: 10080, Used: 27, ResetsAt: testNow.Add(48 * time.Hour)})
+	a.Accounts[0].Usage = &complete
+	view.Frame()
 	if _, shown := view.Access(action); shown || view.HasText(a.text("claudeQuota")) {
 		t.Fatal("the fallback card remained after the selected account's quota arrived")
 	}
 	if a.focusTarget == officialClaudeQuotaActionKey {
 		t.Fatal("focus remained on the removed fallback button")
+	}
+	complete.ObservedAt = testNow.Add(-time.Hour)
+	view.Frame()
+	if _, shown := view.Access(action); !shown || view.HasText(a.text("claudeQuota")) {
+		t.Fatal("stale values should keep the compact check available")
+	}
+}
+
+func TestOfficialClaudeQuotaRedrawsStaleWindowAtItsReset(t *testing.T) {
+	a := testApp()
+	check := &officialQuotaCheck{}
+	const untilReset = 37 * time.Second
+	view := ui.NewTester(func(c *ui.Context) {
+		if check.result.ReceivedAt.IsZero() {
+			check.result.ReceivedAt = c.Now()
+			check.result.Windows = []Window{{
+				ID: "seven_day", Minutes: 10080, Used: 71,
+				ResetsAt: c.Now().Add(readingFreshness + untilReset),
+			}}
+		}
+		a.officialQuotaResult(c, check, c.Now())
+	}, 350, 200)
+	view.Frame()
+	view.Advance(readingFreshness + untilReset - time.Millisecond)
+	stale := "7d · 71% · " + a.text("staleCompact")
+	if !view.HasText(stale) {
+		t.Fatal("weekly percentage became unavailable before its recorded reset")
+	}
+	view.Advance(time.Millisecond)
+	if _, shown := view.AccessByRole(ui.RoleImage, "7d "+a.text("quotaResetElapsed")); !shown || view.HasText(stale) {
+		t.Fatal("weekly reset did not schedule a redraw after the reading became stale")
 	}
 }
 
@@ -137,7 +175,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 	requests := make(chan runner.ReadRequest, 2)
 	retry := make(chan context.Context, 1)
 	const shortPeriod = 30 * time.Second
-	shortReset, weeklyReset := testNow.Add(shortPeriod), testNow.Add(time.Hour)
+	shortReset := testNow.Add(shortPeriod)
 	calls := 0
 	a.ConfigureOfficialQuota(func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 		requests <- request
@@ -148,10 +186,10 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 			<-ctx.Done()
 			return runner.ReadResult{}, ctx.Err()
 		case 4:
-			return runner.ReadResult{}, errRead
+			return runner.ReadResult{ExitCode: 1}, runner.OfficialQuotaFailure("claude_quota_login_unavailable")
 		}
-		report := fmt.Sprintf(`{"schema_version":1,"tool":"claude","received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87,"resets_at":%q},{"id":"seven_day","minutes":10080,"used_percent":71,"resets_at":%q}]}`,
-			testNow.Format(time.RFC3339), shortReset.Format(time.RFC3339), weeklyReset.Format(time.RFC3339))
+		report := fmt.Sprintf(`{"schema_version":1,"tool":"claude","received_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":87,"resets_at":%q},{"id":"seven_day","minutes":10080,"used_percent":71}]}`,
+			testNow.Format(time.RFC3339), shortReset.Format(time.RFC3339))
 		return runner.ReadResult{Stdout: []byte(report)}, nil
 	}, func() bool { return true })
 	t.Cleanup(a.Close)
@@ -183,7 +221,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 	const result, weeklyResult = "5h · 87%", "7d · 71%"
 	resultCaption := a.text("officialClaudeQuotaResult")
 	_, sharedAvailable := view.AccessByRole(ui.RoleDisclosure, a.text("sharedClaudeQuotaCompact"))
-	if !view.HasText(resultCaption) || !view.HasText(result) || !view.HasText(weeklyResult) ||
+	if !view.HasText(resultCaption) || !view.HasText(result) || !view.HasText(weeklyResult) || !view.HasText(a.text("resetUnknown")) ||
 		!sharedAvailable || accountDisclosure(t, view, "claude / main").Name != account.Name ||
 		a.Accounts[0].Usage != nil || a.sharedClaudeUsage != local || !reflect.DeepEqual(a.limitEvents(testNow), forecast) ||
 		!view.Focused(action) {
@@ -231,7 +269,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 	caption, found := view.AccessByRole(ui.RoleStatus, resultCaption)
 	received := a.localResetTime(testNow, true)
 	if !found || !strings.Contains(caption.Description, received) || !view.HasText(result) || !view.HasText(weeklyResult) ||
-		!view.HasText(a.text("officialClaudeQuotaFailed")) {
+		!view.HasText(a.text("officialClaudeQuota:claude_quota_login_unavailable")) {
 		t.Fatal("failed retry did not show the error and retain the prior windows and receipt time")
 	}
 	view.Release(x, y)
@@ -243,16 +281,20 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 	a.Now = func() time.Time { return testNow.Add(view.Now().Sub(start)) }
 	stale := " · " + a.text("staleCompact")
 	view.Advance(shortPeriod)
-	if !view.HasText(result+stale) || !view.HasText(weeklyResult) || view.HasText(weeklyResult+stale) ||
-		!view.HasText(resultCaption) || !view.HasText(a.recordedResetLabel(shortReset)) {
-		t.Fatal("five-hour reset did not mark only that window stale and retain its reset time")
+	resetLabel := "5h " + a.text("quotaResetElapsed")
+	reset, shown := view.AccessByRole(ui.RoleImage, resetLabel)
+	if !shown || !strings.Contains(reset.Description, a.fullResetTime(shortReset)) ||
+		view.HasText(result) || view.HasText(result+stale) || !view.HasText(weeklyResult) || view.HasText(weeklyResult+stale) ||
+		!view.HasText(resultCaption) {
+		t.Fatal("five-hour reset did not replace its percentage and preserve the current weekly window")
 	}
 	view.Advance(readingFreshness - shortPeriod)
 	caption, found = view.AccessByRole(ui.RoleStatus, resultCaption+stale)
-	if !found || !strings.Contains(caption.Description, received) || !view.HasText(result) || !view.HasText(weeklyResult) ||
-		view.HasText(result+stale) || view.HasText(weeklyResult+stale) || !view.HasText(a.recordedResetLabel(shortReset)) ||
-		!view.HasText(a.recordedResetLabel(weeklyReset)) || len(requests) != 0 {
-		t.Fatal("stale receipt did not show one shared status with both readings and recorded resets")
+	_, shown = view.AccessByRole(ui.RoleImage, resetLabel)
+	if !found || !strings.Contains(caption.Description, received) || !shown || view.HasText(result) || !view.HasText(weeklyResult) ||
+		view.HasText(result+stale) || view.HasText(weeklyResult+stale) ||
+		!view.HasText(a.text("resetUnknown")) || len(requests) != 0 {
+		t.Fatal("stale receipt did not preserve the distinct elapsed and stale windows")
 	}
 	a.Now = originalNow
 	a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "side", Active: true, GlobalMode: "shared"})

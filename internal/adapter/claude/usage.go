@@ -129,7 +129,8 @@ type StatuslineObservation struct {
 
 type StatuslineReading struct {
 	usagelimit.Reading
-	Omitted *StatuslineObservation
+	Omitted          *StatuslineObservation
+	ElapsedOmissions []StatuslineObservation
 }
 
 func (c Claude) LocalStatuslineUsage(home, owner string, generation, now time.Time) (StatuslineReading, bool) {
@@ -159,12 +160,13 @@ func readUsageExact(f *os.File, owner string, generation, now time.Time) (Status
 	var receivedAt time.Time
 	var windowRecordedAt map[string]time.Time
 	var omitted *StatuslineObservation
+	var elapsedOmissions []StatuslineObservation
 	if owner != "" && lineage != nil {
 		if !generation.Equal(lineage.Generation) {
 			return StatuslineReading{}, false
 		}
-		omitted = lineage.omittedStatuslineObservation(windows, generation, before.ModTime(), now)
-		conflicts = lineage.conflicts(now)
+		omitted, elapsedOmissions = lineage.omittedStatuslineObservations(windows, generation, before.ModTime(), now)
+		conflicts = lineage.recordedConflicts(generation, before.ModTime(), now)
 		windows = removeConflictedWindows(windows, conflicts)
 		windowRecordedAt = make(map[string]time.Time, len(windows))
 		for _, w := range windows {
@@ -185,7 +187,7 @@ func readUsageExact(f *os.File, owner string, generation, now time.Time) (Status
 			}
 		}
 	}
-	if !ok || len(windows) == 0 && len(conflicts) == 0 && omitted == nil {
+	if !ok || len(windows) == 0 && len(conflicts) == 0 && omitted == nil && len(elapsedOmissions) == 0 {
 		return StatuslineReading{}, false
 	}
 	info, err := os.Stat(path)
@@ -195,13 +197,15 @@ func readUsageExact(f *os.File, owner string, generation, now time.Time) (Status
 	return StatuslineReading{Reading: usagelimit.Reading{
 		Path: path, ModTime: before.ModTime(), LocalFile: before, Windows: windows,
 		Conflicts: conflicts, RecordedAt: receivedAt, WindowRecordedAt: windowRecordedAt,
-	}, Omitted: omitted}, true
+	}, Omitted: omitted, ElapsedOmissions: elapsedOmissions}, true
 }
 
-func (s *statuslineLineage) omittedStatuslineObservation(windows []usagelimit.Window, generation, modTime, now time.Time) *StatuslineObservation {
+func (s *statuslineLineage) omittedStatuslineObservations(windows []usagelimit.Window, generation, modTime, now time.Time) (*StatuslineObservation, []StatuslineObservation) {
 	if generation.IsZero() {
-		return nil
+		return nil, nil
 	}
+	var open *StatuslineObservation
+	var elapsed []StatuslineObservation
 	for _, item := range []struct {
 		period  *statuslinePeriod
 		id      string
@@ -217,14 +221,20 @@ func (s *statuslineLineage) omittedStatuslineObservation(windows []usagelimit.Wi
 			continue
 		}
 		reset := freshness.EpochToTime(float64(p.Reset))
-		if reset.After(now) && reset.Year() <= 9999 && p.ReceivedAt.Before(reset) {
-			return &StatuslineObservation{
-				Window:     usagelimit.Window{ID: item.id, Minutes: item.minutes, UsedPercent: *p.Last, ResetsAt: reset},
-				RecordedAt: p.ReceivedAt.UTC(),
-			}
+		if reset.Year() > 9999 || !p.ReceivedAt.Before(reset) {
+			continue
+		}
+		observation := StatuslineObservation{
+			Window:     usagelimit.Window{ID: item.id, Minutes: item.minutes, UsedPercent: *p.Last, ResetsAt: reset},
+			RecordedAt: p.ReceivedAt.UTC(),
+		}
+		if !reset.After(now) {
+			elapsed = append(elapsed, observation)
+		} else if open == nil {
+			open = &observation
 		}
 	}
-	return nil
+	return open, elapsed
 }
 
 func parseUsageExact(data []byte, owner string) ([]usagelimit.Window, *statuslineLineage, bool) {

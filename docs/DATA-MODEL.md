@@ -413,7 +413,8 @@ service: kagikae
 key:     <tool>/<account>/<artifact>          # account snapshots
 key:     backup/<backup-id>/<tool>/<artifact> # backups
 key:     preservation/<id>/payload            # original-store preservation
-key:     prepared-login/<data-root-digest>/<account> # pending Codex browser approval
+key:     prepared-login/<data-root-digest>/<account> # pending managed Codex approval
+key:     prepared-login/<data-root-digest>/global/<account> # pending ordinary Codex approval
 key:     env/<tool>/<account>/<VAR>           # env-profile variables
 key:     companion/<profile>/<id>/<knob>      # companion token knobs
 ```
@@ -521,26 +522,61 @@ artifact.
 per tool and account: `origin` (`local` or `remote`), the source path and mtime
 of a local file, `observed_at`, the windows, and an optional `probed_at`: when a
 usage request for the account last gave no reading, which holds the next request
-back for ten minutes. A new reading replaces the entry and clears it. An entry
-that only carries `probed_at` has no windows. A provider response also records
+back for ten minutes. A local Codex reading can also carry `recorded_at`, the
+original quota event time, for display age and freshness after the rollout is
+out of view. Source path and mtime still identify the file for ownership checks.
+The remaining fields stay usable when the optional event time is missing or
+invalid.
+An outgoing Codex account can keep this source association alongside a newer
+provider reading. Its provider windows carry the provider time.
+New Codex failures also carry `probe_captured_at`, including
+entries with no windows, to bind the attempt to the capture generation. Older
+markers retain their original cooldown. An unrelated rollout append preserves
+this cooldown. A provider response records
 the account capture's `captured_at`. A response with this field must be from
 the current capture and observed between capture time and now. Older entries
 without a capture timestamp keep their existing replay rules. It holds no credential and no
 account id, and never a reading the codex veto rejects.
 Watch responses using the saved login can also record `response_at` and
-`snapshot_at`. Forecast replay uses the former to match the history and the
-latter to preserve when the original snapshot was published.
+`snapshot_at`. Claude listings and watch set `claude_capture_verified` for
+responses obtained from the current canonical capture under its lock. The flag
+allows a later listing or watch to reconcile a conflicting statusline for the
+same reset period. Older Claude cache entries keep their windows and original
+`observed_at` for ordinary replay. Their `response_at` and `snapshot_at` do not
+establish verified provenance. Forecast replay also requires matching history
+and uses `snapshot_at` to preserve the original snapshot time.
+Verified Claude responses can retain previous standard-window receipts, each
+with its original response time and capture generation. The cache writes
+`claude_previous_period` for one receipt and `claude_previous_periods` for two.
+A local projection carries the receipts independently of its own windows.
+An explicit elapsed window can replace its receipt and supersede an older
+reset in the listing.
+
+A verified response whose windows have all elapsed records
+`claude_history_cutoff` with `captured_at` and `observed_at`. A restarted
+watch seeds forecasts only from after this cutoff for the same capture.
+An optional `latest_response_at` advances after another verified response
+and prevents a wall-clock rollback from replacing newer evidence. Local
+writes and successful replies carry the cutoff within the same capture.
+Stored historical samples keep their original observations.
 `kae`, `kae ls` and `kae accounts` write it when a reading is new, and `kae use`
 records a shared home's current local reading under the outgoing active account
-(one entry per account, so a newer entry of that account is kept); a failure to
-write does not change the exit code, and the file is not under the `state` lock.
-The listing rules are in [CLI.md](CLI.md) § Subscription windows in listings.
+(one entry per account, so a newer entry of that account is kept). Cache
+writers share the adjacent `usage-cache.json.lock`. Each writer applies its
+changes to records that still match what it read. A concurrent update to
+`probed_at` alone can be superseded by a fresh response or a verified
+invalidation of that reading. A busy lock or a failed write leaves the exit
+code intact. The listing rules are in [CLI.md](CLI.md)
+§ Subscription windows in listings.
 The explicit `kae quota watch` collector also updates the same remote reading
 and failed-request fields. Cache replay is not
 a history sample ([CLI.md](CLI.md) § kae quota Semantics).
 
-The watch writes `managed-codex-usage.json` beside the listing cache under its
-existing quota-history lock. This private, atomically replaced file is limited
+The watch and ordinary account listings share `claude-quota.lock` and
+`codex-quota.lock` in the state directory. Each nonblocking lock covers one
+provider's quota acquisition and cache updates. Both commands can write
+`managed-codex-usage.json` beside the listing cache.
+This private, atomically replaced file is limited
 to 64 KiB. Its `schema_version` is 1 and `accounts` maps a registered Codex
 label to `captured_at`, `received_at` and normalized `windows` from its verified
 App Server. An independent listing can update a shared rollout's assignment in
@@ -584,8 +620,9 @@ percentage, client response time and reset information:
 `samples` is `[]` when empty. Sample `observed_at` is UTC RFC3339Nano from the
 client clock after the response body is read; it is not a provider measurement
 timestamp or the listing cache's legacy request-start `observed_at`. The window
-shape is the usage window from [CLI.md](CLI.md) § Subscription windows in listings;
-a zero reset is not a known deadline. `account_generation` is the captured
+shape is the usage window from [CLI.md](CLI.md) § Subscription windows in listings.
+An absent reset or a zero time in an older record indicates an unknown deadline.
+`account_generation` is the captured
 account's `CapturedAt` timestamp. It is a snapshot-generation marker, not an
 identity proof or credential fingerprint. History contains no identity, email,
 credential, source path, request value/hash, active selection or global isolated

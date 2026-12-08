@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -15,12 +16,13 @@ import (
 )
 
 type switchResult struct {
-	Tool     string    `json:"tool"`
-	Account  string    `json:"account"`
-	Driver   string    `json:"driver"`
-	Applied  bool      `json:"applied"`
-	Actions  []action  `json:"actions"`
-	Warnings []message `json:"warnings"`
+	Tool            string    `json:"tool"`
+	Account         string    `json:"account"`
+	Driver          string    `json:"driver"`
+	Applied         bool      `json:"applied"`
+	SessionAdoption string    `json:"session_adoption,omitempty"`
+	Actions         []action  `json:"actions"`
+	Warnings        []message `json:"warnings"`
 	// residentSlot carries `residents`: what the switch observed and did about
 	// the tool's resident processes, [] for a tool without them.
 	residentSlot
@@ -151,13 +153,16 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 		return nil, err
 	}
 	var turnPeer *codexTurnPeer
-	if protectedCodexSwitch(opts, targets, profileName) {
-		_, found, err := account.Load(app.Paths.AccountDir(targets[0].Tool, targets[0].Account))
-		if err != nil {
-			return nil, err
-		}
-		if !found {
-			return nil, errUncapturedWithRemedy(targets[0].Tool, targets[0].Account)
+	if protectedCodexSwitch(opts, targets) {
+		// A profile with an uncaptured target should fail before waiting on Codex.
+		for _, target := range targets {
+			_, found, err := account.Load(app.Paths.AccountDir(target.Tool, target.Account))
+			if err != nil {
+				return nil, err
+			}
+			if !found {
+				return nil, errUncapturedWithRemedy(target.Tool, target.Account)
+			}
 		}
 		turnPeer, err = app.waitForCodexTurns(ctx)
 		if err != nil {
@@ -167,9 +172,10 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 	return buildSwitchTargets(ctx, app, opts, targets, profileName, turnPeer)
 }
 
-func protectedCodexSwitch(opts commonOpts, targets []runTarget, profileName string) bool {
-	return profileName == "" && len(targets) == 1 && targets[0].Tool == constants.ToolCodex &&
-		residentModeOf(opts).stance() == stanceAct
+func protectedCodexSwitch(opts commonOpts, targets []runTarget) bool {
+	return residentModeOf(opts).stance() == stanceAct && slices.ContainsFunc(targets, func(target runTarget) bool {
+		return target.Tool == constants.ToolCodex
+	})
 }
 
 func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string, turnPeer *codexTurnPeer) (*switchReport, error) {
@@ -334,6 +340,12 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		}
 		return nil, errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err)
 	}
+	for i := range report.Results {
+		switch report.Results[i].Tool {
+		case constants.ToolClaude, constants.ToolCodex:
+			report.Results[i].SessionAdoption = constants.SwitchSessionAdoptionUnverified
+		}
+	}
 	app.pruneBackups(ctx, be)
 	return report, nil
 }
@@ -411,6 +423,9 @@ func printSwitchReport(report *switchReport) {
 		reportf("Switched %s -> %s", result.Tool, result.Account)
 		// A resident reconcile's success, under the line of its tool.
 		result.printDone(true)
+		if result.SessionAdoption == constants.SwitchSessionAdoptionUnverified {
+			reportf("  New login in open sessions unverified")
+		}
 	}
 	if report.Profile != nil {
 		reportf("Active profile: %s", *report.Profile)

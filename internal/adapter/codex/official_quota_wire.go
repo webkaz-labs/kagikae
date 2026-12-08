@@ -84,7 +84,7 @@ func ReadManagedCodexQuota(ctx context.Context, dial wsrpc.Dialer, socket string
 // ReadManagedCodexLogin reads the current account from a caller-verified
 // server without requesting a refresh or a usage reading.
 func ReadManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket string) (principal OfficialQuotaPrincipal, loginRequired bool, err error) {
-	status, err := ReadManagedCodexStatus(ctx, dial, socket, nil)
+	status, err := ReadManagedCodexStatus(ctx, dial, socket, nil, nil)
 	return status.Principal, status.LoginRequired, err
 }
 
@@ -92,13 +92,15 @@ type ManagedCodexStatus struct {
 	Principal     OfficialQuotaPrincipal
 	LoginRequired bool
 	Windows       []usagelimit.Window
+	Connected     bool
 }
 
 // ReadManagedCodexStatus optionally reads usage on the same connection after
-// the caller authorizes the first account. Login evidence survives a quota error.
-func ReadManagedCodexStatus(ctx context.Context, dial wsrpc.Dialer, socket string, authorize func(OfficialQuotaPrincipal) bool) (ManagedCodexStatus, error) {
+// the caller authorizes the first account. Connected reports a successful
+// WebSocket upgrade. Login evidence survives a quota error.
+func ReadManagedCodexStatus(ctx context.Context, dial wsrpc.Dialer, socket string, authorize func(OfficialQuotaPrincipal) bool, beginQuota func() bool) (ManagedCodexStatus, error) {
 	var status ManagedCodexStatus
-	_, err := withManagedCodexWire(ctx, dial, socket, func(call func(int, ...string) (jsontext.Value, error)) error {
+	connected, err := withManagedCodexWire(ctx, dial, socket, func(call func(int, ...string) (jsontext.Value, error)) error {
 		result, err := readOfficialCodexAccount(call)
 		if err != nil {
 			return err
@@ -107,11 +109,12 @@ func ReadManagedCodexStatus(ctx context.Context, dial wsrpc.Dialer, socket strin
 		principal, valid := ad.ParseOfficialQuotaPrincipal(result)
 		status.Principal = principal
 		status.LoginRequired = ad.managedLoginRequired(result)
-		if valid && authorize != nil && ctx.Err() == nil && authorize(principal) && ctx.Err() == nil {
+		if valid && authorize != nil && ctx.Err() == nil && authorize(principal) && ctx.Err() == nil && (beginQuota == nil || beginQuota()) {
 			status.Windows, status.Principal, err = readVerifiedCodexLimits(ctx, call, principal)
 		}
 		return err
 	})
+	status.Connected = connected
 	return status, err
 }
 

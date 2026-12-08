@@ -2,6 +2,7 @@ package overview
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +10,261 @@ import (
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestCLISelectedClaudePeriodShowsPreviousUntilReset(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	at := now.Add(-24*time.Minute + 123*time.Millisecond)
+	reset := now.Add(time.Minute)
+	evidence := fmt.Sprintf(`{"window":{"id":"five_hour","minutes":300,"used_percent":42,"resets_at":%q},"observed_at":%q}`,
+		reset.Format(time.RFC3339), at.Format(time.RFC3339Nano))
+	shortTrend := fmt.Sprintf(`{"id":"five_hour","minutes":300,"latest_resets_at":%q,"trend":[{"observed_at":%q,"used_percent":89}]}`,
+		now.Add(time.Hour).Format(time.RFC3339), now.Add(-2*time.Minute).Format(time.RFC3339))
+	weeklyTrend := fmt.Sprintf(`{"id":"seven_day","minutes":10080,"latest_resets_at":%q,"trend":[{"observed_at":%q,"used_percent":79}]}`,
+		now.Add(48*time.Hour).Format(time.RFC3339), now.Add(-2*time.Minute).Format(time.RFC3339))
+	primary := fmt.Sprintf(`,"usage":{"source":"local","observed_at":%q,"observation":{"delivery":"local_file","time_basis":"unknown"},"windows":[{"id":"seven_day","minutes":10080,"used_percent":34,"resets_at":%q}]}`,
+		now.Add(-3*time.Minute).Format(time.RFC3339), now.Add(48*time.Hour).Format(time.RFC3339))
+	for _, tc := range []struct {
+		name, usage string
+		watch       bool
+	}{
+		{"saved with a primary window", primary, false},
+		{"watch with a primary window", primary, true},
+		{"watch with only previous evidence", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.live, a.managementCLI = true, true
+			a.Now = func() time.Time { return now }
+			a.Accounts = nil
+			a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
+			a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: "main"}
+			history := shortTrend
+			if tc.usage != "" {
+				history += "," + weeklyTrend
+			}
+			raw := fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"quota_generation":%q,"state":"unavailable","forecasts":[],"quota_history":[%s],"quota_previous_periods":[%s]%s}]}`,
+				now.Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339), history, evidence, tc.usage)
+			if tc.watch {
+				snapshot, err := decodeQuota(raw)
+				if err != nil || !snapshot.validLocalOnly() {
+					t.Fatalf("watch snapshot: %+v, %v", snapshot, err)
+				}
+				a.applyQuota(snapshot)
+			} else {
+				result, err := decodeAccountInventory(raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyAccountInventory(result, now)
+			}
+			row := a.Accounts[0]
+			period, known := row.rememberedPeriod("five_hour")
+			if !known || period.Used != 42 || !period.at.Equal(at) || !period.ResetsAt.Equal(reset) ||
+				slices.ContainsFunc(currentWindows(row, now), func(w Window) bool { return w.ID == "five_hour" }) ||
+				len(a.limitEvents(now)) != 0 || !a.needsReadingRefresh(row, now) {
+				t.Fatalf("CLI selection or current quota changed: %+v, %+v", row, period)
+			}
+			tray := a.MenuBarQuota()
+			if tray.Periods[0] != (MenuBarQuotaGauge{true, 42}) || !tray.PeriodPrevious[0] || tray.PeriodPrevious[1] ||
+				tray.Periods[1].Known != (tc.usage != "") || tray.Previous || !tray.NeedsRead || !tray.NextChange.Equal(reset) ||
+				tc.usage != "" && tray.Periods[1].Used != 34 ||
+				!strings.Contains(tray.Description, a.text("previousReading")) || !strings.Contains(tray.Description, a.fullResetTime(at)) ||
+				!strings.Contains(tray.Description, a.recordedResetDescription(reset)) {
+				t.Fatalf("tray previous period: %+v", tray)
+			}
+			if tc.watch {
+				a.Collector = &Collector{}
+				if stopped := a.MenuBarQuota(); stopped.Periods[0].Known || stopped.Periods[1].Known {
+					t.Fatalf("stopped collection reinstated watch evidence: %+v", stopped)
+				}
+				a.Collector = nil
+			}
+			view := ui.NewTesterWith(a.View, 450, 620, ui.TesterOptions{Now: now})
+			a.Now = view.Now
+			if !view.HasText("42%") || view.HasText("89%") {
+				t.Fatalf("overview did not render the CLI selection: %v", view.Texts())
+			}
+			view.Advance(time.Minute)
+			if tray := a.MenuBarQuota(); tray.Periods[0].Known || tray.PeriodPrevious[0] || !tray.NeedsRead ||
+				!view.HasText("5h "+a.text("quotaResetElapsed")) || view.HasText("42%") ||
+				!strings.Contains(accountDisclosure(t, view, "claude / main").Description, a.fullResetTime(at)) {
+				t.Fatalf("reset did not clear the gauge while keeping historical details: %+v, %v", tray, view.Texts())
+			}
+			view.Advance(at.Add(7 * 24 * time.Hour).Sub(reset))
+			if strings.Contains(accountDisclosure(t, view, "claude / main").Description, a.fullResetTime(at)) {
+				t.Fatalf("long-lived overview retained expired evidence: %v", view.Texts())
+			}
+		})
+	}
+}
+
+func TestCLIPreviousPeriodValidationLeavesQuotaReadable(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
+	stamp := func(offset time.Duration) string { return now.Add(offset).Format(time.RFC3339Nano) }
+	generation := fmt.Sprintf(`,"quota_generation":%q`, stamp(-time.Hour))
+	observed, reset := stamp(-30*time.Minute), stamp(-15*time.Minute)
+	period := fmt.Sprintf(`{"window":{"id":"five_hour","minutes":300,"used_percent":0,"resets_at":%q},"observed_at":%q}`, reset, observed)
+	weekly := fmt.Sprintf(`{"id":"seven_day","minutes":10080,"used_percent":34,"resets_at":%q}`, stamp(48*time.Hour))
+	short := fmt.Sprintf(`{"id":"five_hour","minutes":300,"used_percent":88,"resets_at":%q}`, stamp(30*time.Minute))
+	conflict := fmt.Sprintf(`,"window_conflicts":[{"id":"five_hour","reason":"statusline_conflict","resets_at":%q}]`, stamp(30*time.Minute))
+	fallback := fmt.Sprintf(`,"statusline_fallback":{"window":%s,"observed_at":%q,"prior_callback":true}`, short, stamp(-20*time.Minute))
+	for _, tc := range []struct {
+		name, tool, generation, evidence, windows, supplemental string
+		watch, saved                                            int
+	}{
+		{"measured zero from elapsed period", "claude", generation, period, weekly, "", 1, 1},
+		{"closed conflict", "claude", generation, period, weekly, strings.Replace(conflict, stamp(30*time.Minute), stamp(0), 1), 1, 1},
+		{"non-Claude", "codex", generation, period, weekly, "", 0, 0},
+		{"no generation", "claude", "", period, weekly, "", 0, 0},
+		{"before generation", "claude", generation, strings.Replace(period, observed, stamp(-2*time.Hour), 1), weekly, "", 0, 0},
+		{"after snapshot", "claude", generation, strings.NewReplacer(reset, stamp(30*time.Minute), observed, stamp(time.Millisecond)).Replace(period), weekly, "", 0, 1},
+		{"observed at reset", "claude", generation, strings.Replace(period, observed, reset, 1), weekly, "", 1, 1},
+		{"past retention", "claude", strings.Replace(generation, stamp(-time.Hour), stamp(-8*24*time.Hour), 1), strings.Replace(period, observed, stamp(-7*24*time.Hour-time.Minute), 1), weekly, "", 0, 0},
+		{"missing percentage", "claude", generation, strings.Replace(period, `,"used_percent":0`, "", 1), weekly, "", 0, 0},
+		{"wrong duration", "claude", generation, strings.Replace(period, `"minutes":300`, `"minutes":0`, 1), weekly, "", 0, 0},
+		{"duplicate period", "claude", generation, period + "," + period, weekly, "", 0, 0},
+		{"primary covers period", "claude", generation, period, weekly + "," + short, "", 0, 0},
+		{"fallback covers period", "claude", generation, period, weekly, fallback, 0, 0},
+		{"elapsed fallback no longer covers period", "claude", generation, period, weekly, strings.Replace(fallback, stamp(30*time.Minute), stamp(-time.Minute), 1), 1, 1},
+		{"open conflict", "claude", generation, period, weekly, conflict, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"unknown","accounts":[{"tool":%q,"account":"main","state":"unavailable","forecasts":[]%s,"quota_previous_periods":[%s],"usage":{"source":"local","observed_at":%q,"observation":{"delivery":"local_file","time_basis":"unknown"},"windows":[%s]%s}}]}`,
+				stamp(0), tc.tool, tc.generation, tc.evidence, stamp(0), tc.windows, tc.supplemental)
+			watch, err := decodeQuota(raw)
+			if err != nil || len(watch.Accounts) != 1 || len(watch.Accounts[0].QuotaPreviousPeriods) != tc.watch || watch.Accounts[0].Usage.Windows[0].Used != 34 {
+				t.Fatalf("watch: %+v, %v", watch, err)
+			}
+			list, err := decodeAccountInventory(raw)
+			if err != nil || len(list.accounts) != 1 || len(list.accounts[0].QuotaPreviousPeriods) != tc.saved || list.accounts[0].Usage.Windows[0].Used != 34 {
+				t.Fatalf("saved inventory: %+v, %v", list, err)
+			}
+		})
+	}
+}
+
+func TestNewClaudeHistoryWithoutResetSupersedesPreviousPeriod(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	a := testApp()
+	a.live, a.managementCLI = true, true
+	a.Now = func() time.Time { return now }
+	a.Accounts = nil
+	apply := func(evidence string) {
+		t.Helper()
+		raw := fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"quota_generation":%q,"state":"unavailable","forecasts":[]%s}]}`,
+			now.Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339), evidence)
+		snapshot, err := decodeQuota(raw)
+		if err != nil || !snapshot.validLocalOnly() {
+			t.Fatalf("watch snapshot: %+v, %v", snapshot, err)
+		}
+		a.applyQuota(snapshot)
+	}
+	apply(fmt.Sprintf(`,"quota_previous_periods":[{"window":{"id":"five_hour","minutes":300,"used_percent":42,"resets_at":%q},"observed_at":%q}]`,
+		now.Add(time.Hour).Format(time.RFC3339), now.Add(-24*time.Minute).Format(time.RFC3339)))
+	if got, ok := a.Accounts[0].rememberedPeriod("five_hour"); !ok || got.Used != 42 {
+		t.Fatalf("previous period missing before the new reading: %+v", got)
+	}
+	apply(fmt.Sprintf(`,"quota_history":[{"id":"five_hour","minutes":300,"state":"missing_reset","trend":[{"observed_at":%q,"used_percent":13}]}]`,
+		now.Add(-time.Minute).Format(time.RFC3339)))
+	if got, ok := a.Accounts[0].rememberedPeriod("five_hour"); ok || len(a.Accounts[0].QuotaHistory) != 1 {
+		t.Fatalf("new percentage without a reset must remain in history only: %+v, %+v", got, a.Accounts[0].QuotaHistory)
+	}
+	reset := now.Add(time.Hour)
+	apply(fmt.Sprintf(`,"quota_history":[{"id":"five_hour","minutes":300,"state":"insufficient_history","resets_at":%q,"trend":[{"observed_at":%q,"used_percent":13}]}]`,
+		reset.Format(time.RFC3339), now.Format(time.RFC3339)))
+	if got, ok := a.Accounts[0].rememberedPeriod("five_hour"); !ok || got.Used != 13 || !got.ResetsAt.Equal(reset) {
+		t.Fatalf("older CLI history with a known reset must remain visible: %+v", got)
+	}
+}
+
+func TestCLIElapsedResetPreservesIndependentClaudePeriod(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
+	generation := now.Add(-time.Hour)
+	observed := now.Add(-20 * time.Minute)
+	weekly := fmt.Sprintf(`{"window":{"id":"seven_day","minutes":10080,"used_percent":42,"resets_at":%q},"observed_at":%q}`,
+		now.Add(48*time.Hour).Format(time.RFC3339), observed.Format(time.RFC3339))
+	short := fmt.Sprintf(`{"window":{"id":"five_hour","minutes":300,"used_percent":34,"resets_at":%q},"observed_at":%q}`,
+		now.Add(time.Hour).Format(time.RFC3339), observed.Format(time.RFC3339))
+	localShort := fmt.Sprintf(`,"usage":{"source":"local","observed_at":%q,"observation":{"delivery":"local_file","time_basis":"unknown"},"windows":[{"id":"five_hour","minutes":300,"used_percent":34,"resets_at":%q}]}`,
+		observed.Format(time.RFC3339), now.Add(time.Hour).Format(time.RFC3339))
+	elapsedReset := now.Add(-15 * time.Minute)
+	elapsed := fmt.Sprintf(`{"window":{"id":"seven_day","minutes":10080,"used_percent":42,"resets_at":%q},"observed_at":%q}`,
+		elapsedReset.Format(time.RFC3339), now.Add(-14*time.Minute).Format(time.RFC3339))
+	historyAt := func(at time.Time) string {
+		return fmt.Sprintf(`,"quota_history":[{"id":"seven_day","minutes":10080,"latest_resets_at":%q,"trend":[{"observed_at":%q,"used_percent":79}]}]`,
+			now.Add(48*time.Hour).Format(time.RFC3339), at.Format(time.RFC3339))
+	}
+	closedConflict := fmt.Sprintf(`,"usage":{"source":"local","observed_at":%q,"observation":{"delivery":"local_file","time_basis":"unknown"},"windows":[],"window_conflicts":[{"id":"seven_day","reason":"statusline_conflict","resets_at":%q}]}`,
+		now.Format(time.RFC3339), elapsedReset.Format(time.RFC3339))
+	olderShortReplay := fmt.Sprintf(`,"usage":{"source":"cache","observed_at":%q,"observation":{"delivery":"cache_replay","time_basis":"unknown"},"windows":[{"id":"five_hour","minutes":300,"used_percent":12,"resets_at":%q}]}`,
+		now.Add(-30*time.Minute).Format(time.RFC3339), now.Add(time.Hour).Format(time.RFC3339))
+	for _, tc := range []struct {
+		name, selection, supplemental string
+		wantWeekly                    float64
+		wantElapsed                   bool
+	}{
+		{"elapsed weekly reset with previous history", `,"quota_previous_periods":[` + elapsed + `]`, historyAt(observed), 42, true},
+		{"elapsed weekly reset with prior UI only", `,"quota_previous_periods":[` + elapsed + `]`, "", 42, true},
+		{"elapsed weekly reset beside a closed conflict", `,"quota_previous_periods":[` + elapsed + `]`, closedConflict, 42, true},
+		{"elapsed weekly reset beside an older five-hour replay", `,"quota_previous_periods":[` + elapsed + `]`, olderShortReplay, 42, true},
+		{"elapsed weekly reset with newer same-window evidence", `,"quota_previous_periods":[` + elapsed + `]`, historyAt(now.Add(-10 * time.Minute)), 79, false},
+		{"only the other window selected", `,"quota_previous_periods":[` + short + `]`, historyAt(observed), 42, false},
+		{"older CLI", "", historyAt(observed), 42, false},
+		{"null fallback", `,"quota_previous_periods":null`, historyAt(observed), 42, false},
+		{"malformed fallback", `,"quota_previous_periods":[{}]`, historyAt(observed), 42, false},
+	} {
+		sources := []string{"saved"}
+		if tc.supplemental == closedConflict {
+			sources = append(sources, "watch")
+		}
+		for _, source := range sources {
+			t.Run(tc.name+"/"+source, func(t *testing.T) {
+				a := testApp()
+				a.live, a.managementCLI = true, true
+				a.Now = func() time.Time { return now }
+				a.Accounts = nil
+				apply := func(fields, state string) {
+					t.Helper()
+					raw := fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"state":%q,"forecasts":[],"quota_generation":%q%s}]}`,
+						now.Format(time.RFC3339), state, generation.Format(time.RFC3339), fields)
+					if source == "watch" {
+						snapshot, err := decodeQuota(raw)
+						if err != nil || !snapshot.validLocalOnly() {
+							t.Fatalf("watch snapshot: %+v, %v", snapshot, err)
+						}
+						a.applyQuota(snapshot)
+					} else {
+						result, err := decodeAccountInventory(raw)
+						if err != nil {
+							t.Fatal(err)
+						}
+						a.applyAccountInventory(result, now)
+					}
+				}
+				apply(`,"quota_previous_periods":[`+weekly+`]`+localShort, "unavailable")
+				if _, ok := a.Accounts[0].rememberedPeriod("seven_day"); !ok {
+					t.Fatal("fixture did not retain the original weekly period")
+				}
+				state := "unavailable"
+				if tc.supplemental == olderShortReplay {
+					state = "cache_replay"
+				}
+				apply(tc.selection+tc.supplemental, state)
+				p, ok := a.Accounts[0].rememberedPeriod("seven_day")
+				if !ok || p.Used != tc.wantWeekly || p.ResetsAt.Equal(elapsedReset) != tc.wantElapsed {
+					t.Fatalf("previous weekly period = %+v, want used=%v, elapsed=%t", p, tc.wantWeekly, tc.wantElapsed)
+				}
+				if description := a.rememberedQuotaDescription(p, now); tc.wantElapsed &&
+					(!strings.Contains(description, a.text("quotaResetElapsed")) || strings.Contains(description, "42%")) {
+					t.Fatalf("elapsed receipt should describe the reset without the observed percentage: %s", description)
+				}
+				if p, ok := a.Accounts[0].rememberedPeriod("five_hour"); !ok || p.Used != 34 || !p.ResetsAt.After(now) {
+					t.Fatalf("weekly selection discarded the independent five-hour period: %+v", p)
+				}
+			})
+		}
+	}
+}
 
 func TestClaudePreviousVerifiedReplaySupersedesRememberedDisputedWindow(t *testing.T) {
 	now := testNow
@@ -231,5 +487,53 @@ func TestRememberedClaudeQuotaRequiresMatchingRegistration(t *testing.T) {
 	prior.Usage.Source = "cache"
 	if recovered := rememberClaudePeriods(Account{Tool: "claude", Name: "main", QuotaGeneration: generation}, prior, testNow); len(recovered) != 0 {
 		t.Fatalf("legacy cache was attributed to a current capture: %+v", recovered)
+	}
+}
+
+func TestClaudeTrayKeepsSameProviderReadingAfterRefreshFailure(t *testing.T) {
+	now := testNow.Truncate(time.Second)
+	sampledAt := now.Add(123 * time.Millisecond)
+	window := Window{ID: "five_hour", Minutes: 300, Used: 21, ResetsAt: now.Add(time.Hour)}
+	weekly := Window{ID: "seven_day", Minutes: 10080, Used: 48, ResetsAt: now.Add(72 * time.Hour)}
+	for _, tc := range []struct {
+		name     string
+		replayAt time.Time
+	}{
+		{"original receipt precision", sampledAt},
+		{"recorded second", now},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.Now = func() time.Time { return sampledAt }
+			a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
+			a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: "main"}
+			active, isolated := true, []isolatedSelection{}
+			row := quotaAccount{
+				Tool: "claude", Name: "main", Active: &active, State: "sampled",
+				QuotaGeneration: quotaRecordTime{Time: now.Add(-time.Hour)},
+				Usage: &Reading{
+					Source: "cache", ObservedAt: now, Windows: []Window{window, weekly},
+					Observation: &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: sampledAt},
+				},
+			}
+			snapshot := quotaSnapshot{
+				Phase: "complete", SelectionState: "known", Isolated: &isolated,
+				ObservedAt: sampledAt, Accounts: []quotaAccount{row},
+			}
+			a.applyQuota(snapshot)
+			snapshot.ObservedAt = now.Add(22 * time.Minute)
+			a.Now = func() time.Time { return snapshot.ObservedAt }
+			replay := *row.Usage
+			replay.ObservedAt = tc.replayAt
+			replay.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
+			snapshot.Accounts[0].Usage = &replay
+			snapshot.Accounts[0].State = "request_failed"
+			a.applyQuota(snapshot)
+			tray := a.MenuBarQuota()
+			if tray.Periods != [2]MenuBarQuotaGauge{{true, 21}, {true, 48}} || !tray.Previous || !tray.NeedsRead ||
+				!a.Accounts[0].Usage.ObservedAt.Equal(tc.replayAt) || a.currentQuotaResponse(a.Accounts[0], a.Now()) {
+				t.Fatalf("failed refresh hid or re-timed usable quota: %+v, reading=%+v", tray, a.Accounts[0].Usage)
+			}
+		})
 	}
 }

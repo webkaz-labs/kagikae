@@ -275,9 +275,19 @@ Acceptance checks:
   usage, as in the overview. Choose Remaining to show available capacity.
   A cross marks exhaustion in either mode, and hollow bars indicate
   unavailable values. Show a previous reading with reduced opacity and its
-  original timestamp while the recorded window is still usable. After switching,
+  original timestamp while the recorded window is still usable. Keep the last
+  usable reading visible and marked as previous while Overview refreshes or
+  reports a refresh error. If readings disagree on the selected account or
+  registration, wait for inventory confirmation before showing its gauges.
+  After switching,
   use account-attributed cached readings as previous values. Wait for a new
   reading before using shared local data from before the switch.
+  For a missing Claude period, consume the CLI-selected previous period
+  for that registration, including an independently verified window omitted
+  by a later partial response. Keep its original time and use the previous
+  treatment until its reset. A verified elapsed reset replaces older readings
+  for the same period. A newer observation for that period takes precedence.
+  A period without a CLI selection can still use locally projected history.
   Each window uses a continuous bar. Choose Monochrome
   or Color after selecting a quota target. Color follows the menu bar's own
   appearance and uses the overview's quota colors. The logo mirrors current
@@ -299,8 +309,13 @@ Acceptance checks:
   separately from account rows. Both All and the Claude filter can show the
   shared reading, including when there are no registered Claude accounts.
   When Claude account rows are visible, their header has an info icon. It
-  opens the separate shared record below the accounts and keeps the explicit
-  official quota check available. Omit the disclosure when one visible Claude account
+  opens the separate shared record below the accounts. The provider heading
+  also offers the official default-login check when the selected account's
+  usage is missing or stale, or the selection is unknown. The check shows
+  its own feedback below the accounts after activation. An elapsed window in
+  this result uses the same reset glyph as the account rows and keeps its
+  original reset time in the tooltip. Each other window follows its own
+  deadline. Omit the shared disclosure when one visible Claude account
   already displays the same set of locally sourced windows, including cache
   replays. Compare usage and known reset times at whole-second precision.
   The shared record retains its independent evidence.
@@ -346,13 +361,15 @@ Acceptance checks:
   or stopping collection. The compact quota confirmation is also withheld
   while account inventory is in conflict.
 - Show the independently verified provider percentage for each Claude window
-  when available. When statusline readings supply no usable percentage, an
-  attributable previous provider reading for the same unelapsed reset can
-  fill the disputed meter at its original age. Use the verified replay ahead
+  when available. If a statusline reading for that window has no usable
+  percentage, an attributable previous provider reading for the same unelapsed
+  reset can fill the disputed meter at its original age. Use the verified replay ahead
   of a remembered local percentage for that reset. An elapsed sibling keeps
   the timestamp of its own statusline record. With no matching provider
   reading, keep the disputed meter empty and its reset countdown visible in the
-  overview and details.
+  overview and details. The compact meter can show the last accepted callback
+  in the percentage slot with a previous-reading label and its original time
+  in the tooltip.
   The menu bar uses its unknown gauge. Explain the missing percentage in the
   period's tooltip and accessibility description. The other valid period stays
   visible, and a new reset window can display its own value. If a partial
@@ -366,7 +383,9 @@ Acceptance checks:
   reading for the same registration can reappear after the watch restarts or
   loses its connection. Age that reading from its original receipt time, and
   keep the saved quota separate from the current login status and forecast.
-  Details and menu bar tooltips preserve the reading's source and time.
+  Details and menu bar tooltips use `observation.app_server_received_at` to
+  identify the source and original receipt time for cached replays. Mark the
+  replay as previous after ten minutes and leave unelapsed gauges visible.
 - After a confirmed browser login update, retire the affected account's previous
   approval notice and refresh the account listing and automatic renewal status.
   Codex discards the affected account's previous managed-login observation. If
@@ -408,8 +427,9 @@ Acceptance checks:
   stays separate from the overview rows, active selection and re-login guidance.
   Leaving the detail or losing window visibility discards the read and its result.
 - Presenting the connected overview reads the CLI's renewal settings even if
-  the window opens without focus. Focusing that same presentation does not
-  repeat the read. A tray that stays hidden does not check renewal.
+  the window opens without focus. Returning focus during the same presentation
+  follows the renewal status read interval. A tray that stays hidden does not
+  check renewal.
   While the shared choice is pending, it shows an inline confirmation for
   eligible managed Codex logins. Enabling starts the CLI's user background
   watcher, which can continue after the app quits. **Keep off** saves a decline.
@@ -445,14 +465,20 @@ Acceptance checks:
   destination and profile precede a separate confirmation to update the login.
   Require the CLI preview's Chrome review identifier for confirmation.
   A change to the reviewed account, store or profile returns the user to review.
-  A verified ordinary Claude reminder offers **Copy re-login command** in
-  Overview. Keep managed browser actions and any in-progress result in
+  When the active shared Claude row has a verified ordinary reminder or an
+  ordinary deadline matching its account and registration timestamp, its
+  Overview sign-in panel offers **Copy re-login command**. With only an
+  estimate, use the copy action after the managed browser action when both
+  are available, or focus Copy when browser re-login is unavailable. An
+  estimate raises no warning. Keep managed browser actions and any in-progress result in
   the same panel. When there is an active managed sign-in, its controls
   retain focus. Show a compact ordinary Claude deadline estimate on the matching
   globally selected Overview row, with the full date and time in its tooltip
   and the re-login list. Keep a date without a matching visible account above
-  the re-login list. Settings can show the estimate
-  in the renewal tooltip. Re-login actions use the CLI's separate handoff.
+  the re-login list. Opening Overview revalidates the consented ordinary
+  estimate, retaining the previous date while its status read is pending.
+  Settings can show the estimate in the renewal tooltip. Re-login actions
+  use the CLI's separate handoff.
   A verified pending browser approval is surfaced on the matching account row.
   The confirmed guide offers **Continue in Chrome** for a pending approval.
   It opens the reviewed profile only after the user's action.
@@ -508,9 +534,10 @@ Acceptance checks:
   Claude can verify a temporary login, with email-only matching shown
   separately. The guide for the recorded active Claude account in shared global
   mode also offers **Copy re-login command** for
-  `kae relogin claude <account> --scope global`. Put this handoff under
-  **Other sign-in options** when browser re-login is available. Copying writes the command to
-  the clipboard. The CLI checks the active account when the user runs it.
+  `kae relogin claude <account> --scope global`. Surface it directly for a
+  verified ordinary reminder or when browser re-login is unavailable. Otherwise
+  put it under **Other sign-in options**. Copying writes the command to the
+  clipboard. The CLI checks the active account when the user runs it.
   Codex can also verify a temporary login. The app keeps a browser operation
   tied to the displayed account when Chrome takes focus.
   Cancel signals the CLI and waits for its result. The CLI rechecks the
@@ -664,6 +691,8 @@ selection action's accessible name.
 For the selected directory, a bound account present in the loaded account list
 opens Account for the exact tool and account. Back returns to Project and
 restores focus to the original account when that binding is still available.
+The overview and operation detail show unverified Claude session adoption
+alongside a successfully applied default credential when the CLI reports it.
 The overview's switch result links to Project. With a valid selected path, show
 any exact record for that path from the available binding inventory. Without a
 selected path, open the inventory disclosure. The route retains the manual
@@ -725,6 +754,8 @@ The collection policy is recorded in [Approval — native forecast collection po
 By default the app owns one `kae quota watch --include-local-usage --json --refresh-stdin` child and consumes its versioned
 snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
 bounded local history and estimation under [kae quota Semantics](../../docs/CLI.md#kae-quota-semantics).
+When a listing is already acquiring quota for the same provider, the watch
+keeps available readings while the other provider can refresh.
 The default watch currently builds requests from captured credentials. Removing the
 manual recapture requirement is mandatory work tracked in the
 [roadmap](../../docs/ROADMAP.md#required--automatic-quota-credential-acquisition).
@@ -739,13 +770,20 @@ rejection indicator beside its independent saved-credential freshness status.
 In expanded details, place the rejection with the authentication evidence.
 Its help and accessibility description give the quota snapshot time. Mark
 the source of a file-login response as a quota read using the verified Codex
-file login.
+file login. An unverified eligible Codex file login has its own reason in the
+quota details. In the default Overview, an equivalent cached projection can
+retain the reason and the original scheduled snapshot time while the snapshot
+is recent and the registered account and saved authentication state still match.
 For Claude's `unavailable_reason: "saved_access_token_expired"`, show the
 reason in the compact update tooltip, accessibility description and expanded
 reading details when a standard window is missing or stale. Keep the window
 values and their evidence visible under the usual rules. The reason describes
 the saved access token used for quota eligibility. The re-login badge and
 actions still use their own authentication evidence.
+Use the same update and detail locations for
+`unavailable_reason: "saved_credential_unreadable"`. Equivalent request-free
+refreshes can retain this quota diagnosis and the scheduled snapshot time
+while the registration, selection, and reading still match.
 The fields and collection side effects are defined by
 [the watch stream contract](../../docs/CLI.md#watch-stream).
 
@@ -802,10 +840,13 @@ startup fallback timer. Once a
 refresh-capable watch is collecting, opening Overview, its account detail or
 the outlook with stale or missing usage, returning focus, and manual refresh
 ask the same child to project the saved view and acquire eligible gaps through
-its configured routes. A retained sample uses its original response and snapshot time for
-forecast eligibility. An older default CLI that exits with a usage error before
+its configured routes. Standard overview refreshes can use the verified
+selected or dedicated Codex file route when a saved access token has expired.
+A retained sample uses its original response and snapshot time for forecast
+eligibility. An older default CLI that exits with a usage error before
 emitting output is retried with the original watch command. With no refresh-capable
-watch ready, foreground reads use `kae ls account --cached-only --json`.
+watch ready, foreground reads including manual refresh use
+`kae ls account --cached-only --json`.
 The foreground fallback is a bounded, coalesced and throttled local projection.
 The child retains the existing per-account cooldown. For an unavailable provider
 read, identify a usable local or saved record by source and show a missing-record
@@ -823,11 +864,13 @@ Codex account details use account-attributed overview readings. The standalone
 [`kae quota codex`](../../docs/CLI.md#kae-quota-semantics) command uses the Codex
 home selected by its calling environment and can renew that home's login.
 
-Expose one explicit `kae quota claude --json` action near the shared Claude
-reading in the connected overview. Label the result as the default Claude Code
+Expose one explicit `kae quota claude --json` action in the Claude heading
+in the connected overview. Label the result as the default Claude Code
 login. Keep its receipt and windows separate from registered account meters,
-status-line observations and forecasts. Offer the action while the selected
-Claude account has no current window or the selection is unknown. Preserve a
+status-line observations and forecasts. If a window has a percentage and an
+unknown reset, show its percentage with the reset marked unknown. Offer the
+action when the selected Claude account's readings need refreshing or the selection
+is unknown. Preserve a
 check already in progress and its successful receipt until dismissal. Disclose
 possible Claude Code login renewal in its help. Cancel and discard the result
 on hide, close, entering account detail,
@@ -869,9 +912,12 @@ For a stale reading whose recorded reset is still in the future, show the record
 date, weekday and time. A reset affects the matching period independently. A
 different period follows its own deadline and the evidence for its observation.
 Account-owned Claude statusline windows carry recorded resets through the first
-overview load. Codex meters use the periods present in the reading.
-When a Claude projection omits a standard window, use its most recent recorded
-period from the same registered capture, when available. Use the original reset
+overview load. A disputed period keeps the current meter unknown. Show an
+available pre-conflict callback with its original receipt time in details and
+tooltips. Codex meters use the periods present in the reading.
+For a missing Claude window, prefer the CLI's previous period for that window.
+When the CLI supplies none, look for a previous period from the same
+registration in local history. Use the original reset
 date, a clock with the saved measurement while that date is in the future, and
 the reset mark and empty track after it passes. A new measurement of the same
 window takes over. Keep remembered evidence out of current capacity, refresh

@@ -69,11 +69,11 @@ func useReportCases() []useReportCase {
 			run: stdout(func() {
 				printSwitchReport(&switchReport{
 					Profile: &profile, BackupID: "20261004T000000Z",
-					Results: []switchResult{{Tool: "claude", Account: "main"}},
+					Results: []switchResult{{Tool: "claude", Account: "main", Applied: true, SessionAdoption: constants.SwitchSessionAdoptionUnverified}},
 				})
 			}),
-			en: "Switched claude -> main\nActive profile: main\nBackup: 20261004T000000Z; to undo, run: kae rollback\n",
-			ja: "切り替えました: claude -> main\n有効なプロファイル: main\nバックアップ: 20261004T000000Z。元に戻すには kae rollback を実行してください\n",
+			en: "Switched claude -> main\n  New login in open sessions unverified\nActive profile: main\nBackup: 20261004T000000Z; to undo, run: kae rollback\n",
+			ja: "切り替えました: claude -> main\n  起動中のセッションへの反映は未確認です\n有効なプロファイル: main\nバックアップ: 20261004T000000Z。元に戻すには kae rollback を実行してください\n",
 		},
 		{
 			name: "bare use no change",

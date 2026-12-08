@@ -118,6 +118,10 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 		{name: "profile appears during observation", wantCalls: 1, wantReceipt: true},
 		{name: "no consent"},
 		{name: "busy account"},
+		{name: "shared account", wantCalls: 1, wantReceipt: true},
+		{name: "shared account from another runtime", wantCalls: 1, wantReceipt: true},
+		{name: "shared account revision changed", wantCalls: 1},
+		{name: "busy legacy runtime"},
 		{name: "no selected store"},
 		{name: "private credential file"},
 		{name: "authentication override"},
@@ -135,6 +139,17 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 			deadline := now.Add(time.Hour)
 			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute)}
 			consented := tc.name != "no consent"
+			if tc.name == "shared account" || tc.name == "shared account from another runtime" {
+				pinned, err := app.withCanonicalClaudeData(t.Context())
+				if err != nil || !pinned.provisionDedicatedChromeSelection(t.Context(), capture.Tool, capture.Name) {
+					t.Fatal("could not prepare the dedicated profile")
+				}
+				profile := pinned.reloginChromeProfile(capture.Tool, capture.Name)
+				writeFile(t, filepath.Join(dedicatedChromeRoot(pinned.Paths, profile.dedicatedID), "Default", "Preferences"), "{}")
+				if !pinned.scheduledClaudeProfileCurrent(pinned.reloginChromeProfile(capture.Tool, capture.Name)) {
+					t.Fatal("the initialized profile is not eligible")
+				}
+			}
 			switch tc.name {
 			case "configured data alias":
 				alias := filepath.Join(t.TempDir(), "data")
@@ -148,12 +163,34 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 					t.Fatal(err)
 				}
 				app.Paths.DataDir = data
-			case "busy account":
-				lease, err := app.acquireClaudeNativeLease(t.Context(), capture.Name, false, false)
+			case "busy account", "shared account", "shared account from another runtime", "shared account revision changed", "busy legacy runtime":
+				active := *app
+				if tc.name == "shared account from another runtime" {
+					active.Paths.RuntimeDir = t.TempDir()
+					app.Paths.RuntimeDir = t.TempDir()
+					worker, err := app.acquireNamedLock(automaticClaudeWatchLock, reloginWatchBusy)
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(worker.Release)
+				}
+				lifecycle, err := active.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { releaseLocks(lifecycle) })
+				lease, err := active.acquireNamedSharedLock(claudeSharedRunLockName(capture.Name), claudeSharedRunBusy, capture.Name)
 				if err != nil {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { lease.Release() })
+				if tc.name != "busy legacy runtime" {
+					native, err := active.acquireClaudeNativeLease(t.Context(), capture.Name, tc.name != "busy account", false)
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { native.Release() })
+				}
 			case "busy browser":
 				lease, err := app.acquireNamedLock(claudeBrowserLoginLock, claudeBrowserLoginBusy)
 				if err != nil {
@@ -199,7 +236,7 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 					}
 					profile := app.reloginChromeProfile(capture.Tool, capture.Name)
 					writeFile(t, filepath.Join(dedicatedChromeRoot(app.Paths, profile.dedicatedID), "Default", "Preferences"), "{}")
-				case "revision changed":
+				case "revision changed", "shared account revision changed":
 					revision.Identity[0]++
 				case "selector republished":
 					writeFile(t, selector+".next", fixtureClaudeNativeStoreName+"\n")

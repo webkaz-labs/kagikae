@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
@@ -30,6 +31,7 @@ type quotaSnapshot struct {
 	GlobalIsolated    *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
 
 	cacheUnreadable      bool
+	clockReversed        bool
 	managedFallback      map[toolAccount]managedCodexReceipt
 	managedCodexReceipts map[string]managedCodexReceipt
 }
@@ -52,12 +54,16 @@ type quotaAccount struct {
 	Forecasts              []usagelimit.Forecast   `json:"forecasts"`
 	QuotaHistory           []usagelimit.Forecast   `json:"quota_history,omitempty"`
 	QuotaGeneration        string                  `json:"quota_generation,omitempty"`
+	QuotaPreviousPeriods   []quotaPreviousPeriod   `json:"quota_previous_periods,omitempty"`
 
-	generation            string
-	managedQuotaDue       bool
-	managedQuotaAttempted bool
-	liveFileFailure       quotaLiveFileFailure
-	liveFileSampledAt     time.Time
+	generation               string
+	claudePreviousPeriods    [2]quotaPreviousPeriod
+	statuslineResets         []quotaPreviousPeriod
+	managedQuotaDue          bool
+	managedQuotaAttempted    bool
+	liveFileFailure          quotaLiveFileFailure
+	liveFileSampledAt        time.Time
+	savedReadFailureReplayAt time.Time
 }
 
 type quotaLiveFileFailure string
@@ -82,6 +88,7 @@ type quotaSeries struct {
 	generation      string
 	live            bool
 	seedHistory     bool
+	historyCutoff   time.Time
 	firstResponseAt time.Time
 	windows         map[quotaWindowKey][]usagelimit.Sample
 }
@@ -93,29 +100,47 @@ type quotaProbe struct {
 	liveCandidate        bool
 	savedChecked         bool
 	savedAccessExpiredAt time.Time
+	savedReadFailed      bool
+	store                *claudeStoreProbe
+}
+
+// requestScope identifies the credential a saved or store probe would use.
+func (p quotaProbe) requestScope(tool string) quotaRequestScope {
+	if p.store != nil {
+		return p.store.scope
+	}
+	return quotaProbeScope(p.saved, tool)
+}
+
+type quotaAttempt struct {
+	at         time.Time
+	generation string
 }
 
 type quotaCollector struct {
-	reportClaudeDeadline  bool
-	reportManagedLogin    bool
-	managedCodexReadings  map[string]managedCodexQuotaReading
-	readLiveQuota         func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
-	readManagedCodexQuota func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
-	sharedCodexAccount    string
-	sharedFullInventory   bool
-	selectedCodexFile     bool
-	reportForecastTrend   bool
-	revokeHistorySeed     func(toolAccount, string) error
-	app                   *App
-	history               []quotaHistorySample
-	canSeed               map[toolAccount]bool
-	series                map[toolAccount]*quotaSeries
-	attempts              map[toolAccount]time.Time
-	lastTick              time.Time
-	scheduleFrom          time.Time
-	owners                *sharedUsageOwners
-	displayOwners         sharedUsageOwners
-	retained              map[toolAccount]quotaSampledRow
+	reportSavedReadFailure bool
+	reportClaudeDeadline   bool
+	reportManagedLogin     bool
+	replayManagedCodex     bool
+	managedCodexReadings   map[string]managedCodexQuotaReading
+	readLiveQuota          func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
+	readManagedCodexQuota  func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
+	sharedCodexAccount     string
+	sharedFullInventory    bool
+	selectedCodexFile      bool
+	reportForecastTrend    bool
+	revokeHistorySeed      func(toolAccount, string) error
+	app                    *App
+	history                []quotaHistorySample
+	canSeed                map[toolAccount]bool
+	series                 map[toolAccount]*quotaSeries
+	attempts               map[toolAccount]quotaAttempt
+	lastTick               time.Time
+	scheduleFrom           time.Time
+	owners                 *sharedUsageOwners
+	displayOwners          sharedUsageOwners
+	retained               map[toolAccount]quotaSampledRow
+	claudeStoreStart       int
 }
 
 type quotaSampledRow struct {
@@ -140,8 +165,16 @@ func newQuotaCollectorWithHistory(app *App, history []quotaHistorySample) *quota
 	}
 	return &quotaCollector{
 		app: app, history: history, canSeed: canSeed,
-		series: map[toolAccount]*quotaSeries{}, attempts: map[toolAccount]time.Time{},
+		series: map[toolAccount]*quotaSeries{}, attempts: map[toolAccount]quotaAttempt{},
 	}
+}
+
+func (c *quotaCollector) attemptedAt(key toolAccount, generation string) time.Time {
+	attempt := c.attempts[key]
+	if key.tool == constants.ToolCodex && attempt.generation != generation {
+		return time.Time{}
+	}
+	return attempt.at
 }
 
 // tick explicitly probes captured credentials without consulting local usage
@@ -155,6 +188,12 @@ func (c *quotaCollector) tickWithUsage(ctx context.Context, includeLocalUsage bo
 }
 
 func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, gapsOnly bool, publishBaseline func(quotaSnapshot) error) (quotaSnapshot, []quotaHistorySample, error) {
+	acquisition := make(quotaAcquisition)
+	defer acquisition.release()
+	return c.collectUsageWithAcquisition(ctx, includeLocalUsage, gapsOnly, publishBaseline, acquisition, nil)
+}
+
+func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includeLocalUsage, gapsOnly bool, publishBaseline func(quotaSnapshot) error, acquisition quotaAcquisition, stageClaudeCache func(func())) (quotaSnapshot, []quotaHistorySample, error) {
 	start := c.app.Now()
 	now := start.UTC()
 	report, captured, st, err := c.app.quotaInventory(ctx, now)
@@ -178,9 +217,7 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 	}
 	c.lastTick = start
 	c.scheduleFrom = start
-	cache, writable := loadUsageCache(c.app.Paths.UsageCacheFile())
-	cache.discardObsoleteProviderReadings(inventory, now)
-	report.cacheUnreadable = !writable
+	baselineDue := includeLocalUsage && initial && publishBaseline != nil
 	be, backendErr := c.app.secretBackend()
 	if backendErr == nil {
 		be = secret.Cached(be)
@@ -195,14 +232,30 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 	if backendErr == nil {
 		credentials = c.app.credentialStates(ctx, be, probeAccounts)
 	}
-	// Preserve GET eligibility before the local resolver updates working entries.
-	remoteCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
-	fallback := map[toolAccount]usageView{}
-	localReset := map[toolAccount]bool{}
-	if includeLocalUsage {
+	if !baselineDue {
+		acquisition.take(ctx, c.app, probeAccounts)
+	}
+	var cache, remoteCache, displayHistory usageCache
+	var base []usageEntry
+	var writable bool
+	var fallback map[toolAccount]usageView
+	var localReset map[toolAccount]bool
+	projectCache := func() {
+		cache, writable = loadUsageCache(c.app.Paths.UsageCacheFile())
+		base = slices.Clone(cache.Entries)
+		cache.discardObsoleteProviderReadings(inventory, now)
+		report.cacheUnreadable = !writable
+		// Preserve GET eligibility before the local resolver updates working entries.
+		remoteCache = usageCache{Entries: slices.Clone(cache.Entries)}
+		displayHistory = remoteCache
+		if !includeLocalUsage {
+			return
+		}
+		localReset = map[toolAccount]bool{}
 		report.Phase = constants.QuotaPhaseComplete
 		displayCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
 		fallback, report.SharedClaudeUsage, report.managedFallback = c.projectLocalUsage(ctx, inventory, st, now, &displayCache, &cache)
+		displayHistory = displayCache
 		for _, working := range cache.Entries {
 			key := toolAccount{working.Tool, working.Account}
 			if fallback[key].empty() && working.Origin == constants.UsageOriginLocal {
@@ -219,12 +272,12 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 				if !found {
 					working = usageEntry{Tool: entry.Tool, Account: entry.Account, Origin: constants.UsageOriginRemote, Windows: []usagelimit.Window{}}
 				}
-				working.ProbedAt = entry.ProbedAt
+				working.ProbedAt, working.ProbeCapturedAt = entry.ProbedAt, entry.ProbeCapturedAt
 				cache.upsert(working)
 			}
 		}
 	}
-	baselineDue := includeLocalUsage && initial && publishBaseline != nil
+	projectCache()
 	for _, acc := range captured {
 		if err := ctx.Err(); err != nil {
 			return report, nil, err
@@ -233,9 +286,9 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		row := newQuotaAccount(acc, st, report.SelectionState)
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
-		if baselineDue && backendErr == nil {
+		if baselineDue && (acc.Tool != constants.ToolCodex || !acc.CapturedAt.After(now)) {
 			probe := c.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return now }, true)
-			if quotaProbeScope(probe.saved, acc.Tool) != (quotaRequestScope{}) || probe.liveCandidate {
+			if probe.requestScope(acc.Tool) != (quotaRequestScope{}) || probe.liveCandidate {
 				row.State = constants.QuotaPending
 			}
 		}
@@ -243,13 +296,8 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 			row.State = constants.QuotaCacheReplay
 		}
 		row.Usage = fallback[key].report()
-		if c.managedCodexReadings != nil && acc.Tool == constants.ToolCodex && c.watchesAccount(acc) {
-			entry, _ := remoteCache.byAccount(acc.Tool, acc.Name)
-			gapCovered := gapsOnly && quotaGapCovered(acc.Tool, fallback[key], entry, now)
-			prior := c.managedCodexReadings[acc.Name]
-			row.managedQuotaDue = !clockReversed && writable && (!gapCovered || prior.generation != row.generation || prior.lastCheck.IsZero()) &&
-				(entry.ProbedAt == nil || usageOld(*entry.ProbedAt, now))
-		}
+		row.statuslineResets = fallback[key].statuslineResets
+		row.claudePreviousPeriods = displayHistory.previousClaudePeriods(acc, now)
 		report.Accounts = append(report.Accounts, row)
 	}
 	if baselineDue {
@@ -258,9 +306,10 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		baseline.Phase = constants.QuotaPhaseBaseline
 		baseline.ObservedAt = c.app.Now().UTC()
 		if clockReversed || baseline.ObservedAt.Before(now) {
+			baseline.clockReversed = true
 			baseline.managedFallback = nil
 			for i := range baseline.Accounts {
-				baseline.Accounts[i].discardFuturePreviousVerified(baseline.ObservedAt)
+				baseline.Accounts[i].discardFutureQuotaReplay(baseline.ObservedAt)
 			}
 		}
 		if err := ctx.Err(); err != nil {
@@ -269,8 +318,36 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		if err := publishBaseline(baseline); err != nil {
 			return report, nil, err
 		}
+		if acquisition.take(ctx, c.app, probeAccounts) {
+			afterBaseline := c.app.Now().UTC()
+			if afterBaseline.Before(baseline.ObservedAt) {
+				reverseClock()
+			} else {
+				now, report.ObservedAt = afterBaseline, afterBaseline
+			}
+			projectCache()
+			for i := range report.Accounts {
+				row := &report.Accounts[i]
+				view := fallback[toolAccount{row.Tool, row.Account}]
+				row.Usage = view.report()
+				row.statuslineResets = view.statuslineResets
+				row.claudePreviousPeriods = displayHistory.previousClaudePeriods(captured[i], now)
+			}
+		}
 	}
 	if c.managedCodexReadings != nil {
+		for i, acc := range captured {
+			if acc.Tool != constants.ToolCodex || !c.watchesAccount(acc) || acc.CapturedAt.After(now) {
+				continue
+			}
+			row := &report.Accounts[i]
+			entry, _ := remoteCache.byAccount(acc.Tool, acc.Name)
+			gapCovered := gapsOnly && quotaGapCovered(acc.Tool, fallback[toolAccount{acc.Tool, acc.Name}], entry, now)
+			prior := c.managedCodexReadings[acc.Name]
+			row.managedQuotaDue = !clockReversed && writable && !acquisition.blocked(acc.Tool) &&
+				(!gapCovered || prior.generation != row.generation || prior.lastCheck.IsZero()) &&
+				!entry.codexBackedOff(acc.CapturedAt, now)
+		}
 		var managedClockReversed bool
 		report.managedCodexReceipts, managedClockReversed = c.observeManagedCodex(observationParent, &report, c.reportManagedLogin && !gapsOnly)
 		if managedClockReversed {
@@ -283,11 +360,38 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 	latestEvidenceAt := managedObservedAt
 	cacheChanged := false
 	savedResponses := map[toolAccount]bool{}
+	savedClaudeResponses := map[toolAccount]usageEntry{}
+	admissionCache := usageCache{Entries: base}
 	previous := c.retained
 	if includeLocalUsage {
 		c.retained = make(map[toolAccount]quotaSampledRow, len(previous))
 	}
-	for i, acc := range captured {
+	var captureLease *lock.Lock
+	defer func() { captureLease.Release() }()
+	var claudeStoreDeadline time.Time
+	var claudeStoreRows []int
+	if c.sharedCodexAccount == "" && c.app.claudeStoreQuotaEnabled() {
+		for i, acc := range captured {
+			if claudeStoreQuotaCandidate(acc) {
+				claudeStoreRows = append(claudeStoreRows, i)
+			}
+		}
+	}
+	var claudeStoreOffset, claudeStoreIndex int
+	if len(claudeStoreRows) > 1 {
+		claudeStoreOffset = c.claudeStoreStart % len(claudeStoreRows)
+	}
+	for index := range captured {
+		i := index
+		if claudeStoreIndex < len(claudeStoreRows) && index == claudeStoreRows[claudeStoreIndex] {
+			// The report keeps its original order even when a slow account used
+			// the SDK budget and the next pass starts with a different account.
+			i = claudeStoreRows[(claudeStoreIndex+claudeStoreOffset)%len(claudeStoreRows)]
+			claudeStoreIndex++
+		}
+		acc := captured[i]
+		captureLease.Release()
+		captureLease = nil
 		if !c.watchesAccount(acc) {
 			continue
 		}
@@ -300,6 +404,13 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		row := report.Accounts[i]
 		entry, cached := remoteCache.byAccount(acc.Tool, acc.Name)
 		local := fallback[key]
+		historyCutoff := entry.claudeHistoryCutoff(acc.CapturedAt)
+		if series := c.series[key]; series != nil && series.generation == generation {
+			series.applyHistoryCutoff(historyCutoff)
+		}
+		if prior, ok := previous[key]; ok && !prior.responseAt.After(historyCutoff) {
+			delete(previous, key)
+		}
 		if cached && includeLocalUsage && !clockReversed && (localReset[key] || quotaLocalResetChanged(local, entry)) {
 			c.discardQuotaContinuity(key)
 			delete(previous, key)
@@ -311,19 +422,52 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		}
 		if row.managedQuotaAttempted {
 			row.State = constants.QuotaRequestFailed
+			if _, received := report.managedCodexReceipts[acc.Name]; !received && !clockReversed {
+				cache.markFailedProbe(key, acc.CapturedAt, c.attempts[key].at.UTC())
+				cacheChanged = true
+			}
 			if prior, ok := previous[key]; ok && prior.generation == generation {
 				c.retained[key] = prior
 			}
 			report.Accounts[i] = row
 			continue
 		}
-		if gapsOnly && quotaGapCovered(acc.Tool, local, entry, now) {
+		gapCovered := gapsOnly && quotaGapCovered(acc.Tool, local, entry, now)
+		canonicalClaude := acc.Tool == constants.ToolClaude && canonicalClaudeQuotaCapture(acc)
+		var claudeFrontier time.Time
+		if canonicalClaude {
+			admissionEntry, _ := admissionCache.byAccount(acc.Tool, acc.Name)
+			claudeFrontier = admissionEntry.claudeAcquisitionFrontier(acc.CapturedAt)
+			if claudeFrontier.After(now) {
+				cache.upsert(admissionEntry)
+			}
+		}
+		deferRequest := acquisition.blocked(acc.Tool) || (canonicalClaude || acc.Tool == constants.ToolCodex) && acc.CapturedAt.After(now)
+		if acc.Tool == constants.ToolCodex && !deferRequest && !gapCovered && backendErr == nil {
+			captureLease, deferRequest = c.app.lockQuotaCapture(ctx, acc)
+		}
+		keepDeferred := func() {
+			row.State = constants.QuotaCooldown
+			if !includeLocalUsage && cached && entry.Origin == constants.UsageOriginRemote {
+				row.Usage = cachedUsageView(entry, usagelimit.Fresh(entry.Windows, now), now).report()
+			}
+			if prior, ok := previous[key]; ok && prior.generation == generation {
+				c.retained[key] = prior
+			}
+			report.Accounts[i] = row
+		}
+		if deferRequest {
+			keepDeferred()
+			continue
+		}
+		if gapCovered {
 			if local.Delivery == constants.UsageDeliveryCacheReplay {
 				row.State = constants.QuotaCacheReplay
 			}
 			prior, known := previous[key]
 			series := c.series[key]
-			if !clockReversed && backendErr == nil && (series != nil || c.canSeed[key]) {
+			canCheckScope := backendErr == nil || c.app.claudeStoreQuotaEnabled() && claudeStoreQuotaCandidate(acc)
+			if !clockReversed && !claudeFrontier.After(now) && canCheckScope && (series != nil || c.canSeed[key]) {
 				probe := c.prepareQuotaProbe(ctx, be, acc, st, c.app.Now, false)
 				c.checkProjectedQuotaScope(key, probe, generation, entry, now, writable)
 				if known && writable && c.retainProjectedQuota(key, probe, generation, &prior, &row, local, entry, now) {
@@ -336,20 +480,78 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		row.State = constants.QuotaUnavailable
 		// The baseline and earlier requests can outlast this capture's expiry.
 		var probe quotaProbe
-		if backendErr == nil {
+		if acc.Tool == constants.ToolCodex {
+			if captureLease != nil {
+				probe = c.prepareQuotaProbe(secret.WithReadCache(ctx), be, acc, st, c.app.Now, false)
+				if probe.saved == nil {
+					captureLease.Release()
+				}
+			}
+		} else {
 			probe = c.prepareQuotaProbe(ctx, be, acc, st, c.app.Now, false)
 		}
 		if err := ctx.Err(); err != nil {
 			return report, nil, err
 		}
 		req := probe.saved
-		scope := quotaProbeScope(req, acc.Tool)
+		scope := probe.requestScope(acc.Tool)
 		live := scope == (quotaRequestScope{}) && probe.readLive != nil
 		var checkLiveResponse func([]byte) bool
 		probeStart := c.app.Now()
 		probeAt := probeStart.UTC()
 		if !clockReversed && (probeAt.Before(managedObservedAt) || probeAt.Before(probe.savedAccessExpiredAt)) {
 			reverseClock()
+		}
+		lastAttempt := c.attemptedAt(key, generation)
+		admissionBlock := func() string {
+			switch {
+			case clockReversed:
+				return constants.ForecastClockReversed
+			case !writable, canonicalClaude && c.app.usageClient == nil:
+				return constants.QuotaUnavailable
+			case cached && quotaRemoteCacheCurrent(entry, probeAt):
+				return constants.QuotaCacheReplay
+			case claudeFrontier.After(now) || claudeFrontier.After(probeAt):
+				return constants.ForecastClockReversed
+			case acc.Tool == constants.ToolCodex && entry.codexBackedOff(acc.CapturedAt, probeAt),
+				acc.Tool != constants.ToolCodex && cached && entry.ProbedAt != nil && probeAt.Sub(*entry.ProbedAt) < usageReadingTTL,
+				!lastAttempt.IsZero() && probeStart.Sub(lastAttempt) < usageReadingTTL:
+				return constants.QuotaCooldown
+			}
+			return ""
+		}
+		blocked := admissionBlock()
+		if canonicalClaude && scope != (quotaRequestScope{}) && blocked == "" {
+			var busy bool
+			captureLease, busy = c.app.lockQuotaCapture(ctx, acc)
+			switch {
+			case busy:
+				keepDeferred()
+				continue
+			case captureLease == nil:
+				probe = quotaProbe{}
+				req, scope = nil, quotaRequestScope{}
+			default:
+				priorProbeAt := probeAt
+				probe = c.prepareQuotaProbe(secret.WithReadCache(ctx), be, acc, st, func() time.Time {
+					checkedAt := c.app.Now()
+					if checkedAt.Before(priorProbeAt) {
+						reverseClock()
+					}
+					return checkedAt
+				}, false)
+				req = probe.saved
+				scope = probe.requestScope(acc.Tool)
+				probeStart = c.app.Now()
+				probeAt = probeStart.UTC()
+				if probeAt.Before(priorProbeAt) || probeAt.Before(probe.savedAccessExpiredAt) {
+					reverseClock()
+				}
+				blocked = admissionBlock()
+			}
+			if err := ctx.Err(); err != nil {
+				return report, nil, err
+			}
 		}
 		revokeUnavailableSeed := func(at time.Time) error {
 			if !gapsOnly && probe.savedChecked && !clockReversed && !at.Before(probeAt) && !at.Before(latestEvidenceAt) && c.revokeHistorySeed != nil {
@@ -365,6 +567,36 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 					latestEvidenceAt = probe.savedAccessExpiredAt
 				}
 			}
+			if probe.savedReadFailed {
+				replayAt := entry.ObservedAt
+				if entry.SnapshotAt.After(replayAt) {
+					replayAt = entry.SnapshotAt
+				}
+				if !includeLocalUsage && cached && entry.Origin == constants.UsageOriginRemote &&
+					entry.CapturedAt.Equal(acc.CapturedAt) && !replayAt.After(probeAt) {
+					row.Usage = cachedUsageView(entry, usagelimit.Fresh(entry.Windows, probeAt), probeAt).report()
+					if row.Usage != nil {
+						row.savedReadFailureReplayAt = replayAt
+						if replayAt.After(latestEvidenceAt) {
+							latestEvidenceAt = replayAt
+						}
+					}
+				}
+				if c.reportSavedReadFailure && !gapsOnly && blocked == "" && !probeAt.Before(now) {
+					// The first read preceded the lease. Confirm that it still names this capture.
+					if captureLease == nil {
+						captureLease, _ = c.app.lockQuotaCapture(ctx, acc)
+					}
+					if captureLease != nil {
+						row.UnavailableReason = constants.QuotaSavedCredentialUnreadable
+						row.QuotaGeneration = generation
+						if probeAt.After(latestEvidenceAt) {
+							latestEvidenceAt = probeAt
+						}
+					}
+				}
+			}
+			captureLease.Release()
 			if err := revokeUnavailableSeed(probeAt); err != nil {
 				return report, nil, err
 			}
@@ -379,21 +611,12 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		if cached && entry.Origin == constants.UsageOriginRemote {
 			view = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, probeAt), Delivery: constants.UsageDeliveryCacheReplay}
 		}
-		blocked := ""
-		switch {
-		case clockReversed:
-			blocked = constants.ForecastClockReversed
-		case !writable:
-			blocked = constants.QuotaUnavailable
-		case cached && quotaRemoteCacheCurrent(entry, probeAt):
-			blocked = constants.QuotaCacheReplay
-		case cached && entry.ProbedAt != nil && probeAt.Sub(*entry.ProbedAt) < usageReadingTTL:
-			blocked = constants.QuotaCooldown
-		case !c.attempts[key].IsZero() && probeStart.Sub(c.attempts[key]) < usageReadingTTL:
-			blocked = constants.QuotaCooldown
+		if blocked != "" {
+			captureLease.Release()
 		}
 		if live {
-			if blocked == "" && (gapsOnly || c.app.usageClient == nil) {
+			allowFileRequest := !gapsOnly || c.selectedCodexFile || c.readManagedCodexQuota != nil
+			if blocked == "" && (!allowFileRequest || c.app.usageClient == nil) {
 				blocked = constants.QuotaUnavailable
 			}
 			if blocked != "" {
@@ -432,7 +655,16 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 					}
 				}
 				if row.State == constants.QuotaUnavailable && attemptedRead {
-					row.liveFileFailure = quotaLiveFileUnverified
+					checkedAt := c.app.Now().UTC()
+					if checkedAt.Before(probeAt) {
+						reverseClock()
+						row.State = constants.ForecastClockReversed
+					} else {
+						row.liveFileFailure = quotaLiveFileUnverified
+						if checkedAt.After(latestEvidenceAt) {
+							latestEvidenceAt = checkedAt
+						}
+					}
 				}
 				c.discardQuotaContinuity(key)
 				delete(c.series, key)
@@ -454,7 +686,7 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		if series == nil || changed || generationChanged {
 			seedHistory := series == nil && c.canSeed[key]
 			series = &quotaSeries{
-				scope: scope, generation: generation, live: live, seedHistory: seedHistory,
+				scope: scope, generation: generation, live: live, seedHistory: seedHistory, historyCutoff: historyCutoff,
 				windows: map[quotaWindowKey][]usagelimit.Sample{},
 			}
 			c.series[key] = series
@@ -464,10 +696,30 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		case blocked != "":
 			row.State = blocked
 		default:
-			c.attempts[key] = probeStart
-			// Earlier accounts may finish faster on the following tick.
-			c.scheduleFrom = probeStart
-			reading, ok, status, rejected := c.app.doUsageProbe(ctx, probe.prober, req, probeAt, checkLiveResponse)
+			savedReceipt := !live && (acc.Tool != constants.ToolClaude || captureLease != nil)
+			var reading usagelimit.Reading
+			var ok, rejected bool
+			var status int
+			attempted := true
+			if probe.store != nil {
+				if claudeStoreDeadline.IsZero() {
+					claudeStoreDeadline = time.Now().Add(claudeStoreQuotaBudget)
+					if len(claudeStoreRows) > 1 {
+						c.claudeStoreStart = (claudeStoreIndex + claudeStoreOffset) % len(claudeStoreRows)
+					}
+				}
+				storeContext, cancel := context.WithDeadline(ctx, claudeStoreDeadline)
+				reading, ok, attempted = probe.store.read(storeContext)
+				cancel()
+			} else {
+				reading, ok, status, rejected = c.app.doUsageProbe(ctx, probe.prober, req, probeAt, checkLiveResponse)
+			}
+			if attempted {
+				c.attempts[key] = quotaAttempt{at: probeStart, generation: generation}
+				// Earlier accounts may finish faster on the following tick.
+				c.scheduleFrom = probeStart
+			}
+			captureLease.Release()
 			responseRejected = rejected
 			// Commit revocation even if cancellation arrived after the response.
 			if status == http.StatusUnauthorized && c.revokeHistorySeed != nil {
@@ -497,36 +749,80 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 					latestEvidenceAt = completed
 				}
 				view = usageView{Source: constants.UsageSourceCache, ObservedAt: probeAt, Windows: windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: completed}
+				view.savedClaudeResponse = acc.Tool == constants.ToolClaude && savedReceipt
 				row.State = constants.QuotaSampled
 				if live {
 					row.liveFileSampledAt = completed
 				}
 				row.Forecasts, samples = c.appendSamples(key, series, view, samples)
-				entry := usageEntry{Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote, ObservedAt: probeAt, CapturedAt: acc.CapturedAt, Windows: windows}
-				if !live {
-					entry.ResponseAt = completed
-					savedResponses[key] = true
+				updated := usageEntry{
+					Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote,
+					ObservedAt: probeAt, CapturedAt: acc.CapturedAt, Windows: windows, providerResponse: true,
 				}
-				cache.upsert(entry)
-			} else {
+				row.claudePreviousPeriods = [2]quotaPreviousPeriod{}
+				if view.savedClaudeResponse {
+					updated.recordClaudeReceipt(completed, completed)
+					updated.recordClaudePreviousPeriods(entry, reading.Windows)
+					row.claudePreviousPeriods = updated.previousClaudePeriods(acc.CapturedAt, completed)
+					savedClaudeResponses[key] = updated
+				} else {
+					if savedReceipt {
+						updated.ResponseAt = completed
+						savedResponses[key] = true
+					}
+					cache.upsert(updated)
+				}
+			} else if ok && canonicalClaude && savedReceipt {
+				if completed.After(latestEvidenceAt) {
+					latestEvidenceAt = completed
+				}
+				updated := usageEntry{
+					Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote,
+					ObservedAt: probeAt, CapturedAt: acc.CapturedAt, Windows: []usagelimit.Window{}, ProbedAt: &probeAt,
+					providerResponse: true,
+				}
+				updated.recordClaudeReceipt(completed, completed)
+				updated.recordClaudePreviousPeriods(entry, reading.Windows)
+				row.claudePreviousPeriods = updated.previousClaudePeriods(acc.CapturedAt, completed)
+				savedClaudeResponses[key] = updated
+				row.State = constants.QuotaUnavailable
+				view = usageView{}
+				fallback[key] = local.withoutClaudeProviderReplay()
+				c.discardQuotaContinuity(key)
+				series.applyHistoryCutoff(completed)
+			} else if attempted {
 				row.State = constants.QuotaRequestFailed
-				entry, _ = cache.byAccount(acc.Tool, acc.Name)
-				entry.Tool, entry.Account, entry.ProbedAt = acc.Tool, acc.Name, &probeAt
-				cache.upsert(entry)
+				cache.markFailedProbe(key, acc.CapturedAt, probeAt)
+			} else {
+				row.State = constants.QuotaUnavailable
+				if probe.savedChecked && !probe.savedAccessExpiredAt.IsZero() {
+					row.UnavailableReason = constants.QuotaSavedAccessExpired
+				}
+				if probe.savedReadFailed && c.reportSavedReadFailure && !gapsOnly && captureLease != nil {
+					row.UnavailableReason = constants.QuotaSavedCredentialUnreadable
+					row.QuotaGeneration = generation
+				}
 			}
-			cacheChanged = true
+			cacheChanged = cacheChanged || attempted
 		}
-		if changed {
+		if changed && (probe.store == nil || row.State == constants.QuotaSampled) {
 			row.State = constants.QuotaCredentialChanged
 		}
 		displayProjection := includeLocalUsage && view.Delivery != constants.UsageDeliveryRemoteResponse
 		if displayProjection {
 			view = fallback[key]
+		} else if acc.Tool == constants.ToolClaude {
+			view = view.withClaudeStatusline(local, view.savedClaudeResponse, view.ResponseAt, view.ResponseAt)
+			displayProjection = includeLocalUsage && view.Delivery != constants.UsageDeliveryRemoteResponse
+			row.Forecasts = slices.DeleteFunc(row.Forecasts, func(f usagelimit.Forecast) bool {
+				return !slices.ContainsFunc(view.Windows, func(w usagelimit.Window) bool { return f.ID == w.ID && f.Minutes == w.Minutes })
+			})
 		} else {
 			view = view.withStatusline(local)
 		}
 		row.Usage = view.report()
-		if !view.empty() && !live && !clockReversed && row.State == constants.QuotaCacheReplay {
+		claudeReplayClockReversed := claudeFrontier.After(now) || claudeFrontier.After(probeAt)
+		if !view.empty() && !live && !clockReversed && !claudeReplayClockReversed && row.State == constants.QuotaCacheReplay {
 			prior, known := previous[key]
 			if !known && series.seedHistory && view.Delivery == constants.UsageDeliveryCacheReplay && view.ObservedAt.Equal(entry.ObservedAt) {
 				prior, known = c.restoreSavedQuotaResponse(key, series, entry, probeAt, displayProjection)
@@ -562,14 +858,14 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 				}
 				f := usagelimit.EstimateWithResetRange(points, estimateAt, series.resetTolerance(key, window, points))
 				f.ID, f.Minutes = w.ID, w.Minutes
-				if clockReversed || row.State == constants.ForecastClockReversed || clockBeforeResponse {
-					f.State, f.SecondsToLimit = constants.ForecastClockReversed, nil
+				if clockReversed || row.State == constants.ForecastClockReversed || clockBeforeResponse || claudeReplayClockReversed {
+					f.State, f.Basis, f.SecondsToLimit = constants.ForecastClockReversed, constants.UsageTimeBasisUnknown, nil
 				}
 				row.Forecasts = append(row.Forecasts, f)
 			}
 		}
 		report.Accounts[i] = row
-		if c.retained != nil && row.State == constants.QuotaSampled && series.generation != "" &&
+		if c.retained != nil && row.Usage != nil && row.State == constants.QuotaSampled && series.generation != "" &&
 			view.Delivery == constants.UsageDeliveryRemoteResponse && !view.ResponseAt.IsZero() {
 			c.retained[key] = quotaSampledRow{
 				live: live, scope: scope, generation: series.generation, responseAt: view.ResponseAt,
@@ -582,7 +878,8 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		return report, nil, err
 	}
 	report.ObservedAt = c.app.Now().UTC()
-	if clockReversed || report.ObservedAt.Before(latestEvidenceAt) {
+	clockEvidenceInvalid := clockReversed || report.ObservedAt.Before(latestEvidenceAt)
+	if clockEvidenceInvalid {
 		samples = c.discardQuotaClockEvidence(&report, samples)
 	} else if c.managedCodexReadings != nil {
 		for i := range report.Accounts {
@@ -592,17 +889,40 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 		}
 	}
 	if writable && (cacheChanged || includeLocalUsage && !gapsOnly && c.sharedCodexAccount == "") {
+		cachePath := c.app.Paths.UsageCacheFile()
+		if !clockEvidenceInvalid {
+			for _, entry := range savedClaudeResponses {
+				entry.recordClaudeReceipt(entry.ResponseAt, report.ObservedAt)
+				cache.upsert(entry)
+			}
+			if stageClaudeCache != nil && len(savedClaudeResponses) > 0 {
+				isStaged := func(entry usageEntry) bool {
+					_, ok := savedClaudeResponses[toolAccount{entry.Tool, entry.Account}]
+					return ok
+				}
+				isUnstaged := func(entry usageEntry) bool { return !isStaged(entry) }
+				claudeBase := slices.DeleteFunc(slices.Clone(base), isUnstaged)
+				claudeCache := usageCache{Entries: slices.DeleteFunc(slices.Clone(cache.Entries), isUnstaged)}
+				stageClaudeCache(func() { claudeCache.commit(cachePath, claudeBase, acquisition) })
+				base = slices.DeleteFunc(base, isStaged)
+				cache.Entries = slices.DeleteFunc(cache.Entries, isStaged)
+			}
+		}
 		for i := range cache.Entries {
 			entry := &cache.Entries[i]
+			if clockEvidenceInvalid {
+				entry.providerResponse = false
+			}
 			if savedResponses[toolAccount{entry.Tool, entry.Account}] {
-				if clockReversed || report.ObservedAt.Before(latestEvidenceAt) {
+				if clockEvidenceInvalid {
 					entry.ResponseAt = time.Time{}
+					entry.discardUnverifiedClaudeReceipt()
 				} else {
 					entry.SnapshotAt = report.ObservedAt
 				}
 			}
 		}
-		saveUsageCache(c.app.Paths.UsageCacheFile(), cache)
+		cache.commit(cachePath, base, acquisition)
 	}
 	if c.reportForecastTrend {
 		// Retained rows share these forecasts, so they cannot revive expired evidence.
@@ -681,7 +1001,7 @@ func (c *quotaCollector) restoreSavedQuotaResponse(key toolAccount, series *quot
 			return quotaSampledRow{}, false
 		}
 		delete(recordedWindows, wk)
-		points := recentQuotaSamples(c.history, key, series.generation, wk, window.ResetsAt, responseAt.Add(time.Nanosecond))
+		points := recentQuotaSamples(c.history, key, series.generation, wk, window.ResetsAt, responseAt.Add(time.Nanosecond), series.historyCutoff)
 		if len(points) == 0 {
 			return quotaSampledRow{}, false
 		}
@@ -706,6 +1026,7 @@ func (c *quotaCollector) restoreSavedQuotaResponse(key toolAccount, series *quot
 }
 
 func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, samples []quotaHistorySample) []quotaHistorySample {
+	report.clockReversed = true
 	clear(c.series)
 	clear(c.canSeed)
 	clear(c.retained)
@@ -719,11 +1040,17 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 		if row.managedQuotaAttempted {
 			row.State = constants.ForecastClockReversed
 		}
+		if row.UnavailableReason == constants.QuotaSavedCredentialUnreadable {
+			row.QuotaGeneration = ""
+		}
 		row.UnavailableReason = ""
+		if row.liveFileFailure == quotaLiveFileUnverified {
+			row.liveFileFailure = ""
+		}
 		if row.SharedLoginObservation != nil {
 			row.SharedLoginObservation = unverifiedClaudeLoginObservation(constants.ForecastClockReversed)
 		}
-		row.discardFuturePreviousVerified(report.ObservedAt)
+		row.discardFutureQuotaReplay(report.ObservedAt)
 		if row.Usage != nil && row.Usage.StatuslineFallback != nil && row.Usage.StatuslineFallback.ObservedAt.After(report.ObservedAt) {
 			if row.Usage.StatuslineFallback.PriorCallback {
 				row.Usage = row.Usage.withCurrentStatuslineFallback(report.ObservedAt)
@@ -757,8 +1084,11 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 	})
 }
 
-func (row *quotaAccount) discardFuturePreviousVerified(now time.Time) {
-	usage := row.Usage.withoutFuturePreviousVerified(now)
+func (row *quotaAccount) discardFutureQuotaReplay(now time.Time) {
+	if !row.savedReadFailureReplayAt.IsZero() && row.savedReadFailureReplayAt.After(now) {
+		row.Usage = nil
+	}
+	usage := row.Usage.withoutFutureRolloutTime(now).withoutFutureClaudeReplay(now)
 	if usage == nil && row.Usage != nil {
 		row.State = constants.QuotaUnavailable
 	}
@@ -788,7 +1118,7 @@ func quotaGapCovered(tool string, view usageView, entry usageEntry, now time.Tim
 		}
 		return tool != constants.ToolCodex || entry.Origin != constants.UsageOriginLocal
 	}
-	if view.hasElapsedCodexWindow {
+	if view.hasElapsedCodexWindow || tool == constants.ToolCodex && view.untimedCodexRollout() {
 		return false
 	}
 	return tool != constants.ToolClaude || view.Delivery != constants.UsageDeliveryLocalFile || quotaHasClaudeWindows(view.Windows)
@@ -865,7 +1195,9 @@ func (c *quotaCollector) projectLocalUsage(ctx context.Context, captured []accou
 		claudeMode = claudeUsageExcluded
 	}
 	var managedFallback map[toolAccount]managedCodexReceipt
-	if c.managedCodexReadings != nil {
+	if (c.replayManagedCodex || c.managedCodexReadings != nil) && slices.ContainsFunc(captured, func(acc account.Account) bool {
+		return acc.Tool == constants.ToolCodex
+	}) {
 		displayCache.managedCodex, _ = c.app.loadManagedCodexReceipts(ctx)
 		if len(displayCache.managedCodex) > 0 {
 			managedFallback = make(map[toolAccount]managedCodexReceipt)
@@ -897,14 +1229,12 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	cache.discardObsoleteProviderReadings(inventory, now)
 	var be secret.Backend
 	var credentials map[toolAccount]credentialState
-	var originalCache usageCache
+	originalCache := usageCache{Entries: slices.Clone(cache.Entries)}
 	if collector != nil {
 		probeAccounts := collector.watchAccounts(inventory)
 		if !collector.sharedFullInventory {
 			captured = probeAccounts
 		}
-		// The projection may remove cache entries or replace local copies in memory.
-		originalCache.Entries = append([]usageEntry(nil), cache.Entries...)
 		if backend, err := app.secretBackend(); err == nil {
 			be = secret.Cached(backend)
 			credentials = app.credentialStates(ctx, be, probeAccounts)
@@ -921,6 +1251,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	report.Phase = constants.QuotaPhaseComplete
 	report.ObservedAt = app.Now().UTC()
 	if report.ObservedAt.Before(now) || collector != nil && report.ObservedAt.Before(collector.lastTick) {
+		report.clockReversed = true
 		report.managedFallback = nil
 	}
 	next := map[toolAccount]quotaSampledRow{}
@@ -941,19 +1272,22 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		view := views[key]
 		row.Usage = view.report()
+		row.statuslineResets = view.statuslineResets
+		row.claudePreviousPeriods = cache.previousClaudePeriods(acc, now)
 		if row.Usage != nil && row.Usage.Observation != nil && row.Usage.Observation.Delivery == constants.UsageDeliveryCacheReplay {
 			row.State = constants.QuotaCacheReplay
 		}
-		row.discardFuturePreviousVerified(report.ObservedAt)
+		row.discardFutureQuotaReplay(report.ObservedAt)
 		if collector != nil && (collector.series[key] != nil || collector.canSeed[key]) {
 			generation := accountGeneration(acc.CapturedAt)
-			var probe quotaProbe
-			if be != nil {
-				probe = collector.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return report.ObservedAt }, false)
-			}
+			probe := collector.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return report.ObservedAt }, false)
 			entry, _ := originalCache.byAccount(key.tool, key.account)
 			collector.checkProjectedQuotaScope(key, probe, generation, entry, report.ObservedAt, cacheReadable)
-			if prior, ok := collector.retained[key]; ok && prior.generation == generation {
+			historyCutoff := entry.claudeHistoryCutoff(acc.CapturedAt)
+			if series := collector.series[key]; series != nil && series.generation == generation {
+				series.applyHistoryCutoff(historyCutoff)
+			}
+			if prior, ok := collector.retained[key]; ok && prior.generation == generation && prior.responseAt.After(historyCutoff) {
 				projected, _ := cache.byAccount(key.tool, key.account)
 				// The local resolver can replace a remote entry with a fully elapsed
 				// local reading. A missing view here is affirmative reset evidence.
@@ -982,7 +1316,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 }
 
 func (c *quotaCollector) checkProjectedQuotaScope(key toolAccount, probe quotaProbe, generation string, entry usageEntry, now time.Time, cacheReadable bool) {
-	scope := quotaProbeScope(probe.saved, key.tool)
+	scope := probe.requestScope(key.tool)
 	series := c.series[key]
 	if series != nil && series.live {
 		if series.generation != generation || scope != (quotaRequestScope{}) || probe.readLive == nil {
@@ -999,7 +1333,7 @@ func (c *quotaCollector) retainProjectedQuota(key toolAccount, probe quotaProbe,
 	if prior.generation != generation {
 		return false
 	}
-	scope := quotaProbeScope(probe.saved, key.tool)
+	scope := probe.requestScope(key.tool)
 	if !prior.live {
 		return prior.scope == scope && prior.project(row, view, entry, now)
 	}
@@ -1078,6 +1412,20 @@ func (c *quotaCollector) discardQuotaContinuity(key toolAccount) {
 	}
 }
 
+func (series *quotaSeries) applyHistoryCutoff(cutoff time.Time) {
+	if !cutoff.After(series.historyCutoff) {
+		return
+	}
+	series.historyCutoff = cutoff
+	for window, points := range series.windows {
+		i := 0
+		for i < len(points) && !points[i].At.After(cutoff) {
+			i++
+		}
+		series.windows[window] = points[i:]
+	}
+}
+
 func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bool) {
 	for name := range c.managedCodexReadings {
 		if !present[toolAccount{constants.ToolCodex, name}] {
@@ -1102,13 +1450,13 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 		(entry.ProbedAt != nil && !entry.ProbedAt.Before(prior.responseAt)) {
 		return false
 	}
-	if view.previousVerified {
+	if view.claudeReplay != noClaudeReplay {
 		view.Windows = nil
 	}
 
 	windows := []usagelimit.Window{}
 	live := map[quotaWindowKey]usagelimit.Window{}
-	conflicts := unresolvedStatuslineConflicts(view.Conflicts, view.Windows)
+	conflicts, _ := quotaConflictsThrough(unresolvedStatuslineConflicts(view.Conflicts, view.Windows), now)
 	for _, w := range prior.usage.Windows {
 		conflicted := slices.ContainsFunc(conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == w.ID })
 		if !conflicted && w.ResetsAt.After(now) {
@@ -1211,10 +1559,23 @@ func quotaSharedSelected(st *state.State, name string) bool {
 	return !isolated
 }
 
+func (c *quotaCollector) setQuotaCodexFileSources(selected, managed bool) {
+	if selected {
+		c.selectedCodexFile = true
+		c.readLiveQuota = c.app.readQuotaSelectedCodexFile
+	}
+	if managed {
+		c.readManagedCodexQuota = c.app.readQuotaManagedCodexFile
+	}
+}
+
 // prepareQuotaProbe reads the capture and defers the live read to the caller.
 func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backend, acc account.Account, st *state.State, now func() time.Time, baseline bool) quotaProbe {
 	shared := c.sharedCodexAccount != ""
 	if shared && (!c.watchesAccount(acc) || !quotaSharedSelected(st, acc.Name)) {
+		return quotaProbe{}
+	}
+	if be == nil && (shared || !c.app.claudeStoreQuotaEnabled() || !claudeStoreQuotaCandidate(acc)) {
 		return quotaProbe{}
 	}
 	ad, err := adapter.ForTool(acc.Tool)
@@ -1227,19 +1588,26 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	}
 	var savedAuth []byte
 	var savedAccessExpiredAt time.Time
-	savedChecked := true
+	var savedReadFailed bool
+	savedChecked := be != nil
+	primary := credentialArtifactName(acc.Tool)
+	canonicalClaude := acc.Tool == constants.ToolClaude && canonicalClaudeQuotaCapture(acc)
 	for _, name := range acc.ArtifactNames() {
-		if acc.Tool == constants.ToolClaude && name == claude.OAuthIdentityArtifact {
+		if be == nil {
+			break
+		}
+		if canonicalClaude && name != primary || acc.Tool == constants.ToolClaude && name == claude.OAuthIdentityArtifact {
 			continue
 		}
 		art := acc.Artifacts[name]
 		isAuth := name == "auth" && art.SecretRef == account.SecretRef(acc.Tool, acc.Name, name)
-		if !art.Present || shared && !isAuth {
+		if !art.Present || acc.Tool == constants.ToolCodex && !isAuth {
 			continue
 		}
 		data, found, err := be.Get(ctx, art.SecretRef)
 		if err != nil {
 			savedChecked = false
+			savedReadFailed = canonicalClaude && name == primary && !baseline
 			continue
 		}
 		if !found {
@@ -1250,7 +1618,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 			if req, ok := prober.ProbeUsage(data, checkedAt); ok {
 				return quotaProbe{prober: prober, saved: req, savedChecked: savedChecked}
 			}
-			if !baseline && acc.Tool == constants.ToolClaude && name == credentialArtifactName(acc.Tool) &&
+			if !baseline && acc.Tool == constants.ToolClaude && name == primary &&
 				art.SecretRef == account.SecretRef(acc.Tool, acc.Name, name) &&
 				(claude.Claude{}).HasExpiredQuotaCapture(data, checkedAt) {
 				savedAccessExpiredAt = checkedAt.UTC()
@@ -1260,8 +1628,16 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 			savedAuth = data
 		}
 	}
+	if canonicalClaude && !shared {
+		if store := c.app.claudeStoreQuotaProbe(ctx, acc); store != nil {
+			return quotaProbe{
+				prober: prober, store: store, savedChecked: savedChecked,
+				savedAccessExpiredAt: savedAccessExpiredAt, savedReadFailed: savedReadFailed,
+			}
+		}
+	}
 	if acc.Tool != constants.ToolCodex || st == nil || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
-		return quotaProbe{savedChecked: savedChecked, savedAccessExpiredAt: savedAccessExpiredAt}
+		return quotaProbe{savedChecked: savedChecked, savedAccessExpiredAt: savedAccessExpiredAt, savedReadFailed: savedReadFailed}
 	}
 	readLive := c.readLiveQuota
 	managed := c.readManagedCodexQuota != nil && quotaManagedCodexInactive(st, acc.Name) && codexSharedAuthAllowed(savedAuth)
@@ -1317,7 +1693,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		present[wk] = true
 		buffer := series.windows[wk]
 		if len(buffer) == 0 && series.seedHistory {
-			buffer = recentQuotaSamples(c.history, key, series.generation, wk, w.ResetsAt, view.ResponseAt)
+			buffer = recentQuotaSamples(c.history, key, series.generation, wk, w.ResetsAt, view.ResponseAt, series.historyCutoff)
 		}
 		state := ""
 		if len(buffer) > 0 {
@@ -1410,7 +1786,7 @@ func accountGeneration(capturedAt time.Time) string {
 	return capturedAt.UTC().Format(time.RFC3339Nano)
 }
 
-func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, window quotaWindowKey, resetAt, before time.Time) []usagelimit.Sample {
+func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, window quotaWindowKey, resetAt, before, cutoff time.Time) []usagelimit.Sample {
 	if generation == "" {
 		return nil
 	}
@@ -1418,7 +1794,7 @@ func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generatio
 	var points []int
 	responses := map[time.Time]bool{}
 	for index, record := range history {
-		if record.Tool != key.tool || record.Account != key.account || record.At.Before(oldest) {
+		if record.Tool != key.tool || record.Account != key.account || record.At.Before(oldest) || !record.At.After(cutoff) {
 			continue
 		}
 		at := record.At.UTC()

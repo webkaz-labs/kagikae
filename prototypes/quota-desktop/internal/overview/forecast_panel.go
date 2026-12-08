@@ -192,7 +192,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			}
 		})
 		shared := a.sharedClaudeOutlook(now)
-		a.sharedClaudeQuota(c, shared, now, false)
+		a.sharedClaudeQuota(c, shared, now, false, false)
 		if len(events) == 0 {
 			a.forecastList = ui.ListState{}
 			if !a.loading && !a.failed && !a.overviewPending {

@@ -216,6 +216,43 @@ func TestOwnedStatuslineOmittedPeriodValidation(t *testing.T) {
 	}
 }
 
+func TestOwnedStatuslineKeepsBothElapsedOmissions(t *testing.T) {
+	dir := t.TempDir()
+	start := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	shortReset, weeklyReset := start.Add(time.Hour), start.Add(2*time.Hour)
+	destination := func() StatuslineDestination {
+		return StatuslineDestination{Dir: dir, Owner: "owner", Generation: start}
+	}
+	for i, input := range [][]byte{
+		fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":30,"resets_at":%d},"seven_day":{"used_percentage":40,"resets_at":%d}}}`, shortReset.Unix(), weeklyReset.Unix()),
+		fmt.Appendf(nil, `{"rate_limits":{"seven_day":{"used_percentage":40,"resets_at":%d}}}`, weeklyReset.Unix()),
+		fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":99,"resets_at":%d}}}`, start.Unix()),
+	} {
+		at := start.Add(time.Duration(i+1) * time.Minute)
+		if _, err := CaptureStatuslineUsage(input, at, destination); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes((Claude{}).UsageRecordPath(dir), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reading, ok := (Claude{}).LocalStatuslineUsage(dir, "owner", start, weeklyReset)
+	if !ok || len(reading.Windows) != 0 || reading.Omitted != nil || len(reading.ElapsedOmissions) != 2 {
+		t.Fatalf("the delayed callback lost a reset or published an elapsed reading: %+v, %t", reading, ok)
+	}
+	for i, want := range []struct {
+		id    string
+		reset time.Time
+	}{
+		{constants.UsageWindowFiveHour, shortReset}, {constants.UsageWindowSevenDay, weeklyReset},
+	} {
+		evidence := reading.ElapsedOmissions[i]
+		if evidence.ID != want.id || !evidence.ResetsAt.Equal(want.reset) || !evidence.RecordedAt.Equal(start.Add(time.Minute)) {
+			t.Errorf("unexpected original reset evidence: %+v", evidence)
+		}
+	}
+}
+
 func TestLocalUsageDiscardsReplacedFile(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, usageExactFile)
@@ -324,6 +361,95 @@ func TestUsageHomeIsTheConfigDir(t *testing.T) {
 	env := adapter.Env{Home: "/tmp/home", Getenv: func(string) string { return "" }}
 	if got, want := (Claude{}).UsageHome(env), "/tmp/home/.claude"; got != want {
 		t.Fatalf("UsageHome = %s, want %s", got, want)
+	}
+}
+
+func TestOwnedStatuslinePreservesOpenPeriodOnElapsedReplay(t *testing.T) {
+	start := time.Unix(1700000000, 0).UTC()
+	dest := StatuslineDestination{Dir: t.TempDir(), Owner: "main", Generation: start.Add(-time.Hour)}
+	const omitted = -1
+	for i, step := range []struct {
+		used, reset, wantUsed, wantReset, wantReceipt int
+	}{
+		{89, 1, 89, 1, 0},
+		{4, 1000, 4, 1000, 1},
+		{89, 1, 4, 1000, 1}, // Delayed callback from the elapsed period.
+		{7, 500, 7, 500, 3}, // Earlier deadline that is still open.
+		{omitted, 0, omitted, 500, 3},
+		{89, 1, omitted, 500, 3}, // Delayed callback cannot republish the omitted window.
+	} {
+		now := start.Add(time.Duration(i) * time.Second)
+		weekly := 30 + i
+		input := []byte(`{"rate_limits":{`)
+		if step.used != omitted {
+			input = fmt.Appendf(input, `"five_hour":{"used_percentage":%d,"resets_at":%d},`, step.used, start.Unix()+int64(step.reset))
+		}
+		input = fmt.Appendf(input, `"seven_day":{"used_percentage":%d,"resets_at":%d}}}`, weekly, start.AddDate(0, 0, 7).Unix())
+		got, err := CaptureStatuslineUsage(input, now, func() StatuslineDestination { return dest })
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored, ok := (Claude{}).LocalStatuslineUsage(dest.Dir, dest.Owner, dest.Generation, now)
+		if !ok {
+			t.Fatalf("step %d: missing statusline record", i)
+		}
+		wantReceipt := start.Add(time.Duration(step.wantReceipt) * time.Second)
+		if step.wantUsed == omitted {
+			if len(got.Windows) != 1 || len(stored.Windows) != 1 || stored.Windows[0].ID != constants.UsageWindowSevenDay ||
+				stored.Windows[0].UsedPercent != float64(weekly) || !stored.WindowRecordedAt[constants.UsageWindowSevenDay].Equal(now) ||
+				stored.Omitted == nil || stored.Omitted.UsedPercent != 7 || !stored.Omitted.RecordedAt.Equal(wantReceipt) ||
+				stored.Omitted.ResetsAt.Unix() != start.Unix()+int64(step.wantReset) {
+				t.Fatalf("step %d: expected only the weekly window and a five-hour fallback, got %+v", i, stored)
+			}
+			continue
+		}
+		for _, reading := range []usagelimit.Reading{got, stored.Reading} {
+			if len(reading.Windows) != 2 || reading.Windows[0].UsedPercent != float64(step.wantUsed) ||
+				reading.Windows[0].ResetsAt.Unix() != start.Unix()+int64(step.wantReset) || reading.Windows[1].UsedPercent != float64(weekly) {
+				t.Fatalf("step %d: windows %+v", i, reading.Windows)
+			}
+		}
+		if !stored.WindowRecordedAt[constants.UsageWindowFiveHour].Equal(wantReceipt) ||
+			!stored.WindowRecordedAt[constants.UsageWindowSevenDay].Equal(now) {
+			t.Fatalf("step %d: receipts %+v", i, stored.WindowRecordedAt)
+		}
+	}
+}
+
+func TestOwnedStatuslinePreservesPublishedWindowWhenLineageDisagrees(t *testing.T) {
+	now := time.Unix(1700000000, 0).UTC()
+	reset := now.Add(time.Hour + 250*time.Millisecond)
+	elapsed := now.Add(-time.Second)
+	for _, tc := range []struct {
+		name, last       string
+		generationOffset time.Duration
+		wantUsed         float64
+		wantReset        time.Time
+	}{
+		{"missing lineage percentage", "", 0, 4, reset},
+		{"different lineage percentage", `,"last":77`, 0, 4, reset},
+		{"replaced registration", `,"last":77`, time.Second, 89, elapsed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dest := StatuslineDestination{Dir: t.TempDir(), Owner: "main", Generation: now.Add(-time.Hour)}
+			record := (Claude{}).UsageRecordPath(dest.Dir)
+			previous := fmt.Appendf(nil, `{"schemaVersion":2,"owner":"main","fiveHour":{"usedPercent":4,"resetsAt":%d},"statusline":{"generation":%q,"fiveHour":{"reset":%d,"receivedAt":%q%s}}}`,
+				reset.UnixMilli(), dest.Generation.Format(time.RFC3339), reset.Unix(), now.Add(-time.Minute).Format(time.RFC3339), tc.last)
+			if err := os.WriteFile(record, previous, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			dest.Generation = dest.Generation.Add(tc.generationOffset)
+			input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":89,"resets_at":%d},"seven_day":{"used_percentage":20,"resets_at":%d}}}`,
+				elapsed.Unix(), now.Add(24*time.Hour).Unix())
+			if _, err := CaptureStatuslineUsage(input, now, func() StatuslineDestination { return dest }); err != nil {
+				t.Fatal(err)
+			}
+			stored, ok := (Claude{}).LocalStatuslineUsage(dest.Dir, dest.Owner, dest.Generation, now)
+			if !ok || len(stored.Windows) != 2 || stored.Windows[0].UsedPercent != tc.wantUsed || !stored.Windows[0].ResetsAt.Equal(tc.wantReset) ||
+				!stored.WindowRecordedAt[constants.UsageWindowFiveHour].IsZero() || stored.Windows[1].UsedPercent != 20 {
+				t.Fatalf("elapsed callback changed the usable reading or promoted unusable timing: %+v", stored)
+			}
+		})
 	}
 }
 

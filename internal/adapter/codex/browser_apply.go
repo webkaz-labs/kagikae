@@ -82,7 +82,8 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 		if !managedBrowserBuild.MatchString(product) {
 			return managedBrowserApplyUnconfirmed{}
 		}
-		if !strings.HasSuffix(product, "/0.172.0") {
+		_, version, _ := strings.Cut(product, "/")
+		if version != "0.172.0" && version != "0.173.0" {
 			unsupported = true
 			return ErrManagedCodexBrowserApplyUnsupported
 		}

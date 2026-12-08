@@ -34,21 +34,37 @@ func TestAutomaticRenewalDecodesPendingBrowserAccounts(t *testing.T) {
 	}
 }
 
+const ordinaryClaudeReloginGenerationJSON = `,"ordinary_relogin_generation":"2026-11-16T08:00:00.123456789Z"`
+
 func TestOrdinaryClaudeReloginReportKeepsBrowserHandoffSeparate(t *testing.T) {
-	raw := []byte(`{"schema_version":1,"status":"active","running":false,"pending_browser_accounts":["side"],"ordinary_relogin_account":"main"}`)
-	report, ok := decodeToolAutomaticRenewal(raw, true)
-	if !ok || report.ordinaryReloginAccount != "main" || !reflect.DeepEqual(report.pendingBrowserAccounts, []string{"side"}) {
-		t.Fatalf("ordinary and managed handoffs overlapped: %+v, valid = %v", report, ok)
+	const base = `{"schema_version":1,"status":"active","running":false,"pending_browser_accounts":["side"]`
+	const named = base + `,"ordinary_relogin_account":"main"`
+	const raw = named + ordinaryClaudeReloginGenerationJSON + "}"
+	for _, tc := range []struct {
+		wire       string
+		generation time.Time
+	}{
+		{named + "}", time.Time{}},
+		{raw, time.Date(2026, 11, 16, 8, 0, 0, 123456789, time.UTC)},
+	} {
+		report, ok := decodeToolAutomaticRenewal([]byte(tc.wire), true)
+		if !ok || report.ordinaryReloginAccount != "main" || !report.ordinaryReloginGeneration.Equal(tc.generation) ||
+			!reflect.DeepEqual(report.pendingBrowserAccounts, []string{"side"}) {
+			t.Fatalf("decoded ordinary and managed handoffs: %+v, valid = %v", report, ok)
+		}
 	}
 	for _, invalid := range []string{
-		strings.Replace(string(raw), "main", "../main", 1),
-		strings.Replace(string(raw), "active", "disabled", 1),
+		strings.Replace(raw, "main", "../main", 1),
+		strings.Replace(raw, "active", "disabled", 1),
+		base + ordinaryClaudeReloginGenerationJSON + "}",
+		named + `,"ordinary_relogin_generation":"yesterday"}`,
+		named + `,"ordinary_relogin_generation":null}`,
 	} {
 		if _, ok := decodeToolAutomaticRenewal([]byte(invalid), true); ok {
 			t.Fatalf("accepted invalid ordinary re-login notice: %s", invalid)
 		}
 	}
-	if _, ok := decodeToolAutomaticRenewal(raw, false); ok {
+	if _, ok := decodeToolAutomaticRenewal([]byte(raw), false); ok {
 		t.Fatal("Codex accepted a Claude-specific re-login notice")
 	}
 }
@@ -98,6 +114,8 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	updates := make(chan func(), 2)
 	ordinaryDeadlineRequests := make(chan bool, 3)
 	observationRevoked, statusFailed := false, false
+	initialDeadline := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	reportedDeadline := initialDeadline
 	app.Publish = func(update func()) { updates <- update }
 	reader, err := NewReader("/fixture/bin/kae", func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 		raw := `{"schema_version":1,"status":"enabled","running":true}`
@@ -106,14 +124,16 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 			if statusFailed {
 				return runner.ReadResult{}, errRead
 			}
-			raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"]}`
-			if request.IncludeOrdinaryDeadline {
-				raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"],"ordinary_store_deadline":"2026-12-19T12:00:00Z","ordinary_store_account":"main"` + ordinaryClaudeGenerationJSON + "}"
-			} else if !observationRevoked {
-				raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"],"ordinary_store_observation_allowed":true}`
-			} else {
-				raw = `{"schema_version":1,"status":"active","running":true,"ordinary_store_deadline":"2026-12-20T12:00:00Z"}`
+			raw = `{"schema_version":1,"status":"active","running":true,"pending_browser_accounts":["side"]`
+			switch {
+			case !observationRevoked && !request.IncludeOrdinaryDeadline:
+				raw += `,"ordinary_store_observation_allowed":true`
+			case !observationRevoked && !reportedDeadline.IsZero():
+				raw += fmt.Sprintf(`,"ordinary_store_deadline":%q,"ordinary_store_account":"main"`, reportedDeadline.Format(time.RFC3339)) + ordinaryClaudeGenerationJSON
+			case !request.IncludeOrdinaryDeadline:
+				raw += `,"ordinary_store_deadline":"2026-12-20T12:00:00Z"`
 			}
+			raw += "}"
 		}
 		return runner.ReadResult{Stdout: []byte(raw)}, nil
 	})
@@ -144,58 +164,100 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 		len(app.automaticRenewal.report.pendingBrowserAccounts) != 0 {
 		t.Fatal("refocusing did not update the correct provider's pending approval")
 	}
-	assertDateRead := func(want bool) {
+	assertProbe := func(want bool) {
 		t.Helper()
-		drainCollection(t, updates, func() bool { return app.automaticRenewal.request == nil && app.claudeRenewal.request == nil })
 		select {
 		case got := <-ordinaryDeadlineRequests:
-			estimate := app.claudeRenewal.report.ordinaryStore
-			if got != want || estimate.account != "main" ||
-				!estimate.deadline.Equal(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)) ||
-				!estimate.generation.Equal(time.Date(2026, 11, 16, 8, 0, 0, 123456789, time.UTC)) {
-				t.Fatalf("date probe request = %v, estimate = %+v, want reader opt-in %v with a paired date", got, estimate, want)
+			if got != want {
+				t.Fatalf("date probe request = %v, want reader opt-in %v", got, want)
 			}
 		default:
 			t.Fatal("missing Claude status request")
 		}
 	}
-	assertDateRead(true)
+	assertEstimate := func(want time.Time) {
+		t.Helper()
+		estimate := app.claudeRenewal.report.ordinaryStore
+		if estimate.account != "main" || !estimate.deadline.Equal(want) ||
+			!estimate.generation.Equal(time.Date(2026, 11, 16, 8, 0, 0, 123456789, time.UTC)) {
+			t.Fatalf("ordinary estimate = %+v, want %v for the same registration", estimate, want)
+		}
+	}
+	finishRead := func(wantProbe bool) {
+		t.Helper()
+		drainCollection(t, updates, func() bool { return app.automaticRenewal.request == nil && app.claudeRenewal.request == nil })
+		assertProbe(wantProbe)
+	}
+	finishRead(true)
+	assertEstimate(initialDeadline)
 	app.setManagementSection(managementApp)
-	assertDateRead(false)
+	finishRead(false)
+	assertEstimate(initialDeadline)
 
 	present := func() {
 		app.HideOverview()
 		app.PresentOverview()
 	}
-	assertCleared := func(wantFailed bool) {
+	reportedDeadline = initialDeadline.Add(-24 * time.Hour)
+	present()
+	assertEstimate(initialDeadline)
+	finishRead(true)
+	assertEstimate(reportedDeadline)
+
+	assertCleared := func(wantProbe, wantFailed bool) {
 		t.Helper()
-		drainCollection(t, updates, func() bool { return app.automaticRenewal.request == nil && app.claudeRenewal.request == nil })
-		select {
-		case got := <-ordinaryDeadlineRequests:
-			r := &app.claudeRenewal
-			if got || r.report.ordinaryStore != (ordinaryClaudeStoreEstimate{}) || r.failed != wantFailed || r.report.status != "active" {
-				t.Fatalf("status left ordinary evidence or changed managed renewal: probe=%v report=%+v failed=%v", got, r.report, r.failed)
-			}
-		default:
-			t.Fatal("missing Claude status request")
+		finishRead(wantProbe)
+		r := &app.claudeRenewal
+		if r.report.ordinaryStore != (ordinaryClaudeStoreEstimate{}) || r.failed != wantFailed || r.report.status != "active" {
+			t.Fatalf("status left ordinary evidence or changed managed renewal: report=%+v failed=%v", r.report, r.failed)
 		}
 	}
 	observationRevoked = true
-	present()
-	assertCleared(false)
+	app.setManagementSection(managementApp)
+	assertCleared(false, false)
 	observationRevoked = false
 	present()
-	assertDateRead(true)
-	statusFailed = true
+	finishRead(true)
+	assertEstimate(reportedDeadline)
+
+	app.Now = func() time.Time { return testNow.Add(2 * time.Minute) }
+	app.requestToolAutomaticRenewal(&app.claudeRenewal, "status")
+	priorRequest := app.claudeRenewal.request
+	var priorPresentationUpdate func()
+	select {
+	case priorPresentationUpdate = <-updates:
+	case <-time.After(3 * time.Second):
+		t.Fatal("missing queued status response from prior presentation")
+	}
+	assertProbe(true)
+	previousDeadline := reportedDeadline
+	reportedDeadline = time.Time{}
 	present()
-	assertCleared(true)
+	if app.claudeRenewal.request == nil || app.claudeRenewal.request == priorRequest {
+		t.Fatal("queued status from the prior presentation displaced the new read")
+	}
+	assertEstimate(previousDeadline)
+	assertCleared(true, false)
+	priorPresentationUpdate()
+	if got := app.ordinaryClaudeStoreDeadline(); !got.IsZero() {
+		t.Fatalf("queued status from the prior presentation restored deadline %v", got)
+	}
+	reportedDeadline = initialDeadline
+	present()
+	finishRead(true)
+	assertEstimate(initialDeadline)
+	statusFailed = true
+	app.setManagementSection(managementApp)
+	assertCleared(false, true)
 	statusFailed = false
 	present()
-	assertDateRead(true)
+	finishRead(true)
+	assertEstimate(initialDeadline)
 }
 
-func TestOrdinaryClaudeStoreDeadlineRevalidatesReplacementInventory(t *testing.T) {
-	const raw = `{"schema_version":1,"status":"active","running":false,"ordinary_store_deadline":"2026-12-19T12:00:00Z","ordinary_store_account":"main"` + ordinaryClaudeGenerationJSON + "}"
+func TestOrdinaryClaudeStoreRevalidatesReplacementInventory(t *testing.T) {
+	const raw = `{"schema_version":1,"status":"active","running":false,"ordinary_relogin_account":"main","pending_browser_accounts":["side"],"ordinary_store_deadline":"2026-12-19T12:00:00Z","ordinary_store_account":"main"` +
+		ordinaryClaudeGenerationJSON + ordinaryClaudeReloginGenerationJSON + "}"
 	generation := quotaRecordTime{Time: time.Date(2026, 11, 16, 8, 0, 0, 123456789, time.UTC)}
 	before := []Account{
 		{Tool: "claude", Name: "main", GlobalMode: "shared", Active: true, QuotaGeneration: generation},
@@ -211,13 +273,20 @@ func TestOrdinaryClaudeStoreDeadlineRevalidatesReplacementInventory(t *testing.T
 		name                          string
 		rows                          []Account
 		initial, switchBack, preserve bool
+		legacy                        bool
 	}{
 		{name: "switch away and back", rows: switchClaude, switchBack: true},
 		{name: "same alias recaptured", rows: recapture},
 		{name: "Codex switch", rows: switchCodex, preserve: true},
 		{name: "first inventory", rows: before, initial: true, preserve: true},
+		{name: "first inventory recaptured", rows: recapture, initial: true},
+		{name: "legacy reminder", rows: before, initial: true, preserve: true, legacy: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			wire := raw
+			if tc.legacy {
+				wire = strings.Replace(wire, ordinaryClaudeReloginGenerationJSON, "", 1)
+			}
 			a := testApp()
 			t.Cleanup(a.Close)
 			a.live = true
@@ -231,7 +300,7 @@ func TestOrdinaryClaudeStoreDeadlineRevalidatesReplacementInventory(t *testing.T
 				if !request.IncludeOrdinaryDeadline || !slices.Equal(request.Args, []string{"relogin", "--automatic", "status", "claude", "--json"}) {
 					t.Errorf("unexpected estimate request: %+v", request)
 				}
-				return runner.ReadResult{Stdout: []byte(raw)}, nil
+				return runner.ReadResult{Stdout: []byte(wire)}, nil
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -241,7 +310,7 @@ func TestOrdinaryClaudeStoreDeadlineRevalidatesReplacementInventory(t *testing.T
 				t.Error("inventory replacement attempted an automatic renewal write")
 				return runner.ReadResult{}, errRead
 			})
-			report, ok := decodeToolAutomaticRenewal([]byte(raw), true)
+			report, ok := decodeToolAutomaticRenewal([]byte(wire), true)
 			if !ok {
 				t.Fatal("invalid test status fixture")
 			}
@@ -258,7 +327,25 @@ func TestOrdinaryClaudeStoreDeadlineRevalidatesReplacementInventory(t *testing.T
 			if tc.switchBack {
 				a.replaceOverviewRows(slices.Clone(before))
 			}
+			if !tc.preserve && a.ordinaryClaudeReloginDue(a.Accounts[0]) {
+				t.Fatal("account inventory changed but the previous ordinary login still prompted for re-login")
+			}
 			publish()
+			if !slices.Equal(renewal.report.pendingBrowserAccounts, []string{"side"}) {
+				t.Fatalf("the independent managed browser handoff changed: %v", renewal.report.pendingBrowserAccounts)
+			}
+			if want := tc.preserve && !tc.legacy; a.ordinaryClaudeReloginDue(a.Accounts[0]) != want {
+				t.Fatalf("ordinary re-login reminder after a queued status result did not match %v", want)
+			}
+			if tc.initial && !tc.preserve {
+				if a.ordinaryClaudeReloginDue(before[0]) || !a.ordinaryClaudeRowDeadline(a.Accounts[0]).IsZero() {
+					t.Fatal("old account row or new registration used previous registration evidence")
+				}
+				if !a.ordinaryClaudeStoreDeadline().Equal(report.ordinaryStore.deadline) {
+					t.Fatal("the generic ordinary deadline was lost along with the account binding")
+				}
+				return
+			}
 			if tc.preserve {
 				if at := a.ordinaryClaudeRowDeadline(a.Accounts[0]); !at.Equal(report.ordinaryStore.deadline) ||
 					!renewal.ordinaryDeadlineReadAt.Equal(testNow) {

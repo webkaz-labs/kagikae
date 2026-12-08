@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"context"
 	"slices"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -11,6 +13,322 @@ import (
 type quotaHistoryOwner struct {
 	toolAccount
 	generation string
+}
+
+type quotaPreviousPeriod struct {
+	Window     usagelimit.Window `json:"window"`
+	ObservedAt time.Time         `json:"observed_at"`
+}
+
+type claudePreviousReceipt struct {
+	quotaPreviousPeriod
+	CapturedAt time.Time `json:"captured_at"`
+}
+
+type claudeHistoryCutoff struct {
+	CapturedAt       time.Time `json:"captured_at"`
+	ObservedAt       time.Time `json:"observed_at"`
+	LatestResponseAt time.Time `json:"latest_response_at,omitzero"`
+}
+
+func (entry usageEntry) claudeHistoryCutoff(capturedAt time.Time) time.Time {
+	cutoff := entry.ClaudeHistoryCutoff
+	if entry.Tool == constants.ToolClaude && cutoff != nil && !capturedAt.IsZero() &&
+		cutoff.CapturedAt.Equal(capturedAt) && !cutoff.ObservedAt.Before(capturedAt) {
+		return cutoff.ObservedAt
+	}
+	return time.Time{}
+}
+
+func (entry usageEntry) claudeAcquisitionFrontier(capturedAt time.Time) time.Time {
+	frontier := entry.claudeHistoryCutoff(capturedAt)
+	if !frontier.IsZero() && entry.ClaudeHistoryCutoff.LatestResponseAt.After(frontier) {
+		frontier = entry.ClaudeHistoryCutoff.LatestResponseAt
+	}
+	if entry.CapturedAt.Equal(capturedAt) && verifiedClaudeReceipt(entry, entry.SnapshotAt) && entry.ResponseAt.After(frontier) {
+		frontier = entry.ResponseAt
+	}
+	add := func(p *claudePreviousReceipt) {
+		if p == nil || !p.CapturedAt.Equal(capturedAt) || !p.ObservedAt.After(frontier) {
+			return
+		}
+		validationAt := p.ObservedAt
+		if entry.SnapshotAt.After(validationAt) {
+			validationAt = entry.SnapshotAt
+		}
+		if entry.validClaudePreviousReceipt(p, validationAt) {
+			frontier = p.ObservedAt
+		}
+	}
+	add(entry.ClaudePreviousPeriod)
+	for i := range entry.ClaudePreviousPeriods {
+		add(&entry.ClaudePreviousPeriods[i])
+	}
+	return frontier
+}
+
+func claudeQuotaPeriod(id string) (slot, minutes int) {
+	switch id {
+	case constants.UsageWindowFiveHour:
+		return 0, 300
+	case constants.UsageWindowSevenDay:
+		return 1, 10080
+	default:
+		return 0, 0
+	}
+}
+
+func (p *quotaPreviousPeriod) usableAt(now time.Time) bool {
+	return p != nil && !p.ObservedAt.IsZero() && !p.ObservedAt.After(now) && now.Sub(p.ObservedAt) < quotaHistoryRetention
+}
+
+func (entry usageEntry) validClaudePreviousReceipt(p *claudePreviousReceipt, now time.Time) bool {
+	if entry.Tool != constants.ToolClaude || p == nil || p.CapturedAt.IsZero() ||
+		p.ObservedAt.Before(p.CapturedAt) || !p.usableAt(now) {
+		return false
+	}
+	if entry.Origin == constants.UsageOriginRemote &&
+		(!verifiedClaudeReceipt(entry, now) || !p.CapturedAt.Equal(entry.CapturedAt) || p.ObservedAt.After(entry.ResponseAt)) {
+		return false
+	}
+	_, minutes := claudeQuotaPeriod(p.Window.ID)
+	return minutes != 0 && p.Window.Minutes == minutes && usagelimit.ValidPercent(p.Window.UsedPercent) && !p.Window.ResetsAt.IsZero()
+}
+
+func (entry usageEntry) previousClaudePeriods(capturedAt, now time.Time) (periods [2]quotaPreviousPeriod) {
+	add := func(p *claudePreviousReceipt) {
+		if entry.validClaudePreviousReceipt(p, now) && p.CapturedAt.Equal(capturedAt) {
+			slot, _ := claudeQuotaPeriod(p.Window.ID)
+			if !p.ObservedAt.Before(periods[slot].ObservedAt) {
+				periods[slot] = p.quotaPreviousPeriod
+			}
+		}
+	}
+	add(entry.ClaudePreviousPeriod)
+	for i := range entry.ClaudePreviousPeriods {
+		add(&entry.ClaudePreviousPeriods[i])
+	}
+	return periods
+}
+
+func (cache *usageCache) previousClaudePeriods(acc account.Account, now time.Time) [2]quotaPreviousPeriod {
+	if acc.Tool != constants.ToolClaude || !canonicalClaudeQuotaCapture(acc) {
+		return [2]quotaPreviousPeriod{}
+	}
+	entry, _ := cache.byAccount(acc.Tool, acc.Name)
+	return entry.previousClaudePeriods(acc.CapturedAt, now)
+}
+
+func (entry *usageEntry) recordClaudePreviousPeriods(prior usageEntry, received []usagelimit.Window) {
+	now := entry.ResponseAt
+	if !verifiedClaudeReceipt(*entry, entry.SnapshotAt) {
+		return
+	}
+	if len(entry.Windows) == 0 {
+		entry.ClaudeHistoryCutoff = &claudeHistoryCutoff{CapturedAt: entry.CapturedAt, ObservedAt: now}
+	} else if cutoff := prior.claudeHistoryCutoff(entry.CapturedAt); !cutoff.IsZero() {
+		entry.ClaudeHistoryCutoff = &claudeHistoryCutoff{
+			CapturedAt: entry.CapturedAt, ObservedAt: cutoff, LatestResponseAt: now,
+		}
+	}
+	periods := prior.previousClaudePeriods(entry.CapturedAt, now)
+	if entry.CapturedAt.Equal(prior.CapturedAt) && verifiedClaudeReceipt(prior, now) && now.After(prior.ResponseAt) {
+		for _, w := range prior.Windows {
+			slot, minutes := claudeQuotaPeriod(w.ID)
+			if minutes != 0 && w.Minutes == minutes && usagelimit.ValidPercent(w.UsedPercent) &&
+				!w.ResetsAt.IsZero() && (w.ResetsAt.After(now) || len(entry.Windows) == 0) &&
+				now.Sub(prior.ResponseAt) < quotaHistoryRetention {
+				periods[slot] = quotaPreviousPeriod{Window: w, ObservedAt: prior.ResponseAt}
+			}
+		}
+	}
+	for _, w := range received {
+		slot, minutes := claudeQuotaPeriod(w.ID)
+		if minutes == 0 {
+			continue
+		}
+		periods[slot] = quotaPreviousPeriod{}
+		if !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+			periods[slot] = quotaPreviousPeriod{Window: w, ObservedAt: now}
+		}
+	}
+	entry.setClaudePreviousPeriods(periods, entry.CapturedAt)
+}
+
+func (entry *usageEntry) setClaudePreviousPeriods(periods [2]quotaPreviousPeriod, capturedAt time.Time) {
+	var receipts []claudePreviousReceipt
+	for _, period := range periods {
+		if !period.ObservedAt.IsZero() {
+			receipts = append(receipts, claudePreviousReceipt{quotaPreviousPeriod: period, CapturedAt: capturedAt})
+		}
+	}
+	entry.ClaudePreviousPeriod, entry.ClaudePreviousPeriods = nil, nil
+	if len(receipts) == 1 {
+		entry.ClaudePreviousPeriod = &receipts[0]
+	} else {
+		entry.ClaudePreviousPeriods = receipts
+	}
+}
+
+func (cache *usageCache) keepClaudeProviderSiblings(acc account.Account, provider usageEntry, now time.Time) {
+	for i := range cache.Entries {
+		local := &cache.Entries[i]
+		if local.Tool != acc.Tool || local.Account != acc.Name || local.Origin != constants.UsageOriginLocal {
+			continue
+		}
+		periods := local.previousClaudePeriods(acc.CapturedAt, now)
+		for _, window := range provider.Windows {
+			if slices.ContainsFunc(local.Windows, func(w usagelimit.Window) bool { return w.ID == window.ID }) {
+				continue
+			}
+			receipt := claudePreviousReceipt{
+				quotaPreviousPeriod: quotaPreviousPeriod{Window: window, ObservedAt: provider.ResponseAt},
+				CapturedAt:          acc.CapturedAt,
+			}
+			slot, _ := claudeQuotaPeriod(window.ID)
+			if provider.validClaudePreviousReceipt(&receipt, now) && !receipt.ObservedAt.Before(periods[slot].ObservedAt) {
+				periods[slot] = receipt.quotaPreviousPeriod
+			}
+		}
+		local.setClaudePreviousPeriods(periods, acc.CapturedAt)
+		return
+	}
+}
+
+func withClaudePreviousPeriods(history, receipts [2]quotaPreviousPeriod, now time.Time) [2]quotaPreviousPeriod {
+	for slot, receipt := range receipts {
+		if receipt.usableAt(now) && !receipt.ObservedAt.Before(history[slot].ObservedAt) {
+			history[slot] = receipt
+		}
+	}
+	return history
+}
+
+// Previous periods carry saved provider evidence for display. A newer
+// observation of the same window also supersedes an older, later reset.
+func previousClaudePeriods(samples []quotaHistorySample, now time.Time) map[quotaHistoryOwner][2]quotaPreviousPeriod {
+	result := make(map[quotaHistoryOwner][2]quotaPreviousPeriod)
+	for _, point := range samples {
+		if point.Tool != constants.ToolClaude || point.AccountGeneration == "" || point.At.After(now) ||
+			now.Sub(point.At) >= quotaHistoryRetention {
+			continue
+		}
+		capturedAt, err := time.Parse(time.RFC3339Nano, point.AccountGeneration)
+		if err != nil || capturedAt.IsZero() || point.At.Before(capturedAt) {
+			continue
+		}
+		window := point.Window
+		slot, minutes := claudeQuotaPeriod(window.ID)
+		if minutes == 0 {
+			continue
+		}
+		window.Minutes = minutes
+		key := quotaHistoryOwner{toolAccount{point.Tool, point.Account}, point.AccountGeneration}
+		periods := result[key]
+		if point.At.After(periods[slot].ObservedAt) {
+			periods[slot] = quotaPreviousPeriod{Window: window, ObservedAt: point.At.UTC()}
+			result[key] = periods
+		}
+	}
+	return result
+}
+
+func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineResets []quotaPreviousPeriod, usage *usageJSON, now time.Time, human bool) []quotaPreviousPeriod {
+	for _, statuslineReset := range statuslineResets {
+		if !statuslineReset.usableAt(now) || statuslineReset.Window.ResetsAt.After(now) {
+			continue
+		}
+		slot, _ := claudeQuotaPeriod(statuslineReset.Window.ID)
+		if periods[slot].ObservedAt.IsZero() {
+			periods[slot] = statuslineReset
+		}
+	}
+	usage = usage.withCurrentStatuslineFallback(now)
+	var missing []quotaPreviousPeriod
+	for _, period := range periods {
+		if period.ObservedAt.IsZero() || period.Window.ResetsAt.IsZero() {
+			continue
+		}
+		id := period.Window.ID
+		if usage != nil && (slices.ContainsFunc(usage.Windows, func(w usagelimit.Window) bool { return w.ID == id }) ||
+			slices.ContainsFunc(usage.Conflicts, func(c usagelimit.WindowConflict) bool {
+				return c.ID == id && c.ResetsAt.After(now) &&
+					(!human || !period.Window.ResetsAt.After(now) || !matchesStatuslineReset(period.Window, id, c.ResetsAt))
+			}) ||
+			usage.StatuslineFallback != nil && usage.StatuslineFallback.ID == id) {
+			continue
+		}
+		missing = append(missing, period)
+	}
+	return missing
+}
+
+func displayQuotaEvidence(usage *usageJSON, previous []quotaPreviousPeriod, now time.Time) ([]usagelimit.WindowConflict, []quotaPreviousPeriod) {
+	if usage == nil {
+		return nil, previous
+	}
+	if len(usage.Conflicts) == 0 || len(previous) == 0 {
+		return usage.Conflicts, previous
+	}
+	previous = slices.Clone(previous)
+	conflicts := slices.DeleteFunc(slices.Clone(usage.Conflicts), func(conflict usagelimit.WindowConflict) bool {
+		index := slices.IndexFunc(previous, func(period quotaPreviousPeriod) bool {
+			return period.usableAt(now) && matchesStatuslineReset(period.Window, conflict.ID, conflict.ResetsAt)
+		})
+		if index < 0 {
+			return false
+		}
+		window := &previous[index].Window
+		if !conflict.ResetsAt.After(now) && conflict.ResetsAt.Before(window.ResetsAt) {
+			window.ResetsAt = conflict.ResetsAt
+		}
+		return true
+	})
+	return conflicts, previous
+}
+
+func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountItem, captured []account.Account, usages map[toolAccount]usageView,
+	cache usageCache, now time.Time, includeGeneration, includeForecasts bool,
+) {
+	human, _ := ctx.Value(statuslineLineageKey{}).(bool)
+	var projected map[quotaHistoryOwner][]usagelimit.Forecast
+	var previous map[quotaHistoryOwner][2]quotaPreviousPeriod
+	if includeForecasts || slices.ContainsFunc(captured, func(acc account.Account) bool { return acc.Tool == constants.ToolClaude }) {
+		if history, err := readQuotaHistory(app.quotaHistoryFile(), now); err == nil {
+			if includeForecasts {
+				projected = overviewQuotaHistory(history.Samples, now)
+			}
+			previous = previousClaudePeriods(history.Samples, now)
+		}
+	}
+	for i, acc := range captured {
+		key := quotaHistoryOwner{toolAccount{acc.Tool, acc.Name}, accountGeneration(acc.CapturedAt)}
+		items[i].QuotaHistory = projected[key]
+		periods := withClaudePreviousPeriods(previous[key], cache.previousClaudePeriods(acc, now), now)
+		items[i].QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, usages[key.toolAccount].statuslineResets, items[i].Usage, now, human)
+		if includeGeneration || len(items[i].QuotaPreviousPeriods) > 0 {
+			items[i].QuotaGeneration = key.generation
+		}
+	}
+}
+
+func (r *quotaSnapshot) addPreviousClaudePeriods(samples []quotaHistorySample, human bool) {
+	if r.clockReversed {
+		return
+	}
+	previous := previousClaudePeriods(samples, r.ObservedAt)
+	for i := range r.Accounts {
+		row := &r.Accounts[i]
+		if row.State == constants.ForecastClockReversed || row.State == constants.QuotaCredentialChanged {
+			continue
+		}
+		key := quotaHistoryOwner{toolAccount{row.Tool, row.Account}, row.generation}
+		periods := withClaudePreviousPeriods(previous[key], row.claudePreviousPeriods, r.ObservedAt)
+		row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, row.statuslineResets, row.Usage, r.ObservedAt, human)
+		if len(row.QuotaPreviousPeriods) > 0 {
+			row.QuotaGeneration = row.generation
+		}
+	}
 }
 
 func overviewQuotaHistory(samples []quotaHistorySample, now time.Time) map[quotaHistoryOwner][]usagelimit.Forecast {

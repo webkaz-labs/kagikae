@@ -16,6 +16,9 @@ var ErrChanged = l10n.Errorf("integration changed; preview again")
 
 var ErrUnsafe = l10n.Errorf("integration is not a supported regular file")
 
+// MaxFileBytes bounds an integration file that Read will accept.
+const MaxFileBytes = 1024 * 1024
+
 // File retains the observed identity and bytes; none of its contents is a report.
 type File struct {
 	Path    string
@@ -56,11 +59,11 @@ func Read(path string) (File, error) {
 	if err != nil || !os.SameFile(info, opened) {
 		return f, ErrChanged
 	}
-	f.Content, err = io.ReadAll(io.LimitReader(h, 1024*1024+1))
+	f.Content, err = io.ReadAll(io.LimitReader(h, MaxFileBytes+1))
 	if err != nil {
 		return f, err
 	}
-	if len(f.Content) > 1024*1024 {
+	if len(f.Content) > MaxFileBytes {
 		return f, ErrUnsafe
 	}
 	return f, nil
@@ -80,7 +83,7 @@ func (f File) Recheck() error {
 	return nil
 }
 
-// Apply preserves nonempty remainder bytes, or removes the exact observed file.
+// Apply replaces the exact observed file with remainder. A nil remainder removes it.
 // It never removes parent directories or follows a file symlink.
 func (f File) Apply(remainder []byte) error {
 	if err := f.Recheck(); err != nil {
@@ -89,7 +92,7 @@ func (f File) Apply(remainder []byte) error {
 	if !f.Exists || bytes.Equal(f.Content, remainder) {
 		return nil
 	}
-	if len(remainder) == 0 {
+	if remainder == nil {
 		return os.Remove(f.Path)
 	}
 	return patch.WriteFileAtomic(f.Path, remainder, f.info.Mode().Perm())

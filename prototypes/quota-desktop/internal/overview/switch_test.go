@@ -173,6 +173,55 @@ func TestSwitchFixedContract(t *testing.T) {
 	}
 }
 
+func TestSharedSwitchSeparatesOpenSessionAdoption(t *testing.T) {
+	for _, tc := range []struct {
+		name, tool, field string
+		preview, notice   bool
+	}{
+		{"applied captured default", "claude", `,"session_adoption":"unverified"`, false, true},
+		{"older CLI", "claude", "", false, false},
+		{"preview cannot claim adoption", "claude", `,"session_adoption":"unverified"`, true, false},
+		{"applied Codex default", "codex", `,"session_adoption":"unverified"`, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := strings.Replace(switchToolJSON(tc.tool, tc.preview, false), `,"actions":`, tc.field+`,"actions":`, 1)
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(raw)}, nil
+			})
+			result := a.Switcher.execute(t.Context(), switchTarget{Tool: tc.tool, Account: "side"}, tc.preview)
+			if !result.Confirmed || result.Applied == tc.preview || result.SessionAdoptionUnverified != tc.notice {
+				t.Fatalf("wrong default or session status: %+v", result)
+			}
+			if tc.preview {
+				return
+			}
+			a.switchResult = &result
+			notice := a.text("switchSessionAdoptionUnverified")
+			tt := ui.NewTester(a.quickSwitchStatus, 450, 320)
+			status, found := tt.Access(a.text("quickSwitchViewResult"))
+			if !found || !strings.Contains(status.Description, a.text("quickSwitchApplied")) || strings.Contains(status.Description, notice) != tc.notice {
+				t.Fatalf("wrong overview switch report: %+v", status)
+			}
+			if tc.tool == "codex" && !strings.Contains(status.Description, a.text("quickSwitchNoRestart")) {
+				t.Fatal("the session notice hid the Codex restart outcome")
+			}
+			if tc.notice {
+				withNotice := slices.Clone(tt.Image().Pix)
+				result.SessionAdoptionUnverified = false
+				tt.Frame()
+				if slices.Equal(withNotice, tt.Image().Pix) {
+					t.Fatal("the session notice did not affect the visible overview")
+				}
+				result.SessionAdoptionUnverified = true
+			}
+			detail := ui.NewTester(func(c *ui.Context) { a.switchOperation(c, false, nil) }, 450, 320)
+			if !detail.HasText(a.text("switchApplied")) || detail.HasText(notice) != tc.notice {
+				t.Fatalf("wrong operation detail: %v", detail.Texts())
+			}
+		})
+	}
+}
+
 func TestSwitchShowsTypedCodexTurnRefusal(t *testing.T) {
 	for _, reason := range []string{"codex_turn_wait_timeout", "codex_turn_started"} {
 		t.Run(reason, func(t *testing.T) {

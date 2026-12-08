@@ -16,17 +16,19 @@ import (
 const WatchLineLimit = 1 << 20
 
 const (
-	quotaLiveFileStatusEnv    = "KAE_QUOTA_LIVE_FILE_STATUS"
-	quotaLiveFileUsedEnv      = "KAE_QUOTA_LIVE_FILE_USED"
-	quotaProjectionEnv        = "KAE_QUOTA_REFRESH_PROJECTION"
-	quotaRefreshGapsEnv       = "KAE_QUOTA_REFRESH_GAPS"
-	quotaSelectedCodexEnv     = "KAE_QUOTA_SELECTED_CODEX_FILE"
-	quotaManagedCodexEnv      = "KAE_QUOTA_MANAGED_CODEX_FILE"
-	quotaManagedServerEnv     = "KAE_QUOTA_MANAGED_CODEX_SERVER"
-	claudeLoginObservationEnv = "KAE_CLAUDE_LOGIN_OBSERVATION"
-	claudeLoginReasonEnv      = "KAE_CLAUDE_LOGIN_OBSERVATION_REASON"
-	quotaManagedLoginEnv      = "KAE_QUOTA_MANAGED_LOGIN"
-	quotaForecastTrendEnv     = "KAE_QUOTA_FORECAST_TREND"
+	quotaLiveFileStatusEnv        = "KAE_QUOTA_LIVE_FILE_STATUS"
+	quotaLiveFileUsedEnv          = "KAE_QUOTA_LIVE_FILE_USED"
+	quotaProjectionEnv            = "KAE_QUOTA_REFRESH_PROJECTION"
+	quotaRefreshGapsEnv           = "KAE_QUOTA_REFRESH_GAPS"
+	quotaSelectedCodexEnv         = "KAE_QUOTA_SELECTED_CODEX_FILE"
+	quotaManagedCodexEnv          = "KAE_QUOTA_MANAGED_CODEX_FILE"
+	quotaManagedServerEnv         = "KAE_QUOTA_MANAGED_CODEX_SERVER"
+	claudeLoginObservationEnv     = "KAE_CLAUDE_LOGIN_OBSERVATION"
+	claudeLoginReasonEnv          = "KAE_CLAUDE_LOGIN_OBSERVATION_REASON"
+	quotaManagedLoginEnv          = "KAE_QUOTA_MANAGED_LOGIN"
+	quotaSavedCredentialReasonEnv = "KAE_QUOTA_SAVED_CREDENTIAL_REASON"
+	quotaForecastTrendEnv         = "KAE_QUOTA_FORECAST_TREND"
+	quotaPreviousPeriodsEnv       = "KAE_QUOTA_PREVIOUS_PERIODS"
 )
 
 const quotaOverviewHistoryEnv = "KAE_QUOTA_OVERVIEW_HISTORY"
@@ -100,26 +102,31 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 		name, _, _ := strings.Cut(value, "=")
 		return strings.EqualFold(name, quotaLiveFileStatusEnv) || strings.EqualFold(name, quotaLiveFileUsedEnv) ||
 			strings.EqualFold(name, quotaProjectionEnv) || strings.EqualFold(name, quotaRefreshGapsEnv) || strings.EqualFold(name, quotaSelectedCodexEnv) ||
-			strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaOverviewHistoryEnv) ||
+			strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaOverviewHistoryEnv) || strings.EqualFold(name, quotaPreviousPeriodsEnv) ||
+			strings.EqualFold(name, quotaSavedCredentialReasonEnv) ||
 			strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeLoginReasonEnv) ||
-			strings.EqualFold(name, claudeStatuslineLineageEnv) || strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, quotaManagedServerEnv) ||
-			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv)
+			strings.EqualFold(name, claudeStatuslineLineageEnv) || strings.EqualFold(name, claudeStatuslineHistoryEnv) || strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, quotaManagedServerEnv) ||
+			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv) || strings.EqualFold(name, quotaAppServerReceiptEnv)
 	})
 	cmd.Env = append(env, localUsageRecordedAtEnv)
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
-		cmd.Env = append(cmd.Env, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaOverviewHistoryEnv+"=1", claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1")
+		cmd.Env = append(cmd.Env, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaAppServerReceiptEnv+"=1",
+			quotaOverviewHistoryEnv+"=1", quotaPreviousPeriodsEnv+"=1", claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1", claudeStatuslineHistoryEnv+"=1")
 	}
 	if slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, quotaForecastTrendEnv+"=1", quotaManagedLoginEnv+"=1")
 	}
 	shared := slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--codex-shared-file=") })
+	if !shared && !slices.Contains(args, "--local-only") {
+		cmd.Env = append(cmd.Env, quotaSavedCredentialReasonEnv+"=1")
+	}
 	if !shared && !slices.Contains(args, "--codex-live-file") && slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, claudeLoginObservationEnv+"=2", claudeLoginReasonEnv+"=1")
 	}
 	if shared || slices.Contains(args, "--codex-live-file") {
 		cmd.Env = append(cmd.Env, quotaLiveFileStatusEnv+"=1", quotaLiveFileUsedEnv+"=1")
 	} else if withRefresh && slices.Contains(args, "--include-local-usage") {
-		cmd.Env = append(cmd.Env, quotaSelectedCodexEnv+"=1", quotaManagedCodexEnv+"=1", quotaManagedServerEnv+"=1", quotaLiveFileUsedEnv+"=1")
+		cmd.Env = append(cmd.Env, quotaSelectedCodexEnv+"=1", quotaManagedCodexEnv+"=1", quotaManagedServerEnv+"=1", quotaLiveFileStatusEnv+"=1", quotaLiveFileUsedEnv+"=1")
 	}
 	if withRefresh {
 		cmd.Env = append(cmd.Env, quotaProjectionEnv+"=1")

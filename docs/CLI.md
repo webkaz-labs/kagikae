@@ -45,7 +45,7 @@ kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account'
 kae relogin claude <account> [--scope directory|global]  # log in again to the current Claude account
 kae relogin claude <account> --scope shared-config [--json]  # select a login for Claude shared-config
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
-kae relogin codex <account> --browser-login <prepare|apply|discard> [--json]
+kae relogin codex <account> [--scope shared-config|global] --browser-login <prepare|apply|discard> [--json]
 kae relogin codex <account> --device-code [--json]
 kae relogin <claude|codex> <account> --setup-browser [--dry-run] [--json]
 kae relogin <claude|codex> <account> --verify-browser [--json]   # verify the configured Chrome profile
@@ -299,15 +299,17 @@ the live credential ([ADAPTERS.md](ADAPTERS.md) § Resident processes). For a sw
 that writes codex's real home (a shared `use`, explicit or bare), kae reconciles
 them as follows; tools without resident processes are unaffected.
 
-A named shared switch such as `kae use codex side` first checks the real-home
-managed daemon when its socket exists and the command may restart it. Kae waits
-up to five minutes for the threads returned by the daemon to report idle. Just
-before creating a backup, under the switch lock, Kae checks the same daemon and
-its turn status once more. If the socket was absent, it must still be absent.
-Profile switches, hooks, previews, isolated switches and `--no-restart` skip
-both checks.
+A manual shared switch that applies a Codex account checks the real-home
+managed daemon when its socket exists and the command may restart it. This
+includes `kae use codex side`, `kae use side`, and `kae use -P side` when the
+profile selects Codex and is being applied. Kae waits up to five minutes for
+the threads returned by the daemon to report idle. Under the switch lock it
+checks the same daemon and its turn status again before creating a backup. If
+the socket was absent, it must still be absent. Hooks, previews, isolated
+switches and `--no-restart` skip both checks.
 
-These refusals stop the switch before backup, credential or state writes.
+These refusals stop the entire switch, including the other tools in a profile,
+before backup, credential or state writes.
 The command exits with code `10` and reports `unsafe_refused` in JSON with a reason:
 
 - `codex_turn_started` if the final check finds active work.
@@ -558,10 +560,19 @@ a saved session's account, see [Resume a conversation under another account](#re
 
 If your shell already uses `mise activate`, run `kae mise shared-login enable`
 once and open a new shell. The command registers the `claude` and `codex` aliases in
-mise's global `conf.d/kagikae-shared-login.toml`. It needs a version of mise
-with [shell alias support](https://mise.jdx.dev/shell-aliases.html).
+an owned block in mise's global `config.local.toml` (under `MISE_CONFIG_DIR`
+or the XDG mise directory). It needs a version of mise with
+[shell alias support](https://mise.jdx.dev/shell-aliases.html).
+Run `enable` again to migrate a previous `conf.d/kagikae-shared-login.toml`
+registration. Kae removes the exact old fragment after writing the new block.
+Existing settings and unrelated aliases in `config.local.toml` are preserved.
+If either alias is already defined in the local file, conflicts with a
+definition in another global mise file, or the old fragment was customized, the command
+stops so you can reconcile the aliases yourself. With
+`MISE_GLOBAL_CONFIG_FILE` set, use shell startup registration below.
 Use `kae mise shared-login status` to check registration and
-`kae mise shared-login disable` to remove it. A new shell loads the new setting.
+`kae mise shared-login disable` to remove the owned registration and keep
+the local settings file. A new shell loads the new setting.
 All three actions support `--json` with `schema_version` and `enabled`.
 When switching from a startup line using `kae completion --shared-login`,
 remove that line so mise alone controls registration.
@@ -2316,10 +2327,11 @@ job file, `job_binding_missing` for a loaded label without its file, or
 `running` is true only during an observed pass. `unsupported` gives a
 reason such as `unsupported_environment`, `executable_untrusted`, or
 `job_not_registered`. Status is read-only and exits 0. Each pass selects
-one registered Claude account in rotation. For an idle, previously enrolled
+one registered Claude account in rotation. For a previously enrolled
 shared-config store whose owner and path match, the job checks the sign-in
-deadline through official Claude Code. The check can run before a dedicated
-Chrome profile is set up or while a browser attempt is on hold. Browser
+deadline through official Claude Code. The check can run while a managed
+session holds shared leases, before a dedicated Chrome profile is set up
+or while a browser attempt is on hold. Browser
 renewal requires an initialized dedicated Chrome profile and a verified
 deadline within seven days. The job uses the official browser login, checks
 the staged credential and account, and selects the new store only while
@@ -2339,6 +2351,10 @@ command in the re-login panel. Status validates that the default item is
 still the observed revision. Set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=1` on
 a Claude JSON status read for the optional `ordinary_relogin_account` field.
 It names the current ordinary registration only while the reminder applies.
+Set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=3` to also receive the optional
+`ordinary_relogin_generation` registration timestamp with the account. The
+menu-bar app checks both fields against its current inventory before offering
+the command for that registration.
 The managed-store browser handoff remains in `pending_browser_accounts`.
 
 The text status, account listings and the menu-bar status read can also show
@@ -2502,6 +2518,10 @@ Chrome directory. If any of them changes before relogin, kae returns
 `browser_profile_changed` and the user can review the new selection. The native
 confirmation requires this identifier. A newly prepared Codex browser approval
 keeps its binding when applied separately.
+An explicit ordinary Codex `--scope global` preview can also return a Chrome
+review identifier for a file-backed destination. It covers the store and
+registration metadata and the selected profile. `prepare` verifies the current
+credential separately before starting the browser exchange.
 On macOS, an account with a known identity and no configured mapping or dedicated
 profile reports `dedicated: true` with `directory_missing`. A profile that cannot
 be verified is not reported as missing.
@@ -2793,7 +2813,7 @@ even when the account is also used globally or in a bound directory.
   indicates sign-in is needed, the command
   verifies a new browser approval in the configured Chrome profile and a
   temporary store. For a verified terminal-local App Server running stock
-  Codex 0.172.0, it can preserve the previous login, replace the private login
+  Codex 0.172.0 or 0.173.0, it can preserve the previous login, replace the private login
   with the original login owner, and confirm the running server loaded the new
   credential. This requires the running server to retain the matching login
   owner. Other supported browser flows keep the approval in the configured
@@ -2889,7 +2909,7 @@ prepared login for this account in its configured secret backend. Repeating
 Run `kae relogin codex <account> --browser-login apply` within 30 minutes.
 Apply rechecks the target directory and the captured and current credentials,
 then preserves the previous login before applying the prepared one. Verified
-terminal-local servers on stock Codex 0.172.0 can apply without closing their
+terminal-local servers on stock Codex 0.172.0 and 0.173.0 can apply without closing their
 clients. If the command asks you to close the managed store's clients, do so
 and retry before the preparation expires. If the native auth lock is busy,
 retry after the credential update completes. Kae consumes a running-store preparation
@@ -2899,7 +2919,7 @@ another approval if the target or credential changes, or the preparation expires
 `--browser-login discard` to remove a preparation explicitly, including an expired one. Removing
 or renaming the account also discards its preparation.
 
-These actions select the existing `shared-config` store. In JSON, they add
+Without `--scope`, these actions select the existing `shared-config` store. In JSON, they add
 `status` set to `prepared`, `applied`, or `discarded`. New preparations also
 return a `prepared_id`. Clients that apply a specific approval can pass its
 ID with `--browser-login apply:<id>`. If the pending approval
@@ -2921,6 +2941,23 @@ If a managed write fails after kae preserves the previous login, both commands
 include the available `preservation_id` in the JSON error. Check the managed
 login before retrying any unconfirmed outcome, including an interrupted command
 that returns no usable result.
+
+### Prepare an ordinary Codex browser login
+
+`kae relogin codex <account> --scope global --browser-login prepare` saves
+approval for the verified ordinary file-backed login for 30 minutes. Preview
+the destination with `--scope global --dry-run`. The account must match the
+selected global login and its saved capture. The official browser exchange
+takes place in a temporary App Server. Success reports `scope: "global"`,
+`status: "prepared"`, and its own `prepared_id`.
+
+Application to the ordinary login is pending. For a valid preparation,
+`--scope global --browser-login apply` returns exit 10 and
+`reason: "ordinary_login_awaiting_safe_application"`.
+`--scope global --browser-login discard` removes the ordinary preparation.
+If a preparation write starts and its result cannot be confirmed, exit 9
+reports `reason: "ordinary_login_preparation_unconfirmed"`. The approval may
+be present in the secret store. Discard it before repeating the browser approval.
 
 ### Codex browser login verification
 
@@ -3067,20 +3104,35 @@ Both routes require one matching registered account. Codex may renew its
 login during the request. The command displays the windows once, writes no
 quota cache or history, and starts no model turn. JSON includes
 `schema_version`, the tool and registered account label, `received_at` on
-the client clock and normalized `windows`. The JSON error `reason` can be
+the client clock and normalized `windows`, with `resets_at` when known.
+The JSON error `reason` can be
 `codex_app_server_unverified` when the selected home, possible writer or
 server connection cannot be verified, `codex_store_exclusivity_unverified` for a private store without
 a verified writer, or `codex_quota_unverified` when the reading or account
 could not be verified.
 
 `kae quota claude [--json]` checks the default native subscription login
-through installed Claude Code. Version 2.1.332 uses the structured Agent SDK
-control request. Versions 2.1.327 and 2.1.330 use the structured `/usage`
+through installed Claude Code. Versions 2.1.332, 2.1.337, and 2.1.339 use the
+structured Agent SDK control request. Versions 2.1.327 and 2.1.330 use the structured `/usage`
 result. Claude Code can renew its own login during this action. The result
 is separate from kagikae's registered accounts and
 forecast history. JSON contains `schema_version`, `tool`, the client
 `received_at` and normalized `windows`. A report without supported subscription
-windows is unavailable. [Agent SDK usage method](https://github.com/anthropics/claude-agent-sdk-typescript/releases/tag/v0.3.169)
+windows is unavailable. A percentage with an explicitly unknown reset remains
+available with `resets_at` omitted. A meter with an invalid percentage or reset
+is omitted from an otherwise valid report. Duplicate standard meters or duplicate JSON
+fields make the whole report unavailable. [Agent SDK usage method](https://github.com/anthropics/claude-agent-sdk-typescript/releases/tag/v0.3.169)
+
+When this check fails, the command exits with code `1` and the JSON error
+report includes `reason`.
+
+| Reason | Meaning |
+|---|---|
+| `claude_quota_setup_failed` | Kae could not create the temporary working directory |
+| `claude_quota_client_unavailable` | Kae could not locate Claude Code or verify its version |
+| `claude_quota_client_version_unsupported` | Kae verified a numeric Claude Code release outside the supported set above |
+| `claude_quota_login_unavailable` | Kae could not confirm the default first-party subscription login |
+| `claude_quota_reading_unavailable` | The usage exchange failed or returned no eligible window |
 
 `kae quota list --tool <claude|codex> --json` emits one schema-version-1 JSON
 object with `tool`, `evaluated_at` and `accounts` in account-name order. It uses
@@ -3107,11 +3159,15 @@ A missing duration or reset time is unknown.
 `source` identifies the evidence as `remote`, `claude_statusline` (the
 account-owned bridge record), `codex_rollout`, or `unknown` (including legacy
 local records without specific provenance). `delivery`, when present, is
-`cache_replay` or `local_file`. `observed_at` carries the cached client time for the start of
-a remote read, or the receipt time for a verified managed Codex App Server reading.
+`cache_replay` or `local_file`. `observed_at` carries the cached client time for the
+start of a remote read. It carries receipt time for a verified managed Codex App
+Server reading or a verified Claude response replayed alongside an account-owned
+configuration or statusline reading.
 `recorded_at` is the Codex rollout event time when known,
 or the update time of the attributed Claude bridge record. `file_updated_at`,
-when known, is local file metadata. These fields describe the stored evidence
+when known, is local file metadata.
+`app_server_received_at` identifies an App Server receipt in `list` and `pick`
+while retaining `source: "remote"`. These fields describe the stored evidence
 and provide no upstream measurement timestamp. Unavailable timestamps are omitted.
 
 | Account status | Meaning |
@@ -3141,8 +3197,10 @@ resume. See the Codex attribution limits in § Claude statusline input and
 for the read boundary.
 
 Add `--explain` to include `explanations`, an array of account rows in
-`quota list` order with the same observation and reset evidence. Each row
-adds a `reason` and, for eligible accounts, `min_remaining_percent`. An empty
+`quota list` order with the evidence used to make the recommendation.
+A verified Claude receipt can fill a disputed or omitted window in the list
+while the recommendation still evaluates the original observation. Each row adds
+a `reason` and, for eligible accounts, `min_remaining_percent`. An empty
 inventory produces `"explanations": []`. The field is omitted by default.
 
 | Reason | Meaning |
@@ -3274,9 +3332,9 @@ through an app-owned local connection. A retained sampled row keeps its original
 includes `sampled_snapshot_at`, the time of the complete scheduled snapshot that
 supplied it. The envelope's `observed_at` is the refresh time. Retention requires
 the same capture generation and request scope, an unexpired window and compatible
-reset evidence. A refresh adds no provider request or history sample and leaves
-the cache and history files untouched. Rows without a retained sample show the
-local/cache state. Provider request outcomes are reported by scheduled ticks.
+reset evidence. A read-only refresh adds no provider request or history sample
+and leaves the cache and history files untouched. Rows without a retained sample
+show the local/cache state. Scheduled ticks report their provider request outcomes.
 For the Codex file trial, revalidate only when the selected isolated account has
 an eligible numeric forecast from a retained live-file response. Use the existing
 state lock and retain the same response and snapshot times only on a matching
@@ -3286,30 +3344,32 @@ header, invalidate the corresponding in-memory forecast evidence and history see
 
 `KAE_QUOTA_REFRESH_GAPS=1` lets this provider-enabled watch service missing or
 stale readings on a stdin refresh. It first reads the local/cache view, then
-tries only gaps allowed by the saved-login routes, cache freshness and existing
-per-account cooldown. A known elapsed Codex window, a replay of Codex rollout
-data without an event timestamp, or a Claude local record missing either
-standard window can qualify for a retry. Codex can report just a weekly limit.
-Live-file provider reads stay on scheduled ticks. An accepted response keeps its
-actual observation time and can add a history sample. The owned macOS overview
-watch uses this option. `--local-only` remains read-only.
+tries eligible saved-login or normal overview file routes after the cache
+freshness and per-account cooldown checks. An elapsed Codex window, a Codex
+rollout without an event timestamp, or a Claude local record missing either
+standard window can qualify. Codex can report just a weekly limit. An accepted
+response keeps its actual observation time and can add a history sample.
+Explicit file trials keep their documented refresh rules. `--local-only`
+remains read-only.
 
 `KAE_QUOTA_SELECTED_CODEX_FILE=1` lets the normal macOS overview watch use
-the applicable verified shared or global-isolated Codex file on a scheduled tick,
-after its captured bearer has expired. It checks the current selection and the
-same user and workspace under the file-trial rules. Other accounts remain
-eligible through their saved logins. In this mode a stdin refresh projects
-the existing readings and checks saved-login gaps. See
-[Quota collection](SECURITY.md#quota-collection) for the file boundary.
+the verified shared or global-isolated Codex file after its captured access
+token has expired. Both a due scheduled tick and an eligible stdin refresh can
+use this source. It checks the current selection, user and workspace under the
+same file rules. Other accounts remain eligible through their saved logins.
 
 `KAE_QUOTA_MANAGED_CODEX_FILE=1` allows the provider-enabled overview watch to
-try an inactive Codex account's existing dedicated shared-config file store
-when the saved access token has expired. It applies the same local user and
-workspace checks and uses the same quota request and cadence. The source
-requires a verified account store and file configuration. A successful
-response can supply `file_login_sampled` and a forecast sample under the
-existing opt-ins. Cache-only projections and stdin refreshes leave this
-credential store unopened. See [Quota collection](SECURITY.md#quota-collection).
+try an inactive Codex account's dedicated shared-config file store when the
+saved access token has expired. It uses the same triggers, local identity
+checks and cooldown as the selected file route. The source requires a verified
+account store and file configuration. With the existing opt-ins, a successful
+response can supply `file_login_sampled` and a forecast sample. With
+`KAE_QUOTA_LIVE_FILE_STATUS=1`, a completed check that cannot verify the
+eligible selected or dedicated file reports
+`live_file_status: "file_login_unverified"` with `state: "unavailable"`.
+This state can accompany previously verified quota windows and their original
+time. The native Overview requests this diagnostic. Cache-only projections
+leave these stores unopened. See [Quota collection](SECURITY.md#quota-collection).
 
 The collector compares the actual GET endpoint, Authorization value and, for
 Codex, account header in memory. A missing credential/header, changed request
@@ -3406,6 +3466,15 @@ evidence. The reason is omitted when expiry is unknown, the credential check
 was skipped, or the snapshot is a baseline or request-free projection. It is
 stream-only and adds no history sample.
 
+`KAE_QUOTA_SAVED_CREDENTIAL_REASON=1` lets completed scheduled watch JSON
+also report `unavailable_reason: "saved_credential_unreadable"` for a Claude
+account. It means the existing read of the current registration's saved
+credential failed before sending a quota request. An absent credential,
+an unreadable registration, or a skipped lookup supplies no such reason.
+This reason carries `quota_generation` to bind it to the registration. The
+text watch can report it without the flag. It leaves prior readings available
+and supplies no credential expiry or live login verdict.
+
 `selection_state` is `known` when the tick loads recorded state successfully;
 a missing `state.json` uses the existing known-empty default.
 Account `active` then describes the shared active selection, and
@@ -3452,15 +3521,53 @@ maintenance is enabled. It can replace an older cache for the same registered ac
 with `usage.source: "app_server"` and the original client receipt time. It
 tries the verified server first when the account is due for collection. If
 that route cannot begin a quota request, eligible saved-login or file routes
-can still run in the same pass. An App Server request consumes the account's
-cooldown and a failed response reports `request_failed` with any usable
-previous data. App Server responses contribute no forecast sample.
-This watch, ordinary `kae ls`, cached listings and
-local-only quota views can replay those windows for the same capture. After
+can still run in the same pass. Listings and watch leave time for later
+accounts within the shared server-probe deadline. An App Server request
+consumes the account's cooldown. A failed response reports `request_failed`
+with any usable previous data. App Server responses contribute no forecast
+sample.
+Regular `quota watch --include-local-usage` and account listings replay those
+windows for the same capture. Ordinary listings can also query an eligible
+App Server under [the listing rules](#subscription-windows-in-listings).
+Cached listings and local-only quota views replay the receipt without opening
+the server. After
 ten minutes, usable windows remain visible as stale until reset or the
 seven-day receipt limit. A replay uses `cache_replay` with the original receipt
-time in `observed_at`. It adds no current login evidence and leaves the watch's
+time in `observed_at`. Account listing JSON includes the original UTC
+RFC3339Nano receipt time in `usage.observation.app_server_received_at`.
+Watch JSON includes the field when a consumer sets `KAE_QUOTA_APP_SERVER_RECEIPT=1`,
+as the menu-bar app does. The source stays `cache` and the observation has no
+`at`. The receipt adds no current login evidence and leaves the watch's
 acquisition cadence independent of the displayed fallback.
+
+`KAE_QUOTA_CLAUDE_STORE=1` is for supervised macOS verification until the
+official client has been checked for Keychain prompts on the target store.
+It lets ordinary listings and regular `quota watch` read
+a canonical Claude registration through its selected managed login store on
+macOS when the saved credential yields no request. The same rule applies to
+selected, unselected and newly registered accounts. This route accepts
+Claude Code 2.1.339 or later. The client runs the Agent SDK usage request in a new private
+configuration directory, with `CLAUDE_SECURESTORAGE_CONFIG_DIR` naming the
+store. Kae accepts the windows only when the profile written there during the
+read names the registration's user and organization, and the store's Keychain
+item has the same revision before the client starts and after it exits. The
+read shares the account's managed-login lease with a running managed client and
+skips an account during re-login or restore. A separate kae worker process
+supervises the client and keeps both leases, so a CLI or app that returns at its
+deadline or exits does not end the client. A later refresh skips the store while
+the worker holds its read lease. After the quota reply, the worker keeps the
+client's input open while the client or an unattributed process holds the store's
+renewal lock and never stops a client during that renewal. A renewal lock or its
+owner record still in the store after the worker finishes supervising the group
+discards the reading. A matching reading is
+recorded like a saved-credential response for that capture, including its
+receipt time and forecast sample. A failed SDK exchange consumes the
+cooldown, reports `request_failed` and keeps the previous reading with its
+original time. If the exchange cannot start, it reports `unavailable` and
+leaves the cooldown untouched. The worker uses a private home with a link to
+the verified login Keychain so the managed client can read its selected item
+while the normal Claude home keeps its own files. See
+[Quota collection](SECURITY.md#quota-collection).
 
 ### Conditional forecasts
 
@@ -3489,6 +3596,32 @@ Any estimate is anchored to that point. A Claude segment may span
 up to one second across recorded reset deadlines. Use the earliest reported
 deadline when estimating. Gaps, rollover and decreases end the segment.
 This field is independent from the current reading and its `forecasts`.
+
+Claude account rows in `kae ls --json` and `kae accounts --json` can include
+`quota_previous_periods` with the applicable `quota_generation`. The text
+listings, status and watches with local usage show the same evidence. Watch JSON
+includes the field when `KAE_QUOTA_PREVIOUS_PERIODS=1`. The CLI selects the
+latest saved provider observation for each missing standard period in that
+capture, from quota history, a cached provider response or a verified
+previous period retained alongside that response. An account-owned local
+record can supply a still-open sibling period when the saved response covers
+only the other period. Each source keeps its original observation time.
+If no saved provider observation covers a missing period, an undisputed
+account-owned callback omitted from the latest statusline can supply its
+elapsed reset. It keeps the original callback time and stays out of live
+usage, picks and forecasts.
+An explicit elapsed reset in a verified response supersedes older readings
+for that window. An elapsed-only response can show a reset even
+when current usage is unavailable. Forecast data resumes with the next
+verified current observation. A current reading or statusline fallback takes
+priority. For an open conflict, the text listing can show a previous provider
+reading for the same reset, labeled as previous. JSON supplies the open
+conflict for that period. Each previous period has
+a `window` and its original UTC
+`observed_at`. Show an elapsed reset as a reset state, including when its
+deadline had already passed at observation. An omitted window leaves the
+display client's history fallback available for that window. The previous
+percentage stays outside current quota, account picks and forecasts.
 
 `internal/usagelimit` supplies the shared estimator. Its input is the current
 watch run's successful responses plus an eligible recent chain from quota
@@ -4111,12 +4244,14 @@ captured account. `kae ls --pins` does not: a binding is not a usage reading.
 
 Each account gets one row with adjacent `5h` and `7d` columns. For example,
 `16% (2h13m)` under `5h` shows the percentage consumed and the time until reset.
+When a Codex-only listing has readings for just one of these periods, it shows
+that period's column alone. A row without a reading still says `no reading`.
 In `kae ls` and `kae accounts`, a `*` marks the active account. Account/tool order
 follows the account table.
 Additional windows, such as `90m`, appear with their labels in `Other windows`.
-Missing windows show `-` in the usual columns. When Claude statusline readings
+Missing windows show `-` in displayed columns. When Claude statusline readings
 disagree and only the reset is known, the countdown remains visible, for
-example `- (2h13m)`. A row without a reading says `no reading`.
+example `- (2h13m)`.
 
 Reset countdowns use the two largest time units (`3d4h`, `2h13m`, `45m`; under
 a minute reads `1m`). A window with no reset time shows just the percentage
@@ -4124,9 +4259,9 @@ in the default view.
 Each window's percent has its own color: green below 80%, a warning color from
 80%, and an error color at 100%; reset countdowns are dim. Color follows the
 same `NO_COLOR` rule as the rest of the table. A narrow terminal shows one
-block per account. It keeps `5h` and `7d` together beside the account or on the
-next line if the pair fits with a two-column indent. Additional windows and
-reading age go below the primary pair. With `--full`, if the primary pair fits
+block per account. The displayed standard periods stay together beside the
+account or on the next line when they fit with a two-column indent. Additional
+windows and reading age go below the standard periods. With `--full`, if they fit
 only without the dates, keep the percentages and countdowns together and show
 each window's labeled reset date below. If the compact pair still needs more
 space, each window gets its own entry with continuation lines as needed.
@@ -4142,16 +4277,20 @@ decoders distinguish an explicit zero from a missing or null percentage.
 
 A reading ten minutes old or older (the threshold of the cache rule below) shows
 its age under `Reading age`, with or without `--full`. With `--full`, every
-reading with a usable `observed_at` shows its age. The age appears once per
-account, apart from reset countdowns. It uses the countdown's format,
+reading with a usable observation time shows its age. The age column is separate
+from reset countdowns. When windows have different observation times, including
+retained past readings, the age column labels the affected windows, for example
+`5h 3m ago · 7d 1d0h ago`. It uses the countdown's format,
 truncated to the two largest units: `22h13m ago`, for example. Under a minute, or
 an `observed_at` that is not in the past, reads `1m ago`. The age is dim and has
 no status color. A missing reading or unusable `observed_at` gets no age.
 
-For a Codex local reading with a usable rollout recording time, the age column
-uses that time. Other local readings use the file's modification time, which
-can advance without new data. The formatted cells are human output. `--json`
-continues to provide the raw fields, including when combined with `--full`.
+The age column uses the Codex rollout recording time or the verified Claude
+statusline window time when available. It also uses the original event time
+for a cached Codex rollout. Other local readings use the file's modification
+time, which can advance without new data. The formatted cells
+are human output. `--json` continues to provide the raw fields, including
+when combined with `--full`.
 
 ```json
 "usage": {
@@ -4165,8 +4304,9 @@ continues to provide the raw fields, including when combined with `--full`.
 }
 ```
 
-`source` is `local` when this process read a file the tool wrote, and `cache`
-when the number is a remembered reading. Local readings use the file
+`source` is `local` when this process read a file the tool wrote, `cache`
+for cached or HTTPS-provider values, and `app_server` for a verified Codex App
+Server response obtained by this listing. Local readings use the file
 modification time for `observed_at`. `id` is `five_hour`, `seven_day`, or
 `window_<minutes>` when the length is neither. `minutes` is the length the
 tool stated, in minutes. A window whose
@@ -4181,26 +4321,28 @@ reading, separately from `source` and `observed_at`:
 | `delivery` | `local_file` for a local file read, `cache_replay` for a remembered reading, or `remote_response` for a successful usage request in this invocation |
 | `time_basis` | `client_response` for the client clock after a successful remote response; `unknown` when no such time is available |
 | `at` | UTC RFC3339Nano time, present only with `client_response`; not the provider's measurement time |
-| `recorded_at` | UTC RFC3339Nano time of the Codex rollout record supplying the local windows, when the reader requests it and the timestamp is usable |
+| `recorded_at` | UTC RFC3339Nano time of the Codex rollout record supplying the windows, including a replay of that record, when the reader requests it and the timestamp is usable |
+| `app_server_received_at` | Original UTC RFC3339Nano receipt time of a replayed Codex App Server reading, included by default in listings and opt-in for watch JSON |
 
 The native reader requests `recorded_at` with `KAE_LOCAL_USAGE_RECORDED_AT=1`
-for its listing and watch children. Existing readers receive the legacy
-shape by default. Existing CLI builds may omit the field. A malformed or
-future recording time is omitted. It is display metadata and adds no
-forecast sample or cache/history field.
+for its listing and watch children. That field remains opt-in. Older readings
+may omit the field. A malformed recording
+time, a time after the file modification or a future time is omitted. Replaying
+the original event time adds no forecast sample.
 
 Local file modification times are not promoted to `at`. Cache replays use
-`unknown` and omit `at`; this metadata is not persisted in the usage cache.
-Consequently, a client cannot recover a new response obtained by another CLI
-invocation from a subsequent replay. A missing object from an older CLI, an
+`unknown` and omit `at`. When a verified Claude receipt is replayed alongside an
+account-owned configuration or statusline reading, `usage.observed_at` carries
+the original client receipt time. The usage cache stores eligible Claude receipt
+times and omits the invocation's `observation` object.
+A replay remains a previous reading. A missing object from an older CLI, an
 unknown value, or a missing/invalid time is unknown evidence for a consumer.
 There is no shared `is_new` flag: each consumer has its own receipt history.
 
-This metadata does not prove a new provider measurement, account continuity or
-forecast eligibility. Local-first selection, cache expiry, backoff and request
-counts remain the same. A local file can continue to answer with unknown timing;
-polling does not force a remote request. The meaning of `source` and
-`observed_at` stays the same.
+This metadata describes delivery. Provider measurement, account continuity,
+forecast eligibility and request cadence follow their own rules. An undated
+rollout can serve as display fallback. Polling honors the usual
+source and cooldown checks.
 
 ### Claude statusline input
 
@@ -4240,20 +4382,37 @@ compose it with this reader yourself so its current display is preserved. The
 input's session metadata is ignored. Callback timing does not establish when
 the quota was measured. For a registered account and the same reset deadline,
 a callback alternating back to the previous percentage makes that window
-ambiguous. The CLI and Native overview withhold that window's percentage until
-its recorded reset elapses, a later reset arrives, or an independently verified
-provider result covers the window. After a later reset arrives, a delayed callback
+ambiguous. The CLI and Native overview withhold the current percentage until
+the recorded reset elapses, a later reset arrives, or an independently verified
+provider result covers the window. The account listing can show the last
+accepted callback from before the disagreement, labelled as a previous reading.
+The age column uses its original receipt time. Native shows the reading and
+receipt time in details and tooltips. The previous value does not enter the current meters, forecasts or
+account picks. After a later reset arrives, a delayed callback
 cannot restore the disputed percentage. Other windows remain eligible.
+An account-owned callback for an already elapsed reset does not replace a
+still-open window of the same registration. The retained window keeps its
+original receipt time and stays omitted if the preceding callback omitted it.
+A correction to a different, still-future reset can replace the window.
 Cached account JSON and watch JSON
 can include `usage.window_conflicts` with the window `id`,
 `reason: "statusline_conflict"`, and `resets_at`, including when `usage.windows`
-is empty. When a provider response or current cache entry covers only the
-disputed window, `usage.windows` contains the provider result. The other usable
-local window appears in `usage.statusline_fallback` with its own `window`
-and `observed_at` from the account's statusline record. When all current
-statusline percentages are unavailable, a verified saved provider response
-for the same registration can show a still-open disputed window with a matching
-reset after the response has aged out of current quota. The display uses
+is empty. Set `KAE_CLAUDE_STATUSLINE_HISTORY=1` to include an optional
+`last_callback` with the pre-conflict `used_percent` and UTC `observed_at`
+for the same registration and reset. The native overview can display this
+value with a previous-reading label in the same slot. The tooltip includes
+the original observation time. Older strict readers can use the default
+conflict shape. When a provider response or eligible current cache entry covers only
+one window, `usage.windows` contains the provider result. The other usable
+window from the same account's statusline can appear in
+`usage.statusline_fallback` with its original `window` and `observed_at`.
+A current cache entry may supplement a statusline record with a different
+window when both belong to the same capture and the record has no superseded
+window to reconcile. A verified saved provider response can show a disputed
+window when the registration and still-open reset match, even after another
+window in that response resets or the response ages out of current quota.
+The other usable window carries its callback time, or the local record time
+when its reset is unknown. The display uses
 `cache_replay` and the original response time. Listings with `usage` and
 watches that include local usage can also display a historical provider
 response for the same capture when it arrived after the dated, account-owned
@@ -4264,15 +4423,22 @@ Quota picks and forecasts keep using their primary observations.
 A local callback can
 also omit a window. When its earlier reading belongs to the same registration
 and the same window is still open and undisputed, the listing can show it in
-`statusline_fallback` at its original recorded time. JSON consumers can request
-this additional case with `KAE_CLAUDE_STATUSLINE_LINEAGE=1`.
+`statusline_fallback` at its original recorded time. `kae ls` includes this case
+in text and JSON. Other JSON readers can request it with
+`KAE_CLAUDE_STATUSLINE_LINEAGE=1`.
 `KAE_CLAUDE_PREVIOUS_VERIFIED=1` adds `usage.previous_verified: true` for the
-historical provider replay above.
+historical provider replay and for a current verified cache replay that
+resolves a disputed statusline window for the same still-open reset. The
+marked windows have known reset times and use the original provider receipt
+time for display age.
 A fallback from an
 earlier callback carries `prior_callback: true`. The menu-bar app requests it,
-and ordinary text output includes it. An omitted primary window still qualifies
-for refresh. Quota picks, provider samples and forecasts continue to use the
-primary observations.
+and ordinary text output includes it. A later verified provider observation
+for the same unelapsed reset can replace that omitted callback while the
+observation is fresh or retained. The other window keeps its own callback time.
+An omitted primary window
+still qualifies for refresh. Quota picks, provider samples and forecasts
+continue to use the primary observations.
 `quota list` puts `window_conflicts` and `statusline_fallback` on the account row.
 A single decrease remains eligible. Existing records in Claude config directories retain
 their account-owned read rules. An unowned legacy record can be shown
@@ -4313,6 +4479,14 @@ exits 0 with `ok: true` even when the evidence is unavailable.
 | `unavailable` | `local_identity_unavailable` | The local login record cannot be read |
 | `unavailable` | `identity_mismatch` | The local and saved login records disagree |
 
+For `launch_start_unverified` from a Claude callback, open a new ordinary
+Claude session after selecting the intended account. For `identity_mismatch`,
+check the login in that launch scope with `claude auth status` and compare it
+with the registered account. For `authentication_override` or
+`unmanaged_credential_store`, check the launching environment for an
+authentication override or a custom Claude configuration directory.
+An unattributed callback still shows the usage in the terminal status line.
+
 Set `KAE_CLAUDE_SHARED_QUOTA=1` on `kae ls`, `kae ls account`,
 `kae ls claude`, or `kae quota watch` with `--local-only` or
 `--include-local-usage` to display the latest shared Claude reading separately.
@@ -4326,7 +4500,9 @@ has been captured. The reading appears only while the selected record has a
 window that has yet to reset.
 
 Account rows use current account-owned local stores and saved
-provider readings. When a file is reachable through a shared home or through
+provider readings. A window can report usage without a reset time. Account
+listings and watch snapshots omit that window's `resets_at` when it is unknown.
+When a file is reachable through a shared home or through
 homes for different accounts in the same projection, the record is shared.
 The projection checks open-file identity and rechecks candidate paths after
 reading. This covers hard links and symbolic aliases. The underlying shared
@@ -4363,12 +4539,13 @@ Where the number comes from, in order:
    belongs to the account in its path.
 
    `kae use` records a shared home's current reading under the outgoing active
-   account before it switches (best-effort, no lock; a failure never fails the
-   switch), so a listing that comes first after the switch does not attribute
-   that file to the new account. The cache holds one entry per account, so this
-   does not hold when the outgoing account's entry is newer than the file, or
-   when that entry is replaced by a reading from another source before the next
-   listing; the file is then attributed as a file kae has not seen.
+   account before it switches. The cache write is best-effort. When the
+   recording succeeds, the next listing keeps that file under the outgoing
+   account. The switch can continue even if the write fails.
+   The cache holds one entry per account. A Codex switch can keep both the
+   outgoing rollout's ownership and a newer provider reading for that account.
+   If the source association is missing at the next listing, the file is
+   attributed as a file kae has not seen.
 
    **Codex veto.** A process that still holds the previous account after a
    switch (§ kae use Semantics, **Resident processes (codex)**) keeps appending
@@ -4400,36 +4577,62 @@ Where the number comes from, in order:
      processes — local acceptance (2026-10-06)).
 2. **The usage cache** (`usage-cache.json` next to `state.json`;
    [DATA-MODEL.md](DATA-MODEL.md) § State). A local reading is remembered so the
-   account still shows it after the shared home moves on. A remembered reading,
-   local or remote, answers the listing only while it is under ten minutes old
-   and no window in it has reset. Windows that have already reset are not shown.
-   A provider cache entry from the current capture can replace a stale
-   account-owned local reading while all the cached windows remain valid.
-   In desktop and record-tracking quota views, a current provider cache entry
-   also takes precedence over an attributed Codex rollout quota event whose
-   verified timestamp precedes the request. The time of an unrelated file
-   append does not make the quota event newer.
+   account still shows it after the shared home moves on. A remembered reading
+   can satisfy acquisition for ten minutes while its recorded windows stay open.
+   Still-open windows can remain visible after that, with their original age.
+   A current provider cache entry from the current capture can replace a stale
+   account-owned local reading. An ordinary listing or overview can keep the
+   still-open windows of a newer Codex provider response when the timestamp of
+   the attributed rollout quota event establishes that it is older. An unrelated
+   file append changes neither the event's age nor the failed-request cooldown.
    All listings also compare managed Codex App Server receipts with the rollout
-   event time when known. The latest applicable reading wins. If a receipt is
-   ten minutes old or a window has reset, normal listings may attempt a new read
-   and keep the still-valid value and its original time if the attempt fails.
+   event time when known, including after the rollout moves out of view.
+   Without an event time, a rollout can fill the display while a verified
+   provider observation is unavailable. In ordinary listings an undated
+   cached rollout is eligible for rechecking, subject to the usual cooldown.
+   An eligible provider observation supplies its available windows, including
+   weekly-only replies. File modification time cannot establish when a session
+   measured its windows.
+   If a receipt is ten minutes old or a window has reset, normal listings may
+   attempt a new read and keep the still-valid value and its original time if
+   the attempt fails.
 3. **One usage request**, when the cache cannot answer: it is missing, any
-   window in it has reset, or it is ten minutes old or older. A reading this
-   process just read from the tool's own file is current and is not asked
-   again. The request uses an access token that has not expired. kae does not
-   refresh a token to learn the windows. It is skipped when it would not be
-   allowed (see [SECURITY.md](SECURITY.md)); a failure, a timeout, or an
-   offline machine leaves the previous still-valid windows in place (with their
-   age, above), or `-` when there are none, and the exit code unchanged. After
-   a request that was sent and gave no reading, kae does not ask for that
+   window in it has reset, or it is ten minutes old or older. A complete current
+   local reading can answer on its own. An account-owned Claude reading,
+   including one in a Claude configuration directory, can use the saved-login
+   read when a standard window is missing or the observation is old, subject to
+   the request cooldown. The listing keeps the last eligible reading if that
+   check fails. An account-owned configuration reading can replay a newer
+   verified provider receipt from the same capture while its windows are open.
+   Codex can recheck a local reading when its event time is missing or old,
+   or a recorded window has reset. A fresh returned set of windows can answer
+   even when it contains only the weekly window.
+   If automatic login maintenance is enabled, the ordinary listing first
+   tries the account's verified existing `terminal-local` App Server. It uses
+   the same quota verification as watch. An immediate response carries
+   `usage.source: "app_server"`, `delivery: "remote_response"` and the client
+   receipt time. If no quota RPC could be sent, an eligible saved login can
+   supply the HTTPS read. When the saved login's access token has expired,
+   an existing, verified selected or dedicated Codex credential file can supply
+   that same read. HTTPS reads require an unexpired token. Codex itself may
+   renew its login while handling its App Server RPC. A failure, a timeout,
+   or an offline machine leaves the previous still-valid windows and their
+   original age in place, or `-` when there are none. The exit code is unchanged.
+   After a request that was sent and gave no reading, kae does not ask for that
    account again for ten minutes (`probed_at`, [DATA-MODEL.md](DATA-MODEL.md)
-   § State); an expired token sends nothing and leaves no such mark. A new reading
-   clears the mark: a request that returns windows, or the tool's file rewritten
-   (a new modification time), which is a new reading rather than the same file
-   seen again.
+   § State). An expired token that cannot supply a request adds no mark. For
+   Codex, the cooldown follows the verified capture generation. A new reading
+   can clear the mark. An already elapsed window in a new App Server response
+   does not make its still-open sibling due again.
 
-The cache write is best-effort and takes no lock. `--pins` does not read or
-write it.
+Ordinary listings and quota watch coordinate acquisition with separate Claude
+and Codex locks in the state directory. Watch publishes the initial baseline
+before taking the locks and reloads cache and cooldown evidence. A busy provider
+keeps its display values and defers requests and cache changes. The other
+provider can still refresh. `kae ls account --cached-only` stays offline.
+The cache write is best-effort. An update checks each account's stored
+reading before saving. A new reading or a verified invalidation can supersede
+a concurrent backoff update for the same reading. `--pins` skips this cache.
 
 The human account section in `kae ls`, `kae ls account`, and
 `kae ls claude` can show one ordinary Claude login deadline when automatic
@@ -5081,6 +5284,7 @@ Companion-binding checks (warn-level, unfiltered report only):
       "account": "main",
       "driver": "claude-keychain-patch",
       "applied": true,
+      "session_adoption": "unverified",
       "actions": [
         {"kind": "keychain", "target": "Claude Code-credentials", "pointer": "/claudeAiOauth"},
         {"kind": "json-pointer", "target": "~/.claude.json", "pointer": "/oauthAccount"}
@@ -5091,6 +5295,13 @@ Companion-binding checks (warn-level, unfiltered report only):
   ]
 }
 ```
+
+An applied Claude or Codex shared switch reports `session_adoption: "unverified"`.
+`applied` confirms the default credential and recorded selection. The
+session field describes whether open sessions have adopted the credential.
+Codex reports the daemon restart separately. Session adoption requires evidence
+that an open session used the new login on its next request.
+An older report may omit the field. A preview omits the field.
 
 `residents` is always an array, `[]` for a tool without resident processes. A codex
 result lists what § kae use Semantics observed and did, one entry per process kind,

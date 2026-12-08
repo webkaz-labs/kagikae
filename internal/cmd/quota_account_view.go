@@ -21,18 +21,19 @@ type quotaAccountList struct {
 }
 
 type quotaAccountView struct {
-	StatuslineFallback *statuslineFallback         `json:"statusline_fallback,omitempty"`
-	Conflicts          []usagelimit.WindowConflict `json:"window_conflicts,omitempty"`
-	Account            string                      `json:"account"`
-	Status             string                      `json:"status"`
-	Credential         string                      `json:"credential"`
-	ReloginBy          string                      `json:"relogin_by,omitempty"`
-	Source             string                      `json:"source"`
-	Delivery           string                      `json:"delivery,omitempty"`
-	ObservedAt         time.Time                   `json:"observed_at,omitzero"`
-	RecordedAt         time.Time                   `json:"recorded_at,omitzero"`
-	FileUpdatedAt      time.Time                   `json:"file_updated_at,omitzero"`
-	Windows            []quotaAccountWindow        `json:"windows"`
+	StatuslineFallback  *statuslineFallback         `json:"statusline_fallback,omitempty"`
+	Conflicts           []usagelimit.WindowConflict `json:"window_conflicts,omitempty"`
+	Account             string                      `json:"account"`
+	Status              string                      `json:"status"`
+	Credential          string                      `json:"credential"`
+	ReloginBy           string                      `json:"relogin_by,omitempty"`
+	Source              string                      `json:"source"`
+	Delivery            string                      `json:"delivery,omitempty"`
+	ObservedAt          time.Time                   `json:"observed_at,omitzero"`
+	AppServerReceivedAt time.Time                   `json:"app_server_received_at,omitzero"`
+	RecordedAt          time.Time                   `json:"recorded_at,omitzero"`
+	FileUpdatedAt       time.Time                   `json:"file_updated_at,omitzero"`
+	Windows             []quotaAccountWindow        `json:"windows"`
 }
 
 type quotaAccountWindow struct {
@@ -63,7 +64,7 @@ func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool st
 	if tool == constants.ToolCodex {
 		app.loadQuotaHandoff()
 	}
-	report, err := app.listQuotaAccounts(ctx, tool)
+	report, err := app.listQuotaAccounts(ctx, tool, pick)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -73,7 +74,7 @@ func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool st
 	return encodeJSON(report)
 }
 
-func (app *App) listQuotaAccounts(ctx context.Context, tool string) (quotaAccountList, error) {
+func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool) (quotaAccountList, error) {
 	report := quotaAccountList{
 		SchemaVersion: constants.SchemaVersion, Tool: tool, Accounts: []quotaAccountView{},
 	}
@@ -93,22 +94,40 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string) (quotaAccoun
 	report.EvaluatedAt = app.Now().UTC()
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
-		report.Accounts = append(report.Accounts, newQuotaAccountView(acc, views[key], credentials[key], report.EvaluatedAt))
+		view := views[key]
+		if replay := view.statuslineReplay; !forPick && replay != nil && !replay.ObservedAt.After(report.EvaluatedAt) {
+			windows := usagelimit.Fresh(replay.Windows, report.EvaluatedAt)
+			fillsOmission := view.statuslineOmitted != nil && slices.ContainsFunc(windows, func(w usagelimit.Window) bool {
+				return w.ID == view.statuslineOmitted.ID
+			})
+			if !view.statusline || fillsOmission || len(unresolvedStatuslineConflicts(view.Conflicts, windows)) < len(view.Conflicts) {
+				view = *replay
+			}
+		}
+		report.Accounts = append(report.Accounts, newQuotaAccountView(acc, view, credentials[key], report.EvaluatedAt))
 	}
 	return report, ctx.Err()
 }
 
 func newQuotaAccountView(acc account.Account, view usageView, credential credentialState, now time.Time) quotaAccountView {
-	if view.previousVerified && view.ObservedAt.After(now) {
+	for view.managedCodexReplay && view.ObservedAt.After(now) {
+		if view.appServerFallback == nil {
+			view = usageView{}
+			break
+		}
+		view = *view.appServerFallback
+	}
+	if view.claudeReplay != noClaudeReplay && view.ObservedAt.After(now) {
 		view.Windows = nil
 	}
+	conflicts, _ := quotaConflictsThrough(unresolvedStatuslineConflicts(view.Conflicts, usagelimit.Fresh(view.Windows, now)), now)
 	row := quotaAccountView{
-		Conflicts: unresolvedStatuslineConflicts(view.Conflicts, usagelimit.Fresh(view.Windows, now)), Account: acc.Name, Status: constants.QuotaUnavailable, Source: constants.QuotaUnknown,
+		Conflicts: conflicts, Account: acc.Name, Status: constants.QuotaUnavailable, Source: constants.QuotaUnknown,
 		Credential: credential.State, ReloginBy: stampOrEmpty(credential.ReloginBy),
 		Windows: []quotaAccountWindow{},
 	}
 	if f := view.statuslineFallback; f != nil && (f.ResetsAt.IsZero() || f.ResetsAt.After(now)) &&
-		(!view.previousVerified || !f.ObservedAt.After(now)) {
+		(view.claudeReplay == noClaudeReplay || !f.ObservedAt.After(now)) {
 		row.StatuslineFallback = f
 	}
 	if row.Credential == "" {
@@ -122,6 +141,7 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 	}
 	if len(row.Windows) > 0 {
 		row.Delivery = view.Delivery
+		row.AppServerReceivedAt = view.appServerReceiptForJSON()
 		switch {
 		case view.Delivery == constants.UsageDeliveryCacheReplay && view.cacheOrigin == constants.UsageOriginRemote:
 			row.Source, row.ObservedAt = constants.UsageOriginRemote, view.ObservedAt.UTC()
@@ -146,7 +166,7 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 		switch {
 		case at.IsZero() || at.After(now):
 			row.Status = constants.QuotaUnknown
-		case view.previousVerified || at.Before(acc.CapturedAt) || usageOld(at, now):
+		case view.claudeReplay == historicalClaudeReplay || at.Before(acc.CapturedAt) || usageOld(at, now):
 			row.Status = constants.QuotaStale
 		default:
 			row.Status = constants.QuotaAvailable

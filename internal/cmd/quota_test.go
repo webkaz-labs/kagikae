@@ -100,7 +100,16 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 			start := app.Now().Add(123 * time.Nanosecond).In(time.FixedZone("fixture", 9*60*60))
 			clock := start
 			app.Now = func() time.Time { return clock }
-			quotaTestAccount(t, app, tool, "main", "")
+			if tool == constants.ToolClaude {
+				ref := account.SecretRef(tool, "main", credentialArtifactName(tool))
+				saveQuotaWatchClaudeCapture(t, app, "main", ref)
+				payload := endOfLifeClaudeCred(start, 24*time.Hour, quotaTokenCanary)
+				if err := testBackend(t, app).Set(t.Context(), ref, []byte(payload)); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				quotaTestAccount(t, app, tool, "main", "")
+			}
 			st := state.New()
 			st.Active[tool] = "main"
 			if err := state.Save(app.Paths.StateFile(), st); err != nil {
@@ -306,7 +315,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 		sample(base.Add(20*time.Minute), generation, reset),
 		sample(base.Add(25*time.Minute), generation, reset),
 	}
-	got := recentQuotaSamples(history, key, generation, window, reset, base.Add(30*time.Minute))
+	got := recentQuotaSamples(history, key, generation, window, reset, base.Add(30*time.Minute), time.Time{})
 	if len(got) != 4 || !got[0].At.Equal(base) || !got[3].At.Equal(base.Add(25*time.Minute)) {
 		t.Fatalf("matching continuous history = %+v", got)
 	}
@@ -324,7 +333,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 		{"legacy record has no generation", "", reset, base.Add(30 * time.Minute)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := recentQuotaSamples(history, key, tc.generation, window, tc.deadline, tc.before); len(got) != 0 {
+			if got := recentQuotaSamples(history, key, tc.generation, window, tc.deadline, tc.before, time.Time{}); len(got) != 0 {
 				t.Fatalf("ineligible history joined a series: %+v", got)
 			}
 		})
@@ -339,7 +348,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			interrupted := append([]quotaHistorySample{tc.barrier}, history...)
-			got := recentQuotaSamples(interrupted, key, generation, window, reset, base.Add(30*time.Minute))
+			got := recentQuotaSamples(interrupted, key, generation, window, reset, base.Add(30*time.Minute), time.Time{})
 			if len(got) != 2 || !got[0].At.Equal(base.Add(20*time.Minute)) || !got[1].At.Equal(base.Add(25*time.Minute)) {
 				t.Fatalf("history crossed a continuity break: %+v", got)
 			}
@@ -362,7 +371,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			points := append([]quotaHistorySample{tc.extra}, history...)
-			if got := recentQuotaSamples(points, key, generation, window, reset, base.Add(30*time.Minute)); len(got) != tc.want {
+			if got := recentQuotaSamples(points, key, generation, window, reset, base.Add(30*time.Minute), time.Time{}); len(got) != tc.want {
 				t.Fatalf("restored %d samples; want %d", len(got), tc.want)
 			}
 		})
@@ -1567,6 +1576,7 @@ func TestQuotaGapRefreshRepairsPartialInactiveReadings(t *testing.T) {
 		{"Codex short window reset", constants.ToolCodex, constants.QuotaSampled, "remote", true, false},
 		{"Codex reset during cooldown", constants.ToolCodex, constants.QuotaCooldown, "remote", true, true},
 		{"Codex direct rollout with short window reset", constants.ToolCodex, constants.QuotaSampled, "rollout", false, false},
+		{"Codex direct rollout without event time", constants.ToolCodex, constants.QuotaSampled, "untimed rollout", false, false},
 		{"Codex saved rollout without event time", constants.ToolCodex, constants.QuotaSampled, "local cache", false, false},
 		{"Claude missing short window", constants.ToolClaude, constants.QuotaSampled, "statusline", false, false},
 		{"Claude partial local reading with expired capture", constants.ToolClaude, constants.QuotaUnavailable, "expired statusline", false, false},
@@ -1607,15 +1617,20 @@ func TestQuotaGapRefreshRepairsPartialInactiveReadings(t *testing.T) {
 				ObservedAt: now.Add(-time.Minute), Windows: []usagelimit.Window{week},
 			}
 			entries := []usageEntry{main}
-			if tc.tool == constants.ToolClaude || tc.source == "rollout" {
+			rollout := tc.source == "rollout" || tc.source == "untimed rollout"
+			if tc.tool == constants.ToolClaude || rollout {
 				observed := now.Add(-time.Minute)
 				home := app.Paths.GlobalIsolatedHomeDir(tc.tool, "side")
 				path := filepath.Join(home, "usage-exact.json")
 				payload := fmt.Sprintf(`{"sevenDay":{"usedPercent":20,"resetsAt":%d}}`, week.ResetsAt.Unix())
-				if tc.source == "rollout" {
+				if rollout {
 					path = filepath.Join(home, "sessions", "rollout-gap.jsonl")
-					payload = fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"window_minutes":300,"used_percent":100,"resets_at":%d},"secondary":{"window_minutes":10080,"used_percent":20,"resets_at":%d}}}}`+"\n",
-						observed.Format(time.RFC3339), now.Unix(), week.ResetsAt.Unix())
+					timestamp, reset := "", now.Add(4*time.Hour)
+					if tc.source == "rollout" {
+						timestamp, reset = fmt.Sprintf(`"timestamp":%q,`, observed.Format(time.RFC3339)), now
+					}
+					payload = fmt.Sprintf(`{%s"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"window_minutes":300,"used_percent":100,"resets_at":%d},"secondary":{"window_minutes":10080,"used_percent":20,"resets_at":%d}}}}`+"\n",
+						timestamp, reset.Unix(), week.ResetsAt.Unix())
 				}
 				writeFile(t, path, payload)
 				if err := os.Chtimes(path, observed, observed); err != nil {

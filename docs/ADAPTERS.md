@@ -20,10 +20,40 @@ recorded against a tier-2 tool here is a description of that tool, not a task.
 
 The explicit quota read uses installed Claude Code's default native login and
 its structured Agent SDK usage control request or the earlier structured
-`/usage` result. The adapter passes only the supported usage windows to the
-caller. See [kae quota](CLI.md#kae-quota-semantics) for the
-verified releases and [Quota collection](SECURITY.md#quota-collection)
-for subprocess and retention boundaries.
+`/usage` result. It sets `CLAUDE_CODE_TMPDIR` and `TMPDIR` to the private
+work directory for the invocation. The adapter validates each supported usage
+window individually. The managed-store read runs the SDK request in a new
+configuration directory with `CLAUDE_SECURESTORAGE_CONFIG_DIR` set to the store,
+and returns the identity digest of the profile the client wrote there. The
+client's HOME is a private directory whose only entry links
+`Library/Keychains/login.keychain-db` to the login user's exact login
+Keychain. In 2.1.339 fixture trials with a disposable database, the system
+`security` tool resolved that link as the login and default store for the
+item read and for a renewal's write. The worker verifies that route and the selected item before the client starts
+and after it exits, and rejects the result if the link changed. The
+client runs under kae's detached `__claude-store-quota` worker, which outlives
+the caller. It keeps the input open after the quota reply while the client, or
+an owner it cannot attribute, holds the store's `.oauth_refresh.lock` with its
+`.owner` record, as observed on 2.1.339. It rejects the result if either
+remains after the worker finishes supervising the group. A renewal held by
+a process group member counts as the client's while the leader is running or
+exited and unreaped.
+An explicit null reset carries the percentage with an unknown reset. An invalid
+meter can be omitted while the other window remains available in an unambiguous
+report. See
+[kae quota](CLI.md#kae-quota-semantics) for the releases verified
+specifically for this read, [Quota collection](SECURITY.md#quota-collection)
+for subprocess and retention boundaries, and the
+[stock-client trials](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+for the read cases.
+
+The quota version check applies to this read alone. The
+[Verified Upstream Versions](#verified-upstream-versions) table covers the
+adapter's other upstream assumptions.
+
+The adapter distinguishes an unavailable client, an unsupported verified
+version, an unverified subscription login, and an unavailable usage result.
+These failures omit subprocess output.
 
 The quota watch uses the saved access token's deadline when deciding whether
 it can send an authenticated request. It can report a confirmed expired access
@@ -381,8 +411,10 @@ The explicit `kae quota codex` command reuses the managed App Server for a
 selected private shared-config store and requires the official routing origin
 in both account reads. See [quota semantics](CLI.md#kae-quota-semantics).
 The provider-enabled watch can use the same principal and quota exchange on
-an existing verified managed engine. The watch's receipt time describes when
-kae obtained the windows. See [Quota collection](SECURITY.md#quota-collection).
+an existing verified managed engine. The adapter reports a completed WebSocket
+upgrade independently of the login and quota results. The watch's receipt
+time describes when kae obtained the windows. See
+[Quota collection](SECURITY.md#quota-collection).
 
 [Browser login verification](CLI.md#codex-browser-login-verification) runs
 an owned stdio App Server with an empty temporary file-backed store. It
@@ -635,12 +667,12 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   `socketPath`, read by `ParseDaemonStatus` from the first JSON value printed
   (what follows it is ignored): `status` `running` with an absolute
   `socketPath` is a running daemon, another `status` is not, and anything else is
-  unreadable. Doctor runs it by default. The named shared switch also reads
+  unreadable. Doctor runs it by default. A manual shared switch also reads
   `backend` and `managedCodexPath`. In stock 0.173.0 this command omits `pid`.
   The managed package path selects the PID record under `app-server-daemon`.
   Codex uses `app-server.pid` for a path under `packages/standalone` in the
   Codex home and `daemon.pid` otherwise. See the
-  [turn check](SECURITY.md#active-codex-turns-before-a-named-shared-switch)
+  [turn check](SECURITY.md#active-codex-turns-before-a-shared-switch)
   for how Kae binds that record to the observation connection.
   With no daemon running the command exits 1
   without starting one, and it answers with IP traffic denied
@@ -1655,7 +1687,9 @@ managed selection update using local metadata. See
 
 The [per-user browser maintenance job](CLI.md#automatic-login-maintenance)
 uses official `auth status --json` to check the subscription deadline for
-an idle, verified managed store before considering browser eligibility. It
+a verified managed store before considering browser eligibility. The
+deadline check can run under shared leases while a managed session
+is open. Browser renewal acquires exclusive account leases and
 stages an eligible official browser login in a new private configuration
 directory and requires a later deadline before selecting that directory.
 A missing deadline or an unverified store leaves the current selection in place.
@@ -1791,7 +1825,7 @@ response can lead to an isolated browser approval on macOS. An unverified
 server or an ambiguous response does not establish that fallback. A known
 copy of a captured or global grant can be staged separately after checking
 the running server. Refreshing that copied grant in place is refused.
-With stock Codex 0.172.0, default named relogin and explicit prepared
+With stock Codex 0.172.0 and 0.173.0, default named relogin and explicit prepared
 approval can apply a browser login to the original terminal-local App Server
 after verifying the saved and active login. The adapter retains the original
 owner ID and uses
@@ -1907,13 +1941,15 @@ each tool's local record lives and how its adapter parses reset times.
 
 | Tool | Local record | What kae reads |
 |------|----------------|----------------|
-| claude | `<config dir>/usage-exact.json`, written by a user's statusline command (including opt-in `kae statusline claude`) from the statusline `rate_limits` input; Claude Code does not write it | `schemaVersion: 2`; optional `fiveHour` / `sevenDay` objects with `usedPercent` and `resetsAt` (Unix seconds). The explicit command stores only valid windows and preserves the last record when input has none. The config dir is `configDir` (`CLAUDE_CONFIG_DIR`, otherwise `~/.claude`). Names like `usage-exact.json.<suffix>` are temp files and are ignored. |
+| claude | `<config dir>/usage-exact.json`, written by a user's statusline command (including opt-in `kae statusline claude`) from the statusline `rate_limits` input. Claude Code does not write it. | `schemaVersion: 2` with optional `fiveHour` / `sevenDay` objects containing `usedPercent` and `resetsAt` (Unix seconds or milliseconds). The explicit command stores only valid windows and preserves the last record when input has none. For account-owned records, see [Claude statusline input](CLI.md#claude-statusline-input) for handling late callbacks. The config dir is `configDir` (`CLAUDE_CONFIG_DIR`, otherwise `~/.claude`). Names like `usage-exact.json.<suffix>` are temp files and are ignored. |
 | codex | newest regular `sessions/**/*.jsonl` file under `CODEX_HOME` | the last `payload.rate_limits` in the bounded file tail: `primary` / `secondary` with `used_percent`, `window_minutes`, `resets_at`. 300 minutes is `five_hour`; 10080 minutes is `seven_day`. From the file's first line, when it is `session_meta`, `payload.creator_account_id`, used only for the codex veto below; rollouts of 0.154 and earlier have none. |
 
 The shapes are what the parsers accept. They are not a claim that every
 installed build was re-measured.
 
-For Claude, the local read checks that the stable path still names the opened
+The Claude statusline writes Unix seconds for new reset times and preserves
+subsecond precision when it keeps an existing deadline expressed in milliseconds.
+The local read checks that the stable path still names the opened
 file with the same size and modification time. A replacement or detected
 change during the read supplies no local windows for that lookup.
 The separate shared Claude projection groups successful reads by the opened
@@ -1929,8 +1965,13 @@ their final symlinks and checks that they still match before skipping the write.
 [CLI.md](CLI.md) § Claude statusline input for the shared-home scope and equal
 window ambiguity. Account-owned bridge records can include private per-window
 lineage tied to the registered capture generation. A repeated alternation for
-one reset is exported as a conflict for that window only. Listings can use
-lineage to display an open, undisputed window omitted by the latest callback.
+one reset is exported as a conflict for that window only. The read can
+include the last accepted callback and its original time for that capture
+and reset. Listings can also use lineage to display an open, undisputed
+window omitted by the latest callback.
+An omitted window keeps its last undisputed callback through later callbacks
+that also omit it. The reader supplies elapsed omissions separately from open
+windows, so listings can show each recorded reset time.
 The adapter also supplies the original per-window observation time for an
 elapsed window with verified lineage. Elapsed windows do not set the reading's
 observation time.

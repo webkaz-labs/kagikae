@@ -114,6 +114,7 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 type preparedCodexStore struct {
 	backend  secret.Backend
 	key      string
+	ordinary bool
 	current  func(context.Context) bool
 	fileRoot *os.Root
 	fence    *codexStoreFence
@@ -169,12 +170,19 @@ func (s preparedCodexStore) withBackend(ctx context.Context, operate func(secret
 }
 
 func (s preparedCodexStore) set(ctx context.Context, value []byte) error {
-	return s.withBackend(ctx, func(backend secret.Backend) error {
+	var attempted bool
+	err := s.withBackend(ctx, func(backend secret.Backend) error {
+		attempted = true
 		if err := backend.Set(ctx, s.key, value); err != nil {
 			return preparedCodexStoreError()
 		}
 		return nil
 	})
+	if err != nil && attempted && s.ordinary {
+		return errf(constants.ExitSecretStore, "The ordinary Codex approval may be in the secret store. Use --scope global --browser-login discard to remove it.").
+			withReason(constants.ReloginReasonOrdinaryPreparationUnconfirmed)
+	}
+	return err
 }
 
 func (s preparedCodexStore) consume(ctx context.Context, approved preparedCodexLogin) error {
@@ -211,6 +219,10 @@ func (app *App) lockPreparedCodexStore(ctx context.Context, name string) (prepar
 }
 
 func (app *App) lockPreparedCodexStoreAt(ctx context.Context, name string, fence *codexStoreFence) (preparedCodexStore, *lock.Lock, error) {
+	return app.lockPreparedCodexStoreForScope(ctx, name, false, fence)
+}
+
+func (app *App) lockPreparedCodexStoreForScope(ctx context.Context, name string, ordinary bool, fence *codexStoreFence) (preparedCodexStore, *lock.Lock, error) {
 	var dataDir string
 	var root *os.Root
 	if fence == nil {
@@ -236,7 +248,7 @@ func (app *App) lockPreparedCodexStoreAt(ctx context.Context, name string, fence
 	}
 	scoped := *app
 	scoped.Paths.DataDir = dataDir
-	store, err := scoped.preparedCodexStore(name)
+	store, err := scoped.preparedCodexStoreForScope(name, ordinary)
 	if err != nil {
 		pendingLock.Release()
 		return preparedCodexStore{}, nil, err
@@ -286,15 +298,19 @@ func bindPreparedCodexFileParent(dataDir, parent string, anchor *os.Root) (*os.R
 }
 
 func (app *App) preparedCodexStore(name string) (preparedCodexStore, error) {
+	return app.preparedCodexStoreForScope(name, false)
+}
+
+func (app *App) preparedCodexStoreForScope(name string, ordinary bool) (preparedCodexStore, error) {
 	backend, err := app.secretBackend()
 	if err != nil {
 		return preparedCodexStore{}, err
 	}
-	key, err := app.preparedCodexSecretKey(name)
+	key, err := app.preparedCodexSecretKeyForScope(name, ordinary)
 	if err != nil {
 		return preparedCodexStore{}, err
 	}
-	return preparedCodexStore{backend: backend, key: key}, nil
+	return preparedCodexStore{backend: backend, key: key, ordinary: ordinary}, nil
 }
 
 func (app *App) acquirePreparedCodexLock(ctx context.Context, name string) (*lock.Lock, error) {
@@ -459,21 +475,31 @@ func (app *App) applyPreparedCodexCredential(ctx context.Context, store prepared
 }
 
 func (app *App) preparedCodexSecretKey(name string) (string, error) {
+	return app.preparedCodexSecretKeyForScope(name, false)
+}
+
+func (app *App) preparedCodexSecretKeyForScope(name string, ordinary bool) (string, error) {
 	dataRoot, err := preservationFileTarget(app.Paths.DataDir)
 	if err != nil {
 		return "", preparedCodexStoreError()
 	}
 	root := sha256.Sum256([]byte(dataRoot))
-	return secret.NSPreparedLogin + "/" + hex.EncodeToString(root[:]) + "/" + name, nil
+	prefix := secret.NSPreparedLogin + "/" + hex.EncodeToString(root[:]) + "/"
+	if ordinary {
+		prefix += constants.ReloginScopeGlobal + "/"
+	}
+	return prefix + name, nil
 }
 
 func (app *App) deletePreparedCodexLogin(ctx context.Context, backend secret.Backend, name string) error {
-	key, err := app.preparedCodexSecretKey(name)
-	if err != nil {
-		return err
-	}
-	if err := backend.Delete(ctx, key); err != nil {
-		return preparedCodexStoreError()
+	for _, ordinary := range []bool{false, true} {
+		key, err := app.preparedCodexSecretKeyForScope(name, ordinary)
+		if err != nil {
+			return err
+		}
+		if err := backend.Delete(ctx, key); err != nil {
+			return preparedCodexStoreError()
+		}
 	}
 	return nil
 }
@@ -569,6 +595,10 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 	if staged.browserReview == "" || !app.matchesChromeReview(ctx, constants.ToolCodex, name, staged.browserReview) {
 		return report, errReviewedChromeProfileChanged()
 	}
+	return app.savePreparedCodexLogin(ctx, store, report, identity, staged)
+}
+
+func (app *App) savePreparedCodexLogin(ctx context.Context, store preparedCodexStore, report managedCodexReloginReport, identity preparedCodexIdentity, staged managedBrowserCredential) (managedCodexReloginReport, error) {
 	var id [16]byte
 	rand.Read(id[:])
 	pending := preparedCodexLogin{

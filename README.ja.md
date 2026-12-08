@@ -126,7 +126,7 @@ kae status
 `--full`（`-f`）を付けると表示し、`--json` には常に含まれます。
 ツールが手元に書いた記録を優先し、それが無いときは前回の記録を使います。
 前回の記録が古いとき、またはどれかの枠がリセットされたときは、トークンが有効なら通信で取り直します（取り直しの条件は [docs/CLI.md](docs/CLI.md) § Subscription windows in listings）。
-10 分以上古い記録には、`--full` なしでも「記録の経過」列に経過時間が 1 回出ます（例: `22h13m 前`）。リセットまでの残り時間とは別です。`--full` では新しい記録にも出ます。
+10 分以上古い記録には、`--full` なしでも「記録の経過」列に経過時間が出ます（例 `22h13m 前`）。異なる時点の記録を使う枠には `5h`、`7d` を添えます。`--full` では新しい記録にも出ます。
 `--full` は各枠に、実行環境のタイムゾーンで年月日・曜日・時刻・UTC オフセットも出します（例 `2026-09-29 火 21:13 +09:00`）。日時が不明なら `-` です。
 
 すでにログインしている状態を保存する場合は、本人の意図したアカウントであることを
@@ -326,8 +326,8 @@ kae completion zsh --install
 補完ファイルを手で書く場合は `kae completion zsh --no-function > ~/.zfunc/_kae` の
 ように `--no-function` を付けます。登録済みファイルの更新は `kae completion --refresh` です。
 
-mise を有効にしている場合は、一度だけ `kae mise shared-login enable` を実行すると、
-普段の `claude` と `codex` も `kae run` と同じ認証で起動します。
+普段は公式の `claude` と `codex` をそのまま起動します。同じコマンド名で管理起動を使いたい
+場合は、mise が有効なシェルで任意に `kae mise shared-login enable` を実行できます。
 [普段のコマンドで共有設定の認証を使う](docs/GUIDE.ja.md#普段のコマンドで共有設定の認証を使う)
 
 ## 既存Codexセッションの参照
@@ -346,12 +346,16 @@ Herdr の状態は Codex server の活動や認証とは区別し、既定の取
 
 ## 利用枠の取得と予測
 
+通常の一覧は、更新が必要な Codex の利用枠を照合済みの App Server や認証から取得できます。
+保存済みの値だけを表示するには `kae ls account --cached-only` を使います。
+
 `kae quota codex` は、ログイン中の Codex の利用枠を1回取得します。必要に応じて
 Codex が自身の認証を更新します。この結果は予測用の履歴には入りません。
 `--shared-config` の専用認証ストアでは、そのアカウントの App Server が稼働中で、
 接続先を確認できる場合に利用枠を取得できます。
 `kae quota claude` では、Claude Code の標準ログインの利用枠を1回取得できます。
 認証は Claude Code が扱い、取得した利用枠は登録済みアカウントや予測履歴に紐づけません。
+対応する Claude Code のバージョンは[利用枠の仕様](docs/CLI.md#kae-quota-semantics)で確認できます。
 
 `kae quota list --tool claude --json` は登録済みアカウントの保存済みと端末内の利用枠を表示し、
 `kae quota pick --tool claude --json` は新しい記録からアカウントを提案します。

@@ -331,8 +331,7 @@ func (a *App) sharedQuotaDisclosure(c *ui.Context, reading *Reading) {
 		OnClick(func() { a.sharedClaudeOpen = !a.sharedClaudeOpen })
 }
 
-func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, inClaudeGroup bool) {
-	canCheck := a.showOfficialClaudeQuota(now)
+func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, inClaudeGroup, canCheck bool) {
 	if reading == nil && !canCheck {
 		return
 	}
@@ -340,29 +339,22 @@ func (a *App) sharedClaudeQuota(c *ui.Context, reading *Reading, now time.Time, 
 	t := c.Theme()
 	ui.Column(c.Key("shared-claude-quota")).FillWidth().Padding(0, t.Space(2)).Gap(t.Space(.5)).Children(func() {
 		check := a.officialQuotaCheck
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
-			if reading == nil || !inClaudeGroup {
-				providerMark(c, row.Tool, 14)
-			}
-			if reading != nil {
+		if reading != nil {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
+				if !inClaudeGroup {
+					providerMark(c, row.Tool, 14)
+				}
 				description := a.sharedQuotaDescription(reading)
 				ui.Text(c, a.text("sharedClaudeQuota")).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2).
 					Description(description).Tooltip(description)
 				if windows := currentWindows(row, now); len(windows) > 1 && a.displayReadingStale(row, windows, now) {
 					ui.Text(c, a.text("staleCompact")).FontSize(t.Rem(.65)).TextColor(t.TextMuted)
 				}
-			} else {
-				ui.Text(c, a.text("claudeQuota")).FontSize(t.Rem(.78)).Bold().Role(ui.RoleHeading).Level(2)
-			}
-			if canCheck {
-				a.officialQuotaButton(c, check)
-				a.officialQuotaStatus(c, check)
-			}
-		})
-		if reading != nil {
+			})
 			a.accountMeters(c, row, now)
 		}
 		if canCheck {
+			a.officialQuotaStatus(c, check)
 			a.officialQuotaResult(c, check, now)
 		}
 	})
@@ -537,8 +529,16 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 	if claudeInList && !a.sharedClaudeOpen {
 		sharedCard = nil
 	}
-	showShared := sharedCard != nil || a.showOfficialClaudeQuota(now)
+	canCheckClaude := a.showOfficialClaudeQuota(now)
+	showShared := sharedCard != nil || canCheckClaude && a.officialQuotaCheck != nil
 	sharedInClaudeGroup := false
+	if canCheckClaude && !claudeInList {
+		refs = append(refs, overviewRowRef{"provider", "claude"})
+		if showShared {
+			refs = append(refs, overviewRowRef{"shared-claude", ""})
+			sharedInClaudeGroup = true
+		}
+	}
 	for i, row := range rows {
 		counts[row.Tool]++
 		key := row.key()
@@ -588,11 +588,11 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 				a.automaticRenewalConsent(c)
 				a.claudeRenewalOverview(c)
 			case "provider":
-				a.providerRow(c, ref.key, counts[ref.key], shared)
+				a.providerRow(c, ref.key, counts[ref.key], shared, canCheckClaude)
 			case "account":
 				a.accountRow(c, rows[accountIndex[ref.key]], now, actionSlots)
 			case "shared-claude":
-				a.sharedClaudeQuota(c, sharedCard, now, sharedInClaudeGroup)
+				a.sharedClaudeQuota(c, sharedCard, now, sharedInClaudeGroup, canCheckClaude)
 			case "empty":
 				key := "empty"
 				if showSearchEmpty {
@@ -613,18 +613,30 @@ func (a *App) accountCountLabel(count int) string {
 	return fmt.Sprintf(a.text("providerAccountCount"), count)
 }
 
-func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading) {
+func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading, canCheckClaude bool) {
 	t := c.Theme()
 	countLabel := a.accountCountLabel(count)
+	heading := tool + " · " + countLabel
+	if count == 0 {
+		heading = a.text("claudeQuota")
+	}
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Role(ui.RoleHeading).Level(2).Label(tool + " · " + countLabel).Children(func() {
-			toolIdentity(c, tool)
-			ui.Text(c, fmt.Sprint(count)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Role(ui.RoleHeading).Level(2).Label(heading).Children(func() {
+			if count == 0 {
+				providerMark(c, tool, 14)
+				ui.Text(c, heading).FontSize(t.Rem(.78)).Bold()
+			} else {
+				toolIdentity(c, tool)
+				ui.Text(c, fmt.Sprint(count)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
 		})
-		if tool == "claude" && shared != nil {
+		if tool == "claude" && count > 0 && shared != nil {
 			a.sharedQuotaDisclosure(c, shared)
 		}
 		ui.Box(c).Grow(1).Height(1).Background(t.Border.Alpha(.4)).AccessHidden(true)
+		if tool == "claude" && canCheckClaude {
+			a.officialQuotaButton(c, a.officialQuotaCheck)
+		}
 	})
 }
 
@@ -746,8 +758,8 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	}
 	for _, id := range overviewMissingPeriods(row, windows, now) {
 		if reset := row.Usage.conflictReset(id); reset.After(now) {
-			details = append(details, windowName(Window{ID: id})+" "+a.statuslineConflictHint(reset))
-		} else if _, known := row.rememberedPeriod(id); !known {
+			details = append(details, windowName(Window{ID: id})+" "+a.statuslineConflictHint(row, id, now))
+		} else if period, known := row.rememberedPeriod(id); !known || !period.visibleAt(now) {
 			details = append(details, windowName(Window{ID: id})+" "+a.text("unknown"))
 		}
 	}
@@ -755,9 +767,14 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		details = append(details, a.statuslinePeriodDescription(f))
 	}
 	for _, period := range row.rememberedPeriods {
+		if !period.visibleAt(now) {
+			continue
+		}
 		description := a.rememberedQuotaDescription(period, now)
 		if !period.ResetsAt.After(now) {
-			description = a.text("quotaResetElapsed") + " · " + description
+			if period.ResetsAt.After(period.at) {
+				description = a.text("quotaResetElapsed") + " · " + description
+			}
 			if hint := a.nextWeeklyResetHint(row, period.Window, now); hint != "" {
 				description += " · " + hint
 			}
@@ -1077,6 +1094,9 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 				observedAt := row.Usage.ObservedAt
 				if localFile {
 					source = "sourceLocal"
+				} else if o := row.Usage.Observation; o != nil && !o.AppServerReceivedAt.IsZero() {
+					source = "sourceAppServer"
+					observedAt = o.AppServerReceivedAt.Time
 				} else if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
 					source = "sourceProvider"
 					observedAt = responseAt
@@ -1126,9 +1146,19 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 				}
 			}
 			a.previousWindows(c, past)
+			if row.Usage != nil {
+				for _, conflict := range row.Usage.WindowConflicts {
+					if previous := a.lastStatuslineReading(*row, conflict, now, true); previous != "" {
+						ui.Text(c, windowName(Window{ID: conflict.ID})+" · "+previous).
+							FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+					}
+				}
+			}
 			for _, period := range row.rememberedPeriods {
-				ui.Text(c, windowName(period.Window)+" · "+a.rememberedQuotaDescription(period, now)).
-					FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+				if period.visibleAt(now) {
+					ui.Text(c, windowName(period.Window)+" · "+a.rememberedQuotaDescription(period, now)).
+						FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+				}
 			}
 			if a.live {
 				a.credentialDetail(c, *row)

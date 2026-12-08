@@ -70,6 +70,9 @@ func TestBareUseNoOpTakesNoLockAndApplyTakesLock(t *testing.T) {
 	if !report.Changed || len(report.Results) != 1 || report.Results[0].Account != "main" || report.BackupID == "" {
 		t.Fatalf("expected applied report: %s", out)
 	}
+	if !report.Results[0].Applied || report.Results[0].SessionAdoption != constants.SwitchSessionAdoptionUnverified {
+		t.Fatalf("switch did not distinguish session adoption from the applied default: %s", out)
+	}
 	creds := readFile(t, app.Env.Home+"/.claude/.credentials.json")
 	if !strings.Contains(creds, mainToken) {
 		t.Fatalf("credentials not switched: %s", creds)

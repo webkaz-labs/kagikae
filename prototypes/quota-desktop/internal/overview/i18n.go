@@ -120,6 +120,7 @@ var messages = map[string][2]string{
 	"quotaRowCredentialChanged":          {"Credentials changed · forecast restarted", "認証変更・予測を再計測"},
 	"quotaRowAuthRejected":               {"Quota request rejected (401)", "利用枠の取得時に認証を拒否（401）"},
 	"quotaSavedAccessExpired":            {"Saved access token expired", "保存済みアクセストークンの期限切れ"},
+	"quotaSavedCredentialUnreadable":     {"Could not read saved quota credential", "利用枠取得用の保存済み認証情報を読み取れません"},
 	"quotaRequestAuthCompact":            {"Authentication verified for quota", "利用枠で認証確認済み"},
 	"quotaRequestAuthAccepted":           {"Authentication accepted for quota", "利用枠取得時の認証は確認済み"},
 	"quotaRetainedCache":                 {"Saved reading", "保存済みの記録"},
@@ -498,6 +499,8 @@ var messages = map[string][2]string{
 	"switchActions":        {"Credential write targets (CLI plan)", "認証情報の書込先（CLI の計画）"},
 	"switchLast":           {"Last operation", "前回の操作"},
 
+	"switchSessionAdoptionUnverified": {"New login in open sessions unverified", "起動中のセッションへの反映は未確認"},
+
 	"staleCompact":     {"Stale", "古い記録"},
 	"previous":         {"Prev.", "前回"},
 	"resetHeading":     {"Reset", "リセット"},
@@ -559,6 +562,12 @@ var messages = map[string][2]string{
 	"savedAuthChecking":           {"Reading…", "確認中"},
 	"savedAuthFailed":             {"Could not read saved accounts", "保存済みアカウントを取得できません"},
 	"savedAuthAccountUnavailable": {"Account unavailable in this read", "今回の取得結果にアカウントがありません"},
+
+	"officialClaudeQuota:claude_quota_client_unavailable":         {"Could not verify the installed Claude Code CLI.", "Claude Code CLI を確認できませんでした。"},
+	"officialClaudeQuota:claude_quota_client_version_unsupported": {"This quota check requires a supported Claude Code version.", "利用枠の取得には対応するバージョンの Claude Code が必要です。"},
+	"officialClaudeQuota:claude_quota_login_unavailable":          {"Could not verify a Claude subscription login.", "Claude の購読ログインを確認できませんでした。"},
+	"officialClaudeQuota:claude_quota_reading_unavailable":        {"Could not obtain a usable reading from Claude Code.", "Claude Code から有効な利用枠を取得できませんでした。"},
+	"officialClaudeQuota:claude_quota_setup_failed":               {"Could not prepare the Claude quota check.", "Claude の利用枠を取得する準備ができませんでした。"},
 
 	"batchReloginDemo":                {"Try batch re-login", "一括再ログインを試す"},
 	"reloginSummaryExpired":           {"%d stale", "失効 %d件"},

@@ -95,10 +95,20 @@ func TestDecodeOfficialClaudeQuotaRequiresAnUnattributedWindow(t *testing.T) {
 	}) {
 		t.Fatalf("Claude reading = %+v, %v", reading, err)
 	}
+	withoutReset := strings.Replace(claudeReport, `"resets_at":"2026-11-23T04:00:00Z",`, "", 1)
+	reading, err = decodeOfficialQuota([]byte(withoutReset), "claude", now)
+	if err != nil || reading.Account != "" || !slices.Equal(reading.Windows, []Window{
+		{ID: "five_hour", Used: 0, Minutes: 300},
+	}) {
+		t.Fatalf("Claude reading with an unknown reset = %+v, %v", reading, err)
+	}
 	for _, tc := range []struct{ name, old, replacement string }{
 		{"account claim", `"tool":`, `"account":"main","tool":`},
 		{"null account claim", `"tool":`, `"account":null,"tool":`},
-		{"missing reset", `"resets_at":"2026-11-23T04:00:00Z",`, ""},
+		{"explicit null reset", `"2026-11-23T04:00:00Z"`, `null`},
+		{"explicit zero reset", `"2026-11-23T04:00:00Z"`, `"0001-01-01T00:00:00Z"`},
+		{"malformed reset", `"2026-11-23T04:00:00Z"`, `"unknown"`},
+		{"elapsed reset", `"2026-11-23T04:00:00Z"`, `"2026-11-23T03:00:00Z"`},
 		{"synthetic window", officialQuotaTestWindow, `{"id":"window_60","used_percent":0,"resets_at":"2026-11-23T04:00:00Z","minutes":60}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

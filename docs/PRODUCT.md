@@ -215,16 +215,17 @@ shows the complete workflow from first launch.
 
 - Retain direct `claude` and `codex` as the default daily workflow. Register
   an existing verified login once, keep using the official launcher, and see
-  its attributable quota and authentication in `kae ls` or Overview. Basic
-  registration, readout, global switching and re-login work with an
-  unconfigured shell. An account's first registration reuses its verified
-  login wherever the intended store already has it.
+  its attributable quota and authentication in `kae ls` or Overview. Verify
+  registration, quota, global switching, re-login and scheduled maintenance
+  from an unconfigured shell with no `claude` or `codex` aliases. An account's
+  first registration reuses its verified login wherever the intended store
+  already has it.
 - A shared global switch (`kae use -s`, the default mode, or the corresponding
   Overview action) changes the upstream default for subsequent ordinary
   launches and the recorded global selection for subsequent managed launches.
-  Optional managed shell integration provides account-scoped launch and
-  lifecycle coordination under the same command names. Ordinary clients that
-  use the upstream default follow the global switch without this integration.
+  Optional managed shell integration is for users who choose account-scoped
+  launch and lifecycle coordination under the same command names. A global
+  switch updates the upstream default used by ordinary clients.
   `kae run <tool> <account>` selects an account for that process tree. An active
   `kae pin` selects the account for its directory. A configured independent home
   follows its own scope.
@@ -261,7 +262,9 @@ shows the complete workflow from first launch.
 The CLI and menu-bar overview use the same account attribution, source
 selection, period and freshness rules, including for inactive accounts. Show
 one row per registered account, with the freshest eligible observation per
-window across verified ordinary, managed and bound sources. The resident CLI
+window across verified ordinary, managed and bound sources. Select the five-hour
+and seven-day readings independently so an available sibling does not hide an
+independently verified value for the same still-open reset. The resident CLI
 watch owns native acquisition, scheduling and per-account cooldown. The app
 requests work from that watch and displays its snapshots. The watch discovers
 the current attributable login automatically, including when an older saved

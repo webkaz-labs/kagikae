@@ -163,11 +163,14 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 	})
 	a.Manage = func() { t.Fatal("opening the ordinary guide left Overview") }
 	a.Japanese = true
+	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
 	a.Accounts = []Account{
-		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared"},
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", QuotaGeneration: generation},
 		{Tool: "claude", Name: "side", GlobalMode: "shared"},
 	}
-	a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryReloginAccount: "main"}
+	a.claudeRenewal.report = automaticRenewalReport{
+		status: "active", ordinaryReloginAccount: "main", ordinaryReloginGeneration: generation,
+	}
 	view := ui.NewTester(a.View, 360, 500)
 	key := a.text("reloginGuide") + " · claude / main"
 	if _, candidates := a.reloginOverviewAccounts(); len(candidates) != 1 || candidates[0].Name != "main" {
@@ -184,6 +187,11 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 	if !view.Focused(key) {
 		t.Fatal("closing the ordinary panel did not restore focus")
 	}
+	a.Accounts[0].Active, a.Accounts[1].Active = false, true
+	if _, candidates := a.reloginOverviewAccounts(); len(candidates) != 0 {
+		t.Fatalf("changing the global account kept a stale ordinary warning: %+v", candidates)
+	}
+	a.Accounts[0].Active, a.Accounts[1].Active = true, false
 	if runtime.GOOS == "darwin" {
 		a.Publish = func(func()) { t.Fatal("opening a guide unexpectedly published a result") }
 		a.claudeRenewal.report.pendingBrowserAccounts = []string{"main"}
@@ -203,11 +211,59 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 		}
 		view.Key(0, ui.KeyEscape)
 		a.browserRelogin = nil
+		a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryStore: ordinaryClaudeStoreEstimate{
+			account: "main", generation: generation, deadline: testNow.Add(24 * time.Hour),
+		}}
+		view.Frame()
+		if a.reloginRowWarns(a.Accounts[0]) {
+			t.Fatal("an ordinary estimate alone triggered a warning")
+		}
+		if err := view.Click(key); err != nil {
+			t.Fatal(err, view.Texts())
+		}
+		view.Frame()
+		copyLabel := a.text("reloginClaudeGlobalCopy")
+		if !view.Focused(a.text("reloginBrowserReview")) {
+			t.Fatal("the ordinary estimate displaced the managed primary action", view.Texts())
+		}
+		if err := view.Click(copyLabel); err != nil || view.Clipboard() != "kae relogin claude main --scope global" {
+			t.Fatal("the ordinary command was not available in the panel", err, view.Clipboard(), view.Texts())
+		}
+		a.Accounts[0].QuotaGeneration = quotaRecordTime{Time: testNow}
+		view.SetClipboard("existing")
+		if err := view.Click(copyLabel); err != nil {
+			t.Fatal(err)
+		}
+		view.Frame()
+		if view.Clipboard() != "existing" || view.HasText(copyLabel) {
+			t.Fatal("a recaptured registration kept the previous command", view.Clipboard(), view.Texts())
+		}
+		view.Key(0, ui.KeyEscape)
 	}
-
-	a.Accounts[0].Active, a.Accounts[1].Active = false, true
-	if _, candidates := a.reloginOverviewAccounts(); len(candidates) != 0 {
-		t.Fatalf("changing the global account kept a stale ordinary warning: %+v", candidates)
+	a.Accounts[0].QuotaGeneration = generation
+	a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryStore: ordinaryClaudeStoreEstimate{
+		account: "main", generation: generation, deadline: testNow.Add(24 * time.Hour),
+	}}
+	a.Switcher = nil
+	a.focusTarget = a.reloginGuideFocus("claude/main")
+	view.SetClipboard("existing")
+	view.Frame()
+	if !view.Focused(key) {
+		t.Fatal("the ordinary re-login entry did not receive focus", view.Texts())
+	}
+	view.KeyDown(ui.KeyEnter)
+	view.Frame()
+	if !view.Focused(a.text("reloginClaudeGlobalCopy")) {
+		t.Fatal("the ordinary command did not open and receive focus when browser re-login was unavailable", view.Texts())
+	}
+	view.KeyRepeat(0, ui.KeyEnter)
+	view.KeyUp(ui.KeyEnter)
+	if view.Clipboard() != "existing" {
+		t.Fatal("held Enter copied the ordinary command", view.Clipboard())
+	}
+	view.Key(0, ui.KeyEnter)
+	if view.Clipboard() != "kae relogin claude main --scope global" {
+		t.Fatal("Enter did not copy the ordinary command", view.Clipboard())
 	}
 }
 

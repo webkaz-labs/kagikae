@@ -32,7 +32,7 @@ const (
 type Window struct {
 	ID          string    `json:"id"`
 	UsedPercent float64   `json:"used_percent"`
-	ResetsAt    time.Time `json:"resets_at,omitempty"`
+	ResetsAt    time.Time `json:"resets_at,omitzero"`
 	Minutes     int       `json:"minutes,omitempty"`
 }
 
@@ -65,9 +65,24 @@ type Reading struct {
 }
 
 type WindowConflict struct {
-	ID       string    `json:"id"`
-	Reason   string    `json:"reason"`
-	ResetsAt time.Time `json:"resets_at"`
+	ID           string           `json:"id"`
+	Reason       string           `json:"reason"`
+	ResetsAt     time.Time        `json:"resets_at"`
+	LastCallback *CallbackReading `json:"last_callback,omitempty"`
+}
+
+type CallbackReading struct {
+	UsedPercent float64   `json:"used_percent"`
+	ObservedAt  time.Time `json:"observed_at"`
+}
+
+func (c WindowConflict) PreviousAt(now time.Time) *CallbackReading {
+	previous := c.LastCallback
+	if previous == nil || previous.ObservedAt.IsZero() || previous.ObservedAt.After(now) ||
+		!c.ResetsAt.After(now) || !ValidPercent(previous.UsedPercent) {
+		return nil
+	}
+	return previous
 }
 
 // ValidPercent reports whether a measured percentage is within the window's bounds.

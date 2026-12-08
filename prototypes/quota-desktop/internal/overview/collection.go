@@ -26,10 +26,11 @@ type Forecast struct {
 	Trend          forecastTrend   `json:"trend,omitempty"`
 }
 type Observation struct {
-	Delivery   string          `json:"delivery"`
-	TimeBasis  string          `json:"time_basis"`
-	At         time.Time       `json:"at,omitempty"`
-	RecordedAt quotaRecordTime `json:"recorded_at,omitzero"`
+	Delivery            string          `json:"delivery"`
+	TimeBasis           string          `json:"time_basis"`
+	At                  time.Time       `json:"at,omitempty"`
+	RecordedAt          quotaRecordTime `json:"recorded_at,omitzero"`
+	AppServerReceivedAt quotaRecordTime `json:"app_server_received_at,omitzero"`
 }
 
 type quotaRecordTime struct{ time.Time }
@@ -67,13 +68,14 @@ func indexIsolatedSelections(rows []isolatedSelection) map[string]string {
 }
 
 const (
-	quotaRequestAuthRejected = "rejected"
-	quotaSavedAccessExpired  = "saved_access_token_expired"
-	codexLoginSignedIn       = "signed_in"
-	codexLoginRequired       = "login_required"
-	quotaLiveFileNotSelected = "outside_isolated_selection"
-	quotaLiveFileUnverified  = "file_login_unverified"
-	quotaLiveFileSampled     = "file_login_sampled"
+	quotaRequestAuthRejected       = "rejected"
+	quotaSavedAccessExpired        = "saved_access_token_expired"
+	quotaSavedCredentialUnreadable = "saved_credential_unreadable"
+	codexLoginSignedIn             = "signed_in"
+	codexLoginRequired             = "login_required"
+	quotaLiveFileNotSelected       = "outside_isolated_selection"
+	quotaLiveFileUnverified        = "file_login_unverified"
+	quotaLiveFileSampled           = "file_login_sampled"
 )
 
 type quotaAccount struct {
@@ -93,8 +95,9 @@ type quotaAccount struct {
 	Usage                  *Reading                `json:"usage,omitempty"`
 	Forecasts              []Forecast              `json:"forecasts"`
 
-	QuotaHistory    quotaOverviewHistory `json:"quota_history,omitempty"`
-	QuotaGeneration quotaRecordTime      `json:"quota_generation,omitzero"`
+	QuotaHistory         quotaOverviewHistory `json:"quota_history,omitempty"`
+	QuotaPreviousPeriods quotaPreviousPeriods `json:"quota_previous_periods,omitempty"`
+	QuotaGeneration      quotaRecordTime      `json:"quota_generation,omitzero"`
 }
 type quotaSnapshot struct {
 	Phase             string               `json:"phase,omitempty"`
@@ -181,11 +184,17 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		if len(account.RequestAuthentication) > 0 && decoded.RequestAuthentication != quotaRequestAuthRejected {
 			return quotaSnapshot{}, errRead
 		}
-		if len(account.UnavailableReason) > 0 && (decoded.UnavailableReason != quotaSavedAccessExpired ||
-			decoded.Tool != "claude" || decoded.State != "unavailable" || v.Phase == "baseline" ||
-			decoded.RequestAuthentication != "" ||
-			decoded.Usage != nil && decoded.Usage.Observation != nil && decoded.Usage.Observation.Delivery == "remote_response") {
-			return quotaSnapshot{}, errRead
+		if len(account.UnavailableReason) > 0 {
+			if (decoded.UnavailableReason != quotaSavedAccessExpired && decoded.UnavailableReason != quotaSavedCredentialUnreadable) ||
+				decoded.Tool != "claude" || decoded.State != "unavailable" || v.Phase == "baseline" ||
+				decoded.RequestAuthentication != "" ||
+				decoded.Usage != nil && decoded.Usage.Observation != nil && decoded.Usage.Observation.Delivery == "remote_response" {
+				return quotaSnapshot{}, errRead
+			}
+			if decoded.UnavailableReason == quotaSavedCredentialUnreadable &&
+				(v.RefreshProjection || decoded.QuotaGeneration.IsZero() || decoded.QuotaGeneration.After(v.ObservedAt)) {
+				return quotaSnapshot{}, errRead
+			}
 		}
 		if len(account.ManagedLogin) > 0 && (decoded.Tool != "codex" || v.Phase != "complete" || v.RefreshProjection ||
 			(decoded.ManagedLogin != codexLoginSignedIn && decoded.ManagedLogin != codexLoginRequired)) {
@@ -224,6 +233,9 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		a.QuotaHistory = a.QuotaHistory.through(recordTimeLimit)
 		if a.QuotaGeneration.After(recordTimeLimit) {
 			a.QuotaGeneration = quotaRecordTime{}
+			if a.UnavailableReason == quotaSavedCredentialUnreadable {
+				a.UnavailableReason = ""
+			}
 		}
 		if a.Tool != "claude" || a.SharedConfigLoginAt.After(recordTimeLimit) {
 			a.SharedConfigLoginAt = time.Time{}
@@ -271,6 +283,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			}
 			u.validateRecordTime(a.Tool, recordTimeLimit)
 		}
+		a.QuotaPreviousPeriods = a.QuotaPreviousPeriods.checked(a.Tool, a.QuotaGeneration.Time, a.Usage, recordTimeLimit)
 		forecastSeen := map[string]bool{}
 		for _, f := range a.Forecasts {
 			key := windowKey(f.ID, f.Minutes)

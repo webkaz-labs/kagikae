@@ -385,7 +385,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 	if a.closed || a.loading || a.Publish == nil {
 		return
 	}
-	if live && a.watchOwnsRefresh() {
+	if live && (a.watchOwnsRefresh() || !cachedOnly && a.Collector != nil && a.Reader != nil) {
 		a.readForeground(true)
 		return
 	}

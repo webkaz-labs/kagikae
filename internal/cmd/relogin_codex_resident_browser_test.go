@@ -32,6 +32,7 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 		consumed   bool
 	}{
 		{"same owner and exact acknowledgement", "confirmed", constants.ExitOK, true},
+		{"same owner on stock 0.173.0", "confirmed-0.173.0", constants.ExitOK, true},
 		{"unconfirmed acknowledgement consumes approval", "stale", constants.ExitAuthMissing, true},
 		{"cancellation before consumption keeps approval", "cancel-before-consume", constants.ExitCancelled, false},
 		{"unsupported stock version keeps approval", "unsupported", constants.ExitLockBusy, false},
@@ -345,7 +346,10 @@ func serveStockBrowserFixture(peer *wsrpctest.Peer, mode, oldAccess, newAccess s
 	}
 	hot := strings.Contains(init, `"name":"codex-backend"`)
 	version := "0.172.0"
-	if mode == "unsupported" {
+	switch mode {
+	case "confirmed-0.173.0":
+		version = "0.173.0"
+	case "unsupported":
 		version = "0.171.0"
 	}
 	hello := `{"id":1,"result":{"userAgent":"kagikae-terminal/` + version + ` (fixture)"}}`

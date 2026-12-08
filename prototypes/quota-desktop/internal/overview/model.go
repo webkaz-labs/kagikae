@@ -16,15 +16,30 @@ type Window struct {
 	Minutes  int       `json:"minutes"`
 }
 type windowConflict struct {
-	ID       string    `json:"id"`
-	Reason   string    `json:"reason"`
-	ResetsAt time.Time `json:"resets_at"`
+	ID           string           `json:"id"`
+	Reason       string           `json:"reason"`
+	ResetsAt     time.Time        `json:"resets_at"`
+	LastCallback *callbackReading `json:"last_callback"`
+}
+
+type callbackReading struct {
+	UsedPercent *float64  `json:"used_percent"`
+	ObservedAt  time.Time `json:"observed_at"`
 }
 
 type statuslineFallback struct {
 	Window        Window    `json:"window"`
 	ObservedAt    time.Time `json:"observed_at"`
 	PriorCallback bool      `json:"prior_callback,omitempty"`
+}
+
+func (reading *callbackReading) UnmarshalJSON(raw []byte) error {
+	type wire callbackReading
+	var decoded wire
+	if strictJSON(raw, &decoded) {
+		*reading = callbackReading(decoded)
+	}
+	return nil
 }
 
 type Reading struct {
@@ -58,6 +73,7 @@ type Account struct {
 	Usage                  *Reading                `json:"usage"`
 
 	QuotaHistory           quotaOverviewHistory `json:"quota_history,omitempty"`
+	QuotaPreviousPeriods   quotaPreviousPeriods `json:"quota_previous_periods,omitempty"`
 	QuotaGeneration        quotaRecordTime      `json:"quota_generation,omitzero"`
 	rememberedPeriods      []rememberedQuotaPeriod
 	quotaRefreshProjection bool
@@ -180,14 +196,18 @@ func currentWindows(a Account, now time.Time) []Window {
 }
 
 func (r *Reading) conflictReset(id string) time.Time {
+	return r.windowConflict(id).ResetsAt
+}
+
+func (r *Reading) windowConflict(id string) windowConflict {
 	if r != nil {
 		for _, conflict := range r.WindowConflicts {
 			if conflict.ID == id {
-				return conflict.ResetsAt
+				return conflict
 			}
 		}
 	}
-	return time.Time{}
+	return windowConflict{}
 }
 
 func (r *Reading) validStatuslineEvidence(tool string, now time.Time) bool {
@@ -223,6 +243,9 @@ func (r *Reading) validStatuslineEvidence(tool string, now time.Time) bool {
 		}
 	}
 	for i, conflict := range r.WindowConflicts {
+		if recent := conflict.LastCallback; recent != nil && recent.ObservedAt.After(now) {
+			r.WindowConflicts[i].LastCallback = nil
+		}
 		if tool != "claude" || conflict.Reason != "statusline_conflict" || conflict.ResetsAt.IsZero() ||
 			(conflict.ID != "five_hour" && conflict.ID != "seven_day") ||
 			slices.ContainsFunc(r.WindowConflicts[:i], func(other windowConflict) bool { return other.ID == conflict.ID }) ||
@@ -251,6 +274,13 @@ func (r *Reading) displayObservationTime() time.Time {
 }
 
 func (r *Reading) validateRecordTime(tool string, latest time.Time) {
+	if o := r.Observation; o != nil && !o.AppServerReceivedAt.IsZero() {
+		at := o.AppServerReceivedAt.Time
+		if tool != "codex" || r.Source != "cache" || !r.hasLocalQuotaProvenance() || at.After(latest) ||
+			(!at.Equal(r.ObservedAt) && !at.Truncate(time.Second).Equal(r.ObservedAt)) {
+			o.AppServerReceivedAt = quotaRecordTime{}
+		}
+	}
 	recorded := r.recordedAt()
 	if recorded.IsZero() {
 		return
@@ -261,7 +291,7 @@ func (r *Reading) validateRecordTime(tool string, latest time.Time) {
 	if fileTime.Nanosecond() == 0 {
 		recorded = recorded.Truncate(time.Second)
 	}
-	if tool != "codex" || r.Source != "local" || !r.hasLocalQuotaProvenance() ||
+	if tool != "codex" || !r.hasLocalQuotaProvenance() || !r.Observation.AppServerReceivedAt.IsZero() ||
 		fileTime.IsZero() || recorded.After(fileTime) || r.recordedAt().After(latest) {
 		r.Observation.RecordedAt = quotaRecordTime{}
 	}
@@ -271,6 +301,13 @@ const (
 	readingFreshness      = 10 * time.Minute
 	quotaDisplayFreshness = time.Hour
 )
+
+func (r *Reading) displayFreshness() time.Duration {
+	if r.Source == "app_server" || r.PreviousVerified || r.Observation != nil && !r.Observation.AppServerReceivedAt.IsZero() {
+		return readingFreshness
+	}
+	return quotaDisplayFreshness
+}
 
 func readingTooOld(observedAt, now time.Time) bool {
 	return !observedAt.IsZero() && now.Sub(observedAt) >= readingFreshness

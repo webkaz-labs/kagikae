@@ -158,14 +158,18 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 		if !result.partial {
 			a.retainManagedLogins(result.accounts, observedAt)
 		}
-		a.retainEquivalentWatchQuota(result.accounts, observedAt)
+		a.retainEquivalentWatchQuota(result.accounts, observedAt, false)
 		if a.sharedClaudeUsage != nil && a.sharedClaudeUsage.fromWatch &&
 			equivalentQuotaReading(a.sharedClaudeUsage, result.sharedClaudeUsage) {
 			result.sharedClaudeUsage = a.sharedClaudeUsage
 		}
+	} else if a.collectionState == "starting" && a.Collector != nil && a.defaultProviderWatch(a.sharedCodexTrial()) {
+		a.retainUnprobedWatchAuthentication(result.accounts, "", false, true)
 	}
 	for i := range result.accounts {
-		result.accounts[i].SavedAuthObservedAt = observedAt
+		if result.accounts[i].SavedAuthObservedAt.IsZero() {
+			result.accounts[i].SavedAuthObservedAt = observedAt
+		}
 	}
 	a.revalidateSwitchPreview(result.accounts)
 	a.replaceOverviewRows(result.accounts)
@@ -217,18 +221,43 @@ func watchSkipsCredential(row Account, localOnly bool, sharedTrial string) bool 
 	return localOnly || sharedTrial != "" && (row.Tool != "codex" || row.Name != sharedTrial)
 }
 
-func (a *App) retainUnprobedWatchAuthentication(rows []Account, sharedTrial string) bool {
+func (a *App) retainUnprobedWatchAuthentication(rows []Account, sharedTrial string, baseline, startupInventory bool) bool {
 	localOnly := a.localQuotaOnly()
 	var previous map[string]Account
-	if localOnly || sharedTrial != "" {
-		previous = indexAccounts(a.Accounts)
-	}
+	var matchingSelection map[string]bool
 	incomplete := localOnly
 	for i := range rows {
 		row := &rows[i]
 		incomplete = incomplete || row.Credential == "" && (row.Tool == "claude" || row.Tool == "codex")
+		claudeUnavailable := row.Tool == "claude" && row.QuotaState != "clock_reversed" && row.QuotaState != "credential_changed" &&
+			(baseline || startupInventory || row.UnavailableReason == quotaSavedCredentialUnreadable)
+		if !claudeUnavailable && (row.Credential != "" || !watchSkipsCredential(*row, localOnly, sharedTrial)) {
+			continue
+		}
+		if previous == nil {
+			previous = indexAccounts(a.Accounts)
+		}
 		old := previous[row.key()]
-		if row.Credential == "" && old.Credential != "" && watchSkipsCredential(*row, localOnly, sharedTrial) && sameAccountRegistration(old, *row) {
+		if !sameAccountRegistration(old, *row) {
+			continue
+		}
+		if claudeUnavailable {
+			if matchingSelection == nil {
+				matchingSelection = matchingRecordedSelections(a.Accounts, rows)
+			}
+			unchangedSelection := matchingSelection[row.Tool] ||
+				knownUnselectedTool(a.Accounts, row.Tool) && knownUnselectedTool(rows, row.Tool)
+			if !unchangedSelection || old.Active != row.Active {
+				continue
+			}
+			if baseline && row.SharedConfigLoginAt.IsZero() {
+				row.SharedConfigLoginAt = old.SharedConfigLoginAt
+			}
+			if !old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) {
+				continue
+			}
+		}
+		if row.Credential == "" && old.Credential != "" {
 			row.Credential, row.ReloginBy = old.Credential, old.ReloginBy
 			row.SavedAuthObservedAt = retainedManagementTime(old.SavedAuthObservedAt, a.accountObservedAt)
 		}
@@ -261,7 +290,7 @@ func matchingRecordedSelections(before, after []Account) map[string]bool {
 	return matching
 }
 
-func (a *App) updateCompatibleWatchQuota(rows []Account) []Account {
+func (a *App) updateCompatibleWatchQuota(rows []Account, defaultWatch bool) []Account {
 	current := slices.Clone(a.Accounts)
 	byAccount := indexAccounts(rows)
 	matchingSelection := matchingRecordedSelections(a.Accounts, rows)
@@ -269,6 +298,9 @@ func (a *App) updateCompatibleWatchQuota(rows []Account) []Account {
 		old := &current[i]
 		old.managedLogin = codexLoginObservation{}
 		old.UnavailableReason = ""
+		if defaultWatch && old.LiveFileStatus == quotaLiveFileUnverified {
+			old.LiveFileStatus = ""
+		}
 		row := byAccount[old.key()]
 		if !matchingSelection[old.Tool] || !sameAccountRegistration(*old, row) ||
 			old.Credential != row.Credential || !old.ReloginBy.Equal(row.ReloginBy) ||
@@ -277,6 +309,7 @@ func (a *App) updateCompatibleWatchQuota(rows []Account) []Account {
 		}
 		old.SharedLoginObservation = row.SharedLoginObservation
 		old.Usage, old.Forecasts, old.QuotaHistory = row.Usage, row.Forecasts, row.QuotaHistory
+		old.QuotaPreviousPeriods = row.QuotaPreviousPeriods
 		old.QuotaState, old.RequestAuthentication = row.QuotaState, row.RequestAuthentication
 		old.UnavailableReason = row.UnavailableReason
 		old.QuotaObservedAt, old.LiveFileStatus = row.QuotaObservedAt, row.LiveFileStatus
@@ -285,7 +318,11 @@ func (a *App) updateCompatibleWatchQuota(rows []Account) []Account {
 	return current
 }
 
-func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time) {
+func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcquisitionFailure bool) {
+	defaultWatch := a.defaultProviderWatch(a.sharedCodexTrial())
+	if onlyAcquisitionFailure && !defaultWatch {
+		return
+	}
 	previous := indexAccounts(a.Accounts)
 	matchingSelection := matchingRecordedSelections(a.Accounts, rows)
 	for i := range rows {
@@ -294,11 +331,30 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time) {
 		if old.QuotaObservedAt.IsZero() || now.Before(old.QuotaObservedAt) || readingTooOld(old.QuotaObservedAt, now) ||
 			old.QuotaState == "credential_changed" || old.QuotaState == "clock_reversed" ||
 			!sameAccountRegistration(old, *row) ||
-			!old.ReloginBy.Equal(row.ReloginBy) || !old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) ||
-			old.Active != row.Active || !matchingSelection[row.Tool] {
+			!old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) ||
+			old.Active != row.Active {
 			continue
 		}
-		if !equivalentQuotaReading(old.Usage, row.Usage) || old.Usage != nil &&
+		if !equivalentQuotaReading(old.Usage, row.Usage) {
+			continue
+		}
+		if defaultWatch && (old.LiveFileStatus == quotaLiveFileUnverified || old.UnavailableReason == quotaSavedCredentialUnreadable) {
+			if row.LiveFileStatus == "" && row.UnavailableReason == "" && row.RequestAuthentication == "" &&
+				(row.QuotaObservedAt.IsZero() || !row.QuotaObservedAt.Before(old.QuotaObservedAt)) &&
+				(row.QuotaState == "" || row.QuotaState == "unavailable" || row.QuotaState == "cache_replay") &&
+				(matchingSelection[row.Tool] || knownUnselectedTool(a.Accounts, row.Tool) && knownUnselectedTool(rows, row.Tool)) {
+				if old.UnavailableReason == quotaSavedCredentialUnreadable && row.Credential == "" && row.ReloginBy.IsZero() && old.Credential != "" {
+					row.Credential, row.ReloginBy = old.Credential, old.ReloginBy
+					row.SavedAuthObservedAt = old.SavedAuthObservedAt
+				}
+				if old.Credential == row.Credential && old.ReloginBy.Equal(row.ReloginBy) {
+					row.LiveFileStatus, row.UnavailableReason = old.LiveFileStatus, old.UnavailableReason
+					row.QuotaState, row.QuotaObservedAt = old.QuotaState, old.QuotaObservedAt
+				}
+			}
+			continue
+		}
+		if onlyAcquisitionFailure || !old.ReloginBy.Equal(row.ReloginBy) || !matchingSelection[row.Tool] || old.Usage != nil &&
 			(stale(old, now) || now.Before(old.Usage.ObservedAt) || readingTooOld(old.Usage.recordedAt(), now) || a.preSwitchUsage(old)) {
 			continue
 		}
@@ -313,6 +369,13 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time) {
 	}
 }
 
+func knownUnselectedTool(rows []Account, tool string) bool {
+	mode, shared, _ := recordedGlobalSelection(rows, tool)
+	return mode == "shared" && shared == "" && !slices.ContainsFunc(rows, func(row Account) bool {
+		return row.Tool == tool && row.Active
+	})
+}
+
 func equivalentQuotaReading(left, right *Reading) bool {
 	if left == nil || right == nil {
 		return left == right
@@ -325,11 +388,22 @@ func equivalentQuotaReading(left, right *Reading) bool {
 	return left.Source == right.Source &&
 		left.ObservedAt.Equal(right.ObservedAt) && left.recordedAt().Equal(right.recordedAt()) &&
 		slices.EqualFunc(left.WindowConflicts, right.WindowConflicts, func(left, right windowConflict) bool {
-			return left.ID == right.ID && left.ResetsAt.Equal(right.ResetsAt)
+			return left.ID == right.ID && left.ResetsAt.Equal(right.ResetsAt) &&
+				equivalentStatuslineCallback(left.LastCallback, right.LastCallback)
 		}) &&
 		slices.EqualFunc(left.Windows, right.Windows, func(left, right Window) bool {
 			return left.ID == right.ID && left.Minutes == right.Minutes && left.Used == right.Used && left.ResetsAt.Equal(right.ResetsAt)
 		})
+}
+
+func equivalentStatuslineCallback(left, right *callbackReading) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	if left.UsedPercent == nil || right.UsedPercent == nil {
+		return left.UsedPercent == right.UsedPercent
+	}
+	return *left.UsedPercent == *right.UsedPercent && left.ObservedAt.Equal(right.ObservedAt)
 }
 
 func (a *App) accountInventoryStatus(c *ui.Context) {

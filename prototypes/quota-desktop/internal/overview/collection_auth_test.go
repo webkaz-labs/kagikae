@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -261,7 +262,7 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 	}
 }
 
-func TestQuotaSavedAccessExpiryContract(t *testing.T) {
+func TestQuotaSavedCredentialUnavailableReasonContract(t *testing.T) {
 	const prefix = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[`
 	const account = `{"tool":"claude","account":"alt","state":"unavailable","forecasts":[]`
 	const marker = `,"unavailable_reason":"saved_access_token_expired"`
@@ -274,6 +275,12 @@ func TestQuotaSavedAccessExpiryContract(t *testing.T) {
 	snapshot, err := decodeQuota([]byte(raw))
 	if err != nil || snapshot.Accounts[0].UnavailableReason != quotaSavedAccessExpired || snapshot.validLocalOnly() {
 		t.Fatal("provider expiry evidence rejected or accepted for local-only", err)
+	}
+	const generation = `,"quota_generation":"2026-11-16T22:00:00Z"`
+	unreadable := strings.Replace(raw, marker, `,"unavailable_reason":"saved_credential_unreadable"`+generation, 1)
+	snapshot, err = decodeQuota([]byte(unreadable))
+	if err != nil || snapshot.Accounts[0].UnavailableReason != "saved_credential_unreadable" || snapshot.validLocalOnly() {
+		t.Fatal("provider read failure rejected or accepted for local-only", err)
 	}
 	for _, tc := range []struct{ name, from, to string }{
 		{"unknown", `"saved_access_token_expired"`, `"CANARY"`},
@@ -288,24 +295,40 @@ func TestQuotaSavedAccessExpiryContract(t *testing.T) {
 			if _, err := decodeQuota([]byte(strings.Replace(raw, tc.from, tc.to, 1))); err != errRead {
 				t.Fatal("invalid expiry evidence accepted", err)
 			}
+			from := strings.ReplaceAll(tc.from, "saved_access_token_expired", "saved_credential_unreadable")
+			to := strings.ReplaceAll(tc.to, "saved_access_token_expired", "saved_credential_unreadable")
+			if _, err := decodeQuota([]byte(strings.Replace(unreadable, from, to, 1))); err != errRead {
+				t.Fatal("invalid read failure accepted", err)
+			}
 		})
+	}
+	if _, err := decodeQuota([]byte(strings.Replace(unreadable, `"phase":"complete",`, `"phase":"complete","refresh_projection":true,`, 1))); err != errRead {
+		t.Fatal("projection accepted scheduled read failure", err)
+	}
+	for _, field := range []string{"", `,"quota_generation":"CANARY"`, `,"quota_generation":"2026-11-17T00:00:01Z"`} {
+		if _, err := decodeQuota([]byte(strings.Replace(unreadable, generation, field, 1))); err != errRead {
+			t.Fatalf("read failure accepted without current registration evidence %q: %v", field, err)
+		}
 	}
 }
 
-func TestQuotaSavedAccessExpiryInNativeOverview(t *testing.T) {
+func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 	const expired = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"alt","state":"unavailable","unavailable_reason":"saved_access_token_expired","credential":"ok","relogin_by":"2026-12-17T00:00:00Z","forecasts":[],"usage":{"source":"cache","observed_at":"2026-11-16T22:00:00Z","windows":[{"id":"five_hour","minutes":300,"used_percent":23,"resets_at":"2026-11-17T01:00:00Z"},{"id":"seven_day","minutes":10080,"used_percent":55,"resets_at":"2026-11-18T01:00:00Z"}],"observation":{"delivery":"cache_replay","time_basis":"unknown"}}}]}`
-	snapshot, err := decodeQuota([]byte(expired))
-	if err != nil {
-		t.Fatal(err)
-	}
+	unreadable := strings.Replace(expired, `"unavailable_reason":"saved_access_token_expired","credential":"ok","relogin_by":"2026-12-17T00:00:00Z",`, `"unavailable_reason":"saved_credential_unreadable","quota_generation":"2026-11-16T22:00:00Z",`, 1)
 	for _, tc := range []struct {
-		locale, reason string
-		japanese       bool
+		name, raw, token, reason string
+		japanese, showWithFresh  bool
 	}{
-		{"en", "Saved access token expired", false},
-		{"ja", "保存済みアクセストークンの期限切れ", true},
+		{"expired en", expired, "saved_access_token_expired", "Saved access token expired", false, false},
+		{"expired ja", expired, "saved_access_token_expired", "保存済みアクセストークンの期限切れ", true, false},
+		{"unreadable en", unreadable, "saved_credential_unreadable", "Could not read saved quota credential", false, true},
+		{"unreadable ja", unreadable, "saved_credential_unreadable", "利用枠取得用の保存済み認証情報を読み取れません", true, true},
 	} {
-		t.Run(tc.locale, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
+			snapshot, err := decodeQuota([]byte(tc.raw))
+			if err != nil {
+				t.Fatal(err)
+			}
 			a := testApp()
 			t.Cleanup(a.Close)
 			a.Japanese = tc.japanese
@@ -320,17 +343,17 @@ func TestQuotaSavedAccessExpiryInNativeOverview(t *testing.T) {
 			glyph, ok := view.Find(update)
 			if !ok || glyph.W != 14 || !strings.Contains(node.Description, tc.reason) ||
 				!view.HasText("23%") || !view.HasText("55%") || a.reloginRowWarns(row) {
-				t.Fatal("collapsed overview lacks expiry evidence or changed quota/login status", node, view.Texts())
+				t.Fatal("collapsed overview lacks collection evidence or changed quota/login status", node, view.Texts())
 			}
 			a.selected = row.key()
 			a.openDetail(row.key())
 			view.Frame()
 			openAccountReadingDetails(t, a, view)
 			if !view.HasText(update) {
-				t.Fatal("reading details omitted expiry reason", view.Texts())
+				t.Fatal("reading details omitted collection reason", view.Texts())
 			}
-			fresh := strings.Replace(expired, "2026-11-16T22:00:00Z", "2026-11-16T23:59:00Z", 1)
-			unknown := strings.Replace(expired, `,"unavailable_reason":"saved_access_token_expired"`, "", 1)
+			fresh := strings.Replace(tc.raw, "2026-11-16T22:00:00Z", "2026-11-16T23:59:00Z", 1)
+			unknown := strings.Replace(tc.raw, `,"unavailable_reason":"`+tc.token+`"`, "", 1)
 			success := strings.ReplaceAll(string(quotaFixture(t)), `"account":"main"`, `"account":"alt"`)
 			for _, nextRaw := range []string{fresh, unknown, success} {
 				next, err := decodeQuota([]byte(nextRaw))
@@ -339,11 +362,124 @@ func TestQuotaSavedAccessExpiryInNativeOverview(t *testing.T) {
 				}
 				a.applyQuota(next)
 				nextRow := a.Accounts[0]
-				if strings.Contains(a.quotaRowUpdate(nextRow, a.Now()).text(), tc.reason) {
-					t.Fatal("new reading or unmarked update retained the expiry message")
+				if got := strings.Contains(a.quotaRowUpdate(nextRow, a.Now()).text(), tc.reason); got != (nextRaw == fresh && tc.showWithFresh) {
+					t.Fatal("unexpected collection reason on next reading", nextRaw)
 				}
 			}
 		})
+	}
+}
+
+func TestClaudeQuotaReadFailureKeepsCachedAuthObservation(t *testing.T) {
+	const registration = `"tool":"claude","account":"main","active":true,"quota_generation":"2026-11-16T22:00:00Z"`
+	const sharedLogin = `,"shared_config_login_at":"2026-11-16T23:00:00Z"`
+	const sharedObservation = `,"shared_config_login_observation":{"state":"dated","check_started_at":"2026-11-16T23:30:00Z","checked_at":"2026-11-16T23:30:01Z","observed_at":"2026-11-16T23:30:01Z","latest_expires_at":"2026-12-01T00:00:00Z"}`
+	const cached = `{"schema_version":1,"global_isolated":[],"accounts":[{` + registration + sharedLogin + sharedObservation + `,"credential":"ok","relogin_by":"2026-12-01T00:00:00Z"}]}`
+	const baseline = `{"schema_version":1,"event":"snapshot","phase":"baseline","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":[{` +
+		registration + `,"state":"unavailable","forecasts":[]}]}`
+	const watch = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:01:00Z","selection_state":"known","global_isolated":[],"accounts":[{` +
+		registration + sharedLogin + `,"state":"unavailable","unavailable_reason":"saved_credential_unreadable","forecasts":[]}]}`
+	const projection = `{"schema_version":1,"event":"snapshot","phase":"complete","refresh_projection":true,"observed_at":"2026-11-17T00:02:00Z","selection_state":"known","global_isolated":[],"accounts":[{` +
+		registration + sharedLogin + `,"state":"unavailable","forecasts":[]}]}`
+	a := testApp()
+	a.Now = func() time.Time { return time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC) }
+	t.Cleanup(a.Close)
+	queue := make(chan func(), 16)
+	a.Publish = func(fn func()) { queue <- fn }
+	read := func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if !slices.Equal(req.Args, []string{"ls", "account", "--cached-only", "--json"}) {
+			t.Errorf("unexpected inventory read: %v", req.Args)
+		}
+		return runner.ReadResult{Stdout: []byte(cached)}, nil
+	}
+	reader, err := NewReader("/tmp/kae", read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	process := newFakeWatch()
+	collector, err := NewCollector("/tmp/kae", func(string) (runner.WatchProcess, error) { return process, nil }, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ConfigureCollection(collector, CollectionPreferences{filepath.Join(t.TempDir(), "collection.json")}); err != nil {
+		t.Fatal(err)
+	}
+	a.readAccountInventory(true)
+	receiveUpdate(t, queue)()
+	if len(a.Accounts) != 1 || a.Accounts[0].Credential != "ok" || a.accountInventory.observedAt.IsZero() {
+		t.Fatalf("cached authentication was not accepted: %+v", a.Accounts)
+	}
+	before := a.Accounts[0]
+	withoutAuth := before
+	withoutAuth.Credential = ""
+	withoutAuth.ReloginBy = time.Time{}
+	withoutAuth.SavedAuthObservedAt = time.Time{}
+	a.StartCollection()
+	process.lines <- []byte(baseline)
+	receiveUpdate(t, queue)()
+	if a.collectionState != "starting" || a.accountObservedAt.IsZero() || a.accountInventory.watchConflict ||
+		a.Accounts[0].Credential != before.Credential || !a.Accounts[0].SavedAuthObservedAt.Equal(before.SavedAuthObservedAt) ||
+		before.SharedConfigLoginAt.IsZero() || !a.Accounts[0].SharedConfigLoginAt.Equal(before.SharedConfigLoginAt) ||
+		before.SharedLoginObservation == nil || before.SharedLoginObservation.State != "dated" || a.Accounts[0].SharedLoginObservation != before.SharedLoginObservation {
+		t.Fatalf("baseline replaced or disputed known authentication: %+v", a.Accounts)
+	}
+	const olderSharedCheck = `,"shared_config_login_at":"2026-11-16T22:30:00Z","shared_config_login_observation":{"state":"dated","check_started_at":"2026-11-16T22:45:00Z","checked_at":"2026-11-16T22:45:01Z","observed_at":"2026-11-16T22:45:01Z","latest_expires_at":"2026-12-01T00:00:00Z"}`
+	older, err := decodeQuota([]byte(strings.Replace(watch, sharedLogin, olderSharedCheck, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.applyQuota(older)
+	if row := a.Accounts[0]; a.accountInventory.watchConflict || row.Credential != before.Credential ||
+		!row.SharedConfigLoginAt.Equal(before.SharedConfigLoginAt) || row.SharedLoginObservation != before.SharedLoginObservation {
+		t.Fatalf("superseded scheduled check disputed newer cached authentication: %+v", row)
+	}
+	a.applyAccountInventory(accountResult{accounts: []Account{withoutAuth}, isolatedSelections: a.isolatedSelections}, a.Now().Add(time.Second))
+	process.lines <- []byte(watch)
+	drainCollection(t, queue, func() bool { return a.collectionState == "collecting" })
+	got := a.Accounts[0]
+	if got.UnavailableReason != "saved_credential_unreadable" || got.Credential != before.Credential ||
+		!got.ReloginBy.Equal(before.ReloginBy) || !got.SavedAuthObservedAt.Equal(before.SavedAuthObservedAt) || a.accountInventory.watchConflict {
+		t.Fatalf("the new quota observation replaced or lost cached authentication: %+v", got)
+	}
+
+	refresh, err := decodeQuota([]byte(projection))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Now = func() time.Time { return refresh.ObservedAt }
+	a.applyQuota(refresh)
+	assertRetained := func() {
+		t.Helper()
+		row := a.Accounts[0]
+		if row.UnavailableReason != got.UnavailableReason || row.Credential != before.Credential ||
+			!row.ReloginBy.Equal(before.ReloginBy) || !row.SavedAuthObservedAt.Equal(before.SavedAuthObservedAt) ||
+			!row.QuotaObservedAt.Equal(got.QuotaObservedAt) || a.accountInventory.watchConflict {
+			t.Fatalf("equivalent read dropped or advanced saved evidence: %+v", row)
+		}
+	}
+	assertRetained()
+	a.applyAccountInventory(accountResult{accounts: []Account{withoutAuth}, isolatedSelections: a.isolatedSelections}, refresh.ObservedAt)
+	assertRetained()
+
+	a.collectionState = "starting"
+	withdrawn := before
+	withdrawn.SharedConfigLoginAt = time.Time{}
+	withdrawn.SharedLoginObservation = nil
+	a.applyAccountInventory(accountResult{accounts: []Account{withdrawn}, isolatedSelections: a.isolatedSelections}, refresh.ObservedAt)
+	if !a.Accounts[0].SharedConfigLoginAt.IsZero() {
+		t.Fatalf("startup inventory could not withdraw superseded login binding: %+v", a.Accounts[0])
+	}
+}
+
+func TestQuotaUnreadableReasonDropsWithGenerationAfterReceipt(t *testing.T) {
+	raw := []byte(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2099-12-08T10:02:00Z","selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"state":"unavailable","quota_generation":"2099-12-08T10:01:00Z","unavailable_reason":"saved_credential_unreadable","forecasts":[]}]}`)
+	snapshot, err := decodeQuota(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := snapshot.Accounts[0]; !row.QuotaGeneration.IsZero() || row.UnavailableReason != "" {
+		t.Fatalf("reason kept after its registration evidence was removed: %+v", row)
 	}
 }
 
@@ -377,6 +513,81 @@ func TestQuotaLiveFileStatusInNativeOverview(t *testing.T) {
 			view.Frame()
 			if !view.HasText(tc.want) {
 				t.Fatalf("missing availability reason %q", tc.want)
+			}
+		})
+	}
+}
+
+func TestQuotaAcquisitionFailureSurvivesEquivalentProjection(t *testing.T) {
+	const raw = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":[{"tool":"codex","account":"side","active":true,"quota_generation":"2026-11-16T22:00:00Z","credential":"stale","state":"unavailable","live_file_status":"file_login_unverified","forecasts":[],"usage":{"source":"cache","observed_at":"2026-11-16T23:00:00Z","windows":[{"id":"seven_day","minutes":10080,"used_percent":64,"resets_at":"2026-11-18T00:00:00Z"}]}}]}`
+	checked, err := decodeQuota([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name                         string
+		delay                        time.Duration
+		project, change, keep        bool
+		unselected, shared, conflict bool
+		olderSnapshot, claude        bool
+	}{
+		{name: "same registration", delay: time.Minute, project: true, keep: true},
+		{name: "new registration", delay: time.Minute, project: true, change: true},
+		{name: "conflicting registration", delay: time.Minute, project: true, change: true, conflict: true},
+		{name: "known empty global selection", delay: time.Minute, project: true, unselected: true, keep: true},
+		{name: "explicit shared trial refresh", delay: time.Minute, project: true, shared: true},
+		{name: "projection predates diagnostic", delay: time.Minute, project: true, olderSnapshot: true},
+		{name: "expired check", delay: readingFreshness, project: true},
+		{name: "new scheduled snapshot", delay: time.Minute},
+		{name: "Claude same registration", delay: time.Minute, project: true, keep: true, claude: true},
+		{name: "Claude new registration", delay: time.Minute, project: true, change: true, claude: true},
+		{name: "Claude new scheduled snapshot", delay: time.Minute, claude: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			t.Cleanup(a.Close)
+			if tc.shared {
+				a.Collector = &Collector{codexSharedFile: "side"}
+				a.collectionState = "collecting"
+			}
+			checked := checked
+			checked.Accounts = slices.Clone(checked.Accounts)
+			if tc.claude {
+				row := &checked.Accounts[0]
+				row.Tool, row.LiveFileStatus, row.UnavailableReason = "claude", "", quotaSavedCredentialUnreadable
+			}
+			if tc.unselected {
+				active := false
+				checked.Accounts[0].Active = &active
+			}
+			now := checked.ObservedAt
+			a.Now = func() time.Time { return now }
+			a.applyQuota(checked)
+			if tc.conflict {
+				a.accountInventory.observedAt = now
+			}
+			now = now.Add(tc.delay)
+			next := checked
+			next.ObservedAt, next.RefreshProjection = now, tc.project
+			if tc.olderSnapshot {
+				next.ObservedAt = checked.ObservedAt.Add(-time.Second)
+			}
+			next.Accounts = slices.Clone(checked.Accounts)
+			row := &next.Accounts[0]
+			row.State, row.LiveFileStatus, row.UnavailableReason = "cache_replay", "", ""
+			if tc.change {
+				row.QuotaGeneration = quotaRecordTime{Time: now}
+			}
+			a.applyQuota(next)
+			got := a.Accounts[0]
+			kept := got.LiveFileStatus == quotaLiveFileUnverified || got.UnavailableReason == quotaSavedCredentialUnreadable
+			if kept != tc.keep ||
+				tc.keep && (got.QuotaState != "unavailable" || !got.QuotaObservedAt.Equal(checked.ObservedAt)) ||
+				got.Usage == nil || !got.Usage.ObservedAt.Equal(checked.Accounts[0].Usage.ObservedAt) || got.Usage.Windows[0].Used != 64 {
+				t.Fatalf("incorrect failure or reading after projection: %+v", got)
+			}
+			if tc.shared && !a.awaitingSharedForecast(got) {
+				t.Fatal("the shared trial refresh lost its scheduled-wait state")
 			}
 		})
 	}

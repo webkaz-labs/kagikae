@@ -314,7 +314,7 @@ func (app *App) checkClaudeNativeRunLogin(ctx context.Context, configured, name,
 		return err
 	}
 	if evidence != nil {
-		evidence.save(ctx, app, configured, home, deadline, observedAt)
+		evidence.saveDeadline(ctx, app, configured, home, deadline, observedAt)
 	}
 	return nil
 }

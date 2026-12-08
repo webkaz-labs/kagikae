@@ -55,6 +55,11 @@ standard System Keychain after the login Keychain. Password lookups stay
 within the login Keychain. The reader rechecks the reported route before
 returning a result.
 
+The managed-store quota read hands this route to Claude Code through a
+private HOME whose only entry links `Library/Keychains/login.keychain-db` to
+the exact path. The link is the client's route alone. Kae's own reader
+still requires the canonical path and refuses the link as an alias.
+
 A search of that one store must yield exactly one matching generic password
 before any payload is read. An empty legacy search can also indicate a
 database activation failure, so it leaves the lookup unverified. An address

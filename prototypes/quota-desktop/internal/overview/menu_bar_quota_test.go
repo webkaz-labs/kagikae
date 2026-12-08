@@ -287,7 +287,8 @@ func TestMenuBarQuotaEffectiveSelection(t *testing.T) {
 				a.Accounts[i].setGlobalSelection(nil)
 			}
 		}, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
-		{"failed CLI", func(a *App) { a.failed = true }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
+		{"failed CLI", func(a *App) { a.failed = true }, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, "codex/main · Previous"},
+		{"failed CLI without a confirmed selection", func(a *App) { a.failed, a.accountPartial = true, true }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
 		{"CLI intent", func(a *App) { a.live, a.cliIntent = false, true }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
 		{"connected demo view", func(a *App) { a.live, a.Reader = false, &Reader{} }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
 		{"demo", func(a *App) { a.live = false }, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, "Demo · codex/main"},
@@ -313,7 +314,7 @@ func TestMenuBarQuotaEffectiveSelection(t *testing.T) {
 			tc.edit(candidate)
 			got := candidate.MenuBarQuota()
 			if !got.Enabled || got.Periods != tc.want || !strings.Contains(got.Description, tc.desc) ||
-				got.Previous != (tc.name == "switch target's cached account reading") {
+				got.Previous != (tc.name == "switch target's cached account reading" || tc.name == "failed CLI") {
 				t.Fatalf("got %+v, want %v and %q", got, tc.want, tc.desc)
 			}
 			if tc.name == "isolated" || tc.name == "fixed" {
@@ -444,18 +445,23 @@ func TestMenuBarQuotaDisplayAgeAndRecheck(t *testing.T) {
 	reading.Windows[0].ResetsAt = observed.Add(90 * time.Minute)
 	reading.Windows = append(reading.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 62})
 	for _, tc := range []struct {
-		name             string
-		age, next        time.Duration
-		periods          [2]MenuBarQuotaGauge
-		needsRead, prior bool
+		name                               string
+		age, next                          time.Duration
+		periods                            [2]MenuBarQuotaGauge
+		needsRead, prior, appServerReceipt bool
 	}{
-		{"before recheck", 9 * time.Minute, 10 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {true, 62}}, false, false},
-		{"recheck due", 10 * time.Minute, time.Hour, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, false},
-		{"50-minute-old cache", 50 * time.Minute, time.Hour, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, false},
-		{"display deadline", time.Hour, 90 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, true},
-		{"reset deadline", 90 * time.Minute, 0, [2]MenuBarQuotaGauge{}, true, false},
+		{"before recheck", 9 * time.Minute, 10 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {true, 62}}, false, false, false},
+		{"recheck due", 10 * time.Minute, time.Hour, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, false, false},
+		{"50-minute-old cache", 50 * time.Minute, time.Hour, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, false, false},
+		{"display deadline", time.Hour, 90 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, true, false},
+		{"reset deadline", 90 * time.Minute, 0, [2]MenuBarQuotaGauge{}, true, false, false},
+		{"App Server receipt before recheck", 9 * time.Minute, 10 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {true, 62}}, false, false, true},
+		{"App Server receipt after recheck", 10 * time.Minute, 90 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.appServerReceipt {
+				reading.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown", AppServerReceivedAt: quotaRecordTime{observed}}
+			}
 			a.Now = func() time.Time { return observed.Add(tc.age) }
 			var next time.Time
 			if tc.next != 0 {
@@ -466,6 +472,7 @@ func TestMenuBarQuotaDisplayAgeAndRecheck(t *testing.T) {
 				t.Fatalf("wrong gauges, read state, or next deadline %v: %+v", next, got)
 			}
 			if strings.Contains(got.Description, " · Previous · ") != tc.prior ||
+				strings.Contains(got.Description, a.text("quotaAppServerReceived")) != tc.appServerReceipt ||
 				!strings.Contains(got.Description, observed.Local().Format(localDateTimeSeconds)) {
 				t.Fatalf("wrong evidence label or observation time: %q", got.Description)
 			}
@@ -502,7 +509,7 @@ func TestMenuBarQuotaRefreshTransitions(t *testing.T) {
 	updates := 0
 	a.MenuBarQuotaChanged = func() {
 		updates++
-		if known() {
+		if updates == 1 && known() {
 			t.Error("withdrew the reading without updating the gauge")
 		}
 	}
@@ -515,14 +522,31 @@ func TestMenuBarQuotaRefreshTransitions(t *testing.T) {
 	a.Publish = func(fn func()) { published <- fn }
 	a.LiveSource = func(context.Context) ([]Account, error) { return nil, errRead }
 	a.refresh(true)
-	if updates != 2 || known() {
-		t.Fatalf("replacement read must withdraw the gauge immediately, got %d updates", updates)
+	if updates != 2 || !known() {
+		t.Fatalf("replacement read must keep the known gauge, got %d updates", updates)
 	}
 	select {
 	case finish := <-published:
 		finish()
 	case <-time.After(3 * time.Second):
 		t.Fatal("replacement read did not finish")
+	}
+	if got := a.MenuBarQuota(); !got.Periods[0].Known || !got.Previous || !got.NeedsRead ||
+		!strings.Contains(got.Description, fallback[0].Usage.ObservedAt.Local().Format(localDateTimeSeconds)) {
+		t.Fatalf("failed replacement read lost the known gauge or prevented recovery: %+v", got)
+	}
+	recovered := append([]Account(nil), fallback...)
+	recovered[0].Usage = cloneReading(fallback[0].Usage)
+	recovered[0].Usage.ObservedAt = now
+	recovered[0].Usage.Windows[0].Used = 58
+	a.LiveSource = func(context.Context) ([]Account, error) { return recovered, nil }
+	a.refresh(true)
+	if got := a.MenuBarQuota(); !got.Periods[0].Known || !got.Previous {
+		t.Fatalf("retry treated the retained gauge as current before the read completed: %+v", got)
+	}
+	receiveUpdate(t, published)()
+	if got := a.MenuBarQuota(); got.Periods[0] != (MenuBarQuotaGauge{Known: true, Used: 58}) || got.Previous {
+		t.Fatalf("successful retry did not replace the prior gauge: %+v", got)
 	}
 }
 

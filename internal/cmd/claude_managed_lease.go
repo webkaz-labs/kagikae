@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -55,6 +56,13 @@ func (app *App) checkClaudeConfiguredData(configured string) error {
 // Keep the lease outside the generations and their selector. Every runtime
 // root sharing this data directory must lock the same account file.
 func (app *App) acquireClaudeNativeLease(ctx context.Context, name string, shared, preview bool) (*lock.Lock, error) {
+	return app.acquireClaudeDataLease(ctx, claudeadapter.NativeLeasePrefix, name, shared, preview)
+}
+
+// acquireClaudeDataLease takes the lease of one kind for an account in the
+// canonical Claude data directory. kind is a fixed prefix, so leases of
+// different kinds never share a file name.
+func (app *App) acquireClaudeDataLease(ctx context.Context, kind, name string, shared, preview bool) (*lock.Lock, error) {
 	if !config.ValidFileName(name) {
 		return nil, quotaSourceUnsafe
 	}
@@ -63,7 +71,7 @@ func (app *App) acquireClaudeNativeLease(ctx context.Context, name string, share
 		return nil, err
 	}
 	source := quotaSourceFile{root: app.claudeNativeData}
-	file, err := source.open(ctx, lock.Path(dataDir, "claude-native-"+name), true, nil, !preview)
+	file, err := source.open(ctx, lock.Path(dataDir, kind+name), true, nil, !preview)
 	if preview && errors.Is(err, fs.ErrNotExist) && source.current(ctx) {
 		return nil, nil
 	}
@@ -86,4 +94,20 @@ func (app *App) acquireClaudeNativeLease(ctx context.Context, name string, share
 		return nil, quotaSourceBindingChanged
 	}
 	return held, nil
+}
+
+func acquireClaudeRuntimeReader(ctx context.Context, path string, source *quotaSourceFile) *lock.Lock {
+	file, err := source.open(ctx, path, true, nil, true)
+	if err != nil {
+		return nil
+	}
+	held, err := lock.AcquireSharedFile(file)
+	if err != nil {
+		return nil
+	}
+	if !source.current(ctx) {
+		held.Release()
+		return nil
+	}
+	return held
 }

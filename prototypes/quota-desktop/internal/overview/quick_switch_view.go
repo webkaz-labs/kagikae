@@ -294,16 +294,16 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 		color = warningColor
 	}
 	spans := []ui.Span{{Text: visibleOutcome, Color: color}}
-	if status == "quickSwitchApplied" && target.managedRestart() {
-		addNotice := func(key string, warning bool) {
-			noticeColor := t.TextMuted
-			if warning {
-				noticeColor = warningColor
-			}
-			notice := a.text("quickSwitchOutcomeSeparator") + a.text(key)
-			spans = append(spans, ui.Span{Text: notice, Color: noticeColor})
-			outcome += notice
+	addNotice := func(key string, warning bool) {
+		noticeColor := t.TextMuted
+		if warning {
+			noticeColor = warningColor
 		}
+		notice := a.text("quickSwitchOutcomeSeparator") + a.text(key)
+		spans = append(spans, ui.Span{Text: notice, Color: noticeColor})
+		outcome += notice
+	}
+	if status == "quickSwitchApplied" && target.managedRestart() {
 		sessionNotice := false
 		for _, resident := range completed.Residents {
 			if resident.Kind == "session" && resident.Outcome == "warned" {
@@ -320,6 +320,9 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 		if sessionNotice {
 			addNotice("quickSwitchSessionNotice", false)
 		}
+	}
+	if completed != nil && completed.SessionAdoptionUnverified {
+		addNotice("switchSessionAdoptionUnverified", false)
 	}
 	summary := label + " / " + outcome + " / " + a.switchScope(target)
 	ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Children(func() {

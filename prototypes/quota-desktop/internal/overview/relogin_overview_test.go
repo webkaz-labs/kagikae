@@ -85,6 +85,7 @@ func TestReloginOverviewAttributesOrdinaryDeadlineOnlyToCurrentClaudeAccount(t *
 		t.Fatalf("the Overview row did not prioritize the estimate: %q, %q, %v", label, description, dated)
 	}
 	a.claudeRenewal.report.ordinaryReloginAccount = "main"
+	a.claudeRenewal.report.ordinaryReloginGeneration = generation
 	if label, _, dated := a.quotaAuthLabel(main); label != a.text("reloginAction") || dated {
 		t.Fatalf("the estimate masked a verified re-login warning: %q, %v", label, dated)
 	}
@@ -621,6 +622,19 @@ func TestAccountInventoryConflictingWatchRequiresCachedConfirmation(t *testing.T
 	if a.Accounts[2].Usage == nil || a.Accounts[2].Usage.Windows[0].Used != 25 || !a.accountInventory.watchConflict ||
 		a.accountInventory.cancel != nil || !a.accountInventory.revalidate {
 		t.Fatal("late watch did not retain compatible quota or respect the inventory cooldown")
+	}
+	a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
+	a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: "codex"}
+	if got := a.MenuBarQuota(); got.Account != "" {
+		t.Fatalf("tray selected an account despite conflicting global inventory: %+v", got)
+	}
+	a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "codex", Account: "side"}
+	if got := a.MenuBarQuota(); got.Account != "" {
+		t.Fatalf("tray used a registration absent from the conflicting inventory: %+v", got)
+	}
+	a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: "main"}
+	if got := a.MenuBarQuota(); got.Account != "claude/main" || got.Periods[0] != (MenuBarQuotaGauge{Known: true, Used: 25}) {
+		t.Fatalf("tray lost the compatible fixed account: %+v", got)
 	}
 	now = testNow.Add(managementRevalidationInterval)
 	view := ui.NewTester(a.View, 450, 600)

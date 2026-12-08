@@ -230,6 +230,14 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 					}
 					stale := context.WithValue(t.Context(), reviewedPreparedCodexLoginKey{}, id)
 					assertFailure(stale, constants.ExitUnsafeRefused, constants.ReloginReasonBrowserProfileChanged)
+
+					commitLock, err := lock.Acquire(home, "auth.json")
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(commitLock.Release)
+					assertFailure(t.Context(), constants.ExitLockBusy, "")
+					commitLock.Release()
 				}
 				app.backendForTest = preparedReadFailure{Backend: backend, key: key}
 				assertFailure(t.Context(), constants.ExitSecretStore, constants.ReloginReasonPreparedRetryable)
@@ -340,9 +348,15 @@ func TestPreparedCodexReloginFollowsAccountCleanup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			ordinary, err := app.preparedCodexSecretKeyForScope("main", true)
+			if err != nil || ordinary == key {
+				t.Fatalf("ordinary approval must have a distinct key: %v", err)
+			}
 			backend := testBackend(t, app)
-			if err := backend.Set(ctx, key, []byte("pending fixture")); err != nil {
-				t.Fatal(err)
+			for _, pending := range []string{key, ordinary} {
+				if err := backend.Set(ctx, pending, []byte("pending fixture")); err != nil {
+					t.Fatal(err)
+				}
 			}
 
 			opts := commonOpts{Format: formatText}
@@ -358,8 +372,10 @@ func TestPreparedCodexReloginFollowsAccountCleanup(t *testing.T) {
 			if (err != nil) != wantRetained {
 				t.Fatalf("%s: unexpected result %v", operation, err)
 			}
-			if _, found, err := backend.Get(ctx, key); err != nil || found != wantRetained {
-				t.Fatalf("preparation found = %v, error = %v; want found = %v", found, err, wantRetained)
+			for _, pending := range []string{key, ordinary} {
+				if _, found, err := backend.Get(ctx, pending); err != nil || found != wantRetained {
+					t.Fatalf("preparation found = %v, error = %v, want found = %v", found, err, wantRetained)
+				}
 			}
 		})
 	}
@@ -368,7 +384,7 @@ func TestPreparedCodexReloginFollowsAccountCleanup(t *testing.T) {
 func TestPreparedCodexReloginRejectsIncompatibleArguments(t *testing.T) {
 	for _, args := range [][]string{
 		{"codex", "--browser-login", "apply"},
-		{"codex", "main", "--browser-login", "apply", "--scope", "global"},
+		{"codex", "main", "--browser-login", "apply", "--scope", "directory"},
 		{"codex", "main", "--browser-login", "apply:", "--json"},
 		{"codex", "main", "--browser-login", "apply:wrong", "--json"},
 		{"codex", "main", "--browser-login", "apply", "--dry-run"},

@@ -303,8 +303,8 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
 1. resolve tool/account (or profile -> per-tool accounts)
 2. acquire per-tool locks (all requested tools; fail fast with lock_busy)
 3. detect live state; build artifact specs per tool
-   for a protected named Codex switch, recheck the daemon and turns after
-   transaction validation and immediately before backup
+   for a manual shared switch that may restart Codex, recheck its daemon and
+   turns after transaction validation and immediately before backup
 4. create one backup covering all tools about to change
 5. recapture: if the currently-active account's live credential diverges from
    its snapshot, rewrite the snapshot first (so a later switch back applies a
@@ -321,11 +321,12 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
     handle a running desktop app
 ```
 
-Before building switch plans or creating credential read caches, an explicit named
-shared Codex switch that can restart its daemon waits on observed active work
-([CLI.md](CLI.md) § kae use Semantics). This wait holds no switch lock and can
-refuse the operation before it writes. The transaction carries forward the
-observed socket identity or absence for the bounded recheck in step 3.
+Before building switch plans or creating credential read caches, a manual shared
+switch that targets Codex and can restart its daemon waits for observed active
+turns to finish ([CLI.md](CLI.md) § kae use Semantics). This includes profiles
+that target Codex. The wait holds no switch lock and can refuse the operation
+before it writes. The transaction carries forward the observed socket identity
+or absence for the bounded recheck in step 3.
 A tool that implements `ResidentHolder`
 is then probed once without a lock before step 2, so the advance notice reaches
 stderr before anything is written. Only a run
@@ -466,7 +467,9 @@ rename, identity edits and Chrome profile changes take the tool lock first,
 then the config lock.
 Profile edits decide profile existence, last-mapping removal and default protection
 from the current config read under that lock. Dry-run reads current config without
-creating a lock or writing it.
+creating a lock or writing it. The adjacent usage cache lock covers only the
+read and merge at commit. Quota requests run outside it. See [DATA-MODEL.md](DATA-MODEL.md)
+§ State.
 
 The automatic worker holds the `relogin-watch` renewal lease for its
 lifetime. The foreground watch holds `relogin-watch-report` for its lifetime
@@ -513,6 +516,13 @@ holds both exclusively through staging and publication. Renewal
 takes the lifecycle reader, Claude tool lock, runtime account lease and
 exclusive native lease in that order. The detached exchange guard inherits
 all four descriptors. Preview opens existing lock files without creating them.
+An opt-in managed-store quota read takes the shared native lease and an
+exclusive `claude-store-quota-<account>.lock` in the same directory, through the
+same canonical-directory checks. The fixed prefixes keep the two kinds apart for
+every account name. Its detached worker accepts the request through a pipe and
+checks the required lock modes on the inherited descriptors before starting
+the client. It marks them close-on-exec, keeps its copies until it exits, and
+runs the client in a private directory it creates and removes itself.
 
 Automatic use holds lifecycle readers for its profile targets while inspecting
 state/fragment consistency under the state lock and applying the shared subset.
@@ -650,10 +660,11 @@ Commands are short-lived. Credential read caches opt in through the context:
   of reading twice; `Set`/`Delete` invalidate the key. `kae rollback` uses it
   from its lock-free resident probe through the restore: a backup's payload does
   not change, so the probe's read stays valid under the locks. `kae status`, `kae ls`
-  and `kae accounts` (`accountReadings`) use it so the freshness column and the
-  usage veto and probe share each snapshot read. (The `Cached` wrapper
-  does not forward `Enumerator`, so `doctor` orphan detection uses the raw
-  backend.)
+  and `kae accounts` share snapshot reads between usage and freshness. The
+  canonical Claude listing request reads the saved credential under the tool
+  lock before freshness reuses the command cache. A Codex listing GET reads its
+  capture under the tool lock in a fresh read context. The `Cached` wrapper omits `Enumerator`, so `doctor`
+  orphan detection uses the raw backend.
 
 Bound-directory consumers use an operation-local `boundDirectoryIndex`. It retains
 breadcrumb completeness and observes each directory's existence and fragment

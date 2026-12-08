@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
@@ -28,6 +29,7 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 		"XDG_DATA_HOME": filepath.Join(home, "data"), "XDG_RUNTIME_DIR": filepath.Join(home, "runtime"),
 		"SECURITYSESSIONID": "fixture-session", "__CF_USER_TEXT_ENCODING": "fixture-encoding",
 		"CLAUDE_CONFIG_DIR": "private-project", "CLAUDE_CODE_OAUTH_TOKEN": "private-secret",
+		"CLAUDE_CODE_TMPDIR": filepath.Join(home, "ordinary-claude-temp"),
 		"ANTHROPIC_BASE_URL": "https://private-gateway.invalid", "HTTPS_PROXY": "https://private-proxy.invalid",
 	} {
 		t.Setenv(key, value)
@@ -35,9 +37,9 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 
 	var invocations int
 	var work string
-	var version string
+	var version, resetOverride string
 	var authMethod, provider string
-	var fail bool
+	var sdk, fail bool
 	original := runner.RunOwnedStdio
 	t.Cleanup(func() { runner.RunOwnedStdio = original })
 	runner.RunOwnedStdio = func(ctx context.Context, executable, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
@@ -48,13 +50,14 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 		}
 		wantEnv := []string{
 			"HOME=" + home, "PATH=" + home, "TMPDIR=" + dir,
+			"CLAUDE_CODE_TMPDIR=" + dir,
 			"DISABLE_TELEMETRY=1", "DISABLE_ERROR_REPORTING=1", "LANG=en_US.UTF-8",
 			"USER=fixture-user", "LOGNAME=fixture-user", "SHELL=/bin/sh",
 			"__CF_USER_TEXT_ENCODING=fixture-encoding", "SECURITYSESSIONID=fixture-session",
 			"XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_DATA_HOME=" + filepath.Join(home, "data"),
 			"XDG_STATE_HOME=" + filepath.Join(home, "state"),
 		}
-		if invocations == 3 && version == "2.1.332" {
+		if invocations == 3 && sdk {
 			wantEnv = append(wantEnv, "CLAUDE_CODE_ENTRYPOINT=sdk-ts")
 		}
 		if !slices.Equal(env, wantEnv) {
@@ -71,6 +74,10 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 				t.Fatalf("wrong version argv: %v", args)
 			}
 			wire = version + " (Claude Code)\n"
+			if fail && version == "2.1.338" {
+				_ = exchange(&officialQuotaTestPipe{}, strings.NewReader(wire))
+				return errors.New("private-version-error")
+			}
 		case 2:
 			if !slices.Equal(args, []string{"auth", "status", "--json"}) {
 				t.Fatalf("wrong auth argv: %v", args)
@@ -83,7 +90,7 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 				"--setting-sources", "", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
 				"--tools", "", "--no-chrome",
 			}
-			if version == "2.1.332" {
+			if sdk {
 				want = append(want, "--input-format", "stream-json")
 				wantInput = `{"type":"control_request","request_id":"initialize","request":{"subtype":"initialize","hooks":{}}}` + "\n" +
 					`{"type":"control_request","request_id":"usage","request":{"subtype":"get_usage","skip_behaviors":true}}` + "\n"
@@ -100,8 +107,11 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 			if !slices.Equal(args, want) {
 				t.Fatalf("wrong quota argv: %v", args)
 			}
-			if fail && version != "2.1.332" {
+			if fail && !sdk {
 				return errors.New("private-child-error")
+			}
+			if resetOverride != "" {
+				wire = strings.Replace(wire, `"2099-01-01T00:00:00Z"`, resetOverride, 1)
 			}
 		default:
 			t.Fatalf("unexpected invocation: %v", args)
@@ -116,24 +126,45 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 
 	for _, tc := range []struct {
 		name, version, authMethod, provider string
-		fail                                bool
+		sdk, fail                           bool
 		invocations                         int
+		resetOverride, reason               string
 	}{
-		{"previous verified release", "2.1.327", "claude.ai", "firstParty", false, 3},
-		{"current verified release", "2.1.330", "claude.ai", "firstParty", false, 3},
-		{"stock macOS release", "2.1.332", "claude.ai", "firstParty", false, 3},
-		{"SDK returned no meters", "2.1.332", "claude.ai", "firstParty", true, 3},
-		{"unverified newer release", "2.1.331", "", "", false, 1},
-		{"gateway", "2.1.330", "claude.ai", "bedrock", false, 2},
-		{"API key", "2.1.330", "api_key", "firstParty", false, 2},
-		{"child failure", "2.1.330", "claude.ai", "firstParty", true, 3},
+		{"previous verified release", "2.1.327", "claude.ai", "firstParty", false, false, 3, "", ""},
+		{"structured usage command", "2.1.330", "claude.ai", "firstParty", false, false, 3, "", ""},
+		{"stock macOS release", "2.1.332", "claude.ai", "firstParty", true, false, 3, "", ""},
+		{"newer verified macOS release", "2.1.337", "claude.ai", "firstParty", true, false, 3, "", ""},
+		{"verified latest channel release", "2.1.339", "claude.ai", "firstParty", true, false, 3, "", ""},
+		{"newer SDK returned no meters", "2.1.337", "claude.ai", "firstParty", true, true, 3, "", constants.QuotaClaudeReadingUnavailable},
+		{"unknown five-hour reset", "2.1.337", "claude.ai", "firstParty", true, false, 3, "null", ""},
+		{"elapsed five-hour reset", "2.1.337", "claude.ai", "firstParty", true, false, 3, `"2000-01-01T00:00:00Z"`, ""},
+		{"unrepresentable UTC reset", "2.1.337", "claude.ai", "firstParty", true, false, 3, `"9999-12-31T23:30:00-01:00"`, ""},
+		{"unverified intermediate release", "2.1.331", "", "", false, false, 1, "", constants.QuotaClaudeVersionUnsupported},
+		{"unverified newer release", "2.1.338", "", "", false, false, 1, "", constants.QuotaClaudeVersionUnsupported},
+		{"gateway", "2.1.330", "claude.ai", "bedrock", false, false, 2, "", constants.QuotaClaudeLoginUnavailable},
+		{"API key", "2.1.330", "api_key", "firstParty", false, false, 2, "", constants.QuotaClaudeLoginUnavailable},
+		{"child failure", "2.1.330", "claude.ai", "firstParty", false, true, 3, "", constants.QuotaClaudeReadingUnavailable},
+		{"malformed version output", "private-version", "", "", false, false, 1, "", constants.QuotaClaudeClientUnavailable},
+		{"version command failed after printing a release", "2.1.338", "", "", false, true, 1, "", constants.QuotaClaudeClientUnavailable},
+		{"all windows elapsed", "2.1.330", "claude.ai", "firstParty", false, false, 3, `"2000-01-01T00:00:00Z"`, constants.QuotaClaudeReadingUnavailable},
+		{"missing executable", "", "", "", false, false, 0, "", constants.QuotaClaudeClientUnavailable},
+		{"temporary directory unavailable", "", "", "", false, false, 0, "", constants.QuotaClaudeSetupFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			version, authMethod, provider, fail, invocations = tc.version, tc.authMethod, tc.provider, tc.fail, 0
+			version, authMethod, provider, sdk, fail, invocations = tc.version, tc.authMethod, tc.provider, tc.sdk, tc.fail, 0
+			resetOverride = tc.resetOverride
+			if tc.invocations == 0 {
+				missing := filepath.Join(home, "private-missing")
+				if tc.reason == constants.QuotaClaudeSetupFailed {
+					t.Setenv("TMPDIR", missing)
+				} else {
+					t.Setenv("PATH", missing)
+				}
+			}
 			code, stdout, stderr := captureBoth(t, func() int {
 				return CmdQuota(context.Background(), []string{"claude", "--json"})
 			})
-			if invocations != tc.invocations || (code == 0) != (tc.invocations == 3 && !tc.fail) {
+			if invocations != tc.invocations || (code == 0) != (tc.reason == "") {
 				t.Fatalf("exit=%d calls=%d want %d calls", code, invocations, tc.invocations)
 			}
 			if strings.Contains(stdout+stderr, "private-") {
@@ -142,11 +173,25 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 			if _, err := os.Stat(work); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("neutral work directory was left behind: %v", err)
 			}
+			if tc.reason != "" {
+				var got errorReport
+				if json.Unmarshal([]byte(stdout), &got) != nil || code != constants.ExitError || got.ErrorCode != constants.ErrorCode(code) || got.Reason != tc.reason {
+					t.Fatalf("exit=%d unexpected failure: %s", code, stdout)
+				}
+			}
 			if code == 0 {
 				var got map[string]any
 				err := json.Unmarshal([]byte(stdout), &got)
-				windows := []any{map[string]any{"id": "five_hour", "used_percent": float64(33), "minutes": float64(300), "resets_at": "2099-01-01T00:00:00Z"}}
-				if version == "2.1.332" {
+				short := map[string]any{"id": "five_hour", "used_percent": float64(33), "minutes": float64(300)}
+				var windows []any
+				switch resetOverride {
+				case "":
+					short["resets_at"] = "2099-01-01T00:00:00Z"
+					windows = append(windows, short)
+				case "null":
+					windows = append(windows, short)
+				}
+				if sdk {
 					windows = append(windows, map[string]any{"id": "seven_day", "used_percent": 44.5, "minutes": float64(10080), "resets_at": "2099-01-07T00:00:00Z"})
 				}
 				received, _ := got["received_at"].(string)

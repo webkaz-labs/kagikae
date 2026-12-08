@@ -45,7 +45,7 @@ func (a *App) showOfficialClaudeQuota(now time.Time) bool {
 	}
 	selected, known := recordedSwitchSelection(a.Accounts, "claude")
 	return !known || !slices.ContainsFunc(a.Accounts, func(row Account) bool {
-		return row.Tool == "claude" && row.Name == selected.Account && len(currentWindows(row, now)) != 0
+		return row.Tool == "claude" && row.Name == selected.Account && !a.needsReadingRefresh(row, now)
 	})
 }
 
@@ -104,7 +104,9 @@ func (a *App) checkOfficialClaudeQuota() {
 			if ctx.Err() != nil {
 				return
 			}
-			if err != nil {
+			if failure, ok := err.(runner.OfficialQuotaFailure); ok {
+				check.status = "officialClaudeQuota:" + string(failure)
+			} else if err != nil {
 				check.status = "officialClaudeQuotaFailed"
 			} else {
 				check.status, check.result = "", result
@@ -175,14 +177,23 @@ func (a *App) officialQuotaResult(c *ui.Context, check *officialQuotaCheck, now 
 		ui.Text(c, label).Role(ui.RoleStatus).FontSize(t.Rem(.8)).TextColor(t.TextMuted).
 			Description(description).Tooltip(description)
 		for _, window := range result.Windows {
+			if !window.ResetsAt.IsZero() && !window.ResetsAt.After(now) {
+				a.overviewResetMeter(c, window, a.nextWeeklyResetHint(Account{Tool: "claude"}, window, now))
+				continue
+			}
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 				expires := expiresAt(window)
 				label := windowName(window) + " · " + usagePercent(window.Used)
 				old := !expires.After(now)
 				if old && !groupStale {
 					label += " · " + a.text("staleCompact")
-				} else if !old && !c.WindowHidden() {
-					c.After(expires.Sub(now))
+				}
+				nextChange := expires
+				if old {
+					nextChange = window.ResetsAt
+				}
+				if !c.WindowHidden() && nextChange.After(now) {
+					c.After(nextChange.Sub(now))
 				}
 				ui.Text(c, label).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, window, old))
 				reset := a.text("resetUnknown")

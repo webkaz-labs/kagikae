@@ -1,0 +1,224 @@
+package cmd
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+)
+
+type ordinaryCodexReloginTargetKey struct{}
+
+type ordinaryCodexReloginReview struct {
+	name         string
+	source       quotaFileSource
+	metadata     quotaSourceFile
+	capture      account.Account
+	metadataHash [sha256.Size]byte
+}
+
+type ordinaryCodexReloginTarget struct {
+	ordinaryCodexReloginReview
+	file      quotaSourceFile
+	identity  preparedCodexIdentity
+	live      []byte
+	principal codex.OfficialQuotaPrincipal
+}
+
+func (review ordinaryCodexReloginReview) current(ctx context.Context) bool {
+	return ctx.Err() == nil && review.source.current(ctx) && review.metadata.current(ctx)
+}
+
+func (target ordinaryCodexReloginTarget) current(ctx context.Context) bool {
+	return target.ordinaryCodexReloginReview.current(ctx) && target.file.current(ctx)
+}
+
+func (review ordinaryCodexReloginReview) reviewID() string {
+	dir := review.source.configFile.dir
+	file := review.metadata.file
+	return reloginReviewDigest(constants.ReloginScopeGlobal, review.name, review.source.credentialPath,
+		fmt.Sprintf("%d:%d:%d:%d:%x", dir.Dev, dir.Ino, file.Dev, file.Ino, review.metadataHash))
+}
+
+func (app *App) reviewOrdinaryCodexRelogin(ctx context.Context, name string) (ordinaryCodexReloginReview, error) {
+	review := ordinaryCodexReloginReview{name: name}
+	if !app.quotaSharedCodexEnvAllowed("") {
+		return review, ordinaryCodexReloginUnavailable()
+	}
+	path := filepath.Join(app.Paths.AccountDir(constants.ToolCodex, name), "account.toml")
+	raw, err := review.metadata.read(ctx, path, true)
+	if err != nil {
+		return review, ordinaryCodexReloginUnavailable()
+	}
+	review.capture, err = account.DecodeMetadata(raw)
+	if err != nil || review.capture.Tool != constants.ToolCodex || review.capture.Name != name {
+		return review, ordinaryCodexReloginUnavailable()
+	}
+	st, err := app.loadState()
+	if err != nil {
+		return review, ordinaryCodexReloginUnavailable()
+	}
+	review.metadataHash = sha256.Sum256(raw)
+	review.source, err = app.resolveQuotaFileSource(ctx, st, toolAccount{constants.ToolCodex, name}, quotaFileShared)
+	if err != nil || !review.current(ctx) {
+		return review, ordinaryCodexReloginUnavailable()
+	}
+	return review, nil
+}
+
+func (app *App) ordinaryCodexReloginTarget(ctx context.Context, name string) (ordinaryCodexReloginTarget, error) {
+	review, err := app.reviewOrdinaryCodexRelogin(ctx, name)
+	target := ordinaryCodexReloginTarget{ordinaryCodexReloginReview: review}
+	if err != nil {
+		return target, ordinaryCodexReloginUnavailable()
+	}
+	held, _ := app.lockQuotaCapture(ctx, target.capture)
+	if held == nil {
+		return target, ordinaryCodexReloginUnavailable()
+	}
+	defer held.Release()
+
+	stateLock, err := lock.AcquireShared(app.Paths.LocksDir(), lockNameState)
+	if err != nil {
+		return target, ordinaryCodexReloginUnavailable()
+	}
+	defer stateLock.Release()
+	if !review.current(ctx) {
+		return target, ordinaryCodexReloginUnavailable()
+	}
+	target.live, err = target.file.readInParent(ctx, target.source.credentialPath, true, &target.source.configFile.dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) || target.file.exists && !codexSharedAuthAllowed(target.live) {
+		return target, ordinaryCodexReloginUnavailable()
+	}
+	ad := codex.Codex{}
+	saved := app.codexBrowserCapture(ctx, name)
+	savedPrincipal, savedOK := ad.CapturedQuotaPrincipal(saved)
+	livePrincipal, liveOK := ad.CapturedQuotaPrincipal(target.live)
+	if !savedOK || target.file.exists && (!liveOK || !savedPrincipal.Same(livePrincipal)) || !target.current(ctx) {
+		return target, ordinaryCodexReloginUnavailable()
+	}
+	target.principal = savedPrincipal
+	target.identity = preparedCodexFileIdentity(&target.file, target.live, saved)
+	return target, nil
+}
+
+func ordinaryCodexReloginUnavailable() *cmdError {
+	return errf(constants.ExitUnsafeRefused, "Could not verify the ordinary Codex file login for this account.").
+		withReason(constants.ReloginReasonOwnershipUnverified)
+}
+
+func runOrdinaryCodexBrowserLogin(ctx context.Context, app *App, opts commonOpts, name, action string) int {
+	report, err := app.ordinaryCodexBrowserLogin(ctx, name, action, app.codexBrowserStager(codex.VerifyBrowserLogin, true))
+	if err != nil {
+		return finish(opts, err)
+	}
+	if opts.Format == formatJSON {
+		return encodeJSON(report)
+	}
+	if action == constants.ReloginDiscard {
+		reportf("Discarded the prepared ordinary Codex login for codex/%s.", name)
+	} else {
+		reportf("Saved ordinary Codex approval for codex/%s. Application is pending.", name)
+	}
+	return constants.ExitOK
+}
+
+func (app *App) ordinaryCodexBrowserLogin(ctx context.Context, name, action string, stage codexBrowserStaging) (managedCodexReloginReport, error) {
+	report := sharedCodexReloginReport(name)
+	report.Scope = constants.ReloginScopeGlobal
+	if err := app.requireConfig(); err != nil {
+		return report, err
+	}
+	leases, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
+	if err != nil {
+		return report, err
+	}
+	defer releaseLocks(leases)
+
+	store, pendingLock, err := app.lockPreparedCodexStoreForScope(ctx, name, true, nil)
+	if err != nil {
+		return report, err
+	}
+	defer pendingLock.Release()
+	defer store.close()
+	if action == constants.ReloginDiscard {
+		report.Status = constants.ReloginStatusDiscarded
+		return report, store.delete(ctx)
+	}
+
+	target, err := app.ordinaryCodexReloginTarget(ctx, name)
+	if err != nil {
+		return report, err
+	}
+	storeCurrent := store.current
+	store.current = func(ctx context.Context) bool {
+		return target.current(ctx) && (storeCurrent == nil || storeCurrent(ctx))
+	}
+	ctx = context.WithValue(ctx, ordinaryCodexReloginTargetKey{}, target.ordinaryCodexReloginReview)
+	if action == constants.ReloginApply {
+		pending, err := store.read(ctx)
+		if err != nil {
+			if exitOf(err) == constants.ExitNotFound {
+				err = errf(constants.ExitNotFound, "No prepared ordinary Codex login. Use --scope global --browser-login prepare first.").
+					withReason(constants.ReloginReasonPreparedUnavailable)
+			} else if preparedCodexUnavailable(err) {
+				err = ordinaryCodexPreparationChanged()
+			}
+			return report, err
+		}
+		reviewedID, _ := ctx.Value(reviewedPreparedCodexLoginKey{}).(string)
+		if reviewedID != "" && pending.PreparedID != reviewedID ||
+			pending.Identity != target.identity || !app.Now().Before(pending.ExpiresAt) ||
+			!app.matchesChromeReview(ctx, constants.ToolCodex, name, pending.BrowserReview) ||
+			!(codex.Codex{}).BrowserCredentialMatches(pending.Credential, target.principal, app.Now()) {
+			return report, ordinaryCodexPreparationChanged()
+		}
+		return report, errf(constants.ExitUnsafeRefused, "The ordinary Codex approval is saved and awaiting safe application.").
+			withReason(constants.ReloginReasonOrdinaryApplyPending)
+	}
+	if err := app.checkReviewedChromeProfile(ctx, constants.ToolCodex, name); err != nil {
+		return report, err
+	}
+	staged, err := store.stage(ctx, name, stage)
+	if err != nil {
+		return report, err
+	}
+
+	held, _ := app.lockQuotaCapture(ctx, target.capture)
+	if held == nil {
+		return report, ordinaryCodexPreparationChanged()
+	}
+	defer held.Release()
+	stateLock, err := lock.AcquireShared(app.Paths.LocksDir(), lockNameState)
+	if err != nil {
+		return report, ordinaryCodexPreparationChanged()
+	}
+	defer stateLock.Release()
+
+	ad := codex.Codex{}
+	saved := app.codexBrowserCapture(ctx, name)
+	if !target.current(ctx) || sha256.Sum256(saved) != target.identity.Capture ||
+		!ad.BrowserCredentialMatches(staged.payload, target.principal, app.Now()) ||
+		ad.CompareManagedLoginGrants(staged.payload, saved) != codex.ManagedLoginGrantIndependent ||
+		target.file.exists && ad.CompareManagedLoginGrants(staged.payload, target.live) != codex.ManagedLoginGrantIndependent {
+		return report, ordinaryCodexPreparationChanged()
+	}
+	if staged.authorize != nil && !staged.authorize(ctx) ||
+		!app.matchesChromeReview(ctx, constants.ToolCodex, name, staged.browserReview) {
+		return report, errReviewedChromeProfileChanged()
+	}
+	report.Status = constants.ReloginStatusPrepared
+	return app.savePreparedCodexLogin(ctx, store, report, target.identity, staged)
+}
+
+func ordinaryCodexPreparationChanged() *cmdError {
+	return errf(constants.ExitUnsafeRefused, "The prepared ordinary Codex login expired or the target changed. Use --scope global --browser-login prepare again.").
+		withReason(constants.ReloginReasonPreparedUnavailable)
+}

@@ -39,10 +39,13 @@ func (p *statuslinePeriod) update(next *usageExactWindow, now time.Time) *status
 	if p != nil && p.Conflict && p.Reset > now.Unix() && (next == nil || int64(next.ResetsAt) <= p.Reset) {
 		return p
 	}
-	if next == nil || next.ResetsAt == 0 {
-		if next == nil && p != nil && p.Reset > now.Unix() {
-			return p
+	if next == nil {
+		if p != nil && p.Conflict {
+			return nil
 		}
+		return p
+	}
+	if next.ResetsAt == 0 {
 		return nil
 	}
 	reset := int64(next.ResetsAt)
@@ -69,14 +72,29 @@ func (p *statuslinePeriod) update(next *usageExactWindow, now time.Time) *status
 	return p
 }
 
-func (p *statuslinePeriod) observe(next *usageExactWindow, now time.Time) (*statuslinePeriod, *usageExactWindow) {
-	if p == nil || p.DisputedThrough == 0 || next == nil || int64(next.ResetsAt) > p.DisputedThrough {
-		return p.update(next, now), next
+func (p *statuslinePeriod) observe(next *usageExactWindow, now time.Time, published usagelimit.Window) (*statuslinePeriod, *usageExactWindow) {
+	if next != nil {
+		reset, current := int64(next.ResetsAt), now.Unix()
+		if reset > 0 && reset <= current {
+			if published.ResetsAt.After(now) {
+				storedReset := published.ResetsAt.Unix()
+				if published.ResetsAt.Nanosecond() != 0 {
+					storedReset = published.ResetsAt.UnixMilli()
+				}
+				return p, &usageExactWindow{UsedPercent: published.UsedPercent, ResetsAt: float64(storedReset)}
+			}
+			if p != nil && p.Reset > current {
+				return p, nil
+			}
+		}
+		if p != nil && p.DisputedThrough != 0 && reset <= p.DisputedThrough {
+			if p.Last == nil {
+				return p, nil
+			}
+			return p, &usageExactWindow{UsedPercent: *p.Last, ResetsAt: float64(p.Reset)}
+		}
 	}
-	if p.Last == nil {
-		return p, nil
-	}
-	return p, &usageExactWindow{UsedPercent: *p.Last, ResetsAt: float64(p.Reset)}
+	return p.update(next, now), next
 }
 
 type statuslineLineage struct {
@@ -196,10 +214,20 @@ func (snapshot *usageExactSnapshot) mergeStatuslinePeriods(previous []byte, prev
 				lineage.SevenDay = period
 			}
 		}
+	default:
+		oldWindows = nil
 	}
 	lineage.Generation = generation
-	lineage.FiveHour, snapshot.FiveHour = lineage.FiveHour.observe(snapshot.FiveHour, now)
-	lineage.SevenDay, snapshot.SevenDay = lineage.SevenDay.observe(snapshot.SevenDay, now)
+	var fiveHourPublished, sevenDayPublished usagelimit.Window
+	for _, w := range oldWindows {
+		if w.ID == constants.UsageWindowFiveHour {
+			fiveHourPublished = w
+		} else {
+			sevenDayPublished = w
+		}
+	}
+	lineage.FiveHour, snapshot.FiveHour = lineage.FiveHour.observe(snapshot.FiveHour, now, fiveHourPublished)
+	lineage.SevenDay, snapshot.SevenDay = lineage.SevenDay.observe(snapshot.SevenDay, now, sevenDayPublished)
 	snapshot.Lineage = &lineage
 	conflicts := lineage.conflicts(now)
 	for _, conflict := range conflicts {
@@ -226,6 +254,27 @@ func (s *statuslineLineage) conflicts(now time.Time) []usagelimit.WindowConflict
 		if p := item.period; p != nil && p.Conflict && p.Reset > now.Unix() {
 			conflicts = append(conflicts, usagelimit.WindowConflict{ID: item.id, Reason: constants.QuotaStatuslineConflict, ResetsAt: time.Unix(p.Reset, 0).UTC()})
 		}
+	}
+	return conflicts
+}
+
+func (s *statuslineLineage) recordedConflicts(generation, modTime, now time.Time) []usagelimit.WindowConflict {
+	conflicts := s.conflicts(now)
+	if generation.IsZero() {
+		return conflicts
+	}
+	for i := range conflicts {
+		conflict := &conflicts[i]
+		p := s.FiveHour
+		if conflict.ID == constants.UsageWindowSevenDay {
+			p = s.SevenDay
+		}
+		if p.Reset <= p.DisputedThrough || p.Last == nil || !usagelimit.ValidPercent(*p.Last) ||
+			p.ReceivedAt.Before(generation) || p.ReceivedAt.After(modTime) ||
+			p.ReceivedAt.After(now) || !p.ReceivedAt.Before(conflict.ResetsAt) {
+			continue
+		}
+		conflict.LastCallback = &usagelimit.CallbackReading{UsedPercent: *p.Last, ObservedAt: p.ReceivedAt.UTC()}
 	}
 	return conflicts
 }

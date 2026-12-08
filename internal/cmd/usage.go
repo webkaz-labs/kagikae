@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -42,12 +44,14 @@ const usageBodyLimit = 1 << 20
 type usageView struct {
 	Source                string
 	managedCodexReplay    bool
+	appServerFallback     *usageView
 	cacheOrigin           string
-	replacedLocalUsage    bool
 	ObservedAt            time.Time
 	Windows               []usagelimit.Window
 	Delivery              string
 	ResponseAt            time.Time
+	savedClaudeResponse   bool
+	claudeResponseWindows []usagelimit.Window
 	RecordedAt            time.Time
 	Conflicts             []usagelimit.WindowConflict
 	statuslineFallback    *statuslineFallback
@@ -55,7 +59,9 @@ type usageView struct {
 	statuslineFileAt      time.Time
 	statuslineWindowAt    map[string]time.Time
 	statusline            bool
-	previousVerified      bool
+	statuslineOmission    *statuslineFallback
+	statuslineResets      []quotaPreviousPeriod
+	claudeReplay          claudeReceiptReplay
 	statuslineReplay      *usageView
 	statuslineLaterReset  bool
 	hasElapsedCodexWindow bool
@@ -63,6 +69,10 @@ type usageView struct {
 }
 
 func (v usageView) empty() bool { return len(v.Windows) == 0 }
+
+func (v usageView) untimedCodexRollout() bool {
+	return v.RecordedAt.IsZero() && (v.Delivery == constants.UsageDeliveryLocalFile || v.cacheOrigin == constants.UsageOriginLocal)
+}
 
 func (v *usageView) retainElapsedCodexWindows(tool string, windows []usagelimit.Window, now time.Time) {
 	if tool != constants.ToolCodex || len(windows) <= len(v.Windows) {
@@ -93,6 +103,7 @@ func cachedUsageView(entry usageEntry, fresh []usagelimit.Window, now time.Time)
 	view := usageView{
 		Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt,
 		Windows: usagelimit.Normalize(fresh), Delivery: constants.UsageDeliveryCacheReplay, cacheOrigin: entry.Origin,
+		RecordedAt: entry.codexRolloutRecordedAt(now),
 	}
 	view.retainElapsedCodexWindows(entry.Tool, entry.Windows, now)
 	return view
@@ -109,6 +120,14 @@ func (v usageView) report() *usageJSON {
 	if len(windows) == 0 && len(v.Conflicts) == 0 && v.statuslineFallback == nil {
 		return nil
 	}
+	conflicts := unresolvedStatuslineConflicts(v.Conflicts, windows)
+	resolvedDispute := len(conflicts) < len(v.Conflicts)
+	includePreviousVerified := os.Getenv(constants.ClaudePreviousVerifiedEnv) == "1"
+	if includePreviousVerified && resolvedDispute && v.Delivery == constants.UsageDeliveryCacheReplay && !v.ResponseAt.IsZero() &&
+		!slices.ContainsFunc(windows, func(w usagelimit.Window) bool { return !w.ResetsAt.After(v.ResponseAt) }) {
+		v.ObservedAt = v.ResponseAt
+		v.claudeReplay = currentClaudeReplay
+	}
 	observed := ""
 	if !v.ObservedAt.IsZero() {
 		layout := time.RFC3339
@@ -120,12 +139,16 @@ func (v usageView) report() *usageJSON {
 	var observation *usageObservation
 	if v.Delivery != "" {
 		observation = &usageObservation{Delivery: v.Delivery, TimeBasis: constants.UsageTimeBasisUnknown}
+		if received := v.appServerReceiptForJSON(); !received.IsZero() {
+			observation.AppServerReceivedAt = received.Format(time.RFC3339Nano)
+		}
 		if v.Delivery == constants.UsageDeliveryRemoteResponse && !v.ResponseAt.IsZero() {
 			observation.TimeBasis = constants.UsageTimeBasisClientResponse
 			observation.At = v.ResponseAt.UTC().Format(time.RFC3339Nano)
 		}
-		if v.Source == constants.UsageSourceLocal && v.Delivery == constants.UsageDeliveryLocalFile &&
-			!v.RecordedAt.IsZero() && os.Getenv(constants.UsageRecordedAtEnv) == "1" {
+		localFile := v.Source == constants.UsageSourceLocal && v.Delivery == constants.UsageDeliveryLocalFile
+		localReplay := v.Delivery == constants.UsageDeliveryCacheReplay && v.cacheOrigin == constants.UsageOriginLocal
+		if (localFile || localReplay) && !v.RecordedAt.IsZero() && os.Getenv(constants.UsageRecordedAtEnv) == "1" {
 			observation.RecordedAt = v.RecordedAt.UTC().Format(time.RFC3339Nano)
 		}
 	}
@@ -133,25 +156,41 @@ func (v usageView) report() *usageJSON {
 	if normalized == nil {
 		normalized = []usagelimit.Window{}
 	}
-	return &usageJSON{
+	verifiedReplay := v.claudeReplay == historicalClaudeReplay || v.claudeReplay == currentClaudeReplay && resolvedDispute
+	report := &usageJSON{
 		StatuslineFallback: v.statuslineFallback,
-		PreviousVerified:   v.previousVerified && os.Getenv(constants.ClaudePreviousVerifiedEnv) == "1",
-		Conflicts:          unresolvedStatuslineConflicts(v.Conflicts, windows),
+		PreviousVerified:   verifiedReplay && includePreviousVerified,
+		Conflicts:          conflicts,
 		Source:             v.Source, ObservedAt: observed,
-		Windows:          normalized,
-		Observation:      observation,
-		recordedAt:       v.RecordedAt,
-		observedAt:       v.ObservedAt,
-		previousVerified: v.previousVerified,
+		Windows:            normalized,
+		Observation:        observation,
+		cacheOrigin:        v.cacheOrigin,
+		recordedAt:         v.RecordedAt,
+		observedAt:         v.ObservedAt,
+		windowRecordedAt:   v.statuslineWindowAt,
+		claudeReplay:       v.claudeReplay,
+		managedCodexReplay: v.managedCodexReplay,
 	}
+	if v.appServerFallback != nil {
+		report.appServerFallback = v.appServerFallback.report()
+	}
+	return report
+}
+
+func (v usageView) appServerReceiptForJSON() time.Time {
+	if v.managedCodexReplay {
+		return v.ObservedAt.UTC()
+	}
+	return time.Time{}
 }
 
 // usageObservation describes delivery, not provider freshness or forecast eligibility.
 type usageObservation struct {
-	Delivery   string `json:"delivery"`
-	TimeBasis  string `json:"time_basis"`
-	At         string `json:"at,omitempty"`
-	RecordedAt string `json:"recorded_at,omitempty"`
+	Delivery            string `json:"delivery"`
+	TimeBasis           string `json:"time_basis"`
+	At                  string `json:"at,omitempty"`
+	RecordedAt          string `json:"recorded_at,omitempty"`
+	AppServerReceivedAt string `json:"app_server_received_at,omitempty"`
 }
 
 // usageJSON is the additive `usage` object on account and status rows.
@@ -163,9 +202,13 @@ type usageJSON struct {
 	ObservedAt         string                      `json:"observed_at,omitempty"`
 	Windows            []usagelimit.Window         `json:"windows"`
 	Observation        *usageObservation           `json:"observation,omitempty"`
+	cacheOrigin        string
 	recordedAt         time.Time
 	observedAt         time.Time
-	previousVerified   bool
+	windowRecordedAt   map[string]time.Time
+	claudeReplay       claudeReceiptReplay
+	managedCodexReplay bool
+	appServerFallback  *usageJSON
 }
 
 func (u *usageJSON) readingAt() time.Time {
@@ -179,16 +222,52 @@ func (u *usageJSON) readingAt() time.Time {
 	return u.observedAt
 }
 
-func (u *usageJSON) withoutFuturePreviousVerified(now time.Time) *usageJSON {
-	if u == nil || !u.previousVerified {
+func (u *usageJSON) withoutFutureQuotaEvidence(now time.Time) *usageJSON {
+	for u != nil && (u.managedCodexReplay || u.Source == constants.UsageSourceAppServer) && u.readingAt().After(now) {
+		u = u.appServerFallback
+	}
+	return u.withoutFutureRolloutTime(now).withoutFutureClaudeReplay(now)
+}
+
+func (u *usageJSON) withoutFutureRolloutTime(now time.Time) *usageJSON {
+	if u == nil || !u.recordedAt.After(now) {
 		return u
 	}
-	if u.readingAt().After(now) {
+	usage := *u
+	usage.recordedAt = time.Time{}
+	if u.Observation != nil && u.Observation.RecordedAt != "" {
+		observation := *u.Observation
+		observation.RecordedAt = ""
+		usage.Observation = &observation
+	}
+	return &usage
+}
+
+type claudeReceiptReplay uint8
+
+const (
+	noClaudeReplay claudeReceiptReplay = iota
+	currentClaudeReplay
+	historicalClaudeReplay
+)
+
+func (u *usageJSON) withoutFutureClaudeReplay(now time.Time) *usageJSON {
+	if u == nil {
 		return nil
 	}
-	if f := u.StatuslineFallback; f != nil && f.ObservedAt.After(now) {
+	if u.claudeReplay != noClaudeReplay {
+		if u.readingAt().After(now) {
+			return nil
+		}
+		if f := u.StatuslineFallback; f != nil && f.ObservedAt.After(now) {
+			usage := *u
+			usage.StatuslineFallback = nil
+			u = &usage
+		}
+	}
+	if conflicts, changed := quotaConflictsThrough(u.Conflicts, now); changed {
 		usage := *u
-		usage.StatuslineFallback = nil
+		usage.Conflicts = conflicts
 		return &usage
 	}
 	return u
@@ -206,30 +285,53 @@ type usageCache struct {
 	managedCodex  map[string]managedCodexReceipt
 }
 
+type rolloutTimestamp string
+
+func (at *rolloutTimestamp) UnmarshalJSON(data []byte) error {
+	var value string
+	if json.Unmarshal(data, &value) != nil {
+		value = ""
+	}
+	*at = rolloutTimestamp(value)
+	return nil
+}
+
 type usageEntry struct {
-	Tool        string              `json:"tool"`
-	Account     string              `json:"account"`
-	Origin      string              `json:"origin"`
-	SourcePath  string              `json:"source_path,omitempty"`
-	ModTimeUnix int64               `json:"mod_time_unix,omitempty"`
-	ObservedAt  time.Time           `json:"observed_at"`
-	CapturedAt  time.Time           `json:"captured_at,omitzero"`
-	ResponseAt  time.Time           `json:"response_at,omitzero"`
-	SnapshotAt  time.Time           `json:"snapshot_at,omitzero"`
-	Windows     []usagelimit.Window `json:"windows"`
+	Tool                  string                  `json:"tool"`
+	Account               string                  `json:"account"`
+	Origin                string                  `json:"origin"`
+	SourcePath            string                  `json:"source_path,omitempty"`
+	ModTimeUnix           int64                   `json:"mod_time_unix,omitempty"`
+	ObservedAt            time.Time               `json:"observed_at"`
+	RecordedAt            rolloutTimestamp        `json:"recorded_at,omitempty"`
+	CapturedAt            time.Time               `json:"captured_at,omitzero"`
+	ResponseAt            time.Time               `json:"response_at,omitzero"`
+	SnapshotAt            time.Time               `json:"snapshot_at,omitzero"`
+	Windows               []usagelimit.Window     `json:"windows"`
+	ClaudeCaptureVerified bool                    `json:"claude_capture_verified,omitempty"`
+	ClaudePreviousPeriod  *claudePreviousReceipt  `json:"claude_previous_period,omitempty"`
+	ClaudePreviousPeriods []claudePreviousReceipt `json:"claude_previous_periods,omitempty"`
+	ClaudeHistoryCutoff   *claudeHistoryCutoff    `json:"claude_history_cutoff,omitempty"`
 	// ProbedAt is when a usage request for this account last failed. It holds
 	// the next request back for usageReadingTTL. A new reading replaces the
 	// entry and clears it.
-	ProbedAt *time.Time `json:"probed_at,omitempty"`
+	ProbedAt        *time.Time `json:"probed_at,omitempty"`
+	ProbeCapturedAt time.Time  `json:"probe_captured_at,omitzero"`
+	// providerResponse is set by the writer that received this response.
+	providerResponse bool
 }
 
 // accountReadings is what the inventory listings call: each account's
 // credential state and subscription windows, under one secret read cache so the
 // usage veto reuses the payloads the freshness column read.
-func (app *App) accountReadings(ctx context.Context, captured []account.Account, st *state.State) (map[toolAccount]credentialState, map[toolAccount]usageView) {
+func (app *App) accountReadings(ctx context.Context, captured []account.Account, st *state.State, includePrevious bool) []accountItem {
 	ctx = secret.WithReadCache(ctx)
-	views, _ := app.accountUsagesProjected(ctx, captured, st, configuredClaudeUsageMode(""))
-	return app.capturedCredentialStates(ctx, captured), views
+	views, _, previous := app.accountUsagesProjected(ctx, captured, st, configuredClaudeUsageMode(""))
+	items := accountItems(st, captured, app.capturedCredentialStates(ctx, captured), views)
+	if includePrevious {
+		app.projectAccountQuotaHistory(ctx, items, captured, views, previous, app.Now(), false, false)
+	}
+	return items
 }
 
 // accountUsages resolves a compact subscription-window reading for every
@@ -259,13 +361,22 @@ func (app *App) accountReadings(ctx context.Context, captured []account.Account,
 // remembered windows as they were. The token never reaches the report.
 // usageClient nil skips the network, which is how tests stay offline.
 func (app *App) accountUsages(ctx context.Context, captured []account.Account, st *state.State) map[toolAccount]usageView {
-	views, _ := app.accountUsagesProjected(ctx, captured, st, claudeUsageLegacy)
+	views, _, _ := app.accountUsagesProjected(ctx, captured, st, claudeUsageLegacy)
 	return views
 }
 
-func (app *App) accountUsagesProjected(ctx context.Context, captured []account.Account, st *state.State, claudeMode claudeUsageMode) (map[toolAccount]usageView, *usageJSON) {
+func (app *App) accountUsagesProjected(ctx context.Context, captured []account.Account, st *state.State, claudeMode claudeUsageMode) (map[toolAccount]usageView, *usageJSON, usageCache) {
+	acquisition := make(quotaAcquisition)
+	defer acquisition.release()
+	if app.usageClient != nil {
+		acquisition.take(ctx, app, captured)
+	}
 	now := app.Now()
 	cache, writable := app.loadDisplayUsageCache(ctx)
+	base := slices.Clone(cache.Entries)
+	admissionCache := usageCache{Entries: base}
+	beforeLocal := usageCache{Entries: slices.Clone(base)}
+	beforeLocal.discardObsoleteProviderReadings(captured, now)
 	var legacyClaude []usageEntry
 	if claudeMode.separatesClaude() {
 		for _, entry := range cache.Entries {
@@ -275,18 +386,52 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 		}
 	}
 	views, shared := app.projectLocalReadings(ctx, captured, st, now, &cache, nil, nil, claudeMode, nil)
-	var probe []account.Account
+	projectedHistory := usageCache{Entries: slices.Clone(cache.Entries)}
+	var probe, codexProbe []account.Account
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
-		if view := views[key]; view.managedCodexReplay {
-			entry, _ := cache.byAccount(acc.Tool, acc.Name)
-			if !view.replacedLocalUsage && (usageOld(view.ObservedAt, now) || view.hasElapsedCodexWindow) && app.usageClient != nil &&
-				(entry.ProbedAt == nil || usageOld(*entry.ProbedAt, now)) {
+		if acc.Tool == constants.ToolCodex {
+			entry, _ := cache.byAccount(key.tool, key.account)
+			view := listingCodexFallback(views[key], entry, now)
+			if !view.empty() {
+				views[key] = view
+			}
+			prior, _ := beforeLocal.byAccount(key.tool, key.account)
+			if prior.codexBackedOff(acc.CapturedAt, now) && !view.RecordedAt.After(*prior.ProbedAt) {
+				entry.Tool, entry.Account = key.tool, key.account
+				entry.ProbedAt, entry.ProbeCapturedAt = prior.ProbedAt, prior.ProbeCapturedAt
+				cache.upsert(entry)
+			}
+			if writable && acquisition[acc.Tool] != nil && !acc.CapturedAt.IsZero() && !acc.CapturedAt.After(now) &&
+				!entry.codexBackedOff(acc.CapturedAt, now) && listingCodexQuotaDue(view, now) {
+				codexProbe = append(codexProbe, acc)
+			}
+			continue
+		}
+		prior, _ := beforeLocal.byAccount(key.tool, key.account)
+		admissionEntry, _ := admissionCache.byAccount(key.tool, key.account)
+		if admissionEntry.claudeAcquisitionFrontier(acc.CapturedAt).After(now) {
+			cache.upsert(admissionEntry)
+			continue
+		}
+		local := views[key]
+		if acc.Tool == constants.ToolClaude && claudeMode == claudeUsageOwned && writable && app.usageClient != nil &&
+			!acquisition.blocked(acc.Tool) && (local.statusline || local.Delivery == constants.UsageDeliveryLocalFile && canonicalClaudeQuotaCapture(acc)) &&
+			!acc.CapturedAt.IsZero() && !acc.CapturedAt.After(now) &&
+			(listingClaudeWindowGap(local, now) || usageOld(local.ObservedAt, now)) {
+			switch {
+			case prior.ProbedAt != nil && !prior.ProbedAt.Before(acc.CapturedAt) && !prior.ProbedAt.After(now) && !usageOld(*prior.ProbedAt, now):
+				cache.markFailedProbe(key, acc.CapturedAt, *prior.ProbedAt)
+			case prior.CapturedAt.Equal(acc.CapturedAt) && prior.Origin == constants.UsageOriginRemote &&
+				(verifiedClaudeReceipt(prior, now) && quotaRemoteCacheCurrent(prior, now) || local.statusline &&
+					(!usageOld(prior.ObservedAt, now) || !prior.ResponseAt.After(now) && !usageOld(prior.ResponseAt, now))):
+				cache.upsert(prior)
+			default:
 				probe = append(probe, acc)
 			}
 			continue
 		}
-		if !views[key].empty() || len(views[key].Conflicts) != 0 {
+		if !local.empty() || local.statuslineOmission != nil || len(local.Conflicts) != 0 || local.statuslineReplay != nil {
 			continue
 		}
 		entry, found := cache.byAccount(acc.Tool, acc.Name)
@@ -300,39 +445,54 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 		switch {
 		case len(fresh) > 0 && (current || backedOff):
 			views[key] = cached.withStatusline(views[key])
-		case app.usageClient != nil && !backedOff && (claudeMode != claudeUsageSeparate || acc.Tool != constants.ToolClaude):
+		case app.usageClient != nil && !acquisition.blocked(acc.Tool) && !backedOff && (claudeMode != claudeUsageSeparate || acc.Tool != constants.ToolClaude):
 			probe = append(probe, acc)
 		case len(fresh) > 0:
 			views[key] = cached.withStatusline(views[key])
 		}
 	}
+	codexNotBefore := now
+	var receipts map[string]managedCodexReceipt
+	if len(codexProbe) > 0 {
+		codexProbe, codexNotBefore, receipts = app.tryListingCodexServers(ctx, codexProbe, now, &cache)
+		probe = append(probe, codexProbe...)
+	}
 	if len(probe) > 0 {
-		probed, failed := app.probeUsages(ctx, probe, now)
-		for key := range failed {
-			// Nothing came back: hold the next request back, on the entry the
-			// listing shows or, with none, on an entry that shows nothing.
-			entry, found := cache.byAccount(key.tool, key.account)
-			if !found {
-				entry = usageEntry{
-					Tool: key.tool, Account: key.account, Origin: constants.UsageOriginRemote,
-					Windows: []usagelimit.Window{},
-				}
-			}
-			probedAt := now.UTC()
-			entry.ProbedAt = &probedAt
-			cache.upsert(entry)
-		}
+		probed, failed := app.probeUsages(ctx, probe, st, now, codexNotBefore)
+		snapshotAt := app.Now().UTC()
 		for _, acc := range probe {
 			key := toolAccount{acc.Tool, acc.Name}
-			if view, ok := probed[key]; ok {
-				views[key] = view.withStatusline(views[key])
-				cache.upsert(usageEntry{
+			if attemptedAt, ok := failed[key]; ok && !attemptedAt.After(snapshotAt) {
+				cache.markFailedProbe(key, acc.CapturedAt, attemptedAt)
+			}
+			prior, _ := beforeLocal.byAccount(key.tool, key.account)
+			admissionEntry, _ := admissionCache.byAccount(key.tool, key.account)
+			if view, ok := probed[key]; ok && (!view.savedClaudeResponse ||
+				!snapshotAt.Before(view.ResponseAt) && !admissionEntry.claudeAcquisitionFrontier(acc.CapturedAt).After(view.ResponseAt)) {
+				entry := usageEntry{
 					Tool: key.tool, Account: key.account, Origin: constants.UsageOriginRemote,
 					ObservedAt: view.ObservedAt, CapturedAt: acc.CapturedAt, Windows: view.Windows,
-				})
+					providerResponse: true,
+				}
+				if view.savedClaudeResponse {
+					entry.recordClaudeReceipt(view.ResponseAt, snapshotAt)
+					entry.recordClaudePreviousPeriods(prior, view.claudeResponseWindows)
+				}
+				if acc.Tool == constants.ToolClaude {
+					if view.empty() {
+						entry.ProbedAt = &entry.ObservedAt
+						views[key] = views[key].withoutClaudeProviderReplay()
+					} else {
+						views[key] = view.withClaudeStatusline(views[key], verifiedClaudeReceipt(entry, snapshotAt), view.ResponseAt, snapshotAt)
+					}
+					projectedHistory.upsert(entry)
+				} else {
+					views[key] = view.withStatusline(views[key])
+				}
+				cache.upsert(entry)
 				continue
 			}
-			if view, ok := views[key]; ok && view.statuslineFallback == nil {
+			if view, ok := views[key]; ok && (view.statusline || view.statuslineFallback == nil) {
 				continue
 			}
 			entry, found := cache.byAccount(acc.Tool, acc.Name)
@@ -346,15 +506,51 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 			views[key] = cachedUsageView(entry, fresh, now).withStatusline(views[key])
 		}
 	}
+	app.finishListingCodexReceipts(ctx, receipts, &cache, views)
 	if writable {
 		for _, entry := range legacyClaude {
-			if _, ok := cache.byAccount(entry.Tool, entry.Account); !ok {
+			if current, ok := cache.byAccount(entry.Tool, entry.Account); !ok || current.Origin == "" {
+				if current.ProbedAt != nil {
+					entry.ProbedAt, entry.ProbeCapturedAt = current.ProbedAt, current.ProbeCapturedAt
+				}
 				cache.upsert(entry)
 			}
 		}
-		saveUsageCache(app.Paths.UsageCacheFile(), cache)
+		cache.commit(app.Paths.UsageCacheFile(), base, acquisition)
 	}
-	return views, shared
+	return views, shared, projectedHistory
+}
+
+func listingClaudeWindowGap(view usageView, now time.Time) bool {
+	if len(view.Conflicts) > 0 {
+		return true
+	}
+	if replay := view.statuslineReplay; replay != nil && view.statuslineOmitted == nil {
+		windows := replay.Windows
+		if fallback := replay.statuslineFallback; fallback != nil && !fallback.PriorCallback &&
+			(fallback.ResetsAt.IsZero() || fallback.ResetsAt.After(now)) {
+			windows = append(slices.Clone(windows), fallback.Window)
+		}
+		return !quotaHasClaudeWindows(windows)
+	}
+	return !quotaHasClaudeWindows(view.Windows)
+}
+
+func (c *usageCache) markFailedProbe(key toolAccount, capturedAt, at time.Time) {
+	entry, found := c.byAccount(key.tool, key.account)
+	if !found {
+		entry = usageEntry{Tool: key.tool, Account: key.account, Origin: constants.UsageOriginRemote, Windows: []usagelimit.Window{}}
+	}
+	entry.ProbedAt = &at
+	if key.tool == constants.ToolCodex {
+		entry.ProbeCapturedAt = capturedAt
+	}
+	c.upsert(entry)
+}
+
+func (entry usageEntry) codexBackedOff(capturedAt, now time.Time) bool {
+	return entry.ProbedAt != nil && !usageOld(*entry.ProbedAt, now) && !entry.ProbedAt.After(now) &&
+		(entry.ProbeCapturedAt.IsZero() || entry.ProbeCapturedAt.Equal(capturedAt) && !entry.ProbedAt.Before(capturedAt))
 }
 
 // cachedAccountUsages resolves the listing projection in memory only. The
@@ -370,12 +566,18 @@ func (app *App) cachedAccountUsages(ctx context.Context, captured []account.Acco
 func replayCachedUsage(views map[toolAccount]usageView, captured []account.Account, now time.Time, cache *usageCache) map[toolAccount]usageView {
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
-		if !views[key].empty() || len(views[key].Conflicts) != 0 {
+		view := views[key]
+		if !view.empty() || len(view.Conflicts) != 0 || view.statuslineReplay != nil {
 			continue
 		}
 		if entry, ok := cache.byAccount(acc.Tool, acc.Name); ok {
 			if fresh := usagelimit.Fresh(entry.Windows, now); len(fresh) > 0 {
-				views[key] = cachedUsageView(entry, fresh, now).withStatusline(views[key])
+				cached := cachedUsageView(entry, fresh, now)
+				if acc.Tool == constants.ToolClaude {
+					views[key] = cached.withClaudeStatusline(view, verifiedClaudeReceipt(entry, now), entry.ResponseAt, now)
+				} else {
+					views[key] = cached.withStatusline(view)
+				}
 			}
 		}
 	}
@@ -480,6 +682,17 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 	display.claudeMode = claudeMode
 	if claudeMode.separatesClaude() {
 		// Legacy local records may have been assigned solely by shared selection.
+		for i, entry := range cache.Entries {
+			if entry.Tool == constants.ToolClaude && entry.Origin == constants.UsageOriginLocal &&
+				(entry.ClaudePreviousPeriod != nil || len(entry.ClaudePreviousPeriods) > 0 || entry.ClaudeHistoryCutoff != nil) {
+				cache.Entries[i] = usageEntry{
+					Tool: entry.Tool, Account: entry.Account, ClaudePreviousPeriod: entry.ClaudePreviousPeriod,
+					ClaudePreviousPeriods: entry.ClaudePreviousPeriods,
+					ClaudeHistoryCutoff:   entry.ClaudeHistoryCutoff,
+					ProbedAt:              entry.ProbedAt, ProbeCapturedAt: entry.ProbeCapturedAt,
+				}
+			}
+		}
 		cache.Entries = slices.DeleteFunc(cache.Entries, func(e usageEntry) bool {
 			return e.Tool == constants.ToolClaude && e.Origin == constants.UsageOriginLocal
 		})
@@ -498,7 +711,6 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 	}
 	views := display.views(now)
 	app.addClaudeStatuslineUsage(ctx, views, captured, now, cache, &beforeLocal, claudeMode)
-	useCodexRecordTime := (owners != nil && owners.matchRecords) || os.Getenv(constants.QuotaPastWindowsEnv) == "1"
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
 		entry, found := beforeLocal.byAccount(key.tool, key.account)
@@ -509,33 +721,73 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 		if local.statuslineLaterReset {
 			continue
 		}
-		if !quotaRemoteCacheCurrent(entry, now) {
-			if prior, valid := previousClaudeConflictReading(entry, local, now); valid {
-				views[key] = prior
-			} else if replay, valid := newerCachedClaudeReading(entry, local, now); valid {
-				// Forecast reconciliation and quota picks use the original local observation.
-				local.statuslineReplay = &replay
-				views[key] = local
-			} else {
+		projected, hasFile := display.newest[key]
+		recordedAt := projected.RecordedAt
+		preferCodexProvider := acc.Tool == constants.ToolCodex && entry.Origin == constants.UsageOriginRemote && hasFile &&
+			(recordedAt.IsZero() || recordedAt.After(now) || recordedAt.Before(entry.ObservedAt))
+		claudeConfigReading := acc.Tool == constants.ToolClaude && hasFile && projected.owned &&
+			local.Delivery == constants.UsageDeliveryLocalFile && !local.statusline
+		verifiedClaudeConfigReceipt := claudeConfigReading && canonicalClaudeQuotaCapture(acc) && verifiedClaudeReceipt(entry, now)
+		preferClaudeProvider := verifiedClaudeConfigReceipt &&
+			!local.ObservedAt.After(entry.ResponseAt) && (usageOld(local.ObservedAt, now) || !quotaHasClaudeWindows(local.Windows))
+		if preferCodexProvider || preferClaudeProvider {
+			if fresh := usagelimit.Fresh(entry.Windows, now); len(fresh) > 0 {
+				cache.upsert(entry)
+				if saved != nil {
+					saved.cache.upsert(entry)
+				}
+				replay := cachedUsageView(entry, fresh, now)
+				if preferClaudeProvider {
+					// Keep the local reading for gap detection after the cache ages out.
+					replay.ObservedAt = entry.ResponseAt
+					replay.claudeReplay = currentClaudeReplay
+					previous := entry.previousClaudePeriods(acc.CapturedAt, now)
+					for _, window := range local.Windows {
+						if slot, minutes := claudeQuotaPeriod(window.ID); minutes != 0 &&
+							!previous[slot].ObservedAt.Equal(entry.ResponseAt) &&
+							!slices.ContainsFunc(entry.Windows, func(w usagelimit.Window) bool { return w.ID == window.ID }) {
+							replay.statuslineFallback = &statuslineFallback{Window: window, ObservedAt: local.ObservedAt, currentOnly: true}
+							break
+						}
+					}
+					local.statuslineReplay = &replay
+					views[key] = local
+				} else {
+					views[key] = replay
+				}
 				continue
 			}
+		}
+		if claudeConfigReading {
+			if verifiedClaudeConfigReceipt {
+				cache.keepClaudeProviderSiblings(acc, entry, now)
+				if saved != nil {
+					saved.cache.keepClaudeProviderSiblings(acc, entry, now)
+				}
+			}
+			continue
+		}
+		if replay, valid := reconcileClaudeProviderReading(entry, local, now); valid {
+			// Acquisition uses the current statusline alongside its display replay.
+			local.statuslineReplay = &replay
+			views[key] = local
 			cache.upsert(entry)
 			if saved != nil {
 				saved.cache.upsert(entry)
 			}
 			continue
 		}
-		if len(local.Conflicts) != 0 {
-			cache.upsert(entry)
-			views[key] = cachedUsageView(entry, entry.Windows, now).withStatusline(local)
+		if !quotaRemoteCacheCurrent(entry, now) {
 			continue
 		}
-		projected, hasFile := display.newest[key]
-		olderCodexRecord := useCodexRecordTime && acc.Tool == constants.ToolCodex && hasFile &&
-			!projected.RecordedAt.IsZero() && projected.RecordedAt.Before(entry.ObservedAt)
+		if acc.Tool == constants.ToolClaude && (local.statuslineOmission != nil || len(local.Conflicts) != 0) {
+			cache.upsert(entry)
+			views[key] = cachedUsageView(entry, entry.Windows, now).withClaudeStatusline(local, verifiedClaudeReceipt(entry, now), entry.ResponseAt, now)
+			continue
+		}
 		// Keep a shared file's cache assignment in ordinary listings.
-		if !olderCodexRecord && (!ok || !usageOld(local.ObservedAt, now) ||
-			hasFile && (!projected.owned || projected.ModTime.After(entry.ObservedAt))) {
+		if !ok || !usageOld(local.ObservedAt, now) ||
+			hasFile && (!projected.owned || projected.ModTime.After(entry.ObservedAt)) {
 			continue
 		}
 		cache.upsert(entry)
@@ -746,23 +998,81 @@ func (p *localUsageProjection) complete(now time.Time, local map[toolAccount]usa
 				local[key] = view
 			}
 		}
-		entry := localUsageEntry(key, reading)
-		if prev, found := cache.byAccount(key.tool, key.account); found &&
-			prev.SourcePath == entry.SourcePath && prev.ModTimeUnix == entry.ModTimeUnix {
-			// The same file again is not a new reading: keep the backoff.
-			entry.ProbedAt = prev.ProbedAt
+		entry := localUsageEntry(key, reading, now)
+		if prev, found := cache.byAccount(key.tool, key.account); found {
+			if prev.SourcePath == entry.SourcePath && prev.ModTimeUnix == entry.ModTimeUnix {
+				// The same file again is not a new reading: keep the backoff.
+				entry.ProbedAt, entry.ProbeCapturedAt = prev.ProbedAt, prev.ProbeCapturedAt
+			}
 		}
 		cache.upsert(entry)
 	}
 }
 
 // localUsageEntry is the cache's memory of a local file's reading for key.
-func localUsageEntry(key toolAccount, reading usagelimit.Reading) usageEntry {
-	return usageEntry{
+func localUsageEntry(key toolAccount, reading usagelimit.Reading, now time.Time) usageEntry {
+	entry := usageEntry{
 		Tool: key.tool, Account: key.account, Origin: constants.UsageOriginLocal,
 		SourcePath: reading.Path, ModTimeUnix: reading.ModTime.UnixNano(),
 		ObservedAt: reading.ModTime.UTC(), Windows: usagelimit.Normalize(reading.Windows),
 	}
+	if key.tool == constants.ToolCodex && usableRolloutRecordedAt(reading.RecordedAt, reading.ModTime, now) {
+		entry.RecordedAt = rolloutTimestamp(reading.RecordedAt.UTC().Format(time.RFC3339Nano))
+	}
+	return entry
+}
+
+func usableRolloutRecordedAt(at, modifiedAt, now time.Time) bool {
+	return !at.IsZero() && !at.After(modifiedAt) && !at.After(now)
+}
+
+func (entry usageEntry) codexRolloutRecordedAt(now time.Time) time.Time {
+	if entry.Tool != constants.ToolCodex || entry.Origin != constants.UsageOriginLocal ||
+		entry.SourcePath == "" || entry.ModTimeUnix == 0 || entry.RecordedAt == "" {
+		return time.Time{}
+	}
+	at, err := time.Parse(time.RFC3339Nano, string(entry.RecordedAt))
+	if err != nil || !usableRolloutRecordedAt(at, time.Unix(0, entry.ModTimeUnix), now) {
+		return time.Time{}
+	}
+	return at.UTC()
+}
+
+func (cache *usageCache) sharedSwitchEntry(key toolAccount, reading usagelimit.Reading, capturedAt, now time.Time) (usageEntry, bool) {
+	entry := localUsageEntry(key, reading, now)
+	recordedAt := entry.codexRolloutRecordedAt(now)
+	if owner, found := cache.bySource(reading.Path, reading.ModTime); found {
+		if owner.Tool != key.tool || owner.Account != key.account || owner.Origin != constants.UsageOriginLocal ||
+			recordedAt.IsZero() || !owner.codexRolloutRecordedAt(now).IsZero() ||
+			!sameUsageWindows(usagelimit.Normalize(owner.Windows), entry.Windows) {
+			return usageEntry{}, false
+		}
+		owner.RecordedAt = entry.RecordedAt
+		return owner, true
+	}
+	prior, found := cache.byAccount(key.tool, key.account)
+	if !found {
+		return entry, true
+	}
+	if prior.ObservedAt.After(reading.ModTime) {
+		return usageEntry{}, false
+	}
+	if key.tool == constants.ToolCodex {
+		if prior.Origin == constants.UsageOriginRemote && !capturedAt.IsZero() && prior.CapturedAt.Equal(capturedAt) &&
+			(recordedAt.IsZero() || recordedAt.Before(prior.ObservedAt)) && len(usagelimit.Fresh(prior.Windows, now)) > 0 {
+			prior.SourcePath, prior.ModTimeUnix = entry.SourcePath, entry.ModTimeUnix
+			return prior, true
+		}
+		if prior.codexBackedOff(capturedAt, now) {
+			sameReading := prior.Origin == constants.UsageOriginLocal && entry.SourcePath == prior.SourcePath &&
+				(recordedAt.IsZero() || recordedAt.Equal(prior.codexRolloutRecordedAt(now))) &&
+				sameUsageWindows(usagelimit.Normalize(prior.Windows), entry.Windows)
+			if sameReading || !recordedAt.IsZero() && !recordedAt.After(*prior.ProbedAt) {
+				entry.ProbedAt, entry.ProbeCapturedAt = prior.ProbedAt, prior.ProbeCapturedAt
+			}
+		}
+	}
+	return entry, true
 }
 
 // recordSharedUsage runs before `kae use` switches tools: each shared usage
@@ -770,7 +1080,7 @@ func localUsageEntry(key toolAccount, reading usagelimit.Reading) usageEntry {
 // listing that first comes after the switch does not attribute it to the new
 // account. It is the cache write a listing would have made, under the same
 // codex veto, and never overwrites a reading observed after the file. Best
-// effort and lock-free like every usage cache write: any failure is ignored.
+// effort: any failure is ignored.
 func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets map[string]string) {
 	if st == nil {
 		return
@@ -780,16 +1090,22 @@ func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets 
 		return
 	}
 	var captured []account.Account
+	captures := make(map[string]time.Time)
 	for _, acc := range all {
 		if _, switching := targets[acc.Tool]; switching {
 			captured = append(captured, acc)
+			if st.Active[acc.Tool] == acc.Name {
+				captures[acc.Tool] = acc.CapturedAt
+			}
 		}
 	}
 	cache, writable := loadUsageCache(app.Paths.UsageCacheFile())
 	if !writable && app.nextQuotaHandoff == nil {
 		return
 	}
-	cache.discardObsoleteProviderReadings(captured, app.Now())
+	base := slices.Clone(cache.Entries)
+	now := app.Now()
+	cache.discardObsoleteProviderReadings(captured, now)
 	keys := &credentialKeys{app: app, captured: captured}
 	changed := false
 	for tool, candidates := range app.usageHomes(captured, st, false) {
@@ -807,12 +1123,14 @@ func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets 
 			if home.pathOwned || home.account != outgoing {
 				continue
 			}
-			needsReading := func(reading usagelimit.Reading) bool {
-				_, seen := cache.bySource(reading.Path, reading.ModTime)
-				return !seen
-			}
+			key := toolAccount{tool, outgoing}
+			capturedAt := captures[tool]
 			reading, creator, ok := readLocalUsage(reader, home.path, func(reading usagelimit.Reading) bool {
-				return handoff || needsReading(reading)
+				if handoff {
+					return true
+				}
+				_, shouldRecord := cache.sharedSwitchEntry(key, reading, capturedAt, now)
+				return shouldRecord
 			})
 			if !ok {
 				continue
@@ -820,22 +1138,19 @@ func (app *App) recordSharedUsage(ctx context.Context, st *state.State, targets 
 			if handoff {
 				app.rememberQuotaHandoff(ctx, captured, keys, ad, home, reading, creator, &cache)
 			}
-			if sameTarget || !writable || !needsReading(reading) {
+			if sameTarget || !writable {
 				continue
 			}
-			key := toolAccount{tool, outgoing}
-			if keys.vetoes(ctx, ad, key, creator) {
+			entry, shouldRecord := cache.sharedSwitchEntry(key, reading, capturedAt, now)
+			if !shouldRecord || keys.vetoes(ctx, ad, key, creator) {
 				continue
 			}
-			if prev, found := cache.byAccount(tool, outgoing); found && prev.ObservedAt.After(reading.ModTime) {
-				continue
-			}
-			cache.upsert(localUsageEntry(key, reading))
+			cache.upsert(entry)
 			changed = true
 		}
 	}
 	if changed {
-		saveUsageCache(app.Paths.UsageCacheFile(), cache)
+		commitUsageCache(app.Paths.UsageCacheFile(), base, cache.Entries)
 	}
 }
 
@@ -1051,36 +1366,48 @@ func (k *credentialKeys) forTool(ctx context.Context, holder adapter.ResidentHol
 // probeUsages asks for each account's windows and returns the readings, and
 // the accounts whose request was sent and gave no reading. An account whose
 // token is not eligible is in neither: it cost no request.
-func (app *App) probeUsages(ctx context.Context, captured []account.Account, now time.Time) (map[toolAccount]usageView, map[toolAccount]bool) {
+func (app *App) probeUsages(ctx context.Context, captured []account.Account, st *state.State, now, codexNotBefore time.Time) (map[toolAccount]usageView, map[toolAccount]time.Time) {
 	be, err := app.secretBackend()
-	if err != nil {
-		return nil, nil
+	if err == nil {
+		be = secret.Cached(be)
 	}
-	be = secret.Cached(be)
+	codex := quotaCollector{app: app}
+	codex.setQuotaCodexFileSources(true, true)
 	type result struct {
-		key       toolAccount
-		view      usageView
-		ok        bool
-		attempted bool
+		key         toolAccount
+		view        usageView
+		attemptedAt time.Time
 	}
 	results := make([]result, len(captured))
 	var wg sync.WaitGroup
 	for i, acc := range captured {
+		if be == nil && (!app.claudeStoreQuotaEnabled() || !claudeStoreQuotaCandidate(acc)) {
+			continue
+		}
 		wg.Add(1)
 		go func(i int, acc account.Account) {
 			defer wg.Done()
-			view, ok, attempted := app.probeAccountUsage(ctx, be, acc, now)
-			results[i] = result{key: toolAccount{acc.Tool, acc.Name}, view: view, ok: ok, attempted: attempted}
+			outcome := result{key: toolAccount{acc.Tool, acc.Name}}
+			if acc.Tool == constants.ToolCodex {
+				outcome.view, outcome.attemptedAt = codex.probeListingCodexGET(ctx, be, acc, st, codexNotBefore)
+			} else {
+				view, _, attempted := app.probeAccountUsage(ctx, be, acc, now)
+				outcome.view = view
+				if attempted {
+					outcome.attemptedAt = now.UTC()
+				}
+			}
+			results[i] = outcome
 		}(i, acc)
 	}
 	wg.Wait()
 	views := map[toolAccount]usageView{}
-	failed := map[toolAccount]bool{}
+	failed := map[toolAccount]time.Time{}
 	for _, r := range results {
-		if r.ok {
+		if !r.view.empty() || r.view.savedClaudeResponse {
 			views[r.key] = r.view
-		} else if r.attempted {
-			failed[r.key] = true
+		} else if !r.attemptedAt.IsZero() {
+			failed[r.key] = r.attemptedAt
 		}
 	}
 	return views, failed
@@ -1095,9 +1422,24 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 	if !isProber {
 		return usageView{}, false, false
 	}
+	primary := credentialArtifactName(acc.Tool)
+	savedClaude := acc.Tool == constants.ToolClaude && canonicalClaudeQuotaCapture(acc)
+	if savedClaude {
+		if acc.CapturedAt.After(now) {
+			return usageView{}, false, false
+		}
+		held, _ := app.lockQuotaCapture(ctx, acc)
+		if held == nil {
+			return usageView{}, false, false
+		}
+		defer held.Release()
+	}
 	for _, name := range acc.ArtifactNames() {
+		if be == nil {
+			break
+		}
 		art := acc.Artifacts[name]
-		if !art.Present {
+		if !art.Present || savedClaude && name != primary {
 			continue
 		}
 		data, found, err := be.Get(ctx, art.SecretRef)
@@ -1110,20 +1452,49 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 		}
 		attempted = true
 		reading, got, _, _ := app.doUsageProbe(ctx, prober, req, now, nil)
+		receivedAt := app.Now().UTC()
+		if receivedAt.Before(now) {
+			return usageView{}, false, false
+		}
 		if !got {
 			continue
 		}
-		fresh := usagelimit.Fresh(reading.Windows, now)
-		if len(fresh) == 0 {
+		fresh := usagelimit.Fresh(reading.Windows, receivedAt)
+		if len(fresh) == 0 && !savedClaude {
 			continue
 		}
 		return usageView{
 			Source: constants.UsageSourceCache, ObservedAt: now.UTC(),
 			Windows:  usagelimit.Normalize(fresh),
-			Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: app.Now(),
+			Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: receivedAt,
+			savedClaudeResponse: savedClaude && name == primary, claudeResponseWindows: reading.Windows,
+		}, true, true
+	}
+	if !savedClaude || attempted {
+		return usageView{}, false, attempted
+	}
+	if store := app.claudeStoreQuotaProbe(ctx, acc); store != nil {
+		readContext, cancel := context.WithTimeout(ctx, claudeStoreQuotaBudget)
+		defer cancel()
+		reading, got, started := store.read(readContext)
+		receivedAt := app.Now().UTC()
+		if !got || receivedAt.Before(now) {
+			return usageView{}, false, started
+		}
+		return usageView{
+			Source: constants.UsageSourceCache, ObservedAt: now.UTC(),
+			Windows:  usagelimit.Normalize(usagelimit.Fresh(reading.Windows, receivedAt)),
+			Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: receivedAt,
+			savedClaudeResponse: true, claudeResponseWindows: reading.Windows,
 		}, true, true
 	}
 	return usageView{}, false, attempted
+}
+
+func canonicalClaudeQuotaCapture(acc account.Account) bool {
+	primary := credentialArtifactName(constants.ToolClaude)
+	auth := acc.Artifacts[primary]
+	return !acc.CapturedAt.IsZero() && auth.Present && auth.SecretRef == account.SecretRef(constants.ToolClaude, acc.Name, primary)
 }
 
 func (app *App) doUsageProbe(ctx context.Context, prober adapter.UsageProber, req *http.Request, now time.Time, checkResponse func([]byte) bool) (reading usagelimit.Reading, ok bool, status int, rejected bool) {
@@ -1186,7 +1557,167 @@ func loadUsageCache(path string) (usageCache, bool) {
 	if cache.Entries == nil {
 		cache.Entries = []usageEntry{}
 	}
+	for i := range cache.Entries {
+		cache.Entries[i].discardUnverifiedClaudeReceipt()
+	}
 	return cache, true
+}
+
+type usageEntryChange struct {
+	before, after *usageEntry
+}
+
+// allows reports whether the current entry still carries the evidence the
+// projection acted on. A concurrent backoff does not invalidate a new response
+// or a decision to discard the original evidence.
+func (change usageEntryChange) allows(current *usageEntry) bool {
+	if reflect.DeepEqual(change.before, current) {
+		return true
+	}
+	if current.ProbedAt == nil {
+		return false
+	}
+	if change.before == nil {
+		return current.hasNoReading() && change.newProviderReading()
+	}
+	reading := *current
+	reading.ProbedAt = change.before.ProbedAt
+	reading.ProbeCapturedAt = change.before.ProbeCapturedAt
+	if !reflect.DeepEqual(change.before, &reading) {
+		return false
+	}
+	return change.after == nil || change.newProviderReading() ||
+		change.after.ProbedAt != nil && change.after.hasNoReading() && !change.before.hasNoReading()
+}
+
+func (change usageEntryChange) newProviderReading() bool {
+	after := change.after
+	if after == nil || !after.providerResponse || after.Origin != constants.UsageOriginRemote ||
+		after.CapturedAt.IsZero() || after.ObservedAt.Before(after.CapturedAt) {
+		return false
+	}
+	if len(after.Windows) == 0 {
+		if after.ProbedAt == nil || !after.ProbedAt.Equal(after.ObservedAt) || !verifiedClaudeReceipt(*after, after.SnapshotAt) {
+			return false
+		}
+	} else if after.ProbedAt != nil {
+		return false
+	}
+	before := change.before
+	return before == nil || after.ObservedAt.After(before.ObservedAt) &&
+		(before.CapturedAt.IsZero() || after.CapturedAt.Equal(before.CapturedAt))
+}
+
+func (entry usageEntry) hasNoReading() bool {
+	return (entry.Origin == "" || entry.Origin == constants.UsageOriginRemote) &&
+		entry.SourcePath == "" && entry.ModTimeUnix == 0 && len(entry.Windows) == 0 && entry.ObservedAt.IsZero() &&
+		entry.CapturedAt.IsZero() && entry.ResponseAt.IsZero() && entry.SnapshotAt.IsZero() &&
+		entry.ClaudePreviousPeriod == nil && len(entry.ClaudePreviousPeriods) == 0 && entry.ClaudeHistoryCutoff == nil
+}
+
+type usageSourceVersion struct {
+	path    string
+	modTime int64
+}
+
+func (c *usageCache) commit(path string, base []usageEntry, acquisition quotaAcquisition) {
+	entries := c.Entries
+	for _, held := range acquisition {
+		if held == nil {
+			blocked := func(entry usageEntry) bool { return acquisition.blocked(entry.Tool) }
+			base = slices.DeleteFunc(slices.Clone(base), blocked)
+			entries = slices.DeleteFunc(slices.Clone(entries), blocked)
+			break
+		}
+	}
+	commitUsageCache(path, base, entries)
+}
+
+func (entry *usageEntry) localSourceVersion() usageSourceVersion {
+	if entry == nil {
+		return usageSourceVersion{}
+	}
+	remoteCodex := entry.Tool == constants.ToolCodex && entry.Origin == constants.UsageOriginRemote &&
+		!entry.CapturedAt.IsZero() && !entry.ObservedAt.Before(entry.CapturedAt)
+	if entry.Origin != constants.UsageOriginLocal && !remoteCodex {
+		return usageSourceVersion{}
+	}
+	return usageSourceVersion{path: entry.SourcePath, modTime: entry.ModTimeUnix}
+}
+
+// commitUsageCache merges changes against the evidence the projection read.
+// The lock follows the cache path so processes sharing state coordinate even
+// with different runtime dirs.
+func commitUsageCache(path string, base, projected []usageEntry) {
+	before := make(map[toolAccount]*usageEntry, len(base))
+	changes := make(map[toolAccount]usageEntryChange, len(base))
+	for i, entry := range base {
+		key := toolAccount{entry.Tool, entry.Account}
+		before[key] = &base[i]
+		changes[key] = usageEntryChange{before: &base[i]}
+	}
+	for i, entry := range projected {
+		key := toolAccount{entry.Tool, entry.Account}
+		change := changes[key]
+		if reflect.DeepEqual(change.before, &projected[i]) {
+			delete(changes, key)
+			continue
+		}
+		change.after = &projected[i]
+		changes[key] = change
+	}
+	if len(changes) == 0 {
+		return
+	}
+	held, err := lock.Acquire(filepath.Dir(path), filepath.Base(path))
+	if err != nil {
+		return
+	}
+	defer held.Release()
+	current, readable := loadUsageCache(path)
+	if !readable {
+		return
+	}
+	// A concurrent owner may be new or prevent a planned transfer. Preserve
+	// its claim to the shared file version when merging a different account.
+	concurrentLocalSources := make(map[usageSourceVersion]bool)
+	for i, entry := range current.Entries {
+		key := toolAccount{entry.Tool, entry.Account}
+		if version := entry.localSourceVersion(); version.path != "" && !reflect.DeepEqual(before[key], &current.Entries[i]) {
+			change, changed := changes[key]
+			if !changed || version == change.after.localSourceVersion() || !change.allows(&current.Entries[i]) {
+				concurrentLocalSources[version] = true
+			}
+		}
+	}
+	for key, change := range changes {
+		if version := change.after.localSourceVersion(); concurrentLocalSources[version] && version != change.before.localSourceVersion() {
+			delete(changes, key)
+		}
+	}
+	entries := current.Entries[:0]
+	for i, entry := range current.Entries {
+		key := toolAccount{entry.Tool, entry.Account}
+		change, changed := changes[key]
+		delete(changes, key)
+		if !changed || !change.allows(&current.Entries[i]) {
+			entries = append(entries, entry)
+		} else if change.after != nil {
+			after := *change.after
+			if after.ProbedAt != nil && after.hasNoReading() && entry.ProbedAt != nil && entry.ProbedAt.After(*after.ProbedAt) &&
+				!reflect.DeepEqual(change.before, &entry) {
+				after.ProbedAt, after.ProbeCapturedAt = entry.ProbedAt, entry.ProbeCapturedAt
+			}
+			entries = append(entries, after)
+		}
+	}
+	for _, change := range changes {
+		if change.before == nil {
+			entries = append(entries, *change.after)
+		}
+	}
+	current.Entries = entries
+	saveUsageCache(path, current)
 }
 
 func saveUsageCache(path string, cache usageCache) {
@@ -1225,20 +1756,72 @@ func (c *usageCache) discardObsoleteProviderReadings(accounts []account.Account,
 	for _, acc := range accounts {
 		captures[toolAccount{acc.Tool, acc.Name}] = acc.CapturedAt
 	}
+	for i, entry := range c.Entries {
+		capturedAt, known := captures[toolAccount{entry.Tool, entry.Account}]
+		if known && entry.Tool == constants.ToolCodex && entry.obsoleteProviderCapture(capturedAt, now) {
+			if version := entry.localSourceVersion(); version.path != "" {
+				c.Entries[i] = usageEntry{
+					Tool: entry.Tool, Account: entry.Account, Origin: constants.UsageOriginLocal,
+					SourcePath: version.path, ModTimeUnix: version.modTime, ObservedAt: time.Unix(0, version.modTime).UTC(),
+				}
+				continue
+			}
+		}
+		if cutoff := entry.ClaudeHistoryCutoff; cutoff != nil {
+			if known && !cutoff.CapturedAt.Equal(capturedAt) ||
+				entry.claudeHistoryCutoff(cutoff.CapturedAt).IsZero() || now.Sub(cutoff.ObservedAt) >= quotaHistoryRetention {
+				c.Entries[i].ClaudeHistoryCutoff = nil
+			} else if entry.Origin == constants.UsageOriginRemote && len(entry.Windows) > 0 && entry.ObservedAt.After(now) {
+				c.Entries[i] = usageEntry{
+					Tool: entry.Tool, Account: entry.Account,
+					ClaudePreviousPeriod: entry.ClaudePreviousPeriod, ClaudePreviousPeriods: entry.ClaudePreviousPeriods,
+					ClaudeHistoryCutoff: cutoff,
+				}
+			}
+		}
+		discard := func(p *claudePreviousReceipt) bool {
+			if known && !p.CapturedAt.Equal(capturedAt) {
+				return true
+			}
+			validationAt := now
+			if entry.SnapshotAt.After(validationAt) {
+				validationAt = entry.SnapshotAt
+			}
+			if p.ObservedAt.After(validationAt) {
+				validationAt = p.ObservedAt
+			}
+			return !entry.validClaudePreviousReceipt(p, validationAt)
+		}
+		if p := entry.ClaudePreviousPeriod; p != nil && discard(p) {
+			c.Entries[i].ClaudePreviousPeriod = nil
+		}
+		if slices.ContainsFunc(entry.ClaudePreviousPeriods, func(p claudePreviousReceipt) bool { return discard(&p) }) {
+			c.Entries[i].ClaudePreviousPeriods = slices.DeleteFunc(slices.Clone(entry.ClaudePreviousPeriods), func(p claudePreviousReceipt) bool {
+				return discard(&p)
+			})
+		}
+	}
 	c.Entries = slices.DeleteFunc(c.Entries, func(entry usageEntry) bool {
 		capturedAt, known := captures[toolAccount{entry.Tool, entry.Account}]
-		return known && entry.Origin == constants.UsageOriginRemote && !entry.CapturedAt.IsZero() &&
-			(!entry.CapturedAt.Equal(capturedAt) || entry.ObservedAt.Before(capturedAt) || entry.ObservedAt.After(now))
+		if len(entry.Windows) == 0 && verifiedClaudeReceipt(entry, entry.SnapshotAt) && entry.CapturedAt.Equal(capturedAt) {
+			return false
+		}
+		return known && entry.obsoleteProviderCapture(capturedAt, now)
 	})
+}
+
+func (entry usageEntry) obsoleteProviderCapture(capturedAt, now time.Time) bool {
+	return entry.Origin == constants.UsageOriginRemote && !entry.CapturedAt.IsZero() &&
+		(!entry.CapturedAt.Equal(capturedAt) || entry.ObservedAt.Before(capturedAt) || entry.ObservedAt.After(now))
 }
 
 func (c *usageCache) bySource(path string, mod time.Time) (usageEntry, bool) {
 	if path == "" {
 		return usageEntry{}, false
 	}
-	modNano := mod.UnixNano()
+	version := usageSourceVersion{path: path, modTime: mod.UnixNano()}
 	for _, entry := range c.Entries {
-		if entry.SourcePath == path && entry.ModTimeUnix == modNano {
+		if entry.localSourceVersion() == version {
 			return entry, true
 		}
 	}
@@ -1249,27 +1832,51 @@ func (c *usageCache) bySource(path string, mod time.Time) (usageEntry, bool) {
 // file's creator does not change, so no reading of it belongs to the account.
 func (c *usageCache) forget(key toolAccount, reading usagelimit.Reading) {
 	for i, entry := range c.Entries {
-		if entry.Tool == key.tool && entry.Account == key.account && entry.SourcePath == reading.Path {
-			c.Entries = append(c.Entries[:i], c.Entries[i+1:]...)
-			return
+		if entry.Tool == key.tool && entry.Account == key.account && entry.localSourceVersion().path == reading.Path {
+			if entry.Origin == constants.UsageOriginRemote {
+				c.Entries[i].SourcePath, c.Entries[i].ModTimeUnix = "", 0
+			} else {
+				c.Entries = slices.Delete(c.Entries, i, i+1)
+			}
+			break
 		}
 	}
 }
 
 func (c *usageCache) forgetOtherOwners(key toolAccount, path string, modTime time.Time) {
-	modNano := modTime.UnixNano()
-	c.Entries = slices.DeleteFunc(c.Entries, func(entry usageEntry) bool {
-		return entry.Tool == key.tool && entry.Account != key.account &&
-			entry.SourcePath == path && entry.ModTimeUnix == modNano
-	})
+	version := usageSourceVersion{path: path, modTime: modTime.UnixNano()}
+	remaining := c.Entries[:0]
+	for _, entry := range c.Entries {
+		if entry.Tool == key.tool && entry.Account != key.account && entry.localSourceVersion() == version {
+			if entry.Origin == constants.UsageOriginLocal {
+				continue
+			}
+			entry.SourcePath, entry.ModTimeUnix = "", 0
+		}
+		remaining = append(remaining, entry)
+	}
+	clear(c.Entries[len(remaining):])
+	c.Entries = remaining
 }
 
 func (c *usageCache) upsert(entry usageEntry) {
-	for i := range c.Entries {
-		if c.Entries[i].Tool == entry.Tool && c.Entries[i].Account == entry.Account {
-			c.Entries[i] = entry
-			return
+	for i, prior := range c.Entries {
+		if prior.Tool != entry.Tool || prior.Account != entry.Account {
+			continue
 		}
+		if entry.Tool == constants.ToolClaude && entry.Origin == constants.UsageOriginLocal {
+			entry.ClaudePreviousPeriod = prior.ClaudePreviousPeriod
+			entry.ClaudePreviousPeriods = prior.ClaudePreviousPeriods
+			entry.ClaudeHistoryCutoff = prior.ClaudeHistoryCutoff
+		}
+		if entry.Tool == constants.ToolCodex && entry.Origin == constants.UsageOriginRemote && entry.providerResponse &&
+			entry.SourcePath == "" && !entry.CapturedAt.IsZero() && !entry.ObservedAt.Before(entry.CapturedAt) &&
+			(prior.Origin == constants.UsageOriginLocal || prior.CapturedAt.Equal(entry.CapturedAt)) {
+			version := prior.localSourceVersion()
+			entry.SourcePath, entry.ModTimeUnix = version.path, version.modTime
+		}
+		c.Entries[i] = entry
+		return
 	}
 	c.Entries = append(c.Entries, entry)
 }

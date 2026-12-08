@@ -244,7 +244,7 @@ func parsePlaceArgs(verb string, f lsFlags, positionals []string) (lsRequest, in
 }
 
 func runLsRequest(ctx context.Context, app *App, opts commonOpts, req lsRequest) int {
-	ctx = withHumanQuotaOutput(ctx, opts)
+	ctx = withStatuslineLineage(ctx, opts.Format != formatJSON)
 	switch {
 	case req.current || req.at != 0:
 		return runLsPick(ctx, app, opts, req)
@@ -323,6 +323,7 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 	if !cachedOnly {
 		report.ordinaryClaudeLoginEstimate = app.lsOrdinaryClaudeDeadline(ctx, opts, report.Accounts)
 	}
+	finishAccountQuota(report.Accounts, app.Now())
 	if opts.Format == formatJSON {
 		if os.Getenv(constants.EnvKaeLsGlobalSelection) == "1" {
 			isolated := globalIsolatedStatuses(app, loaded.st.Synced)
@@ -376,6 +377,7 @@ func runLs(ctx context.Context, app *App, opts commonOpts) int {
 	if accountErr == nil {
 		finishClaudeLoginObservations(report.Accounts, app.Now().UTC(), false)
 		report.ordinaryClaudeLoginEstimate = app.lsOrdinaryClaudeDeadline(ctx, opts, report.Accounts)
+		finishAccountQuota(report.Accounts, app.Now())
 	}
 
 	if opts.Format == formatJSON {
@@ -530,6 +532,9 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 	var ordinaryDeadline ordinaryClaudeLoginEstimate
 	if tool == constants.ToolClaude && req.explicit == nil && accountErr == nil && placeErr == nil {
 		ordinaryDeadline = app.lsOrdinaryClaudeDeadline(ctx, opts, items)
+	}
+	if accountErr == nil {
+		finishAccountQuota(items, app.Now())
 	}
 	if opts.Format == formatJSON {
 		if placeErr != nil {

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -163,6 +164,140 @@ func TestUsageFailedRequestBacksOffForTheReadingTTL(t *testing.T) {
 			t.Fatalf("a reading must clear the mark:\n%s", cache)
 		}
 	})
+}
+
+func TestCodexSwitchPreservesRolloutOwnerAndCadence(t *testing.T) {
+	chdirTemp(t)
+	const tool, outgoing, incoming = constants.ToolCodex, "main", "side"
+	for _, tc := range []string{
+		"legacy same version", "same version with different windows", "version owned by incoming",
+		"unrelated append after failure", "unrelated append to already cached newer event",
+		"unrelated append after provider success", "undated rollout after provider success", "newer rollout than provider success",
+	} {
+		t.Run(tc, func(t *testing.T) {
+			app := testApp(t, nil)
+			capturedAt := app.Now()
+			quotaTestAccount(t, app, tool, outgoing, "")
+			quotaTestAccount(t, app, tool, incoming, incoming)
+			now := capturedAt.Add(time.Hour)
+			app.Now = func() time.Time { return now }
+			eventAt, attemptedAt, modifiedAt := now.Add(-20*time.Minute), now.Add(-2*time.Minute), now.Add(-time.Minute)
+			if tc == "newer rollout than provider success" || tc == "unrelated append to already cached newer event" {
+				eventAt = modifiedAt.Add(-30 * time.Second)
+			}
+			reset := now.Add(time.Hour)
+			path := filepath.Join(sharedCodexHome(app), "sessions", "rollout.jsonl")
+			timestamp := ""
+			if tc != "undated rollout after provider success" {
+				timestamp = fmt.Sprintf(`"timestamp":%q,`, eventAt.Format(time.RFC3339Nano))
+			}
+			writeFile(t, path, fmt.Sprintf(`{%s"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":13,"window_minutes":300,"resets_at":%d}}}}`+"\n"+
+				`{"type":"response_item"}`+"\n", timestamp, reset.Unix()))
+			if err := os.Chtimes(path, modifiedAt, modifiedAt); err != nil {
+				t.Fatal(err)
+			}
+			windows := []usagelimit.Window{{ID: constants.UsageWindowFiveHour, UsedPercent: 13, Minutes: 300, ResetsAt: reset}}
+			entry := usageEntry{
+				Tool: tool, Account: outgoing, Origin: constants.UsageOriginLocal, ObservedAt: modifiedAt,
+				SourcePath: path, ModTimeUnix: modifiedAt.UnixNano(), Windows: windows,
+				ProbedAt: &attemptedAt, ProbeCapturedAt: capturedAt,
+			}
+			switch tc {
+			case "same version with different windows":
+				entry.Windows[0].UsedPercent = 81
+			case "version owned by incoming":
+				entry.Account = incoming
+			case "unrelated append after failure", "unrelated append to already cached newer event":
+				entry.ModTimeUnix, entry.ObservedAt = eventAt.UnixNano(), eventAt
+				entry.RecordedAt = rolloutTimestamp(eventAt.Format(time.RFC3339Nano))
+			case "unrelated append after provider success", "undated rollout after provider success", "newer rollout than provider success":
+				entry.Origin, entry.SourcePath, entry.ModTimeUnix = constants.UsageOriginRemote, "", 0
+				entry.ObservedAt, entry.CapturedAt = attemptedAt, capturedAt
+				entry.ProbedAt, entry.ProbeCapturedAt = nil, time.Time{}
+				entry.Windows[0].UsedPercent = 47
+			}
+			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
+			st := state.New()
+			st.Active[tool] = outgoing
+			app.recordSharedUsage(t.Context(), st, map[string]string{tool: incoming})
+			cache, ok := loadUsageCache(app.Paths.UsageCacheFile())
+			got, owned := cache.bySource(path, modifiedAt)
+			if !ok || !owned || got.Account != entry.Account {
+				t.Fatalf("unexpected owner after switch: readable=%t, owned=%t, entries=%+v", ok, owned, cache.Entries)
+			}
+			switch tc {
+			case "same version with different windows", "version owned by incoming":
+				if len(cache.Entries) != 1 || got.RecordedAt != "" || !sameUsageWindows(got.Windows, entry.Windows) {
+					t.Fatalf("switch changed a different reading: %+v", cache.Entries)
+				}
+			case "unrelated append after provider success", "undated rollout after provider success":
+				if got.Origin != constants.UsageOriginRemote || got.RecordedAt != "" ||
+					!got.ObservedAt.Equal(attemptedAt) || !sameUsageWindows(got.Windows, entry.Windows) {
+					t.Fatalf("switch replaced the newer provider reading: %+v", got)
+				}
+				if err := app.saveActive(map[string]string{tool: incoming}, ""); err != nil {
+					t.Fatal(err)
+				}
+				checkListing := func(cachedOnly bool, wantPercent float64) {
+					t.Helper()
+					report, err := buildLsWithUsage(t.Context(), app, app.readState(), cachedOnly, false)
+					if err != nil || len(report.Accounts) != 2 {
+						t.Fatalf("listing after switch: report=%+v, err=%v", report, err)
+					}
+					for _, row := range report.Accounts {
+						switch row.Account {
+						case outgoing:
+							if row.Usage == nil || len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != wantPercent {
+								t.Fatalf("outgoing quota after switch = %+v, want %.0f%%", row.Usage, wantPercent)
+							}
+						case incoming:
+							if row.Usage != nil {
+								t.Fatalf("incoming account acquired the outgoing rollout: %+v", row)
+							}
+						}
+					}
+				}
+				checkListing(true, 47)
+				now = now.Add(usageReadingTTL)
+				requests := 0
+				app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Header.Get("ChatGPT-Account-Id") != quotaIdentityCanary {
+						return nil, os.ErrInvalid
+					}
+					requests++
+					percent := 59.0
+					if requests > 1 {
+						percent = 61
+					}
+					body := quotaResponse(tool, percent, reset, false)
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+				})}
+				checkListing(false, 59)
+				checkListing(true, 59)
+				if requests != 1 {
+					t.Fatalf("provider refresh sent %d requests for the outgoing account, want one", requests)
+				}
+				now = now.Add(time.Second)
+				quotaTestAccount(t, app, tool, outgoing, "")
+				checkListing(true, 13)
+				checkListing(false, 61)
+				checkListing(true, 61)
+				if requests != 2 {
+					t.Fatalf("provider refresh after recapture sent %d total requests for the outgoing account, want two", requests)
+				}
+			case "newer rollout than provider success":
+				if got.Origin != constants.UsageOriginLocal || !got.codexRolloutRecordedAt(now).Equal(eventAt) ||
+					len(got.Windows) != 1 || got.Windows[0].UsedPercent != 13 {
+					t.Fatalf("switch lost the newer rollout: %+v", got)
+				}
+			default:
+				if !got.codexRolloutRecordedAt(now).Equal(eventAt) || !got.codexBackedOff(capturedAt, now) ||
+					!got.ProbedAt.Equal(attemptedAt) || !got.ProbeCapturedAt.Equal(capturedAt) || !got.ObservedAt.Equal(modifiedAt) {
+					t.Fatalf("switch lost event time, owner mtime, or the capture's cooldown: %+v", got)
+				}
+			}
+		})
+	}
 }
 
 // recordSharedUsage's guards: a file already attributed to another account is

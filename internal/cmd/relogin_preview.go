@@ -132,6 +132,12 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 	if err != nil {
 		return finish(opts, err)
 	}
+	if tool == constants.ToolCodex && scope == constants.ReloginScopeGlobal && target.scope == constants.ReloginScopeGlobal {
+		ordinary, err := app.reviewOrdinaryCodexRelogin(ctx, name)
+		if err == nil {
+			ctx = context.WithValue(ctx, ordinaryCodexReloginTargetKey{}, ordinary)
+		}
+	}
 	return app.reportReloginPreview(ctx, opts, tool, name, target)
 }
 
@@ -200,6 +206,14 @@ func (app *App) reloginPreview(ctx context.Context, tool, name string, target re
 		if report.ChromeReviewID != "" && report.ChromeProfile != nil && report.ChromeProfile.Dedicated &&
 			report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
 			report.ChromeProfile.ApprovalPending = len(app.pendingBrowserAccounts(ctx, tool, name)) != 0
+		}
+	}
+	if ordinary, ok := ctx.Value(ordinaryCodexReloginTargetKey{}).(ordinaryCodexReloginReview); ok &&
+		tool == constants.ToolCodex && target.scope == constants.ReloginScopeGlobal && ordinary.name == name {
+		report.ChromeReviewID = app.chromeReviewID(ctx, report.ChromeProfile)
+		if report.ChromeReviewID != "" && report.ChromeProfile != nil && report.ChromeProfile.Dedicated &&
+			report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryMissing {
+			report.ChromeProfile.PrepareOnRelogin = true
 		}
 	}
 	if report.Evidence != "" {

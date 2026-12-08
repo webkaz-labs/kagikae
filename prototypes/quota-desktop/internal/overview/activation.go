@@ -70,6 +70,8 @@ func (a *App) PresentOverview() {
 		return
 	}
 	a.renewalPresented = true
+	a.claudeRenewal.cancelStatusRead()
+	a.claudeRenewal.ordinaryDeadlineReadAt = time.Time{}
 	a.readAutomaticRenewal()
 }
 

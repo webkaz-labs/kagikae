@@ -337,6 +337,8 @@ const (
 	ResidentObservedRunning = "running"
 )
 
+const SwitchSessionAdoptionUnverified = "unverified"
+
 // The `kind` of a switch report's `residents` entry: codex's managed daemon, the
 // ChatGPT desktop app, and the codex sessions kae does not look for (docs/CLI.md
 // § `kae use ... --json` (the switch report)). A session entry's `observed` is always

@@ -37,10 +37,12 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 		{"apply-missing-auth", constants.ExitOK},
 		{"lease-busy", constants.ExitLockBusy},
 		{"upstream-commit-busy", constants.ExitLockBusy},
+		{"upstream-target-commit-busy", constants.ExitLockBusy},
 		{"global-alias", constants.ExitUnsafeRefused},
 		{"global-auth-alias", constants.ExitUnsafeRefused},
 		{"keychain-capture", constants.ExitUnsafeRefused},
 		{"redirected-auth-lock", constants.ExitUnsafeRefused},
+		{"redirected-auth-json-lock", constants.ExitUnsafeRefused},
 		{"changed-live", constants.ExitUnsafeRefused},
 		{"changed-on-sync", constants.ExitUnsafeRefused},
 		{"driver-changed-on-sync", constants.ExitUnsafeRefused},
@@ -69,6 +71,7 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 			}
 			home := app.codexSharedRunHome("main")
 			live := filepath.Join(home, codexSharedAuthFile)
+			global := filepath.Join(app.Env.Home, ".codex", "auth.json")
 			refPath := filepath.Join(home, codexTUIReference)
 			var reference string
 			switch tc.mode {
@@ -109,23 +112,30 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 			if tc.mode != "apply-missing-auth" {
 				writeFile(t, live, string(captured))
 			}
-			if tc.mode == "changed-on-sync" || tc.mode == "driver-changed-on-sync" {
+			switch tc.mode {
+			case "changed-on-sync", "driver-changed-on-sync", "redirected-auth-json-lock":
 				syncBefore := patch.SyncFile
 				t.Cleanup(func() { patch.SyncFile = syncBefore })
 				patch.SyncFile = func(file *os.File) error {
 					if strings.HasPrefix(file.Name(), ".kae-auth-") {
-						if tc.mode == "driver-changed-on-sync" {
+						switch tc.mode {
+						case "driver-changed-on-sync":
 							if err := os.WriteFile(filepath.Join(home, codexSharedConfigFile), []byte("cli_auth_credentials_store = \"keyring\"\n"), 0o600); err != nil {
 								return err
 							}
-						} else if err := os.WriteFile(live, []byte("external-change-canary"), 0o600); err != nil {
-							return err
+						case "redirected-auth-json-lock":
+							if err := os.Symlink(global, filepath.Join(home, "auth.json.lock")); err != nil {
+								return err
+							}
+						case "changed-on-sync":
+							if err := os.WriteFile(live, []byte("external-change-canary"), 0o600); err != nil {
+								return err
+							}
 						}
 					}
 					return syncBefore(file)
 				}
 			}
-			global := filepath.Join(app.Env.Home, ".codex", "auth.json")
 			switch tc.mode {
 			case "global-alias":
 				if err := os.Symlink(home, filepath.Dir(global)); err != nil {
@@ -146,8 +156,14 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 					t.Fatal(err)
 				}
 			}
-			if tc.mode == "upstream-commit-busy" {
-				native, err := os.OpenFile(filepath.Join(home, "auth.lock"), os.O_RDWR|os.O_CREATE, 0o644)
+			if tc.mode == "upstream-commit-busy" || tc.mode == "upstream-target-commit-busy" {
+				lockName := "auth.lock"
+				mode := os.FileMode(0o644)
+				if tc.mode == "upstream-target-commit-busy" {
+					lockName = "auth.json.lock"
+					mode = 0o600
+				}
+				native, err := os.OpenFile(filepath.Join(home, lockName), os.O_RDWR|os.O_CREATE, mode)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -199,9 +215,6 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 			if tc.code == constants.ExitOK && err != nil || tc.code != constants.ExitOK && (err == nil || exitOf(err) != tc.code) {
 				t.Fatalf("verification outcome = %v, want exit %d", err, tc.code)
 			}
-			if tc.mode == "upstream-commit-busy" && stagedRoot == "" {
-				t.Fatal("expected to reach the final write with the upstream lock held")
-			}
 			if tc.mode == "missing server directory" {
 				if _, err := os.Lstat(refPath); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("stale reference remained: %v", err)
@@ -227,6 +240,10 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 				}
 			case "changed-live", "changed-on-sync":
 				want = []byte("external-change-canary")
+			case "upstream-commit-busy", "upstream-target-commit-busy":
+				if stagedRoot == "" || report.PreservationID != "" {
+					t.Fatal("expected the upstream lock to block applying the staged login")
+				}
 			case "wrong-account":
 				var refusal *cmdError
 				if !errors.As(err, &refusal) || refusal.reason != constants.ReloginReasonOwnershipMismatch {
@@ -247,6 +264,25 @@ func TestManagedCodexReloginKeepsOtherStoresAndPreservesPriorLogin(t *testing.T)
 				t.Fatal("global credential changed")
 			}
 		})
+	}
+}
+
+func TestManagedCodexCredentialRefusesReplacedTargetCommitLock(t *testing.T) {
+	path := filepath.Join(runHomeClassificationPath(t.TempDir()), "auth.json")
+	writeFile(t, path, "prior-login")
+	var observed quotaSourceFile
+	if _, err := observed.read(t.Context(), path, true); err != nil {
+		t.Fatal(err)
+	}
+	lockPath := path + ".lock"
+	err := writeManagedCodexCredential(t.Context(), &observed, []byte("new-login"), func() error {
+		if err := os.Rename(lockPath, lockPath+".old"); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return os.WriteFile(lockPath, nil, 0o600)
+	})
+	if !errors.Is(err, errPreservationMappingChanged) || readFile(t, path) != "prior-login" {
+		t.Fatalf("the writer did not refuse a replaced target lock: %v", err)
 	}
 }
 

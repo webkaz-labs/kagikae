@@ -22,6 +22,7 @@ type automaticRenewalReport struct {
 	reason                          string
 	pendingBrowserAccounts          []string
 	ordinaryReloginAccount          string
+	ordinaryReloginGeneration       quotaRecordTime
 	ordinaryStore                   ordinaryClaudeStoreEstimate
 	ordinaryStoreObservationAllowed bool
 }
@@ -55,7 +56,16 @@ func (r *automaticRenewal) writing() bool {
 	return r.request != nil && r.request.action != "status"
 }
 
+func (r *automaticRenewal) cancelStatusRead() {
+	if r.request != nil && r.request.action == "status" {
+		r.request.cancel()
+		r.request = nil
+	}
+}
+
 func (r *automaticRenewal) clearOrdinaryStore() {
+	r.report.ordinaryReloginAccount = ""
+	r.report.ordinaryReloginGeneration = quotaRecordTime{}
 	r.report.ordinaryStore = ordinaryClaudeStoreEstimate{}
 	r.ordinaryDeadlineReadAt = time.Time{}
 }
@@ -94,7 +104,9 @@ func (a *App) reloginApprovalPending(row Account) bool {
 func (a *App) ordinaryClaudeReloginDue(row Account) bool {
 	renewal := &a.claudeRenewal
 	return !a.localQuotaOnly() && !renewal.failed && renewal.report.status == "active" &&
-		row.Name != "" && renewal.report.ordinaryReloginAccount == row.Name && a.canCopyClaudeGlobalRelogin(row)
+		row.Name == renewal.report.ordinaryReloginAccount && !row.QuotaGeneration.IsZero() &&
+		row.QuotaGeneration.Equal(renewal.report.ordinaryReloginGeneration.Time) &&
+		a.canCopyClaudeGlobalRelogin(row) && sameAccountRegistration(row, claudeRegistration(a.Accounts, row.Name))
 }
 
 func (a *App) retireReloginApproval(row Account) {
@@ -102,10 +114,7 @@ func (a *App) retireReloginApproval(row Account) {
 	if row.Tool == "claude" {
 		renewal = &a.claudeRenewal
 	}
-	if request := renewal.request; request != nil && request.action == "status" {
-		request.cancel()
-		renewal.request = nil
-	}
+	renewal.cancelStatusRead()
 	renewal.report.pendingBrowserAccounts = slices.DeleteFunc(renewal.report.pendingBrowserAccounts, func(account string) bool {
 		return account == row.Name
 	})
@@ -281,6 +290,7 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 	}
 	var wire automaticRenewalWire
 	var reason, ordinaryAccount string
+	var ordinaryGeneration quotaRecordTime
 	var ordinaryStore ordinaryClaudeStoreEstimate
 	var ordinaryObservationAllowed bool
 	if claude {
@@ -288,6 +298,7 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 			automaticRenewalWire
 			Reason                          string         `json:"reason"`
 			OrdinaryReloginAccount          string         `json:"ordinary_relogin_account"`
+			OrdinaryReloginGeneration       jsontext.Value `json:"ordinary_relogin_generation"`
 			OrdinaryStoreDeadline           time.Time      `json:"ordinary_store_deadline"`
 			OrdinaryStoreAccount            jsontext.Value `json:"ordinary_store_account"`
 			OrdinaryStoreGeneration         jsontext.Value `json:"ordinary_store_generation"`
@@ -298,6 +309,11 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		}
 		wire, reason = response.automaticRenewalWire, response.Reason
 		ordinaryAccount, ordinaryStore.deadline = response.OrdinaryReloginAccount, response.OrdinaryStoreDeadline
+		if response.OrdinaryReloginGeneration != nil &&
+			(ordinaryAccount == "" || json.Unmarshal(response.OrdinaryReloginGeneration, &ordinaryGeneration) != nil ||
+				ordinaryGeneration.IsZero()) {
+			return automaticRenewalReport{}, false
+		}
 		if response.OrdinaryStoreAccount != nil &&
 			(json.Unmarshal(response.OrdinaryStoreAccount, &ordinaryStore.account) != nil || ordinaryStore.deadline.IsZero() ||
 				!(switchTarget{Tool: "claude", Account: ordinaryStore.account, Mode: switchIsolated}).eligible()) {
@@ -336,6 +352,7 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 	if ok {
 		report.pendingBrowserAccounts = wire.PendingBrowserAccounts
 		report.ordinaryReloginAccount = ordinaryAccount
+		report.ordinaryReloginGeneration = ordinaryGeneration
 		report.ordinaryStore = ordinaryStore
 		report.ordinaryStoreObservationAllowed = ordinaryObservationAllowed
 	}

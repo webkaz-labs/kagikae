@@ -267,7 +267,9 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 	if compact {
 		label.Description(heading).Tooltip(heading)
 	}
-	if len(result.Residents) == 0 {
+	if result.SessionAdoptionUnverified {
+		ui.Text(c, a.text("switchSessionAdoptionUnverified")).FillWidth().FontSize(c.Theme().Rem(.85))
+	} else if len(result.Residents) == 0 {
 		ui.Text(c, a.text("switchNoResidents")).FillWidth().FontSize(c.Theme().Rem(.85))
 	}
 	for _, resident := range result.Residents {

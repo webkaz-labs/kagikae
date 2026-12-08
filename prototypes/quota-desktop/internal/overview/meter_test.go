@@ -168,6 +168,11 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 	if got := a.overviewFrameDelay(reading.ObservedAt.Add(quotaDisplayFreshness - 15*time.Second)); got != 15*time.Second {
 		t.Fatalf("frame delay does not reach the display boundary: %v", got)
 	}
+	reading.ObservedAt = testNow.Add(-readingFreshness + 15*time.Second)
+	reading.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown", AppServerReceivedAt: quotaRecordTime{reading.ObservedAt}}
+	if got := a.overviewFrameDelay(testNow); got != 15*time.Second {
+		t.Fatalf("frame delay misses the App Server replay boundary after a sibling window elapsed: %v", got)
+	}
 	a.failed = true
 	if !a.displayWindowStale(row, reading.Windows[1], testNow) {
 		t.Fatal("refresh failure must remain visible during the display allowance")

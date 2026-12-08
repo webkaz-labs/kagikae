@@ -140,6 +140,16 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	if err != nil {
 		return err
 	}
+	var exclusiveAccountLeases bool
+	if scheduled != nil {
+		// Register before the lease releases so a raced acquisition unwinds
+		// before the observation tries the shared side.
+		defer func() {
+			if !exclusiveAccountLeases && exitOf(err) == constants.ExitLockBusy {
+				app.observeBusyScheduledClaudeDeadline(ctx, name, scheduled)
+			}
+		}()
+	}
 	previous, err := app.checkManagedClaudeRelogin(ctx, name, scheduled == nil)
 	if err != nil {
 		return err
@@ -159,6 +169,7 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		return err
 	}
 	defer native.Release()
+	exclusiveAccountLeases = true
 	shared := app.Paths.ClaudeSharedRunDir(name)
 	current, err := app.selectedClaudeNativeHome(shared)
 	if err != nil {
@@ -441,6 +452,49 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		app.saveClaudeLoginDeadline(ctx, successorCapture, candidateHome, *approvedRevision, successorDeadline, successorCheckedAt, owner, verifySelected)
 	}
 	return nil
+}
+
+func (app *App) observeBusyScheduledClaudeDeadline(ctx context.Context, name string, schedule *claudeBrowserSchedule) {
+	if ctx.Err() != nil || !schedule.allowed(ctx) {
+		return
+	}
+	runtimePaths := app.Paths
+	runtimeDir, err := filepath.EvalSymlinks(runtimePaths.RuntimeDir)
+	if err != nil {
+		return
+	}
+	runtimePaths.RuntimeDir = runtimeDir
+	lockDir := runtimePaths.LocksDir()
+	var lifecycleSource, runtimeSource quotaSourceFile
+	lifecycle := acquireClaudeRuntimeReader(ctx, lock.Path(lockDir, isolationLifecycleLockName(constants.ToolClaude)), &lifecycleSource)
+	if lifecycle == nil {
+		return
+	}
+	defer lifecycle.Release()
+	runtime := acquireClaudeRuntimeReader(ctx, lock.Path(lockDir, claudeSharedRunLockName(name)), &runtimeSource)
+	if runtime == nil {
+		return
+	}
+	defer runtime.Release()
+	native, err := app.acquireClaudeNativeLease(ctx, name, true, true)
+	if err != nil || native == nil {
+		return
+	}
+	defer native.Release()
+	shared := app.Paths.ClaudeSharedRunDir(name)
+	home, err := app.selectedClaudeNativeHome(shared)
+	if err != nil || home == "" {
+		return
+	}
+	if _, _, err := app.claudeNativeRootLocation(shared); err != nil {
+		return
+	}
+	guarded := *schedule
+	guarded.allowed = func(ctx context.Context) bool {
+		currentDir, err := filepath.EvalSymlinks(app.Paths.RuntimeDir)
+		return err == nil && currentDir == runtimeDir && lifecycleSource.current(ctx) && runtimeSource.current(ctx) && schedule.allowed(ctx)
+	}
+	_, _ = app.observeScheduledClaudeDeadline(ctx, name, home, &guarded)
 }
 
 func (app *App) claudeNativeRootLocation(shared string) (string, string, error) {

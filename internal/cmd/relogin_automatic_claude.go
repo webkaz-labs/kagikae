@@ -32,9 +32,10 @@ var scheduledClaudeAutomaticPass claudeAutomaticPass = scheduledClaudeBrowserPas
 
 type claudeAutomaticReport struct {
 	automaticReloginReport
-	Reason                 string `json:"reason,omitempty"`
-	OrdinaryReloginAccount string `json:"ordinary_relogin_account,omitempty"`
-	OrdinaryObservation    string `json:"ordinary_observation,omitempty"`
+	Reason                    string    `json:"reason,omitempty"`
+	OrdinaryReloginAccount    string    `json:"ordinary_relogin_account,omitempty"`
+	OrdinaryReloginGeneration time.Time `json:"ordinary_relogin_generation,omitzero"`
+	OrdinaryObservation       string    `json:"ordinary_observation,omitempty"`
 	ordinaryClaudeLoginEstimate
 	OrdinaryStoreObservationAllowed bool `json:"ordinary_store_observation_allowed,omitempty"`
 	binding                         automaticAgentBinding
@@ -111,11 +112,16 @@ func (app *App) setOrdinaryClaudeReloginStatus(ctx context.Context, report *clau
 	} else if deadlineMode == constants.ClaudeOrdinaryStoreDeadlineEligibility {
 		report.OrdinaryStoreObservationAllowed = true
 	}
-	if opts.Format == formatJSON && mode != "1" && mode != "2" {
+	withGeneration := opts.Format == formatJSON && mode == constants.ClaudeOrdinaryReloginWithGeneration
+	if opts.Format == formatJSON && mode != "1" && mode != "2" && !withGeneration {
 		return
 	}
-	if account := app.ordinaryClaudeReloginDue(ctx); account != "" && app.claudeOrdinaryObservationConsented() {
-		report.OrdinaryReloginAccount = account
+	if name, generation := app.ordinaryClaudeReloginDue(ctx); name != "" &&
+		(!withGeneration || !generation.IsZero()) && app.claudeOrdinaryObservationConsented() {
+		report.OrdinaryReloginAccount = name
+		if withGeneration {
+			report.OrdinaryReloginGeneration = generation
+		}
 	}
 	if report.OrdinaryStoreObservationAllowed && !app.claudeOrdinaryObservationConsented() {
 		report.OrdinaryStoreObservationAllowed = false

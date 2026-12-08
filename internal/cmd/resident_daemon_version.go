@@ -85,11 +85,14 @@ func (p daemonVersionProbe) run(ctx context.Context, app *App) (adapter.Check, b
 }
 
 func (app *App) queryDaemonVersion(ctx context.Context, spec adapter.DaemonSpec) (string, int) {
-	query := runner.QueryWithEnv
 	if app.daemonStatusQuery != nil {
-		query = app.daemonStatusQuery
+		return app.daemonStatusQuery(ctx, spec.Env, spec.Status[0], spec.Status[1:]...)
 	}
-	return query(ctx, spec.Env, spec.Status[0], spec.Status[1:]...)
+	binary, err := app.Env.LookPath(spec.Status[0])
+	if err != nil || !filepath.IsAbs(binary) {
+		return "", constants.ExitUnsupported
+	}
+	return runner.QueryWithEnv(ctx, spec.Env, binary, spec.Status[1:]...)
 }
 
 // socketMoved reports whether a running daemon's reported socket is not the

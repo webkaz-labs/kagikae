@@ -449,6 +449,15 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 			chdirTemp(t)
 			app := testApp(t, nil)
 			quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+			if tc.prime == "fresh" {
+				tool := constants.ToolClaude
+				ref := account.SecretRef(tool, "main", credentialArtifactName(tool))
+				saveQuotaWatchClaudeCapture(t, app, "main", ref)
+				payload := fmt.Appendf(nil, `{"accessToken":%q,"expiresAt":%d}`, quotaTokenCanary, app.Now().Add(4*time.Hour).UnixMilli())
+				if err := testBackend(t, app).Set(t.Context(), ref, payload); err != nil {
+					t.Fatal(err)
+				}
+			}
 			capturedAt := app.Now().UTC()
 			start := capturedAt.Add(2 * time.Hour)
 			clock := start
@@ -466,6 +475,9 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 			}
 			entry := usageEntry{Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote, ObservedAt: start, CapturedAt: capturedAt, Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 77, ResetsAt: start.Add(4 * time.Hour)}}}
 			switch tc.prime {
+			case "fresh":
+				entry.ResponseAt, entry.SnapshotAt = start, start
+				entry.ClaudeCaptureVerified = true
 			case "stale":
 				entry.ObservedAt = start.Add(-time.Hour)
 			case "future":
@@ -560,6 +572,10 @@ func TestCLIQuotaChoosesCurrentCacheForStaleLocalRecord(t *testing.T) {
 			app := testApp(t, nil)
 			const tool = constants.ToolClaude
 			quotaTestAccount(t, app, tool, "main", "")
+			if tc.wantCache {
+				ref := account.SecretRef(tool, "main", credentialArtifactName(tool))
+				saveQuotaWatchClaudeCapture(t, app, "main", ref)
+			}
 			capturedAt := app.Now().UTC()
 			now := capturedAt.Add(2 * time.Minute)
 			app.Now = func() time.Time { return now }
@@ -614,6 +630,10 @@ func TestCLIQuotaChoosesCurrentCacheForStaleLocalRecord(t *testing.T) {
 			}
 			if tc.recapture {
 				entry.CapturedAt = capturedAt.Add(-time.Minute)
+			}
+			if tc.wantCache {
+				entry.ResponseAt, entry.SnapshotAt = remoteAt, remoteAt
+				entry.ClaudeCaptureVerified = true
 			}
 			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
 			before := readFile(t, app.Paths.UsageCacheFile())
@@ -892,7 +912,9 @@ func TestCachedUsageReusesCodexVeto(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cache := usageCache{Entries: []usageEntry{localUsageEntry(toolAccount{constants.ToolCodex, "side"}, usagelimit.Reading{Path: path, ModTime: info.ModTime(), Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 42}}})}}
+	cache := usageCache{Entries: []usageEntry{localUsageEntry(toolAccount{constants.ToolCodex, "side"}, usagelimit.Reading{
+		Path: path, ModTime: info.ModTime(), Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 42}},
+	}, app.Now())}}
 	views := app.cachedAccountUsages(t.Context(), captured, st, app.Now(), &cache, nil)
 	if len(views) != 0 || len(cache.Entries) != 0 {
 		t.Fatalf("veto reattributed reading: %+v %+v", views, cache)

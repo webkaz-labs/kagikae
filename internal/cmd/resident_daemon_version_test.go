@@ -196,9 +196,17 @@ func TestDoctorDaemonVersionRunsByDefault(t *testing.T) {
 
 // With no daemonStatusQuery, as production builds the App, `daemon version` goes
 // through runner.QueryWithEnv.
-func TestDoctorDaemonVersionWithoutTheSeamUsesTheRunner(t *testing.T) {
+func TestDoctorDaemonVersionUsesTheBoundExecutable(t *testing.T) {
 	app, _, _ := daemonVersionFixture(t, true, statusReply(""))
 	app.daemonStatusQuery = nil
+	t.Setenv("PATH", automaticReloginSystemPath)
+	executable := filepath.Join(t.TempDir(), "codex")
+	app.Env.LookPath = func(name string) (string, error) {
+		if name == constants.ToolCodex {
+			return executable, nil
+		}
+		return "", os.ErrNotExist
+	}
 	saved := runner.QueryWithEnv
 	t.Cleanup(func() { runner.QueryWithEnv = saved })
 	var calls []queryCall
@@ -207,8 +215,8 @@ func TestDoctorDaemonVersionWithoutTheSeamUsesTheRunner(t *testing.T) {
 		return runningAt(movedSocket(t)), 0
 	}
 	rows := doctorDaemonVersionRows(t, app, "")
-	if len(calls) != 1 || calls[0].name != "codex" || !slices.Equal(calls[0].args, []string{"app-server", "daemon", "version"}) {
-		t.Fatalf("runner.QueryWithEnv calls = %+v, want one `codex app-server daemon version`", calls)
+	if len(calls) != 1 || calls[0].name != executable || !slices.Equal(calls[0].args, []string{"app-server", "daemon", "version"}) {
+		t.Fatalf("runner.QueryWithEnv calls = %+v, want daemon version from the bound executable", calls)
 	}
 	if len(rows) != 1 || !strings.Contains(rows[0].Message.Error(), daemonVersionMoved) {
 		t.Errorf("rows = %+v, want the moved-socket warning", rows)

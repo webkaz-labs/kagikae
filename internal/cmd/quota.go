@@ -182,18 +182,15 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	}
 	// Future records are excluded from stats, but can disqualify a history seed.
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
+	collector.reportSavedReadFailure = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaSavedCredentialReasonEnv) == "1"
 	collector.reportForecastTrend = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaForecastTrendEnv) == "1"
 	reportOverviewHistory := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
 	normalOverview := mode.includeLocalUsage && !mode.codexLiveFile && mode.codexSharedFile == ""
+	reportPreviousPeriods := normalOverview && (opts.Format != formatJSON || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1")
+	collector.replayManagedCodex = normalOverview
 	selectedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaSelectedCodexFileEnv) == "1"
 	managedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaManagedCodexFileEnv) == "1"
-	if selectedCodexFile {
-		collector.selectedCodexFile = true
-		collector.readLiveQuota = app.readQuotaSelectedCodexFile
-	}
-	if managedCodexFile {
-		collector.readManagedCodexQuota = app.readQuotaManagedCodexFile
-	}
+	collector.setQuotaCodexFileSources(selectedCodexFile, managedCodexFile)
 	if mode.codexLiveFile {
 		collector.readLiveQuota = app.readQuotaLiveCodexFile
 	}
@@ -209,7 +206,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		collector.managedCodexReadings = make(map[string]managedCodexQuotaReading)
 	}
 	collector.reportManagedLogin = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaManagedLoginEnv) == "1"
-	reportLiveFileStatus := liveFileJSON && app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
+	liveFileStatusRequested := app.Env.Getenv(constants.QuotaLiveFileStatusEnv) == "1"
+	reportLiveFileStatus := liveFileJSON && liveFileStatusRequested
+	reportOverviewFileFailure := (selectedCodexFile || managedCodexFile) && opts.Format == formatJSON && liveFileStatusRequested
 	reportLiveFileUsed := (liveFileJSON || (selectedCodexFile || managedCodexFile) && opts.Format == formatJSON) &&
 		app.Env.Getenv(constants.QuotaLiveFileUsedEnv) == "1"
 	collector.revokeHistorySeed = func(key toolAccount, generation string) error {
@@ -227,15 +226,28 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		defer timer.Stop()
 		ticks = timer.C
 	}
+	addDisplayEvidence := func(report *quotaSnapshot) {
+		if reportPreviousPeriods {
+			report.addPreviousClaudePeriods(history.Samples, opts.Format != formatJSON)
+		}
+		if reportOverviewHistory && !report.clockReversed {
+			report.addOverviewHistory(history.Samples)
+		}
+	}
 	collect := func(gapsOnly bool, publish func(quotaSnapshot) error) (quotaSnapshot, error) {
-		if reportOverviewHistory && publish != nil {
+		acquisition := make(quotaAcquisition)
+		defer acquisition.release()
+		if (reportPreviousPeriods || reportOverviewHistory) && publish != nil {
 			writeBaseline := publish
 			publish = func(baseline quotaSnapshot) error {
-				baseline.addOverviewHistory(history.Samples)
+				addDisplayEvidence(&baseline)
 				return writeBaseline(baseline)
 			}
 		}
-		report, samples, err := collector.collectUsage(ctx, mode.includeLocalUsage, gapsOnly, publish)
+		var commitClaudeCache func()
+		report, samples, err := collector.collectUsageWithAcquisition(ctx, mode.includeLocalUsage, gapsOnly, publish, acquisition, func(commit func()) {
+			commitClaudeCache = commit
+		})
 		if err != nil || ctx.Err() != nil {
 			return report, err
 		}
@@ -253,13 +265,19 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		} else if len(report.managedCodexReceipts) > 0 && ctx.Err() == nil {
 			app.rememberManagedCodexReceipts(ctx, report.managedCodexReceipts, historyAt)
 		}
-		if reportLiveFileStatus || reportLiveFileUsed {
+		if !loginClockReversed && commitClaudeCache != nil && ctx.Err() == nil {
+			commitClaudeCache()
+		}
+		acquisition.release()
+		if reportLiveFileStatus || reportLiveFileUsed || reportOverviewFileFailure {
 			for i := range report.Accounts {
 				row := &report.Accounts[i]
 				if reportLiveFileUsed && !row.liveFileSampledAt.IsZero() {
 					row.LiveFileStatus = constants.QuotaLiveFileSampled
 				} else if reportLiveFileStatus {
 					row.LiveFileStatus = string(row.liveFileFailure)
+				} else if reportOverviewFileFailure && row.State == constants.QuotaUnavailable && row.liveFileFailure == quotaLiveFileUnverified {
+					row.LiveFileStatus = constants.QuotaLiveFileUnverified
 				}
 			}
 		}
@@ -275,9 +293,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if timer != nil && !gapsOnly {
 			timer.Reset(time.Until(collector.scheduleFrom.Add(usageReadingTTL)))
 		}
-		if reportOverviewHistory {
-			report.addOverviewHistory(history.Samples)
-		}
+		addDisplayEvidence(&report)
 		if collector.reportClaudeDeadline && !gapsOnly {
 			now := app.Now().UTC()
 			timing := app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"
@@ -306,8 +322,8 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 					collector.managedCodexReadings[row.Account].project(row, report.ObservedAt, false)
 				}
 			}
-			if err == nil && reportOverviewHistory {
-				report.addOverviewHistory(history.Samples)
+			if err == nil {
+				addDisplayEvidence(&report)
 			}
 			return report, err
 		}
@@ -321,14 +337,20 @@ func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-
 	ctx = withHumanQuotaOutput(ctx, opts)
 	var owners sharedUsageOwners
 	reportOverviewHistory := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
+	reportPreviousPeriods := opts.Format != formatJSON || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1"
 	project := func() (quotaSnapshot, error) {
 		report, err := app.localQuotaSnapshot(ctx, &owners)
-		if err == nil && reportOverviewHistory {
+		if err == nil && (reportPreviousPeriods || reportOverviewHistory) {
 			history, historyErr := readQuotaHistory(app.quotaHistoryFile(), report.ObservedAt)
 			if historyErr != nil {
 				history.Samples = nil
 			}
-			report.addOverviewHistory(history.Samples)
+			if reportPreviousPeriods {
+				report.addPreviousClaudePeriods(history.Samples, opts.Format != formatJSON)
+			}
+			if reportOverviewHistory && !report.clockReversed {
+				report.addOverviewHistory(history.Samples)
+			}
 		}
 		return report, err
 	}
@@ -340,11 +362,18 @@ func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-
 func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput, project func() (quotaSnapshot, error), markProjection bool, tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
+	legacyJSON := opts.Format == formatJSON && os.Getenv(constants.QuotaAppServerReceiptEnv) != "1"
 	publish := func(report quotaSnapshot) error {
 		report.projectManagedCodexFallback()
 		for i := range report.Accounts {
 			row := &report.Accounts[i]
-			row.Usage = row.Usage.withCurrentStatuslineFallback(report.ObservedAt)
+			row.Usage = row.Usage.withoutFutureRolloutTime(report.ObservedAt).withoutFutureClaudeReplay(report.ObservedAt).withCurrentStatuslineFallback(report.ObservedAt)
+			if usage := row.Usage; legacyJSON && usage != nil && usage.Observation != nil && usage.Observation.AppServerReceivedAt != "" {
+				copyUsage, observation := *usage, *usage.Observation
+				observation.AppServerReceivedAt = ""
+				copyUsage.Observation = &observation
+				row.Usage = &copyUsage
+			}
 		}
 		if opts.Format == formatJSON {
 			return encoder.Encode(report)
@@ -475,6 +504,9 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		if row.UnavailableReason == constants.QuotaSavedAccessExpired && quotaClaudeReadingIncomplete(row.Usage, report.ObservedAt) {
 			state += "; " + l10n.Sprintf("saved access token expired")
 		}
+		if row.UnavailableReason == constants.QuotaSavedCredentialUnreadable {
+			state += "; " + l10n.Sprintf("could not read saved quota credential")
+		}
 		switch row.liveFileFailure {
 		case quotaLiveFileNotSelected:
 			state += "; " + l10n.Sprintf("account outside Codex isolated selection")
@@ -506,19 +538,26 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		}
 		fmt.Printf("  %s/%s: %s\n", row.Tool, row.Account, state)
 		forecasts := row.Forecasts
+		var usage string
+		conflicts, previous := displayQuotaEvidence(row.Usage, row.QuotaPreviousPeriods, report.ObservedAt)
+		parts := previousQuotaParts(previous, report.ObservedAt)
 		if row.Usage != nil {
-			var usage string
 			usage, forecasts = quotaUsageText(row.Usage.Windows, forecasts, report.ObservedAt)
-			for _, part := range append(conflictParts(row.Usage.Conflicts, report.ObservedAt), row.Usage.statuslineParts(report.ObservedAt)...) {
-				if usage == "" {
-					usage = part.Text()
-				} else {
-					usage += usagelimit.Separator + part.Text()
-				}
+			current := append(conflictParts(conflicts, report.ObservedAt, false), row.Usage.statuslineParts(report.ObservedAt)...)
+			parts = append(current, parts...)
+		}
+		for _, part := range parts {
+			if usage == "" {
+				usage = part.Text()
+			} else {
+				usage += usagelimit.Separator + part.Text()
 			}
-			if usage != "" {
-				fmt.Printf("    %s\n", usage)
+		}
+		if usage != "" {
+			if row.Usage != nil && row.Usage.managedCodexReplay {
+				usage += usagelimit.Separator + l10n.Sprintf("Codex App Server receipt at %s", subscriptionResetAt(row.Usage.observedAt))
 			}
+			fmt.Printf("    %s\n", usage)
 		}
 		for _, f := range forecasts {
 			text := quotaForecastText(f, report.ObservedAt)

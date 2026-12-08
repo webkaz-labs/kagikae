@@ -850,9 +850,12 @@ func TestResidentLinesFold(t *testing.T) {
 					assertNoResidentPII(t, got)
 				}
 				mustExit(t, constants.ExitOK, code, got)
-				lines := tc.en
+				lines, switchedLine, adoption := tc.en, switched, "  New login in open sessions unverified"
 				if japanese {
-					lines = tc.ja
+					lines, switchedLine, adoption = tc.ja, jaSwitched, "  起動中のセッションへの反映は未確認です"
+				}
+				if slices.Contains(lines, switchedLine) {
+					lines = append(slices.Clone(lines), adoption)
 				}
 				if want := strings.Join(lines, "\n") + "\n"; withoutBackupLine(got) != want {
 					t.Errorf("output =\n%s\nwant\n%s", got, want)

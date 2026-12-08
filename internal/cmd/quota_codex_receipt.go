@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -46,6 +47,15 @@ func (r managedCodexReceipt) valid(capturedAt, now time.Time) bool {
 	return true
 }
 
+func (r managedCodexReceipt) liveView(now time.Time) usageView {
+	view := usageView{
+		Source: constants.UsageSourceAppServer, Delivery: constants.UsageDeliveryRemoteResponse,
+		ObservedAt: r.ReceivedAt, ResponseAt: r.ReceivedAt, Windows: usagelimit.Fresh(r.Windows, now),
+	}
+	view.retainElapsedCodexWindows(constants.ToolCodex, r.Windows, now)
+	return view
+}
+
 func (app *App) loadDisplayUsageCache(ctx context.Context) (usageCache, bool) {
 	cache, ok := loadUsageCache(app.Paths.UsageCacheFile())
 	cache.managedCodex, _ = app.loadManagedCodexReceipts(ctx)
@@ -69,7 +79,7 @@ func (app *App) loadManagedCodexReceipts(ctx context.Context) (map[string]manage
 	return disk.Accounts, true
 }
 
-// The provider-enabled watch owns the quota-history lease throughout this write.
+// The caller holds the Codex acquisition lease across the exchange and write.
 func (app *App) rememberManagedCodexReceipts(ctx context.Context, receipts map[string]managedCodexReceipt, now time.Time) {
 	if err := os.MkdirAll(app.Paths.StateDir, 0o700); err != nil {
 		return
@@ -109,22 +119,28 @@ func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolA
 		}
 		key := toolAccount{acc.Tool, acc.Name}
 		current := views[key]
+		entry, _ := display.cache.byAccount(key.tool, key.account)
 		at := quotaReadingTime(current)
-		if local, ok := display.newest[key]; ok && current.empty() {
-			at = local.ModTime
-			if !local.RecordedAt.IsZero() && !local.RecordedAt.After(now) {
-				at = local.RecordedAt
+		if current.untimedCodexRollout() {
+			at = time.Time{}
+		} else if current.empty() {
+			if local, ok := display.newest[key]; ok {
+				if usableRolloutRecordedAt(local.RecordedAt, local.ModTime, now) {
+					at = local.RecordedAt
+				}
+			} else if len(usagelimit.Fresh(entry.Windows, now)) > 0 {
+				at = entry.codexRolloutRecordedAt(now)
 			}
 		}
 		if !receipt.ReceivedAt.After(at) {
 			continue
 		}
-		if entry, ok := display.cache.byAccount(key.tool, key.account); ok {
+		if entry.Origin == constants.UsageOriginRemote {
 			cacheAt := entry.ObservedAt
-			if entry.Origin == constants.UsageOriginRemote && entry.ResponseAt.After(cacheAt) && !entry.ResponseAt.After(now) {
+			if entry.ResponseAt.After(cacheAt) && !entry.ResponseAt.After(now) {
 				cacheAt = entry.ResponseAt
 			}
-			if !cacheAt.After(now) && !cacheAt.Before(receipt.ReceivedAt) && (entry.Origin == constants.UsageOriginRemote || current.empty()) &&
+			if !cacheAt.After(now) && !cacheAt.Before(receipt.ReceivedAt) &&
 				len(usagelimit.Fresh(entry.Windows, now)) > 0 {
 				continue
 			}
@@ -136,9 +152,17 @@ func (display *localUsageProjection) projectManagedCodexReceipts(views map[toolA
 			continue
 		}
 		view := receipt.replay(windows, now)
-		view.replacedLocalUsage = current.Delivery == constants.UsageDeliveryLocalFile && !current.empty()
+		prior := listingCodexFallback(current, entry, now)
+		view.appServerFallback = &prior
 		views[key] = view
 	}
+}
+
+func (u *usageJSON) codexQuotaEvidenceAt() time.Time {
+	if u == nil || u.recordedAt.IsZero() && (u.Source == constants.UsageSourceLocal || u.cacheOrigin == constants.UsageOriginLocal) {
+		return time.Time{}
+	}
+	return u.readingAt()
 }
 
 // Apply display fallback only after collection, ownership and forecast decisions.
@@ -150,8 +174,10 @@ func (report *quotaSnapshot) projectManagedCodexFallback() {
 		row := &report.Accounts[i]
 		receipt, found := report.managedFallback[toolAccount{row.Tool, row.Account}]
 		if !found || row.State == constants.ForecastClockReversed || accountGeneration(receipt.CapturedAt) != row.generation ||
-			!receipt.valid(receipt.CapturedAt, report.ObservedAt) ||
-			row.Usage != nil && !receipt.ReceivedAt.After(row.Usage.readingAt()) {
+			!receipt.valid(receipt.CapturedAt, report.ObservedAt) {
+			continue
+		}
+		if !receipt.ReceivedAt.After(row.Usage.codexQuotaEvidenceAt()) {
 			continue
 		}
 		if windows := usagelimit.Fresh(receipt.Windows, report.ObservedAt); len(windows) > 0 {
@@ -160,8 +186,7 @@ func (report *quotaSnapshot) projectManagedCodexFallback() {
 			if row.LiveFileStatus == constants.QuotaLiveFileSampled {
 				row.LiveFileStatus = ""
 			}
-			switch row.State {
-			case constants.QuotaUnavailable, constants.QuotaSampled:
+			if row.LiveFileStatus == "" && (row.State == constants.QuotaUnavailable || row.State == constants.QuotaSampled) {
 				row.State = constants.QuotaCacheReplay
 			}
 		}
@@ -174,5 +199,8 @@ func (r managedCodexReceipt) replay(windows []usagelimit.Window, now time.Time) 
 		ObservedAt: r.ReceivedAt, Windows: windows, managedCodexReplay: true, cacheOrigin: constants.UsageOriginRemote,
 	}
 	view.retainElapsedCodexWindows(constants.ToolCodex, r.Windows, now)
+	view.hasElapsedCodexWindow = slices.ContainsFunc(r.Windows, func(w usagelimit.Window) bool {
+		return w.ResetsAt.After(r.ReceivedAt) && !w.ResetsAt.After(now)
+	})
 	return view
 }

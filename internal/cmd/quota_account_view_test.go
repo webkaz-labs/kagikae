@@ -958,7 +958,17 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 			}
 			cache := usageCache{Entries: []usageEntry{entry}}
 			views, _ := app.projectQuotaLocalUsage(t.Context(), []account.Account{acc}, st, at, &cache, nil, nil, claudeUsageOwned)
-			usage := views[key].report()
+			view := views[key]
+			usage := view.report()
+			primary := view.Windows
+			if !slices.Equal(primary, entry.Windows) {
+				t.Fatalf("the display changed primary evidence: %+v", primary)
+			}
+			prior := quotaSampledRow{responseAt: entry.ResponseAt, snapshotAt: entry.SnapshotAt, usage: usageJSON{Windows: entry.Windows}}
+			row := quotaAccount{Usage: usage}
+			if prior.project(&row, view, entry, at) || row.Usage != usage {
+				t.Fatalf("a retained sample replaced the reconciled display: %+v", row.Usage)
+			}
 			if usage == nil || len(usage.Windows) != 1 {
 				t.Fatalf("weekly receipt from a different reset replaced a healthy sibling: %+v", usage)
 			}
@@ -1666,6 +1676,26 @@ func TestClaudeListingUsesNewerReceiptForAnUnchangedStatuslineWindow(t *testing.
 					fallback.UsedPercent != tc.shortUsed || !fallback.ObservedAt.Equal(latest) {
 					t.Fatalf("cached-only=%v: lost the newer callback short window: %+v", cachedOnly, usage)
 				}
+			}
+			cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+			views, _ := app.projectQuotaLocalUsage(t.Context(), []account.Account{acc}, nil, now, &cache, nil, nil, claudeUsageOwned)
+			view := views[toolAccount{tool, name}]
+			usage := view.report()
+			prior := quotaSampledRow{
+				responseAt: entry.ResponseAt, snapshotAt: entry.SnapshotAt, usage: usageJSON{Windows: entry.Windows},
+				forecasts: []usagelimit.Forecast{{ID: weekly.ID, Minutes: weekly.Minutes, ResetsAt: weekly.ResetsAt}},
+			}
+			row := quotaAccount{Usage: usage}
+			wantRetained := sameUsageWindows(usage.Windows, entry.Windows)
+			if kept := prior.project(&row, view, entry, now); kept != wantRetained {
+				t.Fatalf("retained forecast = %v, want %v for displayed usage %+v", kept, wantRetained, row.Usage)
+			}
+			if wantRetained {
+				if !sameUsageWindows(row.Usage.Windows, usage.Windows) || row.Usage.StatuslineFallback != usage.StatuslineFallback || len(row.Forecasts) != 1 {
+					t.Fatalf("retaining the compatible forecast changed the display or discarded the forecast: %+v", row)
+				}
+			} else if row.Usage != usage {
+				t.Fatalf("a retained sample replaced the reconciled display: %+v", row.Usage)
 			}
 			list, err := app.listQuotaAccounts(t.Context(), tool, false)
 			if err != nil || len(list.Accounts) != 1 {

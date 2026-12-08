@@ -376,24 +376,37 @@ func claudeProviderWindowApplies(provider usagelimit.Window, local usageView, ve
 }
 
 func (provider usageView) withClaudeStatusline(local usageView, verified bool, responseAt, now time.Time) usageView {
-	if len(local.Conflicts) != 0 || local.statuslineOmission != nil {
-		provider.Windows = slices.DeleteFunc(slices.Clone(provider.Windows), func(window usagelimit.Window) bool {
-			if !claudeProviderWindowApplies(window, local, verified, responseAt, now) {
-				return true
-			}
-			return verified && provider.Delivery == constants.UsageDeliveryCacheReplay && !local.statuslineWindowAt[window.ID].IsZero() &&
-				slices.ContainsFunc(local.Windows, func(callback usagelimit.Window) bool {
-					return callback.ID == window.ID && callback.ResetsAt.After(now) && !sameClaudeStatuslinePeriod(window, callback, now)
-				})
-		})
-		if len(provider.Windows) == 0 {
-			return local
-		}
-		if verified && provider.Delivery == constants.UsageDeliveryCacheReplay && len(local.Conflicts) != 0 {
-			provider.ResponseAt = responseAt
-		}
+	if len(local.Conflicts) == 0 && local.statuslineOmission == nil {
+		return provider.withStatusline(local)
 	}
-	return provider.withStatusline(local)
+	provider.Windows = slices.DeleteFunc(slices.Clone(provider.Windows), func(window usagelimit.Window) bool {
+		return !claudeProviderWindowApplies(window, local, verified, responseAt, now)
+	})
+	if len(provider.Windows) == 0 {
+		return local
+	}
+	if !verified || provider.Delivery != constants.UsageDeliveryCacheReplay {
+		return provider.withStatusline(local)
+	}
+	if len(local.Conflicts) != 0 {
+		provider.ResponseAt = responseAt
+	}
+	result := provider.withStatusline(local)
+	displayWindows := slices.DeleteFunc(slices.Clone(provider.Windows), func(window usagelimit.Window) bool {
+		return !local.statuslineWindowAt[window.ID].IsZero() &&
+			slices.ContainsFunc(local.Windows, func(callback usagelimit.Window) bool {
+				return callback.ID == window.ID && callback.ResetsAt.After(now) && !sameClaudeStatuslinePeriod(window, callback, now)
+			})
+	})
+	if len(displayWindows) != len(provider.Windows) {
+		comparison := local
+		if len(displayWindows) != 0 {
+			provider.Windows = displayWindows
+			comparison = provider.withStatusline(local)
+		}
+		result.statuslineComparison = &comparison
+	}
+	return result
 }
 
 func newerMatchingClaudeWindow(provider usagelimit.Window, local []usagelimit.Window, recordedAt map[string]time.Time, receiptAt, now time.Time) bool {

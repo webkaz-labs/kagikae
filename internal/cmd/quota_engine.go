@@ -1445,6 +1445,15 @@ func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bo
 }
 
 func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {
+	if comparison := view.statuslineComparison; comparison != nil {
+		// Keep a retained forecast only if it still describes the displayed
+		// primary windows. Carry the comparison's independent sibling below.
+		if comparison.ObservedAt.After(prior.responseAt) ||
+			!sameUsageWindows(usagelimit.Fresh(comparison.Windows, now), usagelimit.Fresh(prior.usage.Windows, now)) {
+			return false
+		}
+		view = *comparison
+	}
 	if prior.responseAt.After(prior.snapshotAt) || now.Before(prior.snapshotAt) ||
 		now.Sub(prior.responseAt) >= usagelimit.ForecastMaxAge ||
 		(entry.ProbedAt != nil && !entry.ProbedAt.Before(prior.responseAt)) {

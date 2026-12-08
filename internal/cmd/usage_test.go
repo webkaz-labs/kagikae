@@ -334,6 +334,8 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 	receivedAt, now := start.Add(2*time.Minute), start.Add(5*time.Minute)
 	five := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 24, ResetsAt: start.Add(4 * time.Hour)}
 	weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 42, ResetsAt: start.Add(6 * 24 * time.Hour)}
+	newerWeek := weekly
+	newerWeek.UsedPercent = 49
 	expiredFive := five
 	expiredFive.ResetsAt = start.Add(time.Minute)
 	expiredWeek := weekly
@@ -350,8 +352,14 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 		received    []usagelimit.Window
 		wantCurrent []usagelimit.Window
 		wantPeriod  *quotaPreviousPeriod
+		wantSibling *usagelimit.Window
 		priorWeekly *usagelimit.Window
 	}{
+		{
+			name: "newer verified week replaces only the weekly slot of a complete local reading", localAt: start.Add(time.Minute),
+			local: []usagelimit.Window{five, weekly}, received: []usagelimit.Window{newerWeek},
+			wantCurrent: []usagelimit.Window{newerWeek}, wantSibling: &five,
+		},
 		{
 			name: "newer explicit provider reset replaces complete local usage", localAt: start.Add(time.Minute),
 			local: []usagelimit.Window{five, weekly}, received: []usagelimit.Window{five, expiredWeek},
@@ -380,7 +388,7 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 		{
 			name: "provider omission does not turn an earlier observation into a reset", localAt: start.Add(time.Minute),
 			local: []usagelimit.Window{five, weekly}, received: []usagelimit.Window{five},
-			wantCurrent: []usagelimit.Window{five, weekly}, priorWeekly: &laterReset,
+			wantCurrent: []usagelimit.Window{five}, wantSibling: &weekly, priorWeekly: &laterReset,
 		},
 		{
 			name: "partial response keeps a prior weekly reset after its deadline", localAt: start.Add(time.Minute),
@@ -447,11 +455,13 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 				}
 				row := items[0]
 				var current []usagelimit.Window
+				var sibling *statuslineFallback
 				if row.Usage != nil {
-					current = row.Usage.Windows
-					if row.Usage.StatuslineFallback != nil {
-						t.Fatalf("cached-only=%v: unexpected local fallback %+v", cachedOnly, row.Usage.StatuslineFallback)
-					}
+					current, sibling = row.Usage.Windows, row.Usage.StatuslineFallback
+				}
+				if tc.wantSibling == nil && sibling != nil || tc.wantSibling != nil &&
+					(sibling == nil || sibling.Window != *tc.wantSibling || !sibling.ObservedAt.Equal(tc.localAt)) {
+					t.Fatalf("cached-only=%v: unexpected local fallback %+v, want %+v at %s", cachedOnly, sibling, tc.wantSibling, tc.localAt)
 				}
 				var wantPrevious []quotaPreviousPeriod
 				if tc.wantPeriod != nil {

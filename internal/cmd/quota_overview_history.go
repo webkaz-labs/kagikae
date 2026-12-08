@@ -204,8 +204,6 @@ func (entry usageEntry) projectClaudeConfigReceipt(acc account.Account, local, p
 		local = usageView{}
 	case resetSuperseded:
 		local.Windows = slices.DeleteFunc(slices.Clone(local.Windows), hidesReset)
-	case provider.Delivery == constants.UsageDeliveryCacheReplay && !usageOld(observedAt, now) && quotaHasClaudeWindows(local.Windows):
-		return local, false
 	}
 
 	if provider.empty() {

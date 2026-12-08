@@ -95,13 +95,14 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
 		view := views[key]
-		if replay := view.statuslineReplay; !forPick && replay != nil && !replay.ObservedAt.After(report.EvaluatedAt) {
+		if comparison := view.statuslineComparison; !forPick && comparison != nil && !comparison.ObservedAt.After(report.EvaluatedAt) {
+			view = *comparison
+		} else if replay := view.statuslineReplay; !forPick && replay != nil && !replay.ObservedAt.After(report.EvaluatedAt) {
 			windows := usagelimit.Fresh(replay.Windows, report.EvaluatedAt)
 			fillsOmission := view.statuslineOmitted != nil && slices.ContainsFunc(windows, func(w usagelimit.Window) bool {
 				return w.ID == view.statuslineOmitted.ID
 			})
-			if !view.statusline || fillsOmission || replay.claudeReplay == currentClaudeReplay ||
-				len(unresolvedStatuslineConflicts(view.Conflicts, windows)) < len(view.Conflicts) {
+			if !view.statusline || fillsOmission || len(unresolvedStatuslineConflicts(view.Conflicts, windows)) < len(view.Conflicts) {
 				view = *replay
 			}
 		}

@@ -948,6 +948,34 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 			t.Fatalf("default cache JSON changed: %s, %v", raw, err)
 		}
 	})
+	for _, withDisputedPeriod := range []bool{false, true} {
+		t.Run(fmt.Sprintf("mismatched weekly receipt with disputed period=%v", withDisputedPeriod), func(t *testing.T) {
+			entry := provider.Entries[0]
+			entry.Windows = slices.Clone(entry.Windows)
+			entry.Windows[1].ResetsAt = weeklyReset.Add(2 * time.Second)
+			if !withDisputedPeriod {
+				entry.Windows = entry.Windows[1:]
+			}
+			cache := usageCache{Entries: []usageEntry{entry}}
+			views, _ := app.projectQuotaLocalUsage(t.Context(), []account.Account{acc}, st, at, &cache, nil, nil, claudeUsageOwned)
+			usage := views[key].report()
+			if usage == nil || len(usage.Windows) != 1 {
+				t.Fatalf("weekly receipt from a different reset replaced a healthy sibling: %+v", usage)
+			}
+			if withDisputedPeriod {
+				fallback := usage.StatuslineFallback
+				if usage.Windows[0] != entry.Windows[0] || len(usage.Conflicts) != 0 || !usage.PreviousVerified ||
+					fallback == nil || fallback.ID != constants.UsageWindowSevenDay || fallback.UsedPercent != 29 ||
+					!fallback.ResetsAt.Equal(weeklyReset) || !fallback.ObservedAt.Equal(weeklyObservedAt) {
+					t.Fatalf("dispute resolution lost the healthy weekly callback: %+v", usage)
+				}
+			} else if usage.Windows[0].ID != constants.UsageWindowSevenDay || usage.Windows[0].UsedPercent != 29 ||
+				!usage.Windows[0].ResetsAt.Equal(weeklyReset) || len(usage.Conflicts) != 1 ||
+				usage.Conflicts[0].ID != constants.UsageWindowFiveHour {
+				t.Fatalf("mismatched weekly receipt changed the conflict or callback: %+v", usage)
+			}
+		})
+	}
 	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		body := fmt.Sprintf(`{"seven_day":{"utilization":18,"resets_at":%q}}`, weeklyReset.Format(time.RFC3339))
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
@@ -1552,42 +1580,91 @@ func TestClaudeListingUsesNewerReceiptForAnUnchangedStatuslineWindow(t *testing.
 			t.Fatal(err)
 		}
 	}
+	short := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 56, ResetsAt: shortReset}
 	for _, tc := range []struct {
-		name   string
-		extra  []usagelimit.Window
-		weekAt time.Time
-		want   float64
+		name        string
+		start       time.Time
+		received    time.Time
+		weeklyReset time.Time
+		withShort   bool
+		weeklyUsed  float64
+		shortUsed   float64
 	}{
-		{name: "weekly only even when the request started before the callback", weekAt: weeklyReset, want: 64},
-		{name: "both periods from the provider", weekAt: weeklyReset, want: 64, extra: []usagelimit.Window{{
-			ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 56, ResetsAt: shortReset,
-		}}},
-		{name: "different period remains local", weekAt: weeklyReset.Add(2 * time.Second), want: 35},
+		{
+			name: "weekly only even when the request started before the callback", start: first.Add(-time.Second), received: response,
+			weeklyReset: weeklyReset, weeklyUsed: 64, shortUsed: 29,
+		},
+		{
+			name: "both periods from the provider", start: first.Add(-time.Second), received: response,
+			weeklyReset: weeklyReset, withShort: true, weeklyUsed: 64, shortUsed: 29,
+		},
+		{
+			name: "weekly only after both callbacks", start: latest, received: now,
+			weeklyReset: weeklyReset, weeklyUsed: 64, shortUsed: 29,
+		},
+		{
+			name: "both provider periods after both callbacks", start: latest, received: now,
+			weeklyReset: weeklyReset, withShort: true, weeklyUsed: 64, shortUsed: 56,
+		},
+		{
+			name: "different period remains local", start: first.Add(-time.Second), received: response,
+			weeklyReset: weeklyReset.Add(2 * time.Second), weeklyUsed: 35, shortUsed: 29,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 64, ResetsAt: tc.weekAt}
+			weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 64, ResetsAt: tc.weeklyReset}
+			windows := []usagelimit.Window{weekly}
+			if tc.withShort {
+				windows = []usagelimit.Window{short, weekly}
+			}
 			entry := usageEntry{
 				Tool: tool, Account: name, Origin: constants.UsageOriginRemote, CapturedAt: captured,
-				ObservedAt: first.Add(-time.Second), ResponseAt: response, SnapshotAt: response, ClaudeCaptureVerified: true,
-				Windows: append(slices.Clone(tc.extra), weekly),
+				ObservedAt: tc.start, ResponseAt: tc.received, SnapshotAt: tc.received, ClaudeCaptureVerified: true,
+				Windows: windows,
 			}
 			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
+			picks, err := app.listQuotaAccounts(t.Context(), tool, true)
+			if err != nil || len(picks.Accounts) != 1 {
+				t.Fatalf("quota picks: %+v %v", picks, err)
+			}
+			primary := picks.Accounts[0]
+			wantPick := constants.QuotaPickMissingRequiredWindow
+			if tc.withShort {
+				wantPick = constants.QuotaPickSelected
+			}
+			if pick := picks.pick(true); pick.Explanations[0].Reason != wantPick || len(primary.Windows) != len(windows) ||
+				!primary.ObservedAt.Equal(tc.start) {
+				t.Errorf("display replay changed the primary pick evidence: %+v", pick.Explanations[0])
+			}
+			for i, window := range primary.Windows {
+				if i >= len(windows) || window.ID != windows[i].ID || window.UsedPercent != windows[i].UsedPercent ||
+					!window.ResetsAt.Equal(windows[i].ResetsAt) {
+					t.Errorf("pick window %d changed: %+v", i, window)
+				}
+			}
 			for _, cachedOnly := range []bool{true, false, true} {
 				items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), cachedOnly, false)
 				if err != nil || len(items) != 1 || items[0].Usage == nil {
 					t.Fatalf("cached-only=%v: rows=%+v err=%v", cachedOnly, items, err)
 				}
 				usage := items[0].Usage
-				if tc.want == 35 {
-					if len(usage.Windows) != 2 || usage.Windows[1].UsedPercent != 35 {
+				if tc.weeklyUsed == 35 {
+					if len(usage.Windows) != 2 || usage.Windows[0].UsedPercent != tc.shortUsed || usage.Windows[1].UsedPercent != tc.weeklyUsed {
 						t.Fatalf("receipt from a different reset displaced the callback: %+v", usage)
 					}
 					continue
 				}
+				if !usage.readingAt().Equal(tc.received) || len(usage.Windows) == 0 || usage.Windows[len(usage.Windows)-1] != weekly {
+					t.Fatalf("cached-only=%v: weekly receipt lost its timestamp or reading: %+v", cachedOnly, usage)
+				}
 				fallback := usage.StatuslineFallback
-				if len(usage.Windows) != 1 || usage.Windows[0] != weekly || !usage.readingAt().Equal(response) ||
-					fallback == nil || fallback.ID != constants.UsageWindowFiveHour || fallback.UsedPercent != 29 || !fallback.ObservedAt.Equal(latest) {
-					t.Fatalf("cached-only=%v: lost the per-window timestamps and readings: %+v", cachedOnly, usage)
+				if tc.shortUsed == short.UsedPercent {
+					if len(usage.Windows) != 2 || usage.Windows[0] != short || fallback != nil {
+						t.Fatalf("cached-only=%v: lost the newer provider short window: %+v", cachedOnly, usage)
+					}
+				} else if len(usage.Windows) != 1 || fallback == nil || fallback.ID != constants.UsageWindowFiveHour ||
+					fallback.UsedPercent != tc.shortUsed || !fallback.ObservedAt.Equal(latest) {
+					t.Fatalf("cached-only=%v: lost the newer callback short window: %+v", cachedOnly, usage)
 				}
 			}
 			list, err := app.listQuotaAccounts(t.Context(), tool, false)
@@ -1595,13 +1672,8 @@ func TestClaudeListingUsesNewerReceiptForAnUnchangedStatuslineWindow(t *testing.
 				t.Fatalf("quota listing: %+v %v", list, err)
 			}
 			listed := list.Accounts[0]
-			if len(listed.Windows) == 0 || listed.Windows[len(listed.Windows)-1].UsedPercent != tc.want {
+			if len(listed.Windows) == 0 || listed.Windows[len(listed.Windows)-1].UsedPercent != tc.weeklyUsed {
 				t.Fatalf("quota list disagreed with ls: %+v", listed)
-			}
-			picks, err := app.listQuotaAccounts(t.Context(), tool, true)
-			if err != nil || len(picks.Accounts) != 1 || len(picks.Accounts[0].Windows) != 2 ||
-				picks.Accounts[0].Windows[0].UsedPercent != 29 || picks.Accounts[0].Windows[1].UsedPercent != 35 {
-				t.Fatalf("display replay changed the pick evidence: %+v %v", picks, err)
 			}
 		})
 	}

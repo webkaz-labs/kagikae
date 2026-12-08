@@ -63,6 +63,7 @@ type usageView struct {
 	statuslineResets      []quotaPreviousPeriod
 	claudeReplay          claudeReceiptReplay
 	statuslineReplay      *usageView
+	statuslineComparison  *usageView
 	statuslineLaterReset  bool
 	hasElapsedCodexWindow bool
 	displayWindows        []usagelimit.Window
@@ -112,6 +113,8 @@ func cachedUsageView(entry usageEntry, fresh []usagelimit.Window, now time.Time)
 func (v usageView) report() *usageJSON {
 	if v.statuslineReplay != nil {
 		v = *v.statuslineReplay
+	} else if v.statuslineComparison != nil {
+		v = *v.statuslineComparison
 	}
 	windows := v.Windows
 	if len(v.displayWindows) != 0 {
@@ -763,7 +766,7 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 				continue
 			}
 		}
-		if replay, valid := reconcileClaudeProviderReading(entry, local, now); valid {
+		if replay, valid := reconcileClaudeProviderReading(entry, local, now); local.statuslineComparison == nil && valid {
 			// Acquisition uses the current statusline alongside its display replay.
 			local.statuslineReplay = &replay
 			views[key] = local

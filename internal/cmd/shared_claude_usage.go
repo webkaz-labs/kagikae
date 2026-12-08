@@ -206,19 +206,27 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		if fileAt.Before(acc.CapturedAt) {
 			fileAt = time.Time{}
 		}
-		overlapsVerifiedProvider := provider.CapturedAt.Equal(acc.CapturedAt) && verifiedClaudeReceipt(provider, now) &&
-			slices.ContainsFunc(fresh, func(local usagelimit.Window) bool {
-				return !windowAt[local.ID].IsZero() &&
-					slices.ContainsFunc(provider.Windows, func(w usagelimit.Window) bool { return w.ID == local.ID })
-			})
+		local := usageView{
+			Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
+			ObservedAt: localAt, Windows: fresh, statusline: true, Conflicts: reading.Conflicts, statuslineFileAt: fileAt,
+			statuslineFallback: omitted, statuslineOmitted: omitted,
+			statuslineOmission: omission, statuslineWindowAt: windowAt, statuslineResets: previous.statuslineResets,
+		}
+		if keepPast {
+			local.displayWindows = reading.Windows
+		}
+		if provider.CapturedAt.Equal(acc.CapturedAt) {
+			local.statuslineComparison = currentClaudeStatuslineComparison(provider, local, now)
+		}
+
 		if reading.Omitted == nil && !conflicted && !acc.CapturedAt.IsZero() &&
 			quotaRemoteCacheCurrent(provider, now) && provider.CapturedAt.Equal(acc.CapturedAt) &&
-			len(provider.Windows) == 1 && !windowAt[provider.Windows[0].ID].After(provider.ObservedAt) && !overlapsVerifiedProvider {
-			local := usageView{Windows: fresh, statusline: true, statuslineWindowAt: windowAt, statuslineFileAt: fileAt}
+			len(provider.Windows) == 1 && !windowAt[provider.Windows[0].ID].After(provider.ObservedAt) {
 			if fallback := local.fallbackFor(provider.Windows); fallback != nil && !fallback.ObservedAt.Before(acc.CapturedAt) {
 				cache.upsert(provider)
 				view := cachedUsageView(provider, provider.Windows, now)
 				view.statuslineFallback = fallback
+				view.statuslineComparison = local.statuslineComparison
 				view.statuslineResets = previous.statuslineResets
 				views[key] = view
 				continue
@@ -234,32 +242,26 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 						at.After(providerAt) && !at.After(reading.ModTime) && !at.Before(acc.CapturedAt)
 				})
 			}
-			if !currentOmittedReceipt && !laterReset && !overlapsVerifiedProvider && (!localAt.After(providerAt) || localAt.Before(acc.CapturedAt) || !slices.ContainsFunc(fresh, func(w usagelimit.Window) bool {
+			if !currentOmittedReceipt && !laterReset && (!localAt.After(providerAt) || localAt.Before(acc.CapturedAt) || !slices.ContainsFunc(fresh, func(w usagelimit.Window) bool {
 				return w.ID == constants.UsageWindowFiveHour
 			})) {
 				if previous.Source == "" && omitted != nil {
 					views[key] = cachedUsageView(cached, cached.Windows, now).withStatusline(usageView{statuslineOmitted: omitted})
+				} else if local.statuslineComparison != nil {
+					previous.statuslineComparison = local.statuslineComparison
+					views[key] = previous
 				}
 				continue
 			}
 		}
 		if len(fresh) == 0 && omitted != nil && (!keepPast || len(reading.Windows) == 0) {
-			localAt = omitted.ObservedAt
+			local.ObservedAt = omitted.ObservedAt
 		}
-		view := usageView{
-			Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile,
-			ObservedAt: localAt, Windows: fresh, statusline: true, Conflicts: reading.Conflicts, statuslineFileAt: fileAt,
-			statuslineLaterReset: laterReset, statuslineFallback: omitted, statuslineOmitted: omitted,
-			statuslineOmission: omission, statuslineWindowAt: windowAt,
-			statuslineResets: previous.statuslineResets,
-		}
-		if keepPast {
-			view.displayWindows = reading.Windows
-		}
+		local.statuslineLaterReset = laterReset
 		if previous.Delivery == constants.UsageDeliveryRemoteResponse {
-			view = previous.withStatusline(view)
+			local = previous.withStatusline(local)
 		}
-		views[key] = view
+		views[key] = local
 	}
 }
 
@@ -297,11 +299,15 @@ func (provider usageView) withStatusline(local usageView) usageView {
 	provider.statuslineFallback = local.fallbackFor(provider.Windows)
 	provider.statuslineOmitted = local.statuslineOmitted
 	provider.statuslineResets = local.statuslineResets
+	if provider.Delivery == constants.UsageDeliveryCacheReplay {
+		provider.statuslineComparison = local.statuslineComparison
+	}
 	return provider
 }
 
 func (v usageView) withoutClaudeProviderReplay() usageView {
 	v.statuslineReplay = nil
+	v.statuslineComparison = nil
 	if v.cacheOrigin != constants.UsageOriginRemote {
 		return v
 	}
@@ -372,7 +378,13 @@ func claudeProviderWindowApplies(provider usagelimit.Window, local usageView, ve
 func (provider usageView) withClaudeStatusline(local usageView, verified bool, responseAt, now time.Time) usageView {
 	if len(local.Conflicts) != 0 || local.statuslineOmission != nil {
 		provider.Windows = slices.DeleteFunc(slices.Clone(provider.Windows), func(window usagelimit.Window) bool {
-			return !claudeProviderWindowApplies(window, local, verified, responseAt, now)
+			if !claudeProviderWindowApplies(window, local, verified, responseAt, now) {
+				return true
+			}
+			return verified && provider.Delivery == constants.UsageDeliveryCacheReplay && !local.statuslineWindowAt[window.ID].IsZero() &&
+				slices.ContainsFunc(local.Windows, func(callback usagelimit.Window) bool {
+					return callback.ID == window.ID && callback.ResetsAt.After(now) && !sameClaudeStatuslinePeriod(window, callback, now)
+				})
 		})
 		if len(provider.Windows) == 0 {
 			return local
@@ -388,6 +400,24 @@ func newerMatchingClaudeWindow(provider usagelimit.Window, local []usagelimit.Wi
 	at := recordedAt[provider.ID]
 	return !at.IsZero() && receiptAt.After(at) && provider.ResetsAt.After(now) &&
 		slices.ContainsFunc(local, func(w usagelimit.Window) bool { return sameClaudeStatuslinePeriod(provider, w, now) })
+}
+
+// Compare current verified receipts for rendering without changing which
+// observation supplies quota picks, acquisition or forecasts.
+func currentClaudeStatuslineComparison(entry usageEntry, local usageView, now time.Time) *usageView {
+	if len(local.Conflicts) != 0 || local.statuslineOmission != nil || !verifiedClaudeReceipt(entry, now) || usageOld(entry.ResponseAt, now) {
+		return nil
+	}
+	if replay, ok := reconcileClaudeProviderReading(entry, local, now); ok {
+		return &replay
+	}
+	if slices.ContainsFunc(local.Windows, func(callback usagelimit.Window) bool {
+		return !local.statuslineWindowAt[callback.ID].IsZero() &&
+			slices.ContainsFunc(entry.Windows, func(w usagelimit.Window) bool { return w.ID == callback.ID })
+	}) {
+		return &local
+	}
+	return nil
 }
 
 func reconcileClaudeProviderReading(entry usageEntry, local usageView, now time.Time) (usageView, bool) {

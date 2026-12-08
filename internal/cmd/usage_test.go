@@ -139,13 +139,23 @@ func TestListingRefreshesIncompleteOrStaleClaudeConfigUsage(t *testing.T) {
 		status, wantCalls int
 		foreignCapture    bool
 		partialResponse   bool
+		elapsedResponse   bool
+		wantSibling       bool
 	}{
-		{"fresh complete", complete, localComplete, time.Minute, http.StatusOK, 0, false, false},
-		{"stale complete", complete, remote, usageReadingTTL, http.StatusOK, 1, false, false},
-		{"fresh partial undated", partial, remote, time.Minute, http.StatusOK, 1, false, false},
-		{"current partial response", partial, "5h 24%", time.Minute, http.StatusOK, 1, false, true},
-		{"failed refresh keeps local with cooldown", partial, "5h 0%", time.Minute, http.StatusServiceUnavailable, 1, false, false},
-		{"foreign capture keeps local", partial, "5h 0%", time.Minute, http.StatusOK, 0, true, false},
+		{name: "fresh complete", input: complete, want: localComplete, age: time.Minute, status: http.StatusOK},
+		{name: "stale complete", input: complete, want: remote, age: usageReadingTTL, status: http.StatusOK, wantCalls: 1},
+		{name: "fresh partial undated", input: partial, want: remote, age: time.Minute, status: http.StatusOK, wantCalls: 1},
+		{name: "current partial response", input: partial, want: "5h 24%", age: time.Minute, status: http.StatusOK, wantCalls: 1, partialResponse: true},
+		{
+			name: "first partial response keeps the local sibling", input: complete, want: "5h 24%", age: usageReadingTTL,
+			status: http.StatusOK, wantCalls: 1, partialResponse: true, wantSibling: true,
+		},
+		{
+			name: "first elapsed-only response suppresses the old weekly value", input: complete, want: "5h 14%", age: usageReadingTTL,
+			status: http.StatusOK, wantCalls: 1, elapsedResponse: true,
+		},
+		{name: "failed refresh keeps local with cooldown", input: partial, want: "5h 0%", age: time.Minute, status: http.StatusServiceUnavailable, wantCalls: 1},
+		{name: "foreign capture keeps local", input: partial, want: "5h 0%", age: time.Minute, status: http.StatusOK, foreignCapture: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -186,8 +196,11 @@ func TestListingRefreshesIncompleteOrStaleClaudeConfigUsage(t *testing.T) {
 				}
 				body := fmt.Sprintf(`{"five_hour":{"utilization":24,"resets_at":%q},"seven_day":{"utilization":42,"resets_at":%q}}`,
 					five.Format(time.RFC3339), weekly.Format(time.RFC3339))
-				if tc.partialResponse {
+				switch {
+				case tc.partialResponse:
 					body = quotaResponse(tool, 24, five, false)
+				case tc.elapsedResponse:
+					body = fmt.Sprintf(`{"seven_day":{"utilization":42,"resets_at":%q}}`, start.Add(5*time.Minute).Format(time.RFC3339))
 				}
 				return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
@@ -199,6 +212,20 @@ func TestListingRefreshesIncompleteOrStaleClaudeConfigUsage(t *testing.T) {
 				}
 				if got := usagelimit.Format(items[0].Usage.Windows); got != tc.want || calls != tc.wantCalls {
 					t.Fatalf("listing: %d requests and %q, want %d requests and %q", calls, got, tc.wantCalls, tc.want)
+				}
+				if tc.wantSibling {
+					fallback := items[0].Usage.StatuslineFallback
+					if fallback == nil || fallback.ID != constants.UsageWindowSevenDay ||
+						fallback.UsedPercent != 41 || !fallback.ObservedAt.Equal(observed) {
+						t.Fatalf("partial response lost the account-owned weekly reading: %+v", fallback)
+					}
+				}
+				if tc.elapsedResponse {
+					periods := items[0].QuotaPreviousPeriods
+					if len(periods) != 1 || periods[0].Window.ID != constants.UsageWindowSevenDay ||
+						!periods[0].Window.ResetsAt.Equal(start.Add(5*time.Minute)) {
+						t.Fatalf("elapsed response lost its weekly reset: %+v", periods)
+					}
 				}
 				if got := items[0].Usage.readingAt(); !got.Equal(wantAt) {
 					t.Fatalf("listing changed observation time to %s, want %s", got, wantAt)
@@ -294,6 +321,145 @@ func TestListingKeepsComplementaryClaudeQuotaWithoutSDK(t *testing.T) {
 					}
 				} else if f == nil || f.Window != weekly || !f.ObservedAt.Equal(localAt) {
 					t.Fatalf("cached-only=%v: local weekly window was lost: %+v", cachedOnly, f)
+				}
+			}
+		})
+	}
+}
+
+func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
+	chdirTemp(t)
+	const tool, name = constants.ToolClaude, "side"
+	start := time.Date(2026, 12, 8, 8, 0, 0, 0, time.UTC)
+	receivedAt, now := start.Add(2*time.Minute), start.Add(5*time.Minute)
+	five := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 24, ResetsAt: start.Add(4 * time.Hour)}
+	weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 42, ResetsAt: start.Add(6 * 24 * time.Hour)}
+	expiredFive := five
+	expiredFive.ResetsAt = start.Add(time.Minute)
+	expiredWeek := weekly
+	expiredWeek.ResetsAt = start.Add(time.Minute)
+	laterReset := weekly
+	laterReset.ResetsAt = start.Add(3 * time.Minute)
+	previousWeek := weekly
+	previousWeek.ResetsAt = receivedAt.Add(-15 * time.Second)
+
+	for _, tc := range []struct {
+		name        string
+		localAt     time.Time
+		local       []usagelimit.Window
+		received    []usagelimit.Window
+		wantCurrent []usagelimit.Window
+		wantPeriod  *quotaPreviousPeriod
+		priorWeekly *usagelimit.Window
+	}{
+		{
+			name: "newer explicit provider reset replaces complete local usage", localAt: start.Add(time.Minute),
+			local: []usagelimit.Window{five, weekly}, received: []usagelimit.Window{five, expiredWeek},
+			wantCurrent: []usagelimit.Window{five}, wantPeriod: &quotaPreviousPeriod{Window: expiredWeek, ObservedAt: receivedAt},
+		},
+		{
+			name: "elapsed-only response clears only its window", localAt: start.Add(time.Minute),
+			local: []usagelimit.Window{five, weekly}, received: []usagelimit.Window{expiredWeek},
+			wantCurrent: []usagelimit.Window{five}, wantPeriod: &quotaPreviousPeriod{Window: expiredWeek, ObservedAt: receivedAt},
+		},
+		{
+			name: "first elapsed five-hour file retains the verified weekly period", localAt: start.Add(3 * time.Minute),
+			local: []usagelimit.Window{expiredFive}, received: []usagelimit.Window{weekly},
+			wantPeriod: &quotaPreviousPeriod{Window: weekly, ObservedAt: receivedAt},
+		},
+		{
+			name:    "local weekly reset supersedes a provider reading taken before that reset",
+			localAt: start.Add(4 * time.Minute),
+			local:   []usagelimit.Window{laterReset}, received: []usagelimit.Window{weekly},
+		},
+		{
+			name: "first elapsed local record retains previously verified new weekly period", localAt: start.Add(3 * time.Minute),
+			local: []usagelimit.Window{expiredWeek}, received: []usagelimit.Window{weekly},
+			wantPeriod: &quotaPreviousPeriod{Window: weekly, ObservedAt: receivedAt},
+		},
+		{
+			name: "provider omission does not turn an earlier observation into a reset", localAt: start.Add(time.Minute),
+			local: []usagelimit.Window{five, weekly}, received: []usagelimit.Window{five},
+			wantCurrent: []usagelimit.Window{five, weekly}, priorWeekly: &laterReset,
+		},
+		{
+			name: "partial response keeps a prior weekly reset after its deadline", localAt: start.Add(time.Minute),
+			local: []usagelimit.Window{five}, received: []usagelimit.Window{five},
+			wantCurrent: []usagelimit.Window{five}, priorWeekly: &previousWeek,
+			wantPeriod: &quotaPreviousPeriod{Window: previousWeek, ObservedAt: receivedAt.Add(-30 * time.Second)},
+		},
+		{
+			name: "later local reading keeps the verified elapsed reset of the same window", localAt: start.Add(4 * time.Minute),
+			local: []usagelimit.Window{laterReset}, received: []usagelimit.Window{laterReset},
+			wantPeriod: &quotaPreviousPeriod{Window: laterReset, ObservedAt: receivedAt},
+		},
+		{
+			name: "cached provider reading keeps its reset when it reaches its deadline", localAt: start.Add(time.Minute),
+			local: []usagelimit.Window{laterReset}, received: []usagelimit.Window{five, laterReset},
+			wantCurrent: []usagelimit.Window{five},
+			wantPeriod:  &quotaPreviousPeriod{Window: laterReset, ObservedAt: receivedAt},
+		},
+		{
+			name: "pre-capture local weekly record cannot supplement a new capture", localAt: start.Add(-time.Minute),
+			local: []usagelimit.Window{weekly}, received: []usagelimit.Window{five},
+			wantCurrent: []usagelimit.Window{five},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			app.Now = func() time.Time { return start }
+			saveQuotaWatchClaudeCapture(t, app, name, account.SecretRef(tool, name, credentialArtifactName(tool)))
+
+			windows := make(map[string]map[string]any, len(tc.local))
+			windowNames := map[string]string{constants.UsageWindowFiveHour: "fiveHour", constants.UsageWindowSevenDay: "sevenDay"}
+			for _, window := range tc.local {
+				windows[windowNames[window.ID]] = map[string]any{"usedPercent": window.UsedPercent, "resetsAt": window.ResetsAt.Unix()}
+			}
+			raw, err := json.Marshal(windows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(app.Paths.GlobalIsolatedHomeDir(tool, name), "usage-exact.json")
+			writeFile(t, path, string(raw))
+			if err := os.Chtimes(path, tc.localAt, tc.localAt); err != nil {
+				t.Fatal(err)
+			}
+
+			entry := usageEntry{
+				Tool: tool, Account: name, Origin: constants.UsageOriginRemote, CapturedAt: start,
+				ObservedAt: receivedAt, ResponseAt: receivedAt, SnapshotAt: receivedAt, ClaudeCaptureVerified: true,
+				Windows: usagelimit.Fresh(tc.received, receivedAt),
+			}
+			var prior usageEntry
+			if tc.priorWeekly != nil {
+				prior = entry
+				prior.ObservedAt = receivedAt.Add(-30 * time.Second)
+				prior.ResponseAt, prior.SnapshotAt = prior.ObservedAt, prior.ObservedAt
+				prior.Windows = []usagelimit.Window{*tc.priorWeekly}
+			}
+			entry.recordClaudePreviousPeriods(prior, tc.received)
+			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
+			app.Now = func() time.Time { return now }
+			for _, cachedOnly := range []bool{true, false, true} {
+				items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), cachedOnly, false)
+				if err != nil || len(items) != 1 {
+					t.Fatalf("cached-only=%v: rows=%+v err=%v", cachedOnly, items, err)
+				}
+				row := items[0]
+				var current []usagelimit.Window
+				if row.Usage != nil {
+					current = row.Usage.Windows
+					if row.Usage.StatuslineFallback != nil {
+						t.Fatalf("cached-only=%v: unexpected local fallback %+v", cachedOnly, row.Usage.StatuslineFallback)
+					}
+				}
+				var wantPrevious []quotaPreviousPeriod
+				if tc.wantPeriod != nil {
+					wantPrevious = []quotaPreviousPeriod{*tc.wantPeriod}
+				}
+				if !slices.Equal(current, tc.wantCurrent) || !slices.Equal(row.QuotaPreviousPeriods, wantPrevious) {
+					t.Fatalf("cached-only=%v: current=%+v previous=%+v; want current=%+v previous=%+v",
+						cachedOnly, current, row.QuotaPreviousPeriods, tc.wantCurrent, wantPrevious)
 				}
 			}
 		})

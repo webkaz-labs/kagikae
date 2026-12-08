@@ -116,7 +116,22 @@ func (cache *usageCache) previousClaudePeriods(acc account.Account, now time.Tim
 		return [2]quotaPreviousPeriod{}
 	}
 	entry, _ := cache.byAccount(acc.Tool, acc.Name)
-	return entry.previousClaudePeriods(acc.CapturedAt, now)
+	periods := entry.previousClaudePeriods(acc.CapturedAt, now)
+	for _, window := range entry.Windows {
+		if window.ResetsAt.After(now) {
+			continue
+		}
+		slot, minutes := claudeQuotaPeriod(window.ID)
+		receipt := claudePreviousReceipt{
+			quotaPreviousPeriod: quotaPreviousPeriod{Window: window, ObservedAt: entry.ResponseAt},
+			CapturedAt:          acc.CapturedAt,
+		}
+		if minutes != 0 && entry.Origin == constants.UsageOriginRemote && entry.validClaudePreviousReceipt(&receipt, now) &&
+			!receipt.ObservedAt.Before(periods[slot].ObservedAt) {
+			periods[slot] = receipt.quotaPreviousPeriod
+		}
+	}
+	return periods
 }
 
 func (entry *usageEntry) recordClaudePreviousPeriods(prior usageEntry, received []usagelimit.Window) {
@@ -136,7 +151,7 @@ func (entry *usageEntry) recordClaudePreviousPeriods(prior usageEntry, received 
 		for _, w := range prior.Windows {
 			slot, minutes := claudeQuotaPeriod(w.ID)
 			if minutes != 0 && w.Minutes == minutes && usagelimit.ValidPercent(w.UsedPercent) &&
-				!w.ResetsAt.IsZero() && (w.ResetsAt.After(now) || len(entry.Windows) == 0) &&
+				!w.ResetsAt.IsZero() &&
 				now.Sub(prior.ResponseAt) < quotaHistoryRetention {
 				periods[slot] = quotaPreviousPeriod{Window: w, ObservedAt: prior.ResponseAt}
 			}
@@ -170,6 +185,48 @@ func (entry *usageEntry) setClaudePreviousPeriods(periods [2]quotaPreviousPeriod
 	}
 }
 
+// projectClaudeConfigReceipt reconciles a verified provider receipt with the
+// account-owned config reading, keeping each complementary window's timestamp.
+func (entry usageEntry) projectClaudeConfigReceipt(acc account.Account, local, provider usageView, observedAt, now time.Time) (usageView, bool) {
+	if observedAt.After(entry.ResponseAt) {
+		return local, false
+	}
+	beforeCapture := observedAt.Before(acc.CapturedAt)
+	previous := entry.previousClaudePeriods(acc.CapturedAt, now)
+	hidesReset := func(window usagelimit.Window) bool {
+		slot, minutes := claudeQuotaPeriod(window.ID)
+		return minutes != 0 && !previous[slot].ObservedAt.IsZero() &&
+			!previous[slot].ObservedAt.Before(observedAt) && !previous[slot].Window.ResetsAt.After(previous[slot].ObservedAt)
+	}
+	resetSuperseded := slices.ContainsFunc(local.Windows, hidesReset)
+	switch {
+	case beforeCapture:
+		local = usageView{}
+	case resetSuperseded:
+		local.Windows = slices.DeleteFunc(slices.Clone(local.Windows), hidesReset)
+	case provider.Delivery == constants.UsageDeliveryCacheReplay && !usageOld(observedAt, now) && quotaHasClaudeWindows(local.Windows):
+		return local, false
+	}
+
+	if provider.empty() {
+		return local.withoutClaudeProviderReplay(), beforeCapture || resetSuperseded
+	}
+	provider.ObservedAt = entry.ResponseAt
+	if provider.Delivery == constants.UsageDeliveryCacheReplay {
+		provider.claudeReplay = currentClaudeReplay
+	}
+	for _, window := range local.Windows {
+		if slot, minutes := claudeQuotaPeriod(window.ID); minutes != 0 &&
+			!previous[slot].ObservedAt.Equal(entry.ResponseAt) &&
+			!slices.ContainsFunc(entry.Windows, func(w usagelimit.Window) bool { return w.ID == window.ID }) {
+			provider.statuslineFallback = &statuslineFallback{Window: window, ObservedAt: observedAt, currentOnly: true}
+			break
+		}
+	}
+	local.statuslineReplay = &provider
+	return local, true
+}
+
 func (cache *usageCache) keepClaudeProviderSiblings(acc account.Account, provider usageEntry, now time.Time) {
 	for i := range cache.Entries {
 		local := &cache.Entries[i]
@@ -178,7 +235,17 @@ func (cache *usageCache) keepClaudeProviderSiblings(acc account.Account, provide
 		}
 		periods := local.previousClaudePeriods(acc.CapturedAt, now)
 		for _, window := range provider.Windows {
-			if slices.ContainsFunc(local.Windows, func(w usagelimit.Window) bool { return w.ID == window.ID }) {
+			if slices.ContainsFunc(local.Windows, func(w usagelimit.Window) bool {
+				if w.ID != window.ID {
+					return false
+				}
+				sameReset := matchesStatuslineReset(window, w.ID, w.ResetsAt)
+				if sameReset && !w.ResetsAt.After(now) && !window.ResetsAt.After(now) {
+					return false
+				}
+				return w.ResetsAt.IsZero() || w.ResetsAt.After(now) || sameReset ||
+					!w.ResetsAt.Before(provider.ResponseAt) || !w.ResetsAt.Before(window.ResetsAt)
+			}) {
 				continue
 			}
 			receipt := claudePreviousReceipt{

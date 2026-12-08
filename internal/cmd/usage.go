@@ -481,9 +481,16 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 				if acc.Tool == constants.ToolClaude {
 					if view.empty() {
 						entry.ProbedAt = &entry.ObservedAt
-						views[key] = views[key].withoutClaudeProviderReplay()
-					} else {
-						views[key] = view.withClaudeStatusline(views[key], verifiedClaudeReceipt(entry, snapshotAt), view.ResponseAt, snapshotAt)
+					}
+					local := views[key]
+					verified := verifiedClaudeReceipt(entry, snapshotAt)
+					switch {
+					case verified && !local.statusline && local.Delivery == constants.UsageDeliveryLocalFile:
+						views[key], _ = entry.projectClaudeConfigReceipt(acc, local, view, local.ObservedAt, snapshotAt)
+					case view.empty():
+						views[key] = local.withoutClaudeProviderReplay()
+					default:
+						views[key] = view.withClaudeStatusline(local, verified, view.ResponseAt, snapshotAt)
 					}
 					projectedHistory.upsert(entry)
 				} else {
@@ -726,46 +733,35 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 		preferCodexProvider := acc.Tool == constants.ToolCodex && entry.Origin == constants.UsageOriginRemote && hasFile &&
 			(recordedAt.IsZero() || recordedAt.After(now) || recordedAt.Before(entry.ObservedAt))
 		claudeConfigReading := acc.Tool == constants.ToolClaude && hasFile && projected.owned &&
-			local.Delivery == constants.UsageDeliveryLocalFile && !local.statusline
-		verifiedClaudeConfigReceipt := claudeConfigReading && canonicalClaudeQuotaCapture(acc) && verifiedClaudeReceipt(entry, now)
-		preferClaudeProvider := verifiedClaudeConfigReceipt &&
-			!local.ObservedAt.After(entry.ResponseAt) && (usageOld(local.ObservedAt, now) || !quotaHasClaudeWindows(local.Windows))
-		if preferCodexProvider || preferClaudeProvider {
+			(!ok || local.Delivery == constants.UsageDeliveryLocalFile) && !local.statusline
+		if claudeConfigReading {
+			if canonicalClaudeQuotaCapture(acc) && verifiedClaudeReceipt(entry, now) {
+				provider := cachedUsageView(entry, usagelimit.Fresh(entry.Windows, now), now)
+				view, keepProvider := entry.projectClaudeConfigReceipt(acc, local, provider, projected.ModTime, now)
+				views[key] = view
+				if keepProvider {
+					cache.upsert(entry)
+					if saved != nil {
+						saved.cache.upsert(entry)
+					}
+				} else {
+					cache.keepClaudeProviderSiblings(acc, entry, now)
+					if saved != nil {
+						saved.cache.keepClaudeProviderSiblings(acc, entry, now)
+					}
+				}
+			}
+			continue
+		}
+		if preferCodexProvider {
 			if fresh := usagelimit.Fresh(entry.Windows, now); len(fresh) > 0 {
 				cache.upsert(entry)
 				if saved != nil {
 					saved.cache.upsert(entry)
 				}
-				replay := cachedUsageView(entry, fresh, now)
-				if preferClaudeProvider {
-					// Keep the local reading for gap detection after the cache ages out.
-					replay.ObservedAt = entry.ResponseAt
-					replay.claudeReplay = currentClaudeReplay
-					previous := entry.previousClaudePeriods(acc.CapturedAt, now)
-					for _, window := range local.Windows {
-						if slot, minutes := claudeQuotaPeriod(window.ID); minutes != 0 &&
-							!previous[slot].ObservedAt.Equal(entry.ResponseAt) &&
-							!slices.ContainsFunc(entry.Windows, func(w usagelimit.Window) bool { return w.ID == window.ID }) {
-							replay.statuslineFallback = &statuslineFallback{Window: window, ObservedAt: local.ObservedAt, currentOnly: true}
-							break
-						}
-					}
-					local.statuslineReplay = &replay
-					views[key] = local
-				} else {
-					views[key] = replay
-				}
+				views[key] = cachedUsageView(entry, fresh, now)
 				continue
 			}
-		}
-		if claudeConfigReading {
-			if verifiedClaudeConfigReceipt {
-				cache.keepClaudeProviderSiblings(acc, entry, now)
-				if saved != nil {
-					saved.cache.keepClaudeProviderSiblings(acc, entry, now)
-				}
-			}
-			continue
 		}
 		if replay, valid := reconcileClaudeProviderReading(entry, local, now); valid {
 			// Acquisition uses the current statusline alongside its display replay.

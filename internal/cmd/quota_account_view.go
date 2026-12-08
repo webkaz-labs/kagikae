@@ -100,7 +100,8 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 			fillsOmission := view.statuslineOmitted != nil && slices.ContainsFunc(windows, func(w usagelimit.Window) bool {
 				return w.ID == view.statuslineOmitted.ID
 			})
-			if !view.statusline || fillsOmission || len(unresolvedStatuslineConflicts(view.Conflicts, windows)) < len(view.Conflicts) {
+			if !view.statusline || fillsOmission || replay.claudeReplay == currentClaudeReplay ||
+				len(unresolvedStatuslineConflicts(view.Conflicts, windows)) < len(view.Conflicts) {
 				view = *replay
 			}
 		}

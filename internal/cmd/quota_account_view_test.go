@@ -1515,6 +1515,98 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 	}
 }
 
+func TestClaudeListingUsesNewerReceiptForAnUnchangedStatuslineWindow(t *testing.T) {
+	app := testApp(t, nil)
+	const tool, name = constants.ToolClaude, "side"
+	captured := app.Now().UTC()
+	ref := account.SecretRef(tool, name, credentialArtifactName(tool))
+	saveQuotaWatchClaudeCapture(t, app, name, ref)
+	dir := app.Paths.AccountDir(tool, name)
+	acc, _, err := account.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acc.ClaudeIdentityDigest = claudeadapter.OAuthIdentityDigest([]byte(claudeOAuthAccount("fixture-side", "you@example.com")))
+	if err := account.Save(dir, acc); err != nil {
+		t.Fatal(err)
+	}
+	first := captured.Add(time.Minute)
+	response := first.Add(2 * time.Second)
+	latest := response.Add(2 * time.Second)
+	now := latest.Add(time.Second)
+	app.Now = func() time.Time { return now }
+	shortReset, weeklyReset := first.Add(time.Hour), first.Add(4*24*time.Hour)
+	destination := func() claudeadapter.StatuslineDestination {
+		return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: captured}
+	}
+	for _, callback := range []struct {
+		at          time.Time
+		fivePercent int
+	}{{first, 28}, {latest, 29}} {
+		input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":35,"resets_at":%d}}}`,
+			callback.fivePercent, shortReset.Unix(), weeklyReset.Unix())
+		if _, err := formatClaudeStatusline(input, callback.at, destination); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), callback.at, callback.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		extra  []usagelimit.Window
+		weekAt time.Time
+		want   float64
+	}{
+		{name: "weekly only even when the request started before the callback", weekAt: weeklyReset, want: 64},
+		{name: "both periods from the provider", weekAt: weeklyReset, want: 64, extra: []usagelimit.Window{{
+			ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 56, ResetsAt: shortReset,
+		}}},
+		{name: "different period remains local", weekAt: weeklyReset.Add(2 * time.Second), want: 35},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 64, ResetsAt: tc.weekAt}
+			entry := usageEntry{
+				Tool: tool, Account: name, Origin: constants.UsageOriginRemote, CapturedAt: captured,
+				ObservedAt: first.Add(-time.Second), ResponseAt: response, SnapshotAt: response, ClaudeCaptureVerified: true,
+				Windows: append(slices.Clone(tc.extra), weekly),
+			}
+			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
+			for _, cachedOnly := range []bool{true, false, true} {
+				items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, tool, app.readState(), cachedOnly, false)
+				if err != nil || len(items) != 1 || items[0].Usage == nil {
+					t.Fatalf("cached-only=%v: rows=%+v err=%v", cachedOnly, items, err)
+				}
+				usage := items[0].Usage
+				if tc.want == 35 {
+					if len(usage.Windows) != 2 || usage.Windows[1].UsedPercent != 35 {
+						t.Fatalf("receipt from a different reset displaced the callback: %+v", usage)
+					}
+					continue
+				}
+				fallback := usage.StatuslineFallback
+				if len(usage.Windows) != 1 || usage.Windows[0] != weekly || !usage.readingAt().Equal(response) ||
+					fallback == nil || fallback.ID != constants.UsageWindowFiveHour || fallback.UsedPercent != 29 || !fallback.ObservedAt.Equal(latest) {
+					t.Fatalf("cached-only=%v: lost the per-window timestamps and readings: %+v", cachedOnly, usage)
+				}
+			}
+			list, err := app.listQuotaAccounts(t.Context(), tool, false)
+			if err != nil || len(list.Accounts) != 1 {
+				t.Fatalf("quota listing: %+v %v", list, err)
+			}
+			listed := list.Accounts[0]
+			if len(listed.Windows) == 0 || listed.Windows[len(listed.Windows)-1].UsedPercent != tc.want {
+				t.Fatalf("quota list disagreed with ls: %+v", listed)
+			}
+			picks, err := app.listQuotaAccounts(t.Context(), tool, true)
+			if err != nil || len(picks.Accounts) != 1 || len(picks.Accounts[0].Windows) != 2 ||
+				picks.Accounts[0].Windows[0].UsedPercent != 29 || picks.Accounts[0].Windows[1].UsedPercent != 35 {
+				t.Fatalf("display replay changed the pick evidence: %+v %v", picks, err)
+			}
+		})
+	}
+}
+
 func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing.T) {
 	t.Setenv(constants.ClaudeStatuslineLineageEnv, "1")
 	t.Setenv(constants.ClaudePreviousVerifiedEnv, "1")

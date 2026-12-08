@@ -4414,10 +4414,11 @@ window in that response resets or the response ages out of current quota.
 The other usable window carries its callback time, or the local record time
 when its reset is unknown. The display uses
 `cache_replay` and the original response time. Listings with `usage` and
-watches that include local usage can also display a historical provider
-response for the same capture when it arrived after the dated, account-owned
-callback for the same still-open window. Both replays match reset times within
-one second. A remaining statusline window can keep its own time in
+watches that include local usage compare a verified provider receipt with the
+dated, account-owned callback for each still-open window of the same capture.
+They use the newer receipt for its matching window even when the latest
+callback includes both windows. Matching reset times allows one second of
+difference. A remaining statusline window can keep its own time in
 `statusline_fallback`, including an elapsed window in the desktop overview.
 Quota picks and forecasts keep using their primary observations.
 A local callback can

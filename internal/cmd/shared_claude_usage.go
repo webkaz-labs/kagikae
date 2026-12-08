@@ -206,9 +206,14 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		if fileAt.Before(acc.CapturedAt) {
 			fileAt = time.Time{}
 		}
+		overlapsVerifiedProvider := provider.CapturedAt.Equal(acc.CapturedAt) && verifiedClaudeReceipt(provider, now) &&
+			slices.ContainsFunc(fresh, func(local usagelimit.Window) bool {
+				return !windowAt[local.ID].IsZero() &&
+					slices.ContainsFunc(provider.Windows, func(w usagelimit.Window) bool { return w.ID == local.ID })
+			})
 		if reading.Omitted == nil && !conflicted && !acc.CapturedAt.IsZero() &&
 			quotaRemoteCacheCurrent(provider, now) && provider.CapturedAt.Equal(acc.CapturedAt) &&
-			len(provider.Windows) == 1 && !windowAt[provider.Windows[0].ID].After(provider.ObservedAt) {
+			len(provider.Windows) == 1 && !windowAt[provider.Windows[0].ID].After(provider.ObservedAt) && !overlapsVerifiedProvider {
 			local := usageView{Windows: fresh, statusline: true, statuslineWindowAt: windowAt, statuslineFileAt: fileAt}
 			if fallback := local.fallbackFor(provider.Windows); fallback != nil && !fallback.ObservedAt.Before(acc.CapturedAt) {
 				cache.upsert(provider)
@@ -229,7 +234,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 						at.After(providerAt) && !at.After(reading.ModTime) && !at.Before(acc.CapturedAt)
 				})
 			}
-			if !currentOmittedReceipt && !laterReset && (!localAt.After(providerAt) || localAt.Before(acc.CapturedAt) || !slices.ContainsFunc(fresh, func(w usagelimit.Window) bool {
+			if !currentOmittedReceipt && !laterReset && !overlapsVerifiedProvider && (!localAt.After(providerAt) || localAt.Before(acc.CapturedAt) || !slices.ContainsFunc(fresh, func(w usagelimit.Window) bool {
 				return w.ID == constants.UsageWindowFiveHour
 			})) {
 				if previous.Source == "" && omitted != nil {
@@ -379,15 +384,22 @@ func (provider usageView) withClaudeStatusline(local usageView, verified bool, r
 	return provider.withStatusline(local)
 }
 
+func newerMatchingClaudeWindow(provider usagelimit.Window, local []usagelimit.Window, recordedAt map[string]time.Time, receiptAt, now time.Time) bool {
+	at := recordedAt[provider.ID]
+	return !at.IsZero() && receiptAt.After(at) && provider.ResetsAt.After(now) &&
+		slices.ContainsFunc(local, func(w usagelimit.Window) bool { return sameClaudeStatuslinePeriod(provider, w, now) })
+}
+
 func reconcileClaudeProviderReading(entry usageEntry, local usageView, now time.Time) (usageView, bool) {
 	if !local.statusline || !verifiedClaudeReceipt(entry, now) {
 		return usageView{}, false
 	}
 	historical := usageOld(entry.ResponseAt, now)
+	ordinaryComparison := len(local.Conflicts) == 0 && local.statuslineOmitted == nil
 	hasElapsedSibling := len(local.Conflicts) != 0 && slices.ContainsFunc(entry.Windows, func(w usagelimit.Window) bool {
 		return !w.ResetsAt.IsZero() && !w.ResetsAt.After(now)
 	})
-	if !historical && local.statuslineOmitted == nil && !hasElapsedSibling {
+	if !historical && !ordinaryComparison && local.statuslineOmitted == nil && !hasElapsedSibling {
 		return usageView{}, false
 	}
 	fillsDispute := func(provider usagelimit.Window) bool {
@@ -402,21 +414,18 @@ func reconcileClaudeProviderReading(entry usageEntry, local usageView, now time.
 		if fillsDispute(provider) {
 			return false
 		}
-		if !historical && local.statuslineOmitted == nil {
+		if !historical && local.statuslineOmitted == nil && !ordinaryComparison {
 			return true
 		}
-		samePeriod := func(w usagelimit.Window) bool {
-			return sameClaudeStatuslinePeriod(provider, w, now)
+		if newerMatchingClaudeWindow(provider, local.Windows, local.statuslineWindowAt, entry.ResponseAt, now) {
+			return false
 		}
-		at := local.statuslineWindowAt[provider.ID]
-		if !slices.ContainsFunc(local.Windows, samePeriod) {
-			omitted := local.statuslineOmitted
-			return omitted == nil || !claudeProviderFillsOmission(provider, *omitted, entry.ResponseAt, now)
-		}
-		return at.IsZero() || !entry.ResponseAt.After(at)
+		omitted := local.statuslineOmitted
+		return omitted == nil || !claudeProviderFillsOmission(provider, *omitted, entry.ResponseAt, now)
 	})
 	if len(windows) == 0 || !historical && !slices.ContainsFunc(windows, func(w usagelimit.Window) bool {
-		return hasElapsedSibling && fillsDispute(w) || local.statuslineOmitted != nil && w.ID == local.statuslineOmitted.ID
+		return hasElapsedSibling && fillsDispute(w) || local.statuslineOmitted != nil && w.ID == local.statuslineOmitted.ID ||
+			ordinaryComparison && newerMatchingClaudeWindow(w, local.Windows, local.statuslineWindowAt, entry.ResponseAt, now)
 	}) {
 		return usageView{}, false
 	}

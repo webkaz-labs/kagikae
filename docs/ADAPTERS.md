@@ -37,7 +37,9 @@ an owner it cannot attribute, holds the store's `.oauth_refresh.lock` with its
 `.owner` record, as observed on 2.1.339. It rejects the result if either
 remains after the worker finishes supervising the group. A renewal held by
 a process group member counts as the client's while the leader is running or
-exited and unreaped.
+exited and unreaped. If the runner confirms the client's known group has no
+live members, a leftover renewal lock no longer blocks the worker from
+closing the exchange.
 An explicit null reset carries the percentage with an unknown reset. An invalid
 meter can be omitted while the other window remains available in an unambiguous
 report. See

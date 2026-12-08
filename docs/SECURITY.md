@@ -507,6 +507,9 @@ minutes; the runner identifies such a member only by its group. A client that ha
 leases until it exits. A short quiet period without a lock is not treated as
 proof that no renewal will start. A lock or owner record left after group
 supervision, a changed revision, or an expired caller deadline discards the reading.
+If the runner confirms a known client process group has no live members, the
+worker can close the input even if the lock or its owner record remains.
+An inconclusive group check keeps the existing wait while the lock is held.
 
 `kae statusline claude` is an explicit local bridge for Claude Code's documented
 statusline stdin. It accepts at most 1 MiB, extracts only the 5-hour and 7-day

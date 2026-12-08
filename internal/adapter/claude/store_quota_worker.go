@@ -279,15 +279,23 @@ func (s storeLockSnapshot) unchanged(store string) bool {
 // while the client or its group holds the store's renewal lock, or while a
 // running member could own an unattributed lock that appeared during the read. A
 // lock of another live client or a leftover from before the read ends the
-// wait for the close. One loop makes these decisions.
+// wait for the close. So does a lock of the client's own or unattributed one
+// once the client's positive group has no running member: the runner made
+// that group for the client alone and does not reuse its ID before the loop
+// returns, so no renewal of it can still be running. One loop makes these
+// decisions.
 type storeRenewalWait struct {
 	store  string
-	self   runner.ClaudeRefreshSelf
 	group  int
 	before storeLockSnapshot
-	exited func() bool
-	tick   func() <-chan time.Time
-	now    func() time.Time
+	// owner reports whether the store's renewal lock is the client's own and
+	// whether it is another live client's.
+	owner func() (mine, other bool)
+	// running reports whether a member of the group may still be running.
+	running func(group int) bool
+	exited  func() bool
+	tick    func() <-chan time.Time
+	now     func() time.Time
 }
 
 // supervise calls closable when the input may close and stop when the client
@@ -310,17 +318,20 @@ func (w storeRenewalWait) supervise(replied, ended <-chan struct{}, closable, st
 			default:
 			}
 		}
-		exited := w.exited()
-		owner, _ := runner.ClassifyClaudeRefreshLock(w.store, w.self)
+		mine, other := w.owner()
 		pending := storeRefreshPending(w.store)
 		leftover := pending && w.before.unchanged(w.store)
+		ours := mine || pending && !leftover && !other
+		running := ours && w.running(w.group)
+		// Only a known group confirmed to have no live member counts as idle.
+		// A failed enumeration still reports it running.
+		idle := ours && w.group > 1 && !running
+		exited := idle || w.exited()
 		now := w.now()
 		switch {
 		// While the group may still be writing, give a new lock time to
 		// acquire an owner record or to settle after reparenting.
-		case owner == runner.ClaudeRefreshLockSelf,
-			pending && !leftover && owner != runner.ClaudeRefreshLockOther &&
-				(!exited || runner.ClaudeRefreshGroupMayBeRunning(w.group)):
+		case ours && !idle && (mine || !exited || running):
 			seen, quiet = true, now
 		case exchangeEnded && exited:
 			return
@@ -329,7 +340,7 @@ func (w storeRenewalWait) supervise(replied, ended <-chan struct{}, closable, st
 				stop()
 				return
 			}
-		case exited, !answered.IsZero() && (seen || owner == runner.ClaudeRefreshLockOther || now.Sub(answered) >= storeRefreshSettle):
+		case exited, !answered.IsZero() && (seen || other || now.Sub(answered) >= storeRefreshSettle):
 			closed = now
 			closable()
 		case now.Sub(quiet) >= storeQuotaReplyLimit:
@@ -469,7 +480,12 @@ func serveStoreQuota(request storeQuotaRequest, work string) (storeQuotaReceipt,
 			defer close(supervised)
 			defer allowClose()
 			storeRenewalWait{
-				store: request.Store, self: self, group: group, before: before,
+				store: request.Store, group: group, before: before,
+				owner: func() (bool, bool) {
+					owner, _ := runner.ClassifyClaudeRefreshLock(request.Store, self)
+					return owner == runner.ClaudeRefreshLockSelf, owner == runner.ClaudeRefreshLockOther
+				},
+				running: runner.ClaudeRefreshGroupMayBeRunning,
 				// A zombie that closed its output is not running; only a
 				// captured client can be observed this way.
 				exited: func() bool { return group == 0 || captured && self.Exited() },

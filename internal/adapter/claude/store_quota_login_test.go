@@ -2,11 +2,13 @@ package claude
 
 import (
 	"io/fs"
+	"math"
 	"os"
 	"os/user"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // No test reaches the real login Keychain: every read in this package's test
@@ -101,5 +103,87 @@ func assertStoreQuotaHomeEntries(t *testing.T, home, login string) {
 	}
 	if err != nil || !slices.Equal(entries, want) {
 		t.Fatalf("client HOME entries = %q, %v; want %q", entries, err, want)
+	}
+}
+
+// TestStoreRenewalWaitHoldsTheCloseOnlyForARunningGroup drives the supervise
+// loop with a fake clock and fake group liveness. A renewal lock of the
+// client's own or an unattributed one that appeared during the read holds the
+// input open past every time limit while the group may be running, and lets
+// it close once the client's positive group has no running member.
+func TestStoreRenewalWaitHoldsTheCloseOnlyForARunningGroup(t *testing.T) {
+	const forever = math.MaxInt
+	// release is a tick past the reply, settle and exit limits.
+	release := 3 * int(storeQuotaReplyLimit/storeRefreshPoll)
+	for _, tc := range []struct {
+		name  string
+		group int
+		mine  bool
+		// lockUntil and runUntil are the ticks at which the lock goes away
+		// and the group stops having a running member. A running group also
+		// stands for a failed enumeration, which reports the group running.
+		lockUntil, runUntil, wantClose int
+	}{
+		{name: "own lock, idle group", group: 4242, mine: true, lockUntil: forever, runUntil: 0, wantClose: 0},
+		{name: "unattributed lock, idle group", group: 4242, lockUntil: forever, runUntil: 0, wantClose: 0},
+		{name: "own lock, running group", group: 4242, mine: true, lockUntil: forever, runUntil: release, wantClose: release},
+		{name: "unattributed lock, running group", group: 4242, lockUntil: forever, runUntil: release, wantClose: release},
+		{name: "own lock, no group", group: 0, mine: true, lockUntil: release, runUntil: forever, wantClose: release},
+		{name: "own lock, group one", group: 1, mine: true, lockUntil: release, runUntil: forever, wantClose: release},
+		{name: "unattributed lock, no group", group: 0, lockUntil: release, runUntil: forever, wantClose: release},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := t.TempDir()
+			before := snapshotStoreLock(store)
+			lockPath := filepath.Join(store, storeRefreshLock)
+			if err := os.WriteFile(lockPath, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			replied, ended := make(chan struct{}), make(chan struct{})
+			close(replied)
+			clock, tick, closedAt, stopped := time.Unix(0, 0), 0, -1, false
+			storeRenewalWait{
+				store: store, group: tc.group, before: before,
+				owner: func() (bool, bool) { return tc.mine && tick < tc.lockUntil, false },
+				// The contract of the runner's check: no positive group is
+				// never running.
+				running: func(group int) bool {
+					if group != tc.group {
+						t.Fatalf("checked group %d", group)
+					}
+					return group > 1 && tick < tc.runUntil
+				},
+				// The client is not captured: only its closed input ends it.
+				exited: func() bool { return closedAt >= 0 },
+				tick: func() <-chan time.Time {
+					if tick++; tick > 2*release {
+						t.Fatalf("the loop neither closed nor returned by tick %d", tick)
+					}
+					if tick == tc.lockUntil {
+						if err := os.Remove(lockPath); err != nil {
+							t.Fatal(err)
+						}
+					}
+					clock = clock.Add(storeRefreshPoll)
+					c := make(chan time.Time, 1)
+					c <- clock
+					return c
+				},
+				now: func() time.Time { return clock },
+			}.supervise(replied, ended, func() {
+				if closedAt >= 0 {
+					t.Fatal("closable ran twice")
+				}
+				closedAt = tick
+				// The exchange ends once its input closes.
+				close(ended)
+			}, func() { stopped = true })
+			if closedAt != tc.wantClose || stopped {
+				t.Fatalf("closed at tick %d, stopped %v; want close at %d without a stop", closedAt, stopped, tc.wantClose)
+			}
+			if _, err := os.Lstat(lockPath); (tc.lockUntil == forever) != (err == nil) {
+				t.Fatalf("lock entry: %v", err)
+			}
+		})
 	}
 }

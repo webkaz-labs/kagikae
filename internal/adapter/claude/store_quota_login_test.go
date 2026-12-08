@@ -9,6 +9,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 // No test reaches the real login Keychain: every read in this package's test
@@ -144,7 +146,12 @@ func TestStoreRenewalWaitHoldsTheCloseOnlyForARunningGroup(t *testing.T) {
 			clock, tick, closedAt, stopped := time.Unix(0, 0), 0, -1, false
 			storeRenewalWait{
 				store: store, group: tc.group, before: before,
-				owner: func() (bool, bool) { return tc.mine && tick < tc.lockUntil, false },
+				owner: func(string, runner.ClaudeRefreshSelf) (runner.ClaudeRefreshLockOwner, string) {
+					if tc.mine && tick < tc.lockUntil {
+						return runner.ClaudeRefreshLockSelf, ""
+					}
+					return runner.ClaudeRefreshLockUnknown, ""
+				},
 				// The contract of the runner's check: no positive group is
 				// never running.
 				running: func(group int) bool {

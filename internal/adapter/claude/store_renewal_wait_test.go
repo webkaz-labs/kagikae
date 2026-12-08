@@ -92,11 +92,8 @@ func TestStoreRenewalWaitSupervisesTheClient(t *testing.T) {
 			}
 			clock, ticks, closedAt, stoppedAt := time.Unix(0, 0), 0, never, never
 			storeRenewalWait{
-				store: store, before: before,
-				owner: func() (bool, bool) {
-					owner, _ := runner.ClassifyClaudeRefreshLock(store, self)
-					return owner == runner.ClaudeRefreshLockSelf, owner == runner.ClaudeRefreshLockOther
-				},
+				store: store, self: self, before: before,
+				owner:   runner.ClassifyClaudeRefreshLock,
 				running: runner.ClaudeRefreshGroupMayBeRunning,
 				exited:  func() bool { return tc.exited },
 				now:     func() time.Time { return clock },

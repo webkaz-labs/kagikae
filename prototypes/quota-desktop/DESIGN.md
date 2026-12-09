@@ -573,8 +573,9 @@ Acceptance checks:
   readback in its tooltip and never claims use by open sessions. The global
   update shows no Chrome wait, because the CLI cannot observe that browser.
   Its progress row follows only the CLI's ordinary login phases for that
-  invocation: **Claude sign-in in progress** after the official login starts,
-  then **Checking the sign-in result** after it returns. Neither phase claims
+  invocation: **Claude sign-in in progress** once the CLI dispatches the
+  official login after its final checks, then **Checking the sign-in result**
+  after that login returns without a launch failure. Neither phase claims
   a visible Chrome window, an approval or a changed credential. Without
   phases, the row keeps the generic update text. A phase never moves back,
   managed Chrome stages are ignored here, and a phase after Cancel or the

@@ -146,8 +146,6 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 	t.Run("apply", func(t *testing.T) {
 		const uuidOnly = `{"accountUuid":"main-uuid"}`
 		const withoutOrganization = `{"accountUuid":"main-uuid","emailAddress":"main-uuid@example.com"}`
-		const extendedWire = `"login_deadline": "extended",
-  "login_expires_at": "2026-12-28T00:00:00Z"`
 		for _, tc := range []struct {
 			name     string
 			owner    string
@@ -169,11 +167,9 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			beforeReview func(*testing.T, *App)
 			reason       string
 			deadline     string
-			wire         string
 		}{
-			{name: "verified extension", owner: "fixture-owner", after: dated(27 * 24 * time.Hour), deadline: constants.ReloginDeadlineExtended, wire: extendedWire},
-			{name: "official status without a date", owner: "fixture-owner", after: claude.LoginDeadline{Reported: true}, deadline: constants.ReloginDeadlineUnknown, wire: `"login_deadline": "unknown"
-}`},
+			{name: "verified extension", owner: "fixture-owner", after: dated(27 * 24 * time.Hour), deadline: constants.ReloginDeadlineExtended},
+			{name: "official status without a date", owner: "fixture-owner", after: claude.LoginDeadline{Reported: true}, deadline: constants.ReloginDeadlineUnknown},
 			{name: "item changed around the read after login", owner: "fixture-owner", after: dated(27 * 24 * time.Hour), changeAt: 5, deadline: constants.ReloginDeadlineUnverified},
 			{name: "exact Keychain item unavailable", owner: "fixture-owner", probeErr: true, reason: constants.ReloginReasonOrdinaryApplyPending},
 			{name: "mapping changed before the command", owner: "fixture-owner", reason: constants.ReloginReasonBrowserProfileChanged, change: func(t *testing.T, app *App) {
@@ -209,7 +205,8 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			{name: "login removed the credential and wrote another account's profile", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipMismatch, profile: `{"accountUuid":"side-uuid","emailAddress":"side-uuid@example.com","organizationUuid":"org-1"}`, removeCredential: true, restored: true},
 			{name: "same email in another workspace while the saved profile payload is unavailable", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipMismatch, loginIdentity: "same-email", restored: true, change: dropSavedClaudeProfile},
 			{name: "matching digest from just a provider UUID is unverified", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipUnverified, registration: uuidOnly, profile: uuidOnly, restored: true},
-			{name: "matching account with no organization recorded", owner: "fixture-owner", registration: withoutOrganization, profile: withoutOrganization, after: dated(27 * 24 * time.Hour), deadline: constants.ReloginDeadlineExtended, wire: extendedWire},
+			{name: "verified deadline did not move", owner: "fixture-owner", after: dated(24 * time.Hour), deadline: constants.ReloginDeadlineNotExtended},
+			{name: "matching account with no organization recorded", owner: "fixture-owner", registration: withoutOrganization, profile: withoutOrganization, after: dated(27 * 24 * time.Hour), deadline: constants.ReloginDeadlineExtended},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				app := setup(t)
@@ -321,10 +318,11 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 					return
 				}
 				mustExit(t, constants.ExitOK, code, out+stderr)
-				assertGlobalClaudeReloginJSON(t, out, tc.deadline)
-				if !strings.Contains(out, tc.wire) || tc.deadline != constants.ReloginDeadlineExtended && strings.Contains(out, "login_expires_at") {
-					t.Fatalf("wire result:\n%s", out)
+				var expiresAt time.Time
+				if tc.deadline == constants.ReloginDeadlineExtended || tc.deadline == constants.ReloginDeadlineNotExtended {
+					expiresAt = tc.after.Latest
 				}
+				assertGlobalClaudeReloginJSON(t, out, tc.deadline, expiresAt)
 				configPath, _ := filepath.Abs(app.ConfigPath)
 				// The resolver names a new path on every call, so one path across the
 				// status reads and the launch shows a single resolution.
@@ -401,19 +399,30 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 		}
 	})
 	// A launch failure or a canceled caller sends no return stage, and an
-	// unreviewed login sends none.
+	// unreviewed login sends none. writes names the account whose new login the
+	// official command saves before the caller cancels. A canceled login is never
+	// captured; the live store stays as it stands only when attribution passes,
+	// since an open session may have refreshed it (docs/ADAPTERS.md § Claude login
+	// maintenance and ordinary launches).
+	cancelLogin := func(cancel context.CancelFunc) (int, error) {
+		cancel()
+		return 0, nil
+	}
 	for _, tc := range []struct {
 		name     string
 		reviewed bool
+		writes   string
 		launch   func(cancel context.CancelFunc) (int, error)
 		want     []operationStage
 	}{
-		{"launch failed", true, func(context.CancelFunc) (int, error) { return -1, errors.New("fixture launch failure") }, []operationStage{ordinaryClaudeLoginDispatched}},
-		{"caller canceled during the login", true, func(cancel context.CancelFunc) (int, error) { cancel(); return 0, nil }, []operationStage{ordinaryClaudeLoginDispatched}},
-		{"unreviewed login", false, func(context.CancelFunc) (int, error) { return 1, nil }, nil},
+		{"launch failed", true, "", func(context.CancelFunc) (int, error) { return -1, errors.New("fixture launch failure") }, []operationStage{ordinaryClaudeLoginDispatched}},
+		{"caller canceled during the login", true, "", cancelLogin, []operationStage{ordinaryClaudeLoginDispatched}},
+		{"caller canceled after the login saved the same account", true, "main-uuid", cancelLogin, []operationStage{ordinaryClaudeLoginDispatched}},
+		{"caller canceled after the login saved another account", true, "side-uuid", cancelLogin, []operationStage{ordinaryClaudeLoginDispatched}},
+		{"unreviewed login", false, "", func(context.CancelFunc) (int, error) { return 1, nil }, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			setup(t)
+			app := setup(t)
 			enable(t)
 			reviewed := preview(t)
 			if tc.reviewed {
@@ -424,8 +433,13 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()
 			launched := false
+			credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
 				launched = true
+				if tc.writes != "" {
+					writeFile(t, credFile, claudeOAuthPayload(reloggedToken, app.Now().Add(8*time.Hour)))
+					claudeJSON(t, app, `{"oauthAccount":`+claudeOAuthAccount(tc.writes, tc.writes+"@example.com")+`}`)
+				}
 				return tc.launch(cancel)
 			})
 			code, out, stderr := captureBoth(t, func() int {
@@ -436,6 +450,27 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			}
 			if !slices.Equal(*stages, tc.want) {
 				t.Fatalf("progress = %v, want %v", *stages, tc.want)
+			}
+			if tc.writes != "" {
+				kept := tc.writes == "main-uuid"
+				// The matching login ends as an unfinished login; another account is
+				// refused and restored.
+				want := constants.ExitAuthUnchanged
+				if !kept {
+					want = constants.ExitUnsafeRefused
+				}
+				mustExit(t, want, code, out+stderr)
+				live := readFile(t, credFile)
+				newLogin, priorLogin := strings.Contains(live, reloggedToken), strings.Contains(live, mainToken)
+				if newLogin != kept || priorLogin == kept {
+					t.Fatalf("new login present %v, want %v; prior login present %v, want %v", newLogin, kept, priorLogin, !kept)
+				}
+				if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(got, mainToken) {
+					t.Fatal("a canceled login changed the registered login")
+				}
+				if strings.Contains(out+stderr, reloggedToken) || strings.Contains(out+stderr, "login_deadline") {
+					t.Fatalf("a canceled login reported a capture: %s%s", out, stderr)
+				}
 			}
 		})
 	}

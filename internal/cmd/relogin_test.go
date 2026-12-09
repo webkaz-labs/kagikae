@@ -339,7 +339,7 @@ func TestNamedClaudeCleanupOutlivesTheCanceledCaller(t *testing.T) {
 // assertGlobalClaudeReloginJSON checks the machine result Overview reads: only
 // a captured official login reports applied with its deadline readback, and
 // stdout carries one JSON value. An empty deadline expects no applied report.
-func assertGlobalClaudeReloginJSON(t *testing.T, out, deadline string) {
+func assertGlobalClaudeReloginJSON(t *testing.T, out, deadline string, expiresAt time.Time) {
 	t.Helper()
 	var report globalClaudeReloginReport
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
@@ -351,6 +351,9 @@ func assertGlobalClaudeReloginJSON(t *testing.T, out, deadline string) {
 	}
 	if (report.managedClaudeReloginReport == applied) != (deadline != "") || report.LoginDeadline != deadline {
 		t.Fatalf("report = %+v, want deadline %q", report, deadline)
+	}
+	if !report.LoginExpiresAt.Equal(expiresAt) || strings.Contains(out, `"login_expires_at"`) == expiresAt.IsZero() {
+		t.Fatalf("report deadline = %v, want %v: %s", report.LoginExpiresAt, expiresAt, out)
 	}
 }
 

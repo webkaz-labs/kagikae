@@ -48,6 +48,7 @@ func TestStoreRenewalWaitSupervisesTheClient(t *testing.T) {
 		{name: "renewal before the reply is not stopped and a stall after it is", lock: "self", self: mine, replyAt: never, releaseAt: 800, wantClose: never, wantStop: 1299},
 		{name: "unattributed lock before the reply is not stopped", lock: "unknown", self: foreign, replyAt: never, releaseAt: 900, wantClose: never, wantStop: 1399},
 		{name: "a reply after the renewal closes once the lock is gone", lock: "self", self: mine, replyAt: 300, releaseAt: 600, wantClose: 600, wantStop: 620},
+		{name: "a renewal after the reply holds the input open", self: mine, appearAt: 5, releaseAt: 200, wantClose: 200, wantStop: 220},
 		{name: "a renewal after the close is not stopped and an EOF stall after it is", self: mine, appearAt: 15, releaseAt: 200, wantClose: 10, wantStop: 219},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

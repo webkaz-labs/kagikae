@@ -130,6 +130,12 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			LiveFileStatus:         source.LiveFileStatus,
 			quotaRefreshProjection: snapshot.RefreshProjection && isSharedTarget,
 		}
+		if source.Usage != nil {
+			// The reading keeps its watch provenance when a listing retains it.
+			reading := *source.Usage
+			reading.fromWatch = true
+			row.Usage = &reading
+		}
 		if snapshot.Phase == "complete" && !snapshot.RefreshProjection && source.ManagedLogin != "" {
 			row.managedLogin = codexLoginObservation{source.ManagedLogin, snapshot.ObservedAt}
 		}

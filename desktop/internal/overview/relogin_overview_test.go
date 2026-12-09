@@ -808,66 +808,89 @@ func TestAccountInventoryRevalidatesOnReturnWithCollectionStopped(t *testing.T) 
 }
 
 // A listing that arrives after a newer watch reading must not roll the display
-// back, and must still replace it when it carries newer attributable evidence.
+// back, and must still replace it when it carries later attributable evidence.
 // Readings use the CLI JSON shapes and pass through the real decoders.
 func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
 	second := testNow.Add(-2 * time.Minute)
 	early, late, later := second.Add(300*time.Millisecond), second.Add(700*time.Millisecond), second.Add(900*time.Millisecond)
-	reset := testNow.Add(time.Hour)
+	reset, weekly, elapsed := testNow.Add(time.Hour), testNow.Add(48*time.Hour), testNow.Add(-time.Minute)
 	nano := func(at time.Time) string { return at.UTC().Format(time.RFC3339Nano) }
-	windows := func(used float64, reset time.Time) string {
-		return fmt.Sprintf(`[{"id":"five_hour","minutes":300,"used_percent":%v,"resets_at":%q}]`, used, nano(reset))
+	short := func(used float64, reset time.Time) Window {
+		return Window{ID: "five_hour", Minutes: 300, Used: used, ResetsAt: reset}
 	}
-	// claudeLive is a stock remote completion with its provider receipt.
-	claudeLive := func(used float64, at time.Time) string {
-		return fmt.Sprintf(`{"source":"cache","observed_at":%q,"windows":%s,"observation":{"delivery":"remote_response","time_basis":"client_response","at":%q,"claude_provider_received_at":%q}}`,
-			nano(at.Truncate(time.Second)), windows(used, reset.Add(500*time.Millisecond)), nano(at), nano(at))
+	long := func(used float64, reset time.Time) Window {
+		return Window{ID: "seven_day", Minutes: 10080, Used: used, ResetsAt: reset}
 	}
-	claudeReplay := func(used float64, at time.Time) string {
-		return fmt.Sprintf(`{"source":"cache","observed_at":%q,"windows":%s,"observation":{"delivery":"cache_replay","time_basis":"unknown","claude_provider_received_at":%q}}`,
-			nano(at.Truncate(time.Second)), windows(used, reset), nano(at))
+	// usage renders a CLI usage object; an unknown reset is omitted as the CLI does.
+	usage := func(source string, observedAt time.Time, observation string, windows []Window) string {
+		rendered := make([]string, len(windows))
+		for i, w := range windows {
+			rendered[i] = fmt.Sprintf(`{"id":%q,"minutes":%d,"used_percent":%v`, w.ID, w.Minutes, w.Used)
+			if !w.ResetsAt.IsZero() {
+				rendered[i] += fmt.Sprintf(`,"resets_at":%q`, nano(w.ResetsAt))
+			}
+			rendered[i] += "}"
+		}
+		return fmt.Sprintf(`{"source":%q,"observed_at":%q,"windows":[%s],"observation":%s}`,
+			source, nano(observedAt), strings.Join(rendered, ","), observation)
 	}
-	unknownReplay := func(used float64, at time.Time) string {
-		return fmt.Sprintf(`{"source":"cache","observed_at":%q,"windows":%s,"observation":{"delivery":"cache_replay","time_basis":"unknown"}}`,
-			nano(at), windows(used, reset))
+	replay := func(fields string) string {
+		return `{"delivery":"cache_replay","time_basis":"unknown"` + fields + "}"
 	}
-	codexLive := func(used float64, at time.Time) string {
-		return fmt.Sprintf(`{"source":"app_server","observed_at":%q,"windows":%s,"observation":{"delivery":"remote_response","time_basis":"client_response","at":%q}}`,
-			nano(at.Truncate(time.Second)), windows(used, reset.Add(500*time.Millisecond)), nano(at))
+	// A stock Claude remote completion carries its provider receipt beside the response time.
+	claudeLive := func(at time.Time, windows ...Window) string {
+		return usage("cache", at.Truncate(time.Second), fmt.Sprintf(`{"delivery":"remote_response","time_basis":"client_response","at":%q,"claude_provider_received_at":%q}`, nano(at), nano(at)), windows)
 	}
-	codexReplay := func(used float64, at time.Time) string {
-		return fmt.Sprintf(`{"source":"cache","observed_at":%q,"windows":%s,"observation":{"delivery":"cache_replay","time_basis":"unknown","app_server_received_at":%q}}`,
-			nano(at), windows(used, reset), nano(at))
+	claudeBareLive := func(at time.Time, windows ...Window) string {
+		return usage("cache", at.Truncate(time.Second), fmt.Sprintf(`{"delivery":"remote_response","time_basis":"client_response","at":%q}`, nano(at)), windows)
+	}
+	claudeReplay := func(at time.Time, windows ...Window) string {
+		return usage("cache", at.Truncate(time.Second), replay(fmt.Sprintf(`,"claude_provider_received_at":%q`, nano(at))), windows)
+	}
+	unknownReplay := func(at time.Time, windows ...Window) string { return usage("cache", at, replay(""), windows) }
+	codexLive := func(at time.Time, windows ...Window) string {
+		return usage("app_server", at.Truncate(time.Second), fmt.Sprintf(`{"delivery":"remote_response","time_basis":"client_response","at":%q}`, nano(at)), windows)
+	}
+	codexReplay := func(at time.Time, windows ...Window) string {
+		return usage("cache", at, replay(fmt.Sprintf(`,"app_server_received_at":%q`, nano(at))), windows)
 	}
 	// rollout is a Codex rollout record; fileAt is the file modification time.
-	rollout := func(source, delivery string, used float64, recordedAt time.Time, fileAt time.Time) string {
-		recorded := ""
+	rollout := func(source string, recordedAt, fileAt time.Time, windows ...Window) string {
+		delivery, recorded := "cache_replay", ""
+		if source == "local" {
+			delivery = "local_file"
+		}
 		if !recordedAt.IsZero() {
 			recorded = fmt.Sprintf(`,"recorded_at":%q`, nano(recordedAt))
 		}
-		return fmt.Sprintf(`{"source":%q,"observed_at":%q,"windows":%s,"observation":{"delivery":%q,"time_basis":"unknown"%s}}`,
-			source, nano(fileAt.Truncate(time.Second)), windows(used, reset), delivery, recorded)
+		return usage(source, fileAt.Truncate(time.Second), fmt.Sprintf(`{"delivery":%q,"time_basis":"unknown"%s}`, delivery, recorded), windows)
 	}
-	fallback := `,"statusline_fallback":{"window":{"id":"seven_day","minutes":10080,"used_percent":9,"resets_at":"2026-11-18T09:00:00Z"},"observed_at":"2026-11-16T08:50:00Z"}}`
-	withFallback := func(usage string) string { return strings.TrimSuffix(usage, "}") + fallback }
+	withFallback := func(usage string) string {
+		return strings.TrimSuffix(usage, "}") + fmt.Sprintf(`,"statusline_fallback":{"window":{"id":"seven_day","minutes":10080,"used_percent":9,"resets_at":%q},"observed_at":%q}}`, nano(weekly), nano(testNow.Add(-10*time.Minute)))
+	}
+	watchShort, listingShort := short(40, reset), short(30, reset)
 	for _, tc := range []struct {
 		name, tool, watch, listing string
-		// watchShown: the watch measurement and its history are displayed.
-		watchFirst, watchShown bool
-		editWatch              func(*quotaAccount)
-		editListing            func(map[string]any)
-		want                   float64
-		check                  func(*testing.T, Account)
+		// steps applies W (watch) and L (listing) in order; the default is "WL".
+		steps       string
+		editWatch   func(*quotaAccount)
+		editListing func(map[string]any)
+		want        []float64
+		// watchHistory: the watch measurement is displayed with its own history.
+		watchHistory bool
+		check        func(*testing.T, Account)
 	}{
 		// Claude provider receipts keep their sub-second order within one rounded second.
-		{name: "claude completion after an older replay in its second", watchShown: true, tool: "claude", watch: claudeLive(40, late), listing: claudeReplay(30, early), want: 40},
-		{name: "claude replay received later in the same second", tool: "claude", watch: claudeLive(40, late), listing: claudeReplay(30, later), want: 30},
-		{name: "claude replay received at the same time", tool: "claude", watch: claudeLive(40, late), listing: claudeReplay(30, late), want: 30},
-		{name: "watch after the older listing", watchShown: true, tool: "claude", watch: claudeLive(40, late), listing: claudeReplay(30, early), watchFirst: true, want: 40},
-		{name: "unknown cached provenance", tool: "claude", watch: claudeLive(40, late), listing: unknownReplay(30, second.Add(-time.Minute)), want: 30},
+		{name: "claude completion after an older replay in its second", tool: "claude", watch: claudeLive(late, watchShort), listing: claudeReplay(early, listingShort), want: []float64{40}, watchHistory: true},
+		{name: "claude replay received later in the same second", tool: "claude", watch: claudeLive(late, watchShort), listing: claudeReplay(later, listingShort), want: []float64{30}},
+		{name: "claude replay received at the same time", tool: "claude", watch: claudeLive(late, watchShort), listing: claudeReplay(late, listingShort), want: []float64{30}},
+		{name: "claude completion without its provider receipt", tool: "claude", watch: claudeBareLive(late, watchShort), listing: claudeReplay(early, listingShort), want: []float64{30}},
+		{name: "unknown cached provenance", tool: "claude", watch: claudeLive(late, watchShort), listing: unknownReplay(second.Add(-time.Minute), listingShort), want: []float64{30}},
+		{name: "listing before the watch", tool: "claude", steps: "LW", watch: claudeLive(late, watchShort), listing: claudeReplay(early, listingShort), want: []float64{40}, watchHistory: true},
+		{name: "listing around the watch", tool: "claude", steps: "LWL", watch: claudeLive(late, watchShort), listing: claudeReplay(early, listingShort), want: []float64{40}, watchHistory: true},
 		{
-			name: "same windows with a later listing receipt", tool: "claude", watch: claudeReplay(40, late), listing: claudeReplay(40, later), want: 40,
+			name: "same windows with a later listing receipt", tool: "claude", watch: claudeReplay(late, watchShort), listing: claudeReplay(later, watchShort), want: []float64{40},
 			check: func(t *testing.T, row Account) {
 				if got := row.Usage.Observation.claudeProviderAt(); !got.Equal(later) {
 					t.Fatalf("displayed receipt %v, want the later listing receipt %v", got, later)
@@ -875,7 +898,7 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 			},
 		},
 		{
-			name: "same windows with an earlier listing receipt", tool: "claude", watch: claudeReplay(40, late), listing: claudeReplay(40, early), want: 40,
+			name: "same windows with an earlier listing receipt", tool: "claude", watch: claudeReplay(late, watchShort), listing: claudeReplay(early, watchShort), want: []float64{40}, watchHistory: true,
 			check: func(t *testing.T, row Account) {
 				if got := row.Usage.Observation.claudeProviderAt(); !got.Equal(late) {
 					t.Fatalf("displayed receipt %v, want the watch receipt %v", got, late)
@@ -883,7 +906,8 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 			},
 		},
 		{
-			name: "newer measurement leaves the listing diagnosis", watchShown: true, tool: "claude", watch: claudeReplay(40, late), listing: claudeReplay(30, early), want: 40,
+			name: "repeated listing after a newer measurement with a diagnosis", tool: "claude", steps: "WLL",
+			watch: claudeReplay(late, watchShort), listing: claudeReplay(early, listingShort), want: []float64{40}, watchHistory: true,
 			editWatch: func(row *quotaAccount) {
 				row.State, row.UnavailableReason = "unavailable", quotaSavedCredentialUnreadable
 			},
@@ -893,46 +917,60 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 				}
 			},
 		},
-		{name: "identical statusline fallback", watchShown: true, tool: "claude", watch: withFallback(claudeLive(40, late)), listing: withFallback(claudeReplay(30, early)), want: 40},
-		{name: "statusline fallback only in the listing", tool: "claude", watch: claudeLive(40, late), listing: withFallback(claudeReplay(30, early)), want: 30},
+		{
+			name: "same windows after a rejected watch request", tool: "claude", watch: claudeReplay(late, watchShort), listing: claudeReplay(early, watchShort), want: []float64{40},
+			editWatch: func(row *quotaAccount) {
+				row.State, row.RequestAuthentication = "request_failed", quotaRequestAuthRejected
+			},
+			check: func(t *testing.T, row Account) {
+				if row.RequestAuthentication != "" || row.QuotaState != "" {
+					t.Fatalf("old watch rejection replaced the listing: state=%q authentication=%q", row.QuotaState, row.RequestAuthentication)
+				}
+			},
+		},
+		{name: "identical statusline fallback", tool: "claude", watch: withFallback(claudeLive(late, watchShort)), listing: withFallback(claudeReplay(early, listingShort)), want: []float64{40}, watchHistory: true},
+		{name: "statusline fallback only in the listing", tool: "claude", watch: claudeLive(late, watchShort), listing: withFallback(claudeReplay(early, listingShort)), want: []float64{30}},
 		// A live App Server row and the listing replay of a receipt compare by receipt time.
-		{name: "codex app server after an older receipt replay", watchShown: true, tool: "codex", watch: codexLive(40, late), listing: codexReplay(30, early), want: 40},
-		{name: "codex receipt replay received later", tool: "codex", watch: codexLive(40, late), listing: codexReplay(30, later), want: 30},
+		{name: "codex app server after an older receipt replay", tool: "codex", watch: codexLive(late, watchShort), listing: codexReplay(early, listingShort), want: []float64{40}, watchHistory: true},
+		{name: "codex receipt replay received later", tool: "codex", watch: codexLive(late, watchShort), listing: codexReplay(later, listingShort), want: []float64{30}},
 		{
-			name: "codex rollout record after an older cached record", watchShown: true, tool: "codex",
-			watch: rollout("local", "local_file", 40, late, testNow.Add(-30*time.Second)), listing: rollout("cache", "cache_replay", 30, early, second), want: 40,
+			name: "codex rollout record after an older cached record", tool: "codex", want: []float64{40}, watchHistory: true,
+			watch: rollout("local", late, testNow.Add(-30*time.Second), watchShort), listing: rollout("cache", early, second, listingShort),
 		},
 		{
-			name: "codex file times without record times", tool: "codex",
-			watch: rollout("local", "local_file", 40, time.Time{}, testNow.Add(-30*time.Second)), listing: rollout("cache", "cache_replay", 30, time.Time{}, second), want: 30,
+			name: "codex file times without record times", tool: "codex", want: []float64{30},
+			watch: rollout("local", time.Time{}, testNow.Add(-30*time.Second), watchShort), listing: rollout("cache", time.Time{}, second, listingShort),
 		},
-		{name: "codex app server against a rollout record", tool: "codex", watch: codexLive(40, late), listing: rollout("cache", "cache_replay", 30, early, second), want: 30},
-		// The existing scope, reset and result checks still keep the listing.
+		{name: "codex app server against a rollout record", tool: "codex", watch: codexLive(late, watchShort), listing: rollout("cache", early, second, listingShort), want: []float64{30}},
+		// Window bounds are exact, and the replacement keeps every valid listing window.
 		{
-			name: "account recapture", tool: "claude", watch: claudeLive(40, late), listing: claudeReplay(30, early), want: 30,
+			name: "newer open window beside a retained elapsed window", tool: "codex", want: []float64{40, 9}, watchHistory: true,
+			watch: codexLive(late, watchShort, long(9, elapsed)), listing: codexReplay(early, listingShort, long(8, elapsed)),
+		},
+		{name: "codex reset one second later", tool: "codex", watch: codexLive(late, watchShort), listing: codexReplay(early, short(30, reset.Add(time.Second))), want: []float64{30}},
+		{name: "claude reset half a second later", tool: "claude", watch: claudeLive(late, watchShort), listing: claudeReplay(early, short(30, reset.Add(500*time.Millisecond))), want: []float64{30}},
+		{name: "unknown listing reset", tool: "claude", watch: claudeLive(late, watchShort), listing: claudeReplay(early, short(30, time.Time{})), want: []float64{30}},
+		{name: "window only in the listing", tool: "claude", watch: claudeLive(late, watchShort), listing: claudeReplay(early, listingShort, long(9, weekly)), want: []float64{30, 9}},
+		{name: "watch-only window with an unknown reset", tool: "claude", watch: claudeLive(late, watchShort, long(9, time.Time{})), listing: claudeReplay(early, listingShort), want: []float64{30}},
+		{name: "watch-only window with a known reset", tool: "claude", watch: claudeLive(late, watchShort, long(9, weekly)), listing: claudeReplay(early, listingShort), want: []float64{40, 9}, watchHistory: true},
+		// The existing scope and result checks still keep the listing.
+		{
+			name: "account recapture", tool: "claude", watch: claudeLive(late, watchShort), listing: claudeReplay(early, listingShort), want: []float64{30},
 			editListing: func(row map[string]any) { row["quota_generation"] = nano(testNow.Add(-time.Minute)) },
 		},
 		{
-			name: "changed credential", tool: "claude", watch: claudeLive(40, late), listing: claudeReplay(30, early), want: 30,
+			name: "changed credential", tool: "claude", watch: claudeLive(late, watchShort), listing: claudeReplay(early, listingShort), want: []float64{30},
 			editListing: func(row map[string]any) { row["credential"] = "stale" },
 		},
 		{
-			name: "credential change", tool: "codex", watch: codexReplay(40, late), listing: codexReplay(30, early), want: 30,
+			name: "credential change", tool: "codex", watch: codexReplay(late, watchShort), listing: codexReplay(early, listingShort), want: []float64{30},
 			editWatch: func(row *quotaAccount) { row.State = "credential_changed" },
 		},
 		{
-			name: "rejected request authentication", tool: "claude", watch: claudeReplay(40, late), listing: claudeReplay(30, early), want: 30,
+			name: "rejected request authentication", tool: "claude", watch: claudeReplay(late, watchShort), listing: claudeReplay(early, listingShort), want: []float64{30},
 			editWatch: func(row *quotaAccount) { row.RequestAuthentication = quotaRequestAuthRejected },
 		},
-		{
-			name: "later reset", tool: "claude", watch: claudeLive(40, late), want: 30,
-			listing: strings.Replace(claudeReplay(30, early), nano(reset), nano(reset.Add(2500*time.Millisecond)), 1),
-		},
-		{
-			name: "window only in the listing", tool: "claude", watch: claudeLive(40, late), want: 30,
-			listing: strings.Replace(claudeReplay(30, early), `}],"observation"`, `},{"id":"seven_day","minutes":10080,"used_percent":9,"resets_at":"2026-11-18T09:00:00Z"}],"observation"`, 1),
-		},
-		{name: "empty result", tool: "codex", watch: codexLive(40, late), listing: `{"source":"cache","observed_at":"2026-11-16T08:58:00Z","windows":[]}`, want: -1},
+		{name: "empty result", tool: "codex", watch: codexLive(late, watchShort), listing: unknownReplay(second), want: nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
@@ -941,9 +979,9 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 			a.collectionState = "collecting"
 			selection := []globalSelection{{Tool: tc.tool, Mode: "shared", Account: "main"}}
 			isolated, active := []isolatedSelection{}, true
-			// withUsage puts a CLI usage object on a marshaled row.
-			withUsage := func(row any, usage string, edit func(map[string]any)) map[string]any {
-				raw, err := json.Marshal(row)
+			// row marshals a typed row and puts the CLI usage object on it.
+			row := func(typed any, usage string, edit func(map[string]any)) map[string]any {
+				raw, err := json.Marshal(typed)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -957,6 +995,13 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 				}
 				return fields
 			}
+			marshal := func(v any) []byte {
+				raw, err := json.Marshal(v)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return raw
+			}
 			watch := quotaAccount{
 				Tool: tc.tool, Name: "main", Active: &active, Credential: "ok", State: "sampled", QuotaGeneration: generation,
 				Forecasts: []Forecast{},
@@ -964,57 +1009,52 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 			if tc.editWatch != nil {
 				tc.editWatch(&watch)
 			}
-			snapshot, err := json.Marshal(map[string]any{
+			snapshot := marshal(map[string]any{
 				"schema_version": 1, "event": "snapshot", "phase": "complete", "observed_at": testNow, "selection_state": "known",
 				"global_isolated": isolated, "global_selection": selection,
-				"accounts": []any{withUsage(watch, tc.watch, func(row map[string]any) {
-					row["quota_history"] = json.RawMessage(fmt.Sprintf(`[{"id":"five_hour","minutes":300,"latest_resets_at":%q,"trend":[{"observed_at":%q,"used_percent":40}]}]`, nano(reset), nano(late)))
+				"accounts": []any{row(watch, tc.watch, func(fields map[string]any) {
+					fields["quota_history"] = json.RawMessage(fmt.Sprintf(`[{"id":"five_hour","minutes":300,"latest_resets_at":%q,"trend":[{"observed_at":%q,"used_percent":40}]}]`, nano(reset), nano(late)))
 				})},
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			read, err := decodeQuota(snapshot)
-			if err != nil {
-				t.Fatalf("watch JSON rejected: %v\n%s", err, snapshot)
-			}
-			listingRow := Account{Tool: tc.tool, Name: "main", Active: true, Credential: "ok", QuotaGeneration: generation}
-			listing, err := json.Marshal(map[string]any{
+			listing := marshal(map[string]any{
 				"schema_version": 1, "global_isolated": isolated, "global_selection": selection,
-				"accounts": []any{withUsage(listingRow, tc.listing, tc.editListing)},
+				"accounts": []any{row(Account{Tool: tc.tool, Name: "main", Active: true, Credential: "ok", QuotaGeneration: generation}, tc.listing, tc.editListing)},
 			})
-			if err != nil {
-				t.Fatal(err)
+			steps := tc.steps
+			if steps == "" {
+				steps = "WL"
 			}
-			rows, err := decode(listing)
-			if err != nil {
-				t.Fatalf("listing JSON rejected: %v\n%s", err, listing)
+			for _, step := range steps {
+				// Each application decodes afresh, as each CLI read does.
+				if step == 'W' {
+					read, err := decodeQuota(snapshot)
+					if err != nil {
+						t.Fatalf("watch JSON rejected: %v\n%s", err, snapshot)
+					}
+					a.applyQuota(read)
+					continue
+				}
+				result, err := decodeAccountInventory(listing)
+				if err != nil {
+					t.Fatalf("listing JSON rejected: %v\n%s", err, listing)
+				}
+				a.applyAccountInventory(result, testNow)
 			}
-			applyWatch := func() { a.applyQuota(read) }
-			applyListing := func() {
-				a.applyAccountInventory(accountResult{accounts: rows, isolatedSelections: map[string]string{}}, testNow)
+			shown := a.Accounts[0]
+			var got []float64
+			if shown.Usage != nil {
+				for _, w := range shown.Usage.Windows {
+					got = append(got, w.Used)
+				}
 			}
-			if tc.watchFirst {
-				applyListing()
-				applyWatch()
-			} else {
-				applyWatch()
-				applyListing()
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("displayed %v, want %v: %+v", got, tc.want, shown.Usage)
 			}
-			row := a.Accounts[0]
-			got := -1.0
-			if row.Usage != nil && len(row.Usage.Windows) != 0 {
-				got = row.Usage.Windows[0].Used
-			}
-			if got != tc.want {
-				t.Fatalf("displayed %v%%, want %v%%: %+v", got, tc.want, row.Usage)
-			}
-			// A displayed watch measurement keeps its own history beside it.
-			if tc.watchShown != (len(row.QuotaHistory) == 1) {
-				t.Fatalf("history does not follow the displayed reading: %+v", row.QuotaHistory)
+			if tc.watchHistory != (len(shown.QuotaHistory) == 1) {
+				t.Fatalf("history does not follow the displayed reading: %+v", shown.QuotaHistory)
 			}
 			if tc.check != nil {
-				tc.check(t, row)
+				tc.check(t, shown)
 			}
 		})
 	}

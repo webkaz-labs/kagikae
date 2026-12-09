@@ -97,6 +97,8 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 		}
 		return en
 	}
+	invalidArguments := tr("invalid arguments; run with --help", "引数が正しくありません。--help で確認してください")
+	startupFailure := tr("kagikae Desktop could not start", "kagikae Desktop を起動できませんでした")
 	flags := flag.NewFlagSet("quota-desktop", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	binary := flags.String("kae-binary", "", tr("absolute kae path; enables resident quota collection, manual CLI reads and explicit switching", "kae の絶対パス。常駐中の使用率計測、手動取得と明示的な切替を有効化"))
@@ -127,7 +129,7 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 			flags.PrintDefaults()
 			return 0
 		}
-		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください"))
+		fmt.Fprintln(os.Stderr, invalidArguments)
 		return 2
 	}
 	summaryHelperSet, renderViewSet, binarySet, renderSet, activityDemoSet, activityProjectSet := false, false, false, false, false, false
@@ -174,9 +176,8 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 		return 2
 	}
 	if sessionListPilotSet {
-		invalid := tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください")
 		if !*sessionListPilot || runtime.GOOS != "darwin" || flags.NFlag() != 1 || flags.NArg() != 0 || !pilotInputAvailable(stdin) {
-			fmt.Fprintln(os.Stderr, invalid)
+			fmt.Fprintln(os.Stderr, invalidArguments)
 			return 2
 		}
 		pilot := parseClaudeSessionListPilot(stdin, japanese)
@@ -186,31 +187,30 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 		}
 		defer pilot.Close()
 		if err := startClaudeSessionListPilot(pilot, tr); err != nil {
-			fmt.Fprintln(os.Stderr, tr("kagikae Desktop could not start", "kagikae Desktop を起動できませんでした"))
+			fmt.Fprintln(os.Stderr, startupFailure)
 			return 1
 		}
 		return 0
 	}
 	if *parentPilot {
-		invalid := tr("invalid prototype arguments; run with --help", "引数が正しくありません。--help で確認してください")
 		if flags.NFlag() != 1 || flags.NArg() != 0 || !pilotInputAvailable(stdin) {
-			fmt.Fprintln(os.Stderr, invalid)
+			fmt.Fprintln(os.Stderr, invalidArguments)
 			return 2
 		}
 		a := parseClaudeParentPilot(stdin, japanese)
 		if a == nil {
-			fmt.Fprintln(os.Stderr, invalid)
+			fmt.Fprintln(os.Stderr, invalidArguments)
 			return 2
 		}
 		defer a.Close()
 		if err := startParentPilot(a, tr); err != nil {
-			fmt.Fprintln(os.Stderr, tr("kagikae Desktop could not start", "kagikae Desktop を起動できませんでした"))
+			fmt.Fprintln(os.Stderr, startupFailure)
 			return 1
 		}
 		return 0
 	}
 	if (*renderView != "overview" && *renderView != "management") || (*renderView != "overview" && *render == "") || flags.NArg() != 0 || *width < 360 || *width > 1600 || *height < 300 || *height > 1200 {
-		fmt.Fprintln(os.Stderr, tr("invalid prototype arguments", "引数が正しくありません"))
+		fmt.Fprintln(os.Stderr, invalidArguments)
 		return 2
 	}
 	if (*parentObservation || *sessionListObservation) && (runtime.GOOS != "darwin" || *binary == "" || *activityCurrent || activityDemoSet || summaryHelperSet || renderSet || renderViewSet || !pilotInputAvailable(stdin)) {
@@ -393,7 +393,7 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 		}
 	})
 	if err := runNativeApp(tr("en", "ja")); err != nil {
-		fmt.Fprintln(os.Stderr, tr("kagikae Desktop could not start", "kagikae Desktop を起動できませんでした"))
+		fmt.Fprintln(os.Stderr, startupFailure)
 		return 1
 	}
 	return 0

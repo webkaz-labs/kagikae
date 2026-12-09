@@ -216,7 +216,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 			local.displayWindows = reading.Windows
 		}
 		if provider.CapturedAt.Equal(acc.CapturedAt) {
-			local.statuslineComparison = currentClaudeStatuslineComparison(provider, local, now)
+			local.claudeDisplay = currentClaudeStatuslineComparison(provider, local, now)
 		}
 
 		if reading.Omitted == nil && !conflicted && !acc.CapturedAt.IsZero() &&
@@ -226,7 +226,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 				cache.upsert(provider)
 				view := cachedUsageView(provider, provider.Windows, now)
 				view.statuslineFallback = fallback
-				view.statuslineComparison = local.statuslineComparison
+				view.claudeDisplay = local.claudeDisplay
 				view.statuslineResets = previous.statuslineResets
 				views[key] = view
 				continue
@@ -247,8 +247,8 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 			})) {
 				if previous.Source == "" && omitted != nil {
 					views[key] = cachedUsageView(cached, cached.Windows, now).withStatusline(usageView{statuslineOmitted: omitted})
-				} else if local.statuslineComparison != nil {
-					previous.statuslineComparison = local.statuslineComparison
+				} else if local.claudeDisplay != nil {
+					previous.claudeDisplay = local.claudeDisplay
 					views[key] = previous
 				}
 				continue
@@ -299,15 +299,14 @@ func (provider usageView) withStatusline(local usageView) usageView {
 	provider.statuslineFallback = local.fallbackFor(provider.Windows)
 	provider.statuslineOmitted = local.statuslineOmitted
 	provider.statuslineResets = local.statuslineResets
-	if provider.Delivery == constants.UsageDeliveryCacheReplay {
-		provider.statuslineComparison = local.statuslineComparison
+	if provider.Delivery == constants.UsageDeliveryCacheReplay && !local.claudeDisplay.isReplay() {
+		provider.claudeDisplay = local.claudeDisplay
 	}
 	return provider
 }
 
 func (v usageView) withoutClaudeProviderReplay() usageView {
-	v.statuslineReplay = nil
-	v.statuslineComparison = nil
+	v.claudeDisplay = nil
 	if v.cacheOrigin != constants.UsageOriginRemote {
 		return v
 	}
@@ -404,7 +403,7 @@ func (provider usageView) withClaudeStatusline(local usageView, verified bool, r
 			provider.Windows = displayWindows
 			comparison = provider.withStatusline(local)
 		}
-		result.statuslineComparison = &comparison
+		result.claudeDisplay = &claudeQuotaDisplay{reading: comparison}
 	}
 	return result
 }
@@ -415,9 +414,38 @@ func newerMatchingClaudeWindow(provider usagelimit.Window, local []usagelimit.Wi
 		slices.ContainsFunc(local, func(w usagelimit.Window) bool { return sameClaudeStatuslinePeriod(provider, w, now) })
 }
 
+// claudeQuotaDisplay holds the single presentation chosen by reconciliation.
+// Keep the primary reading on usageView for acquisition, picks and forecasting.
+type claudeQuotaDisplay struct {
+	reading usageView
+	replay  bool
+}
+
+func (display *claudeQuotaDisplay) isReplay() bool {
+	return display != nil && display.replay
+}
+
+func (v usageView) forQuotaList(now time.Time) usageView {
+	display := v.claudeDisplay
+	if display == nil || display.reading.ObservedAt.After(now) {
+		return v
+	}
+	if !display.replay || !v.statusline {
+		return display.reading
+	}
+	windows := usagelimit.Fresh(display.reading.Windows, now)
+	fillsOmission := v.statuslineOmitted != nil && slices.ContainsFunc(windows, func(w usagelimit.Window) bool {
+		return w.ID == v.statuslineOmitted.ID
+	})
+	if fillsOmission || len(unresolvedStatuslineConflicts(v.Conflicts, windows)) < len(v.Conflicts) {
+		return display.reading
+	}
+	return v
+}
+
 // Compare current verified receipts for rendering without changing which
 // observation supplies quota picks, acquisition or forecasts.
-func currentClaudeStatuslineComparison(entry usageEntry, local usageView, now time.Time) *usageView {
+func currentClaudeStatuslineComparison(entry usageEntry, local usageView, now time.Time) *claudeQuotaDisplay {
 	if len(local.Conflicts) != 0 || local.statuslineOmission != nil || !verifiedClaudeReceipt(entry, now) || usageOld(entry.ResponseAt, now) {
 		return nil
 	}
@@ -432,13 +460,13 @@ func currentClaudeStatuslineComparison(entry usageEntry, local usageView, now ti
 			}
 			replay.Windows = usagelimit.Normalize(replay.Windows)
 		}
-		return &replay
+		return &claudeQuotaDisplay{reading: replay}
 	}
 	if slices.ContainsFunc(local.Windows, func(callback usagelimit.Window) bool {
 		return !local.statuslineWindowAt[callback.ID].IsZero() &&
 			slices.ContainsFunc(entry.Windows, func(w usagelimit.Window) bool { return w.ID == callback.ID })
 	}) {
-		return &local
+		return &claudeQuotaDisplay{reading: local}
 	}
 	return nil
 }

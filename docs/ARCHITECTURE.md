@@ -82,6 +82,11 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
 - `cmd` owns flag parsing, report construction, and output. Nothing below
   `cmd` prints.
 - Adapters never import `cmd`. They expose typed results; `cmd` renders them.
+- Claude quota reconciliation puts one display candidate on the account's
+  `usageView`. Listings and the watch read that candidate. `quota list`
+  checks whether a replay can replace the current reading in its report.
+  Picks read the primary usage, and the watch retains a forecast only
+  against its original observations. See [Claude statusline input](CLI.md#claude-statusline-input).
 - `artifact` is the single place that knows how to capture/apply the three
   artifact kinds. Adapters declare *which* artifacts exist for a tool and
   platform; they do not duplicate IO logic.

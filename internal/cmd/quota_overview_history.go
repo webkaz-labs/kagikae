@@ -221,7 +221,7 @@ func (entry usageEntry) projectClaudeConfigReceipt(acc account.Account, local, p
 			break
 		}
 	}
-	local.statuslineReplay = &provider
+	local.claudeDisplay = &claudeQuotaDisplay{reading: provider, replay: true}
 	return local, true
 }
 

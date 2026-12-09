@@ -556,7 +556,8 @@ func TestListingClaudeWindowGapFollowsCurrentStatusline(t *testing.T) {
 			ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 92, ResetsAt: now.Add(time.Hour),
 		}},
 	}
-	view := usageView{Windows: slices.Clone(replay.Windows), statuslineReplay: &replay}
+	display := &claudeQuotaDisplay{reading: replay, replay: true}
+	view := usageView{Windows: slices.Clone(replay.Windows), claudeDisplay: display}
 	if listingClaudeWindowGap(view, now) {
 		t.Fatal("the current independent statusline window already answers the gap")
 	}
@@ -566,7 +567,7 @@ func TestListingClaudeWindowGapFollowsCurrentStatusline(t *testing.T) {
 			{ID: constants.UsageWindowFiveHour, ResetsAt: now.Add(time.Hour)},
 			{ID: constants.UsageWindowSevenDay, ResetsAt: now.Add(24 * time.Hour)},
 		},
-		statuslineReplay: &conflictedReplay,
+		claudeDisplay: &claudeQuotaDisplay{reading: conflictedReplay, replay: true},
 	}
 	if !listingClaudeWindowGap(conflicted, now) {
 		t.Fatal("previous values cannot satisfy a fresh statusline conflict")
@@ -576,7 +577,7 @@ func TestListingClaudeWindowGapFollowsCurrentStatusline(t *testing.T) {
 		t.Fatal("an omitted primary window still needs a refresh")
 	}
 	view.statuslineOmitted = replay.statuslineFallback
-	replay.Windows[0], replay.statuslineFallback = replay.statuslineFallback.Window, &statuslineFallback{Window: replay.Windows[0]}
+	display.reading.Windows[0], display.reading.statuslineFallback = replay.statuslineFallback.Window, &statuslineFallback{Window: replay.Windows[0]}
 	if !listingClaudeWindowGap(view, now) {
 		t.Fatal("a replay providing the omitted window still needs a refresh")
 	}

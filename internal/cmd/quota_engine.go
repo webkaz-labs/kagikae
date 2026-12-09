@@ -1457,15 +1457,17 @@ func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bo
 }
 
 func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {
-	comparison := view.statuslineComparison
-	if comparison != nil {
+	display := view.claudeDisplay
+	compared := display != nil && !display.replay
+	if compared {
+		comparison := display.reading
 		// Keep a retained forecast only if it still describes the displayed
 		// primary windows. Carry the comparison's independent sibling below.
 		if comparison.ObservedAt.After(prior.responseAt) ||
 			!sameUsageWindows(usagelimit.Fresh(comparison.Windows, now), usagelimit.Fresh(prior.usage.Windows, now)) {
 			return false
 		}
-		view = *comparison
+		view = comparison
 	}
 	if prior.responseAt.After(prior.snapshotAt) || now.Before(prior.snapshotAt) ||
 		now.Sub(prior.responseAt) >= usagelimit.ForecastMaxAge ||
@@ -1481,7 +1483,7 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 	conflicts, _ := quotaConflictsThrough(unresolvedStatuslineConflicts(view.Conflicts, view.Windows), now)
 	for _, w := range prior.usage.Windows {
 		conflicted := slices.ContainsFunc(conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == w.ID })
-		if !conflicted && (w.ResetsAt.After(now) || comparison != nil && w.ResetsAt.IsZero()) {
+		if !conflicted && (w.ResetsAt.After(now) || compared && w.ResetsAt.IsZero()) {
 			windows = append(windows, w)
 			live[quotaWindowKey{w.ID, w.Minutes}] = w
 		}

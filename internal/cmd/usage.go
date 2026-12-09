@@ -62,8 +62,7 @@ type usageView struct {
 	statuslineOmission    *statuslineFallback
 	statuslineResets      []quotaPreviousPeriod
 	claudeReplay          claudeReceiptReplay
-	statuslineReplay      *usageView
-	statuslineComparison  *usageView
+	claudeDisplay         *claudeQuotaDisplay
 	statuslineLaterReset  bool
 	hasElapsedCodexWindow bool
 	displayWindows        []usagelimit.Window
@@ -111,10 +110,8 @@ func cachedUsageView(entry usageEntry, fresh []usagelimit.Window, now time.Time)
 }
 
 func (v usageView) report() *usageJSON {
-	if v.statuslineReplay != nil {
-		v = *v.statuslineReplay
-	} else if v.statuslineComparison != nil {
-		v = *v.statuslineComparison
+	if display := v.claudeDisplay; display != nil {
+		v = display.reading
 	}
 	windows := v.Windows
 	if len(v.displayWindows) != 0 {
@@ -434,7 +431,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 			}
 			continue
 		}
-		if !local.empty() || local.statuslineOmission != nil || len(local.Conflicts) != 0 || local.statuslineReplay != nil {
+		if !local.empty() || local.statuslineOmission != nil || len(local.Conflicts) != 0 || local.claudeDisplay.isReplay() {
 			continue
 		}
 		entry, found := cache.byAccount(acc.Tool, acc.Name)
@@ -535,9 +532,9 @@ func listingClaudeWindowGap(view usageView, now time.Time) bool {
 	if len(view.Conflicts) > 0 {
 		return true
 	}
-	if replay := view.statuslineReplay; replay != nil && view.statuslineOmitted == nil {
-		windows := replay.Windows
-		if fallback := replay.statuslineFallback; fallback != nil && !fallback.PriorCallback &&
+	if display := view.claudeDisplay; display.isReplay() && view.statuslineOmitted == nil {
+		windows := display.reading.Windows
+		if fallback := display.reading.statuslineFallback; fallback != nil && !fallback.PriorCallback &&
 			(fallback.ResetsAt.IsZero() || fallback.ResetsAt.After(now)) {
 			windows = append(slices.Clone(windows), fallback.Window)
 		}
@@ -577,7 +574,7 @@ func replayCachedUsage(views map[toolAccount]usageView, captured []account.Accou
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
 		view := views[key]
-		if !view.empty() || len(view.Conflicts) != 0 || view.statuslineReplay != nil {
+		if !view.empty() || len(view.Conflicts) != 0 || view.claudeDisplay.isReplay() {
 			continue
 		}
 		if entry, ok := cache.byAccount(acc.Tool, acc.Name); ok {
@@ -766,15 +763,16 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 				continue
 			}
 		}
-		if replay, valid := reconcileClaudeProviderReading(entry, local, now); local.statuslineComparison == nil && valid {
-			// Acquisition uses the current statusline alongside its display replay.
-			local.statuslineReplay = &replay
-			views[key] = local
-			cache.upsert(entry)
-			if saved != nil {
-				saved.cache.upsert(entry)
+		if local.claudeDisplay == nil {
+			if replay, valid := reconcileClaudeProviderReading(entry, local, now); valid {
+				local.claudeDisplay = &claudeQuotaDisplay{reading: replay, replay: true}
+				views[key] = local
+				cache.upsert(entry)
+				if saved != nil {
+					saved.cache.upsert(entry)
+				}
+				continue
 			}
-			continue
 		}
 		if !quotaRemoteCacheCurrent(entry, now) {
 			continue

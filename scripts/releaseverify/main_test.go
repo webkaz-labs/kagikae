@@ -144,6 +144,14 @@ func TestVerificationStageOrder(t *testing.T) {
 			fixture(t, dir, "")
 			attestations := 0
 			names, _ := archivesFor(testTag)
+			attested := map[string]string{}
+			for _, name := range names {
+				data, err := os.ReadFile(filepath.Join(dir, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				attested[name] = fmt.Sprintf("%x", sha256.Sum256(data))
+			}
 			downloaded := false
 			executed := false
 			installer := false
@@ -180,6 +188,8 @@ func TestVerificationStageOrder(t *testing.T) {
 						t.Fatalf("native version must use canonical isolation: args=%q env=%q cwd=%q", args, env, cwd)
 					}
 					executed = true
+					// The executed payload can rewrite staging; the receipt must not follow.
+					fixtureArchives(t, dir, testTag, "", []byte("replaced after attestation"))
 					if attestations != 4 {
 						t.Fatal("binary executed before all attestations")
 					}
@@ -227,16 +237,12 @@ func TestVerificationStageOrder(t *testing.T) {
 			if failure == "" && got.Status != "success" {
 				t.Fatal(got)
 			}
-			if failure == "" {
-				for _, name := range got.Archives {
-					data, err := os.ReadFile(filepath.Join(dir, name))
-					if err != nil || got.ArchiveSHA256[name] != fmt.Sprintf("%x", sha256.Sum256(data)) {
-						t.Fatalf("archive digest receipt %v for %s: %v", got.ArchiveSHA256, name, err)
-					}
-				}
-				if len(got.ArchiveSHA256) != len(got.Archives) {
-					t.Fatalf("archive digest receipt %v", got.ArchiveSHA256)
-				}
+			want := attested
+			if failure != "" {
+				want = nil
+			}
+			if !reflect.DeepEqual(got.ArchiveSHA256, want) {
+				t.Fatalf("archive digest receipt %v; want %v", got.ArchiveSHA256, want)
 			}
 			if failure == "attestation" {
 				if executed || installer {

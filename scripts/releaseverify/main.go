@@ -255,6 +255,12 @@ func verify(tag, repo, dir, system, arch string, run commandFunc) (result, error
 			}
 		}
 	}
+	// Capture the receipt before any payload or installer runs with write
+	// access to dir; it is reported only on overall success.
+	digests, err := verifiedDigests(dir, names)
+	if err != nil {
+		return result{}, err
+	}
 	payload, err := readArchive(filepath.Join(dir, native), true)
 	if err != nil {
 		return result{}, err
@@ -287,10 +293,6 @@ func verify(tag, repo, dir, system, arch string, run commandFunc) (result, error
 		if os.Getenv("KAE_RELEASE_VERIFY_FRESH") == "1" {
 			consumer += "; isolated zero-age release policy"
 		}
-	}
-	digests, err := verifiedDigests(dir, names)
-	if err != nil {
-		return result{}, err
 	}
 	return result{Status: "success", Tag: tag, Archives: names, ArchiveSHA256: digests, NativeVersion: strings.TrimSpace(version), Installer: "verified-assets fixture", Packslip: packslip, Toolchain: toolchain, Consumer: consumer}, nil
 }

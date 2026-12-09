@@ -263,6 +263,7 @@ printf '%s\000' "$1" > "$KAE_CLAUDE_BROWSER_PIPE"
 		cancel()
 	}
 	ok := <-opened
+	adapter.NotifyBrowserLoginWaitFinished(ctx)
 	if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
 		return err
 	}

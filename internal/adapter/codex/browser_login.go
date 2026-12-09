@@ -167,7 +167,9 @@ func exchangeOwnedLogin(ctx context.Context, wire *officialQuotaWire, loginType 
 		}
 		return OfficialQuotaPrincipal{}, errOfficialCodexQuota
 	}
-	if ctx.Err() != nil || !ownedLoginCompleted(wire, started.LoginID) || ctx.Err() != nil {
+	completed := ctx.Err() == nil && ownedLoginCompleted(wire, started.LoginID)
+	adapter.NotifyBrowserLoginWaitFinished(ctx)
+	if !completed || ctx.Err() != nil {
 		return OfficialQuotaPrincipal{}, errOfficialCodexQuota
 	}
 	after, err := wire.call(5, `{"id":5,"method":"account/read","params":{"refreshToken":false}}`)

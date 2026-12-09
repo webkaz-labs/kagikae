@@ -106,6 +106,7 @@ func TestVerifyClaudeBrowserLoginRemovesFileStore(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			storeMarker := filepath.Join(dir, "store")
+			waitMarker := filepath.Join(dir, "wait-finished")
 			binary := filepath.Join(dir, "claude")
 			loggedIn := "true"
 			if tc.missingLogin {
@@ -133,6 +134,7 @@ case "$*" in
         "$BROWSER" '` + fixtureBrowserAuthorize + `'
         ;;
     "auth status --json")
+        [ -f '` + waitMarker + `' ] || exit 3
         printf '%s\n' '{"loggedIn":` + loggedIn + `,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"fixture"'` + statusDirectory + `'}'
         ;;
     *) exit 2 ;;
@@ -143,6 +145,11 @@ esac
 			}
 			ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
 			defer stop()
+			ctx = adapter.WithBrowserLoginWaitFinished(ctx, func() {
+				if err := os.WriteFile(waitMarker, nil, 0o600); err != nil {
+					t.Error(err)
+				}
+			})
 			opened := false
 			got, err := VerifyBrowserLogin(ctx, binary, adapter.Env{GOOS: "darwin"}, func(_ context.Context, url string) error {
 				opened = true

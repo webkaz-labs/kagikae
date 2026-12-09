@@ -77,9 +77,10 @@ disposable home and separate `CLAUDE_CONFIG_DIR` and
 `CLAUDE_SECURESTORAGE_CONFIG_DIR` directories. A private `security`
 command reports the item absent on reads and refuses writes. This causes
 the verified CLI to save through its own file fallback. The adapter
-accepts an official HTTPS authorization URL with a loopback callback,
-checks subscription sign-in from the expected configuration directory and
-owner-only file permissions, then removes the temporary store. It returns the email and, when the new
+accepts an official HTTPS authorization URL with a loopback callback.
+It reports the end of the official login wait before checking subscription
+sign-in from the expected configuration directory and owner-only file
+permissions, then removes the temporary store. It returns the email and, when the new
 login contains a user and an organization, a digest for comparison with
 the registered capture.
 
@@ -434,8 +435,8 @@ time describes when kae obtained the windows. See
 [Browser login verification](CLI.md#codex-browser-login-verification) runs
 an owned stdio App Server with an empty temporary file-backed store. It
 checks the effective file store and backend configuration before starting
-login. After the matching browser completion event it also checks the
-official origin on the account read. Only a confirmed user and workspace can be
+login. It reports the end of the browser wait before the final account
+read, which also checks the official origin. Only a confirmed user and workspace can be
 compared to the registered capture.
 
 ### Live auth locations

@@ -122,25 +122,3 @@ func TestClaudeBrowserLoginReportsChromeApprovalWait(t *testing.T) {
 		})
 	}
 }
-
-// A scheduled background attempt never reports a visible approval wait.
-func TestScheduledClaudeBrowserLoginReportsNoChromeApproval(t *testing.T) {
-	app := testApp(t, nil)
-	configureBrowserVerificationFixture(t, app)
-	app.Config.Browser.Accounts[constants.ToolClaude] = app.Config.Browser.Accounts[constants.ToolCodex]
-	app.Env.LookPath = func(string) (string, error) { return "/fixture/bin/claude", nil }
-	dir := app.Paths.AccountDir(constants.ToolClaude, "main")
-	if err := account.Save(dir, account.Account{Tool: constants.ToolClaude, Name: "main", Identity: "you@example.com", CapturedAt: app.Now()}); err != nil {
-		t.Fatal(err)
-	}
-	ctx, stages := recordChromeApproval(t.Context())
-	stubChromeOpen(t, constants.ExitOK)
-	schedule := &scheduledBrowserRelogin{authorize: func(context.Context) bool { return true }, reserve: func(context.Context) error { return nil }}
-	_, _ = app.verifyClaudeBrowserRelogin(ctx, "main", app.reloginChromeProfile(constants.ToolClaude, "main"),
-		func(ctx context.Context, _ string, _ adapter.Env, open func(context.Context, string) error) (claude.BrowserLoginIdentity, error) {
-			return claude.BrowserLoginIdentity{}, open(ctx, "https://claude.ai/oauth/authorize?state=fixture")
-		}, false, nil, schedule, nil)
-	if len(*stages) != 0 {
-		t.Fatalf("a scheduled attempt reported %v", *stages)
-	}
-}

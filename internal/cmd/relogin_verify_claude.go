@@ -88,6 +88,7 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, pro
 		onHandoff = func() { infof("Approve the Claude login in the selected Chrome profile.") }
 	}
 	approval := &chromeApprovalWait{ctx: ctx}
+	ctx = adapter.WithBrowserLoginWaitFinished(ctx, approval.finish)
 	identity, err := run(ctx, binary, app.Env, func(ctx context.Context, url string) error {
 		opened = true
 		if scheduled != nil {

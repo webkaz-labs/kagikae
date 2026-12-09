@@ -156,12 +156,12 @@ func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, ru
 			if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
 				return codex.OfficialQuotaPrincipal{}, err
 			}
+			ctx = adapter.WithBrowserLoginWaitFinished(ctx, approval.finish)
 			var browserErr error
 			principal, err := run(ctx, binary, workdir, env, func(ctx context.Context, url string) error {
 				browserErr = opener(ctx, url, headless)
 				return browserErr
 			})
-			// The official login returned; its result is handled from here.
 			approval.finish()
 			if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
 				return principal, err

@@ -84,6 +84,10 @@ esac
 printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"other-login","success":false,"error":"PRIVATE"}}'
 printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"fixture-login","success":true,"error":null}}'
 expect '{"id":5,"method":"account/read","params":{"refreshToken":false}}'
+if [ "${KAE_FIXTURE_CHECK_WAIT-}" = yes ] && [ ! -f wait-finished ]; then
+    : > early-readback
+    exit 84
+fi
 if [ "$KAE_FIXTURE_MODE" = unknown-workspace ]; then
     printf '%s\n' '{"id":5,"result":{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":null}}'
 else
@@ -122,7 +126,12 @@ func TestVerifyBrowserLogin(t *testing.T) {
 			workdir := t.TempDir()
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
-			env := []string{"HOME=" + workdir, "CODEX_HOME=" + workdir, "KAE_FIXTURE_MODE=" + tc.mode}
+			env := []string{"HOME=" + workdir, "CODEX_HOME=" + workdir, "KAE_FIXTURE_MODE=" + tc.mode, "KAE_FIXTURE_CHECK_WAIT=yes"}
+			ctx = adapter.WithBrowserLoginWaitFinished(ctx, func() {
+				if err := os.WriteFile(filepath.Join(workdir, "wait-finished"), nil, 0o600); err != nil {
+					t.Error(err)
+				}
+			})
 			originalProbe := browserLoginCallbackAvailable
 			t.Cleanup(func() { browserLoginCallbackAvailable = originalProbe })
 			browserLoginCallbackAvailable = func(context.Context) bool { return tc.mode != "busy-callback" }
@@ -151,6 +160,9 @@ func TestVerifyBrowserLogin(t *testing.T) {
 			}
 			if _, err := os.Stat(filepath.Join(workdir, "unexpected")); !errors.Is(err, os.ErrNotExist) {
 				t.Fatal("the App Server received a request after a refusal")
+			}
+			if _, err := os.Stat(filepath.Join(workdir, "early-readback")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("the account read began before the browser wait ended")
 			}
 		})
 	}

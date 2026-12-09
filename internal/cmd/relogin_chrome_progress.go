@@ -9,8 +9,8 @@ const (
 )
 
 // chromeApprovalWait spans one official login attempt. The successful visible
-// Chrome open reports pending; finish reports the end only after pending, once
-// the official login returned and the caller starts handling its result.
+// Chrome open reports pending. Finish clears it at the end of the provider
+// wait, with a fallback when the verifier exits without reporting that phase.
 type chromeApprovalWait struct {
 	ctx     context.Context
 	pending bool

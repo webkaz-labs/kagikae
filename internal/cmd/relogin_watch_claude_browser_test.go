@@ -388,7 +388,11 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 					return claude.LoginDeadline{Reported: true, Latest: tc.deadline}, check(ctx)
 				},
 			}
-			err := worker.reloginManagedClaudeWithSchedule(t.Context(), name, stage, false, schedule)
+			ctx, stages := recordChromeApproval(t.Context())
+			err := worker.reloginManagedClaudeWithSchedule(ctx, name, stage, false, schedule)
+			if len(*stages) != 0 {
+				t.Fatalf("the scheduled login reported foreground approval stages: %v", *stages)
+			}
 			wantCalls := 0
 			if tc.allowed {
 				wantCalls = 1

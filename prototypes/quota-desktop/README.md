@@ -655,8 +655,9 @@ panel's **Review login destination** asks the CLI to review the global login
 unless a shared-config approval is pending or saved. **Continue in Chrome**
 appears only when that CLI preview supports Apply; the result says the login
 was renewed only when the CLI verified a later deadline, and otherwise that it
-was saved. When the preview cannot update the login here, or Apply is refused,
-the panel shows **Copy re-login command**, which copies
+was saved. When the preview cannot update the login here, or the CLI refuses
+Apply with its terminal-only reason, the panel shows **Copy re-login command**,
+which copies
 `kae relogin claude <account> --scope global`. The panel also shows it for a
 matching ordinary deadline or reminder.
 The Management guide shows the command directly for an ordinary reminder or

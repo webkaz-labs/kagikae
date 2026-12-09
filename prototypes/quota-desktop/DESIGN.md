@@ -561,8 +561,9 @@ Acceptance checks:
   approval takes precedence over that review, and Management stays on
   shared-config. A finished Management result does not choose the Overview
   scope. The review binds to the reviewed registration and Claude selection; a
-  recapture or a selection change, even away and back, discards it, while
-  started work completes on its own binding. The panel offers **Continue in
+  recapture or a selection change, even away and back and even one a watch
+  reports while the confirmed rows are kept for inventory confirmation,
+  discards it, while started work completes on its own binding. The panel offers **Continue in
   Chrome** only for a matching global preview with a Chrome review identifier,
   `apply_supported: true` and a present Chrome profile, then applies with the
   same account and scope. A matching `status: "applied"` reports the login as
@@ -572,7 +573,9 @@ Acceptance checks:
   readback in its tooltip and never claims use by open sessions. The global
   update shows no Chrome wait, because the CLI cannot observe that browser.
   Its success refreshes the ordinary deadline estimate and leaves a
-  shared-config handoff and observation in place. A preview without apply
+  shared-config handoff and observation in place. When such a handoff arrived
+  during the update, the panel keeps the update's result or interruption line
+  above the handoff's review action. A preview without apply
   support, or the CLI's `ordinary_login_awaiting_safe_application` refusal,
   shows the command copy as the route; a cancellation keeps its interrupted
   outcome.

@@ -1022,8 +1022,9 @@ same registration when the CLI no longer has it and no newer evidence supersedes
 A period with `"supersedes": "cache_replay"` takes the place of the replayed
 window when the registration, window and exact open reset match and its
 observation is newer than the replay. Show it with the previous treatment and its
-original time in the row, detail and menu bar. Saved history alone does not
-replace a replay. An unknown qualifier or a failed match leaves the replay current
+original time in the row, detail and menu bar. Saved history and readings or
+callbacks held from earlier reports replace neither a replay nor that entry. An
+unknown qualifier, a malformed entry or a failed match leaves the replay current
 and keeps the other periods.
 Use the original reset date, a clock with the saved measurement while that date
 is in the future, and the reset mark and empty track after it passes. Keep

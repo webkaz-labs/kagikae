@@ -121,28 +121,15 @@ if [[ -n "$kae_helper" ]]; then
   fi
 fi
 /usr/bin/codesign --force --sign - "$bundle"
-/usr/bin/codesign --verify --deep --strict "$bundle"
-executable_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Contents/Info.plist")"
-case "$executable_name" in
-  ''|.|..|*/*) printf 'invalid bundle executable name\n' >&2; exit 1 ;;
-esac
-executable="$bundle/Contents/MacOS/$executable_name"
-require_linked_digest() {
-  if ! LC_ALL=C /usr/bin/grep -aFq -- "$1" "$executable"; then
-    printf 'main executable is missing the digest for %s\n' "$2" >&2
-    exit 1
-  fi
-}
 cmp "$helper" "$installed_helper"
-require_linked_digest "$digest" "${installed_helper##*/}"
 if [[ -n "$topic_helper" ]]; then
   cmp "$topic_helper" "$installed_topic_helper"
-  require_linked_digest "$topic_digest" "${installed_topic_helper##*/}"
 fi
+verify_args=("$bundle")
 if [[ -n "$kae_helper" ]]; then
-  cmp "$kae_helper" "$bundle/Contents/Helpers/kae"
-  require_linked_digest "$kae_digest" kae
+  verify_args+=("$kae_helper")
 fi
+bash "$source_dir/verify-bundle.sh" "${verify_args[@]}"
 mkdir -- "$destination"
 mv -- "$bundle" "$destination/"
 printf '%s/%s\n' "$destination" "${bundle##*/}"

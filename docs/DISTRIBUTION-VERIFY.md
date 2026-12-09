@@ -87,9 +87,89 @@ dynamic target version, manual reload and restored registration. Product adapter
 supply tool, command, prefix, candidate and version expectations; the current
 version-log contract is `TOOL vVERSION`. It is used by kagikae's Packslip smoke.
 
+## Desktop app pairing
+
+`go run ./scripts/releaseverify --desktop-pair vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app`
+
+This kagikae adapter is a consistency check between a staged macOS app and the
+CLI archive it bundles. It does not authenticate the archive. Take
+`ARCHIVE_SHA256` from the `archive_sha256` object of a successful
+`go run ./scripts/releaseverify vX.Y.Z`. The archive check returns the exact
+digests it verified in the private directory. The run reports them only
+after provenance and all remaining checks succeed. Run on
+macOS from the repository root.
+
+The command copies the archive and the app once into a new owner-only
+directory. The app must be a trusted build tree that nothing changes during
+the check; the copy keeps reads bounded and inside the app but does not
+sandbox a producer that rewrites the tree concurrently. The app is read
+through `os.Root`, its pinned root must be the same file as the path's
+`Lstat`, and directories are listed 64 entries at a time. Every entry is
+counted before it is opened. Entry opens below the root use nonblocking
+flags, and each opened entry must be the one listed. Listed links and
+entries other than regular files and directories are
+refused, and every file and directory must belong to the current user,
+without group/other write or set-id bits. Helpers must also be
+owner-executable, non-empty and within `bundlehelper`'s size bounds: 128 MiB
+for `kae`, 16 MiB for the others. File copies keep the source permissions.
+Copied directories grant the owner access for copying and cleanup. The copy stops
+past 20,000 entries or 1 GiB, and only those copies are read afterwards.
+`os.Root` can resolve links within the tree, and opening the root assumes
+that it remains a directory. A concurrent rename can make the snapshot mix
+entries from inside the app. The bundle check then judges that snapshot.
+The archive is hashed while it is copied, and the copy
+must match `ARCHIVE_SHA256` before the shared archive reader extracts `kae`
+from the exact member set. That reader has no cap on decompressed size. The
+archive is pinned to the authenticated release artifact, so that bound is the
+trusted release producer's; adding a cap would change the shared reader's API. Those bytes and the app copy then go to
+`desktop/native/index/verify-bundle.sh --public X.Y.Z`, which requires:
+
+- only the `codex-index-reader` and `kae` helpers, plus the optional
+  `kagikae-topic-helper`
+- each helper a regular file meeting the owner, mode and size rules above,
+  checked before codesign
+- each helper passing `codesign --verify --strict`, and the bundle passing
+  `codesign --verify --deep --strict`
+- the main executable to contain each helper's SHA-256 as a byte literal
+- the bundled `kae` to equal the archive bytes
+- `CFBundleShortVersionString` to be the release version
+- none of the checkout keys `KagikaeLocalInstall`, `KagikaeXDGConfigHome`,
+  `KagikaeXDGDataHome`, `KagikaeXDGStateHome`, `KagikaeXDGRuntimeDir` or
+  `KagikaeMiseConfigDir`
+
+The literal check shows only that the digest bytes are present, not which
+variable holds them. The app's startup check of its bundled `kae`
+(`bundlehelper.VerifyKae` against `bundledKaeSHA256`) proves the binding and
+belongs to a separate runtime acceptance with the signing identity, notarization,
+the app's provenance and build-machine strings in binaries. Ad-hoc signatures are
+accepted. `desktop/native/index/build.sh` runs the same script without
+`--public` on every build, so a checkout-install bundle fails the public check.
+JSON `status` follows the release verifier above. A success `desktop` field
+begins with `consistency only:` and restates this scope.
+
+`go test ./scripts/releaseverify -run TestDesktop` builds synthetic signed
+bundles with the Apple SDK. It checks the paired case and these refusals:
+
+- a missing, different or unexpected helper, or a missing digest literal
+- a symlinked helper, helper directory or app, and a FIFO, including one opened
+  directly and a listed directory replaced by a FIFO
+- an exhausted entry or byte budget, with no copy past it, across several
+  directory batches
+- a group-writable, set-id, non-executable or oversized helper at the copy
+  and in the bundle script alone, and a group-writable directory at the copy
+- local install keys and another version
+- a helper changed after signing
+- an archive that differs from the digest, an archive and manifest replaced
+  together after the digest was captured, another platform's archive and a
+  malformed digest
+
+It skips when `xcrun --sdk macosx --show-sdk-path` names no SDK directory;
+with an SDK, fixture build failures fail the test.
+
 ## Ownership
 
-`releaseverify` supplies kagikae's historical archive policy and release identity;
+`releaseverify` supplies kagikae's historical archive policy, release identity and
+Desktop app pairing;
 `packslipverify` supplies product lifecycle/setup; `installverify` supplies lock and
 receipt checks. They use `tools/devtools/distribution`, `completioncheck` and
 `commandrun`. Product branches and loops do not become a lifecycle DSL. Fixture

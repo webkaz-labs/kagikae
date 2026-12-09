@@ -21,6 +21,13 @@ func fixture(t *testing.T, dir, defect string) []string {
 
 func fixtureForTag(t *testing.T, dir, tag, defect string) []string {
 	t.Helper()
+	return fixtureArchives(t, dir, tag, defect, nil)
+}
+
+// fixtureArchives writes the release archive set; a non-nil kae replaces the
+// darwin/arm64 binary payload.
+func fixtureArchives(t *testing.T, dir, tag, defect string, kae []byte) []string {
+	t.Helper()
 	names, _ := archivesFor(tag)
 	var manifest strings.Builder
 	for _, name := range names {
@@ -47,6 +54,9 @@ func fixtureForTag(t *testing.T, dir, tag, defect string) []string {
 		}
 		for _, member := range members {
 			data := []byte("synthetic, never execute")
+			if member == "kae" && kae != nil && name == archiveName(tag, "darwin", "arm64") {
+				data = kae
+			}
 			h := &tar.Header{Name: member, Mode: 0o600, Size: int64(len(data)), Typeflag: tar.TypeReg}
 			if member == "kae" {
 				switch defect {
@@ -117,7 +127,7 @@ func TestArchiveControls(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			err := verifyArchives(dir, names)
+			_, err := verifyArchives(dir, names)
 			if (err != nil) != (defect != "") {
 				t.Fatalf("defect=%s err=%v", defect, err)
 			}
@@ -134,6 +144,14 @@ func TestVerificationStageOrder(t *testing.T) {
 			fixture(t, dir, "")
 			attestations := 0
 			names, _ := archivesFor(testTag)
+			attested := map[string]string{}
+			for _, name := range names {
+				data, err := os.ReadFile(filepath.Join(dir, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				attested[name] = fmt.Sprintf("%x", sha256.Sum256(data))
+			}
 			downloaded := false
 			executed := false
 			installer := false
@@ -170,6 +188,8 @@ func TestVerificationStageOrder(t *testing.T) {
 						t.Fatalf("native version must use canonical isolation: args=%q env=%q cwd=%q", args, env, cwd)
 					}
 					executed = true
+					// The executed payload can rewrite staging; the receipt must not follow.
+					fixtureArchives(t, dir, testTag, "", []byte("replaced after attestation"))
 					if attestations != 4 {
 						t.Fatal("binary executed before all attestations")
 					}
@@ -216,6 +236,13 @@ func TestVerificationStageOrder(t *testing.T) {
 			}
 			if failure == "" && got.Status != "success" {
 				t.Fatal(got)
+			}
+			want := attested
+			if failure != "" {
+				want = nil
+			}
+			if !reflect.DeepEqual(got.ArchiveSHA256, want) {
+				t.Fatalf("archive digest receipt %v; want %v", got.ArchiveSHA256, want)
 			}
 			if failure == "attestation" {
 				if executed || installer {

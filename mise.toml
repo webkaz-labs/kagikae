@@ -52,7 +52,7 @@ if [ ! -d scripts ]; then
   printf 'shellcheck: no scripts directory\\n'
   exit 0
 fi
-files="$(find scripts tools/devtools -type f -name '*.sh' -print)"
+files="$(find scripts tools/devtools desktop/native -type f -name '*.sh' -print)"
 if [ -z "$files" ]; then
   printf 'shellcheck: no shell scripts\\n'
   exit 0

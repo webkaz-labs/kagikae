@@ -78,77 +78,80 @@ func ReadArchive(path string, members map[string]bool, binary string) ([]byte, e
 }
 
 func VerifyArchives(dir string, artifacts []Artifact) error {
+	_, err := VerifiedArchiveDigests(dir, artifacts)
+	return err
+}
+
+// VerifiedArchiveDigests returns the manifest's digests after verifying the
+// exact archive and member sets against them.
+func VerifiedArchiveDigests(dir string, artifacts []Artifact) (map[string]string, error) {
 	if len(artifacts) == 0 {
-		return errors.New("empty artifact set")
+		return nil, errors.New("empty artifact set")
 	}
 	seen := map[string]bool{}
 	for _, a := range artifacts {
 		if !identifier.MatchString(a.Name) || !strings.HasSuffix(a.Name, ".tar.gz") || seen[a.Name] {
-			return errors.New("invalid artifact name or duplicate")
+			return nil, errors.New("invalid artifact name or duplicate")
 		}
 		seen[a.Name] = true
 		if len(a.Members) == 0 || len(a.MemberSet()) != len(a.Members) {
-			return errors.New("empty or duplicate member set")
+			return nil, errors.New("empty or duplicate member set")
 		}
-	}
-	names := make([]string, 0, len(artifacts))
-	for _, a := range artifacts {
-		names = append(names, a.Name)
 	}
 	data, err := readRegular(filepath.Join(dir, "checksums.txt"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	manifest := map[string]string{}
 	for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
 		m := checksumPattern.FindStringSubmatch(line)
 		if m == nil || manifest[m[2]] != "" {
-			return errors.New("malformed or duplicate checksum entry")
+			return nil, errors.New("malformed or duplicate checksum entry")
 		}
 		manifest[m[2]] = strings.ToLower(m[1])
 	}
-	if len(manifest) != len(names) {
-		return errors.New("unexpected checksum manifest set")
+	if len(manifest) != len(artifacts) {
+		return nil, errors.New("unexpected checksum manifest set")
 	}
 	files, err := filepath.Glob(filepath.Join(dir, "*.tar.gz"))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if len(files) != len(names) {
-		return errors.New("unexpected downloaded archive set")
+	if len(files) != len(artifacts) {
+		return nil, errors.New("unexpected downloaded archive set")
 	}
 	for _, artifact := range artifacts {
 		name := artifact.Name
 		if manifest[name] == "" {
-			return errors.New("missing checksum entry")
+			return nil, errors.New("missing checksum entry")
 		}
 		path := filepath.Join(dir, name)
 		info, err := os.Lstat(path)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !info.Mode().IsRegular() {
-			return errors.New("archive is not a regular file")
+			return nil, errors.New("archive is not a regular file")
 		}
 		f, err := os.Open(path)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		h := sha256.New()
 		_, err = io.Copy(h, f)
 		closeErr := f.Close()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if closeErr != nil {
-			return closeErr
+			return nil, closeErr
 		}
 		if hex.EncodeToString(h.Sum(nil)) != manifest[name] {
-			return fmt.Errorf("checksum mismatch: %s", name)
+			return nil, fmt.Errorf("checksum mismatch: %s", name)
 		}
 		if _, err := ReadArchive(path, artifact.MemberSet(), ""); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return manifest, nil
 }

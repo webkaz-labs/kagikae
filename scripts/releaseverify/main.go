@@ -27,10 +27,7 @@ import (
 
 const repository = "webkaz-labs/kagikae"
 
-var (
-	tagPattern      = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
-	checksumPattern = regexp.MustCompile(`^([0-9a-fA-F]{64})  ([^\s]+)$`)
-)
+var tagPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 type (
 	commandFunc func(string, []string, []string, string) (string, error)
@@ -43,7 +40,10 @@ type (
 		Packslip      string   `json:"packslip,omitempty"`
 		Toolchain     *tools   `json:"toolchain,omitempty"`
 		Consumer      string   `json:"consumer,omitempty"`
-		Reason        string   `json:"reason,omitempty"`
+		Desktop       string   `json:"desktop,omitempty"`
+		// ArchiveSHA256 is the checksum manifest of archives that passed verification.
+		ArchiveSHA256 map[string]string `json:"archive_sha256,omitempty"`
+		Reason        string            `json:"reason,omitempty"`
 	}
 )
 
@@ -133,7 +133,7 @@ func readArchive(path string, binary bool) ([]byte, error) {
 	return distribution.ReadArchive(path, members, selected)
 }
 
-func verifyArchives(dir string, names []string) error {
+func verifyArchives(dir string, names []string) (map[string]string, error) {
 	artifacts := make([]distribution.Artifact, 0, len(names))
 	for _, name := range names {
 		parts := strings.Split(name, "_")
@@ -145,7 +145,7 @@ func verifyArchives(dir string, names []string) error {
 		}
 		artifacts = append(artifacts, distribution.Artifact{Name: name, Members: members})
 	}
-	return distribution.VerifyArchives(dir, artifacts)
+	return distribution.VerifiedArchiveDigests(dir, artifacts)
 }
 
 func shellQuote(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }
@@ -201,7 +201,8 @@ func verify(tag, repo, dir, system, arch string, run commandFunc) (result, error
 	if _, err := run("gh", []string{"release", "download", tag, "--repo", repository, "--dir", dir, "--pattern", "checksums.txt", "--pattern", "kae_*.tar.gz"}, nil, repo); err != nil {
 		return result{}, err
 	}
-	if err := verifyArchives(dir, names); err != nil {
+	digests, err := verifyArchives(dir, names)
+	if err != nil {
 		return result{}, err
 	}
 	packslip := ""
@@ -264,7 +265,7 @@ func verify(tag, repo, dir, system, arch string, run commandFunc) (result, error
 			consumer += "; isolated zero-age release policy"
 		}
 	}
-	return result{Status: "success", Tag: tag, Archives: names, NativeVersion: strings.TrimSpace(version), Installer: "verified-assets fixture", Packslip: packslip, Toolchain: toolchain, Consumer: consumer}, nil
+	return result{Status: "success", Tag: tag, Archives: names, ArchiveSHA256: digests, NativeVersion: strings.TrimSpace(version), Installer: "verified-assets fixture", Packslip: packslip, Toolchain: toolchain, Consumer: consumer}, nil
 }
 
 // removeWorkdir restores owner access to directories a killed smoke may have
@@ -288,6 +289,9 @@ func removeWorkdir(root string) error {
 func mainResult(ctx context.Context) (got result, code int) {
 	if len(os.Args) > 1 && strings.HasPrefix(os.Args[1], "--packslip-") {
 		return packslipJob(ctx, os.Args[1:])
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--desktop-pair" {
+		return desktopPair(ctx, os.Args[2:])
 	}
 	if len(os.Args) != 2 {
 		return result{Status: "failed", Reason: "usage: releaseverify vX.Y.Z (from repository root)"}, 1

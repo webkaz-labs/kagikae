@@ -61,11 +61,15 @@ func stageDesktopDeclaration(ctx context.Context, receipt, staging string) (resu
 		Status: resultSuccess, Tag: tag, Archives: staged.Archives, ArchiveSHA256: staged.ArchiveSHA256,
 		DesktopZipSHA256: staged.DesktopZipSHA256, DesktopCLISHA256: staged.DesktopCLISHA256,
 		DesktopDeclarationSHA256: map[string]string{name: sum},
-		Desktop:                  "declaration composed from the stage result; authenticate its SHA-256 independently before mise reads it",
+		Desktop:                  desktopDeclaredPrefix + " authenticate its SHA-256 independently before mise reads it",
 	}, nil
 }
 
 func desktopDeclarationName(tag string) string { return "kagikae-desktop-" + tag[1:] + ".toml" }
+
+// desktopDeclaredPrefix begins the desktop field of a declaration result; the
+// launcher reader requires it.
+const desktopDeclaredPrefix = "declaration composed from the stage result;"
 
 // desktopStageWire holds the only members a successful --desktop-stage result
 // carries. A member of another releaseverify result is unknown here, so it is
@@ -87,37 +91,49 @@ type desktopStageWire struct {
 // after the object. The content is a trusted input: this check catches a wrong
 // or edited file, not a forged one.
 func readDesktopStageReceipt(path string) (desktopStageWire, error) {
+	var r desktopStageWire
+	if err := readDesktopResult(path, &r); err != nil {
+		return desktopStageWire{}, err
+	}
+	return r, desktopStageReceiptValid(r, desktopStagedPrefix, "not a Desktop ZIP staging result")
+}
+
+// readDesktopResult decodes one releaseverify result file into wire, refusing
+// a link, a file that is not regular, more than desktopReceiptMaxBytes and any
+// member wire does not name.
+func readDesktopResult(path string, wire any) error {
 	in, err := os.OpenFile(path, desktopOpenFlags, 0)
 	if err != nil {
-		return desktopStageWire{}, err
+		return err
 	}
 	defer in.Close()
 	if info, err := in.Stat(); err != nil || !info.Mode().IsRegular() {
-		return desktopStageWire{}, errors.New("not a regular file")
+		return errors.New("not a regular file")
 	}
 	data, err := io.ReadAll(io.LimitReader(in, desktopReceiptMaxBytes+1))
 	if err != nil {
-		return desktopStageWire{}, err
+		return err
 	}
 	if len(data) > desktopReceiptMaxBytes {
-		return desktopStageWire{}, errors.New("too large")
+		return errors.New("too large")
 	}
-	var r desktopStageWire
-	if err := jsonv2.Unmarshal(data, &r, jsonv2.RejectUnknownMembers(true)); err != nil {
-		return desktopStageWire{}, fmt.Errorf("malformed JSON: %w", err)
+	if err := jsonv2.Unmarshal(data, wire, jsonv2.RejectUnknownMembers(true)); err != nil {
+		return fmt.Errorf("malformed JSON: %w", err)
 	}
-	return r, desktopStageReceiptValid(r)
+	return nil
 }
 
-func desktopStageReceiptValid(r desktopStageWire) error {
+// desktopStageReceiptValid checks the members a staging result and the
+// declaration composed from it share; prefix names the mode that printed it.
+func desktopStageReceiptValid(r desktopStageWire, prefix, wrongMode string) error {
 	if r.Status != resultSuccess {
 		return errors.New("not a successful result")
 	}
 	if _, err := archivesFor(r.Tag); err != nil {
 		return err
 	}
-	if !strings.HasPrefix(r.Desktop, desktopStagedPrefix) {
-		return errors.New("not a Desktop ZIP staging result")
+	if !strings.HasPrefix(r.Desktop, prefix) {
+		return errors.New(wrongMode)
 	}
 	native := archiveName(r.Tag, "darwin", "arm64")
 	archive, ok := r.ArchiveSHA256[native]

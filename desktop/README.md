@@ -271,6 +271,20 @@ any command, before its SHA-256 matches an independently authenticated digest;
 [Desktop mise declaration](../docs/DISTRIBUTION-VERIFY.md#desktop-mise-declaration)
 states what it holds and checks.
 
+Save that run's JSON unchanged too, and pack the declaration with its
+installer:
+
+```sh
+go run ./scripts/releaseverify --desktop-launcher /absolute/desktop-declaration-result.json /absolute/staging-directory-with-the-declaration
+```
+
+It writes `kagikae-desktop_X.Y.Z_darwin_arm64.tar.gz` beside the declaration.
+The archive holds `kagikae-desktop-install` and the declaration whose SHA-256
+that installer pins. It is unsigned staging output for the Packslip project
+`github.com/webkaz-labs/kagikae/desktop`;
+[Desktop launcher](../docs/DISTRIBUTION-VERIFY.md#desktop-launcher) states what
+the installer runs.
+
 署名済みのアプリは、上の `--desktop-stage` で ZIP にします。`ditto` で作った ZIP を
 非公開の場所に展開し、展開した中身が同じペア照合に通ったときだけ、
 既存の非公開の置き場に `kagikae-X.Y.Z.zip` を置きます。
@@ -288,6 +302,13 @@ staple した場合は、staple 後のアプリをもう一度 stage したと�
 独立に認証した SHA-256 と一致するまで、どの mise コマンドにもこの宣言を読ませないでください。
 中身と照合内容は
 [Desktop mise declaration](../docs/DISTRIBUTION-VERIFY.md#desktop-mise-declaration) にあります。
+
+その実行の JSON もそのまま保存し、上の `--desktop-launcher` で宣言と導入スクリプトをまとめます。
+宣言のある置き場に `kagikae-desktop_X.Y.Z_darwin_arm64.tar.gz` を書きます。
+中身は `kagikae-desktop-install` と、その SHA-256 をスクリプトが固定している宣言です。
+Packslip のプロジェクト `github.com/webkaz-labs/kagikae/desktop` 用の未署名の staging 出力です。
+スクリプトが実行する内容は
+[Desktop launcher](../docs/DISTRIBUTION-VERIFY.md#desktop-launcher) にあります。
 
 ## Existing Codex sessions
 

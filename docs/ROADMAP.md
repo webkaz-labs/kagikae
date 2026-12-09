@@ -681,7 +681,16 @@ the authenticated digest and an empty destination or a receipt-owned executable.
 [`--desktop-declaration`](DISTRIBUTION-VERIFY.md#desktop-mise-declaration)
 composes that declaration and its CLI digest check from a successful ZIP
 staging result. The file is staging output; mise must not read it before an
-authenticated public entry point supplies its digest.
+authenticated entry point supplies its digest.
+[`--desktop-launcher`](DISTRIBUTION-VERIFY.md#desktop-launcher) packs it with
+that entry point, `kagikae-desktop-install`, which pins its SHA-256 and lets
+mise read only a verified private copy with the fixed-file combination below.
+The archive is for the separate Packslip project
+`github.com/webkaz-labs/kagikae/desktop`, run as
+`mise x packslip:github.com/webkaz-labs/kagikae/desktop@X.Y.Z -- kagikae-desktop-install`;
+the CLI project and its default selection are unchanged. The
+[local launcher trial](ACCEPTANCE.md#desktop-launcher-pair-with-actual-mise)
+ran the unsigned pair with actual mise.
 In mise 2026.12.2, the Packslip backend extracts to its versioned tool directory
 and has no handling for app placement. A `postinstall` command would have to
 provide that placement in the user's tool configuration.
@@ -692,10 +701,13 @@ The [synthetic one-step trial](ACCEPTANCE.md#desktop-app-with-stable-cli--synthe
 verified fresh installation, retry and upgrade with fixture checksums. Its
 follow-up found a synthetic combination that reads one fixed declaration file
 and places the app under `$HOME/Applications`. It also recovered from a refused
-CLI placement after a different app version had been installed. Implement the
-public entry point and the default CLI path from that combination. Confirm on a
-Mac with an existing global mise configuration that it still reads only that
-file. Verify the CLI against the release's signed digest. Confirm that statusline and renewal jobs keep working
+CLI placement after a different app version had been installed. Sign the
+launcher archive as `packslip.desktop.sigstore.json` in the release workflow
+and publish it beside the ZIP. Then confirm with actual mise under name
+discovery that `packslip:github.com/webkaz-labs/kagikae` still installs only
+the CLI and `/desktop` only the launcher, and that a foreign signer, project
+or digest is refused. Confirm on a Mac with an existing global mise
+configuration that it still reads only that file. Verify the CLI against the release's signed digest. Confirm that statusline and renewal jobs keep working
 after a mise upgrade and prune. Accept settings and privacy permissions after
 app replacement, menu-bar launch, direct download, Apple signing and
 notarization before documenting the public install.

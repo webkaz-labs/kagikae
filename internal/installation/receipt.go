@@ -59,23 +59,30 @@ func receiptKey(destination string) string {
 	return fmt.Sprintf("%x", sum)
 }
 
-// Protection boundaries. The destination directory and the private state
-// directory are each resolved once per operation and every later step goes
-// through that handle, so replacing either path mid-operation cannot redirect
-// the lock, the checks or the writes:
-//   - A stable placement (--expected-sha256) holds the destination directory
-//     open. It needs read and search access to it and refuses otherwise.
-//   - Plain install, removal and Acquire hold it open when they can and fall
-//     back to the path when the directory grants only write and search (0300),
-//     as installs before stable placement did.
-//   - Receipt locking, Load, the receipt writes and history use the state
-//     directory opened once (receiptDir), never its path again.
+// Protection boundaries:
+//   - Held destination directory: a stable placement (--expected-sha256)
+//     opens the destination directory once and creates and releases the
+//     installation lock, checks the destination and publishes the executable
+//     through that handle. It needs read and search access and refuses
+//     otherwise. Plain install and Acquire use the same handle when the
+//     directory is readable.
+//   - Path fallback: when the directory grants only write and search (0300),
+//     plain install and Acquire use its path and compare the directory's
+//     identity before creating the lock, after recording it and before
+//     removing it, refusing on any change. A swap between a comparison and the
+//     next path operation is not excluded.
+//   - Removal locks through either form, but it re-inspects and unlinks the
+//     executable by its path.
+//   - Held state directory: receipt locking, Load, receipt writes and history
+//     use the state directory opened once (receiptDir), never its path again.
 
 // destinationParent reaches the destination directory through an open handle,
 // or through its path when root is nil.
 type destinationParent struct {
 	root *os.Root
 	dir  string
+	// dev and ino identify the directory a path fallback first reached.
+	dev, ino uint64
 }
 
 // openDestinationParent requires the open handle when strict is set; otherwise
@@ -88,7 +95,33 @@ func openDestinationParent(dir string, strict bool) (destinationParent, error) {
 	if strict || !errors.Is(err, fs.ErrPermission) {
 		return destinationParent{}, err
 	}
-	return destinationParent{dir: dir}, nil
+	return pathDestinationParent(dir)
+}
+
+// pathDestinationParent records the identity of the directory reached by path.
+func pathDestinationParent(dir string) (destinationParent, error) {
+	p := destinationParent{dir: dir}
+	dev, ino, err := p.identity()
+	if err != nil {
+		return destinationParent{}, err
+	}
+	p.dev, p.ino = dev, ino
+	return p, nil
+}
+
+// unchanged refuses a path fallback whose path now names another directory.
+func (p destinationParent) unchanged() error {
+	if p.root != nil {
+		return nil
+	}
+	dev, ino, err := p.identity()
+	if err != nil {
+		return err
+	}
+	if dev != p.dev || ino != p.ino {
+		return ErrUnsafe
+	}
+	return nil
 }
 
 func (p destinationParent) close() error {
@@ -160,13 +193,22 @@ func Acquire(destination string) (func() error, error) {
 	return func() error { return errors.Join(release(), parent.close()) }, nil
 }
 
+// afterPathLockCreated runs between creating and recording a path-fallback
+// lock. Only tests replace it, to swap the directory at that point.
+var afterPathLockCreated = func() {}
+
 // acquireInParent creates the lock directory in parent. Release removes it from
 // the same directory: through the open handle, or by path only while the path
-// still names the lock directory this call created.
+// still names the directory first reached and the lock directory this call
+// created. A path lock whose directory changed during creation is neither
+// returned nor removed; it is left for explicit recovery.
 func acquireInParent(parent destinationParent, leaf string) (func() error, error) {
 	name := "." + leaf + ".kae-install-lock"
 	var err error
 	if parent.root == nil {
+		if err := parent.unchanged(); err != nil {
+			return nil, err
+		}
 		err = os.Mkdir(filepath.Join(parent.dir, name), 0o700)
 	} else {
 		err = parent.root.Mkdir(name, 0o700)
@@ -180,12 +222,19 @@ func acquireInParent(parent destinationParent, leaf string) (func() error, error
 	if parent.root != nil {
 		return func() error { return parent.root.Remove(name) }, nil
 	}
+	afterPathLockCreated()
 	path := filepath.Join(parent.dir, name)
 	created, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
 	}
+	if err := parent.unchanged(); err != nil {
+		return nil, err
+	}
 	return func() error {
+		if err := parent.unchanged(); err != nil {
+			return err
+		}
 		current, err := os.Lstat(path)
 		if err != nil {
 			return err
@@ -468,7 +517,8 @@ func Install(root, source, destination, version, kind string) (Receipt, error) {
 // also requires the destination to be empty or owned by the current receipt
 // (see ownedDestination) and the staged SHA-256 to equal expected. It does not
 // verify signatures; the caller supplies a digest it has already authenticated.
-// A retry of an installed digest, version and source writes nothing.
+// A retry of an installed digest, version and source leaves the executable,
+// receipt and history unchanged; it can create control lock files.
 func InstallExpected(root, source, destination, version, kind, expected string) (Receipt, error) {
 	if !validDigest(expected) {
 		return Receipt{}, ErrUnsafe

@@ -423,7 +423,8 @@ HOME/XDG roots and no uninstall or scheduled-job discovery. An empty or
 receipt-owned destination is replaced. A retry of the installed digest leaves
 the executable, receipt and history unchanged; it can create control lock
 files. A different digest, an unowned file or a pending receipt that matches
-only its new digest is refused with exit 10 and changes nothing. A pending
+only its new digest is refused with exit 10 and leaves the executable, receipt
+and history unchanged. A pending
 receipt for the bytes it was replacing resumes, and plain `__install` is the
 explicit repair for a refused pending receipt.
 

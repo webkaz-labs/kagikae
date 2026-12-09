@@ -522,44 +522,60 @@ func TestStablePlacementRefusalWritesNothing(t *testing.T) {
 	}
 }
 
-// Contract: without read access to the destination directory, a released
-// path-mode lock removes only the lock directory it created, so a successor
-// lock in a replacement directory stays held.
-func TestPathModeLockReleaseKeepsSuccessorLock(t *testing.T) {
-	base, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	bin := filepath.Join(base, "bin")
-	if err := os.Mkdir(bin, 0o300); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(bin, 0o700) })
-	dest := filepath.Join(bin, "kae")
-	release, err := Acquire(dest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	moved := filepath.Join(base, "moved")
-	if err := os.Rename(bin, moved); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(moved, 0o700) })
-	if err := os.Mkdir(bin, 0o300); err != nil {
-		t.Fatal(err)
-	}
-	releaseNew, err := Acquire(dest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := release(); !errors.Is(err, ErrUnsafe) {
-		t.Fatalf("old release = %v; want a refusal to remove the successor", err)
-	}
-	if again, err := Acquire(dest); !errors.Is(err, lock.ErrBusy) || again != nil {
-		t.Fatalf("old cleanup released the successor lock: %v", err)
-	}
-	if err := releaseNew(); err != nil {
-		t.Fatal(err)
+// Contract: a path-fallback lock refuses to be taken or released once its
+// path names another directory, whether the directory is swapped before the
+// lock is created, between creating and recording it, or before release, so a
+// successor's lock in the replacement directory is never removed.
+func TestPathModeLockRefusesAReplacedDirectory(t *testing.T) {
+	for _, swapAt := range []string{"before_create", "after_create", "before_release"} {
+		t.Run(swapAt, func(t *testing.T) {
+			base, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			bin := filepath.Join(base, "bin")
+			if err := os.Mkdir(bin, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			moved := filepath.Join(base, "moved")
+			lockName := ".kae.kae-install-lock"
+			// swap replaces bin with a directory holding a successor's lock.
+			swap := func() {
+				if err := os.Rename(bin, moved); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.MkdirAll(filepath.Join(bin, lockName), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			parent, err := pathDestinationParent(bin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch swapAt {
+			case "before_create":
+				swap()
+			case "after_create":
+				afterPathLockCreated = swap
+				t.Cleanup(func() { afterPathLockCreated = func() {} })
+			}
+			release, err := acquireInParent(parent, "kae")
+			if swapAt == "before_release" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				swap()
+				err = release()
+			} else if release != nil {
+				t.Fatal("a lock in a replaced directory was returned")
+			}
+			if !errors.Is(err, ErrUnsafe) {
+				t.Fatalf("got %v; want a refusal", err)
+			}
+			if _, err := os.Lstat(filepath.Join(bin, lockName)); err != nil {
+				t.Fatalf("the successor's lock was removed: %v", err)
+			}
+		})
 	}
 }
 
@@ -569,6 +585,12 @@ func TestPathModeLockReleaseKeepsSuccessorLock(t *testing.T) {
 func TestWriteOnlyDestinationDirectory(t *testing.T) {
 	root, r := testReceipt(t)
 	chmodParent(t, r.Destination, 0o300)
+	if held, err := os.OpenRoot(filepath.Dir(r.Destination)); err == nil {
+		held.Close()
+		t.Skip("this user can read a 0300 directory, so the path fallback is not reached")
+	} else if !errors.Is(err, os.ErrPermission) {
+		t.Fatal(err)
+	}
 	missing := filepath.Join(t.TempDir(), "missing-source")
 	if _, err := Install(root, missing, r.Destination, "v0.25.0", constants.InstallSourceLocal); !os.IsNotExist(err) {
 		t.Fatalf("plain install did not reach the source check: %v", err)

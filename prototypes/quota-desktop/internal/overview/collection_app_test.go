@@ -971,6 +971,15 @@ func TestSharedClaudeQuotaFollowsAccountsAndOpensOnDemand(t *testing.T) {
 }
 
 func TestOverviewOnlyShowsDistinctSharedClaudeQuota(t *testing.T) {
+	provider := func(a *App, owned *Reading) {
+		a.Accounts[0].cliSelection = &cliSelection{switchTarget{Tool: "claude", Account: "main"}, true}
+		a.Accounts[1].cliSelection = a.Accounts[0].cliSelection
+		owned.Source = "cache"
+		owned.Observation = &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: testNow}
+		a.sharedClaudeUsage.Windows[0].Used, owned.Windows[0].Used = 2, 2
+		a.sharedClaudeUsage.Windows[1].Used, owned.Windows[1].Used = 73, 74
+		owned.Windows[1].ResetsAt = owned.Windows[1].ResetsAt.Add(277 * time.Millisecond)
+	}
 	for _, test := range []struct {
 		name  string
 		edit  func(*App, *Reading)
@@ -989,6 +998,28 @@ func TestOverviewOnlyShowsDistinctSharedClaudeQuota(t *testing.T) {
 			owned.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "client_response", At: testNow}
 		}, shown: true},
 		{name: "different usage", edit: func(_ *App, owned *Reading) { owned.Windows[0].Used++ }, shown: true},
+		{name: "selected provider covers both periods despite different usage", edit: provider},
+		{name: "recent verified replay also covers the periods", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			owned.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
+			owned.PreviousVerified = true
+		}},
+		{name: "stale provider", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			owned.Observation.At = testNow.Add(-10 * time.Minute)
+		}, shown: true},
+		{name: "provider missing weekly period", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			owned.Windows = owned.Windows[:1]
+		}, shown: true},
+		{name: "provider covers a different reset period", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			owned.Windows[1].ResetsAt = owned.Windows[1].ResetsAt.Add(time.Second)
+		}, shown: true},
+		{name: "provider account selection unknown", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			a.Accounts[1].cliSelection = nil
+		}, shown: true},
 		{name: "different reset second", edit: func(_ *App, owned *Reading) {
 			owned.Windows[1].ResetsAt = owned.Windows[1].ResetsAt.Add(time.Second)
 		}, shown: true},

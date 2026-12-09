@@ -284,17 +284,31 @@ func (a *App) overviewSharedClaudeQuota(now time.Time) *Reading {
 	// A status line can publish the same windows to both stores. Suppress the
 	// duplicate card without assigning the shared reading to any account.
 	windows := currentWindows(Account{Usage: shared}, now)
+	selected, known := recordedSwitchSelection(a.Accounts, "claude")
 	for _, row := range a.visibleAccounts() {
-		if row.Tool != "claude" || !row.Usage.hasLocalQuotaProvenance() {
+		if row.Tool != "claude" || row.Usage == nil {
+			continue
+		}
+		usage := row.Usage
+		providerAt := usage.ObservedAt
+		if usage.Observation.hasResponseBy(now) {
+			providerAt = usage.Observation.At
+		}
+		// A current provider reading for the selected account answers the
+		// same periods even if the independent shared file has other values.
+		providerCovers := known && selected.Mode == switchShared && selected.Account == row.Name &&
+			(usage.Observation.hasResponseBy(now) || usage.PreviousVerified) &&
+			!providerAt.IsZero() && !providerAt.After(now) && !readingTooOld(providerAt, now) && !a.quotaReadingHeld(row)
+		if !providerCovers && !usage.hasLocalQuotaProvenance() {
 			continue
 		}
 		owned := currentWindows(row, now)
-		if len(owned) != len(windows) {
+		if !providerCovers && len(owned) != len(windows) {
 			continue
 		}
 		matches := func(window Window) bool {
 			return slices.ContainsFunc(owned, func(other Window) bool {
-				return window.ID == other.ID && window.Minutes == other.Minutes && window.Used == other.Used &&
+				return window.ID == other.ID && window.Minutes == other.Minutes && (providerCovers || window.Used == other.Used) &&
 					!window.ResetsAt.IsZero() && !other.ResetsAt.IsZero() && window.ResetsAt.Unix() == other.ResetsAt.Unix()
 			})
 		}

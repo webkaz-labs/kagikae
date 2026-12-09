@@ -372,11 +372,11 @@ Per-account re-login deadlines stay in account details.
 See [Automatic login maintenance](../../docs/CLI.md#automatic-login-maintenance).
 
 With a compatible CLI, the info icon in the Claude group opens the latest
-**Unassigned record** when there are visible Claude account rows. Its tooltip
-explains that the record has no verified owner. A current global account selection does not
-identify who wrote the shared file. The overview omits the card when a visible
-Claude account row already shows the same local or cached local readings, with
-matching usage and reset times to the second.
+**Shared usage record** when there are visible Claude account rows. The tooltip
+explains that the shared file lacks an account label. The overview omits the
+disclosure for identical local readings or when the selected shared account has
+fresh provider readings for all the periods in the file. The disclosure stays
+available if the file can show an additional period.
 The limit outlook can show the shared record separately. Its reset time
 remains visible when available.
 On macOS and Linux, open **Claude quota via statusline** in App Settings to copy
@@ -1023,11 +1023,11 @@ CLI が Claude の更新はオフでジョブの削除が未完了と報告す�
 ジョブの所有者が不明な場合は、確認してから削除を再試行してください。再試行に成功すると有効にできます。
 アカウントごとの再ログイン期限は詳細で確認できます。
 
-対応する CLI では、概要の Claude 見出しにある情報アイコンから「未照合の記録」を開けます。
+対応する CLI では、概要の Claude 見出しにある情報アイコンから「共有利用枠の記録」を開けます。
 Claude の行がないときは共有ストアの記録を一覧に表示します。
-現在のアカウント選択だけでは、その共有ファイルの書き込み元は特定できません。
-表示中の Claude アカウント行に、使用率と秒単位のリセット時刻がすべて一致する端末内の記録があれば、概要のカードを省きます。
-キャッシュから読み直した端末内の記録も対象です。
+共有ファイルにアカウント情報がないことはツールチップで確認できます。
+同じ端末内の記録が一覧にあるか、選択中の共有アカウントに同じ期間の新しい提供元データがすべてそろっている場合は、
+概要の情報アイコンを省きます。共有ファイルだけにある枠は確認できます。
 上限の見通しでは共有記録をアカウント別の枠と区別して表示できます。
 リセット時刻が分かる場合はカードに表示します。
 macOS と Linux では、アプリ設定の「Claude の利用枠連携」から、接続中の CLI を使う `statusLine` 設定をコピーできます。

@@ -321,11 +321,14 @@ Acceptance checks:
   original reset time in the tooltip. Each other window follows its own
   deadline. Omit the shared disclosure when one visible Claude account
   already displays the same set of locally sourced windows, including cache
-  replays. Compare usage and known reset times at whole-second precision.
-  The shared record retains its independent evidence.
+  replays. Compare known reset times at whole-second precision. A fresh
+  provider reading for the selected shared account also covers the disclosure
+  when it displays every still-open period in the shared file, even if usage
+  differs. Keep the disclosure when the file has an unmatched period. Its
+  values are never assigned to the selected account.
   If the final shared window resets or the record disappears with no Claude
   accounts, selection returns to All. If the disappearing filter held focus,
-  focus moves to the selected filter. The account-unverified card can show an
+  focus moves to the selected filter. The shared usage card can show an
   observed limit's reset and stays separate from accounts and forecasts.
   In local-only mode, a current shared reading below the limit
   counts as a local record for the Outlook's empty state. On macOS and Linux,

@@ -269,8 +269,8 @@ if IFS= read -r request; then exit 84; fi
 	server += fmt.Sprintf(`expect '{"id":2,"method":"account/read","params":{"refreshToken":false}}'
 printf '%%s\n' '{"id":2,"result":%s}'
 expect '{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}'
-printf '%%s\n' '{"id":3,"result":{"activeSessionId":"managed"}}'
-`, answer)
+printf '%%s\n' '{"id":3,"result":%s}'
+`, answer, fixtureCodexActiveSession("managed"))
 	if mode != "startup renewal" {
 		server += `expect '{"id":4,"method":"account/read","params":{"refreshToken":true}}'
 `
@@ -282,8 +282,8 @@ exit 0
 		server += fmt.Sprintf(`/bin/cp "$0.next" "$CODEX_HOME/auth.json" || exit 83
 printf '%%s\n' '{"id":4,"result":%s}'
 expect '{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}'
-printf '%%s\n' '{"id":5,"result":{"activeSessionId":"managed"}}'
-`, answer)
+printf '%%s\n' '{"id":5,"result":%s}'
+`, answer, fixtureCodexActiveSession("managed"))
 	}
 	return server + `if IFS= read -r request; then exit 84; fi
 `

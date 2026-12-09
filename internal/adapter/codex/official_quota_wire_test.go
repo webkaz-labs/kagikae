@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -19,17 +20,32 @@ import (
 )
 
 func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
+	const user, workspace, grant = "fixture-user", "fixture-workspace", "managed"
 	const principal = `{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}`
-	const stored = `{"tokens":{"login_owner_id":"managed"}}`
+	claims := ownerClaims{user: user, workspace: workspace}
+	bearer := makeJWT(`{"exp":1800000000,"https://api.openai.com/auth":{"chatgpt_user_id":"fixture-user","chatgpt_account_id":"fixture-workspace"}}`)
+	stored := fmt.Appendf(nil, `{"auth_mode":"chatgpt","tokens":{"id_token":%q,"access_token":%q,"account_id":%q,"login_owner_id":%q}}`, claims.jwt(), bearer, workspace, grant)
+	session := func(owner, user, workspace string) jsontext.Value {
+		return jsontext.Value(fmt.Sprintf(`{"activeSessionId":%q,"sessions":[{"sessionId":%q,"isActive":true,"userId":%q,"selectedWorkspaceAccountId":%q}]}`,
+			owner, owner, user, workspace))
+	}
+	active := session(grant, user, workspace)
 	for _, tc := range []struct {
-		name, active    string
-		record, revoked bool
-		want            []int
+		name          string
+		before, after jsontext.Value
+		beginFails    bool
+		revoked       bool
+		want          []int
+		wantOK        bool
 	}{
-		{"different active login", "other", true, false, []int{1, 2, 3}},
-		{"record failure", "managed", false, false, []int{1, 2, 3, 0}},
-		{"authorization changed during recording", "managed", true, true, []int{1, 2, 3, 0}},
-		{"recorded", "managed", true, false, []int{1, 2, 3, 0, 4, 5}},
+		{name: "different active login", before: session("other", user, workspace), want: []int{1, 2, 3}},
+		{name: "different user in the same organization", before: session(grant, "other-user", workspace), want: []int{1, 2, 3}},
+		{name: "different organization", before: session(grant, user, "other-workspace"), want: []int{1, 2, 3}},
+		{name: "owner without identity", before: jsontext.Value(`{"activeSessionId":"managed","sessions":[]}`), want: []int{1, 2, 3}},
+		{name: "record failure", before: active, beginFails: true, want: []int{1, 2, 3, 0}},
+		{name: "authorization changed during recording", before: active, revoked: true, want: []int{1, 2, 3, 0}},
+		{name: "changed cached owner after refresh", before: active, after: session(grant, "other-user", workspace), want: []int{1, 2, 3, 0, 4, 5}},
+		{name: "recorded", before: active, after: active, want: []int{1, 2, 3, 0, 4, 5}, wantOK: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []int
@@ -38,20 +54,22 @@ func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
 				switch id {
 				case 2, 4:
 					return jsontext.Value(principal), nil
-				case 3, 5:
-					return jsontext.Value(`{"activeSessionId":"` + tc.active + `"}`), nil
+				case 3:
+					return tc.before, nil
+				case 5:
+					return tc.after, nil
 				default:
 					return jsontext.Value(`{}`), nil
 				}
 			}
 			authorized := true
-			_, err := exchangeManagedCodexRefresh(t.Context(), call, false, []byte(stored),
+			_, err := exchangeManagedCodexRefresh(t.Context(), call, false, stored,
 				func(OfficialQuotaPrincipal) bool { return authorized }, nil, func(context.Context) bool {
 					got = append(got, 0)
 					authorized = !tc.revoked
-					return tc.record
+					return !tc.beginFails
 				})
-			if !slices.Equal(got, tc.want) || (err == nil) != (tc.active == "managed" && tc.record && !tc.revoked) {
+			if !slices.Equal(got, tc.want) || (err == nil) != tc.wantOK {
 				t.Fatalf("exchange steps = %v, error = %v, want steps %v", got, err, tc.want)
 			}
 		})

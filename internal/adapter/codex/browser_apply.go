@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
@@ -88,7 +87,7 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 			return ErrManagedCodexBrowserApplyUnsupported
 		}
 		active, err := call(2, `{"method":"initialized"}`, `{"id":2,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-		matched, signedOut := managedBrowserOwner(active, owner, prior.owner)
+		matched, signedOut := managedSessionOwner(active, owner, prior.owner)
 		if err == nil && signedOut {
 			unsupported = true
 			return ErrManagedCodexBrowserApplyUnsupported
@@ -114,7 +113,7 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 			}
 		}
 		active, err = call(5, `{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-		matched, _ = managedBrowserOwner(active, owner, prior.owner)
+		matched, _ = managedSessionOwner(active, owner, prior.owner)
 		if err != nil || !matched || ctx.Err() != nil {
 			return managedBrowserApplyUnconfirmed{}
 		}
@@ -130,37 +129,6 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 		return managedBrowserApplyUnconfirmed{}
 	}
 	return nil
-}
-
-func managedBrowserOwner(result jsontext.Value, owner adapter.ResidentAccount, principal chatGPTIdentity) (matched, signedOut bool) {
-	var report struct {
-		Active   jsontext.Value `json:"activeSessionId"`
-		Sessions []struct {
-			ID        string           `json:"sessionId"`
-			Active    bool             `json:"isActive"`
-			User      string           `json:"userId"`
-			Workspace string           `json:"selectedWorkspaceAccountId"`
-			Other     quotaJSONMembers `json:",embed"`
-		} `json:"sessions"`
-		Other quotaJSONMembers `json:",embed"`
-	}
-	if json.Unmarshal(result, &report) != nil || report.Sessions == nil ||
-		report.Other.hasAlias("activeSessionId", "active_session_id", "sessions") {
-		return false, false
-	}
-	if report.Active.Kind() == 'n' && len(report.Sessions) == 0 {
-		return false, true
-	}
-	var id string
-	if json.Unmarshal(report.Active, &id) != nil || len(report.Sessions) != 1 {
-		return false, false
-	}
-	session := report.Sessions[0]
-	grant, _ := adapter.NewResidentAccount(id)
-	return owner.Same(grant) && session.ID == id && session.Active &&
-		session.User == principal.ChatGPTUserID && session.Workspace == principal.AccountID &&
-		!session.Other.hasAlias("sessionId", "session_id", "isActive", "is_active", "userId", "user_id",
-			"selectedWorkspaceAccountId", "selected_workspace_account_id"), false
 }
 
 func managedAuthStatusConfirms(result jsontext.Value, expectedBearer string) bool {

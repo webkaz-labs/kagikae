@@ -250,9 +250,9 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 						{`{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_relogin","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`, `{"id":1,"result":{}}`},
 						{`{"method":"initialized"}`, ""},
 						{`{"id":2,"method":"account/read","params":{"refreshToken":false}}`, `{"id":2,"result":` + beforeReply + `}`},
-						{`{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":3,"result":{"activeSessionId":"` + active + `","sessions":[]}}`},
+						{`{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":3,"result":` + fixtureCodexActiveSession(active) + `}`},
 						{`{"id":4,"method":"account/read","params":{"refreshToken":true}}`, refreshReply},
-						{`{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":5,"result":{"activeSessionId":"` + observedAfter + `","sessions":[]}}`},
+						{`{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":5,"result":` + fixtureCodexActiveSession(observedAfter) + `}`},
 					} {
 						frame, err := peer.ReadFrame()
 						if tc.stopAt != 0 && index == tc.stopAt {
@@ -331,6 +331,11 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 			}
 		})
 	}
+}
+
+func fixtureCodexActiveSession(owner string) string {
+	return fmt.Sprintf(`{"activeSessionId":%q,"sessions":[{"sessionId":%q,"isActive":true,"userId":%q,"selectedWorkspaceAccountId":%q}]}`,
+		owner, owner, officialQuotaFixtureUser, officialQuotaFixtureWorkspace)
 }
 
 func runningCodexLoginFixture(at, expires time.Time, grant, refresh string) []byte {

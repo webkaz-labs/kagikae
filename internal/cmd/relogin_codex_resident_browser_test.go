@@ -371,8 +371,7 @@ func serveStockBrowserFixture(peer *wsrpctest.Peer, mode, oldAccess, newAccess s
 		return err
 	}
 	principal := officialQuotaFixturePrincipal(officialQuotaFixtureUser)
-	ownerReply := fmt.Sprintf(`{"activeSessionId":%q,"sessions":[{"sessionId":%q,"isActive":true,"userId":%q,"selectedWorkspaceAccountId":%q}]}`,
-		stockBrowserFixtureOwner, stockBrowserFixtureOwner, officialQuotaFixtureUser, officialQuotaFixtureWorkspace)
+	ownerReply := fixtureCodexActiveSession(stockBrowserFixtureOwner)
 	if strings.Contains(firstRequest, `"id":2,"method":"account/read","params":{"refreshToken":false}`) {
 		if err := send(`{"id":2,"result":` + principal + `}`); err != nil {
 			return err

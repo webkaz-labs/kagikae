@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
@@ -194,6 +195,11 @@ const (
 
 func exchangeManagedCodexRefresh(ctx context.Context, call func(int, ...string) (jsontext.Value, error), verifyConfig bool, stored []byte, authorize, renewed func(OfficialQuotaPrincipal) bool, begin func(context.Context) bool) (managedRefreshSignIn, error) {
 	failure := managedCodexRefreshError{}
+	saved, known := parseQuotaLogin(stored)
+	grant := readManagedLoginRevision(stored).grant
+	if !known || grant == (adapter.ResidentAccount{}) {
+		return 0, failure
+	}
 	if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_relogin","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`); err != nil {
 		return 0, failure
 	}
@@ -214,9 +220,9 @@ func exchangeManagedCodexRefresh(ctx context.Context, call func(int, ...string) 
 	if err != nil || !ok || (!authorize(principal) && (renewed == nil || !renewed(principal))) {
 		return 0, failure
 	}
-	grant := readManagedLoginRevision(stored).grant
 	active, err := call(3, `{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-	if err != nil || !grant.Same(managedActiveGrant(active)) || ctx.Err() != nil {
+	matched, _ := managedSessionOwner(active, grant, saved.owner)
+	if err != nil || !matched || ctx.Err() != nil {
 		return 0, failure
 	}
 	if renewed != nil && renewed(principal) {
@@ -237,7 +243,8 @@ func exchangeManagedCodexRefresh(ctx context.Context, call func(int, ...string) 
 		return 0, failure
 	}
 	active, err = call(5, `{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-	if err != nil || !grant.Same(managedActiveGrant(active)) || ctx.Err() != nil {
+	matched, _ = managedSessionOwner(active, grant, saved.owner)
+	if err != nil || !matched || ctx.Err() != nil {
 		return 0, failure
 	}
 	return 0, nil

@@ -237,12 +237,15 @@ Initialization can [schedule workspace discovery](https://github.com/openai/code
 so establish the startup store and grant before using that probe during
 scheduled maintenance.
 For a default daemon started by an authorized switch, test reusing the
-connection initialized during that operation. Check whether cached
-`accountSession/list` can verify the active grant and workspace before renewal.
-Read back the stored replacement after renewal. If the connection drops, use the existing
-re-login guidance until a later authorized operation can establish a new
-connection. An idle daemon socket alone cannot exclude embedded clients that
-use the same store.
+connection initialized during that operation. Reuse the managed adapter's
+cached login ID, user and workspace check on that connection before renewal.
+Stock Codex 0.175.0 answers
+[`accountSession/list` with metadata refresh disabled](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server/src/request_processors/account_processor/workspace_switching.rs#L11-L91)
+from cached authentication. Verify that path near expiry in the ordinary
+store, then read back the stored replacement. If the connection drops, use
+the existing re-login guidance until a later authorized operation establishes
+a new connection. Test competing login changes between verification and
+refresh and coordinate embedded clients that use the same store.
 The idle ordinary store and the application of a prepared ordinary browser
 approval need separate verification.
 The [stock browser RPC trials](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)

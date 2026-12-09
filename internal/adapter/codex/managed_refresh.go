@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"time"
 
@@ -67,14 +68,33 @@ func (ad Codex) ManagedLoginRefreshed(before, after []byte, expected OfficialQuo
 		prior.grant.Same(current.grant) && ad.BrowserCredentialMatches(after, expected, now)
 }
 
-func managedActiveGrant(result []byte) adapter.ResidentAccount {
-	var document struct {
-		Active string           `json:"activeSessionId"`
-		Other  quotaJSONMembers `json:",embed"`
+func managedSessionOwner(result jsontext.Value, owner adapter.ResidentAccount, principal chatGPTIdentity) (matched, signedOut bool) {
+	var report struct {
+		Active   jsontext.Value `json:"activeSessionId"`
+		Sessions []struct {
+			ID        string           `json:"sessionId"`
+			Active    bool             `json:"isActive"`
+			User      string           `json:"userId"`
+			Workspace string           `json:"selectedWorkspaceAccountId"`
+			Other     quotaJSONMembers `json:",embed"`
+		} `json:"sessions"`
+		Other quotaJSONMembers `json:",embed"`
 	}
-	if json.Unmarshal(result, &document) != nil || document.Other.hasAlias("activeSessionId", "active_session_id") {
-		return adapter.ResidentAccount{}
+	if json.Unmarshal(result, &report) != nil || report.Sessions == nil ||
+		report.Other.hasAlias("activeSessionId", "active_session_id", "sessions") {
+		return false, false
 	}
-	grant, _ := adapter.NewResidentAccount(document.Active)
-	return grant
+	if report.Active.Kind() == 'n' && len(report.Sessions) == 0 {
+		return false, true
+	}
+	var id string
+	if json.Unmarshal(report.Active, &id) != nil || len(report.Sessions) != 1 {
+		return false, false
+	}
+	session := report.Sessions[0]
+	grant, _ := adapter.NewResidentAccount(id)
+	return owner.Same(grant) && session.ID == id && session.Active &&
+		session.User == principal.ChatGPTUserID && session.Workspace == principal.AccountID &&
+		!session.Other.hasAlias("sessionId", "session_id", "isActive", "is_active", "userId", "user_id",
+			"selectedWorkspaceAccountId", "selected_workspace_account_id"), false
 }

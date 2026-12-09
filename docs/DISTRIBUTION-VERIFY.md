@@ -242,7 +242,7 @@ errors.
 The first path is the JSON that a successful `--desktop-stage` printed, saved
 unchanged. Its content is a trusted input: the maintainer's own record of that
 run, which this command checks for shape but does not authenticate. Only these
-members are accepted: `status` `success`, a `desktop` field beginning with
+members are accepted: `status` `success`, `tag` `vX.Y.Z`, a `desktop` field beginning with
 `staged ZIP extracted and paired;`, the one `kae_X.Y.Z_darwin_arm64.tar.gz`
 archive in `archives` and `archive_sha256`, the `kagikae-X.Y.Z.zip` of the
 same version in `desktop_zip_sha256`, and `desktop_cli_sha256`. Each digest
@@ -262,10 +262,10 @@ bytes. The file declares:
   `https://github.com/webkaz-labs/kagikae/releases/download/vX.Y.Z/kagikae-X.Y.Z.zip`,
   the ZIP's SHA-256 and the artifact `kagikae.app`
 - an `install` task that runs `mise bootstrap packages apply macos-app:kagikae`
-  and creates `$HOME/.local/bin` as `scripts/install.sh` does. Under
-  `umask 077` it copies
-  `$MISE_BREW_CASK_OPT_APPDIR/kagikae.app/Contents/Helpers/kae` into a new
-  `mktemp -d` directory, which an exit trap removes. It compares the copy's
+  and creates `$HOME/.local/bin` as `scripts/install.sh` does. It copies
+  `$MISE_BREW_CASK_OPT_APPDIR/kagikae.app/Contents/Helpers/kae` under
+  `umask 077` into a new `mktemp -d` directory, which an exit trap set before
+  the directory exists removes. It compares the copy's
   SHA-256 with `desktop_cli_sha256` and stops on a mismatch or a failed copy,
   running neither file. Otherwise it runs only the copy, as `__install --yes
   --source-kind release --expected-version vX.Y.Z --expected-sha256
@@ -286,8 +286,8 @@ tracks it.
 
 `TestDesktopDeclarationFromStageResult` compares the whole file for a fixed
 result. `TestDesktopDeclarationRefusesForeignResult` refuses malformed JSON,
-data after the object, an unknown field, a failed, pairing-only or
-`release-verify` result, a missing or pre-release tag, an archive of another
+data after the object, an unknown field, a failed or pairing-only result, a
+missing or pre-release tag, an archive of another
 version or platform, a ZIP of another version, a missing or uppercase digest,
 equal digests, a `--desktop-declaration` result, a file over 64 KiB, a duplicate
 member at the top or inside a digest map, a member name in another case, and

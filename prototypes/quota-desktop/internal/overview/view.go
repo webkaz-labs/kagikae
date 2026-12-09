@@ -722,6 +722,10 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	identity := row.Tool + " / " + row.Name
 	label := identity
 	var details []string
+	advice := row.currentLaunchAdvice(now)
+	if advice != nil && advice.Reason == "selected" {
+		label += " · " + a.text("launchCandidate")
+	}
 	update := a.quotaRowUpdate(row, now)
 	indicator := update.text()
 	if indicator != "" {
@@ -923,6 +927,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 						})
 					}
 					ui.Text(c, row.Name).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
+					if advice != nil && advice.Reason == "selected" {
+						ui.Icon(c, actionIcons["play"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("launchCandidate")).Tooltip(a.text("launchCandidate"))
+					}
 					if stale && !staleInIndicator {
 						help := a.text("stale")
 						if !row.Usage.ObservedAt.IsZero() {
@@ -1101,6 +1108,9 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 		}
 		if len(currentWindows(*row, now)) == 0 && (len(past) > 0 || !hasStatuslinePeriod) {
 			ui.Text(c, a.summary(*row, now)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		}
+		if advice := row.currentLaunchAdvice(now); advice != nil {
+			ui.Text(c, a.launchAdviceDetail(advice)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		a.quotaDetail(c, *row, now, !showHeading)
 		evidence := func() {

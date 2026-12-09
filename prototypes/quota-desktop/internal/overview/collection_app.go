@@ -114,11 +114,15 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	}
 	selections, _ := snapshot.selections()
 	sharedTrial := a.sharedCodexTrial()
+	var advice map[[2]string]*launchAdvice
+	if a.defaultProviderWatch(sharedTrial) {
+		advice = snapshot.launchAdvice(a.Now())
+	}
 	rows := make([]Account, 0, len(snapshot.Accounts))
 	for _, source := range snapshot.Accounts {
 		isSharedTarget := source.Tool == "codex" && source.Name == sharedTrial
 		row := Account{
-			Tool: source.Tool, Name: source.Name,
+			Tool: source.Tool, Name: source.Name, launchAdvice: advice[[2]string{source.Tool, source.Name}],
 			Credential: source.Credential, ReloginBy: source.ReloginBy,
 			SharedConfigLoginAt:    source.SharedConfigLoginAt,
 			ReloginWarningStore:    source.ReloginWarningStore,
@@ -311,6 +315,7 @@ func (a *App) clearLoginObservations() {
 	for i := range a.Accounts {
 		a.Accounts[i].managedLogin = codexLoginObservation{}
 		a.Accounts[i].SharedLoginObservation = nil
+		a.Accounts[i].launchAdvice = nil
 	}
 }
 
@@ -412,6 +417,13 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		}
 	}
 	for _, row := range a.Accounts {
+		if advice := row.currentLaunchAdvice(now); advice != nil {
+			for _, deadline := range [...]time.Time{advice.ValidUntil, advice.RecheckAt, advice.toolRecheck} {
+				if !deadline.IsZero() {
+					delay = min(delay, deadline.Sub(now))
+				}
+			}
+		}
 		if row.managedLogin.stateAt(now) != "" {
 			delay = min(delay, row.managedLogin.observedAt.Add(managedLoginFreshness).Sub(now))
 		}

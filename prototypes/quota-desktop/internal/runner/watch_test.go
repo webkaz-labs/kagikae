@@ -77,6 +77,9 @@ func TestMain(m *testing.M) {
 	}
 	if mode := os.Getenv("KAE_INERT_WATCH_HELPER"); mode != "" {
 		args := []string{"quota", "watch", "--json"}
+		if (mode == "overview" || mode == "legacy-overview") != (os.Getenv(quotaLaunchCandidatesEnv) == "1") {
+			os.Exit(3)
+		}
 		if mode == "overview" {
 			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin"}
 		}
@@ -238,6 +241,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_STATUS", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_USED", "1")
+	t.Setenv(quotaLaunchCandidatesEnv, "1")
 	t.Setenv("KAE_QUOTA_REFRESH_PROJECTION", "0")
 	t.Setenv("KAE_QUOTA_REFRESH_GAPS", "1")
 	t.Setenv("KAE_QUOTA_SELECTED_CODEX_FILE", "0")

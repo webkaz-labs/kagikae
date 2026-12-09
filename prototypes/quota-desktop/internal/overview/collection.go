@@ -105,6 +105,7 @@ type quotaAccount struct {
 	QuotaGeneration      quotaRecordTime      `json:"quota_generation,omitzero"`
 }
 type quotaSnapshot struct {
+	LaunchCandidates  json.RawMessage      `json:"launch_candidates,omitempty"`
 	Phase             string               `json:"phase,omitempty"`
 	RefreshProjection bool                 `json:"refresh_projection,omitempty"`
 	Schema            int                  `json:"schema_version"`

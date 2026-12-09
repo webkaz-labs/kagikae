@@ -2,6 +2,9 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +12,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -120,6 +124,7 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			report := quotaAccountList{SchemaVersion: constants.SchemaVersion, Tool: constants.ToolCodex, EvaluatedAt: now}
+			watch := quotaSnapshot{Phase: constants.QuotaPhaseComplete, ObservedAt: now}
 			for _, r := range tc.rows {
 				var windows []usagelimit.Window
 				for _, w := range r.windows {
@@ -131,7 +136,12 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 				}
 				view := usageView{ObservedAt: now.Add(-time.Minute), Windows: windows, Delivery: constants.UsageDeliveryCacheReplay, cacheOrigin: constants.UsageOriginRemote}
 				acc := account.Account{Tool: constants.ToolCodex, Name: r.name, CapturedAt: now.Add(-time.Hour)}
-				report.Accounts = append(report.Accounts, newQuotaAccountView(acc, view, credentialState{State: r.credential}, now))
+				credential := credentialState{State: r.credential}
+				report.Accounts = append(report.Accounts, newQuotaAccountView(acc, view, credential, now))
+				watch.Accounts = append(watch.Accounts, quotaAccount{
+					Tool: acc.Tool, Account: acc.Name, generation: accountGeneration(acc.CapturedAt),
+					launchEvidence: &quotaLaunchEvidence{capturedAt: acc.CapturedAt, credential: credential, usage: view},
+				})
 			}
 			if !tc.evaluated.IsZero() {
 				report.EvaluatedAt = tc.evaluated
@@ -139,6 +149,22 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 			pick := report.pick(true)
 			if pick.Status != tc.status || !pick.RecheckAt.Equal(tc.recheck) || pick.RecheckTiming != tc.timing {
 				t.Fatalf("pick status=%s recheck=%v timing=%q", pick.Status, pick.RecheckAt, pick.RecheckTiming)
+			}
+			if tc.evaluated.IsZero() {
+				watch.projectLaunchCandidates(now)
+				got := watch.LaunchCandidates.Tools[0]
+				if got.Status != pick.Status || got.RecheckAt != pick.RecheckAt || got.RecheckTiming != pick.RecheckTiming ||
+					len(got.Accounts) != len(pick.Explanations) {
+					t.Fatalf("watch advice diverged from the pick: %+v", got)
+				}
+				for i, candidate := range got.Accounts {
+					cli := pick.Explanations[i]
+					if candidate.Reason != cli.Reason || candidate.LimitingWindow != cli.LimitingWindow ||
+						candidate.RecheckAt != cli.RecheckAt || !slices.Equal(candidate.RequiredWindows, cli.RequiredWindows) ||
+						candidate.Eligible != (cli.MinRemainingPercent > 0) {
+						t.Errorf("watch advice for %s diverged from the pick: %+v", candidate.Account, candidate)
+					}
+				}
 			}
 			if !pick.RecheckAt.IsZero() && !pick.RecheckAt.After(report.EvaluatedAt) {
 				t.Fatalf("recheck %v is not after the evaluation", pick.RecheckAt)
@@ -164,6 +190,204 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 				if strings.Contains(string(out), `"applicable_windows"`) {
 					t.Errorf("explain=%v: report claims applicable windows: %s", explain, out)
 				}
+			}
+		})
+	}
+}
+
+func TestQuotaLaunchCandidatesWatch(t *testing.T) {
+	env := map[string]string{}
+	for _, tc := range []struct {
+		name                   string
+		mode                   quotaFlags
+		optIn, localOnly, want bool
+		refresh                bool
+	}{
+		{name: "normal overview", mode: quotaFlags{includeLocalUsage: true}, optIn: true, want: true, refresh: true},
+		{name: "normal overview without opt-in", mode: quotaFlags{includeLocalUsage: true}},
+		{name: "ordinary watch", optIn: true},
+		{name: "local-only watch", optIn: true, localOnly: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env[constants.QuotaLaunchCandidatesEnv] = ""
+			if tc.optIn {
+				env[constants.QuotaLaunchCandidatesEnv] = "1"
+			}
+			env[constants.QuotaRefreshProjectionEnv] = "1"
+			app := testApp(t, env)
+			capturedAt := app.Now().Add(547 * time.Nanosecond)
+			now := capturedAt
+			app.Now = func() time.Time { return now }
+			const tool, name = constants.ToolClaude, "main"
+			ref := account.SecretRef(tool, name, credentialArtifactName(tool))
+			saveQuotaWatchClaudeCapture(t, app, name, ref)
+			mem := secrettest.NewMem()
+			mem.Values[ref] = []byte(endOfLifeClaudeCred(capturedAt, 3*24*time.Hour, quotaTokenCanary))
+			counter := &countingBackend{Backend: mem, gets: map[string]int{}}
+			app.backendForTest = counter
+			probeAt := capturedAt.Add(time.Minute)
+			now = probeAt
+			readAt := probeAt.Add(2 * time.Second)
+			fiveReset, weeklyReset := readAt.Add(4*time.Minute), readAt.Add(5*24*time.Hour)
+			calls := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if req.Method != http.MethodGet || !usageRequestAllowed(req) || req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary {
+					t.Fatal("unexpected quota request")
+				}
+				now = readAt
+				body := fmt.Sprintf(`{"five_hour":{"utilization":20,"resets_at":%q},"seven_day":{"utilization":19,"resets_at":%q},"ignored":%q}`,
+					fiveReset.Format(time.RFC3339Nano), weeklyReset.Format(time.RFC3339Nano), quotaIdentityCanary)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			ticks := make(chan time.Time)
+			var refresh *quotaRefreshInput
+			if tc.refresh {
+				ready := make(chan struct{}, 1)
+				ready <- struct{}{}
+				close(ready)
+				refresh = &quotaRefreshInput{ready: ready}
+			} else {
+				close(ticks)
+			}
+			code, raw := captureStdout(t, func() int {
+				opts := commonOpts{Format: formatJSON}
+				if tc.localOnly {
+					return runLocalQuotaWatch(t.Context(), app, opts, ticks, nil)
+				}
+				return runQuotaWatchWithUsage(t.Context(), app, opts, ticks, tc.mode, refresh)
+			})
+			mustExit(t, constants.ExitOK, code, raw)
+			for _, canary := range []string{quotaTokenCanary, quotaIdentityCanary, app.Env.Home, ref} {
+				if strings.Contains(raw, canary) {
+					t.Fatalf("snapshot leaked %q", canary)
+				}
+			}
+			wantReads := 2
+			if tc.refresh {
+				wantReads++
+			}
+			if tc.mode.includeLocalUsage && (calls != 1 || counter.gets[ref] != wantReads) ||
+				tc.localOnly && (calls != 0 || counter.gets[ref] != 0) {
+				t.Fatalf("watch used %d provider requests and %d credential reads", calls, counter.gets[ref])
+			}
+			var projected int
+			for line := range strings.SplitSeq(strings.TrimSpace(raw), "\n") {
+				var report quotaSnapshot
+				if err := json.Unmarshal([]byte(line), &report); err != nil || report.Event != constants.QuotaEventSnapshot {
+					t.Fatalf("invalid watch snapshot: %s (%v)", line, err)
+				}
+				candidate := report.LaunchCandidates
+				if candidate == nil {
+					continue
+				}
+				projected++
+				if report.Phase != constants.QuotaPhaseComplete || !candidate.EvaluatedAt.Equal(readAt) || len(candidate.Tools) != 1 {
+					t.Fatalf("unexpected candidate snapshot: %s", line)
+				}
+				group := candidate.Tools[0]
+				if group.Tool != tool || group.Status != constants.QuotaPickSelected || len(group.Accounts) != 1 {
+					t.Fatalf("unexpected candidate group: %+v", group)
+				}
+				row := group.Accounts[0]
+				wantObserved := readAt
+				if report.RefreshProjection {
+					wantObserved = probeAt
+				}
+				if row.Account != name || row.QuotaGeneration != accountGeneration(capturedAt) ||
+					len(report.Accounts) != 1 || report.Accounts[0].QuotaGeneration != row.QuotaGeneration ||
+					!row.Eligible || row.Reason != constants.QuotaPickSelected || row.LimitingWindow != constants.UsageWindowFiveHour ||
+					row.Source != constants.UsageOriginRemote || !row.ObservedAt.Equal(wantObserved) ||
+					!row.ValidUntil.Equal(fiveReset) || len(row.Windows) != 2 || row.MinRemainingPercent != 80 {
+					t.Fatalf("candidate did not retain typed live evidence: %+v", row)
+				}
+			}
+			var wantProjected int
+			if tc.want {
+				wantProjected++
+				if tc.refresh {
+					wantProjected++
+				}
+			}
+			if projected != wantProjected {
+				t.Fatalf("expected %d candidate projections, got %d: %s", wantProjected, projected, raw)
+			}
+		})
+	}
+}
+
+func TestQuotaLaunchCandidatesUsesPrimaryEvidenceAtEvaluation(t *testing.T) {
+	now := time.Date(2026, 12, 9, 1, 2, 3, 456, time.UTC)
+	five := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 23, ResetsAt: now.Add(time.Second)}
+	weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 34, ResetsAt: now.Add(24 * time.Hour)}
+	for _, tc := range []struct {
+		name                        string
+		windows                     []usagelimit.Window
+		now, capturedAt, observedAt time.Time
+		reason                      string
+		clockReversed, rejected     bool
+	}{
+		{
+			name: "display-only five hour", windows: []usagelimit.Window{weekly}, now: now,
+			capturedAt: now.Add(-time.Hour), observedAt: now, reason: constants.QuotaPickMissingRequiredWindow,
+		},
+		{
+			name: "elapsed before publication", windows: []usagelimit.Window{five, weekly}, now: five.ResetsAt,
+			capturedAt: now.Add(-time.Hour), observedAt: now, reason: constants.QuotaPickMissingRequiredWindow,
+		},
+		{
+			name: "same label recaptured after observation", windows: []usagelimit.Window{five, weekly}, now: now,
+			capturedAt: now.Add(-time.Second), observedAt: now.Add(-time.Minute), reason: constants.QuotaStale,
+		},
+		{
+			name: "evidence reached freshness boundary", windows: []usagelimit.Window{five, weekly}, now: now,
+			capturedAt: now.Add(-time.Hour), observedAt: now.Add(-usageReadingTTL), reason: constants.QuotaStale,
+		},
+		{
+			name: "watch request authentication rejected", windows: []usagelimit.Window{five, weekly}, now: now,
+			capturedAt: now.Add(-time.Hour), observedAt: now, reason: constants.QuotaBlocked, rejected: true,
+		},
+		{
+			name: "rollback after reading", windows: []usagelimit.Window{five, weekly}, now: now.Add(-time.Nanosecond),
+			capturedAt: now.Add(-time.Hour), observedAt: now,
+		},
+		{
+			name: "rollback within collection despite recovery", windows: []usagelimit.Window{five, weekly}, now: now,
+			capturedAt: now.Add(-time.Hour), observedAt: now, clockReversed: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			view := usageView{
+				Source: constants.UsageSourceCache, ObservedAt: tc.observedAt, Windows: tc.windows,
+				Delivery: constants.UsageDeliveryCacheReplay, cacheOrigin: constants.UsageOriginRemote,
+			}
+			display := view
+			display.Windows = []usagelimit.Window{five, weekly}
+			view.claudeDisplay = &claudeQuotaDisplay{reading: display, replay: true}
+			row := quotaAccount{
+				Tool: constants.ToolClaude, Account: "main", generation: accountGeneration(tc.capturedAt), Usage: view.report(),
+				launchEvidence: &quotaLaunchEvidence{capturedAt: tc.capturedAt, usage: view},
+			}
+			if tc.rejected {
+				row.RequestAuthentication = constants.QuotaRequestAuthRejected
+			}
+			report := quotaSnapshot{
+				Phase: constants.QuotaPhaseComplete, ObservedAt: now, Accounts: []quotaAccount{row}, clockReversed: tc.clockReversed,
+			}
+			report.projectLaunchCandidates(tc.now)
+			if tc.reason == "" {
+				if report.LaunchCandidates != nil {
+					t.Fatalf("rollback supplied candidate evidence: %+v", report.LaunchCandidates)
+				}
+				return
+			}
+			if len(row.Usage.Windows) != 2 {
+				t.Fatal("fixture did not expose separate display evidence")
+			}
+			got := report.LaunchCandidates.Tools[0].Accounts[0]
+			if report.LaunchCandidates.EvaluatedAt != tc.now || got.QuotaGeneration != row.generation ||
+				got.Reason != tc.reason || got.Eligible || !got.ValidUntil.IsZero() {
+				t.Fatalf("candidate used display, an old capture or the wrong clock: %+v", got)
 			}
 		})
 	}

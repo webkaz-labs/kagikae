@@ -37,6 +37,7 @@ type quotaAccountView struct {
 
 	QuotaGeneration      string                `json:"quota_generation,omitempty"`
 	QuotaPreviousPeriods []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
+	credentialDeadline   time.Time
 }
 
 type quotaAccountWindow struct {
@@ -61,11 +62,16 @@ type quotaAccountPick struct {
 
 type quotaPickExplanation struct {
 	quotaAccountView
+	quotaPickFinding
+}
+
+type quotaPickFinding struct {
 	Reason              string    `json:"reason"`
 	MinRemainingPercent float64   `json:"min_remaining_percent,omitempty"`
 	RequiredWindows     []string  `json:"required_windows,omitempty"`
 	LimitingWindow      string    `json:"limiting_window,omitempty"`
 	RecheckAt           time.Time `json:"recheck_at,omitzero"`
+	validUntil          time.Time
 }
 
 // quotaPickWindows are the windows a recommendation requires of every account.
@@ -80,11 +86,12 @@ var quotaPickWindows = [...]struct {
 // set the headroom or ruled the row out; recheck is when every exhausted
 // window has reset.
 type quotaPickDecision struct {
-	remaining float64
-	reason    string
-	required  []string
-	limiting  string
-	recheck   time.Time
+	remaining  float64
+	validUntil time.Time
+	reason     string
+	required   []string
+	limiting   string
+	recheck    time.Time
 }
 
 func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool string, pick, explain bool) int {
@@ -172,7 +179,7 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 	row := quotaAccountView{
 		Conflicts: conflicts, Account: acc.Name, Status: constants.QuotaUnavailable, Source: constants.QuotaUnknown,
 		Credential: credential.State, ReloginBy: stampOrEmpty(credential.ReloginBy),
-		Windows: []quotaAccountWindow{},
+		Windows: []quotaAccountWindow{}, credentialDeadline: credential.ReloginBy,
 	}
 	if f := view.statuslineFallback; f != nil && (f.ResetsAt.IsZero() || f.ResetsAt.After(now)) &&
 		(view.claudeReplay == noClaudeReplay || !f.ObservedAt.After(now)) {
@@ -191,6 +198,8 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 		row.Delivery = view.Delivery
 		row.AppServerReceivedAt = view.appServerReceiptForJSON()
 		switch {
+		case view.Delivery == constants.UsageDeliveryRemoteResponse:
+			row.Source, row.ObservedAt = constants.UsageOriginRemote, view.ResponseAt.UTC()
 		case view.Delivery == constants.UsageDeliveryCacheReplay && view.cacheOrigin == constants.UsageOriginRemote:
 			row.Source, row.ObservedAt = constants.UsageOriginRemote, view.ObservedAt.UTC()
 		case view.Delivery == constants.UsageDeliveryLocalFile:
@@ -207,10 +216,7 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 		case view.Delivery == constants.UsageDeliveryCacheReplay && view.cacheOrigin == constants.UsageOriginLocal:
 			row.FileUpdatedAt = view.ObservedAt.UTC()
 		}
-		at := row.ObservedAt
-		if at.IsZero() {
-			at = row.RecordedAt
-		}
+		at := row.evidenceAt()
 		switch {
 		case at.IsZero() || at.After(now):
 			row.Status = constants.QuotaUnknown
@@ -220,10 +226,17 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 			row.Status = constants.QuotaAvailable
 		}
 	}
-	if credential.State == constants.CredentialStale {
-		row.Status = constants.QuotaBlocked
+	if credential.State == constants.CredentialStale || !credential.ReloginBy.IsZero() && !credential.ReloginBy.After(now) {
+		row.Credential, row.Status = constants.CredentialStale, constants.QuotaBlocked
 	}
 	return row
+}
+
+func (row quotaAccountView) evidenceAt() time.Time {
+	if !row.ObservedAt.IsZero() {
+		return row.ObservedAt
+	}
+	return row.RecordedAt
 }
 
 func (report quotaAccountList) pick(explain bool) quotaAccountPick {
@@ -241,8 +254,11 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 		remaining := decision.remaining
 		if explain {
 			pick.Explanations = append(pick.Explanations, quotaPickExplanation{
-				quotaAccountView: row, Reason: decision.reason, MinRemainingPercent: remaining,
-				RequiredWindows: decision.required, LimitingWindow: decision.limiting, RecheckAt: decision.recheck,
+				quotaAccountView: row,
+				quotaPickFinding: quotaPickFinding{
+					Reason: decision.reason, MinRemainingPercent: remaining, validUntil: decision.validUntil,
+					RequiredWindows: decision.required, LimitingWindow: decision.limiting, RecheckAt: decision.recheck,
+				},
 			})
 		}
 		switch decision.reason {
@@ -329,7 +345,14 @@ func (row quotaAccountView) pickDecision(now time.Time) quotaPickDecision {
 		}
 	}
 	decision.remaining = 100
+	decision.validUntil = row.evidenceAt().Add(usageReadingTTL)
+	if deadline := row.credentialDeadline; !deadline.IsZero() && deadline.Before(decision.validUntil) {
+		decision.validUntil = deadline
+	}
 	for _, window := range required {
+		if window.ResetsAt.Before(decision.validUntil) {
+			decision.validUntil = window.ResetsAt
+		}
 		if window.RemainingPercent < decision.remaining || decision.limiting == "" {
 			decision.remaining, decision.limiting = window.RemainingPercent, window.ID
 		}

@@ -216,6 +216,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	normalOverview := mode.includeLocalUsage && !mode.codexLiveFile && mode.codexSharedFile == ""
 	display := app.quotaWatchDisplay(opts, mode.includeLocalUsage, normalOverview)
 	collector.replayManagedCodex = normalOverview
+	collector.reportLaunchCandidates = normalOverview && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaLaunchCandidatesEnv) == "1"
 	selectedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaSelectedCodexFileEnv) == "1"
 	managedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaManagedCodexFileEnv) == "1"
 	collector.setQuotaCodexFileSources(selectedCodexFile, managedCodexFile)
@@ -325,6 +326,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 				}
 			}
 		}
+		if collector.reportLaunchCandidates {
+			report.projectLaunchCandidates(app.Now().UTC())
+		}
 		return report, nil
 	}
 	var project func() (quotaSnapshot, error)
@@ -344,6 +348,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 			}
 			if err == nil {
 				display.apply(&report, history.Samples, true)
+				if collector.reportLaunchCandidates {
+					report.projectLaunchCandidates(app.Now().UTC())
+				}
 			}
 			return report, err
 		}

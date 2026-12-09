@@ -1,0 +1,110 @@
+package cmd
+
+import (
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+type quotaLaunchCandidates struct {
+	EvaluatedAt time.Time             `json:"evaluated_at"`
+	Tools       []quotaLaunchToolPick `json:"tools"`
+}
+
+type quotaLaunchToolPick struct {
+	Tool          string               `json:"tool"`
+	Status        string               `json:"status"`
+	RecheckAt     time.Time            `json:"recheck_at,omitzero"`
+	RecheckTiming string               `json:"recheck_timing,omitempty"`
+	Accounts      []quotaLaunchAccount `json:"accounts"`
+}
+
+type quotaLaunchAccount struct {
+	Account         string               `json:"account"`
+	QuotaGeneration string               `json:"quota_generation,omitempty"`
+	Eligible        bool                 `json:"eligible"`
+	ValidUntil      time.Time            `json:"valid_until,omitzero"`
+	Source          string               `json:"source"`
+	ObservedAt      time.Time            `json:"observed_at,omitzero"`
+	Windows         []quotaAccountWindow `json:"windows"`
+	quotaPickFinding
+}
+
+// A watch row can show a previous period, a secondary display view or a
+// retained forecast. Keep the primary observation before any of those projections.
+type quotaLaunchEvidence struct {
+	capturedAt time.Time
+	credential credentialState
+	usage      usageView
+}
+
+func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {
+	if report.Phase != constants.QuotaPhaseComplete || report.clockReversed || now.Before(report.ObservedAt) {
+		return
+	}
+	launch := &quotaLaunchCandidates{EvaluatedAt: now, Tools: []quotaLaunchToolPick{}}
+	for _, tool := range [...]string{constants.ToolClaude, constants.ToolCodex} {
+		list := quotaAccountList{Tool: tool, EvaluatedAt: now}
+		for i := range report.Accounts {
+			row := &report.Accounts[i]
+			if row.Tool != tool || row.launchEvidence == nil || !config.ValidFileName(row.Account) {
+				continue
+			}
+			row.QuotaGeneration = row.generation
+			list.Accounts = append(list.Accounts, report.launchAccountView(row, now))
+		}
+		if len(list.Accounts) == 0 {
+			continue
+		}
+		pick := list.pick(true)
+		toolPick := quotaLaunchToolPick{
+			Tool: tool, Status: pick.Status, RecheckAt: pick.RecheckAt, RecheckTiming: pick.RecheckTiming,
+			Accounts: make([]quotaLaunchAccount, 0, len(pick.Explanations)),
+		}
+		for _, row := range pick.Explanations {
+			candidate := quotaLaunchAccount{
+				Account: row.Account, QuotaGeneration: row.QuotaGeneration, Eligible: row.MinRemainingPercent > 0,
+				Source: row.Source, ObservedAt: row.evidenceAt(), Windows: row.Windows, quotaPickFinding: row.quotaPickFinding,
+			}
+			if candidate.Eligible {
+				candidate.ValidUntil = row.validUntil
+			}
+			toolPick.Accounts = append(toolPick.Accounts, candidate)
+		}
+		launch.Tools = append(launch.Tools, toolPick)
+	}
+	report.LaunchCandidates = launch
+}
+
+func (report *quotaSnapshot) launchAccountView(row *quotaAccount, now time.Time) quotaAccountView {
+	evidence := row.launchEvidence
+	acc := account.Account{Tool: row.Tool, Name: row.Account, CapturedAt: evidence.capturedAt}
+	if acc.CapturedAt.IsZero() || acc.CapturedAt.After(now) || row.State == constants.ForecastClockReversed {
+		view := newQuotaAccountView(acc, usageView{}, credentialState{}, now)
+		view.QuotaGeneration, view.Status = row.generation, constants.QuotaUnknown
+		return view
+	}
+	credential := evidence.credential
+	if row.RequestAuthentication == constants.QuotaRequestAuthRejected {
+		credential.State = constants.CredentialStale
+	}
+	view := newQuotaAccountView(acc, evidence.usage, credential, now)
+	if row.Tool == constants.ToolCodex {
+		// A generation-checked App Server receipt is primary for picks even
+		// when the watch uses it only as a display fallback for forecasting.
+		receipt := report.managedFallback[toolAccount{row.Tool, row.Account}]
+		if current := report.managedCodexReceipts[row.Account]; current.ReceivedAt.After(receipt.ReceivedAt) {
+			receipt = current
+		}
+		if receipt.ReceivedAt.After(view.evidenceAt()) && receipt.valid(acc.CapturedAt, now) {
+			if windows := usagelimit.Fresh(receipt.Windows, now); len(windows) > 0 {
+				view = newQuotaAccountView(acc, receipt.replay(windows, now), credential, now)
+			}
+		}
+	}
+	view.QuotaGeneration = row.generation
+	return view
+}

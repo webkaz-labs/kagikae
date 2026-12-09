@@ -1,0 +1,86 @@
+package overview
+
+import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestLaunchAdviceWatchLifecycle(t *testing.T) {
+	const candidate = `{"evaluated_at":"2026-11-16T09:00:00Z","tools":[{"tool":"codex","status":"selected","accounts":[{"account":"main","eligible":true,"reason":"selected","quota_generation":"2026-11-01T00:00:00Z","valid_until":"2026-11-16T09:00:15Z","source":"remote","observed_at":"2026-11-16T08:59:00Z","required_windows":["five_hour","seven_day"],"limiting_window":"seven_day","min_remaining_percent":50,"windows":[{"id":"five_hour","minutes":300,"used_percent":20,"remaining_percent":80,"resets_at":"2026-11-16T09:00:15Z"},{"id":"seven_day","minutes":10080,"used_percent":50,"remaining_percent":50,"resets_at":"2026-11-22T00:00:00Z"}]}]}]}`
+	const watch = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","selection_state":"unknown","accounts":[{"tool":"codex","account":"main","quota_generation":"2026-11-01T00:00:00Z","state":"cache_replay","credential":"ok","forecasts":[],"usage":{"source":"cache","observed_at":"2026-11-16T08:59:00Z","windows":[{"id":"five_hour","minutes":300,"used_percent":20,"resets_at":"2026-11-16T09:00:15Z"},{"id":"seven_day","minutes":10080,"used_percent":50,"resets_at":"2026-11-22T00:00:00Z"}]}}]}`
+	decode := func(extension string) quotaSnapshot {
+		t.Helper()
+		raw := watch
+		if extension != "" {
+			raw = strings.TrimSuffix(raw, "}") + `,"launch_candidates":` + extension + "}"
+		}
+		s, err := decodeQuota([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	app := testApp()
+	app.applyQuota(decode(""))
+	view := ui.NewTester(app.View, 360, 620)
+	baseline := accountDisclosure(t, view, "codex / main")
+	app.applyQuota(decode(candidate))
+	view.Frame()
+	r := app.Accounts[0]
+	advice := r.currentLaunchAdvice(testNow)
+	if advice == nil || app.overviewFrameDelay(testNow) > 15*time.Second || r.currentLaunchAdvice(testNow.Add(15*time.Second)) != nil {
+		t.Fatal("candidate validity deadline")
+	}
+	renderDir := os.Getenv("KAE_QUOTA_STATE_RENDERS")
+	row := accountDisclosure(t, view, "codex / main")
+	if row.Bounds != baseline.Bounds || !strings.Contains(row.Name, "50%") || !strings.Contains(row.Name, app.text("launchCandidate")) {
+		t.Fatalf("missing candidate in %q", row.Name)
+	}
+	writeTestPNG(t, renderDir, "launch-candidate-360", view.Image())
+	if err := view.Click(row.Name); err != nil || !view.HasText(app.launchAdviceDetail(advice)) {
+		t.Fatal("candidate evidence missing from details", err)
+	}
+	writeTestPNG(t, renderDir, "launch-candidate-detail-360", view.Image())
+	for _, bad := range []string{"", `{"future":true}`, strings.Replace(candidate, "2026-11-01", "2026-11-02", 1), strings.Replace(candidate, `"eligible":true,`, "", 1), strings.Replace(candidate, `"selected"`, `"no_eligible_account"`, 1)} {
+		app.applyQuota(decode(candidate))
+		app.applyQuota(decode(bad))
+		if row := app.Accounts[0]; row.currentLaunchAdvice(testNow) != nil || row.Credential != "ok" {
+			t.Fatal("invalid or absent extension affected account evidence", bad)
+		}
+	}
+	app.applyQuota(decode(candidate))
+	snapshot := decode(candidate)
+	snapshot.RefreshProjection = true
+	app.applyQuota(snapshot)
+	if app.Accounts[0].currentLaunchAdvice(testNow) == nil {
+		t.Fatal("foreground refresh lost recomputed advice")
+	}
+	app.requestWatchInventoryConfirmation()
+	if app.Accounts[0].currentLaunchAdvice(testNow) != nil {
+		t.Fatal("inventory conflict retained candidate")
+	}
+}
+
+func TestLaunchAdviceToolRecheck(t *testing.T) {
+	const wire = `{"evaluated_at":"2026-11-16T09:00:00Z","tools":[{"tool":"codex","status":"no_eligible_account","recheck_at":"2026-11-16T09:30:00Z","recheck_timing":"incomplete","accounts":[{"account":"main","quota_generation":"2026-11-01T00:00:00Z","reason":"exhausted","eligible":false,"source":"remote","windows":[],"recheck_at":"2026-11-16T10:00:00Z"},{"account":"side","reason":"unknown","eligible":false,"source":"unknown","windows":[]}]}]}`
+	generation := quotaRecordTime{time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)}
+	s := quotaSnapshot{Phase: "complete", ObservedAt: testNow, LaunchCandidates: []byte(wire), Accounts: []quotaAccount{{Tool: "codex", Name: "main", QuotaGeneration: generation}, {Tool: "codex", Name: "side"}}}
+	rows := s.launchAdvice(testNow)
+	main := Account{QuotaGeneration: generation, launchAdvice: rows[[2]string{"codex", "main"}]}
+	side := Account{launchAdvice: rows[[2]string{"codex", "side"}]}
+	a := testApp()
+	r := main.currentLaunchAdvice(testNow)
+	if r == nil || side.currentLaunchAdvice(testNow) != nil || main.currentLaunchAdvice(testNow.Add(30*time.Minute)) != nil {
+		t.Fatal("recheck or generation boundary")
+	}
+	detail := a.launchAdviceDetail(r)
+	for _, part := range []string{a.text("launchTimingIncomplete"), "codex", r.toolRecheck.Local().Format(localDateTimeMinutes), r.RecheckAt.Local().Format(localDateTimeMinutes)} {
+		if !strings.Contains(detail, part) {
+			t.Fatalf("missing %s in %s", part, detail)
+		}
+	}
+}

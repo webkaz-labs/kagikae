@@ -58,6 +58,7 @@ type Reading struct {
 	fromWatch          bool
 }
 type Account struct {
+	launchAdvice           *launchAdvice
 	Tool                   string     `json:"tool"`
 	Forecasts              []Forecast `json:"-"`
 	QuotaState             string     `json:"-"`

@@ -143,6 +143,7 @@ func (a *App) requestWatchInventoryConfirmation() {
 	a.withdrawClaudeLoginObservations(a.Accounts)
 	for i := range a.Accounts {
 		a.Accounts[i].managedLogin = codexLoginObservation{}
+		a.Accounts[i].launchAdvice = nil
 	}
 	a.requestAccountInventory()
 }

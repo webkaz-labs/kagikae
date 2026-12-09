@@ -30,6 +30,7 @@ type quotaSnapshot struct {
 	SelectionState    string                  `json:"selection_state"`
 	GlobalIsolated    *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
 	GlobalSelection   *[]globalSelection      `json:"global_selection,omitempty"`
+	LaunchCandidates  *quotaLaunchCandidates  `json:"launch_candidates,omitempty"`
 
 	cacheUnreadable      bool
 	clockReversed        bool
@@ -59,6 +60,7 @@ type quotaAccount struct {
 	QuotaPreviousPeriods   []quotaPreviousPeriod   `json:"quota_previous_periods,omitzero"`
 
 	generation               string
+	launchEvidence           *quotaLaunchEvidence
 	claudePreviousPeriods    [2]quotaPreviousPeriod
 	statuslineResets         []quotaPreviousPeriod
 	managedQuotaDue          bool
@@ -133,6 +135,7 @@ type quotaCollector struct {
 	sharedFullInventory    bool
 	selectedCodexFile      bool
 	reportForecastTrend    bool
+	reportLaunchCandidates bool
 	revokeHistorySeed      func(toolAccount, string) error
 	app                    *App
 	history                []quotaHistorySample
@@ -301,6 +304,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		}
 		row.Usage = fallback[key].report()
 		row.statuslineResets = fallback[key].statuslineResets
+		if c.reportLaunchCandidates {
+			row.launchEvidence = &quotaLaunchEvidence{capturedAt: acc.CapturedAt, credential: cred, usage: fallback[key]}
+		}
 		row.claudePreviousPeriods = displayHistory.previousClaudePeriods(acc, now)
 		report.Accounts = append(report.Accounts, row)
 	}
@@ -335,6 +341,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				view := fallback[toolAccount{row.Tool, row.Account}]
 				row.Usage = view.report()
 				row.statuslineResets = view.statuslineResets
+				if row.launchEvidence != nil {
+					row.launchEvidence.usage = view
+				}
 				row.claudePreviousPeriods = displayHistory.previousClaudePeriods(captured[i], now)
 			}
 		}
@@ -449,6 +458,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		deferRequest := acquisition.blocked(acc.Tool) || (canonicalClaude || acc.Tool == constants.ToolCodex) && acc.CapturedAt.After(now)
 		if acc.Tool == constants.ToolCodex && !deferRequest && !gapCovered && backendErr == nil {
 			captureLease, deferRequest = c.app.lockQuotaCapture(ctx, acc)
+			if captureLease == nil && !deferRequest && row.launchEvidence != nil {
+				row.launchEvidence.capturedAt = time.Time{}
+			}
 		}
 		keepDeferred := func() {
 			row.State = constants.QuotaCooldown
@@ -535,6 +547,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			case captureLease == nil:
 				probe = quotaProbe{}
 				req, scope = nil, quotaRequestScope{}
+				if row.launchEvidence != nil {
+					row.launchEvidence.capturedAt = time.Time{}
+				}
 			default:
 				priorProbeAt := probeAt
 				probe = c.prepareQuotaProbe(secret.WithReadCache(ctx), be, acc, st, func() time.Time {
@@ -857,6 +872,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			view = view.withStatusline(local)
 		}
 		row.Usage = view.report()
+		if row.launchEvidence != nil {
+			row.launchEvidence.usage = view
+		}
 		claudeReplayClockReversed := claudeFrontier.After(now) || claudeFrontier.After(probeAt)
 		if !view.empty() && !live && !clockReversed && !claudeReplayClockReversed && row.State == constants.QuotaCacheReplay {
 			prior, known := previous[key]
@@ -1308,6 +1326,9 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		cred := credentials[key]
 		row.Credential, row.ReloginBy = cred.State, stampOrEmpty(cred.ReloginBy)
 		view := views[key]
+		if collector != nil && collector.reportLaunchCandidates {
+			row.launchEvidence = &quotaLaunchEvidence{capturedAt: acc.CapturedAt, credential: cred, usage: view}
+		}
 		row.Usage = view.report()
 		row.statuslineResets = view.statuslineResets
 		row.claudePreviousPeriods = cache.previousClaudePeriods(acc, now)

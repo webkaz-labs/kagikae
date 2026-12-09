@@ -280,13 +280,17 @@ func usagePercent(used float64) string {
 }
 
 func (a *App) meter(c *ui.Context, row Account, w Window, old bool) ui.Element {
+	return a.meterBar(c, row, w, old, a.quotaReadingHeld(row))
+}
+
+func (a *App) meterBar(c *ui.Context, row Account, w Window, old, held bool) ui.Element {
 	value := usagePercent(w.Used) + " " + a.text("used")
 	owner := row.key()
 	if row.Tool == "claude" && row.Name == "" {
 		owner = a.text("sharedClaudeQuota")
 	}
 	label := owner + " " + windowName(w) + " " + value
-	bar := ui.Progress(c, w.Used/100).FillWidth().TextColor(meterColor(c, w, a.quotaReadingHeld(row))).
+	bar := ui.Progress(c, w.Used/100).FillWidth().TextColor(meterColor(c, w, held)).
 		Background(c.Theme().Border).Label(label).Value(value).IgnoreInput(true)
 	if old {
 		bar.Description(a.text("stale"))
@@ -343,34 +347,19 @@ func overviewMissingPeriods(row Account, windows []Window, now time.Time) []stri
 
 func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 	t := c.Theme()
-	windows := append(currentWindows(row, now), pastWindows(row, now)...)
-	slots := overviewPeriodSlots(row, windows)
-	if len(windows) == 0 && len(slots) == 0 {
-		label, hint := a.text("quotaUnsupported"), ""
-		if expectsOverviewPeriods(row) {
-			label, hint = a.text("noReading"), a.text("noReadingHint")
-		}
-		ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(hint)
+	periods, empty, hint := a.overviewPeriods(row, now)
+	if empty != "" {
+		ui.Text(c, empty).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(hint)
 		return
 	}
 	columns := 2
-	if c.Preferences().TextScale > 1 || len(slots) == 1 {
+	if c.Preferences().TextScale > 1 || len(periods) == 1 {
 		columns = 1
 	}
 	grid := ui.Grid(c).FillWidth().MinWidth(0).Columns(columns).AlignItems(ui.Start).GapX(t.Space(2)).GapY(t.Space(.75))
 	grid.Children(func() {
-		for _, slot := range slots {
-			if slot.index >= 0 {
-				window := windows[slot.index]
-				a.overviewMeter(c, row, window, true, a.displayWindowStale(row, window, now), now)
-			} else if f := row.openStatuslinePeriod(now); f.matches(slot.id) {
-				local := f.localAccount(row)
-				a.overviewMeter(c, local, f.Window, true, a.displayWindowStale(local, f.Window, now), now)
-			} else if remembered, ok := row.rememberedPeriod(slot.id); ok && remembered.visibleAt(now) {
-				a.rememberedQuotaMeter(c, row, remembered, now)
-			} else {
-				a.overviewMeter(c, row, Window{ID: slot.id}, false, false, now)
-			}
+		for _, p := range periods {
+			a.overviewPeriodView(c, p)
 		}
 	})
 }
@@ -403,45 +392,50 @@ func (a *App) lastStatuslineReading(row Account, conflict windowConflict, now ti
 }
 
 func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old bool, now time.Time) {
+	a.overviewPeriodView(c, a.overviewPeriod(row, w, present, old, now))
+}
+
+func (a *App) overviewPeriodView(c *ui.Context, p overviewPeriod) {
 	t := c.Theme()
-	period := windowName(w)
-	elapsed := present && w.resetElapsed(now)
-	if elapsed {
-		a.overviewResetMeter(c, w, a.nextWeeklyResetHint(row, w, now))
-		return
-	}
-	if present && w.Used >= 100 {
-		a.overviewReachedMeter(c, row, w, old, a.resetDescription(w, now, old))
-		return
-	}
-	deadline := w.ResetsAt
-	value, description, color := "—", a.text("unknown"), t.TextMuted
-	if present {
-		value, description, color = usagePercent(w.Used), a.resetDescription(w, now, old), meterColor(c, w, a.quotaReadingHeld(row))
-	} else if conflict := row.Usage.windowConflict(w.ID); conflict.ResetsAt.After(now) {
-		deadline = conflict.ResetsAt
-		description = a.statuslineConflictHint(row, w.ID, now)
-		if previous := a.lastStatuslineReading(row, conflict, now, false); previous != "" {
-			value = previous
+	switch p.kind {
+	case overviewPeriodElapsed:
+		if p.tooltip == "" {
+			a.overviewResetMeter(c, p.window, p.hint)
+			return
 		}
+		ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Tooltip(p.tooltip).Children(func() {
+			a.overviewResetMeter(c, p.window, p.hint)
+		})
+		return
+	case overviewPeriodReached:
+		a.overviewReachedMeter(c, p)
+		return
+	case overviewPeriodRemembered:
+		a.rememberedQuotaMeter(c, p)
+		return
 	}
-	countingDown := deadline.After(now)
+	present := p.kind == overviewPeriodCurrent
+	color := t.TextMuted
+	if present {
+		color = meterColor(c, p.window, p.held)
+	}
+	countingDown := p.countdown > 0
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
-			caption := ui.Text(c, period).SingleLine().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+			caption := ui.Text(c, windowName(p.window)).SingleLine().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			if countingDown {
 				caption.Shrink(0)
 			} else {
 				caption.Grow(1).MinWidth(0)
 			}
-			if w.ID == "seven_day" {
+			if p.window.ID == "seven_day" {
 				caption.Tooltip(a.text("weeklyPeriod"))
 			}
 			if countingDown {
-				a.overviewResetCountdown(c, deadline.Sub(now), description)
+				a.overviewResetCountdown(c, p.countdown, p.description)
 			}
-			number := ui.Text(c, value).Shrink(0).SingleLine().Bold().FontSize(t.Rem(.85)).TextColor(color).
-				Description(description).Tooltip(description)
+			number := ui.Text(c, p.value).Shrink(0).SingleLine().Bold().FontSize(t.Rem(.85)).TextColor(color).
+				Description(p.description).Tooltip(p.description)
 			if !present {
 				number.Padding(0, t.Space(1.5)).Radius(t.Radius).Background(t.SurfaceHover)
 			}
@@ -454,7 +448,7 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 			overviewEmptyTrack(c, track).FillWidth()
 			return
 		}
-		a.meter(c, row, w, old).Height(t.Space(.75)).Radius(t.Space(.375)).Tooltip(description)
+		a.meterBar(c, p.owner, p.window, p.old, p.held).Height(t.Space(.75)).Radius(t.Space(.375)).Tooltip(p.description)
 	})
 }
 
@@ -470,23 +464,15 @@ func (a *App) overviewResetCountdown(c *ui.Context, remaining time.Duration, des
 	})
 }
 
-func (a *App) overviewReachedMeter(c *ui.Context, row Account, w Window, old bool, description string) {
+func (a *App) overviewReachedMeter(c *ui.Context, p overviewPeriod) {
 	t := c.Theme()
-	color := meterColor(c, w, a.quotaReadingHeld(row))
-	value := usagePercent(w.Used)
-	reset := a.text("resetUnknown")
-	if !w.ResetsAt.IsZero() {
-		reset = a.text("resetHeading") + " " + a.localResetTime(w.ResetsAt, false)
-	}
-	if old {
-		value = a.text("previous") + value
-	}
+	color := meterColor(c, p.window, p.held)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(t.Space(.5)).
 			FontSize(t.Rem(.85)).Children(func() {
-			ui.Text(c, windowName(w)).SingleLine().Shrink(0).TextColor(t.TextMuted)
-			ui.Text(c, reset).SingleLine().Shrink(0).TextColor(color).Description(description).Tooltip(description)
-			ui.Text(c, value).SingleLine().Shrink(0).Bold().TextColor(color)
+			ui.Text(c, windowName(p.window)).SingleLine().Shrink(0).TextColor(t.TextMuted)
+			ui.Text(c, p.reset).SingleLine().Shrink(0).TextColor(color).Description(p.description).Tooltip(p.description)
+			ui.Text(c, p.value).SingleLine().Shrink(0).Bold().TextColor(color)
 		})
 		ui.Box(c).Height(t.Space(.75)).AccessHidden(true)
 	})

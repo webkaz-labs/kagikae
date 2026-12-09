@@ -193,24 +193,15 @@ func (a *App) rememberedQuotaDescription(period rememberedQuotaPeriod, now time.
 	return description
 }
 
-func (a *App) rememberedQuotaMeter(c *ui.Context, row Account, period rememberedQuotaPeriod, now time.Time) {
+func (a *App) rememberedQuotaMeter(c *ui.Context, p overviewPeriod) {
 	t := c.Theme()
-	help := a.rememberedQuotaDescription(period, now)
-	if period.Used >= 100 && period.ResetsAt.After(now) {
-		a.overviewReachedMeter(c, row, period.Window, true, help)
-		return
-	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Tooltip(help).Children(func() {
-		if !period.ResetsAt.After(now) {
-			a.overviewResetMeter(c, period.Window, a.nextWeeklyResetHint(row, period.Window, now))
-			return
-		}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Tooltip(p.tooltip).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.TextMuted).Children(func() {
-			ui.Text(c, windowName(period.Window)).SingleLine().Shrink(0).FontSize(t.Rem(.85))
-			a.overviewResetCountdown(c, period.ResetsAt.Sub(now), help)
-			ui.Text(c, usagePercent(period.Used)).SingleLine().Shrink(0).FontSize(t.Rem(.85)).Description(help)
+			ui.Text(c, windowName(p.window)).SingleLine().Shrink(0).FontSize(t.Rem(.85))
+			a.overviewResetCountdown(c, p.countdown, p.description)
+			ui.Text(c, p.value).SingleLine().Shrink(0).FontSize(t.Rem(.85)).Description(p.description)
 		})
-		a.meter(c, row, period.Window, true).Height(t.Space(.75)).Radius(t.Space(.375)).AccessHidden(true)
+		a.meterBar(c, p.owner, p.window, true, p.held).Height(t.Space(.75)).Radius(t.Space(.375)).AccessHidden(true)
 	})
 }
 

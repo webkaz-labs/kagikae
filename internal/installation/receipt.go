@@ -370,8 +370,34 @@ func (d receiptDir) private() error {
 
 // lock takes the receipt lock in this directory; its file name matches
 // lock.Acquire(root, key) so other kae builds exclude each other.
+// The file is owner-only regardless of umask: a creator sets 0600 on the
+// descriptor it created exclusively. An owned lock file without owner read and
+// write (a creator stopped before that step, or an older build under a
+// restrictive umask) is reset to 0600 and opened again.
 func (d receiptDir) lock(destination string) (*lock.Lock, error) {
-	f, err := d.root.OpenFile(filepath.Base(lock.Path(".", receiptKey(destination))), os.O_CREATE|os.O_RDWR, 0o600)
+	name := filepath.Base(lock.Path(".", receiptKey(destination)))
+	f, err := d.root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if err == nil {
+		if err := f.Chmod(0o600); err != nil {
+			f.Close()
+			return nil, err
+		}
+		return lock.AcquireFile(f)
+	}
+	if !os.IsExist(err) {
+		return nil, err
+	}
+	f, err = d.root.OpenFile(name, os.O_RDWR, 0)
+	if errors.Is(err, fs.ErrPermission) {
+		info, statErr := ownedFileAt(name, d.root.Lstat)
+		if statErr != nil || info.Mode().Perm()&0o077 != 0 {
+			return nil, err
+		}
+		if err := d.root.Chmod(name, 0o600); err != nil {
+			return nil, err
+		}
+		f, err = d.root.OpenFile(name, os.O_RDWR, 0)
+	}
 	if err != nil {
 		return nil, err
 	}

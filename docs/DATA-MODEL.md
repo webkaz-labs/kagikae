@@ -83,10 +83,10 @@ including a removed or interrupted record. Multiple destinations have independen
 records; changing the state root does not rediscover receipts in another root.
 These records are bookkeeping, not authenticated provenance or deletion consent.
 
-An `installing` record for `__install --expected-sha256` also carries
-`replaced_sha256` when the prior record owns the executable being replaced.
-It stores that executable's digest. Finalizing to `active` removes it, and
-`Load` refuses it on any other status.
+`replaced_sha256` is optional. `Load` accepts a non-empty value only on an
+`installing` record and only as a lowercase SHA-256. `__install
+--expected-sha256` sets it to the digest of the owned executable it replaces,
+and finalizing to `active` removes it.
 
 `kae __install --expected-sha256 HEX` is a stable placement through the same
 transaction. Under the installation lock it replaces only an absent

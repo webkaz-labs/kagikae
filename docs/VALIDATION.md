@@ -426,7 +426,11 @@ files. A different digest, an unowned file or a pending receipt that matches
 only its new digest is refused with exit 10 and leaves the executable, receipt
 and history unchanged. A pending
 receipt for the bytes it was replacing resumes, and plain `__install` is the
-explicit repair for a refused pending receipt.
+explicit repair for a refused pending receipt. A separately built binary with a
+different digest then upgrades the owned executable: the file and the active
+receipt carry the new digest, history keeps the old active receipt, and a retry
+keeps the same file and receipt. The first placement runs under umask 0777, so
+the later runs also check that the receipt lock it created stays usable.
 
 ```bash
 go build -o "$HOME/kae-stage" .
@@ -435,7 +439,8 @@ kae_stable="$(cd "$HOME/stable-bin" && pwd -P)/kae"
 kae_receipt="$XDG_STATE_HOME/kagikae/installations/$(printf '%s' "$kae_stable" | shasum -a 256 | cut -c1-64).json"
 kae_sha="$(shasum -a 256 "$HOME/kae-stage" | cut -c1-64)"
 kae_other_sha="$(printf '%064d' 0)"
-"$HOME/kae-stage" __install --yes --source-kind local_build --destination "$kae_stable" --expected-sha256 "$kae_sha" --json > "$HOME/stable-empty.json"
+install -d -m 700 "$XDG_STATE_HOME/kagikae/installations"
+(umask 0777 && exec "$HOME/kae-stage" __install --yes --source-kind local_build --destination "$kae_stable" --expected-sha256 "$kae_sha" --json) > "$HOME/stable-empty.json"
 test "$(jq -r '.status' "$HOME/stable-empty.json")" = active
 cmp "$HOME/kae-stage" "$kae_stable"
 cp "$kae_receipt" "$HOME/receipt-before"
@@ -465,6 +470,21 @@ if "$HOME/kae-stage" __install --yes --source-kind local_build --destination "$k
 cmp "$HOME/receipt-unproven" "$kae_receipt"
 "$HOME/kae-stage" __install --yes --source-kind local_build --destination "$kae_stable" --json > "$HOME/stable-repair.json"
 test "$(jq -r '.status' "$HOME/stable-repair.json")" = active
+go build -ldflags='-s -w' -o "$HOME/kae-next" .
+kae_next_sha="$(shasum -a 256 "$HOME/kae-next" | cut -c1-64)"
+test "$kae_next_sha" != "$kae_sha"
+cmp "$HOME/kae-stage" "$kae_stable"
+"$HOME/kae-next" __install --yes --source-kind local_build --destination "$kae_stable" --expected-sha256 "$kae_next_sha" --json > "$HOME/stable-upgrade.json"
+test "$(jq -r '.status' "$HOME/stable-upgrade.json")" = active
+cmp "$HOME/kae-next" "$kae_stable"
+test "$(jq -r '.sha256' "$kae_receipt")" = "$kae_next_sha"
+jq -e --arg old "$kae_sha" 'select(.status == "active" and .sha256 == $old)' "$XDG_STATE_HOME/kagikae/installations/history/$(basename "$kae_receipt" .json)"/*.json
+cp "$kae_receipt" "$HOME/receipt-upgraded"
+ls -i "$kae_stable" > "$HOME/inode-upgraded"
+"$HOME/kae-next" __install --yes --source-kind local_build --destination "$kae_stable" --expected-sha256 "$kae_next_sha" --json > "$HOME/stable-upgrade-retry.json"
+cmp "$HOME/receipt-upgraded" "$kae_receipt"
+ls -i "$kae_stable" | cmp - "$HOME/inode-upgraded"
+cmp "$HOME/kae-next" "$kae_stable"
 ```
 
 ## Smoke Checks (built binary, isolated env)

@@ -105,10 +105,12 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 	replayAt := now.Add(-30 * time.Minute)
 	shortReset, weeklyReset := now.Add(2*time.Hour), now.Add(48*time.Hour)
 	original := now.Add(-10*time.Minute + 123*time.Millisecond)
-	entry := func(reset, at time.Time, qualifier string) string {
-		return fmt.Sprintf(`{"window":{"id":"five_hour","minutes":300,"used_percent":63,"resets_at":%q},"observed_at":%q,"supersedes":%q}`,
-			stamp(reset), stamp(at), qualifier)
+	entryWith := func(used float64, reset, at time.Time, qualifier string) string {
+		return fmt.Sprintf(`{"window":{"id":"five_hour","minutes":300,"used_percent":%v,"resets_at":%q},"observed_at":%q,"supersedes":%q}`,
+			used, stamp(reset), stamp(at), qualifier)
 	}
+	entry := func(reset, at time.Time, qualifier string) string { return entryWith(63, reset, at, qualifier) }
+	malformed := fmt.Sprintf(`{"window":{"id":"five_hour","minutes":300,"used_percent":63,"resets_at":%q},"observed_at":"soon","supersedes":"cache_replay"}`, stamp(shortReset))
 	accepted := entry(shortReset, original, "cache_replay")
 	elapsedWeekly := fmt.Sprintf(`{"window":{"id":"seven_day","minutes":10080,"used_percent":42,"resets_at":%q},"observed_at":%q}`,
 		stamp(now.Add(-15*time.Minute)), stamp(now.Add(-14*time.Minute)))
@@ -134,49 +136,88 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 	periods := func(entries ...string) string {
 		return `,"quota_previous_periods":[` + strings.Join(entries, ",") + `]`
 	}
+	// A first report holds newer evidence for the replayed period in memory.
+	heldAt := now.Add(-2 * time.Minute)
+	heldWindow := fmt.Sprintf(`"windows":[{"id":"five_hour","minutes":300,"used_percent":70,"resets_at":%q}]`, stamp(shortReset))
+	heldCallback := fmt.Sprintf(`"state":"unavailable","usage":{"source":"local","observed_at":%q,"observation":{"delivery":"local_file","time_basis":"unknown"},%s}`,
+		stamp(heldAt), heldWindow)
+	heldResponse := fmt.Sprintf(`"state":"sampled","usage":{"source":"cache","observed_at":%q,"observation":{"delivery":"remote_response","time_basis":"client_response","at":%q},%s}`,
+		stamp(heldAt), stamp(heldAt), heldWindow)
+	// The replay keeps second precision; the CLI selects the same reading with a later receipt.
+	sameAt := replayAt.Add(200 * time.Millisecond)
 	for _, tc := range []struct {
 		name, generation, periods, usage string
 		superseded                       bool
 		// weekly is the remembered 7d percentage; zero means none.
 		weekly       float64
 		weeklyReplay bool
+		// prior is the account state and usage of a first report; used and at
+		// override the expected replacement (63% at original).
+		prior string
+		used  float64
+		at    time.Time
 	}{
-		{"accepted supersedes entry", stamp(generation), periods(accepted), replay(true), true, 0, true},
-		{"mismatched reset", stamp(generation), periods(entry(shortReset.Add(time.Second), original, "cache_replay")), replay(true), false, 0, true},
-		{"mismatched minutes", stamp(generation), periods(accepted), replayWith(true, 0, replayAt.Add(250*time.Millisecond)), false, 0, true},
-		{"other generation", stamp(now.Add(-5 * time.Minute)), periods(accepted), replay(true), false, 0, true},
-		{"older than the replay", stamp(generation), periods(entry(shortReset, replayAt.Add(-time.Minute), "cache_replay")), replay(true), false, 0, true},
-		{"newer than observed_at but not newer than the provider receipt", stamp(generation), periods(accepted), replayWith(true, 300, now.Add(-5*time.Minute)), false, 0, true},
-		{"supersedes beside an elapsed sibling", stamp(generation), periods(accepted, elapsedWeekly), replay(false), true, 42, false},
-		{"supersedes beside an open sibling", stamp(generation), periods(accepted, openWeekly), replay(false), true, 42, false},
-		{"supersedes beside a history-backed callback sibling", stamp(generation), periods(accepted), callbackSibling, true, 33, false},
-		{"unknown qualifier beside an elapsed sibling", stamp(generation), periods(entry(shortReset, original, "future"), elapsedWeekly), replay(false), false, 42, false},
-		{"no supersedes entry", stamp(generation), periods(), replay(true), false, 0, true},
-		{"absent periods with newer history", stamp(generation), history, replay(true), false, 0, true},
+		{"accepted supersedes entry", stamp(generation), periods(accepted), replay(true), true, 0, true, "", 0, time.Time{}},
+		{"mismatched reset", stamp(generation), periods(entry(shortReset.Add(time.Second), original, "cache_replay")), replay(true), false, 0, true, "", 0, time.Time{}},
+		{"mismatched minutes", stamp(generation), periods(accepted), replayWith(true, 0, replayAt.Add(250*time.Millisecond)), false, 0, true, "", 0, time.Time{}},
+		{"other generation", stamp(now.Add(-5 * time.Minute)), periods(accepted), replay(true), false, 0, true, "", 0, time.Time{}},
+		{"older than the replay", stamp(generation), periods(entry(shortReset, replayAt.Add(-time.Minute), "cache_replay")), replay(true), false, 0, true, "", 0, time.Time{}},
+		{"newer than observed_at but not newer than the provider receipt", stamp(generation), periods(accepted), replayWith(true, 300, now.Add(-5*time.Minute)), false, 0, true, "", 0, time.Time{}},
+		{"supersedes beside an elapsed sibling", stamp(generation), periods(accepted, elapsedWeekly), replay(false), true, 42, false, "", 0, time.Time{}},
+		{"supersedes beside an open sibling", stamp(generation), periods(accepted, openWeekly), replay(false), true, 42, false, "", 0, time.Time{}},
+		{"supersedes beside a history-backed callback sibling", stamp(generation), periods(accepted), callbackSibling, true, 33, false, "", 0, time.Time{}},
+		{"unknown qualifier beside an elapsed sibling", stamp(generation), periods(entry(shortReset, original, "future"), elapsedWeekly), replay(false), false, 42, false, "", 0, time.Time{}},
+		{"no supersedes entry", stamp(generation), periods(), replay(true), false, 0, true, "", 0, time.Time{}},
+		{"absent periods with newer history", stamp(generation), history, replay(true), false, 0, true, "", 0, time.Time{}},
+		{"malformed supersedes entry beside an elapsed sibling", stamp(generation), periods(malformed, elapsedWeekly), replay(false), false, 42, false, "", 0, time.Time{}},
+		{"accepted over a newer held callback", stamp(generation), periods(accepted), replay(true), true, 0, true, heldCallback, 0, time.Time{}},
+		{"accepted over a newer held provider response", stamp(generation), periods(accepted), replay(true), true, 0, true, heldResponse, 0, time.Time{}},
+		{"unmarked replay after a newer held callback", stamp(generation), periods(), replay(true), false, 0, true, heldCallback, 0, time.Time{}},
+		{"unmarked replay after a newer held provider response", stamp(generation), periods(), replay(true), false, 0, true, heldResponse, 0, time.Time{}},
+		{
+			"same reading selected with a strictly newer receipt", stamp(generation), periods(entryWith(50, shortReset, sameAt, "cache_replay")),
+			replayWith(true, 300, replayAt.Add(100*time.Millisecond)), true, 0, true, "", 50, sameAt,
+		},
 	} {
-		for _, source := range []string{"saved", "watch"} {
-			t.Run(tc.name+"/"+source, func(t *testing.T) {
+		want, wantAt := 63.0, original
+		if tc.used != 0 {
+			want, wantAt = tc.used, tc.at
+		}
+		for _, run := range []string{"saved", "watch", "saved/repeated", "watch/repeated"} {
+			source, repeated := strings.CutSuffix(run, "/repeated")
+			t.Run(tc.name+"/"+run, func(t *testing.T) {
 				a := testApp()
 				a.live, a.managementCLI = true, true
 				a.Now = func() time.Time { return now }
 				a.Accounts = nil
 				a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
 				a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: "main"}
-				raw := fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"quota_generation":%q,"state":"unavailable","forecasts":[]%s%s}]}`,
-					stamp(now), tc.generation, tc.periods, tc.usage)
-				if source == "watch" {
-					snapshot, err := decodeQuota(raw)
-					if err != nil {
-						t.Fatal(err)
+				apply := func(generation, fields string) {
+					t.Helper()
+					raw := fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"quota_generation":%q,"forecasts":[],%s}]}`,
+						stamp(now), generation, fields)
+					if source == "watch" {
+						snapshot, err := decodeQuota(raw)
+						if err != nil {
+							t.Fatal(err)
+						}
+						a.applyQuota(snapshot)
+					} else {
+						result, err := decodeAccountInventory(raw)
+						if err != nil {
+							t.Fatal(err)
+						}
+						a.applyAccountInventory(result, now)
 					}
-					a.applyQuota(snapshot)
-				} else {
-					result, err := decodeAccountInventory(raw)
-					if err != nil {
-						t.Fatal(err)
-					}
-					a.applyAccountInventory(result, now)
 				}
+				report := `"state":"unavailable"` + tc.periods + tc.usage
+				if tc.prior != "" {
+					apply(tc.generation, tc.prior)
+				}
+				if repeated {
+					apply(tc.generation, report)
+				}
+				apply(tc.generation, report)
 				if got := a.Accounts[0].Usage.Observation.claudeProviderAt(); got.IsZero() {
 					t.Fatalf("fixture lost the provider receipt: %+v", a.Accounts[0].Usage.Observation)
 				}
@@ -185,7 +226,7 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 				current := currentWindows(row, now)
 				currentShort := slices.ContainsFunc(current, func(w Window) bool { return w.ID == "five_hour" && w.Used == 50 })
 				if known != tc.superseded || currentShort == tc.superseded ||
-					tc.superseded && (period.Used != 63 || !period.at.Equal(original) || !period.ResetsAt.Equal(shortReset)) {
+					tc.superseded && (period.Used != want || !period.at.Equal(wantAt) || !period.ResetsAt.Equal(shortReset)) {
 					t.Errorf("row: replay supersession = %t (%+v), current = %+v", known, period, current)
 				}
 				if weekly, kept := row.rememberedPeriod("seven_day"); kept != (tc.weekly != 0) || kept && weekly.Used != tc.weekly {
@@ -197,7 +238,7 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 				tray := a.MenuBarQuota()
 				wantShort := MenuBarQuotaGauge{true, 50}
 				if tc.superseded {
-					wantShort.Used = 63
+					wantShort.Used = want
 				}
 				if tray.Periods[0] != wantShort || tray.PeriodPrevious[0] != tc.superseded ||
 					tc.weeklyReplay && (tray.Periods[1] != MenuBarQuotaGauge{true, 41} || tray.PeriodPrevious[1]) {
@@ -205,12 +246,12 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 				}
 				view := ui.NewTesterWith(a.View, 450, 620, ui.TesterOptions{Now: now})
 				a.Now = view.Now
-				if view.HasText("63%") != tc.superseded || view.HasText("50%") == tc.superseded || view.HasText("77%") ||
-					tc.weeklyReplay && !view.HasText("41%") {
+				if view.HasText("63%") != (tc.superseded && want == 63) || view.HasText("50%") != (!tc.superseded || want == 50) ||
+					view.HasText("70%") || view.HasText("77%") || tc.weeklyReplay && !view.HasText("41%") {
 					t.Errorf("overview: %v", view.Texts())
 				}
 				disclosure := accountDisclosure(t, view, "claude / main")
-				if strings.Contains(disclosure.Description, a.fullResetTime(original)) != tc.superseded {
+				if strings.Contains(disclosure.Description, a.fullResetTime(wantAt)) != tc.superseded {
 					t.Errorf("overview description: %q", disclosure.Description)
 				}
 				if err := view.Click(disclosure.Name); err != nil {
@@ -220,7 +261,7 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 					t.Fatal(err)
 				}
 				detail := "5h · " + a.rememberedQuotaDescription(period, now)
-				if tc.superseded != view.HasText(detail) || tc.superseded && !strings.Contains(detail, a.fullResetTime(original)) ||
+				if tc.superseded != view.HasText(detail) || tc.superseded && !strings.Contains(detail, a.fullResetTime(wantAt)) ||
 					view.HasText("5h · 50% used") == tc.superseded {
 					t.Errorf("detail %q: %v", detail, view.Texts())
 				}
@@ -392,7 +433,13 @@ func TestCLIElapsedResetPreservesIndependentClaudePeriod(t *testing.T) {
 					(!strings.Contains(description, a.text("quotaResetElapsed")) || strings.Contains(description, "42%")) {
 					t.Fatalf("elapsed receipt should describe the reset without the observed percentage: %s", description)
 				}
-				if p, ok := a.Accounts[0].rememberedPeriod("five_hour"); !ok || p.Used != 34 || !p.ResetsAt.After(now) {
+				// A replay yields only to the CLI's supersedes entry, not to the newer callback held from the first report.
+				if tc.supplemental == olderShortReplay {
+					if p, ok := a.Accounts[0].rememberedPeriod("five_hour"); ok ||
+						!slices.ContainsFunc(currentWindows(a.Accounts[0], now), func(w Window) bool { return w.ID == "five_hour" && w.Used == 12 }) {
+						t.Fatalf("a held callback replaced the unmarked replay: %+v", p)
+					}
+				} else if p, ok := a.Accounts[0].rememberedPeriod("five_hour"); !ok || p.Used != 34 || !p.ResetsAt.After(now) {
 					t.Fatalf("weekly selection discarded the independent five-hour period: %+v", p)
 				}
 			})

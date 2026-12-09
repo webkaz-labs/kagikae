@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"encoding/json"
 	"slices"
 	"time"
 
@@ -38,10 +39,25 @@ type quotaPreviousPeriods []quotaPreviousPeriod
 
 func (periods *quotaPreviousPeriods) UnmarshalJSON(raw []byte) error {
 	*periods = nil
-	var decoded []quotaPreviousPeriod
-	if strictJSON(raw, &decoded) && len(decoded) <= 2 {
-		*periods = decoded
+	var elements []json.RawMessage
+	if !strictJSON(raw, &elements) || elements == nil || len(elements) > 2 {
+		return nil
 	}
+	decoded := quotaPreviousPeriods{}
+	for _, element := range elements {
+		var p quotaPreviousPeriod
+		if strictJSON(element, &p) {
+			decoded = append(decoded, p)
+			continue
+		}
+		// A malformed replacement leaves its replay current without voiding the
+		// CLI's other periods; a malformed plain period voids the selection.
+		var fields map[string]json.RawMessage
+		if !strictJSON(element, &fields) || fields["supersedes"] == nil {
+			return nil
+		}
+	}
+	*periods = decoded
 	return nil
 }
 
@@ -115,25 +131,21 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 	var periods []rememberedQuotaPeriod
 	for _, id := range []string{"five_hour", "seven_day"} {
 		var latest rememberedQuotaPeriod
-		superseding := false
 		if i := slices.IndexFunc(selected, func(p quotaPreviousPeriod) bool { return p.Window.ID == id }); i >= 0 {
 			p := selected[i]
-			superseding = p.Supersedes != ""
-			latest = rememberedQuotaPeriod{Window: p.Window, at: p.ObservedAt, selectedByCLI: true, supersedesReplay: superseding}
+			latest = rememberedQuotaPeriod{Window: p.Window, at: p.ObservedAt, selectedByCLI: true}
+			// checked matched the replacement to the replayed window, so no other
+			// evidence reconsiders it.
+			if p.Supersedes != "" {
+				latest.supersedesReplay = true
+				periods = append(periods, latest)
+				continue
+			}
 		}
 		if latest.ResetsAt.IsZero() && !row.Usage.conflictReset(id).IsZero() {
 			continue
 		}
-		var window Window
-		if row.Usage != nil {
-			for _, w := range row.Usage.Windows {
-				if w.ID == id {
-					window = w
-					break
-				}
-			}
-		}
-		present := window.ID != ""
+		present := row.Usage != nil && slices.ContainsFunc(row.Usage.Windows, func(w Window) bool { return w.ID == id })
 		var fallback *statuslineFallback
 		if row.Usage != nil {
 			fallback = row.Usage.StatuslineFallback
@@ -143,15 +155,18 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			continue
 		}
 		covered := present || hasFallback
-		if hasPreviousSelection && covered && !superseding {
+		if hasPreviousSelection && covered {
 			continue
 		}
-		verifiedReplay := present && row.Usage.PreviousVerified
+		// A replay yields only to the CLI's supersedes entry, selected above.
+		if present && (row.Usage.PreviousVerified || row.Usage.Source == "cache" && row.Usage.hasLocalQuotaProvenance() &&
+			!row.Usage.ObservedAt.IsZero() && !row.Usage.ObservedAt.After(now)) {
+			continue
+		}
 		consider := func(period rememberedQuotaPeriod) {
 			w, at := period.Window, period.at
 			if w.ID == id && validQuotaWindow(w) && at.After(latest.at) &&
-				!at.Before(row.QuotaGeneration.Time) && !at.After(now) && now.Sub(at) < rememberedQuotaRetention &&
-				(!verifiedReplay || w.ResetsAt.Sub(window.ResetsAt) > time.Second) {
+				!at.Before(row.QuotaGeneration.Time) && !at.After(now) && now.Sub(at) < rememberedQuotaRetention {
 				latest = period
 			}
 		}
@@ -174,11 +189,8 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 				}
 			}
 		}
-		recordedReplay := present && row.Usage.Source == "cache" && row.Usage.hasLocalQuotaProvenance() &&
-			!row.Usage.ObservedAt.IsZero() && !row.Usage.ObservedAt.After(now)
-		// History can disambiguate a retained primary reading. A replay yields
-		// only to the CLI's supersedes entry, selected above.
-		if covered && !recordedReplay {
+		// History can disambiguate a retained primary reading.
+		if covered {
 			for _, h := range row.QuotaHistory {
 				if h.ID == id && len(h.Trend) != 0 {
 					last := h.Trend[len(h.Trend)-1]
@@ -187,14 +199,6 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			}
 		}
 		periodAt := currentAt
-		if recordedReplay || verifiedReplay {
-			periodAt = row.Usage.ObservedAt
-			// A replay of the same measurement can lose receipt precision on the wire.
-			if latest.Used == window.Used && latest.ResetsAt.Equal(window.ResetsAt) &&
-				latest.at.Truncate(time.Second).Equal(periodAt) {
-				periodAt = latest.at
-			}
-		}
 		if hasFallback {
 			present, periodAt = true, fallback.ObservedAt
 		}

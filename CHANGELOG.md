@@ -6,7 +6,9 @@
   ordinary login, saves its browser approval with application pending, and
   discards that approval explicitly. `--browser-login discard:<id>` removes
   only the named Codex approval. It reports `prepared_login_changed` when a
-  different approval stays in place.
+  different approval stays in place. Repeating the ordinary prepare keeps a
+  still-applicable saved approval with its original ID and deadline instead of
+  opening Chrome again.
 
 - The menu-bar app distinguishes a verified Codex turn wait from a Chrome
   approval wait. Account operations can report stages on an opt-in pipe

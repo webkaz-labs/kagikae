@@ -3020,7 +3020,16 @@ approval for the verified ordinary file-backed login for 30 minutes. Preview
 the destination with `--scope global --dry-run`. The account must match the
 selected global login and its saved capture. The official browser exchange
 takes place in a temporary App Server. Success reports `scope: "global"`,
-`status: "prepared"`, and its own `prepared_id`.
+`status: "prepared"`, its own `prepared_id`, and the approval's `expires_at`.
+
+Repeating `prepare` keeps a saved approval without opening Chrome when it can
+still be applied. It must be unexpired and match the same account's selected
+global login, saved capture and reviewed Chrome profile. Its credential must
+belong to the same user and workspace, with a grant independent of both logins.
+The report returns the original `prepared_id` and `expires_at`; the deadline
+is not extended. Otherwise, `prepare` asks for a new browser approval and
+replaces the saved approval only after it succeeds. That includes an approval
+that is expired, changed or unreadable.
 
 Application to the ordinary login is pending. For a valid preparation,
 `--scope global --browser-login apply` returns exit 10 and

@@ -27,6 +27,10 @@ type managedCodexReloginReport struct {
 	Method         string `json:"method,omitempty"`
 	Status         string `json:"status,omitempty"`
 	PreparedID     string `json:"prepared_id,omitempty"`
+	// ExpiresAt is the saved deadline of an ordinary approval, which a
+	// repeated prepare keeps rather than extends.
+	ExpiresAt time.Time `json:"expires_at,omitzero"`
+	retained  bool
 }
 
 type codexRunSelection struct {

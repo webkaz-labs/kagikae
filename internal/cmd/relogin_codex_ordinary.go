@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
@@ -124,8 +125,12 @@ func runOrdinaryCodexBrowserLogin(ctx context.Context, app *App, opts commonOpts
 	}
 	if action == constants.ReloginDiscard {
 		reportf("Discarded the prepared ordinary Codex login for codex/%s.", name)
+	} else if report.retained {
+		reportf("Kept the saved ordinary Codex approval for codex/%s until %s. Application is pending.",
+			name, report.ExpiresAt.Local().Format(time.Kitchen))
 	} else {
-		reportf("Saved ordinary Codex approval for codex/%s. Application is pending.", name)
+		reportf("Saved ordinary Codex approval for codex/%s until %s. Application is pending.",
+			name, report.ExpiresAt.Local().Format(time.Kitchen))
 	}
 	return constants.ExitOK
 }
@@ -181,16 +186,18 @@ func (app *App) ordinaryCodexBrowserLogin(ctx context.Context, name, action stri
 			return report, err
 		}
 		reviewedID, _ := ctx.Value(reviewedPreparedCodexLoginKey{}).(string)
-		if reviewedID != "" && pending.PreparedID != reviewedID ||
-			pending.Identity != target.identity || !app.Now().Before(pending.ExpiresAt) ||
-			!app.matchesChromeReview(ctx, constants.ToolCodex, name, pending.BrowserReview) ||
-			!(codex.Codex{}).BrowserCredentialMatches(pending.Credential, target.principal, app.Now()) {
+		if reviewedID != "" && pending.PreparedID != reviewedID || !app.ordinaryCodexApprovalMatches(ctx, target, pending) {
 			return report, ordinaryCodexPreparationChanged()
 		}
 		return report, errf(constants.ExitUnsafeRefused, "The ordinary Codex approval is saved and awaiting safe application.").
 			withReason(constants.ReloginReasonOrdinaryApplyPending)
 	}
 	if err := app.checkReviewedChromeProfile(ctx, constants.ToolCodex, name); err != nil {
+		return report, err
+	}
+	report.Status = constants.ReloginStatusPrepared
+	if retained, ok, err := app.retainedOrdinaryCodexApproval(ctx, store, target); err != nil || ok {
+		report.PreparedID, report.ExpiresAt, report.retained = retained.PreparedID, retained.ExpiresAt, ok
 		return report, err
 	}
 	staged, err := store.stage(ctx, name, stage)
@@ -209,20 +216,64 @@ func (app *App) ordinaryCodexBrowserLogin(ctx context.Context, name, action stri
 	}
 	defer stateLock.Release()
 
-	ad := codex.Codex{}
-	saved := app.codexBrowserCapture(ctx, name)
-	if !target.current(ctx) || sha256.Sum256(saved) != target.identity.Capture ||
-		!ad.BrowserCredentialMatches(staged.payload, target.principal, app.Now()) ||
-		ad.CompareManagedLoginGrants(staged.payload, saved) != codex.ManagedLoginGrantIndependent ||
-		target.file.exists && ad.CompareManagedLoginGrants(staged.payload, target.live) != codex.ManagedLoginGrantIndependent {
+	if !app.ordinaryCodexGrantIndependent(ctx, target, staged.payload) ||
+		!(codex.Codex{}).BrowserCredentialMatches(staged.payload, target.principal, app.Now()) {
 		return report, ordinaryCodexPreparationChanged()
 	}
 	if staged.authorize != nil && !staged.authorize(ctx) ||
 		!app.matchesChromeReview(ctx, constants.ToolCodex, name, staged.browserReview) {
 		return report, errReviewedChromeProfileChanged()
 	}
-	report.Status = constants.ReloginStatusPrepared
 	return app.savePreparedCodexLogin(ctx, store, report, target.identity, staged)
+}
+
+// ordinaryCodexApprovalMatches is the apply validation of a saved ordinary
+// approval: the same reviewed target, an unexpired deadline, the reviewed
+// Chrome profile and a usable credential for the same user and workspace.
+func (app *App) ordinaryCodexApprovalMatches(ctx context.Context, target ordinaryCodexReloginTarget, pending preparedCodexLogin) bool {
+	return pending.Identity == target.identity && app.Now().Before(pending.ExpiresAt) &&
+		app.matchesChromeReview(ctx, constants.ToolCodex, target.name, pending.BrowserReview) &&
+		(codex.Codex{}).BrowserCredentialMatches(pending.Credential, target.principal, app.Now())
+}
+
+// ordinaryCodexGrantIndependent reports a credential whose grant is neither the
+// saved capture's nor the live login's. The caller holds the store lock; this
+// takes the capture and state locks and rechecks the reviewed target.
+func (app *App) ordinaryCodexGrantIndependent(ctx context.Context, target ordinaryCodexReloginTarget, credential []byte) bool {
+	held, _ := app.lockQuotaCapture(ctx, target.capture)
+	if held == nil {
+		return false
+	}
+	defer held.Release()
+	stateLock, err := lock.AcquireShared(app.Paths.LocksDir(), lockNameState)
+	if err != nil {
+		return false
+	}
+	defer stateLock.Release()
+	ad := codex.Codex{}
+	saved := app.codexBrowserCapture(ctx, target.name)
+	return target.current(ctx) && sha256.Sum256(saved) == target.identity.Capture &&
+		ad.CompareManagedLoginGrants(credential, saved) == codex.ManagedLoginGrantIndependent &&
+		(!target.file.exists || ad.CompareManagedLoginGrants(credential, target.live) == codex.ManagedLoginGrantIndependent)
+}
+
+// retainedOrdinaryCodexApproval returns the saved approval when a repeated
+// prepare can keep it: its ID, deadline and credential stay as saved. Any
+// approval that cannot be read or no longer matches leaves the decision to the
+// intentional prepare, which replaces it after a new browser approval.
+func (app *App) retainedOrdinaryCodexApproval(ctx context.Context, store preparedCodexStore, target ordinaryCodexReloginTarget) (preparedCodexLogin, bool, error) {
+	pending, err := store.read(ctx)
+	if err != nil || !validDedicatedChromeHex(pending.PreparedID, 16) || !app.ordinaryCodexApprovalMatches(ctx, target, pending) ||
+		!app.ordinaryCodexGrantIndependent(ctx, target, pending.Credential) {
+		return preparedCodexLogin{}, false, ctx.Err()
+	}
+	if err := store.confirm(ctx, pending); err != nil {
+		return preparedCodexLogin{}, false, ctx.Err()
+	}
+	if !app.ordinaryCodexApprovalMatches(ctx, target, pending) || !target.current(ctx) {
+		return preparedCodexLogin{}, false, ctx.Err()
+	}
+	return pending, true, nil
 }
 
 func ordinaryCodexPreparationChanged() *cmdError {

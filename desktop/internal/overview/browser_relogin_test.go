@@ -1394,6 +1394,9 @@ type globalClaudeJourney struct {
 	requests chan runner.ReadRequest
 	applies  chan runner.ReadResult
 	previews chan string
+	// cancelled is the CLI's report after Cancel interrupts a non-preview
+	// request; without it the fake returns the context error.
+	cancelled *runner.ReadResult
 }
 
 func newGlobalClaudeJourney(t *testing.T) *globalClaudeJourney {
@@ -1417,6 +1420,9 @@ func newGlobalClaudeJourney(t *testing.T) *globalClaudeJourney {
 		}
 		select {
 		case <-ctx.Done():
+			if j.cancelled != nil {
+				return *j.cancelled, nil
+			}
 			return runner.ReadResult{}, ctx.Err()
 		case result := <-j.applies:
 			return result, nil
@@ -1587,7 +1593,7 @@ func TestOrdinaryClaudeBrowserReloginInOverview(t *testing.T) {
 	j.expect(false, "", "ls", "account", "--cached-only", "--json")
 	detail := a.text("reloginGlobalDeadline:extended") + " " + a.ordinaryClaudeDeadlineLabel(expires)
 	if !view.HasText(a.text("reloginGlobalClaudeRenewed")) || view.HasText(a.text("reloginGlobalClaudeApplied")) || view.HasText(detail) ||
-		a.globalClaudeDeadlineDetail(a.browserReloginFor("claude/main")) != detail || !a.CanQuit() {
+		a.globalClaudeDeadlineDetail(a.browserReloginFor("claude/main", browserGlobalScope)) != detail || !a.CanQuit() {
 		t.Fatal("the panel did not report the short renewed result with the date in its detail", view.Texts())
 	}
 	writeTestPNG(t, os.Getenv("KAE_RELOGIN_RENDER_DIR"), "kagikae-ordinary-relogin-renewed", view.Image())
@@ -1851,7 +1857,7 @@ func TestOrdinaryClaudeBrowserReloginRequiresCurrentGlobalScope(t *testing.T) {
 	a.browserRelogin = &browserRelogin{
 		key: "claude/main", mode: "preview", scope: browserGlobalScope, status: "reloginBrowserClaudeReady",
 		chromeReview: fixtureChromeReview, claudeApplySupported: true, profile: "work", inline: true, guide: a.reloginGuideGeneration,
-		switcher: a.Switcher, registration: main.QuotaGeneration.Time, claudeSelection: a.claudeSelectionGeneration,
+		switcher: a.Switcher, registration: main.QuotaGeneration.Time, selection: a.claudeSelectionGeneration,
 	}
 	if a.browserReloginApplyMode(main, true) != browserApplyClaude || a.browserReloginApplyMode(main, false) != "" {
 		t.Fatal("a global review was not limited to the Overview panel")

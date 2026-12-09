@@ -135,9 +135,11 @@ type App struct {
 	managementReloginGuide           bool
 	managementReloginOptionsOpen     bool
 	reloginGuideGeneration           uint64
-	// claudeSelectionGeneration advances when a refresh changes the recorded
-	// Claude selection or its registration; global reviews bind to it.
+	// claudeSelectionGeneration and codexSelectionGeneration advance when a
+	// refresh changes the tool's recorded selection or its registration;
+	// global reviews bind to them.
 	claudeSelectionGeneration    uint64
+	codexSelectionGeneration     uint64
 	managementBatchRelogin       *batchReloginDemo
 	managementReloginHelpOpen    bool
 	reloginGuideReturnPending    bool
@@ -149,6 +151,7 @@ type App struct {
 	browserRelogin               *browserRelogin
 	chromeMapping                *chromeMapping
 	browserApprovalOutcomes      map[string]*browserRelogin
+	savedOrdinaryCodexApproval   *browserRelogin
 	projectAccountReturn         *projectAccountReturn
 	managementScroll             ui.ScrollState
 	revealSessionKey             string

@@ -149,8 +149,15 @@ func (app *App) ordinaryCodexBrowserLogin(ctx context.Context, name, action stri
 	defer pendingLock.Release()
 	defer store.close()
 	if action == constants.ReloginDiscard {
+		if err := store.discard(ctx); err != nil {
+			if exitOf(err) == constants.ExitNotFound {
+				err = errf(constants.ExitNotFound, "No prepared ordinary Codex login.").
+					withReason(constants.ReloginReasonPreparedUnavailable)
+			}
+			return report, err
+		}
 		report.Status = constants.ReloginStatusDiscarded
-		return report, store.delete(ctx)
+		return report, nil
 	}
 
 	target, err := app.ordinaryCodexReloginTarget(ctx, name)

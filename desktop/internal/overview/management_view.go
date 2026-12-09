@@ -466,7 +466,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 	})
 	if a.canBrowserRelogin(row) {
 		a.browserReloginView(c, row, false)
-		if action := a.browserReloginFor(row.key()); action != nil && action.status == "reloginBrowserApplyUnknown" {
+		if action := a.browserReloginFor(row.key(), browserSharedScope); action != nil && action.status == "reloginBrowserApplyUnknown" {
 			return
 		}
 	}
@@ -495,7 +495,13 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 }
 
 func (a *App) canCopyClaudeGlobalRelogin(row Account) bool {
-	if a.closed || !a.live || a.failed || a.Reader == nil || row.Tool != "claude" ||
+	return row.Tool == "claude" && a.selectedGlobalAccount(row)
+}
+
+// selectedGlobalAccount reports the recorded active account of the shared
+// global selection, whose ordinary login the Overview panel reviews.
+func (a *App) selectedGlobalAccount(row Account) bool {
+	if a.closed || !a.live || a.failed || a.Reader == nil || row.Tool != "claude" && row.Tool != "codex" ||
 		!(switchTarget{Tool: row.Tool, Account: row.Name, Mode: switchIsolated}).eligible() {
 		return false
 	}

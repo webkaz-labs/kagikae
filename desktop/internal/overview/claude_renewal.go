@@ -77,7 +77,11 @@ func (a *App) ordinaryClaudeRowDeadline(row Account) time.Time {
 }
 
 func claudeRegistration(rows []Account, name string) Account {
-	i := slices.IndexFunc(rows, func(row Account) bool { return row.Tool == "claude" && row.Name == name })
+	return accountRegistration(rows, "claude", name)
+}
+
+func accountRegistration(rows []Account, tool, name string) Account {
+	i := slices.IndexFunc(rows, func(row Account) bool { return row.Tool == tool && row.Name == name })
 	if i < 0 {
 		return Account{}
 	}

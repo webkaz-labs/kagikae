@@ -118,6 +118,29 @@ func TestOrdinaryCodexBrowserLoginStagesSeparateApproval(t *testing.T) {
 	}
 	assertLiveAndSaved()
 
+	// A stale client's ID cannot remove the approval saved now.
+	exit, raw = invoke("--browser-login", constants.ReloginDiscard+":"+strings.Repeat("b", 32))
+	mustExit(t, constants.ExitUnsafeRefused, exit, raw)
+	if err := json.Unmarshal([]byte(raw), &refusal); err != nil || refusal.Reason != constants.ReloginReasonPreparedChanged {
+		t.Fatalf("stale discard did not report a different approval, reason = %q, decode err = %v", refusal.Reason, err)
+	}
+	if got, found, err := ordinary.backend.Get(ctx, ordinary.key); err != nil || !found || !bytes.Equal(got, pendingRaw) {
+		t.Fatalf("stale discard changed the ordinary approval, err = %v", err)
+	}
+	exit, raw = invoke("--browser-login", constants.ReloginDiscard+":"+report.PreparedID)
+	mustExit(t, constants.ExitOK, exit, raw)
+	if !strings.Contains(raw, `"status": "discarded"`) || !strings.Contains(raw, `"scope": "global"`) {
+		t.Fatalf("reviewed discard did not report the discarded ordinary approval: %s", raw)
+	}
+	if got, found, err := managed.backend.Get(ctx, managed.key); err != nil || !found || !bytes.Equal(got, managedRaw) {
+		t.Fatalf("ordinary approval operations changed the managed approval, err = %v", err)
+	}
+	// Repeating a discard whose response was lost reports the absence.
+	exit, raw = invoke("--browser-login", constants.ReloginDiscard+":"+report.PreparedID)
+	mustExit(t, constants.ExitNotFound, exit, raw)
+	if err := json.Unmarshal([]byte(raw), &refusal); err != nil || refusal.Reason != constants.ReloginReasonPreparedUnavailable {
+		t.Fatalf("repeated discard did not report the missing approval, reason = %q, decode err = %v", refusal.Reason, err)
+	}
 	exit, raw = invoke("--browser-login", constants.ReloginDiscard)
 	mustExit(t, constants.ExitOK, exit, raw)
 	if got, found, err := managed.backend.Get(ctx, managed.key); err != nil || !found || !bytes.Equal(got, managedRaw) {

@@ -88,7 +88,7 @@ func (app *App) preparedCodexRelogin(ctx context.Context, name, action string, r
 	case constants.ReloginPrepare:
 		return app.prepareCodexLogin(ctx, store, name, app.codexBrowserStager(run, false), false)
 	case constants.ReloginDiscard:
-		if err := store.delete(ctx); err != nil {
+		if err := store.discard(ctx); err != nil {
 			return report, err
 		}
 		report.Status = constants.ReloginStatusDiscarded
@@ -203,6 +203,27 @@ func (s preparedCodexStore) confirm(ctx context.Context, approved preparedCodexL
 		return errReviewedChromeProfileChanged()
 	}
 	return nil
+}
+
+// discard removes the saved approval. A reviewed ID from discard:<id> limits
+// it to that approval, so a stale client cannot remove a newer one: a missing
+// approval reports prepared_login_unavailable with exit 7. Only a verified
+// different ID reports prepared_login_changed.
+func (s preparedCodexStore) discard(ctx context.Context) error {
+	if expected, _ := ctx.Value(reviewedPreparedCodexLoginKey{}).(string); expected != "" {
+		current, err := s.read(ctx)
+		if err != nil {
+			return err
+		}
+		if !validDedicatedChromeHex(current.PreparedID, 16) {
+			return preparedCodexChanged()
+		}
+		if current.PreparedID != expected {
+			return errf(constants.ExitUnsafeRefused, "A different prepared Codex login is saved. It was left in place.").
+				withReason(constants.ReloginReasonPreparedChanged)
+		}
+	}
+	return s.delete(ctx)
 }
 
 func (s preparedCodexStore) delete(ctx context.Context) error {

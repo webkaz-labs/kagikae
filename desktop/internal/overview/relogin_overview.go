@@ -33,7 +33,7 @@ func (a *App) openInlineRelogin(row Account, anchor ui.Rect) {
 	a.inlineReloginKey = row.key()
 	a.inlineReloginAnchor = anchor
 	a.focusTarget = browserPrimaryFocus
-	if action := a.browserReloginFor(row.key()); action != nil {
+	if action := a.browserReloginFor(row.key(), a.browserReloginScope(row, true)); action != nil {
 		if action.cancel != nil && action.mode != "preview" {
 			a.focusTarget = browserCancelFocus
 			return
@@ -49,7 +49,8 @@ func (a *App) openInlineRelogin(row Account, anchor ui.Rect) {
 }
 
 func (a *App) preferOrdinaryClaudeRelogin(row Account) bool {
-	return a.ordinaryClaudeReloginDue(row) && !a.reloginApprovalPending(row) && a.browserReloginFor(row.key()) == nil
+	return a.ordinaryClaudeReloginDue(row) && !a.reloginApprovalPending(row) &&
+		a.browserReloginFor(row.key(), a.browserReloginScope(row, true)) == nil
 }
 
 func (a *App) canCopyInlineClaudeGlobalRelogin(row Account) bool {
@@ -58,12 +59,12 @@ func (a *App) canCopyInlineClaudeGlobalRelogin(row Account) bool {
 	}
 	// A completed global review that cannot update here, or a refused global
 	// Apply, routes to the terminal.
-	if action := a.browserReloginFor(row.key()); action != nil && action.reviewedScope() == browserGlobalScope &&
+	if action := a.browserReloginFor(row.key(), browserGlobalScope); action != nil &&
 		action.cancel == nil && a.browserReloginReviewCurrent(action, true) && a.canCopyClaudeGlobalRelogin(row) &&
 		(action.mode == "preview" && a.browserReloginApplyMode(row, true) == "" || action.status == "reloginGlobalClaudeTerminalOnly") {
 		return true
 	}
-	if action := a.browserReloginFor(row.key()); action != nil && action.status == "reloginBrowserApplyUnknown" {
+	if action := a.browserReloginFor(row.key(), browserSharedScope); action != nil && action.status == "reloginBrowserApplyUnknown" {
 		return false
 	}
 	return a.canCopyClaudeGlobalRelogin(row) && !a.ordinaryClaudeRowDeadline(row).IsZero()
@@ -133,9 +134,12 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 							a.claudeGlobalReloginView(c, row, true)
 						}
 						if a.canBrowserRelogin(row) {
-							credential := a.reloginScopeText(a.browserReloginScope(row, true), "reloginInlineScope") + " · " + a.credentialSummary(row)
+							credential := a.reloginScopeText(row.Tool, a.browserReloginScope(row, true), "reloginInlineScope") + " · " + a.credentialSummary(row)
 							if row.Tool == "codex" {
-								ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85))
+								// The managed login status does not describe the ordinary login.
+								if a.browserReloginScope(row, true) != browserGlobalScope {
+									ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85))
+								}
 								credential = a.text("authSnapshot") + ": " + a.credentialSummary(row)
 							}
 							ui.Text(c, credential).FontSize(t.Rem(.8)).TextColor(t.TextMuted)

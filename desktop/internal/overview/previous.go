@@ -38,7 +38,7 @@ func (a *App) replaceOverview(rows []Account) {
 }
 
 func (a *App) replaceOverviewRows(rows []Account) {
-	a.noteClaudeSelection(rows)
+	a.noteGlobalSelection(rows)
 	a.reconcileOrdinaryClaudeStore(rows)
 	a.sharedClaudeUsage = nil
 	a.isolatedSelections = nil

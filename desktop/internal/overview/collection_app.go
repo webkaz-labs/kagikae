@@ -176,7 +176,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	if confirmInventory {
 		a.noteConflictingWatch(rows, isolated, sharedTrial)
 		// The retained rows hide the conflict, so a global review binds to it here.
-		a.noteClaudeSelection(rows)
+		a.noteGlobalSelection(rows)
 	}
 	var shared *Reading
 	if snapshot.SharedClaudeUsage != nil {

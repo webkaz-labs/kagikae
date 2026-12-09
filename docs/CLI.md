@@ -4337,8 +4337,8 @@ disagree and only the reset is known, the countdown remains visible, for
 example `- (2h13m)`.
 
 Reset countdowns use the two largest time units (`3d4h`, `2h13m`, `45m`; under
-a minute reads `1m`). A window with no reset time shows just the percentage
-in the default view.
+a minute reads `1m`). A window with an unknown reset time shows the percentage
+and can show `awaiting pace` in the listing.
 Each window's percent has its own color: green below 80%, a warning color from
 80%, and an error color at 100%; reset countdowns are dim. Color follows the
 same `NO_COLOR` rule as the rest of the table. A narrow terminal shows one

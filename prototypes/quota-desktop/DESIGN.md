@@ -275,9 +275,10 @@ Acceptance checks:
   usage, as in the overview. Choose Remaining to show available capacity.
   A cross marks exhaustion in either mode, and hollow bars indicate
   unavailable values. Show a previous reading with reduced opacity and its
-  original timestamp while the recorded window is still usable. Keep the last
-  usable reading visible and marked as previous while Overview refreshes or
-  reports a refresh error. If readings disagree on the selected account or
+  original timestamp while the recorded window is still usable. When the reset
+  time is unknown, keep the measured percentage as a previous value once it is
+  due for a refresh. Keep the last usable reading visible and marked as previous
+  while Overview refreshes or reports a refresh error. If readings disagree on the selected account or
   registration, wait for inventory confirmation before showing its gauges.
   After switching,
   use account-attributed cached readings as previous values. Wait for a new

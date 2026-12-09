@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,9 +15,12 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 func TestScheduledClaudeOrdinaryDeadline(t *testing.T) {
@@ -112,6 +116,113 @@ func TestScheduledClaudeOrdinaryDeadline(t *testing.T) {
 			} else if observations != 1 {
 				t.Fatalf("scheduled observations = %d, want one", observations)
 			}
+		})
+	}
+}
+
+func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		changeOn    int
+		fileDriver  bool
+		badFragment bool
+		lateProject bool
+	}{
+		{name: "opens mapped profile"},
+		{name: "stale before command", changeOn: 1},
+		{name: "changed before backup", changeOn: 2},
+		{name: "changed during backup", changeOn: 3},
+		{name: "file driver", fileDriver: true},
+		{name: "dangling binding fragment", badFragment: true},
+		{name: "project override during backup", lateProject: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := map[string]string{}
+			if tc.fileDriver {
+				env[constants.EnvKaeClaudeDriver] = constants.DriverValueFile
+			}
+			app := testApp(t, env)
+			app.Env.GOOS = "darwin"
+			app.Config.Browser = &config.Browser{
+				Profiles: map[string]config.BrowserProfile{"main": {Directory: "Default"}},
+				Accounts: map[string]map[string]string{constants.ToolClaude: {"main": "main"}},
+			}
+			mkdirs(t, filepath.Join(app.Env.Home, reloginChromeDataRoot, "Default"))
+			writeFile(t, app.ConfigPath, "version = 1\nclaude_automatic_login_maintenance = true\nclaude_ordinary_login_observation = true\n[security]\nsecret_backend = \"file\"\n")
+			capture := saveOrdinaryClaudeRegistration(t, app, "main", "main", claudeOAuthAccount("fixture-user", "you@example.com"))
+			chdirTemp(t)
+			if tc.badFragment {
+				mkdirs(t, filepath.Dir(fragmentRelPath))
+				if err := os.Symlink("missing.toml", fragmentRelPath); err != nil {
+					t.Fatal(err)
+				}
+			}
+			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: app.Now().Add(-time.Minute)}
+			deadline := claude.LoginDeadline{Reported: true, Latest: app.Now().Add(time.Hour)}
+			original := probeClaudeOrdinaryRevision
+			t.Cleanup(func() { probeClaudeOrdinaryRevision = original })
+			check := 0
+			probingRelogin := false
+			probeClaudeOrdinaryRevision = func(_ *App, _ context.Context, _, name, _ string, ordinary, observe bool) (claudeDeadlineRevisionResponse, error) {
+				if !ordinary || name != capture.Name {
+					t.Fatal("did not check the ordinary Claude registration")
+				}
+				if probingRelogin {
+					check++
+					if check == tc.changeOn {
+						revision.Modified = revision.Modified.Add(time.Second)
+					}
+					if check == 3 && tc.lateProject {
+						writeFile(t, filepath.Join(".claude", "settings.local.json"),
+							`{"env":{"CLAUDE_CODE_OAUTH_REFRESH_TOKEN":"fixture"}}`)
+					}
+				}
+				result := claudeDeadlineRevisionResponse{LoginItemRevision: revision}
+				if observe {
+					result.Deadline = &deadline
+				}
+				return result, nil
+			}
+			ctx := t.Context()
+			if err := scheduledClaudeBrowserPass(ctx, app, func() bool { return true }); err != nil {
+				t.Fatal(err)
+			}
+			probingRelogin = true
+			launched := false
+			withInteractive(t, func(_ context.Context, env []string, bin string, args ...string) (int, error) {
+				launched = true
+				if bin != "claude" || !slices.Equal(args, []string{"auth", "login", "--claudeai"}) {
+					t.Fatalf("official subscription sign-in got %s %v", bin, args)
+				}
+				self, err := os.Executable()
+				if err != nil || !slices.Contains(env, "BROWSER="+self) ||
+					!slices.Contains(env, claudeChromeProfileEnv+"=Default\n"+self) {
+					t.Fatal("official subscription sign-in did not use the registered Chrome profile")
+				}
+				return 1, nil
+			})
+			fake := &runnertest.Fake{Stdout: `{"claudeAiOauth":{"scopes":["user:inference"]}}` + "\n"}
+			runner.With(fake, func() {
+				code, out, stderr := captureBoth(t, func() int {
+					return runRelogin(ctx, app, commonOpts{Format: formatJSON}, constants.ToolClaude)
+				})
+				if tc.changeOn != 0 || tc.fileDriver || tc.badFragment || tc.lateProject {
+					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+					wantBackups := 0
+					if tc.changeOn == 3 || tc.lateProject {
+						wantBackups = 1
+					}
+					if launched || backupCount(t, app) != wantBackups ||
+						!tc.badFragment && !tc.lateProject && !strings.Contains(out, `"reason": "scope_unavailable"`) {
+						t.Fatalf("changed login must require a fresh decision before opening Chrome: %s %s", out, stderr)
+					}
+					return
+				}
+				mustExit(t, constants.ExitAuthUnchanged, code, out+stderr)
+				if !launched || fake.Name != "security" || !slices.Contains(fake.Args, claude.KeychainService) {
+					t.Fatalf("ordinary Keychain login was not attempted: %s %v", fake.Name, fake.Args)
+				}
+			})
 		})
 	}
 }

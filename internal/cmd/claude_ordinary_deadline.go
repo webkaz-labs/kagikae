@@ -268,21 +268,26 @@ func (app *App) observeOrdinaryClaudeDeadline(ctx context.Context, configured st
 }
 
 func (app *App) ordinaryClaudeReloginDue(ctx context.Context) (string, time.Time) {
+	name, generation, current := app.ordinaryClaudeReloginHandoff(ctx)
+	if !current {
+		return "", time.Time{}
+	}
+	return name, generation
+}
+
+func (app *App) ordinaryClaudeReloginHandoff(ctx context.Context) (string, time.Time, bool) {
 	configured := app.Paths.DataDir
 	pinned, capture, err := app.selectOrdinaryClaudeRegistration(ctx)
 	if err != nil {
-		return "", time.Time{}
+		return "", time.Time{}, false
 	}
 	name := capture.Name
 	file, receipt, end, valid := pinned.readOrdinaryClaudeDeadlineReceipt(ctx, name)
-	if !valid || end == nil || end.After(app.Now().Add(reloginLeadTime)) {
-		return "", time.Time{}
+	if !valid || end == nil || end.After(app.Now().Add(reloginLeadTime)) || receipt.ObservedAt.Before(capture.CapturedAt) {
+		return "", time.Time{}, false
 	}
 	owner := pinned.ordinaryClaudeDeadlineOwner(ctx, capture)
-	if owner == "" || !pinned.ordinaryClaudeReceiptCurrent(ctx, configured, owner, capture, file, receipt) {
-		return "", time.Time{}
-	}
-	return name, capture.CapturedAt.UTC()
+	return name, capture.CapturedAt.UTC(), owner != "" && pinned.ordinaryClaudeReceiptCurrent(ctx, configured, owner, capture, file, receipt)
 }
 
 func (app *App) readOrdinaryClaudeDeadlineReceipt(ctx context.Context, name string) (*quotaSourceFile, claudeDeadlineReceipt, *time.Time, bool) {

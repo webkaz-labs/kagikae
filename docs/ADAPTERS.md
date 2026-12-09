@@ -119,8 +119,8 @@ silent reader. It checks the global registration, compares the live refresh
 grant to its saved capture within the helper, and revalidates the item
 revision before saving an observation. A rotated grant without a match
 leaves the ordinary reminder unavailable. The date comes
-from Claude's `refreshTokenExpiresAt` field. It only drives a reminder to
-use the named global re-login command.
+from Claude's `refreshTokenExpiresAt` field. The reminder can route a manual
+`kae relogin claude` outside a binding to the verified global account.
 
 An open Claude session can refresh credentials while the official login
 command fails or is cancelled. The global re-login runs its usual

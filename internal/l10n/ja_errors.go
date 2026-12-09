@@ -20,6 +20,7 @@ var jaErrors = map[string]string{
 	"Chrome profile settings are unavailable":                                                                                    "Chrome プロファイルの設定を読み取れません",
 	"Use kae edit to change this Chrome profile mapping":                                                                         "この Chrome プロファイルの割り当ては kae edit で変更してください",
 	"Could not save the Chrome profile mapping":                                                                                  "Chrome プロファイルの割り当てを保存できませんでした",
+	"Could not verify the ordinary Claude login for re-login. Run: kae relogin --automatic status claude":                        "通常起動用の Claude の認証を確認できませんでした。kae relogin --automatic status claude で現在の状態を確認してください。",
 
 	"expected a tool and account, optionally with a Chrome profile selection and revision": "ツールとアカウントを指定してください。Chrome プロファイルと設定の確認値も指定できます",
 	"expected a registered Claude or Codex account":                                        "登録済みの Claude または Codex アカウントを指定してください",

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"flag"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
@@ -143,7 +144,9 @@ type loginRequest struct {
 	activeOnly bool
 	// namedGlobalClaude also requires that kae has no recorded globally isolated
 	// selection for Claude, even if this shell never loaded the global fragment.
-	namedGlobalClaude bool
+	namedGlobalClaude  bool
+	ordinaryGeneration time.Time
+	ordinaryDir        string
 }
 
 // runLoginRequest is runLogin for a full loginRequest; the global form of
@@ -239,6 +242,12 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		if err := validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, claudeAuthNamedRelogin); err != nil {
 			return finish(opts, err), nil, message{}
 		}
+		if !req.ordinaryGeneration.IsZero() && plan.Driver != constants.DriverClaudeKeychainPatch {
+			return finish(opts, errClaudeReloginHandoffUnverified()), nil, message{}
+		}
+		if err := app.checkOrdinaryClaudeReloginHandoff(ctx, explicitName, req.ordinaryGeneration); err != nil {
+			return finish(opts, err), nil, message{}
+		}
 	}
 	meta, err := app.createBackup(ctx, be, []toolPlan{plan}, st, constants.BackupReasonLogin)
 	if err != nil {
@@ -249,13 +258,6 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		payload, _ := backupCredential(be, meta, tool)(ctx)
 		command = namedClaudeLoginCommand(payload)
 	}
-	if explicitName != "" {
-		infof("complete the %s login flow; the result is captured as %s when it exits (previous state backed up as %s)",
-			tool, tool+"/"+explicitName, meta.ID)
-	} else {
-		infof("complete the %s login flow; the result is captured as the detected account when it exits (previous state backed up as %s)",
-			tool, meta.ID)
-	}
 	var loginEnv []string
 	if req.activeOnly {
 		if req.namedGlobalClaude && app.allowsAutomaticChromeEnrollment(opts) {
@@ -264,6 +266,24 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		loginEnv = app.claudeLoginBrowserEnv(tool, explicitName)
 	} else {
 		loginEnv = app.clearClaudeLoginBrowserEnv(tool)
+	}
+	if err := app.checkOrdinaryClaudeReloginHandoff(ctx, explicitName, req.ordinaryGeneration); err != nil {
+		return finish(opts, err), nil, message{}
+	}
+	if !req.ordinaryGeneration.IsZero() {
+		if _, bound, err := readReloginBinding(ctx, req.ordinaryDir); err != nil || bound {
+			return finish(opts, errClaudeReloginHandoffUnverified()), nil, message{}
+		}
+		if err := validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, claudeAuthNamedRelogin); err != nil {
+			return finish(opts, err), nil, message{}
+		}
+	}
+	if explicitName != "" {
+		infof("complete the %s login flow; the result is captured as %s when it exits (previous state backed up as %s)",
+			tool, tool+"/"+explicitName, meta.ID)
+	} else {
+		infof("complete the %s login flow; the result is captured as the detected account when it exits (previous state backed up as %s)",
+			tool, meta.ID)
 	}
 	loginExit, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
 	if err != nil {

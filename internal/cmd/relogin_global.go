@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -35,6 +36,16 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 		return finish(opts, err)
 	}
 	defer pinLock.Release()
+	active := st.Active[tool]
+	var ordinaryGeneration time.Time
+	if expectedAccount == "" && tool == constants.ToolClaude && app.claudeOrdinaryObservationConsented() {
+		if pending, generation, current := app.ordinaryClaudeReloginHandoff(ctx); pending != "" {
+			if pending != active || !current || generation.IsZero() {
+				return finish(opts, errClaudeReloginHandoffUnverified())
+			}
+			expectedAccount, ordinaryGeneration = pending, generation
+		}
+	}
 	var bound bool
 	if expectedAccount == "" {
 		_, bound, err = readFragmentAt(absDir)
@@ -50,7 +61,6 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 	if bound {
 		return finish(opts, errf(constants.ExitUnsafeRefused, "the binding changed before login; the login flow was not started"))
 	}
-	active := st.Active[tool]
 	if expectedAccount != "" {
 		if active != expectedAccount {
 			return finish(opts, errf(constants.ExitNotFound, "the %s store is unavailable for %s/%s",
@@ -70,7 +80,27 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 	app.applyGlobalScope()
 	return runLoginRequest(ctx, app, opts, loginRequest{
 		tool: tool, explicitName: active, activeOnly: true, namedGlobalClaude: expectedAccount != "",
+		ordinaryGeneration: ordinaryGeneration, ordinaryDir: absDir,
 	})
+}
+
+func (app *App) checkOrdinaryClaudeReloginHandoff(ctx context.Context, name string, generation time.Time) error {
+	if generation.IsZero() {
+		return nil
+	}
+	if app.claudeOrdinaryObservationConsented() {
+		if current, registeredAt := app.ordinaryClaudeReloginDue(ctx); current == name && registeredAt.Equal(generation) &&
+			app.claudeOrdinaryObservationConsented() {
+			return nil
+		}
+	}
+	return errClaudeReloginHandoffUnverified()
+}
+
+func errClaudeReloginHandoffUnverified() *cmdError {
+	return errf(constants.ExitUnsafeRefused,
+		"Could not verify the ordinary Claude login for re-login. Run: kae relogin --automatic status claude").
+		withReason(constants.ReloginReasonUnavailable)
 }
 
 func (app *App) checkNamedGlobalClaudeStore() error {

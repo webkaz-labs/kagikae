@@ -81,7 +81,7 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 		reportMessage(report.message())
 		printOrdinaryClaudeStoreDeadline(report.OrdinaryStoreDeadline)
 		if report.OrdinaryReloginAccount != "" {
-			reportMessage(msgf("The ordinary Claude login needs attention. To sign in again, run: kae relogin claude %s --scope global", report.OrdinaryReloginAccount))
+			reportMessage(msgf("The ordinary Claude login for claude/%s needs attention. To sign in again outside a bound directory, run: kae relogin claude", report.OrdinaryReloginAccount))
 		}
 	}
 	return code

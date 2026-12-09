@@ -2239,6 +2239,10 @@ flow that changed nothing, the refusal of another account's login (exit `10`, th
 state restored from the backup), the capture, and the codex resident-process
 reconcile. The new login stays live and the active account does not change.
 
+- Claude can continue a verified ordinary sign-in reminder using the
+  [named global login flow](#automatic-login-maintenance). If the reminder
+  still applies but the store cannot be verified, the command exits `10`
+  with `scope_unavailable`. Check `kae relogin --automatic status claude`.
 - `<tool>` named with no active account → exit `7`, naming `kae add <tool> <account>`.
   An active account with no snapshot → exit `7`, naming `kae add <tool> <account>`
   for that account. A tool with no login command → exit `5`.
@@ -2365,9 +2369,13 @@ If you enabled the preceding managed-only feature, run
 check. The job verifies that the default Keychain item can be read silently
 and the current refresh grant matches the active registration's saved
 grant. Without that match, the ordinary reminder is unavailable. An
-elapsed deadline or one within seven days prompts a manual
-`kae relogin claude <account> --scope global`. The menu-bar app offers this
-command in the re-login panel. Status validates that the default item is
+elapsed deadline or one within seven days prompts manual re-login.
+Outside a directory binding, `kae relogin claude` continues the verified
+ordinary sign-in using the registered account and its Chrome profile.
+The command checks the registration and reminder again before opening the
+official login. The menu-bar app offers the explicit
+`kae relogin claude <account> --scope global` command in the re-login panel.
+Status validates that the default item is
 still the observed revision. Set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=1` on
 a Claude JSON status read for the optional `ordinary_relogin_account` field.
 It names the current ordinary registration only while the reminder applies.

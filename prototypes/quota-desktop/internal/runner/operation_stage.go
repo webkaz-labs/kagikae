@@ -16,9 +16,9 @@ const (
 	CodexTurnChecked                OperationStage = 2
 	OperationChromeApprovalPending  OperationStage = 3
 	OperationChromeApprovalFinished OperationStage = 4
-	// The ordinary Claude login: the official invocation was dispatched after
-	// the reviewed preflight, then returned without a launch failure. Neither
-	// observes Chrome, approval or a credential change.
+	// The ordinary Claude login: the CLI dispatched the official invocation
+	// after its final checks, then that invocation returned without a launch
+	// failure. Neither observes Chrome, approval or a credential change.
 	OperationClaudeLoginRunning  OperationStage = 5
 	OperationClaudeLoginReturned OperationStage = 6
 )

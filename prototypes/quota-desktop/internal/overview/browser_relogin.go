@@ -330,12 +330,8 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 		}
 		switch mode {
 		case "apply", browserApplyClaude, "verify":
-			ordinary := mode == browserApplyClaude && scope == browserGlobalScope
 			request.OnOperationStage = func(stage runner.OperationStage) {
-				// Each route accepts only its own stages: the global update
-				// cannot observe Chrome, and the managed one has no ordinary login.
-				if ordinary && stage != runner.OperationClaudeLoginRunning && stage != runner.OperationClaudeLoginReturned ||
-					!ordinary && stage != runner.OperationChromeApprovalPending && stage != runner.OperationChromeApprovalFinished {
+				if !browserReloginAcceptsStage(mode, scope, stage) {
 					return
 				}
 				// Close joins the login on the UI thread. The worker must be
@@ -694,6 +690,19 @@ func codexBrowserApplyOutcome(row Account, result browserRelogin, exit int, repl
 		}
 	}
 	return result
+}
+
+// browserReloginAcceptsStage keeps each route to its own progress bytes: the
+// global Claude update cannot observe Chrome, and the managed routes have no
+// ordinary login.
+func browserReloginAcceptsStage(mode, scope string, stage runner.OperationStage) bool {
+	switch {
+	case mode == browserApplyClaude && scope == browserGlobalScope:
+		return stage == runner.OperationClaudeLoginRunning || stage == runner.OperationClaudeLoginReturned
+	case mode == "apply" || mode == browserApplyClaude || mode == "verify":
+		return stage == runner.OperationChromeApprovalPending || stage == runner.OperationChromeApprovalFinished
+	}
+	return false
 }
 
 func (a *App) browserReloginHeader(c *ui.Context) {

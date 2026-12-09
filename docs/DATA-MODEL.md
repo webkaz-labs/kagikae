@@ -578,12 +578,17 @@ provider's quota acquisition and cache updates. Both commands can write
 `managed-codex-usage.json` beside the listing cache.
 This private, atomically replaced file is limited
 to 64 KiB. Its `schema_version` is 1 and `accounts` maps a registered Codex
-label to `captured_at`, `received_at` and normalized `windows` from its verified
-App Server. An independent listing can update a shared rollout's assignment in
+label to `captured_at`, and `received_at` and normalized `windows` when the
+verified App Server supplies measurements. The optional `ordinary_usage`
+object stores `observed_at` and the explicit `allowed` boolean for the same
+capture. Each observation keeps its own time. A response without a boolean
+leaves the prior permission in place. Readers accept a permission observed
+between capture time and now. It remains meaningful after the windows expire,
+and readers disregard it after a recapture. An independent listing can update a shared rollout's assignment in
 `usage-cache.json` while the watch writes the receipt. Readers require the current
 capture and a receipt between capture time and now. Receipts older than ten
 minutes stay usable as stale display values until their windows reset. Readers
-ignore receipts that are seven days old or older. These receipts supply display
+ignore window readings that are seven days old or older. These receipts supply display
 values without changing rollout ownership or forecast sampling.
 
 `synced` records, per tool, the account whose private home the **global** mise

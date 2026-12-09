@@ -42,7 +42,7 @@ func (app *App) tryListingCodexServers(ctx context.Context, captured []account.A
 	for i, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
 		if report.Accounts[i].managedQuotaAttempted {
-			if _, ok := receipts[acc.Name]; !ok || cancelled {
+			if receipts[acc.Name].ReceivedAt.IsZero() || cancelled {
 				cache.markFailedProbe(key, acc.CapturedAt, collector.attempts[key].at.UTC())
 			}
 			continue
@@ -70,18 +70,14 @@ func (app *App) finishListingCodexReceipts(ctx context.Context, receipts map[str
 	}
 	for label, receipt := range receipts {
 		view := receipt.liveView(now)
-		if !receipt.valid(receipt.CapturedAt, now) || view.empty() {
-			delete(receipts, label)
-		} else {
+		if receipt.valid(receipt.CapturedAt, now) && !view.empty() {
 			key := toolAccount{constants.ToolCodex, label}
 			prior := views[key]
 			view.appServerFallback = &prior
 			views[key] = view
 		}
 	}
-	if len(receipts) > 0 {
-		app.rememberManagedCodexReceipts(ctx, receipts, now)
-	}
+	app.rememberManagedCodexReceipts(ctx, receipts, now)
 }
 
 func (c *quotaCollector) probeListingCodexGET(ctx context.Context, backend secret.Backend, acc account.Account, st *state.State, notBefore time.Time) (usageView, time.Time) {

@@ -45,6 +45,8 @@ func TestOfficialCodexQuotaRequiresUniqueStableRegistration(t *testing.T) {
 		wantRequest, wantSuccess       bool
 	}{
 		{"unique user in shared workspace", officialQuotaFixtureOtherUser, officialQuotaFixtureUser, officialQuotaFixtureResult, true, true},
+		{"verified ordinary usage denial", officialQuotaFixtureOtherUser, officialQuotaFixtureUser, strings.Replace(officialQuotaFixtureResult, "{", `{"ordinaryUsageAllowed":false,`, 1), true, true},
+		{"denial for a changed user", officialQuotaFixtureOtherUser, officialQuotaFixtureOtherUser, strings.Replace(officialQuotaFixtureResult, "{", `{"ordinaryUsageAllowed":false,`, 1), true, false},
 		{"duplicate registration", officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureResult, false, false},
 		{"other backend", officialQuotaFixtureOtherUser, officialQuotaFixtureUser, officialQuotaFixtureResult, false, false},
 		{"changed user in same workspace", officialQuotaFixtureOtherUser, officialQuotaFixtureOtherUser, officialQuotaFixtureResult, true, false},
@@ -144,6 +146,10 @@ func TestOfficialCodexQuotaRequiresUniqueStableRegistration(t *testing.T) {
 			}
 			if tc.wantSuccess && (!strings.Contains(stdout, `"account": "main"`) || !strings.Contains(stdout, `"used_percent": 47`)) {
 				t.Fatalf("the verified account and window were not reported: %s", stdout)
+			}
+			if denied := strings.Contains(stdout, `"ordinary_usage_allowed": false`); denied != (tc.name == "verified ordinary usage denial") ||
+				!denied && strings.Contains(stdout, "ordinary_usage_allowed") {
+				t.Fatalf("ordinary usage reported incorrectly: %s", stdout)
 			}
 			for _, private := range []string{officialQuotaFixtureWorkspace, officialQuotaFixtureUser, officialQuotaFixtureOtherUser, "foreign-workspace", home, socket} {
 				if strings.Contains(stdout+stderr, private) {
@@ -1394,6 +1400,7 @@ func TestListingUsesVerifiedManagedCodexBeforeSavedGET(t *testing.T) {
 		{"verified weekly-only reading", strings.Replace(officialQuotaFixtureResult, `"windowDurationMins":300`, `"windowDurationMins":10080`, 1), constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0},
 		{"weekly reading with a short window elapsed at receipt", `{"accountId":"fixture-workspace","rateLimits":{"primary":{"usedPercent":13,"windowDurationMins":300,"resetsAt":1},"secondary":{"usedPercent":47,"windowDurationMins":10080,"resetsAt":1800000000}}}`, constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0},
 		{"failed quota retains old reading", `{}`, constants.UsageSourceCache, constants.UsageSourceCache, true, 13, 0},
+		{"permission without windows observes the retry cooldown", `{"ordinaryUsageAllowed":false,"accountId":"fixture-workspace","rateLimits":{"primary":null,"secondary":null}}`, constants.UsageSourceCache, constants.UsageSourceCache, true, 13, 0},
 		{"consent declined uses the saved capture", "", constants.UsageSourceCache, constants.UsageSourceCache, false, 28, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

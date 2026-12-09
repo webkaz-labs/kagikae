@@ -36,6 +36,7 @@ type quotaSnapshot struct {
 	clockReversed        bool
 	managedFallback      map[toolAccount]managedCodexReceipt
 	managedCodexReceipts map[string]managedCodexReceipt
+	managedCodexStored   map[string]managedCodexReceipt
 }
 
 type quotaAccount struct {
@@ -264,6 +265,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		report.Phase = constants.QuotaPhaseComplete
 		displayCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
 		fallback, report.SharedClaudeUsage, report.managedFallback = c.projectLocalUsage(ctx, inventory, st, now, &displayCache, &cache)
+		report.managedCodexStored = displayCache.managedCodex
 		displayHistory = displayCache
 		for _, working := range cache.Entries {
 			key := toolAccount{working.Tool, working.Account}
@@ -437,7 +439,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		}
 		if row.managedQuotaAttempted {
 			row.State = constants.QuotaRequestFailed
-			if _, received := report.managedCodexReceipts[acc.Name]; !received && !clockReversed {
+			if report.managedCodexReceipts[acc.Name].ReceivedAt.IsZero() && !clockReversed {
 				cache.markFailedProbe(key, acc.CapturedAt, c.attempts[key].at.UTC())
 				cacheChanged = true
 			}
@@ -950,7 +952,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 	} else if c.managedCodexReadings != nil {
 		for i := range report.Accounts {
 			row := &report.Accounts[i]
-			_, received := report.managedCodexReceipts[row.Account]
+			received := !report.managedCodexReceipts[row.Account].ReceivedAt.IsZero()
 			c.managedCodexReadings[row.Account].project(row, report.ObservedAt, row.managedQuotaAttempted && !received)
 		}
 	}
@@ -1100,6 +1102,7 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 	clear(c.managedCodexReadings)
 	report.managedFallback = nil
 	report.managedCodexReceipts = nil
+	report.managedCodexStored = nil
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
 		row.managedQuotaDue = false
@@ -1308,13 +1311,14 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		}
 	}
 	var views map[toolAccount]usageView
-	if collector != nil && (collector.sharedCodexAccount != "" || owners != nil || collector.managedCodexReadings != nil || configuredClaudeUsageMode("") == claudeUsageSeparate) {
+	if collector != nil && (collector.sharedCodexAccount != "" || owners != nil || collector.replayManagedCodex || collector.managedCodexReadings != nil || configuredClaudeUsageMode("") == claudeUsageSeparate) {
 		// Advance the saved-cache ownership on refresh as on a scheduled tick.
 		savedCache := usageCache{Entries: append([]usageEntry(nil), cache.Entries...)}
 		views, report.SharedClaudeUsage, report.managedFallback = collector.projectLocalUsage(ctx, inventory, st, now, &cache, &savedCache)
 	} else {
 		views, report.SharedClaudeUsage = app.projectQuotaLocalUsage(ctx, captured, st, now, &cache, owners, nil, configuredClaudeUsageMode(""))
 	}
+	report.managedCodexStored = cache.managedCodex
 	report.Phase = constants.QuotaPhaseComplete
 	report.ObservedAt = app.Now().UTC()
 	if report.ObservedAt.Before(now) || collector != nil && report.ObservedAt.Before(collector.lastTick) {

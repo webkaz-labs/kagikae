@@ -22,6 +22,7 @@ var messages = map[string][2]string{
 	"launchReason_missing_required_window": {"Required quota window is missing", "必要な利用枠の記録なし"},
 	"launchReason_missing_reset":           {"Quota reset time is unknown", "利用枠のリセット時刻は不明"},
 	"launchReason_exhausted":               {"Quota exhausted", "利用枠を使い切りました"},
+	"launchReason_ordinary_usage_denied":   {"Provider denies included usage", "取得先が通常の利用枠を拒否"},
 	"commandPalette":                       {"Command palette", "コマンドパレット"},
 	"commandClose":                         {"Close command palette", "コマンドパレットを閉じる"},
 	"commandSearch":                        {"Search commands", "コマンドを検索"},

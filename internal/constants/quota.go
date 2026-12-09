@@ -89,6 +89,7 @@ const (
 	QuotaPickMissingRequiredWindow = "missing_required_window"
 	QuotaPickMissingReset          = "missing_reset"
 	QuotaPickExhausted             = "exhausted"
+	QuotaPickOrdinaryUsageDenied   = "ordinary_usage_denied"
 	QuotaPickAccountNameTiebreak   = "account_name_tiebreak"
 	QuotaPickLowerHeadroom         = "lower_headroom"
 	QuotaPickRecheckKnown          = "known"

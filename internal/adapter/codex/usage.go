@@ -165,6 +165,8 @@ func (w *rateWindow) window(now time.Time) (usagelimit.Window, bool) {
 	}, true
 }
 
+// windowsFromPair reports whether the two measurements agree, even when
+// neither window is usable.
 func windowsFromPair(primary, secondary *rateWindow, now time.Time) ([]usagelimit.Window, bool) {
 	var windows []usagelimit.Window
 	if w, ok := primary.window(now); ok {
@@ -179,7 +181,7 @@ func windowsFromPair(primary, secondary *rateWindow, now time.Time) ([]usagelimi
 		}
 		windows = append(windows, w)
 	}
-	return windows, len(windows) > 0
+	return windows, true
 }
 
 // readingFromCodexJSON accepts both shapes Codex leaves behind: a session
@@ -202,7 +204,7 @@ func readingFromCodexJSON(data []byte, now time.Time, network bool) (usagelimit.
 		return usagelimit.Reading{}, false
 	}
 	if event.Payload.RateLimits != nil {
-		if windows, ok := windowsFromPair(event.Payload.RateLimits.Primary, event.Payload.RateLimits.Secondary, now); ok {
+		if windows, ok := windowsFromPair(event.Payload.RateLimits.Primary, event.Payload.RateLimits.Secondary, now); ok && len(windows) > 0 {
 			reading := usagelimit.Reading{Windows: windows}
 			if !network {
 				reading.RecordedAt = rolloutRecordedAt(data)
@@ -225,7 +227,7 @@ func readingFromCodexJSON(data []byte, now time.Time, network bool) (usagelimit.
 			}
 		}
 		windows, ok := windowsFromPair(event.RateLimit.Primary, event.RateLimit.Secondary, now)
-		return usagelimit.Reading{Windows: windows}, ok
+		return usagelimit.Reading{Windows: windows}, ok && len(windows) > 0
 	}
 	return usagelimit.Reading{}, false
 }

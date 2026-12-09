@@ -7,6 +7,14 @@
   discards that approval explicitly. `--browser-login discard:<id>` removes
   only the named Codex approval. It reports `prepared_login_changed` when a
   different approval stays in place.
+- A verified Codex App Server reading that denies included usage
+  (`ordinaryUsageAllowed: false`, Codex 0.175.0) makes the account's pick and
+  watch launch candidate `ordinary_usage_denied` even when its percentages
+  have room or reset. A newer verified allowance clears the denial, and a new
+  capture does not inherit it. The watch can record a verified permission
+  without a current window.
+  `kae quota codex --json` adds `ordinary_usage_allowed` when the response
+  states it. Native shows the reason in candidate details.
 
 - The menu-bar app distinguishes a verified Codex turn wait from a Chrome
   approval wait. Account operations can report stages on an opt-in pipe

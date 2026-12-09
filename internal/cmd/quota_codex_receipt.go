@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/patch"
@@ -28,9 +29,53 @@ type managedCodexUsageFile struct {
 
 // A resident quota receipt has no local-file owner mapping or forecast markers.
 type managedCodexReceipt struct {
-	CapturedAt time.Time           `json:"captured_at"`
-	ReceivedAt time.Time           `json:"received_at"`
-	Windows    []usagelimit.Window `json:"windows"`
+	CapturedAt    time.Time             `json:"captured_at"`
+	ReceivedAt    time.Time             `json:"received_at,omitzero"`
+	Windows       []usagelimit.Window   `json:"windows,omitempty"`
+	OrdinaryUsage *codexUsagePermission `json:"ordinary_usage,omitempty"`
+}
+
+type codexUsagePermission struct {
+	ObservedAt time.Time `json:"observed_at"`
+	Allowed    *bool     `json:"allowed"`
+}
+
+func newManagedCodexReceipt(capturedAt, receivedAt time.Time, quota codex.OfficialQuota) managedCodexReceipt {
+	r := managedCodexReceipt{CapturedAt: capturedAt}
+	if len(usagelimit.Fresh(quota.Windows, receivedAt)) != 0 {
+		r.ReceivedAt, r.Windows = receivedAt, quota.Windows
+	}
+	if quota.OrdinaryUsage != codex.OrdinaryUsageUnknown {
+		allowed := quota.OrdinaryUsage == codex.OrdinaryUsageAllowed
+		r.OrdinaryUsage = &codexUsagePermission{ObservedAt: receivedAt, Allowed: &allowed}
+	}
+	return r
+}
+
+func (p *codexUsagePermission) valid(capturedAt time.Time) bool {
+	return p != nil && p.Allowed != nil && !capturedAt.IsZero() && !p.ObservedAt.Before(capturedAt)
+}
+
+func (r managedCodexReceipt) ordinaryUsageDenied(capturedAt, now time.Time) bool {
+	p := r.OrdinaryUsage
+	return r.CapturedAt.Equal(capturedAt) && p.valid(capturedAt) && !p.ObservedAt.After(now) && !*p.Allowed
+}
+
+// merge keeps the separate observation times of window readings and the
+// account's explicit permission. A later response can update either one.
+func (r managedCodexReceipt) merge(incoming managedCodexReceipt, now time.Time) managedCodexReceipt {
+	if !r.CapturedAt.Equal(incoming.CapturedAt) {
+		r = managedCodexReceipt{CapturedAt: incoming.CapturedAt}
+	}
+	if incoming.ReceivedAt.After(r.ReceivedAt) && incoming.valid(r.CapturedAt, now) {
+		r.Windows, r.ReceivedAt = incoming.Windows, incoming.ReceivedAt
+	}
+	p := incoming.OrdinaryUsage
+	if p.valid(r.CapturedAt) && !p.ObservedAt.After(now) &&
+		(!r.OrdinaryUsage.valid(r.CapturedAt) || p.ObservedAt.After(r.OrdinaryUsage.ObservedAt)) {
+		r.OrdinaryUsage = p
+	}
+	return r
 }
 
 func (r managedCodexReceipt) valid(capturedAt, now time.Time) bool {
@@ -92,14 +137,42 @@ func (app *App) rememberManagedCodexReceipts(ctx context.Context, receipts map[s
 		prior = make(map[string]managedCodexReceipt)
 	}
 	for label, old := range prior {
-		if !config.ValidFileName(label) || !old.valid(old.CapturedAt, now) || len(usagelimit.Fresh(old.Windows, now)) == 0 {
+		if !config.ValidFileName(label) {
 			delete(prior, label)
+			continue
+		}
+		// Preserve newer stored evidence through a temporary clock rollback.
+		windowAt := now
+		if old.ReceivedAt.After(now) {
+			windowAt = old.ReceivedAt
+		}
+		if !old.valid(old.CapturedAt, windowAt) || len(usagelimit.Fresh(old.Windows, windowAt)) == 0 {
+			old.ReceivedAt, old.Windows = time.Time{}, nil
+		}
+		if !old.OrdinaryUsage.valid(old.CapturedAt) {
+			old.OrdinaryUsage = nil
+		}
+		if old.ReceivedAt.IsZero() && old.OrdinaryUsage != nil && now.Sub(old.OrdinaryUsage.ObservedAt) >= managedCodexReceiptLifetime {
+			capture, found, err := account.Load(app.Paths.AccountDir(constants.ToolCodex, label))
+			if err == nil && (!found || !capture.CapturedAt.Equal(old.CapturedAt)) {
+				old.OrdinaryUsage = nil
+			}
+		}
+		if old.ReceivedAt.IsZero() && old.OrdinaryUsage == nil {
+			delete(prior, label)
+		} else {
+			prior[label] = old
 		}
 	}
+	var accepted bool
 	for label, receipt := range receipts {
-		if receipt.ReceivedAt.After(prior[label].ReceivedAt) && receipt.valid(receipt.CapturedAt, now) {
-			prior[label] = receipt
+		if receipt.valid(receipt.CapturedAt, now) || receipt.OrdinaryUsage.valid(receipt.CapturedAt) && !receipt.OrdinaryUsage.ObservedAt.After(now) {
+			prior[label] = prior[label].merge(receipt, now)
+			accepted = true
 		}
+	}
+	if !accepted {
+		return
 	}
 	data, err := json.Marshal(managedCodexUsageFile{SchemaVersion: constants.SchemaVersion, Accounts: prior})
 	if err == nil && len(data) <= managedCodexReceiptBytes && ctx.Err() == nil {

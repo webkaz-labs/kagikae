@@ -43,9 +43,55 @@ func TestParseOfficialQuota(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result := `{` + officialQuotaWorkspace + `,"rateLimits":{` + tc.limits + `},"rateLimitsByLimitId":{"metadata":{}}}`
-			windows, ok := (Codex{}).ParseOfficialQuota([]byte(result), workspace)
+			quota, ok := (Codex{}).ParseOfficialQuota([]byte(result), workspace)
+			windows := quota.Windows
 			if ok != (len(tc.want) > 0) || !slices.Equal(windows, tc.want) {
 				t.Fatalf("windows = %+v, ok = %v; want %+v", windows, ok, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseOfficialQuotaOrdinaryUsage(t *testing.T) {
+	workspace, _ := adapter.NewResidentAccount("ws-main")
+	const limits = `"rateLimits":{"primary":` + officialQuotaFiveHour + `}`
+	for _, tc := range []struct {
+		name, field string
+		want        OrdinaryUsage
+	}{
+		{"older server omits the field", "", OrdinaryUsageUnknown},
+		{"unavailable for the active account", `"ordinaryUsageAllowed":null,`, OrdinaryUsageUnknown},
+		{"explicitly allowed", `"ordinaryUsageAllowed":true,`, OrdinaryUsageAllowed},
+		{"explicitly denied", `"ordinaryUsageAllowed":false,`, OrdinaryUsageDenied},
+		{"string is not a denial", `"ordinaryUsageAllowed":"false",`, OrdinaryUsageUnknown},
+		{"number is not a denial", `"ordinaryUsageAllowed":0,`, OrdinaryUsageUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := `{` + tc.field + officialQuotaWorkspace + `,` + limits + `}`
+			quota, ok := (Codex{}).ParseOfficialQuota([]byte(result), workspace)
+			if !ok || len(quota.Windows) != 1 || quota.OrdinaryUsage != tc.want {
+				t.Fatalf("quota = %+v, ok = %v; want ordinary usage %v", quota, ok, tc.want)
+			}
+		})
+	}
+	for _, flag := range []struct {
+		value string
+		want  OrdinaryUsage
+	}{{"true", OrdinaryUsageAllowed}, {"false", OrdinaryUsageDenied}} {
+		result := `{"ordinaryUsageAllowed":` + flag.value + `,` + officialQuotaWorkspace + `,"rateLimits":{"primary":null,"secondary":null}}`
+		if quota, ok := (Codex{}).ParseOfficialQuota([]byte(result), workspace); !ok || quota.OrdinaryUsage != flag.want || len(quota.Windows) != 0 {
+			t.Fatalf("permission without windows: %+v, ok = %v; want %v", quota, ok, flag.want)
+		}
+	}
+	for _, tc := range []struct{ name, result string }{
+		{"denial for another workspace", `{"ordinaryUsageAllowed":false,"accountId":"ws-side",` + limits + `}`},
+		{"alternate-case denial", `{"OrdinaryUsageAllowed":true,"ordinaryUsageAllowed":false,` + officialQuotaWorkspace + `,` + limits + `}`},
+		{"snake-case denial", `{"ordinary_usage_allowed":false,` + officialQuotaWorkspace + `,` + limits + `}`},
+		{"conflicting windows alongside denial", `{"ordinaryUsageAllowed":false,` + officialQuotaWorkspace + `,"rateLimits":{"primary":` + officialQuotaFiveHour + `,"secondary":{"usedPercent":99,"windowDurationMins":300}}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if quota, ok := (Codex{}).ParseOfficialQuota([]byte(tc.result), workspace); ok || quota.OrdinaryUsage != OrdinaryUsageUnknown {
+				t.Fatalf("quota = %+v, ok = %v; want the result refused", quota, ok)
 			}
 		})
 	}
@@ -72,7 +118,8 @@ func TestParseOfficialQuotaKeepsIndependentMeasurement(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result := `{` + officialQuotaWorkspace + `,"rateLimits":{"primary":` + tc.window + `,"secondary":` + officialQuotaSevenDay + `}}`
-			windows, ok := (Codex{}).ParseOfficialQuota([]byte(result), workspace)
+			quota, ok := (Codex{}).ParseOfficialQuota([]byte(result), workspace)
+			windows := quota.Windows
 			if !ok || len(windows) != 1 || windows[0].ID != constants.UsageWindowSevenDay {
 				t.Fatalf("windows = %+v, ok = %v; want only the seven-day window", windows, ok)
 			}
@@ -103,13 +150,13 @@ func TestParseOfficialQuotaRejectsAmbiguousResult(t *testing.T) {
 		{"trailing JSON", validResult + `{}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if windows, ok := (Codex{}).ParseOfficialQuota([]byte(tc.result), workspace); ok || len(windows) != 0 {
-				t.Fatalf("ambiguous result yielded %d windows, ok = %v", len(windows), ok)
+			if quota, ok := (Codex{}).ParseOfficialQuota([]byte(tc.result), workspace); ok || len(quota.Windows) != 0 || quota.OrdinaryUsage != OrdinaryUsageUnknown {
+				t.Fatalf("ambiguous result yielded %+v, ok = %v", quota, ok)
 			}
 		})
 	}
-	if windows, ok := (Codex{}).ParseOfficialQuota([]byte(validResult), adapter.ResidentAccount{}); ok || len(windows) != 0 {
-		t.Fatalf("missing expected workspace yielded %d windows, ok = %v", len(windows), ok)
+	if quota, ok := (Codex{}).ParseOfficialQuota([]byte(validResult), adapter.ResidentAccount{}); ok || len(quota.Windows) != 0 || quota.OrdinaryUsage != OrdinaryUsageUnknown {
+		t.Fatalf("missing expected workspace yielded %+v, ok = %v", quota, ok)
 	}
 }
 

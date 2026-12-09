@@ -75,12 +75,31 @@ func (Codex) ParseOfficialQuotaPrincipal(result []byte) (OfficialQuotaPrincipal,
 	return OfficialQuotaPrincipal{User: user, Workspace: workspace}, userOK && workspaceOK
 }
 
+// OrdinaryUsage is the App Server's ordinaryUsageAllowed from a verified
+// read. Codex 0.175.0 filters it to the active account; Unknown covers an
+// absent field, null, another JSON type and older servers. Neither value says
+// which windows apply to the account.
+type OrdinaryUsage uint8
+
+const (
+	OrdinaryUsageUnknown OrdinaryUsage = iota
+	OrdinaryUsageAllowed
+	OrdinaryUsageDenied
+)
+
+// OfficialQuota is one verified account/rateLimits/read result.
+type OfficialQuota struct {
+	Windows       []usagelimit.Window
+	OrdinaryUsage OrdinaryUsage
+}
+
 // ParseOfficialQuota converts the single-bucket rateLimits in the official
 // account/rateLimits/read result. The caller must establish user attribution
 // and freshness separately because the result carries only a workspace key.
-func (Codex) ParseOfficialQuota(result []byte, expectedWorkspace adapter.ResidentAccount) ([]usagelimit.Window, bool) {
+func (Codex) ParseOfficialQuota(result []byte, expectedWorkspace adapter.ResidentAccount) (OfficialQuota, bool) {
 	var doc struct {
-		AccountID string `json:"accountId"`
+		AccountID string         `json:"accountId"`
+		Ordinary  jsontext.Value `json:"ordinaryUsageAllowed"`
 		Limits    *struct {
 			Primary   jsontext.Value   `json:"primary"`
 			Secondary jsontext.Value   `json:"secondary"`
@@ -89,21 +108,31 @@ func (Codex) ParseOfficialQuota(result []byte, expectedWorkspace adapter.Residen
 		Other quotaJSONMembers `json:",embed"`
 	}
 	if json.Unmarshal(result, &doc) != nil || doc.Limits == nil ||
-		doc.Other.hasAlias("accountId", "account_id", "rateLimits", "rate_limits") ||
+		doc.Other.hasAlias("accountId", "account_id", "rateLimits", "rate_limits", "ordinaryUsageAllowed", "ordinary_usage_allowed") ||
 		doc.Limits.Other.hasAlias("primary", "secondary") {
-		return nil, false
+		return OfficialQuota{}, false
 	}
 	workspace, _ := adapter.NewResidentAccount(doc.AccountID)
 	if !workspace.Same(expectedWorkspace) {
-		return nil, false
+		return OfficialQuota{}, false
 	}
 	primary, primaryUnambiguous := decodeOfficialQuotaWindow(doc.Limits.Primary)
 	secondary, secondaryUnambiguous := decodeOfficialQuotaWindow(doc.Limits.Secondary)
 	if !primaryUnambiguous || !secondaryUnambiguous {
-		return nil, false
+		return OfficialQuota{}, false
 	}
 	windows, ok := windowsFromPair(primary, secondary, time.Time{})
-	return usagelimit.Normalize(windows), ok
+	if !ok {
+		return OfficialQuota{}, false
+	}
+	quota := OfficialQuota{Windows: usagelimit.Normalize(windows)}
+	switch doc.Ordinary.Kind() {
+	case jsontext.KindFalse:
+		quota.OrdinaryUsage = OrdinaryUsageDenied
+	case jsontext.KindTrue:
+		quota.OrdinaryUsage = OrdinaryUsageAllowed
+	}
+	return quota, len(quota.Windows) != 0 || quota.OrdinaryUsage != OrdinaryUsageUnknown
 }
 
 const (

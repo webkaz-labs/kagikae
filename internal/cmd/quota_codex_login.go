@@ -131,7 +131,7 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 		}
 		// Later candidates share any time an earlier observation did not use.
 		probeCtx, cancelProbe := context.WithTimeout(ctx, time.Until(deadline)/time.Duration(len(candidates)-i))
-		login, windows, checked := app.readManagedCodexStatus(probeCtx, candidate.home, row.Account, row.generation, reportLogin, begin)
+		login, quota, checked := app.readManagedCodexStatus(probeCtx, candidate.home, row.Account, row.generation, reportLogin, begin)
 		cancelProbe()
 		if checked {
 			prior.lastCheck = now
@@ -146,17 +146,20 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 			row.ManagedLogin = login
 			report.ObservedAt = received
 		}
-		if row.managedQuotaAttempted && !clockReversed && len(usagelimit.Fresh(windows, received)) > 0 {
-			prior.view = usageView{
-				Source: constants.UsageSourceAppServer, ObservedAt: received,
-				ResponseAt: received, Delivery: constants.UsageDeliveryRemoteResponse, Windows: windows,
+		if row.managedQuotaAttempted && !clockReversed && !received.Before(capturedAt) {
+			receipt := newManagedCodexReceipt(capturedAt, received, quota)
+			if !receipt.ReceivedAt.IsZero() {
+				prior.view = usageView{
+					Source: constants.UsageSourceAppServer, ObservedAt: received,
+					ResponseAt: received, Delivery: constants.UsageDeliveryRemoteResponse, Windows: receipt.Windows,
+				}
 			}
-			report.ObservedAt = received
-			if !received.Before(capturedAt) {
+			if !receipt.ReceivedAt.IsZero() || receipt.OrdinaryUsage != nil {
+				report.ObservedAt = received
 				if receipts == nil {
 					receipts = make(map[string]managedCodexReceipt)
 				}
-				receipts[row.Account] = managedCodexReceipt{CapturedAt: capturedAt, ReceivedAt: received, Windows: windows}
+				receipts[row.Account] = receipt
 			}
 		}
 		if readings != nil {
@@ -174,10 +177,10 @@ func (app *App) managedCodexQuotaConsented() bool {
 	return err == nil && cfg.AutomaticLoginMaintenance != nil && *cfg.AutomaticLoginMaintenance
 }
 
-func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generation string, reportLogin bool, beginQuota func() bool) (string, []usagelimit.Window, bool) {
+func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generation string, reportLogin bool, beginQuota func() bool) (string, codex.OfficialQuota, bool) {
 	locks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
-		return "", nil, false
+		return "", codex.OfficialQuota{}, false
 	}
 	defer releaseLocks(locks)
 
@@ -185,26 +188,26 @@ func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generat
 	if err != nil || !slices.ContainsFunc(captures, func(capture account.Account) bool {
 		return capture.Name == label && accountGeneration(capture.CapturedAt) == generation
 	}) {
-		return "", nil, false
+		return "", codex.OfficialQuota{}, false
 	}
 
 	ad := codex.Codex{}
 	route, err := app.codexQuotaRouteForHome(ctx, ad, home, label)
 	if err != nil {
-		return "", nil, false
+		return "", codex.OfficialQuota{}, false
 	}
 	defer route.client.Release()
 	if !reportLogin && route.mode != constants.RunConnectionTerminalLocal {
-		return "", nil, false
+		return "", codex.OfficialQuota{}, false
 	}
 
 	principal, ok := route.storedPrincipal(ctx, ad)
 	if !ok {
-		return "", nil, false
+		return "", codex.OfficialQuota{}, false
 	}
 	backend, err := app.secretBackend()
 	if err != nil || matchOfficialCodexCapture(ctx, backend, captures, ad, principal) != label {
-		return "", nil, false
+		return "", codex.OfficialQuota{}, false
 	}
 
 	var authorize func(codex.OfficialQuotaPrincipal) bool
@@ -217,16 +220,16 @@ func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generat
 	// Count an opened exchange even when its reply is unusable.
 	checked := authorize != nil && status.Connected
 	if ctx.Err() != nil || !route.matches(ctx, ad, principal) {
-		return "", nil, checked
+		return "", codex.OfficialQuota{}, checked
 	}
 	if status.Principal.Same(principal) {
 		if err != nil {
-			return constants.QuotaManagedLoginSignedIn, nil, checked
+			return constants.QuotaManagedLoginSignedIn, codex.OfficialQuota{}, checked
 		}
-		return constants.QuotaManagedLoginSignedIn, status.Windows, checked
+		return constants.QuotaManagedLoginSignedIn, status.Quota, checked
 	}
 	if err == nil && status.LoginRequired {
-		return constants.QuotaManagedLoginRequired, nil, checked
+		return constants.QuotaManagedLoginRequired, codex.OfficialQuota{}, checked
 	}
-	return "", nil, checked
+	return "", codex.OfficialQuota{}, checked
 }

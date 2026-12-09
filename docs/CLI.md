@@ -3177,6 +3177,13 @@ login during the request. The command displays the windows once, writes no
 quota cache or history, and starts no model turn. JSON includes
 `schema_version`, the tool and registered account label, `received_at` on
 the client clock and normalized `windows`, with `resets_at` when known.
+`ordinary_usage_allowed` appears only when the verified response states the
+App Server's `ordinaryUsageAllowed` as `true` or `false`; Codex 0.175.0
+validates it against the active account
+([protocol](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server-protocol/src/protocol/v2/account.rs)).
+An absent field, `null` or an older server omits it. Neither value states
+which windows apply to the account. This one-shot window report requires at
+least one current window.
 The JSON error `reason` can be
 `codex_app_server_unverified` when the selected home, possible writer or
 server connection cannot be verified, `codex_store_exclusivity_unverified` for a private store without
@@ -3278,7 +3285,9 @@ windows were evaluated adds `required_windows` and `limiting_window`.
 `required_windows` lists every window the recommendation requires, in
 evaluation order. It states the requirement and does not report which windows
 apply to the account. `limiting_window` sets the minimum remaining percentage
-for an eligible or exhausted row. A tie names the earlier window. Otherwise
+for an eligible or exhausted row. A tie names the earlier window.
+`ordinary_usage_denied` follows only `statusline_conflict` and `blocked`, so
+spare percentages cannot make that row eligible. Otherwise
 the reasons apply in this order: `invalid_required_window` when any required
 window is duplicated or has another duration, then `missing_required_window`,
 then `missing_reset`. `limiting_window` names the first required window, in
@@ -3290,8 +3299,8 @@ An empty inventory produces `"explanations": []`. The field is
 omitted by default.
 
 Only `exhausted` and `missing_reset` depend on a reset time. The other
-reasons, such as `blocked`, `statusline_conflict`, `stale` and
-`missing_required_window`, need re-login or a new observation, and a reset
+reasons, such as `blocked`, `statusline_conflict`, `stale`,
+`missing_required_window` and `ordinary_usage_denied`, need re-login or a new observation, and a reset
 does not clear them. Without a selection, the report adds `recheck_timing`
 when an account has a time-dependent reason. `known` means every such account
 is `exhausted` with known reset times. `incomplete` means at least one is
@@ -3309,6 +3318,17 @@ states that an absent window does not apply to the account
 A fresh and otherwise eligible Codex reading with just a valid weekly window
 therefore reports `missing_required_window`.
 
+A verified managed App Server reading for the current capture that states
+`ordinaryUsageAllowed: false` records a denial with its receipt (see
+[DATA-MODEL.md](DATA-MODEL.md#state)). The pick and the watch's launch
+candidates then report `ordinary_usage_denied` for that account from any
+source. A later verified `true` clears it. `null`, an absent field or an
+older server keeps an earlier denial, because the protocol says such a value
+is unavailable rather than recovered. A window reset or an old measurement
+does not end the denial. A new capture stops using the previous permission.
+The watch records a verified permission even without a current window, with
+no extra request.
+
 | Reason | Meaning |
 |---|---|
 | `selected` | Won the headroom ranking and any account-name tie. |
@@ -3319,6 +3339,7 @@ therefore reports `missing_required_window`.
 | `missing_required_window` | A required window is absent from the projected row, which excludes elapsed windows. |
 | `missing_reset` | A required window has no known reset time. |
 | `exhausted` | A required window has zero remaining quota. |
+| `ordinary_usage_denied` | The verified Codex App Server denied included usage for this capture. |
 
 `kae quota watch [--json]` is an explicit, foreground collector for captured
 accounts. It takes an initial tick and schedules the next one ten minutes

@@ -642,22 +642,29 @@ rendering and unit tests.
 3. Trial MyGo 1.0 in a separate branch against the same fixtures. Use the
    [upstream migration and UI checks](https://mygo.run/blog/introducing-mygo-1-0-beta#migrating-from-0x)
    to evaluate signals for changing rows, shared styles and standard controls.
-   Compare cold startup, idle CPU and memory, quota updates, focus, themes and
-   package size. Adopt it once the existing journeys and packaging checks pass.
+   Start with a quota row that keeps its identity and keyboard focus during an
+   update. Migrate the view callbacks, focus handles and timers before testing
+   the full menu-bar lifecycle. Compare cold startup, idle CPU and memory, quota
+   updates, focus, themes and package size. Adopt it once the existing journeys
+   and packaging checks pass.
 
 Prepare public macOS packaging alongside account workflow work. Keep the
 Packslip CLI installation available and publish a signed, notarized Desktop
-artifact with the matching CLI and validated helper digests. Verify a pinned
+artifact with the matching CLI and validated helper digests. Sign the macOS
+CLI before packaging the same executable in both artifacts. Validate the
+public bundle without checkout-install metadata or build-machine paths. Verify a pinned
 [mise bootstrap configuration](https://mise.jdx.dev/bootstrap/packages/#use-in-ci)
 with the Packslip tool and a
 [checksummed macOS app declaration](https://mise.jdx.dev/bootstrap/packages/macos-app.html#declare-a-download)
-in one invocation. Offer the app as a direct download as well. Cover fresh install,
-upgrade, existing local app and settings preservation, matching CLI version
-and menu-bar launch. Verify that Desktop finds the correct user settings
-and can run persistent statusline and renewal jobs when the shell CLI is
-managed by mise. Keep the setup scoped to kagikae on a machine with other
-mise tools and approve the shipped installation flow before documenting it
-as available.
+in one invocation. The entry point needs to target kagikae's resources because
+[mise also loads global bootstrap declarations](https://mise.jdx.dev/bootstrap/from-repository.html#bootstrap-project-from).
+Verify the paired executable against its signed digest before placing it at a
+stable path for statusline and renewal jobs. Require an empty destination or a
+verified install receipt before replacing a file. Test that the jobs keep working
+after upgrading and pruning the previous mise tool version. Cover per-user app
+ownership, fresh install, upgrades, existing app and settings preservation, and
+menu-bar launch. Offer the app as a direct download as well. Approve the shipped
+flow before documenting it as available.
 
 ### Native management sequence
 

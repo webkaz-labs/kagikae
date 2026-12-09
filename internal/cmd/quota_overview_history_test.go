@@ -912,7 +912,7 @@ func TestMissingPreviousClaudePeriodsDefersToCurrentEvidence(t *testing.T) {
 		if conflictReset.Before(renderAt) {
 			renderAt = conflictReset
 		}
-		conflicts, previous := displayQuotaEvidence(conflicted, prior[:1], renderAt)
+		_, conflicts, previous := displayQuotaEvidence(conflicted, prior[:1], renderAt)
 		parts := previousQuotaParts(previous, renderAt)
 		if len(conflicts) != 0 || len(parts) != 1 || parts[0].Percent != "-" || !prior[0].Window.ResetsAt.Equal(short.ResetsAt) {
 			t.Fatalf("skew=%s: a reset should replace both display readings without editing the receipt: %+v %+v", skew, conflicts, parts)
@@ -951,6 +951,157 @@ func TestPreviousClaudePeriodDoesNotReviveAnOlderReset(t *testing.T) {
 			got := report.Accounts[0].QuotaPreviousPeriods
 			if (got == nil) != (tc.want == nil) || !slices.Equal(got, tc.want) {
 				t.Fatalf("previous periods = %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
+	chdirTemp(t)
+	const tool, name = constants.ToolClaude, "main"
+	start := time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
+	replayAt := start.Add(3 * time.Second)
+	five := start.Add(4 * time.Hour)
+	weekly := start.Add(6 * 24 * time.Hour)
+	generation := accountGeneration(start)
+	point := func(at time.Time, id string, percent float64, reset time.Time) quotaHistorySample {
+		return quotaHistorySample{Tool: tool, Account: name, AccountGeneration: generation, Sample: usagelimit.Sample{
+			At: at, Window: usagelimit.Window{ID: id, Minutes: 300, UsedPercent: percent, ResetsAt: reset},
+		}}
+	}
+	newer := point(replayAt.Add(time.Minute), constants.UsageWindowFiveHour, 50, five)
+	superseding := quotaPreviousPeriod{Window: newer.Window, ObservedAt: newer.At, Supersedes: constants.UsageDeliveryCacheReplay}
+	otherGeneration := newer
+	otherGeneration.AccountGeneration = accountGeneration(start.Add(-time.Hour))
+	for _, tc := range []struct {
+		name    string
+		samples []quotaHistorySample
+		want    []quotaPreviousPeriod
+	}{
+		{"newer verified point for the same reset", []quotaHistorySample{newer}, []quotaPreviousPeriod{superseding}},
+		{"older point", []quotaHistorySample{point(replayAt.Add(-time.Second), constants.UsageWindowFiveHour, 50, five)}, []quotaPreviousPeriod{}},
+		{"same observation", []quotaHistorySample{point(replayAt, constants.UsageWindowFiveHour, 49, five)}, []quotaPreviousPeriod{}},
+		{"newer point with another reset", []quotaHistorySample{point(newer.At, constants.UsageWindowFiveHour, 50, five.Add(time.Hour))}, []quotaPreviousPeriod{}},
+		{"newer unknown reset does not revive the older point", []quotaHistorySample{newer, point(newer.At.Add(time.Minute), constants.UsageWindowFiveHour, 51, time.Time{})}, []quotaPreviousPeriod{}},
+		{"another registration", []quotaHistorySample{otherGeneration}, []quotaPreviousPeriod{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			app.Now = func() time.Time { return start }
+			saveQuotaWatchClaudeCapture(t, app, name, account.SecretRef(tool, name, credentialArtifactName(tool)))
+			now := start.Add(5 * time.Minute)
+			app.Now = func() time.Time { return now }
+			cache := fmt.Sprintf(`{
+				"schema_version": 1,
+				"entries": [{
+					"tool": "claude", "account": "main", "origin": "remote",
+					"observed_at": %[1]q, "captured_at": %[2]q, "response_at": %[1]q, "snapshot_at": %[1]q,
+					"windows": [
+						{"id":"five_hour","minutes":300,"used_percent":49,"resets_at":%[3]q},
+						{"id":"seven_day","minutes":10080,"used_percent":41,"resets_at":%[4]q}
+					],
+					"claude_capture_verified": true
+				}]
+			}`, replayAt.Format(time.RFC3339), start.Format(time.RFC3339), five.Format(time.RFC3339), weekly.Format(time.RFC3339))
+			writeFile(t, app.Paths.UsageCacheFile(), cache)
+			history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: tc.samples}
+			if err := writeQuotaHistory(app.quotaHistoryFile(), &history, now); err != nil {
+				t.Fatal(err)
+			}
+			rawHistory := readFile(t, app.quotaHistoryFile())
+			code, raw := captureStdout(t, func() int {
+				return runLsAccountWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, true)
+			})
+			var listed lsReport
+			if code != constants.ExitOK || json.Unmarshal([]byte(raw), &listed) != nil || len(listed.Accounts) != 1 {
+				t.Fatalf("listing: %s", raw)
+			}
+			ticks := make(chan time.Time)
+			close(ticks)
+			code, watchRaw := captureStdout(t, func() int {
+				return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks, nil)
+			})
+			var watched quotaSnapshot
+			if code != constants.ExitOK || json.Unmarshal([]byte(watchRaw), &watched) != nil || len(watched.Accounts) != 1 {
+				t.Fatalf("watch: %s", watchRaw)
+			}
+			for source, row := range map[string]struct {
+				usage    *usageJSON
+				previous []quotaPreviousPeriod
+			}{
+				"listing": {listed.Accounts[0].Usage, listed.Accounts[0].QuotaPreviousPeriods},
+				"watch":   {watched.Accounts[0].Usage, watched.Accounts[0].QuotaPreviousPeriods},
+			} {
+				if row.usage == nil || usagelimit.Format(row.usage.Windows) != "5h 49% · 7d 41%" || row.usage.Observation == nil ||
+					row.usage.Observation.Delivery != constants.UsageDeliveryCacheReplay {
+					t.Errorf("%s changed the replayed measurement: %+v", source, row.usage)
+				}
+				if !slices.Equal(row.previous, tc.want) {
+					t.Errorf("%s previous = %+v, want %+v", source, row.previous, tc.want)
+				}
+			}
+			if slices.ContainsFunc(watched.Accounts[0].Forecasts, func(f usagelimit.Forecast) bool {
+				return f.State == constants.ForecastNumeric
+			}) {
+				t.Errorf("replay supplied a numeric forecast: %+v", watched.Accounts[0].Forecasts)
+			}
+			_, text := captureStdout(t, func() int {
+				return runLsAccountWithUsage(t.Context(), app, commonOpts{}, true)
+			})
+			_, watchText := captureStdout(t, func() int {
+				ticks := make(chan time.Time)
+				close(ticks)
+				return runLocalQuotaWatch(t.Context(), app, commonOpts{}, ticks, nil)
+			})
+			for source, out := range map[string]string{"listing": text, "watch": watchText} {
+				superseded := len(tc.want) != 0
+				if strings.Contains(out, "49%") == superseded || strings.Contains(out, "50%") != superseded || !strings.Contains(out, "41%") {
+					t.Errorf("%s text superseded=%v: %s", source, superseded, out)
+				}
+			}
+			if readFile(t, app.Paths.UsageCacheFile()) != cache || readFile(t, app.quotaHistoryFile()) != rawHistory {
+				t.Error("projection changed the stored choice inputs")
+			}
+		})
+	}
+}
+
+func TestClaudeReplaySupersessionKeepsCurrentEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	replayAt := now.Add(-time.Hour)
+	short := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 49, ResetsAt: now.Add(time.Hour)}
+	saved := short
+	saved.UsedPercent = 50
+	newer := [2]quotaPreviousPeriod{{Window: saved, ObservedAt: now.Add(-time.Minute)}}
+	replay := func(edit func(*usageJSON)) *usageJSON {
+		u := &usageJSON{Windows: []usagelimit.Window{short}, Observation: &usageObservation{
+			Delivery: constants.UsageDeliveryCacheReplay, ClaudeProviderReceivedAt: replayAt.Format(time.RFC3339Nano),
+		}}
+		if edit != nil {
+			edit(u)
+		}
+		return u
+	}
+	for _, tc := range []struct {
+		name      string
+		usage     *usageJSON
+		callbacks []quotaPreviousPeriod
+		periods   [2]quotaPreviousPeriod
+		supersede bool
+	}{
+		{"saved provider observation", replay(nil), nil, newer, true},
+		{"live response", replay(func(u *usageJSON) { u.Observation.Delivery = constants.UsageDeliveryRemoteResponse }), nil, newer, false},
+		{"unattributed replay", replay(func(u *usageJSON) { u.Observation.ClaudeProviderReceivedAt = "" }), nil, newer, false},
+		{"statusline window", replay(func(u *usageJSON) { u.windowRecordedAt = map[string]time.Time{short.ID: replayAt} }), nil, newer, false},
+		{"conflicting callback", replay(func(u *usageJSON) {
+			u.Conflicts = []usagelimit.WindowConflict{{ID: short.ID, ResetsAt: short.ResetsAt}}
+		}), nil, newer, false},
+		{"newer callback is not provider evidence", replay(nil), []quotaPreviousPeriod{{Window: saved, ObservedAt: now.Add(-time.Minute)}}, [2]quotaPreviousPeriod{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := missingPreviousClaudePeriods(tc.periods, tc.callbacks, tc.usage, now, false, true)
+			if superseded := slices.ContainsFunc(got, func(p quotaPreviousPeriod) bool { return p.Supersedes != "" }); superseded != tc.supersede {
+				t.Fatalf("previous = %+v, want supersession %v", got, tc.supersede)
 			}
 		})
 	}

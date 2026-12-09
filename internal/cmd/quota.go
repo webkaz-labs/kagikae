@@ -579,11 +579,11 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		fmt.Printf("  %s/%s: %s\n", row.Tool, row.Account, state)
 		forecasts := row.Forecasts
 		var usage string
-		conflicts, previous := displayQuotaEvidence(row.Usage, row.QuotaPreviousPeriods, report.ObservedAt)
+		shown, conflicts, previous := displayQuotaEvidence(row.Usage, row.QuotaPreviousPeriods, report.ObservedAt)
 		parts := previousQuotaParts(previous, report.ObservedAt)
-		if row.Usage != nil {
-			usage, forecasts = quotaUsageText(row.Usage.Windows, forecasts, report.ObservedAt)
-			current := append(conflictParts(conflicts, report.ObservedAt, false), row.Usage.statuslineParts(report.ObservedAt)...)
+		if shown != nil {
+			usage, forecasts = quotaUsageText(shown.Windows, forecasts, report.ObservedAt)
+			current := append(conflictParts(conflicts, report.ObservedAt, false), shown.statuslineParts(report.ObservedAt)...)
 			parts = append(current, parts...)
 		}
 		for _, part := range parts {

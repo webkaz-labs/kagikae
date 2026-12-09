@@ -380,12 +380,12 @@ signature must satisfy: the CLI's workflow identity, issuer and source, the
 Desktop project, one darwin/arm64 artifact with the single bin
 `kagikae-desktop-install`, and no resources. The CLI specification is unchanged.
 `TestDesktopLauncherSigningSpecRefusesForeignInput` refuses a declaration
-result, a changed launcher or declaration digest, an edited or missing archive
-and a short commit. `TestDesktopLauncherStatementIsStrict` checks statements
+result, a changed launcher or declaration digest, an edited or missing archive,
+an edited archive whose new digest the result names, and a short commit. `TestDesktopLauncherStatementIsStrict` checks statements
 built by the test against the specification, not ones signed by Packslip: it
 refuses the CLI project, another version or tag, digest, size, bin or
-`libc`, and a completion resource. It also checks that each specification
-refuses the other's statement. `TestDesktopLauncherVerifyArgv` checks the
+`libc`, and a completion resource. It also checks that the CLI specification
+refuses the Desktop statement. `TestDesktopLauncherVerifyArgv` checks the
 `packslip verify` arguments with a stub runner. A real signature over the
 launcher has not been verified.
 

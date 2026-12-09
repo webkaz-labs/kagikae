@@ -116,7 +116,8 @@ func TestDesktopLauncherSigningSpecRefusesForeignInput(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		change func(map[string]any)
-		alter  func(t *testing.T, staging string)
+		// alter changes the staging directory and may rewrite the result.
+		alter  func(t *testing.T, staging, receipt string)
 		commit string
 		want   string
 	}{
@@ -133,7 +134,7 @@ func TestDesktopLauncherSigningSpecRefusesForeignInput(t *testing.T) {
 		{name: "declaration digest", change: func(r map[string]any) {
 			r["desktop_declaration_sha256"] = map[string]any{declarationName: strings.Repeat("b", 64)}
 		}, want: "not that of the declaration"},
-		{name: "edited archive", alter: func(t *testing.T, staging string) {
+		{name: "edited archive", alter: func(t *testing.T, staging, _ string) {
 			path := filepath.Join(staging, declarationLauncher)
 			data, err := os.ReadFile(path)
 			if err != nil {
@@ -144,7 +145,34 @@ func TestDesktopLauncherSigningSpecRefusesForeignInput(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, want: "differs from the launcher archive"},
-		{name: "missing archive", alter: func(t *testing.T, staging string) {
+		{name: "edited archive and digest", alter: func(t *testing.T, staging, receipt string) {
+			path := filepath.Join(staging, declarationLauncher)
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data[len(data)-1] ^= 1
+			if err := os.WriteFile(path, data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(receipt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var r map[string]any
+			if err := json.Unmarshal(raw, &r); err != nil {
+				t.Fatal(err)
+			}
+			sum := sha256.Sum256(data)
+			r["desktop_launcher_sha256"] = map[string]any{declarationLauncher: hex.EncodeToString(sum[:])}
+			if raw, err = json.Marshal(r); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(receipt, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, want: "differs from the launcher archive"},
+		{name: "missing archive", alter: func(t *testing.T, staging, _ string) {
 			if err := os.Remove(filepath.Join(staging, declarationLauncher)); err != nil {
 				t.Fatal(err)
 			}
@@ -154,7 +182,7 @@ func TestDesktopLauncherSigningSpecRefusesForeignInput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			staging, receipt := launchedStaging(t, tc.change)
 			if tc.alter != nil {
-				tc.alter(t, staging)
+				tc.alter(t, staging, receipt)
 			}
 			commit := tc.commit
 			if commit == "" {
@@ -169,8 +197,8 @@ func TestDesktopLauncherSigningSpecRefusesForeignInput(t *testing.T) {
 }
 
 // Contract: the Desktop spec accepts only a statement naming its project,
-// version, archive digest, size, bin and no resources, and the CLI spec and
-// the Desktop spec each refuse the other's statement.
+// version, archive digest, size, bin and no resources, and the CLI spec
+// refuses the Desktop statement.
 func TestDesktopLauncherStatementIsStrict(t *testing.T) {
 	staging, receipt := launchedStaging(t, nil)
 	spec, err := desktopLauncherSigningSpec(receipt, staging, signCommit)
@@ -219,20 +247,13 @@ func TestDesktopLauncherStatementIsStrict(t *testing.T) {
 			}
 		})
 	}
-	// A CLI statement does not satisfy the Desktop spec, nor the reverse.
-	cli := releaseSpec(spec.Tag, spec.Commit)
+	// The CLI spec refuses the Desktop statement at its project.
 	raw, err := json.Marshal(releaseStatement(t, spec, staging))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cli.ValidateStatement(raw, staging); err == nil {
-		t.Fatal("the CLI spec accepted the Desktop statement")
-	}
-	cliStatement := releaseStatement(t, spec, staging)
-	cliStatement["predicate"].(map[string]any)["project"] = cli.Project
-	artifact(cliStatement)["bin"] = []any{"kae"}
-	if err := check(cliStatement); err == nil {
-		t.Fatal("the Desktop spec accepted a statement under the CLI project")
+	if err := releaseSpec(spec.Tag, spec.Commit).ValidateStatement(raw, staging); err == nil || !strings.Contains(err.Error(), "project/version/source") {
+		t.Fatalf("the CLI spec on the Desktop statement: %v", err)
 	}
 }
 

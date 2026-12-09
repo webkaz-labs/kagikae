@@ -461,12 +461,11 @@ func (a *App) codexRenewalSettings(c *ui.Context, busy bool) {
 		a.renewalSettingsStatus(c, state)
 	}, func() {
 		switch {
+		case r.failed:
+			a.renewalSettingsRetry(c, "settings-renewal-retry", "Codex").Disabled(busy || r.request != nil).
+				OnClick(func() { a.requestAutomaticRenewal("status") })
 		case r.request != nil:
 			return
-		case r.failed:
-			a.renewalButton(c.Key("settings-renewal-retry"), "refresh", "automaticRenewalRetry", "Codex").
-				FocusBind(&a.managementFocusTarget, "settings-renewal-retry").Disabled(busy).HandleInput(ignoreRepeatedActivation).
-				OnClick(func() { a.requestAutomaticRenewal("status") })
 		case r.report.status == "enabled", r.report.status == "disabled":
 			action, icon, label := "enable", "key", "automaticRenewalEnable"
 			if r.report.status == "enabled" {
@@ -511,10 +510,18 @@ func (a *App) renewalSettingsStatus(c *ui.Context, key string) {
 		label, icon, color, role = a.text("settingsRenewalWatcherStopped"), "warning", t.Warning, ui.RoleAlert
 	case "claudeRenewalNotRegistered":
 		label, icon, color, role = a.text("settingsRenewalJobMissing"), "warning", t.Warning, ui.RoleAlert
-	case "automaticRenewalFailed", "claudeRenewalSetupRequired", "claudeRenewalCleanupPending", "claudeRenewalBindingMissing":
+	case "automaticRenewalFailed":
+		label, icon, color, role = a.text("settingsRenewalCheckFailed"), "warning", t.Warning, ui.RoleAlert
+	case "claudeRenewalSetupRequired", "claudeRenewalCleanupPending", "claudeRenewalBindingMissing":
 		icon, color, role = "warning", t.Warning, ui.RoleAlert
 	}
 	settingsStatus(c, full, label, icon, color, role)
+}
+
+func (a *App) renewalSettingsRetry(c *ui.Context, key, provider string) ui.Element {
+	label := fmt.Sprintf(a.text("automaticRenewalActionName"), provider, a.text("automaticRenewalRetry"))
+	return managementIconAction(c.Key(key), "refresh", label).
+		FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation)
 }
 
 func (a *App) renewalButton(c *ui.Context, icon, label, provider string) ui.Element {

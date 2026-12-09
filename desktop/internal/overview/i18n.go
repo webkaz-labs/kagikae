@@ -110,6 +110,7 @@ var messages = map[string][2]string{
 	"settingsRenewalReview":         {"Review in Overview", "概要で確認"},
 	"settingsRenewalWatcherRunning": {"Watcher running", "監視中"},
 	"settingsRenewalWatcherStopped": {"On · Watcher stopped", "オン / 監視停止中"},
+	"settingsRenewalCheckFailed":    {"Could not confirm setting", "設定を確認できません"},
 	"settingsRenewalScheduled":      {"Scheduled", "定期実行"},
 	"settingsRenewalJobMissing":     {"On · Job not registered", "オン / ジョブ未登録"},
 

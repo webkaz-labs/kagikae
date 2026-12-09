@@ -151,8 +151,9 @@ func desktopLauncherArchive(tag string, declaration []byte, sum string) ([]byte,
 
 // desktopLauncherScript renders the launcher from validated values only. It
 // resolves its own links to find the adjacent declaration, copies it into a
-// new private directory and checks the copy against the pinned SHA-256 before
-// any mise command reads it. Only the inner mise gets the measured fixed-file
+// new private directory, named by its physical path so that a relative TMPDIR
+// still names it after the cd, and checks the copy against the pinned SHA-256
+// before any mise command reads it. Only the inner mise gets the measured fixed-file
 // combination, run from that directory: the copy as the global configuration,
 // a nonexistent system configuration and the directory as the ceiling. HOME
 // and the XDG roots stay the user's.
@@ -181,14 +182,17 @@ work=
 trap '[ -z "$work" ] || /bin/rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 work=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/kagikae-desktop.XXXXXX")
+copy=$dir/%[2]s
+case $copy in /*) ;; *) copy=$(pwd)/$copy ;; esac
+cd "$work"
+work=$(pwd -P)
 config=$work/%[2]s
-(umask 077 && /bin/cp "$dir/%[2]s" "$config")
+(umask 077 && /bin/cp "$copy" "$config")
 sum=$(/usr/bin/shasum -a 256 < "$config")
 if [ "${sum%%%% *}" != "%[3]s" ]; then
   echo "%[4]s: %[2]s differs from the pinned SHA-256; mise did not read it" >&2
   exit 1
 fi
-cd "$work"
 MISE_GLOBAL_CONFIG_FILE=$config MISE_SYSTEM_CONFIG_FILE=$work/no-system-config.toml MISE_CEILING_PATHS=$work mise run install
 `, tag[1:], desktopDeclarationName(tag), sum, desktopLauncherBin)
 }

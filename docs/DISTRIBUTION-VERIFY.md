@@ -328,7 +328,8 @@ SHA-256. It follows links to its own file, at most 16, because mise's
 Packslip backend runs a command through a link in `.mise-bins`. It copies the
 adjacent declaration under `umask 077` into a new `mktemp -d` directory below
 `TMPDIR`, which an exit trap removes, and compares the copy's SHA-256 with the
-pinned value. A mismatch or a failed copy exits 1 before any mise command
+pinned value. It names that directory by its physical path, so a relative
+`TMPDIR` and the `/var` link of macOS's default resolve once. A mismatch or a failed copy exits 1 before any mise command
 runs. Otherwise it runs `mise run install` from `PATH` in that directory.
 Only that process gets the fixed-file combination: the copy as
 `MISE_GLOBAL_CONFIG_FILE`, a nonexistent `no-system-config.toml` in the
@@ -365,7 +366,7 @@ launcher directly and through an absolute and a relative link with a stub
 owner-only copy with the declaration's bytes, the three settings and the
 caller's HOME and `XDG_CONFIG_HOME`. A changed byte or a missing declaration
 runs no mise, mise's exit 10 is the launcher's, and each run leaves `TMPDIR`
-empty. The run with actual mise is recorded in
+empty, a relative one included. The run with actual mise is recorded in
 [ACCEPTANCE](ACCEPTANCE.md#desktop-launcher-pair-with-actual-mise).
 
 ## Ownership

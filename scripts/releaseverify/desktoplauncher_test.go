@@ -213,7 +213,7 @@ func TestDesktopLauncherRefusesForeignInput(t *testing.T) {
 const launcherStub = `#!/bin/sh
 {
   echo "args $*"
-  echo "cwd $(pwd)"
+  echo "cwd $(pwd -P)"
   echo "global $MISE_GLOBAL_CONFIG_FILE"
   echo "system $MISE_SYSTEM_CONFIG_FILE"
   echo "ceiling $MISE_CEILING_PATHS"
@@ -248,6 +248,8 @@ func TestDesktopLauncherRunsMiseOnlyOnTheVerifiedCopy(t *testing.T) {
 		stubExit string
 		wantExit int
 		wantOut  string
+		// tmpdir replaces the absolute TMPDIR, relative to the working directory.
+		tmpdir string
 	}{
 		{name: "direct invocation", stubExit: "0"},
 		{name: "through an absolute link elsewhere", link: "absolute", stubExit: "0"},
@@ -256,7 +258,8 @@ func TestDesktopLauncherRunsMiseOnlyOnTheVerifiedCopy(t *testing.T) {
 		{name: "declaration with one changed byte", stubExit: "0", wantExit: 1, wantOut: "differs from the pinned SHA-256; mise did not read it", edit: func(t *testing.T, path string) {
 			desktopWrite(t, path, bytes.Replace(declaration, []byte("0.25.0"), []byte("0.25.1"), 1), 0o644)
 		}},
-		{name: "declaration missing", stubExit: "0", wantExit: 1, edit: func(t *testing.T, path string) {
+		{name: "relative TMPDIR", tmpdir: "tmp", stubExit: "0"},
+		{name: "declaration missing", stubExit: "0", wantExit: 1, wantOut: "No such file", edit: func(t *testing.T, path string) {
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
 			}
@@ -300,8 +303,12 @@ func TestDesktopLauncherRunsMiseOnlyOnTheVerifiedCopy(t *testing.T) {
 			home, xdg := filepath.Join(root, "home"), filepath.Join(root, "xdg")
 			cmd := exec.Command(launcher)
 			cmd.Dir = root
+			tmpdir := tmp
+			if tc.tmpdir != "" {
+				tmpdir = tc.tmpdir
+			}
 			cmd.Env = []string{
-				"PATH=" + stub + ":/usr/bin:/bin", "HOME=" + home, "XDG_CONFIG_HOME=" + xdg, "TMPDIR=" + tmp,
+				"PATH=" + stub + ":/usr/bin:/bin", "HOME=" + home, "XDG_CONFIG_HOME=" + xdg, "TMPDIR=" + tmpdir,
 				"MISE_GLOBAL_CONFIG_FILE=" + filepath.Join(home, ".config/mise/config.toml"), "MISE_SYSTEM_CONFIG_FILE=" + filepath.Join(root, "system.toml"),
 				"STUB_LOG=" + log, "STUB_EXIT=" + tc.stubExit,
 			}
@@ -336,7 +343,11 @@ func TestDesktopLauncherRunsMiseOnlyOnTheVerifiedCopy(t *testing.T) {
 				"cwd " + work, "global " + config, "system " + filepath.Join(work, "no-system-config.toml"), "ceiling " + work,
 				"home " + home, "xdg " + xdg, "drwx------", "-rw-------", declarationName,
 			}
-			if !strings.HasPrefix(work, filepath.Join(tmp, "kagikae-desktop.")) || strings.Join(lines[1:], "\n") != strings.Join(want, "\n") {
+			physicalTmp, err := filepath.EvalSymlinks(tmp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(work, filepath.Join(physicalTmp, "kagikae-desktop.")) || strings.Join(lines[1:], "\n") != strings.Join(want, "\n") {
 				t.Fatalf("mise saw %q, want %q", lines[1:], want)
 			}
 			if read, _ := os.ReadFile(log + ".toml"); !bytes.Equal(read, declaration) {

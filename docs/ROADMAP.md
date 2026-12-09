@@ -39,7 +39,7 @@ caller leaves the existing login usable while official renewal finishes.
 Continue the [ordinary Claude renewal and Chrome handoff](#authentication-maintenance)
 on verified stores. In parallel, deliver [quota candidates](PRODUCT.md#quota-candidates-for-the-next-launch)
 and [shared operation progress](PRODUCT.md#account-switching-and-running-sessions).
-The [detail chart guide](#quota-comparison-and-native-prototype) can use the
+The [detail chart guide](#quota-comparison-and-desktop-app) can use the
 existing history independently of those changes.
 Continue the [native management sequence](#native-management-sequence)
 and [session source integration checks](#session-source-integration-checks)
@@ -501,7 +501,7 @@ A selected Claude.ai login can return directly to kae after browser approval.
 separate provider-owned login for foreground shared-config launches. Durable
 continuation after a busy lease and retirement of retained generations remain
 follow-up work. The consented browser worker is covered by the Claude periodic
-job acceptance above. The [Native account guide](../prototypes/quota-desktop/README.md)
+job acceptance above. The [Native account guide](../desktop/README.md)
 requires explicit CLI preview support for Claude Apply. Verify the preview
 and Apply reports together, including first enrollment, before closing native
 acceptance.
@@ -610,17 +610,17 @@ batch execution, complete and verify one account before opening the next
 browser flow. This plan adds no new daemon or OAuth client
 and does not expand the scope of real-account trials.
 
-## Quota comparison and native prototype
+## Quota comparison and Desktop app
 
 Improve the human subscription-window listings and the macOS menu-bar app in
 parallel. The listing contract lives in [CLI.md](CLI.md)
 § Subscription windows in listings. Keep account selection, credential health
 and subscription readings distinct; unknown readings are not spare capacity.
-The [even-use guide](../prototypes/quota-desktop/DESIGN.md#even-use-guide-in-quota-details)
+The [even-use guide](../desktop/DESIGN.md#even-use-guide-in-quota-details)
 uses the recorded period in quota details. The Native suite covers one
 measurement, an unknown reset, and the visible dotted guide.
 
-The app lives in `prototypes/quota-desktop`, with its own Go module and pinned
+The Desktop app lives in `desktop/`, with its own Go module and pinned
 MyGo version. On macOS, `mise run install` builds and launches it with a bundled
 CLI. Connected views load local account and quota records automatically and use
 the CLI for account operations. The offline demo uses fictional data. The CLI
@@ -632,13 +632,13 @@ rendering and unit tests.
 ### Native management sequence
 
 The list-first global switch review and related operation feedback are in
-progress under the [native design](../prototypes/quota-desktop/DESIGN.md#operation-navigation-and-feedback).
+progress under the [native design](../desktop/DESIGN.md#operation-navigation-and-feedback).
 Accept the dedicated row action, matching preview/Apply, focus restoration,
 collection feedback and project-read guidance with inert interactions and the
 actual desktop; synthetic checks alone do not close native acceptance.
 
 Automatic overview acquisition and stale-record presentation follow the
-[collection design](../prototypes/quota-desktop/DESIGN.md#collection-and-forecasts).
+[collection design](../desktop/DESIGN.md#collection-and-forecasts).
 The [bounded overview acceptance](ACCEPTANCE.md#automatic-overview-and-previous-period-records)
 distinguishes normal-window fixture checks from the real menu-bar launch.
 The Japanese demo has passed the physical tray open, dismiss, reopen and Quit
@@ -649,7 +649,7 @@ Defer spoken VoiceOver acceptance and live Pin Apply for now.
 An inactive AppKit fixture verified automatic management reads with collection
 stopped. Session connections remain explicit.
 
-The [prototype README](../prototypes/quota-desktop/README.md) owns account, binding
+The [Desktop README](../desktop/README.md) owns account, binding
 and place views, resident collection and explicit global switching. Switch plans
 show target, scope, effects and applicable restart choices before execution.
 The [synthetic AppKit and CLI trial](ACCEPTANCE.md#global-isolated-switch-with-synthetic-accounts-2026-11-21)
@@ -686,7 +686,7 @@ choice and Pin review against real account data.
 Usage history feeds the CLI forecast after a new response verifies a recent,
 same-generation and same-reset history chain; agent activity remains a separate
 slice. The native lifecycle delegates to one [CLI collector](CLI.md#kae-quota-semantics); its
-[collection and switch contracts](../prototypes/quota-desktop/DESIGN.md) govern
+[collection and switch contracts](../desktop/DESIGN.md) govern
 temporary suspension, exit confirmation and stale-result rejection. Compare the endpoint estimator against
 actual usage before treating its initial thresholds as settled; synthetic
 fixtures do not establish operational accuracy. Keep cache replay, unknown local
@@ -1040,7 +1040,7 @@ not evidence of a running session's login. The policy decisions are recorded in 
 
 > メニューバーから開くパネルを標準にする
 
-See [native overview design](../prototypes/quota-desktop/DESIGN.md) for the panel
+See [native overview design](../desktop/DESIGN.md) for the panel
 interaction and acceptance checks.
 
 ### Approval — native forecast collection policy (2026-11-17)
@@ -1078,7 +1078,7 @@ See [Quota collection](SECURITY.md#quota-collection) and
 
 > 今使っているセッションの参照を優先する（推奨）
 
-See [native subsequent management](../prototypes/quota-desktop/DESIGN.md#subsequent-management)
+See [native subsequent management](../desktop/DESIGN.md#subsequent-management)
 for the existing-session visibility design. Collection and switching follow the
 current native management sequence above; live-provider forecast accuracy and
 existing-session connections still need separate validation.
@@ -1091,7 +1091,7 @@ existing-session connections still need separate validation.
 > この範囲で既存Codex連携を承認する（推奨）
 
 See [Existing Codex session observation](SECURITY.md#existing-codex-session-observation)
-and [native subsequent management](../prototypes/quota-desktop/DESIGN.md#subsequent-management).
+and [native subsequent management](../desktop/DESIGN.md#subsequent-management).
 
 #### Approval — parent relationships in the Codex observation (2026-11-22)
 
@@ -1100,7 +1100,7 @@ and [native subsequent management](../prototypes/quota-desktop/DESIGN.md#subsequ
 > 親子関係の表示と実機確認を承認する
 
 See [Existing Codex session observation](SECURITY.md#existing-codex-session-observation)
-and [Subagent activity](../prototypes/quota-desktop/DESIGN.md#subagent-activity).
+and [Subagent activity](../desktop/DESIGN.md#subagent-activity).
 
 ### Explicit Herdr current-pane source
 
@@ -1115,7 +1115,7 @@ outside this slice; manual metadata does not establish either.
 
 ### Activity timeline and local summaries
 
-The [timeline design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries)
+The [timeline design](../desktop/DESIGN.md#activity-timeline-and-summaries)
 separates observed actions, agent-authored reports and generated descriptions.
 First compare bounded fictional timelines and Japanese Apple-model summaries,
 including failed tests, incomplete commands, parallel agents and observation gaps.
@@ -1127,7 +1127,7 @@ source, content projection, update trigger and retention contract before live
 activation; the existing observers do not authorize broader reads.
 
 Integrate the existing bounded current-record window through an explicit resident
-overview action, following [Current-caller tool records](../prototypes/quota-desktop/DESIGN.md#current-caller-tool-records).
+overview action, following [Current-caller tool records](../desktop/DESIGN.md#current-caller-tool-records).
 Accept single-window ownership, return focus, hide/close disposal, fresh reopen
 and the Apply read guard with inert native interactions before resident rollout.
 This entry work does not activate a model or change the recorded source decisions.
@@ -1148,14 +1148,14 @@ Codex session. The trial used the recognized request shape.
 Evaluate meaningful work units and project/theme presentation before
 extending to other sources. Keep source and model-input selection within their
 recorded decisions. The overview background choices are specified in the
-[native design](../prototypes/quota-desktop/DESIGN.md). Measure compositor
+[native design](../desktop/DESIGN.md). Measure compositor
 cost separately from model or helper performance.
 
 #### Approval — summary model priority (2026-11-17)
 
 > AI要約はmacの場合は標準のモデルが無料で使えるのでそれが第一優先だね。オプションでlunaとか
 
-See [Activity timeline and summaries](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
+See [Activity timeline and summaries](../desktop/DESIGN.md#activity-timeline-and-summaries).
 
 #### Approval — current Codex local work name (2026-11-22)
 
@@ -1165,12 +1165,12 @@ The received question ends mid-sentence.
 
 > 操作の種類と相対パスで端末内試行を承認する
 
-See [Current-caller tool records](../prototypes/quota-desktop/DESIGN.md#current-caller-tool-records)
+See [Current-caller tool records](../desktop/DESIGN.md#current-caller-tool-records)
 and [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial).
 
 ### Session source integration checks
 
-Apply [Session sources and activity correlation](../prototypes/quota-desktop/DESIGN.md#session-sources-and-activity-correlation)
+Apply [Session sources and activity correlation](../desktop/DESIGN.md#session-sources-and-activity-correlation)
 when attaching saved activity to session rows. Use the overview → Tool → row
 detail route, retaining the observed row and its status when activity is
 unavailable. Verify with fixtures that a Claude UUID
@@ -1195,7 +1195,7 @@ The [managed caller fixture](ACCEPTANCE.md#codex-subagent-metadata-schema-prefli
 opens the already bound launching thread's activity from its exact managed
 row in the default store. Verify that path against an existing real-home
 managed server when the caller is listed.
-The [supplied Claude session list](../prototypes/quota-desktop/README.md#supplied-claude-session-list)
+The [supplied Claude session list](../desktop/README.md#supplied-claude-session-list)
 uses an explicit metadata snapshot in either the standalone or connected Sessions
 view. Automatic root selection and saved activity for those rows still need
 verified bindings. The [live CLI check](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
@@ -1205,7 +1205,7 @@ trial can produce the same UUID in two roots. Match the selected row to an
 independently scoped launch and recheck its current conversation and exact
 transcript path when opening saved activity.
 
-For [Subagent activity](../prototypes/quota-desktop/DESIGN.md#subagent-activity),
+For [Subagent activity](../desktop/DESIGN.md#subagent-activity),
 test parallel siblings, nested delegation, resumed children, missing parent
 links and missing end records. Confirm that both tool variants retain the
 parent view and keep each child's timeline distinct. Verify a source-supplied
@@ -1268,7 +1268,7 @@ parent generation.
 
 ### Return-to-session checks
 
-Follow [Return to a running session](../prototypes/quota-desktop/DESIGN.md#return-to-a-running-session).
+Follow [Return to a running session](../desktop/DESIGN.md#return-to-a-running-session).
 The [Herdr return-to-session trial](ACCEPTANCE.md#herdr-return-to-session-trial-2026-11-18)
 verifies same-server focus, a detected replacement and a disconnected query.
 Before enabling it, verify a destination handle or server-side guard that
@@ -1330,7 +1330,7 @@ verified the correct tab with fixtures sharing a working directory. The latter
 also verified a standalone Claude session's reported PID against the kernel
 TTY. Connect the Claude route and verify missing TTY, stale registry rows,
 PID or TTY reuse and denied Automation. Follow the
-[process binding criteria](../prototypes/quota-desktop/DESIGN.md#return-to-a-running-session).
+[process binding criteria](../desktop/DESIGN.md#return-to-a-running-session).
 The PTY case in the Terminal.app trial shows that
 a TTY match and an unchanged PID and start time can survive a foreground group
 change. The same trial verifies that Claude's `/clear` can replace the
@@ -1356,7 +1356,7 @@ TTY. The app identifier and UUID therefore leave a replacement window.
 
 ### Native workflow candidates
 
-Follow [Native workflow entry points](../prototypes/quota-desktop/DESIGN.md#native-workflow-entry-points).
+Follow [Native workflow entry points](../desktop/DESIGN.md#native-workflow-entry-points).
 The [native trials](ACCEPTANCE.md#native-shortcut-and-notification-preflight-2026-11-18)
 verify macOS key conflict reporting, in-process reopen and key release,
 and tray expiry against a synthetic explicit observation. Verify end-to-end
@@ -1405,7 +1405,7 @@ See [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-tria
 
 > 現在の1セッションの作業場所表示を承認する
 
-See [Current-session working location](../prototypes/quota-desktop/DESIGN.md#current-session-working-location).
+See [Current-session working location](../desktop/DESIGN.md#current-session-working-location).
 
 #### Approval — current-record refresh handoff (2026-11-18)
 
@@ -1417,7 +1417,7 @@ The delivered question text ends inside an image reference.
 
 > 更新中だけ最大1000件を許可する
 
-See [Current-caller tool records](../prototypes/quota-desktop/DESIGN.md#current-caller-tool-records)
+See [Current-caller tool records](../desktop/DESIGN.md#current-caller-tool-records)
 and [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial).
 
 #### Approval — one-shot original progress display (2026-11-18)
@@ -1427,7 +1427,7 @@ and [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-tria
 > 原文を端末内だけに一時表示する
 
 See [One-shot original progress display](SECURITY.md#one-shot-original-progress-display)
-and [Original progress trial](../prototypes/quota-desktop/DESIGN.md#original-progress-trial).
+and [Original progress trial](../desktop/DESIGN.md#original-progress-trial).
 
 ### Claude existing-session observation candidate
 
@@ -1478,13 +1478,13 @@ a supplied root and project component. The bounded suffix recovered a recent
 tool request and response after leading padding exceeded the complete-input
 limit. The [single-session AppKit pilot](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
 verified the launch root and partial coverage for one Herdr parent session.
-The [explicit Management entry](../prototypes/quota-desktop/README.md#selected-claude-parent-pilot)
+The [explicit Management entry](../desktop/README.md#selected-claude-parent-pilot)
 has a signed-window check for an independently bound live Herdr parent. The same
 supplied descriptor can open the activity from the connected Sessions tab.
 The standalone trial opens one actual parent transcript through both the
 standalone and connected Sessions entries in signed Japanese windows. Automatic
 source discovery and physical keyboard checks on these routes remain open.
-Follow the [summary model design](../prototypes/quota-desktop/DESIGN.md#activity-timeline-and-summaries).
+Follow the [summary model design](../desktop/DESIGN.md#activity-timeline-and-summaries).
 The [signed-in Luna check](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
 returned a label for fictional operations and verified publication in the
 Japanese native preview and its macOS accessibility tree. Real activity input
@@ -1549,7 +1549,7 @@ Codex continues to use local session rollout rate limits.
 
 > 実機試行を進めて良い。自律的に進めて
 
-The pilot follows the [native source and activity design](../prototypes/quota-desktop/DESIGN.md#session-sources-and-activity-correlation).
+The pilot follows the [native source and activity design](../desktop/DESIGN.md#session-sources-and-activity-correlation).
 
 #### Approval — one direct Claude subagent trial (2026-11-22)
 
@@ -1558,7 +1558,7 @@ The pilot follows the [native source and activity design](../prototypes/quota-de
 > 直属の子1件の試行を承認する
 
 See [Claude parent saved activity pilot](SECURITY.md#claude-parent-saved-activity-pilot)
-and [Subagent activity](../prototypes/quota-desktop/DESIGN.md#subagent-activity).
+and [Subagent activity](../desktop/DESIGN.md#subagent-activity).
 
 #### Approval — long parent read for the direct Claude subagent trial (2026-11-22)
 

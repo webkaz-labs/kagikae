@@ -1194,7 +1194,7 @@ Keep source files read-only and do not open credential stores, start/resume an
 agent or connect to a server. Treat log contents as untrusted data, never code.
 Temporarily parse only to project tool category, safe relative target, explicit
 lifecycle, source-supplied exit information and the
-[working-location metadata](../prototypes/quota-desktop/DESIGN.md#current-session-working-location).
+[working-location metadata](../desktop/DESIGN.md#current-session-working-location).
 Unknown/code-mode structure stays
 unclassified; command output text alone does not verify an exit code or test
 result. A same-thread structured `FileChange` completion contributes only the
@@ -1277,7 +1277,7 @@ projected records on return, dismissal or when invalidating the selected view.
 
 ### Supplied Claude session list
 
-The [metadata snapshot](../prototypes/quota-desktop/README.md#supplied-claude-session-list)
+The [metadata snapshot](../desktop/README.md#supplied-claude-session-list)
 accepts one bounded JSON array. Standard input carries either the array itself
 or the array as `sessions` beside one `parent` descriptor in the connected app's
 combined input. The app projects reported
@@ -1300,7 +1300,7 @@ launch directory, configuration root and project component before offering the
 saved-activity action. Keep the supplied status visible when saved activity is
 unavailable. The entry handles one supplied observation and performs no source
 discovery. This scope also applies when the launcher explicitly supplies the
-descriptor to the [connected overview](../prototypes/quota-desktop/README.md#selected-claude-parent-pilot).
+descriptor to the [connected overview](../desktop/README.md#selected-claude-parent-pilot).
 The binding may consist of the reduced Claude status-line fields `session_id`,
 `workspace.project_dir` and `transcript_path`. Compare them to the independently
 supplied launch fields and the exact path computed from those fields. A mismatch

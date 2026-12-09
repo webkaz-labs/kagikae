@@ -5333,7 +5333,7 @@ fixture opened one matched parent on explicit selection and showed the
 read and recorded response. Its accessibility tree excluded the file
 and session identifiers and the test file's content. Back cleared the rows,
 the transcript remained byte-identical and the window closed unfocused. The
-[repository fixture](../prototypes/quota-desktop/claude_statusline_binding_darwin_test.go)
+[repository fixture](../desktop/claude_statusline_binding_darwin_test.go)
 also checks that an absent callback or conflicting scope preserves status
 alone. Live discovery and activation remain open.
 
@@ -5919,7 +5919,7 @@ configuration tree remained unchanged. This checks the metadata-only
 route from a confined fixture. Actual root selection and live activation
 remain separate checks.
 
-The [supplied Claude session list](../prototypes/quota-desktop/README.md#supplied-claude-session-list)
+The [supplied Claude session list](../desktop/README.md#supplied-claude-session-list)
 also accepted output from installed Claude Code 2.1.327 observing an
 interactive process in a confined, disposable launch root. The signed Japanese
 window displayed the reported work location and its import time while

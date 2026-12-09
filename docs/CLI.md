@@ -3427,7 +3427,7 @@ attribution. Both scheduled and requested snapshots keep an already observed
 Codex record on its previous account across unrelated appends, under the same
 record comparison as `--local-only`. The watch retains the assignment in
 memory. After a shared Codex switch, the
-[macOS overview can pass it to its replacement child](../prototypes/quota-desktop/DESIGN.md#operation-navigation-and-feedback)
+[macOS overview can pass it to its replacement child](../desktop/DESIGN.md#operation-navigation-and-feedback)
 through an app-owned local connection. A retained sampled row keeps its original response time and
 includes `sampled_snapshot_at`, the time of the complete scheduled snapshot that
 supplied it. The envelope's `observed_at` is the refresh time. Retention requires

@@ -1,0 +1,1980 @@
+# Native overview design
+
+The default surface is a compact panel opened from the menu bar, with a
+single-column account list, short inline evidence, an in-panel global switch
+review, and a separate management window reached on demand.
+The theme approach and semantic palette reference sobalink's native prototype,
+inspected at default-main revision
+`50e869360c4e505dcffe47cc891611a2ebb4a126`:
+[sobalink native theme](https://github.com/webkaz-labs/sobalink/blob/50e869360c4e505dcffe47cc891611a2ebb4a126/poc/native/theme.go),
+[frame](https://github.com/webkaz-labs/sobalink/blob/50e869360c4e505dcffe47cc891611a2ebb4a126/poc/native/frame_view.go),
+and [palette](https://github.com/webkaz-labs/sobalink/blob/50e869360c4e505dcffe47cc891611a2ebb4a126/internal/uibrand/palette.json).
+This module does not import sobalink or its older MyGo dependency.
+
+Additional visual references are [CodexBar's compact overview](https://github.com/steipete/CodexBar/blob/main/docs/ui.md#menu-bar),
+[OpenUsage's provider dashboard](https://openusage.sh/), and
+[Usage Monitor for Claude's window meters](https://github.com/jens-duttke/usage-monitor-for-claude#reading-the-progress-bars).
+Apply compact labelled meters, overview-to-detail navigation and visible stale
+states to the available quota readings. Forecast charts and pace markers require
+their own data and interpretation; these references do not introduce them here.
+
+Use the current native APIs documented by MyGo:
+[views](https://mygo.run/docs/ui/views),
+[checked elements](https://mygo.run/docs/ui/migration),
+[themes](https://mygo.run/docs/ui/styling),
+[layout](https://mygo.run/docs/ui/layout),
+[accessibility](https://mygo.run/docs/ui/accessibility),
+[testing](https://mygo.run/docs/ui/testing),
+[native windows](https://mygo.run/docs/ui/windows),
+[flyouts](https://mygo.run/docs/windows#flyouts),
+[tray icons](https://mygo.run/docs/menus#tray-icons), and
+[getting started](https://mygo.run/docs/getting-started).
+Controls use `Context.Key` and deferred `OnClick` actions. Elements are local to
+each build; only model data lasts. Worker I/O publishes into the app on the main
+thread; visible windows update through `Window.Update`.
+
+## Visual hierarchy across screens
+
+- Read the account name, current usage and the next reset in the same scan.
+  Keep the active-account mark in the switch action's slot. Give account names
+  the space that optional labels would otherwise use. Preserve the row
+  positions when data refreshes and when details open. Use account detail for
+  history, forecast and supporting evidence.
+- Use the overview's theme for management, switch review, and session and
+  activity screens reached from the app. Navigation and content use the same
+  text, focus and status colors. Group settings or related records on a quiet
+  surface. Reserve a raised surface for a contained group or review that needs
+  separation from what is behind it. In glass themes, keep the title and
+  controls readable over both bright and dark surroundings.
+- Put destination and return navigation at the start of the header. Keep the
+  actions for that screen together at the end. A title identifies the screen
+  once. Group headings identify the subject and stay near the data or controls
+  they describe. Keep the account or session name visible even when optional
+  metadata needs to wrap.
+- Keep the information that changes a decision visible, including waiting,
+  failure, and the impact of a change. Put secondary scope and provenance in a
+  disclosure, tooltip, or accessibility description alongside the relevant
+  control. Help must also be reachable without a pointer. Preserve the chosen
+  control and scroll position when data refreshes.
+- Standard icon actions are frameless at rest, with a circular hover and press
+  fill centered in the unchanged hit area. Use the same icons for equivalent
+  actions across screens. Give each action a name for keyboard and assistive
+  technology, and reserve text buttons for decisions that need a visible verb.
+  A shortcut hint sits beside the icon's feedback. Keep keyboard focus
+  distinguishable from pointer hover and retain the high-contrast outline.
+
+Use [Repeat a native visual review](README.md#repeat-a-native-visual-review)
+to compare changes to these surfaces and interactions.
+
+Acceptance checks:
+
+- The macOS app installed by mise uses its signed, verified bundled CLI.
+  Development launches without a CLI and offline renders are visibly labelled
+  synthetic. A CLI-connected startup has empty pending/stopped/failed states, never demo
+  values awaiting a manual button press. Valid empty inventory is distinct from
+  a pending or failed read. Account details distinguish local tool readings,
+  remembered readings and dated provider responses. A dated provider response
+  shows the recorded client receipt time. The refresh control explains
+  the selected mode's read path. The default source label explains retained
+  readings.
+- Each window has its own used percentage and reset information. Windows below
+  100% have a progress bar. At the limit, use that space for the period, reset
+  weekday and time, and percentage on one line at regular widths. Keep the
+  countdown available in account detail and hover and keyboard help. Give the
+  reset its own line when text scale or width requires it.
+  Below 100%, a known future reset shows a compact, muted countdown beside
+  its period for every account, including inactive accounts and previous readings.
+  The quota tooltip and account detail show the exact reset time.
+  A small play outline beside an account name marks the CLI’s advisory candidate
+  for the next launch. Account details show the reason, check time and any known
+  recheck time. The mark expires at the deadline supplied by the watch.
+  The clock shows the next eligible estimate across the filtered list.
+  Per-period forecasts are available in the account's expanded evidence and
+  accessibility description.
+  At 100%, retain the reset presentation. An elapsed ETA never becomes a
+  fabricated 100% reading.
+  Values are never summed or used to rank accounts. Unknown window lengths use
+  their supplied duration. No reading is an explicit unknown state.
+- The clock control opens an optional quota outlook within the current tool
+  and account-name filter. In the account list, the control shows the shortest
+  eligible estimate when one is available. Otherwise it shows the nearest known
+  reset from an eligible reached window. Its tooltip and accessible description
+  identify the account and window, mark a recorded limit, and include the local
+  reset date, weekday and time. In the default outlook,
+  show reached windows from fresh client responses, including a labelled unknown
+  reset, and recorded limits from recent account-attributed local files with a
+  known future reset. Sort reached windows by reset time. Follow them with
+  eligible conditional estimates from the
+  account rows in time order. When both appear, a compact action beside the
+  heading shows the shortest estimate, its window and its account. At larger
+  text sizes it can move below the heading. Activate it to scroll and focus
+  the corresponding event. If focus is on an estimate or its shortcut
+  when it disappears, focus returns to the clock control. In local-only mode,
+  show recorded 100% windows with a known future reset and a recent, attributable
+  local or cached reading.
+  Show the countdown and the local date, weekday and time.
+  Returning to the account list preserves its selection and
+  scroll. Opening the outlook revalidates stale or missing quota through the
+  same bounded path as account details. Keep eligible values and estimates
+  visible during that read.
+  An eligible estimate in the account list's detail opens and focuses the
+  matching outlook row. Closing the outlook restores focus to that estimate,
+  or to the detail heading when the estimate is no longer eligible.
+  Select an event to open its account details without changing the account list.
+  Put the selected window first with an outline and a labelled heading while
+  its exact period remains in the current detail. If the selected period
+  disappears, keep the account open and name the missing window.
+  With an unknown reset, bind selection and return focus to the originating
+  client response.
+  Give a current reached window's known reset emphasis in account details,
+  with its countdown and local date on the same line when space permits.
+  The event detail's Back icon names the outlook with a compact visible label
+  and a full accessibility label.
+  From an event detail, Back or Escape restores the event if the same period
+  remains visible, or the clock control when it does not. When the account or
+  live source disappears, the view returns to the outlook.
+  While the search field has focus, Escape clears a filled field or closes an
+  empty field and restores focus to its search button. Escape from the button
+  follows the current screen's Back action.
+  Empty outlooks distinguish no matching accounts, synthetic demo data, no
+  recent collection response, and a current response with no reached limits or
+  estimates. When a visible current window is still gathering enough history
+  for an estimate, show that as the empty outlook's single message.
+  While the response is still fresh, an elapsed estimate shows that the outlook
+  is waiting for another reading. Reaching the limit still requires a reading.
+  In local-only mode, distinguish an absence of current readings from an
+  absence of recorded limits with a known reset time.
+  Reuse the account list's no-match wording. Pending, loading and failed states
+  keep their existing status messages without a second empty-state explanation.
+- Account rows include compact meters for every available window, with its
+  duration and numerical used percentage. The All filter gives the inventory count. Each tool heading gives its
+  matching account count. Scroll the list to reach every matching account.
+  At standard text size, rows showing both the 5h and 7d columns align across
+  accounts, including rows with a forecast or an extra action. Give a single
+  reported Codex period the full meter width. At narrower widths, put the name
+  above the meters. At larger text sizes, give each
+  period its own line. Meters use semantic colors below 80%, from 80% and at
+  100%, while selection and focus use the active theme's accent. High contrast uses
+  the platform foreground.
+  Refresh and display use separate deadlines. When a recorded reset is still
+  ahead, some readings have up to an hour before the previous-reading
+  indication applies. A period without a recorded reset uses the shorter
+  freshness threshold. Rechecking and forecasts use their own deadlines.
+  Account meters keep the usage color for an attributed previous reading.
+  Keep its observation time and freshness in tooltips, accessibility
+  descriptions or account detail. Use a neutral meter while a switch or account
+  confirmation temporarily holds the data.
+  A remembered 100% value stays labelled Previous. Name a Cursor saved
+  authentication expiry explicitly.
+  A missing Claude period shows a neutral dash and an unfilled track in its usual
+  position and is announced as unknown. A measured zero keeps its period,
+  percentage and meter even when the next reset time is unavailable. A missing
+  expected Claude period qualifies for a recheck on focus or detail navigation.
+  Codex and other providers show their reported windows and quota scope.
+  Once a recorded reset time passes, the cell shows a small reset glyph and a
+  neutral empty track across providers. A new record with a future deadline
+  restores its window display. A supported fixed weekly cadence can supply an
+  estimate in the reset tooltip. Keep the previous percentage in the record.
+  Fresh exhausted windows retain the countdown and local reset time.
+  Meters do not animate or request extra refreshes.
+- Account selection survives refresh when the account remains visible. Changing
+  the tool filter or the account-name search picks the first visible account if
+  needed. The search opens on demand and narrows the active tool filter locally
+  by a case-insensitive name match. Refresh retains old
+  data while loading and preserves it after a failure. During an owned watch's
+  read-only refresh, show the update in progress and retain readings and
+  estimates until their original deadlines. Other replacement reads and
+  refresh failures label held readings stale.
+  Give the account name a flexible line of its own. Tooltips and accessible
+  labels retain the complete name and status. Account details open in an
+  inset card at the lower edge without changing the quota cells or row positions.
+  A compact date identifies a saved login deadline in the row, with its full
+  meaning available to assistive technology and in the tooltip.
+  The card fits its contents up to the space available in the lower half. It
+  leaves the provider and account visible in the heading, with Switch options
+  when available. Put remaining capacity, the reset and the eligible estimate
+  in each period card. Show the two periods side by side at standard text size
+  when they fit, and stack them at narrower widths or larger text sizes. A
+  single observation is a dated point in the corresponding card. A replay with
+  matching saved history uses the dated saved points. Keep provenance and
+  credential evidence available on demand. Close the card with Escape or a
+  click outside it, including on the selected row. The outside click only
+  dismisses the card. Focus returns
+  to that row. Put refresh and re-login beside the filters. The refresh
+  tooltip describes the source, collection status and any failure. Announce
+  refresh progress and failures to assistive technology.
+  Source updates keep the viewport anchor by row identity when that row survives;
+  rows above the viewport can be inserted, removed or change height. Account rows
+  are built as they enter view, with the framework's overscan; the expanded
+  previous-overview snapshot remains one row with no virtualization of its
+  internal records.
+- System, Light and Dark use native appearance APIs. Copy the platform theme,
+  retain font/spacing metrics and leave high contrast unchanged. The overview
+  and management share a blue-gray accent tuned to the current appearance and
+  lightly blended with the system accent where available. Semantic status has
+  numerical text as well as color.
+- The macOS overview and management window share the selected background.
+  Opaque is the default and uses solid light or dark surfaces. Frosted glass
+  follows the same palette with a tinted blur. Dark glass keeps white text
+  over deeper slate glass in both appearances. Clear glass uses a translucent
+  light or dark surface with matching text and provider marks. In the
+  overview, tool names and marks sit directly on the shared surface, with a
+  subtle fill for account rows. Keep the provider identity and text fully
+  opaque. Apply translucency to surfaces and use a quiet tint for selection.
+  Reduce Transparency and Increase Contrast use the opaque surface.
+  App settings saves one background choice
+  and applies it to both windows. The command palette, switch review card
+  and account detail popup use the
+  overview's raised surface. Give it enough tint to keep the text readable
+  over the list and the desktop. The palette uses the overview's accent for
+  selection, input and keyboard focus, and repeats the same action icons in
+  search results. The tooltip and accessible name give the full name of a
+  clipped command.
+- Derive hover, selection and focus from the active theme. Keep status colors
+  tied to quota, authentication and warnings across appearances.
+- The key-shaped K identifies the app and menu bar. The account switch keeps
+  its arrow icon. Tool headings pair names with compact provider marks.
+  A filter with a provider mark uses it with an accessible label and tooltip.
+  Provider artwork retains its supplied colors and proportions.
+  Selection uses a quiet surface, while focus keeps a distinct native
+  indicator. The App settings view presents theme choices directly.
+- The overview toolbar exposes Sessions, Settings and Hide in that order.
+  Account, Project and current records are palette
+  commands. Keep the toolbar's positions as account details change. In
+  a switch view, place Back on the left and contextual actions on the right.
+- The palette icon and its small shortcut label sit beside the refresh
+  controls. Command+K in the
+  overview opens a searchable palette of the available
+  actions. It opens the same screens and switch review as their controls.
+  Text inputs keep their own keyboard interaction. Use the close icon or
+  Escape to close the palette and restore focus. Leaving the overview clears
+  the search.
+- The management window keeps Account, Tool, Project and App in a fixed left
+  sidebar at regular widths. The page heading and actions sit above the
+  independently scrolling detail pane. Narrow windows and larger text can
+  use a horizontal tab strip to give the detail pane more width. The labelled
+  tab list binds the active tab to its panel in either layout. Arrow keys,
+  Home and End change the section while focus stays in the list. Tab leaves
+  the list without starting a read. A switch progress or result shortcut,
+  when present, comes before the selected section's controls in the Tab order.
+  Group related settings in low-emphasis panels. Keep the state below its
+  label and align controls in a second column when it fits. Keep compact
+  actions beside the label when there is room. Stack controls below the state
+  when the window is too narrow or the text is enlarged. Give the heading and navigation a
+  readable surface in glass themes and place provider marks on small solid
+  backplates.
+- In App settings, the menu bar quota setting defaults to Logo only. Choose
+  Global to select a tool and follow its effective global account, or Fixed to
+  select one account. The global tool list is available before data loads and
+  shows the resolved account when known. Both modes use the same account
+  records. A missing or previous gauge triggers a short retry sequence for the
+  displayed account. With a running watch, scheduled reads continue at the
+  existing cadence after that sequence. Without a ready watch, slower cached-only
+  retries continue until a usable reading arrives. A missing reported window
+  keeps its empty track after reset. The desktop projection retains the original
+  reset evidence when available. A Codex window absent from a reading that reports
+  the other standard window is omitted and noted in the tooltip. Center a single
+  reported bar. In the two-bar layout the five-hour window is above the
+  seven-day window. Bar length defaults to
+  usage, as in the overview. Choose Remaining to show available capacity.
+  A cross marks exhaustion in either mode, and hollow bars indicate
+  unavailable values. Show a previous reading with reduced opacity and its
+  original timestamp while the recorded window is still usable. When the reset
+  time is unknown, keep the measured percentage as a previous value once it is
+  due for a refresh. Keep the last usable reading visible and marked as previous
+  while Overview refreshes or reports a refresh error. If readings disagree on the selected account or
+  registration, wait for inventory confirmation before showing its gauges.
+  After switching,
+  use account-attributed cached readings as previous values. Wait for a new
+  reading before using shared local data from before the switch.
+  For a missing Claude period, consume the CLI-selected previous period
+  for that registration, including an independently verified window omitted
+  by a later partial response. Keep its original time and use the previous
+  treatment until its reset. A verified elapsed reset replaces older readings
+  for the same period. A newer observation for that period takes precedence.
+  Each window uses a continuous bar. Choose Monochrome
+  or Color after selecting a quota target. Color follows the menu bar's own
+  appearance and uses the overview's quota colors. The logo mirrors current
+  warnings and exhaustion across the two windows, with red taking precedence
+  over orange. Increase Contrast uses the system's monochrome icon. Hover for
+  the account, bar values and reading time.
+- The effective shared account uses an accent check mark with a tooltip and
+  accessible label. Use a neutral tone for the switch arrows and give the
+  switch button the standard icon hover and press feedback. Leave both icons
+  unframed at rest. Use a filled check badge and an outlined switch button
+  in high contrast. Match their size and glyph stroke. Center the check, switch action,
+  and inline progress vertically in the same fixed slot before the name.
+  Other recorded selections keep their mode label, independent
+  of the account selected for inspection. This indicator is
+  not a directory binding or evidence of a running session's login. Watch
+  snapshots distinguish the shared recorded selection from global isolated
+  selection; unknown selection/mode stays explicitly unknown. A switch starts
+  from the CLI's `global_selection` when every row of the tool carries the same
+  decision. Missing, undecided or disagreeing decisions leave the starting
+  selection unknown.
+- The watch and saved overview request the [shared Claude reading](../docs/CLI.md#claude-statusline-input)
+  separately from account rows. Both All and the Claude filter can show the
+  shared reading, including when there are no registered Claude accounts.
+  When Claude account rows are visible, their header has an info icon. It
+  opens the separate shared record below the accounts. The provider heading
+  also offers the official default-login check when the selected account's
+  usage is missing or stale, or the selection is unknown. The check shows
+  its own feedback below the accounts after activation. An elapsed window in
+  this result uses the same reset glyph as the account rows and keeps its
+  original reset time in the tooltip. Each other window follows its own
+  deadline. Omit the shared disclosure when one visible Claude account
+  already displays the same set of locally sourced windows, including cache
+  replays. Compare known reset times at whole-second precision. A fresh
+  verified provider reading for the selected shared account also covers the
+  disclosure when it displays every still-open period in the shared file, even if usage
+  differs. Keep the disclosure when the file has an unmatched period. Its
+  values are never assigned to the selected account.
+  If the final shared window resets or the record disappears with no Claude
+  accounts, selection returns to All. If the disappearing filter held focus,
+  focus moves to the selected filter. The shared usage card can show an
+  observed limit's reset and stays separate from accounts and forecasts.
+  In local-only mode, a current shared reading below the limit
+  counts as a local record for the Outlook's empty state. On macOS and Linux,
+  App Settings offers a collapsed setup control for a connected CLI. The copy
+  action writes a `statusLine` snippet to the clipboard. The snippet uses the
+  connected executable. Claude Code settings
+  and launch state are outside that action.
+- A chevron and the account disclosure's accessibility state indicate whether its
+  details are open. Its accessible name starts with the tool and account, followed
+  by the recorded selection label when present and the usage summary. Its help
+  gives reset times, reading provenance, credential status and forecast details
+  when available. Previous usage appears in help when the name summarizes
+  current windows. Group the source, reading age and stale label in a wrapping
+  row above the detail fields. The palette's Accounts command opens the
+  management window for the selected account.
+  Recorded global selection and a directory's binding stay distinct.
+- Codex overview rows show the login state of the account's verified
+  kae-managed shared-config App Server when a completed watch report supplies
+  it. Missing or ambiguous observations have an unverified state in the
+  account details and re-login tooltip. The re-login list uses the verified
+  server login state when available and identifies the unverified server scope
+  when there is no saved classification. It retains saved expiry warnings and
+  distinguishes a rejected quota request from the server login state. A dated,
+  attributable provider response shows that authentication was accepted for
+  that quota request. A cached or local usage reading provides no such evidence.
+  During collection, the overview and re-login list can show a fresh file
+  login confirmation scoped to quota when the App Server login is unverified.
+  The re-login list can also show other scoped quota confirmation when neither
+  managed login nor saved expiry is known. Details identify the server scope
+  and report the saved relogin deadline independently. Other sessions and
+  stores have their own authentication. The row key opens
+  re-login in all three states. Foreground, manual and menu bar projections
+  keep the original managed observation for the same registration, recorded
+  selection and saved credential classification. The observation expires
+  after 15 minutes and is withdrawn by a completed scheduled report without
+  matching evidence, conflicting inventory, a credential or selection change,
+  or stopping collection. The compact quota confirmation is also withheld
+  while account inventory is in conflict.
+- Show the independently verified provider percentage for each Claude window
+  when available. If a statusline reading for that window has no usable
+  percentage, an attributable previous provider reading for the same unelapsed
+  reset can fill the disputed meter at its original age. Use the verified replay ahead
+  of a remembered local percentage for that reset. An elapsed sibling keeps
+  the timestamp of its own statusline record. With no matching provider
+  reading, keep the disputed meter empty and its reset countdown visible in the
+  overview and details. The compact meter can show the last accepted callback
+  in the percentage slot with a previous-reading label and its original time
+  in the tooltip.
+  The menu bar uses its unknown gauge. Explain the missing percentage in the
+  period's tooltip and accessibility description. The other valid period stays
+  visible, and a new reset window can display its own value. If a partial
+  statusline callback omits a still-valid period, show its display fallback
+  with its own recorded time and freshness. When the fallback is the only
+  visible reading, use its percentage, source and time in the account's
+  accessible summary. In details, show the reading and its reset together.
+- The regular provider-enabled watch can read Codex quota from the account's
+  verified terminal-local App Server first when Codex automatic login maintenance
+  is enabled. Overview activation can request a first
+  server read before the previous cache expires. The watch coalesces requests
+  and keeps previous readings while it checks. A usable saved App Server
+  reading for the same registration can reappear after the watch restarts or
+  loses its connection. Age that reading from its original receipt time, and
+  keep the saved quota separate from the current login status and forecast.
+  Details and menu bar tooltips use `observation.app_server_received_at` to
+  identify the source and original receipt time for cached replays. Mark the
+  replay as previous after ten minutes and leave unelapsed gauges visible.
+- After a confirmed browser login update, retire the affected account's previous
+  approval notice and refresh the account listing and automatic renewal status.
+  Codex discards the affected account's previous managed-login observation. If
+  its watch is running, begin a fresh generation to verify the managed login.
+- For a matching Claude shared-config selection, the overview and re-login
+  list show the latest expected end when an official deadline observation is
+  available. The observation retains the time Claude reported the date.
+  When cached and scheduled checks disagree, accept the result of a check
+  that began after the other finished. Conflicting overlapping checks and
+  checks dated in the future leave the deadline unverified. A failed or
+  partial cached read or an unordered clock rollback withdraws the date at
+  publication. A delayed result from an earlier check cannot restore it or
+  transfer its date to a different shared-config selection. Use a neutral
+  unverified label in the overview and re-login list. In the details or tooltip,
+  explain the verification failure when the CLI supplies a recognized reason.
+  Give an explicit undated report its own label. Descriptions retain the shared
+  login's selection time and the saved snapshot's separate deadline. Refresh keeps a
+  shared observation only while the same account registration and selection
+  still apply, following the CLI's cached-inventory and scheduled projections.
+- Saved-authentication views consume the CLI's snapshot `credential`/`relogin_by`
+  classification. Missing classification means unknown; it does not establish
+  healthy authentication. Usage reset, access-token renewal and the saved expiry
+  estimate describe separate events. Outside the Codex overview, an expiring
+  snapshot badge with a supplied estimate uses a short local month/day. Tooltip,
+  accessibility and details show the recorded classification, full local estimate
+  and check time. The check time is the watch report's observation time or the
+  completion time of a manual list read. A missing
+  classification stays explicit in details and screen-reader output. The clock
+  does not reclassify retained credentials.
+  Each watch snapshot replaces the saved-authentication
+  projection using its optional fields, independently of usage success. Missing
+  fields replace prior values with unknown; late snapshots from a stopped or
+  superseded collector are rejected. Account details label the managed Codex scope
+  explicitly. Account-attributed quota responses identify the account and time
+  of the request.
+  In local-only mode, the expanded account detail offers an explicit expiry check
+  using the cached-only listing. It reads saved accounts and presents the selected
+  account's result in the credential section with its own check time. The result
+  stays separate from the overview rows, active selection and re-login guidance.
+  Leaving the detail or losing window visibility discards the read and its result.
+- Presenting the connected overview reads the CLI's renewal settings even if
+  the window opens without focus. Returning focus during the same presentation
+  follows the renewal status read interval. A tray that stays hidden does not
+  check renewal.
+  While the shared choice is pending, it shows an inline confirmation for
+  eligible managed Codex logins. Enabling starts the CLI's user background
+  watcher, which can continue after the app quits. **Keep off** saves a decline.
+  Both initial actions require the CLI's choice to still be pending. App Settings
+  shows the same choice and whether its watcher is running, and provides on and
+  off controls after confirmation. If renewal is on and the watcher is
+  stopped, Settings offers to start it. The renewal setting is absent in demo and
+  local-only mode. For a CLI that supports scheduled Claude renewal, the overview
+  presents a choice until consent is recorded. Afterward the Settings icon's
+  tooltip shows the Claude status. Settings shows a verified schedule between
+  passes and, if registration is missing,
+  offers to register the job. A disable result or a successful status read can
+  report a saved Claude opt-out with cleanup pending. Settings shows renewal
+  as off and offers to retry disable. Only a successful disable clears pending
+  cleanup in the app.
+  When only Claude consent is pending, show its scope and background effect
+  alongside the choices at compact width. When both choices are pending,
+  show the short shared background note. Keep these choices in the scrolling
+  list so they remain reachable at large text sizes alongside the account rows. Each renewal action has an accessible
+  name that identifies its provider, and retry checks only that provider.
+  Claude actions keep keyboard focus on progress and return it to the resulting
+  control if the user has not moved focus. Holding Enter or Space through
+  a status retry cannot submit a newly focused Claude choice. Renewal stays
+  separate from quota collection and the deadline shown for each account.
+- On macOS, open the common re-login path beside its Overview row when space
+  allows. Keep the list and its scroll position in place. The modal panel
+  restores focus to its row key on Escape or Close. Keep an authorized sign-in
+  attached to the same account when the menu-bar panel hides as Chrome takes
+  focus. Use **Advanced options in Management** for profile settings, additional destinations
+  and recovery in Management. **Review login destination** is the initial action
+  for Claude and Codex. Opening the guide uses the selected account already in
+  memory. The button requests a read-only shared-config preview. The reviewed
+  destination and profile precede a separate confirmation to update the login.
+  Require the CLI preview's Chrome review identifier for confirmation.
+  A change to the reviewed account, store or profile returns the user to review.
+  When the active shared Claude row has a verified ordinary reminder or an
+  ordinary deadline matching its account and registration timestamp, its
+  Overview sign-in panel offers **Copy re-login command**. With only an
+  estimate, use the copy action after the managed browser action when both
+  are available, or focus Copy when browser re-login is unavailable. An
+  estimate raises no warning. Keep managed browser actions and any in-progress result in
+  the same panel. When there is an active managed sign-in, its controls
+  retain focus. Show a compact ordinary Claude deadline estimate on the matching
+  globally selected Overview row, with the full date and time in its tooltip
+  and the re-login list. Keep a date without a matching visible account above
+  the re-login list. Opening Overview revalidates the consented ordinary
+  estimate, retaining the previous date while its status read is pending.
+  Settings can show the estimate in the renewal tooltip. Re-login actions
+  use the CLI's separate handoff.
+  A verified pending browser approval is surfaced on the matching account row.
+  The confirmed guide offers **Continue in Chrome** for a pending approval.
+  It opens the reviewed profile only after the user's action.
+  During the operation, ask for approval in Chrome only after the CLI reports
+  the visible handoff. After the CLI finishes waiting on Chrome, show the
+  update in progress until its final result arrives.
+  A prepared Codex approval carries the binding through its separate apply step.
+  Keep the primary control's focus through the pending status and the next
+  decision. Held Enter or Space must not cross from review into approval.
+  **Other sign-in options** starts collapsed and includes temporary verification
+  and dedicated Chrome setup when available. When a matching CLI preview
+  reports a missing dedicated profile with `prepare_on_relogin: true`, the
+  normal update action prepares it. With older CLI previews, offer
+  **Open dedicated Chrome** for a missing profile. That action opens the
+  selected account's profile through
+  `kae relogin <tool> <account> --setup-browser --json`.
+  For an omitted or unverified profile or an unconfirmed mapping, keep setup
+  under **Other sign-in options** and point to `kae edit` for mapping checks.
+  The guide accepts a successful `browser_setup_opened` receipt for that
+  account and prompts the user to sign in and close Chrome.
+  When the guide finds a configured mapping, it hides dedicated setup. If
+  the configured folder cannot be verified, it shows the reported alias when
+  available and directs the user to check the folder and the mapping in `kae edit`.
+  A successful preview that omits the profile clears earlier mapping evidence.
+  A failed preview retains the mapping observed in that guide.
+  For managed Codex, **Update shared login** authorizes the CLI to update
+  the reviewed shared-config destination. Chrome opens when approval is needed.
+  The guide shows the profile observed during the preview and the CLI reads
+  the current browser setting when opening Chrome. The review describes unknown store occupancy as
+  unconfirmed current use. When the CLI confirms a saved browser approval for
+  the reviewed account and shared-config scope, the guide tries to apply
+  it once if it stayed open and the update was not cancelled. The automatic
+  attempt keeps the current keyboard focus, including Cancel if it is still
+  focused. A typed retryable, busy or unsupported apply-only result leaves
+  **Apply saved approval** available after reopening the guide or reviewing
+  another account. If the CLI stopped before returning an approval ID, offer
+  a fresh review. Defer temporary verification while a confirmed approval is
+  pending. The automatic attempt and retries pass the same approval ID to the
+  CLI's apply-only action. An unconfirmed write or an unusable result from
+  either command keeps recovery guidance for that account and suspends sign-in
+  actions for the rest of the app session. The guide asks the user to check
+  the managed login and shows the preservation ID when available.
+  A successful Codex update that reports `method: "app_server_reauth"` also
+  states that the running Codex server loaded the new login, and that use in
+  later session requests is unverified. Other successful updates show only
+  the updated shared-config login.
+  For Claude, start with a read-only `--scope shared-config --dry-run --json`
+  review. Offer **Continue in Chrome** when a successful schema-version-1
+  preview for the selected tool, account and scope includes
+  `apply_supported: true` and occupancy is `unknown`. The Chrome profile
+  must be available or have `prepare_on_relogin: true` in the preview. A preview reporting `in_use` keeps review available
+  so the user can check again after closing the sessions using the store.
+  Show that advice alongside the mapping guidance when the mapped Chrome
+  folder is unavailable.
+  A `claude_settings_conflict` in the preview or Apply result asks the user
+  to review the private settings and leaves the review action available.
+  Apply calls the CLI with the same tool, account and scope. Confirm selection
+  for subsequent managed launches only on a matching successful report with
+  `status: "applied"`. Leaving the guide discards the review.
+  Claude can verify a temporary login, with email-only matching shown
+  separately. The guide for the recorded active Claude account in shared global
+  mode also offers **Copy re-login command** for
+  `kae relogin claude <account> --scope global`. Surface it directly for a
+  verified ordinary reminder or when browser re-login is unavailable. Otherwise
+  put it under **Other sign-in options**. Copying writes the command to the
+  clipboard. The CLI checks the active account when the user runs it.
+  For the selected global shared Claude account, the Overview panel's
+  explicit review uses `--scope global --dry-run --json` instead of
+  shared-config; an ordinary reminder is not required, because a credentials
+  file beside the default item suppresses it. A pending or saved shared-config
+  approval takes precedence over that review, and Management stays on
+  shared-config. A finished Management result does not choose the Overview
+  scope. The review binds to the reviewed registration and Claude selection; a
+  recapture or a selection change, even away and back and even one a watch
+  reports while the confirmed rows are kept for inventory confirmation,
+  discards it, while started work completes on its own binding. The panel offers **Continue in
+  Chrome** only for a matching global preview with a Chrome review identifier,
+  `apply_supported: true` and a present Chrome profile, then applies with the
+  same account and scope. A matching `status: "applied"` reports the login as
+  saved; only `login_deadline: "extended"` with a valid `login_expires_at`
+  reports renewal. Any other combination keeps the deadline unknown, and a
+  date is shown only with a verified comparison. The short result keeps the
+  readback in its tooltip and never claims use by open sessions. The global
+  update shows no Chrome wait, because the CLI cannot observe that browser.
+  Its progress row follows only the CLI's ordinary login phases for that
+  invocation: **Claude sign-in in progress** once the CLI dispatches the
+  official login after its final checks, then **Checking the sign-in result**
+  after that login returns without a launch failure. Neither phase claims
+  a visible Chrome window, an approval or a changed credential. Without
+  phases, the row keeps the generic update text. A phase never moves back,
+  managed Chrome stages are ignored here, and a phase after Cancel or the
+  final result changes nothing.
+  Its success refreshes the ordinary deadline estimate and leaves a
+  shared-config handoff and observation in place. When such a handoff arrived
+  during the update, the panel keeps the update's result or interruption line
+  above the handoff's review action. A preview without apply
+  support, or the CLI's `ordinary_login_awaiting_safe_application` refusal,
+  shows the command copy as the route; a cancellation keeps its interrupted
+  outcome.
+  Codex can also verify a temporary login. The app keeps a browser operation
+  tied to the displayed account when Chrome takes focus.
+  Cancel signals the CLI and waits for its result. The CLI rechecks the
+  target, controls preservation and owns the credential write. The terminal
+  recovery commands are under a collapsed disclosure. Back from an Overview
+  entry preserves its filters. Back from a direct Management entry reveals and
+  focuses the account in Overview, clearing or changing filters that hide it.
+  The re-login list uses the overview's header icon buttons. The back icon
+  returns focus to the overview and names the account-list destination in its
+  accessibility label and tooltip. Opening or returning to the re-login list
+  can refresh cached account metadata.
+  Opening an individual guide preserves the selected account and its review
+  focus. Navigation adds no preview or provider request. Native Overview
+  activation still reads the local automatic-renewal status and revalidates
+  cached account readings when eligible. Headless navigation tests can exercise
+  those reads through the activation callback with a fake runner.
+- Connected management views automatically read the local CLI metadata they
+  display. The Project and App tabs can load shared inventories without a
+  selected project. Revalidate the visible tab on return or focus, coalescing
+  requests and respecting the refresh interval. The Account tab reads cached
+  inventory, selection and saved authentication, even with resident collection
+  stopped. When a watch result disagrees with a cached inventory observation,
+  confirm the changed account metadata through a bounded cached-only reread.
+  Preserve compatible watch readings at their original times. Cmd+R refreshes
+  the current management tab. Select an absolute project path before resolving tool places;
+  desktop cwd is not the current project. The selected path is the subprocess
+  cwd, and the CLI owns binding/place resolution. Kae locations are the returned
+  directories, not a guessed exact configuration file.
+- Successful management groups remain available when another group fails. Mark
+  partial warnings and unavailable groups with fixed safe text. Do not display
+  or store raw CLI diagnostics. Retained results keep their original source,
+  context and observation time; a late result cannot replace another selected
+  account/project or become live data after switching to the demo.
+- Synthetic management and authentication examples stay explicitly labelled and
+  never fill missing live readings. Management reads, explicit switching and resident
+  collection are separate operations. Definition contents, upstream settings
+  values, isolated switching, binding mutation, history charts and ACP
+  connections are outside this app. Collection controls are app settings.
+- The default panel is approximately 450×620 DIPs. EN/JA light/dark screenshots
+  keep the account list and independent window meters readable at that size.
+  Selection expands inline evidence. Escape and an outside click dismiss the
+  card and restore selected account focus. Tabbing out dismisses it without
+  moving focus back. Management content scrolls to long paths and settings
+  locations without growing the compact panel. Larger text remains reachable by scrolling. High
+  contrast, a custom accent and 1.5× text scale are exercised with the native
+  tester; actual OS assistive technology remains a desktop acceptance check.
+- In Management, the title area and sidebar share a surface. Use a slightly
+  deeper tone for content and a restrained divider. Keep the depth difference
+  subtle in Dark appearance so the content stays readable. Glass backgrounds show
+  through the content with a lighter tint on grouped cards. On macOS, inset
+  the header around the standard window controls and make its free space draggable. Keep
+  content and provider icons readable across solid and translucent appearances.
+- Startup creates a tray icon without opening a panel. Demo startup does not
+  read the CLI or collection preference. An explicit CLI binary starts the owned
+  watch after readiness unless the saved collection choice is stopped. The
+  icon opens the anchored native flyout; dismissal hides it and leaves the app
+  resident without stopping an enabled collector. Closing the management window
+  also leaves collection independent of window visibility. Quit stops the owned watch and waits for exit;
+  settings deletion also waits before clear and prevents a concurrent restart.
+  The tray menu provides Open and Quit. An explicit `--window` mode
+  provides an ordinary preview window. No login-item installation is included.
+  Check the actual tray click, outside-click dismissal, reopen and Quit on the
+  desktop; headless renders cannot establish this lifecycle.
+- Buttons and theme choices participate in native focus traversal. Enter/Space
+  activate focused controls. Cmd/Ctrl+R refreshes the current source. Japanese
+  uses installed system Japanese font candidates rather than bundled fonts.
+- Empty, loading, error, stale and no-reading states preserve the surrounding
+  interface. A failed initial manual CLI read retains the labelled synthetic
+  accounts rather than relabelling them as live.
+
+The minute display timer updates ages/countdowns while the panel is visible;
+the separate resident CLI watch supplies data. The module's README owns commands,
+preference storage and operational limits. The next slices follow
+[the native management sequence](../docs/ROADMAP.md#native-management-sequence).
+
+## Operation navigation and feedback
+
+The overview labels updates by their current data source. Settings opens the App
+tab. Accounts in the command palette opens and focuses the Account tab for the
+selected account. The palette's Project command opens Project. The outlook event
+detail can open Account for its inspected row. Connected views with missing
+management metadata load it as they open.
+Overview rows reserve positions for expected Claude windows and omit unreported
+Codex windows. Empty quota cells distinguish an unavailable measurement from a
+measured zero. Provider identification and account boundaries support scanning.
+An inset account detail shows period history without resizing the rows.
+Account management groups identity and authentication separately from global
+switching. These panels use two columns when there is room and stack at smaller
+sizes or with enlarged text. The switch preview owns its impact explanation.
+The palette's Project entry focuses the directory field in connected mode or the
+storage paths disclosure in the demo. Tab from the directory field reaches the
+project refresh icon. During a read its clock and accessible status preserve
+the row geometry. A completed binding operation offers a labelled reread action.
+Use a compact header with the destination title for the Settings, Sessions and
+switch-result binding entry points. Focus the settings control on direct
+Settings entry.
+In the main management views, Escape follows the header's return to the
+overview when no dialog is open and no focused control handles it. Returning
+restores the opening control's focus. Embedded activity keeps its own Back route.
+Holding Escape after returning does not dismiss or change the overview.
+
+Use the overview summary for stale and expiring saved logins across tools.
+For a Claude account with a recorded managed shared-config login, use the
+shared login's evidence for overview alerts. Keep the saved snapshot's expiry
+in details. When that account is selected in global isolated mode, use its
+saved expiry alerts.
+Open candidates in the overview without changing the current filter or requesting
+another read. Selecting a candidate opens its existing account guide.
+When the candidate clears, return focus to the summary or the filter.
+With no warning, keep the key beside Refresh and allow account selection
+without interpreting an unknown verdict as a warning.
+Keep the sequential re-login demo in disconnected Account management.
+Its fictional selection, simulated confirmation and results stay in memory
+and use no CLI runner. Real batch execution is tracked in
+[the authentication maintenance roadmap](../docs/ROADMAP.md#authentication-maintenance).
+
+Account owns credential evidence and switch status. A fixed-width, frameless
+key action opens the guide from each connected Claude and Codex account row.
+Use the warning foreground for an expiring saved credential whose CLI
+decision names that store. The warning follows `relogin_warning_store` and its
+matching login evidence. When browser
+sign-in is available, use it for a stale credential or a rejected usage request.
+Other rows use the neutral style. Keep the summary key beside Refresh, with counts in its
+tooltip and accessible name. The guide starts with a button to review where the
+login will be saved. The resulting plan offers update or browser continuation
+for that destination. Guide instructions distinguish shared and bound stores.
+Show the available saved-credential expiry estimate beside the scope it describes.
+For shared credentials, surface the checked login state or the recorded update
+time that the CLI supplies. Flag a missing expiry estimate in the key's
+help and in account details. Keep the recorded shared update time and saved
+expiry estimate independent.
+Keep browser progress and Cancel visible
+in management regardless of its current section, and keep the confirmed result
+tied to the account. During refresh, keep the guide on that account and show
+the new verdict. Offer terminal recovery in a collapsed section of the guide.
+Show the guide deadline while the saved credential is expiring. Back restores
+the originating shortcut or its account row if the shortcut is unavailable. The
+Account tab returns to the regular account controls, and a retained switch
+result stays reachable.
+Tool owns its recorded
+global selection, tool locations and its session controls. Project owns the
+shared bound-directory inventory, project selector and refresh control. App owns
+appearance, collection and source controls, along with the kae locations. Keep
+collection progress and warnings in the management header. During switch Apply,
+a blocked Quit opens Account and prioritizes operation feedback.
+
+Bound-directory details start collapsed behind a disclosure showing the count.
+In Project, a selected path with an exact record keeps a compact binding card
+visible when the inventory is collapsed. If an available or partial inventory
+has no exact match, identify the absence in that reading. Show the binding
+mode in the current UI language. Include the full directory path in each
+selection action's accessible name.
+For the selected directory, a bound account present in the loaded account list
+opens Account for the exact tool and account. Back returns to Project and
+restores focus to the original account when that binding is still available.
+An applied shared switch's short overview result shows the account and that
+it switched; it omits session adoption. The operation detail shows unverified
+session adoption alongside the applied default credential when the CLI reports it.
+The overview's switch result links to Project. With a valid selected path, show
+any exact record for that path from the available binding inventory. Without a
+selected path, open the inventory disclosure. The route retains the manual
+read action and returns to its originating overview control. An exact record
+does not establish the account of a running session.
+Keep availability visible. Choosing a directory collapses the group and returns
+focus to the project field while automatic reading begins.
+Keep instructions next to the project field as hover and keyboard-focus help.
+Opening Project or App obtains shared inventories. Tool places require an
+absolute project path. Choosing a bound path or committing an entered one starts
+the scoped read. Keep the original scope and timestamps on retained results.
+Cancel stale reads when their scope changes or the window is hidden. Show session
+connection notices alongside the explicit session action.
+In Project, the exact binding and the loaded accounts enable a tool and account
+choice for a single-tool rebind. Choosing an account is navigation. An explicit
+Preview project rebind action reads the plan in that project directory. Show the
+current and proposed account, binding mode, profiles, resulting bindings and
+companion variable names. Keep keyboard focus at Preview while the read is
+pending and when the plan arrives. Announce each visible completed preview once,
+including the account change on success or the preview error on failure.
+The close action and Escape cancel or dismiss that preview and return focus to
+Preview. The close action's accessibility help names that destination. Both
+actions keep the selected target and project.
+Discard pending and displayed previews when the scope, binding inventory or
+recorded global selection of an unbound tool changes, and when leaving, hiding,
+minimizing or closing management. If an overview update discards a plan while
+Apply or Close has keyboard focus, move focus to the current project's read control.
+Use the project field while that control is unavailable.
+Show Apply on a matching preview with a review digest. Its tooltip and
+accessibility description identify the reviewed directory, account change
+and binding mode. Run the guarded CLI in the reviewed directory after pausing
+collection and consuming the preview.
+Cancel stale readers before writing. Hiding or navigating leaves the operation
+running, and ordinary Quit opens its Project status until it finishes. Resume
+collection according to its existing preference. Show the verified target on
+success and keep stderr as a warning indicator. Clear the old binding inventory
+on Apply. For a refusal or an unknown result, prompt the user to read the exact
+project before constructing another plan.
+Expose the operation result and its visible target together in one screen-reader
+status region. Update the region in place for that project.
+An explicit reread after a confirmed Apply compares the selected project's
+account and binding mode with the applied target. After an unknown result,
+compare with the original requested target and retain the operation's
+unconfirmed status in the message. Announce each comparison in the same
+region. Keep the receipt when the read fails, the project row is
+ambiguous or a partial inventory has no exact project row.
+Keyboard Apply hands focus to that project's read control. Once the control is
+available again, a fresh key press can reload the project. If the user moves
+focus during Apply, the new position stays in place.
+The Tool tab keeps the current global selection and directory availability visible.
+About account selection explains how project bindings and running sessions
+relate to the global selection. Reading details opens the full paths, original
+scope and timestamp. If selection changes, keep the warning, original scope and time visible with
+the results. Fictional Claude paths open from the Tool directories disclosure.
+
+## Collection and forecasts
+
+The collection policy is recorded in [Approval — native forecast collection policy (2026-11-17)](../docs/ROADMAP.md#approval--native-forecast-collection-policy-2026-11-17).
+By default the app owns one `kae quota watch --include-local-usage --json --refresh-stdin` child and consumes its versioned
+snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
+bounded local history and estimation under [kae quota Semantics](../docs/CLI.md#kae-quota-semantics).
+When a listing is already acquiring quota for the same provider, the watch
+keeps available readings while the other provider can refresh.
+The CLI can read through the verified account's selected managed Claude login
+on macOS when the saved credential cannot supply a request. The official
+client can renew that login. Other sources and the remaining acquisition
+work are described in the [roadmap](../docs/ROADMAP.md#required--automatic-quota-credential-acquisition).
+The [account workflow target](../docs/PRODUCT.md#target-account-workflow)
+defines the intended CLI and desktop behavior across acquisition and account actions.
+The desktop does not load history or call
+providers directly. Cache replay and a file timestamp change alone are not new
+response evidence. Client-response provenance does not prove a new internal
+provider measurement or a running session's authentication.
+When an account has `request_authentication: "rejected"`, show a compact
+rejection indicator beside its independent saved-credential freshness status.
+In expanded details, place the rejection with the authentication evidence.
+Its help and accessibility description give the quota snapshot time. Mark
+the source of a file-login response as a quota read using the verified Codex
+file login. An unverified eligible Codex file login has its own reason in the
+quota details. In the default Overview, an equivalent cached projection can
+retain the reason and the original scheduled snapshot time while the snapshot
+is recent and the registered account and saved authentication state still match.
+For Claude's `unavailable_reason: "saved_access_token_expired"`, show the
+reason in the compact update tooltip, accessibility description and expanded
+reading details when a standard window is missing or stale. Keep the window
+values and their evidence visible under the usual rules. The reason describes
+the saved access token used for quota eligibility. The re-login badge and
+actions still use their own authentication evidence.
+Use the same update and detail locations for
+`unavailable_reason: "saved_credential_unreadable"`. Equivalent request-free
+refreshes can retain this quota diagnosis and the scheduled snapshot time
+while the registration, selection, and reading still match.
+For `unavailable_reason: "claude_store_credential_fallback"`, show the
+temporary credential finding in the same compact warning and reading detail.
+Keep prior readings and login actions based on their own evidence. Only
+completed provider watches carry this finding.
+For `unavailable_reason: "claude_store_revision_changed"`, show an
+information indicator in the same locations. The original observation
+and history remain available. Live estimates still expire under the usual
+forecast freshness rules.
+For `unavailable_reason: "claude_store_worker_wait_ended"`, show the refresh
+indicator with the short reason in the same locations, and add in the reading
+details that the read may finish separately without its result being used.
+Mention the previous quota only while a reading is shown. It claims no running
+worker or renewal.
+The fields and collection side effects are defined by
+[the watch stream contract](../docs/CLI.md#watch-stream).
+
+An explicit `--quota-local-only` launch option requires `--kae-binary` and
+selects the fixed `kae quota watch --local-only --json --refresh-stdin` child.
+It accepts only complete snapshots with local or cached usage and without
+forecasts or authentication fields. After the first snapshot, foreground and
+manual overview refreshes ask the owned child for a new snapshot so the same
+process resolves file attribution. While the stream is starting, stopped or
+unavailable, the app can read the cached-only listing,
+which can report saved-credential freshness from that read. The quota
+paths read local records without provider requests or writes to the cache or
+history. The outlook shows eligible recorded resets. History deletion is
+available in the default mode.
+An unsupported local stream leaves the saved overview reads available.
+
+An explicit `--quota-codex-live-file` launch with `--kae-binary` passes the
+CLI trial flag to the owned overview watch. Use the same baseline, complete
+snapshot and stdin protocol. The CLI can retain a numeric file-login forecast
+on manual or foreground refresh after revalidating the same verified login.
+The estimate keeps its original timestamps. A usage error before the
+first output leaves collection unavailable and the saved overview available.
+The default watch compatibility retry applies to default launches.
+App Settings also offers the same trial above Start or Resume in the automatic
+collection controls. Its checkbox is editable after collection stops, and its
+help explains the scope and how to change it while collecting. When selected,
+show whether the inventory records an isolated Codex account. The status
+describes the recorded selection. Login verification still belongs to the
+collector. The choice belongs to this app launch. Picking it changes the next
+watch's startup options without starting a watch or writing preferences.
+Capture the selected command and fallback rule once per watch start.
+Local-only collection has no trial control.
+
+App Settings shows a shared Codex trial when the inventory confirms one
+active shared account. The checkbox names that account. Choosing it while
+collection is stopped fixes the name for this launch and selects the owned
+watch's `--codex-shared-file ACCOUNT` option. Require `--full-inventory` with
+the local projection so an older CLI rejects the command before replacing
+the overview with a one-account snapshot. If the recorded selection changes, keep
+the original choice visible with a status and leave provider acquisition
+paused for that choice. Stdin refresh displays the local/cache projection
+until the next eligible scheduled response. With the watch's
+`refresh_projection` marker, a local projection for the selected shared
+account shows the wait for the next scheduled quota reading. Scheduled
+collection diagnostics stay attached to scheduled snapshots. A CLI that
+rejects the option leaves the cached overview available.
+
+The default startup receives the CLI's saved-reading baseline, then complete scheduled snapshots.
+Local-only startup receives the complete local/cache projection. If the normal
+startup window is still shown and its first watch result has not arrived after
+a short grace period, it tries the cached-only listing once. The watch stays
+active and its next accepted result takes precedence. An unopened tray has no
+startup fallback timer. Once a
+refresh-capable watch is collecting, opening Overview, restoring it after an
+application hide, and manual refresh ask the same child to project the saved
+view and acquire eligible gaps through its configured routes. On reopen, the
+app keeps the prior reading and revalidates a reviewed switch preview against
+the new selection. It checks freshness and missing windows on ordinary focus or
+when someone opens account details or Outlook. Standard refreshes can use the
+verified selected or dedicated Codex file route when a saved access token has expired.
+A retained sample uses its original response and snapshot time for forecast
+eligibility. Claude provider replays show their verified original receipt time
+in account details. An older default CLI that exits with a usage error before
+emitting output is retried with the original watch command. With no refresh-capable
+watch ready, foreground reads including manual refresh use
+`kae ls account --cached-only --json`.
+The foreground fallback is a bounded and coalesced local projection. Focus
+and detail navigation use the foreground throttle.
+The child retains the existing per-account cooldown. For an unavailable provider
+read, identify a usable local or saved record by source and show a missing-record
+status when neither exists. Check actual readings, original times
+and reset boundaries rather than the enclosing snapshot's age alone. For
+Codex local readings, foreground revalidation considers both the file update
+time and the verified recording time. A newer watch result invalidates an
+older foreground request. Explicit demo selection
+stays demo. Stop still prevents resident watch/history writes; foreground reads
+may show saved data without changing that preference. Management uses separate
+local metadata reads. Session connections, transcript reads and the Claude
+default-login quota check require their own actions.
+
+Codex account details use account-attributed overview readings. The standalone
+[`kae quota codex`](../docs/CLI.md#kae-quota-semantics) command uses the Codex
+home selected by its calling environment and can renew that home's login.
+
+Expose one explicit `kae quota claude --json` action in the Claude heading
+in the connected overview. Label the result as the default Claude Code
+login. Keep its receipt and windows separate from registered account meters,
+status-line observations and forecasts. If a window has a percentage and an
+unknown reset, show its percentage with the reset marked unknown. Offer the
+action when the selected Claude account's readings need refreshing or the selection
+is unknown. Preserve a
+check already in progress and its successful receipt until dismissal. Disclose
+possible Claude Code login renewal in its help. Cancel and discard the result
+on hide, close, entering account detail,
+or leaving the supported overview filters. Keep it unavailable in local-only
+launches.
+
+Show supported per-account provider outcomes alongside retained readings in the
+default mode. A credential change explains why the account's forecast is
+starting over. Distinguish a replay from a new response and keep request
+authentication rejection as the primary status when both are reported. The
+collapsed rejection shows the retained reading’s source and makes its timestamp
+available in the tooltip and accessibility description.
+Keep the credential-change label compact in the overview. Reading times
+remain in account details.
+The native CLI children opt in to optional Codex quota recording
+times. Account details show a supplied recording time and make the original
+file update time available in the tooltip and accessibility description. Use
+the recording time for the display's stale state. An older dated rollout can
+give way to a current provider reading from the same account capture, as
+described under [Subscription windows in listings](../docs/CLI.md#subscription-windows-in-listings).
+Without recording time, show the file update time and the unknown reading time
+in details.
+Keep overview
+refresh and failure separate from per-account watch outcomes. Cache replay does
+not supply a numeric forecast.
+In the Codex file trial, show the scheduled observation's local eligibility
+reason when the CLI supplies it. Mark new accepted responses that use the
+current file login in the collapsed account row or at the reading source in
+the detail. Retain visible reading times and forecast states separately. Cache
+replay carries no success label.
+
+An elapsed reset removes a value from current-capacity/ETA calculation, not from
+historical presentation. Render the accepted row's past window neutrally as a
+previous period with its original observation and reset time. After a Claude
+weekly reset, label the next scheduled date approximate and derive it by adding
+one week to the recorded date. Drop the estimate when that date arrives. Claude's
+five-hour window starts on use, so the next reset requires a new measurement.
+For a stale reading whose recorded reset is still in the future, show the recorded
+date, weekday and time. A reset affects the matching period independently. A
+different period follows its own deadline and the evidence for its observation.
+Account-owned Claude statusline windows carry recorded resets through the first
+overview load. A disputed period keeps the current meter unknown. Show an
+available pre-conflict callback with its original receipt time in details and
+tooltips. Codex meters use the periods present in the reading.
+For a missing Claude window, use the CLI's selection from the registration's
+stored evidence. A newer stored measurement with an unknown reset rules out
+older reset evidence for that window. Keep a callback already accepted for the
+same registration when the CLI no longer has it and no newer evidence supersedes it.
+Use the original reset date, a clock with the saved measurement while that date
+is in the future, and the reset mark and empty track after it passes. Keep
+remembered evidence out of current capacity, refresh eligibility and forecasts.
+The account detail identifies its original time.
+Foreground refresh continues to revalidate elapsed resets. An estimate can
+return when the watch publishes a new eligible sample. If a later projection loses those readings,
+retain at most one independent, collapsed previous-overview snapshot containing
+only original tool/name, usage source, windows and their evidence times. A
+retained Codex recording time stays distinct from the file update time. Never join
+it into current account rows or carry auth, active selection or forecasts into
+it. Inventory changes, credential-change evidence, switch, demo and clear discard
+that snapshot. Its collapsed form uses one compact disclosure row.
+
+In the default mode, the UI uses the CLI estimator and its unavailable states.
+The header ages a numeric `seconds_to_limit` from the
+account's `usage.observation.at` client-response time, including time spent
+collecting later accounts before the snapshot. It does so only while collecting,
+with recent `remote_response` / `client_response` evidence, a matching future
+reset and a positive ETA before that reset. Missing or future timing, a response
+after its snapshot, cache replay, observations/snapshots at least fifteen minutes
+old, an elapsed ETA or unavailable reset continuity hide the numeric label.
+The visible overview schedules a redraw for the earliest reset, reading expiry,
+estimate arrival or estimate freshness deadline before the regular minute
+redraw. Reading expiry uses the original Codex record time when supplied and
+the observation time otherwise.
+This redraw uses the same carried evidence and does not request a new reading.
+The overview shows a compact period label for insufficient history, flat usage,
+unstable pace, unverified reset continuity or a reset expected before the limit
+when the displayed period has a fresh response and its reset time matches the
+forecast status.
+If the filtered outlook has no events, report unverified reset continuity
+first, then an elapsed estimate from a fresh response, then warmup. Otherwise
+show a common reason when the current windows all report flat usage, unstable
+pace, a reset before the limit or an unknown reset time.
+At normal text size the account heading spans both period columns. The 5h
+reading uses the left column and the 7d reading uses the right, including
+when only one survives. Larger text stacks the available periods.
+Account details lead with remaining capacity for a current window and keep
+the recorded reset separate from the predicted time to the limit. Old
+readings retain their original usage percentage. The normal watch requests
+an optional series of observed usage from the CLI. The outlook places a small
+sparkline beside the percentage for estimates. Account details give the chart
+more room and show it even when usage is flat. Trend tooltips report usage
+consumed, while the detail heading reports capacity left. The plot uses the
+actual response times and a shared 0–100% scale. It ends at the latest verified observation. The existing
+row or period heading provides the span and endpoint percentages in its
+tooltip and accessibility description. Account details use a shorter plot at
+narrow widths or enlarged text sizes. Reached periods keep their reset
+presentation.
+
+When the live trend is unavailable, account details show the latest saved
+segment for each window with its recorded time. A single reading has a dot and
+a short status. Any historical estimate uses the observation as its time origin
+and appears separately from current forecasts. When there are no live events,
+Outlook shows saved segments under their own heading. This display is available
+during startup and in local-only
+mode. A gap, reset discontinuity or consumption decrease separates segments.
+
+The detail identifies a missing 5h or 7d window when a fresh Codex reading includes
+the other standard window and still has a current period to display. Check the
+window IDs supplied by the CLI before filtering expired periods in the view.
+The notice describes the displayed reading, including a retained projection.
+The estimate-and-response disclosure explains the same-pace condition and shows
+the recorded client response time in local time. An explicit unknown-time notice
+stays visible. While the expanded disclosure has focus, Escape closes it first.
+Group usage and reset by window in account details, with estimates or provider
+outcomes in the default mode. In the standard order, reached windows come first,
+followed by valid estimates in order of remaining time. A shared reading keeps one original
+observation time. In local-only mode, the settings help explains the source
+of the historical outlook.
+After a restart, the CLI may reuse a recent history chain only after a successful
+provider response confirms the captured account generation and exact quota reset.
+Long gaps, account recapture and reset rotation require fresh warmup.
+Native account details can show the CLI's rough estimate for insufficient
+history or uneven pace. The estimate ages from the last response and ends at
+expiration or reset. The compact estimate rounds the
+displayed duration without moving it past the reset. Its tooltip gives the
+observed span and usage change. The overview and outlook use the primary CLI
+forecast for prioritizing windows.
+
+Settings shows status, cadence and the stop and resume actions in both modes.
+Stop requests termination and waits for the owned child. In the default mode,
+collection details include retention and the stop-and-delete action. The same
+disclosure explains the conditional pace in the default mode and estimate
+availability in local-only mode. Opening the delete confirmation leaves collection
+and history intact until the explicit delete choice. Cancel is the default.
+Delete serializes child exit confirmation before the
+fixed `kae quota clear --yes --json` and leaves collection stopped; failure stays
+visible. The saved boolean is separate from CLI history. A preference load
+failure leaves collection stopped; a save failure warns that persistence is
+uncertain. Switching to the synthetic demo pauses collection without changing
+that saved choice and rejects queued old-watch results. An unsupported CLI or
+invalid stream marks collection unavailable. Manual reads remain available with
+a CLI that supports the selected listing mode, and
+retained watch data is stale and carries no numeric ETA.
+
+Desktop acceptance must exercise the built app with an inert CLI fixture:
+startup without a panel, hide/reopen, stop/resume across restart, delayed stop
+before clear, clear failure, unsupported watch with manual reads, and Quit while
+results are pending. In-memory views and synthetic renders cannot establish
+those native lifecycle behaviors or live-provider forecast accuracy.
+
+### Even-use guide in quota details
+
+For the target workflow, overlay a dotted even-use line in account details when
+the displayed quota period has a verified duration and reset. Use the existing
+usage scale and time axis. The guide goes from 0% consumed at the window start
+to 100% at reset, clipped to the visible plot. Keep the observed line solid
+and stop it at the last observation. A single measured point can show the
+guide even without a forecast. Use the verified period as the time domain
+when a single point has no observed span. Omit the guide when period boundaries
+cannot be established. Describe it in the tooltip and accessible description.
+Use existing quota history and keep the Overview row layout.
+
+## Explicit global account switching
+
+With `--kae-binary`, the switch action at the start of an eligible live
+Claude or Codex row previews and applies the target in the current recorded
+global environment. It uses one click when that environment is known.
+A shared Codex switch uses the CLI's managed turn wait and handoff so open
+managed terminals can reconnect to the same conversation.
+The inline request uses `--json` without `--no-restart` or `--yes`.
+When the preview detects an open ChatGPT app, show a warning in the review
+and require Apply before allowing the CLI to quit and relaunch it. Keep the warning
+on any plan that authorizes reopening ChatGPT, regardless of its current state. A missing
+global selection opens the review for an explicit choice. Opening the row
+inspects it and exposes Switch options, including for the active account.
+The switch action is a sibling of the row disclosure. Management retains
+the advanced switching surface. Synthetic accounts cannot be execution targets. This native slice
+also refuses hyphen-leading account names, including `-`, `--`, `--config` and
+`--yes`, before invoking the switch command; the CLI argument grammar treats them
+as flags. The same
+eligibility governs the controls and execution, with a distinct unsupported-name
+label. Isolated mode also excludes `.` and `..`, which are not per-account path
+segments. Safety flags precede the validated tool/account positionals. Plans identify
+the tool, target account, global scope, selected mode and applicable restart policy. Shared use
+replaces real-home credentials and removes that tool's global isolation setting;
+directory bindings stay unchanged and running sessions may retain another account.
+The operation runs from the selected CLI binary's directory with its existing
+environment, not from the inspected project. The native module delegates to the
+CLI without reading or writing credential stores itself; the CLI owns validation,
+preservation, locks and writes.
+
+Isolated use selects the account's private home and regenerates the global mise
+fragment. Use the new selection by starting a new client from the next prompt
+in a mise-enabled shell outside any bound directory. Existing directory
+selections and running sessions stay in place. The isolated plan exposes the
+home and fragment in its details. Its
+successful execution report establishes the reported setup. Watch snapshots and
+direct account listings confirm the recorded global mode and isolated account.
+The explicit result check uses `kae ls account --cached-only --json`, preserving
+the collection preference. While collection is enabled, the explicit check
+reports selection separately and the watch continues to own the overview.
+
+The left slot shows the opposed-arrow action, progress on its target, or
+the status of the effective account. Keep the last observed status on the
+outgoing row during an inline apply. Check the result against subsequent
+overview readings before drawing the new active mark. With collection stopped,
+an inline apply requests a cached read. An active direct terminal can keep its
+previous login. Reopen the conversation with the CLI when needed.
+
+The review defaults to shared mode and shows an environment selector above its
+effects. A mode change cancels the previous plan, clears any restart choice, and
+requires an explicit new preview. The same selected mode is part of the operation
+identity through preview, Apply, and the result. The separate switch review starts with leave-running
+(`--no-restart`). The explicit managed-restart choice
+uses `--yes` instead: it allows the CLI's managed codex daemon restart and, where
+applicable, ChatGPT quit/relaunch, which can interrupt work. The UI does not launch
+or restart clients independently. Offer this choice only for Codex. Claude shows
+a fixed explanation that CLI-managed restart does not apply; its new targets
+always use `Restart=false` and `--no-restart`, including when management retains
+a Codex restart choice. Use the effective target for policy text and Apply
+descriptions. Do not rewrite old preview or operation targets to make them match.
+For a managed Codex restart, Apply shows that it is checking turns before
+switching. When the CLI verifies an active turn, show the wait in the Overview
+status and switch details. Add elapsed time after five seconds and update it in
+five-second increments until the initial check finishes or the switch returns.
+The CLI can refuse before writing if its turn observation fails
+or times out. The result uses the typed CLI reason and offers another attempt
+after the turn finishes. See [the CLI switch contract](../docs/CLI.md#kae-use-semantics)
+for the limits of this observation.
+
+The overview and Account routes use the same optional restart checkbox. Its
+accessible description and selected policy name the possible Codex daemon
+restart and ChatGPT relaunch. Preview and Apply remain separate actions.
+A restart choice in Account belongs to the selected Codex account and is
+cleared on Apply, when selecting another Codex account, or when closing or
+hiding management.
+A fixed `use -s --json --dry-run --no-restart <tool> <account>`
+request supplies the default preview; the restart choice replaces `--no-restart`
+with `--yes`. A separate Apply runs the same target/policy without `--dry-run`. Changing the target or policy invalidates
+the preview. A preview is advisory, not a reservation or a guarantee of complete
+preflight; the CLI resolves and validates again at execution. Failed or timed-out
+previews enable a new preview, never Apply.
+
+The compact review groups the target, global scope, environment selector
+and selected environment's effects. Shared mode shows the restart choice or
+its fixed explanation, with the current policy next to Apply. Keep resident
+observations visible with a short heading and put the full advisory and report
+scope in the plan details. Apply requires a successful matching preview.
+Changing the policy invalidates the plan. An inline preview survives quota updates while the effective selection and target
+stay valid. A change opens the review for a fresh plan. When a watch update
+discards an explicit preview, explain the update and require a fresh plan.
+Work from an isolated environment applies with `-i` and `--no-restart`.
+Full plan details stay in the overview panel.
+The completed compact preview's notification includes the outcome, account,
+scope and restart policy. Deliver it at most once and only in a visible frame,
+keeping keyboard focus in place. An explicit retry can announce its own result.
+In Account, a matching preview keeps the selected environment's effects visible,
+including shared-mode restart effects and resident observations when applicable.
+The confirmation repeats the target, selected global mode and policy next to
+Apply. The plan-details disclosure carries shared-mode file actions or isolated
+paths, the full advisory and the repeat-preview action.
+Keyboard focus follows Preview through the read status to the plan disclosure.
+A failed read returns that position to Preview. The Account view announces the
+failure and any recognized reason together. In either switch view, Escape
+closes expanded plan details and returns focus to their disclosure. The reviewed
+plan remains ready for Apply.
+In the Account view, activating the focused Apply button moves focus to the
+operation status. That status keeps its focus position as the result replaces
+progress. Completion preserves an intervening focus move.
+
+Quick-review intent is distinct from ordinary account/project inspection. An
+unrelated management change must not silently retarget or cancel its review.
+Back before Apply invalidates that review and restores its source action's focus,
+filter and scroll; Back after Apply is navigation rather than cancellation.
+Apply focuses the compact view's Back action while progress replaces the review.
+When the source action is unavailable on return, focus its original account row
+if it is still visible.
+Running and completed outcomes stay available from the overview after dismissal.
+The compact overview result leads with the original target and reported
+outcome. Summarize observed restarts and follow-up on the same result,
+with scope and the requested restart policy in details. The target and chevron open
+progress or result details. The separate folder shortcut opens Project after completion and
+retains the destination name in hover help and accessibility. Status is
+available to assistive technology independently of either control. The account
+rows show selection from the CLI inventory.
+Reopening never repeats a preview or Apply.
+
+Apply temporarily pauses only the app-owned watch and waits for its actual child
+exit before invoking the CLI. The saved collection choice is preserved. During
+the drain and execution, source changes, manual reads, collection controls,
+previews and further Apply requests are blocked. Existing account/management
+reads and previews are cancelled; old watch snapshots and terminal events cannot
+revive the previous generation. After any terminal outcome, one watch resumes
+if collection remains enabled and the app has not closed. The default watch may
+restore a recent forecast chain from quota history after a successful response
+confirms the same captured account generation and reset. Independently started watchers
+remain outside this boundary.
+
+On macOS, a confirmed shared Codex Apply can hand an exact local record's
+display assignment to the replacement watch and cached-only overview reads.
+The app retains the bounded handoff in memory. It uses a private local socket
+and checks the macOS-reported PID of the direct child before sending data.
+The CLI checks the parent PID before reading or replying. The next CLI read
+checks the same complete record, captured account generation and creator veto.
+This display evidence supplies no forecast sample. The handoff expires after
+ten minutes and closing the app discards it.
+When a different complete record shares the old file timestamp, the resolver
+uses the current account and reapplies the creator veto.
+
+Close waits for owned watch/collection IO, never for the unbounded Apply worker
+or a main-thread result callback.
+
+The app owns one in-flight execution. Closing/hiding views or selecting another
+account does not cancel or retarget it; Demo source changes are disabled while it
+runs. Ordinary Quit is blocked during execution and opens management status; the
+user can quit again after completion.
+Execution does not inherit the read-only 20-second timeout. OS session ending
+cannot be prevented and may interrupt result delivery. Reports are capped at
+1 MiB and stderr is reduced to notice presence; raw diagnostics are not shown or
+stored. A nonzero exit, external timeout/interruption or an unreadable/lost
+execution report leaves the outcome unconfirmed, not established as unchanged;
+there is no automatic retry.
+
+The UI shows the CLI's credential result separately from each resident result.
+Restart failure, pending status or lack of verification does not undo a reported
+credential application, and success does not establish that every running session
+changed. Results retain the original target/policy. Previous selection, global
+mode and saved authentication become unknown at Apply;
+usage remains stale without numerical forecasts until a new observation. The
+requested target is never assigned optimistically. A fresh watch snapshot or
+an account listing with the selection field can confirm the recorded global
+selection and mode. Read the cached listing automatically if collection is
+stopped or the restarted watch fails during startup. In the compact result,
+an explicit read compares an
+unambiguous recorded account and mode with the operation's target. Report a
+match, a different recorded selection with its account and mode, or an
+unverified selection. For an unambiguous reading, explain the observed mode’s
+effect on new and running sessions. Keep this feedback separate from the CLI's
+Apply and resident reports. Scheduled watch snapshots do not complete the explicit read.
+A default watch snapshot and account listing can
+provide the CLI's saved-credential classification when available. In-memory tests
+and renders use fixtures. Real-account switching and restarts have separate
+acceptance checks.
+
+## Subsequent management
+
+Resident collection and forecast controls follow [Collection and forecasts](#collection-and-forecasts).
+
+The activity priority is recorded in [Approval — existing session visibility priority (2026-11-17)](../docs/ROADMAP.md#approval--existing-session-visibility-priority-2026-11-17).
+Connection provenance and session/account association remain explicit; an active
+account or matching directory alone is not evidence of a session's login.
+The Claude Tool panel distinguishes fictional, empty, partial and unavailable
+session results and keeps process status and job lifecycle separate. In the
+fictional Tool view, the session card opens the latest saved action in the same
+management window. Its card leads with the short work location. Process status
+and job state stay visible, and the observation-details control opens the full
+paths, identifiers, candidate source and observation time. The action history
+expands on demand. The process tab shows
+observations for the same session and labels the observation times. Back returns
+to the card and restores the opening control's focus.
+Supported integrations must establish what existing-session state they can
+observe before presenting it. Session context usage stays separate from
+subscription quota and credential health.
+
+The Codex management section has an in-memory source selector, defaulting to the
+managed server, and a separate explicit manual session-read action. The managed
+source uses fixed `kae sessions codex --json`. Opening the window, selecting an account,
+changing the project, reading other management information and quota ticks do not
+invoke it. Disable concurrent session reads and reads during switch Apply or
+collection drain. Initialization may cause upstream network access or login
+reload/refresh; show that notice immediately before the action. Keep the
+source scope concise beside the selector. Put the full provenance and limits
+in a disclosure after the results. The CLI owns the socket,
+protocol and resource checks in [Existing Codex session observation](../docs/SECURITY.md#existing-codex-session-observation).
+The scope is one real-home managed server, excluding standalone terminal and
+embedded desktop servers. Current recorded selection is separate from these
+observations and never establishes their actual login.
+
+Show thread ID, separately supplied session-tree ID, allowlisted runtime status
+and flags, working directory and observation time in the existing management
+scroll surface, with compact semantic status indicators. Actual authenticated
+account stays unknown. Available empty, partial/truncated, unavailable and
+unsupported results remain distinct. Keep prior successful rows after a failed
+refresh only with their original time and an explicit stale/failed indication.
+Name the unavailable source. A failed refresh with retained managed rows
+reopens the existing source and retry controls while keeping list focus.
+When a managed read is unavailable or unsupported and inherited Herdr launch
+context is present, offer a direct action to select Herdr and read its caller
+pane. The read validates the caller. Use the same source change behavior as
+the selector and keep focus on Herdr.
+Use the same short local observation time in the list, session details and
+embedded activity header. The tooltip and accessibility description retain the
+full date and time in the device's time zone.
+Do not persist results or use them in quota forecasts. Cancel/invalidate pending
+reads on Apply, Demo and Close; reject superseded callbacks. Worker completion
+must not wait for the UI publisher while Close waits for worker completion.
+
+Selecting Herdr performs no read. Its explicit action uses fixed
+`kae sessions codex --source herdr --json` and a separate strict decoder for the
+CLI's current-caller report. Capture the launching process's expected session ID
+once; require the returned reference to match it. Reuse genuine inherited caller
+context only, with no caller transfer into an existing resident app. A normal
+desktop launch without that context shows an unavailable-context notice; it does
+not discover another pane or fall back to the managed server. The CLI owns full
+context, socket and ownership validation. A direct executable launch from the
+exact task is the bounded positive path under
+[the source integration work](../docs/ROADMAP.md#explicit-herdr-current-pane-source).
+
+Changing source invalidates pending reads and clears the previous source's rows.
+Failed refresh retention is limited to the same source and launching context.
+Herdr rows show their supplied session reference, Herdr-reported status, directory
+and observation time; they never become managed thread IDs or Codex approval
+flags. After one minute, mark the status as an older observation in the list,
+details and open activity header. The redraw uses retained data and preserves
+the independently checked saved-activity binding.
+Authentication stays unknown. This is manual observation, not automatic
+monitoring or evidence that an account switch reached the running session.
+
+## Activity timeline and summaries
+
+The [activity timeline work](../docs/ROADMAP.md#activity-timeline-and-local-summaries)
+owns source activation and acceptance. Show the latest activity compactly and
+expand a session's chronological actions on demand. Group repeated reads and
+searches, but preserve failures, supplied input requests, agent boundaries and
+observation gaps. Keep original event time distinct from collection time.
+The current Codex digest counts open the corresponding tool category. Keep
+gaps and explicit results visible in a filtered list and provide a way to show
+all records. If a refresh would hide the focused record or the row behind an
+open detail, clear the filter so that the same record remains reachable.
+The saved-record detail leads with its tool category and record kind, and marks
+the record time unknown when only observation time is available.
+Agent-authored progress, observed actions and generated summaries have distinct
+labels; none establishes the running session's authenticated account.
+Each record button's accessible name includes the displayed record or observation
+time, so repeated actions remain distinguishable to assistive technology.
+
+For AI summaries on macOS, prefer the available Apple on-device model through
+Foundation Models. [GPT‑6 Luna](https://learn.chatgpt.com/docs/models) (`gpt-6-luna`)
+through Codex signed in with ChatGPT is an explicitly selected alternative. A
+local error leaves the model selection unchanged. An unavailable model leaves
+the observed timeline usable. Model output does not set execution, completion,
+approval or test-result state. Bound and coalesce requests, skip unchanged
+inputs and reject late results from a superseded session or input generation.
+Measure the helper and shared model-service costs separately; helper RSS is not
+total model memory.
+
+The fictional model comparison defaults to the on-device model even when the
+test connects a Luna provider. Selecting a different model clears the earlier
+task label and cancels pending generation. The cancel control keeps the selected
+model and restores focus to generation. Luna receives only operation types and
+generated ordinals. The fictional preview exposes generation status and the
+result as status text. A Luna result identifies its model and Codex connection in
+the tooltip and accessibility description. Current-caller task labels identify
+the on-device source in the same places.
+
+The standalone current-records pilot offers Luna only with a pinned guard
+binary and model catalog. The on-device model stays selected initially.
+Choosing Luna shows the destination and the input fields before generation.
+One ephemeral `codex exec` uses an empty working directory and a read-only
+descriptor bound to the current Codex login file. The guard checks the complete
+outbound inference request before dispatch, and the app verifies the returned
+label against its supplied ordinals. See the
+[guarded transport trial](../docs/ACCEPTANCE.md#guarded-signed-in-luna-transport-2026-11-25).
+
+Use fictional events to establish the projection and summary behavior first.
+Real source selection, permitted content fields, continuous collection and
+retention require their own bounded source contract. The existing manual
+session observers and project-local lifecycle trial remain separate sources;
+this design does not enable transcript reads or server creation.
+
+### Session sources and activity correlation
+
+The standalone Claude list can display an explicitly supplied metadata
+snapshot with reported locations and statuses. Label its time as import time.
+Filter the imported rows by their reported working directory. The snapshot
+requires its own verified launch binding before offering saved activity.
+Use the short location in each row. Number repeated location names in snapshot
+order, and keep those numbers when filtering. Use the same name and number on
+the location disclosure, which shows the full reported path and stays attached
+to the row while filtering.
+The connected Sessions tab can display the same bounded list via stdin.
+Give a supplied list the Claude tab as the default when no tool is selected.
+The connected app accepts both launch options with one object containing the
+parent descriptor and the supplied array. Show the parent card above the
+snapshot. Offer saved activity exclusively on the separately bound parent, even
+when a reported row has the same session UUID and working directory.
+The Herdr parent descriptor also accepts three reduced status-line fields as
+its binding. Check the complete UUID, original project directory and exact
+transcript path against independently supplied launch evidence.
+
+The target view lists sessions with their observed status and opens the saved
+activity for an explicitly selected session. The [managed-server and current-pane
+observers](../docs/CLI.md#kae-sessions-semantics), current-caller Codex records,
+and fictional Claude timeline retain their existing entry points. An integrated
+view requires the [integration checks](../docs/ROADMAP.md#session-source-integration-checks).
+Expanded live reads require separate source-specific approval covering scope,
+fields and lifetime.
+
+Open sessions from the overview into the Tool tab. Use the current Claude or
+Codex filter as the initial tool when available. The explicit [supplied Herdr
+observation](README.md#selected-claude-parent-pilot) appears in the Claude tab of
+the connected overview. When the Sessions shortcut lands on that observation,
+open its disclosure and focus the saved-activity action when available.
+Opening Sessions shows the observation without reading the transcript.
+The parent and direct-child views share the standalone
+entry's verified binding, one-child allowance and dismissal rules. Present the session list before
+tool locations. A managed Codex list with multiple observations can be filtered
+locally by reported working directory or thread ID. Prioritize reported waits
+and keep the observation's row order when its wait indicators expire. After a
+managed observation arrives,
+put source selection and refresh behind a disclosure. Keep observation time,
+coverage and refresh errors visible. Show the connection warning before the
+explicit read action whenever it is available. Entering from the waiting count
+shows all observations. Preserve the filter on detail return when the exact
+row still matches. Select a Codex row to inspect its work location and observation
+in the same management window. Managed subagent rows use the reported child
+working directory name and an abbreviated thread ID. If the directory is
+unknown, use the abbreviated ID alone and keep the full ID accessible.
+The accessibility description includes the full reported working directory.
+The fictional Claude list also filters by displayed work name or session ID.
+Returning from its timeline restores the filtered list and the chosen action.
+The fictional Claude activity keeps the chosen
+row's short location and process observation above both activity tabs. The
+location and status tooltips carry the full path and the observation source.
+The adjacent observation-details disclosure exposes both from the keyboard.
+The fictional refresh keeps the selected tab when the verified launch and
+conversation still match. Preserve saved detail while its evidence is unchanged.
+If the same launch reports a new conversation, discard prior activity and
+return focus to its new row. Mark any retained older pane observation in the
+collapsed list. Process observations require their own originating launch.
+The Codex detail wraps the project heading and shows the work theme and
+observed status near the top. Keep the saved-activity action above the collapsed
+Session identifiers disclosure. It reveals the full thread or session reference,
+the session-tree ID when supplied and the reported working directory.
+Within the embedded history, Back and Escape go from a
+record's details to its activity row, then from the activity list to the session
+details. Returning to sessions restores the list scroll and row focus. Returning
+from a direct waiting-session entry reveals the focused row in the list.
+Returning to the overview restores the previous filter, account and
+opening control, or the Sessions action when a wait expires. A completed
+session observation keeps its original time and expiry across close, hide or
+minimize, including when it reported zero waits. Hiding or closing cancels a
+pending read and dismisses saved activity. Session and saved-activity reads keep
+separate observation times. Navigation does not request session data. Overview activation retains its cached-account
+refresh rules.
+
+| Tool | Session listing and status | Herdr | Saved activity |
+|---|---|---|---|
+| Codex | Observe loaded threads in the existing real-home managed app-server, including reported approval and input flags. | Use the validated current caller pane's session reference and Herdr-reported status when present. | Render supported records from the identity-bound rollout JSONL. The live trial remains scoped to the app's launching session. |
+| Claude | Use `claude agents --json` in a verified configuration root to list supported interactive and background sessions when the source is ready. | Use the pane's full Claude session UUID, reported working directory and status when available. | Resolve one exact project JSONL in the known launch root and verify embedded identity before projecting supported activity. |
+
+The [selected Claude parent pilot](README.md#selected-claude-parent-pilot)
+opens Management with one supplied observation. Saved activity requires a
+verified launch binding. The supplied state and timestamp remain visible if
+the selected saved activity is unavailable. In parent and direct-child activity,
+show counts within the retrieved records and let the user filter by operation
+type. Keep the parent filter when returning from the child. Its redaction and disposal rules follow
+[Claude parent saved activity pilot](../docs/SECURITY.md#claude-parent-saved-activity-pilot).
+
+Correlate by tool, verified identity scope and an exact comparable identifier.
+For Claude, two observations can share a row when the full session UUID matches
+and both refer to the same verified scope. A background job's short ID identifies
+the job. For Codex, a thread ID identifies a conversation and a session-tree ID
+may identify several threads. Attach a pane or log to a thread only when the
+source supplies the thread identity or an independently verified binding.
+Matching a session-tree ID alone does not identify an individual thread. Keep
+ambiguous or unmatched observations separate. Working directory, pane title,
+account selection and timestamps do not establish identity or authentication.
+
+Keep the source, observation time and freshness with each status. If reports
+conflict, expose both with their provenance. A missing source says nothing
+about another source's status, and missing history leaves the status visible.
+The fictional Claude management view exercises this correlation. Its observation
+disclosure signals a conflict and shows each report's status, source, observation
+time, freshness and available waiting reason. The selected row keeps its context
+when a saved history or process timeline is unavailable.
+The collapsed fictional list keeps the session rows and the empty or partial
+state visible when applicable. Success and login/scope notes are available
+through the observation-details control when the list can be expanded.
+The identified demo row uses the same project and work name as its saved and
+process timelines. The activity control's accessible name includes that work
+name. Rows without the matching fixture scope, UUID and directory keep their
+own location label.
+Hiding the macOS application or minimizing the management window dismisses the
+selected fictional Claude activity. Restoring the window returns focus to the
+session row that opened it.
+The macOS Claude exact-file fixture reader takes an explicitly supplied
+configuration root, project component, full UUID and launch directory. It opens
+one owned regular JSONL with strict no-symlink checks, revalidates its file stamp
+across the bounded read, and uses the existing saved record projection. Other
+project files remain outside the selection. An oversized transcript can use a
+separate recent projection of complete rows within the byte and line limits.
+The recent projection requires the selected UUID and launch directory on both
+records of a pair, retains their original times, and reports partial coverage.
+An oversized complete line is checked for valid JSON and conflicting scope.
+Its operation fields are skipped, and only records after that line can pair.
+A standalone parent can use the same projection for a complete file within
+the read budget when one of its lines exceeds the line limit.
+If the newest segment yields no events, independently verified earlier requests
+can appear with their recorded times and no outcome.
+Invalid or conflicting complete lines in the retained suffix make the result
+unavailable.
+Its row IDs use absolute byte positions and content-block indices. These
+fixture readers remain separate from live acquisition.
+The [approved one-session pilot](../docs/ROADMAP.md#approval--one-session-claude-saved-activity-pilot-2026-11-21)
+uses an isolated macOS prototype. Verify launch-root and project binding
+independently of the transcript before connecting it. Keep the acquisition
+bound to its selected view and reject publication after the view is dismissed.
+The standalone entry also checks the supplied reduced Claude status line against
+independently verified launch fields. It uses the exact parent view with an
+unknown process state and leaves child acquisition to the Herdr trial.
+Saved tool events retain their own recorded times, and a saved response alone
+does not establish a successful command or a completed task. The parent entry
+reads the selected parent. The separate [direct child trial](#subagent-activity)
+requires an explicit action within that view.
+Keep the process observation visible when a supplied binding is absent or
+does not match, with a distinct reason for each. A verified read with no
+supported operations has its own empty state.
+Show the descriptor's optional display project label on the supplied parent
+row and in the parent and direct-child timelines. Keep it separate from
+launch identity, and keep source and transcript paths out of the timeline.
+Both views fold adjacent recorded responses of the same read or search type
+within one turn. Show the count and recorded time span with keyboard access to
+each original record. Keep errors, other actions and records without outcomes
+visible as individual rows. Break groups at gaps or delegation records.
+
+In the macOS management detail, the Herdr current-caller row can explicitly
+open the existing current-caller records when its validated reference matches
+the captured Codex launch identity. Use the launch store already resolved by
+the current-caller reader. The row never supplies a path or chooses a file.
+Keep the Herdr observation visible during the read and when history is
+unavailable. The operation records retain their own source and times. Closing
+or hiding the view disposes the reader under the current-caller rules.
+When the managed server is unavailable or unsupported, Sessions can open the
+launching Codex session's saved records on an explicit action. The exact
+captured caller supplies the binding. Escape returns to Sessions and restores
+focus on the action. Work-name generation stays with the dedicated and matched
+Herdr views.
+
+### Return to a running session
+
+Put the return action on the session row and in its timeline header. Label it
+with the destination, such as “Show in Herdr” or “Show in Ghostty”. Offer it
+when the session resolves to one verified live destination. If that destination
+has closed or changed, explain why the action is unavailable and keep the saved
+timeline accessible. The project-folder action remains a separate control.
+
+Use the session source for identity and reported activity. Use process metadata
+to verify liveness and locate the terminal. Read the owner, start time and
+controlling TTY for the supplied local PID. Keep PID and start time together
+once the source confirms the process binding. Revalidate both the binding and
+destination when the user clicks. In Herdr, verify the recognized agent in a
+pane on the verified server. In a standalone terminal, match the exact TTY in
+an existing tab or split. On macOS, require a same-user process in the TTY's
+foreground process group and match the terminal's character-device identity
+to the process's controlling TTY. A matching process still needs a fresh source
+conversation and a verified terminal destination before activation.
+The action brings the existing
+destination to the front. See the
+[return-to-session checks](../docs/ROADMAP.md#return-to-session-checks).
+
+### Native workflow entry points
+
+- A configurable global shortcut opens the existing compact panel. If the
+  fresh Codex wait count is actionable, focus it so Enter or Space opens the
+  existing observations. Other views, including a switch review, keep their
+  ordinary shortcut behavior.
+  Keep the selected account and project stable as focus moves among apps.
+  App settings reports the registration or desktop assignment for a shortcut
+  requested at launch.
+  [MyGo launchers](https://mygo.run/docs/launchers) documents the native
+  shortcut and panel pattern.
+- Add a candidate menu-bar indicator when a fresh observation reports any
+  approval or input wait. In the panel, show the observation time and a short
+  list of affected sessions with their reported wait reasons. The count links
+  to all observed rows. Each displayed wait opens that session's detail
+  from the current observation. Returning restores the row's focus or falls
+  back to Sessions when the row leaves the preview.
+  Treat missing or stale evidence as unknown. The indicator
+  complements the direct keyboard route and can be evaluated without a banner.
+
+#### Deferred workflow candidates
+
+- Prototype a single “Return later” session target. Keep its identity when
+  the user opens other apps. Reopening the panel highlights the saved row and
+  offers the existing return action when the destination is still verified.
+  An ended or replaced session opens its saved activity where available.
+- Offer optional macOS notifications for a newly observed input or approval
+  wait, a quota threshold crossing, or a known authentication expiry. Use a
+  neutral preview that identifies the event type. A click opens the relevant
+  kagikae row and checks its current state. Use one notification per transition
+  and group related events. [Lunavect](https://github.com/lovach/Lunavect)
+  illustrates some of these events, and
+  [MyGo desktop APIs](https://mygo.run/docs/native#notifications) describes
+  grouping and notification click handling after launch.
+  Compare global alerts with an explicit one-shot “Notify me when this session
+  next needs input” action, armed for a new observed transition on that session.
+- Evaluate App Shortcuts for “Show sessions waiting for me” and “Show usage
+  and reset times” after the corresponding app views are stable. Use the
+  same view routes from Spotlight and Shortcuts.
+  [Apple's App Intents session](https://developer.apple.com/videos/play/wwdc2025/260/)
+  covers these system entry points.
+- Evaluate a desktop widget for a chosen account's current windows, reset
+  times and observation age. Feed it a compact projection of the existing
+  snapshot. [CodexBar's WidgetKit design](https://github.com/steipete/CodexBar/blob/main/docs/widgets.md)
+  uses a packaged extension and a shared snapshot.
+
+Use the [native workflow checks](../docs/ROADMAP.md#native-workflow-candidates)
+to decide which candidates to adopt.
+
+### Subagent activity
+
+For Codex and Claude, show a compact subagent section under the parent session.
+Each child row shows the delegated task label or role when available, the
+latest supported status or outcome, and its time and source. Keep the parent
+timeline readable during parallel work. When an approved activity source is
+available, the child view shows its own activity and place in the parent chain.
+Use a generic label when the task name is unavailable. Distinguish a recorded
+delegation, an observed child state and a reported result. A missing end record
+leaves the outcome unknown.
+In Claude saved work, a matched `Agent` or `Task` response with
+`status: async_launched` and an agent identifier records the launch.
+Show the launch with an unknown outcome. Adjacent matched request and launch
+records share one row with separate times in its details. If other records
+come between them, keep their timeline positions. The launch references the
+projected request without carrying the provider's child identifier or result text.
+In fictional parallel work, the Codex session tree and Claude saved work,
+keep the parent visible and collapse its subagents by default. Show the count
+of direct children for each delegation level. A collapsed section names the
+child branch containing a recorded input request. If several child branches
+contain requests, show their count. The accessibility description identifies
+these as recorded requests.
+Expanding a child opens its own recorded actions. Closing a section containing
+the selection returns the topic target to its parent.
+In the embedded Claude saved-work view, Escape returns from record details
+to the originating row. In the list, it collapses the open actions on the child
+whose disclosure or action has focus. Otherwise, it collapses the selected
+child's open actions. Focus returns to the collapsed child's disclosure.
+A child disclosure pairs the latest recorded status or
+outcome with its timestamp and can wrap at narrow widths. When all descendants
+share the default partial-coverage marker, show that coverage once on the
+top-level subagent disclosure. Retain each child's coverage in its accessibility
+description. Individual history warnings stay on their cards.
+
+Associate a child through supplied, verified identifiers or an explicit
+delegation link within the source's identity scope. A pane, name or nearby
+timestamp cannot establish parentage. The fictional Codex app-server tree
+groups supplied `thread/read` summaries by exact `parentThreadId` matches
+within the example. Each card shows the observed session state and time.
+The example has no action history or outcome data.
+
+Managed Codex list rows mark a validated subagent and count its observed
+direct children when present. The count uses the whole observation before
+applying the search filter. The row's accessibility description includes the
+same relationship. When observed threads share an ID suffix, extend their
+abbreviations using the whole observation so filtering preserves each label.
+In the managed Codex session detail, show a collapsed subagent section when
+the same observation contains an eligible direct child of the displayed thread.
+For a fresh observation, its heading counts direct children waiting for
+approval or input. Each child keeps its observed reason, status and time.
+Opening a child leads to its metadata detail. Show the subagent role under
+the linked child's project heading.
+Returning to the parent opens its subagent section and restores focus to the
+child action. Distinguish opening the parent from returning to the list.
+The parent action exposes the destination's working-location name when
+available and the thread ID in its tooltip and accessibility description.
+A missing link leaves the row
+independently visible. The [parent relationship decision](../docs/ROADMAP.md#approval--parent-relationships-in-the-codex-observation-2026-11-22)
+governs this metadata route. The manual managed-server read uses the [CLI
+opt-in](../docs/CLI.md#session-observation-json). Opening the section reads
+from the observation already in memory.
+
+In the Claude parent Management trial, verify the recorded delegation before
+showing a direct link. Render the ordinary recent parent projection while a
+longer approved read supplies delegation evidence. If the stamped parent exceeds
+the proof size limit, leave its recent records readable and mark subagent links
+as unverified with the reason in help. Opening a link consumes the
+trial's single child selection and verifies the child's identity. Show the child's
+own reduced records with the selected child number and recorded delegation time.
+Keep the Herdr status and observation time on the parent view. After Back, the
+subagent disclosure shows that the one read was used.
+Mark the Herdr status as an older observation after one minute in both the
+parent entry and its saved activity. This update only redraws the status.
+Closing the application waits for canceled parent and child reads to exit.
+The reads signal completion before queueing their final results for the UI.
+Back returns to the parent and restores focus in the child
+section. When the child is unavailable, keep the parent
+reachable. Give a specific explanation when the parent transcript's metadata
+confirms a change during child selection. The [Claude pilot source and lifetime rules](../docs/SECURITY.md#claude-parent-saved-activity-pilot)
+govern this single-child trial.
+
+The Claude fixture projector accepts
+complete, bounded transcripts supplied by the caller. It checks each link
+against the spawner's launch and the child messages' session UUID, actor
+identifier, launch directory and sidechain marker. API trace records do not
+contribute tool events. For a nested fixture, the caller supplies the sibling
+transcripts in the same scope. The saved-work preview projects both sibling
+branches from their supplied records. A competing grandchild claim from the main
+transcript or a sibling with a verified launch suppresses the grandchild.
+A supplied sibling whose root launch claim or transcript cannot be verified
+also leaves the grandchild unresolved. The independently verified direct child
+remains visible. Each child view uses a reference derived from its spawner's
+projected request and shows its own activity with partial coverage.
+The accessible name of a nested disclosure includes its spawner.
+Opening live child transcripts or consuming additional provider events
+requires source-specific approval and verification.
+
+### First activity slice
+
+The first runnable activity view is an explicitly fictional preview, separate
+from the real quota overview and existing session observers. Its deterministic
+projection lives in `internal/activity`; native presentation adapts that projection
+without a transcript reader, provider registry or account association. Session
+identity includes source and identity kind as well as ID. Supplied parent/actor
+relationships govern grouping; names, working directories and account labels do
+not establish those relationships.
+
+Pair action starts, polls and finishes only by supplied action identity within
+the same actor/session. Consecutive reads/searches may be collapsed, with failures,
+input requests, gaps and uncertain actor/turn boundaries remaining visible.
+Preserve source order. Missing original timestamps display the observation time
+as an observation, not as execution time. A command's exit code does not establish
+task completion or a test-suite result. Agent reports remain labelled reports.
+
+The manual Apple topic action passes only versioned, preselected descriptors
+(`id`, `kind`, `label`) to an owned Swift helper. Session identity, timestamps,
+results and raw progress text stay out of that private helper request. Initial
+bounds are 32 descriptors, 96 runes per label, 32 KiB stdin and 8 KiB stdout.
+Accept a single strict response with a short topic and unique evidence IDs from
+the submitted descriptors. Fixed helper-availability reasons are separate from
+generated text. Reject malformed replies, including a topic that contains a
+generated action ordinal.
+
+Use one synchronous bounded executor at the runner boundary. The preview owns
+one in-flight manual request, cancellation/generation checks and the last input
+fingerprint/result. Session/input changes cancel and invalidate old output;
+unchanged successful requests reuse the last result; errors and unavailability
+remain manually retryable. No resident scheduler or cloud fallback
+is part of this slice. The signed app bundles the helper when built with
+Apple SDK 26 or newer. The fictional view verifies the owned bundled executable
+against the build digest on each request. A missing helper or unavailable Apple
+model leaves the observed timeline usable. The development preview also accepts
+an explicit helper path. The bundled helper follows the application's English
+or Japanese language selection. The helper uses installed Apple tooling and the
+normal CLI dependency graph remains unchanged.
+
+### Original progress trial
+
+The isolated manual original-progress window follows
+[One-shot original progress display](../docs/SECURITY.md#one-shot-original-progress-display).
+It keeps agent-authored reports visually separate from observed tool records and
+labels their outcomes unverified. Show the latest report in the compact view and
+allow the remaining reports and full text to expand on demand. Preserve literal
+text and negation; a report is not evidence of execution or completion.
+
+Its entry owns one read and one transient window, with no model helper or refresh
+action or account/session switching control. A hidden or closed window disposes
+that lifetime; any future integration must also dispose it before switching, as
+required by the linked security contract. Keep unavailable and zero-report states explicit; neither causes a second read. The production
+current-record window and resident collection remain separate.
+
+### Current-caller tool records
+
+The resident overview action and standalone `--activity-current` open a separate
+window and resolve its caller before its first read. The macOS management entry
+captures and validates the inherited identity and declared store path at launch
+with a Herdr caller and CLI connection. It first opens the store on an explicit
+saved-activity action in that caller's list row or session detail. The list
+action is a separate control beside the inspection row. Both open the same
+activity view, whose Back action leads to the corresponding session detail.
+These views follow the same
+[Current Codex saved-event trial](../docs/SECURITY.md#current-codex-saved-event-trial)
+and reuse its controller. The inherited `CODEX_SESSION_ID` and `CODEX_THREAD_ID`
+must both be present and equal. Account selection and ordinary management
+navigation do not open the store or read activity records.
+The managed list and detail offer the same explicit action for a fresh exact
+thread match when the captured caller store matches the CLI's declared default
+Codex home. The list action opens the activity directly, and Back leads to the
+matching detail. Managed status and saved work retain their respective sources.
+An expired or replaced observation closes the attached view and invalidates
+its action. The managed path uses only the neutral saved-record projection.
+The separate window reacquires on activation, every 15 seconds while focused,
+and on manual refresh. Automatic updates pause during work-name generation and
+while a generated label is shown. Resume updates clears the label, refreshes the
+records and restores automatic updates while the window has focus. Blur stops
+the timer. Hide, minimize and close dispose the source. The management entry
+refreshes explicitly. Coalesce concurrent reads through publication.
+The [refresh handoff decision](../docs/ROADMAP.md#approval--current-record-refresh-handoff-2026-11-18)
+governs replacement reads. Keep the previous projection and working location
+visible with an explicit previous-records/refreshing status until publication.
+Resolve selected details by the validated source-record key against each new
+projection; a missing key closes the detail and focuses Refresh. Retain numeric
+scroll offsets, without promising pixel anchoring after leading records expire.
+An unavailable replacement clears retained records, selection and working location.
+If the reader rejects its binding, disable Refresh in that view. Focus the
+return action in a resident or inline view and the context disclosure in a
+standalone window. A new explicit open verifies the source in a fresh lifetime.
+
+The observed caller is the app's inherited launching Codex context, independently
+of the selected quota account or whichever agent is currently focused. Missing
+context opens an unavailable view without discovery or fallback. A repeated
+explicit open focuses the existing visible activity window. Hide, close, return
+to the overview and app quit dispose its controller/source and clear retained
+records and working location; reopening creates a fresh lifetime. Return preserves
+the overview's account, filter and scroll and restores its activity action focus.
+Before Apply, dispose and drain the activity view along with the existing reads.
+New activity opens stay blocked throughout switch drain and execution; this entry
+does not bypass the manual-read guard. The standalone entry remains available.
+
+Tool request and response records are neutral observations with fixed operation
+categories. They have no command phase or result. A response does not become a
+finished command, test result or completed task. Unknown/code-mode contents stay
+unclassified. Pairing a validated call reference may transfer only its fixed
+category to a response; references do not leave the source boundary. Source
+timestamps label record time, separately from collection time. Exclude these
+records from the existing action-only model descriptors.
+In a paginated Codex rollout, a same-thread structured `FileChange` completion
+can also supply a neutral edit record. Keep one per item ID and prefer a prior
+direct edit request. File paths, contents and outcome are outside this projection.
+A same-thread structured `CommandExecution` completion with a matching status
+and exit code shows the recorded command result under Commands. Keep one
+outcome per item ID. A process exit does not identify the command or establish
+a test result.
+A same-thread structured `SubAgentActivity` item appears under agent coordination
+as a lifecycle notice, distinct from the tool call and response. Show recorded
+starts, interactions, interruptions and completion notices in source order.
+Completion describes the notice Codex recorded. Each row shows its recorded
+time and the common coverage warning remains visible.
+The [local work-name trial](../docs/ROADMAP.md#approval--current-codex-local-work-name-2026-11-22)
+uses the same bounded projection in the dedicated current-caller window and
+in saved activity explicitly opened from the verified Herdr caller.
+The user selects the generation action. The [bundled Apple helper](#first-activity-slice)
+receives bounded descriptors under the
+[saved-event input and lifetime rules](../docs/SECURITY.md#current-codex-saved-event-trial).
+Use explicit file targets from recognized tool requests. Missing targets leave
+the category available. If every descriptor contains only its operation
+category, explain that the work subject is unknown without starting a model
+request. Prefix a verified file whose name matches its operation category with
+`./` in the descriptor so it remains distinguishable. Place the generated label
+under the working-location heading and retain its AI attribution in record
+details. Place the generation control with the working location in the records
+overview. Explain a missing helper in the record information disclosure and
+show model or language availability beside a requested generation. Keep
+observed records and outcomes separate.
+While generation runs, offer a keyboard-accessible cancel control beside its
+status. Cancel discards any late result and returns focus to the generation
+action. Leave the loaded timeline available.
+When a saved-record read succeeds without a usable task subject, distinguish
+an empty tool list from records whose subject is unknown. If refresh removes the focused action,
+move focus to the record information control. Include the reason in that
+control's accessible description.
+Saved-record timestamps use the device's local clock. Short timestamps include
+the date when it differs from the observation date.
+
+Observed records show the fixed current-session name, category, record kind,
+permitted times, explicit command exit codes and working-location metadata.
+Classify exact supported tool names in either qualified form or the separate
+`namespace` and `name` fields used by Codex. An unrecognized namespace leaves
+the request in the remaining-record group.
+Keep raw tool names, saved-event source paths,
+session/call identifiers, arguments, output and unprojected metadata private.
+Group current activity records behind one disclosure without asserting semantic work
+boundaries. In the collapsed view, the last supported record in source order
+opens directly. The detail header's Back action and Escape return to the
+record list and restore focus to the originating card or row. The view counts
+records by reading/search, editing, commands, agent coordination and remaining
+records (unclassified code and other tools). Commands include structured
+outcomes. Agent coordination includes lifecycle notices. Selecting a count
+filters the list and keeps gaps and failures visible. Closing that list with the
+disclosure or Escape restores focus to the count that opened it. If an update
+removes a focused count, focus moves to the disclosure or Refresh. A record with no original time
+has an unknown time. Counts describe records in the loaded range. The full list
+keeps source order and gives consecutive neutral records of the same supported
+category a shared heading. Outcomes stand on their own. Each record remains
+directly openable. Gaps and unclassified records interrupt a group. When the helper is
+unavailable in the app, show a compact missing-theme label beside the
+working-location heading. Keep the full context
+explanation in the information disclosure and observation gaps visible when
+collapsed.
+Real-record details show the restricted projection. Authentication remains
+unknown. Command outcomes require an explicit structured exit code. Missing or
+failed reads never show fictional data or relabel a retained record as fresh.
+
+Keep source acquisition in a source-specific module and the event projection
+free of I/O. Use read-only, current-UID checks, strict no-symlink opens and
+before/after directory/file binding validation. On macOS the standard-library
+open can use the SDK's `O_NOFOLLOW_ANY` flag; an unsupported flag fails closed.
+Do not substitute `os.Root` containment for strict nofollow or add an open
+fallback. Other platforms remain unavailable until equivalent checks exist.
+Bound enumeration, header, tail and individual records. Select the latest
+complete records within the bounded tail, preserving their source order. Apply
+the [saved-event retention limits](../docs/SECURITY.md#current-codex-saved-event-trial).
+Cap, malformed, oversized, unsupported and truncated input remain incomplete
+evidence.
+
+The indexed macOS trial is selected at bundle build time. The app checks
+the bundled helper against the signed helper digest linked into the executable.
+For each acquisition, it checks the declared index and sidecars and asks one
+bounded read-only SQLite connection for the exact supplied thread. It compares
+the path and SQLite data version before and after projecting the rollout.
+A detected pathname identity change or failed helper leaves the indexed
+source unavailable.
+The published view describes an observation during acquisition. A commit after
+the last sample can appear on a later observation.
+
+Bind the initially verified source once. Revalidate that binding on refresh;
+ordinary same-file append or unrelated directory entries do not change its binding.
+Rotation, shrink or ambiguity stops that source without selecting a replacement.
+Close cancels work, invalidates callbacks, drains the owned read without waiting
+for UI publication, and clears source records, selected details and file handles.
+
+#### Current-session working location
+
+The [recorded decision](../docs/ROADMAP.md#approval--current-session-working-location-2026-11-18)
+owns this additional display slice. Obtain `cwd` only from the selected source's
+identity-verified first session metadata. A valid absolute directory string may
+supply a short working-location name in the list and its path in the restricted
+detail view. Make the basename the prominent heading, including when no tool
+records are available. Put it before the latest saved record. Keep the
+launching-session scope and record count visible. Put the availability of
+project and theme, work purpose, boundaries, login and outcomes in the
+contextual help beside the heading or status. Include the working-location
+label in the parent record disclosure's accessibility description.
+Do not treat the basename as verified project identity, a source
+selection key, an account association or evidence of the current theme.
+Missing or invalid metadata leaves the location unknown.
+
+Do not resolve or inspect the reported directory, traverse its parents or read
+project files. Keep the location only in the open view's normalized in-memory
+state, clear it with replaced or unavailable readings, and discard it on close.
+Never log or persist it or pass it to a model. The location display adds no
+source fallback or background collection. The separate
+[local work-name trial](#current-caller-tool-records) uses the location only to
+compare it with the user's project root before including relative file targets.

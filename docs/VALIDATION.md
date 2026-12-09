@@ -26,7 +26,7 @@ subset (build, vet and `go test ./...`) on darwin/arm64 and linux/arm64
 [ROADMAP.md](ROADMAP.md) routes to per-step admission decisions; the workflow steps
 own their environment constraints.
 
-The [native quota prototype](../prototypes/quota-desktop/README.md) is a separate
+The [Desktop app](../desktop/README.md) is a separate
 Go module. Root Go package tests, vet and build do not cover that module; run its
 documented checks in addition when changing it. Headless UI tests and PNG renders
 do not establish native window, keyboard or assistive-technology acceptance.

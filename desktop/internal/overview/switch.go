@@ -1,0 +1,463 @@
+package overview
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
+)
+
+// Switcher delegates global account changes to the CLI's explicit use modes.
+type Switcher struct {
+	binary string
+	run    runner.SwitchRun
+}
+
+type switchMode string
+
+const (
+	switchShared   switchMode = ""
+	switchIsolated switchMode = "isolated"
+)
+
+type switchTarget struct {
+	Tool, Account string
+	Mode          switchMode
+	Restart       bool
+	KeepDesktop   bool
+}
+type switchAction struct {
+	Kind    string `json:"kind"`
+	Target  string `json:"target"`
+	Pointer string `json:"pointer"`
+}
+type switchResident struct {
+	Kind     string `json:"kind"`
+	Observed string `json:"observed"`
+	Outcome  string `json:"outcome"`
+}
+type switchOutcome struct {
+	Target                               switchTarget
+	Preview, Confirmed, Applied, Warning bool
+	Actions                              []switchAction
+	Residents                            []switchResident
+	SessionAdoptionUnverified            bool
+	ErrorCode                            string
+	Fragment, Home                       string
+}
+
+func NewSwitcher(binary string, run runner.SwitchRun) (*Switcher, error) {
+	if !absolutePath(binary) || run == nil {
+		return nil, runner.ErrSwitch
+	}
+	return &Switcher{binary: binary, run: run}, nil
+}
+
+// The CLI separates hyphen-leading tokens as flags, not account positionals.
+func (target switchTarget) eligible() bool {
+	return (target.Mode == switchShared || target.Mode == switchIsolated) &&
+		(target.Mode != switchIsolated || (target.Account != "." && target.Account != "..")) &&
+		(target.Tool == "claude" || target.Tool == "codex") && len(target.Account) <= 64 && safeName.MatchString(target.Account) && !strings.HasPrefix(target.Account, "-")
+}
+
+func (target switchTarget) managedRestart() bool {
+	return target.Mode == switchShared && target.Tool == "codex"
+}
+
+func (s *Switcher) execute(ctx context.Context, target switchTarget, preview bool) switchOutcome {
+	return s.executeWithStages(ctx, target, preview, nil)
+}
+
+func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, preview bool, onStage func(runner.OperationStage)) switchOutcome {
+	if !target.eligible() {
+		return switchOutcome{Target: target, Preview: preview}
+	}
+	if target.Mode == switchIsolated {
+		return s.executeIsolated(ctx, target, preview)
+	}
+	target.Restart = target.Restart && target.managedRestart()
+	result := switchOutcome{Target: target, Preview: preview}
+	args := []string{"use", "-s", "--json"}
+	if preview {
+		args = append(args, "--dry-run")
+	}
+	switch {
+	case !target.Restart:
+		args = append(args, "--no-restart")
+	case !target.KeepDesktop:
+		args = append(args, "--yes")
+	}
+	args = append(args, target.Tool, target.Account)
+	raw, err := s.run(ctx, runner.ReadRequest{
+		Binary:              s.binary,
+		Dir:                 filepath.Dir(s.binary),
+		Args:                args,
+		CaptureQuotaHandoff: !preview && target.Tool == "codex",
+		OnOperationStage:    onStage,
+	})
+	result.Warning = raw.Warning
+	if err != nil || ctx.Err() != nil || len(raw.Stdout) > 1<<20 {
+		return result
+	}
+	var report struct {
+		Schema    int             `json:"schema_version"`
+		OK        *bool           `json:"ok"`
+		DryRun    *bool           `json:"dry_run"`
+		Profile   json.RawMessage `json:"profile"`
+		ErrorCode string          `json:"error_code"`
+		Reason    string          `json:"reason"`
+		Results   []struct {
+			Tool            string           `json:"tool"`
+			Account         string           `json:"account"`
+			Driver          string           `json:"driver"`
+			Applied         *bool            `json:"applied"`
+			SessionAdoption string           `json:"session_adoption"`
+			Actions         []switchAction   `json:"actions"`
+			Warnings        []string         `json:"warnings"`
+			Residents       []switchResident `json:"residents"`
+		} `json:"results"`
+	}
+	if json.Unmarshal(raw.Stdout, &report) != nil || report.Schema != 1 || report.OK == nil {
+		return result
+	}
+	if raw.ExitCode != 0 {
+		if !*report.OK {
+			result.ErrorCode = switchErrorCode(report.ErrorCode)
+			if raw.ExitCode == 10 && result.ErrorCode == "unsafe_refused" &&
+				target.Restart && !preview && switchTurnRefusalLabel(report.Reason) != "" {
+				result.ErrorCode = report.Reason
+			}
+		}
+		return result
+	}
+	if !*report.OK || report.DryRun == nil || *report.DryRun != preview || !bytes.Equal(bytes.TrimSpace(report.Profile), []byte("null")) || len(report.Results) != 1 {
+		return result
+	}
+	row := report.Results[0]
+	if row.Tool != target.Tool || row.Account != target.Account || row.Applied == nil || *row.Applied == preview || row.Actions == nil || row.Warnings == nil || row.Residents == nil || !slices.Contains(map[string][]string{"claude": {"claude-file-patch", "claude-keychain-patch"}, "codex": {"codex-auth-json", "codex-keyring"}}[target.Tool], row.Driver) {
+		return result
+	}
+	for _, action := range row.Actions {
+		if !slices.Contains([]string{"json-pointer", "file", "keychain"}, action.Kind) || !safeSwitchText(action.Target) || (action.Pointer != "" && (!strings.HasPrefix(action.Pointer, "/") || !safeSwitchText(action.Pointer))) {
+			return result
+		}
+	}
+	for _, resident := range row.Residents {
+		if !slices.Contains([]string{"daemon", "desktop_app", "session"}, resident.Kind) || !slices.Contains([]string{"absent", "matches", "differs", "unknown", "present", "running"}, resident.Observed) || !slices.Contains([]string{"none", "planned", "restarted", "restart_unverified", "restart_failed", "restart_pending", "opted_out", "warned", "declined", "relaunched", "relaunch_failed", "quit_timeout", "quit_denied", "quit_failed"}, resident.Outcome) {
+			return result
+		}
+	}
+	result.Confirmed = true
+	result.Applied = *row.Applied
+	result.SessionAdoptionUnverified = result.Applied && row.SessionAdoption == "unverified"
+	result.Warning = result.Warning || len(row.Warnings) > 0
+	result.Actions = row.Actions
+	result.Residents = row.Residents
+	raw.ConfirmQuotaHandoff()
+	return result
+}
+
+func switchTurnRefusalLabel(code string) string {
+	switch code {
+	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled", "codex_turn_started":
+		return "switchReason:" + code
+	}
+	return ""
+}
+
+func switchErrorCode(code string) string {
+	if slices.Contains([]string{"error", "invalid_config", "auth_missing", "lock_busy", "unsupported", "cli_missing", "not_found", "permission", "secret_store", "unsafe_refused", "auth_unchanged", "usage", "cancelled"}, code) {
+		return code
+	}
+	return ""
+}
+
+func safeSwitchText(s string) bool {
+	return s != "" && len(s) <= 4096 && utf8.ValidString(s) && strings.IndexFunc(s, unicode.IsControl) < 0
+}
+
+func (a *App) switchTarget() (switchTarget, bool) {
+	if target := a.quickSwitchTarget; target != nil {
+		current, ok := a.switchAccountTarget(target.Tool+"/"+target.Account, target.Restart)
+		current.Mode = target.Mode
+		current.Restart = current.Restart && current.managedRestart()
+		current.KeepDesktop = target.KeepDesktop && current.Restart
+		return current, ok && current.eligible()
+	}
+	key := a.ManagementAccount
+	for _, row := range a.Accounts {
+		if row.key() == key && row.Tool == a.managementTool() {
+			target, ok := a.switchAccountTarget(key, key == a.switchRestartAccount)
+			target.Mode = a.managementSwitchMode
+			target.Restart = target.Restart && target.managedRestart()
+			return target, ok && target.eligible()
+		}
+	}
+	return switchTarget{}, false
+}
+
+func (a *App) switchAccountTarget(key string, restart bool) (switchTarget, bool) {
+	if !a.live || a.Switcher == nil || (a.loading && !a.trayQuotaPending) || a.failed {
+		return switchTarget{}, false
+	}
+	for _, row := range a.Accounts {
+		if row.key() == key {
+			return a.switchTargetForAccount(row, restart)
+		}
+	}
+	return switchTarget{}, false
+}
+
+func (a *App) switchTargetForAccount(row Account, restart bool) (switchTarget, bool) {
+	if !a.live || a.Switcher == nil {
+		return switchTarget{}, false
+	}
+	target := switchTarget{Tool: row.Tool, Account: row.Name, Restart: restart}
+	target.Restart = target.Restart && target.managedRestart()
+	return target, target.eligible()
+}
+
+func (a *App) invalidateSwitchPreview() {
+	if a.quickSwitchAuto {
+		a.quickSwitchTarget = nil
+		a.quickSwitchAuto = false
+	}
+	a.managementPlanDetails = false
+	a.quickSwitchDetails = false
+	a.quickSwitchReviewStale = false
+	a.switchGeneration++
+	if a.switchCancel != nil {
+		a.switchCancel()
+		a.switchCancel = nil
+	}
+	a.switchPreviewing = false
+	a.switchPlan = nil
+}
+
+func (a *App) setSwitchMode(mode switchMode) {
+	target, ok := a.switchTarget()
+	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || target.Mode == mode {
+		return
+	}
+	target.Mode = mode
+	if !target.eligible() {
+		return
+	}
+	a.invalidateSwitchPreview()
+	if a.quickSwitchTarget != nil {
+		a.quickSwitchTarget.Mode = mode
+		a.quickSwitchTarget.Restart = false
+	} else {
+		a.managementSwitchMode = mode
+		a.switchRestartAccount = ""
+	}
+}
+
+func (a *App) setSwitchRestart(restart bool) {
+	target, ok := a.switchTarget()
+	if ok && target.managedRestart() && !a.mutationRunning() && target.Restart != restart {
+		a.invalidateSwitchPreview()
+		if a.quickSwitchTarget != nil {
+			a.quickSwitchTarget.Restart = restart
+		} else if restart {
+			a.switchRestartAccount = a.ManagementAccount
+		} else {
+			a.switchRestartAccount = ""
+		}
+	}
+}
+
+func (a *App) previewSwitch() { a.startSwitchPreview(false) }
+
+func (a *App) startSwitchPreview(auto bool) {
+	target, ok := a.switchTarget()
+	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.accountInventory.watchConflict || a.switchPreviewing || a.Publish == nil {
+		return
+	}
+	a.invalidateSwitchPreview()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	a.switchCancel = cancel
+	a.switchPreviewing = true
+	a.quickSwitchAuto = auto
+	generation, switcher, publish := a.switchGeneration, a.Switcher, a.Publish
+	go func() {
+		result := switcher.execute(ctx, target, true)
+		publish(func() {
+			if a.closed || generation != a.switchGeneration {
+				return
+			}
+			current, ok := a.switchTarget()
+			if !ok || current != target {
+				a.invalidateSwitchPreview()
+				return
+			}
+			if ctx.Err() != nil {
+				result = switchOutcome{Target: target, Preview: true}
+			}
+			a.switchPreviewing = false
+			a.switchCancel = nil
+			cancel()
+			a.switchPlan = &result
+			if auto {
+				a.finishQuickSwitchPreview(target, result)
+			}
+		})
+	}()
+}
+
+func (a *App) applySwitch() { a.applySwitchPlan(false) }
+
+func (a *App) applySwitchPlan(inline bool) {
+	target, ok := a.switchTarget()
+	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.accountInventory.watchConflict ||
+		a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target || a.Publish == nil {
+		return
+	}
+	if inline {
+		a.quickSwitchPrevious, _ = recordedSwitchSelection(a.Accounts, target.Tool)
+	}
+	a.discardPrevious()
+	a.historyInvalid = true
+	a.foregroundAttempt = time.Time{}
+	a.advanceSwitchUsageCutoff()
+	a.rememberFutureSwitchUsage()
+	a.switchApplying = true
+	if a.CloseActivity != nil {
+		a.CloseActivity()
+	}
+	a.switchRunningTarget = target
+	a.switchStage = 0
+	a.switchTurnWaitSince = time.Time{}
+	a.switchResult = nil
+	a.invalidateSwitchPreview()
+	if a.quickSwitchTarget != nil && !inline {
+		a.focusTarget = quickSwitchBackKey
+	}
+	a.quickSwitchTarget = nil
+	a.CloseOverview()
+	a.DismissClaudeSessionSnapshot()
+	a.CloseManagement()
+	a.discardManagementReadings()
+	collectionState := a.collectionState
+	a.suspendCollection("switchPaused")
+	// Neither a plan nor a terminal CLI result proves current selection/auth.
+	if target.Tool == "claude" {
+		a.invalidateOrdinaryClaudeStore()
+	}
+	a.isolatedSelections = nil
+	for i := range a.Accounts {
+		row := &a.Accounts[i]
+		row.Active = false
+		row.GlobalMode = "unknown"
+		row.IsolatedAccount = ""
+		row.cliSelection = nil
+		row.Credential = ""
+		row.managedLogin = codexLoginObservation{}
+		row.SharedLoginObservation = nil
+		row.ReloginWarningStore = ""
+		row.ReloginBy = time.Time{}
+		row.Forecasts = nil
+	}
+	switcher, collector, publish, sessionDone := a.Switcher, a.Collector, a.Publish, a.sessionDone
+	var onStage func(runner.OperationStage)
+	if target.managedRestart() && target.Restart {
+		version := a.quotaSwitchVersion
+		onStage = func(stage runner.OperationStage) {
+			if stage != runner.CodexTurnWaiting && stage != runner.CodexTurnChecked {
+				return
+			}
+			publish(func() {
+				if !a.closed && a.switchApplying && a.quotaSwitchVersion == version {
+					if stage == runner.CodexTurnWaiting && stage != a.switchStage {
+						a.switchTurnWaitSince = a.Now()
+					}
+					a.switchStage = stage
+				}
+			})
+		}
+	}
+	go func() {
+		if sessionDone != nil {
+			<-sessionDone
+		}
+		if collector != nil {
+			collector.WaitStopped()
+		}
+		result := switcher.executeWithStages(context.Background(), target, false, onStage)
+		publish(func() {
+			if a.closed {
+				return
+			}
+			a.switchApplying = false
+			a.switchTurnWaitSince = time.Time{}
+			a.quotaSwitchVersion++
+			a.quickSwitchPrevious = switchTarget{}
+			a.advanceSwitchUsageCutoff()
+			a.switchRunningTarget = switchTarget{}
+			a.switchResult = &result
+			if a.collectionEnabled && a.collectionState != "demo" {
+				a.startCollection(true)
+			} else {
+				if a.collectionState == "switchPaused" {
+					a.collectionState = collectionState
+				}
+				if inline {
+					a.readForeground(true)
+				} else {
+					a.readOverview(true, overviewReadTray)
+				}
+			}
+			if inline && a.focusTarget == "quick-switch:"+target.Tool+"/"+target.Account {
+				a.focusTarget = "account:" + target.Tool + "/" + target.Account
+			}
+		})
+	}()
+}
+
+func (a *App) advanceSwitchUsageCutoff() {
+	// Readings carry wall times. A clock rollback must not move the cutoff back.
+	if at := a.Now().Round(0); at.After(a.switchUsageAfter) {
+		a.switchUsageAfter = at
+	}
+	for reading := range a.switchFutureUsage {
+		if !reading.at.After(a.switchUsageAfter) {
+			delete(a.switchFutureUsage, reading)
+		}
+	}
+}
+
+func (a *App) rememberFutureSwitchUsage() {
+	remember := func(row Account) {
+		if row.Usage == nil {
+			return
+		}
+		// A cached-only reader can omit a precise recording or response time.
+		key := switchUsageKey(row)
+		fallback := switchUsageObservation{row.key(), row.Usage.ObservedAt.UTC(), switchUsageFallback}
+		if key.basis == switchUsageFallback {
+			fallback.basis = switchUsageUnverifiedFile
+		}
+		for _, key := range [...]switchUsageObservation{key, fallback} {
+			if key.at.After(a.switchUsageAfter) {
+				if a.switchFutureUsage == nil {
+					a.switchFutureUsage = make(map[switchUsageObservation]struct{})
+				}
+				a.switchFutureUsage[key] = struct{}{}
+			}
+		}
+	}
+	for _, row := range a.Accounts {
+		remember(row)
+	}
+	remember(Account{Tool: "claude", Usage: a.sharedClaudeUsage})
+}
+
+// CanQuit protects application-owned mutation work; hiding/closing views is safe.
+func (a *App) CanQuit() bool { return !a.mutationRunning() }

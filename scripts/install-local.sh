@@ -65,7 +65,7 @@ if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
   app="$app_parent/kagikae.app"
   /usr/bin/codesign --force --sign - "$stage/kae"
   app_stage="$(mktemp -d "$app_parent/.kagikae-install.XXXXXXXX")"
-  (cd prototypes/quota-desktop && bash native/index/build.sh "$app_stage/build" "$stage/kae") >&2
+  (cd desktop && bash native/index/build.sh "$app_stage/build" "$stage/kae") >&2
   bundles=("$app_stage/build/"*.app)
   if [[ ${#bundles[@]} -ne 1 || ! -d "${bundles[0]}" ]]; then
     printf 'Expected one staged kagikae app.\n' >&2
@@ -80,7 +80,7 @@ if [[ "$platform" == Darwin && "$cli_only" == false ]]; then
   fi
   app_lock="$candidate_lock"
   xcrun --sdk macosx clang -fobjc-arc -Wall -Wextra -Werror -framework AppKit \
-    prototypes/quota-desktop/native/index/install-app.m -o "$stage/install-app"
+    desktop/native/index/install-app.m -o "$stage/install-app"
   if ! app_identity="$("$stage/install-app" stamp "$app")"; then
     printf 'Refusing to replace an unrecognized app at %s.\n' "$app" >&2
     exit 73

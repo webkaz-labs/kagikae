@@ -35,6 +35,7 @@ for always-needed rules and routing; put detailed contracts in their owning docs
 | [docs/RELEASE.md](docs/RELEASE.md)  | release preparation and publication |
 | [docs/VALIDATION.md](docs/VALIDATION.md)  | commit/release checks; § Smoke Checks for isolation limits |
 | [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)  | release acceptance; unexpected login or expiry behavior before relogin |
+| [desktop/README.md](desktop/README.md)  | Desktop app build, install, checks and Native acceptance; design in desktop/DESIGN.md |
 | [.claude/skills/upstream-auth-drift/](.claude/skills/upstream-auth-drift/SKILL.md)  | upstream authentication drift, upgrades or wrong-account reports |
 
 ## What Belongs In This File

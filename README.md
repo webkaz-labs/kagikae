@@ -35,7 +35,7 @@ require a new login. Backups recover saved bytes, not upstream token validity.
 On macOS, run `mise run install` from the source checkout to install the CLI
 and start the native menu-bar app.
 Use `mise run install --cli-only` on a Mac where you only need the CLI.
-See the [menu-bar quick start](prototypes/quota-desktop/README.md#macos-menu-bar-quick-start)
+See the [menu-bar quick start](desktop/README.md#macos-menu-bar-quick-start)
 for prerequisites and how to open the app again. In App settings, choose the
 background for Overview and management, and whether the menu bar shows only
 the logo or also displays account quota.
@@ -273,7 +273,7 @@ Use `kae relogin claude <account> --scope directory` or
 login for future `kae run claude <account>` launches. See
 [Named Claude relogin](docs/CLI.md#named-claude-relogin) and
 [Claude shared-config relogin](docs/CLI.md#claude-shared-config-relogin).
-The [Native account guide](prototypes/quota-desktop/README.md) also offers this
+The [Native account guide](desktop/README.md) also offers this
 update when the connected CLI's read-only preview supports it for the account.
 The CLI selects the login for subsequent shared-config launches.
 For a global account that is not active, use `kae add --restore <tool> <account>`, which puts the

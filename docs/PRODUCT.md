@@ -301,7 +301,7 @@ re-login or changing the account selection.
 
 Native account details overlay a dotted even-use guide on the recorded history
 of a verified quota period. This reference is available without a forecast.
-Keep the Overview rows compact. See the [Native detail design](../prototypes/quota-desktop/DESIGN.md#even-use-guide-in-quota-details).
+Keep the Overview rows compact. See the [Native detail design](../desktop/DESIGN.md#even-use-guide-in-quota-details).
 
 ### Quota candidates for the next launch
 

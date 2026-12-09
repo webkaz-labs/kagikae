@@ -590,19 +590,23 @@ func printQuotaSnapshot(report quotaSnapshot) {
 			parts = append(parts, shown.statuslineParts(report.ObservedAt)...)
 		}
 		parts = append(parts, previousQuotaParts(previous, report.ObservedAt)...)
-		for _, part := range parts[len(texts):] {
-			texts = append(texts, part.Text())
-		}
 		// Current, conflicted, fallback and previous parts each name one window,
 		// so the line keeps window order whichever source supplies a window.
-		order := make([]int, len(parts))
-		for i := range order {
-			order[i] = i
+		type usageText struct {
+			part usagelimit.Part
+			text string
 		}
-		slices.SortStableFunc(order, func(a, b int) int { return usagelimit.CompareParts(parts[a], parts[b]) })
-		ordered := make([]string, len(order))
-		for i, index := range order {
-			ordered[i] = texts[index]
+		lines := make([]usageText, len(parts))
+		for i, part := range parts {
+			lines[i] = usageText{part, part.Text()}
+			if i < len(texts) {
+				lines[i].text = texts[i]
+			}
+		}
+		slices.SortStableFunc(lines, func(a, b usageText) int { return usagelimit.CompareParts(a.part, b.part) })
+		ordered := make([]string, len(lines))
+		for i, line := range lines {
+			ordered[i] = line.text
 		}
 		usage := strings.Join(ordered, usagelimit.Separator)
 		if usage != "" {

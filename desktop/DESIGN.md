@@ -1019,6 +1019,12 @@ For a missing Claude window, use the CLI's selection from the registration's
 stored evidence. A newer stored measurement with an unknown reset rules out
 older reset evidence for that window. Keep a callback already accepted for the
 same registration when the CLI no longer has it and no newer evidence supersedes it.
+A period with `"supersedes": "cache_replay"` takes the place of the replayed
+window when the registration, window and exact open reset match and its
+observation is newer than the replay. Show it with the previous treatment and its
+original time in the row, detail and menu bar. Saved history alone does not
+replace a replay. An unknown qualifier or a failed match leaves the replay current
+and keeps the other periods.
 Use the original reset date, a clock with the saved measurement while that date
 is in the future, and the reset mark and empty track after it passes. Keep
 remembered evidence out of current capacity, refresh eligibility and forecasts.

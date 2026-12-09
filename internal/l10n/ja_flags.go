@@ -105,10 +105,11 @@ var jaFlags = map[string]string{
 	"rewrite already-registered completion files from this binary (no shell arg; never creates a new registration)": "登録済みの補完ファイルをこのバイナリで書き直し（シェルの引数なし、新規の登録はしない）",
 
 	// kae __install, kae uninstall.
-	"absolute direct executable destination":               "実行ファイルを直接置く先の絶対パス",
-	"release or local_build":                               "release または local_build",
-	"required release version":                             "必須のリリースバージョン",
-	"additional project directory to inspect (repeatable)": "追加で調べるプロジェクトのディレクトリ（複数指定可）",
+	"absolute direct executable destination": "実行ファイルを直接置く先の絶対パス",
+	"release or local_build":                 "release または local_build",
+	"required release version":               "必須のリリースバージョン",
+	"stable placement: required staged SHA-256; replaces only an empty or receipt-owned destination": "配置する実行ファイルの SHA-256。配置先が空か、一致するインストール記録がある場合に更新",
+	"additional project directory to inspect (repeatable)":                                           "追加で調べるプロジェクトのディレクトリ（複数指定可）",
 
 	"apply one directory re-bind using a review digest from its preview": "変更予定を確認した値を使い、ディレクトリの 1 つのツールを固定し直す",
 }

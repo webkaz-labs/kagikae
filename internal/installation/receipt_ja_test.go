@@ -21,7 +21,7 @@ func TestFinalizationFailureRendersInJapanese(t *testing.T) {
 	}
 	r.Status = constants.InstallPending
 	failure := errors.New("receipt storage failed")
-	_, err := recordReplacement(root, r, []byte("replacement binary"), func(root string, next Receipt) error {
+	_, err := recordReplacement(root, testInstallParent(t, r.Destination), r, []byte("replacement binary"), false, func(root string, next Receipt) error {
 		if next.Status == constants.InstallActive {
 			return failure
 		}

@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -41,7 +42,9 @@ func TestLaunchAdviceWatchLifecycle(t *testing.T) {
 		t.Fatalf("missing candidate in %q", row.Name)
 	}
 	writeTestPNG(t, renderDir, "launch-candidate-360", view.Image())
-	if err := view.Click(row.Name); err != nil || !view.HasText(app.launchAdviceDetail(advice)) {
+	detail := app.launchAdviceDetail(advice)
+	providerReading := app.text("launchProviderReading") + " " + testNow.Add(-time.Minute).Local().Format(localDateTimeMinutes)
+	if err := view.Click(row.Name); err != nil || !view.HasText(detail) || !strings.Contains(detail, providerReading) {
 		t.Fatal("candidate evidence missing from details", err)
 	}
 	writeTestPNG(t, renderDir, "launch-candidate-detail-360", view.Image())
@@ -105,17 +108,41 @@ func TestLaunchAdviceToolRecheck(t *testing.T) {
 }
 
 func TestLaunchAdviceOrdinaryUsageDenied(t *testing.T) {
-	const denied = `{"evaluated_at":"2026-11-16T09:00:00Z","tools":[{"tool":"codex","status":"no_eligible_account","accounts":[{"account":"main","quota_generation":"2026-11-01T00:00:00Z","eligible":false,"reason":"ordinary_usage_denied","source":"remote","observed_at":"2026-11-16T08:59:00Z","windows":[{"id":"five_hour","minutes":300,"used_percent":20,"remaining_percent":80,"resets_at":"2026-11-16T12:00:00Z"},{"id":"seven_day","minutes":10080,"used_percent":50,"remaining_percent":50,"resets_at":"2026-11-22T00:00:00Z"}]}]}]}`
+	const denied = `{"evaluated_at":"2026-11-16T09:00:00Z","tools":[{"tool":"codex","status":"no_eligible_account","accounts":[{"account":"main","quota_generation":"2026-11-01T00:00:00Z","eligible":false,"reason":"ordinary_usage_denied","permission_observed_at":"2026-11-16T08:58:00Z","source":"remote","observed_at":"2026-11-16T08:59:00Z","windows":[{"id":"five_hour","minutes":300,"used_percent":20,"remaining_percent":80,"resets_at":"2026-11-16T12:00:00Z"},{"id":"seven_day","minutes":10080,"used_percent":50,"remaining_percent":50,"resets_at":"2026-11-22T00:00:00Z"}]}]}]}`
 	generation := quotaRecordTime{time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)}
 	s := quotaSnapshot{Phase: "complete", ObservedAt: testNow, LaunchCandidates: []byte(denied), Accounts: []quotaAccount{{Tool: "codex", Name: "main", QuotaGeneration: generation}}}
 	row := Account{QuotaGeneration: generation, launchAdvice: s.launchAdvice(testNow)[[2]string{"codex", "main"}]}
 	advice := row.currentLaunchAdvice(testNow)
 	a := testApp()
-	if advice == nil || *advice.Eligible || !strings.Contains(a.launchAdviceDetail(advice), a.text("launchReason_ordinary_usage_denied")) {
+	if advice == nil || *advice.Eligible {
 		t.Fatal("native dropped or misread the provider denial", advice)
 	}
-	s.LaunchCandidates = []byte(strings.Replace(denied, `"eligible":false`, `"eligible":true`, 1))
-	if rows := s.launchAdvice(testNow); rows != nil && rows[[2]string{"codex", "main"}] != nil {
-		t.Fatal("native accepted a denied account as eligible")
+	detail := a.launchAdviceDetail(advice)
+	permissionTime := a.text("quotaAppServerReceived") + " " + testNow.Add(-2*time.Minute).Local().Format(localDateTimeMinutes)
+	if !strings.Contains(detail, permissionTime) || !strings.Contains(detail, a.text("launchReason_ordinary_usage_denied")) ||
+		strings.Contains(detail, testNow.Add(-time.Minute).Local().Format(localDateTimeMinutes)) {
+		t.Fatal("native did not show the denial's own observation", detail)
+	}
+	for _, bad := range []string{
+		strings.Replace(denied, `"eligible":false`, `"eligible":true`, 1),
+		strings.Replace(denied, "2026-11-16T08:58:00Z", "2026-11-16T09:01:00Z", 1),
+	} {
+		s.LaunchCandidates = []byte(bad)
+		if rows := s.launchAdvice(testNow); len(rows) != 0 {
+			t.Fatal("native accepted a denial with invalid evidence", rows)
+		}
+	}
+	checked := fmt.Sprintf(a.text("launchChecked"), testNow.Local().Format(localDateTimeMinutes))
+	windowTime := testNow.Add(-time.Minute).Local().Format(localDateTimeMinutes)
+	undatedReport := strings.Replace(denied, `"permission_observed_at":"2026-11-16T08:58:00Z",`, "", 1)
+	for _, reason := range []string{"ordinary_usage_denied", "blocked", "statusline_conflict"} {
+		s.LaunchCandidates = []byte(strings.Replace(undatedReport, `"ordinary_usage_denied"`, `"`+reason+`"`, 1))
+		undated := s.launchAdvice(testNow)[[2]string{"codex", "main"}]
+		if undated == nil || *undated.Eligible {
+			t.Fatalf("%s lost the reason or changed eligibility: %+v", reason, undated)
+		}
+		if detail := a.launchAdviceDetail(undated); !strings.Contains(detail, checked) || strings.Contains(detail, windowTime) {
+			t.Fatalf("%s lost the reason or used the unrelated quota window time: %+v", reason, undated)
+		}
 	}
 }

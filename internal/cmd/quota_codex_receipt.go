@@ -56,9 +56,12 @@ func (p *codexUsagePermission) valid(capturedAt time.Time) bool {
 	return p != nil && p.Allowed != nil && !capturedAt.IsZero() && !p.ObservedAt.Before(capturedAt)
 }
 
-func (r managedCodexReceipt) ordinaryUsageDenied(capturedAt, now time.Time) bool {
+func (r managedCodexReceipt) ordinaryUsageDeniedAt(capturedAt, now time.Time) time.Time {
 	p := r.OrdinaryUsage
-	return r.CapturedAt.Equal(capturedAt) && p.valid(capturedAt) && !p.ObservedAt.After(now) && !*p.Allowed
+	if r.CapturedAt.Equal(capturedAt) && p.valid(capturedAt) && !p.ObservedAt.After(now) && !*p.Allowed {
+		return p.ObservedAt
+	}
+	return time.Time{}
 }
 
 // merge keeps the separate observation times of window readings and the

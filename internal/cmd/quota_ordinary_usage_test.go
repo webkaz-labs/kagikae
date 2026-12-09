@@ -47,14 +47,14 @@ func TestManagedCodexReceiptOrdinaryUsage(t *testing.T) {
 		{"no denial recorded", receipt(now.Add(-time.Minute), codex.OrdinaryUsageUnknown), capturedAt, now, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.got.ordinaryUsageDenied(tc.capturedAt, tc.at); got != tc.want {
+			if got := !tc.got.ordinaryUsageDeniedAt(tc.capturedAt, tc.at).IsZero(); got != tc.want {
 				t.Fatalf("denied = %v, want %v (receipt %+v)", got, tc.want, tc.got)
 			}
 		})
 	}
 	for name, at := range map[string]time.Time{"before capture": capturedAt.Add(-time.Second), "in the future": now.Add(time.Second)} {
 		invalid := newManagedCodexReceipt(capturedAt, at, codex.OfficialQuota{OrdinaryUsage: codex.OrdinaryUsageDenied})
-		if invalid.ordinaryUsageDenied(capturedAt, now) {
+		if !invalid.ordinaryUsageDeniedAt(capturedAt, now).IsZero() {
 			t.Errorf("%s: a denial outside the receipt interval was accepted", name)
 		}
 	}
@@ -124,13 +124,24 @@ func TestCodexOrdinaryUsageDenialAcrossPickAndWatch(t *testing.T) {
 		{"unavailable after the denial", codex.OrdinaryUsageUnknown, constants.QuotaPickOrdinaryUsageDenied},
 		{"verified recovery", codex.OrdinaryUsageAllowed, constants.QuotaPickSelected},
 	}
+	var deniedAt time.Time
 	for i, step := range steps {
 		received := now.Add(time.Duration(i-len(steps)) * time.Second)
+		if step.ordinary == codex.OrdinaryUsageDenied {
+			deniedAt = received
+		}
 		app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{
 			name: newManagedCodexReceipt(capturedAt, received, codex.OfficialQuota{Windows: windows, OrdinaryUsage: step.ordinary}),
 		}, now)
 		t.Run(step.name, func(t *testing.T) {
 			listed, advised := pick(t), watch(t)
+			var wantPermissionAt time.Time
+			if step.reason == constants.QuotaPickOrdinaryUsageDenied {
+				wantPermissionAt = deniedAt
+			}
+			if !listed.PermissionObservedAt.Equal(wantPermissionAt) || !advised.PermissionObservedAt.Equal(wantPermissionAt) {
+				t.Fatalf("permission observation: pick %v, watch %v; want %v", listed.PermissionObservedAt, advised.PermissionObservedAt, wantPermissionAt)
+			}
 			if listed.Reason != step.reason || advised.Reason != step.reason ||
 				advised.Eligible != (step.reason == constants.QuotaPickSelected) || listed.LimitingWindow != advised.LimitingWindow {
 				t.Fatalf("pick reason %q, watch reason %q eligible %v; want %q", listed.Reason, advised.Reason, advised.Eligible, step.reason)
@@ -232,7 +243,7 @@ func TestRememberManagedCodexReceiptsKeepsDenialAcrossReset(t *testing.T) {
 	later := managedCodexReceipt{CapturedAt: capturedAt, ReceivedAt: afterReset, Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 1, ResetsAt: afterReset.Add(5 * time.Hour)}}}
 	app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{"main": later}, afterReset)
 	stored, ok := app.loadManagedCodexReceipts(t.Context())
-	if !ok || !stored["main"].ordinaryUsageDenied(capturedAt, afterReset) || !stored["main"].OrdinaryUsage.ObservedAt.Equal(deniedAt) {
+	if !ok || !stored["main"].ordinaryUsageDeniedAt(capturedAt, afterReset).Equal(deniedAt) {
 		t.Fatalf("denial lost across the reset: %+v", stored["main"])
 	}
 	if _, kept := stored["side"]; kept {
@@ -253,7 +264,7 @@ func TestManagedCodexPermissionSurvivesClockRollbackAndWindowExpiry(t *testing.T
 	for _, label := range []string{"side", "main"} {
 		app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{label: unknown}, older)
 		stored, ok := app.loadManagedCodexReceipts(t.Context())
-		if !ok || stored["main"].ordinaryUsageDenied(capturedAt, older) || !stored["main"].ordinaryUsageDenied(capturedAt, newer) {
+		if !ok || !stored["main"].ordinaryUsageDeniedAt(capturedAt, older).IsZero() || !stored["main"].ordinaryUsageDeniedAt(capturedAt, newer).Equal(newer) {
 			t.Fatalf("write for %s during rollback changed the newer permission: %+v", label, stored["main"])
 		}
 		if !stored["main"].ReceivedAt.Equal(newer) {
@@ -265,7 +276,7 @@ func TestManagedCodexPermissionSurvivesClockRollbackAndWindowExpiry(t *testing.T
 	unknown = newManagedCodexReceipt(capturedAt, afterExpiry, codex.OfficialQuota{Windows: measured})
 	app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{"main": unknown}, afterExpiry)
 	stored, ok := app.loadManagedCodexReceipts(t.Context())
-	if !ok || !stored["main"].ordinaryUsageDenied(capturedAt, afterExpiry) || !stored["main"].ReceivedAt.Equal(afterExpiry) {
+	if !ok || !stored["main"].ordinaryUsageDeniedAt(capturedAt, afterExpiry).Equal(newer) || !stored["main"].ReceivedAt.Equal(afterExpiry) {
 		t.Fatalf("new windows changed the last explicit permission: %+v", stored["main"])
 	}
 }

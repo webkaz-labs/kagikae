@@ -3287,7 +3287,9 @@ evaluation order. It states the requirement and does not report which windows
 apply to the account. `limiting_window` sets the minimum remaining percentage
 for an eligible or exhausted row. A tie names the earlier window.
 `ordinary_usage_denied` follows only `statusline_conflict` and `blocked`, so
-spare percentages cannot make that row eligible. Otherwise
+spare percentages cannot make that row eligible. The row includes
+`permission_observed_at` for the App Server response that denied ordinary
+usage. The observation time of any quota window stays separate. Otherwise
 the reasons apply in this order: `invalid_required_window` when any required
 window is duplicated or has another duration, then `missing_required_window`,
 then `missing_reset`. `limiting_window` names the first required window, in
@@ -3754,7 +3756,8 @@ or credential read.
   evaluated `windows` in the pick's window format. `quota_generation` is present
   when the capture date is known and at or before the snapshot time. It includes `observed_at` when the observation or record
   is dated, and the applicable pick details `required_windows`,
-  `limiting_window`, `recheck_at` and `min_remaining_percent`. An eligible
+  `limiting_window`, `recheck_at`, `min_remaining_percent` and
+  `permission_observed_at`. An eligible
   account includes `valid_until`. Expire the affirmative decision at that
   timestamp, which is the earliest of the observation freshness boundary, its
   required window resets and any known saved re-login deadline. Timestamps are

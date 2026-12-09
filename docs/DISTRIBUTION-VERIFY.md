@@ -361,7 +361,8 @@ member, a missing, other-version or uppercase declaration digest, a digest of
 other bytes, a ZIP digest changed after composing, an edited, missing or
 linked declaration, an occupied archive name, which is kept, and usage
 errors. `TestDesktopLauncherRunsMiseOnlyOnTheVerifiedCopy` runs the extracted
-launcher directly and through an absolute and a relative link with a stub
+launcher directly, by a relative path and through an absolute and a relative
+link with a stub
 `mise`. The stub sees one `mise run install` from the private directory, an
 owner-only copy with the declaration's bytes, the three settings and the
 caller's HOME and `XDG_CONFIG_HOME`. A changed byte or a missing declaration

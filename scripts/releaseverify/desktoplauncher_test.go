@@ -254,6 +254,7 @@ func TestDesktopLauncherRunsMiseOnlyOnTheVerifiedCopy(t *testing.T) {
 		{name: "direct invocation", stubExit: "0"},
 		{name: "through an absolute link elsewhere", link: "absolute", stubExit: "0"},
 		{name: "through a relative link", link: "relative", stubExit: "0"},
+		{name: "by a relative path", link: "path", stubExit: "0"},
 		{name: "mise refusal passes through", stubExit: "10", wantExit: 10},
 		{name: "declaration with one changed byte", stubExit: "0", wantExit: 1, wantOut: "differs from the pinned SHA-256; mise did not read it", edit: func(t *testing.T, path string) {
 			desktopWrite(t, path, bytes.Replace(declaration, []byte("0.25.0"), []byte("0.25.1"), 1), 0o644)
@@ -292,6 +293,8 @@ func TestDesktopLauncherRunsMiseOnlyOnTheVerifiedCopy(t *testing.T) {
 					t.Fatal(err)
 				}
 				launcher = link
+			case "path":
+				launcher = "./install/kagikae-desktop-install"
 			case "relative":
 				link := filepath.Join(root, "kagikae-desktop-install")
 				if err := os.Symlink("install/kagikae-desktop-install", link); err != nil {

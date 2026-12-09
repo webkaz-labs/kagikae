@@ -204,11 +204,11 @@ platform.
   bash is the runner's own (3.2 on macOS passes locally).
 - **Cache.** Within this workflow only, build, vet and test run in that order in one
   job and share one `GOCACHE`, so vet and test reuse what build compiled.
-  `actions/setup-go` v6 (`src/cache-restore.ts`) builds its key as
+  `actions/setup-go` (`src/cache-restore.ts`) builds its key as
   `setup-go-${platform}-${arch}-${linuxVersion}go-${versionSpec}-${fileHash}`: runner
   OS, architecture, the Linux image, the version spec read from `go.mod` (not the
-  resolved toolchain) and the hash of the root and Desktop `go.sum` files, with no
-  restore keys. The platforms
+  resolved toolchain) and the hash of the root `go.sum` and, on macOS, the
+  Desktop `go.sum`, with no restore keys. The platforms
   therefore do not restore each other's cache, and its restored module cache serves
   module resolution. On one darwin/arm64 machine with 10 CPUs and a warm module cache
   (2026-10-05), build, vet and test took 8.3 s, 2.9 s and 27.7 s from an empty shared

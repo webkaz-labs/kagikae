@@ -165,11 +165,11 @@ run = '''
 set -eu
 mise bootstrap packages apply macos-app:kagikae
 /bin/mkdir -p "$HOME/.local/bin"
-umask 077
-work=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/kagikae-install.XXXXXX")
-trap '/bin/rm -rf "$work"' EXIT
+work=
+trap '[ -z "$work" ] || /bin/rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
-/bin/cp "$MISE_BREW_CASK_OPT_APPDIR/%[5]s/Contents/Helpers/kae" "$work/kae"
+work=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/kagikae-install.XXXXXX")
+(umask 077 && /bin/cp "$MISE_BREW_CASK_OPT_APPDIR/%[5]s/Contents/Helpers/kae" "$work/kae")
 sum=$(/usr/bin/shasum -a 256 < "$work/kae")
 if [ "${sum%%%% *}" != "%[6]s" ]; then
   echo "kagikae: the installed bundled kae differs from the declared SHA-256; it was not run" >&2

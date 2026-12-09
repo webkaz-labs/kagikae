@@ -280,9 +280,12 @@ re-login or changing the account selection.
 | Paused or local-only collection | Show local and saved readings while honoring the saved collection preference. |
 
 - Claude's target live source is the official client's Agent SDK usage read.
-  Admit it to automatic collection after verifying the identity used by the
-  quota request itself, detecting replay and proving that the read completes
-  without prompting or changing the credential store. Codex uses its verified
+  Use it automatically for eligible managed logins after verifying the
+  identity used by the quota request itself, distinguishing a new response
+  from replay and checking for prompts. The official client may renew its
+  selected login. If the store changes during acquisition, keep the previous
+  readings and verify the next acquisition against the new store revision.
+  Codex uses its verified
   App Server where available and retains eligible existing sources. The verified
   server can renew within a quota read under the Codex automatic-maintenance
   choice. Keep the default-login Claude check as a separately labeled diagnostic while the SDK

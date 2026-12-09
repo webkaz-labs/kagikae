@@ -71,32 +71,31 @@ type (
 	}
 )
 
-func StartWatch(binary string) (WatchProcess, error) {
-	return (*QuotaHandoff)(nil).startWatch(binary, false, "quota", "watch", "--json")
-}
-
 // StartOverviewWatch requests the saved projection over the owned normal watch.
 func (h *QuotaHandoff) StartOverviewWatch(binary string) (WatchProcess, error) {
-	return h.startWatch(binary, true, "quota", "watch", "--include-local-usage", "--json", "--refresh-stdin")
+	return h.startWatch(binary, "--include-local-usage")
 }
 
 func (h *QuotaHandoff) StartCodexLiveFileOverviewWatch(binary string) (WatchProcess, error) {
-	return h.startWatch(binary, true, "quota", "watch", "--include-local-usage", "--json", "--refresh-stdin", "--codex-live-file")
+	return h.startWatch(binary, "--include-local-usage", "--codex-live-file")
 }
 
 func (h *QuotaHandoff) StartCodexSharedFileOverviewWatch(binary, account string) (WatchProcess, error) {
-	return h.startWatch(binary, true, "quota", "watch", "--include-local-usage", "--json", "--refresh-stdin", "--full-inventory", "--codex-shared-file="+account)
+	return h.startWatch(binary, "--include-local-usage", "--full-inventory", "--codex-shared-file="+account)
 }
 
 // StartLocalOverviewWatch opts into the local-only stdin protocol.
 func (h *QuotaHandoff) StartLocalOverviewWatch(binary string) (WatchProcess, error) {
-	return h.startWatch(binary, true, "quota", "watch", "--local-only", "--json", "--refresh-stdin")
+	return h.startWatch(binary, "--local-only")
 }
 
-func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...string) (WatchProcess, error) {
+// startWatch owns the fixed argv: quota watch SCOPE --json --refresh-stdin
+// [OPTION...]. Every owned watch accepts LF refresh requests on stdin.
+func (h *QuotaHandoff) startWatch(binary, scope string, options ...string) (WatchProcess, error) {
 	if !h.permitsExecutable(binary) {
 		return nil, ErrRead
 	}
+	args := append([]string{"quota", "watch", scope, "--json", "--refresh-stdin"}, options...)
 	cmd := exec.CommandContext(context.Background(), binary, args...)
 	env := slices.DeleteFunc(withoutQuotaHandoff(cmd.Environ()), func(value string) bool {
 		name, _, _ := strings.Cut(value, "=")
@@ -127,14 +126,12 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 	}
 	if shared || slices.Contains(args, "--codex-live-file") {
 		cmd.Env = append(cmd.Env, quotaLiveFileStatusEnv+"=1", quotaLiveFileUsedEnv+"=1")
-	} else if withRefresh && slices.Contains(args, "--include-local-usage") {
+	} else if slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, quotaSelectedCodexEnv+"=1", quotaManagedCodexEnv+"=1", quotaManagedServerEnv+"=1", quotaLiveFileStatusEnv+"=1", quotaLiveFileUsedEnv+"=1")
 	}
-	if withRefresh {
-		cmd.Env = append(cmd.Env, quotaProjectionEnv+"=1")
-		if slices.Contains(args, "--include-local-usage") {
-			cmd.Env = append(cmd.Env, quotaRefreshGapsEnv+"=1")
-		}
+	cmd.Env = append(cmd.Env, quotaProjectionEnv+"=1")
+	if slices.Contains(args, "--include-local-usage") {
+		cmd.Env = append(cmd.Env, quotaRefreshGapsEnv+"=1")
 	}
 	cmd.WaitDelay = 100 * time.Millisecond
 	p := &watchProcess{cmd: cmd, lines: make(chan []byte, 1), done: make(chan struct{}), stopping: make(chan struct{})}
@@ -142,43 +139,32 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 	output := &watchOutput{process: p}
 	cmd.Stdout = output
 	cmd.Stderr = &warning
-	var stdin io.WriteCloser
-	if withRefresh {
-		var err error
-		stdin, err = cmd.StdinPipe()
-		if err != nil {
-			return nil, ErrRead
-		}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, ErrRead
 	}
 	exchange, err := h.start(cmd, false)
 	if err != nil {
 		return nil, ErrRead
 	}
-	var watch WatchProcess = p
-	var refreshDone <-chan struct{}
-	if withRefresh {
-		refresh := &refreshableWatch{watchProcess: p, requests: make(chan struct{}, 1), finished: make(chan struct{})}
-		watch, refreshDone = refresh, refresh.finished
-		go func() {
-			if err := refresh.writeRequests(stdin); err != nil {
-				p.RequestStop()
-			}
-		}()
-	}
+	refresh := &refreshableWatch{watchProcess: p, requests: make(chan struct{}, 1), finished: make(chan struct{})}
+	go func() {
+		if err := refresh.writeRequests(stdin); err != nil {
+			p.RequestStop()
+		}
+	}()
 	go func() {
 		err := cmd.Wait()
 		exchange.finish()
-		if refreshDone != nil {
-			p.once.Do(func() { close(p.stopping) })
-			<-refreshDone
-		}
+		p.once.Do(func() { close(p.stopping) })
+		<-refresh.finished
 		p.result = WatchResult{
 			Warning: bool(warning), Failed: err != nil || output.failed || len(output.pending) > 0,
 		}
 		close(p.lines)
 		close(p.done)
 	}()
-	return watch, nil
+	return refresh, nil
 }
 func (p *watchProcess) Lines() <-chan []byte { return p.lines }
 func (p *watchProcess) RequestStop() {

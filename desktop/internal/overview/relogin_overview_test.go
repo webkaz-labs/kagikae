@@ -806,3 +806,93 @@ func TestAccountInventoryRevalidatesOnReturnWithCollectionStopped(t *testing.T) 
 		t.Fatalf("Account revalidation did not apply the new auth and selection with collection stopped: %+v", a.Accounts)
 	}
 }
+
+// A cached listing that arrives after a newer watch reading must not roll the
+// display back, and must still replace it when it carries newer evidence.
+func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
+	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
+	reset := testNow.Add(time.Hour)
+	watchAt, olderAt := testNow.Add(-time.Minute), testNow.Add(-3*time.Minute)
+	window := func(used float64, reset time.Time) Window {
+		return Window{ID: "five_hour", Minutes: 300, Used: used, ResetsAt: reset}
+	}
+	for _, tc := range []struct {
+		name        string
+		listing     func(*Account)
+		listingLast bool
+		want        float64
+	}{
+		{name: "older listing after the watch", listingLast: true, want: 40},
+		{name: "watch after the older listing", want: 40},
+		{name: "newer listing after the watch", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.ObservedAt = testNow }},
+		{name: "same measurement time with another value", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.ObservedAt = watchAt }},
+		{name: "account recapture", listingLast: true, want: 30, listing: func(row *Account) { row.QuotaGeneration = quotaRecordTime{Time: testNow.Add(-time.Minute)} }},
+		{name: "credential change", listingLast: true, want: 30, listing: func(row *Account) { row.QuotaState = "credential_changed" }},
+		{name: "clock reversal", listingLast: true, want: 30, listing: func(row *Account) { row.QuotaState = "clock_reversed" }},
+		{name: "changed authentication scope", listingLast: true, want: 30, listing: func(row *Account) { row.Credential = "stale" }},
+		{name: "later reset", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.Windows[0].ResetsAt = reset.Add(5 * time.Hour) }},
+		{name: "unknown reset", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.Windows[0].ResetsAt = time.Time{} }},
+		{name: "unknown measurement time", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.ObservedAt = time.Time{} }},
+		{name: "empty result", listingLast: true, want: -1, listing: func(row *Account) { row.Usage.Windows = []Window{} }},
+	} {
+		for _, tool := range []string{"codex", "claude"} {
+			t.Run(tc.name+"/"+tool, func(t *testing.T) {
+				a := testApp()
+				a.Now = func() time.Time { return testNow }
+				a.Collector = &Collector{}
+				a.collectionState = "collecting"
+				selection := []globalSelection{{Tool: tool, Mode: "shared", Account: "main"}}
+				listing := Account{
+					Tool: tool, Name: "main", Active: true, Credential: "ok", QuotaGeneration: generation,
+					Usage: &Reading{Source: "cache", ObservedAt: olderAt, Windows: []Window{window(30, reset)}},
+				}
+				if tc.listing != nil {
+					tc.listing(&listing)
+				}
+				raw, err := json.Marshal(struct {
+					Schema    int                 `json:"schema_version"`
+					Accounts  []Account           `json:"accounts"`
+					Isolated  []isolatedSelection `json:"global_isolated"`
+					Selection []globalSelection   `json:"global_selection"`
+				}{1, []Account{listing}, []isolatedSelection{}, selection})
+				if err != nil {
+					t.Fatal(err)
+				}
+				rows, err := decode(raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tc.listing != nil && listing.QuotaState != "" {
+					rows[0].QuotaState = listing.QuotaState
+				}
+				isolated, active := []isolatedSelection{}, true
+				applyWatch := func() {
+					a.applyQuota(quotaSnapshot{
+						ObservedAt: testNow, SelectionState: "known", Isolated: &isolated, Selection: &selection,
+						Accounts: []quotaAccount{{
+							Tool: tool, Name: "main", Active: &active, Credential: "ok", State: "sampled", QuotaGeneration: generation,
+							Usage: &Reading{Source: "cache", ObservedAt: watchAt, Windows: []Window{window(40, reset.Add(500*time.Millisecond))}},
+						}},
+					})
+				}
+				applyListing := func() {
+					a.applyAccountInventory(accountResult{accounts: rows, isolatedSelections: map[string]string{}}, testNow)
+				}
+				if tc.listingLast {
+					applyWatch()
+					applyListing()
+				} else {
+					applyListing()
+					applyWatch()
+				}
+				got := -1.0
+				if usage := a.Accounts[0].Usage; usage != nil && len(usage.Windows) == 1 {
+					got = usage.Windows[0].Used
+				}
+				if got != tc.want {
+					t.Fatalf("displayed %v%%, want %v%%: %+v", got, tc.want, a.Accounts[0].Usage)
+				}
+			})
+		}
+	}
+}

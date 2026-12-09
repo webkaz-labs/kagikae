@@ -339,10 +339,11 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcqu
 			old.Active != row.Active {
 			continue
 		}
-		if !equivalentQuotaReading(old.Usage, row.Usage) {
+		equivalent := equivalentQuotaReading(old.Usage, row.Usage)
+		if !equivalent && (onlyAcquisitionFailure || !supersedesInventoryReading(old, *row)) {
 			continue
 		}
-		if defaultWatch && (old.LiveFileStatus == quotaLiveFileUnverified || old.UnavailableReason == quotaSavedCredentialUnreadable) {
+		if equivalent && defaultWatch && (old.LiveFileStatus == quotaLiveFileUnverified || old.UnavailableReason == quotaSavedCredentialUnreadable) {
 			if row.LiveFileStatus == "" && row.UnavailableReason == "" && row.RequestAuthentication == "" &&
 				(row.QuotaObservedAt.IsZero() || !row.QuotaObservedAt.Before(old.QuotaObservedAt)) &&
 				(row.QuotaState == "" || row.QuotaState == "unavailable" || row.QuotaState == "cache_replay") &&
@@ -371,6 +372,30 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcqu
 		row.LiveFileStatus = old.LiveFileStatus
 		row.quotaRefreshProjection = old.quotaRefreshProjection
 	}
+}
+
+// supersedesInventoryReading reports whether a watch reading was measured after
+// a listing that arrived later, so the listing must not roll the display back.
+// Both measurement times and every reset must be known; a later reset, an empty
+// result, a conflict or a changed authentication scope keeps the listing.
+func supersedesInventoryReading(watch, listing Account) bool {
+	w, l := watch.Usage, listing.Usage
+	if watch.QuotaState == "" || w == nil || l == nil || len(l.Windows) == 0 ||
+		listing.QuotaState == "credential_changed" || listing.QuotaState == "clock_reversed" ||
+		watch.Credential != listing.Credential || watch.RequestAuthentication != listing.RequestAuthentication ||
+		len(l.WindowConflicts) != 0 || l.StatuslineFallback != nil {
+		return false
+	}
+	watchAt, listingAt := w.displayObservationTime(), l.displayObservationTime()
+	if watchAt.IsZero() || listingAt.IsZero() || !watchAt.After(listingAt) {
+		return false
+	}
+	return !slices.ContainsFunc(l.Windows, func(lw Window) bool {
+		i := slices.IndexFunc(w.Windows, func(ww Window) bool { return ww.ID == lw.ID && ww.Minutes == lw.Minutes })
+		// Claude can report the same deadline up to one second apart.
+		return i < 0 || lw.ResetsAt.IsZero() || w.Windows[i].ResetsAt.IsZero() ||
+			lw.ResetsAt.After(w.Windows[i].ResetsAt.Add(time.Second))
+	})
 }
 
 func knownUnselectedTool(rows []Account, tool string) bool {

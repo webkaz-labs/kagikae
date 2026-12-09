@@ -341,8 +341,10 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcqu
 		}
 		// A newer watch measurement reaches only the final copy below; the
 		// diagnosis retention applies to an equivalent reading alone.
-		equivalent := equivalentQuotaReading(old.Usage, row.Usage)
-		newer := !equivalent && !onlyAcquisitionFailure && supersedesInventoryReading(old, *row)
+		// An equal-looking listing with a later attributable receipt is the newer
+		// observation; only the rounded observed time can match.
+		equivalent := equivalentQuotaReading(old.Usage, row.Usage) && !laterQuotaEvidence(*row, old, now)
+		newer := !equivalent && !onlyAcquisitionFailure && supersedesInventoryReading(old, *row, now)
 		if !equivalent && !newer {
 			continue
 		}
@@ -368,37 +370,37 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcqu
 		}
 		row.Usage = old.Usage
 		row.Forecasts = old.Forecasts
+		row.QuotaObservedAt = old.QuotaObservedAt
+		row.quotaRefreshProjection = old.quotaRefreshProjection
+		if newer {
+			// The newer measurement brings its own history and previous periods. The
+			// listing keeps its later authentication and diagnosis, so an earlier
+			// acquisition state does not return with the windows.
+			row.QuotaHistory, row.QuotaPreviousPeriods = old.QuotaHistory, old.QuotaPreviousPeriods
+			if old.QuotaState == "sampled" || old.QuotaState == "cache_replay" {
+				row.QuotaState = old.QuotaState
+			}
+			continue
+		}
 		row.QuotaState = old.QuotaState
 		row.RequestAuthentication = old.RequestAuthentication
 		row.UnavailableReason = old.UnavailableReason
-		row.QuotaObservedAt = old.QuotaObservedAt
 		row.LiveFileStatus = old.LiveFileStatus
-		row.quotaRefreshProjection = old.quotaRefreshProjection
-		if newer {
-			// Keep the history and previous periods that belong to the retained reading.
-			row.QuotaHistory, row.QuotaPreviousPeriods = old.QuotaHistory, old.QuotaPreviousPeriods
-		}
 	}
 }
 
 // supersedesInventoryReading reports whether a watch reading was measured after
 // a listing that arrived later, so the listing must not roll the display back.
-// Both readings need the same source and known measurement times and resets; a
-// later reset, an empty result, a conflict or a changed authentication scope
-// keeps the listing. Only watch rows carry a quota state.
-func supersedesInventoryReading(watch, listing Account) bool {
+// Both readings need attributable measurement times of the same evidence class
+// and known resets; a later reset, an empty result, a conflict, a different
+// statusline fallback or a changed authentication scope keeps the listing.
+// Only watch rows carry a quota state.
+func supersedesInventoryReading(watch, listing Account, now time.Time) bool {
 	w, l := watch.Usage, listing.Usage
-	if watch.QuotaState == "" || w == nil || l == nil || len(l.Windows) == 0 || w.Source != l.Source ||
+	if watch.QuotaState == "" || w == nil || l == nil || len(l.Windows) == 0 ||
 		watch.Credential != listing.Credential || watch.RequestAuthentication != listing.RequestAuthentication ||
-		len(l.WindowConflicts) != 0 || l.StatuslineFallback != nil {
-		return false
-	}
-	// A local file time can advance without a new measurement.
-	if w.Source == "local" && (w.recordedAt().IsZero() || l.recordedAt().IsZero()) {
-		return false
-	}
-	watchAt, listingAt := w.displayObservationTime(), l.displayObservationTime()
-	if watchAt.IsZero() || listingAt.IsZero() || !watchAt.After(listingAt) {
+		len(l.WindowConflicts) != 0 || !equivalentStatuslineFallback(w.StatuslineFallback, l.StatuslineFallback) ||
+		!laterQuotaEvidence(watch, listing, now) {
 		return false
 	}
 	return !slices.ContainsFunc(l.Windows, func(lw Window) bool {
@@ -408,6 +410,52 @@ func supersedesInventoryReading(watch, listing Account) bool {
 		return i < 0 || lw.ResetsAt.IsZero() || w.Windows[i].ResetsAt.IsZero() ||
 			lw.ResetsAt.After(w.Windows[i].ResetsAt.Add(time.Second))
 	})
+}
+
+// laterQuotaEvidence reports whether the first row's reading was measured after
+// the second's by the same kind of attributable evidence. Wire sources can
+// differ for one measurement: a live Codex App Server row and the listing
+// replay of that receipt compare by the receipt time.
+func laterQuotaEvidence(later, earlier Account, now time.Time) bool {
+	laterKind, laterAt := later.attributableQuotaEvidence(now)
+	earlierKind, earlierAt := earlier.attributableQuotaEvidence(now)
+	return laterKind != "" && laterKind == earlierKind && laterAt.After(earlierAt)
+}
+
+// attributableQuotaEvidence returns the original measurement time that the
+// producer attributes to the reading's windows, with its evidence class. A
+// cached reading without a receipt or record time and a bare file time are
+// unknown: either can replay an older measurement under a new time.
+func (row Account) attributableQuotaEvidence(now time.Time) (string, time.Time) {
+	u := row.Usage
+	if u == nil {
+		return "", time.Time{}
+	}
+	switch row.Tool {
+	case "claude":
+		if at := row.quotaResponseAt(now); !at.IsZero() {
+			return "claude_provider", at
+		}
+		// Record-time validation kept only a live response's own receipt or a
+		// replay of a verified provider response.
+		if at := u.Observation.claudeProviderAt(); !at.IsZero() && !at.After(now) {
+			return "claude_provider", at
+		}
+	case "codex":
+		if u.Source == "app_server" {
+			if at := row.quotaResponseAt(now); !at.IsZero() {
+				return "codex_app_server", at
+			}
+			return "", time.Time{}
+		}
+		if o := u.Observation; o != nil && !o.AppServerReceivedAt.IsZero() && !o.AppServerReceivedAt.After(now) {
+			return "codex_app_server", o.AppServerReceivedAt.Time
+		}
+		if at := u.recordedAt(); !at.IsZero() && !at.After(now) {
+			return "codex_rollout", at
+		}
+	}
+	return "", time.Time{}
 }
 
 func knownUnselectedTool(rows []Account, tool string) bool {
@@ -421,9 +469,7 @@ func equivalentQuotaReading(left, right *Reading) bool {
 	if left == nil || right == nil {
 		return left == right
 	}
-	lf, rf := left.StatuslineFallback, right.StatuslineFallback
-	if (lf == nil) != (rf == nil) || lf != nil && (lf.Window != rf.Window || !lf.ObservedAt.Equal(rf.ObservedAt) ||
-		lf.PriorCallback != rf.PriorCallback) {
+	if !equivalentStatuslineFallback(left.StatuslineFallback, right.StatuslineFallback) {
 		return false
 	}
 	return left.Source == right.Source &&
@@ -435,6 +481,13 @@ func equivalentQuotaReading(left, right *Reading) bool {
 		slices.EqualFunc(left.Windows, right.Windows, func(left, right Window) bool {
 			return left.ID == right.ID && left.Minutes == right.Minutes && left.Used == right.Used && left.ResetsAt.Equal(right.ResetsAt)
 		})
+}
+
+func equivalentStatuslineFallback(left, right *statuslineFallback) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	return left.Window == right.Window && left.ObservedAt.Equal(right.ObservedAt) && left.PriorCallback == right.PriorCallback
 }
 
 func equivalentStatuslineCallback(left, right *callbackReading) bool {

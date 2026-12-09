@@ -1048,6 +1048,7 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			if !view.HasText(a.text("switchApplied")) || !view.HasText(a.text("switchSessionAdoptionUnverified")) {
 				t.Fatalf("result detail did not report open-session adoption: %q", view.Texts())
 			}
+			assertSessionAdoptionStatedOnce(t, a, view.Texts())
 		})
 	}
 }

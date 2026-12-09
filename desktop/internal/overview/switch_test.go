@@ -175,6 +175,16 @@ func TestSwitchFixedContract(t *testing.T) {
 	}
 }
 
+// The detail states unverified adoption once; the session row keeps its guidance.
+func assertSessionAdoptionStatedOnce(t *testing.T, a *App, texts []string) {
+	t.Helper()
+	row := a.text("residentKind:session") + ": " + a.text("residentOutcome:warned")
+	if !slices.Contains(texts, a.text("switchSessionAdoptionUnverified")) || !slices.Contains(texts, row) ||
+		slices.Contains(texts, a.text("residentObserved:unknown")) {
+		t.Fatalf("session adoption repeated or session guidance lost: %q", texts)
+	}
+}
+
 func TestSharedSwitchSeparatesOpenSessionAdoption(t *testing.T) {
 	for _, tc := range []struct {
 		name, tool, field string
@@ -220,6 +230,9 @@ func TestSharedSwitchSeparatesOpenSessionAdoption(t *testing.T) {
 			detail := ui.NewTester(func(c *ui.Context) { a.switchOperation(c, false, nil) }, 450, 320)
 			if !detail.HasText(a.text("switchApplied")) || detail.HasText(notice) != tc.notice {
 				t.Fatalf("wrong operation detail: %v", detail.Texts())
+			}
+			if tc.tool == "codex" {
+				assertSessionAdoptionStatedOnce(t, a, detail.Texts())
 			}
 		})
 	}

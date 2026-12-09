@@ -287,7 +287,10 @@ Acceptance checks:
   registration, wait for inventory confirmation before showing its gauges.
   After switching,
   use account-attributed cached readings as previous values. Wait for a new
-  reading before using shared local data from before the switch.
+  reading before using shared local data from before the switch. The first
+  report after a switch or a cleared collection applies its own CLI-selected
+  previous periods at once. Readings held from before it and saved history
+  wait for the next report.
   For a missing Claude period, consume the CLI-selected previous period
   for that registration, including an independently verified window omitted
   by a later partial response. Keep its original time and use the previous
@@ -1025,7 +1028,9 @@ observation is newer than the replay. Show it with the previous treatment and it
 original time in the row, detail and menu bar. Saved history and readings or
 callbacks held from earlier reports replace neither a replay nor that entry. An
 unknown qualifier, a malformed entry or a failed match leaves the replay current
-and keeps the other periods.
+and keeps the other periods. Check each entry alone. A malformed, invalid or
+repeated entry, including a `supersedes` that is null, empty or not a string,
+drops only its own window. An entry without `supersedes` is a plain period.
 Use the original reset date, a clock with the saved measurement while that date
 is in the future, and the reset mark and empty track after it passes. Keep
 remembered evidence out of current capacity, refresh eligibility and forecasts.

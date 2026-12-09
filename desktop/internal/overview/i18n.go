@@ -531,7 +531,7 @@ var messages = map[string][2]string{
 	"switchLast":           {"Last operation", "前回の操作"},
 
 	"switchSessionAdoptionUnverified": {"New login in open sessions unverified", "起動中のセッションへの反映は未確認"},
-	"switchSessionAdoptionCheck":      {"New login in open sessions unverified. Check the account in use", "起動中のセッションへの反映は未確認。使用中のアカウントを確認"},
+	"switchSessionAdoptionCheck":      {"New login in open sessions is unverified. Check the account each open session uses.", "新しいログインの反映は未確認です。起動中のセッションで使用中のアカウントを確認してください。"},
 
 	"staleCompact":     {"Stale", "古い記録"},
 	"previous":         {"Prev.", "前回"},

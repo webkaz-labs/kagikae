@@ -256,15 +256,12 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 				}
 				ui.Text(c, heading).FillWidth().Bold()
 				// The requested policy is an intent. After an applied switch the
-				// resident outcomes report its effect, so the policy becomes help.
-				context, policy := a.switchScope(*operation), a.quickSwitchPolicy(*operation)
+				// resident outcomes report its effect, so the status help keeps it.
+				context := a.switchScope(*operation)
 				if !applied {
-					context += " · " + policy
+					context += " · " + a.quickSwitchPolicy(*operation)
 				}
-				scope := ui.Text(c, context).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				if applied {
-					scope.Description(policy).Tooltip(policy).Focusable()
-				}
+				ui.Text(c, context).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			})
 		})
 	}
@@ -275,9 +272,11 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 		}
 		switch {
 		case applied:
-			// Lead with the applied credential; the CLI provenance stays in help.
-			report := a.text("quickSwitchApplied")
-			n := status("switchAppliedResult").Bold().Description(report).Tooltip(report)
+			// Lead with the applied credential. One help on the status carries the
+			// CLI provenance and the requested policy; management already focuses
+			// the status, and elsewhere it is the single added Tab stop.
+			help := a.text("quickSwitchApplied") + " · " + a.quickSwitchPolicy(result.Target)
+			n := status("switchAppliedResult").Bold().Description(help).Tooltip(help)
 			if statusFocus == nil {
 				n.Focusable()
 			}

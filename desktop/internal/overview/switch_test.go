@@ -194,16 +194,32 @@ func assertSessionAdoptionStatedOnce(t *testing.T, a *App, texts []string) {
 	}
 }
 
-// appliedResult reports the short applied status with its CLI provenance.
+// appliedResult reports the short applied status whose help starts with the CLI report.
 func appliedResult(tt *ui.Tester, a *App) bool {
 	node, ok := tt.AccessByRole(ui.RoleStatus, a.text("switchAppliedResult"))
-	return ok && node.Focusable && node.Description == a.text("quickSwitchApplied")
+	return ok && strings.HasPrefix(node.Description, a.text("quickSwitchApplied")+" · ")
 }
 
-// resultContext reports a completed scope whose requested policy is secondary.
-func resultContext(tt *ui.Tester, scope, policy string) bool {
+// appliedContext reports a visible scope whose requested policy is only in the status help.
+func appliedContext(tt *ui.Tester, a *App, scope, policy string) bool {
 	node, ok := tt.Access(scope)
-	return ok && node.Focusable && node.Description == policy && !tt.HasText(scope+" · "+policy)
+	status, found := tt.AccessByRole(ui.RoleStatus, a.text("switchAppliedResult"))
+	return ok && found && !node.Focusable && node.Description == "" && !tt.HasText(scope+" · "+policy) &&
+		status.Description == a.text("quickSwitchApplied")+" · "+policy
+}
+
+// tabStops returns the focused nodes met by n Tab presses.
+func tabStops(tt *ui.Tester, n int) []ui.AccessInfo {
+	var stops []ui.AccessInfo
+	for range n {
+		tt.Key(0, ui.KeyTab)
+		for _, node := range tt.AccessAll() {
+			if node.Focused {
+				stops = append(stops, node)
+			}
+		}
+	}
+	return stops
 }
 
 func TestSwitchResultKeepsObservedOpenSessionGuidance(t *testing.T) {
@@ -267,7 +283,8 @@ func TestSharedSwitchSeparatesOpenSessionAdoption(t *testing.T) {
 				result.SessionAdoptionUnverified = true
 			}
 			detail := ui.NewTester(func(c *ui.Context) { a.switchOperation(c, false, nil) }, 450, 320)
-			if !appliedResult(detail, a) || detail.HasText(notice) != tc.notice {
+			adoption := detail.HasText(notice) || detail.HasText(a.text("switchSessionAdoptionCheck"))
+			if !appliedResult(detail, a) || adoption != tc.notice {
 				t.Fatalf("wrong operation detail: %v", detail.Texts())
 			}
 			if tc.tool == "codex" {
@@ -576,6 +593,25 @@ func testSwitchPreviewAndApplyLifetime(t *testing.T, moveFocus bool) {
 	}
 	if !appliedResult(tt, a) || !tt.HasText(a.text("switchAppliedCheck")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText("Presence only; account not checked") || !tt.HasText("Last operation · codex / side") {
 		t.Fatal("credential and resident results not independently shown")
+	}
+	if !moveFocus {
+		// Management reaches the help through the status focus it already moves.
+		help := a.text("quickSwitchApplied") + " · Restart not allowed"
+		for i := 0; i < 24 && !tt.Focused(a.text("managementOverview")); i++ {
+			tt.Key(ui.Shift, ui.KeyTab)
+		}
+		for i := 0; i < 24 && !tt.Focused(wantFocus); i++ {
+			tt.Key(0, ui.KeyTab)
+		}
+		tt.Advance(time.Second)
+		if !tt.Focused(wantFocus) || !tt.HasText(help) {
+			t.Fatal("keyboard focus on the result status did not show its help", tt.Texts())
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if tt.HasText(help) || !tt.Focused(wantFocus) {
+			t.Fatal("Escape did not dismiss the result help in place")
+		}
 	}
 }
 

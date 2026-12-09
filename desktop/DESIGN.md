@@ -774,7 +774,7 @@ An applied shared switch's short overview result shows the account and that
 it switched; it omits session adoption. The operation detail shows unverified
 session adoption alongside the applied default credential when the CLI reports it.
 When an open-session check has no observation, that line also asks to check the
-account in use instead of repeating the session check.
+account each open session uses instead of repeating the session check.
 The overview's switch result links to Project. With a valid selected path, show
 any exact record for that path from the available binding inventory. Without a
 selected path, open the inventory disclosure. The route retains the manual
@@ -1251,9 +1251,9 @@ if it is still visible.
 Running and completed outcomes stay available from the overview after dismissal.
 The compact overview result leads with the original target and reported
 outcome. Summarize observed restarts and follow-up on the same result,
-with scope in details. After an applied shared switch, the requested restart
-policy is in the scope's focusable help and accessibility description; other
-outcomes keep it visible. The target and chevron open
+with scope in details. After an applied shared switch, the result status's
+help and accessibility description carry the CLI report and the requested
+restart policy; other outcomes keep the policy visible beside the scope. The target and chevron open
 progress or result details. The separate folder shortcut opens Project after completion and
 retains the destination name in hover help and accessibility. Status is
 available to assistive technology independently of either control. The account

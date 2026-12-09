@@ -865,13 +865,46 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 			}
 			context := tt.HasText("Global / shared · Restart not allowed")
 			if confirmed {
-				context = resultContext(tt, "Global / shared", "Restart not allowed")
+				context = appliedContext(tt, a, "Global / shared", "Restart not allowed")
 			}
 			if !shown || !tt.HasText("Last operation · codex / side") || !context || tt.HasText(a.text("quickSwitchApply")) || tt.HasText("private credential diagnostic") || len(requests) != 2 {
 				t.Fatal("reopening repeated execution or misreported its outcome", tt.Texts())
 			}
+			if confirmed {
+				// The result adds one Tab stop for its help, and Escape still returns from it.
+				// One cycle runs from Back until focus returns to it.
+				stops := tabStops(tt, 8)
+				cycle := slices.IndexFunc(stops, func(n ui.AccessInfo) bool { return n.Name == a.text("quickSwitchBack") })
+				if cycle < 0 {
+					t.Fatalf("Tab did not cycle back to Back: %+v", stops)
+				}
+				help := 0
+				for _, stop := range stops[:cycle] {
+					if strings.Contains(stop.Description, "Restart not allowed") || strings.Contains(stop.Description, a.text("quickSwitchApplied")) {
+						help++
+					}
+				}
+				if help != 1 {
+					t.Fatalf("result help needs exactly one Tab stop, got %d in %+v", help, stops[:cycle])
+				}
+				for !tt.Focused(a.text("switchAppliedResult")) {
+					tt.Key(0, ui.KeyTab)
+				}
+				tip := a.text("quickSwitchApplied") + " · Restart not allowed"
+				tt.Advance(time.Second)
+				if !tt.HasText(tip) {
+					t.Fatal("keyboard focus did not show the result help", tt.Texts())
+				}
+				// Escape first hides that help in place, as other focused help does.
+				tt.Key(0, ui.KeyEscape)
+				tt.KeyUp(ui.KeyEscape)
+				tt.Frame()
+				if tt.HasText(tip) || !a.quickSwitchOpen || !tt.Focused(a.text("switchAppliedResult")) {
+					t.Fatal("Escape did not dismiss the result help in place")
+				}
+			}
 			tt.Key(0, ui.KeyEscape)
-			if !tt.Focused(a.text("quickSwitchViewResult")) {
+			if a.quickSwitchOpen || !tt.Focused(a.text("quickSwitchViewResult")) {
 				t.Fatal("returning from result lost its source action")
 			}
 			if err := tt.Click(a.text("quickSwitchViewResult")); err != nil {

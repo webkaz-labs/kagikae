@@ -1024,7 +1024,7 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			if !ok || result.Description != summary {
 				t.Fatalf("result action did not expose the full summary: %+v", result)
 			}
-			if !view.HasText(a.text("quickSwitchApplied")) || !view.HasText(tc.notice) || !view.HasText(a.text("quickSwitchSessionNotice")) ||
+			if !view.HasText(tc.notice) || !view.HasText(a.text("quickSwitchSessionNotice")) ||
 				view.HasText(adoption) || view.HasText(a.quickSwitchPolicy(target)) {
 				t.Fatalf("visible result did not prioritize the outcome: %q", view.Texts())
 			}

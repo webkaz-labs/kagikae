@@ -114,12 +114,13 @@ func TestAuthoritativeSelectionDifferenceRevalidatesWatchInventory(t *testing.T)
 	known := &cliSelection{switchTarget{Tool: "claude", Account: "main"}, true}
 	past := Account{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", cliSelection: known}
 	isolated := map[string]string{}
+	unchanged := *known
 	for _, tc := range []struct {
 		name string
 		next *cliSelection
 		want bool
 	}{
-		{"same decision", known, false},
+		{"same decision", &unchanged, false},
 		{"older CLI without decision", nil, false},
 		{"explicitly unknown", &cliSelection{}, true},
 	} {

@@ -233,27 +233,38 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 		name              string
 		used, increase    float64
 		reset, printDelay time.Duration
+		want              string
 	}{
-		{"limit passes", 95, 20, time.Hour, 3 * time.Minute},
-		{"reset passes", 65, 10, time.Minute, time.Minute},
-		{"observation expires", 65, 10, time.Hour, usageReadingTTL},
+		{"estimate counts down", 65, 10, time.Hour, time.Minute, "[saved: about 34m to limit]"},
+		{"limit passes", 95, 20, time.Hour, 3 * time.Minute, ""},
+		{"reset passes", 65, 10, time.Minute, time.Minute, ""},
+		{"observation expires", 65, 10, time.Hour, usageReadingTTL, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			window := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: tc.used, ResetsAt: observed.Add(tc.reset)}
 			prior := window
 			prior.UsedPercent -= tc.increase
-			points := []usagelimit.Sample{{At: observed.Add(-10 * time.Minute), Window: prior}, {At: observed, Window: window}}
-			forecast := usagelimit.Estimate(points, observed)
-			forecast.Trend = quotaForecastTrend(points)
-			key := listingForecastWindow{quotaWindowKey{window.ID, window.Minutes}, window.ResetsAt}
-			row := accountItem{
-				Tool: constants.ToolCodex, Account: "main",
-				Usage:     &usageJSON{Windows: []usagelimit.Window{window}},
-				forecasts: listingForecasts{key: {forecast, observed, true}},
+			captured := observed.Add(-time.Hour)
+			receipt := usageEntry{
+				Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote,
+				CapturedAt: captured, ObservedAt: observed, ResponseAt: observed, SnapshotAt: observed,
+				Windows: []usagelimit.Window{window},
 			}
+			row := accountItem{
+				Tool: receipt.Tool, Account: receipt.Account, capturedAt: captured,
+				Usage: cachedUsageView(receipt, receipt.Windows, observed).report(),
+			}
+			last := quotaHistorySample{
+				Tool: receipt.Tool, Account: receipt.Account, AccountGeneration: accountGeneration(captured),
+				Sample: usagelimit.Sample{At: observed, Window: window},
+			}
+			first := last
+			first.Sample = usagelimit.Sample{At: observed.Add(-10 * time.Minute), Window: prior}
+			items := []accountItem{row}
+			projectListingQuotaForecasts(items, usageCache{Entries: []usageEntry{receipt}}, []quotaHistorySample{first, last}, observed)
 			outputAt := func(at time.Time) string {
 				_, out := captureStdout(t, func() int {
-					printSubscriptionUsage([]accountItem{row}, at, false, false)
+					printSubscriptionUsage(items, at, false, false)
 					return 0
 				})
 				return out
@@ -261,8 +272,9 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 			if out := outputAt(observed); !strings.Contains(out, "[saved:") {
 				t.Fatalf("fixture projected no pace: %s", out)
 			}
-			if out := outputAt(observed.Add(tc.printDelay)); strings.Contains(out, "[saved:") {
-				t.Fatalf("aged pace still rendered: %s", out)
+			out := outputAt(observed.Add(tc.printDelay))
+			if tc.want == "" && strings.Contains(out, "[saved:") || tc.want != "" && !strings.Contains(out, tc.want) {
+				t.Fatalf("aged pace should render %q: %s", tc.want, out)
 			}
 		})
 	}

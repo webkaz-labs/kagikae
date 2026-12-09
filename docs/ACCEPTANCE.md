@@ -162,7 +162,10 @@ In an isolated HOME, mise 2026.12.2 installed the ZIP, and the generated task
 placed the byte-identical CLI with a release receipt. A retry kept the CLI and
 receipt byte-identical. The installed test bundle reported menu-bar readiness
 in local-only mode and exited normally. The test covered task execution and
-bundle startup. Release discovery and production signatures remain separate
+bundle startup. A literal-byte check of the main executable, bundled helper
+executables and `Info.plist` found no match for the test builder's home,
+checkout root or temporary build-directory prefix. Release discovery,
+production signatures and a scan of the final public bundle remain separate
 checks.
 
 ### Direct CLI removal with a simulated launchd registration
@@ -3625,6 +3628,24 @@ row visible. Refresh preserved the focused row as its numbers changed. Escape
 and Back each restored focus from the account details. `mygo vet -json` on the
 beta fixture reported no Go or native UI diagnostics. This comparison covers the
 tested row layout and keyboard journey. The full Overview remains on v0.11.1.
+
+A separate stable baseline measured the release-shaped v0.11.1 app built from
+`3a9f662e` and installed from the generated declaration. The arm64 app and ZIP
+measured 32,983,239 and 13,047,982 bytes. In three local-only runs with the
+panel closed, time from process launch to the menu-bar readiness marker was
+1,237, 149 and 140 ms. At seven seconds, the app's median physical footprint
+was 29,541,552 bytes. The change in app CPU time from two to seven seconds
+rounded to 0.000% of one core in each run. The measurement includes the tray
+startup and excludes CLI child resources, a visible panel and provider
+requests. The readiness boundary differs from the earlier MyGo tests.
+
+The v0.11.1 placement fixture behind `727a6395` used two synthetic displays.
+Showing the already created flyout after the tray anchor changed left its old
+frame in place. Updating the anchor while hidden moved it to the new display
+before show. An inactive AppKit fixture reused the same window through open,
+hide and reopen, confirmed the window stayed non-key, and then quit. The
+synthetic fixture exercised the two-display geometry. Physical clicks on two
+monitors remain a separate acceptance check.
 
 ### Compact management and credential dates (2026-11-18)
 

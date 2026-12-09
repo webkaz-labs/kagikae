@@ -98,6 +98,11 @@ func ParsePercent(data []byte) (float64, bool) {
 	return *used, true
 }
 
+// ResetElapsed reports whether the window has a known reset at or before now.
+func (w Window) ResetElapsed(now time.Time) bool {
+	return !w.ResetsAt.IsZero() && !w.ResetsAt.After(now)
+}
+
 // Fresh keeps valid windows whose reset is still ahead or unknown.
 func Fresh(windows []Window, now time.Time) []Window {
 	out := make([]Window, 0, len(windows))
@@ -105,7 +110,7 @@ func Fresh(windows []Window, now time.Time) []Window {
 		if w.ID == "" || !ValidPercent(w.UsedPercent) {
 			continue
 		}
-		if !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+		if w.ResetElapsed(now) {
 			continue
 		}
 		out = append(out, w)

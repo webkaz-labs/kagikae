@@ -1744,6 +1744,23 @@ func TestClaudeListingDisplaysVerifiedWindowWithUnknownReset(t *testing.T) {
 			t.Fatalf("cached-only=%v: lost the verified short window with an unknown reset: %+v", cachedOnly, usage)
 		}
 	}
+	list, err := app.listQuotaAccounts(t.Context(), capture.Tool, false)
+	if err != nil || len(list.Accounts) != 1 {
+		t.Fatalf("quota list: rows=%+v err=%v", list.Accounts, err)
+	}
+	listed := list.Accounts[0]
+	if len(listed.Windows) != 2 || listed.Windows[0].ID != short.ID || listed.Windows[0].UsedPercent != short.UsedPercent ||
+		!listed.Windows[0].ResetsAt.IsZero() || !listed.ObservedAt.Equal(response) {
+		t.Fatalf("quota list lost or re-timed the undated window: %+v", listed)
+	}
+	picks, err := app.listQuotaAccounts(t.Context(), capture.Tool, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pick := picks.pick(true)
+	if pick.Selected != nil || len(pick.Explanations) != 1 || pick.Explanations[0].Reason != constants.QuotaPickMissingReset {
+		t.Fatalf("quota pick should require a known reset: %+v", pick)
+	}
 	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
 	views, _ := app.projectQuotaLocalUsage(t.Context(), []account.Account{capture}, nil, app.Now(), &cache, nil, nil, claudeUsageOwned)
 	view := views[toolAccount{capture.Tool, capture.Name}]

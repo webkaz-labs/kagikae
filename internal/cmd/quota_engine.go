@@ -1533,7 +1533,7 @@ func quotaProjectionContradicts(live map[quotaWindowKey]usagelimit.Window, windo
 		saved, found := live[quotaWindowKey{w.ID, w.Minutes}]
 		// A window can expire between reading the view and publishing it. A
 		// different deadline for a retained window is still reset evidence.
-		if !found && !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+		if !found && w.ResetElapsed(now) {
 			continue
 		}
 		if found && !w.ResetsAt.IsZero() && !w.ResetsAt.Equal(saved.ResetsAt) {

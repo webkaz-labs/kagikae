@@ -580,6 +580,11 @@ Improve the human subscription-window listings and the macOS menu-bar app in
 parallel. The listing contract lives in [CLI.md](CLI.md)
 § Subscription windows in listings. Keep account selection, credential health
 and subscription readings distinct; unknown readings are not spare capacity.
+For Claude, consolidate display selection after comparing the current and
+historical receipt paths across ordinary listings, `quota list` and watch
+refresh. Use the same input records to verify per-window timestamps and ensure
+that display changes preserve the primary evidence used by `quota pick` and
+forecasting.
 
 The app lives in `prototypes/quota-desktop`, with its own Go module and pinned
 MyGo version. On macOS, `mise run install` builds and launches it with a bundled

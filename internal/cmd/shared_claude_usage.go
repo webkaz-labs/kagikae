@@ -450,7 +450,7 @@ func reconcileClaudeProviderReading(entry usageEntry, local usageView, now time.
 	historical := usageOld(entry.ResponseAt, now)
 	ordinaryComparison := len(local.Conflicts) == 0 && local.statuslineOmitted == nil
 	hasElapsedSibling := len(local.Conflicts) != 0 && slices.ContainsFunc(entry.Windows, func(w usagelimit.Window) bool {
-		return !w.ResetsAt.IsZero() && !w.ResetsAt.After(now)
+		return w.ResetElapsed(now)
 	})
 	if !historical && !ordinaryComparison && local.statuslineOmitted == nil && !hasElapsedSibling {
 		return usageView{}, false
@@ -461,7 +461,7 @@ func reconcileClaudeProviderReading(entry usageEntry, local usageView, now time.
 		})
 	}
 	windows := slices.DeleteFunc(usagelimit.Fresh(entry.Windows, now), func(provider usagelimit.Window) bool {
-		if !provider.ResetsAt.After(now) || !claudeProviderWindowApplies(provider, local, true, entry.ResponseAt, now) {
+		if provider.ResetsAt.IsZero() || !claudeProviderWindowApplies(provider, local, true, entry.ResponseAt, now) {
 			return true
 		}
 		if fillsDispute(provider) {

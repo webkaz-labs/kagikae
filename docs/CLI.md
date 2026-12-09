@@ -3454,8 +3454,10 @@ example is formatted for reading; the actual event is compact:
   "observed_at": "2026-06-11T01:20:00Z",
   "selection_state": "known",
   "global_isolated": [],
+  "global_selection": [{"tool": "claude", "mode": "shared", "account": "main"}],
   "accounts": [{
     "tool": "claude", "account": "main", "active": true, "state": "sampled",
+    "relogin_warning_store": "saved_credential",
     "usage": {
       "source": "cache", "observed_at": "2026-06-11T01:20:00Z",
       "observation": {"delivery": "remote_response", "time_basis": "client_response", "at": "2026-06-11T01:20:00Z"},

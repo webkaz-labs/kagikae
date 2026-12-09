@@ -707,6 +707,8 @@ func TestDesktopStageEarlyRefusals(t *testing.T) {
 		{name: "other app name", app: filepath.Join(root, "other.app"), staging: private, want: "the app must be named kagikae.app"},
 		{name: "missing staging directory", staging: filepath.Join(root, "absent"), want: "staging directory: lstat"},
 		{name: "symlinked staging directory", staging: link, want: "the staging directory must be an existing directory"},
+		{name: "symlinked staging directory with a trailing slash", staging: link + "/", want: "the staging directory must be an existing directory"},
+		{name: "symlinked staging directory with a trailing dot", staging: link + "/.", want: "the staging directory must be an existing directory"},
 		{name: "shared staging directory", staging: shared, want: "the staging directory must be owned and writable only by the current user"},
 		{name: "existing ZIP name", staging: occupied, want: "the staging directory already holds kagikae-0.25.0.zip"},
 	} {

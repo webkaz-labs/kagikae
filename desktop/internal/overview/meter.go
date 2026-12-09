@@ -280,15 +280,19 @@ func usagePercent(used float64) string {
 }
 
 func (a *App) meter(c *ui.Context, row Account, w Window, old bool) ui.Element {
-	return a.meterBar(c, row, w, old, a.quotaReadingHeld(row))
+	return a.meterBar(c, a.meterOwner(row), w, old, a.quotaReadingHeld(row))
 }
 
-func (a *App) meterBar(c *ui.Context, row Account, w Window, old, held bool) ui.Element {
-	value := usagePercent(w.Used) + " " + a.text("used")
-	owner := row.key()
+// meterOwner は利用量バーの読み上げ名に付ける行の名前。
+func (a *App) meterOwner(row Account) string {
 	if row.Tool == "claude" && row.Name == "" {
-		owner = a.text("sharedClaudeQuota")
+		return a.text("sharedClaudeQuota")
 	}
+	return row.key()
+}
+
+func (a *App) meterBar(c *ui.Context, owner string, w Window, old, held bool) ui.Element {
+	value := usagePercent(w.Used) + " " + a.text("used")
 	label := owner + " " + windowName(w) + " " + value
 	bar := ui.Progress(c, w.Used/100).FillWidth().TextColor(meterColor(c, w, held)).
 		Background(c.Theme().Border).Label(label).Value(value).IgnoreInput(true)

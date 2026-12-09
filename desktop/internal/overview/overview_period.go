@@ -17,10 +17,12 @@ const (
 // 描画は kind と文字列を写すだけで、quota の判定をしない。
 type overviewPeriod struct {
 	kind overviewPeriodKind
-	// owner は meter の名前と色の行。statusline の枠では local の行。
-	owner       Account
-	window      Window
-	old, held   bool
+	// owner は meter の読み上げ名（statusline の枠では local の行の名前）。
+	owner  string
+	window Window
+	old    bool
+	// held は色を持つ枠（current・reached・remembered）だけで決める。
+	held        bool
 	value       string
 	description string
 	// countdown が正のときだけ残り時間を出す。
@@ -42,6 +44,7 @@ func (a *App) overviewPeriods(row Account, now time.Time) (periods []overviewPer
 		}
 		return nil, empty, emptyHint
 	}
+	periods = make([]overviewPeriod, 0, len(slots))
 	for _, slot := range slots {
 		if slot.index >= 0 {
 			window := windows[slot.index]
@@ -60,7 +63,7 @@ func (a *App) overviewPeriods(row Account, now time.Time) (periods []overviewPer
 
 // overviewPeriod は読み取った枠（present）か、読み取りの無い枠 w.ID の表示を決める。
 func (a *App) overviewPeriod(row Account, w Window, present, old bool, now time.Time) overviewPeriod {
-	p := overviewPeriod{owner: row, window: w, old: old, held: a.quotaReadingHeld(row)}
+	p := overviewPeriod{owner: a.meterOwner(row), window: w, old: old}
 	if present && w.resetElapsed(now) {
 		p.kind, p.hint = overviewPeriodElapsed, a.nextWeeklyResetHint(row, w, now)
 		return p
@@ -71,6 +74,7 @@ func (a *App) overviewPeriod(row Account, w Window, present, old bool, now time.
 	deadline := w.ResetsAt
 	if present {
 		p.kind, p.value, p.description = overviewPeriodCurrent, usagePercent(w.Used), a.resetDescription(w, now, old)
+		p.held = a.quotaReadingHeld(row)
 	} else {
 		p.kind, p.value, p.description = overviewPeriodMissing, "—", a.text("unknown")
 		if conflict := row.Usage.windowConflict(w.ID); conflict.ResetsAt.After(now) {
@@ -89,7 +93,7 @@ func (a *App) overviewPeriod(row Account, w Window, present, old bool, now time.
 
 func (a *App) reachedOverviewPeriod(row Account, w Window, old bool, description string) overviewPeriod {
 	p := overviewPeriod{
-		kind: overviewPeriodReached, owner: row, window: w, old: old, held: a.quotaReadingHeld(row),
+		kind: overviewPeriodReached, owner: a.meterOwner(row), window: w, old: old, held: a.quotaReadingHeld(row),
 		value: usagePercent(w.Used), description: description, reset: a.text("resetUnknown"),
 	}
 	if !w.ResetsAt.IsZero() {
@@ -107,13 +111,13 @@ func (a *App) rememberedOverviewPeriod(row Account, period rememberedQuotaPeriod
 		return a.reachedOverviewPeriod(row, period.Window, true, help)
 	}
 	p := overviewPeriod{
-		kind: overviewPeriodRemembered, owner: row, window: period.Window, old: true, held: a.quotaReadingHeld(row),
+		kind: overviewPeriodRemembered, owner: a.meterOwner(row), window: period.Window, old: true,
 		value: usagePercent(period.Used), description: help, tooltip: help,
 	}
 	if !period.ResetsAt.After(now) {
 		p.kind, p.hint = overviewPeriodElapsed, a.nextWeeklyResetHint(row, period.Window, now)
 	} else {
-		p.countdown = period.ResetsAt.Sub(now)
+		p.countdown, p.held = period.ResetsAt.Sub(now), a.quotaReadingHeld(row)
 	}
 	return p
 }

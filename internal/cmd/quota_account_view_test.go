@@ -357,30 +357,31 @@ func TestQuotaAccountViewPickPolicy(t *testing.T) {
 	reset := now.Add(time.Hour)
 	report := quotaAccountList{}
 	cases := []struct {
-		name         string
-		used5, used7 float64
-		at, reset7   time.Time
-		credential   string
-		minutes7     int
-		wantStatus   string
-		wantHeadroom float64
-		wantReason   string
+		name               string
+		used5, used7       float64
+		at, reset5, reset7 time.Time
+		credential         string
+		minutes7           int
+		wantStatus         string
+		wantHeadroom       float64
+		wantReason         string
 	}{
-		{"alt", 0, 90, now, reset, "", 0, constants.QuotaAvailable, 10, "lower_headroom"},
-		{"side", 30, 20, now, reset, "", 0, constants.QuotaAvailable, 70, "account_name_tiebreak"},
-		{"main", 20, 30, now, reset, "", 0, constants.QuotaAvailable, 70, "selected"},
-		{"stale", 0, 0, now.Add(-usageReadingTTL), reset, "", 0, constants.QuotaStale, 0, "stale"},
-		{"blocked", 0, 0, now, reset, constants.CredentialStale, 0, constants.QuotaBlocked, 0, "blocked"},
-		{"unknown", 0, 0, time.Time{}, reset, "", 0, constants.QuotaUnknown, 0, "unknown"},
-		{"future", 0, 0, now.Add(time.Second), reset, "", 0, constants.QuotaUnknown, 0, "unknown"},
-		{"elapsed", 0, 0, now, now, "", 0, constants.QuotaAvailable, 0, "missing_required_window"},
-		{"no-reset", 0, 0, now, time.Time{}, "", 0, constants.QuotaAvailable, 0, "missing_reset"},
-		{"wrong-duration", 0, 0, now, reset, "", 300, constants.QuotaAvailable, 0, "invalid_required_window"},
-		{"exhausted", 100, 0, now, reset, "", 0, constants.QuotaAvailable, 0, "exhausted"},
+		{"alt", 0, 90, now, reset, reset, "", 0, constants.QuotaAvailable, 10, "lower_headroom"},
+		{"side", 30, 20, now, reset, reset, "", 0, constants.QuotaAvailable, 70, "account_name_tiebreak"},
+		{"main", 20, 30, now, reset, reset, "", 0, constants.QuotaAvailable, 70, "selected"},
+		{"stale", 0, 0, now.Add(-usageReadingTTL), reset, reset, "", 0, constants.QuotaStale, 0, "stale"},
+		{"blocked", 0, 0, now, reset, reset, constants.CredentialStale, 0, constants.QuotaBlocked, 0, "blocked"},
+		{"unknown", 0, 0, time.Time{}, reset, reset, "", 0, constants.QuotaUnknown, 0, "unknown"},
+		{"future", 0, 0, now.Add(time.Second), reset, reset, "", 0, constants.QuotaUnknown, 0, "unknown"},
+		{"elapsed", 0, 0, now, reset, now, "", 0, constants.QuotaAvailable, 0, "missing_required_window"},
+		{"no-weekly-reset", 0, 0, now, reset, time.Time{}, "", 0, constants.QuotaAvailable, 0, "missing_reset"},
+		{"no-short-reset", 0, 0, now, time.Time{}, reset, "", 0, constants.QuotaAvailable, 0, "missing_reset"},
+		{"wrong-duration", 0, 0, now, reset, reset, "", 300, constants.QuotaAvailable, 0, "invalid_required_window"},
+		{"exhausted", 100, 0, now, reset, reset, "", 0, constants.QuotaAvailable, 0, "exhausted"},
 	}
 	for _, tc := range cases {
 		windows := []usagelimit.Window{
-			{ID: constants.UsageWindowFiveHour, UsedPercent: tc.used5, ResetsAt: reset},
+			{ID: constants.UsageWindowFiveHour, UsedPercent: tc.used5, ResetsAt: tc.reset5},
 			{ID: constants.UsageWindowSevenDay, UsedPercent: tc.used7, ResetsAt: tc.reset7, Minutes: tc.minutes7},
 		}
 		view := usageView{ObservedAt: tc.at, Windows: windows, Delivery: constants.UsageDeliveryCacheReplay}
@@ -1753,14 +1754,6 @@ func TestClaudeListingDisplaysVerifiedWindowWithUnknownReset(t *testing.T) {
 	if len(listed.Windows) != 2 || listed.Windows[0].ID != short.ID || listed.Windows[0].UsedPercent != short.UsedPercent ||
 		!listed.Windows[0].ResetsAt.IsZero() || !listed.ObservedAt.Equal(response) {
 		t.Fatalf("quota list lost or re-timed the undated window: %+v", listed)
-	}
-	picks, err := app.listQuotaAccounts(t.Context(), capture.Tool, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pick := picks.pick(true)
-	if pick.Selected != nil || len(pick.Explanations) != 1 || pick.Explanations[0].Reason != constants.QuotaPickMissingReset {
-		t.Fatalf("quota pick should require a known reset: %+v", pick)
 	}
 	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
 	views, _ := app.projectQuotaLocalUsage(t.Context(), []account.Account{capture}, nil, app.Now(), &cache, nil, nil, claudeUsageOwned)

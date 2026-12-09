@@ -433,6 +433,7 @@ func TestClaudeStoreQuotaKeepsTrendAcrossRenewal(t *testing.T) {
 	collector := newQuotaCollector(app)
 	collector.reportClaudeRevision = true
 	collector.reportForecastTrend = true
+	var forecasts []usagelimit.Forecast
 	for _, tc := range []struct {
 		state       string
 		wantSamples int
@@ -446,16 +447,16 @@ func TestClaudeStoreQuotaKeepsTrendAcrossRenewal(t *testing.T) {
 		if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != tc.state || len(samples) != tc.wantSamples {
 			t.Fatalf("expected %s with %d samples: rows=%+v samples=%d err=%v", tc.state, tc.wantSamples, report.Accounts, len(samples), err)
 		}
-		series := collector.series[toolAccount{capture.Tool, capture.Name}]
-		if series == nil {
-			t.Fatalf("state %s lost the quota series", tc.state)
-		}
-		points := series.windows[quotaWindowKey{window.ID, window.Minutes}]
-		if len(points) == 0 || !points[0].At.Equal(firstAt) {
-			t.Fatalf("state %s lost its first observation: %+v", tc.state, points)
-		}
+		forecasts = report.Accounts[0].Forecasts
 		window.UsedPercent += 5
 		now = now.Add(usageReadingTTL)
+	}
+	want := []usagelimit.ForecastPoint{
+		{ObservedAt: firstAt.UTC(), UsedPercent: 21},
+		{ObservedAt: firstAt.Add(2 * usageReadingTTL).UTC(), UsedPercent: 31},
+	}
+	if len(forecasts) != 1 || !slices.Equal(forecasts[0].Trend, want) {
+		t.Fatalf("published trend after renewal = %+v, want points %+v", forecasts, want)
 	}
 }
 

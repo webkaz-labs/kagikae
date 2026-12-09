@@ -1755,6 +1755,14 @@ func TestClaudeListingDisplaysVerifiedWindowWithUnknownReset(t *testing.T) {
 		!listed.Windows[0].ResetsAt.IsZero() || !listed.ObservedAt.Equal(response) {
 		t.Fatalf("quota list lost or re-timed the undated window: %+v", listed)
 	}
+	pickInputs, err := app.listQuotaAccounts(t.Context(), capture.Tool, true)
+	if err != nil || len(pickInputs.Accounts) != 1 {
+		t.Fatalf("quota pick inputs: rows=%+v err=%v", pickInputs.Accounts, err)
+	}
+	primary := pickInputs.Accounts[0].Windows
+	if len(primary) != 2 || primary[0].ID != short.ID || !primary[0].ResetsAt.IsZero() {
+		t.Fatalf("quota pick projection lost or added a reset to the undated window: %+v", primary)
+	}
 	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
 	views, _ := app.projectQuotaLocalUsage(t.Context(), []account.Account{capture}, nil, app.Now(), &cache, nil, nil, claudeUsageOwned)
 	view := views[toolAccount{capture.Tool, capture.Name}]

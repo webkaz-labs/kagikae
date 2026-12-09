@@ -192,8 +192,9 @@ provider adapter and the verified official route where they cover the operation.
    Carry the original source, observation and reset times into the overview,
    detail and menu bar. Keep replays available as previous readings while
    the period is open and keep display-only evidence out of picks and
-   forecasts. Verify partial Claude readings through the account list, watch,
-   overview, detail and menu bar. Cover a disputed five-hour callback with a
+   forecasts. Compare partial Claude readings from the same input records
+   through `kae ls`, `kae quota list`, watch refresh, overview, detail and menu
+   bar. Cover a disputed five-hour callback with a
    matched provider receipt and an independently usable seven-day callback,
    then repeat after cache expiry, a new reset, and an account recapture.
    Verify restart and older CLI compatibility before removing Native's
@@ -580,11 +581,6 @@ Improve the human subscription-window listings and the macOS menu-bar app in
 parallel. The listing contract lives in [CLI.md](CLI.md)
 § Subscription windows in listings. Keep account selection, credential health
 and subscription readings distinct; unknown readings are not spare capacity.
-For Claude, consolidate display selection after comparing the current and
-historical receipt paths across ordinary listings, `quota list` and watch
-refresh. Use the same input records to verify per-window timestamps and ensure
-that display changes preserve the primary evidence used by `quota pick` and
-forecasting.
 
 The app lives in `prototypes/quota-desktop`, with its own Go module and pinned
 MyGo version. On macOS, `mise run install` builds and launches it with a bundled

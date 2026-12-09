@@ -20,6 +20,9 @@ const (
 	claudeChromeProfileEnv      = "KAE_CLAUDE_CHROME_LOGIN_PROFILE"
 	claudeChromeFocusEnv        = "KAE_CLAUDE_CHROME_FOCUS_CONFIG"
 	claudeDedicatedChromePrefix = "dedicated:"
+	// claudeChromeReviewTargetEnv names the account and configuration that the
+	// opener rechecks for a reviewed Overview login.
+	claudeChromeReviewTargetEnv = "KAE_CLAUDE_CHROME_REVIEW_TARGET"
 )
 
 func (app *App) claudeLoginBrowserEnv(tool, account string) []string {
@@ -35,10 +38,9 @@ func (app *App) claudeLoginBrowserEnv(tool, account string) []string {
 		warnf("could not set the Chrome browser for %s/%s", tool, account)
 		return app.clearClaudeLoginBrowserEnv(tool)
 	}
-	selector := profile.Directory
+	selector := claudeChromeSelector(profile, account)
 	var configPath string
 	if profile.Dedicated {
-		selector = claudeDedicatedChromePrefix + account + ":" + profile.dedicatedID
 		configPath, _ = filepath.Abs(app.ConfigPath)
 		if profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
 			warnf("Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", tool, account)
@@ -58,6 +60,34 @@ func (app *App) claudeLoginBrowserEnv(tool, account string) []string {
 	return env
 }
 
+func claudeChromeSelector(profile *reloginChromeProfile, account string) string {
+	if profile.Dedicated {
+		return claudeDedicatedChromePrefix + account + ":" + profile.dedicatedID
+	}
+	return profile.Directory
+}
+
+// reviewedClaudeBrowserSelection rechecks a reviewed global Overview login at
+// the opener: the configuration must still match the review and select the
+// Chrome profile that the login was given. Launches without the target pass.
+func reviewedClaudeBrowserSelection(ctx context.Context, getenv func(string) string, selector string) bool {
+	target := getenv(claudeChromeReviewTargetEnv)
+	if target == "" {
+		return true
+	}
+	name, configPath, ok := strings.Cut(target, "\n")
+	if !ok || name == "" || !filepath.IsAbs(configPath) {
+		return false
+	}
+	current, ok := newApp(configPath).reviewedChromeSelection(withOrdinaryClaudeReview(ctx), constants.ToolClaude, name, getenv(reviewedChromeProfileEnv))
+	if !ok {
+		return false
+	}
+	profile := current.reloginChromeProfile(constants.ToolClaude, name)
+	return profile != nil && profile.DirectoryStatus == constants.ReloginChromeDirectoryPresent &&
+		claudeChromeSelector(profile, name) == selector
+}
+
 func (app *App) clearClaudeLoginBrowserEnv(tool string) []string {
 	if tool != constants.ToolClaude || app.Env.GOOS != "darwin" {
 		return nil
@@ -65,6 +95,9 @@ func (app *App) clearClaudeLoginBrowserEnv(tool string) []string {
 	var env []string
 	if app.Env.Getenv(claudeChromeFocusEnv) != "" {
 		env = append(env, claudeChromeFocusEnv)
+	}
+	if app.Env.Getenv(claudeChromeReviewTargetEnv) != "" {
+		env = append(env, claudeChromeReviewTargetEnv)
 	}
 	_, opener, ok := strings.Cut(app.Env.Getenv(claudeChromeProfileEnv), "\n")
 	if !ok {
@@ -100,7 +133,8 @@ func claudeBrowserRequest(ctx context.Context, args []string) (int, bool) {
 		if !matched {
 			configPath = ""
 		}
-		if err != nil || openClaudeLoginProfile(ctx, home, directory, raw, configPath) != nil {
+		if err != nil || !reviewedClaudeBrowserSelection(ctx, os.Getenv, directory) ||
+			openClaudeLoginProfile(ctx, home, directory, raw, configPath) != nil {
 			warnf("could not open the selected Chrome profile for Claude login")
 			return constants.ExitUnsupported, true
 		}

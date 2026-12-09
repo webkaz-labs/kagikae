@@ -141,10 +141,13 @@ the local identity record and the default store used for this observation.
 After approval, read the selected store again and verify the registered
 identity and a later sign-in deadline before reporting renewal. A JSON named
 global relogin compares official status reads taken before the login and after
-the capture. Each read counts only with the ordinary observation's route and
-identity checks and an unchanged default Keychain item around the command.
-Otherwise the date is a display estimate. The comparison authorizes no write
-and does not qualify the store for unattended renewal. In-flight
+the capture. Each read runs only after the ordinary observation's route and
+identity checks pass and the default Keychain item settled in an earlier
+second. It counts only when the item stays the same around the command.
+The comparison authorizes no write and does not qualify the store for
+unattended renewal. A reviewed Overview start launches the official login
+only while its apply route is enabled and the review still matches after the
+status read, and the Chrome opener checks the review again. In-flight
 work and existing sessions may still hold the previous credential. Leave
 their lifecycle to Claude Code and report when live adoption is unverified.
 See [ROADMAP.md](ROADMAP.md#authentication-maintenance) for the remaining

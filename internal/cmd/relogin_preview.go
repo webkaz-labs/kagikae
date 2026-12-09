@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -239,8 +238,7 @@ func (app *App) reportReloginPreview(ctx context.Context, opts commonOpts, tool,
 				if err == nil && verified.scope == constants.ReloginScopeDirectory {
 					dirs := bindDirs{Config: bound.HomeDirs[tool], Cred: verified.credDir}
 					report.ApplySupported = app.claudeReloginSharesIsolatedStore(ctx, name, dirs) &&
-						len((claude.Claude{}).CredentialOverrideWarnings(app.Env)) == 0 &&
-						!app.Env.IsSet(claude.EnvOAuthRefreshToken) && !app.Env.IsSet(claude.EnvOAuthScopes) &&
+						!app.claudeAuthOverridesSet() &&
 						ordinaryClaudeAuthFiles(filepath.Join(dirs.Config, claudeRunConfigName), dirs.Cred) &&
 						validateClaudeAuthSettings(ctx, dirs.Config, app.Env.Home, claudeAuthNamedRelogin) == nil
 				}

@@ -36,6 +36,14 @@ func loginCommand(tool string) []string {
 	}
 }
 
+// namedClaudeCleanupTimeout bounds the comparison and restoration after a
+// canceled named Claude login.
+const namedClaudeCleanupTimeout = 30 * time.Second
+
+func namedClaudeCleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), namedClaudeCleanupTimeout)
+}
+
 func namedClaudeLoginCommand(credential []byte) []string {
 	if claude.HasInferenceScope(credential) {
 		return []string{"claude", "auth", "login", "--claudeai"}
@@ -300,17 +308,30 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			return finish(opts, err), nil, message{}
 		}
 		if opts.Format == formatJSON {
-			ctx = runner.WithInteractiveStdoutOnStderr(ctx)
+			ctx = runner.WithInteractiveOutputWithheld(ctx)
 		}
 	}
 	if req.deadlines != nil {
-		req.deadlines[0] = app.readOrdinaryClaudeDeadline(ctx, explicitName)
+		req.deadlines[0] = app.readOrdinaryClaudeDeadline(ctx, explicitName, false)
+	}
+	if expected := app.Env.Getenv(reviewedChromeProfileEnv); req.namedGlobalClaude && expected != "" {
+		// Recheck after the status read, and launch with the selection that matched.
+		if loginEnv, err = app.reviewedClaudeLoginEnv(ctx, opts, explicitName, expected, command); err != nil {
+			return finish(opts, err), nil, message{}
+		}
 	}
 	loginExit, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
 	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
 	}
 	namedClaudeFailed := req.namedGlobalClaude && loginExit != 0
+	if req.namedGlobalClaude && ctx.Err() != nil {
+		// The caller canceled. Compare and restore with a bounded context of their
+		// own while the locks stay held, and capture nothing.
+		cleanup, stop := namedClaudeCleanupContext(ctx)
+		defer stop()
+		ctx, namedClaudeFailed = cleanup, true
+	}
 	if loginExit != 0 && !namedClaudeFailed {
 		infof("%s exited with %d; capturing whatever auth state is live now", command[0], loginExit)
 	}
@@ -419,7 +440,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	}
 	if req.deadlines != nil {
 		// Read back under the tool lock, after kae captured the changed login.
-		req.deadlines[1] = app.readOrdinaryClaudeDeadline(ctx, accountName)
+		req.deadlines[1] = app.readOrdinaryClaudeDeadline(ctx, accountName, true)
 	}
 	return constants.ExitOK, backupCredential(be, meta, tool), msgf("Captured %s/%s (now active)", tool, accountName)
 }

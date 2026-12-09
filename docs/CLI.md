@@ -2661,19 +2661,24 @@ exits non-zero and the live login passes the usual checks, kae keeps the live
 login and exits 11 with the retry command. The registered snapshot changes
 only when the official command succeeds.
 The binding and global selection keep their current account names.
-With `--scope global` and `--json`, the official command's own output goes to
-stderr. After kae captures the changed login as the registered account, stdout
-reports `schema_version: 1`, `tool: "claude"`, `account`, `scope: "global"`
-and `status: "applied"`. Other outcomes return the usual JSON error.
+With `--scope global` and `--json`, kae withholds the official command's own
+output and reports only its own result and diagnostics. After kae captures the
+changed login as the registered account, stdout reports `schema_version: 1`,
+`tool: "claude"`, `account`, `scope: "global"` and `status: "applied"`.
+Other outcomes return the usual JSON error. If the caller cancels, kae still
+compares the live login and restores another account's login under its locks,
+and captures nothing.
 The result also reports `login_deadline` from Claude's official status, read
-before the login and again after the capture. `extended` means both reads
-were verified for the ordinary default route and the later one is later.
-`not_extended` means both were verified and the deadline did not move.
-`unverified` means the route could not be verified, for example because a
-credentials file exists beside the default Keychain item. `unknown` means no
-verified comparison was possible. The optional `login_expires_at` is the
-official estimate from the second read. Only `extended` confirms renewal;
-`status: "applied"` confirms only that kae saved the changed login.
+before the login and again after the capture. Kae runs the status command only
+when the ordinary default route is verified for the registration and the
+default Keychain item last changed in an earlier second. `extended` means both
+reads were verified and the later deadline is later. `not_extended` means both
+were verified and the deadline did not move. `unverified` means the item or
+route changed around the read after the capture. `unknown` means kae could not
+compare verified reads, for example because a credentials file exists beside
+the default Keychain item. `login_expires_at` appears only with `extended` or
+`not_extended`. Only `extended` confirms renewal; `status: "applied"` confirms
+only that kae saved the changed login.
 
 From a directory pinned to the same Claude account, `kae relogin claude main
 --scope isolated` can update the credential also used by `kae use -i` and

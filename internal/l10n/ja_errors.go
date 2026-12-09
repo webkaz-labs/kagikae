@@ -56,6 +56,8 @@ var jaErrors = map[string]string{
 	"Could not start automatic login maintenance in the macOS user session.":                                                        "macOS のユーザーセッションで認証の自動更新を開始できませんでした。",
 	"Check the Chrome profile for %s/%s with kae edit.":                                                                             "kae edit で %s/%s の Chrome プロファイル設定を確認してください。",
 	"The account, login store, or Chrome profile changed. Review the re-login again.":                                               "アカウント、認証の保存先、または Chrome プロファイルが変わりました。再ログインの確認をやり直してください。",
+	"The reviewed Chrome profile is unavailable. Review the re-login again.":                                                        "確認した Chrome プロファイルを使えません。再ログインの確認をやり直してください。",
+	"Overview cannot start this re-login. Run kae relogin claude %s --scope global in a terminal.":                                  "この再ログインは Overview から開始できません。ターミナルで kae relogin claude %s --scope global を実行してください。",
 	"Could not confirm that the temporary Codex login stopped. Its isolated store was retained.":                                    "一時的な Codex ログインの停止を確認できなかったため、隔離した保存先を保持しました。",
 	"%s/%s already has a configured Chrome profile. Remove its mapping with kae edit to use a dedicated profile.":                   "%s/%s には Chrome プロファイルが設定されています。専用プロファイルを使うには kae edit で紐づけを外してください。",
 	"Could not prepare a dedicated Chrome profile for %s/%s.":                                                                       "%s/%s の専用 Chrome プロファイルを準備できませんでした。",

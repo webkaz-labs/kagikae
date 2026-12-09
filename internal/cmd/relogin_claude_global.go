@@ -2,6 +2,9 @@ package cmd
 
 import (
 	"context"
+	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -99,55 +102,100 @@ type globalClaudeReloginReport struct {
 }
 
 // ordinaryClaudeDeadlineRead is one official status read of the default login.
-// verified carries the ordinary observation's evidence: the live identity
-// matches the registration and the Keychain item stayed the same around the
-// read. Without it the date is a display estimate only.
+// A zero deadline means kae did not read a date. verified means the ordinary
+// route and the settled Keychain item held around the read.
 type ordinaryClaudeDeadlineRead struct {
-	deadline       claude.LoginDeadline
-	read, verified bool
+	deadline claude.LoginDeadline
+	verified bool
 }
 
-func (app *App) readOrdinaryClaudeDeadline(ctx context.Context, name string) ordinaryClaudeDeadlineRead {
+// readOrdinaryClaudeDeadline reads the official deadline only when the ordinary
+// default route is verified for the registration first. afterWrite waits for
+// the next Keychain second, so a login written just before still counts as
+// settled.
+func (app *App) readOrdinaryClaudeDeadline(ctx context.Context, name string, afterWrite bool) ordinaryClaudeDeadlineRead {
 	capture, err := app.readAccountMetadata(ctx, constants.ToolClaude, name)
-	owner := ""
-	if err == nil {
-		owner = verifyOrdinaryClaudeReadbackRoute(app, ctx, capture)
-	}
-	var before claudeDeadlineRevisionResponse
-	if owner != "" {
-		if before, err = probeClaudeOrdinaryRevision(app, ctx, app.Paths.DataDir, name, owner, true, false); err != nil {
-			owner = ""
-		}
-	}
-	deadline, err := readOrdinaryClaudeStatusDeadline(app, ctx)
-	if err != nil || ctx.Err() != nil {
+	if err != nil {
 		return ordinaryClaudeDeadlineRead{}
 	}
-	if owner != "" {
-		after, err := probeClaudeOrdinaryRevision(app, ctx, app.Paths.DataDir, name, owner, true, false)
-		if err != nil || after.LoginItemRevision != before.LoginItemRevision ||
-			verifyOrdinaryClaudeReadbackRoute(app, ctx, capture) != owner {
-			owner = ""
+	owner := verifyOrdinaryClaudeReadbackRoute(app, ctx, capture)
+	if owner == "" {
+		return ordinaryClaudeDeadlineRead{}
+	}
+	if afterWrite {
+		now := app.Now()
+		if waitOrdinaryClaudeSecond(ctx, now.Truncate(time.Second).Add(time.Second).Sub(now)) != nil {
+			return ordinaryClaudeDeadlineRead{}
 		}
 	}
-	return ordinaryClaudeDeadlineRead{deadline: deadline, read: true, verified: owner != ""}
+	deadline, settled := app.observeSettledOrdinaryClaudeStatus(ctx, app, app.Paths.DataDir, name, owner,
+		func(ctx context.Context) (claude.LoginDeadline, error) {
+			return readOrdinaryClaudeStatusDeadline(app, ctx)
+		},
+		func() bool { return true },
+		func() bool { return verifyOrdinaryClaudeReadbackRoute(app, ctx, capture) == owner })
+	return ordinaryClaudeDeadlineRead{deadline: deadline, verified: settled}
+}
+
+var waitOrdinaryClaudeSecond = func(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 // ordinaryClaudeReadback reports extended only when both reads are verified
-// and dated. A dated read is returned for display in the other cases.
+// and the later deadline moved. Only a verified comparison returns the date.
 func ordinaryClaudeReadback(before, after ordinaryClaudeDeadlineRead) (string, time.Time) {
-	if !after.read || !after.deadline.Reported || after.deadline.Latest.IsZero() {
-		return constants.ReloginDeadlineUnknown, time.Time{}
-	}
 	latest := after.deadline.Latest
 	switch {
+	case latest.IsZero():
+		return constants.ReloginDeadlineUnknown, time.Time{}
 	case !after.verified:
-		return constants.ReloginDeadlineUnverified, latest
-	case !before.read || !before.verified || !before.deadline.Reported || before.deadline.Latest.IsZero():
-		return constants.ReloginDeadlineUnknown, latest
+		return constants.ReloginDeadlineUnverified, time.Time{}
+	case !before.verified:
+		return constants.ReloginDeadlineUnknown, time.Time{}
 	case latest.After(before.deadline.Latest):
 		return constants.ReloginDeadlineExtended, latest
 	default:
 		return constants.ReloginDeadlineNotExtended, latest
 	}
+}
+
+var reviewedClaudeLoginCommand = []string{"claude", "auth", "login", "--claudeai"}
+
+// reviewedClaudeLoginEnv admits an Overview start of the named global login at
+// the point of launch. It requires the enabled route, a JSON caller, the
+// noninteractive official command and the verified ordinary route. It loads the
+// configuration once, matches it with the review and builds the Chrome launch
+// from that same configuration.
+func (app *App) reviewedClaudeLoginEnv(ctx context.Context, opts commonOpts, name, expected string, command []string) ([]string, error) {
+	const tool = constants.ToolClaude
+	capture, err := app.readAccountMetadata(ctx, tool, name)
+	if opts.Format != formatJSON || !slices.Equal(command, reviewedClaudeLoginCommand) || err != nil ||
+		!app.globalClaudeApplyReady(ctx, name) || verifyOrdinaryClaudeReadbackRoute(app, ctx, capture) == "" {
+		return nil, errReviewedClaudeLoginUnavailable(name)
+	}
+	current, ok := app.reviewedChromeSelection(ctx, tool, name, expected)
+	if !ok {
+		return nil, errReviewedChromeProfileChanged()
+	}
+	profile := current.reloginChromeProfile(tool, name)
+	env := current.claudeLoginBrowserEnv(tool, name)
+	configPath, err := filepath.Abs(current.ConfigPath)
+	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent || err != nil ||
+		!slices.ContainsFunc(env, func(entry string) bool { return strings.HasPrefix(entry, "BROWSER=") }) {
+		return nil, errf(constants.ExitUnsafeRefused, "The reviewed Chrome profile is unavailable. Review the re-login again.").
+			withReason(constants.ReloginReasonBrowserProfileUnavailable)
+	}
+	return append(env, claudeChromeReviewTargetEnv+"="+name+"\n"+configPath), nil
+}
+
+func errReviewedClaudeLoginUnavailable(name string) *cmdError {
+	return errf(constants.ExitUnsafeRefused, "Overview cannot start this re-login. Run kae relogin claude %s --scope global in a terminal.", name).
+		withReason(constants.ReloginReasonOrdinaryApplyPending)
 }

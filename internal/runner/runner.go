@@ -36,17 +36,17 @@ func RunInput(ctx context.Context, stdin, name string, args ...string) (string, 
 	return Default.RunInput(ctx, stdin, name, args...)
 }
 
-type interactiveStdoutKey struct{}
+type interactiveOutputKey struct{}
 
-// WithInteractiveStdoutOnStderr sends a RunInteractive child's stdout to
-// stderr, so a JSON report keeps stdout to itself.
-func WithInteractiveStdoutOnStderr(ctx context.Context) context.Context {
-	return context.WithValue(ctx, interactiveStdoutKey{}, true)
+// WithInteractiveOutputWithheld discards a RunInteractive child's stdout and
+// stderr, so a machine caller receives only kae's own report and diagnostics.
+func WithInteractiveOutputWithheld(ctx context.Context) context.Context {
+	return context.WithValue(ctx, interactiveOutputKey{}, true)
 }
 
-// InteractiveStdoutOnStderr reports WithInteractiveStdoutOnStderr.
-func InteractiveStdoutOnStderr(ctx context.Context) bool {
-	on, _ := ctx.Value(interactiveStdoutKey{}).(bool)
+// InteractiveOutputWithheld reports WithInteractiveOutputWithheld.
+func InteractiveOutputWithheld(ctx context.Context) bool {
+	on, _ := ctx.Value(interactiveOutputKey{}).(bool)
 	return on
 }
 
@@ -56,11 +56,10 @@ func InteractiveStdoutOnStderr(ctx context.Context) bool {
 var RunInteractive = func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	if InteractiveStdoutOnStderr(ctx) {
-		cmd.Stdout = os.Stderr
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if InteractiveOutputWithheld(ctx) {
+		cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	}
-	cmd.Stderr = os.Stderr
 	setExtraEnv(cmd, extraEnv)
 	var err error
 	if launch, ok := ctx.Value(codexConnectionKey{}).(codexConnectionLaunch); ok {

@@ -2,6 +2,8 @@ package overview
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"slices"
 	"time"
 
@@ -51,16 +53,25 @@ func (periods *quotaPreviousPeriods) UnmarshalJSON(raw []byte) error {
 	}
 	decoded := make(quotaPreviousPeriods, 0, len(elements))
 	for _, element := range elements {
-		// A present qualifier must be a non-empty string: null, "" or another
-		// type makes a marked entry, never a plain period.
-		var fields map[string]json.RawMessage
-		var p quotaPreviousPeriod
-		if !strictJSON(element, &fields) || fields == nil {
-			decoded = append(decoded, quotaPreviousPeriod{malformed: true})
-			continue
+		// Exact member names, no duplicates: a case alias or repeated key must
+		// not turn a marked entry into a plain one or a null marker into a valid one.
+		var wire struct {
+			Window     jsontext.Value `json:"window"`
+			ObservedAt jsontext.Value `json:"observed_at"`
+			Supersedes jsontext.Value `json:"supersedes"`
 		}
-		_, p.marked = fields["supersedes"]
-		if !strictJSON(element, &p) || p.marked && p.Supersedes == "" {
+		var p quotaPreviousPeriod
+		if jsonv2.Unmarshal(element, &wire, jsonv2.RejectUnknownMembers(true)) != nil {
+			p.malformed = true
+		} else {
+			// A present qualifier must be a non-empty string: null, "" or another
+			// type makes a marked entry, never a plain period.
+			p.marked = wire.Supersedes != nil
+			p.malformed = wire.Window == nil || wire.ObservedAt == nil || !strictJSON(wire.Window, &p.Window) ||
+				!strictJSON(wire.ObservedAt, &p.ObservedAt) ||
+				p.marked && (wire.Supersedes.Kind() != jsontext.KindString || !strictJSON(wire.Supersedes, &p.Supersedes) || p.Supersedes == "")
+		}
+		if p.malformed {
 			// Keep a readable window ID so the malformed entry still disputes its window.
 			var id struct {
 				Window struct {

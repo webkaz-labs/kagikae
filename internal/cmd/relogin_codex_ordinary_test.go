@@ -371,8 +371,9 @@ func TestOrdinaryCodexPrepareKeepsMatchingApproval(t *testing.T) {
 	// The deadline and the Chrome review are checked after the capture read, so
 	// a change during that read cannot return the earlier approval's ID.
 	for _, tc := range []struct {
-		name   string
-		change func(t *testing.T, p prepared)
+		name          string
+		change        func(t *testing.T, p prepared)
+		reviewRefused bool
 	}{
 		{name: "clock passes the deadline", change: func(t *testing.T, p prepared) {
 			expired := p.pending.ExpiresAt
@@ -380,7 +381,7 @@ func TestOrdinaryCodexPrepareKeepsMatchingApproval(t *testing.T) {
 		}},
 		{name: "Chrome profile mapping changes", change: func(t *testing.T, p prepared) {
 			writeFile(t, p.app.ConfigPath, strings.Replace(fixtureMappedChromeConfig, "Profile 2", "Profile 3", 1))
-		}},
+		}, reviewRefused: true},
 	} {
 		t.Run(tc.name+" during the capture read", func(t *testing.T) {
 			p := setup(t)
@@ -400,8 +401,56 @@ func TestOrdinaryCodexPrepareKeepsMatchingApproval(t *testing.T) {
 			report, err := p.app.ordinaryCodexBrowserLogin(t.Context(), "main", constants.ReloginPrepare, func(context.Context, string) (managedBrowserCredential, error) {
 				return managedBrowserCredential{}, errNewApproval
 			})
-			if !changed || !errors.Is(err, errNewApproval) || report.PreparedID != "" || report.retained {
+			// A profile that left the explicit review refuses before Chrome opens.
+			var refusal *cmdError
+			refused := errors.As(err, &refusal) && refusal.reason == constants.ReloginReasonBrowserProfileChanged
+			if !changed || tc.reviewRefused != refused || !tc.reviewRefused && !errors.Is(err, errNewApproval) ||
+				report.PreparedID != "" || report.retained {
 				t.Fatalf("a change during the capture read returned the earlier approval, report = %+v, err = %v", report, err)
+			}
+		})
+	}
+
+	// A configuration that moves from the reviewed profile A to the approval's
+	// profile B while kae reads the secret store cannot select B's approval:
+	// the explicit review refuses before Chrome opens.
+	for _, slowKey := range []string{"approval", "capture"} {
+		t.Run("reviewed profile replaced during the "+slowKey+" read", func(t *testing.T) {
+			p := setup(t)
+			profileB := strings.Replace(fixtureMappedChromeConfig, "Profile 2", "Profile 3", 1)
+			if err := os.MkdirAll(filepath.Join(p.app.Env.Home, "Library", "Application Support", "Google", "Chrome", "Profile 3"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			profileA := readFile(t, p.app.ConfigPath)
+			writeConfigFile(t, p.app, profileB)
+			p.pending.BrowserReview = previewOrdinaryCodexChromeReviewForTest(t, p.app)
+			writeConfigFile(t, p.app, profileA)
+			if !validDedicatedChromeHex(p.pending.BrowserReview, 32) || p.pending.BrowserReview == p.app.Env.Getenv(reviewedChromeProfileEnv) {
+				t.Fatalf("the fixture did not give profile B its own review: %q vs %q", p.pending.BrowserReview, p.app.Env.Getenv(reviewedChromeProfileEnv))
+			}
+			setOrdinaryApprovalForTest(t, p.ordinary, p.pending)
+			slow := p.ordinary.key
+			if slowKey == "capture" {
+				slow = account.SecretRef(constants.ToolCodex, "main", "auth")
+			}
+			armed, changed := slowKey == "approval", false
+			p.app.backendForTest = approvalGetObserver{Backend: testBackend(t, p.app), onGet: func(key string) {
+				if key == p.ordinary.key {
+					armed = true
+				}
+				if key == slow && armed && !changed {
+					changed = true
+					writeFile(t, p.app.ConfigPath, profileB)
+				}
+			}}
+			report, err := p.app.ordinaryCodexBrowserLogin(t.Context(), "main", constants.ReloginPrepare, func(context.Context, string) (managedBrowserCredential, error) {
+				t.Fatal("a replaced reviewed profile opened Chrome")
+				return managedBrowserCredential{}, nil
+			})
+			var refusal *cmdError
+			if !changed || !errors.As(err, &refusal) || refusal.reason != constants.ReloginReasonBrowserProfileChanged ||
+				report.PreparedID != "" || report.retained {
+				t.Fatalf("report = %+v, err = %v", report, err)
 			}
 		})
 	}
@@ -474,6 +523,21 @@ func setOrdinaryApprovalForTest(t *testing.T, store preparedCodexStore, pending 
 	if err := store.backend.Set(t.Context(), store.key, raw); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// previewOrdinaryCodexChromeReviewForTest returns the Chrome review the
+// ordinary preview reports for the current configuration.
+func previewOrdinaryCodexChromeReviewForTest(t *testing.T, app *App) string {
+	t.Helper()
+	exit, raw := captureStdout(t, func() int {
+		return cmdRelogin(t.Context(), []string{"codex", "main", "--scope", "global", "--dry-run", "--json"}, func(string) *App { return app })
+	})
+	mustExit(t, constants.ExitOK, exit, raw)
+	var preview reloginPreview
+	if err := json.Unmarshal([]byte(raw), &preview); err != nil {
+		t.Fatalf("ordinary preview = %s, err = %v", raw, err)
+	}
+	return preview.ChromeReviewID
 }
 
 // reviewOrdinaryCodexChromeForTest runs the ordinary preview and passes its

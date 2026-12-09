@@ -3024,7 +3024,10 @@ takes place in a temporary App Server. Success reports `scope: "global"`,
 
 Repeating `prepare` keeps a saved approval without opening Chrome when it can
 still be applied. It must be unexpired and match the same account's selected
-global login, saved capture and reviewed Chrome profile. Its credential must
+global login, saved capture and reviewed Chrome profile. With an explicit
+Chrome review, the approval must have been saved for that profile, and a
+configuration that leaves it during the check refuses with
+`browser_profile_changed` before Chrome opens. Its credential must
 belong to the same user and workspace, with a grant independent of both logins.
 The report returns the original `prepared_id` and `expires_at`; the deadline
 is not extended. Otherwise, `prepare` asks for a new browser approval and

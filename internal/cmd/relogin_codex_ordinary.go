@@ -282,9 +282,17 @@ func (app *App) retainedOrdinaryCodexApproval(ctx context.Context, store prepare
 	// take long enough for the deadline or the Chrome review to change, so the
 	// full apply validation runs after it. The cheap checks before it skip that
 	// read for an approval that cannot be kept.
-	if pending.Identity != target.identity || !app.Now().Before(pending.ExpiresAt) ||
-		!app.ordinaryCodexGrantIndependent(ctx, target, pending.Credential) ||
-		!app.ordinaryCodexApprovalMatches(ctx, target, pending) {
+	keep := pending.Identity == target.identity && app.Now().Before(pending.ExpiresAt) &&
+		app.ordinaryCodexGrantIndependent(ctx, target, pending.Credential) &&
+		app.ordinaryCodexApprovalMatches(ctx, target, pending)
+	// The Chrome profile the caller reviewed explicitly binds the approval as it
+	// binds the official stager. A configuration that left the reviewed profile
+	// during the reads refuses here, before Chrome opens, whether or not it moved
+	// to the approval's profile; an approval for another profile is not kept.
+	if err := app.checkReviewedChromeProfile(ctx, constants.ToolCodex, target.name); err != nil {
+		return preparedCodexLogin{}, false, err
+	}
+	if expected := app.Env.Getenv(reviewedChromeProfileEnv); !keep || expected != "" && pending.BrowserReview != expected {
 		return preparedCodexLogin{}, false, ctx.Err()
 	}
 	return pending, true, nil

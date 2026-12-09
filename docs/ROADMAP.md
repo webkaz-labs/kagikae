@@ -681,11 +681,13 @@ provide that placement in the user's tool configuration.
 [resource handling](https://github.com/jdx/mise/blob/v2026.12.2/src/packslip.rs))
 
 The [synthetic one-step trial](ACCEPTANCE.md#desktop-app-with-stable-cli--synthetic-zip-trial-2026-12-10)
-verified fresh installation, retry and upgrade with fixture checksums. Establish
-a release entry point that reads only the intended declarations, including on a
-Mac with an existing global mise configuration. Verify the CLI against the
-release's signed digest and exercise retries after the app has been placed but
-CLI placement failed. Confirm that statusline and renewal jobs keep working
+verified fresh installation, retry and upgrade with fixture checksums. Its
+follow-up found a synthetic combination that reads one fixed declaration file
+and places the app under `$HOME/Applications`. It also recovered from a refused
+CLI placement after a different app version had been installed. Implement the
+public entry point and the default CLI path from that combination. Confirm on a
+Mac with an existing global mise configuration that it still reads only that
+file. Verify the CLI against the release's signed digest. Confirm that statusline and renewal jobs keep working
 after a mise upgrade and prune. Accept settings and privacy permissions after
 app replacement, menu-bar launch, direct download, Apple signing and
 notarization before documenting the public install.

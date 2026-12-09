@@ -47,8 +47,60 @@ directory below the world-writable `/private/tmp` was refused with
 `brew-cask: refusing operation through untrusted directory /private/tmp`. No
 `kagikae.app` appeared in `/Applications`.
 
-Release acceptance still needs signed digests, recovery if CLI placement fails
-after a different app version is installed, and a prune of the previous mise
+A follow-up trial on the same day, beside checkout `5c18e969`, again used a CLI
+built from `fac13e78`. It kept `MISE_CEILING_PATHS` at the synthetic root for
+every run. The declarations moved from a project `mise.toml` into one fixed file,
+`~/Downloads/kagikae/kagikae-desktop.toml`. Unrelated `macos-app` declarations
+and `[env]` sentinels were placed in these locations:
+
+- the global `config.toml`, `conf.d`, `config.override.toml`, and a
+  `miserc.toml` environment variant
+- a system configuration directory
+- `~/mise.toml`, a parent project, the working directory, and `~/Downloads`
+
+Only one combination read the fixed file alone:
+
+- `MISE_GLOBAL_CONFIG_FILE` set to the fixed file
+- `MISE_SYSTEM_CONFIG_FILE` set to a nonexistent path
+- `MISE_CEILING_PATHS` including the fixed file's directory
+- that directory as the working directory or `-C` target
+
+With that combination, `mise config ls`, `mise bootstrap plan` and
+`mise bootstrap packages apply --dry-run` showed only that file and
+`kagikae-mock`. Adding `MISE_ENV` loaded no variant. No trust prompt appeared.
+
+Each other combination read more configuration:
+
+| Combination | What else mise read |
+|---|---|
+| `-C` alone, with the declarations in that directory's `mise.toml` | Every fixture file, planning seven unrelated applications once trusted |
+| No ceiling, or a ceiling that is not an ancestor of the working directory | Configuration below the home directory as project configuration |
+| No `MISE_SYSTEM_CONFIG_FILE` | The system file |
+| No `MISE_GLOBAL_CONFIG_FILE` | The four global files |
+
+`MISE_SYSTEM_CONFIG_FILE=/dev/null` failed with `unknown config file type`.
+
+The fixed file's `[env]` set
+`MISE_BREW_CASK_OPT_APPDIR = "{{env.HOME}}/Applications"` while the launcher left
+it unset. Inside `mise run`, the `macos-app` apply and the bundled CLI path
+both used `$HOME/Applications`. The same dry run outside a task would link
+`/Applications/kagikae.app`, so the entry point must run through a task. Before
+each install, a guard required `mise config ls` to list only the fixed file and
+the task's dry run to link only below `$HOME/Applications`.
+
+| Step | Exit | Observation |
+|---|---|---|
+| Fresh 1.0.0 | 0 | App in `$HOME/Applications`; stable CLI equals the bundled CLI; active receipt |
+| Declaration updated to 2.0.0, expected CLI digest still 1.0.0's | 10 | App 2.0.0 placed; `unsafe_refused`; stable CLI and receipt byte-identical to before |
+| Same command after correcting only the digest | 0 | mise reported the package already installed, with no new download; stable CLI equals the 2.0.0 bundled CLI; one history record |
+
+Writes stayed within these locations:
+
+- `$HOME/Applications/kagikae.app`
+- `$HOME/.local/bin/kae` and its receipt
+- the mise state and cache directories, including `tracked-configs`
+
+Release acceptance still needs signed digests and a prune of the previous mise
 tool version used by scheduled jobs. Existing settings, menu-bar launch, Apple
 signing, notarization and an actual user install need separate checks.
 

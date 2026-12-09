@@ -254,6 +254,9 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			a.ReloginWarningStore = storeWithoutDiscardedLogin(a.ReloginWarningStore, a.SharedConfigLoginAt)
 			a.SharedConfigLoginAt = time.Time{}
 		}
+		if a.ReloginWarningStore == reloginWarningManagedLogin && a.SharedConfigLoginAt.IsZero() {
+			a.ReloginWarningStore = ""
+		}
 		if a.SharedLoginObservation != nil {
 			if a.Tool != "claude" || v.Phase != "complete" || v.RefreshProjection {
 				return quotaSnapshot{}, errRead

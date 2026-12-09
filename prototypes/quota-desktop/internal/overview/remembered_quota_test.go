@@ -227,6 +227,7 @@ func TestCLIElapsedResetPreservesIndependentClaudePeriod(t *testing.T) {
 		{"elapsed weekly reset beside an older five-hour replay", `,"quota_previous_periods":[` + elapsed + `]`, olderShortReplay, 42, true},
 		{"elapsed weekly reset with newer same-window evidence", `,"quota_previous_periods":[` + elapsed + `]`, historyAt(now.Add(-10 * time.Minute)), 79, false},
 		{"projected reset uses the CLI choice", `,"quota_previous_periods_projected":true,"quota_previous_periods":[` + elapsed + `]`, historyAt(now.Add(-10 * time.Minute)), 42, true},
+		{"projected older weekly selection keeps newer accepted screen evidence", `,"quota_previous_periods_projected":true,"quota_previous_periods":[` + strings.Replace(strings.Replace(weekly, "42", "30", 1), observed.Format(time.RFC3339), observed.Add(-time.Minute).Format(time.RFC3339), 1) + `]`, "", 42, false},
 		{"projected empty keeps an independent earlier callback", `,"quota_previous_periods_projected":true,"quota_previous_periods":[]`, historyAt(now.Add(-10 * time.Minute)), 42, false},
 		{"invalid projection keeps legacy fallback", `,"quota_previous_periods_projected":true,"quota_previous_periods":[{}]`, historyAt(now.Add(-10 * time.Minute)), 79, false},
 		{"only the other window selected", `,"quota_previous_periods":[` + short + `]`, historyAt(observed), 42, false},

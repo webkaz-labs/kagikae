@@ -84,11 +84,8 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 		if i := slices.IndexFunc(selected, func(p quotaPreviousPeriod) bool { return p.Window.ID == id }); i >= 0 {
 			p := selected[i]
 			latest = rememberedQuotaPeriod{Window: p.Window, at: p.ObservedAt, selectedByCLI: true}
-			if p.Window.ResetsAt.After(p.ObservedAt) {
-				periods = append(periods, latest)
-				continue
-			}
 		}
+		selectedOpen := latest.ResetsAt.After(latest.at)
 		if latest.ResetsAt.IsZero() && !row.Usage.conflictReset(id).IsZero() {
 			continue
 		}
@@ -142,7 +139,7 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			!row.Usage.ObservedAt.IsZero() && !row.Usage.ObservedAt.After(now)
 		// A new CLI already reconciled stored readings for a missing period.
 		// A retained or replayed primary can still need the older UI path.
-		if !row.QuotaPreviousPeriodsProjected || selected == nil || covered {
+		if !selectedOpen && (!row.QuotaPreviousPeriodsProjected || selected == nil || covered) {
 			for _, h := range row.QuotaHistory {
 				if h.ID == id && len(h.Trend) != 0 {
 					last := h.Trend[len(h.Trend)-1]

@@ -329,7 +329,7 @@ func (app *App) accountReadings(ctx context.Context, captured []account.Account,
 	views, _, previous := app.accountUsagesProjected(ctx, captured, st, configuredClaudeUsageMode(""))
 	items := accountItems(st, captured, app.capturedCredentialStates(ctx, captured), views)
 	if includePrevious {
-		app.projectAccountQuotaHistory(ctx, items, captured, views, previous, app.Now(), false, false)
+		app.projectAccountQuotaHistory(ctx, items, captured, views, previous, app.Now(), accountQuotaHistoryOptions{})
 	}
 	return items
 }

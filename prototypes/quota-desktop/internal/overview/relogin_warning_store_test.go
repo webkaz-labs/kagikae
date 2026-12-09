@@ -16,6 +16,7 @@ func TestSavedCredentialWarningFollowsCLIStore(t *testing.T) {
 		want     string
 	}{
 		{"new CLI managed login", reloginWarningManagedLogin, selected, "shared", "", ""},
+		{"new CLI without a managed login timestamp", reloginWarningManagedLogin, time.Time{}, "shared", "", "stale"},
 		{"new CLI managed login beside another isolated account", reloginWarningManagedLogin, selected, "isolated", "side", ""},
 		{"new CLI saved credential with unknown selection", reloginWarningSavedCredential, selected, "unknown", "", "stale"},
 		{"new CLI saved credential for the isolated home", reloginWarningSavedCredential, selected, "isolated", "main", "stale"},
@@ -43,6 +44,7 @@ func TestReloginWarningStoreDecoding(t *testing.T) {
 		valid                    bool
 	}{
 		{"managed login", "claude", login + `,"relogin_warning_store":"managed_login"`, reloginWarningManagedLogin, true},
+		{"managed login without timestamp", "claude", `"relogin_warning_store":"managed_login"`, "", true},
 		{"saved credential", "codex", `"relogin_warning_store":"saved_credential"`, reloginWarningSavedCredential, true},
 		{"old CLI", "claude", login, "", true},
 		{"managed login for another tool", "codex", `"relogin_warning_store":"managed_login"`, "", false},
@@ -94,9 +96,22 @@ func TestOlderClaudeLoginResponseKeepsItsWarningStore(t *testing.T) {
 			CheckStartedAt: testNow.Add(-30 * time.Minute), CheckedAt: testNow.Add(-29 * time.Minute), State: "not_observed",
 		},
 	}}
-	a.reconcileClaudeLoginObservations(rows, true)
-	if !rows[0].SharedConfigLoginAt.Equal(a.Accounts[0].SharedConfigLoginAt) || savedCredentialForReloginWarning(rows[0]) != "" {
-		t.Fatalf("older response replaced the shown store: %+v", rows[0])
+	for _, tc := range []struct {
+		name, mode, isolated, want string
+	}{
+		{"same selection", "", "", ""},
+		{"isolated selection changed", "isolated", "main", "stale"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := rows[0]
+			row.GlobalMode, row.IsolatedAccount = tc.mode, tc.isolated
+			incoming := []Account{row}
+			a.reconcileClaudeLoginObservations(incoming, true)
+			got := incoming[0]
+			if !got.SharedConfigLoginAt.Equal(a.Accounts[0].SharedConfigLoginAt) || savedCredentialForReloginWarning(got) != tc.want {
+				t.Fatalf("older response chose the wrong warning scope: %+v", got)
+			}
+		})
 	}
 }
 

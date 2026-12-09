@@ -26,7 +26,7 @@ func storeWithoutDiscardedLogin(store string, discarded time.Time) string {
 func usesClaudeSharedLoginForWarning(row Account) bool {
 	switch row.ReloginWarningStore {
 	case reloginWarningManagedLogin:
-		return true
+		return !row.SharedConfigLoginAt.IsZero()
 	case reloginWarningSavedCredential:
 		return false
 	}

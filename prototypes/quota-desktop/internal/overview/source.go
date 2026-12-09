@@ -79,6 +79,9 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 			a.ReloginWarningStore = storeWithoutDiscardedLogin(a.ReloginWarningStore, a.SharedConfigLoginAt)
 			a.SharedConfigLoginAt = time.Time{}
 		}
+		if a.ReloginWarningStore == reloginWarningManagedLogin && a.SharedConfigLoginAt.IsZero() {
+			a.ReloginWarningStore = ""
+		}
 		a.SharedLoginObservation = a.SharedLoginObservation.checked(a.Tool, a.SharedConfigLoginAt, now)
 		if a.Usage != nil {
 			u := a.Usage

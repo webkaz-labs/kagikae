@@ -113,12 +113,15 @@ func TestReloginWarningStoreOptIn(t *testing.T) {
 
 func TestQuotaWatchReloginWarningStoreOptIn(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		env  string
-		want string
+		name  string
+		env   string
+		want  string
+		local bool
 	}{
-		{"opted in", "1", constants.ReloginWarningStoreSaved},
-		{"without opt-in", "", ""},
+		{"provider opted in", "1", constants.ReloginWarningStoreSaved, false},
+		{"provider without opt-in", "", "", false},
+		{"local opted in", "1", constants.ReloginWarningStoreSaved, true},
+		{"local without opt-in", "", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -137,6 +140,9 @@ func TestQuotaWatchReloginWarningStoreOptIn(t *testing.T) {
 			ticks := make(chan time.Time)
 			close(ticks)
 			code, out := captureStdout(t, func() int {
+				if tc.local {
+					return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks, nil)
+				}
 				return runQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks)
 			})
 			var snapshot quotaSnapshot

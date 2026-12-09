@@ -355,17 +355,30 @@ func displayQuotaEvidence(usage *usageJSON, previous []quotaPreviousPeriod, now 
 	return conflicts, previous
 }
 
+type accountQuotaHistoryOptions struct {
+	generation, trend, listingPace bool
+}
+
 func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountItem, captured []account.Account, usages map[toolAccount]usageView,
-	cache usageCache, now time.Time, includeGeneration, includeForecasts bool,
+	cache usageCache, now time.Time, opts accountQuotaHistoryOptions,
 ) {
 	human, _ := ctx.Value(statuslineLineageKey{}).(bool)
 	var projected map[quotaHistoryOwner][]usagelimit.Forecast
 	var previous map[quotaHistoryOwner][2]quotaPreviousPeriod
 	historyRead := false
-	if includeForecasts || slices.ContainsFunc(captured, func(acc account.Account) bool { return acc.Tool == constants.ToolClaude }) {
-		if history, err := readQuotaHistory(app.quotaHistoryFile(), now); err == nil {
+	listingPace := opts.listingPace && human && slices.ContainsFunc(items, canProjectListingForecast)
+	if opts.trend || listingPace || slices.ContainsFunc(captured, func(acc account.Account) bool { return acc.Tool == constants.ToolClaude }) {
+		if history, err := loadQuotaHistory(app.quotaHistoryFile()); err == nil {
 			historyRead = true
-			if includeForecasts {
+			if listingPace && len(history.Samples) != 0 {
+				// A probe can fail after the listing selected its reading.
+				// Match the evidence against the final persisted receipt.
+				if finalCache, ok := loadUsageCache(app.Paths.UsageCacheFile()); ok {
+					projectListingQuotaForecasts(items, finalCache, history.Samples, now)
+				}
+			}
+			history.prune(now)
+			if opts.trend {
 				projected = overviewQuotaHistory(history.Samples, now)
 			}
 			previous = previousClaudePeriods(history.Samples, now)
@@ -379,7 +392,7 @@ func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountI
 		items[i].QuotaPreviousPeriodsProjected = projectedPrevious && acc.Tool == constants.ToolClaude && key.generation != "" && !acc.CapturedAt.After(now)
 		items[i].QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, usages[key.toolAccount].statuslineResets,
 			items[i].Usage, now, human, items[i].QuotaPreviousPeriodsProjected)
-		if includeGeneration || items[i].QuotaPreviousPeriods != nil {
+		if opts.generation || items[i].QuotaPreviousPeriods != nil {
 			items[i].QuotaGeneration = key.generation
 		}
 	}

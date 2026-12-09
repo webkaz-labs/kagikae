@@ -366,6 +366,9 @@ func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-
 				report.addOverviewHistory(history.Samples)
 			}
 		}
+		if err == nil && app.reportsReloginWarningStore(opts) {
+			report.setReloginWarningStores()
+		}
 		if err == nil && reportRough {
 			report.addRoughForecasts()
 		}

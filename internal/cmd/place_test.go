@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -795,6 +796,15 @@ func TestBareLsKeepsToolPlacesCompact(t *testing.T) {
 			if len(lines) != wantRows+1 || strings.Join(strings.Fields(lines[0]), " ") != "# Level Path" ||
 				!strings.Contains(body, "~/code/") || !strings.Contains(body, "~/."+tool) || !strings.Contains(body, "*") {
 				t.Errorf("want one row per place, with stable numbering, effective marker and path:\n%s", body)
+			}
+			for i, line := range lines[1:] {
+				fields := strings.Fields(line)
+				if len(fields) < 4 || fields[0] != strconv.Itoa(i+1) || fields[1] != "*" {
+					t.Errorf("place %d changed number or effective marker: %s", i+1, line)
+				}
+			}
+			if !strings.HasSuffix(lines[len(lines)-1], "project-settings/."+tool) {
+				t.Errorf("project path lost its distinguishing suffix: %s", lines[len(lines)-1])
 			}
 			for _, line := range lines {
 				if displayWidth(line) > columns {

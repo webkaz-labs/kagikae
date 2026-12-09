@@ -319,7 +319,7 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 		}
 	}
 	includeHistory := app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
-	app.projectAccountQuotaHistory(ctx, items, captured, usages, previousCache, now, includeHistory, includeHistory && cachedOnly)
+	app.projectAccountQuotaHistory(ctx, items, captured, usages, previousCache, now, accountQuotaHistoryOptions{generation: includeHistory, trend: includeHistory && cachedOnly, listingPace: true})
 	if includeHistory && cachedOnly && app.Env.Getenv(constants.QuotaRoughForecastEnv) == "1" {
 		for i := range items {
 			addHistoricalRoughForecasts(items[i].QuotaHistory)
@@ -433,7 +433,7 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 	if slices.ContainsFunc(items, ordinary.matches) && !ordinary.OrdinaryStoreDeadline.After(now.Add(reloginLeadTime)) {
 		reportf("Ordinary Claude sign-in due. In the same shell, run claude auth login")
 	}
-	printSubscriptionUsageWithForecasts(items, app.listingQuotaForecasts(items, now), now, color, opts.Full)
+	printSubscriptionUsage(items, now, color, opts.Full)
 }
 
 func (estimate ordinaryClaudeLoginEstimate) matches(row accountItem) bool {

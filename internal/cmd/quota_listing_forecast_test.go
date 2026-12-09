@@ -127,7 +127,7 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 			for _, width := range []int{80, 120} {
 				withTerminalColumns(t, width)
 				code, output := captureStdout(t, func() int {
-					return runLsAccount(t.Context(), app, commonOpts{Format: formatText, NoColor: true})
+					return runLsRequest(t.Context(), app, commonOpts{Format: formatText, NoColor: true}, lsRequest{})
 				})
 				if code != constants.ExitOK || !strings.Contains(output, "65% (2h0m) ["+locale.eta+"]") ||
 					!strings.Contains(output, "40% (1h0m) ["+locale.reset+"]") {
@@ -157,7 +157,9 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 		t.Fatalf("ordinary JSON changed: %d %s", code, stableJSON)
 	}
 	now = now.Add(usageReadingTTL)
-	code, stale := captureStdout(t, func() int { return runLsAccount(t.Context(), app, commonOpts{Format: formatText}) })
+	code, stale := captureStdout(t, func() int {
+		return runLsRequest(t.Context(), app, commonOpts{Format: formatText}, lsRequest{target: constants.PlaceGroupAccount})
+	})
 	if code != constants.ExitOK || strings.Contains(stale, "to limit") || strings.Contains(stale, "reset first") ||
 		readFile(t, app.quotaHistoryFile()) != originalHistory {
 		t.Fatalf("stale evidence was displayed or history changed: %d %s", code, stale)
@@ -185,6 +187,13 @@ func TestListingForecastRejectsMismatchedWindowEvidence(t *testing.T) {
 		{"different captured generation", func(_ *accountItem, receipt *usageEntry, _ []quotaHistorySample) { receipt.CapturedAt = responseAt }},
 		{"old history generation", func(_ *accountItem, _ *usageEntry, history []quotaHistorySample) {
 			history[0].AccountGeneration = accountGeneration(capturedAt.Add(-time.Hour))
+		}},
+		{"seed predates its claimed capture", func(row *accountItem, receipt *usageEntry, history []quotaHistorySample) {
+			row.capturedAt = responseAt.Add(-5 * time.Minute)
+			receipt.CapturedAt = row.capturedAt
+			for i := range history {
+				history[i].AccountGeneration = accountGeneration(row.capturedAt)
+			}
 		}},
 		{"failed refresh after original response", func(_ *accountItem, receipt *usageEntry, _ []quotaHistorySample) {
 			receipt.ProbedAt = &responseAt

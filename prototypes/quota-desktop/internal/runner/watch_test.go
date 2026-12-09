@@ -55,8 +55,13 @@ func TestMain(m *testing.M) {
 	}
 	if mode := os.Getenv("KAE_INERT_QUOTA_ACCOUNT_HELPER"); mode != "" {
 		args := []string{"ls", "account"}
+		rough := ""
 		if mode == "cached" {
 			args = append(args, "--cached-only")
+			rough = "1"
+		}
+		if os.Getenv("KAE_QUOTA_ROUGH_FORECAST") != rough {
+			os.Exit(3)
 		}
 		deadlineMode := ""
 		if mode != "text" {
@@ -125,7 +130,7 @@ func TestMain(m *testing.M) {
 			os.Exit(3)
 		}
 		if os.Getenv("KAE_QUOTA_PREVIOUS_PERIODS") != lineage || os.Getenv("KAE_QUOTA_PREVIOUS_PROJECTION") != lineage ||
-			os.Getenv("KAE_RELOGIN_WARNING_STORE") != "1" {
+			os.Getenv("KAE_QUOTA_ROUGH_FORECAST") != lineage || os.Getenv("KAE_RELOGIN_WARNING_STORE") != "1" {
 			os.Exit(3)
 		}
 		gaps := ""

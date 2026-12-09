@@ -53,44 +53,37 @@ type listingForecastWindow struct {
 	resetAt time.Time
 }
 
-type listingForecastLabels map[toolAccount]map[listingForecastWindow]string
+type listingForecastLabels map[listingForecastWindow]string
 
-func (labels listingForecastLabels) suffix(item accountItem, part usagelimit.Part, color bool) string {
+func (labels listingForecastLabels) suffix(part usagelimit.Part, color bool) string {
 	key := listingForecastWindow{quotaWindowKey{part.ID, part.Minutes}, part.ResetsAt.UTC()}
-	label := labels[toolAccount{item.Tool, item.Account}][key]
+	label := labels[key]
 	if label == "" {
 		return ""
 	}
 	return " " + dim("["+label+"]", color)
 }
 
-func (app *App) listingQuotaForecasts(items []accountItem, now time.Time) listingForecastLabels {
-	if !slices.ContainsFunc(items, func(item accountItem) bool {
-		u := item.Usage
-		return u != nil && u.Observation != nil && (item.Tool == constants.ToolClaude || item.Tool == constants.ToolCodex) &&
-			(u.Observation.Delivery == constants.UsageDeliveryRemoteResponse || u.cacheOrigin == constants.UsageOriginRemote)
-	}) {
-		return nil
+func canProjectListingForecast(item accountItem) bool {
+	u := item.Usage
+	return u != nil && u.Observation != nil && (item.Tool == constants.ToolClaude || item.Tool == constants.ToolCodex) &&
+		(u.Observation.Delivery == constants.UsageDeliveryRemoteResponse || u.cacheOrigin == constants.UsageOriginRemote)
+}
+
+func projectListingQuotaForecasts(items []accountItem, cache usageCache, history []quotaHistorySample, now time.Time) {
+	byAccount := make(map[toolAccount][]quotaHistorySample)
+	for _, sample := range history {
+		key := toolAccount{sample.Tool, sample.Account}
+		byAccount[key] = append(byAccount[key], sample)
 	}
-	// The final receipt can include a later failed probe or replace the response
-	// the listing projected. Only the exact displayed observation may get a label.
-	cache, ok := loadUsageCache(app.Paths.UsageCacheFile())
-	if !ok {
-		return nil
-	}
-	history, err := loadQuotaHistory(app.quotaHistoryFile())
-	if err != nil || len(history.Samples) == 0 {
-		return nil
-	}
-	labels := listingForecastLabels{}
-	for _, item := range items {
-		key := toolAccount{item.Tool, item.Account}
-		entry, _ := cache.byAccount(key.tool, key.account)
-		if windows := listingWindowForecasts(item, entry, history.Samples, now); len(windows) > 0 {
-			labels[key] = windows
+	for i := range items {
+		item := &items[i]
+		if canProjectListingForecast(*item) {
+			key := toolAccount{item.Tool, item.Account}
+			entry, _ := cache.byAccount(key.tool, key.account)
+			item.forecastLabels = listingWindowForecasts(*item, entry, byAccount[key], now)
 		}
 	}
-	return labels
 }
 
 func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaHistorySample, now time.Time) map[listingForecastWindow]string {
@@ -115,6 +108,10 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 		return nil
 	}
 
+	cutoff := entry.claudeHistoryCutoff(item.capturedAt)
+	if captureCutoff := item.capturedAt.Add(-time.Nanosecond); cutoff.Before(captureCutoff) {
+		cutoff = captureCutoff
+	}
 	labels := map[listingForecastWindow]string{}
 	for _, w := range usagelimit.Normalize(u.Windows) {
 		if (w.ID != constants.UsageWindowFiveHour && w.ID != constants.UsageWindowSevenDay) ||
@@ -128,7 +125,7 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 		}
 		key := quotaWindowKey{w.ID, w.Minutes}
 		points := recentQuotaSamples(history, toolAccount{item.Tool, item.Account}, accountGeneration(item.capturedAt),
-			key, w.ResetsAt, responseAt.Add(time.Nanosecond), entry.claudeHistoryCutoff(item.capturedAt))
+			key, w.ResetsAt, responseAt.Add(time.Nanosecond), cutoff)
 		if len(points) == 0 {
 			continue
 		}
@@ -166,7 +163,11 @@ func listingForecastLabel(f usagelimit.Forecast, now time.Time) string {
 		}
 	}
 	if remaining > 0 {
-		return l10n.Sprintf("about %s to limit", usagelimit.CompactDuration(remaining))
+		eta := usagelimit.CompactDuration(remaining)
+		if remaining < time.Minute {
+			eta = "<1m"
+		}
+		return l10n.Sprintf("about %s to limit", eta)
 	}
 	return ""
 }

@@ -3563,8 +3563,10 @@ and leaves previous observations and forecast history available.
 Set `KAE_QUOTA_CLAUDE_WORKER_REASON=1` to receive
 `unavailable_reason: "claude_store_worker_wait_ended"` when that account's
 read stopped waiting at its time budget after the detached SDK worker had
-started. The worker keeps its own leases and may finish the read separately;
-the reason claims neither a running worker nor a renewal. The row is
+started. The worker keeps its own leases and may finish the read separately,
+but its only output is a receipt to the caller that stopped waiting, so kae
+records no quota from it. The reason claims neither a running worker nor a
+renewal. The row is
 `request_failed`, keeps previous readings available and sends no further
 request in that tick. The text watch reports it without the flag. A canceled
 watch emits no row for it. These reasons are omitted from baselines and all

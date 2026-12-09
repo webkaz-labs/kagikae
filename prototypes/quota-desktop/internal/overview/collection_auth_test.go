@@ -357,7 +357,10 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 			if !view.HasText(update) {
 				t.Fatal("reading details omitted collection reason", view.Texts())
 			}
-			if detail := a.text("quotaClaudeWorkerWaitEndedDetail"); view.HasText(detail) != (tc.token == quotaClaudeWorkerWaitEnded) {
+			// Contract: the ended wait explains itself in the details, and
+			// names the previous quota while that reading is shown.
+			detail := a.text("quotaClaudeWorkerWaitEndedDetail") + " " + a.text("quotaClaudeWorkerWaitEndedPrevious")
+			if view.HasText(detail) != (tc.token == quotaClaudeWorkerWaitEnded) {
 				t.Fatal("the ended wait's explanation is not limited to its reading details", view.Texts())
 			}
 			fresh := strings.Replace(tc.raw, "2026-11-16T22:00:00Z", "2026-11-16T23:59:00Z", 1)
@@ -375,6 +378,41 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Contract: a managed read that stopped waiting for its worker on a new
+// registration has no reading to keep, so the details do not claim one.
+func TestClaudeWorkerWaitWithoutReadingClaimsNoPreviousQuota(t *testing.T) {
+	const raw = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"alt","state":"request_failed","unavailable_reason":"claude_store_worker_wait_ended","forecasts":[]}]}`
+	for _, japanese := range []bool{false, true} {
+		snapshot, err := decodeQuota([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := testApp()
+		t.Cleanup(a.Close)
+		a.Japanese = japanese
+		a.Now = func() time.Time { return snapshot.ObservedAt }
+		a.applyQuota(snapshot)
+		a.collectionState = "collecting"
+		view := ui.NewTester(a.View, 450, 1000)
+		view.Frame()
+		row := a.Accounts[0]
+		update := a.quotaRowUpdate(row, a.Now())
+		if update.icon != "refresh" || update.reason != a.text("quotaClaudeWorkerWaitEnded") {
+			t.Fatalf("new registration lost the ended wait: %+v", update)
+		}
+		a.selected = row.key()
+		a.openDetail(row.key())
+		view.Frame()
+		openAccountReadingDetails(t, a, view)
+		previous := a.text("quotaClaudeWorkerWaitEndedPrevious")
+		if !view.HasText(a.text("quotaClaudeWorkerWaitEndedDetail")) || slices.ContainsFunc(view.Texts(), func(text string) bool {
+			return strings.Contains(text, previous)
+		}) {
+			t.Fatal("details without a reading claimed a previous quota", view.Texts())
+		}
 	}
 }
 

@@ -288,28 +288,12 @@ func (s *desktopShell) show(a *overview.App) {
 				s.window.Hide()
 			}
 		})
+	} else if !s.window.IsVisible() {
+		// MyGo places a tray flyout from the tray's latest click bounds; fixed-size Show does not re-place it.
+		s.window.SetAnchor(mygo.Rectangle{})
 	}
-	showTrayFlyout(s.window)
+	s.window.Show()
 	s.trayStatus.update()
-}
-
-// trayFlyout は showTrayFlyout が使う *mygo.Window の操作。
-type trayFlyout interface {
-	IsVisible() bool
-	SetAnchor(mygo.Rectangle)
-	Show()
-}
-
-// showTrayFlyout は隠れている tray flyout を、表示する前に tray icon の最新の
-// 位置へ置き直す。固定サイズの flyout の Show は位置を計算し直さないため、別の
-// display のメニューバーから開くと前回の display に出る。tray の flyout では
-// Anchor を使わず、置き直しで最後に click された icon の位置を読む。表示中は
-// 置き直さない。
-func showTrayFlyout(w trayFlyout) {
-	if !w.IsVisible() {
-		w.SetAnchor(mygo.Rectangle{})
-	}
-	w.Show()
 }
 
 func (s *desktopShell) scheduleInitialOverviewFallback(a *overview.App) {

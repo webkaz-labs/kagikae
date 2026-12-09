@@ -709,8 +709,9 @@ selection action's accessible name.
 For the selected directory, a bound account present in the loaded account list
 opens Account for the exact tool and account. Back returns to Project and
 restores focus to the original account when that binding is still available.
-The overview and operation detail show unverified Claude session adoption
-alongside a successfully applied default credential when the CLI reports it.
+An applied shared switch's short overview result shows the account and that
+it switched; it omits session adoption. The operation detail shows unverified
+session adoption alongside the applied default credential when the CLI reports it.
 The overview's switch result links to Project. With a valid selected path, show
 any exact record for that path from the available binding inventory. Without a
 selected path, open the inventory disclosure. The route retains the manual

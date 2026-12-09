@@ -201,7 +201,8 @@ func TestSharedSwitchSeparatesOpenSessionAdoption(t *testing.T) {
 			notice := a.text("switchSessionAdoptionUnverified")
 			tt := ui.NewTester(a.quickSwitchStatus, 450, 320)
 			status, found := tt.Access(a.text("quickSwitchViewResult"))
-			if !found || !strings.Contains(status.Description, a.text("quickSwitchApplied")) || strings.Contains(status.Description, notice) != tc.notice {
+			if !found || !strings.Contains(status.Description, a.text("quickSwitchApplied")) ||
+				strings.Contains(status.Description, notice) || tt.HasText(notice) {
 				t.Fatalf("wrong overview switch report: %+v", status)
 			}
 			if tc.tool == "codex" && !strings.Contains(status.Description, a.text("quickSwitchNoRestart")) {
@@ -211,8 +212,8 @@ func TestSharedSwitchSeparatesOpenSessionAdoption(t *testing.T) {
 				withNotice := slices.Clone(tt.Image().Pix)
 				result.SessionAdoptionUnverified = false
 				tt.Frame()
-				if slices.Equal(withNotice, tt.Image().Pix) {
-					t.Fatal("the session notice did not affect the visible overview")
+				if !slices.Equal(withNotice, tt.Image().Pix) {
+					t.Fatal("the session notice changed the visible overview")
 				}
 				result.SessionAdoptionUnverified = true
 			}

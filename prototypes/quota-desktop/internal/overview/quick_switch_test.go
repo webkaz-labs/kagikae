@@ -1012,9 +1012,6 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			view := ui.NewTester(a.View, 360, 500)
 			summary := "Last switch · codex / side / CLI reported credentials applied · " + tc.notice + " · Some sessions may need reopening"
 			const adoption = "New login in open sessions unverified"
-			if restarted {
-				summary += " · " + adoption
-			}
 			summary += " / Global / shared"
 			if tc.japanese {
 				summary = "前回の切替 / codex / side / CLI が認証情報の適用を報告しました、" + tc.notice + "、端末によっては要再開 / グローバル / 共有モード"
@@ -1027,9 +1024,15 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			if !ok || result.Description != summary {
 				t.Fatalf("result action did not expose the full summary: %+v", result)
 			}
-			if !view.HasText(tc.notice) || !view.HasText(a.text("quickSwitchSessionNotice")) ||
-				view.HasText(adoption) != restarted || view.HasText(a.quickSwitchPolicy(target)) {
+			if !view.HasText(a.text("quickSwitchApplied")) || !view.HasText(tc.notice) || !view.HasText(a.text("quickSwitchSessionNotice")) ||
+				view.HasText(adoption) || view.HasText(a.quickSwitchPolicy(target)) {
 				t.Fatalf("visible result did not prioritize the outcome: %q", view.Texts())
+			}
+			if err := view.Click(a.text("quickSwitchViewResult")); err != nil {
+				t.Fatal(err)
+			}
+			if !view.HasText(a.text("switchApplied")) || view.HasText(a.text("switchSessionAdoptionUnverified")) != restarted {
+				t.Fatalf("result detail did not report open-session adoption: %q", view.Texts())
 			}
 		})
 	}

@@ -318,9 +318,6 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 			addNotice("quickSwitchSessionNotice", false)
 		}
 	}
-	if completed != nil && completed.SessionAdoptionUnverified {
-		addNotice("switchSessionAdoptionUnverified", false)
-	}
 	summary := label + " / " + outcome + " / " + a.switchScope(target)
 	ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Children(func() {
 		ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(1), t.Space(1.5)).Gap(t.Space(.5)).

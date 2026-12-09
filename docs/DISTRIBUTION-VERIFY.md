@@ -178,8 +178,10 @@ the gate, so the release ZIP needs no second procedure. The archive and the
 app stay trusted inputs under the copy rules above, and the app must be named
 `kagikae.app`. The staging directory must already exist on a local filesystem
 with hard links. It is opened as an `os.Root` and must be the listed
-directory, owned by the current user without group/other write. Those bits do
-not cover ACLs: the maintainer must keep the directory private.
+directory, owned by the current user without group/other write. The path is
+cleaned first, so a symlink is refused also when spelled with a trailing `/`
+or `/.`. Those bits do not cover ACLs: the maintainer must keep the directory
+private.
 
 The command first snapshots the app under the pairing trust and budget rules.
 `/usr/bin/ditto -c -k --norsrc --noextattr --noacl --noqtn --keepParent`
@@ -201,10 +203,15 @@ The success result adds `desktop_zip_sha256`, keyed by the ZIP name, and the
 `desktop` field begins with `staged ZIP extracted and paired;`. A refusal
 publishes nothing new. An existing `kagikae-X.Y.Z.zip`, from an earlier or a
 concurrent run, is kept, and the run refuses. Each run removes only its own
-file and subdirectory. Interrupts and SIGTERM run that cleanup; a run killed
-before it, as by SIGKILL, leaves its `.kae-desktop-stage-*` subdirectory and
-its private `kae-desktop-stage-*` and `kae-desktop-pair-*` work directories
-under the temporary directory, never a partial `kagikae-X.Y.Z.zip`.
+file and subdirectory. An interrupt or SIGTERM is checked before any input is
+read and again after the ZIP is written, right before the link; a run it stops
+publishes nothing and removes its own files. Once the link has committed, the
+closed, complete ZIP stays published. If the check after the link that the
+name is the file this run wrote fails, the run refuses and the entry stays;
+inspect it before use. A run killed outright, as by SIGKILL, can leave its
+`.kae-desktop-stage-*` subdirectory and its private `kae-desktop-stage-*` and
+`kae-desktop-pair-*` work directories under the temporary directory, never a
+partial `kagikae-X.Y.Z.zip`.
 `ditto` extracts only the ZIP this run wrote; the command reads no ZIP from
 elsewhere. Developer ID signing, notarization, the public entry and
 publication remain separate steps. Stapling a notarization ticket changes the
@@ -212,10 +219,14 @@ app, so stage the stapled app again into another staging directory.
 
 `TestDesktopStage*` checks a genuine `ditto` round trip that publishes
 `kagikae-0.25.0.zip` with its reported digest. It checks refusals for an
-unpaired app, a helper removed or an extra entry added after extraction, and
-a name taken after extraction, which is kept. Two concurrent runs leave one
-published ZIP. Refusals before any command cover another app name, a missing,
-symlinked or shared staging directory, an existing name and usage errors.
+unpaired app, the `Contents/Helpers` directory removed or an extra entry added
+after extraction, a name taken after extraction, which is kept, and an
+interrupt after the pairing check, which publishes nothing.
+`TestDesktopPublishConcurrentRunsPublishOnce` publishes two distinct accepted
+ZIPs concurrently and keeps only the winner's. Refusals before any command
+cover another app name, a missing, symlinked (also with a trailing `/` or
+`/.`) or shared staging directory, an existing name, an interrupt and usage
+errors.
 
 ## Ownership
 

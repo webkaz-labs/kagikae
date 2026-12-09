@@ -92,8 +92,158 @@ func TestQuotaDetailsShowObservedTrendWithoutAnETA(t *testing.T) {
 		t.Fatal(err)
 	}
 	heading, ok := view.AccessByRole(ui.RoleHeading, "5h · 残り 70%")
-	if !ok || heading.Description != "直近 20m の実測 · 30% → 30%" || !view.HasText(a.text("forecastFlatCompact")) {
+	const description = "直近 20m の実測 · 30% → 30%\n点線は、期間の開始からリセットまで均等に使う場合の目安です（0% から 100%）。"
+	if !ok || heading.Description != description || !view.HasText(a.text("forecastFlatCompact")) {
 		t.Fatalf("missing the flat period's observed trend or forecast state: %+v %q", heading, view.Texts())
+	}
+
+	reset := snapshot.ObservedAt.Add(5 * time.Hour)
+	a.Accounts[0].Usage.Windows[0].ResetsAt = reset
+	a.Accounts[0].Forecasts[0].ResetsAt = reset
+	view.Frame()
+	heading, ok = view.AccessByRole(ui.RoleHeading, "5h · 残り 70%")
+	if !ok || heading.Description != "直近 20m の実測 · 30% → 30%" {
+		t.Fatalf("expected only the observed line where it touches the guide: %+v", heading)
+	}
+}
+
+func TestQuotaDetailsEvenUseGuideWithOneReading(t *testing.T) {
+	for _, tc := range []struct {
+		name, want string
+		minutes    int
+		haveReset  bool
+		japanese   bool
+	}{
+		{"known bounds", "The dotted guide shows even use from 0% at the start to 100% at reset.", 300, true, false},
+		{"missing duration", "", 0, true, false},
+		{"missing reset", "", 300, false, false},
+		{"Japanese", "点線は、期間の開始からリセットまで均等に使う場合の目安です（0% から 100%）。", 300, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snapshot := readQuotaTrendFixture(t, "[]")
+			a := testApp()
+			a.Japanese = tc.japanese
+			a.applyQuota(snapshot)
+			row := a.Accounts[0]
+			row.Forecasts = nil
+			w := &row.Usage.Windows[0]
+			w.Minutes = tc.minutes
+			if !tc.haveReset {
+				w.ResetsAt = time.Time{}
+			}
+			label := "5h · " + a.quotaCapacity(*w, false)
+			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, snapshot.ObservedAt, true) }, 450, 240)
+			heading, ok := view.AccessByRole(ui.RoleHeading, label)
+			lines := strings.Split(heading.Description, "\n")
+			if !ok || !strings.HasPrefix(lines[0], a.text("forecastHistoryOne")) {
+				t.Fatalf("missing single observation: %+v", heading)
+			}
+			got := strings.Join(lines[1:], "\n")
+			if got != tc.want {
+				t.Fatalf("guide = %q, want %q", got, tc.want)
+			}
+			if tc.want != "" {
+				box, ok := view.Find(label)
+				if !ok {
+					t.Fatal("missing visible quota heading")
+				}
+				view.Move(box.X+box.W/2, box.Y+box.H/2)
+				view.Advance(time.Second)
+				if !view.HasText(heading.Description) {
+					t.Fatalf("tooltip omitted chart description: %q", view.Texts())
+				}
+			}
+		})
+	}
+}
+
+func TestQuotaDetailsSingleRolloutPointRequiresRecordTime(t *testing.T) {
+	a := testApp()
+	recorded := testNow.Add(-6 * time.Minute)
+	row := Account{Tool: "codex", Name: "main", Usage: &Reading{
+		Source: "local", ObservedAt: testNow.Add(-2 * time.Minute),
+		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown", RecordedAt: quotaRecordTime{Time: recorded}},
+		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 30, ResetsAt: testNow.Add(time.Hour)}},
+	}}
+	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, true) }, 450, 240)
+	const label = "5h · 70% left"
+	heading, ok := view.AccessByRole(ui.RoleHeading, label)
+	guide := a.text("quotaEvenUseGuide")
+	if !ok || !strings.Contains(heading.Description, a.fullResetTime(recorded)) || !strings.Contains(heading.Description, guide) {
+		t.Fatalf("rollout observation lost its original recorded time or guide: %+v", heading)
+	}
+	row.Usage.Observation.RecordedAt = quotaRecordTime{}
+	view.Frame()
+	heading, ok = view.AccessByRole(ui.RoleHeading, label)
+	if !ok || !strings.Contains(heading.Description, a.text("forecastHistoryOne")) || strings.Contains(heading.Description, guide) {
+		t.Fatalf("rollout reading treated file mtime as measurement time: %+v", heading)
+	}
+}
+
+func TestQuotaChartGuideSharesObservedTimeAxis(t *testing.T) {
+	w := Window{ID: "five_hour", Minutes: 300, ResetsAt: testNow.Add(5 * time.Hour)}
+	for _, tc := range []struct {
+		name            string
+		sinceStart      []time.Duration
+		wantGuide       [2]float64
+		wantLastX       float32
+		wantGuideStartX float32
+	}{
+		{"one point", []time.Duration{3 * time.Hour}, [2]float64{0, 100}, .6, 0},
+		{"observed span", []time.Duration{time.Hour, 90 * time.Minute, 3 * time.Hour}, [2]float64{20, 60}, 1, 0},
+		{"span starts before quota window", []time.Duration{-time.Hour, 3 * time.Hour}, [2]float64{0, 60}, 1, .25},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var trend forecastTrend
+			for _, offset := range tc.sinceStart {
+				trend = append(trend, forecastTrendPoint{at: testNow.Add(offset), used: 35})
+			}
+			guide := verifiedQuotaChartPeriod(w, trend)
+			domain := quotaChartDomain(trend, guide)
+			line, ok := guide.visibleLine(domain)
+			if !ok || [2]float64{line[0].used, line[1].used} != tc.wantGuide {
+				t.Fatalf("visible guide = %+v, want percentages %v", line, tc.wantGuide)
+			}
+			last := trend[len(trend)-1]
+			if got := float32(domain.fraction(last.at)); got != tc.wantLastX {
+				t.Fatalf("latest observation at x=%g, want %g", got, tc.wantLastX)
+			}
+			if got := float32(domain.fraction(line[0].at)); got != tc.wantGuideStartX {
+				t.Fatalf("guide starts at x=%g, want %g", got, tc.wantGuideStartX)
+			}
+		})
+	}
+}
+
+func TestQuotaChartGuidePaintsSeparatedDots(t *testing.T) {
+	trend := forecastTrend{
+		{at: testNow.Add(time.Hour), used: 10},
+		{at: testNow.Add(4 * time.Hour), used: 10},
+	}
+	w := Window{ID: "five_hour", Minutes: 300, ResetsAt: testNow.Add(5 * time.Hour)}
+	withGuide := ui.NewTester(func(c *ui.Context) {
+		quotaSparkline(c, trend, true, verifiedQuotaChartPeriod(w, trend))
+	}, 120, 32).Image()
+	withoutGuide := ui.NewTester(func(c *ui.Context) {
+		quotaSparkline(c, trend, true, quotaChartSpan{})
+	}, 120, 32).Image()
+
+	runs, previous := 0, false
+	for x := range withGuide.Bounds().Dx() {
+		different := false
+		for y := range withGuide.Bounds().Dy() {
+			if withGuide.RGBAAt(x, y) != withoutGuide.RGBAAt(x, y) {
+				different = true
+				break
+			}
+		}
+		if different && !previous {
+			runs++
+		}
+		previous = different
+	}
+	if runs < 5 {
+		t.Fatalf("guide should paint repeated dots with visible gaps, got %d separated runs", runs)
 	}
 }
 

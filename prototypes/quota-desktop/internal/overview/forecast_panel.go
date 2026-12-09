@@ -258,7 +258,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 						}
 					})
 					if e.eta > 0 {
-						quotaSparkline(c, e.trend, false)
+						quotaSparkline(c, e.trend, false, quotaChartSpan{})
 						ui.Text(c, usage).Shrink(0).FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
 					}
 					ui.Icon(c, actionIcons["back"]).Size(14, 14).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)

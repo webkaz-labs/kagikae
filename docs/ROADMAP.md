@@ -613,9 +613,9 @@ Improve the human subscription-window listings and the macOS menu-bar app in
 parallel. The listing contract lives in [CLI.md](CLI.md)
 § Subscription windows in listings. Keep account selection, credential health
 and subscription readings distinct; unknown readings are not spare capacity.
-Add the [even-use guide](../prototypes/quota-desktop/DESIGN.md#even-use-guide-in-quota-details)
-to quota details with the existing history. Test one-point history without a
-forecast, known and unknown bounds, and the existing Overview layout.
+The [even-use guide](../prototypes/quota-desktop/DESIGN.md#even-use-guide-in-quota-details)
+uses the recorded period in quota details. The Native suite covers one
+measurement, an unknown reset, and the visible dotted guide.
 
 The app lives in `prototypes/quota-desktop`, with its own Go module and pinned
 MyGo version. On macOS, `mise run install` builds and launches it with a bundled

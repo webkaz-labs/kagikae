@@ -75,12 +75,17 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 				liveTrend := a.currentQuotaTrend(row, w, now)
 				trend := liveTrend
 				hint := a.quotaTrendHint(liveTrend)
+				guide := verifiedQuotaChartPeriod(w, liveTrend)
 				if len(trend) == 0 && !row.hasSavedDetailPoint(w, now) {
-					if at := row.quotaDetailObservation(now); !at.IsZero() && !at.After(now) {
+					if at, verified := row.quotaDetailObservation(now); !at.IsZero() && !at.After(now) {
 						trend = forecastTrend{{at: at, used: w.Used}}
 						hint = a.text("forecastHistoryOne") + " · " + a.fullResetTime(at)
+						if verified {
+							guide = verifiedQuotaChartPeriod(w, trend)
+						}
 					}
 				}
+				chartDescription := a.quotaChartDescription(hint, guide)
 				identity := func() {
 					heading := windowName(w) + " · " + reading
 					if p.selected {
@@ -91,13 +96,13 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 						group.FillWidth()
 					}
 					if hint != "" {
-						group.Tooltip(hint)
+						group.Tooltip(chartDescription)
 					}
 					group.Children(func() {
 						label := ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, a.quotaReadingHeld(row)))
 						if hint != "" {
-							label.Description(hint)
-							quotaSparkline(c, trend, true)
+							label.Description(chartDescription)
+							quotaSparkline(c, trend, true, guide)
 						}
 					})
 				}
@@ -249,11 +254,22 @@ func (row Account) quotaResponseAt(now time.Time) time.Time {
 	return time.Time{}
 }
 
-func (row Account) quotaDetailObservation(now time.Time) time.Time {
+func (row Account) quotaDetailObservation(now time.Time) (at time.Time, verified bool) {
 	if at := row.quotaResponseAt(now); !at.IsZero() {
-		return at
+		return at, true
 	}
-	return row.Usage.displayObservationTime()
+	if at := row.Usage.recordedAt(); !at.IsZero() {
+		return at, true
+	}
+	if row.Usage != nil {
+		if o := row.Usage.Observation; o != nil && !o.AppServerReceivedAt.IsZero() {
+			return o.AppServerReceivedAt.Time, true
+		}
+		if row.Usage.PreviousVerified {
+			return row.Usage.ObservedAt, true
+		}
+	}
+	return row.Usage.displayObservationTime(), false
 }
 
 func (a *App) quotaObservationDetails(c *ui.Context, hasPeriods bool, row Account, now time.Time) {

@@ -3,6 +3,7 @@ package overview
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,8 +19,9 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	raw := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","quota_generation":%q,"quota_history":[
 		{"id":"seven_day","minutes":10080,"state":"numeric","basis":"client_response","seconds_to_limit":3600,"resets_at":%q,"latest_resets_at":%q,
 		"trend":[{"observed_at":%q,"used_percent":25},{"observed_at":%q,"used_percent":50}]},
-		{"id":"five_hour","minutes":300,"state":"insufficient_history","basis":"client_response","trend":[{"observed_at":%q,"used_percent":10}]}]}]}`,
-		stamp(last.Add(-24*time.Hour)), stamp(reset), stamp(latestReset), stamp(last.Add(-20*time.Minute)), stamp(last), stamp(last))
+		{"id":"five_hour","minutes":300,"state":"insufficient_history","basis":"client_response","resets_at":%q,
+		"trend":[{"observed_at":%q,"used_percent":10}]}]}]}`,
+		stamp(last.Add(-24*time.Hour)), stamp(reset), stamp(latestReset), stamp(last.Add(-20*time.Minute)), stamp(last), stamp(reset), stamp(last))
 	inventory, err := decodeAccountInventory([]byte(raw))
 	if err != nil || len(inventory.accounts) != 1 || len(inventory.accounts[0].QuotaHistory) != 2 {
 		t.Fatalf("history was dropped at account load: %+v %v", inventory, err)
@@ -37,6 +39,19 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	for _, want := range []string{"7d · 50% 使用", "5h · 10% 使用", "観測時点 · 上限目安 ~1h", "観測1件"} {
 		if !view.HasText(want) {
 			t.Fatalf("missing %q in saved history: %v", want, view.Texts())
+		}
+	}
+	const guide = "点線は、期間の開始からリセットまで均等に使う場合の目安です（0% から 100%）。"
+	for _, tc := range []struct {
+		label    string
+		hasGuide bool
+	}{
+		{"7d · 50% 使用", true},
+		{"5h · 10% 使用", false},
+	} {
+		item, ok := view.Access(tc.label)
+		if !ok || strings.Contains(item.Description, guide) != tc.hasGuide {
+			t.Fatalf("saved trend %q has the wrong guide description: %+v", tc.label, item)
 		}
 	}
 	if got := a.remainingForecast(row, Window{ID: "seven_day", Minutes: 10080}, now); got != 0 || row.Usage != nil {
@@ -67,5 +82,94 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	if len(a.limitEvents(now)) != 0 || !view.HasText(a.text("forecastHistoryTitle")) || !view.HasText("7d · 50% 使用") {
 		t.Fatalf("Outlook did not show recorded trends separately from the live queue: %v", view.Texts())
 	}
+	saved, ok := view.Access("7d · 50% 使用")
+	if !ok || strings.Contains(saved.Description, guide) {
+		t.Fatalf("even-use detail guide appeared on the saved Outlook summary: %+v", saved)
+	}
 	writeTestPNG(t, os.Getenv("KAE_QUOTA_HISTORY_RENDER_DIR"), "saved-outlook-ja-450", view.Image())
+}
+
+func TestQuotaDetailsSavedTrendUsesMatchingCacheBounds(t *testing.T) {
+	a := testApp()
+	a.live = true
+	reset := testNow.Add(3 * time.Hour)
+	row := Account{
+		Tool: "claude", Name: "main",
+		Usage: &Reading{Source: "cache", ObservedAt: testNow, Windows: []Window{
+			{ID: "five_hour", Minutes: 300, Used: 30, ResetsAt: reset},
+		}},
+		QuotaHistory: quotaOverviewHistory{{
+			ID: "five_hour", Minutes: 300, ResetsAt: reset,
+			Trend: forecastTrend{
+				{at: testNow.Add(-20 * time.Minute), used: 10},
+				{at: testNow.Add(-10 * time.Minute), used: 30},
+			},
+		}},
+	}
+	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, true) }, 450, 240)
+	const label = "5h · 30% used"
+	const guide = "The dotted guide shows even use from 0% at the start to 100% at reset."
+	item, ok := view.Access(label)
+	if !ok || !strings.Contains(item.Description, guide) {
+		t.Fatalf("saved trend lost the matching cache window's guide: %+v", item)
+	}
+
+	row.Usage.Windows[0].ResetsAt = reset.Add(time.Minute)
+	view.Frame()
+	item, ok = view.Access(label)
+	if !ok || strings.Contains(item.Description, guide) {
+		t.Fatalf("saved trend borrowed reset evidence from a different window: %+v", item)
+	}
+}
+
+func TestQuotaDetailsEvenUseGuideForExpiredReading(t *testing.T) {
+	a := testApp()
+	a.live = true
+	observed := testNow.Add(-2 * time.Hour)
+	row := Account{Tool: "codex", Name: "main", Usage: &Reading{
+		Source: "local", ObservedAt: observed,
+		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown", RecordedAt: quotaRecordTime{Time: observed}},
+		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 30, ResetsAt: observed.Add(time.Hour)}},
+	}}
+	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, true) }, 450, 240)
+	item, ok := view.Access("5h · 30% used")
+	const guide = "The dotted guide shows even use from 0% at the start to 100% at reset."
+	if !ok || !strings.Contains(item.Description, guide) {
+		t.Fatalf("elapsed reading did not retain its measured period boundaries: %+v", item)
+	}
+	row.Usage.Observation.RecordedAt = quotaRecordTime{}
+	view.Frame()
+	item, ok = view.Access("5h · 30% used")
+	if !ok || strings.Contains(item.Description, guide) {
+		t.Fatalf("elapsed reading treated file mtime as measurement time: %+v", item)
+	}
+}
+
+func TestQuotaDetailsSavedTrendRequiresConsistentResets(t *testing.T) {
+	for _, tc := range []struct {
+		name, tool string
+		drift      time.Duration
+		wantGuide  bool
+	}{
+		{"Claude rounding", "claude", 600 * time.Millisecond, true},
+		{"Claude changed reset", "claude", time.Second + time.Nanosecond, false},
+		{"Codex changed reset", "codex", time.Nanosecond, false},
+		{"Codex matching reset", "codex", 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.live = true
+			reset := testNow.Add(time.Hour)
+			row := Account{Tool: tc.tool, Name: "main", QuotaHistory: quotaOverviewHistory{{
+				ID: "five_hour", Minutes: 300, ResetsAt: reset,
+				LatestResetsAt: quotaRecordTime{Time: reset.Add(tc.drift)},
+				Trend:          forecastTrend{{at: testNow.Add(-time.Minute), used: 30}},
+			}}}
+			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, true) }, 450, 200)
+			item, ok := view.Access("5h · 30% used")
+			if !ok || strings.Contains(item.Description, a.text("quotaEvenUseGuide")) != tc.wantGuide {
+				t.Fatalf("saved trend has the wrong guide description: %+v", item)
+			}
+		})
+	}
 }

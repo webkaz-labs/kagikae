@@ -126,7 +126,58 @@ func (a *App) roughQuotaLimitLabel(remaining, untilReset time.Duration) (string,
 	return fmt.Sprintf(a.text("forecastRoughLimit"), display), remaining
 }
 
-func quotaSparkline(c *ui.Context, trend forecastTrend, detail bool) {
+type quotaChartSpan struct {
+	start, end time.Time
+}
+
+func verifiedQuotaChartPeriod(w Window, trend forecastTrend) quotaChartSpan {
+	if len(trend) == 0 || w.Minutes == 0 || !validQuotaWindow(w) || w.ResetsAt.IsZero() {
+		return quotaChartSpan{}
+	}
+	start := w.ResetsAt.Add(-time.Duration(w.Minutes) * time.Minute)
+	last := trend[len(trend)-1].at
+	if last.Before(start) || len(trend) > 1 && last.Equal(start) || !last.Before(w.ResetsAt) {
+		return quotaChartSpan{}
+	}
+	return quotaChartSpan{start, w.ResetsAt}
+}
+
+func (a *App) quotaChartDescription(observed string, guide quotaChartSpan) string {
+	if !guide.start.Before(guide.end) {
+		return observed
+	}
+	return observed + "\n" + a.text("quotaEvenUseGuide")
+}
+
+func quotaChartDomain(trend forecastTrend, guide quotaChartSpan) quotaChartSpan {
+	if len(trend) == 1 && guide.start.Before(guide.end) {
+		return guide
+	}
+	return quotaChartSpan{trend[0].at, trend[len(trend)-1].at}
+}
+
+func (span quotaChartSpan) fraction(at time.Time) float64 {
+	if !span.start.Before(span.end) {
+		return 1
+	}
+	return float64(at.Sub(span.start)) / float64(span.end.Sub(span.start))
+}
+
+func (guide quotaChartSpan) visibleLine(domain quotaChartSpan) ([2]forecastTrendPoint, bool) {
+	start, end := guide.start, guide.end
+	if start.Before(domain.start) {
+		start = domain.start
+	}
+	if end.After(domain.end) {
+		end = domain.end
+	}
+	if !start.Before(end) {
+		return [2]forecastTrendPoint{}, false
+	}
+	return [2]forecastTrendPoint{{at: start, used: 100 * guide.fraction(start)}, {at: end, used: 100 * guide.fraction(end)}}, true
+}
+
+func quotaSparkline(c *ui.Context, trend forecastTrend, detail bool, guide quotaChartSpan) {
 	width, _ := c.Size()
 	minWidth, chartWidth, chartHeight := float32(400), float32(48), float32(16)
 	if detail {
@@ -145,25 +196,45 @@ func quotaSparkline(c *ui.Context, trend forecastTrend, detail bool) {
 	}
 	ui.Box(c.Key("quota-sparkline")).Size(chartWidth, chartHeight).Shrink(0).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		const inset = 2
+		plot := ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset}
 		if detail {
-			baseline := r.Y + r.H - inset
-			p.Line(r.X+inset, baseline, r.X+r.W-inset, baseline, 1, t.Border.Alpha(.45))
+			baseline := plot.Y + plot.H
+			p.Line(plot.X, baseline, plot.X+plot.W, baseline, 1, t.Border.Alpha(.45))
+		}
+		domain := quotaChartDomain(trend, guide)
+		position := func(point forecastTrendPoint) [2]float32 {
+			x := float32(domain.fraction(point.at))
+			y := float32(1 - point.used/100)
+			return [2]float32{plot.X + x*plot.W, plot.Y + y*plot.H}
+		}
+		if line, ok := guide.visibleLine(domain); ok {
+			guideColor := t.TextMuted
+			if c.Preferences().HighContrast {
+				guideColor = t.Text
+			}
+			drawDottedQuotaGuide(p, plot, position(line[0]), position(line[1]), guideColor)
 		}
 		points := [quotaTrendMaxPoints][2]float32{}
-		first, last := trend[0], trend[len(trend)-1]
-		span := float64(last.at.Sub(first.at))
 		for i, point := range trend {
-			x := float32(1)
-			if span > 0 {
-				x = float32(float64(point.at.Sub(first.at)) / span)
-			}
-			y := float32(1 - point.used/100)
-			points[i] = [2]float32{r.X + inset + x*(r.W-2*inset), r.Y + inset + y*(r.H-2*inset)}
+			points[i] = position(point)
 		}
 		if len(trend) >= 2 {
 			p.StrokePolyline(points[:len(trend)], 1.6, color)
 		}
 		end := points[len(trend)-1]
 		p.Fill(ui.Rect{X: end[0] - 1.8, Y: end[1] - 1.8, W: 3.6, H: 3.6}, color, 1.8)
+	})
+}
+
+func drawDottedQuotaGuide(p *ui.Painter, plot ui.Rect, start, end [2]float32, color ui.Color) {
+	const diameter, spacing = 1.8, 4
+	dx, dy := end[0]-start[0], end[1]-start[1]
+	steps := max(1, int(math.Round(math.Hypot(float64(dx), float64(dy))/spacing)))
+	p.Clip(plot, 0, func() {
+		for i := 0; i <= steps; i++ {
+			fraction := float32(i) / float32(steps)
+			x, y := start[0]+fraction*dx, start[1]+fraction*dy
+			p.Fill(ui.Rect{X: x - diameter/2, Y: y - diameter/2, W: diameter, H: diameter}, color, diameter/2)
+		}
 	})
 }

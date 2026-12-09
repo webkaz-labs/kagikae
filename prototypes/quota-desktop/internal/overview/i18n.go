@@ -16,6 +16,7 @@ var messages = map[string][2]string{
 	"forecastSelected":        {"From outlook", "見通しで選択"},
 	"forecastSelectionLost":   {"Selected period has no current reading", "選んだ期間の現在の記録なし"},
 	"forecastObservedTrend":   {"Observed over %s · %s to %s", "直近 %s の実測 · %s → %s"},
+	"quotaEvenUseGuide":       {"The dotted guide shows even use from 0% at the start to 100% at reset.", "点線は、期間の開始からリセットまで均等に使う場合の目安です（0% から 100%）。"},
 	"forecastOverview":        {"Quota outlook", "上限の見通し"},
 	"forecastNext":            {"Next estimate", "次の上限目安"},
 	"forecastAtCurrentPace":   {"If the current pace continues", "今のペースが続く場合"},

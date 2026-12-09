@@ -32,11 +32,13 @@ func (history quotaOverviewHistory) through(now time.Time) quotaOverviewHistory 
 	})
 }
 
+func (row Account) usesSavedDetailPoints(now time.Time) bool {
+	return row.Usage != nil && row.Usage.Source == "cache" && row.quotaResponseAt(now).IsZero()
+}
+
 func (row Account) hasSavedDetailPoint(w Window, now time.Time) bool {
-	if row.Usage == nil || row.Usage.Source != "cache" || !row.quotaResponseAt(now).IsZero() {
-		return false
-	}
-	return slices.ContainsFunc(row.QuotaHistory, func(f Forecast) bool { return f.matchesLatestWindow(w) })
+	return row.usesSavedDetailPoints(now) &&
+		slices.ContainsFunc(row.QuotaHistory, func(f Forecast) bool { return f.matchesLatestWindow(w) })
 }
 
 func (f Forecast) latestReset() time.Time {
@@ -56,7 +58,7 @@ func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, cur
 		return
 	}
 	periods := slices.Clone(row.QuotaHistory)
-	at := row.quotaDetailObservation(now)
+	at, verified := row.quotaDetailObservation(now)
 	if row.Usage != nil {
 		if !at.IsZero() && !at.After(now) {
 			for _, w := range row.Usage.Windows {
@@ -64,7 +66,11 @@ func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, cur
 				shown := slices.ContainsFunc(current, func(other Window) bool { return windowKey(other.ID, other.Minutes) == key })
 				if !shown && (w.ID == "five_hour" || w.ID == "seven_day") && validQuotaWindow(w) &&
 					!slices.ContainsFunc(periods, func(f Forecast) bool { return windowKey(f.ID, f.Minutes) == key }) {
-					periods = append(periods, Forecast{ID: w.ID, Minutes: w.Minutes, Trend: forecastTrend{{at: at, used: w.Used}}})
+					f := Forecast{ID: w.ID, Minutes: w.Minutes, Trend: forecastTrend{{at: at, used: w.Used}}}
+					if verified {
+						f.LatestResetsAt.Time = w.ResetsAt
+					}
+					periods = append(periods, f)
 				}
 			}
 		}
@@ -72,6 +78,10 @@ func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, cur
 	if len(periods) == 0 && len(current) == 0 {
 		ui.Text(c, a.text("forecastHistoryEmpty")).FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 		return
+	}
+	var resetTolerance time.Duration
+	if row.Tool == "claude" {
+		resetTolerance = time.Second
 	}
 	for _, f := range periods {
 		w := Window{ID: f.ID, Minutes: f.Minutes}
@@ -85,7 +95,19 @@ func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, cur
 		}) {
 			continue
 		}
-		a.quotaHistoryPeriod(c.Key("history:"+key), w, f)
+		// ResetsAt can be an earlier bound for the estimate.
+		w.ResetsAt = f.LatestResetsAt.Time
+		if w.ResetsAt.IsZero() && row.usesSavedDetailPoints(now) {
+			if i := slices.IndexFunc(row.Usage.Windows, f.matchesLatestWindow); i >= 0 {
+				w = row.Usage.Windows[i]
+			}
+		}
+		if !w.ResetsAt.IsZero() && !f.ResetsAt.IsZero() {
+			if delta := w.ResetsAt.Sub(f.ResetsAt); delta < 0 || delta > resetTolerance {
+				w.ResetsAt = time.Time{}
+			}
+		}
+		a.quotaHistoryPeriod(c.Key("history:"+key), w, f, verifiedQuotaChartPeriod(w, f.Trend))
 	}
 }
 
@@ -109,14 +131,14 @@ func (a *App) savedQuotaOutlook(c *ui.Context) {
 				})
 				for _, entry := range row.QuotaHistory {
 					w := Window{ID: entry.ID, Minutes: entry.Minutes}
-					a.quotaHistoryPeriod(c.Key(entry.ID), w, entry)
+					a.quotaHistoryPeriod(c.Key(entry.ID), w, entry, quotaChartSpan{})
 				}
 			})
 		}
 	})
 }
 
-func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast) {
+func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast, guide quotaChartSpan) {
 	t := c.Theme()
 	last := f.Trend[len(f.Trend)-1]
 	timeLabel := a.fullResetTime(last.at)
@@ -124,15 +146,17 @@ func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast) {
 	if hint == "" {
 		hint = a.text("forecastHistoryOne")
 	}
+	description := timeLabel + " · " + hint
+	chartDescription := a.quotaChartDescription(description, guide)
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-		group := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Tooltip(timeLabel + " · " + hint)
+		group := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Tooltip(chartDescription)
 		group.Children(func() {
 			label := windowName(w) + " · " + usagePercent(last.used) + " " + a.text("used")
-			ui.Text(c, label).Bold().FontSize(t.Rem(.85)).Description(timeLabel + " · " + hint)
-			quotaSparkline(c, f.Trend, true)
+			ui.Text(c, label).Bold().FontSize(t.Rem(.85)).Description(chartDescription)
+			quotaSparkline(c, f.Trend, true, guide)
 		})
 		reference := a.historicalQuotaEstimate(f, last.at)
-		ui.Text(c, reference).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(timeLabel + " · " + hint)
+		ui.Text(c, reference).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(description)
 		ui.Text(c, fmt.Sprintf(a.text("forecastHistoryRecorded"), last.at.Local().Format("01/02 15:04"))).
 			FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(timeLabel)
 	})

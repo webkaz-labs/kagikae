@@ -60,8 +60,7 @@ func verifierTools(repo string, run commandFunc) (*tools, error) {
 // identity that is a strict prefix of the release's, and requires Packslip's
 // identity refusal naming that identity, not merely a nonzero exit (usage errors
 // also exit nonzero). It runs only after the exact identity verified the bytes.
-func refuseForeignSigner(bundle, tag, commit, dir, repo string, run commandFunc) error {
-	spec := releaseSpec(tag, commit)
+func refuseForeignSigner(bundle string, spec distribution.Spec, dir, repo string, run commandFunc) error {
 	foreign := spec.Identity[:len(spec.Identity)-1]
 	args := []string{"verify", bundle, "--identity", foreign, "--issuer", spec.Issuer}
 	for _, a := range spec.Artifacts {

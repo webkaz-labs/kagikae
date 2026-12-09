@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -83,7 +86,7 @@ func releaseStatement(t *testing.T, spec distribution.Spec, dir string) map[stri
 // unchanged.
 func TestDesktopLauncherSigningSpecFromLauncherResult(t *testing.T) {
 	staging, receipt := launchedStaging(t, nil)
-	spec, err := desktopLauncherSigningSpec(receipt, staging, signCommit)
+	spec, _, err := desktopLauncherSigningSpec(receipt, staging, signCommit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +191,7 @@ func TestDesktopLauncherSigningSpecRefusesForeignInput(t *testing.T) {
 			if commit == "" {
 				commit = signCommit
 			}
-			_, err := desktopLauncherSigningSpec(receipt, staging, commit)
+			_, _, err := desktopLauncherSigningSpec(receipt, staging, commit)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v, want %q", err, tc.want)
 			}
@@ -201,7 +204,7 @@ func TestDesktopLauncherSigningSpecRefusesForeignInput(t *testing.T) {
 // refuses the Desktop statement.
 func TestDesktopLauncherStatementIsStrict(t *testing.T) {
 	staging, receipt := launchedStaging(t, nil)
-	spec, err := desktopLauncherSigningSpec(receipt, staging, signCommit)
+	spec, _, err := desktopLauncherSigningSpec(receipt, staging, signCommit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,33 +260,113 @@ func TestDesktopLauncherStatementIsStrict(t *testing.T) {
 	}
 }
 
-// Contract: verifying the Desktop signature asks Packslip for the release's
-// exact identity and issuer over the staged launcher archive only.
-func TestDesktopLauncherVerifyArgv(t *testing.T) {
-	staging, receipt := launchedStaging(t, nil)
-	spec, err := desktopLauncherSigningSpec(receipt, staging, signCommit)
+// Contract: --desktop-launcher-verify gives Packslip private copies of the
+// staged launcher and the bundle, verifies the release identity and issuer and
+// the Desktop statement, requires the foreign identity refusal, and fails
+// closed on a missing tool, a signature Packslip refuses, a statement of
+// another project and an accepted foreign signer.
+func TestDesktopLauncherVerifyJob(t *testing.T) {
+	for _, outcome := range []string{"verified", "no packslip", "bad signature", "CLI project", "foreign accepted", "staged bundle link"} {
+		t.Run(outcome, func(t *testing.T) {
+			staging, receipt := launchedStaging(t, nil)
+			spec, staged, err := desktopLauncherSigningSpec(receipt, staging, signCommit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bundle := filepath.Join(t.TempDir(), "packslip.desktop.sigstore.json")
+			if err := os.WriteFile(bundle, []byte("bundle bytes"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if outcome == "staged bundle link" {
+				link := filepath.Join(t.TempDir(), "link.json")
+				if err := os.Symlink(bundle, link); err != nil {
+					t.Fatal(err)
+				}
+				bundle = link
+			}
+			statement := releaseStatement(t, spec, staging)
+			if outcome == "CLI project" {
+				statement["predicate"].(map[string]any)["project"] = "github.com/" + repository
+			}
+			raw, err := json.Marshal(statement)
+			if err != nil {
+				t.Fatal(err)
+			}
+			identity := "https://github.com/" + repository + "/.github/workflows/release.yml@refs/tags/v0.25.0"
+			foreign := identity[:len(identity)-1]
+			var calls []string
+			var work string
+			got, err := verifyDesktopLauncher(context.Background(), receipt, staging, signCommit, bundle, func(name string, args, env []string, cwd string) (string, error) {
+				calls = append(calls, name+" "+args[0])
+				if work == "" {
+					work = cwd
+				}
+				if env != nil || cwd != work || strings.HasPrefix(cwd, staging) {
+					t.Fatalf("%s %v ran in %q", name, args, cwd)
+				}
+				switch {
+				case args[0] == "--version" && name == "packslip":
+					if outcome == "no packslip" {
+						return "", errors.New("packslip failed: executable file not found")
+					}
+					return "packslip 1.11.5\n", nil
+				case args[0] == "--version":
+					return "2026.12.2 macos-arm64\n", nil
+				case args[0] == "verify":
+					copied := filepath.Join(work, "packslip.desktop.sigstore.json")
+					artifact := filepath.Join(work, declarationLauncher)
+					if args[3] == foreign {
+						if outcome == "foreign accepted" {
+							return "", nil
+						}
+						return "", exitError{name: "packslip", code: 1, stderr: "identity mismatch: expected " + foreign + ", got " + identity}
+					}
+					want := []string{"verify", copied, "--identity", identity, "--issuer", "https://token.actions.githubusercontent.com", "--artifact", artifact}
+					if strings.Join(args, " ") != strings.Join(want, " ") {
+						t.Fatalf("verify argv %v", args)
+					}
+					if a, b := mustRead(t, artifact), mustRead(t, copied); !bytes.Equal(a, staged) || string(b) != "bundle bytes" {
+						t.Fatal("packslip did not read the private copies of the accepted bytes")
+					}
+					if outcome == "bad signature" {
+						return "", exitError{name: "packslip", code: 1, stderr: "verification failed"}
+					}
+					return "", nil
+				case args[0] == "show":
+					return string(raw), nil
+				}
+				t.Fatalf("unexpected %s %v", name, args)
+				return "", nil
+			})
+			if _, statErr := os.Stat(work); work != "" && !errors.Is(statErr, os.ErrNotExist) {
+				t.Fatalf("private copy left at %s", work)
+			}
+			switch outcome {
+			case "verified":
+				if err != nil || got.Status != "success" || got.DesktopLauncherSHA256[declarationLauncher] != desktopDigest(staged) ||
+					got.Toolchain == nil || got.Toolchain.Packslip != "1.11.5" ||
+					strings.Join(calls, ",") != "packslip --version,mise --version,packslip verify,packslip show,packslip verify" {
+					t.Fatalf("got %+v err %v calls %v", got, err, calls)
+				}
+			case "no packslip", "staged bundle link":
+				if err == nil || slices.Contains(calls, "packslip verify") {
+					t.Fatalf("err %v calls %v", err, calls)
+				}
+			default:
+				want := map[string]string{"bad signature": "signature/artifact verification", "CLI project": "project/version/source", "foreign accepted": "accepted a foreign signer"}[outcome]
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("err %v, want %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+func mustRead(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	statement, err := json.Marshal(releaseStatement(t, spec, staging))
-	if err != nil {
-		t.Fatal(err)
-	}
-	bundle := filepath.Join(staging, "packslip.desktop.sigstore.json")
-	var calls []string
-	err = spec.VerifyPackslip(bundle, staging, staging, func(name string, args, _ []string, _ string) (string, error) {
-		calls = append(calls, name+" "+strings.Join(args, " "))
-		if len(args) > 0 && args[0] == "show" {
-			return string(statement), nil
-		}
-		return "", nil
-	})
-	want := []string{
-		"packslip verify " + bundle + " --identity https://github.com/" + repository + "/.github/workflows/release.yml@refs/tags/v0.25.0" +
-			" --issuer https://token.actions.githubusercontent.com --artifact " + filepath.Join(staging, declarationLauncher),
-		"packslip show --raw " + bundle,
-	}
-	if err != nil || strings.Join(calls, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("err %v, calls:\n%s", err, strings.Join(calls, "\n"))
-	}
+	return data
 }

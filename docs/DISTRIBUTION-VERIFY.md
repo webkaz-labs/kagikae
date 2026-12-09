@@ -372,22 +372,36 @@ byte or a missing declaration runs no mise, mise's exit 10 is the launcher's, an
 empty, a relative one included. The run with actual mise is recorded in
 [ACCEPTANCE](ACCEPTANCE.md#desktop-launcher-pair-with-actual-mise).
 
-The signing preflight `desktopLauncherSigningSpec` is test-only: no command or
-workflow calls it yet. It reads a launcher result and its staging directory,
-requires the staged archive to equal byte for byte the archive composed from
-the result's values, and returns the release specification the archive's
-signature must satisfy: the CLI's workflow identity, issuer and source, the
-Desktop project, one darwin/arm64 artifact with the single bin
-`kagikae-desktop-install`, and no resources. The CLI specification is unchanged.
+#### Desktop launcher signature
+
+`go run ./scripts/releaseverify --desktop-launcher-verify /absolute/desktop-launcher-result.json /absolute/staging-directory-with-the-launcher COMMIT /absolute/packslip.desktop.sigstore.json`
+
+This verifies a supplied launcher signature locally, with no GitHub request
+or download. It requires the staged archive to equal byte for byte the archive
+composed from the launcher result's values. It reads the bundle without
+following a link and requires packslip >=1.1.1,<2 and the minimum mise as the
+CLI verification does. Packslip then gets private copies of the accepted
+archive and the bundle, so a staging entry replaced after the check is not
+what it reads. `packslip verify` must accept the release workflow identity for
+the tag and the GitHub issuer over that archive. The signed statement must
+name the Desktop project, the version, tag and commit, one darwin/arm64
+artifact with its digest and size, the single bin `kagikae-desktop-install`,
+and no resources. A prefix of the identity must then be refused. The success
+result records the launcher SHA-256 and the toolchain. It does not check the
+archive's source attestation, which needs the published release.
+
 `TestDesktopLauncherSigningSpecRefusesForeignInput` refuses a declaration
 result, a changed launcher or declaration digest, an edited or missing archive,
-an edited archive whose new digest the result names, and a short commit. `TestDesktopLauncherStatementIsStrict` checks statements
-built by the test against the specification, not ones signed by Packslip: it
-refuses the CLI project, another version or tag, digest, size, bin or
-`libc`, and a completion resource. It also checks that the CLI specification
-refuses the Desktop statement. `TestDesktopLauncherVerifyArgv` checks the
-`packslip verify` arguments with a stub runner. A real signature over the
-launcher has not been verified.
+an edited archive whose new digest the result names, and a short commit.
+`TestDesktopLauncherStatementIsStrict` refuses the CLI project, another
+version or tag, digest, size, bin or `libc`, and a completion resource, and
+the CLI specification refuses the Desktop statement.
+`TestDesktopLauncherVerifyJob` runs the verification with a stub runner and
+checks the arguments and the private copies. It also checks that a missing
+packslip, a linked bundle, a refused signature, a statement of the CLI project
+or an accepted foreign identity fails. These statements are built by the
+test, not signed by Packslip; a real signature over the launcher has not been
+verified.
 
 ## Ownership
 

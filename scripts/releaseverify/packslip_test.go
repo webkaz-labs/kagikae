@@ -291,7 +291,7 @@ func TestForeignSignerControl(t *testing.T) {
 		want = append(want, "--artifact", filepath.Join(dir, name))
 	}
 	for outcome, ok := range map[string]bool{"refused": true, "accepted": false, "usage": false, "launch": false, "other-expected": false} {
-		err := refuseForeignSigner("bundle", signedTag, signedCommit, dir, dir, func(name string, args, env []string, cwd string) (string, error) {
+		err := refuseForeignSigner("bundle", releaseSpec(signedTag, signedCommit), dir, dir, func(name string, args, env []string, cwd string) (string, error) {
 			if name != "packslip" || !reflect.DeepEqual(args, want) || env != nil || cwd != dir {
 				t.Fatalf("control changed more than the identity: %s %v", name, args)
 			}

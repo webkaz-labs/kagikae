@@ -77,14 +77,11 @@ func TestMain(m *testing.M) {
 	}
 	if mode := os.Getenv("KAE_INERT_WATCH_HELPER"); mode != "" {
 		args := []string{"quota", "watch", "--json"}
-		if (mode == "overview" || mode == "legacy-overview") != (os.Getenv(quotaLaunchCandidatesEnv) == "1") {
+		if (mode == "overview") != (os.Getenv(quotaLaunchCandidatesEnv) == "1") {
 			os.Exit(3)
 		}
 		if mode == "overview" {
 			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin"}
-		}
-		if mode == "legacy-overview" {
-			args = []string{"quota", "watch", "--include-local-usage", "--json"}
 		}
 		if mode == "live-file" || mode == "shared-file" {
 			args = []string{"quota", "watch", "--include-local-usage", "--json", "--refresh-stdin"}
@@ -134,7 +131,7 @@ func TestMain(m *testing.M) {
 			os.Exit(3)
 		}
 		deadlineMode, deadlineReason := "", ""
-		if mode == "overview" || mode == "legacy-overview" {
+		if mode == "overview" {
 			deadlineMode, deadlineReason = "2", "1"
 		}
 		if os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") != deadlineMode || os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION_REASON") != deadlineReason {
@@ -255,15 +252,13 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"normal", "overview", "legacy-overview", "live-file", "shared-file", "warning", "oversize"} {
+	for _, mode := range []string{"normal", "overview", "live-file", "shared-file", "warning", "oversize"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("KAE_INERT_WATCH_HELPER", mode)
 			start := StartWatch
 			switch mode {
 			case "overview":
 				start = (*QuotaHandoff)(nil).StartOverviewWatch
-			case "legacy-overview":
-				start = (*QuotaHandoff)(nil).StartLegacyOverviewWatch
 			case "live-file":
 				start = (*QuotaHandoff)(nil).StartCodexLiveFileOverviewWatch
 			case "shared-file":
@@ -272,7 +267,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 				}
 			}
 			refreshable := mode == "overview" || mode == "live-file" || mode == "shared-file"
-			normal := mode == "normal" || mode == "legacy-overview" || refreshable
+			normal := mode == "normal" || refreshable
 			p, err := start(binary)
 			if err != nil {
 				t.Fatal(err)

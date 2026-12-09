@@ -40,8 +40,7 @@ const (
 )
 
 type WatchResult struct {
-	Warning, Failed        bool
-	UsageErrorBeforeOutput bool
+	Warning, Failed bool
 }
 
 // WatchProcess owns only the child it starts. RequestStop sends its signal
@@ -87,11 +86,6 @@ func (h *QuotaHandoff) StartCodexLiveFileOverviewWatch(binary string) (WatchProc
 
 func (h *QuotaHandoff) StartCodexSharedFileOverviewWatch(binary, account string) (WatchProcess, error) {
 	return h.startWatch(binary, true, "quota", "watch", "--include-local-usage", "--json", "--refresh-stdin", "--full-inventory", "--codex-shared-file="+account)
-}
-
-// StartLegacyOverviewWatch uses the normal CLI protocol before stdin refresh.
-func (h *QuotaHandoff) StartLegacyOverviewWatch(binary string) (WatchProcess, error) {
-	return h.startWatch(binary, false, "quota", "watch", "--include-local-usage", "--json")
 }
 
 // StartLocalOverviewWatch opts into the local-only stdin protocol.
@@ -180,7 +174,6 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 		}
 		p.result = WatchResult{
 			Warning: bool(warning), Failed: err != nil || output.failed || len(output.pending) > 0,
-			UsageErrorBeforeOutput: !output.wrote && cmd.ProcessState.ExitCode() == 64,
 		}
 		close(p.lines)
 		close(p.done)
@@ -252,12 +245,10 @@ type watchOutput struct {
 	process *watchProcess
 	pending []byte
 	failed  bool
-	wrote   bool
 }
 
 func (w *watchOutput) Write(data []byte) (int, error) {
 	total := len(data)
-	w.wrote = w.wrote || total > 0
 	for len(data) > 0 {
 		end := bytes.IndexByte(data, '\n')
 		size := len(data)

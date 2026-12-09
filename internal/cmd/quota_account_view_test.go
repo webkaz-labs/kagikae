@@ -1730,7 +1730,7 @@ func TestClaudeListingDisplaysVerifiedWindowWithUnknownReset(t *testing.T) {
 	}
 	entry := usageEntry{
 		Tool: capture.Tool, Account: capture.Name, Origin: constants.UsageOriginRemote, CapturedAt: capture.CapturedAt,
-		ObservedAt: response, ResponseAt: response, SnapshotAt: response, ClaudeCaptureVerified: true,
+		ObservedAt: callback, ResponseAt: response, SnapshotAt: response, ClaudeCaptureVerified: true,
 		Windows: []usagelimit.Window{short, weekly},
 	}
 	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
@@ -1743,6 +1743,21 @@ func TestClaudeListingDisplaysVerifiedWindowWithUnknownReset(t *testing.T) {
 		if !slices.Equal(usage.Windows, entry.Windows) || !usage.readingAt().Equal(response) {
 			t.Fatalf("cached-only=%v: lost the verified short window with an unknown reset: %+v", cachedOnly, usage)
 		}
+	}
+	cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+	views, _ := app.projectQuotaLocalUsage(t.Context(), []account.Account{capture}, nil, app.Now(), &cache, nil, nil, claudeUsageOwned)
+	view := views[toolAccount{capture.Tool, capture.Name}]
+	prior := quotaSampledRow{
+		responseAt: response, snapshotAt: response, usage: usageJSON{Windows: entry.Windows},
+		forecasts: []usagelimit.Forecast{
+			{ID: short.ID, Minutes: short.Minutes},
+			{ID: weekly.ID, Minutes: weekly.Minutes, ResetsAt: weekly.ResetsAt},
+		},
+	}
+	row := quotaAccount{Usage: view.report()}
+	if !prior.project(&row, view, entry, app.Now()) || !slices.Equal(row.Usage.Windows, entry.Windows) ||
+		len(row.Forecasts) != 1 || row.Forecasts[0].ID != weekly.ID {
+		t.Fatalf("retaining the weekly forecast lost the undated meter or attached a forecast to it: %+v", row)
 	}
 }
 

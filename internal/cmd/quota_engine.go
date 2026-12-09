@@ -1457,7 +1457,8 @@ func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bo
 }
 
 func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {
-	if comparison := view.statuslineComparison; comparison != nil {
+	comparison := view.statuslineComparison
+	if comparison != nil {
 		// Keep a retained forecast only if it still describes the displayed
 		// primary windows. Carry the comparison's independent sibling below.
 		if comparison.ObservedAt.After(prior.responseAt) ||
@@ -1480,7 +1481,7 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 	conflicts, _ := quotaConflictsThrough(unresolvedStatuslineConflicts(view.Conflicts, view.Windows), now)
 	for _, w := range prior.usage.Windows {
 		conflicted := slices.ContainsFunc(conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == w.ID })
-		if !conflicted && w.ResetsAt.After(now) {
+		if !conflicted && (w.ResetsAt.After(now) || comparison != nil && w.ResetsAt.IsZero()) {
 			windows = append(windows, w)
 			live[quotaWindowKey{w.ID, w.Minutes}] = w
 		}
@@ -1510,14 +1511,14 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 		}
 	}
 
-	// Keep only original evidence for windows whose reset is still ahead.
+	// Keep only original evidence for live windows and undated comparisons.
 	prior.usage.Windows = windows
 	prior.usage.Conflicts = conflicts
 	prior.usage.StatuslineFallback = view.fallbackFor(windows)
 	forecasts := []usagelimit.Forecast{}
 	for _, f := range prior.forecasts {
 		w, found := live[quotaWindowKey{f.ID, f.Minutes}]
-		if found && w.ResetsAt.Equal(f.ResetsAt) {
+		if found && !w.ResetsAt.IsZero() && w.ResetsAt.Equal(f.ResetsAt) {
 			forecasts = append(forecasts, f)
 		}
 	}

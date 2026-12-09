@@ -422,6 +422,16 @@ func currentClaudeStatuslineComparison(entry usageEntry, local usageView, now ti
 		return nil
 	}
 	if replay, ok := reconcileClaudeProviderReading(entry, local, now); ok {
+		if entry.ResponseAt.After(local.ObservedAt) {
+			for _, window := range usagelimit.Fresh(entry.Windows, now) {
+				if window.ResetsAt.IsZero() &&
+					!slices.ContainsFunc(local.Windows, func(w usagelimit.Window) bool { return w.ID == window.ID }) &&
+					(replay.statuslineFallback == nil || replay.statuslineFallback.ID != window.ID) {
+					replay.Windows = append(replay.Windows, window)
+				}
+			}
+			replay.Windows = usagelimit.Normalize(replay.Windows)
+		}
 		return &replay
 	}
 	if slices.ContainsFunc(local.Windows, func(callback usagelimit.Window) bool {

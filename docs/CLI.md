@@ -4434,8 +4434,11 @@ watches that include local usage compare a verified provider receipt with the
 dated, account-owned callback for each still-open window of the same capture.
 They use the newer receipt for its matching window even when the latest
 callback includes both windows. Matching reset times allows one second of
-difference. A remaining statusline window can keep its own time in
-`statusline_fallback`, including an elapsed window in the desktop overview.
+difference. When that comparison uses a fresh verified receipt newer than the
+callback, the receipt can also show a window whose reset is unknown if the
+callback has no reading for that window. A remaining statusline window can
+keep its own time in `statusline_fallback`, including an elapsed window in
+the desktop overview.
 Quota picks and forecasts keep using their primary observations.
 A local callback can
 also omit a window. When its earlier reading belongs to the same registration

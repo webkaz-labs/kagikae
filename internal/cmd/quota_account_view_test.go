@@ -1709,6 +1709,43 @@ func TestClaudeListingUsesNewerReceiptForAnUnchangedStatuslineWindow(t *testing.
 	}
 }
 
+func TestClaudeListingDisplaysVerifiedWindowWithUnknownReset(t *testing.T) {
+	app, capture, _ := claudeStoreQuotaFixture(t, true)
+	callback := capture.CapturedAt.Add(time.Minute)
+	response := callback.Add(time.Second)
+	app.Now = func() time.Time { return response.Add(time.Second) }
+	dir := app.Paths.AccountDir(capture.Tool, capture.Name)
+	weeklyReset := callback.Add(4 * 24 * time.Hour)
+	weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 97, ResetsAt: weeklyReset}
+	short := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 0}
+	input := fmt.Appendf(nil, `{"rate_limits":{"seven_day":{"used_percentage":97,"resets_at":%d}}}`, weeklyReset.Unix())
+	destination := func() claudeadapter.StatuslineDestination {
+		return claudeadapter.StatuslineDestination{Dir: dir, Owner: capture.ClaudeIdentityDigest, Generation: capture.CapturedAt}
+	}
+	if _, err := formatClaudeStatusline(input, callback, destination); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes((claudeadapter.Claude{}).UsageRecordPath(dir), callback, callback); err != nil {
+		t.Fatal(err)
+	}
+	entry := usageEntry{
+		Tool: capture.Tool, Account: capture.Name, Origin: constants.UsageOriginRemote, CapturedAt: capture.CapturedAt,
+		ObservedAt: response, ResponseAt: response, SnapshotAt: response, ClaudeCaptureVerified: true,
+		Windows: []usagelimit.Window{short, weekly},
+	}
+	saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
+	for _, cachedOnly := range []bool{false, true} {
+		items, _, _, err := buildAccountItemsWithUsage(t.Context(), app, capture.Tool, app.readState(), cachedOnly, false)
+		if err != nil || len(items) != 1 || items[0].Usage == nil {
+			t.Fatalf("cached-only=%v: items=%+v err=%v", cachedOnly, items, err)
+		}
+		usage := items[0].Usage
+		if !slices.Equal(usage.Windows, entry.Windows) || !usage.readingAt().Equal(response) {
+			t.Fatalf("cached-only=%v: lost the verified short window with an unknown reset: %+v", cachedOnly, usage)
+		}
+	}
+}
+
 func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing.T) {
 	t.Setenv(constants.ClaudeStatuslineLineageEnv, "1")
 	t.Setenv(constants.ClaudePreviousVerifiedEnv, "1")

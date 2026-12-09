@@ -381,7 +381,9 @@ Acceptance checks:
   period's tooltip and accessibility description. The other valid period stays
   visible, and a new reset window can display its own value. If a partial
   statusline callback omits a still-valid period, show its display fallback
-  with its own recorded time and freshness.
+  with its own recorded time and freshness. When the fallback is the only
+  visible reading, use its percentage, source and time in the account's
+  accessible summary. In details, show the reading and its reset together.
 - The regular provider-enabled watch can read Codex quota from the account's
   verified terminal-local App Server first when Codex automatic login maintenance
   is enabled. Overview activation can request a first

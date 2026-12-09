@@ -778,7 +778,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 			details = append(details, windowName(Window{ID: id})+" "+a.text("unknown"))
 		}
 	}
-	if f := row.openStatuslinePeriod(now); f != nil {
+	if f := row.openStatuslinePeriod(now); f != nil && (len(windows) > 0 || len(pastWindows(row, now)) > 0) {
 		details = append(details, a.statuslinePeriodDescription(f))
 	}
 	for _, period := range row.rememberedPeriods {
@@ -1029,6 +1029,9 @@ func (a *App) summary(row Account, now time.Time) string {
 		windows = pastWindows(row, now)
 	}
 	if len(windows) == 0 {
+		if f := row.openStatuslinePeriod(now); f != nil {
+			return a.statuslinePeriodDescription(f)
+		}
 		return a.text("noReading")
 	}
 	out := ""
@@ -1085,6 +1088,7 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading bool) {
 	t := c.Theme()
 	past := pastWindows(*row, now)
+	hasStatuslinePeriod := row.openStatuslinePeriod(now) != nil
 	content := ui.Column(c).FillWidth().Gap(t.Space(1.5))
 	if showHeading {
 		content.Padding(t.Space(2), t.Space(3)).Background(t.Surface).Radius(t.Radius)
@@ -1095,7 +1099,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 		if showHeading {
 			a.accountDetailHeading(c, row, false)
 		}
-		if len(currentWindows(*row, now)) == 0 {
+		if len(currentWindows(*row, now)) == 0 && !hasStatuslinePeriod {
 			ui.Text(c, a.summary(*row, now)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		}
 		a.quotaDetail(c, *row, now, !showHeading)
@@ -1160,7 +1164,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 						ui.Text(c, a.text("stale")).Bold().FontSize(t.Rem(.8)).TextColor(t.Warning)
 					}
 				})
-			} else {
+			} else if !hasStatuslinePeriod {
 				ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
 			if !a.live {

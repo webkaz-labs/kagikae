@@ -310,7 +310,8 @@ func TestManagedSwitchWaitRequiresCLIObservation(t *testing.T) {
 	assertProgress := func(wantDetail, wantOverview string) {
 		t.Helper()
 		overview, ok := view.Access(a.text("quickSwitchViewProgress"))
-		if !view.HasText(wantDetail) || !ok || !strings.Contains(overview.Description, wantOverview) {
+		_, detailOK := view.AccessByRole(ui.RoleStatus, wantDetail)
+		if !detailOK || !ok || !strings.Contains(overview.Description, wantOverview) {
 			t.Fatalf("wanted detail %q and overview %q, got text %v and overview %q", wantDetail, wantOverview, view.Texts(), overview.Description)
 		}
 	}

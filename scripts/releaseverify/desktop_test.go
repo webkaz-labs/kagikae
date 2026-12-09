@@ -486,76 +486,122 @@ func TestDesktopSnapshotBudget(t *testing.T) {
 	}
 }
 
-// Contract: the Desktop stage creates the output directory with
-// kagikae-X.Y.Z.zip only after ditto's round trip of a snapshot passes the
-// pairing check; refusals leave the output path absent.
-func TestDesktopStageWritesOnlyPairedZip(t *testing.T) {
+// desktopStageInputs builds the signed apps and the archive once for the
+// stage tests; the stage only reads them.
+type desktopStageInputs struct {
+	paired, unpaired, archive, digest string
+}
+
+func newDesktopStageInputs(t *testing.T, f desktopFixture) desktopStageInputs {
+	t.Helper()
+	root := t.TempDir()
+	in := desktopStageInputs{}
+	for _, dir := range []string{"paired", "unpaired", "assets"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in.paired = f.app(t, filepath.Join(root, "paired"), "", "", false, nil)
+	in.unpaired = f.app(t, filepath.Join(root, "unpaired"), "", "", true, nil)
+	assets := filepath.Join(root, "assets")
+	fixtureArchives(t, assets, desktopTag, "", f.kae)
+	in.archive = filepath.Join(assets, archiveName(desktopTag, "darwin", "arm64"))
+	data, err := os.ReadFile(in.archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.digest = desktopDigest(data)
+	return in
+}
+
+func desktopStaging(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "staging")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func desktopRealRun(name string, args, env []string, cwd string) (string, error) {
+	return commandContext(context.Background(), name, args, env, cwd)
+}
+
+// desktopStagingNames lists the staging directory, which must hold no
+// leftover private subdirectory after a run returns.
+func desktopStagingNames(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+const desktopStagedZip = "kagikae-0.25.0.zip"
+
+// Contract: the Desktop stage publishes kagikae-X.Y.Z.zip into the staging
+// directory only after the pairing check accepts the tree extracted from that
+// ZIP. A refusal publishes nothing new, keeps an existing entry and leaves no
+// private subdirectory behind.
+func TestDesktopStagePublishesOnlyPairedZip(t *testing.T) {
 	f := newDesktopFixture(t)
-	run := func(name string, args, env []string, cwd string) (string, error) {
-		return commandContext(context.Background(), name, args, env, cwd)
+	in := newDesktopStageInputs(t, f)
+	// afterExtract runs once ditto has extracted the ZIP into dir.
+	withExtract := func(afterExtract func(t *testing.T, dir string)) func(*testing.T) commandFunc {
+		return func(t *testing.T) commandFunc {
+			return func(name string, args, env []string, cwd string) (string, error) {
+				out, err := desktopRealRun(name, args, env, cwd)
+				if err == nil && name == desktopDitto && args[0] == "-x" {
+					afterExtract(t, args[len(args)-1])
+				}
+				return out, err
+			}
+		}
 	}
 	for _, tc := range []struct {
 		name     string
-		unlinked bool
-		// prepare changes the output parent or path before staging.
-		prepare func(t *testing.T, parent, out string)
-		appName string
-		want    string
+		unpaired bool
+		run      func(*testing.T) commandFunc
+		want     string
 	}{
 		{name: "paired app"},
-		{name: "unpaired app", unlinked: true, want: "extracted ZIP: bash failed"},
-		{name: "existing output", prepare: func(t *testing.T, _, out string) {
-			if err := os.Mkdir(out, 0o700); err != nil {
+		{name: "unpaired app", unpaired: true, want: "extracted ZIP: bash failed: exit status 1: main executable does not contain the SHA-256 literal of kae"},
+		// The original app stays valid, so only a check of the extracted tree refuses.
+		{name: "helper removed after extraction", run: withExtract(func(t *testing.T, dir string) {
+			if err := os.Remove(filepath.Join(dir, "kagikae.app/Contents/Helpers/kae")); err != nil {
 				t.Fatal(err)
 			}
-		}, want: "the output directory must not exist yet"},
-		{name: "shared output parent", prepare: func(t *testing.T, parent, _ string) {
-			if err := os.Chmod(parent, 0o777); err != nil {
-				t.Fatal(err)
-			}
-		}, want: "the output parent must be a directory owned and writable only by the current user"},
-		{name: "other app name", appName: "other.app", want: "the app must be named kagikae.app"},
+		}), want: "extracted ZIP: bash failed: exit status 1: kagikae.app: a sealed resource is missing or invalid"},
+		{name: "extra entry beside the extracted app", run: withExtract(func(t *testing.T, dir string) {
+			desktopWrite(t, filepath.Join(dir, "extra"), nil, 0o600)
+		}), want: "the ZIP must hold only kagikae.app"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
-			app := f.app(t, root, "", "", tc.unlinked, nil)
-			if tc.appName != "" {
-				renamed := filepath.Join(root, tc.appName)
-				if err := os.Rename(app, renamed); err != nil {
-					t.Fatal(err)
-				}
-				app = renamed
+			staging := desktopStaging(t)
+			app := in.paired
+			if tc.unpaired {
+				app = in.unpaired
 			}
-			assets := filepath.Join(root, "assets")
-			if err := os.Mkdir(assets, 0o700); err != nil {
-				t.Fatal(err)
+			run := desktopRealRun
+			if tc.run != nil {
+				run = tc.run(t)
 			}
-			fixtureArchives(t, assets, desktopTag, "", f.kae)
-			archive := filepath.Join(assets, archiveName(desktopTag, "darwin", "arm64"))
-			data, err := os.ReadFile(archive)
-			if err != nil {
-				t.Fatal(err)
-			}
-			parent := filepath.Join(root, "staging")
-			if err := os.Mkdir(parent, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			out := filepath.Join(parent, "release")
-			if tc.prepare != nil {
-				tc.prepare(t, parent, out)
-			}
-			got, err := verifyDesktopStage(desktopTag, desktopDigest(data), archive, app, out, f.repo, run)
-			name := desktopZipName(desktopTag)
+			got, err := verifyDesktopStage(desktopTag, in.digest, in.archive, app, staging, f.repo, run)
+			names := desktopStagingNames(t, staging)
 			if tc.want == "" {
 				if err != nil || got.Status != "success" || !strings.HasPrefix(got.Desktop, "staged ZIP extracted and paired;") {
 					t.Fatalf("paired app refused: %+v, %v", got, err)
 				}
-				entries, err := os.ReadDir(out)
-				if err != nil || len(entries) != 1 || entries[0].Name() != name {
-					t.Fatalf("output holds %v, %v", entries, err)
+				if len(names) != 1 || names[0] != desktopStagedZip {
+					t.Fatalf("staging holds %v", names)
 				}
-				zip, err := os.ReadFile(filepath.Join(out, name))
-				if err != nil || got.DesktopZipSHA256[name] != desktopDigest(zip) {
+				zip, err := os.ReadFile(filepath.Join(staging, desktopStagedZip))
+				if err != nil || got.DesktopZipSHA256[desktopStagedZip] != desktopDigest(zip) {
 					t.Fatalf("reported %v for the staged ZIP, %v", got.DesktopZipSHA256, err)
 				}
 				return
@@ -564,11 +610,125 @@ func TestDesktopStageWritesOnlyPairedZip(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want refusal containing %q, got %+v, %v", tc.want, got, err)
 			}
-			if tc.prepare == nil {
-				if _, err := os.Lstat(out); !os.IsNotExist(err) {
-					t.Fatalf("refused stage left the output: %v", err)
-				}
+			if len(names) != 0 {
+				t.Fatalf("refused stage left %v", names)
 			}
 		})
+	}
+}
+
+// Contract: an occupied ZIP name is kept as it is, whether it exists before the
+// run, comes from an earlier run or from a concurrent one; exactly one of two
+// concurrent runs publishes.
+func TestDesktopStageKeepsOccupiedName(t *testing.T) {
+	f := newDesktopFixture(t)
+	in := newDesktopStageInputs(t, f)
+	t.Run("existing entry", func(t *testing.T) {
+		staging := desktopStaging(t)
+		existing := filepath.Join(staging, desktopStagedZip)
+		desktopWrite(t, existing, []byte("earlier"), 0o600)
+		_, err := verifyDesktopStage(desktopTag, in.digest, in.archive, in.paired, staging, f.repo, desktopRealRun)
+		if err == nil || !strings.Contains(err.Error(), "the staging directory already holds kagikae-0.25.0.zip") {
+			t.Fatalf("want occupied refusal, got %v", err)
+		}
+		if data, err := os.ReadFile(existing); err != nil || string(data) != "earlier" {
+			t.Fatalf("existing entry changed: %q, %v", data, err)
+		}
+		if names := desktopStagingNames(t, staging); len(names) != 1 {
+			t.Fatalf("staging holds %v", names)
+		}
+	})
+	t.Run("twice and concurrently", func(t *testing.T) {
+		staging := desktopStaging(t)
+		type outcome struct {
+			got result
+			err error
+		}
+		results := make(chan outcome, 2)
+		for range 2 {
+			go func() {
+				got, err := verifyDesktopStage(desktopTag, in.digest, in.archive, in.paired, staging, f.repo, desktopRealRun)
+				results <- outcome{got, err}
+			}()
+		}
+		var won []result
+		for range 2 {
+			o := <-results
+			if o.err == nil {
+				won = append(won, o.got)
+			} else if !strings.Contains(o.err.Error(), "the staging directory already holds kagikae-0.25.0.zip") {
+				t.Fatalf("unexpected refusal: %v", o.err)
+			}
+		}
+		if len(won) != 1 {
+			t.Fatalf("want one published run, got %d", len(won))
+		}
+		zip, err := os.ReadFile(filepath.Join(staging, desktopStagedZip))
+		if err != nil || won[0].DesktopZipSHA256[desktopStagedZip] != desktopDigest(zip) {
+			t.Fatalf("published ZIP is not the winner's: %v", err)
+		}
+		if _, err := verifyDesktopStage(desktopTag, in.digest, in.archive, in.paired, staging, f.repo, desktopRealRun); err == nil {
+			t.Fatal("a later run replaced the published ZIP")
+		}
+		if again, err := os.ReadFile(filepath.Join(staging, desktopStagedZip)); err != nil || desktopDigest(again) != desktopDigest(zip) {
+			t.Fatalf("published ZIP changed: %v", err)
+		}
+		if names := desktopStagingNames(t, staging); len(names) != 1 {
+			t.Fatalf("staging holds %v", names)
+		}
+	})
+}
+
+// Contract: refusals that need no app content happen before any input is
+// read, so these cases use unbuilt paths.
+func TestDesktopStageEarlyRefusals(t *testing.T) {
+	root := t.TempDir()
+	archive := filepath.Join(root, archiveName(desktopTag, "darwin", "arm64"))
+	app := filepath.Join(root, "kagikae.app")
+	digest := strings.Repeat("a", 64)
+	shared := filepath.Join(root, "shared")
+	if err := os.Mkdir(shared, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	private := filepath.Join(root, "private")
+	if err := os.Mkdir(private, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(private, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, app, staging, want string
+	}{
+		{name: "other app name", app: filepath.Join(root, "other.app"), staging: private, want: "the app must be named kagikae.app"},
+		{name: "missing staging directory", staging: filepath.Join(root, "absent"), want: "staging directory: lstat"},
+		{name: "symlinked staging directory", staging: link, want: "the staging directory must be an existing directory"},
+		{name: "shared staging directory", staging: shared, want: "the staging directory must be owned and writable only by the current user"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.app == "" {
+				tc.app = app
+			}
+			run := func(name string, _, _ []string, _ string) (string, error) {
+				t.Fatalf("ran %s before refusing", name)
+				return "", nil
+			}
+			_, err := verifyDesktopStage(desktopTag, digest, archive, tc.app, tc.staging, root, run)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want refusal containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+	for _, args := range [][]string{
+		{desktopTag, digest, archive, app},
+		{desktopTag, digest, archive, app, "relative"},
+	} {
+		if got, code := desktopStage(context.Background(), args); code != 1 || got.Reason != desktopStageUsage {
+			t.Fatalf("%v: want usage, got %+v, %d", args, got, code)
+		}
 	}
 }

@@ -2,24 +2,38 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 )
 
 const (
-	desktopAppName    = "kagikae.app"
-	desktopDitto      = "/usr/bin/ditto"
-	desktopStageUsage = "usage: releaseverify --desktop-stage vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app /absolute/new-output-directory (from repository root)"
+	desktopAppName     = "kagikae.app"
+	desktopDitto       = "/usr/bin/ditto"
+	desktopStagePrefix = ".kae-desktop-stage-"
+	desktopStageUsage  = "usage: releaseverify --desktop-stage vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app /absolute/existing-staging-directory (from repository root)"
+	desktopDittoNoMeta = "--norsrc --noextattr --noacl --noqtn"
 )
 
+// desktopDittoFlags drops resource forks, extended attributes, ACLs and
+// quarantine data; ditto would otherwise carry them by default.
+var desktopDittoFlags = []string{"--norsrc", "--noextattr", "--noacl", "--noqtn"}
+
 // desktopStage packages a trusted, already signed Desktop app as the release
-// ZIP and keeps it only when its round trip passes the pairing check. It
+// ZIP and publishes it only when its round trip passes the pairing check. It
 // snapshots the app under the pairing budget, has ditto archive that snapshot
-// and extract the result in the same private directory, and gives the extracted
-// app to verifyDesktopPair. Only then does it create the new output directory
-// holding kagikae-X.Y.Z.zip. ditto reads only the ZIP this run wrote, so the
+// and extract the result in a private temporary directory, and gives the
+// extracted app to verifyDesktopPair. The accepted ZIP is then written into a
+// fresh private subdirectory of the caller's existing staging directory,
+// opened as an os.Root, and hard-linked to kagikae-X.Y.Z.zip without
+// replacing an existing entry. ditto reads only the ZIP this run wrote, so the
 // command is not a reader for ZIPs from elsewhere. Signing, notarization and
 // publication remain separate steps.
 func desktopStage(ctx context.Context, args []string) (result, int) {
@@ -30,15 +44,20 @@ func desktopStage(ctx context.Context, args []string) (result, int) {
 
 func desktopZipName(tag string) string { return "kagikae-" + tag[1:] + ".zip" }
 
-func verifyDesktopStage(tag, digest, archive, app, out, repo string, run commandFunc) (result, error) {
+func verifyDesktopStage(tag, digest, archive, app, staging, repo string, run commandFunc) (result, error) {
 	if err := desktopPairArgs(tag, digest, archive, app); err != nil {
 		return result{}, err
 	}
 	if filepath.Base(app) != desktopAppName {
 		return result{}, fmt.Errorf("the app must be named %s", desktopAppName)
 	}
-	out = filepath.Clean(out)
-	if err := desktopOutputFree(out); err != nil {
+	name := desktopZipName(tag)
+	root, err := desktopOpenStaging(staging)
+	if err != nil {
+		return result{}, err
+	}
+	defer root.Close()
+	if err := desktopNameFree(root, name); err != nil {
 		return result{}, err
 	}
 	work, err := os.MkdirTemp("", "kae-desktop-stage-")
@@ -56,9 +75,9 @@ func verifyDesktopStage(tag, digest, archive, app, out, repo string, run command
 	if err := budget.copyTree(app, filepath.Join(src, desktopAppName)); err != nil {
 		return result{}, fmt.Errorf("app snapshot: %w", err)
 	}
-	name := desktopZipName(tag)
 	zip := filepath.Join(work, name)
-	if _, err := run(desktopDitto, []string{"-c", "-k", "--norsrc", "--noextattr", "--noacl", "--keepParent", filepath.Join(src, desktopAppName), zip}, nil, work); err != nil {
+	createArgs := append(append([]string{"-c", "-k"}, desktopDittoFlags...), "--keepParent", filepath.Join(src, desktopAppName), zip)
+	if _, err := run(desktopDitto, createArgs, nil, work); err != nil {
 		return result{}, fmt.Errorf("create ZIP: %w", err)
 	}
 	if info, err := os.Lstat(zip); err != nil || !info.Mode().IsRegular() || info.Size() > desktopStageMaxBytes {
@@ -68,7 +87,8 @@ func verifyDesktopStage(tag, digest, archive, app, out, repo string, run command
 	if err := os.Mkdir(unpacked, 0o700); err != nil {
 		return result{}, err
 	}
-	if _, err := run(desktopDitto, []string{"-x", "-k", "--norsrc", "--noextattr", "--noacl", zip, unpacked}, nil, work); err != nil {
+	extractArgs := append(append([]string{"-x", "-k"}, desktopDittoFlags...), zip, unpacked)
+	if _, err := run(desktopDitto, extractArgs, nil, work); err != nil {
 		return result{}, fmt.Errorf("extract ZIP: %w", err)
 	}
 	if entries, err := os.ReadDir(unpacked); err != nil || len(entries) != 1 || entries[0].Name() != desktopAppName {
@@ -78,7 +98,7 @@ func verifyDesktopStage(tag, digest, archive, app, out, repo string, run command
 	if err != nil {
 		return result{}, fmt.Errorf("extracted ZIP: %w", err)
 	}
-	sum, err := desktopPublish(zip, out, name)
+	sum, err := desktopPublish(root, zip, name)
 	if err != nil {
 		return result{}, err
 	}
@@ -87,35 +107,104 @@ func verifyDesktopStage(tag, digest, archive, app, out, repo string, run command
 	return got, nil
 }
 
-// desktopOutputFree requires a path that does not exist yet under an existing
-// directory that only the current user can change.
-func desktopOutputFree(out string) error {
-	if _, err := os.Lstat(out); err == nil {
-		return errors.New("the output directory must not exist yet")
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	parent, err := os.Lstat(filepath.Dir(out))
+// desktopOpenStaging opens the caller's existing staging directory as an
+// os.Root and requires the opened directory to be the listed one, owned by the
+// current user without group/other write. Those POSIX bits do not cover ACLs:
+// the caller must trust the directory to be private.
+func desktopOpenStaging(staging string) (*os.Root, error) {
+	listed, err := os.Lstat(staging)
 	if err != nil {
-		return fmt.Errorf("output parent: %w", err)
+		return nil, fmt.Errorf("staging directory: %w", err)
 	}
-	if !parent.IsDir() || !desktopOwned(parent) {
-		return errors.New("the output parent must be a directory owned and writable only by the current user")
+	if !listed.IsDir() {
+		return nil, errors.New("the staging directory must be an existing directory")
+	}
+	root, err := os.OpenRoot(staging)
+	if err != nil {
+		return nil, fmt.Errorf("staging directory: %w", err)
+	}
+	pinned, err := root.Stat(".")
+	if err == nil && (!os.SameFile(listed, pinned) || !desktopOwned(pinned)) {
+		err = errors.New("the staging directory must be owned and writable only by the current user")
+	}
+	if err != nil {
+		root.Close()
+		return nil, err
+	}
+	return root, nil
+}
+
+func desktopNameFree(root *os.Root, name string) error {
+	if _, err := root.Lstat(name); err == nil {
+		return fmt.Errorf("the staging directory already holds %s", name)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
 	return nil
 }
 
-// desktopPublish creates the output directory and copies the accepted ZIP into
-// it with the pairing copy rules, removing the directory again on failure. It
-// returns the SHA-256 of the copied bytes.
-func desktopPublish(zip, out, name string) (sum string, err error) {
-	if err := os.Mkdir(out, 0o755); err != nil {
-		return "", fmt.Errorf("create output directory: %w", err)
+// desktopPublish writes the accepted ZIP into a fresh private subdirectory of
+// root, syncs and closes it, then links it to name without replacing an
+// existing entry. It removes only its own file and subdirectory, and verifies
+// that name is the file it wrote before reporting the SHA-256 of its bytes.
+func desktopPublish(root *os.Root, zip, name string) (string, error) {
+	nonce := make([]byte, 8)
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
 	}
-	defer func() {
-		if err != nil {
-			_ = os.RemoveAll(out)
+	dir := desktopStagePrefix + hex.EncodeToString(nonce)
+	if err := root.Mkdir(dir, 0o700); err != nil {
+		return "", fmt.Errorf("staging subdirectory: %w", err)
+	}
+	defer root.Remove(dir)
+	temp := path.Join(dir, name)
+	defer root.Remove(temp)
+	sum, written, err := desktopWriteZip(root, zip, temp)
+	if err != nil {
+		return "", err
+	}
+	if err := root.Link(temp, name); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return "", fmt.Errorf("the staging directory already holds %s", name)
 		}
-	}()
-	return (&desktopStageBudget{bytes: desktopStageMaxBytes, entries: 1}).copyFile(zip, filepath.Join(out, name))
+		return "", fmt.Errorf("publish ZIP: %w", err)
+	}
+	placed, err := root.Lstat(name)
+	if err != nil || !os.SameFile(placed, written) {
+		return "", fmt.Errorf("could not verify the published %s", name)
+	}
+	return sum, nil
+}
+
+// desktopWriteZip copies zip to temp inside root and returns the SHA-256 of the
+// written bytes and the closed file's identity.
+func desktopWriteZip(root *os.Root, zip, temp string) (string, fs.FileInfo, error) {
+	in, err := os.Open(zip)
+	if err != nil {
+		return "", nil, err
+	}
+	defer in.Close()
+	out, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return "", nil, err
+	}
+	hash := sha256.New()
+	_, err = io.Copy(io.MultiWriter(out, hash), io.LimitReader(in, desktopStageMaxBytes+1))
+	if err == nil {
+		err = out.Sync()
+	}
+	var info fs.FileInfo
+	if err == nil {
+		info, err = out.Stat()
+	}
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("write ZIP: %w", err)
+	}
+	if info.Size() > desktopStageMaxBytes {
+		return "", nil, errors.New("created ZIP is too large")
+	}
+	return hex.EncodeToString(hash.Sum(nil)), info, nil
 }

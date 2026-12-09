@@ -171,29 +171,49 @@ with an SDK, fixture build failures fail the test.
 
 ### Desktop ZIP staging
 
-`go run ./scripts/releaseverify --desktop-stage vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app /absolute/new-output-directory`
+`go run ./scripts/releaseverify --desktop-stage vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app /absolute/existing-staging-directory`
 
 This packages the signed app for publication and keeps the pairing check as
-the gate, so the release ZIP needs no second procedure. The app must be named
-`kagikae.app`, and the output must not exist yet under a directory owned and
-writable only by the current user. The command first snapshots the app under
-the pairing trust and budget rules above. `/usr/bin/ditto -c -k --keepParent`
-archives that snapshot without resource forks, extended attributes or ACLs,
-within the 1 GiB budget. `ditto -x -k` then extracts it into the same private
-directory, which must hold only `kagikae.app`. That extracted app goes through
-the pairing check above, so signatures are verified after the round trip.
-Only after the check succeeds does the command create the output directory
-holding `kagikae-X.Y.Z.zip`; a refusal leaves the output path absent.
-`ditto` extracts only the ZIP this run wrote; the command reads no ZIP from
-elsewhere. The success result adds `desktop_zip_sha256`, keyed by the ZIP name,
-and the `desktop` field begins with `staged ZIP extracted and paired;`.
-Developer ID signing, notarization, the public entry and publication remain
-separate steps. Stapling a notarization ticket changes the app, so stage the
-stapled app again into another new directory.
+the gate, so the release ZIP needs no second procedure. The archive and the
+app stay trusted inputs under the copy rules above, and the app must be named
+`kagikae.app`. The staging directory must already exist on a local filesystem
+with hard links. It is opened as an `os.Root` and must be the listed
+directory, owned by the current user without group/other write. Those bits do
+not cover ACLs: the maintainer must keep the directory private.
 
-`TestDesktopStageWritesOnlyPairedZip` checks the staged ZIP and its reported
-digest, and refusals for an unpaired app, an existing output, a shared output
-parent and another app name.
+The command first snapshots the app under the pairing trust and budget rules.
+`/usr/bin/ditto -c -k --norsrc --noextattr --noacl --noqtn --keepParent`
+archives that snapshot within the 1 GiB budget. By default ditto would carry
+resource forks, extended attributes, ACLs and quarantine data; these flags and
+the snapshot drop them, so the ZIP holds only regular files and directories.
+A file inside the bundle, such as `Contents/CodeResources` where a stapled
+ticket is stored, is carried like any other file; the check does not attest a
+ticket. `ditto -x -k` with the same flags extracts the ZIP into a private
+temporary directory, which must hold only `kagikae.app`. That extracted tree,
+not the original app, goes through the pairing check above, so signatures are
+verified after the round trip.
+
+On success the command writes the ZIP into a new
+`.kae-desktop-stage-<random>` subdirectory of the staging directory, syncs
+and closes it, and links it to `kagikae-X.Y.Z.zip` without replacing an
+existing entry. It reports success only when that name is the file it wrote.
+The success result adds `desktop_zip_sha256`, keyed by the ZIP name, and the
+`desktop` field begins with `staged ZIP extracted and paired;`. A refusal
+publishes nothing new. An existing `kagikae-X.Y.Z.zip`, from an earlier or a
+concurrent run, is kept, and the run refuses. Each run removes only its own
+file and subdirectory; a run killed before cleanup leaves its
+`.kae-desktop-stage-*` subdirectory, never a partial `kagikae-X.Y.Z.zip`.
+`ditto` extracts only the ZIP this run wrote; the command reads no ZIP from
+elsewhere. Developer ID signing, notarization, the public entry and
+publication remain separate steps. Stapling a notarization ticket changes the
+app, so stage the stapled app again into another staging directory.
+
+`TestDesktopStage*` checks a genuine `ditto` round trip that publishes
+`kagikae-0.25.0.zip` with its reported digest. It checks refusals for an
+unpaired app, a helper removed and an extra entry added after extraction, an
+existing name, two concurrent runs and a later run that leave one published
+ZIP, and refusals before any command for another app name, a missing,
+symlinked or shared staging directory and usage errors.
 
 ## Ownership
 

@@ -133,10 +133,27 @@ digests. With HOME, XDG roots and `MISE_*` directories in a temporary
 directory, proxies pointed at a closed loopback port, and the fixed-file
 combination of the trial above, mise 2026.12.2 read it. `mise config ls`
 listed only that file. `mise tasks info install` showed the task script
-unchanged, including `${sum%% *}`. `mise env` set
+unchanged, including `${sum%% *}`. The task script has since changed; the run below used the current one. `mise env` set
 `MISE_BREW_CASK_OPT_APPDIR` to the temporary home's `Applications`.
 `mise bootstrap packages status` listed `macos-app kagikae@0.25.0 missing`.
 Nothing was installed or downloaded, and no task ran. The fixture digests are not release values.
+
+On the same day, the task from `31de2d3e` ran through `mise run install` in a
+fresh temporary home with the same isolation. A stub `mise` earlier on
+`PATH` replaced only the package step: it copied a CLI into
+`$HOME/Applications/kagikae.app/Contents/Helpers/kae` and passed other calls
+to mise 2026.12.2. The real task parser ran the script. The declared CLI
+digest was that of a `kae` built from the same commit.
+
+| Step | Exit | Observation |
+|---|---|---|
+| Bundled CLI with the declared digest | 0 | `~/.local/bin/kae` byte-identical to that CLI, mode 0755; receipt with `source` `release`, `version` `v0.25.0` and the same SHA-256 |
+| Bundled CLI built with `-ldflags='-s -w'` | 1 | `differs from the declared SHA-256; it was not run`; stable CLI unchanged |
+| Bundled CLI with the declared digest again | 0 | Placement reported as matching `--expected-sha256` |
+
+Each run left the temporary `TMPDIR` empty. The replacement of the installed
+app between the check and execution is covered by
+`TestDesktopDeclarationTaskRunsOnlyTheVerifiedCopy`, not by this run.
 
 ### Direct CLI removal with a simulated launchd registration
 

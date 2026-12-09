@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Account listings and quota watches emit the CLI's account decisions and
+  available previous-period projections without compatibility environment
+  variables. Native uses the matching CLI for quota forecasts, warning targets
+  and the recorded starting selection. Update the CLI and app together.
+
 - macOS listings and the menu-bar watch can use a registered account's managed
   Claude login to obtain quota when the saved credential cannot make a
   request or receives HTTP 401. Claude Code can renew its own login. Quota retains previous

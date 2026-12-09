@@ -197,8 +197,8 @@ provider adapter and the verified official route where they cover the operation.
    bar. Cover a disputed five-hour callback with a
    matched provider receipt and an independently usable seven-day callback,
    then repeat after cache expiry, a new reset, and an account recapture.
-   Verify restart and older CLI compatibility before removing Native's
-   separate retained-period decisions.
+   Verify restart with the matching CLI and Native builds, including a callback
+   retained on screen for the same account registration.
    Extend the existing re-login target resolution across preview, apply and
    maintenance preflight. Exercise a single resolvable store, distinct valid
    stores, identity mismatch and a target that changes before apply. Quota

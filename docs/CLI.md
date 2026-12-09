@@ -1270,29 +1270,21 @@ an asterisk for an effective place. A terminal can abbreviate the middle of a
 long path. Use `kae ls --full` or `kae ls <tool>` for complete paths and place
 details. The JSON paths and `--at` numbers have the same meaning in each view.
 
-For `kae ls account --json`, a client can set `KAE_LS_GLOBAL_SELECTION=1`
-to include `global_isolated` in the same schema-v1 report. It uses the same
-loaded state as the accounts' shared `active` flags. The array contains
-`{tool, account, home}` rows in the same shape as `kae status --json`; an empty
-array indicates that no global isolated selection is recorded. This opt-in
-also works with `--cached-only`. A report without the field leaves global
-isolation unknown to a consumer. The recorded selections do not establish a
-running session's login.
+The `kae ls account --json` report, including `--cached-only`, includes
+`global_isolated` from the same state as the accounts' shared `active` flags.
+The array uses the `{tool, account, home}` shape from `kae status --json`.
+An empty array means no global isolated selection is recorded.
 
-A client can set `KAE_ACCOUNT_DECISIONS=1` to add the CLI's account decisions
-to `kae ls account --json`, including `--cached-only`, and to
-`kae quota watch --json` snapshots. Each account row gains
-`relogin_warning_store`. The value names the
+Each account row's `relogin_warning_store` names the
 store whose health decides that row's re-login warning. `managed_login` marks
 a Claude account whose selected provider-owned login
 (`shared_config_login_at`) serves its launches, unless that account is the
 tool's global isolated selection. `saved_credential` marks every other row,
 judged by `credential` and `relogin_by`. The field is absent when the
 recorded selection is unreadable and in a watch `baseline`, which is written
-before the managed-login lookup. Absence leaves the choice to the consumer.
-The field does not change `kae relogin --due`.
+before the managed-login lookup. An absent value supplies no warning target.
 
-The report also gains `global_selection`: one entry per listed tool with
+The report also includes `global_selection`, with one entry per listed tool containing
 `tool`, `mode` and, unless `mode` is `unknown`, `account`. It is the
 recorded global selection a switch for that tool starts from. A recorded global
 isolated account gives `isolated`; otherwise the single shared `active`
@@ -3529,12 +3521,11 @@ are omitted from baselines and all stdin refreshes.
 a missing `state.json` uses the existing known-empty default.
 Account `active` then describes the shared active selection, and
 `global_isolated` uses status's `{tool, account, home}` shape for global isolated
-selections; known none is `[]`. These are recorded selections, not running-session
-login evidence. With `KAE_ACCOUNT_DECISIONS=1`, known-selection snapshots also
-carry `global_selection`, and those other than a `baseline` each row's
-`relogin_warning_store`, both defined with `kae ls account --json`. A state read/parse failure yields `selection_state: "unknown"`
-and omits both `global_isolated` and every account's `active`; absence must not be
-interpreted as false or none. Selection metadata, identities and credential-health
+selections. Known none is `[]`. Known-selection snapshots also include
+`global_selection`. Complete snapshots include each row's
+`relogin_warning_store`. Both fields follow `kae ls account --json`.
+A state read or parse failure yields `selection_state: "unknown"` and omits the
+selection fields, each row's `active` flag and warning target. Selection metadata, identities and credential-health
 classifications are not saved in quota history.
 
 A terminal error uses the standard error-report fields (`schema_version`, `ok`,
@@ -3662,21 +3653,17 @@ up to one second across recorded reset deadlines. Use the earliest reported
 deadline when estimating. Gaps, rollover and decreases end the segment.
 This field is independent from the current reading and its `forecasts`.
 
-`KAE_QUOTA_ROUGH_FORECAST=1` adds a `rough` object to forecasts on the
-overview JSON watch and to the optional `quota_history` projection on overview
-watches and `kae ls account --cached-only --json`. With the applicable trend or
-history projection enabled, the CLI can supplement `insufficient_history` or
-`unstable` when the validated endpoints show increasing consumption over at
-least five minutes. An empty object means no rough estimate. `reset_at` alone
-means reset first. `limit_at` gives the estimated arrival time when it precedes
+Forecasts with projected trend or history can include a `rough` object when
+the primary state is `insufficient_history` or `unstable` and the validated
+endpoints show increasing consumption over at least five minutes. The object
+is present when the CLI has a rough estimate. `reset_at` alone means reset first. `limit_at` gives the estimated arrival time when it precedes
 `reset_at`. The timestamps are UTC RFC3339Nano. The estimate uses the original
 last observation and the earliest applicable reset. This object keeps the
 primary forecast state and ETA and changes no stored data.
 
-Claude account rows in `kae ls --json` and `kae accounts --json` can include
-`quota_previous_periods` with the applicable `quota_generation`. The text
-listings, status and watches with local usage show the same evidence. Watch JSON
-includes the field when `KAE_QUOTA_PREVIOUS_PERIODS=1`. The CLI selects the
+Claude account listings, `kae quota list --tool claude --json` and quota
+watches with local usage can include `quota_previous_periods` with the
+applicable `quota_generation`. The CLI selects the
 latest saved provider observation for each missing standard period in that
 capture, from quota history, a cached provider response or a verified
 previous period retained alongside that response. An account-owned local
@@ -3698,16 +3685,11 @@ a `window` and its original UTC
 deadline had already passed at observation. The previous percentage stays
 outside current quota, account picks and forecasts.
 
-`KAE_QUOTA_PREVIOUS_PROJECTION=1` requests the stored previous-period
-selection from account listings, `quota list --tool claude --json` and
-overview watches. A Claude row with `quota_previous_periods_projected: true`
-has reconciled its available history and saved readings for the capture in
-`quota_generation`. The array is empty when the CLI chose no stored period.
-An entry with a missing `resets_at` records a newer measurement with an
-unknown reset. It can supersede an older reset without displaying a previous
-percentage. Older CLI output and rows without a usable projection can still
-use client-side history. The client can retain a newer callback accepted on
-screen for the same registration when the CLI no longer has that evidence.
+An empty array means the CLI reconciled its stored evidence and found no
+previous period for the capture. An absent array means the projection is
+unavailable. An entry with a missing `resets_at` records a newer measurement
+with an unknown reset and can supersede an older reset. The client can retain
+a newer callback it already accepted for the same registration.
 
 `internal/usagelimit` supplies the shared estimator. Its input is the current
 watch run's successful responses plus an eligible recent chain from quota

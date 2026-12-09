@@ -287,8 +287,6 @@ Acceptance checks:
   by a later partial response. Keep its original time and use the previous
   treatment until its reset. A verified elapsed reset replaces older readings
   for the same period. A newer observation for that period takes precedence.
-  Use a legacy history projection if the CLI has not reconciled the stored
-  evidence for the missing period.
   Each window uses a continuous bar. Choose Monochrome
   or Color after selecting a quota target. Color follows the menu bar's own
   appearance and uses the overview's quota colors. The logo mirrors current
@@ -307,8 +305,8 @@ Acceptance checks:
   snapshots distinguish the shared recorded selection from global isolated
   selection; unknown selection/mode stays explicitly unknown. A switch starts
   from the CLI's `global_selection` when every row of the tool carries the same
-  one; an undecided or disagreeing report is not a known selection. Rows from
-  an older CLI fall back to the recorded active and isolated fields.
+  decision. Missing, undecided or disagreeing decisions leave the starting
+  selection unknown.
 - The watch and saved overview request the [shared Claude reading](../../docs/CLI.md#claude-statusline-input)
   separately from account rows. Both All and the Claude filter can show the
   shared reading, including when there are no registered Claude accounts.
@@ -660,10 +658,9 @@ and use no CLI runner. Real batch execution is tracked in
 
 Account owns credential evidence and switch status. A fixed-width, frameless
 key action opens the guide from each connected Claude and Codex account row.
-Use the warning foreground for an expiring saved credential. A row whose CLI
-names `relogin_warning_store` takes the warning from that store; an older CLI
-leaves the choice to the recorded managed login and global isolated selection.
-The store travels with the managed login it was judged with. When browser
+Use the warning foreground for an expiring saved credential whose CLI
+decision names that store. The warning follows `relogin_warning_store` and its
+matching login evidence. When browser
 sign-in is available, use it for a stale credential or a rejected usage request.
 Other rows use the neutral style. Keep the summary key beside Refresh, with counts in its
 tooltip and accessible name. The guide starts with a button to review where the
@@ -933,9 +930,8 @@ available pre-conflict callback with its original receipt time in details and
 tooltips. Codex meters use the periods present in the reading.
 For a missing Claude window, use the CLI's selection from the registration's
 stored evidence. A newer stored measurement with an unknown reset rules out
-older reset evidence for that window. If the CLI cannot supply that projection,
-use the legacy local history. Keep a callback already accepted for the same
-registration when the CLI no longer has it and no newer evidence supersedes it.
+older reset evidence for that window. Keep a callback already accepted for the
+same registration when the CLI no longer has it and no newer evidence supersedes it.
 Use the original reset date, a clock with the saved measurement while that date
 is in the future, and the reset mark and empty track after it passes. Keep
 remembered evidence out of current capacity, refresh eligibility and forecasts.
@@ -1009,11 +1005,9 @@ of the historical outlook.
 After a restart, the CLI may reuse a recent history chain only after a successful
 provider response confirms the captured account generation and exact quota reset.
 Long gaps, account recapture and reset rotation require fresh warmup.
-Native account details can show the CLI's separately requested rough estimate
-for insufficient history or uneven pace. An explicit empty result suppresses
-the estimate. When an older CLI omits the field, the app can apply the same
-endpoint calculation to the validated trend. The estimate ages from the last
-response and ends at expiration or reset. The compact estimate rounds the
+Native account details can show the CLI's rough estimate for insufficient
+history or uneven pace. The estimate ages from the last response and ends at
+expiration or reset. The compact estimate rounds the
 displayed duration without moving it past the reset. Its tooltip gives the
 observed span and usage change. The overview and outlook use the primary CLI
 forecast for prioritizing windows.
@@ -1075,12 +1069,10 @@ in a mise-enabled shell outside any bound directory. Existing directory
 selections and running sessions stay in place. The isolated plan exposes the
 home and fragment in its details. Its
 successful execution report establishes the reported setup. Watch snapshots and
-direct account listings with the opt-in selection field confirm the recorded
-global mode and isolated account. The explicit result check uses
-`kae ls account --cached-only --json`, preserving the collection preference.
-While collection is enabled, the explicit check reports selection separately
-and the watch continues to own the overview. An older CLI without the selection field keeps the
-mode unknown. Its shared selection uses a neutral label.
+direct account listings confirm the recorded global mode and isolated account.
+The explicit result check uses `kae ls account --cached-only --json`, preserving
+the collection preference. While collection is enabled, the explicit check
+reports selection separately and the watch continues to own the overview.
 
 The left slot shows the opposed-arrow action, progress on its target, or
 the status of the effective account. Keep the last observed status on the

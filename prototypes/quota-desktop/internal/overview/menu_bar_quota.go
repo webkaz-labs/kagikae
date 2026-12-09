@@ -424,7 +424,7 @@ func menuBarQuotaWindow(windows []Window, id string, now time.Time) (Window, boo
 		if w.ID != id {
 			continue
 		}
-		if match.ID != "" || !validQuotaWindow(w) || (!w.ResetsAt.IsZero() && !w.ResetsAt.After(now)) {
+		if match.ID != "" || !validQuotaWindow(w) || w.resetElapsed(now) {
 			return Window{}, false
 		}
 		match = w

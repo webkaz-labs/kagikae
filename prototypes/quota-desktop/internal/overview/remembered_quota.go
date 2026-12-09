@@ -104,7 +104,7 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			fallback = row.Usage.StatuslineFallback
 		}
 		hasFallback := fallback.matches(id) && (latest.at.IsZero() || fallback.openAt(now))
-		if hasFallback && (fallback.Window.ResetsAt.IsZero() || fallback.Window.ResetsAt.After(now)) {
+		if hasFallback && !fallback.Window.resetElapsed(now) {
 			continue
 		}
 		covered := present || hasFallback

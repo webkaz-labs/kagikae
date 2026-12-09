@@ -15,6 +15,11 @@ type Window struct {
 	ResetsAt time.Time `json:"resets_at"`
 	Minutes  int       `json:"minutes"`
 }
+
+func (w Window) resetElapsed(now time.Time) bool {
+	return !w.ResetsAt.IsZero() && !w.ResetsAt.After(now)
+}
+
 type windowConflict struct {
 	ID           string           `json:"id"`
 	Reason       string           `json:"reason"`
@@ -192,7 +197,7 @@ func currentWindows(a Account, now time.Time) []Window {
 		if math.IsNaN(w.Used) || math.IsInf(w.Used, 0) || w.Used < 0 || w.Used > 100 || w.Minutes < 0 {
 			continue
 		}
-		if !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+		if w.resetElapsed(now) {
 			continue
 		}
 		out = append(out, w)
@@ -336,7 +341,7 @@ func (r *Reading) hasElapsedReset(now time.Time) bool {
 		return false
 	}
 	for _, w := range r.Windows {
-		if !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+		if w.resetElapsed(now) {
 			return true
 		}
 	}

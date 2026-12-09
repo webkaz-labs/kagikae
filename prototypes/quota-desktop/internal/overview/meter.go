@@ -403,7 +403,7 @@ func (a *App) lastStatuslineReading(row Account, conflict windowConflict, now ti
 func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old bool, now time.Time) {
 	t := c.Theme()
 	period := windowName(w)
-	elapsed := present && !w.ResetsAt.IsZero() && !w.ResetsAt.After(now)
+	elapsed := present && w.resetElapsed(now)
 	if elapsed {
 		a.overviewResetMeter(c, w, a.nextWeeklyResetHint(row, w, now))
 		return

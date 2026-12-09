@@ -177,7 +177,7 @@ func (a *App) officialQuotaResult(c *ui.Context, check *officialQuotaCheck, now 
 		ui.Text(c, label).Role(ui.RoleStatus).FontSize(t.Rem(.8)).TextColor(t.TextMuted).
 			Description(description).Tooltip(description)
 		for _, window := range result.Windows {
-			if !window.ResetsAt.IsZero() && !window.ResetsAt.After(now) {
+			if window.resetElapsed(now) {
 				a.overviewResetMeter(c, window, a.nextWeeklyResetHint(Account{Tool: "claude"}, window, now))
 				continue
 			}

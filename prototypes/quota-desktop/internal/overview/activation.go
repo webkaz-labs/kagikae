@@ -129,7 +129,7 @@ func (a *App) needsReadingRefresh(row Account, now time.Time) bool {
 		return true
 	}
 	if f := row.statuslinePeriod(); f != nil && (f.PriorCallback || readingTooOld(f.ObservedAt, now) ||
-		!f.Window.ResetsAt.IsZero() && !f.Window.ResetsAt.After(now)) {
+		f.Window.resetElapsed(now)) {
 		return true
 	}
 	windows := currentWindows(row, now)

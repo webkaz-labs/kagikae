@@ -172,7 +172,7 @@ func pastWindows(row Account, now time.Time) []Window {
 			if _, superseded := row.rememberedPeriod(w.ID); superseded {
 				continue
 			}
-			if validQuotaWindow(w) && !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) {
+			if validQuotaWindow(w) && w.resetElapsed(now) {
 				out = append(out, w)
 			}
 		}
@@ -256,7 +256,7 @@ func (a *App) nextWeeklyResetHint(row Account, w Window, now time.Time) string {
 	const week = 7 * 24 * time.Hour
 	// Claude's documented weekly cadence is fixed. Its five-hour window starts on use.
 	if row.Tool != "claude" || w.ID != "seven_day" || w.Minutes != int(week/time.Minute) ||
-		w.ResetsAt.IsZero() || w.ResetsAt.After(now) {
+		!w.resetElapsed(now) {
 		return ""
 	}
 	next := w.ResetsAt.Add(week)

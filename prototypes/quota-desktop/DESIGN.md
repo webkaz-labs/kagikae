@@ -558,15 +558,24 @@ Acceptance checks:
   explicit review uses `--scope global --dry-run --json` instead of
   shared-config; an ordinary reminder is not required, because a credentials
   file beside the default item suppresses it. A pending or saved shared-config
-  approval keeps its scope, and Management stays on shared-config. The panel
-  offers **Continue in Chrome** only for a matching global preview with a Chrome
-  review identifier and `apply_supported: true`, then applies with the same
-  account and scope. A matching `status: "applied"` reports the login as
-  saved; only `login_deadline: "extended"` with it reports renewal. The short
-  result keeps the deadline readback and `login_expires_at` in its tooltip, and
-  never claims use by open sessions. The global update shows no Chrome wait,
-  because the CLI cannot observe that browser. A preview without apply support
-  shows the command copy as the route.
+  approval takes precedence over that review, and Management stays on
+  shared-config. A finished Management result does not choose the Overview
+  scope. The review binds to the reviewed registration and Claude selection; a
+  recapture or a selection change, even away and back, discards it, while
+  started work completes on its own binding. The panel offers **Continue in
+  Chrome** only for a matching global preview with a Chrome review identifier,
+  `apply_supported: true` and a present Chrome profile, then applies with the
+  same account and scope. A matching `status: "applied"` reports the login as
+  saved; only `login_deadline: "extended"` with a valid `login_expires_at`
+  reports renewal. Any other combination keeps the deadline unknown, and a
+  date is shown only with a verified comparison. The short result keeps the
+  readback in its tooltip and never claims use by open sessions. The global
+  update shows no Chrome wait, because the CLI cannot observe that browser.
+  Its success refreshes the ordinary deadline estimate and leaves a
+  shared-config handoff and observation in place. A preview without apply
+  support, or the CLI's `ordinary_login_awaiting_safe_application` refusal,
+  shows the command copy as the route; a cancellation keeps its interrupted
+  outcome.
   Codex can also verify a temporary login. The app keeps a browser operation
   tied to the displayed account when Chrome takes focus.
   Cancel signals the CLI and waits for its result. The CLI rechecks the

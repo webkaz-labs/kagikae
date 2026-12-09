@@ -650,9 +650,15 @@ If the store is in use, close the Claude sessions using it and review it again.
 Approve in Chrome to select the login for subsequent `kae run claude <account>`
 shared-config launches. The guide confirms selection from the CLI's Apply
 result. Older CLI previews still let you verify a temporary login.
-For the active Claude account in shared global mode, **Copy re-login command**
-copies `kae relogin claude <account> --scope global`. Look in the Overview
-sign-in panel when the account has a matching ordinary deadline or reminder.
+For the active Claude account in shared global mode, the Overview sign-in
+panel's **Review login destination** asks the CLI to review the global login
+unless a shared-config approval is pending or saved. **Continue in Chrome**
+appears only when that CLI preview supports Apply; the result says the login
+was renewed only when the CLI verified a later deadline, and otherwise that it
+was saved. When the preview cannot update the login here, or Apply is refused,
+the panel shows **Copy re-login command**, which copies
+`kae relogin claude <account> --scope global`. The panel also shows it for a
+matching ordinary deadline or reminder.
 The Management guide shows the command directly for an ordinary reminder or
 when browser re-login is unavailable. Otherwise it appears under **Other
 sign-in options**. Paste it in a terminal outside bound directories after

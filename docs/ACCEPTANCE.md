@@ -11,6 +11,46 @@ commit gate and the smoke procedures beside the surfaces they check.
 candidate revision it was run against and the release tag when one exists.** This
 document owns the results; results recorded elsewhere are invisible to the next run.
 
+## Desktop app with stable CLI — synthetic ZIP trial (2026-12-10)
+
+This is a fixture trial, not a release or a user install. It ran with mise
+2026.12.2 on macOS arm64. The CLI was built from `fac13e78`, the revision with
+`__install --expected-sha256`. HOME, XDG roots, `MISE_*` directories,
+`TMPDIR` and `MISE_BREW_CASK_OPT_APPDIR` were in one owner-only (0700)
+directory, and outbound proxies were blocked except loopback. Two synthetic ZIPs
+(1.0.0 and 2.0.0) held `kagikae.app` with that CLI at `Contents/Helpers/kae` and
+a top-level `NOTICE`. The 2.0.0 CLI was built with `-ldflags='-s -w'` for a
+different digest. A loopback HTTP server served them. The synthetic `mise.toml`
+declared `macos-app:kagikae-mock` with the ZIP's SHA-256. Its one task ran
+`mise bootstrap packages apply macos-app:kagikae-mock`, then the bundled
+`kae __install --yes --source-kind local_build --destination
+"$HOME/.local/bin/kae" --expected-sha256 "$KAE_EXPECTED_SHA256"`. The task read
+the expected CLI digest from the fixture's `[env]`. That fixed value stands in
+for a release's signed digest and is not provenance. The app was not launched.
+
+Results, each from one `mise run` of the task:
+
+| Step | Exit | Observation |
+|---|---|---|
+| Fresh install | 0 | App 1.0.0 placed; stable CLI equals the bundled CLI; mode 0755; active receipt; no history |
+| Retry, same declaration | 0 | mise reported the package already installed; executable and receipt byte-identical |
+| Declaration updated to 2.0.0 | 0 | App replaced with 2.0.0; stable CLI equals the new bundled CLI; one history record |
+| Expected digest of the other build | 10 | `unsafe_refused`; app, stable CLI and receipt unchanged |
+| `mise prune --yes`, then mise cache and downloads removed | 0 | Stable `kae version` printed `kae v0.25.0`; it still equals the bundled CLI |
+
+Replacing the app made mise warn that macOS may revoke privacy permissions for
+it. Before `MISE_CEILING_PATHS` was set to the synthetic directory, a dry run
+below the user's home directory also read the user's global mise configuration.
+A dry run writes nothing. The trial then checked `mise config ls` with the same
+configuration, and it listed only the synthetic `mise.toml`. An application
+directory below the world-writable `/private/tmp` was refused with
+`brew-cask: refusing operation through untrusted directory /private/tmp`. No
+`kagikae.app` appeared in `/Applications`.
+
+Not covered: a signed Packslip release, verification against its signed digest,
+pruning a previous Packslip tool version used by scheduled jobs, existing
+settings, the menu-bar launch, Apple signing, notarization and a real user's Mac.
+
 ## Saved browser profile for relogin — offline trial (2026-11-27)
 
 An offline macOS trial beside checkout `3bd29136` used a fake Codex App

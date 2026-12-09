@@ -67,7 +67,7 @@ signed app under the specified output directory. [MyGo distribution guide](https
 
 ```sh
 go run github.com/egoist/mygo/cmd/mygo@v0.11.1 build -skip-dmg -skip-notarize -sign - -o /tmp/kagikae-app
-KAE_LANG=ja '/tmp/kagikae-app/darwin-arm64/kagikae Quota Prototype.app/Contents/MacOS/kagikae Quota Prototype' --window
+KAE_LANG=ja '/tmp/kagikae-app/darwin-arm64/kagikae.app/Contents/MacOS/kagikae' --window
 ```
 
 The example uses Apple Silicon. Use `darwin-amd64` on an Intel Mac. Launch the
@@ -1589,7 +1589,7 @@ the installed Apple SDK. Launch its executable from the selected Codex task:
 
 ```sh
 bash native/index/build.sh /private/tmp/kagikae-indexed
-KAE_LANG=ja '/private/tmp/kagikae-indexed/kagikae Quota Prototype.app/Contents/MacOS/kagikae Quota Prototype' --activity-current
+KAE_LANG=ja '/private/tmp/kagikae-indexed/kagikae.app/Contents/MacOS/kagikae' --activity-current
 ```
 
 For everyday installation and upgrades, use the
@@ -1692,7 +1692,7 @@ already set as shell variables, build into a new output directory:
 ```sh
 MYGO_LDFLAGS="-X github.com/webkaz-labs/kagikae/desktop/internal/topic.guardedLunaBinarySHA256=$verified_luna_sha" \
   bash native/index/build.sh "$output_dir"
-KAE_LANG=ja "$output_dir/kagikae Quota Prototype.app/Contents/MacOS/kagikae Quota Prototype" \
+KAE_LANG=ja "$output_dir/kagikae.app/Contents/MacOS/kagikae" \
   --activity-current --activity-current-luna-codex "$guarded_codex" \
   --activity-current-luna-catalog "$luna_catalog"
 ```

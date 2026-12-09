@@ -3555,6 +3555,15 @@ closed it and restored the original row's focus. The fixture used fictional
 readings, ran in an inactive window, and closed after the check. The app's own
 views, tray lifecycle, and spoken VoiceOver still need acceptance on MyGo 1.0.
 
+A headless comparison on the same Mac used the Overview at `cb3de738` with
+MyGo v0.11.1 and a separate row fixture on MyGo 1.0.0-beta.10. At 360 and 450 DIP
+in light and dark appearance, the account rows had the same vertical spacing.
+The fixture kept a long account name, a reached 5h window and a weekly-only
+row visible. Refresh preserved the focused row as its numbers changed. Escape
+and Back each restored focus from the account details. `mygo vet -json` on the
+beta fixture reported no Go or native UI diagnostics. This comparison covers the
+tested row layout and keyboard journey. The full Overview remains on v0.11.1.
+
 ### Compact management and credential dates (2026-11-18)
 
 The management change adopted as `c1764d6` was compared with 20 fictional

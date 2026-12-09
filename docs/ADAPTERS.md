@@ -146,8 +146,10 @@ identity checks pass and the default Keychain item settled in an earlier
 second. It counts only when the item stays the same around the command.
 The comparison authorizes no write and does not qualify the store for
 unattended renewal. A reviewed Overview start launches the official login
-only while its apply route is enabled and the review still matches after the
-status read, and the Chrome opener checks the review again. In-flight
+only while its apply route is enabled, the exact default Keychain item probe
+succeeds and the review still matches after the status read. The Chrome opener
+checks the review again and refuses any page other than the recognized
+approval page. In-flight
 work and existing sessions may still hold the previous credential. Leave
 their lifecycle to Claude Code and report when live adoption is unverified.
 See [ROADMAP.md](ROADMAP.md#authentication-maintenance) for the remaining

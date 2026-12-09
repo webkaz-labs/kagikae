@@ -42,6 +42,8 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 		}
 		credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 		writeFile(t, credFile, strings.Replace(readFile(t, credFile), `"claudeAiOauth":{`, `"claudeAiOauth":{"scopes":["user:inference"],`, 1))
+		// The preview checks the exact default Keychain item through this seam.
+		stubOrdinaryClaudeReadback(t, "fixture-owner")
 		return app
 	}
 	preview := func(t *testing.T) reloginPreview {
@@ -125,6 +127,12 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 		if reviewedClaudeBrowserSelection(t.Context(), getenv, "Profile 3") {
 			t.Fatal("the opener accepted a mapping changed after the review")
 		}
+		// The reviewed child may open only the recognized approval page.
+		t.Setenv(claudeChromeProfileEnv, "Profile 2\n"+mustExecutable(t))
+		t.Setenv(claudeChromeReviewTargetEnv, env[claudeChromeReviewTargetEnv])
+		if code, handled := claudeBrowserRequest(t.Context(), []string{"https://example.com/unrecognized"}); !handled || code != constants.ExitUnsupported {
+			t.Fatalf("an unrecognized reviewed URL reached the default browser: %d %v", code, handled)
+		}
 		delete(env, reviewedChromeProfileEnv)
 		if reviewedClaudeBrowserSelection(t.Context(), getenv, "Profile 2") {
 			t.Fatal("the opener accepted a target without its review")
@@ -138,6 +146,7 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			owner    string
 			after    claude.LoginDeadline
 			changeAt int
+			probeErr bool
 			change   func(*testing.T, *App)
 			during   func(*testing.T, *App)
 			// beforeReview changes the fixture before the preview, whose review
@@ -150,7 +159,8 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			{name: "verified extension", owner: "fixture-owner", after: dated(27 * 24 * time.Hour), deadline: constants.ReloginDeadlineExtended, wire: extendedWire},
 			{name: "official status without a date", owner: "fixture-owner", after: claude.LoginDeadline{Reported: true}, deadline: constants.ReloginDeadlineUnknown, wire: `"login_deadline": "unknown"
 }`},
-			{name: "item changed around the read after login", owner: "fixture-owner", after: dated(27 * 24 * time.Hour), changeAt: 4, deadline: constants.ReloginDeadlineUnverified},
+			{name: "item changed around the read after login", owner: "fixture-owner", after: dated(27 * 24 * time.Hour), changeAt: 6, deadline: constants.ReloginDeadlineUnverified},
+			{name: "exact Keychain item unavailable", owner: "fixture-owner", probeErr: true, reason: constants.ReloginReasonOrdinaryApplyPending},
 			{name: "mapping changed before the command", owner: "fixture-owner", reason: constants.ReloginReasonBrowserProfileChanged, change: func(t *testing.T, app *App) {
 				writeConfigFile(t, app, namedClaudeReloginConfig+strings.Replace(browser, "Profile 2", "Profile 3", 1))
 			}},
@@ -188,6 +198,9 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 				t.Setenv(reviewedChromeProfileEnv, reviewed.ChromeReviewID)
 				stub := stubOrdinaryClaudeReadback(t, tc.owner, dated(24*time.Hour), tc.after)
 				stub.changeAt = tc.changeAt
+				if tc.probeErr {
+					stub.probeErr = errors.New("item unavailable")
+				}
 				if tc.during != nil {
 					stub.onRead = func() { tc.during(t, app) }
 				}
@@ -287,6 +300,7 @@ type ordinaryReadbackStub struct {
 	reads, probes int
 	// changeAt is the probe whose item identity differs; zero keeps it stable.
 	changeAt int
+	probeErr error
 	modified time.Time
 	onRead   func()
 }
@@ -316,6 +330,9 @@ func stubOrdinaryClaudeReadback(t *testing.T, owner string, deadlines ...claude.
 			t.Fatal("the readback probed a different route")
 		}
 		stub.probes++
+		if stub.probeErr != nil {
+			return claudeDeadlineRevisionResponse{}, stub.probeErr
+		}
 		identity := byte(1)
 		if stub.probes == stub.changeAt {
 			identity = 2

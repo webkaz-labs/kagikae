@@ -134,6 +134,8 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		missing   bool
 		noProfile bool
 		canceled  bool
+		// identity writes only the account profile, as a partial login can.
+		identity string
 	}{
 		{name: "official login failed", loginExit: 1, want: constants.ExitAuthUnchanged},
 		{name: "official login failed while Claude rotated its refresh grant", loginExit: 1, want: constants.ExitAuthUnchanged, rotated: true},
@@ -143,6 +145,8 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		{name: "failed login left a credential without the profile", loginExit: 1, want: constants.ExitAuthUnchanged, noProfile: true},
 		{name: "canceled after the open session refreshed", loginExit: -1, want: constants.ExitAuthUnchanged, rotated: true, canceled: true},
 		{name: "canceled after another account was written", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, rotated: true, canceled: true},
+		{name: "canceled after only another account's profile was written", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, canceled: true, identity: "side-uuid"},
+		{name: "failed login refreshed only the account's own profile", loginExit: 1, want: constants.ExitAuthUnchanged, identity: "main-uuid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overlayTestApp(t)
@@ -161,6 +165,7 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 			refreshed := fmt.Sprintf(`{"claudeAiOauth":{"scopes":["user:inference"],"accessToken":%q,"refreshToken":%q,`+
 				`"expiresAt":%d,"refreshTokenExpiresAt":%d,"subscriptionType":"max"}}`,
 				refreshedToken, refreshGrant, app.Now().Add(2*time.Hour).UnixMilli(), app.Now().Add(27*24*time.Hour).UnixMilli())
+			before := readFile(t, credFile)
 			seen := []string{}
 			// The terminal command reads no deadline even on a verified route.
 			reads := stubOrdinaryClaudeReadback(t, "fixture-owner", dated(24*time.Hour), dated(27*24*time.Hour))
@@ -171,14 +176,16 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				if runner.InteractiveOutputWithheld(ctx) {
 					t.Error("the terminal command must show the official login")
 				}
-				if tc.missing {
+				if tc.identity != "" {
+					claudeJSON(t, app, `{"oauthAccount":`+claudeOAuthAccount(tc.identity, tc.identity+"@example.com")+`}`)
+				} else if tc.missing {
 					if err := os.Remove(credFile); err != nil {
 						t.Fatal(err)
 					}
 				} else {
 					writeFile(t, credFile, refreshed)
 				}
-				if tc.foreign {
+				if tc.foreign && tc.identity == "" {
 					claudeJSON(t, app, `{"oauthAccount":`+claudeOAuthAccount("side-uuid", "you@example.com")+`}`)
 				}
 				if tc.noProfile {
@@ -212,6 +219,9 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				return
 			}
 			live := readFile(t, credFile)
+			if tc.identity != "" && !tc.foreign {
+				refreshed = before
+			}
 			if tc.foreign {
 				if !strings.Contains(live, mainToken) || strings.Contains(live, refreshedToken) ||
 					!strings.Contains(readFile(t, filepath.Join(app.Env.Home, ".claude.json")), "main-uuid") {
@@ -240,6 +250,27 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				t.Fatal("a credential reached the output")
 			}
 		})
+	}
+}
+
+// JSON output hides the terminal that Claude's interactive /login needs, so a
+// machine caller without the noninteractive route gets the terminal command.
+func TestNamedGlobalClaudeJSONReloginRefusesTheInteractiveLogin(t *testing.T) {
+	app := overlayTestApp(t)
+	isolateProcessEnv(t, app)
+	writeConfigFile(t, app, namedClaudeReloginConfig)
+	captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+	chdirTemp(t)
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		t.Fatal("the interactive login started without a terminal")
+		return 1, nil
+	})
+	code, out, stderr := captureBoth(t, func() int {
+		return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+	if !strings.Contains(out, "Run kae relogin claude main --scope global without --json.") {
+		t.Fatalf("refusal: %s", out)
 	}
 }
 

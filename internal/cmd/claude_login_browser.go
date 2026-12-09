@@ -140,6 +140,11 @@ func claudeBrowserRequest(ctx context.Context, args []string) (int, bool) {
 		}
 		return constants.ExitOK, true
 	}
+	if os.Getenv(claudeChromeReviewTargetEnv) != "" {
+		// A reviewed login opens only the recognized approval page, in its profile.
+		warnf("could not open the selected Chrome profile for Claude login")
+		return constants.ExitUnsupported, true
+	}
 	openCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
 	_, code := runner.QueryBounded(openCtx, "/usr/bin/open", raw)

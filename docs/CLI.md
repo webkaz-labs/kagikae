@@ -2665,9 +2665,11 @@ With `--scope global` and `--json`, kae withholds the official command's own
 output and reports only its own result and diagnostics. After kae captures the
 changed login as the registered account, stdout reports `schema_version: 1`,
 `tool: "claude"`, `account`, `scope: "global"` and `status: "applied"`.
-Other outcomes return the usual JSON error. If the caller cancels, kae still
-compares the live login and restores another account's login under its locks,
-and captures nothing.
+Other outcomes return the usual JSON error. When the saved login leaves only
+Claude's interactive `/login`, the JSON form refuses before launching it and
+names the terminal command. If the caller cancels, kae still compares the live
+login, including a changed account identity alone, and restores another
+account's login under its locks within 10 seconds, and captures nothing.
 The result also reports `login_deadline` from Claude's official status, read
 before the login and again after the capture. Kae runs the status command only
 when the ordinary default route is verified for the registration and the

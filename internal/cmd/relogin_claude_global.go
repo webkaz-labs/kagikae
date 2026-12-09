@@ -10,6 +10,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -76,7 +77,21 @@ func (app *App) globalClaudeApplyReady(ctx context.Context, name string) bool {
 		return false
 	}
 	st, err := app.loadState()
-	return err == nil && app.checkNamedGlobalClaudeSelection(ctx, st, name) == nil && ctx.Err() == nil
+	if err != nil || app.checkNamedGlobalClaudeSelection(ctx, st, name) != nil || ctx.Err() != nil {
+		return false
+	}
+	// The exact probe of the default Keychain item reads its revision only, not
+	// the credential.
+	capture, err := app.readAccountMetadata(ctx, tool, name)
+	if err != nil {
+		return false
+	}
+	owner := verifyOrdinaryClaudeReadbackRoute(app, ctx, capture)
+	if owner == "" {
+		return false
+	}
+	reply, err := probeClaudeOrdinaryRevision(app, ctx, app.Paths.DataDir, name, owner, true, false)
+	return err == nil && reply.Failure == "" && reply.LoginItemRevision != (keychain.LoginItemRevision{})
 }
 
 // Seams for the official status read and the ordinary route check.
@@ -170,14 +185,12 @@ var reviewedClaudeLoginCommand = []string{"claude", "auth", "login", "--claudeai
 
 // reviewedClaudeLoginEnv admits an Overview start of the named global login at
 // the point of launch. It requires the enabled route, a JSON caller, the
-// noninteractive official command and the verified ordinary route. It loads the
+// noninteractive official command and the exact default Keychain route. It loads the
 // configuration once, matches it with the review and builds the Chrome launch
 // from that same configuration.
 func (app *App) reviewedClaudeLoginEnv(ctx context.Context, opts commonOpts, name, expected string, command []string) ([]string, error) {
 	const tool = constants.ToolClaude
-	capture, err := app.readAccountMetadata(ctx, tool, name)
-	if opts.Format != formatJSON || !slices.Equal(command, reviewedClaudeLoginCommand) || err != nil ||
-		!app.globalClaudeApplyReady(ctx, name) || verifyOrdinaryClaudeReadbackRoute(app, ctx, capture) == "" {
+	if opts.Format != formatJSON || !slices.Equal(command, reviewedClaudeLoginCommand) || !app.globalClaudeApplyReady(ctx, name) {
 		return nil, errReviewedClaudeLoginUnavailable(name)
 	}
 	current, ok := app.reviewedChromeSelection(ctx, tool, name, expected)

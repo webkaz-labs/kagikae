@@ -58,7 +58,9 @@ var RunInteractive = func(ctx context.Context, extraEnv []string, name string, a
 	cmd.Stdin = os.Stdin
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if InteractiveOutputWithheld(ctx) {
-		cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+		// Nil writers attach the null device directly; a writer such as
+		// io.Discard would add pipes that a descendant can hold open.
+		cmd.Stdout, cmd.Stderr = nil, nil
 	}
 	setExtraEnv(cmd, extraEnv)
 	var err error

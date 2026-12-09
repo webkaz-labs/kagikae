@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"flag"
+	"slices"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -37,8 +38,9 @@ func loginCommand(tool string) []string {
 }
 
 // namedClaudeCleanupTimeout bounds the comparison and restoration after a
-// canceled named Claude login.
-const namedClaudeCleanupTimeout = 30 * time.Second
+// canceled named Claude login. It stays inside the 15-second grace that the
+// desktop runner gives after SIGINT.
+const namedClaudeCleanupTimeout = 10 * time.Second
 
 func namedClaudeCleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), namedClaudeCleanupTimeout)
@@ -265,6 +267,11 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			"the active %s account changed before login (it is no longer %s/%s); the login flow was not started; %s",
 			tool, tool, explicitName, reloginRemedy(tool))), nil, message{}
 	}
+	reviewed := req.namedGlobalClaude && app.Env.Getenv(reviewedChromeProfileEnv) != ""
+	if reviewed && (opts.Format != formatJSON || !app.globalClaudeApplyReady(ctx, explicitName)) {
+		// Refuse before the backup and the status read; the launch rechecks.
+		return finish(opts, errReviewedClaudeLoginUnavailable(explicitName)), nil, message{}
+	}
 	meta, err := app.createBackup(ctx, be, []toolPlan{plan}, st, constants.BackupReasonLogin)
 	if err != nil {
 		return finish(opts, err), nil, message{}
@@ -273,6 +280,11 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if req.namedGlobalClaude {
 		payload, _ := backupCredential(be, meta, tool)(ctx)
 		command = namedClaudeLoginCommand(payload)
+		if opts.Format == formatJSON && !slices.Equal(command, reviewedClaudeLoginCommand) {
+			// The interactive /login needs the terminal that JSON output hides.
+			return finish(opts, errf(constants.ExitUnsafeRefused,
+				"This Claude login needs a terminal. Run kae relogin claude %s --scope global without --json.", explicitName)), nil, message{}
+		}
 	}
 	var loginEnv []string
 	if req.activeOnly {
@@ -314,7 +326,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if req.deadlines != nil {
 		req.deadlines[0] = app.readOrdinaryClaudeDeadline(ctx, explicitName, false)
 	}
-	if expected := app.Env.Getenv(reviewedChromeProfileEnv); req.namedGlobalClaude && expected != "" {
+	if expected := app.Env.Getenv(reviewedChromeProfileEnv); reviewed {
 		// Recheck after the status read, and launch with the selection that matched.
 		if loginEnv, err = app.reviewedClaudeLoginEnv(ctx, opts, explicitName, expected, command); err != nil {
 			return finish(opts, err), nil, message{}
@@ -347,9 +359,31 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	// changed nothing.
 	plan = app.refreshPlan(ctx, plan)
 
+	// A refused capture puts the pre-login backup back whether or not --restore
+	// was given, so another account's login is not left live under this account's
+	// record (captureIntoExistingRefusal).
+	refuseCapture := func(refusal *captureRefusal) (int, credentialReader, message) {
+		if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {
+			return finish(opts, doubleFailure(loginStepCapture.phrase(),
+				refusal.err(msgf("nothing was captured"), true), restoreErr, meta.ID)), nil, message{}
+		}
+		return finish(opts, refusal.err(
+			msgf("nothing was captured and the previous login was restored from backup %s", meta.ID), true,
+		)), nil, message{}
+	}
 	if changed, err := loginChangedAuth(ctx, be, meta, plan); err != nil {
 		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCompare, err), nil, message{}
 	} else if !changed {
+		if req.namedGlobalClaude {
+			// The comparison skips the identity record. A failed or canceled login
+			// can still have written another account's identity alone.
+			plan.Account = explicitName
+			if refusal, err := app.captureIntoExistingRefusal(ctx, be, plan, explicitName == active); err != nil {
+				return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+			} else if refusal != nil {
+				return refuseCapture(refusal)
+			}
+		}
 		// The live state is still the pre-login state, so there is nothing
 		// to capture and (with --restore) nothing to put back.
 		// The live login is still the previous one, which may be another account's
@@ -383,19 +417,10 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	plan.Account = accountName
 	plan.Identity = identity
 
-	// A refused capture puts the pre-login backup back whether or not --restore
-	// was given, so another account's login is not left live under this account's
-	// record (captureIntoExistingRefusal).
 	if refusal, err := app.captureIntoExistingRefusal(ctx, be, plan, accountName == active); err != nil {
 		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
 	} else if refusal != nil {
-		if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {
-			return finish(opts, doubleFailure(loginStepCapture.phrase(),
-				refusal.err(msgf("nothing was captured"), true), restoreErr, meta.ID)), nil, message{}
-		}
-		return finish(opts, refusal.err(
-			msgf("nothing was captured and the previous login was restored from backup %s", meta.ID), true,
-		)), nil, message{}
+		return refuseCapture(refusal)
 	}
 
 	// An open Claude session may write newer credentials while sign-in fails.
@@ -438,8 +463,9 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if err := app.saveActive(map[string]string{tool: accountName}, ""); err != nil {
 		return finish(opts, err), nil, message{}
 	}
-	if req.deadlines != nil {
+	if req.deadlines != nil && req.deadlines[0].verified {
 		// Read back under the tool lock, after kae captured the changed login.
+		// Without a verified baseline no comparison is possible.
 		req.deadlines[1] = app.readOrdinaryClaudeDeadline(ctx, accountName, true)
 	}
 	return constants.ExitOK, backupCredential(be, meta, tool), msgf("Captured %s/%s (now active)", tool, accountName)

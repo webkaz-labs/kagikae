@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A machine caller withholds the official login's output on both streams; the
@@ -39,5 +40,15 @@ func TestRunInteractiveCanWithholdChildOutput(t *testing.T) {
 		if withheld && strings.Contains(string(stdout)+string(stderr), "sentinel") || !withheld && !shown {
 			t.Fatalf("withheld=%v: stdout %q, stderr %q", withheld, stdout, stderr)
 		}
+	}
+}
+
+// A descendant that keeps the child's output descriptors open must not hold
+// the withheld command after the child exits.
+func TestRunInteractiveWithheldOutputDoesNotWaitForDescendants(t *testing.T) {
+	started := time.Now()
+	code, err := RunInteractive(WithInteractiveOutputWithheld(t.Context()), nil, "/bin/sh", "-c", "sleep 3 & printf done")
+	if err != nil || code != 0 || time.Since(started) > 2*time.Second {
+		t.Fatalf("withheld command returned %d %v after %v", code, err, time.Since(started))
 	}
 }

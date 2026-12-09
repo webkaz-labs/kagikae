@@ -289,14 +289,18 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 			}
 			missing = missing || f.PriorCallback || periodDue
 		}
-		if !ok || (periodDue && w.ResetsAt.IsZero()) {
+		if !ok {
 			missing = true
 			continue
 		}
+		// Without a reset the window's end is unknown, so a reading due for a
+		// recheck stays as a previous value, as it remains in the listing.
+		unknownResetDue := periodDue && w.ResetsAt.IsZero()
 		status.Periods[i] = MenuBarQuotaGauge{Known: true, Used: w.Used}
-		if reading.StatuslineFallback != nil {
-			status.PeriodPrevious[i] = periodPrevious
-			if periodPrevious {
+		if reading.StatuslineFallback != nil || unknownResetDue {
+			marked := unknownResetDue || periodPrevious
+			status.PeriodPrevious[i] = marked
+			if marked && (reading.StatuslineFallback != nil || !previous) {
 				source += " · " + a.text("previousReading")
 			}
 		}

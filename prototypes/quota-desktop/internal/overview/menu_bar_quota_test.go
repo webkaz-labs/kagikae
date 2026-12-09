@@ -456,13 +456,14 @@ func TestMenuBarQuotaDisplayAgeAndRecheck(t *testing.T) {
 		periods                            [2]MenuBarQuotaGauge
 		needsRead, prior, appServerReceipt bool
 	}{
+		// The weekly window has no reset; once due it stays as a previous value.
 		{"before recheck", 9 * time.Minute, 10 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {true, 62}}, false, false, false},
-		{"recheck due", 10 * time.Minute, time.Hour, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, false, false},
-		{"50-minute-old cache", 50 * time.Minute, time.Hour, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, false, false},
-		{"display deadline", time.Hour, 90 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, true, false},
-		{"reset deadline", 90 * time.Minute, 0, [2]MenuBarQuotaGauge{}, true, false, false},
+		{"recheck due", 10 * time.Minute, time.Hour, [2]MenuBarQuotaGauge{{true, 99.99}, {true, 62}}, true, false, false},
+		{"50-minute-old cache", 50 * time.Minute, time.Hour, [2]MenuBarQuotaGauge{{true, 99.99}, {true, 62}}, true, false, false},
+		{"display deadline", time.Hour, 90 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {true, 62}}, true, true, false},
+		{"reset deadline", 90 * time.Minute, 0, [2]MenuBarQuotaGauge{{}, {true, 62}}, true, true, false},
 		{"App Server receipt before recheck", 9 * time.Minute, 10 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {true, 62}}, false, false, true},
-		{"App Server receipt after recheck", 10 * time.Minute, 90 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, true, true, true},
+		{"App Server receipt after recheck", 10 * time.Minute, 90 * time.Minute, [2]MenuBarQuotaGauge{{true, 99.99}, {true, 62}}, true, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.appServerReceipt {
@@ -474,7 +475,8 @@ func TestMenuBarQuotaDisplayAgeAndRecheck(t *testing.T) {
 				next = observed.Add(tc.next)
 			}
 			got := a.MenuBarQuota()
-			if got.Periods != tc.periods || got.Previous != tc.prior || got.NeedsRead != tc.needsRead || !got.NextChange.Equal(next) {
+			if got.Periods != tc.periods || got.Previous != tc.prior || got.NeedsRead != tc.needsRead || !got.NextChange.Equal(next) ||
+				got.PeriodPrevious != [2]bool{false, tc.needsRead} {
 				t.Fatalf("wrong gauges, read state, or next deadline %v: %+v", next, got)
 			}
 			if strings.Contains(got.Description, " · Previous · ") != tc.prior ||
@@ -733,4 +735,45 @@ func menuBarQuotaFixture(t *testing.T, target menuBarQuotaTarget) (*App, time.Ti
 	}
 	setFixtureSwitchSelection(a.Accounts, "codex", "main", switchShared)
 	return a, now
+}
+
+// A Claude reading can report a measured zero without a reset. Once due for a
+// recheck it stays a previous value, as the CLI keeps listing it; only a known
+// elapsed reset removes it.
+func TestMenuBarQuotaKeepsMeasuredZeroWithoutReset(t *testing.T) {
+	a, now := menuBarQuotaFixture(t, menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: "side"})
+	observed := now.Add(-time.Minute)
+	weekly := Window{ID: "seven_day", Used: 40, Minutes: 10080, ResetsAt: now.Add(50 * time.Hour)}
+	a.Accounts = []Account{{Tool: "claude", Name: "side", GlobalMode: "shared", Usage: &Reading{
+		Source: "cache", ObservedAt: observed,
+		Observation: &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: observed},
+		Windows:     []Window{{ID: "five_hour", Used: 0, Minutes: 300}, weekly},
+	}}}
+	setFixtureSwitchSelection(a.Accounts, "claude", "side", switchShared)
+	for _, tc := range []struct {
+		name     string
+		age      time.Duration
+		reset    time.Duration
+		periods  [2]MenuBarQuotaGauge
+		previous [2]bool
+		usage    string
+	}{
+		{"fresh zero", 9 * time.Minute, 0, [2]MenuBarQuotaGauge{{true, 0}, {true, 40}}, [2]bool{}, "5h 0% used · 7d 40% used"},
+		{"zero due for a recheck", 12 * time.Minute, 0, [2]MenuBarQuotaGauge{{true, 0}, {true, 40}}, [2]bool{true, false}, "5h 0% used · Previous · 7d 40% used"},
+		{"elapsed reset", 12 * time.Minute, 5 * time.Minute, [2]MenuBarQuotaGauge{{}, {true, 40}}, [2]bool{}, "7d 40% used"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			five := &a.Accounts[0].Usage.Windows[0]
+			five.ResetsAt = time.Time{}
+			if tc.reset != 0 {
+				five.ResetsAt = observed.Add(tc.reset)
+			}
+			a.Now = func() time.Time { return observed.Add(tc.age) }
+			got := a.MenuBarQuota()
+			if got.Periods != tc.periods || got.PeriodPrevious != tc.previous || !got.NeedsRead == (tc.age >= readingFreshness) ||
+				!strings.Contains(got.Description, "claude/side · "+tc.usage+"\n") {
+				t.Fatalf("menu bar diverged from the listed reading: %+v", got)
+			}
+		})
+	}
 }

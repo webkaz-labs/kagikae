@@ -22,13 +22,15 @@ import (
 )
 
 var (
-	ErrQuotaClientUnavailable    = l10n.Errorf("could not verify the Claude Code executable and version")
-	ErrQuotaVersionUnsupported   = l10n.Errorf("Claude quota requires a supported Claude Code version (%s)", l10n.List(slices.Concat(officialUsageCommandVersions[:], officialSDKQuotaVersions[:])))
-	ErrQuotaLoginUnavailable     = l10n.Errorf("could not confirm a Claude subscription login")
-	quotaRelease                 = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
-	officialUsageCommandVersions = [...]string{"2.1.327", "2.1.330"}
-	officialSDKQuotaVersions     = [...]string{"2.1.332", "2.1.337", "2.1.339"}
-	minimumStoreQuotaVersion     = [...]uint64{2, 1, 339}
+	ErrQuotaClientUnavailable  = l10n.Errorf("could not verify the Claude Code executable and version")
+	ErrQuotaVersionUnsupported = l10n.Errorf("Claude quota requires Claude Code %d.%d.%d or later, or one of %s",
+		minimumStoreQuotaVersion[0], minimumStoreQuotaVersion[1], minimumStoreQuotaVersion[2],
+		l10n.List(slices.Concat(officialUsageCommandVersions[:], earlierOfficialSDKQuotaVersions[:])))
+	ErrQuotaLoginUnavailable        = l10n.Errorf("could not confirm a Claude subscription login")
+	quotaRelease                    = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+	officialUsageCommandVersions    = [...]string{"2.1.327", "2.1.330"}
+	earlierOfficialSDKQuotaVersions = [...]string{"2.1.332", "2.1.337"}
+	minimumStoreQuotaVersion        = [...]uint64{2, 1, 339}
 )
 
 // ErrStoreQuotaCredentialFallback reports an entry at a credential path
@@ -53,7 +55,7 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env, work str
 	if err != nil {
 		return nil, err
 	}
-	useSDK := slices.Contains(officialSDKQuotaVersions[:], release)
+	useSDK := supportsStoreQuotaRelease(release) || slices.Contains(earlierOfficialSDKQuotaVersions[:], release)
 	if !useSDK && !slices.Contains(officialUsageCommandVersions[:], release) {
 		return nil, ErrQuotaVersionUnsupported
 	}

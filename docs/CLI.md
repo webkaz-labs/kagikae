@@ -3112,8 +3112,9 @@ a verified writer, or `codex_quota_unverified` when the reading or account
 could not be verified.
 
 `kae quota claude [--json]` checks the default native subscription login
-through installed Claude Code. Versions 2.1.332, 2.1.337, and 2.1.339 use the
-structured Agent SDK control request. Versions 2.1.327 and 2.1.330 use the structured `/usage`
+through installed Claude Code. Versions 2.1.339 and later can use the
+structured Agent SDK control request, as can 2.1.332 and 2.1.337. Versions
+2.1.327 and 2.1.330 use the structured `/usage`
 result. Claude Code can renew its own login during this action. The result
 is separate from kagikae's registered accounts and
 forecast history. JSON contains `schema_version`, `tool`, the client

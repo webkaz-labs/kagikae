@@ -20,7 +20,9 @@ recorded against a tier-2 tool here is a description of that tool, not a task.
 
 The explicit quota read uses installed Claude Code's default native login and
 its structured Agent SDK usage control request or the earlier structured
-`/usage` result. It sets `CLAUDE_CODE_TMPDIR` and `TMPDIR` to the private
+`/usage` result. The explicit and managed SDK reads share a minimum-version
+check. The explicit read also accepts the older releases listed in
+[CLI.md](CLI.md#kae-quota-semantics). It sets `CLAUDE_CODE_TMPDIR` and `TMPDIR` to the private
 work directory for the invocation. The adapter validates each supported usage
 window individually. The managed-store read runs the SDK request in a new
 configuration directory with `CLAUDE_SECURESTORAGE_CONFIG_DIR` set to the store,

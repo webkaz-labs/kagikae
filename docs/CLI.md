@@ -3865,7 +3865,7 @@ is strictly newer than the replay's original provider receipt. It must also have
 the same window and the exact, still-open reset. The replayed window stays
 current when it comes from the statusline or a conflict covers it. It also stays
 when only a callback or an equal or older observation exists. `usage` keeps the
-replay. The text listing and watch always apply this selection and show the
+replay. Text listings, watches and `kae status` always apply this selection and show the
 entry as previous instead of the replayed window and its forecast. It stays out
 of picks and forecasts.
 

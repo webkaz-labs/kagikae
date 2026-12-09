@@ -664,6 +664,15 @@ The Management guide shows the command directly for an ordinary reminder or
 when browser re-login is unavailable. Otherwise it appears under **Other
 sign-in options**. Paste it in a terminal outside bound directories after
 stopping sessions that use the global login.
+For the active Codex account in shared global mode, the Overview sign-in
+panel also reviews the ordinary login unless a shared-config approval is
+pending or saved. When the CLI review allows it, **Save approval in Chrome**
+opens the reviewed profile and saves the approval for 30 minutes. The panel
+then shows that application to the ordinary login is pending; the current
+login is unchanged. **Discard saved approval** removes only that approval. If
+a different approval is saved by then, the app leaves it in place and says so.
+If the app could not confirm whether an approval was saved, run the displayed
+discard command in a terminal before approving again.
 Use **Cancel sign-in** to interrupt browser approval. Check the saved login
 before retrying with **Review destination again**. Back from an Overview entry
 preserves its filters. Back from a guide opened directly in Management reveals

@@ -133,9 +133,12 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 							a.claudeGlobalReloginView(c, row, true)
 						}
 						if a.canBrowserRelogin(row) {
-							credential := a.reloginScopeText(a.browserReloginScope(row, true), "reloginInlineScope") + " · " + a.credentialSummary(row)
+							credential := a.reloginScopeText(row.Tool, a.browserReloginScope(row, true), "reloginInlineScope") + " · " + a.credentialSummary(row)
 							if row.Tool == "codex" {
-								ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85))
+								// The managed login status does not describe the ordinary login.
+								if a.browserReloginScope(row, true) != browserGlobalScope {
+									ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85))
+								}
 								credential = a.text("authSnapshot") + ": " + a.credentialSummary(row)
 							}
 							ui.Text(c, credential).FontSize(t.Rem(.8)).TextColor(t.TextMuted)

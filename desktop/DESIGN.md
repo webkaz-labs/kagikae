@@ -590,6 +590,25 @@ Acceptance checks:
   support, or the CLI's `ordinary_login_awaiting_safe_application` refusal,
   shows the command copy as the route; a cancellation keeps its interrupted
   outcome.
+  The Overview panel of the selected global shared Codex account reviews the
+  ordinary login the same way, with the same precedence of a managed approval
+  and the same binding to the registration and the Codex selection. It omits
+  the managed login status line. A matching global preview with a Chrome
+  review identifier and a present profile, or `prepare_on_relogin: true`,
+  offers **Save approval in Chrome**. That action runs
+  `--scope global --browser-login prepare` with the reviewed profile and shows
+  the Chrome handoff. A matching `status: "prepared"` with a `prepared_id`
+  reports the approval as saved with application to the ordinary login
+  pending. The panel offers no update or apply action for it. The saved
+  approval stays on the account for the app session while its binding holds.
+  Focus rests on its status, and **Discard saved approval** passes the ID with
+  `--browser-login discard:<id>`. A confirmed discard, a missing approval, or
+  the refusal for a different saved approval ends the saved state; the last
+  says the other approval was left in place. A busy store or an unusable
+  discard result keeps the ID for an explicit retry. A cancelled approval
+  reports the login unchanged. An unusable or unconfirmed prepare result has
+  no ID, so the panel offers no discard and shows the terminal command for
+  discarding before another approval.
   Codex can also verify a temporary login. The app keeps a browser operation
   tied to the displayed account when Chrome takes focus.
   Cancel signals the CLI and waits for its result. The CLI rechecks the

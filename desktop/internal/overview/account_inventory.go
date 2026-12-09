@@ -339,8 +339,11 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcqu
 			old.Active != row.Active {
 			continue
 		}
+		// A newer watch measurement reaches only the final copy below; the
+		// diagnosis retention applies to an equivalent reading alone.
 		equivalent := equivalentQuotaReading(old.Usage, row.Usage)
-		if !equivalent && (onlyAcquisitionFailure || !supersedesInventoryReading(old, *row)) {
+		newer := !equivalent && !onlyAcquisitionFailure && supersedesInventoryReading(old, *row)
+		if !equivalent && !newer {
 			continue
 		}
 		if equivalent && defaultWatch && (old.LiveFileStatus == quotaLiveFileUnverified || old.UnavailableReason == quotaSavedCredentialUnreadable) {
@@ -371,19 +374,27 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcqu
 		row.QuotaObservedAt = old.QuotaObservedAt
 		row.LiveFileStatus = old.LiveFileStatus
 		row.quotaRefreshProjection = old.quotaRefreshProjection
+		if newer {
+			// Keep the history and previous periods that belong to the retained reading.
+			row.QuotaHistory, row.QuotaPreviousPeriods = old.QuotaHistory, old.QuotaPreviousPeriods
+		}
 	}
 }
 
 // supersedesInventoryReading reports whether a watch reading was measured after
 // a listing that arrived later, so the listing must not roll the display back.
-// Both measurement times and every reset must be known; a later reset, an empty
-// result, a conflict or a changed authentication scope keeps the listing.
+// Both readings need the same source and known measurement times and resets; a
+// later reset, an empty result, a conflict or a changed authentication scope
+// keeps the listing. Only watch rows carry a quota state.
 func supersedesInventoryReading(watch, listing Account) bool {
 	w, l := watch.Usage, listing.Usage
-	if watch.QuotaState == "" || w == nil || l == nil || len(l.Windows) == 0 ||
-		listing.QuotaState == "credential_changed" || listing.QuotaState == "clock_reversed" ||
+	if watch.QuotaState == "" || w == nil || l == nil || len(l.Windows) == 0 || w.Source != l.Source ||
 		watch.Credential != listing.Credential || watch.RequestAuthentication != listing.RequestAuthentication ||
 		len(l.WindowConflicts) != 0 || l.StatuslineFallback != nil {
+		return false
+	}
+	// A local file time can advance without a new measurement.
+	if w.Source == "local" && (w.recordedAt().IsZero() || l.recordedAt().IsZero()) {
 		return false
 	}
 	watchAt, listingAt := w.displayObservationTime(), l.displayObservationTime()
@@ -391,8 +402,9 @@ func supersedesInventoryReading(watch, listing Account) bool {
 		return false
 	}
 	return !slices.ContainsFunc(l.Windows, func(lw Window) bool {
-		i := slices.IndexFunc(w.Windows, func(ww Window) bool { return ww.ID == lw.ID && ww.Minutes == lw.Minutes })
-		// Claude can report the same deadline up to one second apart.
+		key := windowKey(lw.ID, lw.Minutes)
+		i := slices.IndexFunc(w.Windows, func(ww Window) bool { return windowKey(ww.ID, ww.Minutes) == key })
+		// A provider can report the same deadline up to one second apart.
 		return i < 0 || lw.ResetsAt.IsZero() || w.Windows[i].ResetsAt.IsZero() ||
 			lw.ResetsAt.After(w.Windows[i].ResetsAt.Add(time.Second))
 	})

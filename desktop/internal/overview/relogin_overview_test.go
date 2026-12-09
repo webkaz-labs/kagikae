@@ -816,23 +816,37 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 	window := func(used float64, reset time.Time) Window {
 		return Window{ID: "five_hour", Minutes: 300, Used: used, ResetsAt: reset}
 	}
+	listingReset := func(offset time.Duration) func(*Account) {
+		return func(row *Account) { row.Usage.Windows[0].ResetsAt = reset.Add(offset) }
+	}
 	for _, tc := range []struct {
 		name        string
 		listing     func(*Account)
+		watch       func(*quotaAccount)
 		listingLast bool
 		want        float64
 	}{
 		{name: "older listing after the watch", listingLast: true, want: 40},
 		{name: "watch after the older listing", want: 40},
+		{name: "same deadline within one second", listingLast: true, want: 40, listing: listingReset(time.Second)},
+		{name: "unnormalized window length", listingLast: true, want: 40, listing: func(row *Account) { row.Usage.Windows[0].Minutes = 0 }},
 		{name: "newer listing after the watch", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.ObservedAt = testNow }},
 		{name: "same measurement time with another value", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.ObservedAt = watchAt }},
 		{name: "account recapture", listingLast: true, want: 30, listing: func(row *Account) { row.QuotaGeneration = quotaRecordTime{Time: testNow.Add(-time.Minute)} }},
-		{name: "credential change", listingLast: true, want: 30, listing: func(row *Account) { row.QuotaState = "credential_changed" }},
-		{name: "clock reversal", listingLast: true, want: 30, listing: func(row *Account) { row.QuotaState = "clock_reversed" }},
-		{name: "changed authentication scope", listingLast: true, want: 30, listing: func(row *Account) { row.Credential = "stale" }},
-		{name: "later reset", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.Windows[0].ResetsAt = reset.Add(5 * time.Hour) }},
+		{name: "credential change", listingLast: true, want: 30, watch: func(row *quotaAccount) { row.State = "credential_changed" }},
+		{name: "clock reversal", listingLast: true, want: 30, watch: func(row *quotaAccount) { row.State = "clock_reversed" }},
+		{name: "changed credential", listingLast: true, want: 30, listing: func(row *Account) { row.Credential = "stale" }},
+		{name: "rejected request authentication", listingLast: true, want: 30, watch: func(row *quotaAccount) { row.RequestAuthentication = "rejected" }},
+		{name: "later reset", listingLast: true, want: 30, listing: listingReset(5 * time.Hour)},
+		{name: "reset two seconds later", listingLast: true, want: 30, listing: listingReset(2500 * time.Millisecond)},
 		{name: "unknown reset", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.Windows[0].ResetsAt = time.Time{} }},
 		{name: "unknown measurement time", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.ObservedAt = time.Time{} }},
+		{name: "window only in the listing", listingLast: true, want: 30, listing: func(row *Account) {
+			row.Usage.Windows = append(row.Usage.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 9, ResetsAt: reset.Add(48 * time.Hour)})
+		}},
+		{name: "different source", listingLast: true, want: 30, listing: func(row *Account) {
+			row.Usage.Source, row.Usage.Observation = "local", &Observation{Delivery: "local_file", TimeBasis: "unknown"}
+		}},
 		{name: "empty result", listingLast: true, want: -1, listing: func(row *Account) { row.Usage.Windows = []Window{} }},
 	} {
 		for _, tool := range []string{"codex", "claude"} {
@@ -862,17 +876,19 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if tc.listing != nil && listing.QuotaState != "" {
-					rows[0].QuotaState = listing.QuotaState
-				}
 				isolated, active := []isolatedSelection{}, true
 				applyWatch := func() {
+					watch := quotaAccount{
+						Tool: tool, Name: "main", Active: &active, Credential: "ok", State: "sampled", QuotaGeneration: generation,
+						Usage:        &Reading{Source: "cache", ObservedAt: watchAt, Windows: []Window{window(40, reset.Add(500*time.Millisecond))}},
+						QuotaHistory: quotaOverviewHistory{{ID: "five_hour", Minutes: 300, Trend: forecastTrend{{at: watchAt, used: 40}}}},
+					}
+					if tc.watch != nil {
+						tc.watch(&watch)
+					}
 					a.applyQuota(quotaSnapshot{
 						ObservedAt: testNow, SelectionState: "known", Isolated: &isolated, Selection: &selection,
-						Accounts: []quotaAccount{{
-							Tool: tool, Name: "main", Active: &active, Credential: "ok", State: "sampled", QuotaGeneration: generation,
-							Usage: &Reading{Source: "cache", ObservedAt: watchAt, Windows: []Window{window(40, reset.Add(500*time.Millisecond))}},
-						}},
+						Accounts: []quotaAccount{watch},
 					})
 				}
 				applyListing := func() {
@@ -886,11 +902,15 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 					applyWatch()
 				}
 				got := -1.0
-				if usage := a.Accounts[0].Usage; usage != nil && len(usage.Windows) == 1 {
+				if usage := a.Accounts[0].Usage; usage != nil && len(usage.Windows) != 0 {
 					got = usage.Windows[0].Used
 				}
 				if got != tc.want {
 					t.Fatalf("displayed %v%%, want %v%%: %+v", got, tc.want, a.Accounts[0].Usage)
+				}
+				// The retained reading keeps its own history beside it.
+				if history := a.Accounts[0].QuotaHistory; (len(history) == 1) != (tc.want == 40) {
+					t.Fatalf("history does not follow the displayed reading: %+v", history)
 				}
 			})
 		}

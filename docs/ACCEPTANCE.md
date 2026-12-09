@@ -4024,6 +4024,14 @@ The receiver still reported unknown observation timing. Path fixtures checked
 that the comparison uses the existing write destination even when the input
 includes a symlink and `..` or ends in a slash.
 
+On 2026-12-10, an isolated AppKit window opened the re-login list through
+MyGo Automation. It consumed an older `ls account --cached-only --json`
+reading after a newer watch reading. The original receipt times differed
+within the same second. Returning to Overview lost the five-hour value on
+`6dbf344a`; `ba666607` kept both window values at the watch reading. The
+harness used fictional accounts and a non-activating test window. Each run
+closed its window and ended its owned CLI.
+
 ### Codex quota notification schema preflight
 
 On 2026-11-20, `codex app-server generate-json-schema --out <temporary-directory>`

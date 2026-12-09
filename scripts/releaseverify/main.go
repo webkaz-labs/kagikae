@@ -43,6 +43,7 @@ type (
 		Packslip      string   `json:"packslip,omitempty"`
 		Toolchain     *tools   `json:"toolchain,omitempty"`
 		Consumer      string   `json:"consumer,omitempty"`
+		Desktop       string   `json:"desktop,omitempty"`
 		Reason        string   `json:"reason,omitempty"`
 	}
 )
@@ -288,6 +289,9 @@ func removeWorkdir(root string) error {
 func mainResult(ctx context.Context) (got result, code int) {
 	if len(os.Args) > 1 && strings.HasPrefix(os.Args[1], "--packslip-") {
 		return packslipJob(ctx, os.Args[1:])
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--desktop-pair" {
+		return desktopPair(ctx, os.Args[2:])
 	}
 	if len(os.Args) != 2 {
 		return result{Status: "failed", Reason: "usage: releaseverify vX.Y.Z (from repository root)"}, 1

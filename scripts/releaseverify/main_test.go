@@ -21,6 +21,13 @@ func fixture(t *testing.T, dir, defect string) []string {
 
 func fixtureForTag(t *testing.T, dir, tag, defect string) []string {
 	t.Helper()
+	return fixtureArchives(t, dir, tag, defect, nil)
+}
+
+// fixtureArchives writes the release archive set; a non-nil kae replaces the
+// darwin/arm64 binary payload.
+func fixtureArchives(t *testing.T, dir, tag, defect string, kae []byte) []string {
+	t.Helper()
 	names, _ := archivesFor(tag)
 	var manifest strings.Builder
 	for _, name := range names {
@@ -47,6 +54,9 @@ func fixtureForTag(t *testing.T, dir, tag, defect string) []string {
 		}
 		for _, member := range members {
 			data := []byte("synthetic, never execute")
+			if member == "kae" && kae != nil && name == archiveName(tag, "darwin", "arm64") {
+				data = kae
+			}
 			h := &tar.Header{Name: member, Mode: 0o600, Size: int64(len(data)), Typeflag: tar.TypeReg}
 			if member == "kae" {
 				switch defect {

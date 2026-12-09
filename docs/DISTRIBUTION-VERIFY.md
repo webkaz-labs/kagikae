@@ -87,9 +87,40 @@ dynamic target version, manual reload and restored registration. Product adapter
 supply tool, command, prefix, candidate and version expectations; the current
 version-log contract is `TOOL vVERSION`. It is used by kagikae's Packslip smoke.
 
+## Desktop app pairing
+
+`go run ./scripts/releaseverify --desktop-pair vX.Y.Z /absolute/assets /absolute/kagikae.app`
+
+This kagikae adapter checks a staged macOS app against the CLI release it
+bundles. Run it on macOS from the repository root after the staged release
+verification above has accepted the asset directory: `checksums.txt` and the
+tag's archives. It rechecks that manifest and the exact member sets, reads
+`kae` from the darwin/arm64 archive with the same archive reader, and passes
+those bytes with the app to `desktop/native/index/verify-bundle.sh --public X.Y.Z`.
+
+The script requires a symlink-free bundle whose helpers are only
+`codex-index-reader`, `kae` and the optional `kagikae-topic-helper`. Each helper
+is a regular executable that passes `codesign --verify --strict` and has its
+SHA-256 linked into the main executable. The bundled `kae` must equal the
+archive bytes, `CFBundleShortVersionString` must be the release version, and the
+local install keys `KagikaeLocalInstall`, `KagikaeXDG*` and
+`KagikaeMiseConfigDir` are refused. `desktop/native/index/build.sh` runs the
+same script without `--public` on every build, so a checkout-install bundle
+fails the public check. The check accepts ad-hoc signatures and reads the
+bundle in place; keep it in an owner-only staging directory. It does not verify
+a Developer ID, notarization, the app's provenance or build-machine strings in
+binaries. JSON `status` follows the release verifier above.
+
+`go test ./scripts/releaseverify -run TestDesktopPair` builds synthetic signed
+bundles with the Apple SDK and checks the paired case and refusals for a
+missing, different, unlinked, symlinked or unexpected helper, local install
+keys, another version, a helper changed after signing and a changed archive.
+It skips without macOS and the SDK.
+
 ## Ownership
 
-`releaseverify` supplies kagikae's historical archive policy and release identity;
+`releaseverify` supplies kagikae's historical archive policy, release identity and
+Desktop app pairing;
 `packslipverify` supplies product lifecycle/setup; `installverify` supplies lock and
 receipt checks. They use `tools/devtools/distribution`, `completioncheck` and
 `commandrun`. Product branches and loops do not become a lifecycle DSL. Fixture

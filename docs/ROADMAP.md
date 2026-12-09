@@ -652,7 +652,10 @@ Prepare public macOS packaging alongside account workflow work. Keep the
 Packslip CLI installation available and publish a signed, notarized Desktop
 artifact with the matching CLI and validated helper digests. Sign the macOS
 CLI before packaging the same executable in both artifacts. Validate the
-public bundle without checkout-install metadata or build-machine paths. Verify a pinned
+public bundle without checkout-install metadata or build-machine paths. The
+[Desktop app pairing](DISTRIBUTION-VERIFY.md#desktop-app-pairing) check covers a
+staged bundle's CLI bytes, helper digests, version and install keys. Signing
+identity, notarization and build-machine strings remain. Verify a pinned
 [mise bootstrap configuration](https://mise.jdx.dev/bootstrap/packages/#use-in-ci)
 with the Packslip tool and a
 [checksummed macOS app declaration](https://mise.jdx.dev/bootstrap/packages/macos-app.html#declare-a-download)

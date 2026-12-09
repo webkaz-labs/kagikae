@@ -593,12 +593,9 @@ prior values with unknown. Older CLI streams without these fields remain
 supported; update the native consumer before the producer, or update both
 together, because older native builds reject unknown stream fields.
 
-Clicking **Read CLI** or pressing **Cmd+R** requests a read-only snapshot from
-a refresh-capable watch once it is collecting. Otherwise the default mode uses
-`kae ls account --json`, and local-only mode uses
-`kae ls account --cached-only --json`. Reads time out after 20 seconds and are
-limited to 1 MiB per listing or stream line. The ordinary listing can update
-the CLI usage cache or make a request under its cache policy.
+Clicking **Read CLI** or pressing **Cmd+R** runs the foreground refresh
+described above: the collecting watch when it can refresh, otherwise the
+cached-only listing. Listings and stream lines are limited to 1 MiB.
 The account projection retains tool/account/active/usage and the CLI's snapshot
 credential classification/re-login deadline. Missing classification means unknown; an absent deadline supplies no countdown.
 Neither absence is a healthy-login assertion.
@@ -1199,8 +1196,8 @@ atomic renameを使います。未作成なら計測を標準で有効にし、�
 `ls account --cached-only --json` に対応する CLI が必要です。通常モードは baseline と complete を受け付け、
 取得中の行は baseline だけに含まれます。端末内モードは complete のみ受け付けます。
 古い CLI や不正な結果では計測不能と表示します。
-手動更新には選択中の一覧取得方法に対応した CLI が必要です。通常モードの「CLI から取得」は `kae ls account --json`を実行し、
-CLIの通常のキャッシュ更新や通信が発生しえます。取得失敗時や計測停止時は前回の計測結果を
+「CLI から取得」と ⌘R は、上記の再確認と同じ経路を使います。更新できる watch が計測中ならその watch、
+そうでなければキャッシュ専用の一覧です。一覧と各行の上限は 1 MiB です。取得失敗時や計測停止時は前回の計測結果を
 古い情報として残します。生の診断文は表示・保存しません。
 アカウントや場所の手動取得では、切替・認証情報の変更・通知は行いません。既存セッション参照の初期接続に伴う影響は、専用操作の説明に従います。
 各期間の上限は独立して表示し、アカウント間の残量を合算しません。

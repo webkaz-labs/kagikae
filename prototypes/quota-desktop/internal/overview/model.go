@@ -70,6 +70,7 @@ type Account struct {
 	ReloginBy              time.Time               `json:"relogin_by"`
 	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
 	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at"`
+	ReloginWarningStore    string                  `json:"relogin_warning_store"`
 	Usage                  *Reading                `json:"usage"`
 
 	QuotaHistory         quotaOverviewHistory `json:"quota_history,omitempty"`

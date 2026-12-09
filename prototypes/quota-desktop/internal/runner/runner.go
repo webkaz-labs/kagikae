@@ -34,6 +34,9 @@ const (
 
 const lsGlobalSelectionEnv = "KAE_LS_GLOBAL_SELECTION=1"
 
+// Account rows from ls and watch name the store behind their re-login warning.
+const reloginWarningStoreEnv = "KAE_RELOGIN_WARNING_STORE"
+
 const reviewedChromeProfileEnv = "KAE_RELOGIN_REVIEWED_CHROME_PROFILE="
 
 const sessionsParentThreadIDEnv = "KAE_SESSIONS_PARENT_THREAD_ID=1"
@@ -126,14 +129,15 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 		name, _, _ := strings.Cut(value, "=")
 		return strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeStatuslineLineageEnv) ||
 			strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, ordinaryClaudeDeadlineEnv) ||
-			strings.EqualFold(name, claudeStatuslineHistoryEnv) || strings.EqualFold(name, quotaPreviousProjectionEnv)
+			strings.EqualFold(name, claudeStatuslineHistoryEnv) || strings.EqualFold(name, quotaPreviousProjectionEnv) ||
+			strings.EqualFold(name, reloginWarningStoreEnv)
 	})
 	cachedAccountRead := slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"})
 	if cachedAccountRead || slices.Equal(request.Args, []string{"ls", "account", "--json"}) {
 		cmd.Env = append(cmd.Env, claudeLoginObservationEnv+"=2")
 	}
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
-		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaAppServerReceiptEnv+"=1",
+		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, reloginWarningStoreEnv+"=1", separateSharedClaudeEnv, quotaPastWindowsEnv, quotaAppServerReceiptEnv+"=1",
 			quotaOverviewHistoryEnv+"=1", quotaPreviousProjectionEnv+"=1", claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1", claudeStatuslineHistoryEnv+"=1")
 	}
 	if slices.Equal(request.Args, []string{"sessions", "codex", "--json"}) {

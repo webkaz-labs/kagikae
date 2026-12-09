@@ -1,0 +1,146 @@
+package overview
+
+import (
+	"testing"
+	"time"
+)
+
+func TestSavedCredentialWarningFollowsCLIStore(t *testing.T) {
+	selected := testNow.Add(-24 * time.Hour)
+	for _, tc := range []struct {
+		name     string
+		store    string
+		selected time.Time
+		mode     string
+		isolated string
+		want     string
+	}{
+		{"new CLI managed login", reloginWarningManagedLogin, selected, "shared", "", ""},
+		{"new CLI managed login beside another isolated account", reloginWarningManagedLogin, selected, "isolated", "side", ""},
+		{"new CLI saved credential with unknown selection", reloginWarningSavedCredential, selected, "unknown", "", "stale"},
+		{"new CLI saved credential for the isolated home", reloginWarningSavedCredential, selected, "isolated", "main", "stale"},
+		{"old CLI managed login", "", selected, "shared", "", ""},
+		{"old CLI managed login with unknown selection", "", selected, "unknown", "", ""},
+		{"old CLI isolated home", "", selected, "isolated", "main", "stale"},
+		{"old CLI without managed login", "", time.Time{}, "shared", "", "stale"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := Account{
+				Tool: "claude", Name: "main", Credential: "stale", ReloginWarningStore: tc.store,
+				SharedConfigLoginAt: tc.selected, GlobalMode: tc.mode, IsolatedAccount: tc.isolated,
+			}
+			if got := savedCredentialForReloginWarning(row); got != tc.want {
+				t.Fatalf("saved credential warning = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestReloginWarningStoreDecoding(t *testing.T) {
+	const login = `"shared_config_login_at":"2026-11-15T04:00:00Z"`
+	for _, tc := range []struct {
+		name, tool, fields, want string
+		valid                    bool
+	}{
+		{"managed login", "claude", login + `,"relogin_warning_store":"managed_login"`, reloginWarningManagedLogin, true},
+		{"saved credential", "codex", `"relogin_warning_store":"saved_credential"`, reloginWarningSavedCredential, true},
+		{"old CLI", "claude", login, "", true},
+		{"managed login for another tool", "codex", `"relogin_warning_store":"managed_login"`, "", false},
+		{"unknown store", "claude", login + `,"relogin_warning_store":"ordinary"`, "", false},
+		// The CLI judged the store with a login the client discards.
+		{"future managed login", "claude", `"shared_config_login_at":"2099-01-01T00:00:00Z","relogin_warning_store":"managed_login"`, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			listing := `{"schema_version":1,"global_isolated":[],"accounts":[{"tool":"` + tc.tool + `","account":"main","active":true,"credential":"stale",` + tc.fields + `}]}`
+			rows, err := decode([]byte(listing))
+			if (err == nil) != tc.valid || tc.valid && rows[0].ReloginWarningStore != tc.want {
+				t.Fatalf("listing store = %+v, %v; want %q valid=%t", rows, err, tc.want, tc.valid)
+			}
+			for _, phase := range []string{"complete", "baseline"} {
+				state := `"sampled","forecasts":[]`
+				if phase == "baseline" {
+					state = `"pending","forecasts":[]`
+				}
+				frame := `{"schema_version":1,"event":"snapshot","phase":"` + phase + `","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":[{"tool":"` + tc.tool + `","account":"main","active":true,"state":` + state + `,` + tc.fields + `}]}`
+				snapshot, err := decodeQuota([]byte(frame))
+				// A baseline precedes the CLI's managed-login lookup.
+				valid := tc.valid && (phase == "complete" || tc.want == "" && tc.name == "old CLI")
+				if (err == nil) != valid || valid && snapshot.Accounts[0].ReloginWarningStore != tc.want {
+					t.Fatalf("%s store = %+v, %v; want %q valid=%t", phase, snapshot.Accounts, err, tc.want, valid)
+				}
+			}
+		})
+	}
+}
+
+// A queued check older than the shown one restores the shown login, so the
+// store judged with that login comes back with it.
+func TestOlderClaudeLoginResponseKeepsItsWarningStore(t *testing.T) {
+	a := testApp()
+	t.Cleanup(a.Close)
+	registration := quotaRecordTime{testNow.Add(-48 * time.Hour)}
+	a.Accounts = []Account{{
+		Tool: "claude", Name: "main", Credential: "stale", QuotaGeneration: registration,
+		SharedConfigLoginAt: testNow.Add(-24 * time.Hour), ReloginWarningStore: reloginWarningManagedLogin,
+		SharedLoginObservation: &claudeLoginObservation{
+			CheckStartedAt: testNow.Add(-10 * time.Minute), CheckedAt: testNow.Add(-9 * time.Minute), State: "dated",
+			ObservedAt: testNow.Add(-20 * time.Minute), LatestExpiresAt: testNow.Add(30 * 24 * time.Hour),
+		},
+	}}
+	rows := []Account{{
+		Tool: "claude", Name: "main", Credential: "stale", QuotaGeneration: registration,
+		ReloginWarningStore: reloginWarningSavedCredential,
+		SharedLoginObservation: &claudeLoginObservation{
+			CheckStartedAt: testNow.Add(-30 * time.Minute), CheckedAt: testNow.Add(-29 * time.Minute), State: "not_observed",
+		},
+	}}
+	a.reconcileClaudeLoginObservations(rows, true)
+	if !rows[0].SharedConfigLoginAt.Equal(a.Accounts[0].SharedConfigLoginAt) || savedCredentialForReloginWarning(rows[0]) != "" {
+		t.Fatalf("older response replaced the shown store: %+v", rows[0])
+	}
+}
+
+func TestWatchRowCarriesItsWarningStore(t *testing.T) {
+	a := testApp()
+	t.Cleanup(a.Close)
+	registration := quotaRecordTime{testNow.Add(-48 * time.Hour)}
+	a.Accounts = []Account{{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", Credential: "stale", QuotaGeneration: registration}}
+	a.applyQuota(quotaSnapshot{Phase: "complete", ObservedAt: testNow, SelectionState: "known", Isolated: &[]isolatedSelection{}, Accounts: []quotaAccount{{
+		Tool: "claude", Name: "main", Active: new(true), State: "sampled", Forecasts: []Forecast{}, Credential: "stale", QuotaGeneration: registration,
+		ReloginWarningStore: reloginWarningSavedCredential,
+	}}})
+	if got := a.Accounts[0]; got.ReloginWarningStore != reloginWarningSavedCredential || savedCredentialForReloginWarning(got) != "stale" {
+		t.Fatalf("watch row lost its warning store: %+v", got)
+	}
+}
+
+// A baseline omits the store with the login; both come back together while the
+// recorded selection is unchanged.
+func TestBaselineRetainsWarningStoreWithItsLogin(t *testing.T) {
+	registration := quotaRecordTime{testNow.Add(-48 * time.Hour)}
+	selected := testNow.Add(-24 * time.Hour)
+	for _, tc := range []struct {
+		name, isolated string
+		wantLogin      time.Time
+		wantStore      string
+	}{
+		{"same isolated selection", "side", selected, reloginWarningManagedLogin},
+		{"changed isolated selection", "main", time.Time{}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			t.Cleanup(a.Close)
+			side := Account{Tool: "claude", Name: "side", GlobalMode: "isolated", IsolatedAccount: "side", QuotaGeneration: registration}
+			a.Accounts = []Account{{
+				Tool: "claude", Name: "main", Active: true, GlobalMode: "isolated", IsolatedAccount: "side", Credential: "stale",
+				QuotaGeneration: registration, SharedConfigLoginAt: selected, ReloginWarningStore: reloginWarningManagedLogin,
+			}, side}
+			side.IsolatedAccount = tc.isolated
+			rows := []Account{{Tool: "claude", Name: "main", Active: true, GlobalMode: "isolated", IsolatedAccount: tc.isolated, QuotaGeneration: registration}, side}
+			a.retainUnprobedWatchAuthentication(rows, "", true, false)
+			if !rows[0].SharedConfigLoginAt.Equal(tc.wantLogin) || rows[0].ReloginWarningStore != tc.wantStore {
+				t.Fatalf("baseline row = %+v, want login %v store %q", rows[0], tc.wantLogin, tc.wantStore)
+			}
+		})
+	}
+}

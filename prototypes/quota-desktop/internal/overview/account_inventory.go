@@ -128,7 +128,8 @@ func (a *App) noteConflictingWatch(rows []Account, isolated map[string]string, s
 	for _, row := range rows {
 		metadata = append(metadata, Account{
 			Tool: row.Tool, Name: row.Name, Active: row.Active, GlobalMode: row.GlobalMode, IsolatedAccount: row.IsolatedAccount,
-			Credential: row.Credential, ReloginBy: row.ReloginBy, SharedConfigLoginAt: row.SharedConfigLoginAt, QuotaGeneration: row.QuotaGeneration,
+			Credential: row.Credential, ReloginBy: row.ReloginBy, SharedConfigLoginAt: row.SharedConfigLoginAt, ReloginWarningStore: row.ReloginWarningStore,
+			QuotaGeneration: row.QuotaGeneration,
 		})
 	}
 	read.conflictingWatch = &accountResult{accounts: metadata, isolatedSelections: maps.Clone(isolated)}
@@ -251,7 +252,8 @@ func (a *App) retainUnprobedWatchAuthentication(rows []Account, sharedTrial stri
 				continue
 			}
 			if baseline && row.SharedConfigLoginAt.IsZero() {
-				row.SharedConfigLoginAt = old.SharedConfigLoginAt
+				// The unchanged selection above also decided the store with this login.
+				row.SharedConfigLoginAt, row.ReloginWarningStore = old.SharedConfigLoginAt, old.ReloginWarningStore
 			}
 			if !old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) {
 				continue

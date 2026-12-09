@@ -152,18 +152,6 @@ func (a *App) isReloginOverviewCandidate(row Account) bool {
 	return a.reloginGuideAvailable(row) && (a.ordinaryClaudeReloginDue(row) || credential == "stale" || credential == "expiring")
 }
 
-func usesClaudeSharedLoginForWarning(row Account) bool {
-	return row.Tool == "claude" && !row.SharedConfigLoginAt.IsZero() &&
-		(row.GlobalMode != "isolated" || row.IsolatedAccount != row.Name)
-}
-
-func savedCredentialForReloginWarning(row Account) string {
-	if usesClaudeSharedLoginForWarning(row) {
-		return ""
-	}
-	return row.Credential
-}
-
 func (a *App) reloginOverviewAccounts() (accounts, candidates []Account) {
 	var expiring []Account
 	for _, row := range a.Accounts {

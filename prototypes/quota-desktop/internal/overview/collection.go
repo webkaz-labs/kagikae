@@ -88,6 +88,7 @@ type quotaAccount struct {
 	ReloginBy              time.Time               `json:"relogin_by,omitzero"`
 	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
 	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at,omitzero"`
+	ReloginWarningStore    string                  `json:"relogin_warning_store,omitempty"`
 	State                  string                  `json:"state"`
 	UnavailableReason      string                  `json:"unavailable_reason,omitempty"`
 	SampledSnapshotAt      time.Time               `json:"sampled_snapshot_at,omitzero"`
@@ -245,7 +246,11 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 				a.UnavailableReason = ""
 			}
 		}
+		if !validReloginWarningStore(a.Tool, a.ReloginWarningStore) || v.Phase == "baseline" && a.ReloginWarningStore != "" {
+			return quotaSnapshot{}, errRead
+		}
 		if a.Tool != "claude" || a.SharedConfigLoginAt.After(recordTimeLimit) {
+			a.ReloginWarningStore = storeWithoutDiscardedLogin(a.ReloginWarningStore, a.SharedConfigLoginAt)
 			a.SharedConfigLoginAt = time.Time{}
 		}
 		if a.SharedLoginObservation != nil {

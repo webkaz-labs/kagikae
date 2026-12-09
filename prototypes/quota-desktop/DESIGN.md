@@ -657,7 +657,10 @@ and use no CLI runner. Real batch execution is tracked in
 
 Account owns credential evidence and switch status. A fixed-width, frameless
 key action opens the guide from each connected Claude and Codex account row.
-Use the warning foreground for an expiring saved credential. When browser
+Use the warning foreground for an expiring saved credential. A row whose CLI
+names `relogin_warning_store` takes the warning from that store; an older CLI
+leaves the choice to the recorded managed login and global isolated selection.
+The store travels with the managed login it was judged with. When browser
 sign-in is available, use it for a stale credential or a rejected usage request.
 Other rows use the neutral style. Keep the summary key beside Refresh, with counts in its
 tooltip and accessible name. The guide starts with a button to review where the

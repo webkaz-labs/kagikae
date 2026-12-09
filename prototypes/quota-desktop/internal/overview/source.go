@@ -72,7 +72,11 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 		if a.Credential != "" && a.Credential != "ok" && a.Credential != "expiring" && a.Credential != "stale" {
 			return accountResult{}, errRead
 		}
+		if !validReloginWarningStore(a.Tool, a.ReloginWarningStore) {
+			return accountResult{}, errRead
+		}
 		if a.Tool != "claude" || a.SharedConfigLoginAt.After(now) {
+			a.ReloginWarningStore = storeWithoutDiscardedLogin(a.ReloginWarningStore, a.SharedConfigLoginAt)
 			a.SharedConfigLoginAt = time.Time{}
 		}
 		a.SharedLoginObservation = a.SharedLoginObservation.checked(a.Tool, a.SharedConfigLoginAt, now)

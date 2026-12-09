@@ -110,9 +110,10 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 			strings.EqualFold(name, quotaSavedCredentialReasonEnv) || strings.EqualFold(name, quotaClaudeStoreReasonEnv) || strings.EqualFold(name, quotaClaudeRevisionReasonEnv) ||
 			strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeLoginReasonEnv) ||
 			strings.EqualFold(name, claudeStatuslineLineageEnv) || strings.EqualFold(name, claudeStatuslineHistoryEnv) || strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, quotaManagedServerEnv) ||
-			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv) || strings.EqualFold(name, quotaAppServerReceiptEnv)
+			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv) || strings.EqualFold(name, quotaAppServerReceiptEnv) ||
+			strings.EqualFold(name, reloginWarningStoreEnv)
 	})
-	cmd.Env = append(env, localUsageRecordedAtEnv)
+	cmd.Env = append(env, localUsageRecordedAtEnv, reloginWarningStoreEnv+"=1")
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaAppServerReceiptEnv+"=1",
 			quotaOverviewHistoryEnv+"=1", quotaPreviousPeriodsEnv+"=1", quotaPreviousProjectionEnv+"=1", claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1", claudeStatuslineHistoryEnv+"=1")

@@ -135,6 +135,7 @@ func (a *App) reconcileClaudeLoginObservations(rows []Account, checked bool) {
 			}
 			if sameRegistration && next != nil && !next.CheckedAt.IsZero() && next.CheckedAt.Before(prior.CheckStartedAt) {
 				row.SharedConfigLoginAt, row.SharedLoginObservation = old.SharedConfigLoginAt, prior
+				row.ReloginWarningStore = old.ReloginWarningStore
 				continue
 			}
 			// Only the previous interval can be carried to a different binding.

@@ -15,7 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-func recordChromeApproval(ctx context.Context) (context.Context, *[]operationStage) {
+func recordOperationStages(ctx context.Context) (context.Context, *[]operationStage) {
 	var stages []operationStage
 	ctx = context.WithValue(ctx, operationStageKey{}, func(stage operationStage) {
 		stages = append(stages, stage)
@@ -57,7 +57,7 @@ func TestCodexBrowserLoginReportsChromeApprovalWait(t *testing.T) {
 				configureBrowserVerificationFixture(t, app)
 				writeFile(t, app.ConfigPath, fixtureMappedChromeConfig)
 				captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
-				ctx, stages := recordChromeApproval(t.Context())
+				ctx, stages := recordOperationStages(t.Context())
 				stubChromeOpen(t, tc.exit)
 				if jsonMode {
 					ctx = browserHandoffContext(ctx, formatJSON)
@@ -100,7 +100,7 @@ func TestClaudeBrowserLoginReportsChromeApprovalWait(t *testing.T) {
 			if err := account.Save(dir, account.Account{Tool: constants.ToolClaude, Name: "main", Identity: "you@example.com", CapturedAt: app.Now()}); err != nil {
 				t.Fatal(err)
 			}
-			ctx, stages := recordChromeApproval(t.Context())
+			ctx, stages := recordOperationStages(t.Context())
 			stubChromeOpen(t, tc.exit)
 			handoffs := 0
 			var inside []operationStage

@@ -261,7 +261,19 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 						return 0, nil
 					}
 				}
-				ctx, stages := recordChromeApproval(t.Context())
+				// The first status read after the official login returns sees the
+				// return stage already sent, not one deferred to the command's end.
+				ctx, stages := recordOperationStages(t.Context())
+				var atPostLoginRead []operationStage
+				during := stub.onRead
+				stub.onRead = func() {
+					if len(seen) != 0 && atPostLoginRead == nil {
+						atPostLoginRead = slices.Clone(*stages)
+					}
+					if during != nil {
+						during()
+					}
+				}
 				withInteractive(t, func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
 					if !runner.InteractiveOutputWithheld(ctx) {
 						t.Error("the official login output must not reach the JSON caller")
@@ -282,6 +294,12 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 				}
 				if !slices.Equal(*stages, want) {
 					t.Fatalf("progress = %v, want %v", *stages, want)
+				}
+				if tc.deadline == constants.ReloginDeadlineExtended && atPostLoginRead == nil {
+					t.Fatal("the extended row made no status read after the official login")
+				}
+				if atPostLoginRead != nil && !slices.Equal(atPostLoginRead, []operationStage{ordinaryClaudeLoginDispatched, ordinaryClaudeLoginReturned}) {
+					t.Fatalf("progress at the post-login status read = %v, want dispatched and returned", atPostLoginRead)
 				}
 				if tc.reason != "" {
 					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
@@ -369,7 +387,7 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 		t.Setenv(reviewedChromeProfileEnv, reviewed.ChromeReviewID)
 		stubOrdinaryClaudeReadback(t, "fixture-owner", dated(24*time.Hour))
 		withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return 1, nil })
-		ctx, stages := recordChromeApproval(t.Context())
+		ctx, stages := recordOperationStages(t.Context())
 		code, out, stderr := captureBoth(t, func() int {
 			return CmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
 		})
@@ -402,7 +420,7 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 				t.Setenv(reviewedChromeProfileEnv, reviewed.ChromeReviewID)
 			}
 			stubOrdinaryClaudeReadback(t, "fixture-owner", dated(24*time.Hour))
-			ctx, stages := recordChromeApproval(t.Context())
+			ctx, stages := recordOperationStages(t.Context())
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()
 			launched := false

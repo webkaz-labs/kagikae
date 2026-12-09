@@ -3,6 +3,7 @@ package codex
 import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"strconv"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -68,7 +69,12 @@ func (ad Codex) ManagedLoginRefreshed(before, after []byte, expected OfficialQuo
 		prior.grant.Same(current.grant) && ad.BrowserCredentialMatches(after, expected, now)
 }
 
-func managedSessionOwner(result jsontext.Value, owner adapter.ResidentAccount, principal chatGPTIdentity) (matched, signedOut bool) {
+func readCachedManagedSession(call func(int, ...string) (jsontext.Value, error), requestID int, owner adapter.ResidentAccount, principal chatGPTIdentity, preamble ...string) (matched, signedOut bool, err error) {
+	request := `{"id":` + strconv.Itoa(requestID) + `,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`
+	result, err := call(requestID, append(preamble, request)...)
+	if err != nil {
+		return false, false, err
+	}
 	var report struct {
 		Active   jsontext.Value `json:"activeSessionId"`
 		Sessions []struct {
@@ -82,19 +88,19 @@ func managedSessionOwner(result jsontext.Value, owner adapter.ResidentAccount, p
 	}
 	if json.Unmarshal(result, &report) != nil || report.Sessions == nil ||
 		report.Other.hasAlias("activeSessionId", "active_session_id", "sessions") {
-		return false, false
+		return false, false, nil
 	}
 	if report.Active.Kind() == 'n' && len(report.Sessions) == 0 {
-		return false, true
+		return false, true, nil
 	}
 	var id string
 	if json.Unmarshal(report.Active, &id) != nil || len(report.Sessions) != 1 {
-		return false, false
+		return false, false, nil
 	}
 	session := report.Sessions[0]
 	grant, _ := adapter.NewResidentAccount(id)
 	return owner.Same(grant) && session.ID == id && session.Active &&
 		session.User == principal.ChatGPTUserID && session.Workspace == principal.AccountID &&
 		!session.Other.hasAlias("sessionId", "session_id", "isActive", "is_active", "userId", "user_id",
-			"selectedWorkspaceAccountId", "selected_workspace_account_id"), false
+			"selectedWorkspaceAccountId", "selected_workspace_account_id"), false, nil
 }

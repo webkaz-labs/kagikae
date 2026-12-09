@@ -86,8 +86,7 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 			unsupported = true
 			return ErrManagedCodexBrowserApplyUnsupported
 		}
-		active, err := call(2, `{"method":"initialized"}`, `{"id":2,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-		matched, signedOut := managedSessionOwner(active, owner, prior.owner)
+		matched, signedOut, err := readCachedManagedSession(call, 2, owner, prior.owner, `{"method":"initialized"}`)
 		if err == nil && signedOut {
 			unsupported = true
 			return ErrManagedCodexBrowserApplyUnsupported
@@ -112,8 +111,7 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 				return managedBrowserApplyUnconfirmed{}
 			}
 		}
-		active, err = call(5, `{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-		matched, _ = managedSessionOwner(active, owner, prior.owner)
+		matched, _, err = readCachedManagedSession(call, 5, owner, prior.owner)
 		if err != nil || !matched || ctx.Err() != nil {
 			return managedBrowserApplyUnconfirmed{}
 		}

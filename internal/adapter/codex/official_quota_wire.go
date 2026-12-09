@@ -220,8 +220,7 @@ func refreshInitializedManagedCodex(ctx context.Context, call func(int, ...strin
 	failure := managedCodexRefreshError{}
 	// The cached list establishes the active login before account/read can
 	// perform workspace discovery. Recheck it again before requesting renewal.
-	active, err := call(7, append(preamble, `{"id":7,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)...)
-	matched, signedOut := managedSessionOwner(active, grant, owner)
+	matched, signedOut, err := readCachedManagedSession(call, 7, grant, owner, preamble...)
 	if err != nil || (!matched && !signedOut) || ctx.Err() != nil {
 		return 0, failure
 	}
@@ -229,8 +228,7 @@ func refreshInitializedManagedCodex(ctx context.Context, call func(int, ...strin
 	before, err := call(2, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
 	if err == nil && ad.managedLoginRequired(before) {
 		if !signedOut {
-			active, err = call(3, `{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-			_, signedOut = managedSessionOwner(active, grant, owner)
+			_, signedOut, err = readCachedManagedSession(call, 3, grant, owner)
 		}
 		if err == nil && signedOut && ctx.Err() == nil {
 			return managedSignInBeforeRefresh, nil
@@ -241,8 +239,7 @@ func refreshInitializedManagedCodex(ctx context.Context, call func(int, ...strin
 	if err != nil || !matched || !ok || (!authorize(principal) && (renewed == nil || !renewed(principal))) {
 		return 0, failure
 	}
-	active, err = call(3, `{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-	matched, _ = managedSessionOwner(active, grant, owner)
+	matched, _, err = readCachedManagedSession(call, 3, grant, owner)
 	if err != nil || !matched || ctx.Err() != nil {
 		return 0, failure
 	}
@@ -263,8 +260,7 @@ func refreshInitializedManagedCodex(ctx context.Context, call func(int, ...strin
 	if err != nil || !ok || !principal.Same(verified) {
 		return 0, failure
 	}
-	active, err = call(5, `{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-	matched, _ = managedSessionOwner(active, grant, owner)
+	matched, _, err = readCachedManagedSession(call, 5, grant, owner)
 	if err != nil || !matched || ctx.Err() != nil {
 		return 0, failure
 	}

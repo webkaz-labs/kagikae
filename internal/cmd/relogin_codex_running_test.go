@@ -132,11 +132,17 @@ func TestManagedCodexGlobalGrantRechecksEffectiveHome(t *testing.T) {
 }
 
 func TestRunningManagedCodexRelogin(t *testing.T) {
+	const (
+		readAccount        = "read account"
+		checkBeforeRefresh = "check session before refresh"
+		refreshAccount     = "refresh account"
+		checkAfterRefresh  = "check session after refresh"
+	)
 	for _, tc := range []struct {
 		name         string
 		code         int
 		noDial       bool
-		stopAt       int
+		stopBefore   string
 		persistGrant string
 		watchStatus  string
 	}{
@@ -144,14 +150,14 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 		{name: "watch refreshes before expiry", code: constants.ExitOK, persistGrant: "managed", watchStatus: constants.ReloginWatchRefreshed},
 		{name: "watch defers to prepared approval", code: constants.ExitOK, noDial: true, watchStatus: constants.ReloginWatchRetryLater},
 		{name: "watch cooldown", noDial: true, watchStatus: constants.ReloginWatchRetryLater},
-		{name: "watch directory sync failure", stopAt: 5, watchStatus: constants.ReloginWatchUnavailable},
+		{name: "watch directory sync failure", stopBefore: refreshAccount, watchStatus: constants.ReloginWatchUnavailable},
 		{name: "unchanged", code: constants.ExitAuthMissing},
-		{name: "rpc-error", code: constants.ExitAuthMissing, stopAt: 6},
+		{name: "rpc-error", code: constants.ExitAuthMissing, stopBefore: checkAfterRefresh},
 		{name: "different-grant-after", code: constants.ExitAuthMissing, persistGrant: "replacement"},
 		{name: "cached-different-after", code: constants.ExitAuthMissing, persistGrant: "managed"},
 		{name: "colliding-token-after", code: constants.ExitAuthMissing, persistGrant: "managed"},
-		{name: "wrong-server-account", code: constants.ExitAuthMissing, stopAt: 4},
-		{name: "cached-different-grant", code: constants.ExitAuthMissing, stopAt: 3},
+		{name: "wrong-server-account", code: constants.ExitAuthMissing, stopBefore: checkBeforeRefresh},
+		{name: "cached-different-grant", code: constants.ExitAuthMissing, stopBefore: readAccount},
 		{name: "copied-capture", code: constants.ExitUnsafeRefused, noDial: true},
 		{name: "copied-global-grant", code: constants.ExitUnsafeRefused, noDial: true},
 		{name: "copied-global-grant with distinct launch source", code: constants.ExitUnsafeRefused, noDial: true},
@@ -247,26 +253,23 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 					if tc.name == "cached-different-after" {
 						observedAfter = "replacement"
 					}
-					for index, step := range []struct{ request, reply string }{
-						{`{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_relogin","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`, `{"id":1,"result":{}}`},
-						{`{"method":"initialized"}`, ""},
-						{`{"id":7,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":7,"result":` + fixtureCodexActiveSession(active) + `}`},
-						{`{"id":2,"method":"account/read","params":{"refreshToken":false}}`, `{"id":2,"result":` + beforeReply + `}`},
-						{`{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":3,"result":` + fixtureCodexActiveSession(active) + `}`},
-						{`{"id":4,"method":"account/read","params":{"refreshToken":true}}`, refreshReply},
-						{`{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":5,"result":` + fixtureCodexActiveSession(observedAfter) + `}`},
+					for _, step := range []struct{ name, request, reply string }{
+						{"initialize", `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_relogin","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`, `{"id":1,"result":{}}`},
+						{"initialized", `{"method":"initialized"}`, ""},
+						{"check initial session", `{"id":7,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":7,"result":` + fixtureCodexActiveSession(active) + `}`},
+						{readAccount, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`, `{"id":2,"result":` + beforeReply + `}`},
+						{checkBeforeRefresh, `{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":3,"result":` + fixtureCodexActiveSession(active) + `}`},
+						{refreshAccount, `{"id":4,"method":"account/read","params":{"refreshToken":true}}`, refreshReply},
+						{checkAfterRefresh, `{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":5,"result":` + fixtureCodexActiveSession(observedAfter) + `}`},
 					} {
+						if step.name == tc.stopBefore {
+							break
+						}
 						frame, err := peer.ReadFrame()
-						if tc.stopAt != 0 && index == tc.stopAt {
-							if !errors.Is(err, io.EOF) && (err != nil || frame.Op != wsrpctest.OpClose) {
-								return fmt.Errorf("unexpected request after account mismatch: %q, %v", frame.Payload, err)
-							}
-							return nil
-						}
 						if err != nil || frame.Op != wsrpctest.OpText || string(frame.Payload) != step.request {
-							return fmt.Errorf("unexpected refresh request: %q, %v", frame.Payload, err)
+							return fmt.Errorf("unexpected request at %s: %q, %v", step.name, frame.Payload, err)
 						}
-						if index == 5 && tc.persistGrant != "" {
+						if step.name == refreshAccount && tc.persistGrant != "" {
 							token := "fixture-next-token"
 							if tc.name == "colliding-token-after" {
 								token = "fixture-saved-token"

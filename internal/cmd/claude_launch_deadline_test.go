@@ -198,6 +198,7 @@ func TestClaudeDeadlineReadReasons(t *testing.T) {
 			case "future record":
 				observedAt = observedAt.Add(time.Hour)
 			case "item written in the observed second":
+				observedAt = observedAt.Truncate(time.Second).Add(-250 * time.Millisecond)
 				revision.Modified = observedAt.Truncate(time.Second)
 			}
 			path := filepath.Join(filepath.Dir(home), claudeDeadlineFile)

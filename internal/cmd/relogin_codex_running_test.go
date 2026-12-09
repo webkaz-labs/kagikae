@@ -287,7 +287,7 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 					}
 					frame, err := peer.ReadFrame()
 					if !errors.Is(err, io.EOF) && (err != nil || frame.Op != wsrpctest.OpClose) {
-						return fmt.Errorf("unexpected request after refresh: %q, %v", frame.Payload, err)
+						return fmt.Errorf("expected the connection to close, got %q, %v", frame.Payload, err)
 					}
 					return nil
 				})

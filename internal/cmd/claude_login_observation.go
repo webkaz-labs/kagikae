@@ -94,6 +94,19 @@ func claudeDeadlineBinding(owner string, revision keychain.LoginItemRevision, at
 	return reloginReviewDigest("claude-login-deadline-v1", owner, hex.EncodeToString(revision.Identity[:]), revision.Modified.UTC().Format(time.RFC3339Nano), at.UTC().Format(time.RFC3339Nano), string(end))
 }
 
+// Keychain rounds modification times to whole seconds. A write in the second
+// of at could otherwise be invisible on both sides of an observation.
+func revisionSettledBefore(revision keychain.LoginItemRevision, at time.Time) bool {
+	return revision.Modified.Before(at.Truncate(time.Second))
+}
+
+// boundTo reports whether the receipt was published for owner while revision
+// was the settled item revision.
+func (receipt claudeDeadlineReceipt) boundTo(owner string, revision keychain.LoginItemRevision) bool {
+	return revisionSettledBefore(revision, receipt.ObservedAt) &&
+		receipt.Binding == claudeDeadlineBinding(owner, revision, receipt.ObservedAt, receipt.End)
+}
+
 // The caller has verified the revision before auth status. Authorization
 // revalidates it immediately before publishing the optional observation.
 func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Account, home string, revision keychain.LoginItemRevision,
@@ -109,7 +122,7 @@ func (app *App) saveClaudeDeadlineReceipt(ctx context.Context, parent, name stri
 	result claude.LoginDeadline, observedAt time.Time, owner string, authorized func(context.Context) bool,
 ) {
 	if ctx.Err() != nil || !result.Reported || owner == "" || observedAt.IsZero() || revision.Modified.IsZero() ||
-		!revision.Modified.Before(observedAt.Truncate(time.Second)) {
+		!revisionSettledBefore(revision, observedAt) {
 		return
 	}
 	end := jsontext.Value("null")
@@ -156,8 +169,7 @@ func (app *App) saveClaudeDeadlineReceipt(ctx context.Context, parent, name stri
 		return
 	}
 	previous, _, valid := decodeClaudeDeadlineReceipt(existing)
-	keepPrevious := valid && !previous.ObservedAt.Before(observedAt) &&
-		previous.Binding == claudeDeadlineBinding(owner, revision, previous.ObservedAt, previous.End)
+	keepPrevious := valid && !previous.ObservedAt.Before(observedAt) && previous.boundTo(owner, revision)
 	safeTime := func() bool {
 		now := app.Now().UTC()
 		return !now.Before(observedAt) && (!keepPrevious || previous.ObservedAt.After(now))
@@ -233,8 +245,7 @@ func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.
 	if err != nil || revision.Modified.IsZero() {
 		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonMetadataUnavailable)
 	}
-	if !revision.Modified.Before(receipt.ObservedAt.Truncate(time.Second)) ||
-		receipt.Binding != claudeDeadlineBinding(owner, revision, receipt.ObservedAt, receipt.End) || !file.current(ctx) ||
+	if !receipt.boundTo(owner, revision) || !file.current(ctx) ||
 		pinned.claudeDeadlineOwner(ctx, capture, home) != owner || pinned.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
 		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonBindingUnverified)
 	}

@@ -199,9 +199,7 @@ func (app *App) beginClaudeSelectedLogin(ctx context.Context, configured, home s
 	probeStarted := app.Now().UTC()
 	revision, err := probeClaudeLoginRevision(app, ctx, configured, capture.Name, owner)
 	checkedAt := app.Now().UTC()
-	// Keychain rounds to whole seconds. A write in the probe's starting
-	// second could otherwise be invisible on both sides of the client operation.
-	if err != nil || revision.Modified.IsZero() || !revision.Modified.Before(probeStarted.Truncate(time.Second)) ||
+	if err != nil || revision.Modified.IsZero() || !revisionSettledBefore(revision, probeStarted) ||
 		checkedAt.Before(probeStarted) || ctx.Err() != nil {
 		return nil
 	}

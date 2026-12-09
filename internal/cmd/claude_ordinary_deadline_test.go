@@ -29,34 +29,18 @@ func TestScheduledClaudeOrdinaryDeadline(t *testing.T) {
 				configDoc += "claude_ordinary_login_observation = true\n"
 			}
 			writeFile(t, app.ConfigPath, configDoc)
-			identity := claudeOAuthAccount("fixture-user", "you@example.com")
-			capture := account.Account{
-				Tool: constants.ToolClaude, Name: "main", CapturedAt: app.Now(),
-				ClaudeIdentityDigest: claude.OAuthIdentityDigest([]byte(identity)),
-			}
+			name := "main"
 			if scenario == "flag-like account" {
-				capture.Name = "-main"
+				name = "-main"
 			}
-			if err := account.Save(app.Paths.AccountDir(capture.Tool, capture.Name), capture); err != nil {
-				t.Fatal(err)
-			}
-			configured := app.Paths.DataDir
-			ordinaryHome := filepath.Join(app.Env.Home, ".claude")
-			if err := os.Mkdir(ordinaryHome, 0o700); err != nil && !os.IsExist(err) {
-				t.Fatal(err)
-			}
-			writeFile(t, filepath.Join(app.Env.Home, ".claude.json"),
-				`{"oauthAccount":`+identity+`}`)
-			active := state.New()
-			active.Active[constants.ToolClaude] = capture.Name
+			active := name
 			if scenario == "different active account" {
-				active.Active[constants.ToolClaude] = "side"
+				active = "side"
 			}
-			if err := state.Save(app.Paths.StateFile(), active); err != nil {
-				t.Fatal(err)
-			}
+			capture := saveOrdinaryClaudeRegistration(t, app, name, active, claudeOAuthAccount("fixture-user", "you@example.com"))
+			configured := app.Paths.DataDir
 			if scenario == "file fallback" {
-				writeFile(t, filepath.Join(ordinaryHome, ".credentials.json"), "{}")
+				writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), "{}")
 			}
 			ctx := t.Context()
 			now := app.Now().UTC()
@@ -132,6 +116,27 @@ func TestScheduledClaudeOrdinaryDeadline(t *testing.T) {
 	}
 }
 
+// saveOrdinaryClaudeRegistration registers name with identity, selects active
+// as the global Claude account and writes the ordinary home and identity cache.
+func saveOrdinaryClaudeRegistration(t *testing.T, app *App, name, active, identity string) account.Account {
+	t.Helper()
+	capture := account.Account{
+		Tool: constants.ToolClaude, Name: name, CapturedAt: app.Now(),
+		ClaudeIdentityDigest: claude.OAuthIdentityDigest([]byte(identity)),
+	}
+	if err := account.Save(app.Paths.AccountDir(capture.Tool, capture.Name), capture); err != nil {
+		t.Fatal(err)
+	}
+	selected := state.New()
+	selected.Active[constants.ToolClaude] = active
+	if err := state.Save(app.Paths.StateFile(), selected); err != nil {
+		t.Fatal(err)
+	}
+	mkdirs(t, filepath.Join(app.Env.Home, ".claude"))
+	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":`+identity+`}`)
+	return capture
+}
+
 func assertOrdinaryClaudeStatusJSON(t *testing.T, app *App, capture account.Account) {
 	t.Helper()
 	env := app.Env.Getenv
@@ -197,21 +202,7 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 			if scenario == "missing organization" {
 				identity = strings.Replace(identity, "org-1", "", 1)
 			}
-			capture := account.Account{
-				Tool: constants.ToolClaude, Name: "main", CapturedAt: app.Now(),
-				ClaudeIdentityDigest: claude.OAuthIdentityDigest([]byte(identity)),
-			}
-			writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":`+identity+`}`)
-			if err := account.Save(app.Paths.AccountDir(capture.Tool, capture.Name), capture); err != nil {
-				t.Fatal(err)
-			}
-			active := state.New()
-			active.Active[constants.ToolClaude] = capture.Name
-			if err := state.Save(app.Paths.StateFile(), active); err != nil {
-				t.Fatal(err)
-			}
-			ordinaryHome := filepath.Join(app.Env.Home, ".claude")
-			mkdirs(t, ordinaryHome)
+			capture := saveOrdinaryClaudeRegistration(t, app, "main", "main", identity)
 			app.Env.Getenv = func(key string) string {
 				switch scenario {
 				case "no opt-in":

@@ -77,7 +77,7 @@ func (app *App) ordinaryClaudeLoginRevision(ctx context.Context, capture account
 	if err != nil {
 		return claudeDeadlineRevisionResponse{Failure: constants.ClaudeOrdinaryObservationItem}, nil
 	}
-	if !before.Modified.Before(app.Now().UTC().Truncate(time.Second)) {
+	if !revisionSettledBefore(before, app.Now().UTC()) {
 		return claudeDeadlineRevisionResponse{Failure: constants.ClaudeOrdinaryObservationChanged}, nil
 	}
 	if !app.claudeOrdinaryObservationConsented() {
@@ -171,7 +171,7 @@ func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automat
 	}
 	started := app.Now().UTC()
 	before, err := probeClaudeOrdinaryRevision(pinned, ctx, configured, capture.Name, owner, true, false)
-	if err != nil || !before.Modified.Before(started.Truncate(time.Second)) ||
+	if err != nil || !revisionSettledBefore(before.LoginItemRevision, started) ||
 		!bindingCurrent() || !app.claudeOrdinaryObservationConsented() {
 		return ordinaryClaudeLoginEstimate{}
 	}
@@ -251,7 +251,7 @@ func (app *App) observeOrdinaryClaudeDeadline(ctx context.Context, configured st
 	started := app.Now().UTC()
 	observation, err := probeClaudeOrdinaryRevision(app, ctx, configured, capture.Name, owner, true, true)
 	at := app.Now().UTC()
-	if err != nil || observation.Deadline == nil || !observation.Modified.Before(started.Truncate(time.Second)) ||
+	if err != nil || observation.Deadline == nil || !revisionSettledBefore(observation.LoginItemRevision, started) ||
 		at.Before(started) {
 		return
 	}
@@ -298,8 +298,6 @@ func (app *App) ordinaryClaudeReceiptCurrent(ctx context.Context, configured, ow
 		return false
 	}
 	revision, err := probeClaudeOrdinaryRevision(app, ctx, configured, capture.Name, owner, true, false)
-	return err == nil && revision.Modified.Before(receipt.ObservedAt.Truncate(time.Second)) &&
-		receipt.Binding == claudeDeadlineBinding(owner, revision.LoginItemRevision, receipt.ObservedAt, receipt.End) &&
-		file.current(ctx) && app.ordinaryClaudeDeadlineOwner(ctx, capture) == owner &&
+	return err == nil && receipt.boundTo(owner, revision.LoginItemRevision) && file.current(ctx) && app.ordinaryClaudeDeadlineOwner(ctx, capture) == owner &&
 		app.checkClaudeConfiguredData(configured) == nil && !app.Now().UTC().Before(now) && ctx.Err() == nil
 }

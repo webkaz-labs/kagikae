@@ -54,6 +54,9 @@ func TestQuotaWatchEmitsOnlyUsableRoughForecasts(t *testing.T) {
 				len(snapshot.Accounts[0].QuotaHistory) != 1 {
 				t.Fatalf("invalid overview snapshot: %d %s", code, wire)
 			}
+			if !tc.want && strings.Contains(wire, `"rough":`) {
+				t.Fatalf("forecast without increasing pace emitted a rough estimate: %s", wire)
+			}
 			for _, forecast := range []usagelimit.Forecast{snapshot.Accounts[0].Forecasts[0], snapshot.Accounts[0].QuotaHistory[0]} {
 				if forecast.State != constants.ForecastInsufficientHistory || forecast.SecondsToLimit != nil || len(forecast.Trend) != 2 {
 					t.Fatalf("primary forecast or trend changed: %s", wire)
@@ -62,7 +65,7 @@ func TestQuotaWatchEmitsOnlyUsableRoughForecasts(t *testing.T) {
 					if forecast.Rough == nil || !forecast.Rough.LimitAt.Equal(now.Add(35*time.Minute)) || !forecast.Rough.ResetAt.Equal(reset) {
 						t.Fatalf("missing response-anchored estimate: %s", wire)
 					}
-				} else if forecast.Rough != nil || strings.Contains(wire, `"rough":`) {
+				} else if forecast.Rough != nil {
 					t.Fatalf("forecast without increasing pace emitted a rough estimate: %s", wire)
 				}
 			}

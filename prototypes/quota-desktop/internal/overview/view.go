@@ -1116,6 +1116,9 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 		evidence := func() {
 			if update := a.quotaRowUpdate(*row, now); update.reason != "" && row.RequestAuthentication != quotaRequestAuthRejected {
 				ui.Text(c, update.text()).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				if row.UnavailableReason == quotaClaudeWorkerWaitEnded && !a.localQuotaOnly() {
+					ui.Text(c, a.text("quotaClaudeWorkerWaitEndedDetail")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				}
 			}
 			if row.Usage != nil && len(row.Usage.Windows) > 0 {
 				localFile := row.Usage.Source == "local"

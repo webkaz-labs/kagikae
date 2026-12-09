@@ -75,6 +75,7 @@ const (
 	quotaSavedCredentialUnreadable = "saved_credential_unreadable"
 	quotaClaudeCredentialFallback  = "claude_store_credential_fallback"
 	quotaClaudeRevisionChanged     = "claude_store_revision_changed"
+	quotaClaudeWorkerWaitEnded     = "claude_store_worker_wait_ended"
 	codexLoginSignedIn             = "signed_in"
 	codexLoginRequired             = "login_required"
 	quotaLiveFileNotSelected       = "outside_isolated_selection"
@@ -201,7 +202,8 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		if len(account.UnavailableReason) > 0 {
 			validState := decoded.State == "unavailable" &&
 				(decoded.UnavailableReason == quotaSavedAccessExpired || decoded.UnavailableReason == quotaSavedCredentialUnreadable)
-			if decoded.UnavailableReason == quotaClaudeCredentialFallback || decoded.UnavailableReason == quotaClaudeRevisionChanged {
+			if decoded.UnavailableReason == quotaClaudeCredentialFallback || decoded.UnavailableReason == quotaClaudeRevisionChanged ||
+				decoded.UnavailableReason == quotaClaudeWorkerWaitEnded {
 				validState = decoded.State == "request_failed" && v.Phase == "complete" && !v.RefreshProjection
 			}
 			if !validState || decoded.Tool != "claude" || v.Phase == "baseline" ||

@@ -125,6 +125,7 @@ type quotaCollector struct {
 	reportSavedReadFailure bool
 	reportClaudeFallback   bool
 	reportClaudeRevision   bool
+	reportClaudeWorker     bool
 	reportClaudeDeadline   bool
 	reportManagedLogin     bool
 	replayManagedCodex     bool
@@ -848,6 +849,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				}
 				if status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaCredentialChanged && c.reportClaudeRevision && !gapsOnly {
 					row.UnavailableReason = constants.QuotaClaudeRevisionChanged
+				}
+				if status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaWorkerWaitEnded && c.reportClaudeWorker && !gapsOnly {
+					row.UnavailableReason = constants.QuotaClaudeWorkerWaitEnded
 				}
 				if attempted {
 					cache.markFailedProbe(key, acc.CapturedAt, probeAt)

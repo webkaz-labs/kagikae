@@ -1011,7 +1011,8 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 			rawHistory := readFile(t, app.quotaHistoryFile())
 			run := func(format string) (listing, watch string) {
 				t.Helper()
-				_, listing = captureStdout(t, func() int { return runLsAccountWithUsage(t.Context(), app, commonOpts{Format: format}, true) })
+				ctx := withStatuslineLineage(t.Context(), format != formatJSON)
+				_, listing = captureStdout(t, func() int { return runLsAccountWithUsage(ctx, app, commonOpts{Format: format}, true) })
 				ticks := make(chan time.Time)
 				close(ticks)
 				_, watch = captureStdout(t, func() int { return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: format}, ticks, nil) })
@@ -1043,9 +1044,9 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 				}
 			}
 			checkJSON([]quotaPreviousPeriod{})
+			listingText, watchText := run("")
 			t.Setenv(constants.QuotaPreviousSupersedesEnv, "1")
 			checkJSON(tc.want)
-			listingText, watchText := run("")
 			for source, out := range map[string]string{"listing": listingText, "watch": watchText} {
 				if !strings.Contains(out, "41%") {
 					t.Errorf("%s lost the independent weekly window: %s", source, out)

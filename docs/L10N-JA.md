@@ -81,6 +81,7 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | Sun / Mon / Tue / Wed / Thu / Fri / Sat（曜日） | 日 / 月 / 火 / 水 / 木 / 金 / 土 | 確定 | [GUIDE.ja.md](GUIDE.ja.md#登録と日常操作) の曜日表示 |
 | no reading | 記録なし | 確定 | 利用枠の記録が無い。取得できなかった理由は含めない |
 | authentication rejected | 認証を拒否 | 提案 | 利用枠の取得先が、取得に使った認証を拒否した状態を示す |
+| included usage denied | 通常の利用枠を拒否 | 提案 | 取得先が、契約に含まれる利用枠の使用を拒否した状態を示す。残りの割合とは別 |
 | login / relogin | ログイン / 再ログイン | 確定 | `kae relogin` は訳さない |
 | expire / revoke（live login） | 失効 | 確定 | 期限切れは「期限切れ」 |
 | switch | 切替 / 切り替える | 決定 | 名詞は送り仮名なしの「切替」、動詞は送って「切り替える」に固定する |

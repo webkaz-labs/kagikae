@@ -56,12 +56,14 @@ func (r managedCodexReceipt) withOrdinaryUsage(prior managedCodexReceipt) manage
 	return r
 }
 
-// ordinaryUsageDenied applies only to the current capture, inside the
-// receipt's own lifetime and within its capture-to-response interval.
+// ordinaryUsageDenied applies only to the current capture, for seven days
+// from the denying response and within the receipt's capture-to-response
+// interval. A window reset does not end it: the protocol forbids inferring
+// recovery from reset times.
 func (r managedCodexReceipt) ordinaryUsageDenied(capturedAt, now time.Time) bool {
 	at := r.OrdinaryUsageDeniedAt
 	return !at.IsZero() && r.valid(capturedAt, now) && !at.Before(r.CapturedAt) && !at.After(r.ReceivedAt) &&
-		now.Sub(at) < managedCodexReceiptLifetime && len(usagelimit.Fresh(r.Windows, now)) > 0
+		now.Sub(at) < managedCodexReceiptLifetime
 }
 
 func (r managedCodexReceipt) valid(capturedAt, now time.Time) bool {
@@ -123,7 +125,8 @@ func (app *App) rememberManagedCodexReceipts(ctx context.Context, receipts map[s
 		prior = make(map[string]managedCodexReceipt)
 	}
 	for label, old := range prior {
-		if !config.ValidFileName(label) || !old.valid(old.CapturedAt, now) || len(usagelimit.Fresh(old.Windows, now)) == 0 {
+		if !config.ValidFileName(label) || !old.valid(old.CapturedAt, now) ||
+			len(usagelimit.Fresh(old.Windows, now)) == 0 && !old.ordinaryUsageDenied(old.CapturedAt, now) {
 			delete(prior, label)
 		}
 	}

@@ -11,10 +11,9 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
-	"github.com/webkaz-labs/kagikae/internal/runner"
-
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -26,6 +25,7 @@ func TestManagedCodexReceiptOrdinaryUsage(t *testing.T) {
 		return managedCodexReceipt{CapturedAt: capturedAt, ReceivedAt: received, Windows: windows, ordinaryUsage: ordinary}
 	}
 	denied := receipt(now.Add(-10*time.Minute), codex.OrdinaryUsageDenied).withOrdinaryUsage(managedCodexReceipt{})
+	carried := receipt(now, codex.OrdinaryUsageUnknown).withOrdinaryUsage(denied)
 	recaptured := receipt(now.Add(-time.Minute), codex.OrdinaryUsageUnknown)
 	recaptured.CapturedAt = capturedAt.Add(time.Minute)
 	for _, tc := range []struct {
@@ -41,7 +41,9 @@ func TestManagedCodexReceiptOrdinaryUsage(t *testing.T) {
 		{"new capture drops the denial", recaptured.withOrdinaryUsage(denied), recaptured.CapturedAt, now, false},
 		{"denial belongs to another capture", denied, capturedAt.Add(time.Minute), now, false},
 		{"denial at the receipt lifetime", denied, capturedAt, denied.OrdinaryUsageDeniedAt.Add(managedCodexReceiptLifetime), false},
-		{"every window of the receipt has reset", denied, capturedAt, windows[0].ResetsAt, false},
+		{"a window reset does not recover", denied, capturedAt, windows[0].ResetsAt, true},
+		{"a carried denial ends seven days after the denying response", carried, capturedAt, denied.OrdinaryUsageDeniedAt.Add(managedCodexReceiptLifetime), false},
+		{"a carried denial before that point", carried, capturedAt, denied.OrdinaryUsageDeniedAt.Add(managedCodexReceiptLifetime - time.Second), true},
 		{"no denial recorded", receipt(now.Add(-time.Minute), codex.OrdinaryUsageUnknown).withOrdinaryUsage(managedCodexReceipt{}), capturedAt, now, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -198,5 +200,26 @@ func TestQuotaWatchManagedCodexOrdinaryUsage(t *testing.T) {
 				t.Fatalf("stored denial %v, received %v; want denied=%v", got, stored["main"].ReceivedAt, tc.denied)
 			}
 		})
+	}
+}
+
+// The stored record keeps a denial through a reset of all its windows, so the
+// next unavailable response can still carry it forward.
+func TestRememberManagedCodexReceiptsKeepsDenialAcrossReset(t *testing.T) {
+	app := testApp(t, nil)
+	capturedAt := app.Now().UTC()
+	deniedAt := capturedAt.Add(time.Minute)
+	windows := []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 10, ResetsAt: deniedAt.Add(time.Hour)}}
+	denial := managedCodexReceipt{CapturedAt: capturedAt, ReceivedAt: deniedAt, Windows: windows, ordinaryUsage: codex.OrdinaryUsageDenied}
+	app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{"main": denial, "side": {CapturedAt: capturedAt, ReceivedAt: deniedAt, Windows: windows}}, deniedAt)
+	afterReset := deniedAt.Add(2 * time.Hour)
+	later := managedCodexReceipt{CapturedAt: capturedAt, ReceivedAt: afterReset, Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 1, ResetsAt: afterReset.Add(5 * time.Hour)}}}
+	app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{"main": later}, afterReset)
+	stored, ok := app.loadManagedCodexReceipts(t.Context())
+	if !ok || !stored["main"].ordinaryUsageDenied(capturedAt, afterReset) || !stored["main"].OrdinaryUsageDeniedAt.Equal(deniedAt) {
+		t.Fatalf("denial lost across the reset: %+v", stored["main"])
+	}
+	if _, kept := stored["side"]; kept {
+		t.Fatal("a reset receipt without a denial was retained")
 	}
 }

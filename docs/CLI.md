@@ -3277,11 +3277,12 @@ windows were evaluated adds `required_windows` and `limiting_window`.
 `required_windows` lists every window the recommendation requires, in
 evaluation order. It states the requirement and does not report which windows
 apply to the account. `limiting_window` sets the minimum remaining percentage
-for an eligible or exhausted row. A tie names the earlier window. Otherwise
+for an eligible or exhausted row. A tie names the earlier window.
+`ordinary_usage_denied` follows only `statusline_conflict` and `blocked`, so
+spare percentages cannot make that row eligible. Otherwise
 the reasons apply in this order: `invalid_required_window` when any required
 window is duplicated or has another duration, then `missing_required_window`,
-then `missing_reset`. `ordinary_usage_denied` precedes the account status
-except `blocked`, so spare percentages cannot make that row eligible. `limiting_window` names the first required window, in
+then `missing_reset`. `limiting_window` names the first required window, in
 evaluation order, that has the reported problem.
 An `exhausted` row adds `recheck_at`, the latest reset among its exhausted
 windows. The evaluation ignores a window whose reset is not after
@@ -3290,8 +3291,8 @@ An empty inventory produces `"explanations": []`. The field is
 omitted by default.
 
 Only `exhausted` and `missing_reset` depend on a reset time. The other
-reasons, such as `blocked`, `statusline_conflict`, `stale` and
-`missing_required_window`, need re-login or a new observation, and a reset
+reasons, such as `blocked`, `statusline_conflict`, `stale`,
+`missing_required_window` and `ordinary_usage_denied`, need re-login or a new observation, and a reset
 does not clear them. Without a selection, the report adds `recheck_timing`
 when an account has a time-dependent reason. `known` means every such account
 is `exhausted` with known reset times. `incomplete` means at least one is
@@ -3315,9 +3316,10 @@ A verified managed App Server reading for the current capture that states
 candidates then report `ordinary_usage_denied` for that account from any
 source. A later verified `true` clears it. `null`, an absent field or an
 older server keeps an earlier denial, because the protocol says such a value
-is unavailable rather than recovered. A new capture, the receipt's seven-day
-lifetime or the reset of all its windows ends the denial. A denial without a
-valid window is not recorded. Kae makes no extra request for this value.
+is unavailable rather than recovered. A window reset does not end it, as the
+protocol forbids inferring recovery from reset times. A new capture or seven
+days after the denying response ends it. A denial without a valid window is
+not recorded. Kae makes no extra request for this value.
 
 | Reason | Meaning |
 |---|---|

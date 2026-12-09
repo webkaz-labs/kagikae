@@ -75,7 +75,7 @@ func (c *quotaCollector) projectLaunchCandidates(ctx context.Context, report *qu
 	if report.clockReversed || now.Before(report.ObservedAt) {
 		return
 	}
-	stored := c.storedCodexReceipts(ctx, report)
+	stored := c.storedCodexReceipts(ctx)
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
 		evidence := row.launchEvidence
@@ -105,18 +105,14 @@ func (c *quotaCollector) projectLaunchCandidates(ctx context.Context, report *qu
 	report.projectLaunchCandidates(now)
 }
 
-// storedCodexReceipts reads the receipt file the watch has already updated,
-// falling back to the receipts this snapshot loaded. It makes no request.
-func (c *quotaCollector) storedCodexReceipts(ctx context.Context, report *quotaSnapshot) map[string]managedCodexReceipt {
-	stored := make(map[string]managedCodexReceipt, len(report.managedFallback))
-	for key, receipt := range report.managedFallback {
-		stored[key.account] = receipt
+// storedCodexReceipts reads the private receipt record without a provider
+// request. The display fallback is not a substitute: it keeps only receipts
+// newer than other sources, while a denial applies to every source.
+func (c *quotaCollector) storedCodexReceipts(ctx context.Context) map[string]managedCodexReceipt {
+	if c.app == nil {
+		return nil
 	}
-	if c.app != nil {
-		if loaded, ok := c.app.loadManagedCodexReceipts(ctx); ok && loaded != nil {
-			stored = loaded
-		}
-	}
+	stored, _ := c.app.loadManagedCodexReceipts(ctx)
 	return stored
 }
 

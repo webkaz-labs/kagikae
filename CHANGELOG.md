@@ -5,7 +5,8 @@
 - A verified Codex App Server reading that denies included usage
   (`ordinaryUsageAllowed: false`, Codex 0.175.0) makes the account's pick and
   watch launch candidate `ordinary_usage_denied` even when its percentages
-  have room, until a verified allowance or a new capture.
+  have room or reset, until a verified allowance, a new capture or seven
+  days after the denial.
   `kae quota codex --json` adds `ordinary_usage_allowed` when the response
   states it. Native shows the reason in candidate details.
 

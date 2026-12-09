@@ -583,8 +583,9 @@ App Server. The optional `ordinary_usage_denied_at` is the response time of the
 latest verified explicit denial of included usage for that capture. A newer
 receipt that states neither value carries it forward, and an explicit
 allowance or another capture removes it. Readers accept it only between
-`captured_at` and `received_at` and for seven days
-([candidate rules](CLI.md#kae-quota-semantics)). An independent listing can update a shared rollout's assignment in
+`captured_at` and `received_at` and for seven days from that response
+([candidate rules](CLI.md#kae-quota-semantics)). A receipt with a denial still
+in force is kept after its windows reset. An independent listing can update a shared rollout's assignment in
 `usage-cache.json` while the watch writes the receipt. Readers require the current
 capture and a receipt between capture time and now. Receipts older than ten
 minutes stay usable as stale display values until their windows reset. Readers

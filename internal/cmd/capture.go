@@ -132,16 +132,25 @@ func readCapturableValues(ctx context.Context, plan toolPlan, read func(context.
 	if err != nil {
 		return nil, err
 	}
+	if err := capturableValuesError(plan, values, anyPresent); err != nil {
+		return nil, err
+	}
+	return values, nil
+}
+
+// capturableValuesError reports why read live values cannot be captured: no
+// credential at all, or one account's tokens under another's record.
+func capturableValuesError(plan toolPlan, values []artifact.Value, anyPresent bool) error {
 	if !anyPresent {
-		return nil, errf(constants.ExitAuthMissing, "no live %s auth state found; log in with the official CLI first%s",
+		return errf(constants.ExitAuthMissing, "no live %s auth state found; log in with the official CLI first%s",
 			plan.Tool, warningsDetail(plan.Warnings))
 	}
 	if credentialConflicted(plan.Tool, plan.Specs, values) {
 		// Filed under any name, a login that carries one account's tokens under
 		// another's account record is partly another account's (docs/CREDENTIAL-RULES.md).
-		return nil, errCredentialConflict(plan.Tool, plan.Account)
+		return errCredentialConflict(plan.Tool, plan.Account)
 	}
-	return values, nil
+	return nil
 }
 
 // readLiveValues reads each spec's current live value. anyPresent reports

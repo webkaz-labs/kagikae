@@ -160,8 +160,10 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			profile       string
 			registration  string
 			restored      bool
-			change        func(*testing.T, *App)
-			during        func(*testing.T, *App)
+			// removeCredential makes the official login delete the live credential.
+			removeCredential bool
+			change           func(*testing.T, *App)
+			during           func(*testing.T, *App)
 			// beforeReview changes the fixture before the preview, whose review
 			// identifier the apply then carries.
 			beforeReview func(*testing.T, *App)
@@ -203,6 +205,8 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			}},
 			{name: "Claude reported no account after login", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipUnverified, loginIdentity: "none", restored: true},
 			{name: "Claude reported another account after login", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipMismatch, loginIdentity: "side-uuid", restored: true},
+			{name: "login removed the credential and wrote no profile", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipUnverified, loginIdentity: "none", removeCredential: true, restored: true},
+			{name: "login removed the credential and wrote another account's profile", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipMismatch, profile: `{"accountUuid":"side-uuid","emailAddress":"side-uuid@example.com","organizationUuid":"org-1"}`, removeCredential: true, restored: true},
 			{name: "same email in another workspace while the saved profile payload is unavailable", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipMismatch, loginIdentity: "same-email", restored: true, change: dropSavedClaudeProfile},
 			{name: "matching digest from just a provider UUID is unverified", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipUnverified, registration: uuidOnly, profile: uuidOnly, restored: true},
 			{name: "matching account with no organization recorded", owner: "fixture-owner", registration: withoutOrganization, profile: withoutOrganization, after: dated(27 * 24 * time.Hour), deadline: constants.ReloginDeadlineExtended, wire: extendedWire},
@@ -245,7 +249,14 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 				if profile != "" {
 					login = func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
 						seen = append(append([]string{name}, args...), extraEnv...)
-						writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), claudeOAuthPayload(reloggedToken, app.Now().Add(8*time.Hour)))
+						credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+						if tc.removeCredential {
+							if err := os.Remove(credFile); err != nil {
+								t.Fatal(err)
+							}
+						} else {
+							writeFile(t, credFile, claudeOAuthPayload(reloggedToken, app.Now().Add(8*time.Hour)))
+						}
 						claudeJSON(t, app, profile)
 						return 0, nil
 					}
@@ -282,6 +293,9 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 					}
 					if tc.restored && strings.Contains(readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")), reloggedToken) {
 						t.Fatal("an unconfirmed login stayed live")
+					}
+					if tc.removeCredential && !strings.Contains(readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")), mainToken) {
+						t.Fatal("the previous login was not restored after the credential was removed")
 					}
 					if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(got, mainToken) {
 						t.Fatal("a refused review changed the registered login")

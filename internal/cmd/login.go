@@ -433,8 +433,13 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	var reviewedValues []artifact.Value
 	var refusal *captureRefusal
 	if reviewed && !namedClaudeFailed {
-		// The account proof, metadata and snapshot all use these same values.
-		reviewedValues, err = readCapturableValues(ctx, plan, readReviewedClaudeArtifact)
+		// The account proof, metadata and snapshot all use these same values,
+		// read once. A read error keeps the established failure handling; the
+		// account is proven before capturability is judged, so a login that
+		// removed the credential and wrote no or another account's profile
+		// restores the previous login.
+		var anyPresent bool
+		reviewedValues, anyPresent, err = readLiveValuesWith(ctx, plan.Specs, readReviewedClaudeArtifact)
 		if err != nil {
 			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
 		}
@@ -445,6 +450,9 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		}
 		if profile.Digest != registered.ClaudeIdentityDigest {
 			return finish(opts, app.restoreUnverifiedReviewedClaudeLogin(ctx, be, meta, plan, constants.ReloginReasonOwnershipMismatch)), nil, message{}
+		}
+		if err := capturableValuesError(plan, reviewedValues, anyPresent); err != nil {
+			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
 		}
 		identity = profile.Email
 		plan.Identity = identity

@@ -103,3 +103,19 @@ func TestLaunchAdviceToolRecheck(t *testing.T) {
 		}
 	}
 }
+
+func TestLaunchAdviceOrdinaryUsageDenied(t *testing.T) {
+	const denied = `{"evaluated_at":"2026-11-16T09:00:00Z","tools":[{"tool":"codex","status":"no_eligible_account","accounts":[{"account":"main","quota_generation":"2026-11-01T00:00:00Z","eligible":false,"reason":"ordinary_usage_denied","source":"remote","observed_at":"2026-11-16T08:59:00Z","windows":[{"id":"five_hour","minutes":300,"used_percent":20,"remaining_percent":80,"resets_at":"2026-11-16T12:00:00Z"},{"id":"seven_day","minutes":10080,"used_percent":50,"remaining_percent":50,"resets_at":"2026-11-22T00:00:00Z"}]}]}]}`
+	generation := quotaRecordTime{time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)}
+	s := quotaSnapshot{Phase: "complete", ObservedAt: testNow, LaunchCandidates: []byte(denied), Accounts: []quotaAccount{{Tool: "codex", Name: "main", QuotaGeneration: generation}}}
+	row := Account{QuotaGeneration: generation, launchAdvice: s.launchAdvice(testNow)[[2]string{"codex", "main"}]}
+	advice := row.currentLaunchAdvice(testNow)
+	a := testApp()
+	if advice == nil || *advice.Eligible || !strings.Contains(a.launchAdviceDetail(advice), a.text("launchReason_ordinary_usage_denied")) {
+		t.Fatal("native dropped or misread the provider denial", advice)
+	}
+	s.LaunchCandidates = []byte(strings.Replace(denied, `"eligible":false`, `"eligible":true`, 1))
+	if rows := s.launchAdvice(testNow); rows != nil && rows[[2]string{"codex", "main"}] != nil {
+		t.Fatal("native accepted a denied account as eligible")
+	}
+}

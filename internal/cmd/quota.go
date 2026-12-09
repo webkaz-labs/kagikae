@@ -170,6 +170,38 @@ func runQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan 
 	return runQuotaWatchWithUsage(ctx, app, opts, ticks, quotaFlags{}, nil)
 }
 
+type quotaWatchDisplay struct {
+	human, previous, projectPrevious, history, rough, accountDecisions bool
+}
+
+func (app *App) quotaWatchDisplay(opts commonOpts, overview, previousPeriods bool) quotaWatchDisplay {
+	human := opts.Format != formatJSON
+	projectPrevious := !human && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
+	return quotaWatchDisplay{
+		human:            human,
+		previous:         previousPeriods && (human || projectPrevious || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1"),
+		projectPrevious:  projectPrevious,
+		history:          overview && !human && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1",
+		rough:            overview && !human && app.Env.Getenv(constants.QuotaRoughForecastEnv) == "1",
+		accountDecisions: app.reportsAccountDecisions(opts),
+	}
+}
+
+func (d quotaWatchDisplay) apply(report *quotaSnapshot, samples []quotaHistorySample, historyReadable bool) {
+	if d.accountDecisions {
+		report.setAccountDecisions()
+	}
+	if d.previous {
+		report.addPreviousClaudePeriods(samples, d.human, d.projectPrevious && historyReadable)
+	}
+	if d.history && !report.clockReversed {
+		report.addOverviewHistory(samples)
+	}
+	if d.rough {
+		report.addRoughForecasts()
+	}
+}
+
 func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, mode quotaFlags, refresh *quotaRefreshInput) int {
 	ctx = withHumanQuotaOutput(ctx, opts)
 	l, err := app.acquireNamedLock("quota-history", quotaBusy)
@@ -187,11 +219,8 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	collector.reportClaudeFallback = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaClaudeStoreReasonEnv) == "1"
 	collector.reportClaudeRevision = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaClaudeRevisionReasonEnv) == "1"
 	collector.reportForecastTrend = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaForecastTrendEnv) == "1"
-	reportOverviewHistory := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
-	reportRough := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaRoughForecastEnv) == "1"
 	normalOverview := mode.includeLocalUsage && !mode.codexLiveFile && mode.codexSharedFile == ""
-	projectPrevious := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
-	reportPreviousPeriods := normalOverview && (opts.Format != formatJSON || projectPrevious || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1")
+	display := app.quotaWatchDisplay(opts, mode.includeLocalUsage, normalOverview)
 	collector.replayManagedCodex = normalOverview
 	selectedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaSelectedCodexFileEnv) == "1"
 	managedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaManagedCodexFileEnv) == "1"
@@ -231,28 +260,13 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		defer timer.Stop()
 		ticks = timer.C
 	}
-	reportAccountDecisions := app.reportsAccountDecisions(opts)
-	addDisplayEvidence := func(report *quotaSnapshot) {
-		if reportAccountDecisions {
-			report.setAccountDecisions()
-		}
-		if reportPreviousPeriods {
-			report.addPreviousClaudePeriods(history.Samples, opts.Format != formatJSON, projectPrevious)
-		}
-		if reportOverviewHistory && !report.clockReversed {
-			report.addOverviewHistory(history.Samples)
-		}
-		if reportRough {
-			report.addRoughForecasts()
-		}
-	}
 	collect := func(gapsOnly bool, publish func(quotaSnapshot) error) (quotaSnapshot, error) {
 		acquisition := make(quotaAcquisition)
 		defer acquisition.release()
-		if (reportPreviousPeriods || reportOverviewHistory || reportAccountDecisions) && publish != nil {
+		if (display.previous || display.history || display.accountDecisions) && publish != nil {
 			writeBaseline := publish
 			publish = func(baseline quotaSnapshot) error {
-				addDisplayEvidence(&baseline)
+				display.apply(&baseline, history.Samples, true)
 				return writeBaseline(baseline)
 			}
 		}
@@ -305,7 +319,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if timer != nil && !gapsOnly {
 			timer.Reset(time.Until(collector.scheduleFrom.Add(usageReadingTTL)))
 		}
-		addDisplayEvidence(&report)
+		display.apply(&report, history.Samples, true)
 		if collector.reportClaudeDeadline && !gapsOnly {
 			now := app.Now().UTC()
 			timing := app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"
@@ -335,7 +349,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 				}
 			}
 			if err == nil {
-				addDisplayEvidence(&report)
+				display.apply(&report, history.Samples, true)
 			}
 			return report, err
 		}
@@ -348,31 +362,19 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput) int {
 	ctx = withHumanQuotaOutput(ctx, opts)
 	var owners sharedUsageOwners
-	reportOverviewHistory := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
-	reportRough := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaRoughForecastEnv) == "1"
-	projectPrevious := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
-	reportPreviousPeriods := opts.Format != formatJSON || projectPrevious || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1"
+	display := app.quotaWatchDisplay(opts, true, true)
 	project := func() (quotaSnapshot, error) {
 		report, err := app.localQuotaSnapshot(ctx, &owners)
-		if err == nil && (reportPreviousPeriods || reportOverviewHistory) {
-			history, historyErr := readQuotaHistory(app.quotaHistoryFile(), report.ObservedAt)
-			if historyErr != nil {
-				history.Samples = nil
-			}
-			if reportPreviousPeriods {
-				report.addPreviousClaudePeriods(history.Samples, opts.Format != formatJSON, projectPrevious && historyErr == nil)
-			}
-			if reportOverviewHistory && !report.clockReversed {
-				report.addOverviewHistory(history.Samples)
-			}
+		if err != nil {
+			return report, err
 		}
-		if err == nil && app.reportsAccountDecisions(opts) {
-			report.setAccountDecisions()
+		var history quotaHistory
+		var historyErr error
+		if display.previous || display.history {
+			history, historyErr = readQuotaHistory(app.quotaHistoryFile(), report.ObservedAt)
 		}
-		if err == nil && reportRough {
-			report.addRoughForecasts()
-		}
-		return report, err
+		display.apply(&report, history.Samples, historyErr == nil)
+		return report, nil
 	}
 	return runQuotaStream(ctx, opts, ticks, refresh, project, app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1", func(func(quotaSnapshot) error) (quotaSnapshot, error) {
 		return project()

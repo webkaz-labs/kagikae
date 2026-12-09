@@ -280,11 +280,16 @@ func TestMenuBarQuotaEffectiveSelection(t *testing.T) {
 			for i := range a.Accounts {
 				a.Accounts[i].setGlobalSelection(map[string]string{"codex": "side"})
 			}
+			setFixtureSwitchSelection(a.Accounts, "codex", "side", switchIsolated)
 		}, [2]MenuBarQuotaGauge{{}, {true, 0}}, "codex/side"},
-		{"ambiguous shared", func(a *App) { a.Accounts[1].Active = true }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
+		{"ambiguous shared", func(a *App) {
+			a.Accounts[1].Active = true
+			setFixtureSwitchSelection(a.Accounts, "codex", "", switchShared)
+		}, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
 		{"unknown mode", func(a *App) {
 			for i := range a.Accounts {
 				a.Accounts[i].setGlobalSelection(nil)
+				a.Accounts[i].setCLISelection(nil)
 			}
 		}, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
 		{"failed CLI", func(a *App) { a.failed = true }, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, "codex/main · Previous"},
@@ -296,6 +301,7 @@ func TestMenuBarQuotaEffectiveSelection(t *testing.T) {
 		{"switch target's cached account reading", func(a *App) {
 			a.switchUsageAfter = now
 			a.Accounts[0].Active, a.Accounts[1].Active = false, true
+			setFixtureSwitchSelection(a.Accounts, "codex", "side", switchShared)
 			reading := *a.Accounts[1].Usage
 			reading.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
 			a.Accounts[1].Usage = &reading
@@ -424,7 +430,7 @@ func TestMenuBarQuotaUpdatesFromManagedCodexWatch(t *testing.T) {
 	if !a.overviewNeedsRead(now) {
 		t.Fatal("opening a recent cached Codex row skipped the owned watch refresh")
 	}
-	raw := fmt.Sprintf(`{"schema_version":1,"event":"snapshot","phase":"complete","refresh_projection":true,"observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"codex","account":"main","active":true,"state":"sampled","forecasts":[],"usage":{"source":"app_server","observed_at":%q,"observation":{"delivery":"remote_response","time_basis":"client_response","at":%q},"windows":[{"id":"seven_day","minutes":10080,"used_percent":51,"resets_at":%q}]}}]}`, now.Format(time.RFC3339), now.Format(time.RFC3339), now.Format(time.RFC3339), reset.Format(time.RFC3339))
+	raw := fmt.Sprintf(`{"schema_version":1,"event":"snapshot","phase":"complete","refresh_projection":true,"observed_at":%q,"selection_state":"known","global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":"main"}],"accounts":[{"tool":"codex","account":"main","active":true,"state":"sampled","forecasts":[],"usage":{"source":"app_server","observed_at":%q,"observation":{"delivery":"remote_response","time_basis":"client_response","at":%q},"windows":[{"id":"seven_day","minutes":10080,"used_percent":51,"resets_at":%q}]}}]}`, now.Format(time.RFC3339), now.Format(time.RFC3339), now.Format(time.RFC3339), reset.Format(time.RFC3339))
 	snapshot, err := decodeQuota([]byte(raw))
 	if err != nil || snapshot.validLocalOnly() {
 		t.Fatalf("watch decode %v, local-only %v", err, snapshot.validLocalOnly())
@@ -496,7 +502,8 @@ func TestMenuBarQuotaRefreshTransitions(t *testing.T) {
 	a.collectionState = "collecting"
 	a.applyQuota(quotaSnapshot{
 		SelectionState: "known", Isolated: &[]isolatedSelection{}, ObservedAt: now,
-		Accounts: []quotaAccount{{Tool: "codex", Name: "main", Active: &active, State: "unavailable", Usage: fallback[0].Usage}},
+		Selection: &[]globalSelection{{Tool: "codex", Mode: "shared", Account: "main"}},
+		Accounts:  []quotaAccount{{Tool: "codex", Name: "main", Active: &active, State: "unavailable", Usage: fallback[0].Usage}},
 	})
 	if a.Accounts[0].QuotaState != "" || !known() {
 		t.Fatal("expected a reading whose row state was cleared outside the shared observation target")
@@ -597,7 +604,7 @@ func TestOverviewRefreshKeepsOnlyApplicableManagedLogin(t *testing.T) {
 			queue := make(chan func(), 4)
 			a.Publish = func(fn func()) { queue <- fn }
 			reader, err := NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
-				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":true,"credential":"ok","quota_generation":"2026-11-16T08:00:00Z","usage":{"source":"cache","observed_at":"2026-11-16T09:01:00Z","windows":[{"id":"seven_day","used_percent":100}]}}],"global_isolated":[]}`)}, nil
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":true,"credential":"ok","quota_generation":"2026-11-16T08:00:00Z","usage":{"source":"cache","observed_at":"2026-11-16T09:01:00Z","windows":[{"id":"seven_day","used_percent":100}]}}],"global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":"main"}]}`)}, nil
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -607,6 +614,7 @@ func TestOverviewRefreshKeepsOnlyApplicableManagedLogin(t *testing.T) {
 			a.overviewStarted = true
 			report := quotaSnapshot{
 				Phase: "complete", ObservedAt: now, SelectionState: "known", Isolated: &[]isolatedSelection{},
+				Selection: &[]globalSelection{{Tool: "codex", Mode: "shared", Account: "main"}},
 				Accounts: []quotaAccount{{
 					Tool: "codex", Name: "main", Active: new(true), State: "unavailable",
 					Credential: "ok", QuotaGeneration: generation, ManagedLogin: codexLoginSignedIn,
@@ -614,6 +622,7 @@ func TestOverviewRefreshKeepsOnlyApplicableManagedLogin(t *testing.T) {
 			}
 			if route == "missing isolated account" {
 				report.Isolated = &[]isolatedSelection{{Tool: "codex", Account: "side"}}
+				report.Selection = &[]globalSelection{{Tool: "codex", Mode: "unknown"}}
 			}
 			a.applyQuota(report)
 			report.Accounts[0].ManagedLogin = ""
@@ -670,8 +679,10 @@ func TestOverviewRefreshKeepsOnlyApplicableManagedLogin(t *testing.T) {
 				case "changed selection":
 					report.Accounts[0].Active = new(false)
 					report.Accounts = append(report.Accounts, quotaAccount{Tool: "codex", Name: "side", Active: new(true)})
+					report.Selection = &[]globalSelection{{Tool: "codex", Mode: "shared", Account: "side"}}
 				case "ambiguous selection":
 					report.Accounts[0].Active = new(false)
+					report.Selection = &[]globalSelection{{Tool: "codex", Mode: "unknown"}}
 				case "unverified scheduled report":
 					report.RefreshProjection = false
 				}
@@ -720,5 +731,6 @@ func menuBarQuotaFixture(t *testing.T, target menuBarQuotaTarget) (*App, time.Ti
 			Windows: []Window{{ID: "seven_day", Used: 0, Minutes: 10080, ResetsAt: now.Add(24 * time.Hour)}},
 		}},
 	}
+	setFixtureSwitchSelection(a.Accounts, "codex", "main", switchShared)
 	return a, now
 }

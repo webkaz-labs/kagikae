@@ -13,6 +13,7 @@ type rememberedQuotaPeriod struct {
 	Window
 	at            time.Time
 	selectedByCLI bool
+	callback      bool
 }
 
 const rememberedQuotaRetention = 7 * 24 * time.Hour
@@ -37,7 +38,7 @@ func (periods *quotaPreviousPeriods) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-func (periods quotaPreviousPeriods) checked(tool string, generation time.Time, usage *Reading, now time.Time, projected bool) quotaPreviousPeriods {
+func (periods quotaPreviousPeriods) checked(tool string, generation time.Time, usage *Reading, now time.Time) quotaPreviousPeriods {
 	if tool != "claude" || generation.IsZero() || generation.After(now) {
 		return nil
 	}
@@ -48,7 +49,7 @@ func (periods quotaPreviousPeriods) checked(tool string, generation time.Time, u
 	for i, p := range periods {
 		w, at := p.Window, p.ObservedAt
 		if !(w.ID == "five_hour" && w.Minutes == 300 || w.ID == "seven_day" && w.Minutes == 10080) ||
-			!validQuotaWindow(w) || at.IsZero() || at.Before(generation) || at.After(now) || !projected && w.ResetsAt.IsZero() ||
+			!validQuotaWindow(w) || at.IsZero() || at.Before(generation) || at.After(now) ||
 			now.Sub(at) >= rememberedQuotaRetention ||
 			slices.ContainsFunc(periods[:i], func(prior quotaPreviousPeriod) bool { return prior.Window.ID == w.ID }) ||
 			usage.conflictReset(w.ID).After(now) || fallback.openAt(now) && fallback.matches(w.ID) ||
@@ -74,7 +75,7 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 		row.SharedConfigLoginAt.Equal(prior.SharedConfigLoginAt) && prior.QuotaState != "credential_changed" && prior.QuotaState != "clock_reversed"
 	previousAt := claudeQuotaObservation(prior, now)
 	currentAt := claudeQuotaObservation(row, now)
-	selected := row.QuotaPreviousPeriods.checked(row.Tool, row.QuotaGeneration.Time, row.Usage, now, row.QuotaPreviousPeriodsProjected)
+	selected := row.QuotaPreviousPeriods.checked(row.Tool, row.QuotaGeneration.Time, row.Usage, now)
 	hasPreviousSelection := slices.ContainsFunc(selected, func(p quotaPreviousPeriod) bool {
 		return p.Window.ResetsAt.After(p.ObservedAt)
 	})
@@ -85,7 +86,6 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			p := selected[i]
 			latest = rememberedQuotaPeriod{Window: p.Window, at: p.ObservedAt, selectedByCLI: true}
 		}
-		selectedOpen := latest.ResetsAt.After(latest.at)
 		if latest.ResetsAt.IsZero() && !row.Usage.conflictReset(id).IsZero() {
 			continue
 		}
@@ -112,41 +112,44 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			continue
 		}
 		verifiedReplay := present && row.Usage.PreviousVerified
-		consider := func(w Window, at time.Time) {
+		consider := func(period rememberedQuotaPeriod) {
+			w, at := period.Window, period.at
 			if w.ID == id && validQuotaWindow(w) && at.After(latest.at) &&
 				!at.Before(row.QuotaGeneration.Time) && !at.After(now) && now.Sub(at) < rememberedQuotaRetention &&
 				(!verifiedReplay || w.ResetsAt.Sub(window.ResetsAt) > time.Second) {
-				latest = rememberedQuotaPeriod{Window: w, at: at}
+				latest = period
 			}
 		}
 		if matchingRegistration {
 			if prior.Usage != nil && prior.Usage.StatuslineFallback != nil && !prior.Usage.StatuslineFallback.PriorCallback {
 				f := prior.Usage.StatuslineFallback
-				consider(f.Window, f.ObservedAt)
+				consider(rememberedQuotaPeriod{Window: f.Window, at: f.ObservedAt, callback: true})
 			}
 			for _, previous := range prior.rememberedPeriods {
-				if !previous.selectedByCLI || !covered {
-					consider(previous.Window, previous.at)
+				if previous.callback || covered && !previous.selectedByCLI {
+					consider(previous)
 				}
 			}
 			if !previousAt.IsZero() {
-				for _, w := range prior.Usage.Windows {
-					consider(w, previousAt)
+				callback := prior.Usage.Source == "local"
+				if callback || covered {
+					for _, w := range prior.Usage.Windows {
+						consider(rememberedQuotaPeriod{Window: w, at: previousAt, callback: callback})
+					}
 				}
 			}
 		}
 		recordedReplay := present && row.Usage.Source == "cache" && row.Usage.hasLocalQuotaProvenance() &&
 			!row.Usage.ObservedAt.IsZero() && !row.Usage.ObservedAt.After(now)
-		// A new CLI already reconciled stored readings for a missing period.
-		// A retained or replayed primary can still need the older UI path.
-		if !selectedOpen && (!row.QuotaPreviousPeriodsProjected || selected == nil || covered) {
+		// History can disambiguate a retained or replayed primary reading.
+		if covered {
 			for _, h := range row.QuotaHistory {
 				if h.ID == id && len(h.Trend) != 0 {
 					last := h.Trend[len(h.Trend)-1]
 					if recordedReplay && (!last.at.After(row.Usage.ObservedAt) || h.matchesLatestWindow(window)) {
 						continue
 					}
-					consider(Window{ID: h.ID, Minutes: h.Minutes, Used: last.used, ResetsAt: h.latestReset()}, last.at)
+					consider(rememberedQuotaPeriod{Window: Window{ID: h.ID, Minutes: h.Minutes, Used: last.used, ResetsAt: h.latestReset()}, at: last.at})
 				}
 			}
 		}

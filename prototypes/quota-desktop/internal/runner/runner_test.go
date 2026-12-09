@@ -42,8 +42,6 @@ func TestAccountReadOptsIntoNativeProjections(t *testing.T) {
 	t.Setenv("KAE_CLAUDE_PREVIOUS_VERIFIED", "0")
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
 	t.Setenv("KAE_QUOTA_APP_SERVER_RECEIPT", "0")
-	t.Setenv("KAE_LS_GLOBAL_SELECTION", "0")
-	t.Setenv("KAE_ACCOUNT_DECISIONS", "0")
 	t.Setenv("KAE_QUOTA_OVERVIEW_HISTORY", "0")
 	binary, err := os.Executable()
 	if err != nil {
@@ -63,7 +61,7 @@ func TestAccountReadOptsIntoNativeProjections(t *testing.T) {
 			defer cancel()
 			result, err := ReadCommand(ctx, ReadRequest{Binary: binary, Args: args})
 			if err != nil || strings.TrimSpace(string(result.Stdout)) != `{"schema_version":1,"accounts":[]}` {
-				t.Fatalf("account read did not use the compatible opt-in: %+v, %v", result, err)
+				t.Fatalf("account read did not request its projections: %+v, %v", result, err)
 			}
 		})
 	}

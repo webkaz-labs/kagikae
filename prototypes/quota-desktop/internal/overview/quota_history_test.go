@@ -28,9 +28,9 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	a.live, a.Japanese = true, true
 	row := inventory.accounts[0]
 	remembered := rememberClaudePeriods(row, Account{}, now)
-	if len(remembered) != 1 || remembered[0].Used != 50 || !remembered[0].ResetsAt.Equal(latestReset) ||
-		!row.QuotaHistory[0].ResetsAt.Equal(reset) {
-		t.Fatalf("the decoder did not keep the last observation's reset separate from the forecast bound: %+v", remembered)
+	if len(remembered) != 0 || !row.QuotaHistory[0].ResetsAt.Equal(reset) ||
+		!row.QuotaHistory[0].latestReset().Equal(latestReset) {
+		t.Fatalf("the decoder did not keep saved forecast history independent from previous-period selection: %+v", row)
 	}
 	view := ui.NewTesterWith(func(c *ui.Context) { a.quotaDetail(c, row, now, true) }, 320, 220,
 		ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
@@ -52,6 +52,12 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	replayed, hasReplay := view.AccessByRole(ui.RoleHeading, "7d · "+a.quotaCapacity(row.Usage.Windows[0], true))
 	if !hasReplay || replayed.Description != "" || !view.HasText("7d · 50% 使用") {
 		t.Fatalf("show saved history without a second point at cache probe time: %+v, %v", replayed, view.Texts())
+	}
+
+	row.Usage.Windows[0].Used = 49
+	remembered = rememberClaudePeriods(row, Account{}, now)
+	if len(remembered) != 1 || remembered[0].Used != 50 || !remembered[0].ResetsAt.Equal(latestReset) {
+		t.Fatalf("newer history did not qualify the older replay for the covered period: %+v", remembered)
 	}
 
 	a.Accounts = inventory.accounts

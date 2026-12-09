@@ -800,7 +800,7 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 func TestCursorOverviewShowsExpiryOnlyForStaleSavedCredential(t *testing.T) {
 	a := testApp()
 	a.live = true
-	a.Accounts = []Account{{Tool: "cursor", Name: "main", ReloginBy: testNow.Add(-time.Minute)}}
+	a.Accounts = []Account{{Tool: "cursor", Name: "main", ReloginBy: testNow.Add(-time.Minute), ReloginWarningStore: reloginWarningSavedCredential}}
 	for _, state := range []string{"stale", "expiring", "ok", ""} {
 		a.Accounts[0].Credential = state
 		tt := ui.NewTester(a.View, 450, 500)
@@ -1039,6 +1039,7 @@ func manyAccountRows() []Account {
 			}
 			row := demo(testNow)[0]
 			row.Tool, row.Name, row.Active = tool, name, i == 0
+			row.cliSelection = nil
 			row.Usage = cloneReading(row.Usage)
 			rows = append(rows, row)
 		}
@@ -1461,7 +1462,7 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			usage := a.Accounts[0].Usage
 			a.Accounts = nil
 			for _, name := range neighbors {
-				row := Account{Tool: "claude", Name: name, Usage: usage, Credential: "ok", GlobalMode: "shared"}
+				row := Account{Tool: "claude", Name: name, Usage: usage, Credential: "ok", GlobalMode: "shared", ReloginWarningStore: reloginWarningSavedCredential}
 				if name == "main2" {
 					row.Credential, row.ReloginBy = "expiring", deadline
 					row.Active, row.GlobalMode = true, "shared"
@@ -1469,6 +1470,7 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 				a.Accounts = append(a.Accounts, row)
 			}
 			a.Accounts = append(a.Accounts, filler...)
+			setFixtureSwitchSelection(a.Accounts, "claude", "main2", switchShared)
 			a.reconcile()
 			badge := a.text("savedAuthCompactDeadline") + " 12/06"
 			const name = "main2"

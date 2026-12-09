@@ -15,8 +15,8 @@ type cliSelection struct {
 	known  bool
 }
 
-// indexGlobalSelections accepts one entry for each listed tool, each naming
-// a listed account unless the CLI could not decide.
+// indexGlobalSelections validates reported decisions. A tool without an entry
+// has no decision.
 func indexGlobalSelections(entries []globalSelection, accounts [][2]string) (map[string]cliSelection, bool) {
 	listedTools := map[string]bool{}
 	for _, key := range accounts {
@@ -46,7 +46,7 @@ func indexGlobalSelections(entries []globalSelection, accounts [][2]string) (map
 		}
 		index[entry.Tool] = selection
 	}
-	return index, len(index) == len(listedTools)
+	return index, true
 }
 
 func accountKeys[T any](rows []T, key func(T) [2]string) [][2]string {
@@ -59,16 +59,14 @@ func accountKeys[T any](rows []T, key func(T) [2]string) [][2]string {
 
 func (row *Account) setCLISelection(index map[string]cliSelection) {
 	row.cliSelection = nil
-	if index != nil {
-		selection := index[row.Tool]
+	if selection, ok := index[row.Tool]; ok {
 		row.cliSelection = &selection
 	}
 }
 
-// cliSwitchSelection reports the CLI's selection when every row of the tool
-// carries the same one. Rows from an older CLI leave the choice to the caller;
-// rows from different reports agree on no selection.
-func cliSwitchSelection(rows []Account, tool string) (target switchTarget, known, decided bool) {
+// recordedSwitchSelection reports the CLI's selection when every row of the tool
+// carries the same known decision.
+func recordedSwitchSelection(rows []Account, tool string) (switchTarget, bool) {
 	var first *cliSelection
 	for i := range rows {
 		row := &rows[i]
@@ -76,16 +74,16 @@ func cliSwitchSelection(rows []Account, tool string) (target switchTarget, known
 			continue
 		}
 		if row.cliSelection == nil {
-			return switchTarget{}, false, false
+			return switchTarget{}, false
 		}
 		if first == nil {
 			first = row.cliSelection
 		} else if *first != *row.cliSelection {
-			return switchTarget{}, false, true
+			return switchTarget{}, false
 		}
 	}
 	if first == nil {
-		return switchTarget{}, false, false
+		return switchTarget{}, false
 	}
-	return first.target, first.known, true
+	return first.target, first.known
 }

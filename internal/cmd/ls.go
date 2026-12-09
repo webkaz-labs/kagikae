@@ -25,9 +25,9 @@ type lsReport struct {
 	Accounts          []accountItem `json:"accounts"`
 	SharedClaudeUsage *usageJSON    `json:"shared_claude_usage,omitempty"`
 	ordinaryClaudeLoginEstimate
-	Profiles        []profileStatus         `json:"profiles"`
-	GlobalIsolated  *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
-	GlobalSelection *[]globalSelection      `json:"global_selection,omitempty"`
+	Profiles        []profileStatus        `json:"profiles"`
+	GlobalIsolated  []globalIsolatedStatus `json:"global_isolated"`
+	GlobalSelection []globalSelection      `json:"global_selection"`
 }
 
 func finishClaudeLoginObservations(items []accountItem, now time.Time, timing bool) {
@@ -39,12 +39,21 @@ func finishClaudeLoginObservations(items []accountItem, now time.Time, timing bo
 
 func finishAccountQuota(items []accountItem, now time.Time) {
 	for i := range items {
-		items[i].Usage = items[i].Usage.withoutFutureQuotaEvidence(now).withCurrentStatuslineFallback(now)
-		items[i].QuotaPreviousPeriods = slices.DeleteFunc(items[i].QuotaPreviousPeriods, func(period quotaPreviousPeriod) bool {
+		item := &items[i]
+		item.Usage = item.Usage.withoutFutureQuotaEvidence(now).withCurrentStatuslineFallback(now)
+		if item.capturedAt.After(now) {
+			item.QuotaPreviousPeriods = nil
+			continue
+		}
+		periods := item.QuotaPreviousPeriods
+		futureEvidence := slices.ContainsFunc(periods, func(period quotaPreviousPeriod) bool {
+			return period.ObservedAt.After(now)
+		})
+		item.QuotaPreviousPeriods = slices.DeleteFunc(periods, func(period quotaPreviousPeriod) bool {
 			return !period.usableAt(now)
 		})
-		if len(items[i].QuotaPreviousPeriods) == 0 && !items[i].QuotaPreviousPeriodsProjected {
-			items[i].QuotaPreviousPeriods = nil
+		if futureEvidence && len(item.QuotaPreviousPeriods) == 0 {
+			item.QuotaPreviousPeriods = nil
 		}
 	}
 }
@@ -321,11 +330,6 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	}
 	includeHistory := app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
 	app.projectAccountQuotaHistory(ctx, items, captured, usages, previousCache, now, accountQuotaHistoryOptions{generation: includeHistory, trend: includeHistory && cachedOnly, listingPace: true})
-	if includeHistory && cachedOnly && app.Env.Getenv(constants.QuotaRoughForecastEnv) == "1" {
-		for i := range items {
-			addHistoricalRoughForecasts(items[i].QuotaHistory)
-		}
-	}
 	return items, st, shared, nil
 }
 

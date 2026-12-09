@@ -15,15 +15,15 @@ func TestSavedCredentialWarningFollowsCLIStore(t *testing.T) {
 		isolated string
 		want     string
 	}{
-		{"new CLI managed login", reloginWarningManagedLogin, selected, "shared", "", ""},
-		{"new CLI without a managed login timestamp", reloginWarningManagedLogin, time.Time{}, "shared", "", "stale"},
-		{"new CLI managed login beside another isolated account", reloginWarningManagedLogin, selected, "isolated", "side", ""},
-		{"new CLI saved credential with unknown selection", reloginWarningSavedCredential, selected, "unknown", "", "stale"},
-		{"new CLI saved credential for the isolated home", reloginWarningSavedCredential, selected, "isolated", "main", "stale"},
-		{"old CLI managed login", "", selected, "shared", "", ""},
-		{"old CLI managed login with unknown selection", "", selected, "unknown", "", ""},
-		{"old CLI isolated home", "", selected, "isolated", "main", "stale"},
-		{"old CLI without managed login", "", time.Time{}, "shared", "", "stale"},
+		{"CLI managed login", reloginWarningManagedLogin, selected, "shared", "", ""},
+		{"managed warning without a timestamp", reloginWarningManagedLogin, time.Time{}, "shared", "", ""},
+		{"CLI managed login beside another isolated account", reloginWarningManagedLogin, selected, "isolated", "side", ""},
+		{"CLI saved credential with unknown selection", reloginWarningSavedCredential, selected, "unknown", "", "stale"},
+		{"CLI saved credential for the isolated home", reloginWarningSavedCredential, selected, "isolated", "main", "stale"},
+		{"missing decision with managed login", "", selected, "shared", "", ""},
+		{"missing decision with unknown selection", "", selected, "unknown", "", ""},
+		{"missing decision for isolated home", "", selected, "isolated", "main", ""},
+		{"missing decision without managed login", "", time.Time{}, "shared", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			row := Account{
@@ -46,7 +46,7 @@ func TestReloginWarningStoreDecoding(t *testing.T) {
 		{"managed login", "claude", login + `,"relogin_warning_store":"managed_login"`, reloginWarningManagedLogin, true},
 		{"managed login without timestamp", "claude", `"relogin_warning_store":"managed_login"`, "", true},
 		{"saved credential", "codex", `"relogin_warning_store":"saved_credential"`, reloginWarningSavedCredential, true},
-		{"old CLI", "claude", login, "", true},
+		{"omitted store", "claude", login, "", true},
 		{"managed login for another tool", "codex", `"relogin_warning_store":"managed_login"`, "", false},
 		{"unknown store", "claude", login + `,"relogin_warning_store":"ordinary"`, "", false},
 		// The CLI judged the store with a login the client discards.
@@ -66,7 +66,7 @@ func TestReloginWarningStoreDecoding(t *testing.T) {
 				frame := `{"schema_version":1,"event":"snapshot","phase":"` + phase + `","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":[{"tool":"` + tc.tool + `","account":"main","active":true,"state":` + state + `,` + tc.fields + `}]}`
 				snapshot, err := decodeQuota([]byte(frame))
 				// A baseline precedes the CLI's managed-login lookup.
-				valid := tc.valid && (phase == "complete" || tc.want == "" && tc.name == "old CLI")
+				valid := tc.valid && (phase == "complete" || tc.want == "" && tc.name == "omitted store")
 				if (err == nil) != valid || valid && snapshot.Accounts[0].ReloginWarningStore != tc.want {
 					t.Fatalf("%s store = %+v, %v; want %q valid=%t", phase, snapshot.Accounts, err, tc.want, valid)
 				}
@@ -100,7 +100,7 @@ func TestOlderClaudeLoginResponseKeepsItsWarningStore(t *testing.T) {
 		name, oldMode, oldIsolated, oldStore, newMode, newIsolated, want string
 	}{
 		{"same shared selection", "shared", "", reloginWarningManagedLogin, "shared", "", ""},
-		{"shared to isolated", "shared", "", reloginWarningManagedLogin, "isolated", "main", "stale"},
+		{"shared to isolated", "shared", "", reloginWarningManagedLogin, "isolated", "main", ""},
 		{"isolated to shared", "isolated", "main", reloginWarningSavedCredential, "shared", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -156,6 +156,8 @@ func TestBaselineRetainsWarningStoreWithItsLogin(t *testing.T) {
 			}, side}
 			side.IsolatedAccount = tc.isolated
 			rows := []Account{{Tool: "claude", Name: "main", Active: true, GlobalMode: "isolated", IsolatedAccount: tc.isolated, QuotaGeneration: registration}, side}
+			setFixtureSwitchSelection(a.Accounts, "claude", "side", switchIsolated)
+			setFixtureSwitchSelection(rows, "claude", tc.isolated, switchIsolated)
 			a.retainUnprobedWatchAuthentication(rows, "", true, false)
 			if !rows[0].SharedConfigLoginAt.Equal(tc.wantLogin) || rows[0].ReloginWarningStore != tc.wantStore {
 				t.Fatalf("baseline row = %+v, want login %v store %q", rows[0], tc.wantLogin, tc.wantStore)

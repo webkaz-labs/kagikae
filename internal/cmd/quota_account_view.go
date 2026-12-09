@@ -35,9 +35,8 @@ type quotaAccountView struct {
 	FileUpdatedAt       time.Time                   `json:"file_updated_at,omitzero"`
 	Windows             []quotaAccountWindow        `json:"windows"`
 
-	QuotaGeneration               string                `json:"quota_generation,omitempty"`
-	QuotaPreviousPeriods          []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
-	QuotaPreviousPeriodsProjected bool                  `json:"quota_previous_periods_projected,omitempty"`
+	QuotaGeneration      string                `json:"quota_generation,omitempty"`
+	QuotaPreviousPeriods []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
 }
 
 type quotaAccountWindow struct {
@@ -93,7 +92,7 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 	ctx = secret.WithReadCache(ctx)
 	cache, _ := app.loadDisplayUsageCache(ctx)
 	var previousCache usageCache
-	projectPrevious := !forPick && tool == constants.ToolClaude && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
+	projectPrevious := !forPick && tool == constants.ToolClaude
 	if projectPrevious {
 		previousCache.Entries = slices.Clone(cache.Entries)
 	}
@@ -102,10 +101,11 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 	credentials := app.capturedCredentialStates(ctx, captured)
 	report.EvaluatedAt = app.Now().UTC()
 	var history map[quotaHistoryOwner][2]quotaPreviousPeriod
+	var historyReadable bool
 	if projectPrevious {
 		stored, err := readQuotaHistory(app.quotaHistoryFile(), report.EvaluatedAt)
-		projectPrevious = err == nil
-		if projectPrevious {
+		historyReadable = err == nil
+		if historyReadable {
 			history = previousClaudePeriods(stored.Samples, report.EvaluatedAt)
 		}
 	}
@@ -123,8 +123,10 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 			for _, window := range row.Windows {
 				usage.Windows = append(usage.Windows, usagelimit.Window{ID: window.ID})
 			}
-			row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, views[key].statuslineResets, usage, report.EvaluatedAt, false, true)
-			row.QuotaGeneration, row.QuotaPreviousPeriodsProjected = generation, true
+			row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, views[key].statuslineResets, usage, report.EvaluatedAt, false, historyReadable)
+			if row.QuotaPreviousPeriods != nil {
+				row.QuotaGeneration = generation
+			}
 		}
 		report.Accounts = append(report.Accounts, row)
 	}

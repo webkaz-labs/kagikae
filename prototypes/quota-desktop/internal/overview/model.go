@@ -77,10 +77,9 @@ type Account struct {
 	QuotaHistory         quotaOverviewHistory `json:"quota_history,omitempty"`
 	QuotaPreviousPeriods quotaPreviousPeriods `json:"quota_previous_periods,omitzero"`
 
-	QuotaPreviousPeriodsProjected bool            `json:"quota_previous_periods_projected,omitempty"`
-	QuotaGeneration               quotaRecordTime `json:"quota_generation,omitzero"`
-	rememberedPeriods             []rememberedQuotaPeriod
-	quotaRefreshProjection        bool
+	QuotaGeneration        quotaRecordTime `json:"quota_generation,omitzero"`
+	rememberedPeriods      []rememberedQuotaPeriod
+	quotaRefreshProjection bool
 }
 
 // A scheduled watch checks the managed server every ten minutes. Allow one
@@ -108,11 +107,13 @@ func demo(now time.Time) []Account {
 			{ID: "seven_day", Used: long, Minutes: 10080, ResetsAt: now.Add(3*24*time.Hour + 4*time.Hour)},
 		}}
 	}
+	claude := &cliSelection{target: switchTarget{Tool: "claude", Account: "main"}, known: true}
+	codex := &cliSelection{target: switchTarget{Tool: "codex", Account: "main"}, known: true}
 	return []Account{
-		{Tool: "claude", Name: "main", Active: true, Usage: read(2*time.Minute, 16, 95)},
-		{Tool: "claude", Name: "side", Usage: read(22*time.Minute, 82, 41)},
-		{Tool: "codex", Name: "main", Active: true, Usage: read(time.Minute, 34, 62)},
-		{Tool: "codex", Name: "side", Usage: read(4*time.Minute, 100, 24)},
+		{Tool: "claude", Name: "main", Active: true, cliSelection: claude, Usage: read(2*time.Minute, 16, 95)},
+		{Tool: "claude", Name: "side", cliSelection: claude, Usage: read(22*time.Minute, 82, 41)},
+		{Tool: "codex", Name: "main", Active: true, cliSelection: codex, Usage: read(time.Minute, 34, 62)},
+		{Tool: "codex", Name: "side", cliSelection: codex, Usage: read(4*time.Minute, 100, 24)},
 		{Tool: "cursor", Name: "main"},
 	}
 }

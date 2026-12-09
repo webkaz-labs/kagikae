@@ -904,14 +904,6 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 		if code != constants.ExitOK || !strings.Contains(raw, "5h 15% · previous reading") || strings.Contains(raw, "5h -") || !strings.Contains(raw, "7d 29%") {
 			t.Fatalf("local watch text lost the verified previous window: exit=%d output=%s", code, raw)
 		}
-		previousEnv := app.Env.Getenv
-		app.Env.Getenv = func(key string) string {
-			if key == constants.QuotaPreviousPeriodsEnv {
-				return "1"
-			}
-			return previousEnv(key)
-		}
-		t.Cleanup(func() { app.Env.Getenv = previousEnv })
 		code, raw = captureStdout(t, func() int {
 			ticks := make(chan time.Time)
 			close(ticks)
@@ -922,7 +914,7 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 			t.Fatalf("local watch JSON: exit=%d output=%s err=%v", code, raw, err)
 		}
 		row := snapshot.Accounts[0]
-		if row.Usage == nil || len(row.Usage.Conflicts) != 1 || len(row.QuotaPreviousPeriods) != 0 || len(row.Forecasts) != 0 {
+		if row.Usage == nil || len(row.Usage.Conflicts) != 1 || row.QuotaPreviousPeriods == nil || len(row.QuotaPreviousPeriods) != 0 || len(row.Forecasts) != 0 {
 			t.Fatalf("history changed JSON conflict or forecast: %+v", row)
 		}
 	})

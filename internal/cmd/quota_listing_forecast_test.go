@@ -13,14 +13,17 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-func TestQuotaWatchRoughForecastIsSeparatelyOptedIn(t *testing.T) {
-	for _, mode := range []string{"legacy", "enabled", "no estimate"} {
-		t.Run(mode, func(t *testing.T) {
-			env := map[string]string{constants.QuotaForecastTrendEnv: "1", constants.QuotaOverviewHistoryEnv: "1"}
-			if mode != "legacy" {
-				env[constants.QuotaRoughForecastEnv] = "1"
-			}
-			app := testApp(t, env)
+func TestQuotaWatchEmitsOnlyUsableRoughForecasts(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		used float64
+		want bool
+	}{
+		{"increasing pace", 65, true},
+		{"flat pace", 55, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, map[string]string{constants.QuotaForecastTrendEnv: "1", constants.QuotaOverviewHistoryEnv: "1"})
 			captured := app.Now().UTC()
 			quotaTestCapture(t, app, constants.ToolClaude, "main", "", credentialArtifactName(constants.ToolClaude))
 			now := captured.Add(time.Hour)
@@ -36,12 +39,8 @@ func TestQuotaWatchRoughForecastIsSeparatelyOptedIn(t *testing.T) {
 			if err := writeQuotaHistory(app.quotaHistoryFile(), &history, now); err != nil {
 				t.Fatal(err)
 			}
-			used := float64(65)
-			if mode == "no estimate" {
-				used = 55
-			}
 			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolClaude, used, reset, false)))}, nil
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolClaude, tc.used, reset, false)))}, nil
 			})}
 			ticks := make(chan time.Time)
 			close(ticks)
@@ -59,19 +58,12 @@ func TestQuotaWatchRoughForecastIsSeparatelyOptedIn(t *testing.T) {
 				if forecast.State != constants.ForecastInsufficientHistory || forecast.SecondsToLimit != nil || len(forecast.Trend) != 2 {
 					t.Fatalf("primary forecast or trend changed: %s", wire)
 				}
-				switch mode {
-				case "legacy":
-					if forecast.Rough != nil || strings.Contains(wire, `"rough":`) {
-						t.Fatalf("legacy client got an unknown field: %s", wire)
-					}
-				case "enabled":
+				if tc.want {
 					if forecast.Rough == nil || !forecast.Rough.LimitAt.Equal(now.Add(35*time.Minute)) || !forecast.Rough.ResetAt.Equal(reset) {
-						t.Fatalf("opted-in consumer did not get a response-anchored estimate: %s", wire)
+						t.Fatalf("missing response-anchored estimate: %s", wire)
 					}
-				default:
-					if forecast.Rough == nil || !forecast.Rough.ResetAt.IsZero() || !forecast.Rough.LimitAt.IsZero() {
-						t.Fatalf("opted-in consumer needs explicit no rough estimate: %s", wire)
-					}
+				} else if forecast.Rough != nil || strings.Contains(wire, `"rough":`) {
+					t.Fatalf("forecast without increasing pace emitted a rough estimate: %s", wire)
 				}
 			}
 		})

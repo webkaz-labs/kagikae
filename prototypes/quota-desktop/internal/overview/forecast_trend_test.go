@@ -97,23 +97,24 @@ func TestQuotaDetailsShowObservedTrendWithoutAnETA(t *testing.T) {
 	}
 }
 
-func TestRoughQuotaOutlook(t *testing.T) {
+func TestRoughQuotaOutlookLabel(t *testing.T) {
 	a := testApp()
 	last := forecastTrendPoint{at: testNow, used: 20}
 	for _, tc := range []struct {
-		name, state, want string
-		first             forecastTrendPoint
-		resetAfter        time.Duration
+		name, state, want      string
+		resetAfter, limitAfter time.Duration
 	}{
-		{"reset first", "insufficient_history", "Rough pace · reset first", forecastTrendPoint{at: testNow.Add(-10 * time.Minute), used: 10}, time.Hour},
-		{"rounding keeps limit before reset", "insufficient_history", "Rough limit · 1h20m", forecastTrendPoint{at: testNow.Add(-10 * time.Minute), used: 10}, 85 * time.Minute},
-		{"flat", "insufficient_history", "", forecastTrendPoint{at: testNow.Add(-10 * time.Minute), used: 20}, 2 * time.Hour},
-		{"samples close together", "insufficient_history", "", forecastTrendPoint{at: testNow.Add(-4 * time.Minute), used: 10}, 2 * time.Hour},
-		{"numeric estimate takes precedence", "numeric", "", forecastTrendPoint{at: testNow.Add(-10 * time.Minute), used: 10}, 2 * time.Hour},
+		{"reset first", "insufficient_history", "Rough pace · reset first", time.Hour, 0},
+		{"rounding keeps limit before reset", "insufficient_history", "Rough limit · 1h20m", 85 * time.Minute, 80 * time.Minute},
+		{"numeric estimate takes precedence", "numeric", "", 2 * time.Hour, time.Hour},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := Forecast{State: tc.state, ResetsAt: testNow.Add(tc.resetAfter)}
-			got, _ := a.roughQuotaOutlook(forecastTrend{tc.first, last}, f, testNow)
+			f.Rough.ResetAt = f.ResetsAt
+			if tc.limitAfter != 0 {
+				f.Rough.LimitAt = testNow.Add(tc.limitAfter)
+			}
+			got, _ := a.roughQuotaOutlook(forecastTrend{{at: testNow.Add(-10 * time.Minute), used: 10}, last}, f, testNow)
 			if got != tc.want {
 				t.Fatalf("rough estimate = %q, want %q", got, tc.want)
 			}
@@ -121,7 +122,7 @@ func TestRoughQuotaOutlook(t *testing.T) {
 	}
 }
 
-func TestRoughQuotaOutlookUsesCLIResultAndDistinguishesAbsence(t *testing.T) {
+func TestRoughQuotaOutlookRequiresUsableCLIResult(t *testing.T) {
 	a := testApp()
 	now := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)
 	trend := forecastTrend{{at: now.Add(-10 * time.Minute), used: 10}, {at: now, used: 20}}
@@ -129,13 +130,15 @@ func TestRoughQuotaOutlookUsesCLIResultAndDistinguishesAbsence(t *testing.T) {
 		name, wire, want string
 		after            time.Duration
 	}{
-		{"older CLI fallback", "", "Rough pace · reset first", 0},
+		{"missing rough estimate", "", "", 0},
 		{"CLI withheld estimate", `{}`, "", 0},
-		{"null never counts as absent", `null`, "", 0},
-		{"invalid CLI estimate does not fall back", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"invalid"}`, "", 0},
+		{"null estimate", `null`, "", 0},
+		{"invalid CLI estimate", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"invalid"}`, "", 0},
 		{"CLI estimate and reset bound", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"2026-11-17T00:10:00Z"}`, "Rough limit · 10m", 0},
 		{"CLI estimate expires", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"2026-11-17T00:10:00Z"}`, "", 10 * time.Minute},
 		{"CLI reset-first expires at bound", `{"reset_at":"2026-11-17T00:30:00Z"}`, "", 30 * time.Minute},
+		{"reset after forecast window", `{"reset_at":"2026-11-17T01:30:00Z"}`, "", 0},
+		{"before latest observation", `{"reset_at":"2026-11-17T00:30:00Z"}`, "", -time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var f Forecast
@@ -155,14 +158,14 @@ func TestRoughQuotaOutlookUsesCLIResultAndDistinguishesAbsence(t *testing.T) {
 
 func TestQuotaDetailRoughOutlookExpires(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		used  int
-		age   time.Duration
-		label string
-		after string
+		name       string
+		used       int
+		age, limit time.Duration
+		label      string
+		after      string
 	}{
-		{"projected limit", 96, 140 * time.Second, "概算 · 上限まで <5m", "5h · 残り 4%"},
-		{"reading becomes stale for rough outlook", 85, readingFreshness - 10*time.Second, "概算 · 上限まで 20m", "5h · 85% 使用"},
+		{"projected limit", 96, 140 * time.Second, 150 * time.Second, "概算 · 上限まで <5m", "5h · 残り 4%"},
+		{"reading becomes stale for rough outlook", 85, readingFreshness - 10*time.Second, 30 * time.Minute, "概算 · 上限まで 20m", "5h · 85% 使用"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			trend := fmt.Sprintf(`[{"observed_at":"2026-11-16T23:50:00Z","used_percent":80},{"observed_at":"2026-11-17T00:00:00Z","used_percent":%d}]`, tc.used)
@@ -171,6 +174,7 @@ func TestQuotaDetailRoughOutlookExpires(t *testing.T) {
 			account.Usage.Windows[0].Used = float64(tc.used)
 			f := &account.Forecasts[0]
 			f.State, f.SecondsToLimit = "insufficient_history", nil
+			f.Rough = roughForecast{ResetAt: f.ResetsAt, LimitAt: snapshot.ObservedAt.Add(tc.limit)}
 			a := testApp()
 			a.Japanese, a.collectionState = true, "collecting"
 			a.applyQuota(snapshot)

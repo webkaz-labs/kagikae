@@ -9,21 +9,14 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-func addHistoricalRoughForecasts(forecasts []usagelimit.Forecast) {
-	for i := range forecasts {
-		rough := forecasts[i].RoughEstimate()
-		forecasts[i].Rough = &rough
-	}
-}
-
-func (snapshot *quotaSnapshot) addRoughForecasts() {
+func (snapshot *quotaSnapshot) addLiveRoughForecasts() {
 	for _, row := range snapshot.Accounts {
 		for i := range row.Forecasts {
 			f := &row.Forecasts[i]
-			rough := roughForecastForResponse(row, *f, snapshot.ObservedAt)
-			f.Rough = &rough
+			if rough := roughForecastForResponse(row, *f, snapshot.ObservedAt); !rough.ResetAt.IsZero() {
+				f.Rough = &rough
+			}
 		}
-		addHistoricalRoughForecasts(row.QuotaHistory)
 	}
 }
 

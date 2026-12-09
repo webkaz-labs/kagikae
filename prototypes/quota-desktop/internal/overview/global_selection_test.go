@@ -5,6 +5,19 @@ import (
 	"time"
 )
 
+func setFixtureSwitchSelection(rows []Account, tool, account string, mode switchMode) {
+	decision := &cliSelection{}
+	if account != "" {
+		decision.target = switchTarget{Tool: tool, Account: account, Mode: mode}
+		decision.known = true
+	}
+	for i := range rows {
+		if rows[i].Tool == tool {
+			rows[i].cliSelection = decision
+		}
+	}
+}
+
 func TestRecordedSwitchSelectionFollowsCLI(t *testing.T) {
 	shared := &cliSelection{switchTarget{Tool: "claude", Account: "main"}, true}
 	isolated := &cliSelection{switchTarget{Tool: "claude", Account: "side", Mode: switchIsolated}, true}
@@ -15,12 +28,12 @@ func TestRecordedSwitchSelectionFollowsCLI(t *testing.T) {
 		want       switchTarget
 		known      bool
 	}{
-		{"new CLI shared", shared, shared, shared.target, true},
-		{"new CLI isolated", isolated, isolated, isolated.target, true},
-		{"new CLI unknown", unknown, unknown, switchTarget{}, false},
+		{"CLI shared", shared, shared, shared.target, true},
+		{"CLI isolated", isolated, isolated, isolated.target, true},
+		{"CLI unknown", unknown, unknown, switchTarget{}, false},
 		{"rows from different reports", shared, isolated, switchTarget{}, false},
-		{"old CLI", nil, nil, shared.target, true},
-		{"rows partly from an old CLI", isolated, nil, shared.target, true},
+		{"missing decision", nil, nil, switchTarget{}, false},
+		{"decision missing from one row", isolated, nil, switchTarget{}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The recorded fields alone select the shared main account.
@@ -49,12 +62,17 @@ func TestGlobalSelectionDecoding(t *testing.T) {
 		{"unknown with an account", `[{"tool":"claude","mode":"unknown","account":"main"}]`, switchTarget{}, false, false},
 		{"unlisted account", `[{"tool":"claude","mode":"shared","account":"alt"}]`, switchTarget{}, false, false},
 		{"unlisted tool", `[{"tool":"claude","mode":"shared","account":"main"},{"tool":"codex","mode":"unknown"}]`, switchTarget{}, false, false},
-		{"missing tool", `[]`, switchTarget{}, false, false},
+		{"missing tool", `[]`, switchTarget{}, false, true},
+		{"omitted decisions", "", switchTarget{}, false, true},
 		{"duplicate tool", `[{"tool":"claude","mode":"unknown"},{"tool":"claude","mode":"unknown"}]`, switchTarget{}, false, false},
 		{"unknown mode", `[{"tool":"claude","mode":"bound","account":"main"}]`, switchTarget{}, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			listing := `{"schema_version":1,"global_isolated":[],"accounts":` + accounts + `,"global_selection":` + tc.selection + `}`
+			selection := ""
+			if tc.selection != "" {
+				selection = `,"global_selection":` + tc.selection
+			}
+			listing := `{"schema_version":1,"global_isolated":[],"accounts":` + accounts + selection + `}`
 			result, err := decodeAccountInventory([]byte(listing))
 			if (err == nil) != tc.valid {
 				t.Fatalf("listing error = %v, want valid=%t", err, tc.valid)
@@ -70,9 +88,16 @@ func TestGlobalSelectionDecoding(t *testing.T) {
 					state = `"sampled"`
 				}
 				rows := `[{"tool":"claude","account":"main","active":true,"state":` + state + `,"forecasts":[]},{"tool":"claude","account":"side","active":false,"state":` + state + `,"forecasts":[]}]`
-				frame := `{"schema_version":1,"event":"snapshot","phase":"` + phase + `","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":` + rows + `,"global_selection":` + tc.selection + `}`
-				if _, err := decodeQuota([]byte(frame)); (err == nil) != tc.valid {
+				frame := `{"schema_version":1,"event":"snapshot","phase":"` + phase + `","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":` + rows + selection + `}`
+				snapshot, err := decodeQuota([]byte(frame))
+				if (err == nil) != tc.valid {
 					t.Fatalf("%s error = %v, want valid=%t", phase, err, tc.valid)
+				}
+				if tc.valid {
+					index, _ := snapshot.selections()
+					if got := index["claude"]; got.target != tc.want || got.known != tc.known {
+						t.Fatalf("%s selection = %+v, want %+v known=%t", phase, got, tc.want, tc.known)
+					}
 				}
 			}
 		})
@@ -121,7 +146,7 @@ func TestAuthoritativeSelectionDifferenceRevalidatesWatchInventory(t *testing.T)
 		want bool
 	}{
 		{"same decision", &unchanged, false},
-		{"older CLI without decision", nil, false},
+		{"missing decision", nil, false},
 		{"explicitly unknown", &cliSelection{}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

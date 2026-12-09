@@ -350,9 +350,11 @@ func (a *App) applySwitchPlan(inline bool) {
 		row.Active = false
 		row.GlobalMode = "unknown"
 		row.IsolatedAccount = ""
+		row.cliSelection = nil
 		row.Credential = ""
 		row.managedLogin = codexLoginObservation{}
 		row.SharedLoginObservation = nil
+		row.ReloginWarningStore = ""
 		row.ReloginBy = time.Time{}
 		row.Forecasts = nil
 	}

@@ -298,7 +298,7 @@ func previousClaudePeriods(samples []quotaHistorySample, now time.Time) map[quot
 	return result
 }
 
-func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineResets []quotaPreviousPeriod, usage *usageJSON, now time.Time, human, projected bool) []quotaPreviousPeriod {
+func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineResets []quotaPreviousPeriod, usage *usageJSON, now time.Time, human, reconciled bool) []quotaPreviousPeriod {
 	for _, statuslineReset := range statuslineResets {
 		if !statuslineReset.usableAt(now) || statuslineReset.Window.ResetsAt.After(now) {
 			continue
@@ -310,11 +310,11 @@ func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineRese
 	}
 	usage = usage.withCurrentStatuslineFallback(now)
 	var missing []quotaPreviousPeriod
-	if projected {
+	if !human && reconciled {
 		missing = []quotaPreviousPeriod{}
 	}
 	for _, period := range periods {
-		if period.ObservedAt.IsZero() || !projected && period.Window.ResetsAt.IsZero() {
+		if !period.usableAt(now) || human && period.Window.ResetsAt.IsZero() {
 			continue
 		}
 		id := period.Window.ID
@@ -384,34 +384,36 @@ func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountI
 			previous = previousClaudePeriods(history.Samples, now)
 		}
 	}
-	projectedPrevious := !human && historyRead && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
 	for i, acc := range captured {
 		key := quotaHistoryOwner{toolAccount{acc.Tool, acc.Name}, accountGeneration(acc.CapturedAt)}
 		items[i].QuotaHistory = projected[key]
-		periods := withClaudePreviousPeriods(previous[key], cache.previousClaudePeriods(acc, now), now)
-		items[i].QuotaPreviousPeriodsProjected = projectedPrevious && acc.Tool == constants.ToolClaude && key.generation != "" && !acc.CapturedAt.After(now)
-		items[i].QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, usages[key.toolAccount].statuslineResets,
-			items[i].Usage, now, human, items[i].QuotaPreviousPeriodsProjected)
+		if acc.Tool == constants.ToolClaude && key.generation != "" && !acc.CapturedAt.After(now) {
+			periods := withClaudePreviousPeriods(previous[key], cache.previousClaudePeriods(acc, now), now)
+			items[i].QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, usages[key.toolAccount].statuslineResets, items[i].Usage, now, human, historyRead)
+		}
 		if opts.generation || items[i].QuotaPreviousPeriods != nil {
 			items[i].QuotaGeneration = key.generation
 		}
 	}
 }
 
-func (r *quotaSnapshot) addPreviousClaudePeriods(samples []quotaHistorySample, human, projected bool) {
+func (r *quotaSnapshot) addPreviousClaudePeriods(samples []quotaHistorySample, human, historyReadable bool) {
 	if r.clockReversed {
 		return
 	}
 	previous := previousClaudePeriods(samples, r.ObservedAt)
 	for i := range r.Accounts {
 		row := &r.Accounts[i]
-		if row.State == constants.ForecastClockReversed || row.State == constants.QuotaCredentialChanged {
+		if row.Tool != constants.ToolClaude || row.State == constants.ForecastClockReversed || row.State == constants.QuotaCredentialChanged {
+			continue
+		}
+		capturedAt, err := time.Parse(time.RFC3339Nano, row.generation)
+		if err != nil || capturedAt.After(r.ObservedAt) {
 			continue
 		}
 		key := quotaHistoryOwner{toolAccount{row.Tool, row.Account}, row.generation}
 		periods := withClaudePreviousPeriods(previous[key], row.claudePreviousPeriods, r.ObservedAt)
-		row.QuotaPreviousPeriodsProjected = projected && row.Tool == constants.ToolClaude && row.generation != ""
-		row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, row.statuslineResets, row.Usage, r.ObservedAt, human, row.QuotaPreviousPeriodsProjected)
+		row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, row.statuslineResets, row.Usage, r.ObservedAt, human, historyReadable)
 		if row.QuotaPreviousPeriods != nil {
 			row.QuotaGeneration = row.generation
 		}
@@ -481,6 +483,9 @@ func historicalQuotaForecast(tool string, points []usagelimit.Sample) usagelimit
 	forecast.Trend = make([]usagelimit.ForecastPoint, len(segment))
 	for i, sample := range segment {
 		forecast.Trend[i] = usagelimit.ForecastPoint{ObservedAt: sample.At.UTC(), UsedPercent: sample.Window.UsedPercent}
+	}
+	if rough := forecast.RoughEstimate(); !rough.ResetAt.IsZero() {
+		forecast.Rough = &rough
 	}
 	return forecast
 }

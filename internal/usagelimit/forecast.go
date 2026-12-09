@@ -36,7 +36,6 @@ type Forecast struct {
 }
 
 // RoughForecast supplements a warmup or uneven forecast without changing its state.
-// An empty result tells an opted-in consumer that no rough estimate is available.
 type RoughForecast struct {
 	ResetAt time.Time `json:"reset_at,omitzero"`
 	LimitAt time.Time `json:"limit_at,omitzero"`

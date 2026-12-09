@@ -327,13 +327,8 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 	}
 	finishAccountQuota(report.Accounts, app.Now())
 	if opts.Format == formatJSON {
-		if os.Getenv(constants.EnvKaeLsGlobalSelection) == "1" {
-			isolated := globalIsolatedStatuses(app, loaded.st.Synced)
-			report.GlobalIsolated = &isolated
-		}
-		if app.reportsAccountDecisions(opts) {
-			report.setAccountDecisions(loaded)
-		}
+		report.GlobalIsolated = globalIsolatedStatuses(app, loaded.st.Synced)
+		report.setAccountDecisions(loaded.st.Synced)
 		return encodeJSON(report)
 	}
 	printLsReport(app, report, opts)

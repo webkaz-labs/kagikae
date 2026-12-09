@@ -91,14 +91,6 @@ const (
 // directory (rendered by kae mise init / kae pin, read by bare kae use).
 const EnvKaeProfile = "KAE_PROFILE"
 
-// EnvKaeLsGlobalSelection enables global isolation metadata in ls account JSON when set to "1".
-const EnvKaeLsGlobalSelection = "KAE_LS_GLOBAL_SELECTION"
-
-// EnvKaeAccountDecisions set to "1" adds the CLI's account decisions,
-// relogin_warning_store and global_selection, to ls account JSON and quota
-// watch JSON (docs/CLI.md § kae ls Semantics).
-const EnvKaeAccountDecisions = "KAE_ACCOUNT_DECISIONS"
-
 // The store whose health decides an account row's re-login warning.
 const (
 	ReloginWarningStoreSaved   = "saved_credential"

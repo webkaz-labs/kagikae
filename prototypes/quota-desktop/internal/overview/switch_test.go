@@ -51,6 +51,8 @@ func switchApp(t *testing.T, run runner.SwitchRun) *App {
 	a := testApp()
 	a.live = true
 	a.managementCLI = true
+	setFixtureSwitchSelection(a.Accounts, "claude", "", switchShared)
+	setFixtureSwitchSelection(a.Accounts, "codex", "", switchShared)
 	a.ManagementAccount = "codex/side"
 	var err error
 	a.Switcher, err = NewSwitcher(filepath.Join(t.TempDir(), "kae"), run)

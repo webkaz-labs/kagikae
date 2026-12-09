@@ -42,7 +42,7 @@ func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
 			})
 			reader, err := NewReader(a.Switcher.binary, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 				requests <- request
-				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":false},{"tool":"codex","account":"side","active":true}],"global_isolated":[]}`)}, nil
+				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","active":false},{"tool":"codex","account":"side","active":true}],"global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":"side"}]}`)}, nil
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -53,6 +53,7 @@ func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
 			for i := range a.Accounts {
 				a.Accounts[i].setGlobalSelection(map[string]string{})
 			}
+			setFixtureSwitchSelection(a.Accounts, "codex", "main", switchShared)
 			a.chooseFilter("codex")
 			view := ui.NewTester(a.View, 450, 620)
 			if err := view.Click("Make active globally · codex / side"); err != nil {
@@ -62,8 +63,13 @@ func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
 				t.Fatal("the click should show progress in the list while checking")
 			}
 			mainActive, sideActive := !tc.selectionChanged, tc.selectionChanged
+			selected := "main"
+			if tc.selectionChanged {
+				selected = "side"
+			}
 			a.applyQuota(quotaSnapshot{
 				SelectionState: "known", Isolated: &[]isolatedSelection{},
+				Selection: &[]globalSelection{{Tool: "codex", Mode: "shared", Account: selected}},
 				Accounts: []quotaAccount{
 					{Tool: "codex", Name: "main", Active: &mainActive},
 					{Tool: "codex", Name: "side", Active: &sideActive},
@@ -385,8 +391,8 @@ func TestIsolatedSwitchManualReadbackWithoutCollection(t *testing.T) {
 	for _, test := range []struct {
 		name, isolated, wantMode string
 	}{
-		{"current CLI", `,"global_isolated":[{"tool":"codex","account":"side","home":"/fixture/isolated/side"}]`, "isolated"},
-		{"older CLI", "", "unknown"},
+		{"known selection", `,"global_isolated":[{"tool":"codex","account":"side","home":"/fixture/isolated/side"}],"global_selection":[{"tool":"codex","mode":"isolated","account":"side"}]`, "isolated"},
+		{"missing selection", "", "unknown"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
@@ -466,14 +472,14 @@ func TestIsolatedSwitchManualReadbackWithoutCollection(t *testing.T) {
 
 func TestQuickSwitchReadbackSeparatesApplyFromRecordedSelection(t *testing.T) {
 	for _, tc := range []struct {
-		name, anotherActive, globalIsolated, want string
-		partial, unconfirmed                      bool
+		name, anotherActive, globalIsolated, decision, want string
+		partial, unconfirmed                                bool
 	}{
-		{"matches", "false", "[]", "Recorded selection confirmed: codex / side · Global / shared", false, false},
-		{"matches after uncertain apply", "false", "[]", "Recorded selection confirmed: codex / side · Global / shared", false, true},
-		{"different mode", "false", `[{"tool":"codex","account":"side","home":"/fixture/side"}]`, "Recorded selection differs from the switch target: codex / side · Global / isolated", false, false},
-		{"ambiguous shared account", "true", "[]", "Could not verify the recorded selection.", false, false},
-		{"partial inventory", "false", "[]", "Could not verify the recorded selection.", true, false},
+		{"matches", "false", "[]", `"mode":"shared","account":"side"`, "Recorded selection confirmed: codex / side · Global / shared", false, false},
+		{"matches after uncertain apply", "false", "[]", `"mode":"shared","account":"side"`, "Recorded selection confirmed: codex / side · Global / shared", false, true},
+		{"different mode", "false", `[{"tool":"codex","account":"side","home":"/fixture/side"}]`, `"mode":"isolated","account":"side"`, "Recorded selection differs from the switch target: codex / side · Global / isolated", false, false},
+		{"ambiguous shared account", "true", "[]", `"mode":"unknown"`, "Could not verify the recorded selection.", false, false},
+		{"partial inventory", "false", "[]", `"mode":"shared","account":"side"`, "Could not verify the recorded selection.", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := New(false)
@@ -485,7 +491,7 @@ func TestQuickSwitchReadbackSeparatesApplyFromRecordedSelection(t *testing.T) {
 				if !slices.Equal(req.Args, []string{"ls", "account", "--cached-only", "--json"}) {
 					t.Error("unexpected readback command", req.Args)
 				}
-				inventory := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"codex","account":"side","active":true},{"tool":"codex","account":"main","active":%s}],"global_isolated":%s}`, tc.anotherActive, tc.globalIsolated)
+				inventory := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"codex","account":"side","active":true},{"tool":"codex","account":"main","active":%s}],"global_isolated":%s,"global_selection":[{"tool":"codex",%s}]}`, tc.anotherActive, tc.globalIsolated, tc.decision)
 				return runner.ReadResult{Stdout: []byte(inventory), Warning: tc.partial}, nil
 			})
 			view := ui.NewTester(a.View, 360, 600)
@@ -539,14 +545,18 @@ func TestQuickSwitchReadbackWaitsForItsOwnInventoryDuringCollection(t *testing.T
 		if !slices.Equal(req.Args, []string{"ls", "account", "--cached-only", "--json"}) {
 			t.Error("unexpected CLI route", req.Args)
 		}
-		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"side","active":true}],"global_isolated":[]}`)}, nil
+		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"side","active":true}],"global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":"side"}]}`)}, nil
 	})
 	view := ui.NewTester(a.View, 450, 600)
 	if err := view.Click(a.text("quickSwitchCheckLocalSelection")); err != nil {
 		t.Fatal(err)
 	}
 	active := true
-	snapshot := quotaSnapshot{ObservedAt: time.Now().Add(time.Minute), SelectionState: "known", Isolated: &[]isolatedSelection{}, Accounts: []quotaAccount{{Tool: "codex", Name: "main", Active: &active}}}
+	snapshot := quotaSnapshot{
+		ObservedAt: time.Now().Add(time.Minute), SelectionState: "known", Isolated: &[]isolatedSelection{},
+		Selection: &[]globalSelection{{Tool: "codex", Mode: "shared", Account: "main"}},
+		Accounts:  []quotaAccount{{Tool: "codex", Name: "main", Active: &active}},
+	}
 	a.applyQuota(snapshot)
 	if a.quickSwitchReadStatus != "quickSwitchReading" {
 		t.Fatal("scheduled watch update affected the explicit readback")
@@ -1697,21 +1707,25 @@ func TestUnconfirmedSelectionConflictBlocksSwitchApply(t *testing.T) {
 	now := testNow
 	a.Now = func() time.Time { return now }
 	generation := quotaRecordTime{Time: now.Add(-time.Hour)}
-	a.applyAccountInventory(accountResult{
-		accounts: []Account{
-			{Tool: "codex", Name: "main", Active: true, GlobalMode: "shared", Credential: "ok", QuotaGeneration: generation},
-			{Tool: "codex", Name: "side", GlobalMode: "shared", Credential: "ok", QuotaGeneration: generation},
-		}, isolatedSelections: map[string]string{},
-	}, now)
+	rows := []Account{
+		{Tool: "codex", Name: "main", Active: true, GlobalMode: "shared", Credential: "ok", QuotaGeneration: generation},
+		{Tool: "codex", Name: "side", GlobalMode: "shared", Credential: "ok", QuotaGeneration: generation},
+	}
+	setFixtureSwitchSelection(rows, "codex", "main", switchShared)
+	a.applyAccountInventory(accountResult{accounts: rows, isolatedSelections: map[string]string{}}, now)
 	target := switchTarget{Tool: "codex", Account: "side", Mode: switchShared, Restart: true, KeepDesktop: true}
 	a.quickSwitchTarget, a.quickSwitchAuto, a.switchPreviewing = &target, true, true
 	now = now.Add(time.Second)
 	isolation := []isolatedSelection{{Tool: "codex", Account: "main", Home: filepath.Dir(binary)}}
 	active, inactive := true, false
-	a.applyQuota(quotaSnapshot{ObservedAt: now, SelectionState: "known", Isolated: &isolation, Accounts: []quotaAccount{
-		{Tool: "codex", Name: "main", Active: &active, Credential: "ok", QuotaGeneration: generation},
-		{Tool: "codex", Name: "side", Active: &inactive, Credential: "ok", QuotaGeneration: generation},
-	}})
+	a.applyQuota(quotaSnapshot{
+		ObservedAt: now, SelectionState: "known", Isolated: &isolation,
+		Selection: &[]globalSelection{{Tool: "codex", Mode: "isolated", Account: "main"}},
+		Accounts: []quotaAccount{
+			{Tool: "codex", Name: "main", Active: &active, Credential: "ok", QuotaGeneration: generation},
+			{Tool: "codex", Name: "side", Active: &inactive, Credential: "ok", QuotaGeneration: generation},
+		},
+	})
 	if !a.accountInventory.watchConflict || !a.accountInventory.revalidate {
 		t.Fatal("fixture did not leave a selection conflict pending confirmation")
 	}

@@ -30,9 +30,6 @@ const (
 	quotaClaudeStoreReasonEnv     = "KAE_QUOTA_CLAUDE_STORE_REASON"
 	quotaClaudeRevisionReasonEnv  = "KAE_QUOTA_CLAUDE_REVISION_REASON"
 	quotaForecastTrendEnv         = "KAE_QUOTA_FORECAST_TREND"
-	quotaRoughForecastEnv         = "KAE_QUOTA_ROUGH_FORECAST"
-	quotaPreviousPeriodsEnv       = "KAE_QUOTA_PREVIOUS_PERIODS"
-	quotaPreviousProjectionEnv    = "KAE_QUOTA_PREVIOUS_PROJECTION"
 )
 
 const quotaOverviewHistoryEnv = "KAE_QUOTA_OVERVIEW_HISTORY"
@@ -106,19 +103,16 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 		name, _, _ := strings.Cut(value, "=")
 		return strings.EqualFold(name, quotaLiveFileStatusEnv) || strings.EqualFold(name, quotaLiveFileUsedEnv) ||
 			strings.EqualFold(name, quotaProjectionEnv) || strings.EqualFold(name, quotaRefreshGapsEnv) || strings.EqualFold(name, quotaSelectedCodexEnv) ||
-			strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaRoughForecastEnv) ||
-			strings.EqualFold(name, quotaOverviewHistoryEnv) || strings.EqualFold(name, quotaPreviousPeriodsEnv) ||
-			strings.EqualFold(name, quotaPreviousProjectionEnv) ||
+			strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaOverviewHistoryEnv) ||
 			strings.EqualFold(name, quotaSavedCredentialReasonEnv) || strings.EqualFold(name, quotaClaudeStoreReasonEnv) || strings.EqualFold(name, quotaClaudeRevisionReasonEnv) ||
 			strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeLoginReasonEnv) ||
 			strings.EqualFold(name, claudeStatuslineLineageEnv) || strings.EqualFold(name, claudeStatuslineHistoryEnv) || strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, quotaManagedServerEnv) ||
-			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv) || strings.EqualFold(name, quotaAppServerReceiptEnv) ||
-			strings.EqualFold(name, accountDecisionsEnv)
+			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv) || strings.EqualFold(name, quotaAppServerReceiptEnv)
 	})
-	cmd.Env = append(env, localUsageRecordedAtEnv, accountDecisionsEnv+"=1")
+	cmd.Env = append(env, localUsageRecordedAtEnv)
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaAppServerReceiptEnv+"=1",
-			quotaOverviewHistoryEnv+"=1", quotaRoughForecastEnv+"=1", quotaPreviousPeriodsEnv+"=1", quotaPreviousProjectionEnv+"=1",
+			quotaOverviewHistoryEnv+"=1",
 			claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1", claudeStatuslineHistoryEnv+"=1")
 	}
 	if slices.Contains(args, "--include-local-usage") {

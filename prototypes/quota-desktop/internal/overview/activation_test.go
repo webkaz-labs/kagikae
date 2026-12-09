@@ -682,6 +682,7 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 	snapshot.ObservedAt = testNow
 	snapshot.SelectionState = "known"
 	snapshot.Isolated = &[]isolatedSelection{}
+	snapshot.Selection = &[]globalSelection{{Tool: "claude", Mode: "shared", Account: "main"}}
 	local := &Reading{
 		Source: "local", Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"}, ObservedAt: testNow.Add(-time.Minute),
 		Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 42, ResetsAt: testNow.Add(time.Hour)}},
@@ -713,6 +714,7 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 	}
 
 	active, inactive = false, true
+	(*snapshot.Selection)[0].Account = "side"
 	deliver()
 	main, side := a.Accounts[0], a.Accounts[1]
 	if a.loading || main.Active || !side.Active || side.Usage != nil || main.Usage == nil || main.Usage.Windows[0].Used != 42 {

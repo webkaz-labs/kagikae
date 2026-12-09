@@ -312,7 +312,7 @@ func (a *App) updateCompatibleWatchQuota(rows []Account, defaultWatch bool) []Ac
 		}
 		old.SharedLoginObservation = row.SharedLoginObservation
 		old.Usage, old.Forecasts, old.QuotaHistory = row.Usage, row.Forecasts, row.QuotaHistory
-		old.QuotaPreviousPeriods, old.QuotaPreviousPeriodsProjected = row.QuotaPreviousPeriods, row.QuotaPreviousPeriodsProjected
+		old.QuotaPreviousPeriods = row.QuotaPreviousPeriods
 		old.QuotaState, old.RequestAuthentication = row.QuotaState, row.RequestAuthentication
 		old.UnavailableReason = row.UnavailableReason
 		old.QuotaObservedAt, old.LiveFileStatus = row.QuotaObservedAt, row.LiveFileStatus

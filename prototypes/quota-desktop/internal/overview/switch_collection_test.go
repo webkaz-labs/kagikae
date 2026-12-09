@@ -218,7 +218,7 @@ func TestReviewedSwitchRestoresGlobalMenuBarQuota(t *testing.T) {
 				if strings.Join(request.Args, " ") != "ls account --cached-only --json" {
 					t.Errorf("unexpected readback: %v", request.Args)
 				}
-				return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"global_isolated":[],"accounts":[{"tool":"codex","account":"main","active":false},{"tool":"codex","account":"side","active":true,"usage":{"source":"cache","observed_at":%q,"observation":{"delivery":"cache_replay","time_basis":"unknown"},"windows":[{"id":"five_hour","minutes":300,"used_percent":%d,"resets_at":%q},{"id":"seven_day","minutes":10080,"used_percent":68,"resets_at":%q}]}}]}`,
+				return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":"side"}],"accounts":[{"tool":"codex","account":"main","active":false},{"tool":"codex","account":"side","active":true,"usage":{"source":"cache","observed_at":%q,"observation":{"delivery":"cache_replay","time_basis":"unknown"},"windows":[{"id":"five_hour","minutes":300,"used_percent":%d,"resets_at":%q},{"id":"seven_day","minutes":10080,"used_percent":68,"resets_at":%q}]}}]}`,
 					now.Format(time.RFC3339), fiveHour, now.Add(time.Hour).Format(time.RFC3339), now.Add(24*time.Hour).Format(time.RFC3339))}, nil
 			})
 			a.ConfigureOverview(reader)

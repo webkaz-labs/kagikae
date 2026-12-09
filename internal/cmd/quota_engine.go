@@ -58,8 +58,6 @@ type quotaAccount struct {
 	QuotaGeneration        string                  `json:"quota_generation,omitempty"`
 	QuotaPreviousPeriods   []quotaPreviousPeriod   `json:"quota_previous_periods,omitzero"`
 
-	QuotaPreviousPeriodsProjected bool `json:"quota_previous_periods_projected,omitempty"`
-
 	generation               string
 	claudePreviousPeriods    [2]quotaPreviousPeriod
 	statuslineResets         []quotaPreviousPeriod

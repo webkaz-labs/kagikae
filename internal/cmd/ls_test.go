@@ -473,11 +473,12 @@ func TestLsAccountGlobalSelection(t *testing.T) {
 		}
 	}
 	args := []string{"ls", "account", "--json"}
-	t.Setenv("KAE_LS_GLOBAL_SELECTION", "1")
 	code, out := captureStdout(t, func() int { return Root(args) })
 	mustExit(t, constants.ExitOK, code, out)
-	if !strings.Contains(out, `"global_isolated": []`) {
-		t.Fatalf("missing state must report known empty isolation: %s", out)
+	var empty lsReport
+	if err := json.Unmarshal([]byte(out), &empty); err != nil || empty.GlobalIsolated == nil || len(empty.GlobalIsolated) != 0 ||
+		!slices.Equal(empty.GlobalSelection, []globalSelection{{Tool: constants.ToolClaude, Mode: constants.GlobalSelectionUnknown}}) {
+		t.Fatalf("missing state must report known empty isolation and unknown account selection: %s", out)
 	}
 
 	st := state.New()
@@ -488,35 +489,37 @@ func TestLsAccountGlobalSelection(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name string
-		env  string
 		args []string
 		want bool
 	}{
-		{"default account", "", args, false},
-		{"other value", "true", args, false},
-		{"account", "1", args, true},
-		{"cached account", "1", append(slices.Clone(args), "--cached-only"), true},
-		{"account text", "1", []string{"ls", "account"}, false},
-		{"bare ls", "1", []string{"ls", "--json"}, false},
-		{"tool ls", "1", []string{"ls", "claude", "--json"}, false},
+		{"account", args, true},
+		{"cached account", append(slices.Clone(args), "--cached-only"), true},
+		{"account text", []string{"ls", "account"}, false},
+		{"bare ls", []string{"ls", "--json"}, false},
+		{"tool ls", []string{"ls", "claude", "--json"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("KAE_LS_GLOBAL_SELECTION", tc.env)
 			code, out := captureStdout(t, func() int { return Root(tc.args) })
 			mustExit(t, constants.ExitOK, code, out)
 			if !tc.want {
-				if strings.Contains(out, "global_isolated") {
-					t.Fatalf("unexpected global isolation field: %s", out)
+				if strings.Contains(out, "global_isolated") || strings.Contains(out, "global_selection") || strings.Contains(out, "relogin_warning_store") {
+					t.Fatalf("unexpected account selection metadata: %s", out)
 				}
 				return
 			}
 			var report lsReport
 			want := []globalIsolatedStatus{{Tool: constants.ToolClaude, Account: "side", Home: filepath.Join(app.Paths.DataDir, "isolation", "global", "claude", "side")}}
-			if err := json.Unmarshal([]byte(out), &report); err != nil || report.GlobalIsolated == nil || !slices.Equal(*report.GlobalIsolated, want) {
+			selection := []globalSelection{{Tool: constants.ToolClaude, Mode: constants.GlobalSelectionIsolated, Account: "side"}}
+			if err := json.Unmarshal([]byte(out), &report); err != nil || !slices.Equal(report.GlobalIsolated, want) || !slices.Equal(report.GlobalSelection, selection) {
 				t.Fatalf("wrong global isolation: %s", out)
 			}
 			if len(report.Accounts) != 2 || report.Accounts[0].Account != "main" || !report.Accounts[0].Active || report.Accounts[1].Account != "side" || report.Accounts[1].Active {
 				t.Fatalf("wrong shared selection: %s", out)
+			}
+			for _, row := range report.Accounts {
+				if row.ReloginWarningStore != constants.ReloginWarningStoreSaved {
+					t.Fatalf("missing saved-store decision: %s", out)
+				}
 			}
 		})
 	}
@@ -525,7 +528,8 @@ func TestLsAccountGlobalSelection(t *testing.T) {
 	code, out = captureStdout(t, func() int { return Root(args) })
 	mustExit(t, constants.ExitError, code, out)
 	var failure errorReport
-	if err := json.Unmarshal([]byte(out), &failure); err != nil || failure.OK || failure.ErrorCode != constants.ErrorCode(constants.ExitError) || strings.Contains(out, "global_isolated") {
+	if err := json.Unmarshal([]byte(out), &failure); err != nil || failure.OK || failure.ErrorCode != constants.ErrorCode(constants.ExitError) ||
+		strings.Contains(out, "global_isolated") || strings.Contains(out, "global_selection") || strings.Contains(out, "relogin_warning_store") {
 		t.Fatalf("malformed state must remain an error: %s", out)
 	}
 }

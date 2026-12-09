@@ -265,10 +265,14 @@ func TestOrdinaryClaudeStoreRevalidatesReplacementInventory(t *testing.T) {
 		{Tool: "codex", Name: "main", GlobalMode: "shared", Active: true},
 		{Tool: "codex", Name: "side", GlobalMode: "shared"},
 	}
+	setFixtureSwitchSelection(before, "claude", "main", switchShared)
+	setFixtureSwitchSelection(before, "codex", "main", switchShared)
 	switchClaude, recapture, switchCodex := slices.Clone(before), slices.Clone(before), slices.Clone(before)
 	switchClaude[0].Active, switchClaude[1].Active = false, true
+	setFixtureSwitchSelection(switchClaude, "claude", "side", switchShared)
 	recapture[0].QuotaGeneration = quotaRecordTime{Time: testNow}
 	switchCodex[2].Active, switchCodex[3].Active = false, true
+	setFixtureSwitchSelection(switchCodex, "codex", "side", switchShared)
 	for _, tc := range []struct {
 		name                          string
 		rows                          []Account

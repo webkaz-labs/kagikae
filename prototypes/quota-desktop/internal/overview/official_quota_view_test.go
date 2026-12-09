@@ -106,6 +106,7 @@ func TestOfficialClaudeQuotaIsFallbackForSelectedAccount(t *testing.T) {
 		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared"},
 		{Tool: "claude", Name: "side", GlobalMode: "shared", Usage: quota},
 	}
+	setFixtureSwitchSelection(a.Accounts, "claude", "main", switchShared)
 	a.focusTarget = officialClaudeQuotaActionKey
 	view := ui.NewTester(a.View, 450, 600)
 	action := a.text("officialClaudeQuotaAction")

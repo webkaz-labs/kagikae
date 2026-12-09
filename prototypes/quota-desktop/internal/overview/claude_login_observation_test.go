@@ -21,7 +21,7 @@ func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
 	const observed = "2026-11-16T07:00:00Z"
 	const receipt = `{"state":"dated","observed_at":"2026-11-16T07:00:00Z","latest_expires_at":"2027-04-10T11:00:00Z"}`
 	row := func(observation, selection string) string {
-		fields := fmt.Sprintf(`"tool":"claude","account":"side","active":false,"credential":"stale","shared_config_login_at":%q,"quota_generation":%q`, selection, registered)
+		fields := fmt.Sprintf(`"tool":"claude","account":"side","active":false,"credential":"stale","relogin_warning_store":"managed_login","shared_config_login_at":%q,"quota_generation":%q`, selection, registered)
 		if observation != "" {
 			fields += `,"shared_config_login_observation":{"check_started_at":"2026-11-16T08:00:00Z","checked_at":"2026-11-16T08:01:00Z",` + observation[1:]
 		}

@@ -27,8 +27,9 @@ func TestOverviewReloginWarningUsesSelectedLoginScope(t *testing.T) {
 		{
 			Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", Credential: "expiring",
 			ReloginBy: testNow.Add(72 * time.Hour), SharedConfigLoginAt: testNow.Add(-time.Hour),
+			ReloginWarningStore: reloginWarningManagedLogin,
 		},
-		{Tool: "claude", Name: "side", GlobalMode: "shared", Credential: "stale"},
+		{Tool: "claude", Name: "side", GlobalMode: "shared", Credential: "stale", ReloginWarningStore: reloginWarningSavedCredential},
 	}
 	accounts, warnings := a.reloginOverviewAccounts()
 	if len(accounts) != 2 || len(warnings) != 1 || warnings[0].Name != "side" || a.isReloginOverviewCandidate(accounts[0]) {
@@ -54,8 +55,19 @@ func TestOverviewReloginWarningUsesSelectedLoginScope(t *testing.T) {
 	for i := range a.Accounts {
 		a.Accounts[i].GlobalMode, a.Accounts[i].IsolatedAccount = "isolated", "main"
 	}
+	if a.reloginRowWarns(a.Accounts[0]) {
+		t.Fatal("recorded isolation changed the CLI's managed-login warning decision")
+	}
+	a.Accounts[0].ReloginWarningStore = reloginWarningSavedCredential
 	if _, warnings := a.reloginOverviewAccounts(); len(warnings) != 2 {
-		t.Fatal("a shared login hid a warning for the isolated selection", warnings)
+		t.Fatal("the saved-credential decision for the isolated selection did not warn", warnings)
+	}
+	a.Accounts[0].ReloginWarningStore = ""
+	row := a.Accounts[0]
+	if label, evidence, _ := a.quotaAuthLabel(row); label != "" ||
+		a.reloginRowWarns(row) || a.isReloginOverviewCandidate(row) ||
+		!strings.Contains(evidence, a.text("savedAuthDeadline")) {
+		t.Fatalf("missing warning decision should keep the action neutral and the saved expiry available: %q, %q", label, evidence)
 	}
 }
 
@@ -67,8 +79,8 @@ func TestReloginOverviewAttributesOrdinaryDeadlineOnlyToCurrentClaudeAccount(t *
 	a.Manage = func() {}
 	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
 	a.Accounts = []Account{
-		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", Credential: "stale", QuotaGeneration: generation},
-		{Tool: "claude", Name: "side", GlobalMode: "shared", Credential: "stale"},
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", Credential: "stale", QuotaGeneration: generation, ReloginWarningStore: reloginWarningSavedCredential},
+		{Tool: "claude", Name: "side", GlobalMode: "shared", Credential: "stale", ReloginWarningStore: reloginWarningSavedCredential},
 	}
 	a.reloginOverviewOpen = true
 	a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryStore: ordinaryClaudeStoreEstimate{
@@ -129,8 +141,8 @@ func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 	a.Japanese = true
 	a.Accounts = []Account{
 		{Tool: "codex", Name: "main", Credential: "ok"},
-		{Tool: "codex", Name: "side", Credential: "expiring", ReloginBy: testNow.Add(time.Hour)},
-		{Tool: "claude", Name: "main", Credential: "stale"},
+		{Tool: "codex", Name: "side", Credential: "expiring", ReloginBy: testNow.Add(time.Hour), ReloginWarningStore: reloginWarningSavedCredential},
+		{Tool: "claude", Name: "main", Credential: "stale", ReloginWarningStore: reloginWarningSavedCredential},
 		{Tool: "cursor", Name: "main", Credential: "stale"},
 	}
 	a.chooseFilter("codex")
@@ -279,6 +291,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	claude.GlobalMode, claude.Active = "shared", true
 	claude.Credential = "stale"
 	claude.SharedConfigLoginAt = now.Add(-26 * time.Hour)
+	claude.ReloginWarningStore = reloginWarningManagedLogin
 	view.Frame()
 	writeTestPNG(t, os.Getenv(folder), "relogin-provider-status-ja", view.Image())
 	const wantShared = "共有期限 未確認"
@@ -345,6 +358,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	}
 
 	a.Accounts[1].Credential = "stale"
+	a.Accounts[1].ReloginWarningStore = reloginWarningSavedCredential
 	view.Frame()
 	const warning = "再ログイン · 失効 1件"
 	if _, stillListed := view.AccessByRole(ui.RoleButton, accountLabel); stillListed || !view.Focused(warning) {
@@ -425,14 +439,15 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 				cachedGeneration.Time = cachedGeneration.Add(time.Minute)
 			}
 			cached := struct {
-				Schema   int                 `json:"schema_version"`
-				Accounts []Account           `json:"accounts"`
-				Isolated []isolatedSelection `json:"global_isolated"`
+				Schema    int                 `json:"schema_version"`
+				Accounts  []Account           `json:"accounts"`
+				Isolated  []isolatedSelection `json:"global_isolated"`
+				Selection []globalSelection   `json:"global_selection"`
 			}{
 				Schema: 1,
 				Accounts: []Account{{
 					Tool: "codex", Name: "main", Active: true, Credential: "ok",
-					Usage: reading, QuotaGeneration: cachedGeneration,
+					Usage: reading, QuotaGeneration: cachedGeneration, ReloginWarningStore: reloginWarningSavedCredential,
 				}},
 				Isolated: []isolatedSelection{},
 			}
@@ -442,6 +457,7 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 			if tc.expired {
 				cached.Accounts[0].Tool = "claude"
 			}
+			cached.Selection = []globalSelection{{Tool: cached.Accounts[0].Tool, Mode: "shared", Account: "main"}}
 			raw, err := json.Marshal(cached)
 			if err != nil {
 				t.Fatal(err)
@@ -465,6 +481,7 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 				Accounts: []quotaAccount{{
 					Tool: "codex", Name: "main", Active: &active, Credential: "stale", Usage: reading,
 					State: "sampled", QuotaGeneration: generation, Forecasts: []Forecast{{ID: "five_hour", Minutes: 300, State: "flat"}},
+					ReloginWarningStore: reloginWarningSavedCredential,
 				}},
 			}
 			if tc.expired {
@@ -472,6 +489,7 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 				watch.Tool, watch.State, watch.UnavailableReason = "claude", "unavailable", quotaSavedAccessExpired
 				watch.Forecasts = nil
 			}
+			snapshot.Selection = &cached.Selection
 			a.applyQuota(snapshot)
 			if tc.overview {
 				view := ui.NewTester(a.View, 360, 560)
@@ -576,16 +594,19 @@ func TestAccountInventoryConflictingWatchRequiresCachedConfirmation(t *testing.T
 	register := quotaRecordTime{Time: testNow.Add(-time.Hour)}
 	active := true
 	isolated := []isolatedSelection{}
-	latest := quotaSnapshot{ObservedAt: now, SelectionState: "known", Isolated: &isolated, Accounts: []quotaAccount{
+	latest := quotaSnapshot{ObservedAt: now, SelectionState: "known", Isolated: &isolated, Selection: &[]globalSelection{
+		{Tool: "codex", Mode: "shared", Account: "main"},
+		{Tool: "claude", Mode: "shared", Account: "main"},
+	}, Accounts: []quotaAccount{
 		{Tool: "codex", Name: "main", Active: &active, Credential: "stale", QuotaGeneration: register},
 		{Tool: "claude", Name: "main", Active: &active, Credential: "ok", QuotaGeneration: register},
 	}}
 	a.applyQuota(latest)
-	cached := func(codex string) []byte {
-		return fmt.Appendf(nil, `{"schema_version":1,"global_isolated":[],"accounts":[%s,{"tool":"claude","account":"main","active":true,"credential":"ok","quota_generation":%q}]}`, codex, register.Format(time.RFC3339))
+	cached := func(selected, codex string) []byte {
+		return fmt.Appendf(nil, `{"schema_version":1,"global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":%q},{"tool":"claude","mode":"shared","account":"main"}],"accounts":[%s,{"tool":"claude","account":"main","active":true,"credential":"ok","quota_generation":%q}]}`, selected, codex, register.Format(time.RFC3339))
 	}
-	old := cached(fmt.Sprintf(`{"tool":"codex","account":"main","active":true,"credential":"stale","quota_generation":%q}`, register.Format(time.RFC3339)))
-	current := cached(fmt.Sprintf(`{"tool":"codex","account":"main","active":false,"credential":"ok","quota_generation":%q},{"tool":"codex","account":"side","active":true,"credential":"ok","quota_generation":%q}`, register.Format(time.RFC3339), register.Format(time.RFC3339)))
+	old := cached("main", fmt.Sprintf(`{"tool":"codex","account":"main","active":true,"credential":"stale","quota_generation":%q}`, register.Format(time.RFC3339)))
+	current := cached("side", fmt.Sprintf(`{"tool":"codex","account":"main","active":false,"credential":"ok","quota_generation":%q},{"tool":"codex","account":"side","active":true,"credential":"ok","quota_generation":%q}`, register.Format(time.RFC3339), register.Format(time.RFC3339)))
 	awaitRead := func() {
 		t.Helper()
 		select {
@@ -731,7 +752,7 @@ func TestAccountInventoryRevalidatesOnReturnWithCollectionStopped(t *testing.T) 
 	a.live = true
 	a.collectionState = "stopped"
 	a.Manage = func() {}
-	a.Accounts = []Account{{Tool: "codex", Name: "main", Credential: "stale", Active: true}}
+	a.Accounts = []Account{{Tool: "codex", Name: "main", Credential: "stale", Active: true, ReloginWarningStore: reloginWarningSavedCredential}}
 	a.accountObservedAt = now
 	updates := make(chan func(), 2)
 	a.Publish = func(fn func()) { updates <- fn }
@@ -744,7 +765,7 @@ func TestAccountInventoryRevalidatesOnReturnWithCollectionStopped(t *testing.T) 
 		if calls == 1 {
 			return runner.ReadResult{}, errRead
 		}
-		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","credential":"ok"},{"tool":"codex","account":"side","active":true}],"global_isolated":[]}`)}, nil
+		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[{"tool":"codex","account":"main","credential":"ok"},{"tool":"codex","account":"side","active":true}],"global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":"side"}]}`)}, nil
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -1250,7 +1250,7 @@ func newOverviewClockTester(a *App, initial time.Time) *ui.Tester {
 }
 
 func TestForecastSyntheticViews(t *testing.T) {
-	snapshot, err := decodeQuota(quotaAuthFixture(t, `,"credential":"expiring","relogin_by":"2026-11-18T00:00:00Z"`))
+	snapshot, err := decodeQuota(quotaAuthFixture(t, `,"credential":"expiring","relogin_by":"2026-11-18T00:00:00Z","relogin_warning_store":"saved_credential"`))
 	if err != nil {
 		t.Fatal(err)
 	}

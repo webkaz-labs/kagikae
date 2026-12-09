@@ -51,23 +51,14 @@ func globalSelections(rows []selectionCandidate, isolated map[string]string) []g
 	return out
 }
 
-func (app *App) reportsAccountDecisions(opts commonOpts) bool {
-	return opts.Format == formatJSON && app.Env.Getenv(constants.EnvKaeAccountDecisions) == "1"
-}
-
-// An unreadable recorded selection leaves both decisions absent.
-func (report *lsReport) setAccountDecisions(loaded loadedState) {
-	if loaded.err != nil || loaded.st == nil {
-		return
-	}
+func (report *lsReport) setAccountDecisions(isolated map[string]string) {
 	rows := make([]selectionCandidate, 0, len(report.Accounts))
 	for i := range report.Accounts {
 		item := &report.Accounts[i]
-		item.ReloginWarningStore = reloginWarningStore(item.Tool, item.Account, item.SharedConfigLoginAt, loaded.st.Synced)
+		item.ReloginWarningStore = reloginWarningStore(item.Tool, item.Account, item.SharedConfigLoginAt, isolated)
 		rows = append(rows, selectionCandidate{item.Tool, item.Account, item.Active})
 	}
-	selections := globalSelections(rows, loaded.st.Synced)
-	report.GlobalSelection = &selections
+	report.GlobalSelection = globalSelections(rows, isolated)
 }
 
 // An unknown selection leaves both decisions absent. A baseline precedes the

@@ -171,34 +171,28 @@ func runQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan 
 }
 
 type quotaWatchDisplay struct {
-	human, previous, projectPrevious, history, rough, accountDecisions bool
+	human, previous, history bool
 }
 
 func (app *App) quotaWatchDisplay(opts commonOpts, overview, previousPeriods bool) quotaWatchDisplay {
 	human := opts.Format != formatJSON
-	projectPrevious := !human && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
 	return quotaWatchDisplay{
-		human:            human,
-		previous:         previousPeriods && (human || projectPrevious || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1"),
-		projectPrevious:  projectPrevious,
-		history:          overview && !human && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1",
-		rough:            overview && !human && app.Env.Getenv(constants.QuotaRoughForecastEnv) == "1",
-		accountDecisions: app.reportsAccountDecisions(opts),
+		human:    human,
+		previous: previousPeriods,
+		history:  overview && !human && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1",
 	}
 }
 
 func (d quotaWatchDisplay) apply(report *quotaSnapshot, samples []quotaHistorySample, historyReadable bool) {
-	if d.accountDecisions {
+	if !d.human {
 		report.setAccountDecisions()
+		report.addLiveRoughForecasts()
 	}
 	if d.previous {
-		report.addPreviousClaudePeriods(samples, d.human, d.projectPrevious && historyReadable)
+		report.addPreviousClaudePeriods(samples, d.human, historyReadable)
 	}
 	if d.history && !report.clockReversed {
 		report.addOverviewHistory(samples)
-	}
-	if d.rough {
-		report.addRoughForecasts()
 	}
 }
 
@@ -263,7 +257,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	collect := func(gapsOnly bool, publish func(quotaSnapshot) error) (quotaSnapshot, error) {
 		acquisition := make(quotaAcquisition)
 		defer acquisition.release()
-		if (display.previous || display.history || display.accountDecisions) && publish != nil {
+		if publish != nil {
 			writeBaseline := publish
 			publish = func(baseline quotaSnapshot) error {
 				display.apply(&baseline, history.Samples, true)

@@ -660,7 +660,7 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 	if a.live && usesClaudeSharedLoginForWarning(row) {
 		return a.sharedLoginCompact(row), a.credentialDescription(row), true
 	}
-	state, deadline := row.Credential, row.ReloginBy
+	state, deadline := savedCredentialForReloginWarning(row), row.ReloginBy
 	if !a.live {
 		fixture := a.fixture.auth[row.key()]
 		state, deadline = fixture.state, fixture.by

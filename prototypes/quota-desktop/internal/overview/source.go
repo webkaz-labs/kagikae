@@ -105,7 +105,7 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 			}
 			u.validateRecordTime(a.Tool, now)
 		}
-		a.QuotaPreviousPeriods = a.QuotaPreviousPeriods.checked(a.Tool, a.QuotaGeneration.Time, a.Usage, now, a.QuotaPreviousPeriodsProjected)
+		a.QuotaPreviousPeriods = a.QuotaPreviousPeriods.checked(a.Tool, a.QuotaGeneration.Time, a.Usage, now)
 	}
 	if report.Selection != nil {
 		index, ok := indexGlobalSelections(*report.Selection, accountKeys(report.Accounts, func(a Account) [2]string { return [2]string{a.Tool, a.Name} }))

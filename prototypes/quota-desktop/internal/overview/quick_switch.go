@@ -227,22 +227,6 @@ func (a *App) completeQuickSwitchRead(rows []Account, partial bool, err error) {
 	}
 }
 
-func recordedSwitchSelection(rows []Account, tool string) (switchTarget, bool) {
-	if target, known, decided := cliSwitchSelection(rows, tool); decided {
-		return target, known
-	}
-	mode, shared, isolated := recordedGlobalSelection(rows, tool)
-	switch mode {
-	case "shared":
-		return switchTarget{Tool: tool, Account: shared}, shared != ""
-	case "isolated":
-		return switchTarget{Tool: tool, Account: isolated, Mode: switchIsolated}, isolated != "" &&
-			slices.ContainsFunc(rows, func(row Account) bool { return row.Tool == tool && row.Name == isolated })
-	default:
-		return switchTarget{}, false
-	}
-}
-
 func (a *App) globalSwitchSelected(row Account) bool {
 	selected, ok := recordedSwitchSelection(a.Accounts, row.Tool)
 	return ok && selected.Account == row.Name

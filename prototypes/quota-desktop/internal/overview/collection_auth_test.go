@@ -375,14 +375,15 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 
 func TestClaudeQuotaReadFailureKeepsCachedAuthObservation(t *testing.T) {
 	const registration = `"tool":"claude","account":"main","active":true,"quota_generation":"2026-11-16T22:00:00Z"`
-	const sharedLogin = `,"shared_config_login_at":"2026-11-16T23:00:00Z"`
+	const sharedLogin = `,"shared_config_login_at":"2026-11-16T23:00:00Z","relogin_warning_store":"managed_login"`
+	const selection = `"global_isolated":[],"global_selection":[{"tool":"claude","mode":"shared","account":"main"}]`
 	const sharedObservation = `,"shared_config_login_observation":{"state":"dated","check_started_at":"2026-11-16T23:30:00Z","checked_at":"2026-11-16T23:30:01Z","observed_at":"2026-11-16T23:30:01Z","latest_expires_at":"2026-12-01T00:00:00Z"}`
-	const cached = `{"schema_version":1,"global_isolated":[],"accounts":[{` + registration + sharedLogin + sharedObservation + `,"credential":"ok","relogin_by":"2026-12-01T00:00:00Z"}]}`
-	const baseline = `{"schema_version":1,"event":"snapshot","phase":"baseline","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":[{` +
+	const cached = `{"schema_version":1,` + selection + `,"accounts":[{` + registration + sharedLogin + sharedObservation + `,"credential":"ok","relogin_by":"2026-12-01T00:00:00Z"}]}`
+	const baseline = `{"schema_version":1,"event":"snapshot","phase":"baseline","observed_at":"2026-11-17T00:00:00Z","selection_state":"known",` + selection + `,"accounts":[{` +
 		registration + `,"state":"unavailable","forecasts":[]}]}`
-	const watch = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:01:00Z","selection_state":"known","global_isolated":[],"accounts":[{` +
+	const watch = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:01:00Z","selection_state":"known",` + selection + `,"accounts":[{` +
 		registration + sharedLogin + `,"state":"unavailable","unavailable_reason":"saved_credential_unreadable","forecasts":[]}]}`
-	const projection = `{"schema_version":1,"event":"snapshot","phase":"complete","refresh_projection":true,"observed_at":"2026-11-17T00:02:00Z","selection_state":"known","global_isolated":[],"accounts":[{` +
+	const projection = `{"schema_version":1,"event":"snapshot","phase":"complete","refresh_projection":true,"observed_at":"2026-11-17T00:02:00Z","selection_state":"known",` + selection + `,"accounts":[{` +
 		registration + sharedLogin + `,"state":"unavailable","forecasts":[]}]}`
 	a := testApp()
 	a.Now = func() time.Time { return time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC) }
@@ -559,9 +560,12 @@ func TestQuotaAcquisitionFailureSurvivesEquivalentProjection(t *testing.T) {
 				row := &checked.Accounts[0]
 				row.Tool, row.LiveFileStatus, row.UnavailableReason = "claude", "", quotaSavedCredentialUnreadable
 			}
+			rowTool := checked.Accounts[0].Tool
+			checked.Selection = &[]globalSelection{{Tool: rowTool, Mode: "shared", Account: "side"}}
 			if tc.unselected {
 				active := false
 				checked.Accounts[0].Active = &active
+				checked.Selection = &[]globalSelection{{Tool: rowTool, Mode: "unknown"}}
 			}
 			now := checked.ObservedAt
 			a.Now = func() time.Time { return now }
@@ -856,6 +860,7 @@ func TestSavedCredentialDeadlinePresentation(t *testing.T) {
 							a.Accounts[i].Usage.Windows = a.Accounts[i].Usage.Windows[:meters]
 						}
 						a.Accounts[i].Credential = "expiring"
+						a.Accounts[i].ReloginWarningStore = reloginWarningSavedCredential
 						a.Accounts[i].ReloginBy = time.Date(2026, 11, 18+i, 0, 0, 0, 0, time.UTC)
 					}
 					a.accountObservedAt = testNow
@@ -980,7 +985,7 @@ func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
 }
 
 func TestOverviewSeparatesClaudeSharedLoginFromSnapshotDeadline(t *testing.T) {
-	const fields = `,"credential":"expiring","relogin_by":"2026-11-18T00:00:00Z","shared_config_login_at":"2026-11-16T08:42:00Z"`
+	const fields = `,"credential":"expiring","relogin_by":"2026-11-18T00:00:00Z","shared_config_login_at":"2026-11-16T08:42:00Z","relogin_warning_store":"managed_login"`
 	for _, path := range []string{"cached list", "watch"} {
 		t.Run(path, func(t *testing.T) {
 			a := testApp()
@@ -1012,6 +1017,7 @@ func TestOverviewSeparatesClaudeSharedLoginFromSnapshotDeadline(t *testing.T) {
 				t.Fatalf("overview label %q and detail %q do not distinguish both authentication stores", label, detail)
 			}
 			row.GlobalMode, row.IsolatedAccount = "isolated", row.Name
+			row.ReloginWarningStore = reloginWarningSavedCredential
 			label, detail, dated = a.quotaAuthLabel(row)
 			if !dated || label != "目安 "+row.ReloginBy.Local().Format("01/02") ||
 				!strings.Contains(detail, a.text("claudeSharedLoginDeadlineUnknown")) ||

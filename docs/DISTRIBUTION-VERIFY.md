@@ -142,6 +142,8 @@ belongs to a separate runtime acceptance with the signing identity, notarization
 the app's provenance and build-machine strings in binaries. Ad-hoc signatures are
 accepted. `desktop/native/index/build.sh` runs the same script without
 `--public` on every build, so a checkout-install bundle fails the public check.
+`build.sh --release X.Y.Z` stages an ad-hoc signed app that runs it with
+`--public X.Y.Z` against the given CLI bytes.
 JSON `status` follows the release verifier above. A success `desktop` field
 begins with `consistency only:` and restates this scope.
 

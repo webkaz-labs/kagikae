@@ -653,6 +653,8 @@ Packslip CLI installation available and publish a signed, notarized Desktop
 artifact with the matching CLI and validated helper digests. Sign the macOS
 CLI before packaging the same executable in both artifacts. Validate the
 public bundle without checkout-install metadata or build-machine paths. The
+[release-shaped staging build](../desktop/README.md#current-caller-records-trial) stamps
+the version and omits checkout-install keys. The
 [Desktop app pairing](DISTRIBUTION-VERIFY.md#desktop-app-pairing) consistency
 check covers a staged bundle's CLI bytes against a verified archive digest,
 helper digest literals, version and install keys. Runtime binding, signing

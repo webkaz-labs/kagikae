@@ -1575,6 +1575,29 @@ Codexセッションからアプリ内の実行ファイルを直接起動して
 取得元の照合に失敗した場合は、元の画面へ戻って作業記録を開き直します。
 単独ウィンドウは、いったん閉じて同じ Codex セッションから開き直します。
 
+To stage a release-shaped app for packaging checks, pass a release version and
+the already signed macOS CLI:
+
+```sh
+bash native/index/build.sh --release X.Y.Z /absolute/new-output-directory /absolute/kae
+```
+
+This mode requires the CLI and copies its bytes unchanged. MyGo stamps
+`X.Y.Z` as the bundle version. The build writes no local install or XDG and
+mise settings keys, and the app must pass
+`native/index/verify-bundle.sh --public X.Y.Z` against the given CLI. The
+result is ad-hoc signed and is not a release: it has no Developer ID,
+notarization or installation. Without `--release`, the build is unchanged.
+Check the staged app against the verified CLI archive with
+[Desktop app pairing](../docs/DISTRIBUTION-VERIFY.md#desktop-app-pairing).
+
+配布物の確認用に、リリース形のアプリを用意するときは、上のように
+リリースの版と署名済みの macOS 版 CLI を渡します。CLI は必須で、そのままのバイト列で
+同梱します。アプリの版は MyGo が `X.Y.Z` に設定します。ローカル導入用の印や XDG・mise の
+設定は書き込まず、渡した CLI と `verify-bundle.sh --public X.Y.Z` で照合できる必要があります。
+出力はアドホック署名で、リリースではありません（Developer ID・公証・導入は含みません）。
+`--release` を付けないビルドは変わりません。
+
 The resident entry uses the existing app and event loop. Opening it again focuses
 the visible records window. **Return to overview** preserves the account, filter
 and scroll position and restores focus to **Current Codex records**. Hiding or

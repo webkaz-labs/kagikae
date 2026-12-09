@@ -1,10 +1,26 @@
 #!/usr/bin/env bash
 # Build a locally signed MyGo app with pinned native helpers.
+# --release X.Y.Z stages a release-shaped app instead of a checkout install:
+# the paired kae is required and copied unchanged, the app carries version
+# X.Y.Z, no local install or build-machine settings keys are written, and the
+# result must pass verify-bundle.sh --public. It is ad-hoc signed and is not
+# a release.
 set -euo pipefail
 
-if [[ $# -lt 1 || $# -gt 2 || "${1:-}" != /* || ( $# -eq 2 && "$2" != /* ) ]]; then
-  printf 'usage: %s /absolute/new-output-directory [/absolute/kae-binary]\n' "$0" >&2
+usage() {
+  printf 'usage: %s [--release X.Y.Z] /absolute/new-output-directory [/absolute/kae-binary]\n' "$0" >&2
   exit 64
+}
+release=""
+if [[ "${1:-}" == --release ]]; then
+  release="${2:-}"
+  shift 2 || usage
+  if [[ ! "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || $# -ne 2 ]]; then
+    usage
+  fi
+fi
+if [[ $# -lt 1 || $# -gt 2 || "${1:-}" != /* || ( $# -eq 2 && "$2" != /* ) ]]; then
+  usage
 fi
 platform="$(uname -s)"
 if [[ "$platform" != Darwin ]]; then
@@ -81,9 +97,13 @@ fi
 
 cd "$source_dir/../.."
 mygo_version="$(go list -mod=readonly -m -f '{{.Version}}' github.com/egoist/mygo)"
+version_args=()
+if [[ -n "$release" ]]; then
+  version_args=(-version "$release")
+fi
 MYGO_LDFLAGS="${MYGO_LDFLAGS:-} $helper_ldflags" \
   go run "github.com/egoist/mygo/cmd/mygo@$mygo_version" build \
-    -platform "darwin/$arch" -skip-dmg -skip-notarize -sign - -o "$stage/build"
+    -platform "darwin/$arch" -skip-dmg -skip-notarize -sign - ${version_args[@]+"${version_args[@]}"} -o "$stage/build"
 apps=("$stage/build/darwin-$arch/"*.app)
 if [[ "${#apps[@]}" -ne 1 || ! -d "${apps[0]}" ]]; then
   printf 'expected one built macOS app\n' >&2
@@ -99,6 +119,8 @@ if [[ -n "$topic_helper" ]]; then
 fi
 if [[ -n "$kae_helper" ]]; then
   cp -- "$kae_helper" "$bundle/Contents/Helpers/kae"
+fi
+if [[ -n "$kae_helper" && -z "$release" ]]; then
   plist="$bundle/Contents/Info.plist"
   /usr/bin/plutil -insert KagikaeLocalInstall -bool true "$plist"
   config_root="${XDG_CONFIG_HOME:-}"
@@ -126,7 +148,10 @@ if [[ -n "$topic_helper" ]]; then
   cmp "$topic_helper" "$installed_topic_helper"
 fi
 verify_args=("$bundle")
-if [[ -n "$kae_helper" ]]; then
+if [[ -n "$release" ]]; then
+  # Compare with the caller's signed bytes, not the staged copy.
+  verify_args=(--public "$release" "$bundle" "$kae_binary")
+elif [[ -n "$kae_helper" ]]; then
   verify_args+=("$kae_helper")
 fi
 bash "$source_dir/verify-bundle.sh" "${verify_args[@]}"

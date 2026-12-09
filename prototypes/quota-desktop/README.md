@@ -422,10 +422,12 @@ restrict live requests to one named shared account. The full inventory remains
 visible in that mode.
 
 At readiness with collection stopped, the app reads the saved overview once.
-Opening Overview checks for new readings. Opening an account detail or
-Outlook, or returning focus, revalidates missing or stale readings. Refresh
-and forecast decisions use their own deadlines.
-The observation time is available in the tooltip or account details.
+Opening Overview or restoring it after hiding the app checks for new readings
+in the background. A reviewed switch preview stays available when the selection
+and target still match. Opening account details or Outlook, or returning
+ordinary focus, revalidates missing or stale readings. Tooltips and account
+details show the observation time, including the original receipt for verified
+Claude provider replays.
 A refresh-capable watch checks eligible gaps using its configured sources and
 retains eligible estimates at their original times. A refresh replays the
 normal watch's selected Codex file reading as cached usage. It can retry a
@@ -1062,8 +1064,10 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 アプリ設定の「Codex の共有ログインを使う」は、問い合わせを指定した共有アカウント1件に絞る試行です。
 概要にはすべてのアカウントが表示されます。
 
-計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くたびに新しい記録を確認します。
-フォーカスが戻るときや詳細を開くときは、記録が古いか不足していれば再確認します。対応する watch が計測中なら、
+計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くときやアプリを非表示から戻すときは、
+表示を保ったまま新しい記録を確認します。選択と切り替え先が変わらなければ、確認済みの切り替えプレビューを保持します。
+通常のフォーカス復帰や詳細を開くときは、記録が古いか不足していれば再確認します。
+照合済みの Claude の提供元データを再表示する場合、ツールチップと詳細には元の受信時刻が出ます。対応する watch が計測中なら、
 自動更新と ⌘R は同じ watch に更新を依頼します。片方の枠がリセット済みの取得結果や、一部の枠が欠けた
 Claude の端末内記録も、既存の再試行間隔に従って取り直します。条件を満たす予測は元の時刻で表示します。
 通常の watch が Codex のファイル認証で取得した値は、再確認時に元の取得時刻を付けて表示します。

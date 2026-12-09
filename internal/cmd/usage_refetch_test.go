@@ -118,7 +118,11 @@ func TestUsageRefetchesAStaleRememberedReading(t *testing.T) {
 			}
 			wantObservation := usageObservation{Delivery: constants.UsageDeliveryCacheReplay, TimeBasis: constants.UsageTimeBasisUnknown}
 			if tc.wantHits == 1 && tc.status == http.StatusOK {
-				wantObservation = usageObservation{Delivery: constants.UsageDeliveryRemoteResponse, TimeBasis: constants.UsageTimeBasisClientResponse, At: "2026-06-11T01:23:47.000000123Z"}
+				const receiptAt = "2026-06-11T01:23:47.000000123Z"
+				wantObservation = usageObservation{
+					Delivery: constants.UsageDeliveryRemoteResponse, TimeBasis: constants.UsageTimeBasisClientResponse,
+					At: receiptAt, ClaudeProviderReceivedAt: receiptAt,
+				}
 			}
 			if got := view.report().Observation; got == nil || *got != wantObservation {
 				t.Fatalf("observation = %+v, want %+v", got, wantObservation)

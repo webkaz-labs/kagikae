@@ -254,8 +254,18 @@ func (row Account) quotaResponseAt(now time.Time) time.Time {
 	return time.Time{}
 }
 
+func (reading *Reading) claudeReplayReceivedAt() time.Time {
+	if reading.hasLocalQuotaProvenance() && reading.Source == "cache" {
+		return reading.Observation.claudeProviderAt()
+	}
+	return time.Time{}
+}
+
 func (row Account) quotaDetailObservation(now time.Time) (at time.Time, verified bool) {
 	if at := row.quotaResponseAt(now); !at.IsZero() {
+		return at, true
+	}
+	if at := row.Usage.claudeReplayReceivedAt(); !at.IsZero() && !at.After(now) {
 		return at, true
 	}
 	if at := row.Usage.recordedAt(); !at.IsZero() {
@@ -277,6 +287,8 @@ func (a *App) quotaObservationDetails(c *ui.Context, hasPeriods bool, row Accoun
 	stamp := ""
 	if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
 		stamp = a.text("clientResponseTime") + ": " + responseAt.Local().Format(localDateTimeSeconds)
+	} else if receiptAt := row.Usage.claudeReplayReceivedAt(); !receiptAt.IsZero() && !receiptAt.After(now) {
+		stamp = a.quotaEvidenceTime(row.Usage, localDateTimeSeconds)
 	} else if row.Usage != nil && row.Usage.Observation != nil {
 		ui.Text(c, a.text("responseTimeUnknown")).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 	}

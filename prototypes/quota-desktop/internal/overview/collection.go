@@ -362,10 +362,7 @@ func (o *Observation) hasResponseBy(at time.Time) bool {
 		!o.At.IsZero() && !o.At.After(at)
 }
 
-func (o *Observation) claudeProviderAt(now time.Time) time.Time {
-	if o.hasResponseBy(now) {
-		return o.At
-	}
+func (o *Observation) claudeProviderAt() time.Time {
 	if o != nil {
 		return o.ClaudeProviderReceivedAt.Time
 	}

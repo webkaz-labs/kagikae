@@ -452,8 +452,8 @@ func TestWarmOverviewRevalidatesInactiveCodexRollout(t *testing.T) {
 			a.HideOverview()
 			a.OpenOverview()
 			a.ActivateOverview()
-			if !a.loading {
-				t.Fatal("reopening the panel skipped the current CLI projection")
+			if !a.loading || a.replacingOverview() {
+				t.Fatal("reopening must recheck the CLI without replacing the visible reading")
 			}
 			receiveUpdate(t, updates)()
 			if got := a.MenuBarQuota().Periods[0]; !got.Known || got.Used != 65 {
@@ -787,6 +787,65 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 	deliver()
 	if a.loading || a.switchPlan != plan {
 		t.Fatal("requested snapshot invalidated a matching switch preview or started a foreground read")
+	}
+
+	snapshot.Accounts[0].Usage = local
+	deliver()
+	if a.overviewNeedsRead(testNow) {
+		t.Fatal("expected both accounts to have current readings before hiding")
+	}
+	a.HideOverview()
+	a.ActivateOverview()
+	a.RestoreHiddenOverview()
+	a.OpenOverview()
+	if p.refreshes != 4 || !a.loading || a.switchPlan != plan {
+		t.Fatal("restoring through focus should request one check and keep the existing switch preview")
+	}
+	local.Windows[0].Used = 57
+	deliver()
+	if a.loading || a.switchPlan != plan || a.Accounts[1].Usage.Windows[0].Used != 57 {
+		t.Fatal("restoring missed the updated usage or discarded a matching switch preview")
+	}
+}
+
+func TestCachedOverviewRestoreRevalidatesSwitchPreview(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("reopening must not rerun the switch command")
+		return runner.ReadResult{}, errRead
+	})
+	t.Cleanup(a.Close)
+	updates := make(chan func(), 1)
+	a.Publish = func(fn func()) { updates <- fn }
+	const accountInventory = `{"schema_version":1,"accounts":[{"tool":"codex","account":"main"},{"tool":"codex","account":"side"}],"global_selection":[{"tool":"codex","mode":"shared","account":%q}]}`
+	selected := "main"
+	reader, err := NewReader(a.Switcher.binary, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{Stdout: fmt.Appendf(nil, accountInventory, selected)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	a.overviewStarted = true
+	a.collectionState = "stopped"
+	setFixtureSwitchSelection(a.Accounts, "codex", "main", switchShared)
+	target := switchTarget{Tool: "codex", Account: "side"}
+	plan := &switchOutcome{Target: target, Confirmed: true, Preview: true}
+	a.quickSwitchTarget, a.switchPlan = &target, plan
+	a.HideOverview()
+	a.RestoreHiddenOverview()
+	a.ActivateOverview()
+	if !a.loading || a.replacingOverview() || a.switchPlan != plan {
+		t.Fatal("restoring should recheck in the background without discarding the preview")
+	}
+	receiveUpdate(t, updates)()
+	if a.switchPlan != plan || a.loading {
+		t.Fatal("unchanged cached selection did not preserve its preview")
+	}
+	selected = "side"
+	a.OpenOverview()
+	receiveUpdate(t, updates)()
+	if a.switchPlan != nil || !a.quickSwitchReviewStale {
+		t.Fatal("changed cached selection did not invalidate and explain its preview")
 	}
 }
 

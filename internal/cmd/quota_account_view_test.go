@@ -2009,10 +2009,11 @@ func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing
 					return runLsRequest(t.Context(), app, commonOpts{Format: formatJSON}, lsRequest{target: constants.PlaceGroupAccount, cachedOnly: true})
 				})
 				mustExit(t, constants.ExitOK, code, output)
-				if err := json.Unmarshal([]byte(output), &listing); err != nil || len(listing.Accounts) != 1 {
+				var cachedListing lsReport
+				if err := json.Unmarshal([]byte(output), &cachedListing); err != nil || len(cachedListing.Accounts) != 1 {
 					t.Fatalf("cached listing: %s, %v", output, err)
 				}
-				assertDisplay("cached listing", listing.Accounts[0].Usage)
+				assertDisplay("cached listing", cachedListing.Accounts[0].Usage)
 
 				localWatch := func() (int, string) {
 					ticks := make(chan time.Time)

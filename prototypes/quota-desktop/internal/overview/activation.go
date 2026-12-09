@@ -51,7 +51,7 @@ func (a *App) StartOverview() {
 
 // ActivateOverview revalidates stale or incomplete readings on focus.
 func (a *App) ActivateOverview() {
-	a.activateOverview(false)
+	a.activateOverview(a.overviewHidden)
 }
 
 // OpenOverview checks for new readings when the panel becomes visible.
@@ -59,7 +59,16 @@ func (a *App) OpenOverview() {
 	a.activateOverview(true)
 }
 
+// RestoreHiddenOverview handles app activation when the OS shows the window
+// without sending its show or focus event.
+func (a *App) RestoreHiddenOverview() {
+	if a.overviewHidden {
+		a.OpenOverview()
+	}
+}
+
 func (a *App) activateOverview(opened bool) {
+	a.overviewHidden = false
 	if a.renewalPresented {
 		a.refreshAutomaticRenewal()
 	} else {
@@ -68,7 +77,11 @@ func (a *App) activateOverview(opened bool) {
 	if a.reloginOverviewOpen {
 		a.requestAccountInventory()
 	} else if a.overviewStarted {
-		a.readForeground(opened)
+		if opened {
+			a.readOverview(true, overviewReadReopen)
+		} else {
+			a.readForeground(false)
+		}
 	}
 }
 
@@ -144,12 +157,15 @@ const (
 	overviewReadForeground overviewReadOrigin = iota
 	overviewReadDetail
 	overviewReadTray
+	overviewReadReopen
 )
 
 func (a *App) readForeground(force bool) { a.readOverview(force, overviewReadForeground) }
 
 func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 	tray := origin == overviewReadTray
+	reopen := origin == overviewReadReopen
+	keepPreview := tray || reopen && !a.quickSwitchAuto
 	if a.closed || !a.cliIntent || a.Publish == nil || a.loading || a.mutationRunning() || a.collectionBusy {
 		return
 	}
@@ -162,6 +178,9 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 	}
 	if !tray && a.watchOwnsRefresh() {
 		a.foregroundAttempt = now
+		if !keepPreview {
+			a.invalidateSwitchPreview()
+		}
 		a.requestWatchRefresh()
 		a.notifyMenuBarQuotaChanged()
 		return
@@ -170,13 +189,14 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 		return
 	}
 	a.foregroundAttempt = now
-	if !tray {
+	if !keepPreview {
 		a.invalidateSwitchPreview()
 	}
 	a.cancelOverviewRead()
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.loading = true
+	a.reopenQuotaPending = reopen && a.live
 	a.trayQuotaPending = tray
 	a.detailQuotaPending = origin == overviewReadDetail
 	a.notifyMenuBarQuotaChanged()
@@ -199,7 +219,7 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 			a.failed = err != nil
 			if err == nil {
 				scope := a.managementScope()
-				if tray {
+				if tray || reopen {
 					a.revalidateSwitchPreview(result.accounts)
 				}
 				if result.partial {
@@ -216,7 +236,7 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 				a.live = true
 				a.managementCLI = true
 				a.reconcile()
-				if origin == overviewReadForeground {
+				if origin == overviewReadForeground || reopen {
 					a.refreshAutomaticRenewal()
 				}
 				if scope != a.managementScope() {
@@ -233,7 +253,6 @@ func (a *App) watchOwnsRefresh() bool {
 }
 
 func (a *App) requestWatchRefresh() {
-	a.invalidateSwitchPreview()
 	if !a.Collector.requestRefresh(a.collectionGeneration) {
 		a.failed = true
 		return
@@ -260,7 +279,7 @@ func (a *App) requestWatchRefresh() {
 }
 
 func (a *App) replacingOverview() bool {
-	return a.loading && !a.watchRefreshPending && !a.trayQuotaPending && !a.detailQuotaPending
+	return a.loading && !a.reopenQuotaPending && !a.watchRefreshPending && !a.trayQuotaPending && !a.detailQuotaPending
 }
 
 func (a *App) failWatchRefresh() {

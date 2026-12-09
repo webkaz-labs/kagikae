@@ -974,7 +974,9 @@ func TestOverviewOnlyShowsDistinctSharedClaudeQuota(t *testing.T) {
 	provider := func(a *App, owned *Reading) {
 		setFixtureSwitchSelection(a.Accounts, "claude", "main", switchShared)
 		owned.Source = "cache"
-		owned.Observation = &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: testNow}
+		owned.Observation = &Observation{
+			Delivery: "remote_response", TimeBasis: "client_response", At: testNow, ClaudeProviderReceivedAt: quotaRecordTime{testNow},
+		}
 		a.sharedClaudeUsage.Windows[0].Used, owned.Windows[0].Used = 2, 2
 		a.sharedClaudeUsage.Windows[1].Used, owned.Windows[1].Used = 73, 74
 		owned.Windows[1].ResetsAt = owned.Windows[1].ResetsAt.Add(277 * time.Millisecond)
@@ -998,6 +1000,10 @@ func TestOverviewOnlyShowsDistinctSharedClaudeQuota(t *testing.T) {
 		}, shown: true},
 		{name: "different usage", edit: func(_ *App, owned *Reading) { owned.Windows[0].Used++ }, shown: true},
 		{name: "selected provider covers both periods despite different usage", edit: provider},
+		{name: "legacy live response cannot hide different usage", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			owned.Observation.ClaudeProviderReceivedAt = quotaRecordTime{}
+		}, shown: true},
 		{name: "recent verified replay also covers the periods", edit: func(a *App, owned *Reading) {
 			provider(a, owned)
 			owned.Observation = &Observation{
@@ -1028,6 +1034,7 @@ func TestOverviewOnlyShowsDistinctSharedClaudeQuota(t *testing.T) {
 		{name: "stale provider", edit: func(a *App, owned *Reading) {
 			provider(a, owned)
 			owned.Observation.At = testNow.Add(-10 * time.Minute)
+			owned.Observation.ClaudeProviderReceivedAt = quotaRecordTime{owned.Observation.At}
 			owned.ObservedAt = owned.Observation.At
 		}, shown: true},
 		{name: "provider response ahead of its watch snapshot", edit: func(a *App, owned *Reading) {

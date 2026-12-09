@@ -199,16 +199,24 @@ func TestAppServerReceiptEvidence(t *testing.T) {
 func TestClaudeProviderReceiptEvidence(t *testing.T) {
 	const received = "2026-11-17T00:00:00.123456789Z"
 	for _, tc := range []struct {
-		name, tool, source, delivery, receivedAt string
-		valid                                    bool
+		name, tool, source, delivery, responseAt, receivedAt string
+		valid                                                bool
 	}{
-		{"verified provider replay", "claude", "cache", "cache_replay", received, true},
-		{"local file", "claude", "local", "local_file", received, false},
-		{"foreign tool", "codex", "cache", "cache_replay", received, false},
-		{"future receipt", "claude", "cache", "cache_replay", "2999-11-17T00:00:03Z", false},
+		{"verified provider replay", "claude", "cache", "cache_replay", "", received, true},
+		{"verified live response", "claude", "cache", "remote_response", received, received, true},
+		{"live without a verified receipt", "claude", "cache", "remote_response", received, "", false},
+		{"receipt contradicts live response", "claude", "cache", "remote_response", received, "2026-11-17T00:00:00.234Z", false},
+		{"local file", "claude", "local", "local_file", "", received, false},
+		{"foreign tool", "codex", "cache", "cache_replay", "", received, false},
+		{"future receipt", "claude", "cache", "cache_replay", "", "2999-11-17T00:00:03Z", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			observation := fmt.Sprintf(`{"delivery":%q,"time_basis":"unknown","claude_provider_received_at":%q}`, tc.delivery, tc.receivedAt)
+			basis, response := "unknown", ""
+			if tc.responseAt != "" {
+				basis = "client_response"
+				response = fmt.Sprintf(`,"at":%q`, tc.responseAt)
+			}
+			observation := fmt.Sprintf(`{"delivery":%q,"time_basis":%q,"claude_provider_received_at":%q%s}`, tc.delivery, basis, tc.receivedAt, response)
 			account := fmt.Sprintf(quotaRecordAccount, tc.tool, "cache_replay", tc.source, "2026-11-17T00:00:00Z", observation)
 			snapshot, err := decodeQuota(quotaRecordSnapshot(account))
 			if err != nil {
@@ -219,9 +227,9 @@ func TestClaudeProviderReceiptEvidence(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, row := range []*Reading{snapshot.Accounts[0].Usage, rows[0].Usage} {
-				at := row.Observation.claudeProviderAt(snapshot.ObservedAt)
-				if (!at.IsZero()) != tc.valid || row.Observation.hasResponseBy(snapshot.ObservedAt) || len(row.Windows) != 1 {
-					t.Fatalf("wrong provider replay evidence: %+v", row)
+				at := row.Observation.claudeProviderAt()
+				if (!at.IsZero()) != tc.valid || row.Observation.hasResponseBy(snapshot.ObservedAt) != (tc.responseAt != "") || len(row.Windows) != 1 {
+					t.Fatalf("wrong provider evidence: %+v", row)
 				}
 			}
 		})

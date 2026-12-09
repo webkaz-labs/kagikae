@@ -281,8 +281,9 @@ func (r *Reading) displayObservationTime() time.Time {
 func (r *Reading) validateRecordTime(tool string, latest time.Time) {
 	if o := r.Observation; o != nil && !o.ClaudeProviderReceivedAt.IsZero() {
 		at := o.ClaudeProviderReceivedAt.Time
-		if tool != "claude" || r.Source != "cache" || !r.hasLocalQuotaProvenance() ||
-			r.ObservedAt.IsZero() || at.After(latest) || at.Truncate(time.Second).Before(r.ObservedAt) {
+		live := o.hasResponseBy(latest) && at.Equal(o.At)
+		if tool != "claude" || r.Source != "cache" || (!live && !r.hasLocalQuotaProvenance()) ||
+			r.ObservedAt.IsZero() || at.After(latest) || at.Before(r.ObservedAt) {
 			o.ClaudeProviderReceivedAt = quotaRecordTime{}
 		}
 	}

@@ -225,6 +225,9 @@ func (a *App) quotaEvidenceTime(reading *Reading, layout string) string {
 			return a.text("quotaAppServerReceived") + " " + o.At.Local().Format(layout)
 		}
 	}
+	if receiptAt := reading.claudeReplayReceivedAt(); !receiptAt.IsZero() {
+		return a.text("quotaClaudeReplayReceived") + " " + receiptAt.Local().Format(layout)
+	}
 	if recorded := reading.recordedAt(); !recorded.IsZero() {
 		return a.text("quotaRecordTime") + " " + recorded.Local().Format(layout)
 	}

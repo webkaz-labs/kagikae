@@ -386,6 +386,7 @@ var messages = map[string][2]string{
 	"conditionalPace":                    {"Conditional on the same pace; not provider freshness or login health", "同じペースが続く場合の目安。提供元の更新時刻や認証の健全性は示しません"},
 	"quotaObservationDetails":            {"Estimate and response details", "予測と応答の詳細"},
 	"clientResponseTime":                 {"Client response received", "クライアントの応答受信時刻"},
+	"quotaClaudeReplayReceived":          {"Claude response originally received", "Claude の応答受信時刻（元の記録）"},
 	"responseTimeUnknown":                {"Response time unknown; no numerical estimate", "応答時刻が不明のため数値の予測は表示しません"},
 	"sharedRecorded":                     {"Shared selection (recorded)", "共有先の選択（記録上）"},
 	"isolatedGlobal":                     {"Isolated (global)", "独立して有効（全体）"},

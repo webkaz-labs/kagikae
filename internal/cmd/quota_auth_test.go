@@ -508,6 +508,17 @@ func TestQuotaWatchClaudeSavedResponseProvenance(t *testing.T) {
 			if tc.conflict && (row.Usage == nil || len(row.Usage.Windows) != 0 || len(row.Usage.Conflicts) != 1 || len(row.Forecasts) != 0) {
 				t.Fatalf("provider evidence displaced the disputed statusline window: %+v", row.Usage)
 			}
+			receipt := ""
+			if row.Usage != nil && row.Usage.Observation != nil {
+				receipt = row.Usage.Observation.ClaudeProviderReceivedAt
+			}
+			wantReceipt := ""
+			if tc.wantVerified {
+				wantReceipt = now.UTC().Format(time.RFC3339Nano)
+			}
+			if receipt != wantReceipt {
+				t.Fatalf("watch Claude provider receipt = %q, want %q", receipt, wantReceipt)
+			}
 			if !tc.legacy && counter.gets[alternativeRef] != 0 {
 				t.Error("watch read an alternative credential from a canonical registration")
 			}

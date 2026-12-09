@@ -47,6 +47,11 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 			enableOfficial = err == nil
 			if enableOfficial {
 				mygo.App.OnQuit(off)
+				mygo.App.OnDidBecomeActive(func() {
+					if s.overviewPresented() {
+						a.RestoreHiddenOverview()
+					}
+				})
 			} else {
 				a.DismissClaudeSessionSnapshot()
 			}

@@ -728,6 +728,42 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 	}
 }
 
+func TestClaudeReplayDetailShowsOriginalProviderReceipt(t *testing.T) {
+	a := testApp()
+	a.live, a.collectionState = true, "collecting"
+	window := Window{ID: "five_hour", Minutes: 300, Used: 30, ResetsAt: testNow.Add(time.Hour)}
+	receipt := testNow.Add(-4*time.Minute + 17*time.Second)
+	row := Account{
+		Tool: "claude", Name: "main", QuotaState: "cache_replay", QuotaObservedAt: testNow.Add(-time.Minute),
+		Usage: &Reading{
+			Source: "cache", ObservedAt: testNow.Add(-8 * time.Minute), Windows: []Window{window},
+			Observation: &Observation{
+				Delivery: "cache_replay", TimeBasis: "unknown", ClaudeProviderReceivedAt: quotaRecordTime{receipt},
+			},
+		},
+	}
+	a.Accounts = []Account{row}
+	view := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, testNow, true) }, 450, 500)
+	point, found := view.AccessByRole(ui.RoleHeading, "5h · 70% left")
+	if !found || !strings.Contains(point.Description, "One reading · "+receipt.Local().Format("2006-01-02 15:04")) {
+		t.Fatalf("chart point must show the original receipt time: %+v", point)
+	}
+	if err := view.Click(a.text("accountReadingDetails")); err != nil {
+		t.Fatal(err)
+	}
+	age := "Reading age: 3m · " + receipt.Local().Format("01/02 15:04")
+	if !view.HasText("Source: remembered reading") || !view.HasText(age) {
+		t.Fatalf("detail must show the cached source and age from receipt: %v", view.Texts())
+	}
+	if err := view.Click(a.text("quotaObservationDetails")); err != nil {
+		t.Fatal(err)
+	}
+	received := "Claude response originally received " + receipt.Local().Format("2006-01-02 15:04:05")
+	if !view.HasText(received) || view.HasText(a.text("responseTimeUnknown")) || a.currentQuotaResponse(row, testNow) || len(a.limitEvents(testNow)) != 0 {
+		t.Fatalf("verified replay must show its receipt without becoming a current response: %v", view.Texts())
+	}
+}
+
 func TestSharedCodexForecastWaitsForScheduledReading(t *testing.T) {
 	snapshot, err := decodeQuota(quotaFixture(t))
 	if err != nil {

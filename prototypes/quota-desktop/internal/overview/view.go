@@ -294,7 +294,7 @@ func (a *App) overviewSharedClaudeQuota(now time.Time) *Reading {
 		if !row.QuotaObservedAt.IsZero() && row.QuotaObservedAt.Before(observedBy) {
 			observedBy = row.QuotaObservedAt
 		}
-		providerAt := usage.Observation.claudeProviderAt(observedBy)
+		providerAt := usage.Observation.claudeProviderAt()
 		// A current provider reading for the selected account answers the
 		// same periods even if the independent shared file has other values.
 		providerCovers := known && selected.Mode == switchShared && selected.Account == row.Name && !a.accountInventory.watchConflict &&
@@ -1107,6 +1107,10 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 				localFile := row.Usage.Source == "local"
 				source := "sourceCache"
 				observedAt := row.Usage.ObservedAt
+				replayAt := row.Usage.claudeReplayReceivedAt()
+				if replayAt.After(now) {
+					replayAt = time.Time{}
+				}
 				if localFile {
 					source = "sourceLocal"
 				} else if o := row.Usage.Observation; o != nil && !o.AppServerReceivedAt.IsZero() {
@@ -1120,6 +1124,8 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 					} else if row.LiveFileStatus == quotaLiveFileSampled {
 						source = "quotaLiveFileSampled"
 					}
+				} else if !replayAt.IsZero() {
+					observedAt = replayAt
 				}
 				age := a.text("ageUnknown")
 				instant := ""
@@ -1139,6 +1145,9 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 						age = a.quotaEvidenceTime(row.Usage, layout) + " · " + a.text("ageUnknown")
 					} else {
 						age = a.text("age") + ": " + duration(now.Sub(observedAt)) + " · " + local.Format(layout)
+						if !replayAt.IsZero() {
+							instant = a.quotaEvidenceTime(row.Usage, localDateTimeSeconds)
+						}
 					}
 				}
 				ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {

@@ -210,6 +210,13 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 				projected.Usage.Observation.At != report.Accounts[0].Usage.Observation.At || len(projected.Forecasts[0].Trend) != 3 {
 				t.Fatalf("the overview lost verified original evidence: %+v samples=%d hits=%d err=%v", projected, len(samples), hits, err)
 			}
+			wantReceipt := ""
+			if tool == constants.ToolClaude {
+				wantReceipt = report.Accounts[0].Usage.Observation.At
+			}
+			if got := projected.Usage.Observation.ClaudeProviderReceivedAt; got != wantReceipt {
+				t.Fatalf("restored provider receipt = %q, want %q", got, wantReceipt)
+			}
 			extra := history.Samples[len(history.Samples)-1]
 			extra.Window.ID, extra.Window.Minutes = constants.UsageWindowSevenDay, 10080
 			mismatched := newQuotaCollectorWithHistory(app, append(slices.Clone(history.Samples), extra))

@@ -1054,6 +1054,7 @@ func (c *quotaCollector) restoreSavedQuotaResponse(key toolAccount, series *quot
 	view := usageView{
 		Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt,
 		Windows: entry.Windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: responseAt,
+		savedClaudeResponse: verifiedClaudeReceipt(entry, now),
 	}
 	return quotaSampledRow{
 		scope: series.scope, generation: series.generation, snapshotAt: entry.SnapshotAt, responseAt: responseAt,

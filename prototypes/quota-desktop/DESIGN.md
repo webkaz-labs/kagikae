@@ -322,8 +322,8 @@ Acceptance checks:
   deadline. Omit the shared disclosure when one visible Claude account
   already displays the same set of locally sourced windows, including cache
   replays. Compare known reset times at whole-second precision. A fresh
-  provider reading for the selected shared account also covers the disclosure
-  when it displays every still-open period in the shared file, even if usage
+  verified provider reading for the selected shared account also covers the
+  disclosure when it displays every still-open period in the shared file, even if usage
   differs. Keep the disclosure when the file has an unmatched period. Its
   values are never assigned to the selected account.
   If the final shared window resets or the record disappears with no Claude
@@ -855,13 +855,16 @@ startup window is still shown and its first watch result has not arrived after
 a short grace period, it tries the cached-only listing once. The watch stays
 active and its next accepted result takes precedence. An unopened tray has no
 startup fallback timer. Once a
-refresh-capable watch is collecting, opening Overview and manual refresh ask
-the same child to project the saved view and acquire eligible gaps through its
-configured routes. The app checks freshness and missing windows on focus or
+refresh-capable watch is collecting, opening Overview, restoring it after an
+application hide, and manual refresh ask the same child to project the saved
+view and acquire eligible gaps through its configured routes. On reopen, the
+app keeps the prior reading and revalidates a reviewed switch preview against
+the new selection. It checks freshness and missing windows on ordinary focus or
 when someone opens account details or Outlook. Standard refreshes can use the
 verified selected or dedicated Codex file route when a saved access token has expired.
 A retained sample uses its original response and snapshot time for forecast
-eligibility. An older default CLI that exits with a usage error before
+eligibility. Claude provider replays show their verified original receipt time
+in account details. An older default CLI that exits with a usage error before
 emitting output is retried with the original watch command. With no refresh-capable
 watch ready, foreground reads including manual refresh use
 `kae ls account --cached-only --json`.

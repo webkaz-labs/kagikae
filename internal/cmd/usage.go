@@ -149,6 +149,9 @@ func (v usageView) report() *usageJSON {
 		if v.Delivery == constants.UsageDeliveryRemoteResponse && !v.ResponseAt.IsZero() {
 			observation.TimeBasis = constants.UsageTimeBasisClientResponse
 			observation.At = v.ResponseAt.UTC().Format(time.RFC3339Nano)
+			if v.savedClaudeResponse && len(windows) != 0 {
+				observation.ClaudeProviderReceivedAt = observation.At
+			}
 		}
 		localFile := v.Source == constants.UsageSourceLocal && v.Delivery == constants.UsageDeliveryLocalFile
 		localReplay := v.Delivery == constants.UsageDeliveryCacheReplay && v.cacheOrigin == constants.UsageOriginLocal

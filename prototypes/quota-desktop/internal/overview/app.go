@@ -32,7 +32,9 @@ type App struct {
 	historyInvalid       bool
 	cliIntent            bool
 	overviewStarted      bool
+	overviewHidden       bool
 	overviewPending      bool
+	reopenQuotaPending   bool
 	watchRefreshPending  bool
 	watchAccountReadback bool
 	watchMarksRefresh    bool
@@ -311,6 +313,7 @@ func (a *App) cancelOverviewRead() {
 		a.cancel = nil
 	}
 	a.loading = false
+	a.reopenQuotaPending = false
 	a.watchRefreshPending = false
 	a.trayQuotaPending = false
 	a.detailQuotaPending = false

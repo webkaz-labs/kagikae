@@ -1024,13 +1024,16 @@ older reset evidence for that window. Keep a callback already accepted for the
 same registration when the CLI no longer has it and no newer evidence supersedes it.
 A period with `"supersedes": "cache_replay"` takes the place of the replayed
 window when the registration, window and exact open reset match and its
-observation is newer than the replay. Show it with the previous treatment and its
+observation is newer than the replay's validated Claude provider receipt. A
+replay without that receipt stays current. Show it with the previous treatment and its
 original time in the row, detail and menu bar. Saved history and readings or
 callbacks held from earlier reports replace neither a replay nor that entry. An
 unknown qualifier, a malformed entry or a failed match leaves the replay current
 and keeps the other periods. Check each entry alone. A malformed, invalid or
 repeated entry, including a `supersedes` that is null, empty or not a string,
-drops only its own window. An entry without `supersedes` is a plain period.
+drops only its own window, together with any other entry for that window. An
+entry needs a numeric `used_percent`; a measured 0 is valid. An entry without
+`supersedes` is a plain period.
 Use the original reset date, a clock with the saved measurement while that date
 is in the future, and the reset mark and empty track after it passes. Keep
 remembered evidence out of current capacity, refresh eligibility and forecasts.

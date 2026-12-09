@@ -329,16 +329,16 @@ Packslip backend runs a command through a link in `.mise-bins`. It copies the
 adjacent declaration under `umask 077` into a new `mktemp -d` directory below
 `TMPDIR`, which an exit trap removes, and compares the copy's SHA-256 with the
 pinned value. It names that directory by its physical path, so a relative
-`TMPDIR` and the `/var` link of macOS's default resolve once. A mismatch or a failed copy exits 1 before any mise command
-runs. Otherwise it runs `mise run install` from `PATH` in that directory.
+`TMPDIR` and the `/var` link of macOS's default resolve once. A mismatch or a
+failed copy exits 1 before any mise command runs. Otherwise it runs `mise run install` from `PATH` in that directory.
 Only that process gets the fixed-file combination: the copy as
 `MISE_GLOBAL_CONFIG_FILE`, a nonexistent `no-system-config.toml` in the
 directory as `MISE_SYSTEM_CONFIG_FILE` and the directory as
 `MISE_CEILING_PATHS`. It also gets the directory as `TMPDIR`, because a
 relative caller `TMPDIR` would name another place after the change of
 directory, and the task's own `mktemp` then runs there. HOME, the XDG roots
-and the rest of the environment stay the caller's. The task's `dir = "{{cwd}}"` keeps the package step in
-that directory. The launcher's exit status is mise's. It does not launch the
+and the rest of the environment stay the caller's. The task's
+`dir = "{{cwd}}"` keeps the package step in that directory. The launcher's exit status is mise's. It does not launch the
 app.
 
 The archive is meant for the separate Packslip project
@@ -364,11 +364,10 @@ other bytes, a ZIP digest changed after composing, an edited, missing or
 linked declaration, an occupied archive name, which is kept, and usage
 errors. `TestDesktopLauncherRunsMiseOnlyOnTheVerifiedCopy` runs the extracted
 launcher directly, by a relative path and through an absolute and a relative
-link with a stub
-`mise`. The stub sees one `mise run install` from the private directory, an
+link with a stub `mise`. The stub sees one `mise run install` from the private directory, an
 owner-only copy with the declaration's bytes, the three settings, that
-directory as `TMPDIR` and the caller's HOME and `XDG_CONFIG_HOME`. A changed byte or a missing declaration
-runs no mise, mise's exit 10 is the launcher's, and each run leaves `TMPDIR`
+directory as `TMPDIR` and the caller's HOME and `XDG_CONFIG_HOME`. A changed
+byte or a missing declaration runs no mise, mise's exit 10 is the launcher's, and each run leaves `TMPDIR`
 empty, a relative one included. The run with actual mise is recorded in
 [ACCEPTANCE](ACCEPTANCE.md#desktop-launcher-pair-with-actual-mise).
 

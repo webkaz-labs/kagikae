@@ -154,8 +154,9 @@ func desktopLauncherArchive(tag string, declaration []byte, sum string) ([]byte,
 // new private directory, named by its physical path so that a relative TMPDIR
 // still names it after the cd, and checks the copy against the pinned SHA-256
 // before any mise command reads it. The inner mise also gets that directory as
-// TMPDIR: a relative caller TMPDIR would name another place after the cd. Only the inner mise gets the measured fixed-file
-// combination, run from that directory: the copy as the global configuration,
+// TMPDIR: a relative caller TMPDIR would name another place after the cd.
+// Only the inner mise gets the measured fixed-file combination, run from that
+// directory: the copy as the global configuration,
 // a nonexistent system configuration and the directory as the ceiling. HOME
 // and the XDG roots stay the user's.
 func desktopLauncherScript(tag, sum string) string {

@@ -128,6 +128,13 @@ func printTable(header []string, rows [][]string, color bool) {
 }
 
 func printTableLayout(header []string, rows [][]string, color bool, stack func(int)) {
+	limit := terminalColumns()
+	if !printFittingTable(header, rows, color, limit) {
+		stack(limit)
+	}
+}
+
+func printFittingTable(header []string, rows [][]string, color bool, limit int) bool {
 	widths := make([]int, len(header))
 	for i, h := range header {
 		widths[i] = displayWidth(h)
@@ -143,9 +150,8 @@ func printTableLayout(header []string, rows [][]string, color bool, stack func(i
 	for _, w := range widths {
 		total += w
 	}
-	if limit := terminalColumns(); limit > 0 && total > limit && len(header) > 2 {
-		stack(limit)
-		return
+	if limit > 0 && total > limit && len(header) > 2 {
+		return false
 	}
 	printRow := func(cells []string, style func(string) string) {
 		parts := make([]string, len(cells))
@@ -162,6 +168,7 @@ func printTableLayout(header []string, rows [][]string, color bool, stack func(i
 	for _, row := range rows {
 		printRow(row, func(cell string) string { return dimUnknown(cell, color) })
 	}
+	return true
 }
 
 // column identifies a table column independently of the words that head it: a

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -59,40 +60,84 @@ type listingForecastEstimate struct {
 
 type listingForecasts map[listingForecastWindow]listingForecastEstimate
 
-func (estimates listingForecasts) text(part usagelimit.Part, now time.Time) string {
+const (
+	quotaPaceETA      = "~"
+	quotaPaceReset    = "R"
+	quotaPaceSteady   = "="
+	quotaPaceWaiting  = "?"
+	quotaPaceAverage  = "a"
+	quotaPacePrevious = "p"
+)
+
+type listingPace struct {
+	mark              string
+	average, previous bool
+}
+
+func (p listingPace) cell(legend map[string]bool) string {
+	if p.mark == "" {
+		return ""
+	}
+	legend[p.mark[:1]] = true
+	var qualifiers string
+	if p.average {
+		legend[quotaPaceAverage] = true
+		qualifiers += quotaPaceAverage
+	}
+	if p.previous {
+		legend[quotaPacePrevious] = true
+		qualifiers += quotaPacePrevious
+	}
+	if qualifiers == "" {
+		return p.mark
+	}
+	return p.mark + " " + qualifiers
+}
+
+func printListingPaceLegend(legend map[string]bool, color bool) {
+	entries := []struct{ mark, meaning string }{
+		{quotaPaceETA, l10n.Sprintf("time to limit")},
+		{quotaPaceReset, l10n.Sprintf("reset first")},
+		{quotaPaceSteady, l10n.Sprintf("usage steady")},
+		{quotaPaceWaiting, l10n.Sprintf("awaiting pace")},
+		{quotaPaceAverage, l10n.Sprintf("window average")},
+		{quotaPacePrevious, l10n.Sprintf("previous observation")},
+	}
+	var labels []string
+	for _, entry := range entries {
+		if legend[entry.mark] {
+			labels = append(labels, entry.mark+" "+entry.meaning)
+		}
+	}
+	title := l10n.Sprintf("Forecast:")
+	printStackedCell(title, strings.Join(labels, " / "), color, displayWidth(title), terminalColumns())
+}
+
+func (estimates listingForecasts) pace(part usagelimit.Part, now time.Time) listingPace {
 	key := listingForecastWindow{quotaWindowKey{part.ID, part.Minutes}, part.ResetsAt.UTC(), part.UsedPercent}
 	estimate, ok := estimates[key]
 	if !ok || now.Before(estimate.responseAt) || now.Sub(estimate.responseAt) >= usagelimit.ForecastMaxAge || !estimate.forecast.ResetsAt.After(now) {
-		return ""
+		return listingPace{}
 	}
-	label := listingForecastLabel(estimate.forecast, now)
-	if label == "" {
-		return ""
+	return listingPace{
+		mark:     listingForecastMark(estimate.forecast, now),
+		previous: estimate.saved || usageOld(estimate.responseAt, now),
 	}
-	if estimate.saved || usageOld(estimate.responseAt, now) {
-		label = l10n.Sprintf("saved: %s", label)
-	}
-	return label
 }
 
 // A single attributed reading can describe the average since the window
 // opened. Keep this weaker estimate on the human listing.
-func listingAveragePaceText(part usagelimit.Part, observedAt, now time.Time, previous bool) string {
+func listingAveragePace(part usagelimit.Part, observedAt, now time.Time, previous bool) listingPace {
 	if part.ID != constants.UsageWindowFiveHour && part.ID != constants.UsageWindowSevenDay || part.UsedPercent >= 100 ||
 		!part.ResetsAt.IsZero() && !part.ResetsAt.After(now) {
-		return ""
+		return listingPace{}
 	}
-	label := l10n.Sprintf("awaiting pace")
 	if !observedAt.IsZero() && !observedAt.After(now) && now.Sub(observedAt) < usagelimit.ForecastMaxAge {
-		if average := listingWindowAverage(part, observedAt, now); average != "" {
-			if previous || usageOld(observedAt, now) {
-				label = l10n.Sprintf("saved window avg: %s", average)
-			} else {
-				label = l10n.Sprintf("window avg: %s", average)
-			}
+		if mark := listingWindowAverage(part, observedAt, now); mark != "" {
+			return listingPace{mark, true, previous || usageOld(observedAt, now)}
 		}
 	}
-	return label
+	return listingPace{mark: quotaPaceWaiting}
 }
 
 func listingWindowAverage(p usagelimit.Part, at, now time.Time) string {
@@ -107,9 +152,9 @@ func listingWindowAverage(p usagelimit.Part, at, now time.Time) string {
 	}
 	toLimit := float64(elapsed) * (100 - p.UsedPercent) / p.UsedPercent
 	if toLimit >= float64(p.ResetsAt.Sub(at)) {
-		return l10n.Sprintf("reset first")
+		return quotaPaceReset
 	}
-	return listingLimitTime(at.Add(time.Duration(toLimit)).Sub(now))
+	return listingLimitMark(at.Add(time.Duration(toLimit)).Sub(now))
 }
 
 func canProjectListingForecast(item accountItem) bool {
@@ -199,35 +244,35 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 			forecast = usagelimit.Estimate(points, responseAt)
 			forecast.Trend = quotaForecastTrend(points)
 		}
-		if listingForecastLabel(forecast, now) != "" {
+		if listingForecastMark(forecast, now) != "" {
 			estimates[listingForecastWindow{key, w.ResetsAt.UTC(), w.UsedPercent}] = listingForecastEstimate{forecast, responseAt, saved}
 		}
 	}
 	return estimates
 }
 
-func listingForecastLabel(f usagelimit.Forecast, now time.Time) string {
+func listingForecastMark(f usagelimit.Forecast, now time.Time) string {
 	var remaining time.Duration
 	switch f.State {
 	case constants.ForecastResetFirst:
-		return l10n.Sprintf("reset first")
+		return quotaPaceReset
 	case constants.ForecastFlat:
-		return l10n.Sprintf("usage steady")
+		return quotaPaceSteady
 	case constants.ForecastNumeric:
 		remaining = f.RemainingAt(now)
 	default:
 		rough := f.RoughEstimate()
 		if rough.ResetAt.After(now) {
 			if rough.LimitAt.IsZero() {
-				return l10n.Sprintf("reset first")
+				return quotaPaceReset
 			}
 			remaining = rough.LimitAt.Sub(now)
 		}
 	}
-	return listingLimitTime(remaining)
+	return listingLimitMark(remaining)
 }
 
-func listingLimitTime(remaining time.Duration) string {
+func listingLimitMark(remaining time.Duration) string {
 	if remaining <= 0 {
 		return ""
 	}
@@ -235,5 +280,5 @@ func listingLimitTime(remaining time.Duration) string {
 	if remaining < time.Minute {
 		eta = "<1m"
 	}
-	return l10n.Sprintf("about %s to limit", eta)
+	return quotaPaceETA + eta
 }

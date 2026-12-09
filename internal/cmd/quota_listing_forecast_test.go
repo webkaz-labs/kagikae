@@ -106,6 +106,7 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 	app.usageClient = nil
 	captured := app.Now().UTC()
 	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	quotaTestAccount(t, app, constants.ToolCodex, "side", "")
 	now := captured.Add(time.Hour)
 	app.Now = func() time.Time { return now }
 
@@ -115,7 +116,14 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 		Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote,
 		CapturedAt: captured, ObservedAt: now, ResponseAt: now, SnapshotAt: now, Windows: []usagelimit.Window{fiveHour, weekly},
 	}
-	entryData, err := json.Marshal(usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{receipt}})
+	sideReceipt := receipt
+	sideReceipt.Account = "side"
+	sideAt := now.Add(-12 * time.Minute)
+	sideReceipt.ObservedAt, sideReceipt.ResponseAt, sideReceipt.SnapshotAt = sideAt, sideAt, sideAt
+	sideWindow := fiveHour
+	sideWindow.UsedPercent = 0
+	sideReceipt.Windows = []usagelimit.Window{sideWindow}
+	entryData, err := json.Marshal(usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{receipt, sideReceipt}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,39 +145,56 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 	originalHistory := readFile(t, app.quotaHistoryFile())
 
 	for _, locale := range []struct {
-		name, forecastHeading, eta, reset string
+		name, usageHeading, forecastHeading, legend, sideAge string
 	}{
-		{"English", "Quota forecast:", "saved: about 35m to limit", "saved: reset first"},
-		{"Japanese", "利用枠の予測:", "前回: 上限まで約35m", "前回: リセットが先"},
+		{"English", "Subscription usage: used % (time to reset)", "Quota forecast:", "~ time to limit / R reset first / ? awaiting pace / p previous observation", "12m ago"},
+		{"Japanese", "利用枠: 使用率（リセットまで）", "利用枠の予測:", "~ 上限までの目安 / R リセットが先 / ? 予測待ち / p 前回の観測から推定", "12m 前"},
 	} {
 		t.Run(locale.name, func(t *testing.T) {
 			if locale.name == "Japanese" {
 				l10ntest.UseJapanese(t)
 			}
-			for _, width := range []int{80, 120} {
+			for _, width := range []int{57, 80, 120} {
 				withTerminalColumns(t, width)
 				code, output := captureStdout(t, func() int {
-					return runLsRequest(t.Context(), app, commonOpts{Format: formatText, NoColor: true}, lsRequest{})
+					return runLsRequest(t.Context(), app, commonOpts{Format: formatText, NoColor: true}, lsRequest{target: constants.PlaceGroupAccount})
 				})
-				summary, forecast, found := strings.Cut(output, "\n\n"+locale.forecastHeading+"\n")
-				if code != constants.ExitOK || !found || strings.Contains(summary, locale.eta) ||
-					!strings.Contains(strings.Join(strings.Fields(summary), " "), "5h 7d codex main 65% (2h0m) 40% (1h0m)") {
-					t.Fatalf("width %d exit %d, usage lost its comparison columns: %s", width, code, output)
+				_, quotaOutput, found := strings.Cut(output, locale.usageHeading+"\n")
+				lines := strings.Split(strings.TrimSpace(quotaOutput), "\n")
+				if code != constants.ExitOK || !found || len(lines) < 4 ||
+					!strings.Contains(strings.Join(strings.Fields(lines[0]), " "), "5h 7d") {
+					t.Fatalf("width %d exit %d, missing quota table rows: %s", width, code, output)
 				}
-				want := "5h 7d codex main " + locale.eta + " " + locale.reset
-				forecastTable, _, _ := strings.Cut(forecast, "\n\n")
-				if got := strings.Join(strings.Fields(forecastTable), " "); !strings.HasSuffix(got, want) {
-					t.Fatalf("width %d: forecasts did not follow their columns: %s", width, output)
+				want := "codex main 65% (2h0m) ~35m p 40% (1h0m) R p"
+				wantSide := "codex side 0% (2h0m) ? - " + locale.sideAge
+				if width == 57 {
+					wantSide = "codex side 0% (2h0m) - " + locale.sideAge
+					want = "codex main 65% (2h0m) 40% (1h0m)"
+					if len(lines) < 8 || lines[4] != locale.forecastHeading ||
+						!strings.HasSuffix(strings.Join(strings.Fields(lines[5]), " "), "5h 7d") ||
+						strings.Join(strings.Fields(lines[6]), " ") != "codex main ~35m p R p" ||
+						strings.Join(strings.Fields(lines[7]), " ") != "codex side ?" {
+						t.Fatalf("narrow terminal lost the aligned forecasts: %s", output)
+					}
+				} else if strings.Contains(quotaOutput, locale.forecastHeading) {
+					t.Fatalf("width %d: expected one table: %s", width, output)
 				}
-				for line := range strings.SplitSeq(output, "\n") {
+				if got := strings.Join(strings.Fields(lines[1]), " "); got != want {
+					t.Fatalf("width %d: account row = %q, want %q: %s", width, got, want, output)
+				}
+				if got := strings.Join(strings.Fields(lines[2]), " "); got != wantSide {
+					t.Fatalf("width %d: second account row = %q, want %q: %s", width, got, wantSide, output)
+				}
+				if !strings.Contains(strings.Join(strings.Fields(quotaOutput), " "), locale.legend) ||
+					strings.Contains(output, quotaTokenCanary) {
+					t.Fatalf("width %d: expected the matching legend without private fields: %s", width, output)
+				}
+				for _, line := range lines {
 					if displayWidth(line) > width {
 						t.Fatalf("width %d exceeded by %q", width, line)
 					}
 				}
-				if strings.Contains(output, quotaTokenCanary) {
-					t.Fatalf("unexpected credential at width %d: %s", width, output)
-				}
-				t.Logf("width %d\n%s", width, output)
+				t.Logf("width %d\n%s", width, quotaOutput)
 			}
 		})
 	}
@@ -184,7 +209,7 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 	code, stale := captureStdout(t, func() int {
 		return runLsRequest(t.Context(), app, commonOpts{Format: formatText}, lsRequest{target: constants.PlaceGroupAccount})
 	})
-	if code != constants.ExitOK || strings.Contains(stale, "to limit") || strings.Contains(stale, "reset first") ||
+	if code != constants.ExitOK || strings.Contains(stale, "~35m") || strings.Contains(stale, " reset first") ||
 		readFile(t, app.quotaHistoryFile()) != originalHistory {
 		t.Fatalf("stale evidence was displayed or history changed: %d %s", code, stale)
 	}
@@ -217,10 +242,9 @@ func TestLsShowsAverageFromOneReadingWithoutInventingReset(t *testing.T) {
 	code, out := captureStdout(t, func() int {
 		return runLsRequest(t.Context(), app, commonOpts{Format: formatText, NoColor: true}, lsRequest{target: constants.PlaceGroupAccount})
 	})
-	summary, forecast, found := strings.Cut(out, "\n\n利用枠の予測:\n")
-	if code != constants.ExitOK || !found ||
-		!strings.Contains(strings.Join(strings.Fields(summary), " "), "claude side 0% 90% (5d0h)") ||
-		!strings.Contains(strings.Join(strings.Fields(forecast), " "), "5h 7d claude side 予測待ち 前回の期間平均: 上限まで約5h20m") {
+	if code != constants.ExitOK ||
+		!strings.Contains(strings.Join(strings.Fields(out), " "), "claude side 0% ? 90% (5d0h) ~5h20m ap") ||
+		!strings.Contains(out, "a 期間平均 / p 前回の観測から推定") {
 		t.Fatalf("unexpected account estimates: %d %s", code, out)
 	}
 	for line := range strings.SplitSeq(out, "\n") {
@@ -235,6 +259,8 @@ func TestListingAverageUsesDisplayedWindowAndItsOwnObservation(t *testing.T) {
 	short := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 10, ResetsAt: now.Add(time.Hour)}
 	full := short
 	full.UsedPercent = 100
+	second := short
+	second.UsedPercent = 20
 	older := short
 	older.ID, older.Minutes, older.UsedPercent = constants.UsageWindowSevenDay, 10080, 0
 	older.ResetsAt = now.Add(2 * 24 * time.Hour)
@@ -244,15 +270,19 @@ func TestListingAverageUsesDisplayedWindowAndItsOwnObservation(t *testing.T) {
 		usage            *usageJSON
 	}{
 		{
-			"undated rollout", constants.ToolCodex, "awaiting pace", 0,
+			"undated rollout", constants.ToolCodex, "10% (1h0m) ?", 0,
 			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, Windows: []usagelimit.Window{short}},
 		},
 		{
-			"duplicate full window", constants.ToolCodex, "window avg: reset first", 1,
+			"duplicate full window", constants.ToolCodex, "10% (1h0m) R a", 1,
 			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, recordedAt: now, Windows: []usagelimit.Window{short, full}},
 		},
 		{
-			"current Claude sibling", constants.ToolClaude, "window avg: reset first", 1,
+			"duplicate forecastable window", constants.ToolCodex, "5h 20% (1h0m) R a", 2,
+			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, recordedAt: now, Windows: []usagelimit.Window{short, second}},
+		},
+		{
+			"current Claude sibling", constants.ToolClaude, "10% (1h0m) R a", 1,
 			&usageJSON{
 				observedAt: now.Add(-time.Hour), Windows: []usagelimit.Window{older},
 				StatuslineFallback: &statuslineFallback{Window: short, ObservedAt: now},
@@ -272,7 +302,7 @@ func TestListingAverageUsesDisplayedWindowAndItsOwnObservation(t *testing.T) {
 				printSubscriptionUsage(rows, now, false, false)
 				return 0
 			})
-			if !strings.Contains(out, tc.want) || strings.Count(out, "window avg:") != tc.averageLabels {
+			if !strings.Contains(out, tc.want) || strings.Count(out, "R a") != tc.averageLabels {
 				t.Fatalf("want %q and %d average labels in:\n%s", tc.want, tc.averageLabels, out)
 			}
 		})
@@ -390,7 +420,7 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 		reset, printDelay time.Duration
 		want              string
 	}{
-		{"estimate counts down", 65, 10, time.Hour, time.Minute, "saved: about 34m to limit"},
+		{"estimate counts down", 65, 10, time.Hour, time.Minute, "~34m p"},
 		{"limit passes", 95, 20, time.Hour, 3 * time.Minute, ""},
 		{"reset passes", 65, 10, time.Minute, time.Minute, ""},
 		{"observation expires", 65, 10, time.Hour, usagelimit.ForecastMaxAge, ""},
@@ -424,11 +454,11 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 				})
 				return out
 			}
-			if out := outputAt(observed); !strings.Contains(out, "saved:") {
+			if out := outputAt(observed); !strings.Contains(out, "previous observation") {
 				t.Fatalf("fixture projected no pace: %s", out)
 			}
 			out := outputAt(observed.Add(tc.printDelay))
-			if tc.want == "" && strings.Contains(out, "saved:") || tc.want != "" && !strings.Contains(out, tc.want) {
+			if tc.want == "" && strings.Contains(out, "previous observation") || tc.want != "" && !strings.Contains(out, tc.want) {
 				t.Fatalf("aged pace should render %q: %s", tc.want, out)
 			}
 		})

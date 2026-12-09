@@ -4319,20 +4319,22 @@ When a Codex-only listing has readings for just one of these periods, it shows
 that period's column alone. A row without a reading still says `no reading`.
 In `kae ls` and `kae accounts`, a `*` marks the active account. Account/tool order
 follows the account table.
-Human `kae ls` shows pace in a separate table with the same account order and
-period columns. The quota table keeps the percentages and reset countdowns
-together. The forecast table lists accounts that have an estimate or are waiting
-for usable evidence. Estimates use matching watch observations first. The history must share the account capture
+Human `kae ls` shows forecasts beside the usage and reset countdown with a
+legend below the table. For example, `~35m` is the estimated time until the
+limit, `R` means a reset is expected first, `=` means usage is steady, and
+`?` means the evidence is insufficient. A suffix of `a` denotes a window
+average and `p` denotes an estimate from a previous observation.
+If the marks would make the table too wide, the primary periods get a separate
+forecast table in the same order. Estimates use matching watch observations first. The history must share the account capture
 and match the latest receipt's percentage and reset. An estimate from Claude
 SDK history stays within that source and permits up to one second of reset
 variation. The live watch has its own restart eligibility requirements.
 
-With one usable reading, `window avg` estimates pace from the usage percentage
+With one usable reading, a window average estimates pace from the usage percentage
 and the elapsed time since the reset timestamp minus the window length. This
 assumes the average since opening continues. A saved estimate keeps the
-observation's original time. `awaiting pace` means the listing needs a recent
-observation with an open reset and positive usage. A measured flat trend can
-show `usage steady`. This display adds no provider requests or history samples.
+observation's original time. An estimate may need a recent observation with an
+open reset and positive usage. This display adds no provider requests or history samples.
 Additional windows, such as `90m`, appear with their labels in `Other windows`.
 Missing windows show `-` in displayed columns. When Claude statusline readings
 disagree and only the reset is known, the countdown remains visible, for
@@ -4340,7 +4342,7 @@ example `- (2h13m)`.
 
 Reset countdowns use the two largest time units (`3d4h`, `2h13m`, `45m`; under
 a minute reads `1m`). A window with an unknown reset time shows the percentage
-and can show `awaiting pace` in the listing.
+and can show a `?` forecast in the listing.
 Each window's percent has its own color: green below 80%, a warning color from
 80%, and an error color at 100%; reset countdowns are dim. Color follows the
 same `NO_COLOR` rule as the rest of the table. A narrow terminal shows one

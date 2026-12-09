@@ -151,13 +151,9 @@ var jaReports = map[string]string{
 	"samples excluded from restart forecasts: %d": "再起動後の予測に使えない記録 %d 件",
 
 	"at this pace, about %s until the limit":  "このペースで上限まで約%s",
-	"about %s to limit":                       "上限まで約%s",
 	"reset first":                             "リセットが先",
 	"usage steady":                            "横ばい",
 	"awaiting pace":                           "予測待ち",
-	"window avg: %s":                          "期間平均: %s",
-	"saved window avg: %s":                    "前回の期間平均: %s",
-	"saved: %s":                               "前回: %s",
 	"forecast expired. Awaiting next reading": "予測の有効時間を経過。次の取得待ち",
 	"at the limit. Resets in %s (%s)":         "上限に達しています。リセットまで %s（%s）",
 	"response received":                       "取得しました",
@@ -327,7 +323,11 @@ var jaReports = map[string]string{
 	"Captured":               "登録日時",
 
 	// Subscription usage table (status.go).
-	"Quota forecast:": "利用枠の予測:",
+	"Forecast:":            "予測:",
+	"time to limit":        "上限までの目安",
+	"window average":       "期間平均",
+	"previous observation": "前回の観測から推定",
+	"Quota forecast:":      "利用枠の予測:",
 	"Subscription usage: used %% (time to reset)": "利用枠: 使用率（リセットまで）",
 	"Other windows": "その他の枠",
 	"%s reset":      "%s リセット",

@@ -568,7 +568,8 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 	)
 	baseColumns := len(header)
 	rows := make([][]string, 0, len(items))
-	var forecastRows [][]string
+	forecastRows := make([][]string, len(items))
+	legend := map[string]bool{}
 	var primary [][2]usagelimit.Part
 	if full {
 		primary = make([][2]usagelimit.Part, len(items))
@@ -608,26 +609,10 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		}
 		var forecasts [2]string
 		for index, part := range parts {
-			cell := subscriptionWindowCell(part, color, full)
-			var period int
-			switch {
-			case part.Label == "5h" && row[fiveHourColumn] == "-":
-				period = 0
-				hasFiveHour = true
-			case part.Label == "7d" && row[weeklyColumn] == "-":
-				period = 1
-				hasWeekly = true
-			default:
-				row = append(row, part.Label+" "+cell)
-				continue
-			}
-			row[fiveHourColumn+period] = cell
-			if full {
-				primary[i][period] = part
-			}
+			var pace listingPace
 			if index < currentCount {
-				forecasts[period] = item.forecasts.text(part, now)
-				if forecasts[period] == "" && item.showQuotaPace && !slices.ContainsFunc(usage.Conflicts, func(c usagelimit.WindowConflict) bool {
+				pace = item.forecasts.pace(part, now)
+				if pace.mark == "" && item.showQuotaPace && !slices.ContainsFunc(usage.Conflicts, func(c usagelimit.WindowConflict) bool {
 					return c.ID == part.ID && c.ResetsAt.After(now)
 				}) {
 					at := usage.windowRecordedAt[part.ID]
@@ -638,14 +623,36 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 						at = usage.readingAt()
 					}
 					previous := usage.Observation != nil && usage.Observation.Delivery == constants.UsageDeliveryCacheReplay
-					forecasts[period] = listingAveragePaceText(part, at, now, previous)
+					pace = listingAveragePace(part, at, now, previous)
 				}
 			} else if item.showQuotaPace && index >= statuslineStart && index < statuslineStart+len(statusline) && !usage.StatuslineFallback.PriorCallback {
-				forecasts[period] = listingAveragePaceText(part, usage.StatuslineFallback.ObservedAt, now, false)
+				pace = listingAveragePace(part, usage.StatuslineFallback.ObservedAt, now, false)
 			}
+			mark := pace.cell(legend)
+			cell := subscriptionWindowCell(part, color, full)
+			var period int
+			switch {
+			case part.Label == "5h" && row[fiveHourColumn] == "-":
+				period = 0
+				hasFiveHour = true
+			case part.Label == "7d" && row[weeklyColumn] == "-":
+				period = 1
+				hasWeekly = true
+			default:
+				if mark != "" {
+					cell += " " + dim(mark, color)
+				}
+				row = append(row, part.Label+" "+cell)
+				continue
+			}
+			row[fiveHourColumn+period] = cell
+			if full {
+				primary[i][period] = part
+			}
+			forecasts[period] = mark
 		}
 		if forecasts[0] != "" || forecasts[1] != "" {
-			forecastRows = append(forecastRows, []string{item.Tool, name, forecasts[0], forecasts[1]})
+			forecastRows[i] = []string{item.Tool, name, forecasts[0], forecasts[1]}
 		}
 		otherColumns = max(otherColumns, len(row)-baseColumns)
 		rows = append(rows, append(row, age))
@@ -671,7 +678,9 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			rows[i] = slices.Delete(row, omitted, omitted+1)
 		}
 		for i, row := range forecastRows {
-			forecastRows[i] = slices.Delete(row, omitted, omitted+1)
+			if row != nil {
+				forecastRows[i] = slices.Delete(row, omitted, omitted+1)
+			}
 		}
 		baseColumns--
 	}
@@ -684,6 +693,24 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			aligned[len(aligned)-1] = row[last]
 		}
 		rows[i] = aligned
+	}
+	if len(legend) > 0 {
+		markedRows := slices.Clone(rows)
+		for i, forecast := range forecastRows {
+			if forecast == nil {
+				continue
+			}
+			markedRows[i] = slices.Clone(rows[i])
+			for col := fiveHourColumn; col < baseColumns; col++ {
+				if mark := forecast[col]; mark != "" {
+					markedRows[i][col] += " " + dim(mark, color)
+				}
+			}
+		}
+		if printFittingTable(header, markedRows, color, terminalColumns()) {
+			printListingPaceLegend(legend, color)
+			return
+		}
 	}
 	printTableLayout(header, rows, color, func(limit int) {
 		labelWidth := 0
@@ -746,13 +773,17 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			}
 		}
 	})
-	if len(forecastRows) > 0 {
-		fmt.Println()
-		reportf("Quota forecast:")
-		forecastHeader := header[:baseColumns]
-		printTableLayout(forecastHeader, forecastRows, color, func(limit int) {
-			printStacked(forecastHeader, forecastRows, color, limit, false)
-		})
+	if len(legend) > 0 {
+		forecastRows = slices.DeleteFunc(forecastRows, func(row []string) bool { return row == nil })
+		if len(forecastRows) > 0 {
+			fmt.Println()
+			reportf("Quota forecast:")
+			forecastHeader := header[:baseColumns]
+			printTableLayout(forecastHeader, forecastRows, color, func(limit int) {
+				printStacked(forecastHeader, forecastRows, color, limit, false)
+			})
+		}
+		printListingPaceLegend(legend, color)
 	}
 }
 

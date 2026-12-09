@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -1004,11 +1005,24 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			if restarted {
 				residents = append(residents, switchResident{Kind: "desktop_app", Observed: "running", Outcome: "relaunched"})
 			}
-			a.switchResult = &switchOutcome{
-				Target: target, Confirmed: true, Applied: true, Warning: true,
-				Residents:                 append(residents, switchResident{Kind: "session", Observed: "unknown", Outcome: "warned"}),
-				SessionAdoptionUnverified: restarted,
+			// The CLI marks every applied shared Codex result unverified for open
+			// sessions, whatever the daemon reported, so decode its real shape.
+			reported, err := json.Marshal(append(residents, switchResident{Kind: "session", Observed: "unknown", Outcome: "warned"}))
+			if err != nil {
+				t.Fatal(err)
 			}
+			raw := `{"schema_version":1,"ok":true,"dry_run":false,"profile":null,"results":[{"tool":"codex","account":"side","driver":"codex-auth-json","applied":true,"session_adoption":"unverified","actions":[{"kind":"file","target":"~/.codex/auth.json"}],"warnings":["restart notice"],"residents":` + string(reported) + `}]}`
+			switcher, err := NewSwitcher(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(raw)}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := switcher.execute(t.Context(), target, false)
+			if !result.Confirmed || !result.Applied || !result.Warning || !result.SessionAdoptionUnverified {
+				t.Fatalf("CLI report did not decode as an applied, unverified switch: %+v", result)
+			}
+			a.switchResult = &result
 			view := ui.NewTester(a.View, 360, 500)
 			summary := "Last switch · codex / side / CLI reported credentials applied · " + tc.notice + " · Some sessions may need reopening"
 			const adoption = "New login in open sessions unverified"
@@ -1020,9 +1034,9 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			if !ok || status.Offscreen {
 				t.Fatalf("overview did not expose both outcomes: %+v", status)
 			}
-			result, ok := view.AccessByRole(ui.RoleButton, a.text("quickSwitchViewResult"))
-			if !ok || result.Description != summary {
-				t.Fatalf("result action did not expose the full summary: %+v", result)
+			button, ok := view.AccessByRole(ui.RoleButton, a.text("quickSwitchViewResult"))
+			if !ok || button.Description != summary {
+				t.Fatalf("result action did not expose the full summary: %+v", button)
 			}
 			if !view.HasText(tc.notice) || !view.HasText(a.text("quickSwitchSessionNotice")) ||
 				view.HasText(adoption) || view.HasText(a.quickSwitchPolicy(target)) {
@@ -1031,9 +1045,10 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			if err := view.Click(a.text("quickSwitchViewResult")); err != nil {
 				t.Fatal(err)
 			}
-			if !view.HasText(a.text("switchApplied")) || view.HasText(a.text("switchSessionAdoptionUnverified")) != restarted {
+			if !view.HasText(a.text("switchApplied")) || !view.HasText(a.text("switchSessionAdoptionUnverified")) {
 				t.Fatalf("result detail did not report open-session adoption: %q", view.Texts())
 			}
+			assertSessionAdoptionStatedOnce(t, a, view.Texts())
 		})
 	}
 }

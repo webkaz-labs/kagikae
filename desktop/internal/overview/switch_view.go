@@ -309,6 +309,10 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 			continue
 		}
 		ui.Text(c, kind+": "+outcome).FillWidth().FontSize(c.Theme().Rem(.85))
+		// The adoption notice above already states that open sessions are unverified.
+		if result.SessionAdoptionUnverified && resident.Kind == "session" && resident.Observed == "unknown" {
+			continue
+		}
 		if result.Applied && result.Target.Restart && resident.Kind == "daemon" {
 			observed = a.text("residentInitialDaemonCheck") + " · " + observed
 		}

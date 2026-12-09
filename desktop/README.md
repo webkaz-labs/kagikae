@@ -458,8 +458,9 @@ retains eligible estimates at their original times. A refresh replays the
 normal watch's selected Codex file reading as cached usage. It can retry a
 known reset or an incomplete Claude local reading within the existing cooldown
 rules. Account details identify the source of a fallback reading. Otherwise foreground refresh uses
-`kae ls account --cached-only --json`. In the default mode, an older CLI that
-rejects the refresh flag is retried with the original default watch command.
+`kae ls account --cached-only --json`. A watch that exits, including one that
+rejects the refresh flag, leaves collection unavailable and keeps the displayed
+overview; the app does not start another watch command.
 Refresh is bounded to 20 seconds and coalesced while running. Refresh
 triggered by focus or detail navigation is throttled to one attempt per 30
 seconds. Cached-only refresh reads local and
@@ -592,12 +593,9 @@ prior values with unknown. Older CLI streams without these fields remain
 supported; update the native consumer before the producer, or update both
 together, because older native builds reject unknown stream fields.
 
-Clicking **Read CLI** or pressing **Cmd+R** requests a read-only snapshot from
-a refresh-capable watch once it is collecting. Otherwise the default mode uses
-`kae ls account --json`, and local-only mode uses
-`kae ls account --cached-only --json`. Reads time out after 20 seconds and are
-limited to 1 MiB per listing or stream line. The ordinary listing can update
-the CLI usage cache or make a request under its cache policy.
+Clicking **Read CLI** or pressing **Cmd+R** runs the foreground refresh
+described above: the collecting watch when it can refresh, otherwise the
+cached-only listing. Listings and stream lines are limited to 1 MiB.
 The account projection retains tool/account/active/usage and the CLI's snapshot
 credential classification/re-login deadline. Missing classification means unknown; an absent deadline supplies no countdown.
 Neither absence is a healthy-login assertion.
@@ -1152,7 +1150,7 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 自動更新と ⌘R は同じ watch に更新を依頼します。片方の枠がリセット済みの取得結果や、一部の枠が欠けた
 Claude の端末内記録も、既存の再試行間隔に従って取り直します。条件を満たす予測は元の時刻で表示します。
 通常の watch が Codex のファイル認証で取得した値は、再確認時に元の取得時刻を付けて表示します。
-通常モードでは、古い CLI が更新オプションを拒否した場合に、従来のコマンドで計測を起動します。
+watch が終了した場合は、更新オプションを拒否した場合も含めて計測不能と表示し、表示中の一覧を残します。別の watch コマンドは起動しません。
 対応する watch を利用できない場合の自動更新には `kae ls account --cached-only --json` を使います。
 20 秒で打ち切り、進行中の取得を重ねません。フォーカスや詳細表示による再確認は 30 秒に 1 回までです。
 キャッシュ専用の再確認はローカルとキャッシュを読み、提供元への通信や
@@ -1198,8 +1196,8 @@ atomic renameを使います。未作成なら計測を標準で有効にし、�
 `ls account --cached-only --json` に対応する CLI が必要です。通常モードは baseline と complete を受け付け、
 取得中の行は baseline だけに含まれます。端末内モードは complete のみ受け付けます。
 古い CLI や不正な結果では計測不能と表示します。
-手動更新には選択中の一覧取得方法に対応した CLI が必要です。通常モードの「CLI から取得」は `kae ls account --json`を実行し、
-CLIの通常のキャッシュ更新や通信が発生しえます。取得失敗時や計測停止時は前回の計測結果を
+「CLI から取得」と ⌘R は、上記の再確認と同じ経路を使います。更新できる watch が計測中ならその watch、
+そうでなければキャッシュ専用の一覧です。一覧と各行の上限は 1 MiB です。取得失敗時や計測停止時は前回の計測結果を
 古い情報として残します。生の診断文は表示・保存しません。
 アカウントや場所の手動取得では、切替・認証情報の変更・通知は行いません。既存セッション参照の初期接続に伴う影響は、専用操作の説明に従います。
 各期間の上限は独立して表示し、アカウント間の残量を合算しません。

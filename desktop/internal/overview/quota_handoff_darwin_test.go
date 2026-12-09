@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -54,23 +53,13 @@ func runOverviewSocketHelper(args string) int {
 		} else {
 			fmt.Println(`{"schema_version":1,"group":"kae","places":[]}`)
 		}
-	case "quota watch --include-local-usage --json --refresh-stdin", "quota watch --include-local-usage --json":
+	case "quota watch --include-local-usage --json --refresh-stdin":
 		if !readExpected(os.Getenv("KAE_INERT_PROJECTION_INPUT")) {
 			return 14
 		}
-		if strings.HasSuffix(args, "--refresh-stdin") {
-			if os.Getenv("KAE_INERT_LEGACY_WATCH") == "1" {
-				return 64
-			}
-			fmt.Println(snapshot)
-			var refresh [1]byte
-			_, _ = io.ReadFull(os.Stdin, refresh[:])
-		} else {
-			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-			defer stop()
-			fmt.Println(snapshot)
-			<-ctx.Done()
-		}
+		fmt.Println(snapshot)
+		var refresh [1]byte
+		_, _ = io.ReadFull(os.Stdin, refresh[:])
 	case "use -s --json --dry-run --no-restart codex side", "use -s --json --no-restart claude side", "use -i --json --no-restart codex side":
 		if !publicOnly() {
 			return 15
@@ -229,15 +218,13 @@ func TestAppQuotaHandoffAcrossApplyAndProjections(t *testing.T) {
 	}
 
 	t.Setenv("KAE_INERT_PROJECTION_INPUT", "inert-first")
-	t.Setenv("KAE_INERT_LEGACY_WATCH", "0")
 	a.SetCollectionEnabled(true)
 	drainCollection(t, queue, func() bool { return a.collectionState == "collecting" && !a.collectionBusy })
 	t.Setenv("KAE_INERT_PROJECTION_INPUT", "inert-replacement")
-	t.Setenv("KAE_INERT_LEGACY_WATCH", "1")
 	apply("inert-first", "inert-replacement", valid, "0", "reject then connect", true)
 	drainCollection(t, queue, func() bool { return a.collectionState == "collecting" })
 	if len(a.Accounts) != 1 || !a.Accounts[0].Active {
-		t.Fatal("replacement watch and its legacy fallback missed the new receipt")
+		t.Fatal("replacement watch missed the new receipt")
 	}
 
 	a.Close()

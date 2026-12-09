@@ -900,7 +900,6 @@ snapshot and stdin protocol. The CLI can retain a numeric file-login forecast
 on manual or foreground refresh after revalidating the same verified login.
 The estimate keeps its original timestamps. A usage error before the
 first output leaves collection unavailable and the saved overview available.
-The default watch compatibility retry applies to default launches.
 App Settings also offers the same trial above Start or Resume in the automatic
 collection controls. Its checkbox is editable after collection stops, and its
 help explains the scope and how to change it while collecting. When selected,
@@ -908,7 +907,7 @@ show whether the inventory records an isolated Codex account. The status
 describes the recorded selection. Login verification still belongs to the
 collector. The choice belongs to this app launch. Picking it changes the next
 watch's startup options without starting a watch or writing preferences.
-Capture the selected command and fallback rule once per watch start.
+Capture the selected command once per watch start.
 Local-only collection has no trial control.
 
 App Settings shows a shared Codex trial when the inventory confirms one
@@ -940,8 +939,9 @@ when someone opens account details or Outlook. Standard refreshes can use the
 verified selected or dedicated Codex file route when a saved access token has expired.
 A retained sample uses its original response and snapshot time for forecast
 eligibility. Claude provider replays show their verified original receipt time
-in account details. An older default CLI that exits with a usage error before
-emitting output is retried with the original watch command. With no refresh-capable
+in account details. When the owned watch exits, including a usage error before
+its first output, collection becomes unavailable and keeps the displayed
+overview; the app does not start another watch command. With no refresh-capable
 watch ready, foreground reads including manual refresh use
 `kae ls account --cached-only --json`.
 The foreground fallback is a bounded and coalesced local projection. Focus

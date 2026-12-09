@@ -404,9 +404,7 @@ type Collector struct {
 	binary          string
 	start           runner.WatchStart
 	read            runner.ReadRun
-	quotaHandoff    *runner.QuotaHandoff
 	localOnly       bool
-	legacyFallback  bool
 	operation       sync.Mutex
 	mu              sync.Mutex
 	process         runner.WatchProcess
@@ -428,7 +426,7 @@ func NewCollector(binary string, start runner.WatchStart, read runner.ReadRun) (
 	if !absolutePath(binary) || start == nil || read == nil {
 		return nil, errRead
 	}
-	return &Collector{binary: binary, start: start, read: read, legacyFallback: true}, nil
+	return &Collector{binary: binary, start: start, read: read}, nil
 }
 
 func NewLocalCollector(binary string, start runner.WatchStart, read runner.ReadRun) (*Collector, error) {
@@ -437,7 +435,6 @@ func NewLocalCollector(binary string, start runner.WatchStart, read runner.ReadR
 		return nil, err
 	}
 	c.localOnly = true
-	c.legacyFallback = false
 	return c, nil
 }
 
@@ -569,14 +566,14 @@ func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 		c.mu.Unlock()
 		return
 	}
-	start, legacyFallback := c.start, c.legacyFallback
+	start := c.start
 	if c.codexLiveFile {
-		start, legacyFallback = c.startCodexLiveFile, false
+		start = c.startCodexLiveFile
 	}
 	if account := c.codexSharedFile; account != "" {
-		start, legacyFallback = func(binary string) (runner.WatchProcess, error) {
+		start = func(binary string) (runner.WatchProcess, error) {
 			return c.startCodexSharedFile(binary, account)
-		}, false
+		}
 	}
 	p, err := start(c.binary)
 	if err != nil {
@@ -586,44 +583,24 @@ func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 	}
 	c.process = p
 	c.mu.Unlock()
-	go c.consume(generation, p, legacyFallback, emit)
+	go c.consume(generation, p, emit)
 }
 
-func (c *Collector) consume(generation uint64, p runner.WatchProcess, legacyFallback bool, emit func(CollectionEvent)) {
-	_, canRetryLegacy := p.(runner.RefreshableWatch)
-	canRetryLegacy = canRetryLegacy && legacyFallback
-	for {
-		invalid := false
-		for raw := range p.Lines() {
-			snapshot, err := decodeQuota(raw)
-			if err != nil || c.localOnly && !snapshot.validLocalOnly() {
-				invalid = true
-				p.RequestStop()
-				break
-			}
-			emit(CollectionEvent{Generation: generation, Snapshot: &snapshot})
+// consume ends with one Unavailable event when the owned watch exits. It never
+// starts another command; the saved overview and manual refresh stay available.
+func (c *Collector) consume(generation uint64, p runner.WatchProcess, emit func(CollectionEvent)) {
+	invalid := false
+	for raw := range p.Lines() {
+		snapshot, err := decodeQuota(raw)
+		if err != nil || c.localOnly && !snapshot.validLocalOnly() {
+			invalid = true
+			p.RequestStop()
+			break
 		}
-		result := p.Wait()
-		if !invalid && canRetryLegacy && result.UsageErrorBeforeOutput {
-			canRetryLegacy = false
-			c.mu.Lock()
-			if c.closed || !c.enabled || c.generation != generation || c.process != p {
-				c.mu.Unlock()
-				return
-			}
-			legacy, err := c.quotaHandoff.StartLegacyOverviewWatch(c.binary)
-			if err == nil {
-				c.process = legacy
-			}
-			c.mu.Unlock()
-			if err == nil {
-				p = legacy
-				continue
-			}
-		}
-		emit(CollectionEvent{Generation: generation, Unavailable: true, Warning: result.Warning || invalid})
-		return
+		emit(CollectionEvent{Generation: generation, Snapshot: &snapshot})
 	}
+	result := p.Wait()
+	emit(CollectionEvent{Generation: generation, Unavailable: true, Warning: result.Warning || invalid})
 }
 
 func (c *Collector) WaitStopped() {

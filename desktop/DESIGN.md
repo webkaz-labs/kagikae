@@ -1251,9 +1251,10 @@ if it is still visible.
 Running and completed outcomes stay available from the overview after dismissal.
 The compact overview result leads with the original target and reported
 outcome. Summarize observed restarts and follow-up on the same result,
-with scope in details. After an applied shared switch, the result status's
-help and accessibility description carry the CLI report and the requested
-restart policy; other outcomes keep the policy visible beside the scope. The target and chevron open
+with scope in details. After an applied shared switch, the status in the
+result details carries the CLI report and the requested restart policy in its
+help and accessibility description; other outcomes keep the policy visible
+beside the scope. The target and chevron open
 progress or result details. The separate folder shortcut opens Project after completion and
 retains the destination name in hover help and accessibility. Status is
 available to assistive technology independently of either control. The account

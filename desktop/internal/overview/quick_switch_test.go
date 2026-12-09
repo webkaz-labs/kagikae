@@ -878,17 +878,20 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 				if cycle < 0 {
 					t.Fatalf("Tab did not cycle back to Back: %+v", stops)
 				}
-				help := 0
-				for _, stop := range stops[:cycle] {
+				help, helpAt := 0, -1
+				for i, stop := range stops[:cycle] {
 					if strings.Contains(stop.Description, "Restart not allowed") || strings.Contains(stop.Description, a.text("quickSwitchApplied")) {
-						help++
+						help, helpAt = help+1, i
 					}
 				}
-				if help != 1 {
-					t.Fatalf("result help needs exactly one Tab stop, got %d in %+v", help, stops[:cycle])
+				if help != 1 || stops[helpAt].Role != ui.RoleStatus || stops[helpAt].Name != a.text("switchAppliedResult") {
+					t.Fatalf("result help needs exactly one Tab stop, on the status: %+v", stops[:cycle])
 				}
-				for !tt.Focused(a.text("switchAppliedResult")) {
+				for i := 0; i < len(stops) && !tt.Focused(a.text("switchAppliedResult")); i++ {
 					tt.Key(0, ui.KeyTab)
+				}
+				if !tt.Focused(a.text("switchAppliedResult")) {
+					t.Fatal("Tab did not return to the result status")
 				}
 				tip := a.text("quickSwitchApplied") + " · Restart not allowed"
 				tt.Advance(time.Second)

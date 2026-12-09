@@ -301,20 +301,40 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 				t.Fatalf("fallback did not retain independent age: %+v", row.Usage)
 			}
 			if tc.windows == "" {
-				want := "7d 61% · " + a.text("sourceLocal") + " · " + a.fullResetTime(f.ObservedAt)
+				a.live = true
 				a.Now = func() time.Time { return now }
+				a.applyQuota(watch)
+				row = a.Accounts[0]
+				want := "7d 61% · " + a.text("sourceLocal") + " · " + a.fullResetTime(f.ObservedAt)
 				view := ui.NewTesterWith(func(c *ui.Context) { a.accountRow(c, row, now, 0) }, 360, 600, ui.TesterOptions{Now: now})
 				label := accountDisclosure(t, view, "claude / main")
-				if !strings.HasSuffix(label.Name, want) || !view.HasText("61%") {
-					t.Fatalf("overview label = %q, want the same reading as the meter: %v", label.Name, view.Texts())
+				if label.Name != "claude / main · "+want || !view.HasText("61%") || strings.Contains(label.Description, "61%") {
+					t.Errorf("overview should describe the meter once: name %q, description %q, view %v", label.Name, label.Description, view.Texts())
+				}
+				update := a.quotaRowUpdate(row, now)
+				if update.reason != a.text("quotaRetainedLocal") || update.recordingTime != a.text("quotaFileUpdated")+" "+f.ObservedAt.Local().Format("01/02 15:04") {
+					t.Errorf("watch status omitted the retained local reading or changed its timestamp: %+v", update)
 				}
 				detail := ui.NewTesterWith(func(c *ui.Context) { a.detail(c, &row, now, true) }, 360, 620, ui.TesterOptions{Now: now})
-				if detail.HasText(a.text("noReading")) ||
-					!detail.HasText(a.statuslinePeriodDescription(f)+" · "+a.recordedResetDescription(f.Window.ResetsAt)) {
-					t.Fatalf("detail missed or contradicted the statusline reading: %v", detail.Texts())
+				if err := detail.Click(a.text("accountReadingDetails")); err != nil {
+					t.Fatal(err)
+				}
+				detail.Advance(250 * time.Millisecond)
+				if detail.HasText(a.text("noReading")) || detail.HasText(a.text("noReadingHint")) ||
+					!detail.HasText(want+" · "+a.recordedResetDescription(f.Window.ResetsAt)) || !detail.HasText(update.text()) {
+					t.Errorf("detail missed or contradicted the statusline reading: %v", detail.Texts())
 				}
 				if got := a.summary(row, f.Window.ResetsAt); got != a.text("noReading") {
-					t.Fatalf("summary kept a fallback past its reset: %q", got)
+					t.Errorf("summary kept a fallback past its reset: %q", got)
+				}
+				if tc.conflict == "" {
+					primary := *row.Usage
+					primary.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: 22, ResetsAt: now.Add(-time.Minute)}}
+					row.Usage = &primary
+					detail = ui.NewTesterWith(func(c *ui.Context) { a.detail(c, &row, now, true) }, 360, 620, ui.TesterOptions{Now: now})
+					if !detail.HasText(a.text("previousReading")+" · 5h 22%") || !detail.HasText(want+" · "+a.recordedResetDescription(f.Window.ResetsAt)) {
+						t.Errorf("open fallback hid the elapsed sibling: %v", detail.Texts())
+					}
 				}
 			}
 			if tc.name == "partial local callback" {

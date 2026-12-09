@@ -1099,7 +1099,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 		if showHeading {
 			a.accountDetailHeading(c, row, false)
 		}
-		if len(currentWindows(*row, now)) == 0 && !hasStatuslinePeriod {
+		if len(currentWindows(*row, now)) == 0 && (len(past) > 0 || !hasStatuslinePeriod) {
 			ui.Text(c, a.summary(*row, now)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		}
 		a.quotaDetail(c, *row, now, !showHeading)

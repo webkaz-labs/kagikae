@@ -115,13 +115,19 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 	if !a.live {
 		return quotaUpdate{}
 	}
-	hasReading := row.Usage != nil && len(row.Usage.Windows) > 0
+	display := row
+	if row.Usage != nil && len(row.Usage.Windows) == 0 {
+		if f := row.openStatuslinePeriod(now); f != nil {
+			display.Usage = f.localAccount(row).Usage
+		}
+	}
+	hasReading := display.Usage != nil && len(display.Usage.Windows) > 0
 	providerWatch := !a.localQuotaOnly()
 	update := quotaUpdate{icon: "clock"}
-	switch providerLabel := a.providerQuotaStateLabel(row); {
+	switch providerLabel := a.providerQuotaStateLabel(display); {
 	case row.RequestAuthentication == quotaRequestAuthRejected:
 		update = quotaUpdate{icon: "warning", reason: a.text("quotaRowAuthRejected")}
-		if source := a.retainedQuotaSource(row.Usage); source != "" {
+		if source := a.retainedQuotaSource(display.Usage); source != "" {
 			update.reason += " · " + source
 		}
 		return update
@@ -153,12 +159,12 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 	case a.failed && hasReading:
 		update = quotaUpdate{icon: "warning", reason: a.text("quotaRowRefreshFailed")}
 	default:
-		if !a.displayReadingStale(row, currentWindows(row, now), now) {
+		if !a.displayReadingStale(display, currentWindows(display, now), now) {
 			return quotaUpdate{}
 		}
 	}
-	if row.Usage != nil && !row.Usage.ObservedAt.IsZero() {
-		update.recordingTime = a.quotaEvidenceTime(row.Usage, "01/02 15:04")
+	if display.Usage != nil && !display.Usage.ObservedAt.IsZero() {
+		update.recordingTime = a.quotaEvidenceTime(display.Usage, "01/02 15:04")
 	}
 	return update
 }

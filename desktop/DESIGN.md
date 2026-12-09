@@ -670,7 +670,9 @@ Acceptance checks:
 - Startup creates a tray icon without opening a panel. Demo startup does not
   read the CLI or collection preference. An explicit CLI binary starts the owned
   watch after readiness unless the saved collection choice is stopped. The
-  icon opens the anchored native flyout; dismissal hides it and leaves the app
+  icon opens the anchored native flyout. On macOS each reopen places it again
+  beside the clicked icon on that icon's display when MyGo reports the icon's
+  screen bounds; dismissal hides it and leaves the app
   resident without stopping an enabled collector. Closing the management window
   also leaves collection independent of window visibility. Quit stops the owned watch and waits for exit;
   settings deletion also waits before clear and prevents a concurrent restart.

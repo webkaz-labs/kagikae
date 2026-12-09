@@ -288,6 +288,9 @@ func (s *desktopShell) show(a *overview.App) {
 				s.window.Hide()
 			}
 		})
+	} else if !s.window.IsVisible() {
+		// MyGo places a tray flyout from the tray's latest click bounds; fixed-size Show does not re-place it.
+		s.window.SetAnchor(mygo.Rectangle{})
 	}
 	s.window.Show()
 	s.trayStatus.update()

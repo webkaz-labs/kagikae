@@ -223,8 +223,9 @@ app, so stage the stapled app again into another staging directory.
 unpaired app, the `Contents/Helpers` directory removed or an extra entry added
 after extraction, a name taken after extraction, which is kept, and an
 interrupt after the pairing check, which publishes nothing.
-`TestDesktopPublishConcurrentRunsPublishOnce` publishes two distinct accepted
-ZIPs concurrently and keeps only the winner's.
+`TestDesktopPublishConcurrentRunsPublishOnce` sends two distinct fixture
+payloads to the final placement step and checks that only the winner's
+bytes appear at the release path.
 `TestDesktopOpenStagingResolvesDotDotThroughSymlink` opens the directory the
 system resolves for `..` after a symlinked ancestor. Refusals before any command
 cover another app name, a missing, symlinked (also with a trailing `/` or

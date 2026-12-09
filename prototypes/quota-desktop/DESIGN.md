@@ -572,6 +572,13 @@ Acceptance checks:
   date is shown only with a verified comparison. The short result keeps the
   readback in its tooltip and never claims use by open sessions. The global
   update shows no Chrome wait, because the CLI cannot observe that browser.
+  Its progress row follows only the CLI's ordinary login phases for that
+  invocation: **Claude sign-in in progress** after the official login starts,
+  then **Checking the sign-in result** after it returns. Neither phase claims
+  a visible Chrome window, an approval or a changed credential. Without
+  phases, the row keeps the generic update text. A phase never moves back,
+  managed Chrome stages are ignored here, and a phase after Cancel or the
+  final result changes nothing.
   Its success refreshes the ordinary deadline estimate and leaves a
   shared-config handoff and observation in place. When such a handoff arrived
   during the update, the panel keeps the update's result or interruption line

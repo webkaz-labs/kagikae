@@ -127,7 +127,7 @@ func TestArchiveControls(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			err := verifyArchives(dir, names)
+			_, err := verifyArchives(dir, names)
 			if (err != nil) != (defect != "") {
 				t.Fatalf("defect=%s err=%v", defect, err)
 			}

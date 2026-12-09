@@ -240,6 +240,7 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 		{name: "archive and manifest replaced after the digest", replace: true, want: "archive SHA-256 does not match the verified release digest"},
 		{name: "another platform archive", other: "linux", want: "expected the kae_0.25.0_darwin_arm64.tar.gz archive"},
 		{name: "malformed digest", digest: "ABC", want: "64 lowercase hex"},
+		{name: "non-hex digest", digest: strings.Repeat("g", 64), want: "64 lowercase hex"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

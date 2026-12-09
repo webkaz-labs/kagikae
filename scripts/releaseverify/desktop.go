@@ -27,8 +27,8 @@ const (
 // desktopPair is a consistency check between a staged Desktop app and the
 // darwin/arm64 CLI archive whose SHA-256 the operator takes from a verified
 // release receipt, such as release-verify's archive_sha256. It does not verify
-// the archive's signature or provenance itself. It copies both inputs once,
-// without following links, into a private directory and checks only those
+// the archive's signature or provenance itself. It rejects listed links in
+// trusted inputs, copies both inputs into a private directory and checks only those
 // copies: the app's kae helper must be the archive's exact binary, the main
 // executable must contain each helper's SHA-256 literal, and the app must carry
 // the release version without checkout-install metadata. The literal check
@@ -71,7 +71,7 @@ func verifyDesktopPair(tag, digest, archive, app, repo string, run commandFunc) 
 	if filepath.Base(archive) != native {
 		return result{}, fmt.Errorf("expected the %s archive", native)
 	}
-	if len(digest) != sha256.Size*2 || strings.ToLower(digest) != digest {
+	if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != sha256.Size || strings.ToLower(digest) != digest {
 		return result{}, errors.New("archive SHA-256 must be 64 lowercase hex characters")
 	}
 	if !strings.HasSuffix(app, ".app") {
@@ -123,16 +123,13 @@ func verifyDesktopPair(tag, digest, archive, app, repo string, run commandFunc) 
 // desktopStageBudget copies regular files and directories from a trusted,
 // quiescent staging tree; it does not sandbox a producer that changes the tree
 // during the copy. Every read stays inside the app's os.Root. Each entry is
-// counted before it is opened, directories are listed in small batches, and
-// files and directories open without following a final link and without
-// blocking, so an entry replaced by a FIFO is refused rather than waited on.
+// counted before it is opened and directories are listed in small batches.
+// Entry opens below the root use nonblocking flags. A listed link is rejected.
 // Each opened entry must be the one listed (os.SameFile) and is checked before
 // the copy can change its owner or mode: it must belong to the current user and
 // not be group/other writable or set-id. Helpers also meet bundlehelper.Verify's
-// owner-execute and size rules. Residual assumption: os.Root resolves
-// intermediate path components itself, so a rename inside the app during the
-// copy can make the snapshot mix entries from inside the app; the bundle check
-// then judges that snapshot.
+// owner-execute and size rules. os.Root can resolve symlinks inside the root.
+// Concurrent renames can mix entries from inside the app in the snapshot.
 type desktopStageBudget struct {
 	bytes   int64
 	entries int
@@ -177,7 +174,7 @@ func (b *desktopStageBudget) copyTree(src, dst string) error {
 	return b.copyDir(root, ".", pinned, dst)
 }
 
-// copyDir copies the directory rel, which was listed as listed.
+// copyDir stages a directory that still matches the entry observed earlier.
 func (b *desktopStageBudget) copyDir(root *os.Root, rel string, listed fs.FileInfo, dst string) error {
 	dir, err := root.OpenFile(rel, desktopDirFlags, 0)
 	if err != nil {

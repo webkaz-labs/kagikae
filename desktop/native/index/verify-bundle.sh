@@ -81,8 +81,7 @@ for helper in "$bundle/Contents/Helpers/"*; do
   if [[ -L "$helper" || ! -f "$helper" ]]; then
     refuse "bundle helper is not a regular executable: $name"
   fi
-  # Match bundlehelper.Verify: owned, owner-executable, not group/other
-  # writable, no set-id bits, and within the runtime size bound.
+  # Apply the runtime helper size and ownership limits, and reject set-id bits.
   read -r helper_uid helper_mode helper_size < <(/usr/bin/stat -f '%u %p %z' -- "$helper")
   helper_limit=$((16 << 20))
   if [[ "$name" == kae ]]; then

@@ -27,10 +27,7 @@ import (
 
 const repository = "webkaz-labs/kagikae"
 
-var (
-	tagPattern      = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
-	checksumPattern = regexp.MustCompile(`^([0-9a-fA-F]{64})  ([^\s]+)$`)
-)
+var tagPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 type (
 	commandFunc func(string, []string, []string, string) (string, error)
@@ -136,7 +133,7 @@ func readArchive(path string, binary bool) ([]byte, error) {
 	return distribution.ReadArchive(path, members, selected)
 }
 
-func verifyArchives(dir string, names []string) error {
+func verifyArchives(dir string, names []string) (map[string]string, error) {
 	artifacts := make([]distribution.Artifact, 0, len(names))
 	for _, name := range names {
 		parts := strings.Split(name, "_")
@@ -148,28 +145,7 @@ func verifyArchives(dir string, names []string) error {
 		}
 		artifacts = append(artifacts, distribution.Artifact{Name: name, Members: members})
 	}
-	return distribution.VerifyArchives(dir, artifacts)
-}
-
-// verifiedDigests reads the checksum manifest that verifyArchives accepted in
-// the verifier's private directory.
-func verifiedDigests(dir string, names []string) (map[string]string, error) {
-	data, err := os.ReadFile(filepath.Join(dir, "checksums.txt"))
-	if err != nil {
-		return nil, err
-	}
-	digests := map[string]string{}
-	for line := range strings.SplitSeq(strings.TrimSuffix(string(data), "\n"), "\n") {
-		m := checksumPattern.FindStringSubmatch(line)
-		if m == nil || !slices.Contains(names, m[2]) {
-			return nil, errors.New("unexpected checksum manifest entry")
-		}
-		digests[m[2]] = strings.ToLower(m[1])
-	}
-	if len(digests) != len(names) {
-		return nil, errors.New("unexpected checksum manifest set")
-	}
-	return digests, nil
+	return distribution.VerifiedArchiveDigests(dir, artifacts)
 }
 
 func shellQuote(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }
@@ -225,7 +201,8 @@ func verify(tag, repo, dir, system, arch string, run commandFunc) (result, error
 	if _, err := run("gh", []string{"release", "download", tag, "--repo", repository, "--dir", dir, "--pattern", "checksums.txt", "--pattern", "kae_*.tar.gz"}, nil, repo); err != nil {
 		return result{}, err
 	}
-	if err := verifyArchives(dir, names); err != nil {
+	digests, err := verifyArchives(dir, names)
+	if err != nil {
 		return result{}, err
 	}
 	packslip := ""
@@ -254,12 +231,6 @@ func verify(tag, repo, dir, system, arch string, run commandFunc) (result, error
 				return result{}, err
 			}
 		}
-	}
-	// Capture the receipt before any payload or installer runs with write
-	// access to dir; it is reported only on overall success.
-	digests, err := verifiedDigests(dir, names)
-	if err != nil {
-		return result{}, err
 	}
 	payload, err := readArchive(filepath.Join(dir, native), true)
 	if err != nil {

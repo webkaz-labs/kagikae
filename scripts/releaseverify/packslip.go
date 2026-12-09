@@ -107,7 +107,7 @@ func preparePackslip(tag, commit, dir, repo string, run commandFunc) error {
 		return err
 	}
 	names, _ := archivesFor(tag)
-	if err := verifyArchives(dir, names); err != nil {
+	if _, err := verifyArchives(dir, names); err != nil {
 		return err
 	}
 	if err := verifySource(tag, commit, dir, names, repo, run); err != nil {
@@ -163,7 +163,7 @@ func validatePackslip(raw []byte, tag, commit, dir string) error {
 // release again: a matching signature/statement is success; a conflict is fatal.
 func publishPackslip(bundle, tag, commit, dir, repo string, run commandFunc) error {
 	names, _ := archivesFor(tag)
-	if err := verifyArchives(dir, names); err != nil {
+	if _, err := verifyArchives(dir, names); err != nil {
 		return err
 	}
 	if err := verifySource(tag, commit, dir, names, repo, run); err != nil {

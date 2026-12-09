@@ -465,9 +465,14 @@ Claude Code reads its own Keychain item and fetches the account profile
 with the same credential. Kae reads only that new profile's identity and the
 item's metadata revision. A plaintext credential in the default Claude home
 stays outside the child's HOME and does not block this read. If a plaintext
-file appears in the private HOME or the new configuration directory, the link
-no longer names the verified path, a revision changes, or the identity differs,
-the SDK result is discarded. The
+file appears at a credential path in the private working or configuration
+directories, including the private HOME, the SDK result is discarded. When
+the client group stops, the worker checks those paths by metadata even when
+the SDK call fails. It reports the presence of an entry without reading it
+and removes its private work directory through the normal cleanup. This is
+not evidence of why the provider or Keychain failed. The result is also
+discarded if the link no longer names the verified path, the item's revision
+changes, or the identity differs. The
 client runs under a detached kae worker in its own session. The worker
 inherits the shared managed-login lease and an exclusive per-account read
 lease. Before starting the client, the worker checks the named lock files and

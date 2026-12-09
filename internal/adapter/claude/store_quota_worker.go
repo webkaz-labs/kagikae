@@ -194,8 +194,11 @@ type storeQuotaReceipt struct {
 	IdentityDigest string              `json:",omitempty"`
 	Started        bool                `json:",omitzero"`
 	// Rejected names why the worker discarded the reading; empty on success.
+	// Only storeQuotaRejectedCredentialFallback has a meaning for the caller.
 	Rejected string `json:",omitempty"`
 }
+
+const storeQuotaRejectedCredentialFallback = "private_credential_path_found"
 
 // Claude Code 2.1.339 serializes OAuth renewal with these entries inside the
 // credential store directory. They are observations of that release, not a
@@ -445,8 +448,13 @@ func awaitStoreQuotaStraggler(group int) {
 // serveStoreQuota runs the client. It reports the client's process group when
 // the runner could not confirm that the group stopped, and zero otherwise.
 func serveStoreQuota(request storeQuotaRequest, work string) (storeQuotaReceipt, int) {
+	root, err := os.OpenRoot(work)
+	if err != nil {
+		return storeQuotaReceipt{Rejected: "the work directory could not be opened"}, 0
+	}
+	defer root.Close()
 	config := filepath.Join(work, "config")
-	if os.Mkdir(config, 0o700) != nil {
+	if root.Mkdir("config", 0o700) != nil {
 		return storeQuotaReceipt{Rejected: "the work directory could not be prepared"}, 0
 	}
 	login := storeQuotaLoginKeychain(request.Home)
@@ -501,10 +509,23 @@ func serveStoreQuota(request storeQuotaRequest, work string) (storeQuotaReceipt,
 		return await, after
 	})
 	receipt := storeQuotaReceipt{Started: started}
-	straggler := 0
+	if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+		// The group may still write into these directories: they are not checked.
+		receipt.Rejected = "the client's process group did not stop"
+		return receipt, group
+	}
+	// Check only for entries rooted in the worker's private directory.
+	fallback, unchecked := false, false
+	for _, path := range []string{"config/.credentials.json", ".claude/.credentials.json", "home/.claude/.credentials.json"} {
+		_, statErr := root.Lstat(path)
+		fallback = fallback || statErr == nil
+		unchecked = unchecked || statErr != nil && !errors.Is(statErr, fs.ErrNotExist)
+	}
 	switch {
-	case errors.Is(err, runner.ErrOwnedGroupStillRunning):
-		receipt.Rejected, straggler = "the client's process group did not stop", group
+	case fallback:
+		receipt.Rejected = storeQuotaRejectedCredentialFallback
+	case unchecked:
+		receipt.Rejected = "a private directory could not be checked for a plaintext credential"
 	case err != nil:
 		receipt.Rejected = "the SDK exchange failed"
 	case storeRefreshPending(request.Store):
@@ -517,17 +538,11 @@ func serveStoreQuota(request storeQuotaRequest, work string) (storeQuotaReceipt,
 			receipt.Rejected = "no profile was fetched with the store's login"
 			break
 		}
-		for _, path := range []string{config, filepath.Join(work, ".claude"), filepath.Join(home, ".claude")} {
-			if _, err := os.Lstat(filepath.Join(path, ".credentials.json")); !errors.Is(err, fs.ErrNotExist) {
-				receipt.Rejected = "the client wrote a plaintext credential"
-			}
-		}
-		if receipt.Rejected == "" && (!storeQuotaHomeIntact(home, login) || !storeLoginRouteVerified(request.Home, request.Store, request.Session)) {
+		if !storeQuotaHomeIntact(home, login) || !storeLoginRouteVerified(request.Home, request.Store, request.Session) {
 			receipt.Rejected = "the login Keychain route changed during the read"
+			break
 		}
-		if receipt.Rejected == "" {
-			receipt.Windows, receipt.IdentityDigest = windows, identity.WorkspaceDigest
-		}
+		receipt.Windows, receipt.IdentityDigest = windows, identity.WorkspaceDigest
 	}
-	return receipt, straggler
+	return receipt, 0
 }

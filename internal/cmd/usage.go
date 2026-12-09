@@ -1475,7 +1475,7 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 	if store := app.claudeStoreQuotaProbe(ctx, acc); store != nil {
 		readContext, cancel := context.WithTimeout(ctx, claudeStoreQuotaBudget)
 		defer cancel()
-		reading, got, started := store.read(readContext)
+		reading, got, started, _ := store.read(readContext)
 		receivedAt := app.Now().UTC()
 		if !got || receivedAt.Before(now) {
 			return usageView{}, false, started

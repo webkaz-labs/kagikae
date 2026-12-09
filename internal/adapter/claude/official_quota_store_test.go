@@ -26,6 +26,7 @@ func TestReadStoreQuotaUsesProfileFetchedInTheRead(t *testing.T) {
 		plaintext, existing, noMeters       bool
 		replaced, failedLaunch, defaultFile bool
 		homePlaintext, relinked, otherHome  bool
+		escapedCredential                   bool
 		// unverified names the login item check that fails: 1 before the
 		// client starts, 2 after it exits.
 		unverified int
@@ -40,14 +41,17 @@ func TestReadStoreQuotaUsesProfileFetchedInTheRead(t *testing.T) {
 		{name: "other login with equal meters", version: "2.1.339", account: other, wantDigest: OAuthIdentityDigest([]byte(other)), calls: 2},
 		{name: "no profile fetched", version: "2.1.339", wantErr: errOfficialQuota, calls: 2},
 		{name: "profile without organization", version: "2.1.339", account: `{"accountUuid":"user-main","emailAddress":"you@example.com"}`, wantErr: errOfficialQuota, calls: 2},
-		{name: "plaintext credential written", version: "2.1.339", account: selected, plaintext: true, wantErr: errOfficialQuota, calls: 2},
+		{name: "plaintext credential written", version: "2.1.339", account: selected, plaintext: true, wantErr: ErrStoreQuotaCredentialFallback, calls: 2},
+		{name: "credential left when SDK returns no reading", version: "2.1.339", plaintext: true, noMeters: true, wantErr: ErrStoreQuotaCredentialFallback, calls: 2},
+		{name: "credential left before SDK initializes", version: "2.1.339", plaintext: true, failedLaunch: true, wantErr: ErrStoreQuotaCredentialFallback, calls: 2},
+		{name: "credential path points outside private work", version: "2.1.339", account: selected, escapedCredential: true, wantErr: errOfficialQuota, calls: 2},
 		{name: "unavailable meters", version: "2.1.339", account: selected, noMeters: true, wantErr: errOfficialQuota, calls: 2},
 		{name: "release without bound-read evidence", version: "2.1.337", wantErr: ErrQuotaVersionUnsupported, calls: 1},
 		{name: "reused configuration", version: "2.1.339", existing: true, wantErr: errOfficialQuota},
 		{name: "binary replaced after preflight", version: "2.1.339", replaced: true, wantErr: ErrQuotaClientUnavailable, calls: 1},
 		{name: "helper starts but SDK does not", version: "2.1.339", failedLaunch: true, wantErr: errOfficialQuota, calls: 2},
 		{name: "default home plaintext stays outside the client", version: "2.1.339", account: selected, defaultFile: true, wantDigest: OAuthIdentityDigest([]byte(selected)), calls: 2},
-		{name: "plaintext credential in the private home", version: "2.1.339", account: selected, homePlaintext: true, wantErr: errOfficialQuota, calls: 2},
+		{name: "plaintext credential in the private home", version: "2.1.339", account: selected, homePlaintext: true, wantErr: ErrStoreQuotaCredentialFallback, calls: 2},
 		{name: "home is not the login user's", version: "2.1.339", account: selected, otherHome: true, wantErr: errOfficialQuota, calls: 1},
 		{name: "login item unverified before the start", version: "2.1.339", account: selected, unverified: 1, wantErr: errOfficialQuota, calls: 1},
 		{name: "login item unverified after the exit", version: "2.1.339", account: selected, unverified: 2, wantErr: errOfficialQuota, calls: 2},
@@ -137,9 +141,6 @@ func TestReadStoreQuotaUsesProfileFetchedInTheRead(t *testing.T) {
 					}
 					return exchange(&sdkQuotaTestInput{}, strings.NewReader(tc.version+" (Claude Code)\n"))
 				}
-				if tc.failedLaunch {
-					return exchange(&sdkQuotaTestInput{}, strings.NewReader(""))
-				}
 				if !slices.Contains(args, "--input-format") || !slices.Contains(childEnv, "CLAUDE_CODE_ENTRYPOINT=sdk-ts") {
 					t.Fatalf("store read did not use the SDK exchange: %v", args)
 				}
@@ -160,6 +161,18 @@ func TestReadStoreQuotaUsesProfileFetchedInTheRead(t *testing.T) {
 					if err := os.WriteFile(filepath.Join(dir, "home", ".claude", ".credentials.json"), []byte("{}"), 0o600); err != nil {
 						t.Fatal(err)
 					}
+				}
+				if tc.escapedCredential {
+					outside := t.TempDir()
+					if err := os.WriteFile(filepath.Join(outside, ".credentials.json"), []byte("{}"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(outside, filepath.Join(dir, "home", ".claude")); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if tc.failedLaunch {
+					return exchange(&sdkQuotaTestInput{}, strings.NewReader(""))
 				}
 				if tc.relinked {
 					link := filepath.Join(dir, "home", "Library", "Keychains", "login.keychain-db")

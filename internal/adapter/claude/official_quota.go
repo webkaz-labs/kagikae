@@ -31,6 +31,10 @@ var (
 	minimumStoreQuotaVersion     = [...]uint64{2, 1, 339}
 )
 
+// ErrStoreQuotaCredentialFallback reports an entry at a credential path
+// inside the worker's private directory.
+var ErrStoreQuotaCredentialFallback = l10n.Errorf("Quota reading discarded after a temporary credential entry was detected")
+
 const officialQuotaOutputLimit = 1 << 20
 
 var errOfficialQuota = l10n.Errorf("quota unavailable")
@@ -173,6 +177,9 @@ func (c Claude) ReadStoreQuota(ctx context.Context, env adapter.Env, binary, wor
 		return StoreQuota{}, errOfficialQuota
 	}
 	result := StoreQuota{Started: receipt.Started}
+	if receipt.Rejected == storeQuotaRejectedCredentialFallback {
+		return result, ErrStoreQuotaCredentialFallback
+	}
 	if receipt.Rejected != "" {
 		return result, errOfficialQuota
 	}

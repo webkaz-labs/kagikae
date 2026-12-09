@@ -39,7 +39,10 @@ remains after the worker finishes supervising the group. A renewal held by
 a process group member counts as the client's while the leader is running or
 exited and unreaped. If the runner confirms the client's known group has no
 live members, a leftover renewal lock no longer blocks the worker from
-closing the exchange.
+closing the exchange. After the client group stops, the worker checks the
+private paths where a plaintext credential may have been left, even if the
+SDK exchange failed. A confirmed entry at one of those paths has a dedicated
+rejection reason. The worker does not read its contents.
 An explicit null reset carries the percentage with an unknown reset. An invalid
 meter can be omitted while the other window remains available in an unambiguous
 report. See

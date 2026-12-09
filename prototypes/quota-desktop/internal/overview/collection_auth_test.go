@@ -314,6 +314,7 @@ func TestQuotaSavedCredentialUnavailableReasonContract(t *testing.T) {
 
 func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 	const expired = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"alt","state":"unavailable","unavailable_reason":"saved_access_token_expired","credential":"ok","relogin_by":"2026-12-17T00:00:00Z","forecasts":[],"usage":{"source":"cache","observed_at":"2026-11-16T22:00:00Z","windows":[{"id":"five_hour","minutes":300,"used_percent":23,"resets_at":"2026-11-17T01:00:00Z"},{"id":"seven_day","minutes":10080,"used_percent":55,"resets_at":"2026-11-18T01:00:00Z"}],"observation":{"delivery":"cache_replay","time_basis":"unknown"}}}]}`
+	fallback := strings.NewReplacer(`"state":"unavailable"`, `"state":"request_failed"`, "saved_access_token_expired", "claude_store_credential_fallback").Replace(expired)
 	unreadable := strings.Replace(expired, `"unavailable_reason":"saved_access_token_expired","credential":"ok","relogin_by":"2026-12-17T00:00:00Z",`, `"unavailable_reason":"saved_credential_unreadable","quota_generation":"2026-11-16T22:00:00Z",`, 1)
 	for _, tc := range []struct {
 		name, raw, token, reason string
@@ -321,6 +322,7 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 	}{
 		{"expired en", expired, "saved_access_token_expired", "Saved access token expired", false, false},
 		{"expired ja", expired, "saved_access_token_expired", "保存済みアクセストークンの期限切れ", true, false},
+		{"fallback ja", fallback, "claude_store_credential_fallback", "一時認証用の保存先が検出されたため、取得結果を破棄しました", true, true},
 		{"unreadable en", unreadable, "saved_credential_unreadable", "Could not read saved quota credential", false, true},
 		{"unreadable ja", unreadable, "saved_credential_unreadable", "利用枠取得用の保存済み認証情報を読み取れません", true, true},
 	} {

@@ -119,6 +119,7 @@ var messages = map[string][2]string{
 	"quotaRowFailed":                     {"Last request failed", "前回の取得に失敗"},
 	"quotaRowCredentialChanged":          {"Credentials changed · forecast restarted", "認証変更・予測を再計測"},
 	"quotaRowAuthRejected":               {"Quota request rejected (401)", "利用枠の取得時に認証を拒否（401）"},
+	"quotaClaudeCredentialFallback":      {"Quota reading discarded after a temporary credential entry was detected", "一時認証用の保存先が検出されたため、取得結果を破棄しました"},
 	"quotaSavedAccessExpired":            {"Saved access token expired", "保存済みアクセストークンの期限切れ"},
 	"quotaSavedCredentialUnreadable":     {"Could not read saved quota credential", "利用枠取得用の保存済み認証情報を読み取れません"},
 	"quotaRequestAuthCompact":            {"Authentication verified for quota", "利用枠で認証確認済み"},

@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
@@ -183,6 +184,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	// Future records are excluded from stats, but can disqualify a history seed.
 	collector := newQuotaCollectorWithHistory(app, history.Samples)
 	collector.reportSavedReadFailure = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaSavedCredentialReasonEnv) == "1"
+	collector.reportClaudeFallback = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaClaudeStoreReasonEnv) == "1"
 	collector.reportForecastTrend = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaForecastTrendEnv) == "1"
 	reportOverviewHistory := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
 	normalOverview := mode.includeLocalUsage && !mode.codexLiveFile && mode.codexSharedFile == ""
@@ -506,6 +508,9 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		}
 		if row.UnavailableReason == constants.QuotaSavedCredentialUnreadable {
 			state += "; " + l10n.Sprintf("could not read saved quota credential")
+		}
+		if row.UnavailableReason == constants.QuotaClaudeCredentialFallback {
+			state += "; " + l10n.Render(claude.ErrStoreQuotaCredentialFallback)
 		}
 		switch row.liveFileFailure {
 		case quotaLiveFileNotSelected:

@@ -71,6 +71,7 @@ const (
 	quotaRequestAuthRejected       = "rejected"
 	quotaSavedAccessExpired        = "saved_access_token_expired"
 	quotaSavedCredentialUnreadable = "saved_credential_unreadable"
+	quotaClaudeCredentialFallback  = "claude_store_credential_fallback"
 	codexLoginSignedIn             = "signed_in"
 	codexLoginRequired             = "login_required"
 	quotaLiveFileNotSelected       = "outside_isolated_selection"
@@ -185,8 +186,12 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			return quotaSnapshot{}, errRead
 		}
 		if len(account.UnavailableReason) > 0 {
-			if (decoded.UnavailableReason != quotaSavedAccessExpired && decoded.UnavailableReason != quotaSavedCredentialUnreadable) ||
-				decoded.Tool != "claude" || decoded.State != "unavailable" || v.Phase == "baseline" ||
+			validState := decoded.State == "unavailable" &&
+				(decoded.UnavailableReason == quotaSavedAccessExpired || decoded.UnavailableReason == quotaSavedCredentialUnreadable)
+			if decoded.UnavailableReason == quotaClaudeCredentialFallback {
+				validState = decoded.State == "request_failed" && v.Phase == "complete" && !v.RefreshProjection
+			}
+			if !validState || decoded.Tool != "claude" || v.Phase == "baseline" ||
 				decoded.RequestAuthentication != "" ||
 				decoded.Usage != nil && decoded.Usage.Observation != nil && decoded.Usage.Observation.Delivery == "remote_response" {
 				return quotaSnapshot{}, errRead

@@ -27,6 +27,7 @@ const (
 	claudeLoginReasonEnv          = "KAE_CLAUDE_LOGIN_OBSERVATION_REASON"
 	quotaManagedLoginEnv          = "KAE_QUOTA_MANAGED_LOGIN"
 	quotaSavedCredentialReasonEnv = "KAE_QUOTA_SAVED_CREDENTIAL_REASON"
+	quotaClaudeStoreReasonEnv     = "KAE_QUOTA_CLAUDE_STORE_REASON"
 	quotaForecastTrendEnv         = "KAE_QUOTA_FORECAST_TREND"
 	quotaPreviousPeriodsEnv       = "KAE_QUOTA_PREVIOUS_PERIODS"
 )
@@ -103,7 +104,7 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 		return strings.EqualFold(name, quotaLiveFileStatusEnv) || strings.EqualFold(name, quotaLiveFileUsedEnv) ||
 			strings.EqualFold(name, quotaProjectionEnv) || strings.EqualFold(name, quotaRefreshGapsEnv) || strings.EqualFold(name, quotaSelectedCodexEnv) ||
 			strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaOverviewHistoryEnv) || strings.EqualFold(name, quotaPreviousPeriodsEnv) ||
-			strings.EqualFold(name, quotaSavedCredentialReasonEnv) ||
+			strings.EqualFold(name, quotaSavedCredentialReasonEnv) || strings.EqualFold(name, quotaClaudeStoreReasonEnv) ||
 			strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeLoginReasonEnv) ||
 			strings.EqualFold(name, claudeStatuslineLineageEnv) || strings.EqualFold(name, claudeStatuslineHistoryEnv) || strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, quotaManagedServerEnv) ||
 			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv) || strings.EqualFold(name, quotaAppServerReceiptEnv)
@@ -118,7 +119,7 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 	}
 	shared := slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--codex-shared-file=") })
 	if !shared && !slices.Contains(args, "--local-only") {
-		cmd.Env = append(cmd.Env, quotaSavedCredentialReasonEnv+"=1")
+		cmd.Env = append(cmd.Env, quotaSavedCredentialReasonEnv+"=1", quotaClaudeStoreReasonEnv+"=1")
 	}
 	if !shared && !slices.Contains(args, "--codex-live-file") && slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, claudeLoginObservationEnv+"=2", claudeLoginReasonEnv+"=1")

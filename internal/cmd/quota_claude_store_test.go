@@ -200,7 +200,7 @@ func TestClaudeStoreQuotaBindsTheReadingToTheRegistration(t *testing.T) {
 			if probe == nil || probe.scope.endpoint != claudeStoreQuotaScope || probe.scope.authorization == "" {
 				t.Fatalf("eligible registration has no store probe: %+v", probe)
 			}
-			reading, ok, started := probe.read(t.Context())
+			reading, ok, started, _ := probe.read(t.Context())
 			if *reads != tc.wantRead || *revisions != tc.wantRevision {
 				t.Fatalf("client reads = %d, revision probes = %d", *reads, *revisions)
 			}
@@ -301,6 +301,7 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 				return claude.StoreQuota{Windows: reading, IdentityDigest: identity, Started: started}, readErr
 			})
 			collector := newQuotaCollector(app)
+			collector.reportSavedReadFailure = true
 			firstAt := now.UTC()
 			if tc.watchFirst {
 				report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
@@ -331,8 +332,9 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 
 			// A later wrong login or failed read keeps the verified reading and its time.
 			for i, failure := range []struct {
-				setup func()
-				state string
+				setup         func()
+				state, reason string
+				gapsOnly      bool
 			}{
 				{func() {
 					identity, readErr, started = "", errors.New("client did not start"), false
@@ -341,23 +343,30 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 					if series := collector.series[key]; series != nil {
 						series.scope = quotaRequestScope{endpoint: "https://example.com/old-source", authorization: "fixture"}
 					}
-				}, constants.QuotaUnavailable},
+				}, constants.QuotaUnavailable, "", false},
 				{func() {
 					identity = claude.OAuthIdentityDigest([]byte(claudeOAuthAccount("fixture-side", "you@example.com")))
 					readErr, started = nil, true
-				}, constants.QuotaRequestFailed},
+				}, constants.QuotaRequestFailed, "", false},
 				{func() {
-					identity, readErr = capture.ClaudeIdentityDigest, errors.New("item unavailable")
+					identity, readErr, started = capture.ClaudeIdentityDigest, claude.ErrStoreQuotaCredentialFallback, false
 					now = now.Add(usageReadingTTL + time.Minute)
-				}, constants.QuotaRequestFailed},
+				}, constants.QuotaUnavailable, "", false},
+				{func() {
+					collector.reportClaudeFallback = true
+				}, constants.QuotaRequestFailed, constants.QuotaClaudeCredentialFallback, false},
+				{func() {
+					started = true
+					now = now.Add(usageReadingTTL + time.Minute)
+				}, constants.QuotaRequestFailed, "", true},
 			} {
 				failure.setup()
-				report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+				report, samples, err := collector.collectUsage(t.Context(), true, failure.gapsOnly, nil)
 				if err != nil || len(report.Accounts) != 1 || *reads != 2+i {
 					t.Fatalf("failed tick %d: reads=%d err=%v", i, *reads, err)
 				}
 				row := report.Accounts[0]
-				if row.State != failure.state || len(samples) != 0 || len(row.Forecasts) != 0 ||
+				if row.State != failure.state || row.UnavailableReason != failure.reason || len(samples) != 0 || len(row.Forecasts) != 0 ||
 					!slices.Equal(percents(row.Usage), []float64{21, 48}) || row.Usage.ObservedAt != firstAt.Format(time.RFC3339) {
 					t.Fatalf("failed tick %d replaced or re-timed the previous reading: %+v samples=%d", i, row, len(samples))
 				}

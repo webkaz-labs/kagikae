@@ -3474,6 +3474,12 @@ an unreadable registration, or a skipped lookup supplies no such reason.
 This reason carries `quota_generation` to bind it to the registration. The
 text watch can report it without the flag. It leaves prior readings available
 and supplies no credential expiry or live login verdict.
+`KAE_QUOTA_CLAUDE_STORE_REASON=1` lets the JSON watch report
+`unavailable_reason: "claude_store_credential_fallback"` with a completed
+Claude `request_failed` row from the managed-store SDK read. This means the
+worker found an entry at a temporary credential path. The text watch also
+reports it. The report omits file contents and paths and keeps prior readings
+available. This reason is omitted from baselines and all stdin refreshes.
 
 `selection_state` is `known` when the tick loads recorded state successfully;
 a missing `state.json` uses the existing known-empty default.

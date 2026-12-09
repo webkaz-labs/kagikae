@@ -784,6 +784,10 @@ Use the same update and detail locations for
 `unavailable_reason: "saved_credential_unreadable"`. Equivalent request-free
 refreshes can retain this quota diagnosis and the scheduled snapshot time
 while the registration, selection, and reading still match.
+For `unavailable_reason: "claude_store_credential_fallback"`, show the
+temporary credential finding in the same compact warning and reading detail.
+Keep prior readings and login actions based on their own evidence. Only
+completed provider watches carry this finding.
 The fields and collection side effects are defined by
 [the watch stream contract](../../docs/CLI.md#watch-stream).
 

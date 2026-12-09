@@ -236,6 +236,13 @@ In Codex 0.175.0, the daemon's version probe
 Initialization can [schedule workspace discovery](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server/src/message_processor.rs#L857-L872),
 so establish the startup store and grant before using that probe during
 scheduled maintenance.
+For a default daemon started by an authorized switch, test reusing the
+connection initialized during that operation. Verify the active grant and
+workspace with the cached `accountSession/list` read before renewal, then
+read back the stored replacement. If the connection drops, use the existing
+re-login guidance until a later authorized operation can establish a new
+connection. An idle daemon socket alone cannot exclude embedded clients that
+use the same store.
 The idle ordinary store and the application of a prepared ordinary browser
 approval need separate verification.
 The [stock browser RPC trials](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)

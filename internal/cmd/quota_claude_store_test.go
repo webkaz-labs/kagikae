@@ -462,27 +462,44 @@ func TestClaudeStoreQuotaKeepsTrendAcrossRenewal(t *testing.T) {
 }
 
 func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
-	for _, name := range []string{"listing", "watch"} {
+	for _, name := range []string{"listing", "watch", "watch with both routes unavailable", "watch with SDK preflight failure"} {
 		t.Run(name, func(t *testing.T) {
 			app, capture, _ := claudeStoreQuotaFixture(t, true)
 			now := app.Now()
 			app.Now = func() time.Time { return now }
 			ref := capture.Artifacts[credentialArtifactName(constants.ToolClaude)].SecretRef
-			if err := app.backendForTest.Set(t.Context(), ref, []byte(endOfLifeClaudeCred(now, time.Hour, quotaTokenCanary))); err != nil {
-				t.Fatal(err)
+			setSavedLogin := func() {
+				t.Helper()
+				if err := app.backendForTest.Set(t.Context(), ref, []byte(endOfLifeClaudeCred(now, time.Hour, quotaTokenCanary))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if name != "watch with SDK preflight failure" {
+				setSavedLogin()
 			}
 			var rejected int
+			reset := now.Add(time.Hour)
+			savedWorks := false
 			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				if req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary {
 					t.Fatal("the saved request must identify the registered fixture")
+				}
+				if savedWorks {
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolClaude, 55, reset, false)))}, nil
 				}
 				rejected++
 				return &http.Response{StatusCode: http.StatusUnauthorized, Body: io.NopCloser(strings.NewReader(""))}, nil
 			})}
 			revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
 			stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
-			window := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 21, ResetsAt: now.Add(time.Hour)}
+			window := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 21, ResetsAt: reset}
 			reads := stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+				if name == "watch with both routes unavailable" {
+					return claude.StoreQuota{Started: true}, claude.ErrStoreQuotaCredentialFallback
+				}
+				if name == "watch with SDK preflight failure" {
+					return claude.StoreQuota{}, claude.ErrQuotaVersionUnsupported
+				}
 				return claude.StoreQuota{Windows: []usagelimit.Window{window}, IdentityDigest: capture.ClaudeIdentityDigest, Started: true}, nil
 			})
 			if name == "listing" {
@@ -493,13 +510,36 @@ func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
 				return
 			}
 			collector := newQuotaCollector(app)
+			collector.reportClaudeFallback = true
 			collector.reportForecastTrend = true
+			if name == "watch with SDK preflight failure" {
+				report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaUnavailable || len(samples) != 0 {
+					t.Fatalf("unexpected result of SDK preflight: %+v samples=%+v err=%v", report.Accounts, samples, err)
+				}
+				now = now.Add(time.Second)
+				setSavedLogin()
+				savedWorks = true
+				report, samples, err = collector.tickWithUsage(t.Context(), true, nil)
+				if err != nil || len(report.Accounts) != 1 || len(samples) != 1 || samples[0].Window.UsedPercent != 55 || *reads != 1 {
+					t.Fatalf("failed SDK preflight displaced the saved login: %+v samples=%+v reads=%d err=%v", report.Accounts, samples, *reads, err)
+				}
+				return
+			}
+			var saved []quotaHistorySample
 			for wantReads := 1; wantReads <= 2; wantReads++ {
 				report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
 				if err != nil || len(report.Accounts) != 1 {
 					t.Fatalf("watch account read failed: rows=%+v err=%v", report.Accounts, err)
 				}
 				row := report.Accounts[0]
+				if name == "watch with both routes unavailable" {
+					if row.State != constants.QuotaRequestFailed || row.RequestAuthentication != constants.QuotaRequestAuthRejected ||
+						row.UnavailableReason != "" || len(samples) != 0 || rejected != 1 || *reads != 1 {
+						t.Fatalf("failed recovery produced incompatible diagnostics: %+v", row)
+					}
+					return
+				}
 				wantTrend := 0
 				if wantReads == 2 {
 					wantTrend = 2
@@ -509,8 +549,25 @@ func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
 					t.Fatalf("watch did not keep the recovered source: row=%+v, samples=%d, saved requests=%d, SDK reads=%d",
 						row, len(samples), rejected, *reads)
 				}
+				saved = append(saved, samples...)
 				now = now.Add(usageReadingTTL)
 				window.UsedPercent += 5
+			}
+			history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: saved}
+			if err := writeQuotaHistory(app.quotaHistoryFile(), &history, now); err != nil {
+				t.Fatal(err)
+			}
+			persisted, err := readQuotaHistory(app.quotaHistoryFile(), now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			savedWorks = true
+			restarted := newQuotaCollectorWithHistory(app, persisted.Samples)
+			restarted.reportForecastTrend = true
+			report, points, err := restarted.tickWithUsage(t.Context(), true, nil)
+			if err != nil || len(report.Accounts) != 1 || len(points) != 1 || points[0].Window.UsedPercent != 55 ||
+				len(report.Accounts[0].Forecasts) != 1 || len(report.Accounts[0].Forecasts[0].Trend) != 0 || *reads != 2 {
+				t.Fatalf("restarted watch mixed managed and saved readings: rows=%+v points=%+v reads=%d err=%v", report.Accounts, points, *reads, err)
 			}
 		})
 	}

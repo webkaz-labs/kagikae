@@ -18,6 +18,7 @@ type quotaHistorySample struct {
 	Tool              string `json:"tool"`
 	Account           string `json:"account"`
 	AccountGeneration string `json:"account_generation,omitempty"`
+	ManagedClaude     bool   `json:"managed_claude,omitempty"`
 	usagelimit.Sample
 }
 type quotaHistory struct {
@@ -149,6 +150,9 @@ func commitQuotaHistory(path string, h quotaHistory) error {
 
 func validQuotaHistorySample(s quotaHistorySample) bool {
 	if (s.Tool != constants.ToolClaude && s.Tool != constants.ToolCodex) || !config.ValidFileName(s.Account) || s.At.IsZero() || s.At.Year() < 1 || s.At.Year() > 9999 {
+		return false
+	}
+	if s.ManagedClaude && s.Tool != constants.ToolClaude {
 		return false
 	}
 	if s.AccountGeneration != "" {

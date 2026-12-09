@@ -3451,12 +3451,14 @@ collector's outcome, not authentication health or upstream availability in
 general. `sampled` means a successful client response; it does not guarantee a
 new internal provider measurement. `credential_changed` can accompany a new
 first sample or a cache replay, with the previous buffer discarded.
-When the usage endpoint returns HTTP 401, the account also has optional
-`request_authentication: "rejected"`. The saved credential's offline freshness
-classification stays as recorded. The response does not trigger login, account
-switching or credential refresh. Other responses do not set this field.
-It is independent of `state`, which may remain `credential_changed` when the
-request scope changed.
+When a quota request returns HTTP 401 and no verified SDK reading replaces it,
+the account also has optional `request_authentication: "rejected"`.
+The saved credential's offline freshness classification stays as recorded.
+The optional retry uses the selected managed Claude login and lets Claude
+Code renew that login. The watch never starts re-login or switches accounts.
+When the saved rejection remains, it takes precedence over an SDK failure
+reason. The authentication field is independent of `state`, which may remain
+`credential_changed` when the request scope changed.
 
 A provider-enabled watch can emit `unavailable_reason: "saved_access_token_expired"`
 on a Claude row with state `unavailable`. The existing read of that account's
@@ -3554,9 +3556,11 @@ acquisition cadence independent of the displayed fallback.
 On macOS, ordinary listings and provider-enabled `quota watch` can read a
 canonical Claude registration through its selected managed login store when
 the saved credential yields no request or its request returns HTTP 401.
-When the watch recovers through that store, it continues there while the
+After a verified reading, the watch continues through that store while the
 registration and store selection match. Forecasts start a new series when
-the request source changes. The same rule applies to selected,
+the request source changes. Managed SDK observations remain in display history
+after a restart. A new watch builds its forecast from the next verified SDK
+responses. The same rule applies to selected,
 unselected and newly registered accounts. Set `KAE_QUOTA_CLAUDE_STORE=0`
 to skip this source. Request-free listings and local-only watch still use
 saved and local observations. This route accepts
@@ -3583,8 +3587,10 @@ collection checks the new revision. The text watch explains the change, and
 the JSON stream can include the opt-in reason described under
 [Watch stream](#watch-stream). A failed SDK exchange
 consumes the cooldown, reports `request_failed` and also keeps previous
-readings. If the exchange cannot start, it reports `unavailable` and
-leaves the cooldown untouched. The worker uses a private home with a link to
+readings. If the SDK exchange cannot start and no saved request was sent,
+the watch reports `unavailable` and leaves the cooldown untouched. An
+unsuccessful retry after HTTP 401 keeps the saved request's failure and
+cooldown. The worker uses a private home with a link to
 the verified login Keychain so the managed client can read its selected item
 while the normal Claude home keeps its own files. See
 [Quota collection](SECURITY.md#quota-collection).
@@ -3705,8 +3711,9 @@ or make a forecast by itself. Its schema and retention are in
 [DATA-MODEL.md](DATA-MODEL.md) § Quota history. After a restart, only the newest
 same-generation, same-window, same-reset chain with gaps of at most 20 minutes
 can seed a forecast, and only after a new provider response. Longer gaps and
-resets warm up from new responses. The human summary counts samples without
-an account-generation marker because those samples cannot seed a forecast.
+resets warm up from new responses. The human summary counts samples excluded
+from restart forecasts, including records without an account-generation
+marker and managed Claude SDK observations.
 Invalid or oversize history is rejected with
 a safe error; the 16 MiB capacity bound can stop collection before seven days
 fill for a sufficiently large account set.

@@ -686,7 +686,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			delete(c.canSeed, key)
 		}
 		if series == nil || changed || generationChanged {
-			seedHistory := series == nil && c.canSeed[key]
+			seedHistory := series == nil && c.canSeed[key] && scope.endpoint != claudeStoreQuotaScope
 			series = &quotaSeries{
 				scope: scope, generation: generation, live: live, seedHistory: seedHistory, historyCutoff: historyCutoff,
 				windows: map[quotaWindowKey][]usagelimit.Sample{},
@@ -758,7 +758,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				break
 			}
 			windows := usagelimit.Normalize(usagelimit.Fresh(reading.Windows, completed))
-			showStoreFallback := storeFailure == claudeStoreQuotaCredentialFallback && c.reportClaudeFallback && !gapsOnly
+			showStoreFallback := status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaCredentialFallback && c.reportClaudeFallback && !gapsOnly
 			if ok && len(windows) > 0 {
 				if completed.After(latestEvidenceAt) {
 					latestEvidenceAt = completed
@@ -810,7 +810,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				if showStoreFallback {
 					row.UnavailableReason = constants.QuotaClaudeCredentialFallback
 				}
-				if storeFailure == claudeStoreQuotaCredentialChanged && c.reportClaudeRevision && !gapsOnly {
+				if status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaCredentialChanged && c.reportClaudeRevision && !gapsOnly {
 					row.UnavailableReason = constants.QuotaClaudeRevisionChanged
 				}
 				if attempted {
@@ -1629,7 +1629,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	canonicalClaude := acc.Tool == constants.ToolClaude && canonicalClaudeQuotaCapture(acc)
 	if canonicalClaude && !shared && !baseline {
 		prior := c.series[toolAccount{acc.Tool, acc.Name}]
-		if prior != nil && prior.generation == accountGeneration(acc.CapturedAt) && prior.scope.endpoint == claudeStoreQuotaScope {
+		if prior != nil && !prior.firstResponseAt.IsZero() && prior.generation == accountGeneration(acc.CapturedAt) && prior.scope.endpoint == claudeStoreQuotaScope {
 			if store := c.app.claudeStoreQuotaProbe(ctx, acc); store != nil && store.scope == prior.scope {
 				return quotaProbe{prober: prober, store: store}
 			}
@@ -1771,6 +1771,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		if state != constants.ForecastClockReversed {
 			history = append(history, quotaHistorySample{
 				Tool: key.tool, Account: key.account, AccountGeneration: series.generation, Sample: sample,
+				ManagedClaude: series.scope.endpoint == claudeStoreQuotaScope,
 			})
 		}
 	}
@@ -1861,7 +1862,7 @@ func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generatio
 		point := history[points[i]]
 		gap := before.Sub(point.At)
 		if gap <= 0 || gap > quotaForecastMaxGap || !point.At.After(omittedAt) ||
-			point.AccountGeneration != generation || !point.Window.ResetsAt.Equal(resetAt) ||
+			point.ManagedClaude || point.AccountGeneration != generation || !point.Window.ResetsAt.Equal(resetAt) ||
 			(i > 0 && point.At.Equal(history[points[i-1]].At)) {
 			break
 		}

@@ -634,6 +634,9 @@ scope change on a scheduled tick, or HTTP `401` removes the generation marker
 from prior samples for that tool, account and capture.
 Their consumption, observation and reset values remain readable. A later
 successful response may carry its capture generation again.
+The optional `managed_claude` flag identifies an observation from the managed
+Claude SDK. It keeps the observation in display history and prevents a restarted
+watch from assigning the saved point to an unverified request scope.
 
 The file has a 16 MiB read/write cap and compact JSON storage. Oversize input
 or output fails with a fixed safe error; a rejected write keeps the prior file.

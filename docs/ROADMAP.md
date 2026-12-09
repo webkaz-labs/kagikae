@@ -231,6 +231,11 @@ worker trial confirmed adoption on two original terminals through the
 official shared daemon. Keep the ambient daemon out of scheduled renewal
 until the caller can verify its startup store and grant before the connection
 triggers provider work. See the [daemon connection evidence](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23).
+In Codex 0.175.0, the daemon's version probe
+[sends `initialize`](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server-daemon/src/client.rs#L23-L53).
+Initialization can [schedule workspace discovery](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server/src/message_processor.rs#L857-L872),
+so establish the startup store and grant before using that probe during
+scheduled maintenance.
 The idle ordinary store and the application of a prepared ordinary browser
 approval need separate verification.
 The [stock browser RPC trials](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)

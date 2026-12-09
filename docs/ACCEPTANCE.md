@@ -133,7 +133,7 @@ digests. With HOME, XDG roots and `MISE_*` directories in a temporary
 directory, proxies pointed at a closed loopback port, and the fixed-file
 combination of the trial above, mise 2026.12.2 read it. `mise config ls`
 listed only that file. `mise tasks info install` showed the task script
-unchanged, including `${sum%% *}`. The run below used the task from `36f6d12d`. `mise env` set
+unchanged, including `${sum%% *}`. `mise env` set
 `MISE_BREW_CASK_OPT_APPDIR` to the temporary home's `Applications`.
 `mise bootstrap packages status` listed `macos-app kagikae@0.25.0 missing`.
 Nothing was installed or downloaded, and no task ran. The fixture digests are not release values.

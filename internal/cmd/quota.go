@@ -598,10 +598,11 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		}
 		lines := make([]usageText, len(parts))
 		for i, part := range parts {
-			lines[i] = usageText{part, part.Text()}
+			text := part.Text()
 			if i < len(texts) {
-				lines[i].text = texts[i]
+				text = texts[i]
 			}
+			lines[i] = usageText{part, text}
 		}
 		slices.SortStableFunc(lines, func(a, b usageText) int { return usagelimit.CompareParts(a.part, b.part) })
 		ordered := make([]string, len(lines))

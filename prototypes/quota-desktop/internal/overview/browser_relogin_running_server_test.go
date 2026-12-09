@@ -27,7 +27,7 @@ func TestBrowserReloginReportsRunningServerReauthentication(t *testing.T) {
 		{"approval only saved", "apply", `,"status":"prepared","prepared_id":"0123456789abcdef0123456789abcdef","method":"app_server_reauth"`, "reloginBrowserPrepared", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := decodeBrowserRelogin(row, tc.mode, runner.ReadResult{Stdout: []byte(target + tc.fields + "}")}, nil)
+			got := decodeBrowserRelogin(row, tc.mode, browserSharedScope, runner.ReadResult{Stdout: []byte(target + tc.fields + "}")}, nil)
 			if got.status != tc.status || got.runningServer != tc.runningServer {
 				t.Fatalf("status=%s runningServer=%v", got.status, got.runningServer)
 			}

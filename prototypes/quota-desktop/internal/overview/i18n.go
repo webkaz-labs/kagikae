@@ -674,7 +674,7 @@ var messages = map[string][2]string{
 	"reloginGlobalClaudeCloseSessions":    {"Close Claude sessions using this login, then review again.", "この認証情報を使う Claude セッションを終了してから、もう一度確認してください。"},
 	"reloginGlobalClaudeRenewed":          {"Claude login renewed.", "Claude のログインを延長しました。"},
 	"reloginGlobalDeadline:extended":      {"Claude's official status shows a later deadline.", "Claude の公式 status で期限が延びたことを確認しました。"},
-	"reloginGlobalDeadline:not_extended":  {"Claude's official status shows the same deadline.", "Claude の公式 status では期限が延びていません。"},
+	"reloginGlobalDeadline:not_extended":  {"Claude's official status shows the deadline did not extend.", "Claude の公式 status では期限が延びていません。"},
 	"reloginGlobalDeadline:unverified":    {"The login store could not be verified, so the deadline is unconfirmed.", "保存先を確認できなかったため、期限は未確認です。"},
 	"reloginGlobalDeadline:unknown":       {"The deadline could not be compared.", "期限を比べられませんでした。"},
 	"reloginGlobalClaudeApplied":          {"Claude login saved for this account.", "このアカウントの Claude のログインを保存しました。"},

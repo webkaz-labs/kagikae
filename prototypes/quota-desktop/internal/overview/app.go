@@ -134,94 +134,97 @@ type App struct {
 	managementReloginGuide           bool
 	managementReloginOptionsOpen     bool
 	reloginGuideGeneration           uint64
-	managementBatchRelogin           *batchReloginDemo
-	managementReloginHelpOpen        bool
-	reloginGuideReturnPending        bool
-	reloginGuideOrigin               reloginGuideOrigin
-	reloginOverviewOpen              bool
-	reloginOverviewAll               bool
-	inlineReloginKey                 string
-	inlineReloginAnchor              ui.Rect
-	browserRelogin                   *browserRelogin
-	chromeMapping                    *chromeMapping
-	browserApprovalOutcomes          map[string]*browserRelogin
-	projectAccountReturn             *projectAccountReturn
-	managementScroll                 ui.ScrollState
-	revealSessionKey                 string
-	sessionDetail                    sessionIdentity
-	sessionDetailOrigin              sessionIdentity
-	sessionDetailScroll              ui.ScrollState
-	sessionChildrenOpen              bool
-	sessionIdentifiersOpen           bool
-	callerActivityID                 string
-	callerActivityManagedHome        bool
-	openCallerActivity               func(*ActivityPreview) (func(context.Context) currentactivity.Result, func())
-	publishCallerActivity            func(func())
-	sessionActivity                  *ActivityPreview
-	sessionActivityGeneration        uint64
-	desktopLink                      desktopLinkSelection
-	claudeParentBinding              *claudeParentBinding
-	claudeParentPresented            func() bool
-	claudeParentRead                 *claudeParentRead
-	claudeParentWorker               *claudeParentRead
-	claudeChildWorker                *claudeChildRead
-	claudeChildAttempted             bool
-	claudeParentRowOpen              bool
-	claudeTimeline                   ActivityPreview
-	claudeTimelineSelection          *claudeTimelineSelection
-	claudeFixtureObservation         *claudeSessionObservation
-	claudeSessionSnapshot            claudeSessionObservation
-	claudeFixtureStep                claudeFixtureStep
-	claudeSessionListDetailsOpen     bool
-	claudeSessionFilter              string
-	managementLoading                bool
-	managementCancel                 context.CancelFunc
-	managementGeneration             uint64
-	managementRequestedScope         managementScope
-	managementAutomaticRead          bool
-	managementPresented              func() bool
-	managementRevalidate             bool
-	managementProjectEditing         bool
-	sessions                         *sessionReport
-	herdrSessions                    *herdrSessionReport
-	sessionSource                    string
-	sessionSourceDetailsOpen         bool
-	sessionControlsOpen              bool
-	sessionFilter                    string
-	herdrExpectedSessionID           string
-	herdrCallerPresent               bool
-	sessionState                     string
-	sessionLoading, sessionStale     bool
-	sessionCancel                    context.CancelFunc
-	sessionDone                      chan struct{}
-	sessionGeneration                uint64
-	sessionExpiry                    *time.Timer
-	sessionWaitShortcutFocus         bool
-	closed                           bool
-	detailOpen                       bool
-	selectedAccountButton            ui.Handle
-	focusTarget                      string
-	revealAccountKey                 string
-	forecastOpen                     bool
-	forecastDetail                   forecastDetailRoute
-	forecastRevealKey                string
-	forecastReturnEvent              string
-	forecastList                     ui.ListState
-	listScroll                       ui.ScrollState
-	Publish                          func(func())
-	LiveSource                       Source
-	DemoSource                       Source
-	ShortcutStatus                   ShortcutStatus
-	ShortcutAssignedKeys             string
-	ThemeIndex                       int
-	accountSearchOpen                bool
-	accountQuery                     string
-	filter                           string
-	selected                         string
-	loading                          bool
-	failed                           bool
-	live                             bool
-	cancel                           context.CancelFunc
+	// claudeSelectionGeneration advances when a refresh changes the recorded
+	// Claude selection or its registration; global reviews bind to it.
+	claudeSelectionGeneration    uint64
+	managementBatchRelogin       *batchReloginDemo
+	managementReloginHelpOpen    bool
+	reloginGuideReturnPending    bool
+	reloginGuideOrigin           reloginGuideOrigin
+	reloginOverviewOpen          bool
+	reloginOverviewAll           bool
+	inlineReloginKey             string
+	inlineReloginAnchor          ui.Rect
+	browserRelogin               *browserRelogin
+	chromeMapping                *chromeMapping
+	browserApprovalOutcomes      map[string]*browserRelogin
+	projectAccountReturn         *projectAccountReturn
+	managementScroll             ui.ScrollState
+	revealSessionKey             string
+	sessionDetail                sessionIdentity
+	sessionDetailOrigin          sessionIdentity
+	sessionDetailScroll          ui.ScrollState
+	sessionChildrenOpen          bool
+	sessionIdentifiersOpen       bool
+	callerActivityID             string
+	callerActivityManagedHome    bool
+	openCallerActivity           func(*ActivityPreview) (func(context.Context) currentactivity.Result, func())
+	publishCallerActivity        func(func())
+	sessionActivity              *ActivityPreview
+	sessionActivityGeneration    uint64
+	desktopLink                  desktopLinkSelection
+	claudeParentBinding          *claudeParentBinding
+	claudeParentPresented        func() bool
+	claudeParentRead             *claudeParentRead
+	claudeParentWorker           *claudeParentRead
+	claudeChildWorker            *claudeChildRead
+	claudeChildAttempted         bool
+	claudeParentRowOpen          bool
+	claudeTimeline               ActivityPreview
+	claudeTimelineSelection      *claudeTimelineSelection
+	claudeFixtureObservation     *claudeSessionObservation
+	claudeSessionSnapshot        claudeSessionObservation
+	claudeFixtureStep            claudeFixtureStep
+	claudeSessionListDetailsOpen bool
+	claudeSessionFilter          string
+	managementLoading            bool
+	managementCancel             context.CancelFunc
+	managementGeneration         uint64
+	managementRequestedScope     managementScope
+	managementAutomaticRead      bool
+	managementPresented          func() bool
+	managementRevalidate         bool
+	managementProjectEditing     bool
+	sessions                     *sessionReport
+	herdrSessions                *herdrSessionReport
+	sessionSource                string
+	sessionSourceDetailsOpen     bool
+	sessionControlsOpen          bool
+	sessionFilter                string
+	herdrExpectedSessionID       string
+	herdrCallerPresent           bool
+	sessionState                 string
+	sessionLoading, sessionStale bool
+	sessionCancel                context.CancelFunc
+	sessionDone                  chan struct{}
+	sessionGeneration            uint64
+	sessionExpiry                *time.Timer
+	sessionWaitShortcutFocus     bool
+	closed                       bool
+	detailOpen                   bool
+	selectedAccountButton        ui.Handle
+	focusTarget                  string
+	revealAccountKey             string
+	forecastOpen                 bool
+	forecastDetail               forecastDetailRoute
+	forecastRevealKey            string
+	forecastReturnEvent          string
+	forecastList                 ui.ListState
+	listScroll                   ui.ScrollState
+	Publish                      func(func())
+	LiveSource                   Source
+	DemoSource                   Source
+	ShortcutStatus               ShortcutStatus
+	ShortcutAssignedKeys         string
+	ThemeIndex                   int
+	accountSearchOpen            bool
+	accountQuery                 string
+	filter                       string
+	selected                     string
+	loading                      bool
+	failed                       bool
+	live                         bool
+	cancel                       context.CancelFunc
 }
 
 func New(japanese bool) *App {

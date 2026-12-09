@@ -838,6 +838,11 @@ snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
 bounded local history and estimation under [kae quota Semantics](../docs/CLI.md#kae-quota-semantics).
 When a listing is already acquiring quota for the same provider, the watch
 keeps available readings while the other provider can refresh.
+A cached listing that arrives after the watch does not replace a watch reading
+of the same source measured later for the same registration, selection,
+credential and request authentication. Compare the original measurement times,
+not arrival times. A later reset, an empty result, a conflict, or an unknown
+measurement time or reset leaves the listing in place.
 The CLI can read through the verified account's selected managed Claude login
 on macOS when the saved credential cannot supply a request. The official
 client can renew that login. Other sources and the remaining acquisition
@@ -857,11 +862,6 @@ file login. An unverified eligible Codex file login has its own reason in the
 quota details. In the default Overview, an equivalent cached projection can
 retain the reason and the original scheduled snapshot time while the snapshot
 is recent and the registered account and saved authentication state still match.
-A cached listing that arrives after the watch keeps the watch reading when that
-reading was measured later for the same registration, selection and
-authentication. Compare the original measurement times, not arrival times. A
-later reset, an empty result, a conflict, an unknown time or reset, a credential
-change or a clock reversal leaves the listing in place.
 For Claude's `unavailable_reason: "saved_access_token_expired"`, show the
 reason in the compact update tooltip, accessibility description and expanded
 reading details when a standard window is missing or stale. Keep the window

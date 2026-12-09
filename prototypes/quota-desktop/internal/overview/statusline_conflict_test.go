@@ -146,8 +146,8 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 
 func TestClaudeStatuslineFallbackTakesPriorityOverQuotaHistory(t *testing.T) {
 	const short = `{"id":"five_hour","minutes":300,"used_percent":21,"resets_at":"2026-11-16T10:00:00Z"}`
-	const weekly = `{"id":"seven_day","minutes":10080,"used_percent":34,"resets_at":"2026-11-20T00:00:00Z"}`
-	const history = `"quota_history":[{"id":"seven_day","minutes":10080,"latest_resets_at":"2026-11-20T00:00:00Z","trend":[{"observed_at":"2026-11-16T08:58:00Z","used_percent":41}]}]`
+	const weekly = `{"id":"seven_day","minutes":10080,"used_percent":34,"resets_at":"2026-11-16T09:00:20Z"}`
+	const history = `"quota_history":[{"id":"seven_day","minutes":10080,"latest_resets_at":"2026-11-16T09:00:20Z","trend":[{"observed_at":"2026-11-16T08:58:00Z","used_percent":41}]}]`
 	const fallback = `"statusline_fallback":{"observed_at":"2026-11-16T08:55:00Z","window":` + weekly + `}`
 	const account = `"tool":"claude","account":"main","active":true,"quota_generation":"2026-11-01T00:00:00Z","forecasts":[]`
 
@@ -191,6 +191,20 @@ func TestClaudeStatuslineFallbackTakesPriorityOverQuotaHistory(t *testing.T) {
 			if description := accountDisclosure(t, view, "claude / main").Description; !strings.Contains(description, "7d 34% · "+a.text("sourceLocal")) ||
 				!view.HasText("34%") || view.HasText("41%") {
 				t.Fatalf("overview replaced the selected statusline fallback: %s, %v", description, view.Texts())
+			}
+			if delay := a.overviewFrameDelay(testNow); delay != 20*time.Second {
+				t.Fatalf("overview redraw should follow the statusline reset: %v", delay)
+			}
+			reset := testNow.Add(20 * time.Second)
+			a.Now = func() time.Time { return reset }
+			view = ui.NewTesterWith(a.View, 450, 620, ui.TesterOptions{Now: reset})
+			if view.HasText("34%") || !view.HasText("21%") {
+				t.Fatalf("only the weekly reading should reset: %v", view.Texts())
+			}
+			f := a.Accounts[0].Usage.StatuslineFallback
+			f.ObservedAt = testNow.Add(-quotaDisplayFreshness + 15*time.Second)
+			if delay := a.overviewFrameDelay(testNow); delay != 15*time.Second {
+				t.Fatalf("overview redraw should follow the statusline observation's display expiry: %v", delay)
 			}
 		})
 	}

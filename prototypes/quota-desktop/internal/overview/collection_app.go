@@ -428,6 +428,16 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		if row.Usage == nil {
 			continue
 		}
+		if fallback := row.openStatuslinePeriod(now); fallback != nil {
+			freshness := readingFreshness
+			if untilReset := fallback.Window.ResetsAt.Sub(now); untilReset > 0 {
+				delay = min(delay, untilReset)
+				freshness = quotaDisplayFreshness
+			}
+			if untilStale := fallback.ObservedAt.Add(freshness).Sub(now); untilStale > 0 {
+				delay = min(delay, untilStale)
+			}
+		}
 		for _, conflict := range row.Usage.WindowConflicts {
 			if untilReset := conflict.ResetsAt.Sub(now); untilReset > 0 {
 				delay = min(delay, untilReset)

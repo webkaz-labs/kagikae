@@ -56,6 +56,12 @@ func (a *App) canCopyInlineClaudeGlobalRelogin(row Account) bool {
 	if a.ordinaryClaudeReloginDue(row) {
 		return true
 	}
+	// A completed global review that cannot update here routes to the terminal.
+	if action := a.browserReloginFor(row.key()); action != nil && action.reviewedScope() == browserGlobalScope &&
+		action.mode == "preview" && action.cancel == nil && a.browserReloginApplyMode(row, true) == "" &&
+		a.browserReloginReviewCurrent(action, true) && a.canCopyClaudeGlobalRelogin(row) {
+		return true
+	}
 	if action := a.browserReloginFor(row.key()); action != nil && action.status == "reloginBrowserApplyUnknown" {
 		return false
 	}

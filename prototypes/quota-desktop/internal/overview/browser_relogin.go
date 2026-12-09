@@ -41,9 +41,13 @@ type browserRelogin struct {
 	// runningServer records the CLI's confirmation that the running Codex
 	// server loaded the applied login. Later requests remain unverified.
 	runningServer bool
-	inline        bool
-	guide         uint64
-	switcher      *Switcher
+	// loginDeadline and loginExpiresAt hold a global Claude apply's official
+	// deadline readback. Only "extended" confirms renewal.
+	loginDeadline  string
+	loginExpiresAt time.Time
+	inline         bool
+	guide          uint64
+	switcher       *Switcher
 }
 
 func (r *browserRelogin) applyMode() string {
@@ -103,8 +107,10 @@ func (r *browserRelogin) reviewedScope() string {
 }
 
 // browserReloginScope selects the store a guide reviews. The Overview panel of
-// the recorded active global Claude account reviews its ordinary login when the
-// ordinary reminder applies, and keeps an operation on its own scope.
+// the recorded active global Claude account asks the CLI to review its
+// ordinary login; the preview decides whether it can be updated. A pending or
+// saved shared-config approval keeps its scope, and Management stays on
+// shared-config. An operation keeps its own scope.
 func (a *App) browserReloginScope(row Account, inline bool) string {
 	if !inline || row.Tool != "claude" {
 		return browserSharedScope
@@ -120,10 +126,10 @@ func (a *App) browserReloginScope(row Account, inline bool) string {
 	if action != nil && (action.mode != "preview" || a.browserReloginReviewCurrent(action, inline)) {
 		return action.reviewedScope()
 	}
-	if a.ordinaryClaudeReloginDue(row) {
-		return browserGlobalScope
+	if a.reloginApprovalPending(row) || a.browserApprovalOutcomes[row.key()] != nil {
+		return browserSharedScope
 	}
-	return browserSharedScope
+	return browserGlobalScope
 }
 
 // reloginScopeText names the reviewed store for outcomes shared by both scopes.
@@ -148,6 +154,37 @@ var globalReloginText = map[string]string{
 	"reloginBrowserUpdating":               "reloginGlobalClaudeUpdating",
 	"reloginBrowserStoreMissing":           "reloginGlobalClaudeStoreMissing",
 	"reloginBrowserPreviewFailed":          "reloginGlobalClaudePreviewFailed",
+}
+
+// globalClaudeDeadline records the CLI's deadline readback. Only a matching
+// "extended" reports renewal; any other or unknown value keeps the saved
+// result, and the date stays an estimate.
+func globalClaudeDeadline(result *browserRelogin, reply browserReloginReply) {
+	switch reply.LoginDeadline {
+	case "extended", "not_extended", "unverified":
+		result.loginDeadline = reply.LoginDeadline
+	default:
+		result.loginDeadline = "unknown"
+	}
+	if at, err := time.Parse(time.RFC3339, reply.LoginExpiresAt); err == nil {
+		result.loginExpiresAt = at
+	}
+	if result.loginDeadline == "extended" {
+		result.status = "reloginGlobalClaudeRenewed"
+	}
+}
+
+// globalClaudeDeadlineDetail explains the deadline readback for the status
+// tooltip, so the short result stays the same width.
+func (a *App) globalClaudeDeadlineDetail(action *browserRelogin) string {
+	if action.loginDeadline == "" {
+		return ""
+	}
+	detail := a.text("reloginGlobalDeadline:" + action.loginDeadline)
+	if !action.loginExpiresAt.IsZero() {
+		detail += " " + a.ordinaryClaudeDeadlineLabel(action.loginExpiresAt)
+	}
+	return detail
 }
 
 func (a *App) discardBrowserReloginReview(inline bool) {
@@ -313,7 +350,8 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 				}
 			}
 			switch {
-			case result.status == "reloginBrowserApplied", result.status == "reloginBrowserClaudeApplied":
+			case result.status == "reloginBrowserApplied", result.status == "reloginBrowserClaudeApplied",
+				result.status == "reloginGlobalClaudeRenewed":
 				a.reconcileBrowserLogin(row)
 			case (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared:
 				a.readForeground(true)
@@ -364,8 +402,10 @@ type browserReloginReply struct {
 		PrepareOnRelogin bool   `json:"prepare_on_relogin"`
 		ApprovalPending  bool   `json:"approval_pending"`
 	} `json:"chrome_profile"`
-	Preservation string         `json:"preservation_id"`
-	OK           jsontext.Value `json:"ok"`
+	Preservation   string         `json:"preservation_id"`
+	LoginDeadline  string         `json:"login_deadline"`
+	LoginExpiresAt string         `json:"login_expires_at"`
+	OK             jsontext.Value `json:"ok"`
 }
 
 func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err error) browserRelogin {
@@ -502,6 +542,9 @@ func decodeScopedBrowserRelogin(row Account, mode, scope string, raw runner.Read
 		if row.Tool == "claude" && reply.Status == "applied" &&
 			reply.Code == "" && reply.Reason == "" && reply.Preservation == "" {
 			result.status = "reloginBrowserClaudeApplied"
+			if scope == browserGlobalScope {
+				globalClaudeDeadline(&result, reply)
+			}
 		}
 	case "verify":
 		if reply.Status == "verified" && row.Tool == "claude" {
@@ -669,7 +712,10 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 			}
 			return
 		}
-		ui.Text(c, a.reloginScopeText(scope, action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
+		status := ui.Text(c, a.reloginScopeText(scope, action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
+		if detail := a.globalClaudeDeadlineDetail(action); detail != "" {
+			status.Description(detail).Tooltip(detail)
+		}
 		if action.mode == "preview" {
 			label = "reloginBrowserReviewAgain"
 			needsSetup = action.dedicatedMissing && applyMode == ""

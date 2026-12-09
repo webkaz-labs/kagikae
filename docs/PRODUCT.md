@@ -340,10 +340,11 @@ Keep the Overview rows compact. See the [Native detail design](../prototypes/quo
   store when they are unambiguous. An explicit account targets that account.
   Present the target before a change when the caller must choose among several
   scopes. A non-interactive caller receives the reason and next available action
-  in structured output. Continue the same pending Claude approval from the
-  usual `kae relogin claude` or Overview re-login action. Proceed without another
-  selection when the verified target is unique. Overview starts ordinary re-login
-  and shows progress. Detailed inspection belongs in management.
+  in structured output. Continue the same pending Claude re-login operation
+  from the usual `kae relogin claude` or Overview re-login action. Start a fresh
+  official approval when required. Proceed without another selection when the
+  verified target is unique. Overview starts ordinary re-login and shows
+  progress. Detailed inspection belongs in management.
 - Proactive maintenance of the ordinary upstream login is a completion
   requirement for both tools on supported platforms. With maintenance enabled,
   the worker uses the same login as plain `claude` or `codex` from an

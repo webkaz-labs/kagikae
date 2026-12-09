@@ -372,16 +372,14 @@ func TestOrdinaryCodexPrepareKeepsMatchingApproval(t *testing.T) {
 	// a change during that read cannot return the earlier approval's ID.
 	for _, tc := range []struct {
 		name   string
-		change func(p prepared)
+		change func(t *testing.T, p prepared)
 	}{
-		{name: "clock passes the deadline", change: func(p prepared) {
+		{name: "clock passes the deadline", change: func(t *testing.T, p prepared) {
 			expired := p.pending.ExpiresAt
 			p.app.Now = func() time.Time { return expired }
 		}},
-		{name: "Chrome profile mapping changes", change: func(p prepared) {
-			if err := os.WriteFile(p.app.ConfigPath, []byte(strings.Replace(fixtureMappedChromeConfig, "Profile 2", "Profile 3", 1)), 0o600); err != nil {
-				panic(err)
-			}
+		{name: "Chrome profile mapping changes", change: func(t *testing.T, p prepared) {
+			writeFile(t, p.app.ConfigPath, strings.Replace(fixtureMappedChromeConfig, "Profile 2", "Profile 3", 1))
 		}},
 	} {
 		t.Run(tc.name+" during the capture read", func(t *testing.T) {
@@ -394,7 +392,7 @@ func TestOrdinaryCodexPrepareKeepsMatchingApproval(t *testing.T) {
 					armed = true
 				case key == capture && armed && !changed:
 					changed = true
-					tc.change(p)
+					tc.change(t, p)
 				}
 			}}
 			// Reaching the browser stage shows that the intentional prepare took over.

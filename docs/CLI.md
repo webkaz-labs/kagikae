@@ -3030,8 +3030,9 @@ The report returns the original `prepared_id` and `expires_at`; the deadline
 is not extended. Otherwise, `prepare` asks for a new browser approval and
 replaces the saved approval only after it succeeds. That includes an approval
 that is expired, changed or unreadable. If the ordinary login or its saved
-capture is being updated, `prepare` and `apply` exit 4 with `lock_busy`
-before opening Chrome and leave the approval in place.
+capture is being updated, `prepare` exits 4 with `lock_busy` before opening
+Chrome, and `apply` exits 4 before checking the approval. Both leave the
+approval in place.
 
 Application to the ordinary login is pending. For a valid preparation,
 `--scope global --browser-login apply` returns exit 10 and

@@ -280,8 +280,11 @@ func (app *App) retainedOrdinaryCodexApproval(ctx context.Context, store prepare
 	defer release()
 	// The grant check reads the saved capture from the secret store, which can
 	// take long enough for the deadline or the Chrome review to change, so the
-	// apply validation runs after it.
-	if !app.ordinaryCodexGrantIndependent(ctx, target, pending.Credential) || !app.ordinaryCodexApprovalMatches(ctx, target, pending) {
+	// full apply validation runs after it. The cheap checks before it skip that
+	// read for an approval that cannot be kept.
+	if pending.Identity != target.identity || !app.Now().Before(pending.ExpiresAt) ||
+		!app.ordinaryCodexGrantIndependent(ctx, target, pending.Credential) ||
+		!app.ordinaryCodexApprovalMatches(ctx, target, pending) {
 		return preparedCodexLogin{}, false, ctx.Err()
 	}
 	return pending, true, nil

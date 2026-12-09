@@ -678,6 +678,10 @@ The candidate installs the application with a pinned, checksummed
 and uses [`kae __install`](DATA-MODEL.md#installation-receipts) to put the bundled
 CLI at a stable path for statusline and renewal jobs. The installer requires
 the authenticated digest and an empty destination or a receipt-owned executable.
+[`--desktop-declaration`](DISTRIBUTION-VERIFY.md#desktop-mise-declaration)
+composes that declaration and its CLI digest check from a successful ZIP
+staging result. The file is staging output; mise must not read it before an
+authenticated public entry point supplies its digest.
 In mise 2026.12.2, the Packslip backend extracts to its versioned tool directory
 and has no handling for app placement. A `postinstall` command would have to
 provide that placement in the user's tool configuration.

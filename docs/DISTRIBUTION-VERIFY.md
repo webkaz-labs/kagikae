@@ -147,7 +147,10 @@ accepted. The default `desktop/native/index/build.sh` checks the checkout
 bundle. `build.sh --release X.Y.Z` stages an ad-hoc signed app on Apple Silicon
 and checks it with `--public X.Y.Z` against the given CLI bytes.
 JSON `status` follows the release verifier above. A success `desktop` field
-begins with `consistency only:` and restates this scope.
+begins with `consistency only:` and restates this scope. A success also reports
+`desktop_cli_sha256`, the SHA-256 of the `kae` executable taken from the
+archive, which is the bundled CLI. It is distinct from `archive_sha256`, the
+digest of the whole archive.
 
 `go test ./scripts/releaseverify -run TestDesktop` builds synthetic signed
 bundles with the Apple SDK. It checks the paired case and these refusals:
@@ -200,8 +203,9 @@ On success the command writes the ZIP into a new
 `.kae-desktop-stage-<random>` subdirectory of the staging directory, syncs
 and closes it, and links it to `kagikae-X.Y.Z.zip` without replacing an
 existing entry. It reports success only when that name is the file it wrote.
-The success result adds `desktop_zip_sha256`, keyed by the ZIP name, and the
-`desktop` field begins with `staged ZIP extracted and paired;`. A refusal
+The success result adds `desktop_zip_sha256`, keyed by the ZIP name, keeps
+`desktop_cli_sha256` from the pairing check, and the `desktop` field begins
+with `staged ZIP extracted and paired;`. A refusal
 before the link publishes nothing new. An existing `kagikae-X.Y.Z.zip`, from an earlier or a
 concurrent run, is kept, and the run refuses. Each run removes only its own
 file and subdirectory. An interrupt or SIGTERM is checked before any input is
@@ -231,6 +235,73 @@ system resolves for `..` after a symlinked ancestor. Refusals before any command
 cover another app name, a missing, symlinked (also with a trailing `/` or
 `/.`) or shared staging directory, an existing name, an interrupt and usage
 errors.
+
+### Desktop mise declaration
+
+`go run ./scripts/releaseverify --desktop-declaration /absolute/desktop-stage-result.json /absolute/existing-staging-directory`
+
+The first path is the JSON that a successful `--desktop-stage` printed, saved
+unchanged. Its content is a trusted input: the maintainer's own record of that
+run, which this command checks for shape but does not authenticate. Only these
+members are accepted: `status` `success`, `tag` `vX.Y.Z`, a `desktop` field beginning with
+`staged ZIP extracted and paired;`, the one `kae_X.Y.Z_darwin_arm64.tar.gz`
+archive in `archives` and `archive_sha256`, the `kagikae-X.Y.Z.zip` of the
+same version in `desktop_zip_sha256`, and `desktop_cli_sha256`. Each digest
+must be 64 lowercase hex characters, and the three must differ. The file is
+decoded with `encoding/json/v2`, which matches member names exactly. Any other
+member is refused, including a member of another `releaseverify` result that
+is empty or `null`. A duplicate member name at any level, data after the JSON
+object and a file over 64 KiB are refused too.
+
+From those values alone the command writes `kagikae-desktop-X.Y.Z.toml` into
+the staging directory, under the staging-directory and no-replace link rules
+of [Desktop ZIP staging](#desktop-zip-staging). The same result gives the same
+bytes. The file declares:
+
+- `[env]` `MISE_BREW_CASK_OPT_APPDIR = "{{env.HOME}}/Applications"`
+- `"macos-app:kagikae"` with version `X.Y.Z`, the URL
+  `https://github.com/webkaz-labs/kagikae/releases/download/vX.Y.Z/kagikae-X.Y.Z.zip`,
+  the ZIP's SHA-256 and the artifact `kagikae.app`
+- an `install` task that runs `mise bootstrap packages apply macos-app:kagikae`
+  and creates `$HOME/.local/bin` as `scripts/install.sh` does. It copies
+  `$MISE_BREW_CASK_OPT_APPDIR/kagikae.app/Contents/Helpers/kae` under
+  `umask 077` into a new `mktemp -d` directory, which an exit trap set before
+  the directory exists removes. It compares the copy's
+  SHA-256 with `desktop_cli_sha256` and stops on a mismatch or a failed copy,
+  running neither file. Otherwise it runs only the copy, as `__install --yes
+  --source-kind release --expected-version vX.Y.Z --expected-sha256
+  <desktop_cli_sha256> --destination "$HOME/.local/bin/kae"`. Another install
+  that replaces the app after the check therefore cannot change what runs, and
+  `__install` checks its own version and bytes again before it places them.
+
+The success result adds `desktop_declaration_sha256`, keyed by the file name.
+
+The file is a staging output, not distributed trust. Running its task runs its
+commands, so do not let mise read it until its bytes match a SHA-256 obtained
+through an independently authenticated channel. That public authenticated
+entry point does not exist yet. It must also fix the configuration loading
+recorded in the
+[synthetic one-step trial](ACCEPTANCE.md#desktop-app-with-stable-cli--synthetic-zip-trial-2026-12-10),
+so that mise reads only this file; [ROADMAP](ROADMAP.md#desktop-delivery-order)
+tracks it.
+
+`TestDesktopDeclarationFromStageResult` compares the whole file for a fixed
+result. `TestDesktopDeclarationRefusesForeignResult` refuses malformed JSON,
+data after the object, an unknown field, a failed or pairing-only result, a
+missing or pre-release tag, an archive of another
+version or platform, a ZIP of another version, a missing or uppercase digest,
+equal digests, a `--desktop-declaration` result, a file over 64 KiB, a duplicate
+member at the top or inside a digest map, a member name in another case, and
+an empty or `null` member of another mode, leaving the staging directory empty. `TestDesktopDeclarationEarlyRefusals` covers
+usage errors, a result path that is a symlink, a FIFO or a directory, and an
+occupied name, which is kept. `TestDesktopStagePublishesOnlyPairedZip` passes its
+printed result to the command. `TestDesktopDeclarationTaskRunsOnlyTheVerifiedCopy`
+parses the generated TOML and runs its task script with `/bin/sh`, a stub for
+`mise` and logging CLI fixtures. When the installed helper is replaced right
+after the check, only the private copy runs, with the expected arguments. A
+helper with another digest and a missing helper run nothing. Each run leaves
+`TMPDIR` empty. How mise 2026.12.2 read a generated file is
+recorded in [ACCEPTANCE](ACCEPTANCE.md#desktop-mise-declaration-shape).
 
 ## Ownership
 

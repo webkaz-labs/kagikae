@@ -123,7 +123,8 @@ func verifyDesktopPair(ctx context.Context, tag, digest, archive, app, repo stri
 		return result{}, err
 	}
 	return result{
-		Status: "success", Tag: tag, Archives: []string{native}, ArchiveSHA256: map[string]string{native: digest},
+		Status: resultSuccess, Tag: tag, Archives: []string{native}, ArchiveSHA256: map[string]string{native: digest},
+		DesktopCLISHA256: desktopSHA256(payload),
 		Desktop: "consistency only: bundled kae equals the archive binary; helper SHA-256 literals present in the main executable; " +
 			"release version without local install metadata. Archive authenticity comes from the supplied digest; runtime binding and signatures are separate acceptance",
 	}, nil
@@ -138,13 +139,24 @@ func desktopPairArgs(tag, digest, archive, app string) error {
 	if filepath.Base(archive) != native {
 		return fmt.Errorf("expected the %s archive", native)
 	}
-	if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != sha256.Size || strings.ToLower(digest) != digest {
+	if !desktopHexDigest(digest) {
 		return errors.New("archive SHA-256 must be 64 lowercase hex characters")
 	}
 	if !strings.HasSuffix(app, ".app") {
 		return errors.New("the app path must name an .app directory")
 	}
 	return nil
+}
+
+// desktopHexDigest reports whether s is a SHA-256 in 64 lowercase hex characters.
+func desktopHexDigest(s string) bool {
+	decoded, err := hex.DecodeString(s)
+	return err == nil && len(decoded) == sha256.Size && strings.ToLower(s) == s
+}
+
+func desktopSHA256(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // desktopStageBudget copies regular files and directories from a trusted,

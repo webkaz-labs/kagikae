@@ -1009,54 +1009,53 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 				t.Fatal(err)
 			}
 			rawHistory := readFile(t, app.quotaHistoryFile())
-			code, raw := captureStdout(t, func() int {
-				return runLsAccountWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, true)
-			})
-			var listed lsReport
-			if code != constants.ExitOK || json.Unmarshal([]byte(raw), &listed) != nil || len(listed.Accounts) != 1 {
-				t.Fatalf("listing: %s", raw)
-			}
-			ticks := make(chan time.Time)
-			close(ticks)
-			code, watchRaw := captureStdout(t, func() int {
-				return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks, nil)
-			})
-			var watched quotaSnapshot
-			if code != constants.ExitOK || json.Unmarshal([]byte(watchRaw), &watched) != nil || len(watched.Accounts) != 1 {
-				t.Fatalf("watch: %s", watchRaw)
-			}
-			for source, row := range map[string]struct {
-				usage    *usageJSON
-				previous []quotaPreviousPeriod
-			}{
-				"listing": {listed.Accounts[0].Usage, listed.Accounts[0].QuotaPreviousPeriods},
-				"watch":   {watched.Accounts[0].Usage, watched.Accounts[0].QuotaPreviousPeriods},
-			} {
-				if row.usage == nil || usagelimit.Format(row.usage.Windows) != "5h 49% · 7d 41%" || row.usage.Observation == nil ||
-					row.usage.Observation.Delivery != constants.UsageDeliveryCacheReplay {
-					t.Errorf("%s changed the replayed measurement: %+v", source, row.usage)
-				}
-				if !slices.Equal(row.previous, tc.want) {
-					t.Errorf("%s previous = %+v, want %+v", source, row.previous, tc.want)
-				}
-			}
-			if slices.ContainsFunc(watched.Accounts[0].Forecasts, func(f usagelimit.Forecast) bool {
-				return f.State == constants.ForecastNumeric
-			}) {
-				t.Errorf("replay supplied a numeric forecast: %+v", watched.Accounts[0].Forecasts)
-			}
-			_, text := captureStdout(t, func() int {
-				return runLsAccountWithUsage(t.Context(), app, commonOpts{}, true)
-			})
-			_, watchText := captureStdout(t, func() int {
+			run := func(format string) (listing, watch string) {
+				t.Helper()
+				_, listing = captureStdout(t, func() int { return runLsAccountWithUsage(t.Context(), app, commonOpts{Format: format}, true) })
 				ticks := make(chan time.Time)
 				close(ticks)
-				return runLocalQuotaWatch(t.Context(), app, commonOpts{}, ticks, nil)
-			})
-			for source, out := range map[string]string{"listing": text, "watch": watchText} {
-				superseded := len(tc.want) != 0
-				if strings.Contains(out, "49%") == superseded || strings.Contains(out, "50%") != superseded || !strings.Contains(out, "41%") {
-					t.Errorf("%s text superseded=%v: %s", source, superseded, out)
+				_, watch = captureStdout(t, func() int { return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: format}, ticks, nil) })
+				return listing, watch
+			}
+			checkJSON := func(want []quotaPreviousPeriod) {
+				t.Helper()
+				listingRaw, watchRaw := run(formatJSON)
+				var listed lsReport
+				var watched quotaSnapshot
+				if json.Unmarshal([]byte(listingRaw), &listed) != nil || len(listed.Accounts) != 1 ||
+					json.Unmarshal([]byte(watchRaw), &watched) != nil || len(watched.Accounts) != 1 {
+					t.Fatalf("listing %s\nwatch %s", listingRaw, watchRaw)
+				}
+				if slices.ContainsFunc(watched.Accounts[0].Forecasts, func(f usagelimit.Forecast) bool { return f.State == constants.ForecastNumeric }) {
+					t.Errorf("replay supplied a numeric forecast: %+v", watched.Accounts[0].Forecasts)
+				}
+				for source, row := range map[string]accountItem{
+					"listing": listed.Accounts[0],
+					"watch":   {Usage: watched.Accounts[0].Usage, QuotaPreviousPeriods: watched.Accounts[0].QuotaPreviousPeriods},
+				} {
+					if row.Usage == nil || usagelimit.Format(row.Usage.Windows) != "5h 49% · 7d 41%" || row.Usage.Observation == nil ||
+						row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay {
+						t.Errorf("%s changed the replayed measurement: %+v", source, row.Usage)
+					}
+					if !slices.Equal(row.QuotaPreviousPeriods, want) {
+						t.Errorf("%s previous = %+v, want %+v", source, row.QuotaPreviousPeriods, want)
+					}
+				}
+			}
+			checkJSON([]quotaPreviousPeriod{})
+			t.Setenv(constants.QuotaPreviousSupersedesEnv, "1")
+			checkJSON(tc.want)
+			listingText, watchText := run("")
+			for source, out := range map[string]string{"listing": listingText, "watch": watchText} {
+				if !strings.Contains(out, "41%") {
+					t.Errorf("%s lost the independent weekly window: %s", source, out)
+				}
+				if len(tc.want) != 0 {
+					if strings.Contains(out, "49%") || !strings.Contains(out, "50% · previous reading") {
+						t.Errorf("%s did not show the newer saved reading in the replay's place: %s", source, out)
+					}
+				} else if !strings.Contains(out, "49%") || strings.Contains(out, "50%") {
+					t.Errorf("%s did not keep the replay: %s", source, out)
 				}
 			}
 			if readFile(t, app.Paths.UsageCacheFile()) != cache || readFile(t, app.quotaHistoryFile()) != rawHistory {
@@ -1083,11 +1082,11 @@ func TestClaudeReplaySupersessionKeepsCurrentEvidence(t *testing.T) {
 		return u
 	}
 	for _, tc := range []struct {
-		name      string
-		usage     *usageJSON
-		callbacks []quotaPreviousPeriod
-		periods   [2]quotaPreviousPeriod
-		supersede bool
+		name           string
+		usage          *usageJSON
+		callbacks      []quotaPreviousPeriod
+		periods        [2]quotaPreviousPeriod
+		wantSuperseded bool
 	}{
 		{"saved provider observation", replay(nil), nil, newer, true},
 		{"live response", replay(func(u *usageJSON) { u.Observation.Delivery = constants.UsageDeliveryRemoteResponse }), nil, newer, false},
@@ -1096,14 +1095,28 @@ func TestClaudeReplaySupersessionKeepsCurrentEvidence(t *testing.T) {
 		{"conflicting callback", replay(func(u *usageJSON) {
 			u.Conflicts = []usagelimit.WindowConflict{{ID: short.ID, ResetsAt: short.ResetsAt}}
 		}), nil, newer, false},
-		{"newer callback is not provider evidence", replay(nil), []quotaPreviousPeriod{{Window: saved, ObservedAt: now.Add(-time.Minute)}}, [2]quotaPreviousPeriod{}, false},
+		{"statusline fallback", replay(func(u *usageJSON) { u.StatuslineFallback = &statuslineFallback{Window: short} }), nil, newer, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := missingPreviousClaudePeriods(tc.periods, tc.callbacks, tc.usage, now, false, true)
-			if superseded := slices.ContainsFunc(got, func(p quotaPreviousPeriod) bool { return p.Supersedes != "" }); superseded != tc.supersede {
-				t.Fatalf("previous = %+v, want supersession %v", got, tc.supersede)
+			got := missingPreviousClaudePeriods(tc.periods, tc.callbacks, tc.usage, now, true, true)
+			if superseded := slices.ContainsFunc(got, func(p quotaPreviousPeriod) bool { return p.Supersedes != "" }); superseded != tc.wantSuperseded {
+				t.Fatalf("previous = %+v, want supersession %v", got, tc.wantSuperseded)
 			}
 		})
+	}
+	elapsedWeek := quotaPreviousPeriod{
+		Window:     usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 41, ResetsAt: now.Add(-time.Hour)},
+		ObservedAt: now.Add(-2 * time.Hour),
+	}
+	both := [2]quotaPreviousPeriod{newer[0], elapsedWeek}
+	superseding := newer[0]
+	superseding.Supersedes = constants.UsageDeliveryCacheReplay
+	if got := missingPreviousClaudePeriods(both, nil, replay(nil), now, false, true); !slices.Equal(got, []quotaPreviousPeriod{elapsedWeek}) {
+		t.Fatalf("JSON without the opt-in must keep the replay and the missing sibling only: %+v", got)
+	}
+	t.Setenv(constants.QuotaPreviousSupersedesEnv, "1")
+	if got := missingPreviousClaudePeriods(both, nil, replay(nil), now, false, true); !slices.Equal(got, []quotaPreviousPeriod{superseding, elapsedWeek}) {
+		t.Fatalf("opted-in JSON must list the superseding entry beside the missing sibling: %+v", got)
 	}
 }
 

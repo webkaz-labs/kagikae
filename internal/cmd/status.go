@@ -583,7 +583,8 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		}
 		row := []string{item.Tool, name, "-", "-"}
 		usage := item.Usage.withCurrentStatuslineFallback(now)
-		usage, conflicts, previousPeriods := displayQuotaEvidence(usage, item.QuotaPreviousPeriods, now)
+		shown, conflicts, previousPeriods := displayQuotaEvidence(usage, item.QuotaPreviousPeriods, now)
+		usage = shown
 		previous := previousQuotaParts(previousPeriods, now)
 		if len(previous) == 0 && (usage == nil || len(usage.Windows) == 0 && len(usage.Conflicts) == 0 && usage.StatuslineFallback == nil) {
 			hasAge = true

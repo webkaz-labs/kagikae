@@ -581,6 +581,9 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		var usage string
 		shown, conflicts, previous := displayQuotaEvidence(row.Usage, row.QuotaPreviousPeriods, report.ObservedAt)
 		parts := previousQuotaParts(previous, report.ObservedAt)
+		if superseded := supersededWindowIDs(previous); len(superseded) != 0 {
+			forecasts = slices.DeleteFunc(slices.Clone(forecasts), func(f usagelimit.Forecast) bool { return superseded[f.ID] })
+		}
 		if shown != nil {
 			usage, forecasts = quotaUsageText(shown.Windows, forecasts, report.ObservedAt)
 			current := append(conflictParts(conflicts, report.ObservedAt, false), shown.statuslineParts(report.ObservedAt)...)

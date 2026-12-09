@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"os"
 	"slices"
 	"time"
 
@@ -302,10 +303,13 @@ func previousClaudePeriods(samples []quotaHistorySample, now time.Time) map[quot
 }
 
 func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineResets []quotaPreviousPeriod, usage *usageJSON, now time.Time, human, reconciled bool) []quotaPreviousPeriod {
+	// Only saved provider evidence can supersede a replay, so decide before
+	// callbacks fill the copy. Clearing drops a qualifier from stored input.
 	var superseding [2]bool
+	emitSupersession := human || os.Getenv(constants.QuotaPreviousSupersedesEnv) == "1"
 	for slot := range periods {
 		periods[slot].Supersedes = ""
-		superseding[slot] = usage.supersededClaudeReplay(periods[slot], now)
+		superseding[slot] = emitSupersession && usage.supersededClaudeReplay(periods[slot], now)
 	}
 	for _, statuslineReset := range statuslineResets {
 		if !statuslineReset.usableAt(now) || statuslineReset.Window.ResetsAt.After(now) {
@@ -349,13 +353,16 @@ func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineRese
 // id and exact open reset. Statusline, conflicted and unattributed windows keep
 // their current reading.
 func (u *usageJSON) supersededClaudeReplay(period quotaPreviousPeriod, now time.Time) bool {
-	if u == nil || u.Observation == nil || u.Observation.Delivery != constants.UsageDeliveryCacheReplay ||
-		u.StatuslineFallback != nil && u.StatuslineFallback.ID == period.Window.ID || !period.usableAt(now) {
+	if u == nil || u.Observation == nil || u.Observation.Delivery != constants.UsageDeliveryCacheReplay || !period.usableAt(now) {
 		return false
 	}
 	replayAt, err := time.Parse(time.RFC3339Nano, u.Observation.ClaudeProviderReceivedAt)
+	if err != nil || replayAt.IsZero() || !period.ObservedAt.After(replayAt) {
+		return false
+	}
 	id := period.Window.ID
-	if _, statusline := u.windowRecordedAt[id]; err != nil || replayAt.IsZero() || !period.ObservedAt.After(replayAt) || statusline ||
+	_, statuslineWindow := u.windowRecordedAt[id]
+	if statuslineWindow || u.StatuslineFallback != nil && u.StatuslineFallback.ID == id ||
 		slices.ContainsFunc(u.Conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == id }) {
 		return false
 	}
@@ -371,11 +378,9 @@ func displayQuotaEvidence(usage *usageJSON, previous []quotaPreviousPeriod, now 
 	if usage == nil {
 		return nil, nil, previous
 	}
-	if slices.ContainsFunc(previous, func(p quotaPreviousPeriod) bool { return p.Supersedes != "" }) {
+	if superseded := supersededWindowIDs(previous); len(superseded) != 0 {
 		shown := *usage
-		shown.Windows = slices.DeleteFunc(slices.Clone(usage.Windows), func(w usagelimit.Window) bool {
-			return slices.ContainsFunc(previous, func(p quotaPreviousPeriod) bool { return p.Supersedes != "" && p.Window.ID == w.ID })
-		})
+		shown.Windows = slices.DeleteFunc(slices.Clone(usage.Windows), func(w usagelimit.Window) bool { return superseded[w.ID] })
 		usage = &shown
 	}
 	if len(usage.Conflicts) == 0 || len(previous) == 0 {
@@ -396,6 +401,19 @@ func displayQuotaEvidence(usage *usageJSON, previous []quotaPreviousPeriod, now 
 		return true
 	})
 	return usage, conflicts, previous
+}
+
+func supersededWindowIDs(previous []quotaPreviousPeriod) map[string]bool {
+	var ids map[string]bool
+	for _, p := range previous {
+		if p.Supersedes != "" {
+			if ids == nil {
+				ids = map[string]bool{}
+			}
+			ids[p.Window.ID] = true
+		}
+	}
+	return ids
 }
 
 type accountQuotaHistoryOptions struct {

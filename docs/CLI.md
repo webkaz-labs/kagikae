@@ -3560,8 +3560,18 @@ reports it. The report omits file contents and paths and keeps prior readings
 available. Set `KAE_QUOTA_CLAUDE_REVISION_REASON=1` to receive
 `unavailable_reason: "claude_store_revision_changed"` when the same selected
 login's Keychain revision changed during the read. The row is `request_failed`
-and leaves previous observations and forecast history available. Both reasons
-are omitted from baselines and all stdin refreshes.
+and leaves previous observations and forecast history available.
+Set `KAE_QUOTA_CLAUDE_WORKER_REASON=1` to receive
+`unavailable_reason: "claude_store_worker_wait_ended"` when that account's
+read stopped waiting at its time budget after the detached SDK worker had
+started. The worker keeps its own leases and may finish the read separately,
+but its only output is a receipt to the caller that stopped waiting, so kae
+records no quota from it. The reason claims neither a running worker nor a
+renewal. The row is
+`request_failed`, keeps previous readings available and sends no further
+request in that tick. The text watch reports it without the flag. A canceled
+watch emits no row for it. These reasons are omitted from baselines and all
+stdin refreshes.
 
 `selection_state` is `known` when the tick loads recorded state successfully;
 a missing `state.json` uses the existing known-empty default.

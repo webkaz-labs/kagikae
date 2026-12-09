@@ -212,6 +212,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	collector.reportSavedReadFailure = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaSavedCredentialReasonEnv) == "1"
 	collector.reportClaudeFallback = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaClaudeStoreReasonEnv) == "1"
 	collector.reportClaudeRevision = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaClaudeRevisionReasonEnv) == "1"
+	collector.reportClaudeWorker = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaClaudeWorkerReasonEnv) == "1"
 	collector.reportForecastTrend = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaForecastTrendEnv) == "1"
 	normalOverview := mode.includeLocalUsage && !mode.codexLiveFile && mode.codexSharedFile == ""
 	display := app.quotaWatchDisplay(opts, mode.includeLocalUsage, normalOverview)
@@ -543,6 +544,8 @@ func printQuotaSnapshot(report quotaSnapshot) {
 			state += "; " + l10n.Render(claude.ErrStoreQuotaCredentialFallback)
 		case constants.QuotaClaudeRevisionChanged:
 			state += "; " + l10n.Sprintf("Claude login changed during the quota read")
+		case constants.QuotaClaudeWorkerWaitEnded:
+			state += "; " + l10n.Sprintf("stopped waiting for the quota read; it may finish separately")
 		}
 		switch row.liveFileFailure {
 		case quotaLiveFileNotSelected:

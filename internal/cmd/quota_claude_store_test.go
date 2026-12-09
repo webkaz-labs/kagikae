@@ -212,6 +212,9 @@ func TestClaudeStoreQuotaBindsTheReadingToTheRegistration(t *testing.T) {
 			if tc.changed && !tc.reselect {
 				wantFailure = claudeStoreQuotaCredentialChanged
 			}
+			if errors.Is(tc.readErr, runner.ErrDetachedTaskWaitEnded) {
+				wantFailure = claudeStoreQuotaWorkerWaitEnded
+			}
 			if failure != wantFailure {
 				t.Fatalf("store failure = %d, want %d", failure, wantFailure)
 			}
@@ -312,8 +315,17 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 				return revision, nil
 			})
 			identity, readErr, started := capture.ClaudeIdentityDigest, error(nil), true
-			rotateOnRead := false
+			rotateOnRead, waitEnded := false, false
+			var cancelWatch context.CancelFunc
 			reads := stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+				if waitEnded {
+					// The adapter's result when the detached worker started and
+					// the read's deadline ended the wait for its receipt.
+					if cancelWatch != nil {
+						cancelWatch()
+					}
+					return claude.StoreQuota{Started: true}, runner.ErrDetachedTaskWaitEnded
+				}
 				if rotateOnRead {
 					revision.Modified = now.Truncate(time.Second)
 					rotateOnRead = false
@@ -384,6 +396,19 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 					now = now.Add(usageReadingTTL + time.Minute)
 					collector.reportClaudeRevision = true
 				}, constants.QuotaRequestFailed, constants.QuotaClaudeRevisionChanged, false},
+				// Contract: a started worker whose wait ended reports its typed
+				// reason only to an opted-in JSON reader of a scheduled tick.
+				{func() {
+					waitEnded = true
+					now = now.Add(usageReadingTTL + time.Minute)
+				}, constants.QuotaRequestFailed, "", false},
+				{func() {
+					now = now.Add(usageReadingTTL + time.Minute)
+					collector.reportClaudeWorker = true
+				}, constants.QuotaRequestFailed, constants.QuotaClaudeWorkerWaitEnded, false},
+				{func() {
+					now = now.Add(usageReadingTTL + time.Minute)
+				}, constants.QuotaRequestFailed, "", true},
 			} {
 				failure.setup()
 				report, samples, err := collector.collectUsage(t.Context(), true, failure.gapsOnly, nil)
@@ -401,6 +426,17 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 					t.Fatalf("failed tick %d changed the saved reading: %+v", i, entry)
 				}
 			}
+			// Contract: a canceled watch emits no row, even with a started worker.
+			now = now.Add(usageReadingTTL + time.Minute)
+			watch, cancel := context.WithCancel(t.Context())
+			cancelWatch = cancel
+			canceled, _, err := collector.collectUsage(watch, true, false, nil)
+			if !errors.Is(err, context.Canceled) || slices.ContainsFunc(canceled.Accounts, func(row quotaAccount) bool {
+				return row.UnavailableReason != "" || row.State == constants.QuotaRequestFailed
+			}) {
+				t.Fatalf("canceled watch reported the ended wait: rows=%+v err=%v", canceled.Accounts, err)
+			}
+			waitEnded, cancelWatch = false, nil
 			now = now.Add(usageReadingTTL + time.Minute)
 			report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
 			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaSampled ||

@@ -129,6 +129,7 @@ var jaReports = map[string]string{
 	"Claude shared record (account unverified)":                                 "Claude 共有の記録（アカウント未確認）",
 	"scheduled quota requests paused because the usage cache could not be read": "利用枠のキャッシュを読み取れないため、定期取得を保留しています",
 	"Claude login changed during the quota read":                                "利用枠の取得中に Claude の認証が更新されました",
+	"stopped waiting for the quota read; it may finish separately":              "利用枠の応答待ちを終了（取得は別に完了する場合があります）",
 	"saved access token expired":                                                "保存済みアクセストークンの期限切れ",
 	"Quota reading discarded after a temporary credential entry was detected":   "一時認証用の保存先が検出されたため、取得結果を破棄しました",
 	"could not read saved quota credential":                                     "利用枠取得用の保存済み認証情報を読み取れません",

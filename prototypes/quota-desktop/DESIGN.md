@@ -815,6 +815,11 @@ For `unavailable_reason: "claude_store_revision_changed"`, show an
 information indicator in the same locations. The original observation
 and history remain available. Live estimates still expire under the usual
 forecast freshness rules.
+For `unavailable_reason: "claude_store_worker_wait_ended"`, show the refresh
+indicator with the short reason in the same locations, and add in the reading
+details that the read may finish separately without its result being used.
+Mention the previous quota only while a reading is shown. It claims no running
+worker or renewal.
 The fields and collection side effects are defined by
 [the watch stream contract](../../docs/CLI.md#watch-stream).
 

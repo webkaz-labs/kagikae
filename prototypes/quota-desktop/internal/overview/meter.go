@@ -141,6 +141,8 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 		update = quotaUpdate{icon: "warning", reason: a.text("quotaClaudeCredentialFallback")}
 	case providerWatch && row.UnavailableReason == quotaClaudeRevisionChanged:
 		update = quotaUpdate{icon: "info", reason: a.text("quotaClaudeRevisionChanged")}
+	case providerWatch && row.UnavailableReason == quotaClaudeWorkerWaitEnded:
+		update = quotaUpdate{icon: "refresh", reason: a.text("quotaClaudeWorkerWaitEnded")}
 	case row.QuotaState == "request_failed":
 		update = quotaUpdate{icon: "warning", reason: a.text("quotaRowFailed")}
 	case providerWatch && row.QuotaState == "credential_changed":

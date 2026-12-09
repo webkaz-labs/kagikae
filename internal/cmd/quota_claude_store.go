@@ -33,6 +33,9 @@ const (
 	claudeStoreQuotaNoDiagnostic claudeStoreQuotaFailure = iota
 	claudeStoreQuotaCredentialFallback
 	claudeStoreQuotaCredentialChanged
+	// claudeStoreQuotaWorkerWaitEnded: the read's wait ended after its
+	// detached worker started; the worker may still finish on its own.
+	claudeStoreQuotaWorkerWaitEnded
 )
 
 func (app *App) claudeStoreQuotaEnabled() bool {
@@ -116,7 +119,10 @@ func (app *App) readClaudeStoreQuota(ctx context.Context, configured string, cap
 	if ctx.Err() == nil && errors.Is(err, claude.ErrStoreQuotaCredentialFallback) {
 		return reading, false, result.Started, claudeStoreQuotaCredentialFallback
 	}
-	if !result.Started || ctx.Err() != nil || errors.Is(err, runner.ErrDetachedTaskWaitEnded) ||
+	if result.Started && errors.Is(err, runner.ErrDetachedTaskWaitEnded) {
+		return reading, false, true, claudeStoreQuotaWorkerWaitEnded
+	}
+	if !result.Started || ctx.Err() != nil ||
 		errors.Is(err, runner.ErrOwnedGroupStillRunning) ||
 		result.IdentityDigest != "" && result.IdentityDigest != capture.ClaudeIdentityDigest {
 		return reading, false, result.Started, claudeStoreQuotaNoDiagnostic

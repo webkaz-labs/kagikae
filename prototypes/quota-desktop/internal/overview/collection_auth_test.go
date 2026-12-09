@@ -324,6 +324,8 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 		{"expired ja", expired, "saved_access_token_expired", "保存済みアクセストークンの期限切れ", true, false},
 		{"revision ja", strings.Replace(fallback, quotaClaudeCredentialFallback, quotaClaudeRevisionChanged, 1), quotaClaudeRevisionChanged, "利用枠の取得中に Claude の認証が更新されました", true, true},
 		{"fallback ja", fallback, "claude_store_credential_fallback", "一時認証用の保存先が検出されたため、取得結果を破棄しました", true, true},
+		{"worker wait ja", strings.Replace(fallback, quotaClaudeCredentialFallback, quotaClaudeWorkerWaitEnded, 1), quotaClaudeWorkerWaitEnded, "利用枠の応答待ちを終了", true, true},
+		{"worker wait en", strings.Replace(fallback, quotaClaudeCredentialFallback, quotaClaudeWorkerWaitEnded, 1), quotaClaudeWorkerWaitEnded, "Stopped waiting for the quota reply", false, true},
 		{"unreadable en", unreadable, "saved_credential_unreadable", "Could not read saved quota credential", false, true},
 		{"unreadable ja", unreadable, "saved_credential_unreadable", "利用枠取得用の保存済み認証情報を読み取れません", true, true},
 	} {
@@ -355,6 +357,12 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 			if !view.HasText(update) {
 				t.Fatal("reading details omitted collection reason", view.Texts())
 			}
+			// Contract: the ended wait explains itself in the details, and
+			// names the previous quota while that reading is shown.
+			detail := a.text("quotaClaudeWorkerWaitEndedDetail") + " " + a.text("quotaClaudeWorkerWaitEndedPrevious")
+			if view.HasText(detail) != (tc.token == quotaClaudeWorkerWaitEnded) {
+				t.Fatal("the ended wait's explanation is not limited to its reading details", view.Texts())
+			}
 			fresh := strings.Replace(tc.raw, "2026-11-16T22:00:00Z", "2026-11-16T23:59:00Z", 1)
 			unknown := strings.Replace(tc.raw, `,"unavailable_reason":"`+tc.token+`"`, "", 1)
 			success := strings.ReplaceAll(string(quotaFixture(t)), `"account":"main"`, `"account":"alt"`)
@@ -370,6 +378,41 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Contract: a managed read that stopped waiting for its worker on a new
+// registration has no reading to keep, so the details do not claim one.
+func TestClaudeWorkerWaitWithoutReadingClaimsNoPreviousQuota(t *testing.T) {
+	const raw = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"alt","state":"request_failed","unavailable_reason":"claude_store_worker_wait_ended","forecasts":[]}]}`
+	for _, japanese := range []bool{false, true} {
+		snapshot, err := decodeQuota([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := testApp()
+		t.Cleanup(a.Close)
+		a.Japanese = japanese
+		a.Now = func() time.Time { return snapshot.ObservedAt }
+		a.applyQuota(snapshot)
+		a.collectionState = "collecting"
+		view := ui.NewTester(a.View, 450, 1000)
+		view.Frame()
+		row := a.Accounts[0]
+		update := a.quotaRowUpdate(row, a.Now())
+		if update.icon != "refresh" || update.reason != a.text("quotaClaudeWorkerWaitEnded") {
+			t.Fatalf("new registration lost the ended wait: %+v", update)
+		}
+		a.selected = row.key()
+		a.openDetail(row.key())
+		view.Frame()
+		openAccountReadingDetails(t, a, view)
+		previous := a.text("quotaClaudeWorkerWaitEndedPrevious")
+		if !view.HasText(a.text("quotaClaudeWorkerWaitEndedDetail")) || slices.ContainsFunc(view.Texts(), func(text string) bool {
+			return strings.Contains(text, previous)
+		}) {
+			t.Fatal("details without a reading claimed a previous quota", view.Texts())
+		}
 	}
 }
 

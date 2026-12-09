@@ -574,11 +574,11 @@ func TestDesktopStagePublishesOnlyPairedZip(t *testing.T) {
 		{name: "paired app"},
 		{name: "unpaired app", unpaired: true, want: "extracted ZIP: bash failed: exit status 1: main executable does not contain the SHA-256 literal of kae"},
 		// The original app stays valid, so only a check of the extracted tree refuses.
-		{name: "helper removed after extraction", run: withExtract(func(t *testing.T, dir, _ string) {
-			if err := os.Remove(filepath.Join(dir, "kagikae.app/Contents/Helpers/kae")); err != nil {
+		{name: "helpers removed after extraction", run: withExtract(func(t *testing.T, dir, _ string) {
+			if err := os.RemoveAll(filepath.Join(dir, "kagikae.app/Contents/Helpers")); err != nil {
 				t.Fatal(err)
 			}
-		}), want: "extracted ZIP: bash failed: exit status 1: kagikae.app: a sealed resource is missing or invalid"},
+		}), want: "extracted ZIP: bash failed: exit status 1: missing or symlinked bundle directory: kagikae.app/Contents/Helpers"},
 		{name: "extra entry beside the extracted app", run: withExtract(func(t *testing.T, dir, _ string) {
 			desktopWrite(t, filepath.Join(dir, "extra"), nil, 0o600)
 		}), want: "the ZIP must hold only kagikae.app"},
@@ -646,44 +646,49 @@ func TestDesktopStagePublishesOnlyPairedZip(t *testing.T) {
 	}
 }
 
-// Contract: of two concurrent runs exactly one publishes, and the published ZIP
-// is the winner's.
-func TestDesktopStageConcurrentRunsPublishOnce(t *testing.T) {
-	f := newDesktopFixture(t)
-	in := newDesktopStageInputs(t, f)
-	t.Run("concurrently", func(t *testing.T) {
-		staging := desktopStaging(t)
-		type outcome struct {
-			got result
-			err error
+// Contract: of two concurrent publications of accepted ZIPs exactly one
+// links the name, and the published bytes are the winner's. The real round
+// trip and a name taken after extraction are TestDesktopStagePublishesOnlyPairedZip.
+func TestDesktopPublishConcurrentRunsPublishOnce(t *testing.T) {
+	src := t.TempDir()
+	staging := desktopStaging(t)
+	root, err := desktopOpenStaging(staging)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	type outcome struct {
+		payload, sum string
+		err          error
+	}
+	results := make(chan outcome, 2)
+	for _, payload := range []string{"first accepted ZIP", "second accepted ZIP"} {
+		zip := filepath.Join(src, desktopDigest([]byte(payload)))
+		desktopWrite(t, zip, []byte(payload), 0o600)
+		go func() {
+			sum, err := desktopPublish(context.Background(), root, zip, desktopStagedZip)
+			results <- outcome{payload, sum, err}
+		}()
+	}
+	var won []outcome
+	for range 2 {
+		o := <-results
+		if o.err == nil {
+			won = append(won, o)
+		} else if !strings.Contains(o.err.Error(), "the staging directory already holds kagikae-0.25.0.zip") {
+			t.Fatalf("unexpected refusal: %v", o.err)
 		}
-		results := make(chan outcome, 2)
-		for range 2 {
-			go func() {
-				got, err := verifyDesktopStage(context.Background(), desktopTag, in.digest, in.archive, in.paired, staging, f.repo, desktopRealRun)
-				results <- outcome{got, err}
-			}()
-		}
-		var won []result
-		for range 2 {
-			o := <-results
-			if o.err == nil {
-				won = append(won, o.got)
-			} else if !strings.Contains(o.err.Error(), "the staging directory already holds kagikae-0.25.0.zip") {
-				t.Fatalf("unexpected refusal: %v", o.err)
-			}
-		}
-		if len(won) != 1 {
-			t.Fatalf("want one published run, got %d", len(won))
-		}
-		zip, err := os.ReadFile(filepath.Join(staging, desktopStagedZip))
-		if err != nil || won[0].DesktopZipSHA256[desktopStagedZip] != desktopDigest(zip) {
-			t.Fatalf("published ZIP is not the winner's: %v", err)
-		}
-		if names := desktopStagingNames(t, staging); len(names) != 1 {
-			t.Fatalf("staging holds %v", names)
-		}
-	})
+	}
+	if len(won) != 1 {
+		t.Fatalf("want one published run, got %d", len(won))
+	}
+	zip, err := os.ReadFile(filepath.Join(staging, desktopStagedZip))
+	if err != nil || string(zip) != won[0].payload || won[0].sum != desktopDigest(zip) {
+		t.Fatalf("published ZIP is not the winner's: %q, %v", zip, err)
+	}
+	if names := desktopStagingNames(t, staging); len(names) != 1 {
+		t.Fatalf("staging holds %v", names)
+	}
 }
 
 // Contract: refusals that need no app content happen before any input is

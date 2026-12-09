@@ -59,6 +59,48 @@ func TestTwoDirectoriesOfOneAccountShareOneCredential(t *testing.T) {
 	}
 }
 
+func TestClaudePinKeepsRenewedLoginAcrossGlobalIsolatedSwitch(t *testing.T) {
+	app := overlayTestApp(t)
+	ctx := t.Context()
+	opts := commonOpts{Format: formatText}
+	const tool = constants.ToolClaude
+	const credentialEnv = "CLAUDE_SECURESTORAGE_CONFIG_DIR"
+	now := app.Now()
+	captureClaudeAt(t, app, "main", mainToken, now.Add(time.Hour))
+	captureClaudeAt(t, app, "side", sideToken, now.Add(time.Hour))
+	dir, _, _ := boundStoreForClaudeMain(t, app)
+
+	switchTo := func(name string) {
+		t.Helper()
+		code, out := captureStdout(t, func() int { return runUseIsolated(ctx, app, opts, tool, name) })
+		mustExit(t, constants.ExitOK, code, out)
+	}
+	globalStore := func() string {
+		t.Helper()
+		return parseDirFragment(readFile(t, app.Paths.MiseGlobalFragmentFile())).CredDirs[tool]
+	}
+	switchTo("main")
+	pinStore := fragmentEnvValue(t, dir, credentialEnv)
+	if pinStore != app.credStoreDir(tool, "main") || globalStore() != pinStore {
+		t.Fatal("the pin and global isolated launch must export the same account store")
+	}
+	const renewedToken = "sk-ant-oat01-FIXTURE-RENEWED"
+	renewed := claudeOAuthPayload(renewedToken, now.Add(2*time.Hour))
+	writeFile(t, filepath.Join(globalStore(), ".credentials.json"), renewed)
+
+	switchTo("side")
+	if globalStore() != app.credStoreDir(tool, "side") {
+		t.Fatal("the global switch must select the other account's credential directory")
+	}
+	pinAfter := fragmentEnvValue(t, dir, credentialEnv)
+	if mustFragmentAt(t, dir).Accounts[tool] != "main" || pinAfter != pinStore {
+		t.Fatal("the global switch changed the pin's account or credential directory")
+	}
+	if readFile(t, filepath.Join(pinAfter, ".credentials.json")) != renewed {
+		t.Fatal("the pin must retain the renewed login after the global selection moves")
+	}
+}
+
 // fragmentAt is mustFragment for a directory kae is not standing in — the
 // sibling of readFragmentAt, since these tests compare two bound directories and
 // only one of them can be the cwd.

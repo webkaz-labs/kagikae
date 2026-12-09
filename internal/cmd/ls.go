@@ -420,6 +420,11 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 		rows = append(rows, row)
 	}
 	printAccountTable(cols, rows, opts.Full, color)
+	// The estimate uses the local identity record. A named account hint
+	// requires matching the grant.
+	if slices.ContainsFunc(items, ordinary.matches) && !ordinary.OrdinaryStoreDeadline.After(now.Add(reloginLeadTime)) {
+		reportf("Ordinary Claude sign-in due. In the same shell, run claude auth login")
+	}
 	printSubscriptionUsage(items, now, color, opts.Full)
 }
 

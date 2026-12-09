@@ -2707,6 +2707,9 @@ In the human account table, **Login estimate** prefers the ordinary estimate
 for the matching global Claude registration and otherwise uses the managed login
 observation for that account. It labels each estimate by launch mode. When the
 Claude account has neither estimate, the cell reports an unverified deadline.
+When an ordinary estimate matches the active registration and has elapsed or
+ends within seven days, the table suggests `claude auth login` in the shell
+that starts Claude. Naming a registered account requires a verified grant match.
 For other tools, the cell labels a known snapshot state as saved.
 `--full` shows **Saved credential** and the separate **Managed login estimate**
 when there is a result for the account's macOS shared-config login. A future

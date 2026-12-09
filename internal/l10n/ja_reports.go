@@ -26,6 +26,8 @@ var jaReports = map[string]string{
 
 	"The scheduled Claude job is loaded and its binding file is missing. Verify ownership before removing the job.": "Claude の自動更新ジョブは登録されていますが、対応する設定ファイルがありません。ジョブを削除する前に所有元を確認してください。",
 
+	"Ordinary Claude sign-in due. In the same shell, run claude auth login": "通常起動の Claude は再ログイン時期です。同じシェルで claude auth login を実行してください",
+
 	"Claude automatic login maintenance is busy. Retry after the current operation finishes.": "Claude の認証の自動更新を処理中です。処理が終わってからもう一度実行してください。",
 
 	"Claude automatic login maintenance requires a macOS user session and default configuration paths.": "Claude の認証の自動更新には、macOS のユーザーセッションと既定の設定パスが必要です。",

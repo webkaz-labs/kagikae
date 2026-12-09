@@ -162,6 +162,9 @@ func TestLsOrdinaryClaudeDeadlineDispatch(t *testing.T) {
 			if calls > 1 || (calls == 1) != tc.want {
 				t.Fatalf("deadline reader called %d times, want deadline %v", calls, tc.want)
 			}
+			if strings.Contains(out, "claude auth login") != (tc.want && !tc.json) || strings.Contains(out, "kae relogin") {
+				t.Fatalf("the due ordinary estimate should point to the official login only in the text table: %s", out)
+			}
 			if tc.json {
 				var top map[string]json.RawMessage
 				if err := json.Unmarshal([]byte(out), &top); err != nil {
@@ -178,6 +181,50 @@ func TestLsOrdinaryClaudeDeadlineDispatch(t *testing.T) {
 					strings.Contains(out, "(ordinary launch)") != tc.want || strings.Contains(out, "Ordinary Claude login deadline:") {
 					t.Fatalf("matched deadline should appear once on the account row: %s", out)
 				}
+			}
+		})
+	}
+}
+
+// When the official ordinary estimate placed on the matching registration has
+// passed or ends within seven days, the account table points to the official
+// sign-in without naming an account: the attribution is not a verified grant.
+// An estimate the table cannot place adds nothing.
+func TestLsOrdinaryClaudeEstimatePointsToTheOfficialLogin(t *testing.T) {
+	const hint = "Ordinary Claude sign-in due. In the same shell, run claude auth login"
+	app := testApp(t, nil)
+	now := app.Now()
+	for _, tc := range []struct {
+		name       string
+		deadline   time.Duration
+		generation time.Time
+		full       bool
+		want       bool
+	}{
+		{name: "later", deadline: reloginLeadTime + time.Hour, generation: now},
+		{name: "within seven days", deadline: reloginLeadTime - time.Hour, generation: now, want: true},
+		{name: "at seven days", deadline: reloginLeadTime, generation: now, want: true},
+		{name: "elapsed", deadline: -time.Hour, generation: now, want: true},
+		{name: "full view", deadline: -time.Hour, generation: now, full: true, want: true},
+		{name: "other registration", deadline: -time.Hour, generation: now.Add(time.Nanosecond)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := []accountItem{
+				{Tool: constants.ToolClaude, Account: "main", Active: true, capturedAt: now, Credential: constants.CredentialOK},
+				{Tool: constants.ToolClaude, Account: "side", Credential: constants.CredentialOK},
+			}
+			estimate := ordinaryClaudeLoginEstimate{
+				OrdinaryStoreDeadline: now.Add(tc.deadline), OrdinaryStoreAccount: "main", OrdinaryStoreGeneration: tc.generation,
+			}
+			_, out := captureStdout(t, func() int {
+				printAccountItems(app, rows, "kae add <tool>", estimate, commonOpts{NoColor: true, Full: tc.full})
+				return constants.ExitOK
+			})
+			if got := strings.Count(out, hint); got != map[bool]int{false: 0, true: 1}[tc.want] {
+				t.Fatalf("re-login hint appeared %d times:\n%s", got, out)
+			}
+			if strings.Contains(out, "kae relogin") {
+				t.Fatalf("an unverified estimate named a registered account:\n%s", out)
 			}
 		})
 	}

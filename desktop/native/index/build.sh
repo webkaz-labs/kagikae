@@ -8,7 +8,8 @@
 set -euo pipefail
 
 usage() {
-  printf 'usage: %s [--release X.Y.Z] /absolute/new-output-directory [/absolute/kae-binary]\n' "$0" >&2
+  printf 'usage: %s /absolute/new-output-directory [/absolute/kae-binary]\n' "$0" >&2
+  printf '       %s --release X.Y.Z /absolute/new-output-directory /absolute/kae-binary\n' "$0" >&2
   exit 64
 }
 release=""
@@ -44,6 +45,10 @@ case "$arch" in
   amd64) clang_arch=x86_64 ;;
   *) printf 'unsupported macOS build architecture\n' >&2; exit 69 ;;
 esac
+if [[ -n "$release" && "$arch" != arm64 ]]; then
+  printf 'the staged Desktop release requires an Apple Silicon Go toolchain\n' >&2
+  exit 69
+fi
 sdk_version="$(xcrun --sdk macosx --show-sdk-version)"
 sdk_major="${sdk_version%%.*}"
 case "$sdk_major" in

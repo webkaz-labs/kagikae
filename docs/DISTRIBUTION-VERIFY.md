@@ -126,6 +126,7 @@ trusted release producer's; adding a cap would change the shared reader's API. T
 
 - only the `codex-index-reader` and `kae` helpers, plus the optional
   `kagikae-topic-helper`
+- an arm64 Mach-O slice in the main executable and in every helper
 - each helper a regular file meeting the owner, mode and size rules above,
   checked before codesign
 - each helper passing `codesign --verify --strict`, and the bundle passing
@@ -140,10 +141,9 @@ variable holds them. The app's startup check of its bundled `kae`
 (`bundlehelper.VerifyKae` against `bundledKaeSHA256`) proves the binding and
 belongs to a separate runtime acceptance with the signing identity, notarization,
 the app's provenance and build-machine strings in binaries. Ad-hoc signatures are
-accepted. `desktop/native/index/build.sh` runs the same script without
-`--public` on every build, so a checkout-install bundle fails the public check.
-`build.sh --release X.Y.Z` stages an ad-hoc signed app that runs it with
-`--public X.Y.Z` against the given CLI bytes.
+accepted. The default `desktop/native/index/build.sh` checks the checkout
+bundle. `build.sh --release X.Y.Z` stages an ad-hoc signed app on Apple Silicon
+and checks it with `--public X.Y.Z` against the given CLI bytes.
 JSON `status` follows the release verifier above. A success `desktop` field
 begins with `consistency only:` and restates this scope.
 
@@ -151,6 +151,7 @@ begins with `consistency only:` and restates this scope.
 bundles with the Apple SDK. It checks the paired case and these refusals:
 
 - a missing, different or unexpected helper, or a missing digest literal
+- an Intel-only main executable or CLI in the Apple Silicon bundle
 - a symlinked helper, helper directory or app, and a FIFO, including one opened
   directly and a listed directory replaced by a FIFO
 - an exhausted entry or byte budget, with no copy past it, across several

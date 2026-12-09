@@ -846,6 +846,39 @@ panel and verify tray opening, dismissal, reopening and Quit as the separate
 acceptance step. Repository smoke isolation is described
 by [../scripts/smoke-env.sh](../scripts/smoke-env.sh).
 
+### Drive the demo with MyGo Automation
+
+Build both test executables from this module so they use the same MyGo
+version. The `e2e` build tag enables Automation in a developer build.
+
+```sh
+qa_dir=$(mktemp -d /tmp/kagikae-ui.XXXXXXXX)
+go build -mod=readonly -tags e2e -o "$qa_dir/kagikae" .
+go build -mod=readonly -o "$qa_dir/mygo-automation" github.com/egoist/mygo/plugins/automation/cmd/mygo-automation
+mkdir "$qa_dir/home"
+printf '%s\n' "$qa_dir"
+env -i PATH=/usr/bin:/bin HOME="$qa_dir/home" \
+  KAE_LANG=en MYGO_AUTOMATION="$qa_dir/ui.sock" "$qa_dir/kagikae" --window
+```
+
+In another terminal, set `qa_dir` to the printed directory. Connect only to
+this demo socket. Use the control reference shown in the snapshot.
+
+```sh
+export MYGO_AUTOMATION_SESSION=kagikae-ui
+HOME="$qa_dir/home" "$qa_dir/mygo-automation" open --socket "$qa_dir/ui.sock"
+HOME="$qa_dir/home" "$qa_dir/mygo-automation" snapshot -i
+```
+
+Press the **Command palette** button by its reference with
+`mygo-automation press @eN --settle`, send Escape with
+`mygo-automation key Escape --settle`, and verify that the button is available
+again. Pass the same temporary HOME to those commands. Close the demo window
+when done. The Automation client uses the app's accessibility tree.
+Keep the physical menu-bar lifecycle and spoken VoiceOver in the
+native acceptance checks.
+[MyGo v0.11.1 Automation](https://github.com/egoist/mygo/blob/v0.11.1/docs/plugins/automation.md)
+
 ### Repeat a native visual review
 
 1. Read [Visual hierarchy across screens](DESIGN.md#visual-hierarchy-across-screens)

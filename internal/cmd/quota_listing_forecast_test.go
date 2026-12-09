@@ -226,3 +226,44 @@ func TestListingForecastRejectsMismatchedWindowEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
+	observed := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name              string
+		used, increase    float64
+		reset, printDelay time.Duration
+	}{
+		{"limit passes", 95, 20, time.Hour, 3 * time.Minute},
+		{"reset passes", 65, 10, time.Minute, time.Minute},
+		{"observation expires", 65, 10, time.Hour, usageReadingTTL},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			window := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: tc.used, ResetsAt: observed.Add(tc.reset)}
+			prior := window
+			prior.UsedPercent -= tc.increase
+			points := []usagelimit.Sample{{At: observed.Add(-10 * time.Minute), Window: prior}, {At: observed, Window: window}}
+			forecast := usagelimit.Estimate(points, observed)
+			forecast.Trend = quotaForecastTrend(points)
+			key := listingForecastWindow{quotaWindowKey{window.ID, window.Minutes}, window.ResetsAt}
+			row := accountItem{
+				Tool: constants.ToolCodex, Account: "main",
+				Usage:     &usageJSON{Windows: []usagelimit.Window{window}},
+				forecasts: listingForecasts{key: {forecast, observed, true}},
+			}
+			outputAt := func(at time.Time) string {
+				_, out := captureStdout(t, func() int {
+					printSubscriptionUsage([]accountItem{row}, at, false, false)
+					return 0
+				})
+				return out
+			}
+			if out := outputAt(observed); !strings.Contains(out, "[saved:") {
+				t.Fatalf("fixture projected no pace: %s", out)
+			}
+			if out := outputAt(observed.Add(tc.printDelay)); strings.Contains(out, "[saved:") {
+				t.Fatalf("aged pace still rendered: %s", out)
+			}
+		})
+	}
+}

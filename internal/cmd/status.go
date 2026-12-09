@@ -459,12 +459,12 @@ type accountItem struct {
 	// Identity is the raw login identity detected at capture, additive and
 	// omitempty so the JSON contract stays schema_version 1; blank for
 	// pre-v0.8.3 snapshots and tools with no readable identity.
-	Identity       string `json:"identity,omitempty"`
-	Driver         string `json:"driver"`
-	Active         bool   `json:"active"`
-	capturedAt     time.Time
-	forecastLabels listingForecastLabels
-	CapturedAt     string `json:"captured_at"`
+	Identity   string `json:"identity,omitempty"`
+	Driver     string `json:"driver"`
+	Active     bool   `json:"active"`
+	capturedAt time.Time
+	forecasts  listingForecasts
+	CapturedAt string `json:"captured_at"`
 	// Credential is the snapshot's freshness state (constants.Credential*) and
 	// ReloginBy the deadline it was judged against. Additive and omitempty, so
 	// schema_version stays 1; both absent when kae could not judge the snapshot —
@@ -612,7 +612,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		for index, part := range parts {
 			forecast := ""
 			if index < currentCount {
-				forecast = item.forecastLabels.suffix(part, color)
+				forecast = item.forecasts.suffix(part, now, color)
 			}
 			cell := subscriptionWindowCell(part, color, full) + forecast
 			switch {

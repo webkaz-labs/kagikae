@@ -81,30 +81,34 @@ func TestOlderClaudeLoginResponseKeepsItsWarningStore(t *testing.T) {
 	a := testApp()
 	t.Cleanup(a.Close)
 	registration := quotaRecordTime{testNow.Add(-48 * time.Hour)}
-	a.Accounts = []Account{{
+	old := Account{
 		Tool: "claude", Name: "main", Credential: "stale", QuotaGeneration: registration,
 		SharedConfigLoginAt: testNow.Add(-24 * time.Hour), ReloginWarningStore: reloginWarningManagedLogin,
 		SharedLoginObservation: &claudeLoginObservation{
 			CheckStartedAt: testNow.Add(-10 * time.Minute), CheckedAt: testNow.Add(-9 * time.Minute), State: "dated",
 			ObservedAt: testNow.Add(-20 * time.Minute), LatestExpiresAt: testNow.Add(30 * 24 * time.Hour),
 		},
-	}}
-	rows := []Account{{
+	}
+	next := Account{
 		Tool: "claude", Name: "main", Credential: "stale", QuotaGeneration: registration,
 		ReloginWarningStore: reloginWarningSavedCredential,
 		SharedLoginObservation: &claudeLoginObservation{
 			CheckStartedAt: testNow.Add(-30 * time.Minute), CheckedAt: testNow.Add(-29 * time.Minute), State: "not_observed",
 		},
-	}}
+	}
 	for _, tc := range []struct {
-		name, mode, isolated, want string
+		name, oldMode, oldIsolated, oldStore, newMode, newIsolated, want string
 	}{
-		{"same selection", "", "", ""},
-		{"isolated selection changed", "isolated", "main", "stale"},
+		{"same shared selection", "shared", "", reloginWarningManagedLogin, "shared", "", ""},
+		{"shared to isolated", "shared", "", reloginWarningManagedLogin, "isolated", "main", "stale"},
+		{"isolated to shared", "isolated", "main", reloginWarningSavedCredential, "shared", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			row := rows[0]
-			row.GlobalMode, row.IsolatedAccount = tc.mode, tc.isolated
+			prior := old
+			prior.GlobalMode, prior.IsolatedAccount, prior.ReloginWarningStore = tc.oldMode, tc.oldIsolated, tc.oldStore
+			a.Accounts = []Account{prior}
+			row := next
+			row.GlobalMode, row.IsolatedAccount = tc.newMode, tc.newIsolated
 			incoming := []Account{row}
 			a.reconcileClaudeLoginObservations(incoming, true)
 			got := incoming[0]

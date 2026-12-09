@@ -53,13 +53,26 @@ type listingForecastWindow struct {
 	resetAt time.Time
 }
 
-type listingForecastLabels map[listingForecastWindow]string
+type listingForecastEstimate struct {
+	forecast   usagelimit.Forecast
+	responseAt time.Time
+	saved      bool
+}
 
-func (labels listingForecastLabels) suffix(part usagelimit.Part, color bool) string {
+type listingForecasts map[listingForecastWindow]listingForecastEstimate
+
+func (estimates listingForecasts) suffix(part usagelimit.Part, now time.Time, color bool) string {
 	key := listingForecastWindow{quotaWindowKey{part.ID, part.Minutes}, part.ResetsAt.UTC()}
-	label := labels[key]
+	estimate, ok := estimates[key]
+	if !ok || now.Before(estimate.responseAt) || usageOld(estimate.responseAt, now) || !part.ResetsAt.After(now) {
+		return ""
+	}
+	label := listingForecastLabel(estimate.forecast, now)
 	if label == "" {
 		return ""
+	}
+	if estimate.saved {
+		label = l10n.Sprintf("saved: %s", label)
 	}
 	return " " + dim("["+label+"]", color)
 }
@@ -81,12 +94,12 @@ func projectListingQuotaForecasts(items []accountItem, cache usageCache, history
 		if canProjectListingForecast(*item) {
 			key := toolAccount{item.Tool, item.Account}
 			entry, _ := cache.byAccount(key.tool, key.account)
-			item.forecastLabels = listingWindowForecasts(*item, entry, byAccount[key], now)
+			item.forecasts = listingWindowForecasts(*item, entry, byAccount[key], now)
 		}
 	}
 }
 
-func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaHistorySample, now time.Time) map[listingForecastWindow]string {
+func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaHistorySample, now time.Time) listingForecasts {
 	u, responseAt := item.Usage, entry.ResponseAt
 	if u == nil || u.Observation == nil || (item.Tool != constants.ToolClaude && item.Tool != constants.ToolCodex) ||
 		entry.Origin != constants.UsageOriginRemote || item.capturedAt.IsZero() || !entry.CapturedAt.Equal(item.capturedAt) ||
@@ -112,7 +125,7 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 	if captureCutoff := item.capturedAt.Add(-time.Nanosecond); cutoff.Before(captureCutoff) {
 		cutoff = captureCutoff
 	}
-	labels := map[listingForecastWindow]string{}
+	estimates := listingForecasts{}
 	for _, w := range usagelimit.Normalize(u.Windows) {
 		if (w.ID != constants.UsageWindowFiveHour && w.ID != constants.UsageWindowSevenDay) ||
 			!w.ResetsAt.After(now) || w.UsedPercent >= 100 || !u.windowRecordedAt[w.ID].IsZero() ||
@@ -135,15 +148,11 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 		}
 		forecast := usagelimit.Estimate(points, responseAt)
 		forecast.Trend = quotaForecastTrend(points)
-		label := listingForecastLabel(forecast, now)
-		if label != "" {
-			if saved {
-				label = l10n.Sprintf("saved: %s", label)
-			}
-			labels[listingForecastWindow{key, w.ResetsAt.UTC()}] = label
+		if listingForecastLabel(forecast, now) != "" {
+			estimates[listingForecastWindow{key, w.ResetsAt.UTC()}] = listingForecastEstimate{forecast, responseAt, saved}
 		}
 	}
-	return labels
+	return estimates
 }
 
 func listingForecastLabel(f usagelimit.Forecast, now time.Time) string {

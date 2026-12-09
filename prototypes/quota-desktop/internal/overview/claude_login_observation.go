@@ -135,6 +135,7 @@ func (a *App) reconcileClaudeLoginObservations(rows []Account, checked bool) {
 			}
 			if sameRegistration && next != nil && !next.CheckedAt.IsZero() && next.CheckedAt.Before(prior.CheckStartedAt) {
 				row.SharedConfigLoginAt, row.SharedLoginObservation = old.SharedConfigLoginAt, prior
+				row.ReloginWarningStore = ""
 				if row.GlobalMode == old.GlobalMode && row.IsolatedAccount == old.IsolatedAccount {
 					row.ReloginWarningStore = old.ReloginWarningStore
 				}

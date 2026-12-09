@@ -209,6 +209,7 @@ func (a *App) watchInventoryDiffers(previous []Account, previousIsolated map[str
 		old, exists := byAccount[row.key()]
 		if !exists || old.Active != row.Active ||
 			old.GlobalMode != row.GlobalMode || old.IsolatedAccount != row.IsolatedAccount ||
+			old.cliSelection != nil && row.cliSelection != nil && *old.cliSelection != *row.cliSelection ||
 			!old.QuotaGeneration.IsZero() && !row.QuotaGeneration.IsZero() && !sameAccountRegistration(old, row) ||
 			!watchSkipsCredential(row, localOnly, sharedTrial) && (old.Credential != row.Credential || !old.ReloginBy.Equal(row.ReloginBy)) ||
 			!old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) {

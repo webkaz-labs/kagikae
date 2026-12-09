@@ -107,3 +107,28 @@ func TestUndecidedWatchSelectionIsNotKnown(t *testing.T) {
 		t.Fatal("undecided report matched the earlier selection")
 	}
 }
+
+func TestAuthoritativeSelectionDifferenceRevalidatesWatchInventory(t *testing.T) {
+	a := testApp()
+	t.Cleanup(a.Close)
+	known := &cliSelection{switchTarget{Tool: "claude", Account: "main"}, true}
+	past := Account{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", cliSelection: known}
+	isolated := map[string]string{}
+	for _, tc := range []struct {
+		name string
+		next *cliSelection
+		want bool
+	}{
+		{"same decision", known, false},
+		{"older CLI without decision", nil, false},
+		{"explicitly unknown", &cliSelection{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			watch := past
+			watch.cliSelection = tc.next
+			if got := a.watchInventoryDiffers([]Account{past}, isolated, []Account{watch}, isolated, ""); got != tc.want {
+				t.Fatalf("watch inventory difference = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}

@@ -53,6 +53,10 @@ type browserRelogin struct {
 	// deadline readback. Only "extended" confirms renewal.
 	loginDeadline  string
 	loginExpiresAt time.Time
+	// approvalExpiresAt is the saved ordinary Codex approval's deadline. A
+	// repeated prepare keeps the original one, so the panel shows this time
+	// rather than a lifetime counted from the latest result.
+	approvalExpiresAt time.Time
 	// registration and selection bind a global review to the account
 	// registration and the tool's global selection it reviewed.
 	registration time.Time
@@ -333,6 +337,7 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 	mapped := action != nil && action.inline == inline && action.guide == guide && action.mapped
 	args := []string{"relogin", row.Tool, row.Name, "--json"}
 	var chromeReview, preparedID string
+	var approvalExpiresAt time.Time
 	switch mode {
 	case "preview":
 		args = append(args, "--scope", scope, "--dry-run")
@@ -363,6 +368,7 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 			chromeReview = action.chromeReview
 		} else {
 			preparedID = action.preparedID
+			approvalExpiresAt = action.approvalExpiresAt
 			args = append(args, "--browser-login", "discard:"+preparedID)
 		}
 	case "verify":
@@ -428,8 +434,12 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 		raw, err := switcher.run(ctx, request)
 		result := decodeBrowserRelogin(row, mode, scope, raw, err)
 		result.registration, result.selection = registration, selection
-		if mode == browserApplyPrepared || mode == browserDiscardOrdinary && result.preparedID == "" && result.keepsOrdinaryApproval() {
+		if mode == browserApplyPrepared {
 			result.preparedID = preparedID
+		}
+		if mode == browserDiscardOrdinary && result.preparedID == "" && result.keepsOrdinaryApproval() {
+			result.preparedID = preparedID
+			result.approvalExpiresAt = approvalExpiresAt
 		}
 		result.guide = guide
 		result.switcher = switcher
@@ -536,6 +546,7 @@ type browserReloginReply struct {
 	Preservation   string         `json:"preservation_id"`
 	LoginDeadline  string         `json:"login_deadline"`
 	LoginExpiresAt string         `json:"login_expires_at"`
+	ExpiresAt      string         `json:"expires_at"`
 	OK             jsontext.Value `json:"ok"`
 }
 
@@ -732,6 +743,15 @@ func ordinaryCodexApprovalOutcome(row Account, result browserRelogin, exit int, 
 		switch {
 		case prepare && reply.Status == "prepared" && len(reply.PreparedID) == 32 &&
 			strings.Trim(reply.PreparedID, "0123456789abcdef") == "":
+			// A CLI without the deadline leaves the generic lifetime note; a
+			// deadline that cannot be read makes the receipt unusable.
+			if reply.ExpiresAt != "" {
+				at, err := time.Parse(time.RFC3339, reply.ExpiresAt)
+				if err != nil || at.IsZero() {
+					return result
+				}
+				result.approvalExpiresAt = at
+			}
 			result.status, result.preparedID = "reloginOrdinaryCodexPrepared", reply.PreparedID
 		case !prepare && reply.Status == "discarded" && reply.PreparedID == "":
 			result.status = "reloginOrdinaryCodexDiscarded"
@@ -944,7 +964,11 @@ func (a *App) ordinaryCodexApprovalView(c *ui.Context, row Account, action *brow
 	if action.status != "reloginOrdinaryCodexPrepared" {
 		ui.Text(c, a.text("reloginOrdinaryCodexPrepared")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
-	ui.Text(c, a.text("reloginOrdinaryCodexPendingNote")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	note := a.text("reloginOrdinaryCodexPendingNote")
+	if !action.approvalExpiresAt.IsZero() {
+		note = fmt.Sprintf(a.text("reloginOrdinaryCodexPendingUntil"), action.approvalExpiresAt.Local().Format(localDateTimeMinutes))
+	}
+	ui.Text(c, note).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	actionButton(c.Key("relogin-ordinary-discard"), "close", a.text("reloginOrdinaryCodexDiscard"), true).
 		HandleInput(ignoreRepeatedActivation).Disabled(a.collectionBusy || a.mutationRunning()).
 		OnClick(func() { a.runBrowserRelogin(row, browserDiscardOrdinary, browserGlobalScope, false, true) })

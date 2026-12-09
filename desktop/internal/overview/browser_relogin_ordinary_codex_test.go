@@ -29,6 +29,11 @@ func ordinaryCodexReply(exit int, body string) runner.ReadResult {
 	return runner.ReadResult{ExitCode: exit, Stdout: []byte(body)}
 }
 
+func ordinaryCodexApprovalUntil(deadline time.Time) runner.ReadResult {
+	return ordinaryCodexReply(0, `{`+ordinaryCodexTarget+`,"status":"prepared","prepared_id":"`+ordinaryCodexPrepared+
+		`","expires_at":"`+deadline.Format(time.RFC3339)+`","ok":true}`)
+}
+
 var (
 	ordinaryCodexSaved       = ordinaryCodexReply(0, `{`+ordinaryCodexTarget+`,"status":"prepared","prepared_id":"`+ordinaryCodexPrepared+`","ok":true}`)
 	ordinaryCodexDiscarded   = ordinaryCodexReply(0, `{`+ordinaryCodexTarget+`,"status":"discarded","ok":true}`)
@@ -154,6 +159,30 @@ func TestOrdinaryCodexApprovalInOverview(t *testing.T) {
 	}
 }
 
+// Contract: a freshly launched app whose prepare finds the approval saved
+// earlier shows it as saved with its original deadline, without Chrome, and
+// offers only its discard.
+func TestOrdinaryCodexRetainedApprovalAfterRelaunch(t *testing.T) {
+	j := newOrdinaryCodexJourney(t)
+	deadline := testNow.Add(12 * time.Minute)
+	j.reviewCodex(ordinaryCodexPreview())
+	j.prepareCodex()
+	j.applies <- ordinaryCodexApprovalUntil(deadline)
+	j.publish()
+	until := fmt.Sprintf(j.a.text("reloginOrdinaryCodexPendingUntil"), deadline.Local().Format(localDateTimeMinutes))
+	saved := j.a.ordinaryCodexApproval("codex/main")
+	if saved == nil || saved.preparedID != ordinaryCodexPrepared || !saved.approvalExpiresAt.Equal(deadline) ||
+		!j.view.HasText(until) || j.view.HasText(j.a.text("reloginOrdinaryCodexPendingNote")) ||
+		j.view.HasText(j.a.text("reloginBrowserWaiting")) || !j.view.HasText(j.a.text("reloginOrdinaryCodexDiscard")) {
+		t.Fatal("the retained approval was not shown with its original deadline", j.view.Texts())
+	}
+	j.view.Key(0, ui.KeyEscape)
+	j.openCodex()
+	if !j.view.HasText(until) {
+		t.Fatal("reopening the panel lost the approval deadline", j.view.Texts())
+	}
+}
+
 func TestOrdinaryAndManagedCodexApprovalsCanCoexist(t *testing.T) {
 	j := newOrdinaryCodexJourney(t)
 	j.saveCodex()
@@ -194,10 +223,15 @@ func TestOrdinaryCodexDiscardReconcilesThroughID(t *testing.T) {
 	}{
 		{"different approval saved", ordinaryCodexChanged, "reloginOrdinaryCodexDiscardChanged", false},
 		{"unreadable approval", ordinaryCodexUnsafe, "reloginOrdinaryCodexDiscardUnknown", true},
+		{"approval store busy", ordinaryCodexBusy, "reloginOrdinaryCodexDiscardBusy", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			j := newOrdinaryCodexJourney(t)
-			j.saveCodex()
+			deadline := testNow.Add(12 * time.Minute)
+			j.reviewCodex(ordinaryCodexPreview())
+			j.prepareCodex()
+			j.applies <- ordinaryCodexApprovalUntil(deadline)
+			j.publish()
 			j.discardCodex()
 			j.applies <- tc.reply
 			j.publish()
@@ -207,6 +241,10 @@ func TestOrdinaryCodexDiscardReconcilesThroughID(t *testing.T) {
 			}
 			if !tc.retry {
 				return
+			}
+			until := fmt.Sprintf(j.a.text("reloginOrdinaryCodexPendingUntil"), deadline.Local().Format(localDateTimeMinutes))
+			if !j.a.savedOrdinaryCodexApproval.approvalExpiresAt.Equal(deadline) || !j.view.HasText(until) {
+				t.Fatal("discard retry lost the known approval deadline", j.view.Texts())
 			}
 			// The retry reuses the same ID; the CLI reports a removal that
 			// already happened as missing.
@@ -351,6 +389,7 @@ func TestOrdinaryCodexApprovalDecode(t *testing.T) {
 		status, prepared  string
 	}{
 		{"saved", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexSaved, "reloginOrdinaryCodexPrepared", ordinaryCodexPrepared},
+		{"saved with an unreadable deadline", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), `"ok"`, `"expires_at":"soon","ok"`, 1)), "reloginOrdinaryCodexPrepareUnconfirmed", ""},
 		{"saved for another account", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), `"main"`, `"side"`, 1)), "reloginOrdinaryCodexPrepareUnconfirmed", ""},
 		{"saved without a valid ID", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), ordinaryCodexPrepared, "XYZ", 1)), "reloginOrdinaryCodexPrepareUnconfirmed", ""},
 		{"saved with ok false", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), `"ok":true`, `"ok":false`, 1)), "reloginOrdinaryCodexPrepareUnconfirmed", ""},

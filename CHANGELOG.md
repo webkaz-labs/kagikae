@@ -6,7 +6,10 @@
   ordinary login, saves its browser approval with application pending, and
   discards that approval explicitly. `--browser-login discard:<id>` removes
   only the named Codex approval. It reports `prepared_login_changed` when a
-  different approval stays in place.
+  different approval stays in place. Repeating ordinary prepare keeps a still
+  applicable approval with its original ID and deadline. Chrome opens when a
+  new approval is needed.
+
 - A verified Codex App Server reading that denies included usage
   (`ordinaryUsageAllowed: false`, Codex 0.175.0) makes the account's pick and
   watch launch candidate `ordinary_usage_denied` even when its percentages

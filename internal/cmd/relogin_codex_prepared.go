@@ -634,6 +634,9 @@ func (app *App) savePreparedCodexLogin(ctx context.Context, store preparedCodexS
 		return report, err
 	}
 	report.PreparedID = pending.PreparedID
+	if store.ordinary {
+		report.ExpiresAt = pending.ExpiresAt
+	}
 	return report, nil
 }
 

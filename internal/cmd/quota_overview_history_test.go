@@ -973,6 +973,7 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 	superseding := quotaPreviousPeriod{Window: newer.Window, ObservedAt: newer.At, Supersedes: constants.UsageDeliveryCacheReplay}
 	otherGeneration := newer
 	otherGeneration.AccountGeneration = accountGeneration(start.Add(-time.Hour))
+	var pickOutput string
 	for _, tc := range []struct {
 		name    string
 		samples []quotaHistorySample
@@ -1003,11 +1004,15 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 					"claude_capture_verified": true
 				}]
 			}`, replayAt.Format(time.RFC3339), start.Format(time.RFC3339), five.Format(time.RFC3339), weekly.Format(time.RFC3339))
-			writeFile(t, app.Paths.UsageCacheFile(), cache)
-			history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: tc.samples}
-			if err := writeQuotaHistory(app.quotaHistoryFile(), &history, now); err != nil {
-				t.Fatal(err)
+			store := func() {
+				t.Helper()
+				writeFile(t, app.Paths.UsageCacheFile(), cache)
+				history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: tc.samples}
+				if err := writeQuotaHistory(app.quotaHistoryFile(), &history, now); err != nil {
+					t.Fatal(err)
+				}
 			}
+			store()
 			rawHistory := readFile(t, app.quotaHistoryFile())
 			run := func(format string) (listing, watch string) {
 				t.Helper()
@@ -1029,6 +1034,29 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 				}
 				if slices.ContainsFunc(watched.Accounts[0].Forecasts, func(f usagelimit.Forecast) bool { return f.State == constants.ForecastNumeric }) {
 					t.Errorf("replay supplied a numeric forecast: %+v", watched.Accounts[0].Forecasts)
+				}
+				_, quotaListRaw := captureStdout(t, func() int {
+					return runQuotaAccountView(t.Context(), app, commonOpts{Format: formatJSON}, tool, false, false)
+				})
+				var quotaList quotaAccountList
+				if json.Unmarshal([]byte(quotaListRaw), &quotaList) != nil || len(quotaList.Accounts) != 1 {
+					t.Fatalf("quota list %s", quotaListRaw)
+				}
+				// quota list keeps the replayed windows; only its previous periods gain the selection.
+				listRow := quotaList.Accounts[0]
+				if len(listRow.Windows) != 2 || listRow.Windows[0].UsedPercent != 49 || listRow.Delivery != constants.UsageDeliveryCacheReplay {
+					t.Errorf("quota list changed the replayed measurement: %s", quotaListRaw)
+				}
+				if !slices.Equal(listRow.QuotaPreviousPeriods, want) {
+					t.Errorf("quota list previous = %+v, want %+v", listRow.QuotaPreviousPeriods, want)
+				}
+				_, pickRaw := captureStdout(t, func() int {
+					return runQuotaAccountView(t.Context(), app, commonOpts{Format: formatJSON}, tool, true, true)
+				})
+				if pickOutput == "" {
+					pickOutput = pickRaw
+				} else if pickRaw != pickOutput {
+					t.Errorf("supersession changed the pick:\n%s\nwant\n%s", pickRaw, pickOutput)
 				}
 				for source, row := range map[string]accountItem{
 					"listing": listed.Accounts[0],
@@ -1062,6 +1090,35 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 			}
 			if readFile(t, app.Paths.UsageCacheFile()) != cache || readFile(t, app.quotaHistoryFile()) != rawHistory {
 				t.Error("projection changed the stored choice inputs")
+			}
+			// After a failed scheduled request, only the watch with local usage
+			// keeps the replay and projects previous periods.
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(""))}, nil
+			})}
+			for mode, flags := range map[string]quotaFlags{"bare watch": {}, "watch with local usage": {includeLocalUsage: true}} {
+				store()
+				ticks := make(chan time.Time)
+				close(ticks)
+				_, raw := captureStdout(t, func() int {
+					return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, ticks, flags, nil)
+				})
+				lines := strings.Split(strings.TrimSpace(raw), "\n")
+				var watched quotaSnapshot
+				if json.Unmarshal([]byte(lines[len(lines)-1]), &watched) != nil || len(watched.Accounts) != 1 {
+					t.Fatalf("%s: %s", mode, raw)
+				}
+				row := watched.Accounts[0]
+				if !flags.includeLocalUsage {
+					// A bare watch neither replays the cache nor projects previous periods.
+					if row.Usage != nil || len(row.QuotaPreviousPeriods) != 0 {
+						t.Errorf("%s usage %+v previous %+v", mode, row.Usage, row.QuotaPreviousPeriods)
+					}
+					continue
+				}
+				if row.Usage == nil || usagelimit.Format(row.Usage.Windows) != "5h 49% · 7d 41%" || !slices.Equal(row.QuotaPreviousPeriods, tc.want) {
+					t.Errorf("%s usage %+v previous %+v, want previous %+v", mode, row.Usage, row.QuotaPreviousPeriods, tc.want)
+				}
 			}
 		})
 	}
@@ -1098,6 +1155,7 @@ func TestClaudeReplaySupersessionKeepsCurrentEvidence(t *testing.T) {
 			u.Conflicts = []usagelimit.WindowConflict{{ID: short.ID, ResetsAt: short.ResetsAt}}
 		}), nil, newer, false},
 		{"statusline fallback", replay(func(u *usageJSON) { u.StatuslineFallback = &statuslineFallback{Window: short} }), nil, newer, false},
+		{"replayed window of another length", replay(func(u *usageJSON) { u.Windows[0].Minutes = 0 }), nil, newer, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := missingPreviousClaudePeriods(tc.periods, tc.callbacks, tc.usage, now, true, true)
@@ -1115,6 +1173,61 @@ func TestClaudeReplaySupersessionKeepsCurrentEvidence(t *testing.T) {
 	superseding.Supersedes = constants.UsageDeliveryCacheReplay
 	if got := missingPreviousClaudePeriods(both, nil, replay(nil), now, false, true); !slices.Equal(got, []quotaPreviousPeriod{superseding, elapsedWeek}) {
 		t.Fatalf("JSON must list the superseding entry beside the missing sibling: %+v", got)
+	}
+}
+
+func TestQuotaWatchTextKeepsWindowOrderAcrossSources(t *testing.T) {
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	short := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 49, ResetsAt: now.Add(time.Hour)}
+	weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 41, ResetsAt: now.Add(72 * time.Hour)}
+	saved := short
+	saved.UsedPercent = 50
+	superseding := quotaPreviousPeriod{Window: saved, ObservedAt: now.Add(-time.Minute), Supersedes: constants.UsageDeliveryCacheReplay}
+	elapsed := quotaPreviousPeriod{Window: usagelimit.Window{ID: short.ID, Minutes: 300, ResetsAt: now.Add(-time.Minute)}, ObservedAt: now.Add(-2 * time.Minute)}
+	replay := &usageObservation{Delivery: constants.UsageDeliveryCacheReplay}
+	for _, tc := range []struct {
+		name     string
+		usage    *usageJSON
+		previous []quotaPreviousPeriod
+		want     string
+	}{
+		{
+			"replaced 5h before a current 7d", &usageJSON{Windows: []usagelimit.Window{short, weekly}, Observation: replay},
+			[]quotaPreviousPeriod{superseding},
+			"5h 50% · previous reading (1h0m) · 7d 41% (3d0h)",
+		},
+		{
+			"replaced 5h before a statusline fallback 7d", &usageJSON{
+				Windows: []usagelimit.Window{short}, Observation: replay,
+				StatuslineFallback: &statuslineFallback{Window: weekly, ObservedAt: now.Add(-time.Minute)},
+			},
+			[]quotaPreviousPeriod{superseding},
+			"5h 50% · previous reading (1h0m) · 7d 41% (3d0h)",
+		},
+		{
+			"replaced 5h before a conflicted 7d", &usageJSON{
+				Windows: []usagelimit.Window{short}, Observation: replay,
+				Conflicts: []usagelimit.WindowConflict{{ID: weekly.ID, ResetsAt: weekly.ResetsAt}},
+			},
+			[]quotaPreviousPeriod{superseding},
+			"5h 50% · previous reading (1h0m) · 7d - (3d0h)",
+		},
+		{
+			"elapsed 5h before a current 7d", &usageJSON{Windows: []usagelimit.Window{weekly}},
+			[]quotaPreviousPeriod{elapsed},
+			"5h - (quota window reset) · 7d 41% (3d0h)",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{{
+				Tool: constants.ToolClaude, Account: "main", State: constants.QuotaCacheReplay,
+				Usage: tc.usage, QuotaPreviousPeriods: tc.previous,
+			}}}
+			_, out := captureStdout(t, func() int { printQuotaSnapshot(report); return 0 })
+			if !strings.Contains(out, "\n    "+tc.want+"\n") {
+				t.Fatalf("watch text = %q, want usage line %q", out, tc.want)
+			}
+		})
 	}
 }
 

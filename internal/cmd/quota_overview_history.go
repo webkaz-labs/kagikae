@@ -348,7 +348,7 @@ func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineRese
 
 // supersededClaudeReplay reports whether period is a saved provider
 // observation strictly newer than the replayed provider window with the same
-// id and exact open reset. Statusline, conflicted and unattributed windows keep
+// id, minutes and exact open reset. Statusline, conflicted and unattributed windows keep
 // their current reading.
 func (u *usageJSON) supersededClaudeReplay(period quotaPreviousPeriod, now time.Time) bool {
 	if u == nil || u.Observation == nil || u.Observation.Delivery != constants.UsageDeliveryCacheReplay || !period.usableAt(now) {
@@ -365,7 +365,7 @@ func (u *usageJSON) supersededClaudeReplay(period quotaPreviousPeriod, now time.
 		return false
 	}
 	return slices.ContainsFunc(u.Windows, func(w usagelimit.Window) bool {
-		return w.ID == id && w.ResetsAt.After(now) && w.ResetsAt.Equal(period.Window.ResetsAt)
+		return w.ID == id && w.Minutes == period.Window.Minutes && w.ResetsAt.After(now) && w.ResetsAt.Equal(period.Window.ResetsAt)
 	})
 }
 

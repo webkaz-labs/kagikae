@@ -890,7 +890,7 @@ func previousQuotaParts(periods []quotaPreviousPeriod, now time.Time) []usagelim
 		window := period.Window
 		if !window.ResetsAt.After(now) {
 			parts = append(parts, usagelimit.Part{
-				Label: window.Label(), Percent: "-", Reset: l10n.Sprintf("quota window reset"),
+				ID: window.ID, Minutes: window.Minutes, Label: window.Label(), Percent: "-", Reset: l10n.Sprintf("quota window reset"),
 				ResetsAt: window.ResetsAt,
 			})
 			continue
@@ -912,7 +912,7 @@ func conflictParts(conflicts []usagelimit.WindowConflict, now time.Time, showPre
 		}
 		window := usagelimit.Window{ID: conflict.ID, ResetsAt: conflict.ResetsAt}
 		part := usagelimit.Part{
-			Label: window.Label(), Percent: "-",
+			ID: conflict.ID, Label: window.Label(), Percent: "-",
 			ResetsAt: conflict.ResetsAt, Reset: usagelimit.CompactDuration(conflict.ResetsAt.Sub(now)),
 		}
 		if previous := conflict.PreviousAt(now); showPrevious && previous != nil {

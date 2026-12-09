@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"syscall"
 
@@ -44,6 +43,9 @@ type Receipt struct {
 	Status        string `json:"status"`
 	ParentDevice  uint64 `json:"parent_device"`
 	ParentInode   uint64 `json:"parent_inode"`
+	// ReplacedSHA256 is set only while installing: the digest of the owned kae
+	// binary being replaced, so an interrupted replacement stays recoverable.
+	ReplacedSHA256 string `json:"replaced_sha256,omitempty"`
 }
 
 // ReceiptPath binds the record filename to the exact canonical destination.
@@ -179,6 +181,9 @@ func Load(root, destination string) (Receipt, error) {
 	default:
 		return r, ErrUnsafe
 	}
+	if r.ReplacedSHA256 != "" && (r.Status != constants.InstallPending || !validDigest(r.ReplacedSHA256)) {
+		return r, ErrUnsafe
+	}
 	return r, nil
 }
 
@@ -201,6 +206,23 @@ func save(root string, r Receipt) error {
 // receipt survives interruption or finalization failure and disables removal.
 // The caller creates and canonicalizes the destination directory before calling.
 func Install(root, source, destination, version, kind string) (Receipt, error) {
+	return install(root, source, destination, version, kind, "")
+}
+
+// InstallExpected is Install for a stable placement: under the same lock it
+// also requires the destination to be empty or owned by the current receipt
+// (see ownedDestination) and the staged SHA-256 to equal expected. It does not
+// verify signatures; the caller supplies a digest it has already authenticated.
+// Its refusals happen before any receipt, history or file is written, and a
+// retry of an installed digest, version and source writes nothing.
+func InstallExpected(root, source, destination, version, kind, expected string) (Receipt, error) {
+	if !validDigest(expected) {
+		return Receipt{}, ErrUnsafe
+	}
+	return install(root, source, destination, version, kind, expected)
+}
+
+func install(root, source, destination, version, kind, expected string) (Receipt, error) {
 	var r Receipt
 	dev, ino, err := parentIdentity(destination)
 	if err != nil {
@@ -218,99 +240,59 @@ func Install(root, source, destination, version, kind string) (Receipt, error) {
 	if previousErr != nil && !os.IsNotExist(previousErr) {
 		return r, previousErr
 	}
+	// replaced is the digest of the owned kae binary this install replaces.
+	replaced := ""
+	if expected != "" {
+		replaced, err = ownedDestination(previous, previousErr == nil, destination, dev, ino, installedDigest)
+		if err != nil {
+			return r, err
+		}
+	} else if _, err := ownedFile(destination); err != nil && !os.IsNotExist(err) {
+		return r, err
+	} else if err == nil {
+		replaced, _ = installedDigest(destination)
+	}
+	digest, image, err := binaryDigest(source)
+	if err != nil {
+		return r, err
+	}
+	if err := VerifyRunningImage(image); err != nil {
+		return r, err
+	}
+	data, err := os.ReadFile(source)
+	if err != nil {
+		return r, err
+	}
+	sum := sha256.Sum256(data)
+	if hex.EncodeToString(sum[:]) != digest {
+		return r, ErrUnsafe
+	}
+	if expected != "" {
+		if digest != expected {
+			return r, ErrExpectedDigest
+		}
+		if previousErr == nil && previous.Status == constants.InstallActive && previous.SHA256 == digest &&
+			replaced == digest && previous.Version == version && previous.Source == kind {
+			return previous, nil
+		}
+	}
 	if previousErr == nil {
 		if err := retainHistory(root, previous); err != nil {
 			return r, err
 		}
 	}
-	if _, err := ownedFile(destination); err != nil && !os.IsNotExist(err) {
-		return r, err
-	}
-	digest, image, err := binaryDigest(source)
-	if err != nil {
-		return r, err
-	}
-	if err := VerifyRunningImage(image); err != nil {
-		return r, err
-	}
-	data, err := os.ReadFile(source)
-	if err != nil {
-		return r, err
-	}
-	sum := sha256.Sum256(data)
-	if hex.EncodeToString(sum[:]) != digest {
-		return r, ErrUnsafe
-	}
 	r = Receipt{
 		SchemaVersion: 1, Source: kind, Destination: destination, Version: version,
 		SHA256: digest, OS: runtime.GOOS, Arch: runtime.GOARCH,
 		Status: constants.InstallPending, ParentDevice: dev, ParentInode: ino,
+		ReplacedSHA256: replaced,
 	}
 	return recordReplacement(root, r, data, save)
 }
 
-// InstallExpected is Install for a stable placement. Under the installation lock
-// it replaces only an empty destination or one owned by a receipt (see
-// verifyOwnedDestination), and only with staged bytes whose SHA-256 equals
-// expected. It does not verify signatures: the caller supplies a digest it has
-// already authenticated. Every refusal happens before the receipt, its history
-// or the destination is written.
-func InstallExpected(root, source, destination, version, kind, expected string) (Receipt, error) {
-	var r Receipt
-	if !validDigest(expected) {
-		return r, ErrUnsafe
-	}
-	dev, ino, err := parentIdentity(destination)
-	if err != nil {
-		return r, err
-	}
-	if kind != constants.InstallSourceRelease && kind != constants.InstallSourceLocal {
-		return r, ErrUnsafe
-	}
-	release, err := Acquire(destination)
-	if err != nil {
-		return r, err
-	}
-	defer release()
-	digestOf := func(path string) (string, error) {
-		digest, _, err := binaryDigest(path)
-		return digest, err
-	}
-	if err := verifyOwnedDestination(root, destination, dev, ino, digestOf); err != nil {
-		return r, err
-	}
-	digest, image, err := binaryDigest(source)
-	if err != nil {
-		return r, err
-	}
-	if err := VerifyRunningImage(image); err != nil {
-		return r, err
-	}
-	data, err := os.ReadFile(source)
-	if err != nil {
-		return r, err
-	}
-	sum := sha256.Sum256(data)
-	if hex.EncodeToString(sum[:]) != digest {
-		return r, ErrUnsafe
-	}
-	if digest != expected {
-		return r, ErrExpectedDigest
-	}
-	previous, err := Load(root, destination)
-	if err == nil {
-		if err := retainHistory(root, previous); err != nil {
-			return r, err
-		}
-	} else if !os.IsNotExist(err) {
-		return r, err
-	}
-	r = Receipt{
-		SchemaVersion: 1, Source: kind, Destination: destination, Version: version,
-		SHA256: digest, OS: runtime.GOOS, Arch: runtime.GOARCH,
-		Status: constants.InstallPending, ParentDevice: dev, ParentInode: ino,
-	}
-	return recordReplacement(root, r, data, save)
+func installedDigest(path string) (string, error) {
+	digest, _, err := binaryDigest(path)
+	return digest, err
 }
 
 func validDigest(s string) bool {
@@ -318,76 +300,31 @@ func validDigest(s string) bool {
 	return err == nil && len(digest) == sha256.Size && hex.EncodeToString(digest) == s
 }
 
-// verifyOwnedDestination accepts an absent destination, or an owned regular
-// file whose digest matches a receipt for the same destination and parent
-// directory identity: the current receipt when active or pending, or an active
-// receipt in its history. The history case covers an interruption after a
-// pending receipt was stored and before the file was replaced. A removed
-// receipt, a missing or invalid one, another parent or another digest refuse.
-func verifyOwnedDestination(root, destination string, dev, ino uint64, digestOf func(string) (string, error)) error {
+// ownedDestination returns "" for an absent destination, or the digest of the
+// kae binary there when the current receipt owns it: same destination and
+// parent directory identity, and either an active receipt for that digest, or
+// a pending one whose new digest it is (replacement done) or whose replaced
+// digest it is (interrupted before replacement). digestOf checks the owned
+// regular file and its build information. History records are not evidence.
+func ownedDestination(current Receipt, present bool, destination string, dev, ino uint64, digestOf func(string) (string, error)) (string, error) {
 	if _, err := os.Lstat(destination); os.IsNotExist(err) {
-		return nil
+		return "", nil
 	} else if err != nil {
-		return err
-	}
-	if _, err := ownedFile(destination); err != nil {
-		return ErrDestinationNotOwned
+		return "", err
 	}
 	digest, err := digestOf(destination)
 	if err != nil {
-		return ErrDestinationNotOwned
+		return "", ErrDestinationNotOwned
 	}
-	owns := func(r Receipt, statuses ...string) bool {
-		return r.Destination == destination && r.ParentDevice == dev && r.ParentInode == ino &&
-			r.SHA256 == digest && slices.Contains(statuses, r.Status)
+	if !present || current.Destination != destination || current.ParentDevice != dev || current.ParentInode != ino {
+		return "", ErrDestinationNotOwned
 	}
-	current, err := Load(root, destination)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return ErrDestinationNotOwned
-		}
-		return err
+	switch {
+	case current.Status == constants.InstallActive && current.SHA256 == digest,
+		current.Status == constants.InstallPending && (current.SHA256 == digest || current.ReplacedSHA256 == digest):
+		return digest, nil
 	}
-	if owns(current, constants.InstallActive, constants.InstallPending) {
-		return nil
-	}
-	if current.Status != constants.InstallPending {
-		return ErrDestinationNotOwned
-	}
-	for _, previous := range loadHistory(root, destination) {
-		if owns(previous, constants.InstallActive) {
-			return nil
-		}
-	}
-	return ErrDestinationNotOwned
-}
-
-// loadHistory returns the parseable records retained for destination.
-func loadHistory(root, destination string) []Receipt {
-	dir := historyDir(root, destination)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	var records []Receipt
-	for _, entry := range entries {
-		path := filepath.Join(dir, entry.Name())
-		info, err := ownedFile(path)
-		if err != nil || info.Mode().Perm() != 0o600 || info.Size() > 16384 {
-			continue
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		var r Receipt
-		d := json.NewDecoder(bytes.NewReader(data))
-		d.DisallowUnknownFields()
-		if d.Decode(&r) == nil && r.SchemaVersion == 1 && validDigest(r.SHA256) {
-			records = append(records, r)
-		}
-	}
-	return records
+	return "", ErrDestinationNotOwned
 }
 
 // recordReplacement keeps the transition testable with failed receipt storage.
@@ -403,6 +340,7 @@ func recordReplacement(root string, r Receipt, data []byte, record func(string, 
 		return r, err
 	}
 	r.Status = constants.InstallActive
+	r.ReplacedSHA256 = ""
 	if err := record(root, r); err != nil {
 		return r, l10n.Errorf("binary installed; receipt finalization failed; reinstall to repair: %w", err)
 	}

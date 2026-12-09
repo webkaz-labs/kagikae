@@ -216,60 +216,65 @@ func TestReplacementReceiptFailure(t *testing.T) {
 }
 
 // Contract: a stable placement may replace only an empty destination or a file
-// whose digest a receipt for the same destination and parent directory owns.
+// the current receipt owns for the same destination and parent directory. A
+// pending receipt owns its new digest and the digest it was replacing; history
+// records, manual copies and other parents are not ownership.
 func TestStablePlacementOwnership(t *testing.T) {
 	digestOf := func(path string) (string, error) {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return "", err
 		}
+		if strings.HasPrefix(string(data), "not kae") {
+			return "", ErrUnsafe
+		}
 		sum := sha256.Sum256(data)
 		return hex.EncodeToString(sum[:]), nil
 	}
 	installed := []byte("installed kae fixture\n")
 	sum := sha256.Sum256(installed)
-	installedDigest := hex.EncodeToString(sum[:])
+	fileDigest := hex.EncodeToString(sum[:])
+	other := strings.Repeat("b", 64)
 	for _, tc := range []struct {
-		name     string
-		file     bool
-		receipt  func(r *Receipt)
-		history  func(r *Receipt)
-		mode     os.FileMode
-		wantOwns bool
+		name    string
+		content []byte
+		receipt func(r *Receipt)
+		history func(r *Receipt)
+		want    string
 	}{
-		{name: "empty destination", wantOwns: true},
-		{name: "file without receipt", file: true},
-		{name: "receipt without file", receipt: func(r *Receipt) {}, wantOwns: true},
-		{name: "active receipt matches", file: true, receipt: func(r *Receipt) {}, wantOwns: true},
-		{name: "pending receipt matches replaced file", file: true, receipt: func(r *Receipt) { r.Status = constants.InstallPending }, wantOwns: true},
-		{name: "active receipt for other bytes", file: true, receipt: func(r *Receipt) { r.SHA256 = strings.Repeat("b", 64) }},
-		{name: "active receipt for another parent", file: true, receipt: func(r *Receipt) { r.ParentInode++ }},
-		{name: "removed receipt", file: true, receipt: func(r *Receipt) { r.Status = constants.InstallRemoved }},
-		{name: "removing receipt", file: true, receipt: func(r *Receipt) { r.Status = constants.InstallRemoving }},
-		{name: "group-writable file", file: true, mode: 0o775, receipt: func(r *Receipt) {}},
-		// Interrupted after the pending receipt was stored and before the write.
-		{name: "pending receipt with active history for the file", file: true,
-			receipt: func(r *Receipt) { r.Status = constants.InstallPending; r.SHA256 = strings.Repeat("c", 64) },
-			history: func(r *Receipt) {}, wantOwns: true},
-		{name: "pending receipt with history for other bytes", file: true,
-			receipt: func(r *Receipt) { r.Status = constants.InstallPending; r.SHA256 = strings.Repeat("c", 64) },
-			history: func(r *Receipt) { r.SHA256 = strings.Repeat("d", 64) }},
-		{name: "active receipt ignores history", file: true,
-			receipt: func(r *Receipt) { r.SHA256 = strings.Repeat("c", 64) },
+		{name: "empty destination", want: "owned"},
+		{name: "manual copy without receipt", content: installed},
+		{name: "receipt without file", receipt: func(r *Receipt) {}, want: "owned"},
+		{name: "active receipt for the file", content: installed, receipt: func(r *Receipt) {}, want: "owned"},
+		{name: "active receipt for other bytes", content: installed, receipt: func(r *Receipt) { r.SHA256 = other }},
+		{name: "active receipt for another parent", content: installed, receipt: func(r *Receipt) { r.ParentInode++ }},
+		{name: "removed receipt", content: installed, receipt: func(r *Receipt) { r.Status = constants.InstallRemoved }},
+		{name: "removing receipt", content: installed, receipt: func(r *Receipt) { r.Status = constants.InstallRemoving }},
+		{name: "file that is not a kae binary", content: []byte("not kae\n"), receipt: func(r *Receipt) {}},
+		{name: "pending replacement completed", content: installed,
+			receipt: func(r *Receipt) { r.Status = constants.InstallPending }, want: "owned"},
+		{name: "pending interrupted before replacement", content: installed,
+			receipt: func(r *Receipt) { r.Status = constants.InstallPending; r.SHA256 = other; r.ReplacedSHA256 = fileDigest }, want: "owned"},
+		{name: "pending into an empty destination, file appeared", content: installed,
+			receipt: func(r *Receipt) { r.Status = constants.InstallPending; r.SHA256 = other }},
+		{name: "pending replacing other bytes", content: installed,
+			receipt: func(r *Receipt) {
+				r.Status = constants.InstallPending
+				r.SHA256 = other
+				r.ReplacedSHA256 = strings.Repeat("c", 64)
+			}},
+		{name: "unrelated old active history", content: installed,
+			receipt: func(r *Receipt) { r.Status = constants.InstallPending; r.SHA256 = other },
 			history: func(r *Receipt) {}},
+		{name: "history from another parent", content: installed,
+			receipt: func(r *Receipt) { r.SHA256 = other },
+			history: func(r *Receipt) { r.ParentInode++ }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root, r := testReceipt(t)
-			r.SHA256 = installedDigest
-			if tc.file {
-				mode := tc.mode
-				if mode == 0 {
-					mode = 0o755
-				}
-				if err := os.WriteFile(r.Destination, installed, mode); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Chmod(r.Destination, mode); err != nil {
+			r.SHA256 = fileDigest
+			if tc.content != nil {
+				if err := os.WriteFile(r.Destination, tc.content, 0o755); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -287,14 +292,60 @@ func TestStablePlacementOwnership(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			err := verifyOwnedDestination(root, r.Destination, r.ParentDevice, r.ParentInode, digestOf)
-			if tc.wantOwns != (err == nil) {
-				t.Fatalf("ownership = %v; want owned %v", err, tc.wantOwns)
+			current, err := Load(root, r.Destination)
+			present := err == nil
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			replaced, err := ownedDestination(current, present, r.Destination, r.ParentDevice, r.ParentInode, digestOf)
+			if (tc.want == "owned") != (err == nil) {
+				t.Fatalf("ownership = %v; want %s", err, tc.want)
 			}
 			if err != nil && !errors.Is(err, ErrDestinationNotOwned) {
 				t.Fatalf("refusal is not an ownership refusal: %v", err)
 			}
+			if err == nil && tc.content != nil && replaced != fileDigest {
+				t.Fatalf("replaced digest %q; want the owned file's", replaced)
+			}
 		})
+	}
+}
+
+// Contract: replaced_sha256 is accepted only on a pending receipt and is
+// cleared when the replacement is finalized.
+func TestReplacedDigestLifecycle(t *testing.T) {
+	root, r := testReceipt(t)
+	for _, tc := range []struct {
+		name, status, replaced string
+		ok                     bool
+	}{
+		{name: "pending", status: constants.InstallPending, replaced: strings.Repeat("a", 64), ok: true},
+		{name: "active", status: constants.InstallActive, replaced: strings.Repeat("a", 64)},
+		{name: "malformed", status: constants.InstallPending, replaced: "A"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			next := r
+			next.Status, next.ReplacedSHA256 = tc.status, tc.replaced
+			if err := save(root, next); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(root, r.Destination); (err == nil) != tc.ok {
+				t.Fatalf("load = %v; want ok %v", err, tc.ok)
+			}
+		})
+	}
+	pending := r
+	pending.Status, pending.ReplacedSHA256 = constants.InstallPending, strings.Repeat("a", 64)
+	var stored []Receipt
+	got, err := recordReplacement(root, pending, []byte("replacement binary"), func(root string, next Receipt) error {
+		stored = append(stored, next)
+		return save(root, next)
+	})
+	if err != nil || got.ReplacedSHA256 != "" || got.Status != constants.InstallActive {
+		t.Fatalf("finalized receipt %+v, %v", got, err)
+	}
+	if len(stored) != 2 || stored[0].ReplacedSHA256 != pending.ReplacedSHA256 || stored[1].ReplacedSHA256 != "" {
+		t.Fatalf("stored transitions %+v", stored)
 	}
 }
 

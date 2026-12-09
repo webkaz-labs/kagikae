@@ -83,14 +83,21 @@ including a removed or interrupted record. Multiple destinations have independen
 records; changing the state root does not rediscover receipts in another root.
 These records are bookkeeping, not authenticated provenance or deletion consent.
 
-`kae __install --expected-sha256 HEX` is a stable placement. Under the
-installation lock it replaces only an absent destination or a file whose digest
-a receipt for the same destination and parent directory owns. Either the current
-record is `active` or `installing`, or the current record is `installing` and
-an `active` history record matches; the latter is an install interrupted
-before replacement. The staged bytes must match the digest the caller has
-already authenticated; this mode does not verify signatures. Refusals exit 10
-before any record, history or file is written. Plain `__install` keeps
+An `installing` record also carries `replaced_sha256` when it replaces an
+owned kae binary: that binary's digest. Finalizing to `active` removes it, and
+`Load` refuses it on any other status.
+
+`kae __install --expected-sha256 HEX` is a stable placement through the same
+transaction. Under the installation lock it replaces only an absent
+destination or a kae binary the current record owns for the same destination
+and parent directory: an `active` record for its digest, or an `installing`
+record whose `sha256` (replacement done) or `replaced_sha256` (interrupted
+before replacement) is its digest. History records are not ownership. The
+staged bytes must match the digest the caller has already authenticated; this
+mode does not verify signatures. Refusals exit 10 before any record, history
+or file is written, and a retry of the active digest, version and source
+writes nothing. When an interrupted record owns neither digest, plain
+`__install` repairs it by replacing the owned file. Plain `__install` keeps
 replacing any owned regular file.
 
 ## Config Schema

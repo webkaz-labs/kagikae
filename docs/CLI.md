@@ -303,7 +303,9 @@ A manual shared switch that applies a Codex account checks the real-home
 managed daemon when its socket exists and the command may restart it. This
 includes `kae use codex side`, `kae use side`, and `kae use -P side` when the
 profile selects Codex and is being applied. Kae waits up to five minutes for
-the threads returned by the daemon to report idle. Under the switch lock it
+the threads returned by the daemon to report idle. Text mode announces the wait
+once after observing active work. The Native overview shows the wait until
+the initial check finishes. Under the switch lock it
 checks the same daemon and its turn status again before creating a backup. If
 the socket was absent, it must still be absent. Hooks, previews, isolated
 switches and `--no-restart` skip both checks.
@@ -4188,6 +4190,27 @@ in the same transaction.
 - All stable reports carry integer `schema_version` (currently `1`).
 - JSON errors: `{"ok": false, "error_code": "<token>", "message": "..."}` on
   stdout with the matching exit code.
+
+## Account operation progress
+
+Callers that launch a single `kae use` or `kae relogin` can read progress
+from a dedicated pipe. Pass its write end to kae as file descriptor 3 with
+`KAE_OPERATION_PROGRESS_FD=3`, then read the pipe while the command runs.
+Each byte reports an observed stage for that invocation.
+
+| Byte | Observed stage |
+|---|---|
+| `0x01` | Waiting for a verified active Codex turn on the shared daemon |
+| `0x02` | Initial Codex turn check finished |
+| `0x03` | Visible Chrome handoff succeeded and login is awaiting approval |
+| `0x04` | The CLI finished waiting on that Chrome login |
+
+The command arguments identify the intended account and scope. Keep the
+operation pending until the normal result arrives. A progress byte neither
+confirms a credential write nor establishes session adoption. Keep reading
+the command's single final JSON report and exit status for its result. A
+command without a usable progress pipe runs normally. No credentials,
+approval URL, or browser contents travel over the pipe.
 
 ## JSON Reports
 

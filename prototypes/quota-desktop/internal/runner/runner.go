@@ -55,6 +55,7 @@ type (
 		BrowserRelogin          bool
 		ReviewedChromeProfile   string
 		IncludeOrdinaryDeadline bool
+		OnOperationStage        func(OperationStage)
 	}
 )
 
@@ -200,7 +201,7 @@ func (h *QuotaHandoff) SwitchCommand(ctx context.Context, request ReadRequest) (
 	cmd.Dir = request.Dir
 	cmd.Env = withoutQuotaHandoff(cmd.Environ())
 	cmd.Env = slices.DeleteFunc(cmd.Env, func(entry string) bool {
-		return strings.HasPrefix(entry, reviewedChromeProfileEnv)
+		return strings.HasPrefix(entry, reviewedChromeProfileEnv) || strings.HasPrefix(entry, operationProgressEnv)
 	})
 	if request.BrowserRelogin && request.ReviewedChromeProfile != "" {
 		cmd.Env = append(cmd.Env, reviewedChromeProfileEnv+request.ReviewedChromeProfile)
@@ -216,10 +217,12 @@ func (h *QuotaHandoff) SwitchCommand(ctx context.Context, request ReadRequest) (
 	if !request.CaptureQuotaHandoff {
 		h = nil
 	}
+	finishStages := attachOperationStages(cmd, request.OnOperationStage)
 	exchange, err := h.start(cmd, true)
 	if err == nil {
 		err = cmd.Wait()
 	}
+	finishStages()
 	receipt := exchange.finish()
 	result := ReadResult{Stdout: out.buffer.Bytes(), Warning: bool(warning), ExitCode: 0}
 	if err != nil {

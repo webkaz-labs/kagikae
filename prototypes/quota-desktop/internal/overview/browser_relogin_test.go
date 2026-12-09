@@ -818,14 +818,28 @@ func TestOverviewAccountKeyBrowserRelogin(t *testing.T) {
 			requests := make(chan runner.ReadRequest, 4)
 			target := fmt.Sprintf(`"schema_version":1,"tool":%q,"account":"side","scope":"shared-config"`, tool)
 			attempts := 0
+			browserRelease := make(chan struct{}, 2)
 			a := switchApp(t, func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 				requests <- req
+				if req.OnOperationStage != nil && attempts == 0 {
+					req.OnOperationStage(runner.OperationChromeApprovalPending)
+				}
 				switch {
 				case slices.Contains(req.Args, "--dry-run"):
 					return runner.ReadResult{Stdout: []byte(`{` + target +
 						`,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_present"},"chrome_review_id":"` +
 						fixtureChromeReview + `"}`)}, nil
 				case tool == "codex" && !slices.Contains(req.Args, "--browser-login"):
+					for step := range 2 {
+						select {
+						case <-ctx.Done():
+							return runner.ReadResult{}, ctx.Err()
+						case <-browserRelease:
+						}
+						if step == 0 && req.OnOperationStage != nil {
+							req.OnOperationStage(runner.OperationChromeApprovalFinished)
+						}
+					}
 					return runner.ReadResult{Stdout: []byte(`{` + target + `,"status":"prepared","prepared_id":"` + approvalID + `"}`)}, nil
 				}
 				attempts++
@@ -897,8 +911,13 @@ func TestOverviewAccountKeyBrowserRelogin(t *testing.T) {
 			}
 			view.Key(0, ui.KeyEnter)
 			expect(true, fixtureChromeReview, args...)
-			if !view.Focused(a.text("reloginBrowserCancel")) || !view.HasText(a.text("reloginBrowserUpdating")) || a.CanQuit() {
-				t.Fatal("approval did not expose busy progress and Cancel", view.Texts())
+			if !view.Focused(a.text("reloginBrowserCancel")) || !view.HasText(a.text("reloginBrowserUpdating")) ||
+				view.HasText(a.text("reloginBrowserWaiting")) || a.CanQuit() {
+				t.Fatal("update advertised Chrome approval before the CLI opened it", view.Texts())
+			}
+			publish()
+			if !view.HasText(a.text("reloginBrowserWaiting")) || !view.Focused(a.text("reloginBrowserCancel")) {
+				t.Fatal("confirmed Chrome handoff did not update progress and keep Cancel focused", view.Texts())
 			}
 			if tool == "claude" {
 				view.Key(0, ui.KeyEnter)
@@ -913,6 +932,12 @@ func TestOverviewAccountKeyBrowserRelogin(t *testing.T) {
 				view.Key(0, ui.KeyEnter)
 				expect(true, fixtureChromeReview, args...)
 			} else {
+				browserRelease <- struct{}{}
+				publish()
+				if !view.HasText(a.text("reloginBrowserUpdating")) || view.HasText(a.text("reloginBrowserWaiting")) {
+					t.Fatal("Chrome guidance remained after approval finished", view.Texts())
+				}
+				browserRelease <- struct{}{}
 				publish()
 				preparedArgs := append(args, "--browser-login", "apply:"+approvalID)
 				expect(true, "", preparedArgs...)
@@ -1158,6 +1183,47 @@ func TestBrowserReloginDistinguishesUnknownOwnership(t *testing.T) {
 	got := decodeBrowserRelogin(row, "verify", raw, nil)
 	if got.status != "reloginBrowserOwnerUnknown" || got.key != row.key() || got.profile != "" || got.preservation != "" {
 		t.Fatalf("unexpected unverified ownership result: %+v", got)
+	}
+}
+
+// MyGo publishes synchronously on its main thread. A quit on that thread
+// must still be able to join the CLI even when its approval update is queued.
+func TestBrowserReloginQuitDoesNotWaitForChromeProgressPublisher(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	entered := make(chan struct{}, 2)
+	release := make(chan struct{})
+	defer close(release)
+	a := switchApp(t, func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		req.OnOperationStage(runner.OperationChromeApprovalPending)
+		<-ctx.Done()
+		return runner.ReadResult{}, ctx.Err()
+	})
+	a.Publish = func(func()) {
+		entered <- struct{}{}
+		<-release
+	}
+	a.managementSection = managementAccount
+	a.ManagementTool = "claude"
+	a.ManagementAccount = "claude/side"
+	a.managementReloginGuide = true
+	a.managementOrigin = reloginGuidePrefix + "claude/side"
+	a.startBrowserRelogin(Account{Tool: "claude", Name: "side"}, "verify")
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Chrome progress did not reach the publisher")
+	}
+	done := make(chan struct{})
+	go func() {
+		a.Close()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("closing waited for Chrome progress publication")
 	}
 }
 

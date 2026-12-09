@@ -27,12 +27,9 @@ func runClaudeBrowserVerification(ctx context.Context, app *App, opts commonOpts
 		return finish(opts, err)
 	}
 	defer lease.Release()
-	var onHandoff func()
-	if opts.Format != formatJSON {
-		onHandoff = func() { infof("Approve the Claude login in the selected Chrome profile.") }
-	}
+	ctx = browserHandoffContext(ctx, opts.Format)
 	profile := app.reloginChromeProfile(constants.ToolClaude, name)
-	status, err := app.verifyClaudeBrowserRelogin(ctx, name, profile, claude.VerifyBrowserLogin, true, onHandoff, nil, nil)
+	status, err := app.verifyClaudeBrowserRelogin(ctx, name, profile, claude.VerifyBrowserLogin, true, nil, nil, nil)
 	if errors.Is(err, headlessReloginHandoff{}) {
 		switch {
 		case ctx.Err() != nil:
@@ -40,7 +37,7 @@ func runClaudeBrowserVerification(ctx context.Context, app *App, opts commonOpts
 		case !app.reloginProfileStillSelected(profile):
 			err = reloginChromeProfileUnavailable(constants.ToolClaude, name, profile)
 		default:
-			status, err = app.verifyClaudeBrowserRelogin(ctx, name, profile, claude.VerifyBrowserLogin, false, onHandoff, nil, nil)
+			status, err = app.verifyClaudeBrowserRelogin(ctx, name, profile, claude.VerifyBrowserLogin, false, nil, nil, nil)
 		}
 	}
 	if err != nil {
@@ -87,15 +84,21 @@ func (app *App) verifyClaudeBrowserRelogin(ctx context.Context, name string, pro
 	if reviewed != nil && !reviewed(ctx) || scheduled != nil && !scheduled.authorize(ctx) {
 		return "", errReviewedChromeProfileChanged()
 	}
+	if onHandoff == nil && browserHandoffText(ctx) {
+		onHandoff = func() { infof("Approve the Claude login in the selected Chrome profile.") }
+	}
+	approval := &chromeApprovalWait{ctx: ctx}
 	identity, err := run(ctx, binary, app.Env, func(ctx context.Context, url string) error {
 		opened = true
 		if scheduled != nil {
 			browserErr = app.openScheduledReloginChrome(ctx, profile, url, scheduled)
 		} else {
-			browserErr = app.openReloginChrome(ctx, profile, url, headless, reviewed, onHandoff)
+			browserErr = app.openReloginChrome(ctx, profile, url, headless, reviewed, approval.opened(onHandoff))
 		}
 		return browserErr
 	})
+	// The official login returned; its result is handled from here.
+	approval.finish()
 	if errors.Is(err, claude.ErrBrowserLoginVersion) {
 		return "", errf(constants.ExitUnsupported, "%v", l10n.Of(err)).
 			withReason(constants.ReloginReasonBrowserVersionUnsupported)

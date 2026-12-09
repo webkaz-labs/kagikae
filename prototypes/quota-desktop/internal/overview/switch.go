@@ -72,6 +72,10 @@ func (target switchTarget) managedRestart() bool {
 }
 
 func (s *Switcher) execute(ctx context.Context, target switchTarget, preview bool) switchOutcome {
+	return s.executeWithStages(ctx, target, preview, nil)
+}
+
+func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, preview bool, onStage func(runner.OperationStage)) switchOutcome {
 	if !target.eligible() {
 		return switchOutcome{Target: target, Preview: preview}
 	}
@@ -96,6 +100,7 @@ func (s *Switcher) execute(ctx context.Context, target switchTarget, preview boo
 		Dir:                 filepath.Dir(s.binary),
 		Args:                args,
 		CaptureQuotaHandoff: !preview && target.Tool == "codex",
+		OnOperationStage:    onStage,
 	})
 	result.Warning = raw.Warning
 	if err != nil || ctx.Err() != nil || len(raw.Stdout) > 1<<20 {
@@ -328,6 +333,7 @@ func (a *App) applySwitchPlan(inline bool) {
 		a.CloseActivity()
 	}
 	a.switchRunningTarget = target
+	a.switchStage = 0
 	a.switchResult = nil
 	a.invalidateSwitchPreview()
 	if a.quickSwitchTarget != nil && !inline {
@@ -359,6 +365,20 @@ func (a *App) applySwitchPlan(inline bool) {
 		row.Forecasts = nil
 	}
 	switcher, collector, publish, sessionDone := a.Switcher, a.Collector, a.Publish, a.sessionDone
+	var onStage func(runner.OperationStage)
+	if target.managedRestart() && target.Restart {
+		version := a.quotaSwitchVersion
+		onStage = func(stage runner.OperationStage) {
+			if stage != runner.CodexTurnWaiting && stage != runner.CodexTurnChecked {
+				return
+			}
+			publish(func() {
+				if !a.closed && a.switchApplying && a.quotaSwitchVersion == version {
+					a.switchStage = stage
+				}
+			})
+		}
+	}
 	go func() {
 		if sessionDone != nil {
 			<-sessionDone
@@ -366,7 +386,7 @@ func (a *App) applySwitchPlan(inline bool) {
 		if collector != nil {
 			collector.WaitStopped()
 		}
-		result := switcher.execute(context.Background(), target, false)
+		result := switcher.executeWithStages(context.Background(), target, false, onStage)
 		publish(func() {
 			if a.closed {
 				return

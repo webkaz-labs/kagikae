@@ -1,6 +1,10 @@
 package overview
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
+)
 
 const (
 	switchPreviewKey         = "switch-preview"
@@ -191,6 +195,18 @@ func (a *App) switchOperationView(c *ui.Context) {
 	a.switchOperation(c, false, &a.managementFocusTarget)
 }
 
+func (a *App) switchStageLabel(fallback string) string {
+	if a.switchRunningTarget.Restart && a.switchRunningTarget.managedRestart() {
+		switch a.switchStage {
+		case runner.CodexTurnWaiting:
+			return "switchWaitingTurns"
+		case 0:
+			return "switchCheckingTurns"
+		}
+	}
+	return fallback
+}
+
 func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *string) {
 	t := c.Theme()
 	status := func(label string) ui.Element {
@@ -201,11 +217,7 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 		return n
 	}
 	if a.switchApplying {
-		label := "switchApplying"
-		if a.switchRunningTarget.Restart && a.switchRunningTarget.managedRestart() {
-			label = "switchCheckingTurns"
-		}
-		status(label).Bold()
+		status(a.switchStageLabel("switchApplying")).Bold()
 	}
 	var operation *switchTarget
 	if a.switchApplying {

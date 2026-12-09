@@ -44,6 +44,7 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
+	ctx = browserHandoffContext(ctx, opts.Format)
 	if err := app.reloginManagedClaude(ctx, name, stage, app.allowsManagedChromeEnrollment(opts)); err != nil {
 		return finish(opts, err)
 	}

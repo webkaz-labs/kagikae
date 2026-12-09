@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +116,17 @@ func TestRunnerProcess(t *testing.T) {
 			os.Exit(2)
 		}
 		fmt.Fprint(os.Stdout, dir)
+	case "operation-stages":
+		if runtime.GOOS != "windows" {
+			if os.Getenv("KAE_OPERATION_PROGRESS_FD") != "3" {
+				os.Exit(2)
+			}
+			stage := os.NewFile(3, "stages")
+			_, _ = stage.Write([]byte{1, 2})
+			_ = stage.Close()
+		}
+		fmt.Fprint(os.Stderr, "private diagnostic", string([]byte{1, 2}))
+		fmt.Fprint(os.Stdout, `{"ok":true}`)
 	case "small":
 		fmt.Fprint(os.Stdout, "safe output")
 	case "large":
@@ -197,14 +209,27 @@ func TestSwitchCommandRetainsOutcomeWithoutReadCancellation(t *testing.T) {
 		name string
 		code int
 		fail bool
-	}{{"failure-json", 10, false}, {"large", 0, true}, {"cwd", 0, false}, {"cancel", -1, true}} {
+	}{{"operation-stages", 0, false}, {"failure-json", 10, false}, {"large", 0, true}, {"cwd", 0, false}, {"cancel", -1, true}} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			if test.name == "cancel" {
 				cancel()
 			}
-			result, err := SwitchCommand(ctx, ReadRequest{Binary: exe, Dir: dir, Args: []string{"-test.run=^TestRunnerProcess$", "--", "quota-runner", test.name}})
+			var stages []OperationStage
+			result, err := SwitchCommand(ctx, ReadRequest{
+				Binary: exe, Dir: dir, Args: []string{"-test.run=^TestRunnerProcess$", "--", "quota-runner", test.name},
+				OnOperationStage: func(s OperationStage) { stages = append(stages, s) },
+			})
+			if test.name == "operation-stages" {
+				var wantStages []OperationStage
+				if runtime.GOOS != "windows" {
+					wantStages = []OperationStage{CodexTurnWaiting, CodexTurnChecked}
+				}
+				if !result.Warning || string(result.Stdout) != `{"ok":true}` || !slices.Equal(stages, wantStages) {
+					t.Fatalf("stage channel or output separation: stages=%v result=%v", stages, result)
+				}
+			}
 			if (err != nil) != test.fail || result.ExitCode != test.code {
 				t.Fatalf("code=%d err=%v", result.ExitCode, err)
 			}

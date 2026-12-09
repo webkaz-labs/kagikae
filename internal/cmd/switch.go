@@ -164,10 +164,11 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 				return nil, errUncapturedWithRemedy(target.Tool, target.Account)
 			}
 		}
-		turnPeer, err = app.waitForCodexTurns(ctx)
+		turnPeer, err = app.waitForCodexTurns(ctx, opts.Format != formatJSON)
 		if err != nil {
 			return nil, err
 		}
+		reportOperationStage(ctx, codexTurnChecked)
 	}
 	return buildSwitchTargets(ctx, app, opts, targets, profileName, turnPeer)
 }

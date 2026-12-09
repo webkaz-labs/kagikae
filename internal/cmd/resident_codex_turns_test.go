@@ -28,16 +28,18 @@ func TestUseCodexWaitsForObservedTurnsBeforeSwitch(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		target string
+		human  bool
 	}{
 		{name: "account", target: constants.ToolCodex},
 		{name: "profile", target: "all"},
 		{name: "bare profile"},
+		{name: "text", target: constants.ToolCodex, human: true},
 	} {
-		t.Run(tc.name, func(t *testing.T) { testUseCodexWaitsForObservedTurns(t, tc.target) })
+		t.Run(tc.name, func(t *testing.T) { testUseCodexWaitsForObservedTurns(t, tc.target, tc.human) })
 	}
 }
 
-func testUseCodexWaitsForObservedTurns(t *testing.T, target string) {
+func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human bool) {
 	t.Helper()
 	f := newResidentFixture(t)
 	f.app.codexTurnPollInterval = time.Millisecond
@@ -67,31 +69,47 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string) {
 	})
 	f.stubRestart(t, f.restartTo(t))
 
+	var stages []operationStage
+	ctx := context.WithValue(t.Context(), operationStageKey{}, func(stage operationStage) {
+		stages = append(stages, stage)
+	})
 	code, stdout, stderr := captureBoth(t, func() int {
 		opts := commonOpts{Format: formatJSON}
-		if target == "" {
-			return runUseBare(t.Context(), f.app, opts, false, "main", false)
+		if human {
+			opts.Format = formatText
 		}
-		return runSwitch(t.Context(), f.app, opts, target, "main")
+		if target == "" {
+			return runUseBare(ctx, f.app, opts, false, "main", false)
+		}
+		return runSwitch(ctx, f.app, opts, target, "main")
 	})
 	mustExit(t, constants.ExitOK, code, stdout+stderr)
-	var report switchReport
-	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
-		t.Fatal(err)
-	}
-	adoptionUnverified := false
-	for _, result := range report.Results {
-		if result.Tool == constants.ToolCodex {
-			adoptionUnverified = result.Applied && result.SessionAdoption == constants.SwitchSessionAdoptionUnverified
+	if !human {
+		var report switchReport
+		if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+			t.Fatal(err)
+		}
+		adoptionUnverified := false
+		for _, result := range report.Results {
+			if result.Tool == constants.ToolCodex {
+				adoptionUnverified = result.Applied && result.SessionAdoption == constants.SwitchSessionAdoptionUnverified
+			}
+		}
+		if !adoptionUnverified {
+			t.Fatal("the Codex restart report did not distinguish the applied default from session adoption")
 		}
 	}
-	if !adoptionUnverified {
-		t.Fatal("the Codex restart report did not distinguish the applied default from session adoption")
+	if !reflect.DeepEqual(stages, []operationStage{codexTurnWaiting, codexTurnChecked}) {
+		t.Fatalf("operation stages: %v", stages)
 	}
 	if earlyWrite.Load() || reads.Load() != 3 || f.liveAccountID(t) != residentMain || f.restartCount() != 1 {
 		t.Fatalf("switch sequence: early write %v, reads %d, restarts %d", earlyWrite.Load(), reads.Load(), f.restartCount())
 	}
-	if strings.Count(stderr, "Waiting for active Codex turns") != 1 || strings.Contains(stdout+stderr, "CONTENT-CANARY") ||
+	wantNotes := 0
+	if human {
+		wantNotes = 1
+	}
+	if strings.Count(stderr, "Waiting for active Codex turns") != wantNotes || strings.Contains(stdout+stderr, "CONTENT-CANARY") ||
 		strings.Contains(stdout+stderr, "fixture-thread") {
 		t.Fatalf("unexpected output:\n%s\n%s", stdout, stderr)
 	}

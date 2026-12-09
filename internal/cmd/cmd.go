@@ -39,8 +39,9 @@ const (
 
 // Root dispatches the command line.
 func Root(args []string) int {
+	ctx, closeProgress := operationStageContext(context.Background())
+	defer closeProgress()
 	selectLanguage(args)
-	ctx := context.Background()
 	if code, ok := claudeBrowserRequest(ctx, args); ok {
 		return code
 	}

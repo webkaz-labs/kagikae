@@ -125,6 +125,12 @@ func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, ru
 	}
 	defer lease.Release()
 	opened := false
+	approval := &chromeApprovalWait{ctx: ctx}
+	handoff := approval.opened(func() {
+		if browserHandoffText(ctx) {
+			infof("Approve the Codex login in the selected Chrome profile.")
+		}
+	})
 	opener := func(ctx context.Context, url string, headless bool) error {
 		opened = true
 		if !profileCurrent(ctx) {
@@ -135,9 +141,7 @@ func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, ru
 			scheduled.authorize = func(ctx context.Context) bool { return opts.scheduled.authorize(ctx) && profileCurrent(ctx) }
 			return app.openScheduledReloginChrome(ctx, profile, url, &scheduled)
 		}
-		return app.openReloginChrome(ctx, profile, url, headless, profileCurrent, func() {
-			infof("Approve the Codex login in the selected Chrome profile.")
-		})
+		return app.openReloginChrome(ctx, profile, url, headless, profileCurrent, handoff)
 	}
 	attempt := func(headless bool) (codex.OfficialQuotaPrincipal, []byte, error) {
 		return runIsolatedCodexLogin(ctx, binary, app.Env.Getenv("PATH"), opts.stage, func(ctx context.Context, binary, workdir string, env []string) (codex.OfficialQuotaPrincipal, error) {
@@ -157,6 +161,8 @@ func (app *App) codexBrowserRelogin(ctx context.Context, name, binary string, ru
 				browserErr = opener(ctx, url, headless)
 				return browserErr
 			})
+			// The official login returned; its result is handled from here.
+			approval.finish()
 			if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
 				return principal, err
 			}

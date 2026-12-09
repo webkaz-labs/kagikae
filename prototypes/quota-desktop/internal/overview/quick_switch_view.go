@@ -256,10 +256,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 	status, action := "", "quickSwitchViewResult"
 	var completed *switchOutcome
 	if a.switchApplying {
-		target, status, action = a.switchRunningTarget, "quickSwitchRunning", "quickSwitchViewProgress"
-		if target.Restart && target.managedRestart() {
-			status = "switchCheckingTurns"
-		}
+		target, status, action = a.switchRunningTarget, a.switchStageLabel("quickSwitchRunning"), "quickSwitchViewProgress"
 	} else if result := a.switchResult; result != nil {
 		completed = result
 		target, status = result.Target, "quickSwitchUnconfirmed"

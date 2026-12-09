@@ -34,6 +34,7 @@ type browserRelogin struct {
 	profileReviewed, approvalPending         bool
 	dedicatedMissing, prepareOnRelogin       bool
 	claudeApplySupported                     bool
+	stage                                    runner.OperationStage
 	// runningServer records the CLI's confirmation that the running Codex
 	// server loaded the applied login. Later requests remain unverified.
 	runningServer bool
@@ -190,7 +191,26 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 		*focus = browserCancelFocus
 	}
 	go func() {
-		raw, err := switcher.run(ctx, runner.ReadRequest{Binary: switcher.binary, Dir: filepath.Dir(switcher.binary), Args: args, BrowserRelogin: mode != "preview", ReviewedChromeProfile: chromeReview})
+		request := runner.ReadRequest{
+			Binary: switcher.binary, Dir: filepath.Dir(switcher.binary), Args: args,
+			BrowserRelogin: mode != "preview", ReviewedChromeProfile: chromeReview,
+		}
+		switch mode {
+		case "apply", browserApplyClaude, "verify":
+			request.OnOperationStage = func(stage runner.OperationStage) {
+				if stage != runner.OperationChromeApprovalPending && stage != runner.OperationChromeApprovalFinished {
+					return
+				}
+				// Close joins the login on the UI thread. The worker must be
+				// able to finish while the UI publication is waiting for it.
+				go publish(func() {
+					if !a.closed && a.browserRelogin == state && !state.stopping && stage > state.stage {
+						state.stage = stage
+					}
+				})
+			}
+		}
+		raw, err := switcher.run(ctx, request)
 		result := decodeBrowserRelogin(row, mode, raw, err)
 		if mode == browserApplyPrepared {
 			result.preparedID = preparedID
@@ -530,9 +550,11 @@ func (a *App) browserReloginHeader(c *ui.Context) {
 }
 
 func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin, focus *string) {
-	key := "reloginBrowserWaiting"
+	key := "reloginBrowserCheckingTemporary"
 	if action.stopping {
 		key = "reloginBrowserStopping"
+	} else if action.stage == runner.OperationChromeApprovalPending {
+		key = "reloginBrowserWaiting"
 	} else if action.mode == browserSetup {
 		key = "reloginBrowserOpeningSetup"
 	} else if action.mode == "apply" || action.mode == browserApplyClaude {

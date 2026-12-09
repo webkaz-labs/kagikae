@@ -61,6 +61,7 @@ func cmdRelogin(ctx context.Context, args []string, newApp func(string) *App) in
 	if parsed.NArg() != 0 {
 		return finish(opts, errf(constants.ExitUsage, "unexpected relogin arguments after --"))
 	}
+	ctx = browserHandoffContext(ctx, opts.Format)
 	if renewManaged {
 		if watch || due || setupBrowser || deviceCode || verifyBrowser || automatic != nil || browserLogin != nil || scope != nil ||
 			len(positionals) != 2 || positionals[0] != constants.ToolClaude || !config.ValidFileName(positionals[1]) ||

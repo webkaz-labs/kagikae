@@ -261,6 +261,61 @@ func testSwitchShowsTypedCodexTurnRefusal(t *testing.T, reason string) {
 	}
 }
 
+func TestManagedSwitchWaitRequiresCLIObservation(t *testing.T) {
+	updates := make(chan func(), 8)
+	started := make(chan func(runner.OperationStage), 1)
+	release := make(chan struct{})
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		started <- request.OnOperationStage
+		<-release
+		return runner.ReadResult{Stdout: []byte(switchJSON(false, true))}, nil
+	})
+	a.Reader = nil
+	a.Publish = func(fn func()) { updates <- fn }
+	a.setSwitchRestart(true)
+	target, ok := a.switchTarget()
+	if !ok || !target.Restart {
+		t.Fatal("missing managed target")
+	}
+	a.switchPlan = &switchOutcome{Target: target, Confirmed: true, Preview: true}
+	a.applySwitch()
+	notify := <-started
+	if notify == nil {
+		t.Fatal("no stage channel")
+	}
+	view := ui.NewTester(func(c *ui.Context) { a.switchOperation(c, false, nil) }, 450, 420)
+	if !view.HasText(a.text("switchCheckingTurns")) {
+		t.Fatal(view.Texts())
+	}
+	for _, step := range []struct {
+		stage runner.OperationStage
+		label string
+	}{{runner.CodexTurnWaiting, "switchWaitingTurns"}, {runner.CodexTurnChecked, "switchApplying"}} {
+		notify(step.stage)
+		receiveUpdate(t, updates)()
+		view.Frame()
+		if !view.HasText(a.text(step.label)) {
+			t.Fatal(view.Texts())
+		}
+	}
+	notify(runner.CodexTurnWaiting)
+	late := receiveUpdate(t, updates)
+	close(release)
+	receiveUpdate(t, updates)()
+	late()
+	view.Frame()
+	if a.switchApplying || view.HasText(a.text("switchWaitingTurns")) || !view.HasText(a.text("switchApplied")) {
+		t.Fatal(view.Texts())
+	}
+}
+
 func TestSwitchPreviewAndApplyLifetime(t *testing.T) {
 	t.Run("tracks progress and result", func(t *testing.T) { testSwitchPreviewAndApplyLifetime(t, false) })
 	t.Run("respects moved focus", func(t *testing.T) { testSwitchPreviewAndApplyLifetime(t, true) })

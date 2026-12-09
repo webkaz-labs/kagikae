@@ -25,7 +25,7 @@ type codexTurnPeer struct {
 
 // waitForCodexTurns records the real-home daemon before switch credential reads
 // are cached. The transaction checks the same endpoint again before writing.
-func (app *App) waitForCodexTurns(parent context.Context) (*codexTurnPeer, error) {
+func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTurnPeer, error) {
 	parent, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	limit := app.codexTurnWaitTimeout
@@ -78,7 +78,10 @@ func (app *App) waitForCodexTurns(parent context.Context) (*codexTurnPeer, error
 			return peer, codexTurnWaitError(ctx)
 		}
 		if !waiting {
-			notef("Waiting for active Codex turns to finish before switching.")
+			reportOperationStage(ctx, codexTurnWaiting)
+			if human {
+				notef("Waiting for active Codex turns to finish before switching.")
+			}
 			waiting = true
 		}
 		timer := time.NewTimer(interval)

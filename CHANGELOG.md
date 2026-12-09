@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The menu-bar app distinguishes a verified Codex turn wait from a Chrome
+  approval wait. Account operations can report stages on an opt-in pipe
+  while keeping the final JSON report unchanged.
+
 - `kae quota pick --explain` names each account's required and limiting
   windows and, for exhausted accounts, when their exhausted windows reset.
   Without an eligible account, the report returns the earliest future recheck

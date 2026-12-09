@@ -87,6 +87,7 @@ type App struct {
 	managementSwitchMode             switchMode
 	switchPlan, switchResult         *switchOutcome
 	switchRunningTarget              switchTarget
+	switchStage                      runner.OperationStage
 	switchPreviewing, switchApplying bool
 	switchCancel                     context.CancelFunc
 	switchGeneration                 uint64

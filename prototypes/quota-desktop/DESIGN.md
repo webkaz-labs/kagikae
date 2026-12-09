@@ -489,6 +489,9 @@ Acceptance checks:
   A verified pending browser approval is surfaced on the matching account row.
   The confirmed guide offers **Continue in Chrome** for a pending approval.
   It opens the reviewed profile only after the user's action.
+  During the operation, ask for approval in Chrome only after the CLI reports
+  the visible handoff. After the CLI finishes waiting on Chrome, show the
+  update in progress until its final result arrives.
   A prepared Codex approval carries the binding through its separate apply step.
   Keep the primary control's focus through the pending status and the next
   decision. Held Enter or Space must not cross from review into approval.
@@ -1119,7 +1122,8 @@ always use `Restart=false` and `--no-restart`, including when management retains
 a Codex restart choice. Use the effective target for policy text and Apply
 descriptions. Do not rewrite old preview or operation targets to make them match.
 For a managed Codex restart, Apply shows that it is checking turns before
-switching. The CLI can refuse before writing if its turn observation fails
+switching. When the CLI verifies an active turn, show the wait until the initial
+check finishes, then show the switch in progress. The CLI can refuse before writing if its turn observation fails
 or times out. The result uses the typed CLI reason and offers another attempt
 after the turn finishes. See [the CLI switch contract](../../docs/CLI.md#kae-use-semantics)
 for the limits of this observation.

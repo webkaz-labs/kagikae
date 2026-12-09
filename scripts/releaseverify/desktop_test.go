@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -68,12 +69,16 @@ type desktopCase struct {
 	archive  []byte
 	unlinked bool
 	tamper   bool
-	want     string
+	// other names another archive; digest replaces the verified digest.
+	other, digest string
+	want          string
 }
 
-// Contract: the Desktop pairing check accepts only a bundle whose kae helper is
-// the darwin/arm64 archive's exact binary, with linked helper digests, the
-// release version and no local install metadata.
+// Contract: from private snapshots of an archive matching a verified digest and
+// a link-free app, the Desktop pairing check accepts only a bundle whose kae
+// helper is the archive's exact binary, whose main executable contains each
+// helper's SHA-256 literal, with the release version and no local install
+// metadata.
 func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("the Desktop app check requires macOS")
@@ -102,24 +107,29 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 			_ = os.Remove(filepath.Join(app, "Contents/Helpers/kae"))
 		}, want: "missing bundle helper: kae"},
 		{name: "different CLI bytes", archive: other, want: "differs from the paired CLI"},
-		{name: "unlinked kae digest", unlinked: true, want: "missing the digest for kae"},
-		// codesign accepts a symlink that stays inside the bundle.
+		{name: "unlinked kae digest", unlinked: true, want: "main executable does not contain the SHA-256 literal of kae"},
+		// Staging copies no links, including ones codesign accepts inside the bundle.
 		{name: "symlinked kae helper", app: func(t *testing.T, app string) {
-			helper := filepath.Join(app, "Contents/Helpers/kae")
-			if err := os.Rename(helper, filepath.Join(app, "Contents/Helpers/codex-index-reader.kae")); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink("codex-index-reader.kae", helper); err != nil {
-				t.Fatal(err)
-			}
-		}, want: "unexpected bundle helper: codex-index-reader.kae"},
-		{name: "kae helper linked to another helper", app: func(t *testing.T, app string) {
 			helper := filepath.Join(app, "Contents/Helpers/kae")
 			_ = os.Remove(helper)
 			if err := os.Symlink("codex-index-reader", helper); err != nil {
 				t.Fatal(err)
 			}
-		}, want: "not a regular executable: kae"},
+		}, want: "app snapshot: entry is not a regular file or directory: Contents/Helpers/kae"},
+		{name: "symlinked app", after: func(t *testing.T, app string) {
+			moved := app + ".real"
+			if err := os.Rename(app, moved); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(moved, app); err != nil {
+				t.Fatal(err)
+			}
+		}, want: "app snapshot: the app is not a directory"},
+		{name: "fifo in app", after: func(t *testing.T, app string) {
+			if err := syscall.Mkfifo(filepath.Join(app, "Contents/Resources.fifo"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, want: "app snapshot: entry is not a regular file or directory: Contents/Resources.fifo"},
 		{name: "symlinked helper directory", after: func(t *testing.T, app string) {
 			helpers := filepath.Join(app, "Contents/Helpers")
 			moved := filepath.Join(filepath.Dir(app), "Helpers")
@@ -129,7 +139,7 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 			if err := os.Symlink(moved, helpers); err != nil {
 				t.Fatal(err)
 			}
-		}, want: "symlinked bundle directory"},
+		}, want: "app snapshot: entry is not a regular file or directory: Contents/Helpers"},
 		{name: "unexpected helper", app: func(t *testing.T, app string) {
 			write(t, filepath.Join(app, "Contents/Helpers/extra"), index, 0o755)
 		}, want: "unexpected bundle helper: extra"},
@@ -139,7 +149,9 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 		{name: "helper changed after signing", after: func(t *testing.T, app string) {
 			write(t, filepath.Join(app, "Contents/Helpers/kae"), other, 0o755)
 		}, want: "nested code is modified"},
-		{name: "archive changed after inspection", tamper: true, want: "checksum"},
+		{name: "archive differs from the verified digest", tamper: true, want: "archive SHA-256 does not match the verified release digest"},
+		{name: "another platform archive", other: "linux", want: "expected the kae_0.25.0_darwin_arm64.tar.gz archive"},
+		{name: "malformed digest", digest: "ABC", want: "64 lowercase hex"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -178,8 +190,20 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 				payload = tc.archive
 			}
 			fixtureArchives(t, assets, desktopTag, "", payload)
+			archive := filepath.Join(assets, archiveName(desktopTag, "darwin", "arm64"))
+			verified, err := os.ReadFile(archive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sum := digest(verified)
+			if tc.digest != "" {
+				sum = tc.digest
+			}
+			if tc.other != "" {
+				archive = filepath.Join(assets, archiveName(desktopTag, tc.other, "amd64"))
+			}
 			if tc.tamper {
-				f, err := os.OpenFile(filepath.Join(assets, archiveName(desktopTag, "darwin", "arm64")), os.O_APPEND|os.O_WRONLY, 0)
+				f, err := os.OpenFile(archive, os.O_APPEND|os.O_WRONLY, 0)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -189,9 +213,9 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 			run := func(name string, args, env []string, cwd string) (string, error) {
 				return commandContext(context.Background(), name, args, env, cwd)
 			}
-			got, err := verifyDesktopPair(desktopTag, repo, assets, app, run)
+			got, err := verifyDesktopPair(desktopTag, sum, archive, app, repo, run)
 			if tc.name == "paired bundle" {
-				if err != nil || got.Status != "success" || got.Desktop == "" {
+				if err != nil || got.Status != "success" || !strings.HasPrefix(got.Desktop, "consistency only:") || got.ArchiveSHA256[archiveName(desktopTag, "darwin", "arm64")] != sum {
 					t.Fatalf("paired bundle refused: %+v, %v", got, err)
 				}
 				return

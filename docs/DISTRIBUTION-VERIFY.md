@@ -89,32 +89,54 @@ version-log contract is `TOOL vVERSION`. It is used by kagikae's Packslip smoke.
 
 ## Desktop app pairing
 
-`go run ./scripts/releaseverify --desktop-pair vX.Y.Z /absolute/assets /absolute/kagikae.app`
+`go run ./scripts/releaseverify --desktop-pair vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app`
 
-This kagikae adapter checks a staged macOS app against the CLI release it
-bundles. Run it on macOS from the repository root after the staged release
-verification above has accepted the asset directory: `checksums.txt` and the
-tag's archives. It rechecks that manifest and the exact member sets, reads
-`kae` from the darwin/arm64 archive with the same archive reader, and passes
-those bytes with the app to `desktop/native/index/verify-bundle.sh --public X.Y.Z`.
+This kagikae adapter is a consistency check between a staged macOS app and the
+CLI archive it bundles. It does not authenticate the archive. Take
+`ARCHIVE_SHA256` from the `archive_sha256` object of a successful
+`go run ./scripts/releaseverify vX.Y.Z`: the checksum manifest that passed
+attestation and Packslip verification in that run's private directory. Run on
+macOS from the repository root.
 
-The script requires a symlink-free bundle whose helpers are only
-`codex-index-reader`, `kae` and the optional `kagikae-topic-helper`. Each helper
-is a regular executable that passes `codesign --verify --strict` and has its
-SHA-256 linked into the main executable. The bundled `kae` must equal the
-archive bytes, `CFBundleShortVersionString` must be the release version, and the
-local install keys `KagikaeLocalInstall`, `KagikaeXDG*` and
-`KagikaeMiseConfigDir` are refused. `desktop/native/index/build.sh` runs the
-same script without `--public` on every build, so a checkout-install bundle
-fails the public check. The check accepts ad-hoc signatures and reads the
-bundle in place; keep it in an owner-only staging directory. It does not verify
-a Developer ID, notarization, the app's provenance or build-machine strings in
-binaries. JSON `status` follows the release verifier above.
+The command copies the archive and the app once into a new owner-only
+directory. Files open without following links, and the app is read through
+`os.Root`, so reads stay inside it even if an entry changes during the copy.
+Links, FIFOs and other non-regular entries are refused, and the copy stops past
+20,000 entries or 1 GiB. Only
+those copies are read afterwards. The archive copy must match
+`ARCHIVE_SHA256` before the shared archive reader extracts `kae` from the
+exact member set. Those bytes and the app copy then go to
+`desktop/native/index/verify-bundle.sh --public X.Y.Z`, which requires:
+
+- only the `codex-index-reader` and `kae` helpers, plus the optional
+  `kagikae-topic-helper`
+- each helper a regular executable that passes `codesign --verify --strict`,
+  and the bundle passing `codesign --verify --deep --strict`
+- the main executable to contain each helper's SHA-256 as a byte literal
+- the bundled `kae` to equal the archive bytes
+- `CFBundleShortVersionString` to be the release version
+- no `KagikaeLocalInstall`, `KagikaeXDG*` or `KagikaeMiseConfigDir` key
+
+The literal check shows only that the digest bytes are present, not which
+variable holds them. The app's startup check of its bundled `kae`
+(`bundlehelper.VerifyKae` against `bundledKaeSHA256`) proves the binding and
+belongs to a separate runtime acceptance with the signing identity, notarization,
+the app's provenance and build-machine strings in binaries. Ad-hoc signatures are
+accepted. `desktop/native/index/build.sh` runs the same script without
+`--public` on every build, so a checkout-install bundle fails the public check.
+JSON `status` follows the release verifier above. A success `desktop` field
+begins with `consistency only:` and restates this scope.
 
 `go test ./scripts/releaseverify -run TestDesktopPair` builds synthetic signed
-bundles with the Apple SDK and checks the paired case and refusals for a
-missing, different, unlinked, symlinked or unexpected helper, local install
-keys, another version, a helper changed after signing and a changed archive.
+bundles with the Apple SDK. It checks the paired case and these refusals:
+
+- a missing, different or unexpected helper, or a missing digest literal
+- a symlinked helper, helper directory or app, and a FIFO
+- local install keys and another version
+- a helper changed after signing
+- an archive that differs from the digest, another platform's archive and a
+  malformed digest
+
 It skips without macOS and the SDK.
 
 ## Ownership

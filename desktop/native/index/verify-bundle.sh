@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Verify a macOS app's helpers against the digests linked into its main
-# executable and, when given, its kae helper against the paired CLI bytes.
+# Verify that a macOS app's main executable contains each helper's SHA-256 as a
+# byte literal and, when given, that its kae helper equals the paired CLI bytes.
+# The literal check does not show which variable holds the digest; the app's
+# startup check of the bundled helpers is its runtime proof.
 # --public VERSION also requires the release version and refuses the
 # checkout-install metadata that build.sh writes for a local install.
 set -euo pipefail
@@ -60,9 +62,9 @@ if [[ -L "$executable" || ! -f "$executable" ]]; then
 fi
 /usr/bin/codesign --verify --deep --strict "$bundle"
 
-require_linked_digest() {
+require_digest_literal() {
   if ! LC_ALL=C /usr/bin/grep -aFq -- "$1" "$executable"; then
-    refuse "main executable is missing the digest for $2"
+    refuse "main executable does not contain the SHA-256 literal of $2"
   fi
 }
 
@@ -86,7 +88,7 @@ for helper in "$bundle/Contents/Helpers/"*; do
   if [[ ! "$helper_digest" =~ ^[a-f0-9]{64}$ ]]; then
     refuse "could not determine the digest of $name"
   fi
-  require_linked_digest "$helper_digest" "$name"
+  require_digest_literal "$helper_digest" "$name"
 done
 shopt -u nullglob dotglob
 if [[ "$found_index" != true ]]; then

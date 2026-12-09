@@ -332,7 +332,8 @@ Claude のアカウント行が表示されていない場合は、専用の項�
 理由を特定できないときは取得に失敗したことを表示します。再試行が失敗しても、前回の記録と
 取得時刻を残します。端末内の記録のみで起動した場合、この操作は表示しません。
 
-To load the account/usage overview automatically, enable resident collection and explicit switch controls:
+For an account and usage overview in a development build, use a CLI built from
+the same checkout as the app:
 
 ```sh
 go run . --kae-binary /absolute/path/to/kae
@@ -998,8 +999,8 @@ Herdr から提供されたセッション参照・状態・作業ディレク�
 working は Codex の活動を検証した状態ではなく、done は作業完了の証明ではなく、
 blocked は承認待ちの判定ではありません。手動の参照であり、自動監視は行いません。
 
-`--kae-binary /absolute/path/to/kae`を指定すると、設定で停止していなければ
-準備完了後に通常は `kae quota watch --include-local-usage --json --refresh-stdin` を 1 つ起動します。
+開発時に `--kae-binary /absolute/path/to/kae` を指定する場合は、アプリと同じ
+チェックアウトからビルドした CLI を使います。設定で停止していなければ、準備完了後に通常は `kae quota watch --include-local-usage --json --refresh-stdin` を 1 つ起動します。
 提供元への通信前に保存済みの記録を受け取り、その後は CLI の間隔で計測します。
 パネルを隠したり管理ウィンドウを閉じたりしても続けます。接続する起動では最初の結果を
 待つ空の一覧を表示し、ボタンを押さずに記録が届きます。初回の取得失敗と正常な空の一覧を

@@ -175,7 +175,7 @@ func TestSwitchFixedContract(t *testing.T) {
 	}
 }
 
-// The detail states unverified adoption once; the session row keeps its guidance.
+// The detail states unverified adoption once, merged with the unobserved session check.
 func assertSessionAdoptionStatedOnce(t *testing.T, a *App, texts []string) {
 	t.Helper()
 	count := func(text string) int {
@@ -197,13 +197,13 @@ func assertSessionAdoptionStatedOnce(t *testing.T, a *App, texts []string) {
 // appliedResult reports the short applied status with its CLI provenance.
 func appliedResult(tt *ui.Tester, a *App) bool {
 	node, ok := tt.AccessByRole(ui.RoleStatus, a.text("switchAppliedResult"))
-	return ok && node.Description == a.text("quickSwitchApplied")
+	return ok && node.Focusable && node.Description == a.text("quickSwitchApplied")
 }
 
 // resultContext reports a completed scope whose requested policy is secondary.
 func resultContext(tt *ui.Tester, scope, policy string) bool {
 	node, ok := tt.Access(scope)
-	return ok && node.Description == policy && !tt.HasText(scope+" · "+policy)
+	return ok && node.Focusable && node.Description == policy && !tt.HasText(scope+" · "+policy)
 }
 
 func TestSwitchResultKeepsObservedOpenSessionGuidance(t *testing.T) {
@@ -267,8 +267,7 @@ func TestSharedSwitchSeparatesOpenSessionAdoption(t *testing.T) {
 				result.SessionAdoptionUnverified = true
 			}
 			detail := ui.NewTester(func(c *ui.Context) { a.switchOperation(c, false, nil) }, 450, 320)
-			adoption := detail.HasText(notice) || detail.HasText(a.text("switchSessionAdoptionCheck"))
-			if !appliedResult(detail, a) || adoption != tc.notice {
+			if !appliedResult(detail, a) || detail.HasText(notice) != tc.notice {
 				t.Fatalf("wrong operation detail: %v", detail.Texts())
 			}
 			if tc.tool == "codex" {

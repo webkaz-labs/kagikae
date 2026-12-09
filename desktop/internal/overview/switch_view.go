@@ -238,6 +238,8 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 	if a.switchApplying {
 		status(a.switchStageLabel("switchApplying")).Bold()
 	}
+	result := a.switchResult
+	applied := !a.switchApplying && result != nil && result.Confirmed && result.Applied && result.Target.Mode == switchShared
 	var operation *switchTarget
 	if a.switchApplying {
 		operation = &a.switchRunningTarget
@@ -253,49 +255,46 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 					heading = a.text("switchLast") + " · " + heading
 				}
 				ui.Text(c, heading).FillWidth().Bold()
-				// The requested policy is an intent; after completion it is secondary
-				// to the reported resident outcomes below.
+				// The requested policy is an intent. After an applied switch the
+				// resident outcomes report its effect, so the policy becomes help.
 				context, policy := a.switchScope(*operation), a.quickSwitchPolicy(*operation)
-				if a.switchApplying {
+				if !applied {
 					context += " · " + policy
 				}
 				scope := ui.Text(c, context).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				if !a.switchApplying {
-					scope.Description(policy).Tooltip(policy)
+				if applied {
+					scope.Description(policy).Tooltip(policy).Focusable()
 				}
 			})
 		})
 	}
-	if result := a.switchResult; result != nil {
+	if result != nil {
 		if reason := switchTurnRefusalLabel(result.ErrorCode); reason != "" {
 			status(reason)
 			return
 		}
-		label := "switchUnknown"
-		if result.Confirmed && result.Applied {
-			label = "switchApplied"
-			if result.Target.Mode == switchIsolated {
-				label = "switchIsolatedApplied"
-			} else if hasReadAction {
-				label = "quickSwitchApplied"
-			}
-		}
-		if label == "switchApplied" || label == "quickSwitchApplied" {
+		switch {
+		case applied:
 			// Lead with the applied credential; the CLI provenance stays in help.
 			report := a.text("quickSwitchApplied")
-			status("switchAppliedResult").Bold().Description(report).Tooltip(report)
-			if label == "switchApplied" {
+			n := status("switchAppliedResult").Bold().Description(report).Tooltip(report)
+			if statusFocus == nil {
+				n.Focusable()
+			}
+			if !hasReadAction {
 				// Without a read action, keep the next check visible.
 				ui.Text(c, a.text("switchAppliedCheck")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
-		} else {
-			status(label)
+		case result.Confirmed && result.Applied:
+			status("switchIsolatedApplied")
+		default:
+			status("switchUnknown")
 		}
 		if !result.Confirmed {
 			a.switchReasonView(c, result.ErrorCode)
 		}
 		if result.Confirmed {
-			a.switchResidentView(c, result, label == "quickSwitchApplied")
+			a.switchResidentView(c, result, applied && hasReadAction)
 		}
 	}
 }

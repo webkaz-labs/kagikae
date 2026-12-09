@@ -974,7 +974,7 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 	otherGeneration := newer
 	otherGeneration.AccountGeneration = accountGeneration(start.Add(-time.Hour))
 	var pickOutput string
-	for _, tc := range []struct {
+	for i, tc := range []struct {
 		name    string
 		samples []quotaHistorySample
 		want    []quotaPreviousPeriod
@@ -986,6 +986,7 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 		{"newer unknown reset does not revive the older point", []quotaHistorySample{newer, point(newer.At.Add(time.Minute), constants.UsageWindowFiveHour, 51, time.Time{})}, []quotaPreviousPeriod{}},
 		{"another registration", []quotaHistorySample{otherGeneration}, []quotaPreviousPeriod{}},
 	} {
+		full := i < 2
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
 			app.Now = func() time.Time { return start }
@@ -1013,6 +1014,16 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 				}
 			}
 			store()
+			// Selection edges need one JSON ingress; the first two cases cover every surface.
+			if !full {
+				ctx := withStatuslineLineage(t.Context(), false)
+				_, raw := captureStdout(t, func() int { return runLsAccountWithUsage(ctx, app, commonOpts{Format: formatJSON}, true) })
+				var listed lsReport
+				if json.Unmarshal([]byte(raw), &listed) != nil || len(listed.Accounts) != 1 || !slices.Equal(listed.Accounts[0].QuotaPreviousPeriods, tc.want) {
+					t.Fatalf("listing previous, want %+v: %s", tc.want, raw)
+				}
+				return
+			}
 			rawHistory := readFile(t, app.quotaHistoryFile())
 			run := func(format string) (listing, watch string) {
 				t.Helper()

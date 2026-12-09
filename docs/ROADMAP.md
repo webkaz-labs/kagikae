@@ -650,29 +650,51 @@ rendering and unit tests.
    updates, focus, themes and package size. Adopt it once the existing journeys
    and packaging checks pass.
 
-Prepare public macOS packaging alongside account workflow work. Keep the
-Packslip CLI installation available and publish a signed, notarized Desktop
-artifact with the matching CLI and validated helper digests. Sign the macOS
-CLI before packaging the same executable in both artifacts. Validate the
-public bundle without checkout-install metadata or build-machine paths. The
+Prepare public macOS packaging alongside account workflow work. The
+published `packslip:` mise install remains the default CLI path; adding a Desktop
+artifact must leave its selection unchanged. Under the Packslip specification, a
+consumer that is not asked for a variant selects only artifacts without one
+([Platform, format, and variant](https://github.com/jdx/packslip/blob/v1.11.5/docs/spec/packslip.md#platform-format-and-variant)).
+The complete Desktop app, with its bundled CLI, is a separate explicit choice.
+Publish a signed, notarized Desktop artifact with the matching CLI and validated
+helper digests. Sign the macOS CLI before packaging the same executable in both
+artifacts. Validate the public bundle without checkout-install metadata or
+build-machine paths. The
 [release-shaped staging build](../desktop/README.md#stage-a-release-bundle) stamps
 the version and omits checkout-install keys. The
 [Desktop app pairing](DISTRIBUTION-VERIFY.md#desktop-app-pairing) consistency
 check covers a staged bundle's CLI bytes against a verified archive digest,
 helper digest literals, version and install keys. Runtime binding, signing
-identity, notarization and build-machine strings remain separate acceptance. Verify a pinned
+identity, notarization and build-machine strings remain separate acceptance.
+
+The primary candidate for the explicit Desktop choice is a pinned
 [mise bootstrap configuration](https://mise.jdx.dev/bootstrap/packages/#use-in-ci)
-with the Packslip tool and a
-[checksummed macOS app declaration](https://mise.jdx.dev/bootstrap/packages/macos-app.html#declare-a-download)
-in one invocation. The entry point needs to target kagikae's resources because
+with a
+[checksummed macOS app declaration](https://mise.jdx.dev/bootstrap/packages/macos-app.html#declare-a-download).
+A dedicated Packslip variant with a `postinstall` command does not meet this
+choice. mise v2026.12.2 unpacks a Packslip artifact into its versioned tool
+directory, which pruning removes. The Packslip code inspected on 2026-12-10
+([backend](https://github.com/jdx/mise/blob/v2026.12.2/src/backend/packslip.rs), [resources](https://github.com/jdx/mise/blob/v2026.12.2/src/packslip.rs),
+[completions](https://github.com/jdx/mise/blob/v2026.12.2/src/packslip/completions.rs)) has no handling for the `app`
+resource kind, so nothing places the app in Applications. On 2026-12-10,
+`mise bootstrap packages apply` from mise 2026.12.2 installed a synthetic ZIP's
+app bundle into an owner-only application directory, keeping its relative links
+and file modes. It placed no CLI, and it refused an application directory below
+the world-writable `/private/tmp`. The entry point needs to target kagikae's
+resources because
 [mise also loads global bootstrap declarations](https://mise.jdx.dev/bootstrap/from-repository.html#bootstrap-project-from).
-Verify the paired executable against its signed digest before placing it at a
-stable path for statusline and renewal jobs. Require an empty destination or a
-verified install receipt before replacing a file. Test that the jobs keep working
-after upgrading and pruning the previous mise tool version. Cover per-user app
-ownership, fresh install, upgrades, existing app and settings preservation, and
-menu-bar launch. Offer the app as a direct download as well. Approve the shipped
-flow before documenting it as available.
+
+Accept the explicit choice with a synthetic ZIP before real releases. In one
+invocation, place the app and install its bundled CLI at a stable path for
+statusline and renewal jobs. Verify that executable against its signed digest
+first. Require an empty destination or a verified install receipt before
+replacing a file. Test that the jobs keep working after upgrading and pruning the
+previous mise tool version. Cover per-user app ownership, fresh install, upgrades,
+existing app and settings preservation, and menu-bar launch. Offer the app as a
+direct download as well. Apple signing, notarization and installs on a real
+user's Mac are not yet accepted. Approve the shipped flow before documenting it
+as available.
+
 
 ### Native management sequence
 

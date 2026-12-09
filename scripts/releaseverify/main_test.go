@@ -227,6 +227,17 @@ func TestVerificationStageOrder(t *testing.T) {
 			if failure == "" && got.Status != "success" {
 				t.Fatal(got)
 			}
+			if failure == "" {
+				for _, name := range got.Archives {
+					data, err := os.ReadFile(filepath.Join(dir, name))
+					if err != nil || got.ArchiveSHA256[name] != fmt.Sprintf("%x", sha256.Sum256(data)) {
+						t.Fatalf("archive digest receipt %v for %s: %v", got.ArchiveSHA256, name, err)
+					}
+				}
+				if len(got.ArchiveSHA256) != len(got.Archives) {
+					t.Fatalf("archive digest receipt %v", got.ArchiveSHA256)
+				}
+			}
 			if failure == "attestation" {
 				if executed || installer {
 					t.Fatal("executed after failed attestation")

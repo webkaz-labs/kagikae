@@ -44,7 +44,9 @@ type (
 		Toolchain     *tools   `json:"toolchain,omitempty"`
 		Consumer      string   `json:"consumer,omitempty"`
 		Desktop       string   `json:"desktop,omitempty"`
-		Reason        string   `json:"reason,omitempty"`
+		// ArchiveSHA256 is the checksum manifest of archives that passed verification.
+		ArchiveSHA256 map[string]string `json:"archive_sha256,omitempty"`
+		Reason        string            `json:"reason,omitempty"`
 	}
 )
 
@@ -147,6 +149,27 @@ func verifyArchives(dir string, names []string) error {
 		artifacts = append(artifacts, distribution.Artifact{Name: name, Members: members})
 	}
 	return distribution.VerifyArchives(dir, artifacts)
+}
+
+// verifiedDigests reads the checksum manifest that verifyArchives accepted in
+// the verifier's private directory.
+func verifiedDigests(dir string, names []string) (map[string]string, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "checksums.txt"))
+	if err != nil {
+		return nil, err
+	}
+	digests := map[string]string{}
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(data), "\n"), "\n") {
+		m := checksumPattern.FindStringSubmatch(line)
+		if m == nil || !slices.Contains(names, m[2]) {
+			return nil, errors.New("unexpected checksum manifest entry")
+		}
+		digests[m[2]] = strings.ToLower(m[1])
+	}
+	if len(digests) != len(names) {
+		return nil, errors.New("unexpected checksum manifest set")
+	}
+	return digests, nil
 }
 
 func shellQuote(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }
@@ -265,7 +288,11 @@ func verify(tag, repo, dir, system, arch string, run commandFunc) (result, error
 			consumer += "; isolated zero-age release policy"
 		}
 	}
-	return result{Status: "success", Tag: tag, Archives: names, NativeVersion: strings.TrimSpace(version), Installer: "verified-assets fixture", Packslip: packslip, Toolchain: toolchain, Consumer: consumer}, nil
+	digests, err := verifiedDigests(dir, names)
+	if err != nil {
+		return result{}, err
+	}
+	return result{Status: "success", Tag: tag, Archives: names, ArchiveSHA256: digests, NativeVersion: strings.TrimSpace(version), Installer: "verified-assets fixture", Packslip: packslip, Toolchain: toolchain, Consumer: consumer}, nil
 }
 
 // removeWorkdir restores owner access to directories a killed smoke may have

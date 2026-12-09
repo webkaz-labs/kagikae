@@ -211,17 +211,38 @@ func exchangeManagedCodexRefresh(ctx context.Context, call func(int, ...string) 
 		}
 		preamble = nil
 	}
-	ad := Codex{}
-	before, err := call(2, append(preamble, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)...)
-	if err == nil && ad.managedLoginRequired(before) {
-		return managedSignInBeforeRefresh, nil
-	}
-	principal, ok := ad.ParseOfficialQuotaPrincipal(before)
-	if err != nil || !ok || (!authorize(principal) && (renewed == nil || !renewed(principal))) {
+	return refreshInitializedManagedCodex(ctx, call, preamble, grant, saved.owner, authorize, renewed, begin)
+}
+
+func refreshInitializedManagedCodex(ctx context.Context, call func(int, ...string) (jsontext.Value, error), preamble []string,
+	grant adapter.ResidentAccount, owner chatGPTIdentity, authorize, renewed func(OfficialQuotaPrincipal) bool, begin func(context.Context) bool,
+) (managedRefreshSignIn, error) {
+	failure := managedCodexRefreshError{}
+	// The cached list establishes the active login before account/read can
+	// perform workspace discovery. Recheck it again before requesting renewal.
+	active, err := call(7, append(preamble, `{"id":7,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)...)
+	matched, signedOut := managedSessionOwner(active, grant, owner)
+	if err != nil || (!matched && !signedOut) || ctx.Err() != nil {
 		return 0, failure
 	}
-	active, err := call(3, `{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-	matched, _ := managedSessionOwner(active, grant, saved.owner)
+	ad := Codex{}
+	before, err := call(2, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
+	if err == nil && ad.managedLoginRequired(before) {
+		if !signedOut {
+			active, err = call(3, `{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
+			_, signedOut = managedSessionOwner(active, grant, owner)
+		}
+		if err == nil && signedOut && ctx.Err() == nil {
+			return managedSignInBeforeRefresh, nil
+		}
+		return 0, failure
+	}
+	principal, ok := ad.ParseOfficialQuotaPrincipal(before)
+	if err != nil || !matched || !ok || (!authorize(principal) && (renewed == nil || !renewed(principal))) {
+		return 0, failure
+	}
+	active, err = call(3, `{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
+	matched, _ = managedSessionOwner(active, grant, owner)
 	if err != nil || !matched || ctx.Err() != nil {
 		return 0, failure
 	}
@@ -243,7 +264,7 @@ func exchangeManagedCodexRefresh(ctx context.Context, call func(int, ...string) 
 		return 0, failure
 	}
 	active, err = call(5, `{"id":5,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`)
-	matched, _ = managedSessionOwner(active, grant, saved.owner)
+	matched, _ = managedSessionOwner(active, grant, owner)
 	if err != nil || !matched || ctx.Err() != nil {
 		return 0, failure
 	}

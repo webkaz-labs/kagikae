@@ -254,7 +254,9 @@ printf '%%s\n' '{"id":1,"result":{}}'
 expect '{"method":"initialized"}'
 expect '{"id":6,"method":"config/read","params":{"includeLayers":false}}'
 printf '%%s\n' '{"id":6,"result":{"config":{"cli_auth_credentials_store":"%s","chatgpt_base_url":"https://chatgpt.com/backend-api/"}}}'
-`, map[bool]string{true: "keyring", false: "file"}[mode == "unsafe effective config"])
+expect '{"id":7,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}'
+printf '%%s\n' '{"id":7,"result":%s}'
+`, map[bool]string{true: "keyring", false: "file"}[mode == "unsafe effective config"], fixtureCodexActiveSession("managed"))
 	if mode == "startup renewal" {
 		server += `/bin/cp "$0.next" "$CODEX_HOME/auth.json" || exit 83
 `

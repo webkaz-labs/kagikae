@@ -372,7 +372,13 @@ func serveStockBrowserFixture(peer *wsrpctest.Peer, mode, oldAccess, newAccess s
 	}
 	principal := officialQuotaFixturePrincipal(officialQuotaFixtureUser)
 	ownerReply := fixtureCodexActiveSession(stockBrowserFixtureOwner)
-	if strings.Contains(firstRequest, `"id":2,"method":"account/read","params":{"refreshToken":false}`) {
+	if strings.Contains(firstRequest, `"id":7,"method":"accountSession/list"`) {
+		if err := send(`{"id":7,"result":` + ownerReply + `}`); err != nil {
+			return err
+		}
+		if err := expect(`"id":2,"method":"account/read","params":{"refreshToken":false}`); err != nil {
+			return err
+		}
 		if err := send(`{"id":2,"result":` + principal + `}`); err != nil {
 			return err
 		}

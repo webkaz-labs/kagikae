@@ -2323,6 +2323,15 @@ covers the brokered macOS store and access-token adoption. It leaves the
 ordinary login Keychain, scheduled renewal, subscription sign-in extension,
 and concurrent credential writers unverified.
 
+On 2026-12-09, stock Claude Code 2.1.339 on macOS reported the same
+subscription login method and sign-in deadline from its ordinary configuration
+and from an empty temporary configuration with an explicitly empty
+secure-storage override. The temporary configuration acquired no credential
+file. The ordinary configuration also contained a credential file with a
+different deadline. This checks official status reporting for two routes in a
+real login environment. It does not establish account attribution, which
+store handles a model request, or adoption after renewal.
+
 In a separate 2026-12-07 loopback trial, stock Claude Code 2.1.332
 exchanged one fictional grant per case against the emulated default Keychain
 address. All cases advanced the access expiry. With the sign-in TTL omitted

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -143,14 +144,14 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 		{name: "watch refreshes before expiry", code: constants.ExitOK, persistGrant: "managed", watchStatus: constants.ReloginWatchRefreshed},
 		{name: "watch defers to prepared approval", code: constants.ExitOK, noDial: true, watchStatus: constants.ReloginWatchRetryLater},
 		{name: "watch cooldown", noDial: true, watchStatus: constants.ReloginWatchRetryLater},
-		{name: "watch directory sync failure", stopAt: 4, watchStatus: constants.ReloginWatchUnavailable},
+		{name: "watch directory sync failure", stopAt: 5, watchStatus: constants.ReloginWatchUnavailable},
 		{name: "unchanged", code: constants.ExitAuthMissing},
-		{name: "rpc-error", code: constants.ExitAuthMissing, stopAt: 5},
+		{name: "rpc-error", code: constants.ExitAuthMissing, stopAt: 6},
 		{name: "different-grant-after", code: constants.ExitAuthMissing, persistGrant: "replacement"},
 		{name: "cached-different-after", code: constants.ExitAuthMissing, persistGrant: "managed"},
 		{name: "colliding-token-after", code: constants.ExitAuthMissing, persistGrant: "managed"},
-		{name: "wrong-server-account", code: constants.ExitAuthMissing, stopAt: 3},
-		{name: "cached-different-grant", code: constants.ExitAuthMissing, stopAt: 4},
+		{name: "wrong-server-account", code: constants.ExitAuthMissing, stopAt: 4},
+		{name: "cached-different-grant", code: constants.ExitAuthMissing, stopAt: 3},
 		{name: "copied-capture", code: constants.ExitUnsafeRefused, noDial: true},
 		{name: "copied-global-grant", code: constants.ExitUnsafeRefused, noDial: true},
 		{name: "copied-global-grant with distinct launch source", code: constants.ExitUnsafeRefused, noDial: true},
@@ -249,6 +250,7 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 					for index, step := range []struct{ request, reply string }{
 						{`{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_relogin","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`, `{"id":1,"result":{}}`},
 						{`{"method":"initialized"}`, ""},
+						{`{"id":7,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":7,"result":` + fixtureCodexActiveSession(active) + `}`},
 						{`{"id":2,"method":"account/read","params":{"refreshToken":false}}`, `{"id":2,"result":` + beforeReply + `}`},
 						{`{"id":3,"method":"accountSession/list","params":{"refreshWorkspaceMetadata":false}}`, `{"id":3,"result":` + fixtureCodexActiveSession(active) + `}`},
 						{`{"id":4,"method":"account/read","params":{"refreshToken":true}}`, refreshReply},
@@ -264,7 +266,7 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 						if err != nil || frame.Op != wsrpctest.OpText || string(frame.Payload) != step.request {
 							return fmt.Errorf("unexpected refresh request: %q, %v", frame.Payload, err)
 						}
-						if index == 4 && tc.persistGrant != "" {
+						if index == 5 && tc.persistGrant != "" {
 							token := "fixture-next-token"
 							if tc.name == "colliding-token-after" {
 								token = "fixture-saved-token"
@@ -405,8 +407,10 @@ func TestDefaultManagedCodexReloginAppliesBrowserApprovalWhenIdle(t *testing.T) 
 			}
 
 			outcomes := make(chan error, 2)
+			var connections atomic.Int32
 			peer, _ := wsrpctest.ServeEach(t, func(p *wsrpctest.Peer) {
-				outcomes <- serveDefaultReloginReadFixture(p, accountReply)
+				firstCheck := connections.Add(1) == 1
+				outcomes <- serveDefaultReloginReadFixture(p, accountReply, firstCheck && (tc.name == "signed out" || tc.closeDuringApproval))
 			})
 			socket := pointOfficialQuotaFixtureAtSocket(t, home, peer, os.Getpid(), tc.mode)
 			observeOfficialQuotaFixtureTerminal(t, app, tc.mode, runner.CodexAppServerGeneration(socket, os.Getpid()))
@@ -491,15 +495,20 @@ func TestDefaultManagedCodexReloginAppliesBrowserApprovalWhenIdle(t *testing.T) 
 	}
 }
 
-func serveDefaultReloginReadFixture(peer *wsrpctest.Peer, accountReply string) error {
+func serveDefaultReloginReadFixture(peer *wsrpctest.Peer, accountReply string, cachedSignedOut bool) error {
 	if err := peer.Upgrade(); err != nil {
 		return err
 	}
-	for _, step := range []struct{ request, reply string }{
+	type step struct{ request, reply string }
+	steps := []step{
 		{`"method":"initialize"`, `{"id":1,"result":{}}`},
 		{`{"method":"initialized"}`, ""},
-		{`{"id":2,"method":"account/read","params":{"refreshToken":false}}`, `{"id":2,"result":` + accountReply + `}`},
-	} {
+	}
+	if cachedSignedOut {
+		steps = append(steps, step{`"id":7,"method":"accountSession/list"`, `{"id":7,"result":{"activeSessionId":null,"sessions":[]}}`})
+	}
+	steps = append(steps, step{`{"id":2,"method":"account/read","params":{"refreshToken":false}}`, `{"id":2,"result":` + accountReply + `}`})
+	for _, step := range steps {
 		frame, err := peer.ReadFrame()
 		if err != nil || frame.Op != wsrpctest.OpText || !strings.Contains(string(frame.Payload), step.request) {
 			return fmt.Errorf("unexpected sign-in check request: %q, %v", frame.Payload, err)

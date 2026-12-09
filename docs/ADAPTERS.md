@@ -1834,12 +1834,13 @@ For authentication maintenance in an existing managed Codex store, see
 flow checks that the exact staged file contains a renewable login for the
 registered user and workspace before replacing the managed credential.
 The running-server refresh path renews the server's existing ChatGPT grant.
-It compares the cached active login ID, user, and workspace through
-`accountSession/list` before and after one `account/read` request with
-`refreshToken: true`. This is the same cached identity check as for
-browser-approved replacement. An explicit signed-out
-response can lead to an isolated browser approval on macOS. An unverified
-server or an ambiguous response does not establish that fallback. A known
+It checks the cached active login ID, user, and workspace through
+`accountSession/list` with workspace metadata refresh disabled before asking
+`account/read` to verify the login. It repeats the cached check before and
+after one `account/read` request with `refreshToken: true`. This is the same
+cached identity check as for browser-approved replacement. The initial
+refresh check can lead to an isolated browser approval on macOS when the
+cached list and `account/read` both report that the server is signed out. A known
 copy of a captured or global grant can be staged separately after checking
 the running server. Refreshing that copied grant in place is refused.
 With stock Codex 0.172.0 and 0.173.0, default named relogin and explicit prepared

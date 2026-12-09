@@ -30,32 +30,52 @@ func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
 			owner, owner, user, workspace))
 	}
 	active := session(grant, user, workspace)
+	signedOut := jsontext.Value(`{"activeSessionId":null,"sessions":[]}`)
+	signedOutAccount := jsontext.Value(`{"account":null,"requiresOpenaiAuth":true}`)
 	for _, tc := range []struct {
-		name          string
-		before, after jsontext.Value
-		beginFails    bool
-		revoked       bool
-		want          []int
-		wantOK        bool
+		name                   string
+		initial, before, after jsontext.Value
+		account                jsontext.Value
+		beginFails, revoked    bool
+		want                   []int
+		wantOK                 bool
+		signIn                 managedRefreshSignIn
 	}{
-		{name: "different active login", before: session("other", user, workspace), want: []int{1, 2, 3}},
-		{name: "different user in the same organization", before: session(grant, "other-user", workspace), want: []int{1, 2, 3}},
-		{name: "different organization", before: session(grant, user, "other-workspace"), want: []int{1, 2, 3}},
-		{name: "owner without identity", before: jsontext.Value(`{"activeSessionId":"managed","sessions":[]}`), want: []int{1, 2, 3}},
-		{name: "record failure", before: active, beginFails: true, want: []int{1, 2, 3, 0}},
-		{name: "authorization changed during recording", before: active, revoked: true, want: []int{1, 2, 3, 0}},
-		{name: "changed cached owner after refresh", before: active, after: session(grant, "other-user", workspace), want: []int{1, 2, 3, 0, 4, 5}},
-		{name: "recorded", before: active, after: active, want: []int{1, 2, 3, 0, 4, 5}, wantOK: true},
+		{name: "different active login", initial: session("other", user, workspace), want: []int{1, 7}},
+		{name: "different user in the same organization", initial: session(grant, "other-user", workspace), want: []int{1, 7}},
+		{name: "different organization", initial: session(grant, user, "other-workspace"), want: []int{1, 7}},
+		{name: "owner without identity", initial: jsontext.Value(`{"activeSessionId":"managed","sessions":[]}`), want: []int{1, 7}},
+		{name: "owner changed during account read", before: session("other", user, workspace), want: []int{1, 7, 2, 3}},
+		{name: "signed out confirmed", initial: signedOut, account: signedOutAccount, want: []int{1, 7, 2}, wantOK: true, signIn: managedSignInBeforeRefresh},
+		{name: "signed out during account read", before: signedOut, account: signedOutAccount, want: []int{1, 7, 2, 3}, wantOK: true, signIn: managedSignInBeforeRefresh},
+		{name: "signed out contradicts cached account", account: signedOutAccount, want: []int{1, 7, 2, 3}},
+		{name: "record failure", beginFails: true, want: []int{1, 7, 2, 3, 0}},
+		{name: "authorization changed during recording", revoked: true, want: []int{1, 7, 2, 3, 0}},
+		{name: "changed cached owner after refresh", after: session(grant, "other-user", workspace), want: []int{1, 7, 2, 3, 0, 4, 5}},
+		{name: "recorded", after: active, want: []int{1, 7, 2, 3, 0, 4, 5}, wantOK: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []int
 			call := func(id int, _ ...string) (jsontext.Value, error) {
 				got = append(got, id)
 				switch id {
-				case 2, 4:
+				case 2:
+					if tc.account != nil {
+						return tc.account, nil
+					}
 					return jsontext.Value(principal), nil
+				case 4:
+					return jsontext.Value(principal), nil
+				case 7:
+					if tc.initial != nil {
+						return tc.initial, nil
+					}
+					return active, nil
 				case 3:
-					return tc.before, nil
+					if tc.before != nil {
+						return tc.before, nil
+					}
+					return active, nil
 				case 5:
 					return tc.after, nil
 				default:
@@ -63,14 +83,14 @@ func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
 				}
 			}
 			authorized := true
-			_, err := exchangeManagedCodexRefresh(t.Context(), call, false, stored,
+			signIn, err := exchangeManagedCodexRefresh(t.Context(), call, false, stored,
 				func(OfficialQuotaPrincipal) bool { return authorized }, nil, func(context.Context) bool {
 					got = append(got, 0)
 					authorized = !tc.revoked
 					return !tc.beginFails
 				})
-			if !slices.Equal(got, tc.want) || (err == nil) != tc.wantOK {
-				t.Fatalf("exchange steps = %v, error = %v, want steps %v", got, err, tc.want)
+			if !slices.Equal(got, tc.want) || (err == nil) != tc.wantOK || signIn != tc.signIn {
+				t.Fatalf("exchange steps = %v, error = %v, sign-in = %v; want steps %v and sign-in %v", got, err, signIn, tc.want, tc.signIn)
 			}
 		})
 	}

@@ -104,6 +104,29 @@ Release acceptance still needs signed digests and a prune of the previous mise
 tool version used by scheduled jobs. Existing settings, menu-bar launch, Apple
 signing, notarization and an actual user install need separate checks.
 
+### Desktop ZIP pairing and menu-bar start
+
+On 2026-12-10, the macOS arm64 build from `3a9f662e` produced an ad-hoc
+signed app and a separately packaged CLI. After ZIP extraction,
+`releaseverify --desktop-pair` verified the CLI bytes, helper digests,
+version, and absence of checkout-install metadata. A copy of the unpacked app
+with a dedicated test bundle identifier signaled menu-bar readiness with an
+isolated HOME and local-only collection. It then exited. The readiness check
+covers startup of that copy. Public signing, notarization and launch from the
+actual per-user application directory remain release acceptance.
+
+### Direct CLI removal with a simulated launchd registration
+
+On 2026-12-10, the CLI entry point from `3a9f662e` ran with an isolated
+test build substituting the launchd registration query. With an absent
+registration, the executable was installed, previewed for removal, removed
+and installed again without changing the configuration. A simulated loaded
+Claude maintenance job with no local binding produced `job_binding_missing`
+and exit 10. The binary and its active receipt were unchanged. The substitute
+answered only the expected launchd query. This recorded installed-binary
+behavior leaves actual launchd responses and the public release bytes to
+separate checks.
+
 ## Saved browser profile for relogin — offline trial (2026-11-27)
 
 An offline macOS trial beside checkout `3bd29136` used a fake Codex App

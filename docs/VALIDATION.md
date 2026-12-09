@@ -384,6 +384,12 @@ go run ./scripts/installverify
 
 This fixture exercises the staged binary's direct-install operation. Its HOME/XDG
 roots come from the smoke runner; it does not install into the operator's PATH.
+On macOS, the GUI launchd registration remains visible across those roots. Run
+the removal smoke in a test login with no registered Claude maintenance job,
+or on Linux. A registered job without a fixture binding causes the expected
+`job_binding_missing` refusal. The
+[simulated launchd registration](ACCEPTANCE.md#direct-cli-removal-with-a-simulated-launchd-registration)
+covers both outcomes on macOS with synthetic responses.
 
 ```bash
 go build -o "$HOME/kae-stage" .

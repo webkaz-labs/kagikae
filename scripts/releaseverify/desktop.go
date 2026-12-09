@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -83,14 +84,11 @@ func verifyDesktopPair(tag, digest, archive, app, repo string, run commandFunc) 
 	defer os.RemoveAll(work)
 	budget := &desktopStageBudget{bytes: desktopStageMaxBytes, entries: desktopStageMaxEntries}
 	snapshot := filepath.Join(work, native)
-	if err := budget.copyFile(archive, snapshot); err != nil {
+	sum, err := budget.copyFile(archive, snapshot)
+	if err != nil {
 		return result{}, fmt.Errorf("archive snapshot: %w", err)
 	}
-	data, err := os.ReadFile(snapshot)
-	if err != nil {
-		return result{}, err
-	}
-	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != digest {
+	if sum != digest {
 		return result{}, errors.New("archive SHA-256 does not match the verified release digest")
 	}
 	payload, err := readArchive(snapshot, true)
@@ -122,15 +120,35 @@ func verifyDesktopPair(tag, digest, archive, app, repo string, run commandFunc) 
 	}, nil
 }
 
-// desktopStageBudget copies regular files and directories only. Each source
-// is checked as found, before the copy can change its owner or mode: it must
-// belong to the current user and not be group/other writable or set-id. Files
-// open without following links and without blocking, so an entry replaced by a
-// FIFO is refused rather than waited on. Helpers also meet bundlehelper.Verify's
-// owner-execute and size rules.
+// desktopStageBudget copies regular files and directories from a trusted,
+// quiescent staging tree; it does not sandbox a producer that changes the tree
+// during the copy. Every read stays inside the app's os.Root. Each entry is
+// counted before it is opened, directories are listed in small batches, and
+// files and directories open without following a final link and without
+// blocking, so an entry replaced by a FIFO is refused rather than waited on.
+// Each opened entry must be the one listed (os.SameFile) and is checked before
+// the copy can change its owner or mode: it must belong to the current user and
+// not be group/other writable or set-id. Helpers also meet bundlehelper.Verify's
+// owner-execute and size rules. Residual assumption: os.Root resolves
+// intermediate path components itself, so a rename inside the app during the
+// copy can make the snapshot mix entries from inside the app; the bundle check
+// then judges that snapshot.
 type desktopStageBudget struct {
 	bytes   int64
 	entries int
+}
+
+const (
+	desktopOpenFlags = os.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
+	desktopDirFlags  = desktopOpenFlags | syscall.O_DIRECTORY
+	desktopDirBatch  = 64
+)
+
+func (b *desktopStageBudget) take() error {
+	if b.entries--; b.entries < 0 {
+		return errors.New("too many entries")
+	}
+	return nil
 }
 
 func (b *desktopStageBudget) copyTree(src, dst string) error {
@@ -141,45 +159,94 @@ func (b *desktopStageBudget) copyTree(src, dst string) error {
 	if !info.IsDir() {
 		return errors.New("the app is not a directory")
 	}
-	// os.Root keeps every read inside the app even if an entry changes while
-	// it is copied; links seen by the walk are refused.
 	root, err := os.OpenRoot(src)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	return fs.WalkDir(root.FS(), ".", func(rel string, entry fs.DirEntry, err error) error {
+	pinned, err := root.Stat(".")
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, pinned) {
+		return errors.New("the app changed while opened")
+	}
+	if err := b.take(); err != nil {
+		return err
+	}
+	return b.copyDir(root, ".", pinned, dst)
+}
+
+// copyDir copies the directory rel, which was listed as listed.
+func (b *desktopStageBudget) copyDir(root *os.Root, rel string, listed fs.FileInfo, dst string) error {
+	dir, err := root.OpenFile(rel, desktopDirFlags, 0)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	info, err := dir.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || !os.SameFile(info, listed) {
+		return fmt.Errorf("directory changed while copied: %s", rel)
+	}
+	if !desktopOwned(info) {
+		return fmt.Errorf("directory owner or mode is unsafe: %s", rel)
+	}
+	// Owner access lets the copy fill and later remove the directory.
+	if err := os.Mkdir(dst, info.Mode().Perm()|0o700); err != nil {
+		return err
+	}
+	for {
+		entries, err := dir.ReadDir(desktopDirBatch)
+		for _, entry := range entries {
+			if err := b.take(); err != nil {
+				return err
+			}
+			child := path.Join(rel, entry.Name())
+			listed, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			target := filepath.Join(dst, entry.Name())
+			switch {
+			case listed.IsDir():
+				err = b.copyDir(root, child, listed, target)
+			case listed.Mode().IsRegular():
+				err = b.copyListed(root, child, listed, target)
+			default:
+				err = fmt.Errorf("entry is not a regular file or directory: %s", child)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if err == io.EOF {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		target := filepath.Join(dst, filepath.FromSlash(rel))
-		switch {
-		case entry.IsDir():
-			if b.entries--; b.entries < 0 {
-				return errors.New("too many entries")
-			}
-			info, err := root.Lstat(rel)
-			if err != nil {
-				return err
-			}
-			if !info.IsDir() || !desktopOwned(info) {
-				return fmt.Errorf("directory owner or mode is unsafe: %s", rel)
-			}
-			// Owner access lets the copy fill and later remove the directory.
-			return os.Mkdir(target, info.Mode().Perm()|0o700)
-		case entry.Type().IsRegular():
-			in, err := root.OpenFile(rel, desktopOpenFlags, 0)
-			if err != nil {
-				return err
-			}
-			defer in.Close()
-			return b.copyOpen(in, target, rel, desktopHelperLimit(rel))
-		}
-		return fmt.Errorf("entry is not a regular file or directory: %s", rel)
-	})
+	}
 }
 
-const desktopOpenFlags = os.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
+func (b *desktopStageBudget) copyListed(root *os.Root, rel string, listed fs.FileInfo, dst string) error {
+	in, err := root.OpenFile(rel, desktopOpenFlags, 0)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, listed) {
+		return fmt.Errorf("file changed while copied: %s", rel)
+	}
+	_, err = b.copyOpen(in, dst, rel, desktopHelperLimit(rel))
+	return err
+}
 
 // desktopHelperLimit returns bundlehelper's size bound for a helper, or 0.
 func desktopHelperLimit(rel string) int64 {
@@ -198,37 +265,42 @@ func desktopOwned(info fs.FileInfo) bool {
 	return ok && stat.Uid == uint32(os.Getuid()) && info.Mode()&(fs.ModeSetuid|fs.ModeSetgid) == 0 && info.Mode().Perm()&0o022 == 0
 }
 
-func (b *desktopStageBudget) copyFile(src, dst string) error {
+// copyFile copies one file and returns the SHA-256 of the copied bytes.
+func (b *desktopStageBudget) copyFile(src, dst string) (string, error) {
+	if err := b.take(); err != nil {
+		return "", err
+	}
 	in, err := os.OpenFile(src, desktopOpenFlags, 0)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer in.Close()
 	return b.copyOpen(in, dst, filepath.Base(src), 0)
 }
 
-func (b *desktopStageBudget) copyOpen(in *os.File, dst, name string, helperLimit int64) error {
-	if b.entries--; b.entries < 0 {
-		return errors.New("too many entries")
-	}
+func (b *desktopStageBudget) copyOpen(in *os.File, dst, name string, helperLimit int64) (string, error) {
 	info, err := in.Stat()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("not a regular file: %s", name)
+		return "", fmt.Errorf("not a regular file: %s", name)
 	}
 	if !desktopOwned(info) {
-		return fmt.Errorf("file owner or mode is unsafe: %s", name)
+		return "", fmt.Errorf("file owner or mode is unsafe: %s", name)
 	}
 	if helperLimit > 0 && (info.Mode().Perm()&0o100 == 0 || info.Size() <= 0 || info.Size() > helperLimit) {
-		return fmt.Errorf("helper mode or size is unsafe: %s", name)
+		return "", fmt.Errorf("helper mode or size is unsafe: %s", name)
+	}
+	if info.Size() > b.bytes {
+		return "", errors.New("input too large")
 	}
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return err
+		return "", err
 	}
-	n, err := io.Copy(out, io.LimitReader(in, b.bytes+1))
+	sum := sha256.New()
+	n, err := io.Copy(io.MultiWriter(out, sum), io.LimitReader(in, b.bytes+1))
 	if err == nil {
 		// Keep the source mode exactly so the bundle check sees it.
 		err = out.Chmod(info.Mode().Perm())
@@ -237,13 +309,13 @@ func (b *desktopStageBudget) copyOpen(in *os.File, dst, name string, helperLimit
 		err = closeErr
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if b.bytes -= n; b.bytes < 0 {
-		return errors.New("input too large")
+		return "", errors.New("input too large")
 	}
 	if n != info.Size() {
-		return fmt.Errorf("file changed while copied: %s", name)
+		return "", fmt.Errorf("file changed while copied: %s", name)
 	}
-	return nil
+	return hex.EncodeToString(sum.Sum(nil)), nil
 }

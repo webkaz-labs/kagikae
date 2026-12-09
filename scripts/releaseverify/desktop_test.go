@@ -357,7 +357,8 @@ func TestDesktopSnapshotDoesNotBlockOnFIFO(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		b := &desktopStageBudget{bytes: 1 << 20, entries: 10}
-		done <- b.copyFile(fifo, filepath.Join(dir, "copy"))
+		_, err := b.copyFile(fifo, filepath.Join(dir, "copy"))
+		done <- err
 	}()
 	select {
 	case err := <-done:
@@ -366,5 +367,101 @@ func TestDesktopSnapshotDoesNotBlockOnFIFO(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("copy blocked on a FIFO")
+	}
+}
+
+// Contract: a listed directory replaced by a FIFO is refused without waiting
+// for a writer.
+func TestDesktopSnapshotDoesNotBlockOnReplacedDirectory(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the Desktop app check requires macOS")
+	}
+	src := t.TempDir()
+	if err := os.Mkdir(filepath.Join(src, "Contents"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := os.Lstat(filepath.Join(src, "Contents"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(src, "Contents")); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(src, "Contents"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	done := make(chan error, 1)
+	go func() {
+		b := &desktopStageBudget{bytes: 1 << 20, entries: 10}
+		done <- b.copyDir(root, "Contents", listed, filepath.Join(t.TempDir(), "copy"))
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "not a directory") {
+			t.Fatalf("replaced directory accepted: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("copy blocked on a replaced directory")
+	}
+}
+
+// Contract: the snapshot reads directories in batches, stops at the entry
+// budget before copying past it, refuses files beyond the byte budget, and
+// returns the SHA-256 of the bytes it copied.
+func TestDesktopSnapshotBudget(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the Desktop app check requires macOS")
+	}
+	src := filepath.Join(t.TempDir(), "kagikae.app")
+	if err := os.Mkdir(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const files = 3*desktopDirBatch + 1
+	for i := range files {
+		desktopWrite(t, filepath.Join(src, fmt.Sprintf("f%03d", i)), []byte("x"), 0o644)
+	}
+	count := func(dir string) int {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(entries)
+	}
+	all := filepath.Join(t.TempDir(), "all")
+	if err := (&desktopStageBudget{bytes: 1 << 20, entries: files + 1}).copyTree(src, all); err != nil {
+		t.Fatalf("budget for every entry refused: %v", err)
+	}
+	if got := count(all); got != files {
+		t.Fatalf("copied %d of %d entries", got, files)
+	}
+	short := filepath.Join(t.TempDir(), "short")
+	err := (&desktopStageBudget{bytes: 1 << 20, entries: 10}).copyTree(src, short)
+	if err == nil || err.Error() != "too many entries" {
+		t.Fatalf("entry budget not enforced: %v", err)
+	}
+	// The root takes one entry, so nine files fit before the tenth is refused.
+	if got := count(short); got != 9 {
+		t.Fatalf("copied %d entries past an exhausted budget", got)
+	}
+
+	data := []byte("synthetic archive bytes")
+	archive := filepath.Join(t.TempDir(), "archive")
+	desktopWrite(t, archive, data, 0o600)
+	dst := t.TempDir()
+	sum, err := (&desktopStageBudget{bytes: int64(len(data)), entries: 1}).copyFile(archive, filepath.Join(dst, "fits"))
+	if err != nil || sum != desktopDigest(data) {
+		t.Fatalf("digest %q, %v; want %s", sum, err, desktopDigest(data))
+	}
+	_, err = (&desktopStageBudget{bytes: int64(len(data)) - 1, entries: 1}).copyFile(archive, filepath.Join(dst, "large"))
+	if err == nil || err.Error() != "input too large" {
+		t.Fatalf("byte budget not enforced: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "large")); !os.IsNotExist(err) {
+		t.Fatalf("oversized input was copied: %v", err)
 	}
 }

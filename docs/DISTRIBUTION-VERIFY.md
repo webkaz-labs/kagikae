@@ -94,22 +94,34 @@ version-log contract is `TOOL vVERSION`. It is used by kagikae's Packslip smoke.
 This kagikae adapter is a consistency check between a staged macOS app and the
 CLI archive it bundles. It does not authenticate the archive. Take
 `ARCHIVE_SHA256` from the `archive_sha256` object of a successful
-`go run ./scripts/releaseverify vX.Y.Z`: the checksum manifest that passed
-attestation and Packslip verification in that run's private directory. Run on
+`go run ./scripts/releaseverify vX.Y.Z`. That run reads it from the checksum
+manifest in its private directory right after the archive, attestation and
+Packslip checks pass, before any payload or installer runs with write access
+there. It is reported only when the whole run succeeds. Run on
 macOS from the repository root.
 
 The command copies the archive and the app once into a new owner-only
-directory. The app is read through `os.Root`, so reads stay inside it even if
-an entry changes during the copy. Files open without following links or
-blocking, so an entry that has become a FIFO is refused, not waited on. Each
-source is checked as found, before the copy: links and other non-regular
-entries are refused, and every file and directory must belong to the current
-user, without group/other write or set-id bits. Helpers must also be
+directory. The app must be a trusted build tree that nothing changes during
+the check; the copy keeps reads bounded and inside the app but does not
+sandbox a producer that rewrites the tree concurrently. The app is read
+through `os.Root`, its pinned root must be the same file as the path's
+`Lstat`, and directories are listed 64 entries at a time. Every entry is
+counted before it is opened. Files and directories open without following a
+final link and without blocking, so an entry that has become a FIFO is
+refused, not waited on, and each opened entry must be the one listed. Each
+source is checked before the copy: links and other non-regular entries are
+refused, and every file and directory must belong to the current user,
+without group/other write or set-id bits. Helpers must also be
 owner-executable, non-empty and within `bundlehelper`'s size bounds: 128 MiB
 for `kae`, 16 MiB for the others. Copies keep the source mode. The copy stops
-past 20,000 entries or 1 GiB, and only those copies are read afterwards. The archive copy must match
-`ARCHIVE_SHA256` before the shared archive reader extracts `kae` from the
-exact member set. Those bytes and the app copy then go to
+past 20,000 entries or 1 GiB, and only those copies are read afterwards.
+Residual assumption: `os.Root` resolves intermediate path components itself,
+so a rename inside the app during the copy can make the snapshot mix entries
+from inside the app. The bundle check then judges that snapshot. The archive is hashed while it is copied, and the copy
+must match `ARCHIVE_SHA256` before the shared archive reader extracts `kae`
+from the exact member set. That reader has no cap on decompressed size. The
+archive is pinned to the authenticated release artifact, so that bound is the
+trusted release producer's; adding a cap would change the shared reader's API. Those bytes and the app copy then go to
 `desktop/native/index/verify-bundle.sh --public X.Y.Z`, which requires:
 
 - only the `codex-index-reader` and `kae` helpers, plus the optional
@@ -138,7 +150,9 @@ bundles with the Apple SDK. It checks the paired case and these refusals:
 
 - a missing, different or unexpected helper, or a missing digest literal
 - a symlinked helper, helper directory or app, and a FIFO, including one opened
-  directly
+  directly and a listed directory replaced by a FIFO
+- an exhausted entry or byte budget, with no copy past it, across several
+  directory batches
 - a group-writable, set-id, non-executable or oversized helper and a
   group-writable directory, both at the copy and in the bundle script alone
 - local install keys and another version

@@ -178,9 +178,10 @@ the gate, so the release ZIP needs no second procedure. The archive and the
 app stay trusted inputs under the copy rules above, and the app must be named
 `kagikae.app`. The staging directory must already exist on a local filesystem
 with hard links. It is opened as an `os.Root` and must be the listed
-directory, owned by the current user without group/other write. The path is
-cleaned first, so a symlink is refused also when spelled with a trailing `/`
-or `/.`. Those bits do not cover ACLs: the maintainer must keep the directory
+directory, owned by the current user without group/other write. Trailing `/`
+and `/.` elements are removed first, keeping `/`, so `link/` and `link/.`
+name `link` itself and a symlink is refused in each spelling. Other elements,
+`..` included, resolve as the system resolves them. Those bits do not cover ACLs: the maintainer must keep the directory
 private.
 
 The command first snapshots the app under the pairing trust and budget rules.
@@ -201,7 +202,7 @@ and closes it, and links it to `kagikae-X.Y.Z.zip` without replacing an
 existing entry. It reports success only when that name is the file it wrote.
 The success result adds `desktop_zip_sha256`, keyed by the ZIP name, and the
 `desktop` field begins with `staged ZIP extracted and paired;`. A refusal
-publishes nothing new. An existing `kagikae-X.Y.Z.zip`, from an earlier or a
+before the link publishes nothing new. An existing `kagikae-X.Y.Z.zip`, from an earlier or a
 concurrent run, is kept, and the run refuses. Each run removes only its own
 file and subdirectory. An interrupt or SIGTERM is checked before any input is
 read and again after the ZIP is written, right before the link; a run it stops
@@ -223,7 +224,9 @@ unpaired app, the `Contents/Helpers` directory removed or an extra entry added
 after extraction, a name taken after extraction, which is kept, and an
 interrupt after the pairing check, which publishes nothing.
 `TestDesktopPublishConcurrentRunsPublishOnce` publishes two distinct accepted
-ZIPs concurrently and keeps only the winner's. Refusals before any command
+ZIPs concurrently and keeps only the winner's.
+`TestDesktopOpenStagingResolvesDotDotThroughSymlink` opens the directory the
+system resolves for `..` after a symlinked ancestor. Refusals before any command
 cover another app name, a missing, symlinked (also with a trailing `/` or
 `/.`) or shared staging directory, an existing name, an interrupt and usage
 errors.

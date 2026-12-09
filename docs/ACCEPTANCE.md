@@ -115,6 +115,16 @@ isolated HOME and local-only collection. It then exited. The readiness check
 covers startup of that copy. Public signing, notarization and launch from the
 actual per-user application directory remain release acceptance.
 
+On the same day, mise 2026.12.2 installed a ZIP made from that build with a
+dedicated test identifier and an ad-hoc signature. Desktop staging at
+`b7d74134` verified the ZIP before a loopback server supplied it to mise. The
+fixed declaration installed the app in the isolated home's Applications
+directory and placed the same CLI bytes in its stable command path. Launching
+the placed executable with local-only collection signaled menu-bar readiness.
+It then exited normally. This connects the fixed-declaration install and
+startup in the isolated fixture. Public release authorization and Finder
+startup on the real per-user installation remain separate checks.
+
 ### Direct CLI removal with a simulated launchd registration
 
 On 2026-12-10, the CLI entry point from `3a9f662e` ran with an isolated

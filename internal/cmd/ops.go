@@ -337,23 +337,31 @@ func (app *App) applyBackup(ctx context.Context, be secret.Backend, meta backup.
 		if only != nil && !only[rec.Tool] {
 			continue
 		}
-		value, err := storedValue(ctx, be, rec.SecretRef, rec.Present,
-			degradeLostIdentity && isIdentityOnly(current, rec.Tool, rec.Name), func() error {
-				return errf(constants.ExitNotFound, "backup payload %s is missing from the secret store", rec.SecretRef)
-			})
-		if err != nil {
+		if err := restoreRecord(ctx, be, current, rec, degradeLostIdentity); err != nil {
 			return err
 		}
-		sp, warning, err := restoreSpec(current, rec)
-		if err != nil {
-			return err
-		}
-		if !warning.Empty() {
-			warnMessage(warning)
-		}
-		if err := artifact.ApplyLive(ctx, sp, value); err != nil {
-			return l10n.Errorf("restore %s/%s: %w", rec.Tool, rec.Name, err)
-		}
+	}
+	return nil
+}
+
+// restoreRecord writes one backed-up artifact back to its live location.
+func restoreRecord(ctx context.Context, be secret.Backend, current map[string][]artifact.Spec, rec backup.ArtifactRecord, degradeLostIdentity bool) error {
+	value, err := storedValue(ctx, be, rec.SecretRef, rec.Present,
+		degradeLostIdentity && isIdentityOnly(current, rec.Tool, rec.Name), func() error {
+			return errf(constants.ExitNotFound, "backup payload %s is missing from the secret store", rec.SecretRef)
+		})
+	if err != nil {
+		return err
+	}
+	sp, warning, err := restoreSpec(current, rec)
+	if err != nil {
+		return err
+	}
+	if !warning.Empty() {
+		warnMessage(warning)
+	}
+	if err := artifact.ApplyLive(ctx, sp, value); err != nil {
+		return l10n.Errorf("restore %s/%s: %w", rec.Tool, rec.Name, err)
 	}
 	return nil
 }

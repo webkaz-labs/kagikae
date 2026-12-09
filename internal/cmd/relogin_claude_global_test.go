@@ -83,6 +83,9 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			{name: "settings redirect the global store", enabled: true, change: func(t *testing.T, app *App) {
 				writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), `{"env":{"CLAUDE_CONFIG_DIR":"/tmp/other-store"}}`)
 			}},
+			{name: "Claude executable unavailable", enabled: true, change: func(*testing.T, *App) {
+				resolveOrdinaryClaudeExecutable = func(*App, context.Context) (string, error) { return "", errors.New("no executable") }
+			}},
 			{name: "profile directory missing", enabled: true, change: func(t *testing.T, app *App) {
 				if err := os.Remove(filepath.Join(app.Env.Home, reloginChromeDataRoot, "Profile 2")); err != nil {
 					t.Fatal(err)
@@ -147,8 +150,12 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			after    claude.LoginDeadline
 			changeAt int
 			probeErr bool
-			change   func(*testing.T, *App)
-			during   func(*testing.T, *App)
+			// loginIdentity replaces the account the official login reports;
+			// "none" removes it. restored expects the previous login back live.
+			loginIdentity string
+			restored      bool
+			change        func(*testing.T, *App)
+			during        func(*testing.T, *App)
 			// beforeReview changes the fixture before the preview, whose review
 			// identifier the apply then carries.
 			beforeReview func(*testing.T, *App)
@@ -159,7 +166,7 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			{name: "verified extension", owner: "fixture-owner", after: dated(27 * 24 * time.Hour), deadline: constants.ReloginDeadlineExtended, wire: extendedWire},
 			{name: "official status without a date", owner: "fixture-owner", after: claude.LoginDeadline{Reported: true}, deadline: constants.ReloginDeadlineUnknown, wire: `"login_deadline": "unknown"
 }`},
-			{name: "item changed around the read after login", owner: "fixture-owner", after: dated(27 * 24 * time.Hour), changeAt: 6, deadline: constants.ReloginDeadlineUnverified},
+			{name: "item changed around the read after login", owner: "fixture-owner", after: dated(27 * 24 * time.Hour), changeAt: 5, deadline: constants.ReloginDeadlineUnverified},
 			{name: "exact Keychain item unavailable", owner: "fixture-owner", probeErr: true, reason: constants.ReloginReasonOrdinaryApplyPending},
 			{name: "mapping changed before the command", owner: "fixture-owner", reason: constants.ReloginReasonBrowserProfileChanged, change: func(t *testing.T, app *App) {
 				writeConfigFile(t, app, namedClaudeReloginConfig+strings.Replace(browser, "Profile 2", "Profile 3", 1))
@@ -184,6 +191,12 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			{name: "profile directory removed after the review", owner: "fixture-owner", reason: constants.ReloginReasonBrowserProfileChanged, change: removeProfile2},
 			{name: "review taken while the profile directory was missing", owner: "fixture-owner", reason: constants.ReloginReasonBrowserProfileUnavailable, beforeReview: removeProfile2},
 			{name: "ordinary route unverified", reason: constants.ReloginReasonOrdinaryApplyPending},
+			{name: "saved login lacks the inference scope", owner: "fixture-owner", reason: constants.ReloginReasonOrdinaryApplyPending, change: func(t *testing.T, app *App) {
+				credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+				writeFile(t, credFile, strings.Replace(readFile(t, credFile), `"scopes":["user:inference"],`, "", 1))
+			}},
+			{name: "Claude reported no account after login", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipUnverified, loginIdentity: "none", restored: true},
+			{name: "Claude reported another account after login", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipMismatch, loginIdentity: "side-uuid", restored: true},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				app := setup(t)
@@ -208,7 +221,19 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 					tc.change(t, app)
 				}
 				seen := []string{}
-				login := claudeLoginAs(t, app, reloggedToken, "main-uuid", &seen)
+				uuid := "main-uuid"
+				if tc.loginIdentity != "" {
+					uuid = tc.loginIdentity
+				}
+				login := claudeLoginAs(t, app, reloggedToken, uuid, &seen)
+				if tc.loginIdentity == "none" {
+					login = func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
+						seen = append(append([]string{name}, args...), extraEnv...)
+						writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), claudeOAuthPayload(reloggedToken, app.Now().Add(8*time.Hour)))
+						claudeJSON(t, app, "{}")
+						return 0, nil
+					}
+				}
 				withInteractive(t, func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
 					if !runner.InteractiveOutputWithheld(ctx) {
 						t.Error("the official login output must not reach the JSON caller")
@@ -224,8 +249,11 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 				}
 				if tc.reason != "" {
 					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-					if len(seen) != 0 || !strings.Contains(out, `"reason": "`+tc.reason+`"`) {
-						t.Fatalf("a refused review reached the official login: %v %s%s", seen, out, stderr)
+					if (len(seen) != 0) != tc.restored || !strings.Contains(out, `"reason": "`+tc.reason+`"`) {
+						t.Fatalf("refusal: %v %s%s", seen, out, stderr)
+					}
+					if tc.restored && strings.Contains(readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")), reloggedToken) {
+						t.Fatal("an unconfirmed login stayed live")
 					}
 					if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(got, mainToken) {
 						t.Fatal("a refused review changed the registered login")
@@ -238,6 +266,9 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 					t.Fatalf("wire result:\n%s", out)
 				}
 				configPath, _ := filepath.Abs(app.ConfigPath)
+				if len(seen) == 0 || seen[0] != fixtureClaudeExecutable {
+					t.Fatalf("the reviewed login did not launch the verified executable: %v", seen)
+				}
 				for _, want := range []string{"BROWSER=" + mustExecutable(t), claudeChromeProfileEnv + "=Profile 2\n" + mustExecutable(t), claudeChromeReviewTargetEnv + "=main\n" + configPath} {
 					if !slices.Contains(seen, want) {
 						t.Fatalf("the official login did not receive %q: %v", want, seen)
@@ -281,6 +312,8 @@ func removeProfile2(t *testing.T, app *App) {
 	}
 }
 
+const fixtureClaudeExecutable = "/fixture/bin/claude"
+
 func mustExecutable(t *testing.T) string {
 	t.Helper()
 	executable, err := os.Executable()
@@ -309,10 +342,11 @@ type ordinaryReadbackStub struct {
 // empty owner leaves the ordinary route unverified.
 func stubOrdinaryClaudeReadback(t *testing.T, owner string, deadlines ...claude.LoginDeadline) *ordinaryReadbackStub {
 	t.Helper()
-	status, route, revision, wait := readOrdinaryClaudeStatusDeadline, verifyOrdinaryClaudeReadbackRoute, probeClaudeOrdinaryRevision, waitOrdinaryClaudeSecond
+	status, route, revision, wait, executable := readOrdinaryClaudeStatusDeadline, verifyOrdinaryClaudeReadbackRoute, probeClaudeOrdinaryRevision, waitOrdinaryClaudeSecond, resolveOrdinaryClaudeExecutable
 	t.Cleanup(func() {
-		readOrdinaryClaudeStatusDeadline, verifyOrdinaryClaudeReadbackRoute, probeClaudeOrdinaryRevision, waitOrdinaryClaudeSecond = status, route, revision, wait
+		readOrdinaryClaudeStatusDeadline, verifyOrdinaryClaudeReadbackRoute, probeClaudeOrdinaryRevision, waitOrdinaryClaudeSecond, resolveOrdinaryClaudeExecutable = status, route, revision, wait, executable
 	})
+	resolveOrdinaryClaudeExecutable = func(*App, context.Context) (string, error) { return fixtureClaudeExecutable, nil }
 	stub := &ordinaryReadbackStub{modified: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)}
 	readOrdinaryClaudeStatusDeadline = func(*App, context.Context) (claude.LoginDeadline, error) {
 		stub.reads++

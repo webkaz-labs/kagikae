@@ -2,9 +2,12 @@ package runner
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -44,11 +47,40 @@ func TestRunInteractiveCanWithholdChildOutput(t *testing.T) {
 }
 
 // A descendant that keeps the child's output descriptors open must not hold
-// the withheld command after the child exits.
+// the withheld command after the child exits. The descendant blocks on a FIFO
+// until the test releases it, so it still holds both descriptors when the
+// command returns; time only bounds a hang.
 func TestRunInteractiveWithheldOutputDoesNotWaitForDescendants(t *testing.T) {
-	started := time.Now()
-	code, err := RunInteractive(WithInteractiveOutputWithheld(t.Context()), nil, "/bin/sh", "-c", "sleep 3 & printf done")
-	if err != nil || code != 0 || time.Since(started) > 2*time.Second {
-		t.Fatalf("withheld command returned %d %v after %v", code, err, time.Since(started))
+	dir := t.TempDir()
+	release, released := filepath.Join(dir, "release"), filepath.Join(dir, "released")
+	for _, fifo := range []string{release, released} {
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	returned := make(chan error, 1)
+	go func() {
+		code, err := RunInteractive(WithInteractiveOutputWithheld(t.Context()), nil, "/bin/sh", "-c",
+			`(read _ < "$1"; echo done > "$2") & printf child-exited; printf child-exited >&2`, "sh", release, released)
+		if err == nil && code != 0 {
+			err = fmt.Errorf("exit %d", code)
+		}
+		returned <- err
+	}()
+	select {
+	case err := <-returned:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the withheld command waited for a descendant holding its output")
+	}
+	// The descendant is still blocked on the release FIFO here; release it and
+	// wait for its acknowledgement so it does not outlive the test.
+	if err := os.WriteFile(release, []byte("go\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadFile(released); err != nil {
+		t.Fatal(err)
 	}
 }

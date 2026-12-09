@@ -2668,8 +2668,10 @@ changed login as the registered account, stdout reports `schema_version: 1`,
 Other outcomes return the usual JSON error. When the saved login leaves only
 Claude's interactive `/login`, the JSON form refuses before launching it and
 names the terminal command. If the caller cancels, kae still compares the live
-login, including a changed account identity alone, and restores another
-account's login under its locks within 10 seconds, and captures nothing.
+login under its locks and captures nothing. Kae attempts the comparison and
+any restoration within a 10-second budget and names the backup when the
+restoration fails. When the credential is unchanged but the account profile now
+names another account, kae restores only that profile.
 The result also reports `login_deadline` from Claude's official status, read
 before the login and again after the capture. Kae runs the status command only
 when the ordinary default route is verified for the registration and the

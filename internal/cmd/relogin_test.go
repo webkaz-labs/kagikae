@@ -136,6 +136,9 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		canceled  bool
 		// identity writes only the account profile, as a partial login can.
 		identity string
+		// absent removes the live credential before the login; stale makes the
+		// live credential older than the snapshot; noop writes nothing.
+		absent, stale, noop bool
 	}{
 		{name: "official login failed", loginExit: 1, want: constants.ExitAuthUnchanged},
 		{name: "official login failed while Claude rotated its refresh grant", loginExit: 1, want: constants.ExitAuthUnchanged, rotated: true},
@@ -147,6 +150,8 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		{name: "canceled after another account was written", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, rotated: true, canceled: true},
 		{name: "canceled after only another account's profile was written", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, canceled: true, identity: "side-uuid"},
 		{name: "failed login refreshed only the account's own profile", loginExit: 1, want: constants.ExitAuthUnchanged, identity: "main-uuid"},
+		{name: "canceled after only another account's profile was written without a live credential", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, canceled: true, identity: "side-uuid", absent: true},
+		{name: "failed login left a stale credential beside a fresher snapshot", loginExit: 1, want: constants.ExitAuthUnchanged, stale: true, noop: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overlayTestApp(t)
@@ -165,7 +170,24 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 			refreshed := fmt.Sprintf(`{"claudeAiOauth":{"scopes":["user:inference"],"accessToken":%q,"refreshToken":%q,`+
 				`"expiresAt":%d,"refreshTokenExpiresAt":%d,"subscriptionType":"max"}}`,
 				refreshedToken, refreshGrant, app.Now().Add(2*time.Hour).UnixMilli(), app.Now().Add(27*24*time.Hour).UnixMilli())
-			before := readFile(t, credFile)
+			if tc.absent {
+				if err := os.Remove(credFile); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.stale {
+				writeFile(t, credFile, strings.Replace(claudeOAuthPayload(mainToken, app.Now().Add(-time.Hour)),
+					`"claudeAiOauth":{`, `"claudeAiOauth":{"scopes":["user:inference"],`, 1))
+			}
+			var before string
+			written := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+			if !tc.absent {
+				before = readFile(t, credFile)
+				// An old modification time shows whether the flow rewrote the file.
+				if err := os.Chtimes(credFile, written, written); err != nil {
+					t.Fatal(err)
+				}
+			}
 			seen := []string{}
 			// The terminal command reads no deadline even on a verified route.
 			reads := stubOrdinaryClaudeReadback(t, "fixture-owner", dated(24*time.Hour), dated(27*24*time.Hour))
@@ -182,7 +204,7 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 					if err := os.Remove(credFile); err != nil {
 						t.Fatal(err)
 					}
-				} else {
+				} else if !tc.noop {
 					writeFile(t, credFile, refreshed)
 				}
 				if tc.foreign && tc.identity == "" {
@@ -206,7 +228,7 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 			if tc.noProfile && strings.Contains(out+stderr, "was captured without one") {
 				t.Fatal("failed sign-in must not claim to have captured the account")
 			}
-			if want := []string{"claude", "auth", "login", "--claudeai"}; len(seen) < len(want) || !slices.Equal(seen[:len(want)], want) {
+			if want := []string{"claude", "auth", "login", "--claudeai"}; !tc.absent && (len(seen) < len(want) || !slices.Equal(seen[:len(want)], want)) {
 				t.Fatalf("expected Claude's official login, got %v", seen)
 			}
 			if tc.missing {
@@ -218,9 +240,19 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				}
 				return
 			}
+			profile := readFile(t, filepath.Join(app.Env.Home, ".claude.json"))
+			if tc.absent {
+				if _, err := os.Stat(credFile); !os.IsNotExist(err) || !strings.Contains(profile, "main-uuid") {
+					t.Fatal("an identity-only foreign write must restore the profile and leave the absent credential absent")
+				}
+				return
+			}
 			live := readFile(t, credFile)
-			if tc.identity != "" && !tc.foreign {
+			if tc.identity != "" && !tc.foreign || tc.noop {
 				refreshed = before
+			}
+			if info, err := os.Stat(credFile); tc.identity != "" && (err != nil || !info.ModTime().Equal(written)) {
+				t.Fatal("an identity-only restore rewrote the unchanged credential")
 			}
 			if tc.foreign {
 				if !strings.Contains(live, mainToken) || strings.Contains(live, refreshedToken) ||

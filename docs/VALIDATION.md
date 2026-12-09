@@ -384,6 +384,9 @@ go run ./scripts/installverify
 
 This fixture exercises the staged binary's direct-install operation. Its HOME/XDG
 roots come from the smoke runner; it does not install into the operator's PATH.
+The `--expected-sha256` lines check stable placement: a receipt-owned or empty
+destination is replaced, while a different digest or an unowned file is refused
+with exit 10 and leaves the file and receipt unchanged.
 
 ```bash
 go build -o "$HOME/kae-stage" .
@@ -401,6 +404,25 @@ cp "$XDG_CONFIG_HOME/kagikae/config.toml" "$HOME/config-before"
 "$kae_install_destination" init --json > "$HOME/reinit-report.json"
 test "$(jq -r '.created' "$HOME/reinit-report.json")" = false
 cmp "$HOME/config-before" "$XDG_CONFIG_HOME/kagikae/config.toml"
+kae_stage_sha="$(shasum -a 256 "$HOME/kae-stage" | cut -c1-64)"
+"$HOME/kae-stage" __install --yes --source-kind local_build --destination "$kae_install_destination" --expected-sha256 "$kae_stage_sha" --json > "$HOME/stable-owned.json"
+test "$(jq -r '.status' "$HOME/stable-owned.json")" = active
+cp "$kae_install_destination" "$HOME/stable-before"
+cp "$XDG_STATE_HOME/kagikae/installations/$(printf '%s' "$kae_install_destination" | shasum -a 256 | cut -c1-64).json" "$HOME/stable-receipt-before"
+if "$HOME/kae-stage" __install --yes --source-kind local_build --destination "$kae_install_destination" --expected-sha256 "$(printf '0%.0s' $(seq 64))" --json > "$HOME/stable-mismatch.json"; then exit 1; else test "$?" -eq 10; fi
+cmp "$HOME/stable-before" "$kae_install_destination"
+cmp "$HOME/stable-receipt-before" "$XDG_STATE_HOME/kagikae/installations/$(printf '%s' "$kae_install_destination" | shasum -a 256 | cut -c1-64).json"
+mkdir -p "$HOME/unowned-bin" "$HOME/stable-bin"
+printf 'not a kae install\n' > "$HOME/unowned-bin/kae"
+chmod 755 "$HOME/unowned-bin/kae"
+kae_unowned_destination="$(cd "$HOME/unowned-bin" && pwd -P)/kae"
+if "$HOME/kae-stage" __install --yes --source-kind local_build --destination "$kae_unowned_destination" --expected-sha256 "$kae_stage_sha" --json > "$HOME/stable-unowned.json"; then exit 1; else test "$?" -eq 10; fi
+test "$(cat "$HOME/unowned-bin/kae")" = 'not a kae install'
+test ! -e "$XDG_STATE_HOME/kagikae/installations/$(printf '%s' "$kae_unowned_destination" | shasum -a 256 | cut -c1-64).json"
+kae_stable_destination="$(cd "$HOME/stable-bin" && pwd -P)/kae"
+"$HOME/kae-stage" __install --yes --source-kind local_build --destination "$kae_stable_destination" --expected-sha256 "$kae_stage_sha" --json > "$HOME/stable-empty.json"
+test "$(jq -r '.sha256' "$HOME/stable-empty.json")" = "$kae_stage_sha"
+cmp "$HOME/kae-stage" "$kae_stable_destination"
 "$kae_install_destination" uninstall --dry-run --json > "$HOME/uninstall-preview.json"
 test "$(jq -r '.items[-1].action' "$HOME/uninstall-preview.json")" = remove
 test -x "$kae_install_destination"

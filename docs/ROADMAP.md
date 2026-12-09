@@ -659,8 +659,10 @@ with the Packslip tool and a
 in one invocation. The entry point needs to target kagikae's resources because
 [mise also loads global bootstrap declarations](https://mise.jdx.dev/bootstrap/from-repository.html#bootstrap-project-from).
 Verify the paired executable against its signed digest before placing it at a
-stable path for statusline and renewal jobs. Require an empty destination or a
-verified install receipt before replacing a file. Test that the jobs keep working
+stable path for statusline and renewal jobs. The
+[stable placement](DATA-MODEL.md#installation-receipts) of `kae __install`
+requires an empty destination or a receipt-owned file and the authenticated
+digest; the packaging flow still has to supply that digest. Test that the jobs keep working
 after upgrading and pruning the previous mise tool version. Cover per-user app
 ownership, fresh install, upgrades, existing app and settings preservation, and
 menu-bar launch. Offer the app as a direct download as well. Approve the shipped

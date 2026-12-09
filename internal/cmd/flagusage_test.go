@@ -24,7 +24,7 @@ type flagSpecUnderTest struct {
 func allFlagSpecs() []flagSpecUnderTest {
 	specs := []flagSpecUnderTest{
 		{name: "version"},
-		{name: "__install", extra: func(fs *flag.FlagSet) { registerInstallFlags(fs, new(string), new(string), new(string)) }},
+		{name: "__install", extra: func(fs *flag.FlagSet) { registerInstallFlags(fs, new(string), new(string), new(string), new(string)) }},
 	}
 	for _, name := range slices.Sorted(maps.Keys(commandFlagSpecs)) {
 		spec := commandFlagSpecs[name]

@@ -4455,7 +4455,7 @@ reading, separately from `source` and `observed_at`:
 | `at` | UTC RFC3339Nano time, present only with `client_response`; not the provider's measurement time |
 | `recorded_at` | UTC RFC3339Nano time of the Codex rollout record supplying the windows, including a replay of that record, when the reader requests it and the timestamp is usable |
 | `app_server_received_at` | Original UTC RFC3339Nano receipt time of a replayed Codex App Server reading, included by default in listings and opt-in for watch JSON |
-| `claude_provider_received_at` | Original UTC RFC3339Nano receipt time of replayed Claude provider windows verified for the recorded account capture. It describes `usage.windows` and excludes `statusline_fallback`. |
+| `claude_provider_received_at` | Original UTC RFC3339Nano receipt time of replayed Claude provider windows verified for the recorded account capture. It describes `usage.windows` and excludes `statusline_fallback`. Included in listings and in watch JSON with `KAE_QUOTA_CLAUDE_PROVIDER_RECEIPT=1`. |
 
 The native reader requests `recorded_at` with `KAE_LOCAL_USAGE_RECORDED_AT=1`
 for its listing and watch children. That field remains opt-in. Older readings

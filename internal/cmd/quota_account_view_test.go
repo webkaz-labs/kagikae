@@ -2014,11 +2014,23 @@ func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing
 				}
 				assertDisplay("cached listing", listing.Accounts[0].Usage)
 
-				ticks := make(chan time.Time)
-				close(ticks)
-				code, output = captureStdout(t, func() int {
-					return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks, nil)
-				})
+				localWatch := func() (int, string) {
+					ticks := make(chan time.Time)
+					close(ticks)
+					return captureStdout(t, func() int {
+						return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks, nil)
+					})
+				}
+				if tc.name == "fresh verified receipt" {
+					t.Setenv(constants.QuotaClaudeProviderReceiptEnv, "")
+					code, output = localWatch()
+					mustExit(t, constants.ExitOK, code, output)
+					if strings.Contains(output, `"claude_provider_received_at"`) {
+						t.Fatal("watch serialized an unrequested receipt")
+					}
+				}
+				t.Setenv(constants.QuotaClaudeProviderReceiptEnv, "1")
+				code, output = localWatch()
 				mustExit(t, constants.ExitOK, code, output)
 				var watch quotaSnapshot
 				if err := json.Unmarshal([]byte(output), &watch); err != nil || len(watch.Accounts) != 1 {

@@ -374,15 +374,27 @@ func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-
 func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time, refresh *quotaRefreshInput, project func() (quotaSnapshot, error), markProjection bool, tick func(func(quotaSnapshot) error) (quotaSnapshot, error)) int {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
-	legacyJSON := opts.Format == formatJSON && os.Getenv(constants.QuotaAppServerReceiptEnv) != "1"
+	omitCodexReceipt := opts.Format == formatJSON && os.Getenv(constants.QuotaAppServerReceiptEnv) != "1"
+	omitClaudeReceipt := opts.Format == formatJSON && os.Getenv(constants.QuotaClaudeProviderReceiptEnv) != "1"
 	publish := func(report quotaSnapshot) error {
 		report.projectManagedCodexFallback()
 		for i := range report.Accounts {
 			row := &report.Accounts[i]
 			row.Usage = row.Usage.withoutFutureRolloutTime(report.ObservedAt).withoutFutureClaudeReplay(report.ObservedAt).withCurrentStatuslineFallback(report.ObservedAt)
-			if usage := row.Usage; legacyJSON && usage != nil && usage.Observation != nil && usage.Observation.AppServerReceivedAt != "" {
+			usage := row.Usage
+			if usage == nil || usage.Observation == nil {
+				continue
+			}
+			dropCodex := omitCodexReceipt && usage.Observation.AppServerReceivedAt != ""
+			dropClaude := omitClaudeReceipt && usage.Observation.ClaudeProviderReceivedAt != ""
+			if dropCodex || dropClaude {
 				copyUsage, observation := *usage, *usage.Observation
-				observation.AppServerReceivedAt = ""
+				if dropCodex {
+					observation.AppServerReceivedAt = ""
+				}
+				if dropClaude {
+					observation.ClaudeProviderReceivedAt = ""
+				}
 				copyUsage.Observation = &observation
 				row.Usage = &copyUsage
 			}

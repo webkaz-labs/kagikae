@@ -120,7 +120,7 @@ func TestMain(m *testing.M) {
 			lineage = "1"
 		}
 		if os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != lineage || os.Getenv("KAE_CLAUDE_PREVIOUS_VERIFIED") != lineage ||
-			os.Getenv("KAE_CLAUDE_STATUSLINE_HISTORY") != lineage {
+			os.Getenv("KAE_CLAUDE_STATUSLINE_HISTORY") != lineage || os.Getenv("KAE_QUOTA_CLAUDE_PROVIDER_RECEIPT") != lineage {
 			os.Exit(3)
 		}
 		gaps := ""
@@ -234,6 +234,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_CLAUDE_LOGIN_OBSERVATION_REASON", "0")
 	t.Setenv("KAE_CLAUDE_STATUSLINE_LINEAGE", "0")
 	t.Setenv("KAE_CLAUDE_PREVIOUS_VERIFIED", "0")
+	t.Setenv("KAE_QUOTA_CLAUDE_PROVIDER_RECEIPT", "0")
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_STATUS", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_USED", "1")

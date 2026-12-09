@@ -1008,6 +1008,15 @@ func TestOverviewOnlyShowsDistinctSharedClaudeQuota(t *testing.T) {
 			provider(a, owned)
 			owned.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
 		}, shown: true},
+		{name: "stale verified replay with identical percentages", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			owned.Windows[1].Used = a.sharedClaudeUsage.Windows[1].Used
+			owned.Observation = &Observation{
+				Delivery: "cache_replay", TimeBasis: "unknown",
+				ClaudeProviderReceivedAt: quotaRecordTime{testNow.Add(-10 * time.Minute)},
+			}
+			owned.ObservedAt = owned.Observation.ClaudeProviderReceivedAt.Time
+		}, shown: true},
 		{name: "mixed replay has only one provider period", edit: func(a *App, owned *Reading) {
 			provider(a, owned)
 			owned.Observation = &Observation{
@@ -1019,6 +1028,19 @@ func TestOverviewOnlyShowsDistinctSharedClaudeQuota(t *testing.T) {
 		{name: "stale provider", edit: func(a *App, owned *Reading) {
 			provider(a, owned)
 			owned.Observation.At = testNow.Add(-10 * time.Minute)
+			owned.ObservedAt = owned.Observation.At
+		}, shown: true},
+		{name: "provider response ahead of its watch snapshot", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			a.Accounts[0].QuotaObservedAt = testNow.Add(-time.Second)
+		}, shown: true},
+		{name: "provider reading held after refresh failure", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			a.failed = true
+		}, shown: true},
+		{name: "provider account inventory in conflict", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			a.accountInventory.watchConflict = true
 		}, shown: true},
 		{name: "provider missing weekly period", edit: func(a *App, owned *Reading) {
 			provider(a, owned)

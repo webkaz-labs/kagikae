@@ -34,6 +34,7 @@ const (
 	QuotaSelectedCodexFileEnv      = "KAE_QUOTA_SELECTED_CODEX_FILE"
 	QuotaManagedCodexServerEnv     = "KAE_QUOTA_MANAGED_CODEX_SERVER"
 	QuotaAppServerReceiptEnv       = "KAE_QUOTA_APP_SERVER_RECEIPT"
+	QuotaClaudeProviderReceiptEnv  = "KAE_QUOTA_CLAUDE_PROVIDER_RECEIPT"
 	QuotaManagedCodexFileEnv       = "KAE_QUOTA_MANAGED_CODEX_FILE"
 	QuotaClaudeStoreEnv            = "KAE_QUOTA_CLAUDE_STORE"
 	QuotaClaudeStoreReasonEnv      = "KAE_QUOTA_CLAUDE_STORE_REASON"

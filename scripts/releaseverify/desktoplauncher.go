@@ -24,6 +24,9 @@ const (
 	// desktopDeclarationMaxBytes bounds the declaration read; a real one is
 	// under 2 KiB.
 	desktopDeclarationMaxBytes = 64 << 10
+	// desktopLaunchedPrefix begins the desktop field of a launcher result; the
+	// signing preflight requires it.
+	desktopLaunchedPrefix = "launcher composed from the declaration;"
 )
 
 // desktopLauncherJob composes the launcher archive from the JSON result of a
@@ -109,7 +112,7 @@ func stageDesktopLauncher(ctx context.Context, receipt, staging string) (result,
 		DesktopZipSHA256: declared.DesktopZipSHA256, DesktopCLISHA256: declared.DesktopCLISHA256,
 		DesktopDeclarationSHA256: declared.DesktopDeclarationSHA256,
 		DesktopLauncherSHA256:    map[string]string{archive: archiveSum},
-		Desktop:                  "launcher composed from the declaration; sign it as Packslip project " + desktopLauncherProject + " before publication",
+		Desktop:                  desktopLaunchedPrefix + " sign it as Packslip project " + desktopLauncherProject + " before publication",
 	}, nil
 }
 

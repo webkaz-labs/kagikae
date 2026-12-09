@@ -339,10 +339,19 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcqu
 			old.Active != row.Active {
 			continue
 		}
-		if !equivalentQuotaReading(old.Usage, row.Usage) {
+		// A newer watch measurement reaches only the final copy below; the
+		// diagnosis retention applies to an equivalent reading alone.
+		// Rounded observed times can match across different receipts, so an
+		// ordered pair never takes the equivalent path of a listing: a later
+		// listing is shown, and a later watch reading needs the gated retention.
+		order := compareQuotaEvidence(old, *row, now)
+		equivalent := equivalentQuotaReading(old.Usage, row.Usage) && order != evidenceEarlier &&
+			(onlyAcquisitionFailure || order != evidenceLater)
+		newer := order == evidenceLater && !onlyAcquisitionFailure && supersedesInventoryReading(old, *row)
+		if !equivalent && !newer {
 			continue
 		}
-		if defaultWatch && (old.LiveFileStatus == quotaLiveFileUnverified || old.UnavailableReason == quotaSavedCredentialUnreadable) {
+		if equivalent && defaultWatch && (old.LiveFileStatus == quotaLiveFileUnverified || old.UnavailableReason == quotaSavedCredentialUnreadable) {
 			if row.LiveFileStatus == "" && row.UnavailableReason == "" && row.RequestAuthentication == "" &&
 				(row.QuotaObservedAt.IsZero() || !row.QuotaObservedAt.Before(old.QuotaObservedAt)) &&
 				(row.QuotaState == "" || row.QuotaState == "unavailable" || row.QuotaState == "cache_replay") &&
@@ -358,19 +367,124 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcqu
 			}
 			continue
 		}
+		// A retained elapsed window beside an open one does not make a newer
+		// measurement stale; its reset bounds were checked against the listing.
+		staleReading := stale(old, now)
+		if newer {
+			staleReading = readingTooOld(old.Usage.ObservedAt, now)
+		}
 		if onlyAcquisitionFailure || !old.ReloginBy.Equal(row.ReloginBy) || !matchingSelection[row.Tool] || old.Usage != nil &&
-			(stale(old, now) || now.Before(old.Usage.ObservedAt) || readingTooOld(old.Usage.recordedAt(), now) || a.preSwitchUsage(old)) {
+			(staleReading || now.Before(old.Usage.ObservedAt) || readingTooOld(old.Usage.recordedAt(), now) || a.preSwitchUsage(old)) {
 			continue
 		}
 		row.Usage = old.Usage
 		row.Forecasts = old.Forecasts
+		row.QuotaObservedAt = old.QuotaObservedAt
+		row.quotaRefreshProjection = old.quotaRefreshProjection
+		if newer {
+			// The newer measurement brings its own history and previous periods. The
+			// listing keeps its later authentication and diagnosis, so an earlier
+			// acquisition state does not return with the windows.
+			row.QuotaHistory, row.QuotaPreviousPeriods = old.QuotaHistory, old.QuotaPreviousPeriods
+			if old.QuotaState == "sampled" || old.QuotaState == "cache_replay" {
+				row.QuotaState = old.QuotaState
+			}
+			continue
+		}
 		row.QuotaState = old.QuotaState
 		row.RequestAuthentication = old.RequestAuthentication
 		row.UnavailableReason = old.UnavailableReason
-		row.QuotaObservedAt = old.QuotaObservedAt
 		row.LiveFileStatus = old.LiveFileStatus
-		row.quotaRefreshProjection = old.quotaRefreshProjection
 	}
+}
+
+// supersedesInventoryReading reports whether a watch reading whose evidence is
+// later than a listing that arrived after it may replace the listing's
+// windows. A changed authentication scope, an empty result, a conflict or a
+// different statusline fallback keeps the listing. Window bounds are exact:
+// every listing window needs a watch window with a known reset that is not
+// earlier, and a window only in the watch needs a known reset, so the
+// replacement drops no independently valid listing window.
+func supersedesInventoryReading(watch, listing Account) bool {
+	w, l := watch.Usage, listing.Usage
+	if w == nil || !w.fromWatch || l == nil || len(l.Windows) == 0 ||
+		watch.Credential != listing.Credential || watch.RequestAuthentication != listing.RequestAuthentication ||
+		len(l.WindowConflicts) != 0 || !equivalentStatuslineFallback(w.StatuslineFallback, l.StatuslineFallback) {
+		return false
+	}
+	for _, ww := range w.Windows {
+		key := windowKey(ww.ID, ww.Minutes)
+		i := slices.IndexFunc(l.Windows, func(lw Window) bool { return windowKey(lw.ID, lw.Minutes) == key })
+		if ww.ResetsAt.IsZero() || i >= 0 && (l.Windows[i].ResetsAt.IsZero() || l.Windows[i].ResetsAt.After(ww.ResetsAt)) {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(l.Windows, func(lw Window) bool {
+		key := windowKey(lw.ID, lw.Minutes)
+		return !slices.ContainsFunc(w.Windows, func(ww Window) bool { return windowKey(ww.ID, ww.Minutes) == key })
+	})
+}
+
+type quotaEvidenceOrder int
+
+const (
+	evidenceUncomparable quotaEvidenceOrder = iota
+	evidenceSame
+	evidenceEarlier
+	evidenceLater
+)
+
+// compareQuotaEvidence orders the first row's reading against the second's by
+// attributable evidence of one kind. Wire sources can differ for one
+// measurement: a live Codex App Server row and the listing replay of that
+// receipt compare by the receipt time.
+func compareQuotaEvidence(left, right Account, now time.Time) quotaEvidenceOrder {
+	leftKind, leftAt := left.attributableQuotaEvidence(now)
+	rightKind, rightAt := right.attributableQuotaEvidence(now)
+	switch {
+	case leftKind == "" || leftKind != rightKind:
+		return evidenceUncomparable
+	case leftAt.After(rightAt):
+		return evidenceLater
+	case leftAt.Before(rightAt):
+		return evidenceEarlier
+	default:
+		return evidenceSame
+	}
+}
+
+// attributableQuotaEvidence returns the receipt or record time that the
+// producer attributes to the reading's windows, with its evidence class. A
+// Claude response without its validated provider receipt, a cached reading
+// without a receipt or record time and a bare file time are unknown: each can
+// stand for another measurement than the windows.
+func (row Account) attributableQuotaEvidence(now time.Time) (string, time.Time) {
+	u := row.Usage
+	if u == nil {
+		return "", time.Time{}
+	}
+	switch row.Tool {
+	case "claude":
+		// Record-time validation kept only a live response's own receipt or a
+		// replay of a verified provider response.
+		if at := u.Observation.claudeProviderAt(); !at.IsZero() && !at.After(now) {
+			return "claude_provider", at
+		}
+	case "codex":
+		if u.Source == "app_server" {
+			if at := row.quotaResponseAt(now); !at.IsZero() {
+				return "codex_app_server", at
+			}
+			return "", time.Time{}
+		}
+		if o := u.Observation; o != nil && !o.AppServerReceivedAt.IsZero() && !o.AppServerReceivedAt.After(now) {
+			return "codex_app_server", o.AppServerReceivedAt.Time
+		}
+		if at := u.recordedAt(); !at.IsZero() && !at.After(now) {
+			return "codex_rollout", at
+		}
+	}
+	return "", time.Time{}
 }
 
 func knownUnselectedTool(rows []Account, tool string) bool {
@@ -384,9 +498,7 @@ func equivalentQuotaReading(left, right *Reading) bool {
 	if left == nil || right == nil {
 		return left == right
 	}
-	lf, rf := left.StatuslineFallback, right.StatuslineFallback
-	if (lf == nil) != (rf == nil) || lf != nil && (lf.Window != rf.Window || !lf.ObservedAt.Equal(rf.ObservedAt) ||
-		lf.PriorCallback != rf.PriorCallback) {
+	if !equivalentStatuslineFallback(left.StatuslineFallback, right.StatuslineFallback) {
 		return false
 	}
 	return left.Source == right.Source &&
@@ -398,6 +510,13 @@ func equivalentQuotaReading(left, right *Reading) bool {
 		slices.EqualFunc(left.Windows, right.Windows, func(left, right Window) bool {
 			return left.ID == right.ID && left.Minutes == right.Minutes && left.Used == right.Used && left.ResetsAt.Equal(right.ResetsAt)
 		})
+}
+
+func equivalentStatuslineFallback(left, right *statuslineFallback) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	return left.Window == right.Window && left.ObservedAt.Equal(right.ObservedAt) && left.PriorCallback == right.PriorCallback
 }
 
 func equivalentStatuslineCallback(left, right *callbackReading) bool {

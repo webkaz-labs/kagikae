@@ -838,6 +838,23 @@ snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
 bounded local history and estimation under [kae quota Semantics](../docs/CLI.md#kae-quota-semantics).
 When a listing is already acquiring quota for the same provider, the watch
 keeps available readings while the other provider can refresh.
+A listing that arrives after the watch does not replace a watch reading
+measured later for the same registration, selection, credential and request
+authentication. Compare the receipt or record times that the CLI attributes to
+the windows, within one kind of evidence and not by arrival or wire source: a
+validated Claude provider receipt, a Codex App Server receipt (a live
+`app_server` row and the listing replay of its receipt), or a Codex rollout
+record time. A Claude response time without its provider receipt, a cached
+reading without such a time and a bare file time are unknown. The retained
+reading keeps its watch provenance, windows and history across repeated
+listings; the listing keeps its authentication and diagnosis, also when both
+readings have the same windows. Reset bounds are exact: a later or unknown
+listing reset, a window only in the listing, a window only in the watch with an
+unknown reset, an empty result, a conflict, a different statusline fallback, or
+an equal or unknown time leaves the listing in place. A retained elapsed window
+beside an open one does not by itself keep the listing. When the listing
+carries a later time of the same kind, the listing is shown, also with the same
+windows, so its observation time stays current.
 The CLI can read through the verified account's selected managed Claude login
 on macOS when the saved credential cannot supply a request. The official
 client can renew that login. Other sources and the remaining acquisition

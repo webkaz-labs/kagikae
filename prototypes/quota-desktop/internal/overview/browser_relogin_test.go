@@ -1511,7 +1511,17 @@ func TestOrdinaryClaudeBrowserReloginKeepsSharedHandoff(t *testing.T) {
 			t.Fatal("a global review kept authority over a new managed handoff", j.view.Texts())
 		}
 	})
-	t.Run("during apply", func(t *testing.T) {
+	for _, cancelled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("during apply/cancelled=%v", cancelled), func(t *testing.T) {
+			duringApply(t, cancelled)
+		})
+	}
+}
+
+// duringApply delivers a managed handoff while a global update runs. The
+// handoff keeps its data and next action; the panel still reports the update.
+func duringApply(t *testing.T, cancelled bool) {
+	{
 		j := newGlobalClaudeJourney(t)
 		expires := testNow.Add(30 * 24 * time.Hour)
 		j.review(globalClaudePreview("true"))
@@ -1525,8 +1535,24 @@ func TestOrdinaryClaudeBrowserReloginKeepsSharedHandoff(t *testing.T) {
 		if a.browserReloginScope(a.Accounts[0], true) != browserGlobalScope || !j.view.Focused(a.text("reloginBrowserCancel")) {
 			t.Fatal("a running global update lost its Cancel control to the handoff", j.view.Texts())
 		}
-		j.applies <- runner.ReadResult{Stdout: []byte(globalClaudeApplied(`,"login_deadline":"extended","login_expires_at":"` + expires.Format(time.RFC3339) + `"`))}
+		outcome := a.text("reloginGlobalClaudeRenewed")
+		if cancelled {
+			j.view.Key(0, ui.KeyEnter)
+			outcome = a.text("reloginBrowserStopped")
+		} else {
+			j.applies <- runner.ReadResult{Stdout: []byte(globalClaudeApplied(`,"login_deadline":"extended","login_expires_at":"` + expires.Format(time.RFC3339) + `"`))}
+		}
 		j.publish()
+		if !j.view.HasText(outcome) || !j.view.Focused(a.text("reloginBrowserReview")) ||
+			j.view.HasText(a.text("reloginBrowserContinueChrome")) {
+			t.Fatal("the panel hid the global outcome or the managed handoff's next action", j.view.Texts())
+		}
+		if cancelled {
+			if !slices.Equal(a.claudeRenewal.report.pendingBrowserAccounts, []string{"main"}) || a.Accounts[0].SharedLoginObservation != observation {
+				t.Fatal("a cancelled global update changed the shared-config handoff")
+			}
+			return
+		}
 		renewal := &a.claudeRenewal
 		if !slices.Equal(renewal.report.pendingBrowserAccounts, []string{"main"}) || a.Accounts[0].SharedLoginObservation != observation {
 			t.Fatal("a global update retired the shared-config handoff or its observation")
@@ -1537,7 +1563,7 @@ func TestOrdinaryClaudeBrowserReloginKeepsSharedHandoff(t *testing.T) {
 		if a.browserReloginScope(a.Accounts[0], true) != browserSharedScope {
 			t.Fatal("the retained handoff did not resume after the global update")
 		}
-	})
+	}
 }
 
 // A global review binds to the reviewed registration and Claude selection.
@@ -1548,21 +1574,19 @@ func TestOrdinaryClaudeBrowserReloginBindsRegistration(t *testing.T) {
 		return rows
 	}
 	awayAndBack := func(a *App) {
+		back := slices.Clone(a.Accounts)
 		away := slices.Clone(a.Accounts)
 		away[0].Active, away[1].Active = false, true
-		a.noteClaudeSelection(away)
-		back := slices.Clone(a.Accounts)
-		a.Accounts = away
-		a.noteClaudeSelection(back)
-		a.Accounts = back
+		a.replaceOverviewRows(away)
+		a.replaceOverviewRows(back)
 	}
 	for _, tc := range []struct {
 		name   string
 		change func(*App)
 		keep   bool
 	}{
-		{"unchanged refresh", func(a *App) { a.noteClaudeSelection(slices.Clone(a.Accounts)) }, true},
-		{"same-key recapture", func(a *App) { rows := recaptured(a); a.noteClaudeSelection(rows); a.Accounts = rows }, false},
+		{"unchanged refresh", func(a *App) { a.replaceOverviewRows(slices.Clone(a.Accounts)) }, true},
+		{"same-key recapture", func(a *App) { a.replaceOverviewRows(recaptured(a)) }, false},
 		{"unrefreshed recapture", func(a *App) { a.Accounts = recaptured(a) }, false},
 		{"selection away and back", awayAndBack, false},
 	} {
@@ -1705,4 +1729,58 @@ func TestOrdinaryClaudeBrowserReloginRequiresCurrentGlobalScope(t *testing.T) {
 		t.Fatal("a running global update lost its Cancel control after the active account changed")
 	}
 	a.browserRelogin = nil
+}
+
+// A conflicting watch keeps the confirmed rows while inventory confirms it, so
+// the global review binds to the watch evidence itself.
+func TestOrdinaryClaudeBrowserReloginFollowsWatchConflict(t *testing.T) {
+	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
+	snapshot := func(selected string, generation quotaRecordTime) quotaSnapshot {
+		isolated := []isolatedSelection{}
+		mainActive, sideActive := selected == "main", selected == "side"
+		return quotaSnapshot{
+			ObservedAt: testNow, SelectionState: "known", Isolated: &isolated,
+			Selection: &[]globalSelection{{Tool: "claude", Mode: "shared", Account: selected}},
+			Accounts: []quotaAccount{
+				{Tool: "claude", Name: "main", Active: &mainActive, QuotaGeneration: generation},
+				{Tool: "claude", Name: "side", Active: &sideActive, QuotaGeneration: generation},
+			},
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		watches []quotaSnapshot
+		keep    bool
+	}{
+		{"unchanged watch", []quotaSnapshot{snapshot("main", generation)}, true},
+		{"recaptured registration", []quotaSnapshot{snapshot("main", quotaRecordTime{Time: testNow})}, false},
+		{"selection away and back", []quotaSnapshot{snapshot("side", generation), snapshot("main", generation)}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			j := newGlobalClaudeJourney(t)
+			a := j.a
+			a.Collector, a.collectionState = &Collector{}, "collecting"
+			a.applyQuota(snapshot("main", generation))
+			a.accountInventory.observedAt = testNow
+			j.view.Frame()
+			j.review(globalClaudePreview("true"))
+			for _, watch := range tc.watches {
+				a.applyQuota(watch)
+			}
+			j.view.Frame()
+			main := claudeRegistration(a.Accounts, "main")
+			if !main.Active || !main.QuotaGeneration.Equal(generation.Time) {
+				t.Fatalf("the watch replaced the confirmed rows: %+v", a.Accounts)
+			}
+			kept := a.browserReloginApplyMode(main, true) == browserApplyClaude
+			if kept != tc.keep || j.view.HasText(a.text("reloginBrowserContinueChrome")) != tc.keep {
+				t.Fatal("unexpected review binding after the watch", kept, j.view.Texts())
+			}
+			// Confirmation that ends the conflict does not revive the review.
+			a.accountInventory.watchConflict = false
+			if (a.browserReloginApplyMode(main, true) == browserApplyClaude) != tc.keep {
+				t.Fatal("ending the watch conflict revived the previous global review")
+			}
+		})
+	}
 }

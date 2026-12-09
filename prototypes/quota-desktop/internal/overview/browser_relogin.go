@@ -111,7 +111,7 @@ func (a *App) browserReloginReviewCurrent(action *browserRelogin, inline bool) b
 // current registration and an unchanged Claude selection.
 func (a *App) globalReviewBound(action *browserRelogin) bool {
 	current := claudeRegistration(a.Accounts, strings.TrimPrefix(action.key, "claude/"))
-	return action.claudeSelection == a.claudeSelectionGeneration && !action.registration.IsZero() &&
+	return action.claudeSelection == a.claudeSelectionGeneration && !a.accountInventory.watchConflict && !action.registration.IsZero() &&
 		action.registration.Equal(current.QuotaGeneration.Time)
 }
 
@@ -734,11 +734,26 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin, f
 	})
 }
 
+// browserReloginStatus shows a finished action's outcome; the deadline
+// readback stays in its tooltip.
+func (a *App) browserReloginStatus(c *ui.Context, action *browserRelogin, scope string) {
+	status := ui.Text(c, a.reloginScopeText(scope, action.status)).FillWidth().TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+	if detail := a.globalClaudeDeadlineDetail(action); detail != "" {
+		status.Description(detail).Tooltip(detail)
+	}
+}
+
 func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	t := c.Theme()
 	focus := a.browserReloginFocus(inline)
 	action := a.browserReloginFor(row.key())
 	scope := a.browserReloginScope(row, inline)
+	if action != nil && action.reviewedScope() != scope && inline && action.mode != "preview" && action.cancel == nil &&
+		action.inline && action.guide == a.reloginGuideGeneration {
+		// A managed handoff that arrived during a global update takes the next
+		// action; the panel still reports the update's own outcome.
+		a.browserReloginStatus(c, action, action.reviewedScope())
+	}
 	if action != nil && ((action.mode == "preview" || action.status == "reloginBrowserSetupMapped") &&
 		!a.browserReloginReviewCurrent(action, inline) || action.reviewedScope() != scope) {
 		action = nil
@@ -756,10 +771,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 			}
 			return
 		}
-		status := ui.Text(c, a.reloginScopeText(scope, action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
-		if detail := a.globalClaudeDeadlineDetail(action); detail != "" {
-			status.Description(detail).Tooltip(detail)
-		}
+		a.browserReloginStatus(c, action, scope)
 		if action.mode == "preview" {
 			label = "reloginBrowserReviewAgain"
 			needsSetup = action.dedicatedMissing && applyMode == ""

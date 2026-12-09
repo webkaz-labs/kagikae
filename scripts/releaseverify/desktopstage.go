@@ -19,7 +19,6 @@ const (
 	desktopDitto       = "/usr/bin/ditto"
 	desktopStagePrefix = ".kae-desktop-stage-"
 	desktopStageUsage  = "usage: releaseverify --desktop-stage vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app /absolute/existing-staging-directory (from repository root)"
-	desktopDittoNoMeta = "--norsrc --noextattr --noacl --noqtn"
 )
 
 // desktopDittoFlags drops resource forks, extended attributes, ACLs and

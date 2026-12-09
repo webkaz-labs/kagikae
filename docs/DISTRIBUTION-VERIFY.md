@@ -201,8 +201,10 @@ The success result adds `desktop_zip_sha256`, keyed by the ZIP name, and the
 `desktop` field begins with `staged ZIP extracted and paired;`. A refusal
 publishes nothing new. An existing `kagikae-X.Y.Z.zip`, from an earlier or a
 concurrent run, is kept, and the run refuses. Each run removes only its own
-file and subdirectory; a run killed before cleanup leaves its
-`.kae-desktop-stage-*` subdirectory, never a partial `kagikae-X.Y.Z.zip`.
+file and subdirectory. Interrupts and SIGTERM run that cleanup; a run killed
+before it, as by SIGKILL, leaves its `.kae-desktop-stage-*` subdirectory and
+its private `kae-desktop-stage-*` and `kae-desktop-pair-*` work directories
+under the temporary directory, never a partial `kagikae-X.Y.Z.zip`.
 `ditto` extracts only the ZIP this run wrote; the command reads no ZIP from
 elsewhere. Developer ID signing, notarization, the public entry and
 publication remain separate steps. Stapling a notarization ticket changes the
@@ -210,10 +212,10 @@ app, so stage the stapled app again into another staging directory.
 
 `TestDesktopStage*` checks a genuine `ditto` round trip that publishes
 `kagikae-0.25.0.zip` with its reported digest. It checks refusals for an
-unpaired app, a helper removed and an extra entry added after extraction, an
-existing name, two concurrent runs and a later run that leave one published
-ZIP, and refusals before any command for another app name, a missing,
-symlinked or shared staging directory and usage errors.
+unpaired app, a helper removed or an extra entry added after extraction, and
+a name taken after extraction, which is kept. Two concurrent runs leave one
+published ZIP. Refusals before any command cover another app name, a missing,
+symlinked or shared staging directory, an existing name and usage errors.
 
 ## Ownership
 

@@ -258,10 +258,13 @@ directory. [Desktop ZIP staging](../docs/DISTRIBUTION-VERIFY.md#desktop-zip-stag
 states the directory prerequisites and cleanup.
 
 署名済みのアプリは、上の `--desktop-stage` で ZIP にします。`ditto` で作った ZIP を
-非公開の場所に展開し、展開した中身が同じペア照合に通ったときだけ、既存の非公開の
-置き場に `kagikae-X.Y.Z.zip` を置きます。同じ名前が既にあれば置き換えずに断ります。JSON に ZIP の SHA-256 が出ます。公開前の置き場で、
+非公開の場所に展開し、展開した中身が同じペア照合に通ったときだけ、
+既存の非公開の置き場に `kagikae-X.Y.Z.zip` を置きます。
+同じ名前が既にあれば置き換えずに断ります。JSON に ZIP の SHA-256 が出ます。公開前の置き場で、
 リリースそのものではありません。
-公証のチケットを staple するとアプリの中身が変わるので、staple 後のアプリを別の置き場へもう一度 stage します。
+公証のチケットを staple するとアプリの中身が変わるので、
+staple 後のアプリを別の置き場へもう一度 stage します。置き場の前提と片付けは
+[Desktop ZIP staging](../docs/DISTRIBUTION-VERIFY.md#desktop-zip-staging) にあります。
 
 ## Existing Codex sessions
 

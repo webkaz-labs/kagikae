@@ -60,7 +60,7 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	writeTestPNG(t, os.Getenv("KAE_QUOTA_HISTORY_RENDER_DIR"), "saved-trend-ja-320", view.Image())
 	row.Usage = &Reading{
 		Source: "cache", ObservedAt: last.Add(-2 * time.Second),
-		Observation: &Observation{Delivery: "cache_replay", TimeBasis: "unknown"},
+		Observation: &Observation{Delivery: "cache_replay", TimeBasis: "unknown", ClaudeProviderReceivedAt: quotaRecordTime{last.Add(-time.Second)}},
 		Windows:     []Window{{ID: "seven_day", Minutes: 10080, Used: 50, ResetsAt: latestReset}},
 	}
 	view.Frame()

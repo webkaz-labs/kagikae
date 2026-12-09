@@ -159,7 +159,7 @@ func TestSwitchCollectionDrainAndGenerations(t *testing.T) {
 			row := &retained.Accounts[0]
 			row.State, row.Forecasts = "request_failed", []Forecast{}
 			row.Usage.ObservedAt = testNow.Add(-time.Minute)
-			row.Usage.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
+			row.Usage.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown", ClaudeProviderReceivedAt: quotaRecordTime{testNow.Add(-time.Minute + 100*time.Millisecond)}}
 			row.Usage.Windows[0].ResetsAt = testNow.Add(time.Hour)
 			// The first report after the switch applies its CLI-selected replacement at once.
 			row.QuotaGeneration = quotaRecordTime{testNow.Add(-time.Hour)}

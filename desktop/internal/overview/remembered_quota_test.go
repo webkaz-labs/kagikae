@@ -152,6 +152,11 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 	invalidWeekly := strings.Replace(openWeekly, `"minutes":10080`, `"minutes":0`, 1)
 	// A switch discards saved history, so this sibling waits for the next report.
 	const historySibling = "supersedes beside a history-backed callback sibling"
+	receiptless := strings.Replace(replay(true), fmt.Sprintf(`,"claude_provider_received_at":%q`, stamp(replayAt.Add(250*time.Millisecond))), "", 1)
+	clientBasis := strings.Replace(replay(true), `"time_basis":"unknown"`, `"time_basis":"client_response"`, 1)
+	// The row seam covers every case; these also run each ingress, the
+	// held-report path and a switch through the rendered surfaces.
+	rendered := map[string]bool{"accepted supersedes entry": true, "no supersedes entry": true, "same reading selected with a strictly newer receipt": true}
 	for _, tc := range []struct {
 		name, generation, periods, usage string
 		superseded                       bool
@@ -176,6 +181,10 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 		{"unknown qualifier beside an elapsed sibling", stamp(generation), periods(entry(shortReset, original, "future"), elapsedWeekly), replay(false), false, 42, false, "", 0, time.Time{}},
 		{"no supersedes entry", stamp(generation), periods(), replay(true), false, 0, true, "", 0, time.Time{}},
 		{"absent periods with newer history", stamp(generation), history, replay(true), false, 0, true, "", 0, time.Time{}},
+		{"replay without a provider receipt", stamp(generation), periods(accepted), receiptless, false, 0, true, "", 0, time.Time{}},
+		{"replay with a client time basis", stamp(generation), periods(accepted), clientBasis, false, 0, true, "", 0, time.Time{}},
+		{"malformed duplicate disputes an accepted entry", stamp(generation), periods(accepted, malformed), replay(true), false, 0, true, "", 0, time.Time{}},
+		{"null-marked duplicate disputes an accepted entry", stamp(generation), periods(marker("null"), accepted), replay(true), false, 0, true, "", 0, time.Time{}},
 		{"malformed supersedes entry beside an elapsed sibling", stamp(generation), periods(malformed, elapsedWeekly), replay(false), false, 42, false, "", 0, time.Time{}},
 		{"null marker beside an elapsed sibling", stamp(generation), periods(marker("null"), elapsedWeekly), replay(false), false, 42, false, "", 0, time.Time{}},
 		{"empty marker beside an elapsed sibling", stamp(generation), periods(marker(`""`), elapsedWeekly), replay(false), false, 42, false, "", 0, time.Time{}},
@@ -196,7 +205,14 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 		if tc.used != 0 {
 			want, wantAt = tc.used, tc.at
 		}
-		for _, run := range []string{"saved", "watch", "saved/repeated", "watch/repeated", "saved/switched", "watch/switched"} {
+		runs := []string{"watch"}
+		switch {
+		case rendered[tc.name]:
+			runs = []string{"saved", "watch", "saved/repeated", "watch/repeated", "saved/switched", "watch/switched"}
+		case tc.name == historySibling:
+			runs = []string{"watch", "watch/switched"}
+		}
+		for _, run := range runs {
 			source, mode, _ := strings.Cut(run, "/")
 			repeated, switched := mode == "repeated", mode == "switched"
 			weeklyWant := tc.weekly
@@ -245,7 +261,7 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 				if a.historyInvalid {
 					t.Fatal("the report did not end the switch boundary")
 				}
-				if got := a.Accounts[0].Usage.Observation.claudeProviderAt(); got.IsZero() {
+				if got := a.Accounts[0].Usage.Observation.claudeProviderAt(); got.IsZero() && tc.usage != receiptless && tc.usage != clientBasis {
 					t.Fatalf("fixture lost the provider receipt: %+v", a.Accounts[0].Usage.Observation)
 				}
 				row := a.Accounts[0]
@@ -261,6 +277,9 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 				}
 				if len(a.limitEvents(now)) != 0 {
 					t.Errorf("row: previous evidence became a forecast: %+v", a.limitEvents(now))
+				}
+				if !rendered[tc.name] {
+					return
 				}
 				tray := a.MenuBarQuota()
 				wantShort := MenuBarQuotaGauge{true, 50}
@@ -326,6 +345,9 @@ func TestCLIPreviousPeriodValidationLeavesQuotaReadable(t *testing.T) {
 		{"null marker", "claude", generation, strings.TrimSuffix(period, "}") + `,"supersedes":null}`, weekly, "", 0, 0},
 		{"null-marked weekly beside a valid period", "claude", generation, period + "," + strings.NewReplacer(`"five_hour","minutes":300`, `"seven_day","minutes":10080`).Replace(strings.TrimSuffix(period, "}")) + `,"supersedes":null}`, weekly, "", 1, 1},
 		{"invalid weekly beside a valid period", "claude", generation, period + "," + strings.NewReplacer(`"five_hour","minutes":300`, `"seven_day","minutes":0`).Replace(period), weekly, "", 1, 1},
+		{"null percentage", "claude", generation, strings.Replace(period, `"used_percent":0`, `"used_percent":null`, 1), weekly, "", 0, 0},
+		{"null-percentage weekly beside a valid period", "claude", generation, period + "," + strings.NewReplacer(`"five_hour","minutes":300`, `"seven_day","minutes":10080`, `"used_percent":0`, `"used_percent":null`).Replace(period), weekly, "", 1, 1},
+		{"malformed duplicate disputes a valid period", "claude", generation, period + "," + strings.Replace(period, observed, "soon", 1), weekly, "", 0, 0},
 		{"malformed weekly beside a valid period", "claude", generation, period + "," + strings.NewReplacer(`"five_hour","minutes":300`, `"seven_day","minutes":10080`, observed, "soon").Replace(period), weekly, "", 1, 1},
 		{"primary covers period", "claude", generation, period, weekly + "," + short, "", 0, 0},
 		{"fallback covers period", "claude", generation, period, weekly, fallback, 0, 0},

@@ -31,7 +31,13 @@ type quotaPreviousPeriod struct {
 	// Supersedes names the delivery of the current usage window this newer
 	// saved provider observation replaces for display.
 	Supersedes string `json:"supersedes,omitempty"`
+	// marked records a present supersedes key; malformed records an entry that
+	// failed decoding and only disputes its window.
+	marked, malformed bool
 }
+
+// qualified reports whether p names a delivery it replaces, even an invalid one.
+func (p quotaPreviousPeriod) qualified() bool { return p.marked || p.Supersedes != "" }
 
 const supersedesCacheReplay = "cache_replay"
 
@@ -43,26 +49,28 @@ func (periods *quotaPreviousPeriods) UnmarshalJSON(raw []byte) error {
 	if !strictJSON(raw, &elements) || elements == nil {
 		return nil
 	}
-	decoded := quotaPreviousPeriods{}
-	plainDropped := false
+	decoded := make(quotaPreviousPeriods, 0, len(elements))
 	for _, element := range elements {
-		// A malformed element drops only itself. A present qualifier must be a
-		// non-empty string: null, "" or another type is not a plain period.
+		// A present qualifier must be a non-empty string: null, "" or another
+		// type makes a marked entry, never a plain period.
 		var fields map[string]json.RawMessage
 		var p quotaPreviousPeriod
 		if !strictJSON(element, &fields) || fields == nil {
-			plainDropped = true
+			decoded = append(decoded, quotaPreviousPeriod{malformed: true})
 			continue
 		}
-		if _, qualified := fields["supersedes"]; !strictJSON(element, &p) || qualified && p.Supersedes == "" {
-			plainDropped = plainDropped || !qualified
-			continue
+		_, p.marked = fields["supersedes"]
+		if !strictJSON(element, &p) || p.marked && p.Supersedes == "" {
+			// Keep a readable window ID so the malformed entry still disputes its window.
+			var id struct {
+				Window struct {
+					ID string `json:"id"`
+				} `json:"window"`
+			}
+			_ = json.Unmarshal(element, &id)
+			p = quotaPreviousPeriod{Window: Window{ID: id.Window.ID}, marked: p.marked, malformed: true}
 		}
 		decoded = append(decoded, p)
-	}
-	// Only invalid plain periods leave no selection, as an absent array does.
-	if len(decoded) == 0 && plainDropped {
-		return nil
 	}
 	*periods = decoded
 	return nil
@@ -89,11 +97,11 @@ func (periods quotaPreviousPeriods) checked(tool string, generation time.Time, u
 	plainRejected := false
 	for _, p := range periods {
 		w, at := p.Window, p.ObservedAt
-		valid := (w.ID == "five_hour" && w.Minutes == 300 || w.ID == "seven_day" && w.Minutes == 10080) &&
+		valid := !p.malformed && (w.ID == "five_hour" && w.Minutes == 300 || w.ID == "seven_day" && w.Minutes == 10080) &&
 			validQuotaWindow(w) && !at.IsZero() && !at.Before(generation) && !at.After(now) &&
 			now.Sub(at) < rememberedQuotaRetention && entries[w.ID] == 1 &&
 			!usage.conflictReset(w.ID).After(now) && !(fallback.openAt(now) && fallback.matches(w.ID))
-		if p.Supersedes != "" {
+		if p.qualified() {
 			valid = valid && usage.supersededByPrevious(p, now)
 		} else if usage != nil && slices.ContainsFunc(usage.Windows, func(primary Window) bool { return primary.ID == w.ID }) {
 			valid = false
@@ -101,7 +109,7 @@ func (periods quotaPreviousPeriods) checked(tool string, generation time.Time, u
 		if valid {
 			accepted = append(accepted, p)
 		}
-		plainRejected = plainRejected || !valid && p.Supersedes == ""
+		plainRejected = plainRejected || !valid && !p.qualified()
 	}
 	if len(accepted) == 0 && plainRejected {
 		return nil
@@ -110,10 +118,11 @@ func (periods quotaPreviousPeriods) checked(tool string, generation time.Time, u
 }
 
 // supersededByPrevious reports whether p is a newer provider observation of
-// the replayed window with the same open reset.
+// the replayed window with the same open reset. validateRecordTime has kept
+// the replay's provider receipt only for a Claude cache replay.
 func (r *Reading) supersededByPrevious(p quotaPreviousPeriod, now time.Time) bool {
-	if p.Supersedes != supersedesCacheReplay || r == nil || r.Source != "cache" || r.Observation == nil ||
-		r.Observation.Delivery != "cache_replay" || r.ObservedAt.IsZero() || !p.ObservedAt.After(r.ObservedAt) ||
+	if p.Supersedes != supersedesCacheReplay || !r.hasLocalQuotaProvenance() || r.Source != "cache" ||
+		r.Observation.claudeProviderAt().IsZero() || r.ObservedAt.IsZero() || !p.ObservedAt.After(r.ObservedAt) ||
 		!p.ObservedAt.After(r.Observation.claudeProviderAt()) || !p.Window.ResetsAt.After(now) {
 		return false
 	}

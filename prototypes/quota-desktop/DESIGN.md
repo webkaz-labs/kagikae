@@ -1035,6 +1035,18 @@ before clear, clear failure, unsupported watch with manual reads, and Quit while
 results are pending. In-memory views and synthetic renders cannot establish
 those native lifecycle behaviors or live-provider forecast accuracy.
 
+### Even-use guide in quota details
+
+For the target workflow, overlay a dotted even-use line in account details when
+the displayed quota period has a verified duration and reset. Use the existing
+usage scale and time axis. The guide goes from 0% consumed at the window start
+to 100% at reset, clipped to the visible plot. Keep the observed line solid
+and stop it at the last observation. A single measured point can show the
+guide even without a forecast. Use the verified period as the time domain
+when a single point has no observed span. Omit the guide when period boundaries
+cannot be established. Describe it in the tooltip and accessible description.
+Use existing quota history and keep the Overview row layout.
+
 ## Explicit global account switching
 
 With `--kae-binary`, the switch action at the start of an eligible live

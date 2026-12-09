@@ -36,8 +36,11 @@ Cover the retained-reading fallback in the same acceptance. Continue the
 [SDK refresh-shutdown work](#authentication-maintenance) in parallel. The
 shared-store SDK read can itself start a refresh. Verify that a cancelled
 caller leaves the existing login usable while official renewal finishes.
-Continue the browser-profile trials and collect live renewal evidence when
-the right sessions are available.
+Continue the [ordinary Claude renewal and Chrome handoff](#authentication-maintenance)
+on verified stores. In parallel, deliver [quota candidates](PRODUCT.md#quota-candidates-for-the-next-launch)
+and [shared operation progress](PRODUCT.md#account-switching-and-running-sessions).
+The [detail chart guide](#quota-comparison-and-native-prototype) can use the
+existing history independently of those changes.
 Continue the [native management sequence](#native-management-sequence)
 and [session source integration checks](#session-source-integration-checks)
 independently within their existing acceptance scope. Keep staged privacy
@@ -185,6 +188,10 @@ provider adapter and the verified official route where they cover the operation.
    the shared store or daemon and the direct `--no-daemon` resume route. Keep the
    existing switch transaction and backup. Use the same CLI results in Overview
    to describe the recorded default, a pending transition, and verified adoption.
+   Unify re-login, switch and connection observations for the
+   [target progress report](PRODUCT.md#account-switching-and-running-sessions).
+   Verify turn wait, browser handoff, store readback and confirmed or unknown
+   session adoption on both surfaces.
 2. **Consolidate CLI decisions.** Share account attribution and source selection
    across listings and the existing quota watch. Use the verified CLI snapshot in
    Native and retire its source-specific watch branches as equivalent cases pass.
@@ -202,14 +209,19 @@ provider adapter and the verified official route where they cover the operation.
    Extend the existing re-login target resolution across preview, apply and
    maintenance preflight. Exercise a single resolvable store, distinct valid
    stores, identity mismatch and a target that changes before apply. Quota
-   projection and re-login target work can run in parallel.
+   projection and re-login target work can run in parallel. Extend
+   `quota pick --explain` for [launch candidates](PRODUCT.md#quota-candidates-for-the-next-launch).
+   Verify five-hour applicability before admitting weekly-only Codex, and
+   compare reasons and next-check times through CLI and Native.
 3. **Make the official browser route consistent.** Reuse the account's profile
    selection for ordinary Codex re-login alongside the existing ordinary Claude
    route. Prove the CLI and Overview journey before extending unattended
    maintenance to verified ordinary stores. Gate that extension separately for
    each provider on ownership, safe coordination with existing writers, and
-   readback using the store the normal client actually uses. Check focus and
-   pending approval through restart. In stock Codex 0.173.0,
+   readback using the store the normal client actually uses. Check that both
+   surfaces use the same consent, job, and handoff. Exercise first-browser-use
+   profile selection and continuation in the mapped profile after restart.
+   In stock Codex 0.173.0,
    [`codex login` attempts to revoke the prior login before browser approval](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/cli/src/login.rs#L119-L162).
    Stage approval separately and verify cancellation, the default store's
    coordination with other writers, and adoption by a plain Codex launch before
@@ -426,8 +438,12 @@ explicitly named `kae run` keep their account selections.
   can change configuration and provider environment during a session.
   Record a bounded retry for confirmed pre-approval transient failures.
   An uncertain approval stays pending for the user across restarts.
-  Preserve existing CLI and Native manual relogin. Confirm Anthropic's
-  permission for unattended browser approval before enabling it.
+  Complete the [required automated approval and human handoff](PRODUCT.md#renewal-and-re-login).
+  Confirm Anthropic's permission and the user's separate consent before
+  enabling unattended browser approval. Exercise the approved flow and the
+  visible Chrome fallback against a real login. Verify the later sign-in
+  deadline in the ordinary Keychain and its adoption by an already-open
+  `claude` on a later request.
 - **Dedicated Chrome login for both tools.** Use the account's dedicated
   profile with the official login flow. Check the OAuth callback with the
   original state and bound loopback address. Verify real Claude and Codex
@@ -444,8 +460,9 @@ explicitly named `kae run` keep their account selections.
   with a non-headless dedicated Chrome. Use a private DevTools pipe to
   prepare the official page without activating Chrome. Keep the provider's
   interactive checks in Chrome. If user action is required, persist the
-  handoff and continue on demand in the same profile with a fresh official
-  login. Verify the installed CLI and native menu bar with both tools.
+  handoff and use the same mapped profile. Start a fresh official flow
+  when the provider requires it to continue the same operation. Verify the
+  installed CLI and native menu bar with both tools.
   Use Claude Code's existing login and normal renewal without asking the
   user to change Keychain access settings. If a background read cannot
   verify the selected login, report that result and offer explicit
@@ -596,6 +613,9 @@ Improve the human subscription-window listings and the macOS menu-bar app in
 parallel. The listing contract lives in [CLI.md](CLI.md)
 § Subscription windows in listings. Keep account selection, credential health
 and subscription readings distinct; unknown readings are not spare capacity.
+Add the [even-use guide](../prototypes/quota-desktop/DESIGN.md#even-use-guide-in-quota-details)
+to quota details with the existing history. Test one-point history without a
+forecast, known and unknown bounds, and the existing Overview layout.
 
 The app lives in `prototypes/quota-desktop`, with its own Go module and pinned
 MyGo version. On macOS, `mise run install` builds and launches it with a bundled

@@ -299,11 +299,36 @@ re-login or changing the account selection.
   reset period. Replaying a measurement adds no point. After a reset, elapsed
   values remain historical.
 
+Native account details overlay a dotted even-use guide on the recorded history
+of a verified quota period. This reference is available without a forecast.
+Keep the Overview rows compact. See the [Native detail design](../prototypes/quota-desktop/DESIGN.md#even-use-guide-in-quota-details).
+
+### Quota candidates for the next launch
+
+- Evaluate the windows that apply. Evaluate a Codex account on its weekly
+  window alone when trusted provider evidence for that account and scope
+  establishes that the five-hour limit does not apply. Missing, elapsed,
+  conflicting, or stale evidence for a potentially applicable window leaves
+  the account's eligibility unconfirmed.
+- Reuse the evidence behind `kae quota pick --explain` in CLI and Overview.
+  Return each account's eligibility with the contributing windows,
+  limiting window or reason, source, observation time and any evidence-backed
+  next check time. Show a short candidate or re-login status with the reason
+  in details. Keep the default pick advisory. Agents and orchestrators can
+  use the same JSON evidence to apply their own policy and explicitly choose
+  a different eligible account.
+- When quota blocks all otherwise eligible accounts, determine when all
+  exhausted applicable windows of each account with known timings have reset.
+  The earliest of those account times is a time to recheck. Indicate incomplete
+  timing evidence when other accounts have unknown reset times. Confirm quota
+  with a new observation before treating a reset account as usable.
+
 ### Renewal and re-login
 
 - Show access-token state separately from the estimated end of the subscription
   sign-in. On supported platforms, offer automatic maintenance in
-  the CLI and menu bar using one saved choice per tool. Once enabled, use
+  the CLI and menu bar using one saved choice and the same renewal job per
+  tool. Either surface can enable the job. Once enabled, use
   official renewal for eligible ordinary and managed stores with verified
   ownership and coordination with existing writers. Use Claude's ordinary
   Keychain routing with its existing access policy. Use an eligible existing
@@ -315,8 +340,10 @@ re-login or changing the account selection.
   store when they are unambiguous. An explicit account targets that account.
   Present the target before a change when the caller must choose among several
   scopes. A non-interactive caller receives the reason and next available action
-  in structured output. Ordinary re-login starts and reports progress from the
-  overview. Detailed inspection belongs in management.
+  in structured output. Continue the same pending Claude approval from the
+  usual `kae relogin claude` or Overview re-login action. Proceed without another
+  selection when the verified target is unique. Overview starts ordinary re-login
+  and shows progress. Detailed inspection belongs in management.
 - Proactive maintenance of the ordinary upstream login is a completion
   requirement for both tools on supported platforms. With maintenance enabled,
   the worker uses the same login as plain `claude` or `codex` from an
@@ -325,21 +352,26 @@ re-login or changing the account selection.
   this requirement. Where the upstream tool requires independent logins,
   maintain each verified store without copying its rotating grant.
 - When renewal needs sign-in, use the official flow and the account's mapped
-  browser profile from `kae relogin` or Overview, regardless of how the user's
-  client started. Prepare a dedicated profile when needed and allow editing
-  that association. Reusing a verified login on registration can prepare the
-  profile without opening a browser. An in-client login on a directly launched
-  tool uses its existing browser setup. Preserve the user's focus during
-  background preparation.
-  Bring the official approval page forward when the user chooses to continue
-  a challenge. Unattended approval requires provider permission and separate
-  consent for that action. Retry confirmed transient failures before approval
-  with backoff. Keep uncertain approval visible across restarts and leave the
-  next action to the user. When the verified approval cannot yet be applied
-  to a busy store, show it as awaiting safe application. Recheck ownership and
-  read back the usable credential in the intended store before reporting
-  completion. A failed or canceled flow leaves the existing selection and login
-  in place. Subscription operations stay on the subscription route on failure.
+  Chrome profile from CLI and Overview for any launch mode. Reuse an existing
+  mapping, including dedicated Chrome for manual re-login. When unmapped,
+  offer an existing or dedicated profile when a browser is first needed.
+  Register a verified login without opening Chrome. The dedicated profile
+  can be prepared in advance. Both CLI and Native can edit the association.
+  An in-client login on a directly launched tool uses its existing browser setup.
+- Claude's scheduled sign-in renewal must support automatically submitting the
+  official approval for the verified account on a supported route, with
+  provider permission and a separate user opt-in for unattended approval.
+  Keep focus during unattended preparation and submission. When submission
+  is unavailable, fails, or needs additional user action, persist the handoff.
+  Open the official page in the mapped Chrome profile and prompt the user
+  once per handoff when the desktop is available. Otherwise keep continuation
+  available from CLI and Overview. Interactive challenges remain with the user.
+  Retry confirmed transient failures before approval with backoff and retain
+  uncertain approval across restarts. When a verified approval is waiting to
+  apply to a busy store, report that wait. Recheck ownership and read back the
+  usable credential in the intended store before reporting completion.
+  A failed or canceled flow leaves the existing selection and login in place.
+  Subscription operations stay on the subscription route on failure.
 
 ### Account switching and running sessions
 
@@ -364,11 +396,15 @@ re-login or changing the account selection.
   Ask for confirmation before interrupting an application or terminal with
   user work. Preserve the working directory and required launch settings when
   resuming.
-- Report the recorded global selection, any session transitions still pending,
-  and the sessions verified on the new account separately. If a session cannot
-  transition, name the affected scope and available recovery action. Verify the
-  identity serving the subsequent request before claiming the switch reached
-  that session.
+- Use the same evidence-backed progress in CLI text, CLI JSON and Overview
+  for switching and re-login. Report the stages that apply, such as waiting
+  for a turn to finish, waiting for approval in Chrome, credential saved, and
+  applied to a session. Identify the affected account and scope. Keep global
+  selection, verified store writes and each
+  eligible session's adoption distinct. Report pending or unknown adoption
+  and the next action when evidence is missing. Confirm the login serving a
+  later request before claiming session adoption. For renewal of the same
+  account, establish that the request used the renewed login generation.
 
 ### Acceptance for the complete workflow
 
@@ -376,7 +412,9 @@ re-login or changing the account selection.
 | --- | --- |
 | Register and launch | Reuse an existing verified login without opening a browser. Verify a new registration, ordinary launch without shell integration, optional managed shell launch, an active binding and a named launch. Verify the real request identity and preserved settings and history. |
 | Refresh quota | Verify a single account row from multiple attributable launch modes. Exercise reopen, manual and scheduled triggers, selected and unselected accounts, missing windows, stale/replayed readings, cooldown and paused collection. Read original times and values through CLI and Native. |
-| Proactive renewal from ordinary launch | For each tool on a supported platform, start an ordinary client without shell integration. With maintenance enabled, exercise the actual scheduled renewal before expiry and verify the new deadline or credential in the store that client reads. Verify that later provider requests from the ordinary client and an eligible managed or bound client sharing its login use the renewed credential without a second sign-in. In a fixture, the provider can reject the previous credential to distinguish adoption from cached authentication. When the provider requires an approval, verify the pending state and complete through the mapped browser. |
+| Quota candidates | Compare confirmed weekly-only Codex, missing or expired 5h evidence, both windows present, exhausted windows with different reset times, unknown deadlines and accounts needing re-login. Verify CLI and Native share reasons and times, and a caller can choose a different eligible account without a selection side effect. |
+| Quota detail guide | Compare the guide with observations on the same axes. Cover one observation without a forecast, a reset boundary, an unknown period, light and dark appearances, and an accessible explanation. |
+| Proactive renewal from ordinary launch | For each tool on a supported platform, start an ordinary client without shell integration. With maintenance enabled, exercise the actual scheduled renewal before expiry and verify the new deadline or credential in the store that client reads. Verify that later provider requests from the ordinary client and an eligible managed or bound client sharing its login use the renewed credential without a second sign-in. In a fixture, the provider can reject the previous credential to distinguish adoption from cached authentication. For Claude, verify automated official approval where permission and consent allow it, and a one-time Chrome handoff when it cannot complete. Exercise both surfaces on the same job and continuation after restart. |
 | Renew or re-login | Open the mapped browser from CLI and Overview for ordinary and managed stores. Verify natural renewal and later turns on existing sessions, including overlapping same-account clients. Exercise real Keychain where used, browser approval, cancellation, wrong user or organization, ambiguous scope and a busy store. Verify persistence and readback before success. |
 | Switch with ongoing work | Verify the upstream default in a new direct launch after a shared global switch. For Claude, verify next-request adoption in an open file-backed client. Measure adoption with the real Keychain, and verify that a delayed session stays pending until adoption is confirmed. Check that a request already sent retains its original authorization. For Codex shared-daemon clients, check that the original account finishes the turn and the new account serves the next turn. Switch the default from `main` to `side` while a named or pinned `main` session keeps using `main`, even if it shared the previous default login. Check same-organization and supported cross-organization switches, direct `--no-daemon` resume, and the desktop confirmation when applicable. |
 

@@ -125,6 +125,19 @@ It then exited normally. This connects the fixed-declaration install and
 startup in the isolated fixture. Public release authorization and Finder
 startup on the real per-user installation remain separate checks.
 
+### Desktop mise declaration shape
+
+On 2026-12-10, `releaseverify --desktop-declaration` from `91c082ab` composed
+`kagikae-desktop-0.25.0.toml` from a synthetic stage result with fixture
+digests. With HOME, XDG roots and `MISE_*` directories in a temporary
+directory, proxies pointed at a closed loopback port, and the fixed-file
+combination of the trial above, mise 2026.12.2 read it. `mise config ls`
+listed only that file. `mise tasks info install` showed the task script
+unchanged, including `${sum%% *}`. `mise env` set
+`MISE_BREW_CASK_OPT_APPDIR` to the temporary home's `Applications`.
+`mise bootstrap packages status` listed `macos-app kagikae@0.25.0 missing`.
+Nothing was installed or downloaded, and no task ran. The fixture digests are not release values.
+
 ### Direct CLI removal with a simulated launchd registration
 
 On 2026-12-10, the CLI entry point from `3a9f662e` ran with an isolated

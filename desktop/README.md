@@ -257,6 +257,17 @@ when its ticket is stapled; stage the stapled app again into another staging
 directory. [Desktop ZIP staging](../docs/DISTRIBUTION-VERIFY.md#desktop-zip-staging)
 states the directory prerequisites and cleanup.
 
+Save that JSON unchanged to compose the version-pinned mise declaration:
+
+```sh
+go run ./scripts/releaseverify --desktop-declaration /absolute/desktop-stage-result.json /absolute/existing-staging-directory
+```
+
+It writes `kagikae-desktop-X.Y.Z.toml` beside the ZIP. Do not run it with mise
+before its SHA-256 matches an independently authenticated digest;
+[Desktop mise declaration](../docs/DISTRIBUTION-VERIFY.md#desktop-mise-declaration)
+states what it holds and checks.
+
 署名済みのアプリは、上の `--desktop-stage` で ZIP にします。`ditto` で作った ZIP を
 非公開の場所に展開し、展開した中身が同じペア照合に通ったときだけ、
 既存の非公開の置き場に `kagikae-X.Y.Z.zip` を置きます。
@@ -265,6 +276,12 @@ states the directory prerequisites and cleanup.
 公証のチケットを staple するとアプリの中身が変わるので、
 staple 後のアプリを別の置き場へもう一度 stage します。置き場の前提と片付けは
 [Desktop ZIP staging](../docs/DISTRIBUTION-VERIFY.md#desktop-zip-staging) にあります。
+
+stage の JSON をそのまま保存し、`--desktop-declaration` に渡すと、版を固定した
+mise の宣言 `kagikae-desktop-X.Y.Z.toml` を ZIP の隣に書きます。
+独立に認証した SHA-256 と一致するまで、この宣言を mise で実行しないでください。
+中身と照合内容は
+[Desktop mise declaration](../docs/DISTRIBUTION-VERIFY.md#desktop-mise-declaration) にあります。
 
 ## Existing Codex sessions
 

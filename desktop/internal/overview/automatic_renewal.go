@@ -512,6 +512,9 @@ func (a *App) renewalSettingsStatus(c *ui.Context, key string) {
 		label, icon, color, role = a.text("settingsRenewalJobMissing"), "warning", t.Warning, ui.RoleAlert
 	case "automaticRenewalFailed":
 		label, icon, color, role = a.text("settingsRenewalCheckFailed"), "warning", t.Warning, ui.RoleAlert
+		if c.Preferences().HighContrast {
+			color = t.Text
+		}
 	case "claudeRenewalSetupRequired", "claudeRenewalCleanupPending", "claudeRenewalBindingMissing":
 		icon, color, role = "warning", t.Warning, ui.RoleAlert
 	}

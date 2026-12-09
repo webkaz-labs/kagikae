@@ -429,13 +429,14 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 			continue
 		}
 		if fallback := row.openStatuslinePeriod(now); fallback != nil {
-			freshness := readingFreshness
-			if untilReset := fallback.Window.ResetsAt.Sub(now); untilReset > 0 {
-				delay = min(delay, untilReset)
-				freshness = quotaDisplayFreshness
-			}
-			if untilStale := fallback.ObservedAt.Add(freshness).Sub(now); untilStale > 0 {
-				delay = min(delay, untilStale)
+			for _, deadline := range [...]time.Time{
+				fallback.Window.ResetsAt,
+				fallback.ObservedAt.Add(readingFreshness),
+				fallback.ObservedAt.Add(quotaDisplayFreshness),
+			} {
+				if until := deadline.Sub(now); until > 0 {
+					delay = min(delay, until)
+				}
 			}
 		}
 		for _, conflict := range row.Usage.WindowConflicts {

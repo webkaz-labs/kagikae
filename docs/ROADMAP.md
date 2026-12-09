@@ -320,8 +320,10 @@ simulated Keychain. Verify the production Keychain and switching during an
 in-flight request separately.
 [Claude Code 2.1.339](https://code.claude.com/docs/en/changelog#2-1-339)
 adds a terminal confirmation for continuing a conversation under a different
-account or organization. Verify when it appears during a global switch and
-preserve the pending state until the next request confirms adoption.
+account or organization. The 2.1.339 loopback trial observed next-request and
+resume adoption without a prompt while the saved conversation owner stayed the
+same. Verify when Claude prompts on the first-party route. Preserve the pending
+state until evidence from the next request confirms adoption.
 Test ordinary `claude` and `codex` launches both with and without the managed
 shell setup. Verify the subsequent request's account and preservation of the
 same conversation. Exercise the existing

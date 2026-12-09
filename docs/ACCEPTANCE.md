@@ -889,6 +889,17 @@ new account in the original process. This bounds the observed transition
 in that fixture. The production Keychain and a switch during an in-flight
 request remain outside these trials.
 
+On 2026-12-10, the stock 2.1.339 client and `62b9fbab` repeated the file-backed
+trial using the loopback provider as a `customEndpoint`. The provider saw a
+request with the renewed `main` credential, then a request with `side` in the
+same process after `kae use -s --no-restart`. A new process opened with
+`--continue` and used `side` under the same conversation ID. Neither client
+showed a cross-account prompt, although the conversation's saved owner stayed
+`main`. The switch command reported `session_adoption: "unverified"`, since the
+provider observed adoption after the command exited. This trial covers the
+custom endpoint and file driver. The first-party route, production Keychain,
+and switching during an in-flight request need separate evidence.
+
 ### Claude CLI login expiry in a file fixture (2026-11-27)
 
 Claude Code 2.1.330 ran `claude auth status --json` with a temporary home

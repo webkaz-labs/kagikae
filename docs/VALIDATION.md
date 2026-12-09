@@ -27,8 +27,9 @@ subset (build, vet and `go test ./...`) on darwin/arm64 and linux/arm64
 own their environment constraints.
 
 The [Desktop app](../desktop/README.md) is a separate
-Go module. Root Go package tests, vet and build do not cover that module; run its
-documented checks in addition when changing it. Headless UI tests and PNG renders
+Go module. Root Go package tests, vet and build do not cover that module; the
+darwin/arm64 platform job builds, vets and tests it (§ Check retention and CI
+admission), and its documented checks run locally in addition when changing it. Headless UI tests and PNG renders
 do not establish native window, keyboard or assistive-technology acceptance.
 
 Slower release-time checks live in `mise run audit` (govulncheck and installed-tool
@@ -184,7 +185,9 @@ not observed.
 
 **arm64 platform jobs.** `platforms.yml`, called from `ci.yml` beside `check.yml`,
 runs build, vet and `go test ./...` on `macos-latest` (darwin/arm64) and
-`ubuntu-24.04-arm` (linux/arm64). `release.yml` gates the tag on `check.yml` alone,
+`ubuntu-24.04-arm` (linux/arm64). On darwin/arm64 the same job then builds, vets and
+tests the separate [Desktop module](../desktop/README.md) with `-mod=readonly`,
+after the root test and before the security shim check. `release.yml` gates the tag on `check.yml` alone,
 so these jobs are not part of that workflow's gate; the release procedure requires
 them green on the commit before it is tagged, because it requires `ci.yml` green
 ([RELEASE.md](RELEASE.md) § Release procedure). Intel macOS (darwin/amd64) is not a CI
@@ -204,7 +207,8 @@ platform.
   `actions/setup-go` v6 (`src/cache-restore.ts`) builds its key as
   `setup-go-${platform}-${arch}-${linuxVersion}go-${versionSpec}-${fileHash}`: runner
   OS, architecture, the Linux image, the version spec read from `go.mod` (not the
-  resolved toolchain) and the `go.sum` hash, with no restore keys. The platforms
+  resolved toolchain) and the hash of the root and Desktop `go.sum` files, with no
+  restore keys. The platforms
   therefore do not restore each other's cache, and its restored module cache serves
   module resolution. On one darwin/arm64 machine with 10 CPUs and a warm module cache
   (2026-10-05), build, vet and test took 8.3 s, 2.9 s and 27.7 s from an empty shared

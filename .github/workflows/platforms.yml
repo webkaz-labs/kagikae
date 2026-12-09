@@ -47,12 +47,16 @@ jobs:
       # runner OS, architecture, the Linux image, the go.mod version spec and the
       # go.sum hash, with no restore keys. The two platforms therefore never restore
       # each other's build or module cache, and the restored module cache is what the
-      # build below resolves from.
+      # build below resolves from. The hash covers both modules' go.sum, so a Desktop
+      # dependency change also selects a fresh cache.
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+          cache-dependency-path: |
+            go.sum
+            desktop/go.sum
 
       # Fails when a runner label stops meaning the platform this job is named for.
       # go's -p defaults to the CPU count, which this prints for the cost record.
@@ -127,6 +131,32 @@ jobs:
         run: go vet ./...
 
       - name: Test
+        run: go test ./...
+
+      # The Desktop app is its own module (desktop/go.mod), outside ./... above, and
+      # targets macOS only. Build, vet and test it there under the same security
+      # shim, before the shim is checked, without changing either module's files.
+      - name: Desktop build
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        env:
+          GOFLAGS: -mod=readonly
+        run: |
+          mkdir -p "$RUNNER_TEMP/desktop-build"
+          go build -o "$RUNNER_TEMP/desktop-build/" ./...
+
+      - name: Desktop vet
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        env:
+          GOFLAGS: -mod=readonly
+        run: go vet ./...
+
+      - name: Desktop test
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        env:
+          GOFLAGS: -mod=readonly
         run: go test ./...
 
       # Runs after a failed test step too, so a keychain call is reported either way,

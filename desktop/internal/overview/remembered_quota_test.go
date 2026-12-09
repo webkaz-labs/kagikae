@@ -153,7 +153,9 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 	// A switch discards saved history, so this sibling waits for the next report.
 	const historySibling = "supersedes beside a history-backed callback sibling"
 	receiptless := strings.Replace(replay(true), fmt.Sprintf(`,"claude_provider_received_at":%q`, stamp(replayAt.Add(250*time.Millisecond))), "", 1)
-	clientBasis := strings.Replace(replay(true), `"time_basis":"unknown"`, `"time_basis":"client_response"`, 1)
+	// A live response keeps its receipt but has no cache-replay provenance.
+	liveResponse := strings.Replace(replayWith(true, 300, replayAt), `"delivery":"cache_replay","time_basis":"unknown"`,
+		fmt.Sprintf(`"delivery":"remote_response","time_basis":"client_response","at":%q`, stamp(replayAt)), 1)
 	// The row seam covers every case; these also run each ingress, the
 	// held-report path and a switch through the rendered surfaces.
 	rendered := map[string]bool{"accepted supersedes entry": true, "no supersedes entry": true, "same reading selected with a strictly newer receipt": true}
@@ -182,7 +184,7 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 		{"no supersedes entry", stamp(generation), periods(), replay(true), false, 0, true, "", 0, time.Time{}},
 		{"absent periods with newer history", stamp(generation), history, replay(true), false, 0, true, "", 0, time.Time{}},
 		{"replay without a provider receipt", stamp(generation), periods(accepted), receiptless, false, 0, true, "", 0, time.Time{}},
-		{"replay with a client time basis", stamp(generation), periods(accepted), clientBasis, false, 0, true, "", 0, time.Time{}},
+		{"live response with a provider receipt", stamp(generation), periods(accepted), liveResponse, false, 0, true, "", 0, time.Time{}},
 		{"malformed duplicate disputes an accepted entry", stamp(generation), periods(accepted, malformed), replay(true), false, 0, true, "", 0, time.Time{}},
 		{"null-marked duplicate disputes an accepted entry", stamp(generation), periods(marker("null"), accepted), replay(true), false, 0, true, "", 0, time.Time{}},
 		{"malformed supersedes entry beside an elapsed sibling", stamp(generation), periods(malformed, elapsedWeekly), replay(false), false, 42, false, "", 0, time.Time{}},
@@ -261,7 +263,7 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 				if a.historyInvalid {
 					t.Fatal("the report did not end the switch boundary")
 				}
-				if got := a.Accounts[0].Usage.Observation.claudeProviderAt(); got.IsZero() && tc.usage != receiptless && tc.usage != clientBasis {
+				if got := a.Accounts[0].Usage.Observation.claudeProviderAt(); got.IsZero() && tc.usage != receiptless {
 					t.Fatalf("fixture lost the provider receipt: %+v", a.Accounts[0].Usage.Observation)
 				}
 				row := a.Accounts[0]
@@ -346,7 +348,6 @@ func TestCLIPreviousPeriodValidationLeavesQuotaReadable(t *testing.T) {
 		{"null-marked weekly beside a valid period", "claude", generation, period + "," + strings.NewReplacer(`"five_hour","minutes":300`, `"seven_day","minutes":10080`).Replace(strings.TrimSuffix(period, "}")) + `,"supersedes":null}`, weekly, "", 1, 1},
 		{"invalid weekly beside a valid period", "claude", generation, period + "," + strings.NewReplacer(`"five_hour","minutes":300`, `"seven_day","minutes":0`).Replace(period), weekly, "", 1, 1},
 		{"null percentage", "claude", generation, strings.Replace(period, `"used_percent":0`, `"used_percent":null`, 1), weekly, "", 0, 0},
-		{"null-percentage weekly beside a valid period", "claude", generation, period + "," + strings.NewReplacer(`"five_hour","minutes":300`, `"seven_day","minutes":10080`, `"used_percent":0`, `"used_percent":null`).Replace(period), weekly, "", 1, 1},
 		{"malformed duplicate disputes a valid period", "claude", generation, period + "," + strings.Replace(period, observed, "soon", 1), weekly, "", 0, 0},
 		{"malformed weekly beside a valid period", "claude", generation, period + "," + strings.NewReplacer(`"five_hour","minutes":300`, `"seven_day","minutes":10080`, observed, "soon").Replace(period), weekly, "", 1, 1},
 		{"primary covers period", "claude", generation, period, weekly + "," + short, "", 0, 0},

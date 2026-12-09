@@ -3857,6 +3857,16 @@ unavailable. An entry with a missing `resets_at` records a newer measurement
 with an unknown reset and can supersede an older reset. The client can retain
 a newer callback it already accepted for the same registration.
 
+Account listings and quota watches can also list a period whose window is
+present in `usage` as a Claude cache replay. That entry has
+`"supersedes": "cache_replay"`. The CLI selects it only when the latest saved
+provider observation for that period in the same capture is strictly newer than
+the replay's original provider receipt and has the same window and exact,
+still-open reset. A statusline window, a conflict, a callback and an equal or
+older observation keep the replayed window. `usage` keeps the replay. The text
+listing and watch show the entry as previous in that window's place. It stays
+out of picks and forecasts.
+
 `internal/usagelimit` supplies the shared estimator. Its input is the current
 watch run's successful responses plus an eligible recent chain from quota
 history. A live forecast uses historical points after a new successful

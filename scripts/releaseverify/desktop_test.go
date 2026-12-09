@@ -171,8 +171,12 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 	f := newDesktopFixture(t)
 	chmod := func(rel string, mode os.FileMode) func(*testing.T, string) {
 		return func(t *testing.T, app string) {
-			if err := os.Chmod(filepath.Join(app, rel), mode); err != nil {
+			p := filepath.Join(app, rel)
+			if err := os.Chmod(p, mode); err != nil {
 				t.Fatal(err)
+			}
+			if info, err := os.Lstat(p); err != nil || info.Mode()&(os.ModePerm|os.ModeSetuid|os.ModeSetgid) != mode {
+				t.Fatalf("fixture mode not applied: %v, %v", info.Mode(), err)
 			}
 		}
 	}
@@ -313,7 +317,9 @@ func TestDesktopBundleScriptRefusesUnsafeHelpers(t *testing.T) {
 		{name: "safe", helper: "kae", mode: 0o755},
 		{name: "group-writable", helper: "kae", mode: 0o775},
 		{name: "other-writable", helper: "codex-index-reader", mode: 0o757},
-		{name: "set-id", helper: "kae", mode: 0o755 | os.ModeSetgid},
+		// setgid is silently dropped when the file's group is not one of ours, as
+		// under /tmp on macOS; setuid on an owned file always holds.
+		{name: "set-id", helper: "kae", mode: 0o755 | os.ModeSetuid},
 		{name: "not owner-executable", helper: "codex-index-reader", mode: 0o655},
 		{name: "oversized", helper: "kagikae-topic-helper", mode: 0o755, data: make([]byte, 16<<20+1)},
 		{name: "empty", helper: "kagikae-topic-helper", mode: 0o755, data: []byte{}},
@@ -327,6 +333,9 @@ func TestDesktopBundleScriptRefusesUnsafeHelpers(t *testing.T) {
 			}
 			if err := os.Chmod(helper, tc.mode); err != nil {
 				t.Fatal(err)
+			}
+			if info, err := os.Lstat(helper); err != nil || info.Mode()&(os.ModePerm|os.ModeSetuid|os.ModeSetgid) != tc.mode {
+				t.Fatalf("fixture mode not applied: %v, %v", info.Mode(), err)
 			}
 			out, err := exec.Command("bash", f.verifier, "--public", desktopTag[1:], app, binary).CombinedOutput()
 			if tc.name == "safe" {

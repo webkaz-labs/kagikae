@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -138,6 +137,9 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 			ctx = context.WithValue(ctx, ordinaryCodexReloginTargetKey{}, ordinary)
 		}
 	}
+	if tool == constants.ToolClaude && scope == constants.ReloginScopeGlobal && target.scope == constants.ReloginScopeGlobal {
+		ctx = withOrdinaryClaudeReview(ctx)
+	}
 	return app.reportReloginPreview(ctx, opts, tool, name, target)
 }
 
@@ -216,6 +218,9 @@ func (app *App) reloginPreview(ctx context.Context, tool, name string, target re
 			report.ChromeProfile.PrepareOnRelogin = true
 		}
 	}
+	if tool == constants.ToolClaude && target.scope == constants.ReloginScopeGlobal && ordinaryClaudeReviewed(ctx) {
+		report.ChromeReviewID = app.chromeReviewID(ctx, report.ChromeProfile)
+	}
 	if report.Evidence != "" {
 		report.Occupancy = constants.ReloginOccupancyInUse
 	}
@@ -233,13 +238,16 @@ func (app *App) reportReloginPreview(ctx context.Context, opts commonOpts, tool,
 				if err == nil && verified.scope == constants.ReloginScopeDirectory {
 					dirs := bindDirs{Config: bound.HomeDirs[tool], Cred: verified.credDir}
 					report.ApplySupported = app.claudeReloginSharesIsolatedStore(ctx, name, dirs) &&
-						len((claude.Claude{}).CredentialOverrideWarnings(app.Env)) == 0 &&
-						!app.Env.IsSet(claude.EnvOAuthRefreshToken) && !app.Env.IsSet(claude.EnvOAuthScopes) &&
+						!app.claudeAuthOverridesSet() &&
 						ordinaryClaudeAuthFiles(filepath.Join(dirs.Config, claudeRunConfigName), dirs.Cred) &&
 						validateClaudeAuthSettings(ctx, dirs.Config, app.Env.Home, claudeAuthNamedRelogin) == nil
 				}
 			}
 		}
+	}
+	if tool == constants.ToolClaude && target.scope == constants.ReloginScopeGlobal && report.ChromeReviewID != "" &&
+		report.Occupancy != constants.ReloginOccupancyInUse && report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
+		report.ApplySupported = app.globalClaudeApplyReady(ctx, name)
 	}
 	if err := app.recheckCodexRunSelection(ctx, name); err != nil {
 		return finish(opts, err)

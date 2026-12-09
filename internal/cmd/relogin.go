@@ -280,8 +280,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 	if expectedAccount == "" {
 		fragment, exists, err = readDirFragment()
 	} else {
-		if len((claude.Claude{}).CredentialOverrideWarnings(app.Env)) != 0 ||
-			app.Env.IsSet(claude.EnvOAuthRefreshToken) || app.Env.IsSet(claude.EnvOAuthScopes) {
+		if app.claudeAuthOverridesSet() {
 			return finish(opts, errf(constants.ExitUnsafeRefused, "Claude authentication overrides are set; start this browser login without them"))
 		}
 		capture, found, loadErr := account.Load(app.Paths.AccountDir(explicitTool, expectedAccount))

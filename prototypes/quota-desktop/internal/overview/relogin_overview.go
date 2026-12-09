@@ -56,6 +56,13 @@ func (a *App) canCopyInlineClaudeGlobalRelogin(row Account) bool {
 	if a.ordinaryClaudeReloginDue(row) {
 		return true
 	}
+	// A completed global review that cannot update here, or a refused global
+	// Apply, routes to the terminal.
+	if action := a.browserReloginFor(row.key()); action != nil && action.reviewedScope() == browserGlobalScope &&
+		action.cancel == nil && a.browserReloginReviewCurrent(action, true) && a.canCopyClaudeGlobalRelogin(row) &&
+		(action.mode == "preview" && a.browserReloginApplyMode(row, true) == "" || action.status == "reloginGlobalClaudeTerminalOnly") {
+		return true
+	}
 	if action := a.browserReloginFor(row.key()); action != nil && action.status == "reloginBrowserApplyUnknown" {
 		return false
 	}
@@ -126,7 +133,7 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 							a.claudeGlobalReloginView(c, row, true)
 						}
 						if a.canBrowserRelogin(row) {
-							credential := a.text("reloginInlineScope") + " · " + a.credentialSummary(row)
+							credential := a.reloginScopeText(a.browserReloginScope(row, true), "reloginInlineScope") + " · " + a.credentialSummary(row)
 							if row.Tool == "codex" {
 								ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85))
 								credential = a.text("authSnapshot") + ": " + a.credentialSummary(row)

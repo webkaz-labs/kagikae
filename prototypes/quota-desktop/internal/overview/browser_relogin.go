@@ -16,31 +16,45 @@ import (
 )
 
 const (
-	browserSharedScope     = "shared-config"
-	browserApplyPrepared   = "apply-prepared"
-	browserApplyClaude     = "apply-claude"
-	browserSetup           = "setup-browser"
-	claudeSettingsConflict = "claude_settings_conflict"
-	browserPrimaryFocus    = "relogin-browser-primary"
-	browserCancelFocus     = "relogin-browser-cancel"
+	browserSharedScope = "shared-config"
+	browserGlobalScope = "global"
+	// ordinaryApplyAwaitingTerminal is the CLI's refusal of a reviewed global
+	// Apply that routes the update to a terminal.
+	ordinaryApplyAwaitingTerminal = "ordinary_login_awaiting_safe_application"
+	browserApplyPrepared          = "apply-prepared"
+	browserApplyClaude            = "apply-claude"
+	browserSetup                  = "setup-browser"
+	claudeSettingsConflict        = "claude_settings_conflict"
+	browserPrimaryFocus           = "relogin-browser-primary"
+	browserCancelFocus            = "relogin-browser-cancel"
 )
 
 type browserRelogin struct {
 	key, mode, status, profile, preservation string
-	occupancy, chromeReview, preparedID      string
-	cancel                                   context.CancelFunc
-	done                                     chan struct{}
-	stopping, dedicated, mapped              bool
-	profileReviewed, approvalPending         bool
-	dedicatedMissing, prepareOnRelogin       bool
-	claudeApplySupported                     bool
-	stage                                    runner.OperationStage
+	// scope is the reviewed --scope. Apply reuses it; an empty value is shared-config.
+	scope                               string
+	occupancy, chromeReview, preparedID string
+	cancel                              context.CancelFunc
+	done                                chan struct{}
+	stopping, dedicated, mapped         bool
+	profileReviewed, approvalPending    bool
+	dedicatedMissing, prepareOnRelogin  bool
+	claudeApplySupported                bool
+	stage                               runner.OperationStage
 	// runningServer records the CLI's confirmation that the running Codex
 	// server loaded the applied login. Later requests remain unverified.
 	runningServer bool
-	inline        bool
-	guide         uint64
-	switcher      *Switcher
+	// loginDeadline and loginExpiresAt hold a global Claude apply's official
+	// deadline readback. Only "extended" confirms renewal.
+	loginDeadline  string
+	loginExpiresAt time.Time
+	// registration and claudeSelection bind a global review to the account
+	// registration and Claude selection it reviewed.
+	registration    time.Time
+	claudeSelection uint64
+	inline          bool
+	guide           uint64
+	switcher        *Switcher
 }
 
 func (r *browserRelogin) applyMode() string {
@@ -79,7 +93,7 @@ func (a *App) browserReloginFor(key string) *browserRelogin {
 
 func (a *App) browserReloginApplyMode(row Account, inline bool) string {
 	action := a.browserReloginFor(row.key())
-	if action == nil {
+	if action == nil || action.reviewedScope() != a.browserReloginScope(row, inline) {
 		return ""
 	}
 	if (row.Tool == "claude" || action.mode == "preview") && !a.browserReloginReviewCurrent(action, inline) {
@@ -89,7 +103,116 @@ func (a *App) browserReloginApplyMode(row Account, inline bool) string {
 }
 
 func (a *App) browserReloginReviewCurrent(action *browserRelogin, inline bool) bool {
-	return action.inline == inline && action.guide == a.reloginGuideGeneration && action.switcher == a.Switcher
+	return action.inline == inline && action.guide == a.reloginGuideGeneration && action.switcher == a.Switcher &&
+		(action.reviewedScope() != browserGlobalScope || a.globalReviewBound(action))
+}
+
+// globalReviewBound reports whether a global review still describes the
+// current registration and an unchanged Claude selection.
+func (a *App) globalReviewBound(action *browserRelogin) bool {
+	current := claudeRegistration(a.Accounts, strings.TrimPrefix(action.key, "claude/"))
+	return action.claudeSelection == a.claudeSelectionGeneration && !a.accountInventory.watchConflict && !action.registration.IsZero() &&
+		action.registration.Equal(current.QuotaGeneration.Time)
+}
+
+// noteClaudeSelection advances the selection generation when a refresh
+// changes the recorded Claude selection or the selected registration.
+func (a *App) noteClaudeSelection(rows []Account) {
+	beforeMode, before, _ := recordedGlobalSelection(a.Accounts, "claude")
+	afterMode, after, _ := recordedGlobalSelection(rows, "claude")
+	if beforeMode != afterMode || before != after ||
+		!claudeRegistration(a.Accounts, before).QuotaGeneration.Equal(claudeRegistration(rows, after).QuotaGeneration.Time) {
+		a.claudeSelectionGeneration++
+	}
+}
+
+func (r *browserRelogin) reviewedScope() string {
+	if r.scope == browserGlobalScope {
+		return browserGlobalScope
+	}
+	return browserSharedScope
+}
+
+// browserReloginScope selects the store a guide reviews. The Overview panel of
+// the recorded active global Claude account asks the CLI to review its
+// ordinary login; the preview decides whether it can be updated. A pending or
+// saved shared-config approval takes precedence, and Management stays on
+// shared-config. A running operation keeps its own scope.
+func (a *App) browserReloginScope(row Account, inline bool) string {
+	if !inline || row.Tool != "claude" {
+		return browserSharedScope
+	}
+	action := a.browserReloginFor(row.key())
+	if action != nil && action.cancel != nil {
+		// A running operation keeps its Cancel control on its own scope.
+		return action.reviewedScope()
+	}
+	if !a.canCopyClaudeGlobalRelogin(row) || a.reloginApprovalPending(row) || a.browserApprovalOutcomes[row.key()] != nil {
+		return browserSharedScope
+	}
+	// Only this panel's current review or result keeps its scope; a finished
+	// Management result does not choose the Overview default.
+	if action != nil && a.browserReloginReviewCurrent(action, true) {
+		return action.reviewedScope()
+	}
+	return browserGlobalScope
+}
+
+// reloginScopeText names the reviewed store for outcomes shared by both scopes.
+func (a *App) reloginScopeText(scope, key string) string {
+	if scope == browserGlobalScope {
+		if global, ok := globalReloginText[key]; ok {
+			return a.text(global)
+		}
+	}
+	return a.text(key)
+}
+
+var globalReloginText = map[string]string{
+	"reloginInlineScope":                   "authSnapshot",
+	"reloginBrowserClaudeReady":            "reloginClaudeGlobal",
+	"reloginBrowserClaudeInUse":            "reloginGlobalClaudeInUse",
+	"reloginBrowserClaudeBeforeApply":      "reloginGlobalClaudeBeforeApply",
+	"reloginBrowserClaudePreviewOnly":      "reloginGlobalClaudeTerminalOnly",
+	"reloginBrowserClaudeCloseSessions":    "reloginGlobalClaudeCloseSessions",
+	"reloginBrowserClaudeApplied":          "reloginGlobalClaudeApplied",
+	"reloginBrowserClaudeSettingsConflict": "reloginGlobalClaudeSettingsConflict",
+	"reloginBrowserUpdating":               "reloginGlobalClaudeUpdating",
+	"reloginBrowserStoreMissing":           "reloginGlobalClaudeStoreMissing",
+	"reloginBrowserPreviewFailed":          "reloginGlobalClaudePreviewFailed",
+}
+
+// globalClaudeDeadline records the CLI's deadline readback. Only a matching
+// "extended" reports renewal; any other or unknown value keeps the saved
+// result, and the date stays an estimate.
+func globalClaudeDeadline(result *browserRelogin, reply browserReloginReply) {
+	result.loginDeadline = "unknown"
+	switch reply.LoginDeadline {
+	case "extended", "not_extended":
+		// The CLI returns the date only with a verified comparison; without a
+		// valid one the comparison is not evidence.
+		if at, err := time.Parse(time.RFC3339, reply.LoginExpiresAt); err == nil && !at.IsZero() {
+			result.loginDeadline, result.loginExpiresAt = reply.LoginDeadline, at
+		}
+	case "unverified":
+		result.loginDeadline = "unverified"
+	}
+	if result.loginDeadline == "extended" {
+		result.status = "reloginGlobalClaudeRenewed"
+	}
+}
+
+// globalClaudeDeadlineDetail explains the deadline readback for the status
+// tooltip, so the short result stays the same width.
+func (a *App) globalClaudeDeadlineDetail(action *browserRelogin) string {
+	if action.loginDeadline == "" {
+		return ""
+	}
+	detail := a.text("reloginGlobalDeadline:" + action.loginDeadline)
+	if !action.loginExpiresAt.IsZero() {
+		detail += " " + a.ordinaryClaudeDeadlineLabel(action.loginExpiresAt)
+	}
+	return detail
 }
 
 func (a *App) discardBrowserReloginReview(inline bool) {
@@ -108,7 +231,7 @@ func (a *App) canBrowserRelogin(row Account) bool {
 }
 
 func (a *App) startBrowserRelogin(row Account, mode string) {
-	a.runBrowserRelogin(row, mode, false, false)
+	a.runBrowserRelogin(row, mode, browserSharedScope, false, false)
 }
 
 func (a *App) browserReloginPresented(key string, inline bool) bool {
@@ -126,11 +249,12 @@ func (a *App) browserReloginFocus(inline bool) *string {
 	return &a.managementFocusTarget
 }
 
-func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool) {
+func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inline bool) {
 	key := row.key()
 	saved := a.browserApprovalOutcomes[key]
 	if a.closed || !a.canBrowserRelogin(row) || a.collectionBusy || a.mutationRunning() ||
-		!a.browserReloginPresented(key, inline) ||
+		!a.browserReloginPresented(key, inline) || scope != a.browserReloginScope(row, inline) ||
+		scope == browserGlobalScope && mode != "preview" && mode != browserApplyClaude ||
 		(saved != nil && (mode != browserApplyPrepared || saved.applyMode() != mode)) {
 		return
 	}
@@ -141,7 +265,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 	var chromeReview, preparedID string
 	switch mode {
 	case "preview":
-		args = append(args, "--scope", browserSharedScope, "--dry-run")
+		args = append(args, "--scope", scope, "--dry-run")
 	case "apply", browserApplyPrepared:
 		if row.Tool != "codex" || a.browserReloginApplyMode(row, inline) != mode {
 			return
@@ -157,7 +281,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 		if row.Tool != "claude" || a.browserReloginApplyMode(row, inline) != mode {
 			return
 		}
-		args = append(args, "--scope", browserSharedScope)
+		args = append(args, "--scope", scope)
 		chromeReview = action.chromeReview
 	case "verify":
 		if inline {
@@ -183,7 +307,16 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	switcher, publish := a.Switcher, a.Publish
-	state := &browserRelogin{key: key, mode: mode, inline: inline, guide: guide, switcher: switcher, cancel: cancel, done: make(chan struct{})}
+	state := &browserRelogin{key: key, mode: mode, scope: scope, inline: inline, guide: guide, switcher: switcher, cancel: cancel, done: make(chan struct{})}
+	if scope == browserGlobalScope {
+		if mode == "preview" {
+			state.registration = claudeRegistration(a.Accounts, row.Name).QuotaGeneration.Time
+			state.claudeSelection = a.claudeSelectionGeneration
+		} else {
+			state.registration, state.claudeSelection = action.registration, action.claudeSelection
+		}
+	}
+	registration, claudeSelection := state.registration, state.claudeSelection
 	a.browserRelogin = state
 	a.notifyMenuBarQuotaChanged()
 	focus := a.browserReloginFocus(inline)
@@ -198,7 +331,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 		switch mode {
 		case "apply", browserApplyClaude, "verify":
 			request.OnOperationStage = func(stage runner.OperationStage) {
-				if stage != runner.OperationChromeApprovalPending && stage != runner.OperationChromeApprovalFinished {
+				if !browserReloginAcceptsStage(mode, scope, stage) {
 					return
 				}
 				// Close joins the login on the UI thread. The worker must be
@@ -211,7 +344,8 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 			}
 		}
 		raw, err := switcher.run(ctx, request)
-		result := decodeBrowserRelogin(row, mode, raw, err)
+		result := decodeBrowserRelogin(row, mode, scope, raw, err)
+		result.registration, result.claudeSelection = registration, claudeSelection
 		if mode == browserApplyPrepared {
 			result.preparedID = preparedID
 		}
@@ -241,7 +375,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 			}
 			if mode == "apply" && result.status == "reloginBrowserPrepared" && ctx.Err() == nil &&
 				a.Switcher == switcher && a.reloginGuideGeneration == guide {
-				a.runBrowserRelogin(row, browserApplyPrepared, true, inline)
+				a.runBrowserRelogin(row, browserApplyPrepared, scope, true, inline)
 				if a.browserRelogin != &result {
 					return
 				}
@@ -253,8 +387,9 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 				}
 			}
 			switch {
-			case result.status == "reloginBrowserApplied", result.status == "reloginBrowserClaudeApplied":
-				a.reconcileBrowserLogin(row)
+			case result.status == "reloginBrowserApplied", result.status == "reloginBrowserClaudeApplied",
+				result.status == "reloginGlobalClaudeRenewed":
+				a.reconcileBrowserLogin(row, scope)
 			case (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared:
 				a.readForeground(true)
 				a.readAutomaticRenewal()
@@ -263,10 +398,16 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 	}()
 }
 
-func (a *App) reconcileBrowserLogin(row Account) {
-	a.retireReloginApproval(row)
+// reconcileBrowserLogin refreshes the evidence of the store an Apply changed.
+// A global update leaves the shared-config handoff and observation alone.
+func (a *App) reconcileBrowserLogin(row Account, scope string) {
 	a.cancelOverviewRead()
-	if row.Tool == "codex" || row.Tool == "claude" {
+	if scope == browserGlobalScope {
+		a.invalidateOrdinaryClaudeStore()
+	} else {
+		a.retireReloginApproval(row)
+	}
+	if scope == browserSharedScope && (row.Tool == "codex" || row.Tool == "claude") {
 		for i := range a.Accounts {
 			if a.Accounts[i].Tool == row.Tool && a.Accounts[i].Name == row.Name {
 				a.Accounts[i].SharedLoginObservation = nil
@@ -304,12 +445,16 @@ type browserReloginReply struct {
 		PrepareOnRelogin bool   `json:"prepare_on_relogin"`
 		ApprovalPending  bool   `json:"approval_pending"`
 	} `json:"chrome_profile"`
-	Preservation string         `json:"preservation_id"`
-	OK           jsontext.Value `json:"ok"`
+	Preservation   string         `json:"preservation_id"`
+	LoginDeadline  string         `json:"login_deadline"`
+	LoginExpiresAt string         `json:"login_expires_at"`
+	OK             jsontext.Value `json:"ok"`
 }
 
-func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err error) browserRelogin {
-	result := browserRelogin{key: row.key(), mode: mode, status: "reloginBrowserFailed"}
+// decodeBrowserRelogin accepts only a report for the requested scope.
+// The Codex update routes accept only shared-config.
+func decodeBrowserRelogin(row Account, mode, scope string, raw runner.ReadResult, err error) browserRelogin {
+	result := browserRelogin{key: row.key(), mode: mode, scope: scope, status: "reloginBrowserFailed"}
 	switch mode {
 	case "preview":
 		result.status = "reloginBrowserPreviewFailed"
@@ -344,19 +489,25 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		return result
 	}
 	if mode == "apply" || mode == browserApplyPrepared {
+		if scope != browserSharedScope {
+			return result
+		}
 		return codexBrowserApplyOutcome(row, result, raw.ExitCode, reply)
 	}
 	if raw.ExitCode != 0 {
 		if mode == browserApplyClaude && (reply.Status != "" ||
 			reply.Tool != "" && reply.Tool != row.Tool ||
 			reply.Account != "" && reply.Account != row.Name ||
-			reply.Scope != "" && reply.Scope != browserSharedScope) {
+			reply.Scope != "" && reply.Scope != scope) {
 			return result
 		}
 		switch {
 		case mode == browserApplyClaude && row.Tool == "claude" && raw.ExitCode == 10 &&
 			reply.Code == "unsafe_refused" && reply.Reason == claudeSettingsConflict && reply.Preservation == "":
 			result.status = "reloginBrowserClaudeSettingsConflict"
+		case mode == browserApplyClaude && scope == browserGlobalScope && row.Tool == "claude" && raw.ExitCode == 10 &&
+			reply.Code == "unsafe_refused" && reply.Reason == ordinaryApplyAwaitingTerminal && reply.Preservation == "":
+			result.status = "reloginGlobalClaudeTerminalOnly"
 		case reply.Code == "lock_busy":
 			result.status = "reloginBrowserBusy"
 		case reply.Reason == "ownership_mismatch":
@@ -377,7 +528,7 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		return result
 	}
 	if raw.Warning && mode == "preview" || reply.Tool != row.Tool || reply.Account != row.Name ||
-		(mode != "verify" && reply.Scope != browserSharedScope) {
+		(mode != "verify" && reply.Scope != scope) {
 		return result
 	}
 	switch mode {
@@ -395,14 +546,16 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 			result.chromeReview = reply.ChromeReviewID
 		}
 		result.profileReviewed = cleanPreview
-		result.claudeApplySupported = row.Tool == "claude" && reply.ApplySupported && cleanPreview
 		profilePresent := reply.Profile != nil && reply.Profile.Status == "directory_present"
+		// Global Apply supports only a present profile; first enrollment is shared-config.
+		result.claudeApplySupported = row.Tool == "claude" && reply.ApplySupported && cleanPreview &&
+			(scope != browserGlobalScope || profilePresent)
 		if reply.Profile != nil {
 			result.profileReviewed = true
 			result.dedicated = reply.Profile.Dedicated && profilePresent
 			result.approvalPending = cleanPreview && result.dedicated && result.chromeReview != "" && reply.Profile.ApprovalPending
 			result.dedicatedMissing = cleanPreview && reply.Profile.Dedicated && reply.Profile.Status == "directory_missing"
-			result.prepareOnRelogin = result.dedicatedMissing && reply.Profile.PrepareOnRelogin
+			result.prepareOnRelogin = result.dedicatedMissing && reply.Profile.PrepareOnRelogin && scope != browserGlobalScope
 			result.mapped = !reply.Profile.Dedicated
 			if result.mapped && len(reply.Profile.Name) <= 64 && safeName.MatchString(reply.Profile.Name) {
 				result.profile = reply.Profile.Name
@@ -433,6 +586,9 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		if row.Tool == "claude" && reply.Status == "applied" &&
 			reply.Code == "" && reply.Reason == "" && reply.Preservation == "" {
 			result.status = "reloginBrowserClaudeApplied"
+			if scope == browserGlobalScope {
+				globalClaudeDeadline(&result, reply)
+			}
 		}
 	case "verify":
 		if reply.Status == "verified" && row.Tool == "claude" {
@@ -536,6 +692,19 @@ func codexBrowserApplyOutcome(row Account, result browserRelogin, exit int, repl
 	return result
 }
 
+// browserReloginAcceptsStage keeps each route to its own progress bytes: the
+// global Claude update cannot observe Chrome, and the managed routes have no
+// ordinary login.
+func browserReloginAcceptsStage(mode, scope string, stage runner.OperationStage) bool {
+	switch {
+	case mode == browserApplyClaude && scope == browserGlobalScope:
+		return stage == runner.OperationClaudeLoginRunning || stage == runner.OperationClaudeLoginReturned
+	case mode == "apply" || mode == browserApplyClaude || mode == "verify":
+		return stage == runner.OperationChromeApprovalPending || stage == runner.OperationChromeApprovalFinished
+	}
+	return false
+}
+
 func (a *App) browserReloginHeader(c *ui.Context) {
 	action := a.browserRelogin
 	if action == nil || action.mode == "preview" {
@@ -545,7 +714,7 @@ func (a *App) browserReloginHeader(c *ui.Context) {
 		ui.Text(c, action.key).Bold()
 		a.browserReloginPendingView(c, action, &a.managementFocusTarget)
 	} else if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+action.key {
-		ui.Text(c, action.key+" · "+a.text(action.status)).Role(ui.RoleStatus)
+		ui.Text(c, action.key+" · "+a.reloginScopeText(action.reviewedScope(), action.status)).Role(ui.RoleStatus)
 	}
 }
 
@@ -555,6 +724,10 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin, f
 		key = "reloginBrowserStopping"
 	} else if action.stage == runner.OperationChromeApprovalPending {
 		key = "reloginBrowserWaiting"
+	} else if action.stage == runner.OperationClaudeLoginRunning {
+		key = "reloginGlobalClaudeSigningIn"
+	} else if action.stage == runner.OperationClaudeLoginReturned {
+		key = "reloginGlobalClaudeCheckingLogin"
 	} else if action.mode == browserSetup {
 		key = "reloginBrowserOpeningSetup"
 	} else if action.mode == "apply" || action.mode == browserApplyClaude {
@@ -562,7 +735,7 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin, f
 	} else if action.mode == browserApplyPrepared {
 		key = "reloginBrowserApplyingSaved"
 	}
-	ui.Text(c, a.text(key)).Role(ui.RoleStatus)
+	ui.Text(c, a.reloginScopeText(action.reviewedScope(), key)).Role(ui.RoleStatus)
 	cancelKey := "reloginBrowserCancel"
 	if action.mode == browserSetup {
 		cancelKey = "reloginBrowserCancelSetup"
@@ -578,12 +751,28 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin, f
 	})
 }
 
+// browserReloginStatus shows a finished action's outcome; the deadline
+// readback stays in its tooltip.
+func (a *App) browserReloginStatus(c *ui.Context, action *browserRelogin, scope string) {
+	status := ui.Text(c, a.reloginScopeText(scope, action.status)).FillWidth().TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+	if detail := a.globalClaudeDeadlineDetail(action); detail != "" {
+		status.Description(detail).Tooltip(detail)
+	}
+}
+
 func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	t := c.Theme()
 	focus := a.browserReloginFocus(inline)
 	action := a.browserReloginFor(row.key())
-	if action != nil && (action.mode == "preview" || action.status == "reloginBrowserSetupMapped") &&
-		!a.browserReloginReviewCurrent(action, inline) {
+	scope := a.browserReloginScope(row, inline)
+	if action != nil && action.reviewedScope() != scope && inline && action.mode != "preview" && action.cancel == nil &&
+		action.inline && action.guide == a.reloginGuideGeneration {
+		// A managed handoff that arrived during a global update takes the next
+		// action; the panel still reports the update's own outcome.
+		a.browserReloginStatus(c, action, action.reviewedScope())
+	}
+	if action != nil && ((action.mode == "preview" || action.status == "reloginBrowserSetupMapped") &&
+		!a.browserReloginReviewCurrent(action, inline) || action.reviewedScope() != scope) {
 		action = nil
 	}
 	applyMode := a.browserReloginApplyMode(row, inline)
@@ -599,7 +788,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 			}
 			return
 		}
-		ui.Text(c, a.text(action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
+		a.browserReloginStatus(c, action, scope)
 		if action.mode == "preview" {
 			label = "reloginBrowserReviewAgain"
 			needsSetup = action.dedicatedMissing && applyMode == ""
@@ -623,16 +812,16 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 			ui.Text(c, a.text("reloginBrowserBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		case "reloginBrowserClaudeReady":
 			if applyMode == browserApplyClaude {
-				ui.Text(c, a.text("reloginBrowserClaudeBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			} else if action.dedicated || action.profile != "" {
-				ui.Text(c, a.text("reloginBrowserClaudePreviewOnly")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				ui.Text(c, a.reloginScopeText(scope, "reloginBrowserClaudeBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			} else if scope == browserGlobalScope || action.dedicated || action.profile != "" {
+				ui.Text(c, a.reloginScopeText(scope, "reloginBrowserClaudePreviewOnly")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
 		}
 		if action.status == "reloginBrowserApplied" && action.runningServer {
 			ui.Text(c, a.text("reloginBrowserRunningServer")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if row.Tool == "claude" && action.occupancy == "in_use" {
-			ui.Text(c, a.text("reloginBrowserClaudeCloseSessions")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			ui.Text(c, a.reloginScopeText(scope, "reloginBrowserClaudeCloseSessions")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if action.preservation != "" {
 			ui.Text(c, "kae preservation restore "+action.preservation).FillWidth().FontSize(t.Rem(.8))
@@ -656,7 +845,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	ui.PrimaryButton(c.Key(browserPrimaryFocus), a.text(label)).AlignSelf(ui.Start).
 		FocusBind(focus, browserPrimaryFocus).
 		HandleInput(ignoreRepeatedActivation).Disabled(busy).
-		OnClick(func() { a.runBrowserRelogin(row, mode, false, inline) })
+		OnClick(func() { a.runBrowserRelogin(row, mode, scope, false, inline) })
 	if inline {
 		return
 	}

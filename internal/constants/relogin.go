@@ -116,6 +116,14 @@ const (
 	ClaudeOrdinaryObservationVerified     = "verified"
 )
 
+// Deadline readback after a named global Claude relogin.
+const (
+	ReloginDeadlineExtended    = "extended"
+	ReloginDeadlineNotExtended = "not_extended"
+	ReloginDeadlineUnverified  = "unverified"
+	ReloginDeadlineUnknown     = "unknown"
+)
+
 const (
 	ClaudeOrdinaryStoreDeadlineEligibility = "eligibility"
 	ClaudeOrdinaryStoreDeadlineWithAccount = "2"

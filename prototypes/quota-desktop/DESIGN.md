@@ -557,6 +557,39 @@ Acceptance checks:
   verified ordinary reminder or when browser re-login is unavailable. Otherwise
   put it under **Other sign-in options**. Copying writes the command to the
   clipboard. The CLI checks the active account when the user runs it.
+  For the selected global shared Claude account, the Overview panel's
+  explicit review uses `--scope global --dry-run --json` instead of
+  shared-config; an ordinary reminder is not required, because a credentials
+  file beside the default item suppresses it. A pending or saved shared-config
+  approval takes precedence over that review, and Management stays on
+  shared-config. A finished Management result does not choose the Overview
+  scope. The review binds to the reviewed registration and Claude selection; a
+  recapture or a selection change, even away and back and even one a watch
+  reports while the confirmed rows are kept for inventory confirmation,
+  discards it, while started work completes on its own binding. The panel offers **Continue in
+  Chrome** only for a matching global preview with a Chrome review identifier,
+  `apply_supported: true` and a present Chrome profile, then applies with the
+  same account and scope. A matching `status: "applied"` reports the login as
+  saved; only `login_deadline: "extended"` with a valid `login_expires_at`
+  reports renewal. Any other combination keeps the deadline unknown, and a
+  date is shown only with a verified comparison. The short result keeps the
+  readback in its tooltip and never claims use by open sessions. The global
+  update shows no Chrome wait, because the CLI cannot observe that browser.
+  Its progress row follows only the CLI's ordinary login phases for that
+  invocation: **Claude sign-in in progress** once the CLI dispatches the
+  official login after its final checks, then **Checking the sign-in result**
+  after that login returns without a launch failure. Neither phase claims
+  a visible Chrome window, an approval or a changed credential. Without
+  phases, the row keeps the generic update text. A phase never moves back,
+  managed Chrome stages are ignored here, and a phase after Cancel or the
+  final result changes nothing.
+  Its success refreshes the ordinary deadline estimate and leaves a
+  shared-config handoff and observation in place. When such a handoff arrived
+  during the update, the panel keeps the update's result or interruption line
+  above the handoff's review action. A preview without apply
+  support, or the CLI's `ordinary_login_awaiting_safe_application` refusal,
+  shows the command copy as the route; a cancellation keeps its interrupted
+  outcome.
   Codex can also verify a temporary login. The app keeps a browser operation
   tied to the displayed account when Chrome takes focus.
   Cancel signals the CLI and waits for its result. The CLI rechecks the

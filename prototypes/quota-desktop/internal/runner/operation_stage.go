@@ -16,6 +16,11 @@ const (
 	CodexTurnChecked                OperationStage = 2
 	OperationChromeApprovalPending  OperationStage = 3
 	OperationChromeApprovalFinished OperationStage = 4
+	// The ordinary Claude login: the CLI dispatched the official invocation
+	// after its final checks, then that invocation returned without a launch
+	// failure. Neither observes Chrome, approval or a credential change.
+	OperationClaudeLoginRunning  OperationStage = 5
+	OperationClaudeLoginReturned OperationStage = 6
 )
 
 const operationProgressEnv = "KAE_OPERATION_PROGRESS_FD="
@@ -43,7 +48,8 @@ func attachOperationStages(cmd *exec.Cmd, notify func(OperationStage)) func() {
 			}
 			stage := OperationStage(value[0])
 			switch stage {
-			case CodexTurnWaiting, CodexTurnChecked, OperationChromeApprovalPending, OperationChromeApprovalFinished:
+			case CodexTurnWaiting, CodexTurnChecked, OperationChromeApprovalPending, OperationChromeApprovalFinished,
+				OperationClaudeLoginRunning, OperationClaudeLoginReturned:
 				notify(stage)
 			default:
 				return

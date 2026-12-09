@@ -139,7 +139,23 @@ registration even after normal credential rotation. The match describes
 the local identity record and the default store used for this observation.
 
 After approval, read the selected store again and verify the registered
-identity and a later sign-in deadline before reporting renewal. In-flight
+identity and a later sign-in deadline before reporting renewal. A JSON named
+global relogin compares official status reads taken before the login and after
+the capture. Each read runs only after the ordinary observation's route and
+identity checks pass and the default Keychain item settled in an earlier
+second. It counts only when the item stays the same around the command.
+The comparison authorizes no write and does not qualify the store for
+unattended renewal. A reviewed Overview start launches the official login
+only while its apply route is enabled, the exact default Keychain item probe
+succeeds, the Claude executable resolves and the review still matches after
+the status read. It resolves the Claude executable once and uses that absolute path for the
+status reads and the launch. It reports success only when Claude's live account
+record has a provider account ID and email, and its digest matches the
+registration. The digest includes the organization when the record supplies
+one. Kae verifies and saves the same profile value, and uses its email for
+the capture metadata. The Chrome opener
+checks the review again and refuses any page other than the recognized
+approval page. In-flight
 work and existing sessions may still hold the previous credential. Leave
 their lifecycle to Claude Code and report when live adoption is unverified.
 See [ROADMAP.md](ROADMAP.md#authentication-maintenance) for the remaining

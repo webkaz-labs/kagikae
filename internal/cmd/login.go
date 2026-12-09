@@ -3,7 +3,11 @@ package cmd
 import (
 	"context"
 	"flag"
+	"os"
+	"slices"
 	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
@@ -34,6 +38,15 @@ func loginCommand(tool string) []string {
 	default:
 		return nil
 	}
+}
+
+// namedClaudeCleanupTimeout bounds the comparison and restoration after a
+// canceled named Claude login. It stays inside the 15-second grace that the
+// desktop runner gives after SIGINT.
+const namedClaudeCleanupTimeout = 10 * time.Second
+
+func namedClaudeCleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), namedClaudeCleanupTimeout)
 }
 
 func namedClaudeLoginCommand(credential []byte) []string {
@@ -147,17 +160,36 @@ type loginRequest struct {
 	namedGlobalClaude  bool
 	ordinaryGeneration time.Time
 	ordinaryDir        string
+	// deadlines receives the official deadline before the login and after a
+	// captured success, for the JSON report of a named global Claude relogin.
+	deadlines *[2]ordinaryClaudeDeadlineRead
 }
 
 // runLoginRequest is runLogin for a full loginRequest; the global form of
 // kae relogin enters here.
 func runLoginRequest(ctx context.Context, app *App, opts commonOpts, req loginRequest) int {
 	tool := req.tool
+	if req.namedGlobalClaude && opts.Format == formatJSON {
+		req.deadlines = &[2]ordinaryClaudeDeadlineRead{}
+	}
 	code, before, result := loginFlow(ctx, app, opts, req)
 	if code != constants.ExitOK {
 		return code
 	}
 	slot := app.residentsAfterLogin(ctx, tool, before, residentModeOf(opts))
+	if req.namedGlobalClaude && opts.Format == formatJSON {
+		// The flow returns success only after it captured the changed login as
+		// the registered account.
+		slot.printDone(false)
+		readback, expiresAt := ordinaryClaudeReadback(req.deadlines[0], req.deadlines[1])
+		return encodeJSON(globalClaudeReloginReport{
+			managedClaudeReloginReport: managedClaudeReloginReport{
+				SchemaVersion: constants.SchemaVersion, Tool: tool, Account: req.explicitName,
+				Scope: constants.ReloginScopeGlobal, Status: constants.ReloginStatusApplied,
+			},
+			LoginDeadline: readback, LoginExpiresAt: expiresAt,
+		})
+	}
 	// The result line follows the reconcile, so that the reconcile's success sits
 	// under it as a switch's does.
 	reportMessage(result)
@@ -223,23 +255,8 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if restore && explicitName != "" && explicitName == active {
 		return finish(opts, errRestoreActiveAccount(tool, explicitName)), nil, message{}
 	}
-	if req.activeOnly && explicitName != active {
-		if req.namedGlobalClaude {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "the %s store is unavailable for %s/%s",
-				constants.ReloginScopeGlobal, tool, explicitName)), nil, message{}
-		}
-		return finish(opts, errf(constants.ExitUnsafeRefused,
-			"the active %s account changed before login (it is no longer %s/%s); the login flow was not started; %s",
-			tool, tool, explicitName, reloginRemedy(tool))), nil, message{}
-	}
 	if req.namedGlobalClaude {
-		if st.Synced[tool] != "" {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "Claude has a globally isolated selection; confirm the intended store with kae status")), nil, message{}
-		}
-		if err := app.checkNamedGlobalClaudeStore(); err != nil {
-			return finish(opts, err), nil, message{}
-		}
-		if err := validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, claudeAuthNamedRelogin); err != nil {
+		if err := app.checkNamedGlobalClaudeSelection(ctx, st, explicitName); err != nil {
 			return finish(opts, err), nil, message{}
 		}
 		if !req.ordinaryGeneration.IsZero() && plan.Driver != constants.DriverClaudeKeychainPatch {
@@ -248,6 +265,15 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		if err := app.checkOrdinaryClaudeReloginHandoff(ctx, explicitName, req.ordinaryGeneration); err != nil {
 			return finish(opts, err), nil, message{}
 		}
+	} else if req.activeOnly && explicitName != active {
+		return finish(opts, errf(constants.ExitUnsafeRefused,
+			"the active %s account changed before login (it is no longer %s/%s); the login flow was not started; %s",
+			tool, tool, explicitName, reloginRemedy(tool))), nil, message{}
+	}
+	reviewed := req.namedGlobalClaude && app.Env.Getenv(reviewedChromeProfileEnv) != ""
+	if reviewed && (opts.Format != formatJSON || !app.globalClaudeApplyAllowed(ctx, explicitName)) {
+		// Refuse before the backup and the status read; the launch rechecks.
+		return finish(opts, errReviewedClaudeLoginUnavailable(explicitName)), nil, message{}
 	}
 	meta, err := app.createBackup(ctx, be, []toolPlan{plan}, st, constants.BackupReasonLogin)
 	if err != nil {
@@ -257,6 +283,14 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if req.namedGlobalClaude {
 		payload, _ := backupCredential(be, meta, tool)(ctx)
 		command = namedClaudeLoginCommand(payload)
+		if opts.Format == formatJSON && !slices.Equal(command, reviewedClaudeLoginCommand) {
+			// The interactive /login needs the terminal that JSON output hides.
+			if reviewed {
+				return finish(opts, errReviewedClaudeLoginUnavailable(explicitName)), nil, message{}
+			}
+			return finish(opts, errf(constants.ExitUnsafeRefused,
+				"This Claude login needs a terminal. Run kae relogin claude %s --scope global without --json.", explicitName)), nil, message{}
+		}
 	}
 	var loginEnv []string
 	if req.activeOnly {
@@ -285,11 +319,52 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		infof("complete the %s login flow; the result is captured as the detected account when it exits (previous state backed up as %s)",
 			tool, meta.ID)
 	}
+	if req.namedGlobalClaude {
+		// A reviewed Overview start must still target the reviewed registration
+		// and Chrome profile when Claude opens.
+		if err := app.checkReviewedChromeProfile(ctx, tool, explicitName); err != nil {
+			return finish(opts, err), nil, message{}
+		}
+		if opts.Format == formatJSON {
+			ctx = runner.WithInteractiveOutputWithheld(ctx)
+		}
+	}
+	// Resolve Claude once, so the status reads and a reviewed launch run the same
+	// executable.
+	var claudeBinary string
+	if req.deadlines != nil || reviewed {
+		if claudeBinary, err = resolveOrdinaryClaudeExecutable(app, ctx); err != nil && reviewed {
+			return finish(opts, errReviewedClaudeLoginUnavailable(explicitName)), nil, message{}
+		}
+	}
+	if req.deadlines != nil {
+		req.deadlines[0] = app.readOrdinaryClaudeDeadline(ctx, explicitName, false, claudeBinary)
+	}
+	if expected := app.Env.Getenv(reviewedChromeProfileEnv); reviewed {
+		// Recheck after the status read, and launch with the selection that matched.
+		if loginEnv, err = app.reviewedClaudeLoginEnv(ctx, opts, explicitName, expected, command); err != nil {
+			return finish(opts, err), nil, message{}
+		}
+		command = append([]string{claudeBinary}, command[1:]...)
+	}
+	if reviewed {
+		reportOperationStage(ctx, ordinaryClaudeLoginDispatched)
+	}
 	loginExit, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
 	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
 	}
+	if reviewed && ctx.Err() == nil {
+		reportOperationStage(ctx, ordinaryClaudeLoginReturned)
+	}
 	namedClaudeFailed := req.namedGlobalClaude && loginExit != 0
+	if req.namedGlobalClaude && ctx.Err() != nil {
+		// The caller canceled. Compare and restore with a bounded context of their
+		// own while the locks stay held, and capture nothing.
+		cleanup, stop := namedClaudeCleanupContext(ctx)
+		defer stop()
+		ctx, namedClaudeFailed = cleanup, true
+	}
 	if loginExit != 0 && !namedClaudeFailed {
 		infof("%s exited with %d; capturing whatever auth state is live now", command[0], loginExit)
 	}
@@ -305,9 +380,34 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	// changed nothing.
 	plan = app.refreshPlan(ctx, plan)
 
+	// A refused capture puts the pre-login backup back whether or not --restore
+	// was given, so another account's login is not left live under this account's
+	// record (captureIntoExistingRefusal).
+	refuseCapture := func(refusal *captureRefusal) (int, credentialReader, message) {
+		if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {
+			return finish(opts, doubleFailure(loginStepCapture.phrase(),
+				refusal.err(msgf("nothing was captured"), true), restoreErr, meta.ID)), nil, message{}
+		}
+		return finish(opts, refusal.err(
+			msgf("nothing was captured and the previous login was restored from backup %s", meta.ID), true,
+		)), nil, message{}
+	}
 	if changed, err := loginChangedAuth(ctx, be, meta, plan); err != nil {
 		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCompare, err), nil, message{}
 	} else if !changed {
+		if req.namedGlobalClaude {
+			// The comparison skips the identity record. A failed or canceled login
+			// can still have written another account's identity alone; restore only
+			// that record and leave the unchanged credential alone.
+			if restored, err := app.restoreChangedLoginIdentity(ctx, be, meta, plan, explicitName); err != nil && restored {
+				return finish(opts, errf(constants.ExitUnsafeRefused,
+					"Claude login wrote another account's profile, and restoring it failed: %v; run: kae rollback --to %s", err, meta.ID)), nil, message{}
+			} else if restored {
+				return finish(opts, errf(constants.ExitUnsafeRefused,
+					"Claude login wrote another account's profile without changing the credential. The previous profile was restored from backup %s. Retry with kae relogin claude %s --scope global",
+					meta.ID, explicitName)), nil, message{}
+			}
+		}
 		// The live state is still the pre-login state, so there is nothing
 		// to capture and (with --restore) nothing to put back.
 		// The live login is still the previous one, which may be another account's
@@ -329,37 +429,58 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			tool, verifiedCaptureRemedy(tool, explicitName))), nil, message{}
 	}
 
-	// Detect identity for captures. A failed named Claude sign-in already
-	// names the account to use for the usual refusal checks.
 	accountName, identity := explicitName, ""
-	if !namedClaudeFailed {
-		accountName, identity, err = app.resolveAccount(ctx, tool, explicitName, opts.IdentityOverride)
+	var reviewedValues []artifact.Value
+	var refusal *captureRefusal
+	if reviewed && !namedClaudeFailed {
+		// The account proof, metadata and snapshot all use these same values,
+		// read once. A read error keeps the established failure handling; the
+		// account is proven before capturability is judged, so a login that
+		// removed the credential and wrote no or another account's profile
+		// restores the previous login.
+		var anyPresent bool
+		reviewedValues, anyPresent, err = readLiveValuesWith(ctx, plan.Specs, readReviewedClaudeArtifact)
 		if err != nil {
-			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepDetect, err), nil, message{}
+			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+		}
+		registered, err := app.readAccountMetadata(ctx, tool, explicitName)
+		profile := reviewedClaudeCaptureIdentity(plan, reviewedValues)
+		if err != nil || opts.IdentityOverride != "" || registered.ClaudeIdentityDigest == "" || profile.Digest == "" {
+			return finish(opts, app.restoreUnverifiedReviewedClaudeLogin(ctx, be, meta, plan, constants.ReloginReasonOwnershipUnverified)), nil, message{}
+		}
+		if profile.Digest != registered.ClaudeIdentityDigest {
+			return finish(opts, app.restoreUnverifiedReviewedClaudeLogin(ctx, be, meta, plan, constants.ReloginReasonOwnershipMismatch)), nil, message{}
+		}
+		if err := capturableValuesError(plan, reviewedValues, anyPresent); err != nil {
+			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+		}
+		identity = profile.Email
+		plan.Identity = identity
+		refusal = app.captureValuesRefusal(ctx, be, plan, accountName == active, registered, reviewedValues)
+	} else {
+		// A failed named Claude sign-in already names the account to use for the
+		// usual refusal checks.
+		if !namedClaudeFailed {
+			accountName, identity, err = app.resolveAccount(ctx, tool, explicitName, opts.IdentityOverride)
+			if err != nil {
+				return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepDetect, err), nil, message{}
+			}
+		}
+		plan.Account = accountName
+		plan.Identity = identity
+		refusal, err = app.captureIntoExistingRefusal(ctx, be, plan, accountName == active)
+		if err != nil {
+			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
 		}
 	}
-	plan.Account = accountName
-	plan.Identity = identity
-
-	// A refused capture puts the pre-login backup back whether or not --restore
-	// was given, so another account's login is not left live under this account's
-	// record (captureIntoExistingRefusal).
-	if refusal, err := app.captureIntoExistingRefusal(ctx, be, plan, accountName == active); err != nil {
-		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
-	} else if refusal != nil {
-		if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {
-			return finish(opts, doubleFailure(loginStepCapture.phrase(),
-				refusal.err(msgf("nothing was captured"), true), restoreErr, meta.ID)), nil, message{}
-		}
-		return finish(opts, refusal.err(
-			msgf("nothing was captured and the previous login was restored from backup %s", meta.ID), true,
-		)), nil, message{}
+	if refusal != nil {
+		return refuseCapture(refusal)
 	}
 
 	// An open Claude session may write newer credentials while sign-in fails.
 	// Require a successful login exit before replacing the registered snapshot.
 	if namedClaudeFailed {
-		if _, err := readCapturableValues(ctx, plan); err != nil {
+		if _, err := readCapturableValues(ctx, plan, artifact.ReadLive); err != nil {
 			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
 		}
 		return finish(opts, errf(constants.ExitAuthUnchanged,
@@ -367,7 +488,12 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			explicitName)), nil, message{}
 	}
 
-	if err := app.captureSnapshot(ctx, be, plan); err != nil {
+	if reviewedValues != nil {
+		err = app.persistSnapshot(ctx, be, plan, reviewedValues)
+	} else {
+		err = app.captureSnapshot(ctx, be, plan)
+	}
+	if err != nil {
 		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
 	}
 
@@ -396,7 +522,79 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if err := app.saveActive(map[string]string{tool: accountName}, ""); err != nil {
 		return finish(opts, err), nil, message{}
 	}
+	if req.deadlines != nil && req.deadlines[0].verified {
+		// Read back under the tool lock, after kae captured the changed login.
+		// Without a verified baseline no comparison is possible.
+		req.deadlines[1] = app.readOrdinaryClaudeDeadline(ctx, accountName, true, claudeBinary)
+	}
 	return constants.ExitOK, backupCredential(be, meta, tool), msgf("Captured %s/%s (now active)", tool, accountName)
+}
+
+func readReviewedClaudeArtifact(ctx context.Context, sp artifact.Spec) (artifact.Value, error) {
+	if sp.Name == claude.OAuthIdentityArtifact {
+		return claude.ReadOAuthIdentityArtifact(sp), nil
+	}
+	return artifact.ReadLive(ctx, sp)
+}
+
+func reviewedClaudeCaptureIdentity(plan toolPlan, values []artifact.Value) claude.OAuthAccountIdentity {
+	for i, sp := range plan.Specs {
+		if sp.Name == claude.OAuthIdentityArtifact {
+			return claude.ParseOAuthAccountIdentity(values[i].Data)
+		}
+	}
+	return claude.OAuthAccountIdentity{}
+}
+
+func (app *App) restoreUnverifiedReviewedClaudeLogin(ctx context.Context, be secret.Backend, meta backup.Meta, plan toolPlan, reason string) error {
+	if err := app.applyBackup(ctx, be, meta, nil, false); err != nil {
+		return errf(constants.ExitUnsafeRefused,
+			"Claude did not confirm the signed-in account as %s/%s, and restoring the previous login failed: %v; run: kae rollback --to %s",
+			plan.Tool, plan.Account, err, meta.ID).withReason(reason)
+	}
+	return errf(constants.ExitUnsafeRefused,
+		"Claude did not confirm the signed-in account as %s/%s. Nothing was captured and the previous login was restored from backup %s.",
+		plan.Tool, plan.Account, meta.ID).withReason(reason)
+}
+
+// restoreChangedLoginIdentity restores only an identity record that now names
+// another account than the record backed up before the login, or than the
+// registration when the backup had none. A refresh of the same account's record
+// stays live.
+//
+// The live profile must identify its provider account. The backup supplies the
+// baseline when it names an account, and the registration supplies it otherwise.
+func (app *App) restoreChangedLoginIdentity(ctx context.Context, be secret.Backend, meta backup.Meta, plan toolPlan, name string) (bool, error) {
+	for _, sp := range plan.Specs {
+		if sp.Name != claude.OAuthIdentityArtifact {
+			continue
+		}
+		live := claude.ParseOAuthAccountIdentity(claude.ReadOAuthIdentityArtifact(sp).Data)
+		rec, recorded := backupRecord(meta, plan.Tool, sp.Name)
+		if live.Digest == "" || !recorded {
+			return false, nil
+		}
+		var baseline claude.OAuthAccountIdentity
+		if rec.Present {
+			if value, err := storedValue(ctx, be, rec.SecretRef, true, false, func() error { return os.ErrNotExist }); err == nil {
+				baseline = claude.ParseOAuthAccountIdentity(value.Data)
+			}
+		}
+		if baseline.Digest == "" {
+			if acc, found, err := account.Load(app.Paths.AccountDir(plan.Tool, name)); err == nil && found {
+				if stored, ok := storedPayload(ctx, be, acc, sp.Name); ok {
+					baseline = claude.ParseOAuthAccountIdentity(stored)
+				}
+			}
+		}
+		workspaceChanged := baseline.Organization != "" && live.Organization != "" && baseline.Organization != live.Organization
+		if baseline.Digest == "" || (baseline.User == live.User && !workspaceChanged) {
+			return false, nil
+		}
+		current, _ := app.currentSpecs(ctx, meta)
+		return true, restoreRecord(ctx, be, current, rec, false)
+	}
+	return false, nil
 }
 
 // loginChangedAuth reports whether any live artifact differs from the

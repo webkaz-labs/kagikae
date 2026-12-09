@@ -66,6 +66,13 @@ func (app *App) reloginReviewTargetParts(ctx context.Context, tool, name string)
 	case constants.ToolCodex:
 		store = app.codexSharedPathAt(dataDir, app.codexSharedRunHome(name))
 	case constants.ToolClaude:
+		if ordinaryClaudeReviewed(ctx) {
+			// The ordinary login has no kae-owned store directory to observe, so
+			// the review covers the registration. The login flow rechecks the
+			// global selection under its locks.
+			selector = constants.ReloginScopeGlobal
+			break
+		}
 		selection, err := app.claudeNativeSelection(app.Paths.ClaudeSharedRunDir(name))
 		if err != nil {
 			return "", ""
@@ -166,16 +173,23 @@ func (app *App) checkReviewedChromeProfile(ctx context.Context, tool, name strin
 }
 
 func (app *App) matchesChromeReview(ctx context.Context, tool, name, expected string) bool {
+	_, ok := app.reviewedChromeSelection(ctx, tool, name, expected)
+	return ok
+}
+
+// reviewedChromeSelection loads the current configuration once and returns the
+// App holding it when it still matches the review.
+func (app *App) reviewedChromeSelection(ctx context.Context, tool, name, expected string) (*App, bool) {
 	if !validDedicatedChromeHex(expected, sha256.Size) {
-		return false
+		return nil, false
 	}
 	cfg, _, err := config.Load(app.ConfigPath)
-	if err == nil && ctx.Err() == nil {
-		current := *app
-		current.Config = cfg
-		return current.chromeReviewID(ctx, current.previewReloginChromeProfile(ctx, tool, name)) == expected
+	if err != nil || ctx.Err() != nil {
+		return nil, false
 	}
-	return false
+	current := *app
+	current.Config = cfg
+	return &current, current.chromeReviewID(ctx, current.previewReloginChromeProfile(ctx, tool, name)) == expected
 }
 
 func errReviewedChromeProfileChanged() *cmdError {

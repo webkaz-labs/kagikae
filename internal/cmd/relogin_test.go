@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -123,6 +125,8 @@ func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
 // retry. Only a completed sign-in captures the newer credential.
 func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *testing.T) {
 	const refreshedToken = "sk-ant-oat01-OPEN-SESSION-ffff"
+	ownProfile := claudeOAuthAccount("main-uuid", "main-uuid@example.com")
+	otherProfile := claudeOAuthAccount("side-uuid", "main-uuid@example.com")
 	for _, tc := range []struct {
 		name      string
 		loginExit int
@@ -131,6 +135,13 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		rotated   bool
 		missing   bool
 		noProfile bool
+		canceled  bool
+		// profile writes only the account profile, as a partial login can.
+		profile string
+		// absent removes the live credential before the login; stale makes the
+		// live credential older than the snapshot; noop writes nothing.
+		absent, stale, noop bool
+		startingProfile     string
 	}{
 		{name: "official login failed", loginExit: 1, want: constants.ExitAuthUnchanged},
 		{name: "official login failed while Claude rotated its refresh grant", loginExit: 1, want: constants.ExitAuthUnchanged, rotated: true},
@@ -138,6 +149,17 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		{name: "failed login changed the account profile", loginExit: 1, want: constants.ExitUnsafeRefused, foreign: true, rotated: true},
 		{name: "failed login removed the credential", loginExit: 1, want: constants.ExitAuthMissing, missing: true},
 		{name: "failed login left a credential without the profile", loginExit: 1, want: constants.ExitAuthUnchanged, noProfile: true},
+		{name: "canceled after the open session refreshed", loginExit: -1, want: constants.ExitAuthUnchanged, rotated: true, canceled: true},
+		{name: "canceled after another account was written", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, rotated: true, canceled: true},
+		{name: "canceled after only another account's profile was written", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, canceled: true, profile: otherProfile},
+		{name: "failed login refreshed only the account's own profile", loginExit: 1, want: constants.ExitAuthUnchanged, profile: ownProfile},
+		{name: "canceled after only another account's profile was written without a live credential", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, canceled: true, profile: otherProfile, absent: true},
+		{name: "failed login left a stale credential beside a fresher snapshot", loginExit: 1, want: constants.ExitAuthUnchanged, stale: true, noop: true},
+		{name: "failed login rebuilt the account's own profile from null", loginExit: 1, want: constants.ExitAuthUnchanged, profile: ownProfile, startingProfile: "null"},
+		{name: "failed login rebuilt the account's own profile from an empty object", loginExit: 1, want: constants.ExitAuthUnchanged, profile: ownProfile, startingProfile: "{}"},
+		{name: "failed login wrote a foreign profile in place of null", loginExit: 1, want: constants.ExitUnsafeRefused, foreign: true, profile: otherProfile, startingProfile: "null"},
+		{name: "failed login wrote a foreign profile in place of an empty object", loginExit: 1, want: constants.ExitUnsafeRefused, foreign: true, profile: otherProfile, startingProfile: "{}"},
+		{name: "failed login wrote only a partial profile", loginExit: 1, want: constants.ExitAuthUnchanged, profile: `{"accountUuid":"side-uuid"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overlayTestApp(t)
@@ -156,36 +178,72 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 			refreshed := fmt.Sprintf(`{"claudeAiOauth":{"scopes":["user:inference"],"accessToken":%q,"refreshToken":%q,`+
 				`"expiresAt":%d,"refreshTokenExpiresAt":%d,"subscriptionType":"max"}}`,
 				refreshedToken, refreshGrant, app.Now().Add(2*time.Hour).UnixMilli(), app.Now().Add(27*24*time.Hour).UnixMilli())
+			if tc.absent {
+				if err := os.Remove(credFile); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.startingProfile != "" {
+				claudeJSON(t, app, `{"oauthAccount":`+tc.startingProfile+`}`)
+			}
+			if tc.stale {
+				writeFile(t, credFile, strings.Replace(claudeOAuthPayload(mainToken, app.Now().Add(-time.Hour)),
+					`"claudeAiOauth":{`, `"claudeAiOauth":{"scopes":["user:inference"],`, 1))
+			}
+			var before string
+			written := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+			if !tc.absent {
+				before = readFile(t, credFile)
+				// An old modification time shows whether the flow rewrote the file.
+				if err := os.Chtimes(credFile, written, written); err != nil {
+					t.Fatal(err)
+				}
+			}
 			seen := []string{}
-			withInteractive(t, func(_ context.Context, extraEnv []string, name string, args ...string) (int, error) {
+			// The terminal command reads no deadline even on a verified route.
+			reads := stubOrdinaryClaudeReadback(t, "fixture-owner", dated(24*time.Hour), dated(27*24*time.Hour))
+			runCtx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			withInteractive(t, func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
 				seen = append(append([]string{name}, args...), extraEnv...)
-				if tc.missing {
+				if runner.InteractiveOutputWithheld(ctx) {
+					t.Error("the terminal command must show the official login")
+				}
+				if tc.profile != "" {
+					claudeJSON(t, app, `{"oauthAccount":`+tc.profile+`}`)
+				} else if tc.missing {
 					if err := os.Remove(credFile); err != nil {
 						t.Fatal(err)
 					}
-				} else {
+				} else if !tc.noop {
 					writeFile(t, credFile, refreshed)
 				}
-				if tc.foreign {
+				if tc.foreign && tc.profile == "" {
 					claudeJSON(t, app, `{"oauthAccount":`+claudeOAuthAccount("side-uuid", "you@example.com")+`}`)
 				}
 				if tc.noProfile {
 					claudeJSON(t, app, "{}")
 				}
+				if tc.canceled {
+					cancel()
+				}
 				return tc.loginExit, nil
 			})
 			code, out, stderr := captureBoth(t, func() int {
-				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal})
+				return CmdRelogin(runCtx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal})
 			})
 			mustExit(t, tc.want, code, out+stderr)
-			if tc.noProfile && strings.Contains(stderr, "was captured without one") {
+			if reads.reads != 0 {
+				t.Fatalf("the terminal command read the official status %d times", reads.reads)
+			}
+			if tc.noProfile && strings.Contains(out+stderr, "was captured without one") {
 				t.Fatal("failed sign-in must not claim to have captured the account")
 			}
-			if want := []string{"claude", "auth", "login", "--claudeai"}; len(seen) < len(want) || !slices.Equal(seen[:len(want)], want) {
+			if want := []string{"claude", "auth", "login", "--claudeai"}; !tc.absent && (len(seen) < len(want) || !slices.Equal(seen[:len(want)], want)) {
 				t.Fatalf("expected Claude's official login, got %v", seen)
 			}
 			if tc.missing {
-				if !strings.Contains(stderr, "no live claude auth state") || strings.Contains(stderr, "current login was kept") {
+				if !strings.Contains(out+stderr, "no live claude auth state") || strings.Contains(out+stderr, "current login was kept") {
 					t.Fatalf("the command must report the missing credential: %q", stderr)
 				}
 				if captured := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(captured, mainToken) {
@@ -193,14 +251,32 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				}
 				return
 			}
+			profile := readFile(t, filepath.Join(app.Env.Home, ".claude.json"))
+			if tc.absent {
+				if _, err := os.Stat(credFile); !os.IsNotExist(err) || !strings.Contains(profile, "main-uuid") {
+					t.Fatal("an identity-only foreign write must restore the profile and leave the absent credential absent")
+				}
+				return
+			}
 			live := readFile(t, credFile)
+			if tc.profile != "" || tc.noop {
+				refreshed = before
+			}
+			if info, err := os.Stat(credFile); tc.profile != "" && (err != nil || !info.ModTime().Equal(written)) {
+				t.Fatal("an identity-only restore rewrote the unchanged credential")
+			}
 			if tc.foreign {
-				if !strings.Contains(live, mainToken) || strings.Contains(live, refreshedToken) ||
-					!strings.Contains(readFile(t, filepath.Join(app.Env.Home, ".claude.json")), "main-uuid") {
+				wantProfile := ownProfile
+				if tc.startingProfile != "" {
+					wantProfile = tc.startingProfile
+				}
+				if !strings.Contains(live, mainToken) || strings.Contains(live, refreshedToken) || !strings.Contains(profile, wantProfile) {
 					t.Fatal("the failed foreign login must restore the previous account and credential")
 				}
 			} else if live != refreshed {
 				t.Fatal("the live login written by the flow must stay live")
+			} else if tc.profile != "" && !strings.Contains(profile, tc.profile) {
+				t.Fatal("the profile written by the flow must stay live")
 			}
 			captured := strings.Contains(snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"), refreshedToken)
 			if tc.want == constants.ExitOK {
@@ -211,7 +287,7 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				if captured {
 					t.Fatal("a refresh after a failed sign-in was captured as a re-login")
 				}
-				if !tc.foreign && !strings.Contains(stderr, "kae relogin claude main --scope global") {
+				if !tc.foreign && !strings.Contains(out+stderr, "kae relogin claude main --scope global") {
 					t.Fatalf("the refusal must name the retry: %q", stderr)
 				}
 			}
@@ -222,6 +298,59 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				t.Fatal("a credential reached the output")
 			}
 		})
+	}
+}
+
+// JSON output hides the terminal that Claude's interactive /login needs, so a
+// machine caller without the noninteractive route gets the terminal command.
+func TestNamedGlobalClaudeJSONReloginRefusesTheInteractiveLogin(t *testing.T) {
+	app := overlayTestApp(t)
+	isolateProcessEnv(t, app)
+	writeConfigFile(t, app, namedClaudeReloginConfig)
+	captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+	chdirTemp(t)
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		t.Fatal("the interactive login started without a terminal")
+		return 1, nil
+	})
+	code, out, stderr := captureBoth(t, func() int {
+		return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+	if !strings.Contains(out, "Run kae relogin claude main --scope global without --json.") {
+		t.Fatalf("refusal: %s", out)
+	}
+}
+
+// Keychain reads and writes run as context-aware subprocesses, so the
+// comparison and restoration after a canceled login need a context of their
+// own that still ends.
+func TestNamedClaudeCleanupOutlivesTheCanceledCaller(t *testing.T) {
+	caller, cancel := context.WithCancel(t.Context())
+	cancel()
+	cleanup, stop := namedClaudeCleanupContext(caller)
+	defer stop()
+	deadline, bounded := cleanup.Deadline()
+	if cleanup.Err() != nil || !bounded || time.Until(deadline) > namedClaudeCleanupTimeout {
+		t.Fatalf("cleanup context: err %v, deadline %v %v", cleanup.Err(), deadline, bounded)
+	}
+}
+
+// assertGlobalClaudeReloginJSON checks the machine result Overview reads: only
+// a captured official login reports applied with its deadline readback, and
+// stdout carries one JSON value. An empty deadline expects no applied report.
+func assertGlobalClaudeReloginJSON(t *testing.T, out, deadline string) {
+	t.Helper()
+	var report globalClaudeReloginReport
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatalf("stdout is not one JSON report: %v: %q", err, out)
+	}
+	applied := managedClaudeReloginReport{
+		SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Account: "main",
+		Scope: constants.ReloginScopeGlobal, Status: constants.ReloginStatusApplied,
+	}
+	if (report.managedClaudeReloginReport == applied) != (deadline != "") || report.LoginDeadline != deadline {
+		t.Fatalf("report = %+v, want deadline %q", report, deadline)
 	}
 }
 

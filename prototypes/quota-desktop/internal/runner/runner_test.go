@@ -122,7 +122,8 @@ func TestRunnerProcess(t *testing.T) {
 				os.Exit(2)
 			}
 			stage := os.NewFile(3, "stages")
-			_, _ = stage.Write([]byte{1, 2})
+			// Every known byte, then an unknown one that ends the stream.
+			_, _ = stage.Write([]byte{1, 2, 3, 4, 5, 6, 9, 1})
 			_ = stage.Close()
 		}
 		fmt.Fprint(os.Stderr, "private diagnostic", string([]byte{1, 2}))
@@ -224,7 +225,10 @@ func TestSwitchCommandRetainsOutcomeWithoutReadCancellation(t *testing.T) {
 			if test.name == "operation-stages" {
 				var wantStages []OperationStage
 				if runtime.GOOS != "windows" {
-					wantStages = []OperationStage{CodexTurnWaiting, CodexTurnChecked}
+					wantStages = []OperationStage{
+						CodexTurnWaiting, CodexTurnChecked, OperationChromeApprovalPending, OperationChromeApprovalFinished,
+						OperationClaudeLoginRunning, OperationClaudeLoginReturned,
+					}
 				}
 				if !result.Warning || string(result.Stdout) != `{"ok":true}` || !slices.Equal(stages, wantStages) {
 					t.Fatalf("stage channel or output separation: stages=%v result=%v", stages, result)

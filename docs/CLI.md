@@ -2549,6 +2549,10 @@ Chrome directory. If any of them changes before relogin, kae returns
 `browser_profile_changed` and the user can review the new selection. The native
 confirmation requires this identifier. A newly prepared Codex browser approval
 keeps its binding when applied separately.
+An explicit Claude `--scope global` preview returns a Chrome review identifier
+for a mapped profile. It covers the registration metadata and the selected
+profile. The global relogin rechecks the active selection before it opens
+Claude.
 An explicit ordinary Codex `--scope global` preview can also return a Chrome
 review identifier for a file-backed destination. It covers the store and
 registration metadata and the selected profile. `prepare` verifies the current
@@ -2658,6 +2662,28 @@ exits non-zero and the live login passes the usual checks, kae keeps the live
 login and exits 11 with the retry command. The registered snapshot changes
 only when the official command succeeds.
 The binding and global selection keep their current account names.
+With `--scope global` and `--json`, kae withholds the official command's own
+output and reports only its own result and diagnostics. After kae captures the
+changed login as the registered account, stdout reports `schema_version: 1`,
+`tool: "claude"`, `account`, `scope: "global"` and `status: "applied"`.
+Other outcomes return the usual JSON error. When the saved login leaves only
+Claude's interactive `/login`, the JSON form refuses before launching it and
+names the terminal command. If the caller cancels, kae still compares the live
+login under its locks and captures nothing. Kae attempts the comparison and
+any restoration within a 10-second budget and names the backup when the
+restoration fails. When the credential is unchanged but the account profile now
+names another account, kae restores only that profile.
+The result also reports `login_deadline` from Claude's official status, read
+before the login and again after the capture. Kae runs the status command only
+when the ordinary default route is verified for the registration and the
+default Keychain item last changed in an earlier second. `extended` means both
+reads were verified and the later deadline is later. `not_extended` means both
+were verified and the deadline did not move. `unverified` means the item or
+route changed around the read after the capture. `unknown` means kae could not
+compare verified reads, for example because a credentials file exists beside
+the default Keychain item. `login_expires_at` appears only with `extended` or
+`not_extended`. Only `extended` confirms renewal; `status: "applied"` confirms
+only that kae saved the changed login.
 
 From a directory pinned to the same Claude account, `kae relogin claude main
 --scope isolated` can update the credential also used by `kae use -i` and
@@ -4253,6 +4279,11 @@ Each byte reports an observed stage for that invocation.
 | `0x02` | Initial Codex turn check finished |
 | `0x03` | Visible Chrome handoff succeeded and login is awaiting approval |
 | `0x04` | The CLI finished waiting on that Chrome login |
+| `0x05` | A reviewed global Claude login passed its final checks and the official login is starting |
+| `0x06` | That official login returned without a launch failure or cancellation, and kae is checking its result |
+
+`0x05` and `0x06` do not say that Chrome opened, that approval is pending,
+or that the login succeeded. A failed official login exit also sends `0x06`.
 
 The command arguments identify the intended account and scope. A caller can
 time the Codex wait locally from receipt of `0x01` until `0x02` or the

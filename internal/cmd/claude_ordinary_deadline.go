@@ -169,22 +169,19 @@ func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automat
 		info, err := os.Stat(binary)
 		return err == nil && os.SameFile(executable, info)
 	}
-	started := app.Now().UTC()
-	before, err := probeClaudeOrdinaryRevision(pinned, ctx, configured, capture.Name, owner, true, false)
-	if err != nil || !revisionSettledBefore(before.LoginItemRevision, started) ||
-		!bindingCurrent() || !app.claudeOrdinaryObservationConsented() {
-		return ordinaryClaudeLoginEstimate{}
-	}
-	deadline, err := observeOrdinaryClaudeStatus(ctx, binary, pinned.Env)
-	if err != nil || !deadline.Reported || deadline.Latest.IsZero() {
-		return ordinaryClaudeLoginEstimate{}
-	}
-	after, err := probeClaudeOrdinaryRevision(pinned, ctx, configured, capture.Name, owner, true, false)
-	currentOwner, currentOrganizationKnown := pinned.ordinaryClaudeDeadlineIdentity(ctx, capture)
-	if err != nil || after.LoginItemRevision != before.LoginItemRevision || ctx.Err() != nil ||
-		currentOwner != owner ||
-		pinned.checkClaudeConfiguredData(configured) != nil || !app.claudeOrdinaryObservationConsented() ||
-		!bindingCurrent() || app.Now().UTC().Before(started) {
+	currentOrganizationKnown := false
+	deadline, settled := app.observeSettledOrdinaryClaudeStatus(ctx, pinned, configured, capture.Name, owner,
+		func(ctx context.Context) (claude.LoginDeadline, error) {
+			return observeOrdinaryClaudeStatus(ctx, binary, pinned.Env)
+		},
+		func() bool { return bindingCurrent() && app.claudeOrdinaryObservationConsented() },
+		func() bool {
+			currentOwner, known := pinned.ordinaryClaudeDeadlineIdentity(ctx, capture)
+			currentOrganizationKnown = known
+			return currentOwner == owner && pinned.checkClaudeConfiguredData(configured) == nil &&
+				app.claudeOrdinaryObservationConsented() && bindingCurrent()
+		})
+	if !settled {
 		return ordinaryClaudeLoginEstimate{}
 	}
 	estimate := ordinaryClaudeLoginEstimate{OrdinaryStoreDeadline: deadline.Latest}
@@ -193,6 +190,27 @@ func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automat
 		estimate.OrdinaryStoreGeneration = capture.CapturedAt.UTC()
 	}
 	return estimate
+}
+
+// observeSettledOrdinaryClaudeStatus runs read between two probes of the
+// default Keychain item. It calls read only after the item settled before the
+// read began and ready holds. It returns the dated deadline read, and settled
+// only when the item stayed the same through the read and current still holds.
+func (app *App) observeSettledOrdinaryClaudeStatus(ctx context.Context, pinned *App, configured, name, owner string,
+	read func(context.Context) (claude.LoginDeadline, error), ready, current func() bool,
+) (claude.LoginDeadline, bool) {
+	started := app.Now().UTC()
+	before, err := probeClaudeOrdinaryRevision(pinned, ctx, configured, name, owner, true, false)
+	if err != nil || !revisionSettledBefore(before.LoginItemRevision, started) || !ready() {
+		return claude.LoginDeadline{}, false
+	}
+	deadline, err := read(ctx)
+	if err != nil || !deadline.Reported || deadline.Latest.IsZero() {
+		return claude.LoginDeadline{}, false
+	}
+	after, err := probeClaudeOrdinaryRevision(pinned, ctx, configured, name, owner, true, false)
+	return deadline, err == nil && after.LoginItemRevision == before.LoginItemRevision && ctx.Err() == nil &&
+		current() && !app.Now().UTC().Before(started)
 }
 
 func (app *App) diagnoseOrdinaryClaudeDeadline(ctx context.Context) string {

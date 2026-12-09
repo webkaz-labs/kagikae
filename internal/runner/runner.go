@@ -36,14 +36,32 @@ func RunInput(ctx context.Context, stdin, name string, args ...string) (string, 
 	return Default.RunInput(ctx, stdin, name, args...)
 }
 
+type interactiveOutputKey struct{}
+
+// WithInteractiveOutputWithheld discards a RunInteractive child's stdout and
+// stderr, so a machine caller receives only kae's own report and diagnostics.
+func WithInteractiveOutputWithheld(ctx context.Context) context.Context {
+	return context.WithValue(ctx, interactiveOutputKey{}, true)
+}
+
+// InteractiveOutputWithheld reports WithInteractiveOutputWithheld.
+func InteractiveOutputWithheld(ctx context.Context) bool {
+	on, _ := ctx.Value(interactiveOutputKey{}).(bool)
+	return on
+}
+
 // RunInteractive runs a command with inherited stdio for login flows and
 // kae run children. extraEnv entries (KEY=VALUE) are appended to the current
 // environment. Overridable in tests.
 var RunInteractive = func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if InteractiveOutputWithheld(ctx) {
+		// Nil writers attach the null device directly; a writer such as
+		// io.Discard would add pipes that a descendant can hold open.
+		cmd.Stdout, cmd.Stderr = nil, nil
+	}
 	setExtraEnv(cmd, extraEnv)
 	var err error
 	if launch, ok := ctx.Value(codexConnectionKey{}).(codexConnectionLaunch); ok {

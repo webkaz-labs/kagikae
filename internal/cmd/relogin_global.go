@@ -66,7 +66,7 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 			return finish(opts, errf(constants.ExitNotFound, "the %s store is unavailable for %s/%s",
 				constants.ReloginScopeGlobal, tool, expectedAccount))
 		}
-		if app.Env.IsSet(isolationEnvVar(tool)) || app.Env.IsSet(credentialEnvVar(tool)) {
+		if app.globalStoreOverrideSet(tool) {
 			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the global Claude store with a storage override set"))
 		}
 	}
@@ -76,6 +76,9 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 		return finish(opts, errf(constants.ExitNotFound,
 			"the active %s account %s/%s has no snapshot, so there is no account to log in again; to register it with the official login flow, run: kae add %s %s",
 			tool, tool, active, tool, active))
+	}
+	if expectedAccount != "" && tool == constants.ToolClaude {
+		ctx = withOrdinaryClaudeReview(ctx)
 	}
 	app.applyGlobalScope()
 	return runLoginRequest(ctx, app, opts, loginRequest{

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -41,6 +42,9 @@ type quotaLaunchEvidence struct {
 	usage            usageView
 	acceptedResponse bool
 	rejectedRequest  bool
+	// ordinaryUsageDenied is recomputed at each projection from the stored
+	// receipt and any newer receipt of this tick.
+	ordinaryUsageDenied bool
 }
 
 // A temporary missing probe or a replaced forecast series is not recovery
@@ -67,10 +71,11 @@ func (c *quotaCollector) observeLaunchRequestScope(key toolAccount, generation s
 	}
 }
 
-func (c *quotaCollector) projectLaunchCandidates(report *quotaSnapshot, now time.Time) {
+func (c *quotaCollector) projectLaunchCandidates(ctx context.Context, report *quotaSnapshot, now time.Time) {
 	if report.clockReversed || now.Before(report.ObservedAt) {
 		return
 	}
+	stored := c.storedCodexReceipts(ctx, report)
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
 		evidence := row.launchEvidence
@@ -78,6 +83,14 @@ func (c *quotaCollector) projectLaunchCandidates(report *quotaSnapshot, now time
 			continue
 		}
 		key := toolAccount{row.Tool, row.Account}
+		evidence.ordinaryUsageDenied = false
+		if row.Tool == constants.ToolCodex {
+			receipt := stored[row.Account]
+			if current := report.managedCodexReceipts[row.Account]; current.ReceivedAt.After(receipt.ReceivedAt) {
+				receipt = current.withOrdinaryUsage(receipt)
+			}
+			evidence.ordinaryUsageDenied = receipt.ordinaryUsageDenied(evidence.capturedAt, now)
+		}
 		prior, rejected := c.launchRejections[key]
 		if !rejected {
 			continue
@@ -90,6 +103,21 @@ func (c *quotaCollector) projectLaunchCandidates(report *quotaSnapshot, now time
 		}
 	}
 	report.projectLaunchCandidates(now)
+}
+
+// storedCodexReceipts reads the receipt file the watch has already updated,
+// falling back to the receipts this snapshot loaded. It makes no request.
+func (c *quotaCollector) storedCodexReceipts(ctx context.Context, report *quotaSnapshot) map[string]managedCodexReceipt {
+	stored := make(map[string]managedCodexReceipt, len(report.managedFallback))
+	for key, receipt := range report.managedFallback {
+		stored[key.account] = receipt
+	}
+	if c.app != nil {
+		if loaded, ok := c.app.loadManagedCodexReceipts(ctx); ok && loaded != nil {
+			stored = loaded
+		}
+	}
+	return stored
 }
 
 func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {
@@ -160,5 +188,6 @@ func (report *quotaSnapshot) launchAccountView(row *quotaAccount, now time.Time)
 		}
 	}
 	view.QuotaGeneration = row.QuotaGeneration
+	view.ordinaryUsageDenied = evidence.ordinaryUsageDenied
 	return view
 }

@@ -38,6 +38,9 @@ type quotaAccountView struct {
 	QuotaGeneration      string                `json:"quota_generation,omitempty"`
 	QuotaPreviousPeriods []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
 	credentialDeadline   time.Time
+	// ordinaryUsageDenied is a verified Codex denial of included usage for
+	// the current capture; percentages cannot override it.
+	ordinaryUsageDenied bool
 }
 
 type quotaAccountWindow struct {
@@ -135,6 +138,9 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 			view = view.forQuotaList(report.EvaluatedAt)
 		}
 		row := newQuotaAccountView(acc, view, credentials[key], report.EvaluatedAt)
+		if acc.Tool == constants.ToolCodex {
+			row.ordinaryUsageDenied = cache.managedCodex[acc.Name].ordinaryUsageDenied(acc.CapturedAt, report.EvaluatedAt)
+		}
 		if projectPrevious && !acc.CapturedAt.IsZero() && !acc.CapturedAt.After(report.EvaluatedAt) {
 			generation := accountGeneration(acc.CapturedAt)
 			periods := withClaudePreviousPeriods(history[quotaHistoryOwner{key, generation}], previousCache.previousClaudePeriods(acc, report.EvaluatedAt), report.EvaluatedAt)
@@ -295,6 +301,10 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 func (row quotaAccountView) pickDecision(now time.Time) quotaPickFinding {
 	if len(row.Conflicts) != 0 {
 		return quotaPickFinding{Reason: constants.QuotaStatuslineConflict}
+	}
+	// Re-login remains the first action; a denial outranks reading quality.
+	if row.ordinaryUsageDenied && row.Status != constants.QuotaBlocked {
+		return quotaPickFinding{Reason: constants.QuotaPickOrdinaryUsageDenied}
 	}
 	if row.Status != constants.QuotaAvailable {
 		return quotaPickFinding{Reason: row.Status}

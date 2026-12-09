@@ -13,7 +13,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
-	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
 
@@ -32,21 +31,21 @@ var errOfficialCodexQuota officialCodexQuotaError
 
 // ReadOfficialCodexQuota starts the absolute executable in the caller's
 // private work directory with an explicit environment for the standalone route.
-func ReadOfficialCodexQuota(ctx context.Context, binary, workdir string, env []string, authorize func(OfficialQuotaPrincipal) bool) ([]usagelimit.Window, error) {
+func ReadOfficialCodexQuota(ctx context.Context, binary, workdir string, env []string, authorize func(OfficialQuotaPrincipal) bool) (OfficialQuota, error) {
 	if authorize == nil {
-		return nil, errOfficialCodexQuota
+		return OfficialQuota{}, errOfficialCodexQuota
 	}
 	args := []string{"app-server", "--listen", "stdio://", "-c", officialQuotaBackend, "-c", "analytics.enabled=false"}
-	var windows []usagelimit.Window
+	var quota OfficialQuota
 	err := withOwnedCodexWire(ctx, binary, workdir, env, args, func(wire *officialQuotaWire) error {
 		var err error
-		windows, err = exchangeOfficialCodexQuota(ctx, wire.call, authorize)
+		quota, err = exchangeOfficialCodexQuota(ctx, wire.call, authorize)
 		return err
 	})
 	if err != nil {
-		return nil, errOfficialCodexQuota
+		return OfficialQuota{}, errOfficialCodexQuota
 	}
-	return windows, nil
+	return quota, nil
 }
 
 func withOwnedCodexWire(ctx context.Context, binary, workdir string, env, args []string, exchange func(*officialQuotaWire) error) error {
@@ -69,17 +68,17 @@ func ownedCodexWireExchange(exchange func(*officialQuotaWire) error) func(io.Wri
 // ReadManagedCodexQuota uses one new connection to an existing server. The
 // caller's dialer must verify the identity of the connected peer. The
 // second result reports whether the WebSocket upgrade completed.
-func ReadManagedCodexQuota(ctx context.Context, dial wsrpc.Dialer, socket string, authorize func(OfficialQuotaPrincipal) bool) ([]usagelimit.Window, bool, error) {
-	var windows []usagelimit.Window
+func ReadManagedCodexQuota(ctx context.Context, dial wsrpc.Dialer, socket string, authorize func(OfficialQuotaPrincipal) bool) (OfficialQuota, bool, error) {
+	var quota OfficialQuota
 	connected, err := withManagedCodexWire(ctx, dial, socket, func(call func(int, ...string) (jsontext.Value, error)) error {
 		var err error
-		windows, err = exchangeOfficialCodexQuota(ctx, call, authorize)
+		quota, err = exchangeOfficialCodexQuota(ctx, call, authorize)
 		return err
 	})
 	if err != nil {
-		return nil, connected, err
+		return OfficialQuota{}, connected, err
 	}
-	return windows, connected, nil
+	return quota, connected, nil
 }
 
 // ReadManagedCodexLogin reads the current account from a caller-verified
@@ -92,7 +91,7 @@ func ReadManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket string
 type ManagedCodexStatus struct {
 	Principal     OfficialQuotaPrincipal
 	LoginRequired bool
-	Windows       []usagelimit.Window
+	Quota         OfficialQuota
 	Connected     bool
 }
 
@@ -111,7 +110,7 @@ func ReadManagedCodexStatus(ctx context.Context, dial wsrpc.Dialer, socket strin
 		status.Principal = principal
 		status.LoginRequired = ad.managedLoginRequired(result)
 		if valid && authorize != nil && ctx.Err() == nil && authorize(principal) && ctx.Err() == nil && (beginQuota == nil || beginQuota()) {
-			status.Windows, status.Principal, err = readVerifiedCodexLimits(ctx, call, principal)
+			status.Quota, status.Principal, err = readVerifiedCodexLimits(ctx, call, principal)
 		}
 		return err
 	})
@@ -296,36 +295,38 @@ func readOfficialCodexAccount(call func(int, ...string) (jsontext.Value, error))
 	return call(2, `{"method":"initialized"}`, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
 }
 
-func exchangeOfficialCodexQuota(ctx context.Context, call func(int, ...string) (jsontext.Value, error), authorize func(OfficialQuotaPrincipal) bool) ([]usagelimit.Window, error) {
+func exchangeOfficialCodexQuota(ctx context.Context, call func(int, ...string) (jsontext.Value, error), authorize func(OfficialQuotaPrincipal) bool) (OfficialQuota, error) {
 	if authorize == nil || ctx.Err() != nil {
-		return nil, errOfficialCodexQuota
+		return OfficialQuota{}, errOfficialCodexQuota
 	}
 	ad := Codex{}
 	before, err := readOfficialCodexAccount(call)
 	principal, ok := ad.ParseOfficialQuotaPrincipal(before)
 	if err != nil || !ok || ctx.Err() != nil || !authorize(principal) || ctx.Err() != nil {
-		return nil, errOfficialCodexQuota
+		return OfficialQuota{}, errOfficialCodexQuota
 	}
-	windows, _, err := readVerifiedCodexLimits(ctx, call, principal)
-	return windows, err
+	quota, _, err := readVerifiedCodexLimits(ctx, call, principal)
+	return quota, err
 }
 
-func readVerifiedCodexLimits(ctx context.Context, call func(int, ...string) (jsontext.Value, error), principal OfficialQuotaPrincipal) ([]usagelimit.Window, OfficialQuotaPrincipal, error) {
+// The ordinary-usage value is accepted only inside the same account bracket
+// as the windows: the result's workspace and both account reads must agree.
+func readVerifiedCodexLimits(ctx context.Context, call func(int, ...string) (jsontext.Value, error), principal OfficialQuotaPrincipal) (OfficialQuota, OfficialQuotaPrincipal, error) {
 	ad := Codex{}
-	quota, err := call(3, `{"id":3,"method":"account/rateLimits/read"}`)
+	result, err := call(3, `{"id":3,"method":"account/rateLimits/read"}`)
 	if err != nil || ctx.Err() != nil {
-		return nil, principal, errOfficialCodexQuota
+		return OfficialQuota{}, principal, errOfficialCodexQuota
 	}
 	after, err := call(4, `{"id":4,"method":"account/read","params":{"refreshToken":false}}`)
 	verified, ok := ad.ParseOfficialQuotaPrincipal(after)
 	if err != nil || !ok || !principal.Same(verified) {
-		return nil, verified, errOfficialCodexQuota
+		return OfficialQuota{}, verified, errOfficialCodexQuota
 	}
-	windows, ok := ad.ParseOfficialQuota(quota, principal.Workspace)
+	quota, ok := ad.ParseOfficialQuota(result, principal.Workspace)
 	if !ok {
-		return nil, verified, errOfficialCodexQuota
+		return OfficialQuota{}, verified, errOfficialCodexQuota
 	}
-	return windows, verified, nil
+	return quota, verified, nil
 }
 
 type officialQuotaWire struct {

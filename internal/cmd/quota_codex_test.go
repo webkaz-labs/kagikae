@@ -45,6 +45,8 @@ func TestOfficialCodexQuotaRequiresUniqueStableRegistration(t *testing.T) {
 		wantRequest, wantSuccess       bool
 	}{
 		{"unique user in shared workspace", officialQuotaFixtureOtherUser, officialQuotaFixtureUser, officialQuotaFixtureResult, true, true},
+		{"verified ordinary usage denial", officialQuotaFixtureOtherUser, officialQuotaFixtureUser, strings.Replace(officialQuotaFixtureResult, "{", `{"ordinaryUsageAllowed":false,`, 1), true, true},
+		{"denial for a changed user", officialQuotaFixtureOtherUser, officialQuotaFixtureOtherUser, strings.Replace(officialQuotaFixtureResult, "{", `{"ordinaryUsageAllowed":false,`, 1), true, false},
 		{"duplicate registration", officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureResult, false, false},
 		{"other backend", officialQuotaFixtureOtherUser, officialQuotaFixtureUser, officialQuotaFixtureResult, false, false},
 		{"changed user in same workspace", officialQuotaFixtureOtherUser, officialQuotaFixtureOtherUser, officialQuotaFixtureResult, true, false},
@@ -144,6 +146,10 @@ func TestOfficialCodexQuotaRequiresUniqueStableRegistration(t *testing.T) {
 			}
 			if tc.wantSuccess && (!strings.Contains(stdout, `"account": "main"`) || !strings.Contains(stdout, `"used_percent": 47`)) {
 				t.Fatalf("the verified account and window were not reported: %s", stdout)
+			}
+			if denied := strings.Contains(stdout, `"ordinary_usage_allowed": false`); denied != (tc.name == "verified ordinary usage denial") ||
+				!denied && strings.Contains(stdout, "ordinary_usage_allowed") {
+				t.Fatalf("ordinary usage reported incorrectly: %s", stdout)
 			}
 			for _, private := range []string{officialQuotaFixtureWorkspace, officialQuotaFixtureUser, officialQuotaFixtureOtherUser, "foreign-workspace", home, socket} {
 				if strings.Contains(stdout+stderr, private) {

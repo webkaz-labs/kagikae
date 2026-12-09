@@ -531,7 +531,7 @@ func TestQuotaLaunchCandidatesRejectionRecovery(t *testing.T) {
 					name: {CapturedAt: at, ReceivedAt: now, Windows: windows},
 				}
 			}
-			collector.projectLaunchCandidates(&report, now)
+			collector.projectLaunchCandidates(t.Context(), &report, now)
 			row := report.LaunchCandidates.Tools[0].Accounts[0]
 			_, rejected := collector.launchRejections[key]
 			if row.Eligible != tc.wantEligible || rejected == tc.wantEligible ||

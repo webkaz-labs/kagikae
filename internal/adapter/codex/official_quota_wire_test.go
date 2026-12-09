@@ -119,9 +119,16 @@ if [ "$KAE_FIXTURE_MODE" = stall ]; then
     IFS= read -r request
     exit 83
 fi
-printf '%s\n' '{"id":3,"result":{"accountId":"trial-workspace","rateLimits":{"primary":{"usedPercent":47,"windowDurationMins":300,"resetsAt":1800000000}}}}'
+case "$KAE_FIXTURE_MODE" in
+denied*) printf '%s\n' '{"id":3,"result":{"ordinaryUsageAllowed":false,"accountId":"trial-workspace","rateLimits":{"primary":{"usedPercent":47,"windowDurationMins":300,"resetsAt":1800000000}}}}' ;;
+*) printf '%s\n' '{"id":3,"result":{"accountId":"trial-workspace","rateLimits":{"primary":{"usedPercent":47,"windowDurationMins":300,"resetsAt":1800000000}}}}' ;;
+esac
 expect after '{"id":4,"method":"account/read","params":{"refreshToken":false}}'
-printf '%s\n' '{"id":4,"result":{"account":{"type":"chatgpt"},"userId":"trial-user","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}}'
+after_user=trial-user
+if [ "$KAE_FIXTURE_MODE" = denied-switched ]; then
+    after_user=other-user
+fi
+printf '%s\n' '{"id":4,"result":{"account":{"type":"chatgpt"},"userId":"'"$after_user"'","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}}'
 if [ "$KAE_FIXTURE_MODE" = duplicate ]; then
     printf '%s\n' '{"id":4,"result":{"fixture":"PRIVATE"}}'
 fi
@@ -141,11 +148,14 @@ func TestOfficialCodexQuotaOwnedProcess(t *testing.T) {
 	for _, tc := range []struct {
 		name, mode, requests string
 		authorizes, succeeds bool
+		ordinary             OrdinaryUsage
 	}{
-		{"success", "", "initialize\ninitialized\nbefore\nquota\nafter\neof\n", true, true},
-		{"authorization rejected", "", "initialize\ninitialized\nbefore\n", false, false},
-		{"duplicate final reply", "duplicate", "initialize\ninitialized\nbefore\nquota\nafter\n", true, false},
-		{"stalled quota response", "stall", "initialize\ninitialized\nbefore\nquota\n", true, false},
+		{"success", "", "initialize\ninitialized\nbefore\nquota\nafter\neof\n", true, true, OrdinaryUsageUnknown},
+		{"verified denial", "denied", "initialize\ninitialized\nbefore\nquota\nafter\neof\n", true, true, OrdinaryUsageDenied},
+		{"denial with changed account", "denied-switched", "initialize\ninitialized\nbefore\nquota\nafter\n", true, false, OrdinaryUsageUnknown},
+		{"authorization rejected", "", "initialize\ninitialized\nbefore\n", false, false, OrdinaryUsageUnknown},
+		{"duplicate final reply", "duplicate", "initialize\ninitialized\nbefore\nquota\nafter\n", true, false, OrdinaryUsageUnknown},
+		{"stalled quota response", "stall", "initialize\ninitialized\nbefore\nquota\n", true, false, OrdinaryUsageUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			workdir := t.TempDir()
@@ -170,10 +180,10 @@ func TestOfficialCodexQuotaOwnedProcess(t *testing.T) {
 				t.Errorf("authorization ran %d times", calls)
 			}
 			if tc.succeeds {
-				if err != nil || len(result) != 1 || result[0].UsedPercent != 47 {
-					t.Fatal("the complete owned exchange failed")
+				if err != nil || len(result.Windows) != 1 || result.Windows[0].UsedPercent != 47 || result.OrdinaryUsage != tc.ordinary {
+					t.Fatalf("the complete owned exchange returned %+v, %v", result, err)
 				}
-			} else if err != errOfficialCodexQuota || result != nil {
+			} else if err != errOfficialCodexQuota || result.Windows != nil || result.OrdinaryUsage != OrdinaryUsageUnknown {
 				t.Fatal("the failed exchange exposed a result or diagnostic")
 			}
 			data, err := os.ReadFile(filepath.Join(workdir, "requests"))

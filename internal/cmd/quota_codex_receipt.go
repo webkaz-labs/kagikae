@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/patch"
@@ -31,6 +32,36 @@ type managedCodexReceipt struct {
 	CapturedAt time.Time           `json:"captured_at"`
 	ReceivedAt time.Time           `json:"received_at"`
 	Windows    []usagelimit.Window `json:"windows"`
+	// OrdinaryUsageDeniedAt is the response time of the latest verified
+	// explicit denial of included usage for this capture.
+	OrdinaryUsageDeniedAt time.Time `json:"ordinary_usage_denied_at,omitzero"`
+	// ordinaryUsage is this response's own value before it is recorded.
+	ordinaryUsage codex.OrdinaryUsage
+}
+
+// withOrdinaryUsage records an explicit denial, clears it on an explicit
+// allowance and keeps an earlier denial of the same capture through a
+// response that states neither: null means unavailable, not recovery.
+func (r managedCodexReceipt) withOrdinaryUsage(prior managedCodexReceipt) managedCodexReceipt {
+	switch r.ordinaryUsage {
+	case codex.OrdinaryUsageDenied:
+		r.OrdinaryUsageDeniedAt = r.ReceivedAt
+	case codex.OrdinaryUsageAllowed:
+		r.OrdinaryUsageDeniedAt = time.Time{}
+	default:
+		if prior.CapturedAt.Equal(r.CapturedAt) && !prior.OrdinaryUsageDeniedAt.After(r.ReceivedAt) {
+			r.OrdinaryUsageDeniedAt = prior.OrdinaryUsageDeniedAt
+		}
+	}
+	return r
+}
+
+// ordinaryUsageDenied applies only to the current capture, inside the
+// receipt's own lifetime and within its capture-to-response interval.
+func (r managedCodexReceipt) ordinaryUsageDenied(capturedAt, now time.Time) bool {
+	at := r.OrdinaryUsageDeniedAt
+	return !at.IsZero() && r.valid(capturedAt, now) && !at.Before(r.CapturedAt) && !at.After(r.ReceivedAt) &&
+		now.Sub(at) < managedCodexReceiptLifetime && len(usagelimit.Fresh(r.Windows, now)) > 0
 }
 
 func (r managedCodexReceipt) valid(capturedAt, now time.Time) bool {
@@ -98,7 +129,7 @@ func (app *App) rememberManagedCodexReceipts(ctx context.Context, receipts map[s
 	}
 	for label, receipt := range receipts {
 		if receipt.ReceivedAt.After(prior[label].ReceivedAt) && receipt.valid(receipt.CapturedAt, now) {
-			prior[label] = receipt
+			prior[label] = receipt.withOrdinaryUsage(prior[label])
 		}
 	}
 	data, err := json.Marshal(managedCodexUsageFile{SchemaVersion: constants.SchemaVersion, Accounts: prior})

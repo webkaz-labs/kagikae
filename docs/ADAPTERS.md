@@ -446,7 +446,11 @@ The provider-enabled watch can use the same principal and quota exchange on
 an existing verified managed engine. The adapter reports a completed WebSocket
 upgrade independently of the login and quota results. The watch's receipt
 time describes when kae obtained the windows. See
-[Quota collection](SECURITY.md#quota-collection).
+[Quota collection](SECURITY.md#quota-collection). The quota result's optional
+`ordinaryUsageAllowed` is read as allowed or denied only when it is a JSON
+boolean inside that same verified account bracket. A case or snake-case
+variant invalidates the result; `null`, an absent field or another type stays
+unknown.
 
 [Browser login verification](CLI.md#codex-browser-login-verification) runs
 an owned stdio App Server with an empty temporary file-backed store. It

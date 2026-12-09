@@ -579,7 +579,12 @@ provider's quota acquisition and cache updates. Both commands can write
 This private, atomically replaced file is limited
 to 64 KiB. Its `schema_version` is 1 and `accounts` maps a registered Codex
 label to `captured_at`, `received_at` and normalized `windows` from its verified
-App Server. An independent listing can update a shared rollout's assignment in
+App Server. The optional `ordinary_usage_denied_at` is the response time of the
+latest verified explicit denial of included usage for that capture. A newer
+receipt that states neither value carries it forward, and an explicit
+allowance or another capture removes it. Readers accept it only between
+`captured_at` and `received_at` and for seven days
+([candidate rules](CLI.md#kae-quota-semantics)). An independent listing can update a shared rollout's assignment in
 `usage-cache.json` while the watch writes the receipt. Readers require the current
 capture and a receipt between capture time and now. Receipts older than ten
 minutes stay usable as stale display values until their windows reset. Readers

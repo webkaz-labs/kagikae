@@ -21,6 +21,8 @@ type officialCodexQuotaReport struct {
 	Account       string              `json:"account"`
 	ReceivedAt    time.Time           `json:"received_at"`
 	Windows       []usagelimit.Window `json:"windows"`
+	// OrdinaryUsageAllowed is present only when the verified response states it.
+	OrdinaryUsageAllowed *bool `json:"ordinary_usage_allowed,omitempty"`
 }
 
 func runOfficialCodexQuota(ctx context.Context, app *App, opts commonOpts) int {
@@ -70,11 +72,11 @@ func (app *App) readOfficialCodexQuota(ctx context.Context) (officialCodexQuotaR
 		label = matchOfficialCodexCapture(ctx, backend, captured, ad, before)
 		return label != ""
 	}
-	var windows []usagelimit.Window
+	var quota codex.OfficialQuota
 	if route.account != "" {
 		var principal codex.OfficialQuotaPrincipal
 		var connected bool
-		windows, connected, err = codex.ReadManagedCodexQuota(ctx, app.codexAppServerDialer(route.generation), route.socket, func(before codex.OfficialQuotaPrincipal) bool {
+		quota, connected, err = codex.ReadManagedCodexQuota(ctx, app.codexAppServerDialer(route.generation), route.socket, func(before codex.OfficialQuotaPrincipal) bool {
 			principal = before
 			return route.matches(ctx, ad, before) && authorize(before) && label == route.account
 		})
@@ -98,17 +100,22 @@ func (app *App) readOfficialCodexQuota(ctx context.Context) (officialCodexQuotaR
 		if !route.standaloneCurrent(ad) {
 			return officialCodexQuotaReport{}, codexQuotaServerUnverified()
 		}
-		windows, err = codex.ReadOfficialCodexQuota(ctx, binary, work, env, authorize)
+		quota, err = codex.ReadOfficialCodexQuota(ctx, binary, work, env, authorize)
 	}
 	if err != nil || label == "" || ctx.Err() != nil {
 		return officialCodexQuotaReport{}, unavailable
 	}
 	now := app.Now().UTC()
-	windows = usagelimit.Fresh(windows, now)
+	windows := usagelimit.Fresh(quota.Windows, now)
 	if len(windows) == 0 {
 		return officialCodexQuotaReport{}, unavailable
 	}
-	return officialCodexQuotaReport{constants.SchemaVersion, constants.ToolCodex, label, now, windows}, nil
+	report := officialCodexQuotaReport{SchemaVersion: constants.SchemaVersion, Tool: constants.ToolCodex, Account: label, ReceivedAt: now, Windows: windows}
+	if quota.OrdinaryUsage != codex.OrdinaryUsageUnknown {
+		allowed := quota.OrdinaryUsage == codex.OrdinaryUsageAllowed
+		report.OrdinaryUsageAllowed = &allowed
+	}
+	return report, nil
 }
 
 func matchOfficialCodexCapture(ctx context.Context, backend secret.Backend, captures []account.Account, ad codex.Codex, principal codex.OfficialQuotaPrincipal) string {

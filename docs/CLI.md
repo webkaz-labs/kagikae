@@ -3170,6 +3170,12 @@ login during the request. The command displays the windows once, writes no
 quota cache or history, and starts no model turn. JSON includes
 `schema_version`, the tool and registered account label, `received_at` on
 the client clock and normalized `windows`, with `resets_at` when known.
+`ordinary_usage_allowed` appears only when the verified response states the
+App Server's `ordinaryUsageAllowed` as `true` or `false`; Codex 0.175.0
+validates it against the active account
+([protocol](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server-protocol/src/protocol/v2/account.rs)).
+An absent field, `null` or an older server omits it. Neither value states
+which windows apply to the account.
 The JSON error `reason` can be
 `codex_app_server_unverified` when the selected home, possible writer or
 server connection cannot be verified, `codex_store_exclusivity_unverified` for a private store without
@@ -3274,7 +3280,8 @@ apply to the account. `limiting_window` sets the minimum remaining percentage
 for an eligible or exhausted row. A tie names the earlier window. Otherwise
 the reasons apply in this order: `invalid_required_window` when any required
 window is duplicated or has another duration, then `missing_required_window`,
-then `missing_reset`. `limiting_window` names the first required window, in
+then `missing_reset`. `ordinary_usage_denied` precedes the account status
+except `blocked`, so spare percentages cannot make that row eligible. `limiting_window` names the first required window, in
 evaluation order, that has the reported problem.
 An `exhausted` row adds `recheck_at`, the latest reset among its exhausted
 windows. The evaluation ignores a window whose reset is not after
@@ -3302,6 +3309,16 @@ states that an absent window does not apply to the account
 A fresh and otherwise eligible Codex reading with just a valid weekly window
 therefore reports `missing_required_window`.
 
+A verified managed App Server reading for the current capture that states
+`ordinaryUsageAllowed: false` records a denial with its receipt (see
+[DATA-MODEL.md](DATA-MODEL.md#state)). The pick and the watch's launch
+candidates then report `ordinary_usage_denied` for that account from any
+source. A later verified `true` clears it. `null`, an absent field or an
+older server keeps an earlier denial, because the protocol says such a value
+is unavailable rather than recovered. A new capture, the receipt's seven-day
+lifetime or the reset of all its windows ends the denial. A denial without a
+valid window is not recorded. Kae makes no extra request for this value.
+
 | Reason | Meaning |
 |---|---|
 | `selected` | Won the headroom ranking and any account-name tie. |
@@ -3312,6 +3329,7 @@ therefore reports `missing_required_window`.
 | `missing_required_window` | A required window is absent from the projected row, which excludes elapsed windows. |
 | `missing_reset` | A required window has no known reset time. |
 | `exhausted` | A required window has zero remaining quota. |
+| `ordinary_usage_denied` | The verified Codex App Server denied included usage for this capture. |
 
 `kae quota watch [--json]` is an explicit, foreground collector for captured
 accounts. It takes an initial tick and schedules the next one ten minutes

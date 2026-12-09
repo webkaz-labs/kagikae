@@ -3685,6 +3685,20 @@ and Back each restored focus from the account details. `mygo vet -json` on the
 beta fixture reported no Go or native UI diagnostics. This comparison covers the
 tested row layout and keyboard journey. The full Overview remains on v0.11.1.
 
+An offline migration of the Desktop module at `fd5665bb` built on v0.11.1.
+With v1.0.0-beta.10, `go build -gcflags=-e ./...` first reported 2,541 errors
+in the Overview package. Running beta.10's `mygo migrate-ui -write` in a
+second copy reduced that count to 439. The remaining work includes input
+handlers, focus, timers and changes in when a view evaluates branches and
+loops. The beta build stopped in Overview before checking the root package.
+
+A separate headless port of a command-palette slice used beta.10's
+`ui/command.Palette`. Escape restored the opener's focus, text input kept
+its shortcut priority, disabled actions stayed unavailable, and changed
+signals updated the command list. The current palette's close icon,
+input-method handling, localized account actions and visual treatment still
+need parity in a migration candidate.
+
 ### Paired MyGo tray fixtures
 
 On 2026-12-10, the same Mac ran separate menu-bar fixtures for MyGo v0.11.1
@@ -3728,6 +3742,14 @@ before show. An inactive AppKit fixture reused the same window through open,
 hide and reopen, confirmed the window stayed non-key, and then quit. The
 synthetic fixture exercised the two-display geometry. Physical clicks on two
 monitors remain a separate acceptance check.
+
+An inactive Japanese AppKit build from `c2efdd12` rendered the connected
+Overview from a fictional CLI at 5h 61% and 7d 26%. MyGo Automation opened
+and dismissed the command palette, read re-login status and returned to the
+same quota readings. It then opened Management, selected the dark appearance
+and returned to Overview with focus on Settings. The palette's opener also
+regained focus after Escape. The application and its CLI child exited;
+the fixture used no account mutation commands.
 
 ### Compact management and credential dates (2026-11-18)
 

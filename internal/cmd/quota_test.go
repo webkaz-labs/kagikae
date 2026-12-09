@@ -29,7 +29,12 @@ const (
 
 func quotaTestAccount(t *testing.T, app *App, tool, name, suffix string) {
 	t.Helper()
-	ref := account.SecretRef(tool, name, "auth")
+	quotaTestCapture(t, app, tool, name, suffix, "auth")
+}
+
+func quotaTestCapture(t *testing.T, app *App, tool, name, suffix, artifact string) {
+	t.Helper()
+	ref := account.SecretRef(tool, name, artifact)
 	payload := `{"claudeAiOauth":{"accessToken":"` + quotaTokenCanary + suffix + `","expiresAt":1800000000000}}`
 	if tool == constants.ToolCodex {
 		payload = codexChatGPTAuth(quotaIdentityCanary+suffix, jwtWithExp(app.Now().Add(24*time.Hour)))
@@ -41,7 +46,7 @@ func quotaTestAccount(t *testing.T, app *App, tool, name, suffix string) {
 	if err := be.Set(t.Context(), ref, []byte(payload)); err != nil {
 		t.Fatal(err)
 	}
-	acc := account.Account{Version: 1, Tool: tool, Name: name, Identity: quotaIdentityCanary, CapturedAt: app.Now().UTC(), Artifacts: map[string]account.Artifact{"auth": {Kind: "file", SecretRef: ref, Present: true}}}
+	acc := account.Account{Version: 1, Tool: tool, Name: name, Identity: quotaIdentityCanary, CapturedAt: app.Now().UTC(), Artifacts: map[string]account.Artifact{artifact: {Kind: "file", SecretRef: ref, Present: true}}}
 	if err := account.Save(app.Paths.AccountDir(tool, name), acc); err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +308,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 	key := toolAccount{tool: constants.ToolClaude, account: "main"}
 	sample := func(at time.Time, generation string, deadline time.Time) quotaHistorySample {
 		return quotaHistorySample{
-			Tool: key.tool, Account: key.account, AccountGeneration: generation,
+			Tool: key.tool, Account: key.account, AccountGeneration: generation, ClaudeSource: constants.QuotaHistoryClaudeSaved,
 			Sample: usagelimit.Sample{At: at, Window: usagelimit.Window{ID: window.id, Minutes: window.minutes, UsedPercent: 20, ResetsAt: deadline}},
 		}
 	}
@@ -338,12 +343,18 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 			}
 		})
 	}
+	legacy := sample(base.Add(15*time.Minute), generation, reset)
+	legacy.ClaudeSource = ""
+	managed := legacy
+	managed.ClaudeSource = constants.QuotaHistoryClaudeManaged
 	for _, tc := range []struct {
 		name    string
 		barrier quotaHistorySample
 	}{
 		{"intervening reset", sample(base.Add(15*time.Minute), generation, reset.Add(time.Second))},
 		{"intervening generation", sample(base.Add(15*time.Minute), otherGeneration, reset)},
+		{"legacy Claude response with unknown source", legacy},
+		{"managed Claude SDK response", managed},
 		{"ambiguous response time", sample(base.Add(10*time.Minute), generation, reset)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -384,12 +395,12 @@ func TestQuotaCollectorDoesNotSeedAWindowMissingFromItsFirstResponse(t *testing.
 	clock := start.Add(-time.Hour)
 	app.Now = func() time.Time { return clock }
 	const tool, accountName = constants.ToolClaude, "main"
-	quotaTestAccount(t, app, tool, accountName, "")
+	quotaTestCapture(t, app, tool, accountName, "", credentialArtifactName(constants.ToolClaude))
 	reset := start.Add(5 * time.Hour)
 	history := []quotaHistorySample{}
 	for i := 1; i <= 2; i++ {
 		history = append(history, quotaHistorySample{
-			Tool: tool, Account: accountName, AccountGeneration: accountGeneration(clock),
+			Tool: tool, Account: accountName, AccountGeneration: accountGeneration(clock), ClaudeSource: constants.QuotaHistoryClaudeSaved,
 			Sample: usagelimit.Sample{
 				At:     start.Add(time.Duration(i-3)*10*time.Minute + time.Second),
 				Window: usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: float64(10 * i), ResetsAt: reset},
@@ -472,12 +483,12 @@ func TestQuotaWatchClockRollbackDoesNotSeedFromPrunedHistory(t *testing.T) {
 	now := app.Now().UTC()
 	clock := now.Add(-time.Hour)
 	app.Now = func() time.Time { return clock }
-	quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+	quotaTestCapture(t, app, constants.ToolClaude, "main", "", credentialArtifactName(constants.ToolClaude))
 	reset := now.Add(5 * time.Hour)
 	history := quotaHistory{SchemaVersion: constants.SchemaVersion}
 	for index, offset := range []time.Duration{-20 * time.Minute, -10 * time.Minute, 5 * time.Minute} {
 		history.Samples = append(history.Samples, quotaHistorySample{
-			Tool: constants.ToolClaude, Account: "main", AccountGeneration: accountGeneration(clock),
+			Tool: constants.ToolClaude, Account: "main", AccountGeneration: accountGeneration(clock), ClaudeSource: constants.QuotaHistoryClaudeSaved,
 			Sample: usagelimit.Sample{At: now.Add(offset), Window: usagelimit.Window{
 				ID: constants.UsageWindowFiveHour, Minutes: 300, ResetsAt: reset, UsedPercent: float64((index + 1) * 10),
 			}},
@@ -518,12 +529,12 @@ func TestQuotaWatchClockRollbackDiscardsHistorySeed(t *testing.T) {
 			capture := start.Add(-time.Hour)
 			clock := capture
 			app.Now = func() time.Time { return clock }
-			quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+			quotaTestCapture(t, app, constants.ToolClaude, "main", "", credentialArtifactName(constants.ToolClaude))
 			reset := start.Add(5 * time.Hour)
 			var history []quotaHistorySample
 			for i := 1; i <= 2; i++ {
 				history = append(history, quotaHistorySample{
-					Tool: constants.ToolClaude, Account: "main", AccountGeneration: accountGeneration(capture),
+					Tool: constants.ToolClaude, Account: "main", AccountGeneration: accountGeneration(capture), ClaudeSource: constants.QuotaHistoryClaudeSaved,
 					Sample: usagelimit.Sample{
 						At: start.Add(time.Duration(i-3) * usageReadingTTL),
 						Window: usagelimit.Window{
@@ -595,7 +606,7 @@ func TestQuotaWatchRequestClockRollbackBreaksOtherAccounts(t *testing.T) {
 	for _, name := range []string{"alt", "side"} {
 		for i := 1; i <= 2; i++ {
 			history = append(history, quotaHistorySample{
-				Tool: tool, Account: name, AccountGeneration: accountGeneration(capture),
+				Tool: tool, Account: name, AccountGeneration: accountGeneration(capture), ClaudeSource: constants.QuotaHistoryClaudeSaved,
 				Sample: usagelimit.Sample{
 					At: start.Add(time.Duration(i-3) * usageReadingTTL),
 					Window: usagelimit.Window{
@@ -643,7 +654,7 @@ func TestQuotaWatchClockRollbackBeforeHistoryWrite(t *testing.T) {
 	history := quotaHistory{SchemaVersion: constants.SchemaVersion}
 	for i := range 2 {
 		history.Samples = append(history.Samples, quotaHistorySample{
-			Tool: tool, Account: "main", AccountGeneration: accountGeneration(start),
+			Tool: tool, Account: "main", AccountGeneration: accountGeneration(start), ClaudeSource: constants.QuotaHistoryClaudeSaved,
 			Sample: usagelimit.Sample{At: start.Add(time.Duration(i+1) * usageReadingTTL), Window: usagelimit.Window{
 				ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: float64(20 + 10*i), ResetsAt: reset,
 			}},
@@ -850,8 +861,8 @@ func checkQuotaWatchScopeBreak(t *testing.T, missing bool) {
 			app.Now = time.Now
 			start := app.Now()
 			const tool = constants.ToolClaude
-			quotaTestAccount(t, app, tool, "main", "-main")
-			quotaTestAccount(t, app, tool, "side", "-side")
+			quotaTestCapture(t, app, tool, "main", "-main", credentialArtifactName(constants.ToolClaude))
+			quotaTestCapture(t, app, tool, "side", "-side", credentialArtifactName(constants.ToolClaude))
 			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				elapsed := app.Now().Sub(start)
 				if req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary+"-side" {
@@ -873,7 +884,7 @@ func checkQuotaWatchScopeBreak(t *testing.T, missing bool) {
 			}
 			go func() {
 				time.Sleep(15 * time.Minute)
-				ref := account.SecretRef(tool, "main", "auth")
+				ref := account.SecretRef(tool, "main", credentialArtifactName(constants.ToolClaude))
 				if missing {
 					if err := backend.Delete(t.Context(), ref); err != nil {
 						t.Error(err)
@@ -978,7 +989,7 @@ func TestQuotaCollectorClaudeResetRange(t *testing.T) {
 			start := app.Now().Truncate(time.Second)
 			clock := start
 			app.Now = func() time.Time { return clock }
-			quotaTestAccount(t, app, constants.ToolClaude, "main", "")
+			quotaTestCapture(t, app, constants.ToolClaude, "main", "", credentialArtifactName(constants.ToolClaude))
 			hits := 0
 			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 				deadline := start.Add(tc.horizon + tc.offsets[hits])
@@ -1061,7 +1072,7 @@ func TestQuotaWatchForecastTrendOptIn(t *testing.T) {
 			const priorPoints = 16
 			now := app.Now().Add(123 * time.Nanosecond)
 			app.Now = func() time.Time { return now }
-			quotaTestAccount(t, app, tool, name, "")
+			quotaTestCapture(t, app, tool, name, "", credentialArtifactName(constants.ToolClaude))
 			reset := now.Add(5 * time.Hour)
 			if tc.missingReset {
 				reset = time.Time{}
@@ -1073,7 +1084,7 @@ func TestQuotaWatchForecastTrendOptIn(t *testing.T) {
 					used = 4
 				}
 				history.Samples = append(history.Samples, quotaHistorySample{
-					Tool: tool, Account: name, AccountGeneration: accountGeneration(now),
+					Tool: tool, Account: name, AccountGeneration: accountGeneration(now), ClaudeSource: constants.QuotaHistoryClaudeSaved,
 					Sample: usagelimit.Sample{At: now.Add(-time.Duration(priorPoints-i) * time.Minute), Window: usagelimit.Window{
 						ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: used, ResetsAt: reset,
 					}},
@@ -1246,6 +1257,7 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 	// A retained sample's reset may be past now, but was future at observation.
 	h.Samples[1].Window.ResetsAt = now.Add(-6 * 24 * time.Hour)
 	h.Samples[2].AccountGeneration = now.Add(-time.Hour).Format(time.RFC3339Nano)
+	h.Samples[2].ClaudeSource = constants.QuotaHistoryClaudeSaved
 	if err := writeQuotaHistory(app.quotaHistoryFile(), &h, now); err != nil {
 		t.Fatal(err)
 	}
@@ -1470,7 +1482,7 @@ func TestQuotaGapRefreshKeepsFreshRowsAndProviderBackoff(t *testing.T) {
 				{Tool: tool, Account: "side", Origin: constants.UsageOriginRemote, ObservedAt: now.Add(-9 * time.Minute), Windows: windows},
 			}})
 			history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{{
-				Tool: tool, Account: "main", AccountGeneration: accountGeneration(now),
+				Tool: tool, Account: "main", AccountGeneration: accountGeneration(now), ClaudeSource: constants.QuotaHistoryClaudeSaved,
 				Sample: usagelimit.Sample{At: now, Window: windows[0]},
 			}}}
 			if err := commitQuotaHistory(app.quotaHistoryFile(), history); err != nil {
@@ -2645,8 +2657,8 @@ func checkQuotaProjectionScopeBreak(t *testing.T, change string) {
 	capture := start.Add(-time.Hour)
 	clock := capture
 	app.Now = func() time.Time { return clock }
-	quotaTestAccount(t, app, tool, name, "")
-	ref := account.SecretRef(tool, name, "auth")
+	quotaTestCapture(t, app, tool, name, "", credentialArtifactName(constants.ToolClaude))
+	ref := account.SecretRef(tool, name, credentialArtifactName(constants.ToolClaude))
 	be, err := app.secretBackend()
 	if err != nil {
 		t.Fatal(err)
@@ -2660,7 +2672,7 @@ func checkQuotaProjectionScopeBreak(t *testing.T, change string) {
 	history := []quotaHistorySample{}
 	for i := 1; i <= 2; i++ {
 		history = append(history, quotaHistorySample{
-			Tool: tool, Account: name, AccountGeneration: accountGeneration(capture),
+			Tool: tool, Account: name, AccountGeneration: accountGeneration(capture), ClaudeSource: constants.QuotaHistoryClaudeSaved,
 			Sample: usagelimit.Sample{
 				At: start.Add(time.Duration(i-3) * usageReadingTTL),
 				Window: usagelimit.Window{

@@ -55,6 +55,8 @@ const (
 	QuotaBlocked                   = "blocked"
 	QuotaStale                     = "stale"
 	QuotaUnknown                   = "unknown"
+	QuotaHistoryClaudeSaved        = "saved_get"
+	QuotaHistoryClaudeManaged      = "managed_sdk"
 	QuotaSourceClaudeStatusline    = "claude_statusline"
 	QuotaSourceCodexRollout        = "codex_rollout"
 	QuotaPickSelected              = "selected"

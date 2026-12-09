@@ -265,14 +265,16 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	} else {
 		loginEnv = app.clearClaudeLoginBrowserEnv(tool)
 	}
-	if code, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...); err != nil {
+	loginExit, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
+	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
-	} else if code != 0 {
-		infof("%s exited with %d; capturing whatever auth state is live now", command[0], code)
 	}
-	// The login child has exited, so from here on the live store changes only
-	// through kae's own writes, which invalidate the cache: the comparison, the
-	// detection, the capture guard and the capture read each keychain item once.
+	namedClaudeFailed := req.namedGlobalClaude && loginExit != 0
+	if loginExit != 0 && !namedClaudeFailed {
+		infof("%s exited with %d; capturing whatever auth state is live now", command[0], loginExit)
+	}
+	// Reuse the Keychain read for comparison and capture after the login child
+	// exits. Kae's writes invalidate the cache.
 	ctx = keychain.WithReadCache(ctx)
 
 	// A login flow can move the credential to the tool's other store — codex under
@@ -307,12 +309,14 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			tool, verifiedCaptureRemedy(tool, explicitName))), nil, message{}
 	}
 
-	// The login flow changed auth, so the new identity is now live: resolve the
-	// account name (auto-detected from it unless given explicitly) and the raw
-	// identity to record in the snapshot, then snapshot.
-	accountName, identity, err := app.resolveAccount(ctx, tool, explicitName, opts.IdentityOverride)
-	if err != nil {
-		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepDetect, err), nil, message{}
+	// Detect identity for captures. A failed named Claude sign-in already
+	// names the account to use for the usual refusal checks.
+	accountName, identity := explicitName, ""
+	if !namedClaudeFailed {
+		accountName, identity, err = app.resolveAccount(ctx, tool, explicitName, opts.IdentityOverride)
+		if err != nil {
+			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepDetect, err), nil, message{}
+		}
 	}
 	plan.Account = accountName
 	plan.Identity = identity
@@ -330,6 +334,17 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		return finish(opts, refusal.err(
 			msgf("nothing was captured and the previous login was restored from backup %s", meta.ID), true,
 		)), nil, message{}
+	}
+
+	// An open Claude session may write newer credentials while sign-in fails.
+	// Require a successful login exit before replacing the registered snapshot.
+	if namedClaudeFailed {
+		if _, err := readCapturableValues(ctx, plan); err != nil {
+			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+		}
+		return finish(opts, errf(constants.ExitAuthUnchanged,
+			"Claude sign-in did not complete. The current login was kept without updating the account snapshot. Retry with kae relogin claude %s --scope global",
+			explicitName)), nil, message{}
 	}
 
 	if err := app.captureSnapshot(ctx, be, plan); err != nil {

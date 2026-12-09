@@ -686,7 +686,8 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			delete(c.canSeed, key)
 		}
 		if series == nil || changed || generationChanged {
-			seedHistory := series == nil && c.canSeed[key] && scope.endpoint != claudeStoreQuotaScope
+			seedHistory := series == nil && c.canSeed[key] && scope.endpoint != claudeStoreQuotaScope &&
+				(acc.Tool != constants.ToolClaude || canonicalClaude)
 			series = &quotaSeries{
 				scope: scope, generation: generation, live: live, seedHistory: seedHistory, historyCutoff: historyCutoff,
 				windows: map[quotaWindowKey][]usagelimit.Sample{},
@@ -706,8 +707,17 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			attempted := true
 			if probe.store == nil {
 				reading, ok, status, rejected = c.app.doUsageProbe(ctx, probe.prober, req, probeAt, checkLiveResponse)
-				if canonicalClaude && status == http.StatusUnauthorized && captureLease != nil {
-					probe.store = c.app.claudeStoreQuotaProbe(ctx, acc)
+				if status == http.StatusUnauthorized {
+					// Invalidate the rejected scope before attempting SDK recovery.
+					if c.revokeHistorySeed != nil {
+						if err := c.revokeHistorySeed(key, generation); err != nil {
+							captureLease.Release()
+							return report, nil, err
+						}
+					}
+					if canonicalClaude && captureLease != nil && ctx.Err() == nil {
+						probe.store = c.app.claudeStoreQuotaProbe(ctx, acc)
+					}
 				}
 			}
 			if probe.store != nil {
@@ -722,11 +732,6 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				reading, ok, started, storeFailure = probe.store.read(storeContext)
 				cancel()
 				attempted = started || status == http.StatusUnauthorized
-				if ok && status == http.StatusUnauthorized {
-					scope = probe.store.scope
-					series = &quotaSeries{scope: scope, generation: generation, historyCutoff: probeAt, windows: map[quotaWindowKey][]usagelimit.Sample{}}
-					c.series[key] = series
-				}
 			}
 			if attempted {
 				c.attempts[key] = quotaAttempt{at: probeStart, generation: generation}
@@ -735,19 +740,13 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			}
 			captureLease.Release()
 			responseRejected = rejected
-			// Commit revocation even if cancellation arrived after the response.
-			if status == http.StatusUnauthorized && c.revokeHistorySeed != nil {
-				if err := c.revokeHistorySeed(key, generation); err != nil {
-					return report, nil, err
-				}
-			}
 			if err := ctx.Err(); err != nil {
 				return report, nil, err
 			}
 			if responseRejected || status == http.StatusUnauthorized {
 				c.discardQuotaContinuity(key)
 			}
-			if status == http.StatusUnauthorized && !ok {
+			if status == http.StatusUnauthorized {
 				row.RequestAuthentication = constants.QuotaRequestAuthRejected
 			}
 			completed := c.app.Now().UTC()
@@ -758,6 +757,15 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				break
 			}
 			windows := usagelimit.Normalize(usagelimit.Fresh(reading.Windows, completed))
+			if status == http.StatusUnauthorized {
+				ok = ok && len(windows) > 0
+				if ok {
+					scope = probe.store.scope
+					series = &quotaSeries{scope: scope, generation: generation, historyCutoff: probeAt, windows: map[quotaWindowKey][]usagelimit.Sample{}}
+					c.series[key] = series
+					row.RequestAuthentication = ""
+				}
+			}
 			showStoreFallback := status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaCredentialFallback && c.reportClaudeFallback && !gapsOnly
 			if ok && len(windows) > 0 {
 				if completed.After(latestEvidenceAt) {
@@ -1729,6 +1737,15 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 	if series.firstResponseAt.IsZero() {
 		series.firstResponseAt = view.ResponseAt
 	}
+	var claudeSource string
+	if key.tool == constants.ToolClaude {
+		switch {
+		case series.scope.endpoint == claudeStoreQuotaScope:
+			claudeSource = constants.QuotaHistoryClaudeManaged
+		case view.savedClaudeResponse:
+			claudeSource = constants.QuotaHistoryClaudeSaved
+		}
+	}
 	forecasts := []usagelimit.Forecast{}
 	present := map[quotaWindowKey]bool{}
 	for _, w := range view.Windows {
@@ -1771,7 +1788,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		if state != constants.ForecastClockReversed {
 			history = append(history, quotaHistorySample{
 				Tool: key.tool, Account: key.account, AccountGeneration: series.generation, Sample: sample,
-				ManagedClaude: series.scope.endpoint == claudeStoreQuotaScope,
+				ClaudeSource: claudeSource,
 			})
 		}
 	}
@@ -1862,7 +1879,7 @@ func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generatio
 		point := history[points[i]]
 		gap := before.Sub(point.At)
 		if gap <= 0 || gap > quotaForecastMaxGap || !point.At.After(omittedAt) ||
-			point.ManagedClaude || point.AccountGeneration != generation || !point.Window.ResetsAt.Equal(resetAt) ||
+			!point.canSeed() || point.AccountGeneration != generation || !point.Window.ResetsAt.Equal(resetAt) ||
 			(i > 0 && point.At.Equal(history[points[i-1]].At)) {
 			break
 		}

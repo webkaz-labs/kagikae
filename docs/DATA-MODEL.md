@@ -631,12 +631,13 @@ a forecast after restart. The marker prevents samples from a replaced kae
 account snapshot with the same tool/account label from joining its new series.
 A scheduled saved-credential check with no usable request scope, a same-capture
 scope change on a scheduled tick, or HTTP `401` removes the generation marker
-from prior samples for that tool, account and capture.
+from prior forecast-eligible samples for that tool, account and capture.
 Their consumption, observation and reset values remain readable. A later
 successful response may carry its capture generation again.
-The optional `managed_claude` flag identifies an observation from the managed
-Claude SDK. It keeps the observation in display history and prevents a restarted
-watch from assigning the saved point to an unverified request scope.
+The optional `claude_source` identifies how a Claude watch observed a sample:
+`saved_get` for the saved-login GET or `managed_sdk` for the Claude Agent SDK.
+Only `saved_get` can seed a restarted Claude watch's live forecast. SDK and
+older Claude records without a source remain available as history.
 
 The file has a 16 MiB read/write cap and compact JSON storage. Oversize input
 or output fails with a fixed safe error; a rejected write keeps the prior file.

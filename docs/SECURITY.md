@@ -319,7 +319,7 @@ records contain no prompts, credentials, environment values or socket paths.
   account ids from kae's own secret store, only when a shared home's rollout
   names a creator; no account id is written to the usage cache, argv, stdout,
   or stderr, and a redaction test pins that. The network read runs only when the cache cannot answer
-  (CLI.md § Subscription windows in listings, **One usage request**), at most
+  (CLI.md § Subscription windows in listings, **One acquisition cycle**), at most
   once per ten minutes for an account whose request failed. An eligible HTTPS
   read sends the access token in the `Authorization` header to
   `api.anthropic.com` or `chatgpt.com`
@@ -561,8 +561,10 @@ the credential Claude uses.
 the existing usage GET requests at ten-minute ticks, even when a local file
 could answer an ordinary listing. By default it does not read session transcripts/local
 usage files or connect to a running agent. Fresh shared remote cache and failed
-request backoff delay its network requests; its own attempts are limited to one
-per account per ten minutes. Cache replay adds no observation point.
+request backoff delay acquisition, which runs at most once per account per ten
+minutes. Claude may try its official SDK in that cycle after HTTP 401 or when
+the saved login cannot supply a GET. The SDK uses the verified managed store,
+where Claude Code may renew its own login. Cache replay adds no observation point.
 
 The explicit `--include-local-usage` mode additionally uses the listing's existing
 bounded local-usage readers and attribution/veto rules for display fallback.

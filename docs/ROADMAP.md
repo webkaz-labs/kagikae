@@ -237,9 +237,9 @@ Initialization can [schedule workspace discovery](https://github.com/openai/code
 so establish the startup store and grant before using that probe during
 scheduled maintenance.
 For a default daemon started by an authorized switch, test reusing the
-connection initialized during that operation. Verify the active grant and
-workspace with the cached `accountSession/list` read before renewal, then
-read back the stored replacement. If the connection drops, use the existing
+connection initialized during that operation. Check whether cached
+`accountSession/list` can verify the active grant and workspace before renewal.
+Read back the stored replacement after renewal. If the connection drops, use the existing
 re-login guidance until a later authorized operation can establish a new
 connection. An idle daemon socket alone cannot exclude embedded clients that
 use the same store.

@@ -1477,12 +1477,13 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 		defer cancel()
 		reading, got, started, _ := store.read(readContext)
 		receivedAt := app.Now().UTC()
-		if !got || receivedAt.Before(now) {
+		windows := usagelimit.Normalize(usagelimit.Fresh(reading.Windows, receivedAt))
+		if !got || receivedAt.Before(now) || savedRejected && len(windows) == 0 {
 			return usageView{}, false, attempted || started
 		}
 		return usageView{
 			Source: constants.UsageSourceCache, ObservedAt: now.UTC(),
-			Windows:  usagelimit.Normalize(usagelimit.Fresh(reading.Windows, receivedAt)),
+			Windows:  windows,
 			Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: receivedAt,
 			savedClaudeResponse: true, claudeResponseWindows: reading.Windows,
 		}, true, true

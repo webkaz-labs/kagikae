@@ -122,6 +122,11 @@ leaves the ordinary reminder unavailable. The date comes
 from Claude's `refreshTokenExpiresAt` field. It only drives a reminder to
 use the named global re-login command.
 
+An open Claude session can refresh credentials while the official login
+command fails or is cancelled. The global re-login runs its usual
+attribution and freshness checks. When they pass, it leaves the live store
+as it stands. Capturing requires exit code zero from the official command.
+
 The consented status read can get the default-store estimate from stock
 `claude auth status --json` when it verifies the ordinary route, the current
 global registration agrees with the local identity cache, and the Keychain item

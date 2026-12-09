@@ -18,7 +18,7 @@ type quotaHistorySample struct {
 	Tool              string `json:"tool"`
 	Account           string `json:"account"`
 	AccountGeneration string `json:"account_generation,omitempty"`
-	ManagedClaude     bool   `json:"managed_claude,omitempty"`
+	ClaudeSource      string `json:"claude_source,omitempty"`
 	usagelimit.Sample
 }
 type quotaHistory struct {
@@ -101,7 +101,7 @@ func (h *quotaHistory) revokeSeed(key toolAccount, generation string) bool {
 	changed := false
 	for i := range h.Samples {
 		sample := &h.Samples[i]
-		if sample.Tool == key.tool && sample.Account == key.account && sample.AccountGeneration == generation {
+		if sample.Tool == key.tool && sample.Account == key.account && sample.AccountGeneration == generation && sample.canSeed() {
 			sample.AccountGeneration = ""
 			changed = true
 		}
@@ -148,11 +148,17 @@ func commitQuotaHistory(path string, h quotaHistory) error {
 	return nil
 }
 
+func (s quotaHistorySample) canSeed() bool {
+	return s.AccountGeneration != "" &&
+		(s.Tool == constants.ToolCodex || s.ClaudeSource == constants.QuotaHistoryClaudeSaved)
+}
+
 func validQuotaHistorySample(s quotaHistorySample) bool {
 	if (s.Tool != constants.ToolClaude && s.Tool != constants.ToolCodex) || !config.ValidFileName(s.Account) || s.At.IsZero() || s.At.Year() < 1 || s.At.Year() > 9999 {
 		return false
 	}
-	if s.ManagedClaude && s.Tool != constants.ToolClaude {
+	if s.ClaudeSource != "" && (s.Tool != constants.ToolClaude ||
+		s.ClaudeSource != constants.QuotaHistoryClaudeSaved && s.ClaudeSource != constants.QuotaHistoryClaudeManaged) {
 		return false
 	}
 	if s.AccountGeneration != "" {

@@ -118,6 +118,113 @@ func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
 	}
 }
 
+// An open ordinary Claude session can refresh its credentials while the
+// official sign-in fails. The command keeps a usable live login and asks for a
+// retry. Only a completed sign-in captures the newer credential.
+func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *testing.T) {
+	const refreshedToken = "sk-ant-oat01-OPEN-SESSION-ffff"
+	for _, tc := range []struct {
+		name      string
+		loginExit int
+		want      int
+		foreign   bool
+		rotated   bool
+		missing   bool
+		noProfile bool
+	}{
+		{name: "official login failed", loginExit: 1, want: constants.ExitAuthUnchanged},
+		{name: "official login failed while Claude rotated its refresh grant", loginExit: 1, want: constants.ExitAuthUnchanged, rotated: true},
+		{name: "official login succeeded", want: constants.ExitOK, rotated: true},
+		{name: "failed login changed the account profile", loginExit: 1, want: constants.ExitUnsafeRefused, foreign: true, rotated: true},
+		{name: "failed login removed the credential", loginExit: 1, want: constants.ExitAuthMissing, missing: true},
+		{name: "failed login left a credential without the profile", loginExit: 1, want: constants.ExitAuthUnchanged, noProfile: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := overlayTestApp(t)
+			isolateProcessEnv(t, app)
+			writeConfigFile(t, app, namedClaudeReloginConfig)
+			captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+			chdirTemp(t)
+			credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+			writeFile(t, credFile, strings.Replace(
+				readFile(t, credFile), `"claudeAiOauth":{`, `"claudeAiOauth":{"scopes":["user:inference"],`, 1,
+			))
+			refreshGrant := "rt-" + mainToken
+			if tc.rotated {
+				refreshGrant = "rt-rotated-fixture"
+			}
+			refreshed := fmt.Sprintf(`{"claudeAiOauth":{"scopes":["user:inference"],"accessToken":%q,"refreshToken":%q,`+
+				`"expiresAt":%d,"refreshTokenExpiresAt":%d,"subscriptionType":"max"}}`,
+				refreshedToken, refreshGrant, app.Now().Add(2*time.Hour).UnixMilli(), app.Now().Add(27*24*time.Hour).UnixMilli())
+			seen := []string{}
+			withInteractive(t, func(_ context.Context, extraEnv []string, name string, args ...string) (int, error) {
+				seen = append(append([]string{name}, args...), extraEnv...)
+				if tc.missing {
+					if err := os.Remove(credFile); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					writeFile(t, credFile, refreshed)
+				}
+				if tc.foreign {
+					claudeJSON(t, app, `{"oauthAccount":`+claudeOAuthAccount("side-uuid", "you@example.com")+`}`)
+				}
+				if tc.noProfile {
+					claudeJSON(t, app, "{}")
+				}
+				return tc.loginExit, nil
+			})
+			code, out, stderr := captureBoth(t, func() int {
+				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal})
+			})
+			mustExit(t, tc.want, code, out+stderr)
+			if tc.noProfile && strings.Contains(stderr, "was captured without one") {
+				t.Fatal("failed sign-in must not claim to have captured the account")
+			}
+			if want := []string{"claude", "auth", "login", "--claudeai"}; len(seen) < len(want) || !slices.Equal(seen[:len(want)], want) {
+				t.Fatalf("expected Claude's official login, got %v", seen)
+			}
+			if tc.missing {
+				if !strings.Contains(stderr, "no live claude auth state") || strings.Contains(stderr, "current login was kept") {
+					t.Fatalf("the command must report the missing credential: %q", stderr)
+				}
+				if captured := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(captured, mainToken) {
+					t.Fatal("failed sign-in must leave the snapshot available for recovery")
+				}
+				return
+			}
+			live := readFile(t, credFile)
+			if tc.foreign {
+				if !strings.Contains(live, mainToken) || strings.Contains(live, refreshedToken) ||
+					!strings.Contains(readFile(t, filepath.Join(app.Env.Home, ".claude.json")), "main-uuid") {
+					t.Fatal("the failed foreign login must restore the previous account and credential")
+				}
+			} else if live != refreshed {
+				t.Fatal("the live login written by the flow must stay live")
+			}
+			captured := strings.Contains(snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"), refreshedToken)
+			if tc.want == constants.ExitOK {
+				if !captured {
+					t.Fatal("a successful official login was not captured")
+				}
+			} else {
+				if captured {
+					t.Fatal("a refresh after a failed sign-in was captured as a re-login")
+				}
+				if !tc.foreign && !strings.Contains(stderr, "kae relogin claude main --scope global") {
+					t.Fatalf("the refusal must name the retry: %q", stderr)
+				}
+			}
+			if got := activeClaude(t, app); got != "main" {
+				t.Fatalf("active must stay main, got %q", got)
+			}
+			if strings.Contains(out+stderr, refreshedToken) || strings.Contains(out+stderr, mainToken) {
+				t.Fatal("a credential reached the output")
+			}
+		})
+	}
+}
+
 func TestNamedBoundClaudeReloginRequiresVerifiedCapture(t *testing.T) {
 	for _, tc := range []struct {
 		name, uuid string

@@ -462,7 +462,7 @@ func TestClaudeStoreQuotaKeepsTrendAcrossRenewal(t *testing.T) {
 }
 
 func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
-	for _, name := range []string{"listing", "watch", "watch with both routes unavailable", "watch with SDK preflight failure"} {
+	for _, name := range []string{"listing", "listing with elapsed SDK windows", "watch", "watch with elapsed SDK windows", "watch with both routes unavailable", "watch with SDK preflight failure"} {
 		t.Run(name, func(t *testing.T) {
 			app, capture, _ := claudeStoreQuotaFixture(t, true)
 			now := app.Now()
@@ -479,6 +479,7 @@ func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
 			}
 			var rejected int
 			reset := now.Add(time.Hour)
+			elapsed := name == "listing with elapsed SDK windows" || name == "watch with elapsed SDK windows"
 			savedWorks := false
 			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				if req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary {
@@ -493,23 +494,47 @@ func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
 			revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
 			stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
 			window := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 21, ResetsAt: reset}
+			if elapsed {
+				now = now.Add(2 * usageReadingTTL)
+				prior := usageEntry{
+					Tool: constants.ToolClaude, Account: capture.Name, Origin: constants.UsageOriginRemote,
+					ObservedAt: capture.CapturedAt, CapturedAt: capture.CapturedAt, Windows: []usagelimit.Window{window},
+				}
+				prior.recordClaudeReceipt(prior.ObservedAt, prior.ObservedAt)
+				saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{prior}})
+			}
+			revoked := false
 			reads := stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+				if !strings.HasPrefix(name, "listing") && rejected > 0 && !revoked {
+					t.Fatal("a rejected saved response must invalidate the history seed before SDK recovery")
+				}
 				if name == "watch with both routes unavailable" {
 					return claude.StoreQuota{Started: true}, claude.ErrStoreQuotaCredentialFallback
 				}
 				if name == "watch with SDK preflight failure" {
 					return claude.StoreQuota{}, claude.ErrQuotaVersionUnsupported
 				}
-				return claude.StoreQuota{Windows: []usagelimit.Window{window}, IdentityDigest: capture.ClaudeIdentityDigest, Started: true}, nil
+				reply := window
+				if elapsed {
+					reply.ResetsAt = now.Add(-time.Minute)
+				}
+				return claude.StoreQuota{Windows: []usagelimit.Window{reply}, IdentityDigest: capture.ClaudeIdentityDigest, Started: true}, nil
 			})
-			if name == "listing" {
+			if strings.HasPrefix(name, "listing") {
 				usage := listClaudeStoreAccount(t, app, capture.Name)
 				if usage == nil || len(usage.Windows) != 1 || usage.Windows[0].UsedPercent != window.UsedPercent || rejected != 1 || *reads != 1 {
-					t.Fatalf("listing did not recover: usage=%+v, saved requests=%d, SDK reads=%d", usage, rejected, *reads)
+					t.Fatalf("listing did not show usable quota: usage=%+v, saved requests=%d, SDK reads=%d", usage, rejected, *reads)
+				}
+				if elapsed && usage.ObservedAt != capture.CapturedAt.Format(time.RFC3339) {
+					t.Fatalf("the only usable reading must keep its observation time: %+v", usage)
 				}
 				return
 			}
 			collector := newQuotaCollector(app)
+			collector.revokeHistorySeed = func(toolAccount, string) error {
+				revoked = true
+				return nil
+			}
 			collector.reportClaudeFallback = true
 			collector.reportForecastTrend = true
 			if name == "watch with SDK preflight failure" {
@@ -533,10 +558,13 @@ func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
 					t.Fatalf("watch account read failed: rows=%+v err=%v", report.Accounts, err)
 				}
 				row := report.Accounts[0]
-				if name == "watch with both routes unavailable" {
+				if elapsed || name == "watch with both routes unavailable" {
 					if row.State != constants.QuotaRequestFailed || row.RequestAuthentication != constants.QuotaRequestAuthRejected ||
 						row.UnavailableReason != "" || len(samples) != 0 || rejected != 1 || *reads != 1 {
 						t.Fatalf("failed recovery produced incompatible diagnostics: %+v", row)
+					}
+					if elapsed && (row.Usage == nil || row.Usage.ObservedAt != capture.CapturedAt.Format(time.RFC3339)) {
+						t.Fatalf("the watch must keep the last usable reading: %+v", row)
 					}
 					return
 				}
@@ -549,6 +577,13 @@ func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
 					t.Fatalf("watch did not keep the recovered source: row=%+v, samples=%d, saved requests=%d, SDK reads=%d",
 						row, len(samples), rejected, *reads)
 				}
+				if samples[0].ClaudeSource != constants.QuotaHistoryClaudeManaged {
+					t.Fatalf("missing SDK provenance: %+v", samples[0])
+				}
+				projected, err := app.projectQuotaSnapshot(t.Context(), nil, collector)
+				if err != nil || len(projected.Accounts) != 1 || len(projected.Accounts[0].Forecasts) != 1 {
+					t.Fatalf("an immediate refresh lost the SDK result: %+v err=%v", projected, err)
+				}
 				saved = append(saved, samples...)
 				now = now.Add(usageReadingTTL)
 				window.UsedPercent += 5
@@ -560,6 +595,13 @@ func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
 			persisted, err := readQuotaHistory(app.quotaHistoryFile(), now)
 			if err != nil {
 				t.Fatal(err)
+			}
+			key := toolAccount{constants.ToolClaude, capture.Name}
+			generation := accountGeneration(capture.CapturedAt)
+			persisted.revokeSeed(key, generation)
+			trend := overviewQuotaHistory(persisted.Samples, now)[quotaHistoryOwner{key, generation}]
+			if len(trend) != 1 || len(trend[0].Trend) != 2 {
+				t.Fatalf("revoking the saved source must keep the SDK history visible: %+v", trend)
 			}
 			savedWorks = true
 			restarted := newQuotaCollectorWithHistory(app, persisted.Samples)

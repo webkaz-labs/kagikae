@@ -278,6 +278,8 @@ var jaErrors = map[string]string{
 	"%s login flow exited without changing auth; nothing captured; to log in again, run: kae relogin %s":                     "%s のログイン手順が認証を変更せずに終了したため、何も登録していません。ログインし直すには kae relogin %s を実行してください",
 	"Claude login left the selected store unchanged. Retry with kae relogin claude %s --scope global":                        "Claude のログインで選択したストアは変わりませんでした。再試行する場合は kae relogin claude %s --scope global を実行してください",
 
+	"Claude sign-in did not complete. The current login was kept without updating the account snapshot. Retry with kae relogin claude %s --scope global": "Claude のログインが完了しませんでした。現在のログインはそのまま保ち、保存済みのアカウント情報は更新していません。再試行する場合は kae relogin claude %s --scope global を実行してください",
+
 	// kae use, kae run and kae rollback.
 	"switch %s failed, previous state restored from backup %s: %v":                                                                            "%s の切替に失敗したため、バックアップ %s から以前の状態を復元しました: %v",
 	"apply %s failed, previous state restored from backup %s: %v":                                                                             "%s の適用に失敗したため、バックアップ %s から以前の状態を復元しました: %v",

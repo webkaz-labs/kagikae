@@ -120,20 +120,28 @@ func buildCapture(ctx context.Context, app *App, opts commonOpts, tool, explicit
 // them as the plan's account snapshot. Callers hold the tool lock and update
 // state themselves.
 func (app *App) captureSnapshot(ctx context.Context, be secret.Backend, plan toolPlan) error {
-	values, anyPresent, err := readLiveValues(ctx, plan.Specs)
+	values, err := readCapturableValues(ctx, plan)
 	if err != nil {
 		return err
 	}
+	return app.persistSnapshot(ctx, be, plan, values)
+}
+
+func readCapturableValues(ctx context.Context, plan toolPlan) ([]artifact.Value, error) {
+	values, anyPresent, err := readLiveValues(ctx, plan.Specs)
+	if err != nil {
+		return nil, err
+	}
 	if !anyPresent {
-		return errf(constants.ExitAuthMissing, "no live %s auth state found; log in with the official CLI first%s",
+		return nil, errf(constants.ExitAuthMissing, "no live %s auth state found; log in with the official CLI first%s",
 			plan.Tool, warningsDetail(plan.Warnings))
 	}
 	if credentialConflicted(plan.Tool, plan.Specs, values) {
 		// Filed under any name, a login that carries one account's tokens under
 		// another's account record is partly another account's (docs/CREDENTIAL-RULES.md).
-		return errCredentialConflict(plan.Tool, plan.Account)
+		return nil, errCredentialConflict(plan.Tool, plan.Account)
 	}
-	return app.persistSnapshot(ctx, be, plan, values)
+	return values, nil
 }
 
 // readLiveValues reads each spec's current live value. anyPresent reports

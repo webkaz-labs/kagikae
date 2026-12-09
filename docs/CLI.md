@@ -2621,6 +2621,11 @@ opens the browser and exits after approval. In the interactive login flow, compl
 and exit Claude. Kae compares and captures the result after the command exits.
 With `--scope directory`, kae
 [reports whether it captured the changed credential](#kae-relogin-semantics).
+With `--scope global`, an open Claude session can refresh the stored login
+while the official sign-in fails or is canceled. If the official command
+exits non-zero and the live login passes the usual checks, kae keeps the live
+login and exits 11 with the retry command. The registered snapshot changes
+only when the official command succeeds.
 The binding and global selection keep their current account names.
 
 From a directory pinned to the same Claude account, `kae relogin claude main
@@ -3217,17 +3222,18 @@ inventory produces `"explanations": []`. The field is omitted by default.
 
 `kae quota watch [--json]` is an explicit, foreground collector for captured
 accounts. It takes an initial tick and schedules the next one ten minutes
-after that tick's last request begins. If no request runs, it uses the tick's
-start time. It uses the existing Claude/Codex usage GET
-adapters, including their unexpired captured access token requirement. Other
-accounts remain in the inventory with `unavailable`; the command does not log
-in or refresh tokens.
-It neither switches accounts nor starts an agent session.
+after that tick's last account acquisition cycle begins. If no request runs,
+it uses the tick's start time. The Claude and Codex usage GETs require an unexpired captured
+access token. When a Claude GET cannot be formed or returns HTTP 401, watch can
+try the official SDK through the verified managed login. Claude Code can renew
+that login itself while handling the read. Accounts without usable observations
+remain in the inventory. Watch does not initiate sign-in or switch accounts.
 
 By default, unlike a listing, watch does not read local usage files or replay local-origin
 cache entries. A fresh shared **remote** cache entry or a recent failed request
-can delay its GET; its own attempts are also limited to one per account per ten
-minutes. A successful response, even at the same percentage, supplies a point
+can delay acquisition. Watch runs at most one acquisition cycle per account
+per ten minutes. For Claude, a rejected saved-login GET and one eligible SDK
+attempt can belong to the same cycle. A successful response, even at the same percentage, supplies a point
 timed by the client clock after reading the response. A replay may reuse
 existing history when the saved response time, current capture and reported
 windows match recorded observations. It adds no point. Existing listings keep their local-first, cache/backoff and Codex-veto
@@ -3713,7 +3719,7 @@ same-generation, same-window, same-reset chain with gaps of at most 20 minutes
 can seed a forecast, and only after a new provider response. Longer gaps and
 resets warm up from new responses. The human summary counts samples excluded
 from restart forecasts, including records without an account-generation
-marker and managed Claude SDK observations.
+marker and Claude records without a verified saved-login GET source.
 Invalid or oversize history is rejected with
 a safe error; the 16 MiB capacity bound can stop collection before seven days
 fill for a sufficiently large account set.
@@ -4049,7 +4055,7 @@ Two other usage mistakes get the command that works, with the same exit codes.
 | `8` | `permission` | file permission or access error |
 | `9` | `secret_store` | secret backend unavailable |
 | `10` | `unsafe_refused` | an operation was refused as unsafe or could not verify its result: a structure guard failed, a capture found a codex login that mixes two accounts, another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, a named Claude relogin could not confirm capture from a directory store, or an account remove/rename would hit the active account (no `--force`) or overwrite an existing one |
-| `11` | `auth_unchanged` | login flow exited without changing auth; nothing captured |
+| `11` | `auth_unchanged` | the login flow left auth unchanged, or the official Claude global sign-in failed and the live credential passed the capture checks. Neither case captures a new snapshot. |
 | `64` | `usage` | usage / flag error |
 | `130` | `cancelled` | the `kae open`, `kae cd` or `kae relogin` picker was cancelled, or a prepared Codex apply stopped before consumption and update. In text mode, `kae relogin` reports cancellation on stderr. `kae open` and `kae cd` stay silent |
 
@@ -4627,14 +4633,16 @@ Where the number comes from, in order:
    If a receipt is ten minutes old or a window has reset, normal listings may
    attempt a new read and keep the still-valid value and its original time if
    the attempt fails.
-3. **One usage request**, when the cache cannot answer: it is missing, any
+3. **One acquisition cycle**, when the cache cannot answer: it is missing, any
    window in it has reset, or it is ten minutes old or older. A complete current
    local reading can answer on its own. An account-owned Claude reading,
    including one in a Claude configuration directory, can use the saved-login
    read when a standard window is missing or the observation is old, subject to
-   the request cooldown. The listing keeps the last eligible reading if that
-   check fails. An account-owned configuration reading can replay a newer
-   verified provider receipt from the same capture while its windows are open.
+   the request cooldown. If the saved login cannot supply a request or the GET
+   returns HTTP 401, one eligible managed Claude SDK attempt can run in the same
+   cycle. The listing keeps the last eligible reading if acquisition fails. An
+   account-owned configuration reading can replay a newer verified provider
+   receipt from the same capture while its windows are open.
    Codex can recheck a local reading when its event time is missing or old,
    or a recorded window has reset. A fresh returned set of windows can answer
    even when it contains only the weekly window.

@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -237,6 +238,8 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 	if a.switchApplying {
 		status(a.switchStageLabel("switchApplying")).Bold()
 	}
+	result := a.switchResult
+	applied := !a.switchApplying && result != nil && result.Confirmed && result.Applied && result.Target.Mode == switchShared
 	var operation *switchTarget
 	if a.switchApplying {
 		operation = &a.switchRunningTarget
@@ -252,31 +255,45 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 					heading = a.text("switchLast") + " · " + heading
 				}
 				ui.Text(c, heading).FillWidth().Bold()
-				context := a.switchScope(*operation) + " · " + a.quickSwitchPolicy(*operation)
+				// The requested policy is an intent. After an applied switch the
+				// resident outcomes report its effect, so the status help keeps it.
+				context := a.switchScope(*operation)
+				if !applied {
+					context += " · " + a.quickSwitchPolicy(*operation)
+				}
 				ui.Text(c, context).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			})
 		})
 	}
-	if result := a.switchResult; result != nil {
+	if result != nil {
 		if reason := switchTurnRefusalLabel(result.ErrorCode); reason != "" {
 			status(reason)
 			return
 		}
-		label := "switchUnknown"
-		if result.Confirmed && result.Applied {
-			label = "switchApplied"
-			if result.Target.Mode == switchIsolated {
-				label = "switchIsolatedApplied"
-			} else if hasReadAction {
-				label = "quickSwitchApplied"
+		switch {
+		case applied:
+			// Lead with the applied credential. One help on the status carries the
+			// CLI provenance and the requested policy; management already focuses
+			// the status, and elsewhere it is the single added Tab stop.
+			help := a.text("quickSwitchApplied") + " · " + a.quickSwitchPolicy(result.Target)
+			n := status("switchAppliedResult").Bold().Description(help).Tooltip(help)
+			if statusFocus == nil {
+				n.Focusable()
 			}
+			if !hasReadAction {
+				// Without a read action, keep the next check visible.
+				ui.Text(c, a.text("switchAppliedCheck")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+		case result.Confirmed && result.Applied:
+			status("switchIsolatedApplied")
+		default:
+			status("switchUnknown")
 		}
-		status(label)
 		if !result.Confirmed {
 			a.switchReasonView(c, result.ErrorCode)
 		}
 		if result.Confirmed {
-			a.switchResidentView(c, result, label == "quickSwitchApplied")
+			a.switchResidentView(c, result, applied && hasReadAction)
 		}
 	}
 }
@@ -297,12 +314,25 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 	if compact {
 		label.Description(heading).Tooltip(heading)
 	}
+	// An open-session warning with no observation repeats the adoption notice,
+	// so both are stated on one line.
+	merged := -1
 	if result.SessionAdoptionUnverified {
-		ui.Text(c, a.text("switchSessionAdoptionUnverified")).FillWidth().FontSize(c.Theme().Rem(.85))
+		merged = slices.IndexFunc(result.Residents, func(r switchResident) bool {
+			return r.Kind == "session" && r.Outcome == "warned" && r.Observed == "unknown"
+		})
+		notice := "switchSessionAdoptionUnverified"
+		if merged >= 0 {
+			notice = "switchSessionAdoptionCheck"
+		}
+		ui.Text(c, a.text(notice)).FillWidth().FontSize(c.Theme().Rem(.85))
 	} else if len(result.Residents) == 0 {
 		ui.Text(c, a.text("switchNoResidents")).FillWidth().FontSize(c.Theme().Rem(.85))
 	}
-	for _, resident := range result.Residents {
+	for i, resident := range result.Residents {
+		if i == merged {
+			continue
+		}
 		kind, outcome, observed := a.text("residentKind:"+resident.Kind), a.text("residentOutcome:"+resident.Outcome), a.text("residentObserved:"+resident.Observed)
 		if kind == "" || outcome == "" || observed == "" {
 			ui.Text(c, a.text("unavailable")).FillWidth().FontSize(c.Theme().Rem(.85))

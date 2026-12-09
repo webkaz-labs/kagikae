@@ -175,7 +175,7 @@ func TestSwitchFixedContract(t *testing.T) {
 	}
 }
 
-// The detail states unverified adoption once; the session row keeps its guidance.
+// The detail states unverified adoption once, merged with the unobserved session check.
 func assertSessionAdoptionStatedOnce(t *testing.T, a *App, texts []string) {
 	t.Helper()
 	count := func(text string) int {
@@ -188,8 +188,55 @@ func assertSessionAdoptionStatedOnce(t *testing.T, a *App, texts []string) {
 		return n
 	}
 	row := a.text("residentKind:session") + ": " + a.text("residentOutcome:warned")
-	if count(a.text("switchSessionAdoptionUnverified")) != 1 || count(row) != 1 || count(a.text("residentObserved:unknown")) != 0 {
+	if count(a.text("switchSessionAdoptionCheck")) != 1 || count(a.text("switchSessionAdoptionUnverified")) != 0 ||
+		count(row) != 0 || count(a.text("residentObserved:unknown")) != 0 {
 		t.Fatalf("session adoption repeated or session guidance lost: %q", texts)
+	}
+}
+
+// appliedResult reports the short applied status whose help starts with the CLI report.
+func appliedResult(tt *ui.Tester, a *App) bool {
+	node, ok := tt.AccessByRole(ui.RoleStatus, a.text("switchAppliedResult"))
+	return ok && strings.HasPrefix(node.Description, a.text("quickSwitchApplied")+" · ")
+}
+
+// appliedContext reports a visible scope whose requested policy is only in the status help.
+func appliedContext(tt *ui.Tester, a *App, scope, policy string) bool {
+	node, ok := tt.Access(scope)
+	status, found := tt.AccessByRole(ui.RoleStatus, a.text("switchAppliedResult"))
+	return ok && found && !node.Focusable && node.Description == "" && !tt.HasText(scope+" · "+policy) &&
+		status.Description == a.text("quickSwitchApplied")+" · "+policy
+}
+
+// tabStops returns the focused nodes met by n Tab presses.
+func tabStops(tt *ui.Tester, n int) []ui.AccessInfo {
+	var stops []ui.AccessInfo
+	for range n {
+		tt.Key(0, ui.KeyTab)
+		for _, node := range tt.AccessAll() {
+			if node.Focused {
+				stops = append(stops, node)
+			}
+		}
+	}
+	return stops
+}
+
+func TestSwitchResultKeepsObservedOpenSessionGuidance(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		a := testApp()
+		a.Japanese = japanese
+		a.switchResult = &switchOutcome{
+			Target:    switchTarget{Tool: "codex", Account: "side"},
+			Confirmed: true, Applied: true, SessionAdoptionUnverified: true,
+			Residents: []switchResident{{Kind: "session", Outcome: "warned", Observed: "present"}},
+		}
+		tt := ui.NewTester(func(c *ui.Context) { a.switchOperation(c, false, nil) }, 450, 320)
+		row := a.text("residentKind:session") + ": " + a.text("residentOutcome:warned")
+		if !tt.HasText(a.text("switchSessionAdoptionUnverified")) || tt.HasText(a.text("switchSessionAdoptionCheck")) ||
+			!tt.HasText(row) || !tt.HasText(a.text("residentObserved:present")) {
+			t.Fatalf("a distinct session observation was merged away: %q", tt.Texts())
+		}
 	}
 }
 
@@ -236,7 +283,8 @@ func TestSharedSwitchSeparatesOpenSessionAdoption(t *testing.T) {
 				result.SessionAdoptionUnverified = true
 			}
 			detail := ui.NewTester(func(c *ui.Context) { a.switchOperation(c, false, nil) }, 450, 320)
-			if !detail.HasText(a.text("switchApplied")) || detail.HasText(notice) != tc.notice {
+			adoption := detail.HasText(notice) || detail.HasText(a.text("switchSessionAdoptionCheck"))
+			if !appliedResult(detail, a) || adoption != tc.notice {
 				t.Fatalf("wrong operation detail: %v", detail.Texts())
 			}
 			if tc.tool == "codex" {
@@ -369,7 +417,7 @@ func TestManagedSwitchWaitRequiresCLIObservation(t *testing.T) {
 	receiveUpdate(t, updates)()
 	late()
 	view.Frame()
-	if a.switchApplying || view.HasText(a.text("switchWaitingTurns")) || !view.HasText(a.text("switchApplied")) {
+	if a.switchApplying || view.HasText(a.text("switchWaitingTurns")) || !appliedResult(view, a) {
 		t.Fatal(view.Texts())
 	}
 }
@@ -516,7 +564,7 @@ func testSwitchPreviewAndApplyLifetime(t *testing.T, moveFocus bool) {
 	if !tt.HasText("codex / side") || !tt.HasText("Global / shared · Restart not allowed") || !tt.HasText(a.text("switchApplying")) || tt.HasText("claude / main") {
 		t.Fatal("running operation did not retain its original target, scope and restart policy", tt.Texts())
 	}
-	wantFocus := a.text("switchApplied")
+	wantFocus := a.text("switchAppliedResult")
 	if moveFocus {
 		wantFocus = a.text("managementOverview")
 		for i := 0; i < 24 && !tt.Focused(wantFocus); i++ {
@@ -535,7 +583,7 @@ func testSwitchPreviewAndApplyLifetime(t *testing.T, moveFocus bool) {
 	if !tt.Focused(wantFocus) {
 		t.Fatal("completion changed the focus position")
 	}
-	if node, ok := tt.AccessByRole(ui.RoleStatus, a.text("switchApplied")); !ok || !node.Focusable {
+	if node, ok := tt.AccessByRole(ui.RoleStatus, a.text("switchAppliedResult")); !ok || !node.Focusable || !appliedResult(tt, a) {
 		t.Fatal("result status is unavailable to accessibility")
 	}
 	for i, row := range a.Accounts {
@@ -543,8 +591,27 @@ func testSwitchPreviewAndApplyLifetime(t *testing.T, moveFocus bool) {
 			t.Fatal("switch inferred current account or authentication")
 		}
 	}
-	if !tt.HasText(a.text("switchApplied")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText("Presence only; account not checked") || !tt.HasText("Last operation · codex / side") {
+	if !appliedResult(tt, a) || !tt.HasText(a.text("switchAppliedCheck")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText("Presence only; account not checked") || !tt.HasText("Last operation · codex / side") {
 		t.Fatal("credential and resident results not independently shown")
+	}
+	if !moveFocus {
+		// Management reaches the help through the status focus it already moves.
+		help := a.text("quickSwitchApplied") + " · Restart not allowed"
+		for i := 0; i < 24 && !tt.Focused(a.text("managementOverview")); i++ {
+			tt.Key(ui.Shift, ui.KeyTab)
+		}
+		for i := 0; i < 24 && !tt.Focused(wantFocus); i++ {
+			tt.Key(0, ui.KeyTab)
+		}
+		tt.Advance(time.Second)
+		if !tt.Focused(wantFocus) || !tt.HasText(help) {
+			t.Fatal("keyboard focus on the result status did not show its help", tt.Texts())
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if tt.HasText(help) || !tt.Focused(wantFocus) {
+			t.Fatal("Escape did not dismiss the result help in place")
+		}
 	}
 }
 
@@ -854,7 +921,7 @@ func TestSwitchAppliedCredentialAndResidentFailureAreSeparate(t *testing.T) {
 		a.switchResult = &result
 		a.setManagementSection(managementAccount)
 		tt := ui.NewTester(a.ManagementView, 820, 1000)
-		if !result.Confirmed || !result.Applied || !tt.HasText(a.text("switchApplied")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:"+outcome)) {
+		if !result.Confirmed || !result.Applied || !appliedResult(tt, a) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:"+outcome)) {
 			t.Fatal("resident outcome erased credential result", outcome)
 		}
 	}

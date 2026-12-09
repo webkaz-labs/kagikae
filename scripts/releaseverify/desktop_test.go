@@ -482,3 +482,90 @@ func TestDesktopSnapshotBudget(t *testing.T) {
 		t.Fatalf("oversized input was copied: %v", err)
 	}
 }
+
+// Contract: the Desktop stage creates the output directory with
+// kagikae-X.Y.Z.zip only after ditto's round trip of a snapshot passes the
+// pairing check; refusals leave the output path absent.
+func TestDesktopStageWritesOnlyPairedZip(t *testing.T) {
+	f := newDesktopFixture(t)
+	run := func(name string, args, env []string, cwd string) (string, error) {
+		return commandContext(context.Background(), name, args, env, cwd)
+	}
+	for _, tc := range []struct {
+		name     string
+		unlinked bool
+		// prepare changes the output parent or path before staging.
+		prepare func(t *testing.T, parent, out string)
+		appName string
+		want    string
+	}{
+		{name: "paired app"},
+		{name: "unpaired app", unlinked: true, want: "extracted ZIP: bash failed"},
+		{name: "existing output", prepare: func(t *testing.T, _, out string) {
+			if err := os.Mkdir(out, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, want: "the output directory must not exist yet"},
+		{name: "shared output parent", prepare: func(t *testing.T, parent, _ string) {
+			if err := os.Chmod(parent, 0o777); err != nil {
+				t.Fatal(err)
+			}
+		}, want: "the output parent must be a directory owned and writable only by the current user"},
+		{name: "other app name", appName: "other.app", want: "the app must be named kagikae.app"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			app := f.app(t, root, "", "", tc.unlinked, nil)
+			if tc.appName != "" {
+				renamed := filepath.Join(root, tc.appName)
+				if err := os.Rename(app, renamed); err != nil {
+					t.Fatal(err)
+				}
+				app = renamed
+			}
+			assets := filepath.Join(root, "assets")
+			if err := os.Mkdir(assets, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			fixtureArchives(t, assets, desktopTag, "", f.kae)
+			archive := filepath.Join(assets, archiveName(desktopTag, "darwin", "arm64"))
+			data, err := os.ReadFile(archive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parent := filepath.Join(root, "staging")
+			if err := os.Mkdir(parent, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			out := filepath.Join(parent, "release")
+			if tc.prepare != nil {
+				tc.prepare(t, parent, out)
+			}
+			got, err := verifyDesktopStage(desktopTag, desktopDigest(data), archive, app, out, f.repo, run)
+			name := desktopZipName(desktopTag)
+			if tc.want == "" {
+				if err != nil || got.Status != "success" || !strings.HasPrefix(got.Desktop, "staged ZIP extracted and paired;") {
+					t.Fatalf("paired app refused: %+v, %v", got, err)
+				}
+				entries, err := os.ReadDir(out)
+				if err != nil || len(entries) != 1 || entries[0].Name() != name {
+					t.Fatalf("output holds %v, %v", entries, err)
+				}
+				zip, err := os.ReadFile(filepath.Join(out, name))
+				if err != nil || got.DesktopZipSHA256[name] != desktopDigest(zip) {
+					t.Fatalf("reported %v for the staged ZIP, %v", got.DesktopZipSHA256, err)
+				}
+				return
+			}
+			t.Logf("refusal: %v", err)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want refusal containing %q, got %+v, %v", tc.want, got, err)
+			}
+			if tc.prepare == nil {
+				if _, err := os.Lstat(out); !os.IsNotExist(err) {
+					t.Fatalf("refused stage left the output: %v", err)
+				}
+			}
+		})
+	}
+}

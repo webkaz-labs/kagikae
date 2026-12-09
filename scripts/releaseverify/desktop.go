@@ -36,8 +36,21 @@ const (
 // bundled kae is a separate runtime acceptance, as are signing identity and
 // notarization.
 func desktopPair(ctx context.Context, args []string) (result, int) {
-	if len(args) != 4 || !filepath.IsAbs(args[2]) || !filepath.IsAbs(args[3]) {
-		return result{Status: "failed", Reason: desktopPairUsage}, 1
+	return desktopJob(ctx, args, 4, desktopPairUsage, func(repo string, run commandFunc) (result, error) {
+		return verifyDesktopPair(args[0], args[1], args[2], args[3], repo, run)
+	})
+}
+
+// desktopJob checks the shared Desktop arguments (a tag followed by a digest
+// and absolute paths), the platform and the repository root, then runs check.
+func desktopJob(ctx context.Context, args []string, n int, usage string, check func(repo string, run commandFunc) (result, error)) (result, int) {
+	if len(args) != n {
+		return result{Status: "failed", Reason: usage}, 1
+	}
+	for _, p := range args[2:] {
+		if !filepath.IsAbs(p) {
+			return result{Status: "failed", Reason: usage}, 1
+		}
 	}
 	tag := args[0]
 	if _, err := archivesFor(tag); err != nil {
@@ -56,7 +69,7 @@ func desktopPair(ctx context.Context, args []string) (result, int) {
 	run := func(name string, args, env []string, cwd string) (string, error) {
 		return commandContext(ctx, name, args, env, cwd)
 	}
-	got, err := verifyDesktopPair(tag, args[1], args[2], args[3], repo, run)
+	got, err := check(repo, run)
 	if err != nil {
 		return result{Status: "failed", Tag: tag, Reason: err.Error()}, 1
 	}
@@ -64,19 +77,10 @@ func desktopPair(ctx context.Context, args []string) (result, int) {
 }
 
 func verifyDesktopPair(tag, digest, archive, app, repo string, run commandFunc) (result, error) {
-	if _, err := archivesFor(tag); err != nil {
+	if err := desktopPairArgs(tag, digest, archive, app); err != nil {
 		return result{}, err
 	}
 	native := archiveName(tag, "darwin", "arm64")
-	if filepath.Base(archive) != native {
-		return result{}, fmt.Errorf("expected the %s archive", native)
-	}
-	if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != sha256.Size || strings.ToLower(digest) != digest {
-		return result{}, errors.New("archive SHA-256 must be 64 lowercase hex characters")
-	}
-	if !strings.HasSuffix(app, ".app") {
-		return result{}, errors.New("the app path must name an .app directory")
-	}
 	work, err := os.MkdirTemp("", "kae-desktop-pair-")
 	if err != nil {
 		return result{}, err
@@ -118,6 +122,24 @@ func verifyDesktopPair(tag, digest, archive, app, repo string, run commandFunc) 
 		Desktop: "consistency only: bundled kae equals the archive binary; helper SHA-256 literals present in the main executable; " +
 			"release version without local install metadata. Archive authenticity comes from the supplied digest; runtime binding and signatures are separate acceptance",
 	}, nil
+}
+
+// desktopPairArgs checks the pairing inputs without reading them.
+func desktopPairArgs(tag, digest, archive, app string) error {
+	if _, err := archivesFor(tag); err != nil {
+		return err
+	}
+	native := archiveName(tag, "darwin", "arm64")
+	if filepath.Base(archive) != native {
+		return fmt.Errorf("expected the %s archive", native)
+	}
+	if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != sha256.Size || strings.ToLower(digest) != digest {
+		return errors.New("archive SHA-256 must be 64 lowercase hex characters")
+	}
+	if !strings.HasSuffix(app, ".app") {
+		return errors.New("the app path must name an .app directory")
+	}
+	return nil
 }
 
 // desktopStageBudget copies regular files and directories from a trusted,

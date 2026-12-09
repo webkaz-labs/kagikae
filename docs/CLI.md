@@ -3237,8 +3237,41 @@ Add `--explain` to include `explanations`, an array of account rows in
 `quota list` order with the evidence used to make the recommendation.
 A verified Claude receipt can fill a disputed or omitted window in the list
 while the recommendation still evaluates the original observation. Each row adds
-a `reason` and, for eligible accounts, `min_remaining_percent`. An empty
-inventory produces `"explanations": []`. The field is omitted by default.
+a `reason` and, for eligible accounts, `min_remaining_percent`. A row whose
+windows were evaluated adds `required_windows` and `limiting_window`.
+`required_windows` lists every window the recommendation requires, in
+evaluation order. It states the requirement and does not report which windows
+apply to the account. `limiting_window` sets the minimum remaining percentage
+for an eligible or exhausted row. A tie names the earlier window. Otherwise
+the reasons apply in this order: `invalid_required_window` when any required
+window is duplicated or has another duration, then `missing_required_window`,
+then `missing_reset`. `limiting_window` names the first required window, in
+evaluation order, that has the reported problem.
+An `exhausted` row adds `recheck_at`, the latest reset among its exhausted
+windows. The evaluation ignores a window whose reset is not after
+`evaluated_at`, as the listing does, so every `recheck_at` is in the future.
+An empty inventory produces `"explanations": []`. The field is
+omitted by default.
+
+Only `exhausted` and `missing_reset` depend on a reset time. The other
+reasons, such as `blocked`, `statusline_conflict`, `stale` and
+`missing_required_window`, need re-login or a new observation, and a reset
+does not clear them. Without a selection, the report adds `recheck_timing`
+when an account has a time-dependent reason. `known` means every such account
+is `exhausted` with known reset times. `incomplete` means at least one is
+`missing_reset`. When an account is `exhausted`, the report also adds
+`recheck_at`, the earliest account `recheck_at`. These fields appear with or
+without `--explain` and change no recommendation. A recheck time confirms
+nothing about the account's quota after reset. Read quota again before treating
+that account as usable.
+
+Codex requires both windows as well. The App Server's `rateLimits` has optional
+`primary` and `secondary` windows. Neither the protocol nor its documentation
+states that an absent window does not apply to the account
+([Codex 0.174.0 snapshot](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/protocol/src/protocol.rs),
+[backend mapping](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/backend-client/src/client.rs)).
+A fresh and otherwise eligible Codex reading with just a valid weekly window
+therefore reports `missing_required_window`.
 
 | Reason | Meaning |
 |---|---|

@@ -212,7 +212,10 @@ provider adapter and the verified official route where they cover the operation.
    projection and re-login target work can run in parallel. Extend
    `quota pick --explain` for [launch candidates](PRODUCT.md#quota-candidates-for-the-next-launch).
    Verify five-hour applicability before admitting weekly-only Codex, and
-   compare reasons and next-check times through CLI and Native.
+   compare reasons and next-check times through CLI and Native. Codex 0.174.0
+   reports optional windows without stating that an absent one does not apply
+   ([CLI.md](CLI.md) § kae quota Semantics). Admitting these accounts needs an
+   upstream field or contract for this.
 3. **Make the official browser route consistent.** Reuse the account's profile
    selection for ordinary Codex re-login alongside the existing ordinary Claude
    route. Prove the CLI and Overview journey before extending unattended

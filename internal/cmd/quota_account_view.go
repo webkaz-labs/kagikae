@@ -54,13 +54,37 @@ type quotaAccountPick struct {
 	Status              string                 `json:"status"`
 	Selected            *quotaAccountView      `json:"selected"`
 	MinRemainingPercent *float64               `json:"min_remaining_percent,omitempty"`
+	RecheckAt           time.Time              `json:"recheck_at,omitzero"`
+	RecheckTiming       string                 `json:"recheck_timing,omitempty"`
 	Explanations        []quotaPickExplanation `json:"explanations,omitzero"`
 }
 
 type quotaPickExplanation struct {
 	quotaAccountView
-	Reason              string  `json:"reason"`
-	MinRemainingPercent float64 `json:"min_remaining_percent,omitempty"`
+	Reason              string    `json:"reason"`
+	MinRemainingPercent float64   `json:"min_remaining_percent,omitempty"`
+	RequiredWindows     []string  `json:"required_windows,omitempty"`
+	LimitingWindow      string    `json:"limiting_window,omitempty"`
+	RecheckAt           time.Time `json:"recheck_at,omitzero"`
+}
+
+// quotaPickWindows are the windows a recommendation requires of every account.
+// No provider response establishes that one of them does not apply, so an
+// absent window leaves the account ineligible.
+var quotaPickWindows = [...]struct {
+	id      string
+	minutes int
+}{{constants.UsageWindowFiveHour, 300}, {constants.UsageWindowSevenDay, 10080}}
+
+// quotaPickDecision is one row's evaluation. limiting names the window that
+// set the headroom or ruled the row out; recheck is when every exhausted
+// window has reset.
+type quotaPickDecision struct {
+	remaining float64
+	reason    string
+	required  []string
+	limiting  string
+	recheck   time.Time
 }
 
 func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool string, pick, explain bool) int {
@@ -211,12 +235,24 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 		pick.Explanations = make([]quotaPickExplanation, 0, len(report.Accounts))
 	}
 	selected := -1
+	var exhausted, unknownReset bool
 	for i, row := range report.Accounts {
-		remaining, reason := row.pickHeadroom()
+		decision := row.pickDecision(report.EvaluatedAt)
+		remaining := decision.remaining
 		if explain {
 			pick.Explanations = append(pick.Explanations, quotaPickExplanation{
-				quotaAccountView: row, Reason: reason, MinRemainingPercent: remaining,
+				quotaAccountView: row, Reason: decision.reason, MinRemainingPercent: remaining,
+				RequiredWindows: decision.required, LimitingWindow: decision.limiting, RecheckAt: decision.recheck,
 			})
+		}
+		switch decision.reason {
+		case constants.QuotaPickExhausted:
+			exhausted = true
+			if pick.RecheckAt.IsZero() || decision.recheck.Before(pick.RecheckAt) {
+				pick.RecheckAt = decision.recheck
+			}
+		case constants.QuotaPickMissingReset:
+			unknownReset = true
 		}
 		if remaining == 0 {
 			continue
@@ -243,40 +279,66 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 			row.Reason = constants.QuotaPickLowerHeadroom
 		}
 	}
+	switch {
+	case pick.Selected != nil:
+		pick.RecheckAt = time.Time{}
+	case unknownReset:
+		pick.RecheckTiming = constants.QuotaPickRecheckIncomplete
+	case exhausted:
+		pick.RecheckTiming = constants.QuotaPickRecheckKnown
+	}
 	return pick
 }
 
-func (row quotaAccountView) pickHeadroom() (float64, string) {
+// pickDecision ignores a window whose reset is not after now, as the listing
+// does, so a recheck time is always in the future.
+func (row quotaAccountView) pickDecision(now time.Time) quotaPickDecision {
 	if len(row.Conflicts) != 0 {
-		return 0, constants.QuotaStatuslineConflict
+		return quotaPickDecision{reason: constants.QuotaStatuslineConflict}
 	}
 	if row.Status != constants.QuotaAvailable {
-		return 0, row.Status
+		return quotaPickDecision{reason: row.Status}
 	}
-	var fiveHour, sevenDay *quotaAccountWindow
-	for i, window := range row.Windows {
-		switch window.ID {
-		case constants.UsageWindowFiveHour:
-			if fiveHour != nil || window.Minutes != 0 && window.Minutes != 300 {
-				return 0, constants.QuotaPickInvalidRequiredWindow
+	decision := quotaPickDecision{required: make([]string, 0, len(quotaPickWindows))}
+	for _, want := range quotaPickWindows {
+		decision.required = append(decision.required, want.id)
+	}
+	var required [len(quotaPickWindows)]*quotaAccountWindow
+	for i, want := range quotaPickWindows {
+		for j, window := range row.Windows {
+			if window.ID != want.id || !window.ResetsAt.IsZero() && !window.ResetsAt.After(now) {
+				continue
 			}
-			fiveHour = &row.Windows[i]
-		case constants.UsageWindowSevenDay:
-			if sevenDay != nil || window.Minutes != 0 && window.Minutes != 10080 {
-				return 0, constants.QuotaPickInvalidRequiredWindow
+			if required[i] != nil || window.Minutes != 0 && window.Minutes != want.minutes {
+				decision.reason, decision.limiting = constants.QuotaPickInvalidRequiredWindow, want.id
+				return decision
 			}
-			sevenDay = &row.Windows[i]
+			required[i] = &row.Windows[j]
 		}
 	}
-	if fiveHour == nil || sevenDay == nil {
-		return 0, constants.QuotaPickMissingRequiredWindow
+	for i, window := range required {
+		if window == nil {
+			decision.reason, decision.limiting = constants.QuotaPickMissingRequiredWindow, quotaPickWindows[i].id
+			return decision
+		}
 	}
-	if fiveHour.ResetsAt.IsZero() || sevenDay.ResetsAt.IsZero() {
-		return 0, constants.QuotaPickMissingReset
+	for _, window := range required {
+		if window.ResetsAt.IsZero() {
+			decision.reason, decision.limiting = constants.QuotaPickMissingReset, window.ID
+			return decision
+		}
 	}
-	remaining := min(fiveHour.RemainingPercent, sevenDay.RemainingPercent)
-	if remaining == 0 {
-		return 0, constants.QuotaPickExhausted
+	decision.remaining = 100
+	for _, window := range required {
+		if window.RemainingPercent < decision.remaining || decision.limiting == "" {
+			decision.remaining, decision.limiting = window.RemainingPercent, window.ID
+		}
+		if window.RemainingPercent == 0 && window.ResetsAt.After(decision.recheck) {
+			decision.recheck = window.ResetsAt
+		}
 	}
-	return remaining, ""
+	if decision.remaining == 0 {
+		decision.reason = constants.QuotaPickExhausted
+	}
+	return decision
 }

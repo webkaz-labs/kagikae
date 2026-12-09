@@ -87,6 +87,8 @@ const (
 	QuotaPickExhausted             = "exhausted"
 	QuotaPickAccountNameTiebreak   = "account_name_tiebreak"
 	QuotaPickLowerHeadroom         = "lower_headroom"
+	QuotaPickRecheckKnown          = "known"
+	QuotaPickRecheckIncomplete     = "incomplete"
 )
 
 const (

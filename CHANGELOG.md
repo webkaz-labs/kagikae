@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `kae quota pick --explain` names each account's required and limiting
+  windows and, for exhausted accounts, when their exhausted windows reset.
+  Without an eligible account, the report returns the earliest future recheck
+  time among exhausted accounts with known resets. `recheck_timing` identifies
+  incomplete reset timing. Weekly-only Codex readings remain ineligible.
+
 - Account listings and quota watches emit the CLI's account decisions and
   available previous-period projections without compatibility environment
   variables. Native uses the matching CLI for quota forecasts, warning targets

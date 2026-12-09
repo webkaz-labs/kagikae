@@ -4319,13 +4319,18 @@ When a Codex-only listing has readings for just one of these periods, it shows
 that period's column alone. A row without a reading still says `no reading`.
 In `kae ls` and `kae accounts`, a `*` marks the active account. Account/tool order
 follows the account table.
-Human `kae ls` can append one conditional pace label to each 5h or 7d cell.
-A label uses eligible watch observations when the displayed provider window
-matches the recorded response for the same account capture, percentage and
-open reset. The normal forecast takes precedence over a rough estimate.
-A saved match is labeled as such and keeps its original response time.
-Stale, conflicting, local-only, closed and unmatched readings have no pace
-label. This projection adds no provider requests or history samples.
+Human `kae ls` appends pace information to open 5h and 7d cells. It uses
+matching watch observations first. The history must share the account capture
+and match the latest receipt's percentage and reset. An estimate from Claude
+SDK history stays within that source and permits up to one second of reset
+variation. The live watch has its own restart eligibility requirements.
+
+With one usable reading, `window avg` estimates pace from the usage percentage
+and the elapsed time since the reset timestamp minus the window length. This
+assumes the average since opening continues. A saved estimate keeps the
+observation's original time. `awaiting pace` means the listing needs a recent
+observation with an open reset and positive usage. A measured flat trend can
+show `usage steady`. This display adds no provider requests or history samples.
 Additional windows, such as `90m`, appear with their labels in `Other windows`.
 Missing windows show `-` in displayed columns. When Claude statusline readings
 disagree and only the reset is known, the countdown remains visible, for

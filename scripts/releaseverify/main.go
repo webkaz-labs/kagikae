@@ -27,6 +27,10 @@ import (
 
 const repository = "webkaz-labs/kagikae"
 
+// resultSuccess is the status of a successful result; the Desktop declaration
+// reader requires it of a staging result.
+const resultSuccess = "success"
+
 var tagPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 type (

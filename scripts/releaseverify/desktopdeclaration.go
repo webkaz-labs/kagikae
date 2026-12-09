@@ -1,9 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -17,7 +16,6 @@ const (
 	desktopDeclarationUsage = "usage: releaseverify --desktop-declaration /absolute/desktop-stage-result.json /absolute/existing-staging-directory"
 	// desktopReceiptMaxBytes bounds the stage result read; a real one is under 2 KiB.
 	desktopReceiptMaxBytes = 64 << 10
-	desktopStagedPrefix    = "staged ZIP extracted and paired;"
 )
 
 // desktopDeclarationJob composes the version-pinned Desktop mise declaration
@@ -60,7 +58,7 @@ func stageDesktopDeclaration(ctx context.Context, receipt, staging string) (resu
 		return result{Tag: tag}, err
 	}
 	return result{
-		Status: "success", Tag: tag, Archives: staged.Archives, ArchiveSHA256: staged.ArchiveSHA256,
+		Status: resultSuccess, Tag: tag, Archives: staged.Archives, ArchiveSHA256: staged.ArchiveSHA256,
 		DesktopZipSHA256: staged.DesktopZipSHA256, DesktopCLISHA256: staged.DesktopCLISHA256,
 		DesktopDeclarationSHA256: map[string]string{name: sum},
 		Desktop:                  "declaration composed from the stage result; authenticate its SHA-256 independently before mise reads it",
@@ -69,40 +67,50 @@ func stageDesktopDeclaration(ctx context.Context, receipt, staging string) (resu
 
 func desktopDeclarationName(tag string) string { return "kagikae-desktop-" + tag[1:] + ".toml" }
 
+// desktopStageWire holds the only members a successful --desktop-stage result
+// carries. A member of another releaseverify result is unknown here, so it is
+// refused even when explicitly empty or null.
+type desktopStageWire struct {
+	Status           string            `json:"status"`
+	Tag              string            `json:"tag"`
+	Archives         []string          `json:"archives"`
+	Desktop          string            `json:"desktop"`
+	ArchiveSHA256    map[string]string `json:"archive_sha256"`
+	DesktopZipSHA256 map[string]string `json:"desktop_zip_sha256"`
+	DesktopCLISHA256 string            `json:"desktop_cli_sha256"`
+}
+
 // readDesktopStageReceipt accepts only the exact shape a successful
 // --desktop-stage run prints: one darwin/arm64 archive, the ZIP of the same
-// version and the bundled CLI digest, all distinct, and no field of another
-// releaseverify mode.
-func readDesktopStageReceipt(path string) (result, error) {
+// version and the bundled CLI digest, all distinct. encoding/json/v2 matches
+// member names exactly and refuses duplicate names, unknown members and data
+// after the object. The content is a trusted input: this check catches a wrong
+// or edited file, not a forged one.
+func readDesktopStageReceipt(path string) (desktopStageWire, error) {
 	in, err := os.OpenFile(path, desktopOpenFlags, 0)
 	if err != nil {
-		return result{}, err
+		return desktopStageWire{}, err
 	}
 	defer in.Close()
 	if info, err := in.Stat(); err != nil || !info.Mode().IsRegular() {
-		return result{}, errors.New("not a regular file")
+		return desktopStageWire{}, errors.New("not a regular file")
 	}
 	data, err := io.ReadAll(io.LimitReader(in, desktopReceiptMaxBytes+1))
 	if err != nil {
-		return result{}, err
+		return desktopStageWire{}, err
 	}
 	if len(data) > desktopReceiptMaxBytes {
-		return result{}, errors.New("too large")
+		return desktopStageWire{}, errors.New("too large")
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	var r result
-	if err := dec.Decode(&r); err != nil {
-		return result{}, fmt.Errorf("malformed JSON: %w", err)
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return result{}, errors.New("malformed JSON: data after the result")
+	var r desktopStageWire
+	if err := jsonv2.Unmarshal(data, &r, jsonv2.RejectUnknownMembers(true)); err != nil {
+		return desktopStageWire{}, fmt.Errorf("malformed JSON: %w", err)
 	}
 	return r, desktopStageReceiptValid(r)
 }
 
-func desktopStageReceiptValid(r result) error {
-	if r.Status != "success" {
+func desktopStageReceiptValid(r desktopStageWire) error {
+	if r.Status != resultSuccess {
 		return errors.New("not a successful result")
 	}
 	if _, err := archivesFor(r.Tag); err != nil {
@@ -110,9 +118,6 @@ func desktopStageReceiptValid(r result) error {
 	}
 	if !strings.HasPrefix(r.Desktop, desktopStagedPrefix) {
 		return errors.New("not a Desktop ZIP staging result")
-	}
-	if r.NativeVersion != "" || r.Installer != "" || r.Packslip != "" || r.Toolchain != nil || r.Consumer != "" || r.Reason != "" || r.DesktopDeclarationSHA256 != nil {
-		return errors.New("holds fields of another releaseverify result")
 	}
 	native := archiveName(r.Tag, "darwin", "arm64")
 	archive, ok := r.ArchiveSHA256[native]
@@ -137,8 +142,10 @@ func desktopStageReceiptValid(r result) error {
 
 // desktopDeclaration renders the declaration from validated values only: an
 // explicit vX.Y.Z tag and lowercase hex digests, so no value needs quoting.
-// The app goes to $HOME/Applications through the task's environment, and the
-// task checks the bundled CLI digest before it executes that CLI.
+// The app goes to $HOME/Applications through the task's environment. The task
+// copies the bundled CLI into a private directory, checks that copy's digest
+// and executes only the copy, so a replacement of the installed app after the
+// check cannot change what runs; __install then checks its own bytes again.
 func desktopDeclaration(tag, zipSHA256, cliSHA256 string) string {
 	version := tag[1:]
 	return fmt.Sprintf(`# kagikae Desktop %[1]s, composed by releaseverify --desktop-declaration from a
@@ -157,13 +164,18 @@ description = "Install kagikae Desktop %[1]s and place its bundled kae at ~/.loc
 run = '''
 set -eu
 mise bootstrap packages apply macos-app:kagikae
-kae="$MISE_BREW_CASK_OPT_APPDIR/%[5]s/Contents/Helpers/kae"
-sum=$(/usr/bin/shasum -a 256 < "$kae")
+/bin/mkdir -p "$HOME/.local/bin"
+umask 077
+work=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/kagikae-install.XXXXXX")
+trap '/bin/rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+/bin/cp "$MISE_BREW_CASK_OPT_APPDIR/%[5]s/Contents/Helpers/kae" "$work/kae"
+sum=$(/usr/bin/shasum -a 256 < "$work/kae")
 if [ "${sum%%%% *}" != "%[6]s" ]; then
   echo "kagikae: the installed bundled kae differs from the declared SHA-256; it was not run" >&2
   exit 1
 fi
-"$kae" __install --yes --source-kind release --expected-version %[7]s --expected-sha256 %[6]s --destination "$HOME/.local/bin/kae"
+"$work/kae" __install --yes --source-kind release --expected-version %[7]s --expected-sha256 %[6]s --destination "$HOME/.local/bin/kae"
 '''
 `, version, releaseDownloadBase(tag), desktopZipName(tag), zipSHA256, desktopAppName, cliSHA256, tag)
 }

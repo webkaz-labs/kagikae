@@ -123,7 +123,7 @@ func verifyDesktopPair(ctx context.Context, tag, digest, archive, app, repo stri
 		return result{}, err
 	}
 	return result{
-		Status: "success", Tag: tag, Archives: []string{native}, ArchiveSHA256: map[string]string{native: digest},
+		Status: resultSuccess, Tag: tag, Archives: []string{native}, ArchiveSHA256: map[string]string{native: digest},
 		DesktopCLISHA256: desktopSHA256(payload),
 		Desktop: "consistency only: bundled kae equals the archive binary; helper SHA-256 literals present in the main executable; " +
 			"release version without local install metadata. Archive authenticity comes from the supplied digest; runtime binding and signatures are separate acceptance",

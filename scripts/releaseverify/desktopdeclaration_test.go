@@ -82,13 +82,18 @@ description = "Install kagikae Desktop 0.25.0 and place its bundled kae at ~/.lo
 run = '''
 set -eu
 mise bootstrap packages apply macos-app:kagikae
-kae="$MISE_BREW_CASK_OPT_APPDIR/kagikae.app/Contents/Helpers/kae"
-sum=$(/usr/bin/shasum -a 256 < "$kae")
+/bin/mkdir -p "$HOME/.local/bin"
+umask 077
+work=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/kagikae-install.XXXXXX")
+trap '/bin/rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+/bin/cp "$MISE_BREW_CASK_OPT_APPDIR/kagikae.app/Contents/Helpers/kae" "$work/kae"
+sum=$(/usr/bin/shasum -a 256 < "$work/kae")
 if [ "${sum%% *}" != "` + declarationCLISHA + `" ]; then
   echo "kagikae: the installed bundled kae differs from the declared SHA-256; it was not run" >&2
   exit 1
 fi
-"$kae" __install --yes --source-kind release --expected-version v0.25.0 --expected-sha256 ` + declarationCLISHA + ` --destination "$HOME/.local/bin/kae"
+"$work/kae" __install --yes --source-kind release --expected-version v0.25.0 --expected-sha256 ` + declarationCLISHA + ` --destination "$HOME/.local/bin/kae"
 '''
 `
 	if string(data) != want {
@@ -115,11 +120,16 @@ func TestDesktopDeclarationRefusesForeignResult(t *testing.T) {
 		want    string
 	}{
 		{"not JSON", []byte("status: success"), "malformed JSON"},
-		{"data after the result", append(receiptJSON(t, nil), []byte("{}")...), "data after the result"},
-		{"unknown field", set("signer", "x"), "unknown field"},
+		{"data after the result", append(receiptJSON(t, nil), []byte("{}")...), "after top-level value"},
+		{"unknown field", set("signer", "x"), `unknown object member name "signer"`},
+		{"duplicate member", []byte(strings.Replace(string(receiptJSON(t, nil)), "{", `{"status":"failed",`, 1)), `duplicate object member name "status"`},
+		{"duplicate digest entry", []byte(strings.Replace(string(receiptJSON(t, nil)), `"archive_sha256":{`, `"archive_sha256":{"`+declarationArchive+`":"`+declarationZipSHA+`",`, 1)), "duplicate object member name"},
+		{"member name in another case", []byte(strings.Replace(string(receiptJSON(t, nil)), `"status"`, `"STATUS"`, 1)), `unknown object member name "STATUS"`},
+		{"explicit empty field of another mode", set("consumer", ""), `unknown object member name "consumer"`},
+		{"explicit null field of another mode", set("toolchain", nil), `unknown object member name "toolchain"`},
 		{"failed result", set("status", "failed"), "not a successful result"},
 		{"pairing-only result", set("desktop", "consistency only: bundled kae equals the archive binary"), "not a Desktop ZIP staging result"},
-		{"release-verify result", set("consumer", "native mise"), "fields of another releaseverify result"},
+		{"release-verify result", set("consumer", "native mise"), `unknown object member name "consumer"`},
 		{"no tag", set("tag", ""), "expected explicit vX.Y.Z tag"},
 		{"pre-release tag", set("tag", "v0.25.0-rc.1"), "expected explicit vX.Y.Z tag"},
 		{"archive of another version", set("archive_sha256", map[string]string{"kae_0.24.0_darwin_arm64.tar.gz": declarationArchiveSHA}), "expected only the kae_0.25.0_darwin_arm64.tar.gz archive"},
@@ -128,7 +138,7 @@ func TestDesktopDeclarationRefusesForeignResult(t *testing.T) {
 		{"missing CLI digest", set("desktop_cli_sha256", ""), "64 lowercase hex"},
 		{"uppercase ZIP digest", set("desktop_zip_sha256", map[string]string{desktopStagedZip: strings.Repeat("B", 64)}), "64 lowercase hex"},
 		{"archive digest as CLI digest", set("desktop_cli_sha256", declarationArchiveSHA), "must differ"},
-		{"declaration result", set("desktop_declaration_sha256", map[string]string{declarationName: declarationCLISHA}), "fields of another releaseverify result"},
+		{"declaration result", set("desktop_declaration_sha256", map[string]string{declarationName: declarationCLISHA}), `unknown object member name "desktop_declaration_sha256"`},
 		{"over 64 KiB", append(receiptJSON(t, nil), []byte(strings.Repeat(" ", desktopReceiptMaxBytes))...), "too large"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

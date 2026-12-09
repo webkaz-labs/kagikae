@@ -19,7 +19,10 @@ const (
 	desktopAppName     = "kagikae.app"
 	desktopDitto       = "/usr/bin/ditto"
 	desktopStagePrefix = ".kae-desktop-stage-"
-	desktopStageUsage  = "usage: releaseverify --desktop-stage vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app /absolute/existing-staging-directory (from repository root)"
+	// desktopStagedPrefix begins the desktop field of a staging result; the
+	// declaration reader requires it.
+	desktopStagedPrefix = "staged ZIP extracted and paired;"
+	desktopStageUsage   = "usage: releaseverify --desktop-stage vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app /absolute/existing-staging-directory (from repository root)"
 )
 
 // desktopDittoFlags drops resource forks, extended attributes, ACLs and
@@ -113,7 +116,7 @@ func verifyDesktopStage(ctx context.Context, tag, digest, archive, app, staging,
 		return result{}, err
 	}
 	got.DesktopZipSHA256 = map[string]string{name: sum}
-	got.Desktop = "staged ZIP extracted and paired; " + got.Desktop
+	got.Desktop = desktopStagedPrefix + " " + got.Desktop
 	return got, nil
 }
 

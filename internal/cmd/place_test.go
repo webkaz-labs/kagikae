@@ -754,6 +754,64 @@ func TestBareLsJSONAddsPlacesBesideAccounts(t *testing.T) {
 	}
 }
 
+func TestBareLsKeepsToolPlacesCompact(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := testAppAtHome(home, nil)
+	cwd := chdirTo(t, filepath.Join(app.Env.Home, "code", "workspace-with-shared-configuration-and-project-settings"))
+	for _, tool := range []string{"claude", "codex"} {
+		mkdirs(t, filepath.Join(cwd, "."+tool), filepath.Join(app.Env.Home, "."+tool))
+	}
+	render := func(full bool) string {
+		t.Helper()
+		code, out := captureStdout(t, func() int {
+			return runLs(t.Context(), app, commonOpts{Format: formatText, Full: full, NoColor: true})
+		})
+		mustExit(t, constants.ExitOK, code, out)
+		return out
+	}
+	section := func(out, tool string) string {
+		t.Helper()
+		_, body, found := strings.Cut(out, tool+" places:\n")
+		if !found {
+			t.Fatalf("missing %s places:\n%s", tool, out)
+		}
+		body, _, _ = strings.Cut(body, "\n\n")
+		return body
+	}
+	for _, columns := range []int{80, 120} {
+		withTerminalColumns(t, columns)
+		out := render(false)
+		for _, tool := range []string{"claude", "codex"} {
+			body := section(out, tool)
+			lines := strings.Split(body, "\n")
+			t.Logf("%s at %d columns:\n%s", tool, columns, body)
+			wantRows := 2
+			if tool == "claude" {
+				wantRows++ // The session directory is listed even if it is missing.
+			}
+			if len(lines) != wantRows+1 || strings.Join(strings.Fields(lines[0]), " ") != "# Level Path" ||
+				!strings.Contains(body, "~/code/") || !strings.Contains(body, "~/."+tool) || !strings.Contains(body, "*") {
+				t.Errorf("want one row per place, with stable numbering, effective marker and path:\n%s", body)
+			}
+			for _, line := range lines {
+				if displayWidth(line) > columns {
+					t.Errorf("line exceeds %d columns: %s", columns, line)
+				}
+			}
+		}
+	}
+	withTerminalColumns(t, 0)
+	full := render(true)
+	for _, tool := range []string{"claude", "codex"} {
+		if body := section(full, tool); !strings.Contains(body, "Source") || !strings.Contains(body, "Applies") {
+			t.Errorf("--full lost place details:\n%s", body)
+		}
+	}
+}
+
 // Every new output path — bare ls, a tool group, --current and --at, in text and
 // JSON — names places and never a credential, though the bound store holds one.
 func TestLsPlacesNeverCarryACredential(t *testing.T) {

@@ -189,6 +189,10 @@ kae ls -i claude side --current        # side の独立ホーム
 行けません）。`.claude/` と
 `.codex/` の探索規則を含む正本は [CLI.md](CLI.md#kae-ls-semantics) § kae ls Semantics です。
 
+対象を省略した `kae ls` は、ツールごとの場所を番号・レベル・パスでコンパクトに表示します。
+有効な場所の番号には `*` が付きます。端末幅に応じて長いパスの途中を省略します。
+完全なパスや取得元、モード、適用先は `kae ls --full` または `kae ls <tool>` で確認できます。
+
 場所へ移動するには `kae cd`、ファイルマネージャーで開くには `kae open` を使います。
 対象・`-s`/`-i`・選択子・`--root`・`--at N` は `kae ls` と同じで、`--current` は
 付けません（既定が現在の場所です）。`account` は場所ではないため指定できません。

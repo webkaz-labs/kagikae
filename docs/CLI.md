@@ -1265,6 +1265,11 @@ missing readings remain missing. It does not save quota history or refresh a
 credential. The flag is valid only for the exact `account` target; other targets
 are usage errors before store or provider work. Ordinary listings are unchanged.
 
+The untargeted text listing keeps each tool's places compact. The number carries
+an asterisk for an effective place. A terminal can abbreviate the middle of a
+long path. Use `kae ls --full` or `kae ls <tool>` for complete paths and place
+details. The JSON paths and `--at` numbers have the same meaning in each view.
+
 For `kae ls account --json`, a client can set `KAE_LS_GLOBAL_SELECTION=1`
 to include `global_isolated` in the same schema-v1 report. It uses the same
 loaded state as the accounts' shared `active` flags. The array contains

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
@@ -405,7 +407,7 @@ func runLs(ctx context.Context, app *App, opts commonOpts) int {
 		groups = append(groups, func() { printPinsReport(app, g.pins, color) })
 	}
 	for _, tool := range g.tools {
-		groups = append(groups, func() { printToolPlaces(app, tool, g.toolRows[tool], color) })
+		groups = append(groups, func() { printToolPlaces(app, tool, g.toolRows[tool], color, opts.Full) })
 	}
 	if g.repo != nil {
 		groups = append(groups, func() { printRepoPlaces(app, g.repo, color) })
@@ -518,7 +520,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 		if opts.Format == formatJSON {
 			return encodeJSON(toolPlacesReport{SchemaVersion: constants.SchemaVersion, Tool: tool, Places: rows})
 		}
-		printToolPlaces(app, tool, rows, colorEnabled(opts.NoColor))
+		printToolPlaces(app, tool, rows, colorEnabled(opts.NoColor), true)
 		return constants.ExitOK
 	}
 	loaded := app.readState()
@@ -565,7 +567,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 		}
 		return code
 	}
-	printToolPlaces(app, tool, rows, colorEnabled(opts.NoColor))
+	printToolPlaces(app, tool, rows, colorEnabled(opts.NoColor), true)
 	return code
 }
 
@@ -808,20 +810,56 @@ func (app *App) placePathCell(row placeRow) string {
 	return path
 }
 
-func printToolPlaces(app *App, tool string, rows []placeRow, color bool) {
+func printToolPlaces(app *App, tool string, rows []placeRow, color, full bool) {
 	if len(rows) == 0 {
 		reportf("%s places: (none — kae resolves places for %s only)", tool, placeToolList())
 		return
 	}
 	reportf("%s places:", tool)
-	table := [][]string{}
-	for _, row := range rows {
-		table = append(table, []string{
-			strconv.Itoa(row.Number), row.Kind, app.placePathCell(row), activeMark(row.InEffect, color),
-			orDash(row.Source), orDash(row.Mode), orDash(row.Account), orDash(strings.Join(row.Applies, ",")),
-		})
+	header := []string{"#", l10n.Sprintf("Level"), l10n.Sprintf("Path")}
+	if full {
+		header = append(header, l10n.Sprintf("In effect"), l10n.Sprintf("Source"), l10n.Sprintf("Mode"), l10n.Sprintf("Account"), l10n.Sprintf("Applies"))
 	}
-	printTable([]string{"#", l10n.Sprintf("Level"), l10n.Sprintf("Path"), l10n.Sprintf("In effect"), l10n.Sprintf("Source"), l10n.Sprintf("Mode"), l10n.Sprintf("Account"), l10n.Sprintf("Applies")}, table, color)
+	table := make([][]string, 0, len(rows))
+	for _, row := range rows {
+		cells := []string{strconv.Itoa(row.Number), row.Kind, app.placePathCell(row)}
+		if full {
+			cells = append(cells, activeMark(row.InEffect, color), orDash(row.Source), orDash(row.Mode),
+				orDash(row.Account), orDash(strings.Join(row.Applies, ",")))
+		} else if row.InEffect {
+			cells[0] += " " + activeMark(true, color)
+		}
+		table = append(table, cells)
+	}
+	if full {
+		printTable(header, table, color)
+		return
+	}
+	if width := terminalColumns(); width > 0 {
+		compactToolPlacePaths(header, table, width)
+	}
+	printTableLayout(header, table, color, func(width int) {
+		printStacked(header, table, color, width, false)
+	})
+}
+
+func compactToolPlacePaths(header []string, rows [][]string, width int) {
+	numberWidth, levelWidth := displayWidth(header[0]), displayWidth(header[1])
+	for _, row := range rows {
+		numberWidth = max(numberWidth, displayWidth(row[0]))
+		levelWidth = max(levelWidth, displayWidth(row[1]))
+	}
+	pathWidth := width - numberWidth - levelWidth - 4
+	if pathWidth < max(16, displayWidth(header[2])) {
+		return
+	}
+	for _, row := range rows {
+		path := row[2]
+		if total := displayWidth(path); total > pathWidth {
+			prefixWidth := pathWidth / 2
+			row[2] = ansi.TruncateWc(path, prefixWidth, "…") + ansi.TruncateLeftWc(path, total-(pathWidth-prefixWidth), "")
+		}
+	}
 }
 
 func printRepoPlaces(app *App, rows []placeRow, color bool) {

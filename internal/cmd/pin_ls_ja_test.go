@@ -172,7 +172,7 @@ func TestLsPlaceReportsInJapanese(t *testing.T) {
 	l10ntest.UseJapanese(t)
 
 	_, out := captureStdout(t, func() int {
-		printToolPlaces(app, "agy", nil, false)
+		printToolPlaces(app, "agy", nil, false, true)
 		printRepoPlaces(app, nil, false)
 		return 0
 	})
@@ -184,7 +184,7 @@ func TestLsPlaceReportsInJapanese(t *testing.T) {
 
 	rows := []placeRow{{Number: 1, Kind: "user", Path: "/home/x/.claude", Exists: false, InEffect: true, Source: "env", Mode: "isolated", Account: "main"}}
 	_, out = captureStdout(t, func() int {
-		printToolPlaces(app, "claude", rows, false)
+		printToolPlaces(app, "claude", rows, false, true)
 		printRepoPlaces(app, rows, false)
 		printKaePlaces(app, rows, false)
 		return 0

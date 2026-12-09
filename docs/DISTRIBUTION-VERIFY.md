@@ -99,19 +99,25 @@ attestation and Packslip verification in that run's private directory. Run on
 macOS from the repository root.
 
 The command copies the archive and the app once into a new owner-only
-directory. Files open without following links, and the app is read through
-`os.Root`, so reads stay inside it even if an entry changes during the copy.
-Links, FIFOs and other non-regular entries are refused, and the copy stops past
-20,000 entries or 1 GiB. Only
-those copies are read afterwards. The archive copy must match
+directory. The app is read through `os.Root`, so reads stay inside it even if
+an entry changes during the copy. Files open without following links or
+blocking, so an entry that has become a FIFO is refused, not waited on. Each
+source is checked as found, before the copy: links and other non-regular
+entries are refused, and every file and directory must belong to the current
+user, without group/other write or set-id bits. Helpers must also be
+owner-executable, non-empty and within `bundlehelper`'s size bounds: 128 MiB
+for `kae`, 16 MiB for the others. Copies keep the source mode. The copy stops
+past 20,000 entries or 1 GiB, and only those copies are read afterwards. The archive copy must match
 `ARCHIVE_SHA256` before the shared archive reader extracts `kae` from the
 exact member set. Those bytes and the app copy then go to
 `desktop/native/index/verify-bundle.sh --public X.Y.Z`, which requires:
 
 - only the `codex-index-reader` and `kae` helpers, plus the optional
   `kagikae-topic-helper`
-- each helper a regular executable that passes `codesign --verify --strict`,
-  and the bundle passing `codesign --verify --deep --strict`
+- each helper a regular file meeting the owner, mode and size rules above,
+  checked before codesign
+- each helper passing `codesign --verify --strict`, and the bundle passing
+  `codesign --verify --deep --strict`
 - the main executable to contain each helper's SHA-256 as a byte literal
 - the bundled `kae` to equal the archive bytes
 - `CFBundleShortVersionString` to be the release version
@@ -127,17 +133,22 @@ accepted. `desktop/native/index/build.sh` runs the same script without
 JSON `status` follows the release verifier above. A success `desktop` field
 begins with `consistency only:` and restates this scope.
 
-`go test ./scripts/releaseverify -run TestDesktopPair` builds synthetic signed
+`go test ./scripts/releaseverify -run TestDesktop` builds synthetic signed
 bundles with the Apple SDK. It checks the paired case and these refusals:
 
 - a missing, different or unexpected helper, or a missing digest literal
-- a symlinked helper, helper directory or app, and a FIFO
+- a symlinked helper, helper directory or app, and a FIFO, including one opened
+  directly
+- a group-writable, set-id, non-executable or oversized helper and a
+  group-writable directory, both at the copy and in the bundle script alone
 - local install keys and another version
 - a helper changed after signing
-- an archive that differs from the digest, another platform's archive and a
+- an archive that differs from the digest, an archive and manifest replaced
+  together after the digest was captured, another platform's archive and a
   malformed digest
 
-It skips without macOS and the SDK.
+It skips when `xcrun --sdk macosx --show-sdk-path` names no SDK directory;
+with an SDK, fixture build failures fail the test.
 
 ## Ownership
 

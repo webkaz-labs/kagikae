@@ -11,9 +11,27 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 const desktopTag = "v0.25.0"
+
+// desktopSDK skips without macOS or an installed macOS SDK; once the SDK is
+// present, fixture build failures are fatal.
+func desktopSDK(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("the Desktop app check requires macOS")
+	}
+	out, err := exec.Command("xcrun", "--sdk", "macosx", "--show-sdk-path").Output()
+	sdk := strings.TrimSpace(string(out))
+	if err != nil || sdk == "" {
+		t.Skip("synthetic app fixtures require the macOS SDK")
+	}
+	if info, err := os.Stat(sdk); err != nil || !info.IsDir() {
+		t.Skip("synthetic app fixtures require the macOS SDK")
+	}
+}
 
 // desktopMachO compiles and ad-hoc signs a synthetic executable whose bytes
 // carry the given strings. The fixtures never run.
@@ -59,6 +77,73 @@ func desktopPlist(version string, extra string) string {
 `
 }
 
+func desktopWrite(t *testing.T, path string, data []byte, mode os.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(path, data, mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func desktopDigest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
+
+// desktopFixture holds executables compiled once per test run.
+type desktopFixture struct {
+	repo, verifier           string
+	kae, other, index        []byte
+	mainLinked, mainUnlinked []byte
+}
+
+func newDesktopFixture(t *testing.T) desktopFixture {
+	t.Helper()
+	desktopSDK(t)
+	repo, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := desktopFixture{repo: repo, verifier: filepath.Join(repo, desktopBundleVerifier)}
+	// Reading the script makes it an input of the Go test cache.
+	if _, err := os.ReadFile(f.verifier); err != nil {
+		t.Fatal(err)
+	}
+	tools := t.TempDir()
+	f.kae = desktopMachO(t, filepath.Join(tools, "kae"), "synthetic kae fixture")
+	f.other = desktopMachO(t, filepath.Join(tools, "other"), "synthetic other kae fixture")
+	f.index = desktopMachO(t, filepath.Join(tools, "index"), "synthetic index fixture")
+	f.mainLinked = desktopMachO(t, filepath.Join(tools, "linked"), desktopDigest(f.index), desktopDigest(f.kae))
+	f.mainUnlinked = desktopMachO(t, filepath.Join(tools, "unlinked"), desktopDigest(f.index))
+	return f
+}
+
+// app writes and signs a bundle under root; change runs before signing.
+func (f desktopFixture) app(t *testing.T, root, plist, version string, unlinked bool, change func(app string)) string {
+	t.Helper()
+	app := filepath.Join(root, "kagikae.app")
+	for _, dir := range []string{"Contents/MacOS", "Contents/Helpers"} {
+		if err := os.MkdirAll(filepath.Join(app, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if version == "" {
+		version = desktopTag[1:]
+	}
+	desktopWrite(t, filepath.Join(app, "Contents/Info.plist"), []byte(desktopPlist(version, plist)), 0o644)
+	desktopWrite(t, filepath.Join(app, "Contents/Helpers/kae"), f.kae, 0o755)
+	desktopWrite(t, filepath.Join(app, "Contents/Helpers/codex-index-reader"), f.index, 0o755)
+	main := f.mainLinked
+	if unlinked {
+		main = f.mainUnlinked
+	}
+	desktopWrite(t, filepath.Join(app, "Contents/MacOS/kagikae"), main, 0o755)
+	if change != nil {
+		change(app)
+	}
+	desktopRun(t, "/usr/bin/codesign", "--force", "--sign", "-", app)
+	return app
+}
+
 type desktopCase struct {
 	name string
 	// app changes the bundle before signing; after changes it once signed.
@@ -69,36 +154,26 @@ type desktopCase struct {
 	archive  []byte
 	unlinked bool
 	tamper   bool
+	// replace rewrites the archive and its manifest after the digest is captured.
+	replace bool
 	// other names another archive; digest replaces the verified digest.
 	other, digest string
 	want          string
 }
 
 // Contract: from private snapshots of an archive matching a verified digest and
-// a link-free app, the Desktop pairing check accepts only a bundle whose kae
-// helper is the archive's exact binary, whose main executable contains each
+// an owned, link-free app, the Desktop pairing check accepts only a bundle
+// whose kae helper is the archive's exact binary, whose helpers meet the
+// runtime owner, mode and size rules, whose main executable contains each
 // helper's SHA-256 literal, with the release version and no local install
 // metadata.
 func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("the Desktop app check requires macOS")
-	}
-	if _, err := exec.LookPath("xcrun"); err != nil {
-		t.Skip("synthetic app fixtures require the Apple SDK")
-	}
-	repo, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tools := t.TempDir()
-	kae := desktopMachO(t, filepath.Join(tools, "kae"), "synthetic kae fixture")
-	other := desktopMachO(t, filepath.Join(tools, "other"), "synthetic other kae fixture")
-	index := desktopMachO(t, filepath.Join(tools, "index"), "synthetic index fixture")
-	digest := func(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
-	write := func(t *testing.T, path string, data []byte, mode os.FileMode) {
-		t.Helper()
-		if err := os.WriteFile(path, data, mode); err != nil {
-			t.Fatal(err)
+	f := newDesktopFixture(t)
+	chmod := func(rel string, mode os.FileMode) func(*testing.T, string) {
+		return func(t *testing.T, app string) {
+			if err := os.Chmod(filepath.Join(app, rel), mode); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	for _, tc := range []desktopCase{
@@ -106,7 +181,7 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 		{name: "absent kae helper", app: func(t *testing.T, app string) {
 			_ = os.Remove(filepath.Join(app, "Contents/Helpers/kae"))
 		}, want: "missing bundle helper: kae"},
-		{name: "different CLI bytes", archive: other, want: "differs from the paired CLI"},
+		{name: "different CLI bytes", archive: f.other, want: "differs from the paired CLI"},
 		{name: "unlinked kae digest", unlinked: true, want: "main executable does not contain the SHA-256 literal of kae"},
 		// Staging copies no links, including ones codesign accepts inside the bundle.
 		{name: "symlinked kae helper", app: func(t *testing.T, app string) {
@@ -140,44 +215,35 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, want: "app snapshot: entry is not a regular file or directory: Contents/Helpers"},
+		// Signatures do not seal file modes, so these originals stay signed.
+		{name: "group-writable helper", after: chmod("Contents/Helpers/kae", 0o775), want: "app snapshot: file owner or mode is unsafe: Contents/Helpers/kae"},
+		{name: "set-id helper", after: chmod("Contents/Helpers/codex-index-reader", 0o755|os.ModeSetuid), want: "app snapshot: file owner or mode is unsafe: Contents/Helpers/codex-index-reader"},
+		{name: "helper without owner execute", after: chmod("Contents/Helpers/codex-index-reader", 0o644), want: "app snapshot: helper mode or size is unsafe: Contents/Helpers/codex-index-reader"},
+		{name: "group-writable directory", after: chmod("Contents/Helpers", 0o775), want: "app snapshot: directory owner or mode is unsafe: Contents/Helpers"},
+		{name: "oversized helper", after: func(t *testing.T, app string) {
+			desktopWrite(t, filepath.Join(app, "Contents/Helpers/kagikae-topic-helper"), make([]byte, 16<<20+1), 0o755)
+		}, want: "app snapshot: helper mode or size is unsafe: Contents/Helpers/kagikae-topic-helper"},
 		{name: "unexpected helper", app: func(t *testing.T, app string) {
-			write(t, filepath.Join(app, "Contents/Helpers/extra"), index, 0o755)
+			desktopWrite(t, filepath.Join(app, "Contents/Helpers/extra"), f.index, 0o755)
 		}, want: "unexpected bundle helper: extra"},
 		{name: "local install metadata", plist: "<key>KagikaeLocalInstall</key><true/>\n", want: "KagikaeLocalInstall"},
 		{name: "build machine root", plist: "<key>KagikaeXDGDataHome</key><string>/Users/fixture/data</string>\n", want: "KagikaeXDGDataHome"},
 		{name: "version mismatch", version: "0.24.0", want: "does not match the CLI release 0.25.0"},
 		{name: "helper changed after signing", after: func(t *testing.T, app string) {
-			write(t, filepath.Join(app, "Contents/Helpers/kae"), other, 0o755)
+			desktopWrite(t, filepath.Join(app, "Contents/Helpers/kae"), f.other, 0o755)
 		}, want: "nested code is modified"},
 		{name: "archive differs from the verified digest", tamper: true, want: "archive SHA-256 does not match the verified release digest"},
+		{name: "archive and manifest replaced after the digest", replace: true, want: "archive SHA-256 does not match the verified release digest"},
 		{name: "another platform archive", other: "linux", want: "expected the kae_0.25.0_darwin_arm64.tar.gz archive"},
 		{name: "malformed digest", digest: "ABC", want: "64 lowercase hex"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
-			app := filepath.Join(root, "kagikae.app")
-			for _, dir := range []string{"Contents/MacOS", "Contents/Helpers"} {
-				if err := os.MkdirAll(filepath.Join(app, dir), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			version := tc.version
-			if version == "" {
-				version = desktopTag[1:]
-			}
-			write(t, filepath.Join(app, "Contents/Info.plist"), []byte(desktopPlist(version, tc.plist)), 0o644)
-			write(t, filepath.Join(app, "Contents/Helpers/kae"), kae, 0o755)
-			write(t, filepath.Join(app, "Contents/Helpers/codex-index-reader"), index, 0o755)
-			linked := []string{digest(index)}
-			if !tc.unlinked {
-				linked = append(linked, digest(kae))
-			}
-			// The bundle signature covers the main executable.
-			write(t, filepath.Join(app, "Contents/MacOS/kagikae"), desktopMachO(t, filepath.Join(root, "main"), linked...), 0o755)
+			var change func(string)
 			if tc.app != nil {
-				tc.app(t, app)
+				change = func(app string) { tc.app(t, app) }
 			}
-			desktopRun(t, "/usr/bin/codesign", "--force", "--sign", "-", app)
+			app := f.app(t, root, tc.plist, tc.version, tc.unlinked, change)
 			if tc.after != nil {
 				tc.after(t, app)
 			}
@@ -185,7 +251,7 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 			if err := os.Mkdir(assets, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			payload := kae
+			payload := f.kae
 			if tc.archive != nil {
 				payload = tc.archive
 			}
@@ -195,25 +261,29 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			sum := digest(verified)
+			sum := desktopDigest(verified)
 			if tc.digest != "" {
 				sum = tc.digest
+			}
+			if tc.replace {
+				// A consistent new archive and manifest still differ from the captured digest.
+				fixtureArchives(t, assets, desktopTag, "", f.other)
 			}
 			if tc.other != "" {
 				archive = filepath.Join(assets, archiveName(desktopTag, tc.other, "amd64"))
 			}
 			if tc.tamper {
-				f, err := os.OpenFile(archive, os.O_APPEND|os.O_WRONLY, 0)
+				file, err := os.OpenFile(archive, os.O_APPEND|os.O_WRONLY, 0)
 				if err != nil {
 					t.Fatal(err)
 				}
-				_, _ = f.WriteString("x")
-				_ = f.Close()
+				_, _ = file.WriteString("x")
+				_ = file.Close()
 			}
 			run := func(name string, args, env []string, cwd string) (string, error) {
 				return commandContext(context.Background(), name, args, env, cwd)
 			}
-			got, err := verifyDesktopPair(desktopTag, sum, archive, app, repo, run)
+			got, err := verifyDesktopPair(desktopTag, sum, archive, app, f.repo, run)
 			if tc.name == "paired bundle" {
 				if err != nil || got.Status != "success" || !strings.HasPrefix(got.Desktop, "consistency only:") || got.ArchiveSHA256[archiveName(desktopTag, "darwin", "arm64")] != sum {
 					t.Fatalf("paired bundle refused: %+v, %v", got, err)
@@ -225,5 +295,76 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 				t.Fatalf("want refusal containing %q, got %+v, %v", tc.want, got, err)
 			}
 		})
+	}
+}
+
+// Contract: the bundle script itself refuses helpers that bundlehelper.Verify
+// would refuse at runtime, so a snapshot cannot pass an unsafe helper.
+func TestDesktopBundleScriptRefusesUnsafeHelpers(t *testing.T) {
+	f := newDesktopFixture(t)
+	binary := filepath.Join(t.TempDir(), "kae")
+	desktopWrite(t, binary, f.kae, 0o700)
+	for _, tc := range []struct {
+		name   string
+		helper string
+		mode   os.FileMode
+		data   []byte
+	}{
+		{name: "safe", helper: "kae", mode: 0o755},
+		{name: "group-writable", helper: "kae", mode: 0o775},
+		{name: "other-writable", helper: "codex-index-reader", mode: 0o757},
+		{name: "set-id", helper: "kae", mode: 0o755 | os.ModeSetgid},
+		{name: "not owner-executable", helper: "codex-index-reader", mode: 0o655},
+		{name: "oversized", helper: "kagikae-topic-helper", mode: 0o755, data: make([]byte, 16<<20+1)},
+		{name: "empty", helper: "kagikae-topic-helper", mode: 0o755, data: []byte{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := f.app(t, t.TempDir(), "", "", false, nil)
+			helper := filepath.Join(app, "Contents/Helpers", tc.helper)
+			if tc.data != nil {
+				// Written after signing: the helper checks run before codesign.
+				desktopWrite(t, helper, tc.data, 0o755)
+			}
+			if err := os.Chmod(helper, tc.mode); err != nil {
+				t.Fatal(err)
+			}
+			out, err := exec.Command("bash", f.verifier, "--public", desktopTag[1:], app, binary).CombinedOutput()
+			if tc.name == "safe" {
+				if err != nil {
+					t.Fatalf("safe bundle refused: %v\n%s", err, out)
+				}
+				return
+			}
+			want := "bundle helper owner, mode or size is unsafe: " + tc.helper
+			if err == nil || !strings.Contains(string(out), want) {
+				t.Fatalf("want %q, got %v\n%s", want, err, out)
+			}
+		})
+	}
+}
+
+// Contract: an entry that is a FIFO when opened is refused without waiting for
+// a writer.
+func TestDesktopSnapshotDoesNotBlockOnFIFO(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the Desktop app check requires macOS")
+	}
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "archive")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		b := &desktopStageBudget{bytes: 1 << 20, entries: 10}
+		done <- b.copyFile(fifo, filepath.Join(dir, "copy"))
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Fatalf("FIFO accepted: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("copy blocked on a FIFO")
 	}
 }

@@ -122,8 +122,12 @@ func verifyDesktopPair(tag, digest, archive, app, repo string, run commandFunc) 
 	}, nil
 }
 
-// desktopStageBudget copies regular files and directories only. Links and other
-// entry types are refused, and each file is opened without following links.
+// desktopStageBudget copies regular files and directories only. Each source
+// is checked as found, before the copy can change its owner or mode: it must
+// belong to the current user and not be group/other writable or set-id. Files
+// open without following links and without blocking, so an entry replaced by a
+// FIFO is refused rather than waited on. Helpers also meet bundlehelper.Verify's
+// owner-execute and size rules.
 type desktopStageBudget struct {
 	bytes   int64
 	entries int
@@ -154,29 +158,56 @@ func (b *desktopStageBudget) copyTree(src, dst string) error {
 			if b.entries--; b.entries < 0 {
 				return errors.New("too many entries")
 			}
-			return os.Mkdir(target, 0o755)
+			info, err := root.Lstat(rel)
+			if err != nil {
+				return err
+			}
+			if !info.IsDir() || !desktopOwned(info) {
+				return fmt.Errorf("directory owner or mode is unsafe: %s", rel)
+			}
+			// Owner access lets the copy fill and later remove the directory.
+			return os.Mkdir(target, info.Mode().Perm()|0o700)
 		case entry.Type().IsRegular():
-			in, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+			in, err := root.OpenFile(rel, desktopOpenFlags, 0)
 			if err != nil {
 				return err
 			}
 			defer in.Close()
-			return b.copyOpen(in, target)
+			return b.copyOpen(in, target, rel, desktopHelperLimit(rel))
 		}
 		return fmt.Errorf("entry is not a regular file or directory: %s", rel)
 	})
 }
 
+const desktopOpenFlags = os.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
+
+// desktopHelperLimit returns bundlehelper's size bound for a helper, or 0.
+func desktopHelperLimit(rel string) int64 {
+	switch rel {
+	case "Contents/Helpers/kae":
+		return 128 << 20
+	}
+	if strings.HasPrefix(rel, "Contents/Helpers/") {
+		return 16 << 20
+	}
+	return 0
+}
+
+func desktopOwned(info fs.FileInfo) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && stat.Uid == uint32(os.Getuid()) && info.Mode()&(fs.ModeSetuid|fs.ModeSetgid) == 0 && info.Mode().Perm()&0o022 == 0
+}
+
 func (b *desktopStageBudget) copyFile(src, dst string) error {
-	in, err := os.OpenFile(src, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	in, err := os.OpenFile(src, desktopOpenFlags, 0)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	return b.copyOpen(in, dst)
+	return b.copyOpen(in, dst, filepath.Base(src), 0)
 }
 
-func (b *desktopStageBudget) copyOpen(in *os.File, dst string) error {
+func (b *desktopStageBudget) copyOpen(in *os.File, dst, name string, helperLimit int64) error {
 	if b.entries--; b.entries < 0 {
 		return errors.New("too many entries")
 	}
@@ -185,13 +216,23 @@ func (b *desktopStageBudget) copyOpen(in *os.File, dst string) error {
 		return err
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("not a regular file: %s", filepath.Base(in.Name()))
+		return fmt.Errorf("not a regular file: %s", name)
 	}
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm()&^0o022|0o600)
+	if !desktopOwned(info) {
+		return fmt.Errorf("file owner or mode is unsafe: %s", name)
+	}
+	if helperLimit > 0 && (info.Mode().Perm()&0o100 == 0 || info.Size() <= 0 || info.Size() > helperLimit) {
+		return fmt.Errorf("helper mode or size is unsafe: %s", name)
+	}
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
 	n, err := io.Copy(out, io.LimitReader(in, b.bytes+1))
+	if err == nil {
+		// Keep the source mode exactly so the bundle check sees it.
+		err = out.Chmod(info.Mode().Perm())
+	}
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
@@ -200,6 +241,9 @@ func (b *desktopStageBudget) copyOpen(in *os.File, dst string) error {
 	}
 	if b.bytes -= n; b.bytes < 0 {
 		return errors.New("input too large")
+	}
+	if n != info.Size() {
+		return fmt.Errorf("file changed while copied: %s", name)
 	}
 	return nil
 }

@@ -60,14 +60,13 @@ executable="$bundle/Contents/MacOS/$executable_name"
 if [[ -L "$executable" || ! -f "$executable" ]]; then
   refuse 'missing or symlinked main executable'
 fi
-/usr/bin/codesign --verify --deep --strict "$bundle"
-
 require_digest_literal() {
   if ! LC_ALL=C /usr/bin/grep -aFq -- "$1" "$executable"; then
     refuse "main executable does not contain the SHA-256 literal of $2"
   fi
 }
 
+owner="$(/usr/bin/id -u)"
 found_index=false
 found_kae=false
 shopt -s nullglob dotglob
@@ -79,9 +78,26 @@ for helper in "$bundle/Contents/Helpers/"*; do
     kae) found_kae=true ;;
     *) refuse "unexpected bundle helper: $name" ;;
   esac
-  if [[ -L "$helper" || ! -f "$helper" || ! -x "$helper" ]]; then
+  if [[ -L "$helper" || ! -f "$helper" ]]; then
     refuse "bundle helper is not a regular executable: $name"
   fi
+  # Match bundlehelper.Verify: owned, owner-executable, not group/other
+  # writable, no set-id bits, and within the runtime size bound.
+  read -r helper_uid helper_mode helper_size < <(/usr/bin/stat -f '%u %p %z' -- "$helper")
+  helper_limit=$((16 << 20))
+  if [[ "$name" == kae ]]; then
+    helper_limit=$((128 << 20))
+  fi
+  unsafe=$(((8#$helper_mode & 8#100) == 0 || (8#$helper_mode & 8#6022) != 0 ||
+    helper_size <= 0 || helper_size > helper_limit))
+  if [[ "$helper_uid" != "$owner" || "$unsafe" != 0 ]]; then
+    refuse "bundle helper owner, mode or size is unsafe: $name"
+  fi
+done
+# After the metadata checks, so an unsafe helper is reported before codesign.
+/usr/bin/codesign --verify --deep --strict "$bundle"
+for helper in "$bundle/Contents/Helpers/"*; do
+  name="${helper##*/}"
   /usr/bin/codesign --verify --strict "$helper"
   sha_line="$(/usr/bin/shasum -a 256 "$helper")"
   helper_digest="${sha_line%% *}"

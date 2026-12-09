@@ -316,35 +316,97 @@ func TestOrdinaryCodexPrepareKeepsMatchingApproval(t *testing.T) {
 		}
 	})
 
-	t.Run("busy capture lock is reported without Chrome", func(t *testing.T) {
-		p := setup(t)
-		var writer *lock.Lock
-		p.app.backendForTest = approvalGetObserver{Backend: testBackend(t, p.app), key: p.ordinary.key, onGet: func() {
-			if writer == nil {
-				var err error
-				if writer, err = lock.Acquire(p.app.Paths.LocksDir(), lockNameState); err != nil {
-					t.Fatal(err)
+	// A busy capture or state lock, before the target check or during reuse, is
+	// reported as lock_busy without Chrome and leaves the approval in place.
+	for _, tc := range []struct {
+		name, lock, action string
+		atReuse            bool
+	}{
+		{name: "state lock before the target check", lock: lockNameState, action: constants.ReloginPrepare},
+		{name: "capture lock before the target check", lock: constants.ToolCodex, action: constants.ReloginPrepare},
+		{name: "state lock before the apply check", lock: lockNameState, action: constants.ReloginApply},
+		{name: "state lock during reuse", lock: lockNameState, action: constants.ReloginPrepare, atReuse: true},
+		{name: "capture lock during reuse", lock: constants.ToolCodex, action: constants.ReloginPrepare, atReuse: true},
+	} {
+		t.Run("busy "+tc.name, func(t *testing.T) {
+			p := setup(t)
+			var writer *lock.Lock
+			hold := func() {
+				if writer == nil {
+					var err error
+					if writer, err = lock.Acquire(p.app.Paths.LocksDir(), tc.lock); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
-		}}
-		t.Cleanup(func() {
-			if writer != nil {
-				writer.Release()
+			t.Cleanup(func() {
+				if writer != nil {
+					writer.Release()
+				}
+			})
+			if tc.atReuse {
+				p.app.backendForTest = approvalGetObserver{Backend: testBackend(t, p.app), onGet: func(key string) {
+					if key == p.ordinary.key {
+						hold()
+					}
+				}}
+			} else {
+				hold()
+			}
+			_, err := p.app.ordinaryCodexBrowserLogin(t.Context(), "main", tc.action, func(context.Context, string) (managedBrowserCredential, error) {
+				t.Fatal("a busy lock started a new approval")
+				return managedBrowserCredential{}, nil
+			})
+			if exitOf(err) != constants.ExitLockBusy {
+				t.Fatalf("err = %v, want lock_busy", err)
+			}
+			writer.Release()
+			writer = nil
+			if got, _, err := p.ordinary.backend.Get(t.Context(), p.ordinary.key); err != nil || !bytes.Equal(got, p.raw) {
+				t.Fatalf("the approval changed, err = %v", err)
 			}
 		})
-		_, err := p.app.ordinaryCodexBrowserLogin(t.Context(), "main", constants.ReloginPrepare, func(context.Context, string) (managedBrowserCredential, error) {
-			t.Fatal("a busy lock started a new approval")
-			return managedBrowserCredential{}, nil
+	}
+
+	// The deadline and the Chrome review are checked after the capture read, so
+	// a change during that read cannot return the earlier approval's ID.
+	for _, tc := range []struct {
+		name   string
+		change func(p prepared)
+	}{
+		{name: "clock passes the deadline", change: func(p prepared) {
+			expired := p.pending.ExpiresAt
+			p.app.Now = func() time.Time { return expired }
+		}},
+		{name: "Chrome profile mapping changes", change: func(p prepared) {
+			if err := os.WriteFile(p.app.ConfigPath, []byte(strings.Replace(fixtureMappedChromeConfig, "Profile 2", "Profile 3", 1)), 0o600); err != nil {
+				panic(err)
+			}
+		}},
+	} {
+		t.Run(tc.name+" during the capture read", func(t *testing.T) {
+			p := setup(t)
+			capture := account.SecretRef(constants.ToolCodex, "main", "auth")
+			armed, changed := false, false
+			p.app.backendForTest = approvalGetObserver{Backend: testBackend(t, p.app), onGet: func(key string) {
+				switch {
+				case key == p.ordinary.key:
+					armed = true
+				case key == capture && armed && !changed:
+					changed = true
+					tc.change(p)
+				}
+			}}
+			// Reaching the browser stage shows that the intentional prepare took over.
+			errNewApproval := errors.New("fixture: new approval requested")
+			report, err := p.app.ordinaryCodexBrowserLogin(t.Context(), "main", constants.ReloginPrepare, func(context.Context, string) (managedBrowserCredential, error) {
+				return managedBrowserCredential{}, errNewApproval
+			})
+			if !changed || !errors.Is(err, errNewApproval) || report.PreparedID != "" || report.retained {
+				t.Fatalf("a change during the capture read returned the earlier approval, report = %+v, err = %v", report, err)
+			}
 		})
-		if exitOf(err) != constants.ExitLockBusy {
-			t.Fatalf("err = %v, want lock_busy", err)
-		}
-		writer.Release()
-		writer = nil
-		if got, _, err := p.ordinary.backend.Get(t.Context(), p.ordinary.key); err != nil || !bytes.Equal(got, p.raw) {
-			t.Fatalf("the approval changed, err = %v", err)
-		}
-	})
+	}
 
 	for _, tc := range []struct {
 		name   string
@@ -439,14 +501,11 @@ func reviewOrdinaryCodexChromeForTest(t *testing.T, app *App) {
 
 type approvalGetObserver struct {
 	secret.Backend
-	key   string
-	onGet func()
+	onGet func(key string)
 }
 
 func (b approvalGetObserver) Get(ctx context.Context, key string) ([]byte, bool, error) {
-	if key == b.key {
-		b.onGet()
-	}
+	b.onGet(key)
 	return b.Backend.Get(ctx, key)
 }
 

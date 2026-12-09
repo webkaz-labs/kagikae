@@ -209,10 +209,10 @@ provider adapter and the verified official route where they cover the operation.
    Extend the existing re-login target resolution across preview, apply and
    maintenance preflight. Exercise a single resolvable store, distinct valid
    stores, identity mismatch and a target that changes before apply. Quota
-   projection and re-login target work can run in parallel. Extend
-   `quota pick --explain` for [launch candidates](PRODUCT.md#quota-candidates-for-the-next-launch).
-   Verify five-hour applicability before admitting weekly-only Codex, and
-   compare reasons and next-check times through CLI and Native. Codex 0.174.0
+   projection and re-login target work can run in parallel. Use the
+   [watch launch candidates](CLI.md#watch-launch-candidates) in Native details
+   and compare reasons and next-check times with `quota pick --explain`.
+   Verify five-hour applicability before admitting weekly-only Codex. Codex 0.174.0
    reports optional windows without stating that an absent one does not apply
    ([CLI.md](CLI.md) § kae quota Semantics). Admitting these accounts needs an
    upstream field or contract for this.

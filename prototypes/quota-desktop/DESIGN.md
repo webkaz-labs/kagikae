@@ -85,6 +85,9 @@ Acceptance checks:
   Below 100%, a known future reset shows a compact, muted countdown beside
   its period for every account, including inactive accounts and previous readings.
   The quota tooltip and account detail show the exact reset time.
+  A small play outline beside an account name marks the CLI’s advisory candidate
+  for the next launch. Account details show the reason, check time and any known
+  recheck time. The mark expires at the deadline supplied by the watch.
   The clock shows the next eligible estimate across the filtered list.
   Per-period forecasts are available in the account's expanded evidence and
   accessibility description.

@@ -3670,6 +3670,42 @@ the verified login Keychain so the managed client can read its selected item
 while the normal Claude home keeps its own files. See
 [Quota collection](SECURITY.md#quota-collection).
 
+### Watch launch candidates
+
+Set `KAE_QUOTA_LAUNCH_CANDIDATES=1` on the regular
+`kae quota watch --include-local-usage --json` stream to receive an optional
+`launch_candidates` object on complete snapshots, including stdin refreshes.
+Baseline snapshots, other watch modes and evaluations affected by a clock
+rollback omit it. This schema-version-1 projection uses the watch inventory
+and quota evidence already read for the snapshot. It adds no provider request
+or credential read.
+
+- `evaluated_at` is the UTC time when the watch evaluates advice. `tools` is an
+  array in canonical tool order for Claude and Codex registrations.
+- Each tool entry contains `tool`, the pick `status`, optional `recheck_at` and
+  `recheck_timing`, and `accounts` in account-name order. Ranking, reasons and
+  recheck times follow `kae quota pick --explain`.
+- Each account entry contains `account`, `quota_generation` when the capture date
+  is known, `eligible`, `reason`, `source`, and the evaluated `windows` in the
+  pick's window format. It includes `observed_at` when the observation or record
+  is dated, and the applicable pick details `required_windows`,
+  `limiting_window`, `recheck_at` and `min_remaining_percent`. An eligible
+  account includes `valid_until`. Expire the affirmative decision at that
+  timestamp, which is the earliest of the observation freshness boundary, its
+  required window resets and any known saved re-login deadline. Timestamps are
+  UTC RFC3339Nano. The corresponding snapshot account carries the same
+  `quota_generation` when known. Consumers match the account and capture
+  generation before using its advice.
+
+The evidence can differ from the displayed reading or a separate read-only
+pick. A live watch can evaluate an accepted new response at its response time.
+Both paths use the primary observation, including generation-checked stored
+provider observations when eligible. Previous periods, secondary display
+readings and retained forecast rows supply no new eligibility evidence. An
+unrecovered HTTP 401 from the watch blocks the account. The `selected` reason
+identifies the advisory default. All accounts with
+`eligible: true` remain available for the caller's own policy.
+
 ### Conditional forecasts
 
 `KAE_QUOTA_FORECAST_TREND=1` opts a `quota watch --include-local-usage --json`

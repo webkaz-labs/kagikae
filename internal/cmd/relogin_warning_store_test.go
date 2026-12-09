@@ -166,7 +166,12 @@ func TestQuotaWatchAccountDecisionsOptIn(t *testing.T) {
 			if got := snapshot.Accounts[0].ReloginWarningStore; got != tc.want {
 				t.Fatalf("store = %q, want %q: %s", got, tc.want, out)
 			}
-			if (snapshot.GlobalSelection == nil) != (tc.sel == nil) || tc.sel != nil && !slices.Equal(*snapshot.GlobalSelection, *tc.sel) {
+			var wantSelection *[]globalSelection
+			if tc.env == "1" {
+				wantSelection = selected
+			}
+			if (snapshot.GlobalSelection == nil) != (wantSelection == nil) ||
+				wantSelection != nil && !slices.Equal(*snapshot.GlobalSelection, *wantSelection) {
 				t.Fatalf("selection = %+v, want %+v: %s", snapshot.GlobalSelection, wantSelection, out)
 			}
 		})

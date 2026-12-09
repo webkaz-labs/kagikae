@@ -113,9 +113,9 @@ func (h *QuotaHandoff) startWatch(binary string, withRefresh bool, args ...strin
 			strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeLoginReasonEnv) ||
 			strings.EqualFold(name, claudeStatuslineLineageEnv) || strings.EqualFold(name, claudeStatuslineHistoryEnv) || strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, quotaManagedServerEnv) ||
 			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv) || strings.EqualFold(name, quotaAppServerReceiptEnv) ||
-			strings.EqualFold(name, reloginWarningStoreEnv)
+			strings.EqualFold(name, accountDecisionsEnv)
 	})
-	cmd.Env = append(env, localUsageRecordedAtEnv, reloginWarningStoreEnv+"=1")
+	cmd.Env = append(env, localUsageRecordedAtEnv, accountDecisionsEnv+"=1")
 	if slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaAppServerReceiptEnv+"=1",
 			quotaOverviewHistoryEnv+"=1", quotaRoughForecastEnv+"=1", quotaPreviousPeriodsEnv+"=1", quotaPreviousProjectionEnv+"=1",

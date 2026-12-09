@@ -43,7 +43,7 @@ func TestAccountReadOptsIntoNativeProjections(t *testing.T) {
 	t.Setenv("KAE_LOCAL_USAGE_RECORDED_AT", "0")
 	t.Setenv("KAE_QUOTA_APP_SERVER_RECEIPT", "0")
 	t.Setenv("KAE_LS_GLOBAL_SELECTION", "0")
-	t.Setenv("KAE_RELOGIN_WARNING_STORE", "0")
+	t.Setenv("KAE_ACCOUNT_DECISIONS", "0")
 	t.Setenv("KAE_QUOTA_OVERVIEW_HISTORY", "0")
 	binary, err := os.Executable()
 	if err != nil {

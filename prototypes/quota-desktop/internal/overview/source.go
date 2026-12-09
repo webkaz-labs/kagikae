@@ -41,10 +41,11 @@ func decode(raw []byte) ([]Account, error) {
 
 func decodeAccountInventory(raw []byte) (accountResult, error) {
 	var report struct {
-		Schema   int             `json:"schema_version"`
-		Accounts []Account       `json:"accounts"`
-		Isolated json.RawMessage `json:"global_isolated"`
-		Shared   json.RawMessage `json:"shared_claude_usage"`
+		Schema    int                `json:"schema_version"`
+		Accounts  []Account          `json:"accounts"`
+		Isolated  json.RawMessage    `json:"global_isolated"`
+		Selection *[]globalSelection `json:"global_selection"`
+		Shared    json.RawMessage    `json:"shared_claude_usage"`
 	}
 	if len(raw) > 1<<20 || json.Unmarshal(raw, &report) != nil || report.Schema != 1 || report.Accounts == nil {
 		return accountResult{}, errRead
@@ -105,6 +106,15 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 			u.validateRecordTime(a.Tool, now)
 		}
 		a.QuotaPreviousPeriods = a.QuotaPreviousPeriods.checked(a.Tool, a.QuotaGeneration.Time, a.Usage, now, a.QuotaPreviousPeriodsProjected)
+	}
+	if report.Selection != nil {
+		index, ok := indexGlobalSelections(*report.Selection, accountKeys(report.Accounts, func(a Account) [2]string { return [2]string{a.Tool, a.Name} }))
+		if !ok {
+			return accountResult{}, errRead
+		}
+		for i := range report.Accounts {
+			report.Accounts[i].setCLISelection(index)
+		}
 	}
 	result := accountResult{accounts: report.Accounts, isolatedSelections: isolated}
 	if len(report.Shared) != 0 {

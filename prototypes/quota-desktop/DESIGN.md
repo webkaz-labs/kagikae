@@ -305,7 +305,10 @@ Acceptance checks:
   of the account selected for inspection. This indicator is
   not a directory binding or evidence of a running session's login. Watch
   snapshots distinguish the shared recorded selection from global isolated
-  selection; unknown selection/mode stays explicitly unknown.
+  selection; unknown selection/mode stays explicitly unknown. A switch starts
+  from the CLI's `global_selection` when every row of the tool carries the same
+  one; an undecided or disagreeing report is not a known selection. Rows from
+  an older CLI fall back to the recorded active and isolated fields.
 - The watch and saved overview request the [shared Claude reading](../../docs/CLI.md#claude-statusline-input)
   separately from account rows. Both All and the Claude filter can show the
   shared reading, including when there are no registered Claude accounts.

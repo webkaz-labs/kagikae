@@ -129,7 +129,7 @@ func (a *App) noteConflictingWatch(rows []Account, isolated map[string]string, s
 		metadata = append(metadata, Account{
 			Tool: row.Tool, Name: row.Name, Active: row.Active, GlobalMode: row.GlobalMode, IsolatedAccount: row.IsolatedAccount,
 			Credential: row.Credential, ReloginBy: row.ReloginBy, SharedConfigLoginAt: row.SharedConfigLoginAt, ReloginWarningStore: row.ReloginWarningStore,
-			QuotaGeneration: row.QuotaGeneration,
+			QuotaGeneration: row.QuotaGeneration, cliSelection: row.cliSelection,
 		})
 	}
 	read.conflictingWatch = &accountResult{accounts: metadata, isolatedSelections: maps.Clone(isolated)}

@@ -115,6 +115,14 @@ type quotaSnapshot struct {
 	SharedClaudeUsage *Reading             `json:"shared_claude_usage,omitempty"`
 	SelectionState    string               `json:"selection_state"`
 	Isolated          *[]isolatedSelection `json:"global_isolated,omitempty"`
+	Selection         *[]globalSelection   `json:"global_selection,omitempty"`
+}
+
+func (v quotaSnapshot) selections() (map[string]cliSelection, bool) {
+	if v.Selection == nil {
+		return nil, true
+	}
+	return indexGlobalSelections(*v.Selection, accountKeys(v.Accounts, func(a quotaAccount) [2]string { return [2]string{a.Tool, a.Name} }))
 }
 
 type quotaPercentages struct {
@@ -231,6 +239,9 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		if indexIsolatedSelections(*v.Isolated) == nil {
 			return quotaSnapshot{}, errRead
 		}
+	}
+	if _, ok := v.selections(); !ok || v.Selection != nil && v.SelectionState != "known" {
+		return quotaSnapshot{}, errRead
 	}
 	seen := map[string]bool{}
 	receivedAt := time.Now()

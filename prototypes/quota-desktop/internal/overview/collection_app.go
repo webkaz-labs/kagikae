@@ -112,6 +112,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	if snapshot.SelectionState == "known" {
 		isolated = indexIsolatedSelections(*snapshot.Isolated)
 	}
+	selections, _ := snapshot.selections()
 	sharedTrial := a.sharedCodexTrial()
 	rows := make([]Account, 0, len(snapshot.Accounts))
 	for _, source := range snapshot.Accounts {
@@ -147,6 +148,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			row.Active = source.Active != nil && *source.Active
 		}
 		row.setGlobalSelection(isolated)
+		row.setCLISelection(selections)
 		rows = append(rows, row)
 	}
 	baseline := snapshot.Phase == "baseline" && a.defaultProviderWatch(sharedTrial)

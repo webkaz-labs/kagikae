@@ -34,8 +34,8 @@ const (
 
 const lsGlobalSelectionEnv = "KAE_LS_GLOBAL_SELECTION=1"
 
-// Account rows from ls and watch name the store behind their re-login warning.
-const reloginWarningStoreEnv = "KAE_RELOGIN_WARNING_STORE"
+// ls and watch reports carry the CLI's account decisions.
+const accountDecisionsEnv = "KAE_ACCOUNT_DECISIONS"
 
 const reviewedChromeProfileEnv = "KAE_RELOGIN_REVIEWED_CHROME_PROFILE="
 
@@ -130,7 +130,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 		return strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeStatuslineLineageEnv) ||
 			strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, ordinaryClaudeDeadlineEnv) ||
 			strings.EqualFold(name, claudeStatuslineHistoryEnv) || strings.EqualFold(name, quotaPreviousProjectionEnv) ||
-			strings.EqualFold(name, reloginWarningStoreEnv) || strings.EqualFold(name, quotaRoughForecastEnv)
+			strings.EqualFold(name, accountDecisionsEnv) || strings.EqualFold(name, quotaRoughForecastEnv)
 	})
 	cachedAccountRead := slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"})
 	if cachedAccountRead || slices.Equal(request.Args, []string{"ls", "account", "--json"}) {
@@ -140,7 +140,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 		cmd.Env = append(cmd.Env, quotaRoughForecastEnv+"=1")
 	}
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
-		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, reloginWarningStoreEnv+"=1", separateSharedClaudeEnv, quotaPastWindowsEnv, quotaAppServerReceiptEnv+"=1",
+		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, accountDecisionsEnv+"=1", separateSharedClaudeEnv, quotaPastWindowsEnv, quotaAppServerReceiptEnv+"=1",
 			quotaOverviewHistoryEnv+"=1", quotaPreviousProjectionEnv+"=1", claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1", claudeStatuslineHistoryEnv+"=1")
 	}
 	if slices.Equal(request.Args, []string{"sessions", "codex", "--json"}) {

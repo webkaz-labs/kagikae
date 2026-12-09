@@ -334,6 +334,7 @@ func (a *App) applySwitchPlan(inline bool) {
 	}
 	a.switchRunningTarget = target
 	a.switchStage = 0
+	a.switchTurnWaitSince = time.Time{}
 	a.switchResult = nil
 	a.invalidateSwitchPreview()
 	if a.quickSwitchTarget != nil && !inline {
@@ -374,6 +375,9 @@ func (a *App) applySwitchPlan(inline bool) {
 			}
 			publish(func() {
 				if !a.closed && a.switchApplying && a.quotaSwitchVersion == version {
+					if stage == runner.CodexTurnWaiting && stage != a.switchStage {
+						a.switchTurnWaitSince = a.Now()
+					}
 					a.switchStage = stage
 				}
 			})
@@ -392,6 +396,7 @@ func (a *App) applySwitchPlan(inline bool) {
 				return
 			}
 			a.switchApplying = false
+			a.switchTurnWaitSince = time.Time{}
 			a.quotaSwitchVersion++
 			a.quickSwitchPrevious = switchTarget{}
 			a.advanceSwitchUsageCutoff()

@@ -504,6 +504,7 @@ var messages = map[string][2]string{
 	"switchIsolatedApply":         {"Apply this global isolated switch", "このグローバルの独立モード切替を実行"},
 
 	"switchWaitingTurns":                         {"Waiting for the active Codex turn to finish.", "実行中の Codex ターンが完了するまで待っています。"},
+	"switchWaitingTurnsElapsed":                  {"Waiting for Codex turns (%ds elapsed)", "Codex ターンの終了待ち（%d 秒経過）"},
 	"switchCheckingTurns":                        {"Checking Codex turns before switching.", "Codex のターンを確認してから切り替えます。"},
 	"switchReason:codex_turn_wait_timeout":       {"Switch stopped. Try again when the Codex turn finishes.", "切り替えを中止しました。Codex のターンが完了したら、もう一度お試しください。"},
 	"switchReason:codex_turn_status_unavailable": {"Switch stopped. Could not verify Codex turn status.", "Codex のターン状態を確認できず、切り替えを中止しました。"},

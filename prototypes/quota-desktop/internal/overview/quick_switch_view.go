@@ -277,7 +277,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 	if completed != nil {
 		label = fmt.Sprintf(a.text("quickSwitchLast"), label)
 	}
-	outcome := a.text(status)
+	outcome := a.switchStatusText(c, status)
 	visibleOutcome := outcome
 	if status == "quickSwitchApplied" {
 		visibleOutcome = a.text("quickSwitchAppliedShort")

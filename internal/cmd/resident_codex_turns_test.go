@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -21,31 +22,63 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
 
 func TestUseCodexWaitsForObservedTurnsBeforeSwitch(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		target string
-		human  bool
+		name, target string
+		human, long  bool
+		japanese     bool
+		notes        []string
 	}{
 		{name: "account", target: constants.ToolCodex},
 		{name: "profile", target: "all"},
 		{name: "bare profile"},
-		{name: "text", target: constants.ToolCodex, human: true},
+		{name: "text", target: constants.ToolCodex, human: true, notes: []string{
+			"Waiting for active Codex turns to finish before switching.",
+		}},
+		{name: "long text", target: constants.ToolCodex, human: true, long: true, notes: []string{
+			"Waiting for active Codex turns to finish before switching.",
+			"Waiting for active Codex turns (30 seconds elapsed).",
+			"Waiting for active Codex turns (65 seconds elapsed).",
+		}},
+		{name: "long Japanese text", target: constants.ToolCodex, human: true, long: true, japanese: true, notes: []string{
+			"アカウントを切り替える前に、実行中の Codex ターンが終わるのを待っています。",
+			"実行中の Codex ターンが終わるのを待っています（30 秒経過）。",
+			"実行中の Codex ターンが終わるのを待っています（65 秒経過）。",
+		}},
+		{name: "long JSON", target: constants.ToolCodex, long: true},
 	} {
-		t.Run(tc.name, func(t *testing.T) { testUseCodexWaitsForObservedTurns(t, tc.target, tc.human) })
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.japanese {
+				l10ntest.UseJapanese(t)
+			}
+			testUseCodexWaitsForObservedTurns(t, tc.target, tc.human, tc.long, tc.notes)
+		})
 	}
 }
 
-func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human bool) {
+func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long bool, wantNotes []string) {
 	t.Helper()
 	f := newResidentFixture(t)
-	f.app.codexTurnPollInterval = time.Millisecond
+	f.app.codexTurnPollInterval = time.Nanosecond
 	authPath := filepath.Join(f.app.Env.Home, ".codex", "auth.json")
 	var reads atomic.Int32
 	var earlyWrite atomic.Bool
+	activeAt := []int{0}
+	if long {
+		activeAt = []int{0, 29, 30, 31, -12, 59, 65}
+	}
+	start := f.app.Now()
+	f.app.Now = func() time.Time {
+		n := int(reads.Load())
+		if n > len(activeAt) {
+			return start.Add(100 * time.Second)
+		}
+		return start.Add(time.Duration(activeAt[max(n-1, 0)]) * time.Second)
+	}
 	f.withDaemonTurns(t, residentSide, func(p *wsrpctest.Peer, msg string) bool {
 		switch {
 		case strings.Contains(msg, `"method":"thread/loaded/list"`):
@@ -58,7 +91,7 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human bool) 
 				earlyWrite.Store(true)
 			}
 			status := `"type":"active","activeFlags":["waitingOnApproval"]`
-			if reads.Add(1) > 1 {
+			if int(reads.Add(1)) > len(activeAt) {
 				status = `"type":"idle"`
 			}
 			_ = p.Send(wsrpctest.Text(fmt.Sprintf(`{"id":3,"result":{"thread":{"id":"fixture-thread","status":{%s},"preview":"CONTENT-CANARY"}}}`, status)))
@@ -102,14 +135,17 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human bool) 
 	if !reflect.DeepEqual(stages, []operationStage{codexTurnWaiting, codexTurnChecked}) {
 		t.Fatalf("operation stages: %v", stages)
 	}
-	if earlyWrite.Load() || reads.Load() != 3 || f.liveAccountID(t) != residentMain || f.restartCount() != 1 {
+	if earlyWrite.Load() || int(reads.Load()) != len(activeAt)+2 || f.liveAccountID(t) != residentMain || f.restartCount() != 1 {
 		t.Fatalf("switch sequence: early write %v, reads %d, restarts %d", earlyWrite.Load(), reads.Load(), f.restartCount())
 	}
-	wantNotes := 0
-	if human {
-		wantNotes = 1
+	var notes []string
+	for line := range strings.Lines(stderr) {
+		note, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "kae: note: ")
+		if ok && (strings.HasPrefix(note, "Waiting for active Codex turns") || strings.Contains(note, "実行中の Codex ターン")) {
+			notes = append(notes, note)
+		}
 	}
-	if strings.Count(stderr, "Waiting for active Codex turns") != wantNotes || strings.Contains(stdout+stderr, "CONTENT-CANARY") ||
+	if !slices.Equal(notes, wantNotes) || strings.Contains(stdout+stderr, "CONTENT-CANARY") ||
 		strings.Contains(stdout+stderr, "fixture-thread") {
 		t.Fatalf("unexpected output:\n%s\n%s", stdout, stderr)
 	}

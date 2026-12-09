@@ -88,6 +88,7 @@ type App struct {
 	switchPlan, switchResult         *switchOutcome
 	switchRunningTarget              switchTarget
 	switchStage                      runner.OperationStage
+	switchTurnWaitSince              time.Time
 	switchPreviewing, switchApplying bool
 	switchCancel                     context.CancelFunc
 	switchGeneration                 uint64

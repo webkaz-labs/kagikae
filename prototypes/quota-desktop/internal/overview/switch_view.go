@@ -1,6 +1,9 @@
 package overview
 
 import (
+	"fmt"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/prototypes/quota-desktop/internal/runner"
@@ -207,10 +210,25 @@ func (a *App) switchStageLabel(fallback string) string {
 	return fallback
 }
 
+func (a *App) switchStatusText(c *ui.Context, label string) string {
+	if label != "switchWaitingTurns" || a.switchTurnWaitSince.IsZero() {
+		return a.text(label)
+	}
+	const updateInterval = 5 * time.Second
+	elapsed := max(0, a.Now().Sub(a.switchTurnWaitSince))
+	if !c.WindowHidden() {
+		c.After(updateInterval - elapsed%updateInterval)
+	}
+	if elapsed < updateInterval {
+		return a.text(label)
+	}
+	return fmt.Sprintf(a.text("switchWaitingTurnsElapsed"), int(elapsed.Truncate(updateInterval)/time.Second))
+}
+
 func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *string) {
 	t := c.Theme()
 	status := func(label string) ui.Element {
-		n := ui.Text(c.Key(switchOperationStatusKey), a.text(label)).Role(ui.RoleStatus)
+		n := ui.Text(c.Key(switchOperationStatusKey), a.switchStatusText(c, label)).Role(ui.RoleStatus)
 		if statusFocus != nil {
 			n.Focusable().FocusBind(statusFocus, switchOperationStatusKey)
 		}

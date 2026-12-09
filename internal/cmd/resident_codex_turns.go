@@ -62,7 +62,10 @@ func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTur
 	if interval <= 0 {
 		interval = time.Second
 	}
+	const noteInterval = 30 * time.Second
 	waiting := false
+	var waitStarted time.Time
+	nextNote := noteInterval
 	for {
 		if !peer.sameSocket(app.euid()) {
 			return nil, codexTurnUnavailable()
@@ -80,9 +83,16 @@ func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTur
 		if !waiting {
 			reportOperationStage(ctx, codexTurnWaiting)
 			if human {
+				waitStarted = app.Now()
 				notef("Waiting for active Codex turns to finish before switching.")
 			}
 			waiting = true
+		} else if human {
+			elapsed := app.Now().Sub(waitStarted)
+			if elapsed >= nextNote {
+				notef("Waiting for active Codex turns (%d seconds elapsed).", int(elapsed/time.Second))
+				nextNote = elapsed + noteInterval
+			}
 		}
 		timer := time.NewTimer(interval)
 		select {

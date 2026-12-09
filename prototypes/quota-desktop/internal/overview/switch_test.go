@@ -291,21 +291,56 @@ func TestManagedSwitchWaitRequiresCLIObservation(t *testing.T) {
 	if notify == nil {
 		t.Fatal("no stage channel")
 	}
-	view := ui.NewTester(func(c *ui.Context) { a.switchOperation(c, false, nil) }, 450, 420)
-	if !view.HasText(a.text("switchCheckingTurns")) {
-		t.Fatal(view.Texts())
+	var view *ui.Tester
+	var start time.Time
+	var clockShift time.Duration
+	a.Now = func() time.Time {
+		if view == nil {
+			return testNow
+		}
+		return testNow.Add(view.Now().Sub(start) + clockShift)
 	}
-	for _, step := range []struct {
-		stage runner.OperationStage
-		label string
-	}{{runner.CodexTurnWaiting, "switchWaitingTurns"}, {runner.CodexTurnChecked, "switchApplying"}} {
-		notify(step.stage)
-		receiveUpdate(t, updates)()
-		view.Frame()
-		if !view.HasText(a.text(step.label)) {
-			t.Fatal(view.Texts())
+	view = ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Children(func() {
+			a.quickSwitchStatus(c)
+			a.switchOperation(c, false, nil)
+		})
+	}, 450, 420)
+	start = view.Now()
+	assertProgress := func(wantDetail, wantOverview string) {
+		t.Helper()
+		overview, ok := view.Access(a.text("quickSwitchViewProgress"))
+		if !view.HasText(wantDetail) || !ok || !strings.Contains(overview.Description, wantOverview) {
+			t.Fatalf("wanted detail %q and overview %q, got text %v and overview %q", wantDetail, wantOverview, view.Texts(), overview.Description)
 		}
 	}
+	checking := a.text("switchCheckingTurns")
+	view.Advance(20 * time.Second)
+	assertProgress(checking, checking)
+	notify(runner.CodexTurnWaiting)
+	receiveUpdate(t, updates)()
+	view.Frame()
+	waiting := a.text("switchWaitingTurns")
+	assertProgress(waiting, waiting)
+	view.Advance(4 * time.Second)
+	assertProgress(waiting, waiting)
+	view.Advance(time.Second)
+	const elapsed = "Waiting for Codex turns (5s elapsed)"
+	assertProgress(elapsed, elapsed)
+	a.Japanese = true
+	view.Advance(5 * time.Second)
+	const japaneseElapsed = "Codex ターンの終了待ち（10 秒経過）"
+	assertProgress(japaneseElapsed, japaneseElapsed)
+	clockShift = -time.Minute
+	view.Frame()
+	waiting = a.text("switchWaitingTurns")
+	assertProgress(waiting, waiting)
+	clockShift = 0
+	notify(runner.CodexTurnChecked)
+	receiveUpdate(t, updates)()
+	view.Frame()
+	view.Advance(20 * time.Second)
+	assertProgress(a.text("switchApplying"), a.text("quickSwitchRunning"))
 	notify(runner.CodexTurnWaiting)
 	late := receiveUpdate(t, updates)
 	close(release)

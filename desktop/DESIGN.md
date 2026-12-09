@@ -599,7 +599,11 @@ Acceptance checks:
   `--scope global --browser-login prepare` with the reviewed profile and shows
   the Chrome handoff. A matching `status: "prepared"` with a `prepared_id`
   reports the approval as saved with application to the ordinary login
-  pending. The panel offers no update or apply action for it. The saved
+  pending. A repeated prepare after a restart can return the approval saved
+  earlier without opening Chrome. The panel then shows the CLI's `expires_at`
+  as the deadline. Without that field it says the approval expires 30 minutes
+  after it was saved. An unreadable deadline makes the result unusable.
+  The panel offers no update or apply action for it. The saved
   approval stays on the account for the app session while its binding holds.
   Management can still review and update the same account's shared-config login.
   Focus rests on its status, and **Discard saved approval** passes the ID with

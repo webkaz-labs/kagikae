@@ -667,7 +667,9 @@ stopping sessions that use the global login.
 For the active Codex account in shared global mode, the Overview sign-in
 panel also reviews the ordinary login unless a shared-config approval is
 pending or saved. When the CLI review allows it, **Save approval in Chrome**
-opens the reviewed profile and saves the approval for 30 minutes. The panel
+opens the reviewed profile and saves the approval for 30 minutes. If a matching
+approval is already saved, for example after the app restarted, the panel shows
+it with its original deadline without opening Chrome. The panel
 then shows that application to the ordinary login is pending; the current
 login is unchanged. **Discard saved approval** removes only that approval. If
 a different approval is saved by then, the app leaves it in place and says so.
@@ -1272,6 +1274,7 @@ Chrome で承認し、CLI が選択した認証は、以後の `kae run claude <
 古い CLI を使う場合も一時ログインを確認できます。
 グローバルの共有モードで有効な Codex アカウントは、概要の再ログインパネルから通常起動のログイン先を確認できます。
 「Chrome で承認を保存」で、登録済みのプロファイルを使って承認します。通常起動の認証への反映は保留中と表示します。
+条件に合う承認が保存済みなら、アプリを再起動した後でも Chrome を開かずに、元の期限とともに表示します。
 同じアカウント・選択が続く間は、パネルから保存済みの承認を破棄できます。共有実行用認証は管理画面から更新できます。
 グローバルの共有モードで有効な Claude アカウントに通常起動の期限や案内がある場合は、
 概要の再ログインパネルで「再ログインコマンドをコピー」を選べます。

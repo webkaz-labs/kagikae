@@ -666,7 +666,9 @@ build-machine paths. The
 the version and omits checkout-install keys. The
 [Desktop app pairing](DISTRIBUTION-VERIFY.md#desktop-app-pairing) consistency
 check covers a staged bundle's CLI bytes against a verified archive digest,
-helper digest literals, version and install keys. Runtime binding, signing
+helper digest literals, version and install keys. Its
+[ZIP staging](DISTRIBUTION-VERIFY.md#desktop-zip-staging) runs the same check on
+the extracted release ZIP before placing it. Runtime binding, signing
 identity, notarization and build-machine strings remain separate acceptance.
 
 The candidate installs the application with a pinned, checksummed

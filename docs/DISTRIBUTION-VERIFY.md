@@ -169,6 +169,31 @@ bundles with the Apple SDK. It checks the paired case and these refusals:
 It skips when `xcrun --sdk macosx --show-sdk-path` names no SDK directory;
 with an SDK, fixture build failures fail the test.
 
+### Desktop ZIP staging
+
+`go run ./scripts/releaseverify --desktop-stage vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app /absolute/new-output-directory`
+
+This packages the signed app for publication and keeps the pairing check as
+the gate, so the release ZIP needs no second procedure. The app must be named
+`kagikae.app`, and the output must not exist yet under a directory owned and
+writable only by the current user. The command first snapshots the app under
+the pairing trust and budget rules above. `/usr/bin/ditto -c -k --keepParent`
+archives that snapshot without resource forks, extended attributes or ACLs,
+within the 1 GiB budget. `ditto -x -k` then extracts it into the same private
+directory, which must hold only `kagikae.app`. That extracted app goes through
+the pairing check above, so signatures are verified after the round trip.
+Only after the check succeeds does the command create the output directory
+holding `kagikae-X.Y.Z.zip`; a refusal leaves the output path absent.
+`ditto` extracts only the ZIP this run wrote; the command reads no ZIP from
+elsewhere. The success result adds `desktop_zip_sha256`, keyed by the ZIP name,
+and the `desktop` field begins with `staged ZIP extracted and paired;`.
+Developer ID signing, notarization, the public entry and publication remain
+separate steps.
+
+`TestDesktopStageWritesOnlyPairedZip` checks the staged ZIP and its reported
+digest, and refusals for an unpaired app, an existing output, a shared output
+parent and another app name.
+
 ## Ownership
 
 `releaseverify` supplies kagikae's historical archive policy, release identity and

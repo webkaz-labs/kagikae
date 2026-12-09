@@ -169,6 +169,68 @@ bundles with the Apple SDK. It checks the paired case and these refusals:
 It skips when `xcrun --sdk macosx --show-sdk-path` names no SDK directory;
 with an SDK, fixture build failures fail the test.
 
+### Desktop ZIP staging
+
+`go run ./scripts/releaseverify --desktop-stage vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app /absolute/existing-staging-directory`
+
+This packages the signed app for publication and keeps the pairing check as
+the gate, so the release ZIP needs no second procedure. The archive and the
+app stay trusted inputs under the copy rules above, and the app must be named
+`kagikae.app`. The staging directory must already exist on a local filesystem
+with hard links. It is opened as an `os.Root` and must be the listed
+directory, owned by the current user without group/other write. Trailing `/`
+and `/.` elements are removed first, keeping `/`, so `link/` and `link/.`
+name `link` itself and a symlink is refused in each spelling. Other elements,
+`..` included, resolve as the system resolves them. Those bits do not cover ACLs: the maintainer must keep the directory
+private.
+
+The command first snapshots the app under the pairing trust and budget rules.
+`/usr/bin/ditto -c -k --norsrc --noextattr --noacl --noqtn --keepParent`
+archives that snapshot within the 1 GiB budget. By default ditto would carry
+resource forks, extended attributes, ACLs and quarantine data; these flags and
+the snapshot drop them, so the ZIP holds only regular files and directories.
+A file inside the bundle, such as `Contents/CodeResources` where a stapled
+ticket is stored, is carried like any other file; the check does not attest a
+ticket. `ditto -x -k` with the same flags extracts the ZIP into a private
+temporary directory, which must hold only `kagikae.app`. That extracted tree,
+not the original app, goes through the pairing check above, so signatures are
+verified after the round trip.
+
+On success the command writes the ZIP into a new
+`.kae-desktop-stage-<random>` subdirectory of the staging directory, syncs
+and closes it, and links it to `kagikae-X.Y.Z.zip` without replacing an
+existing entry. It reports success only when that name is the file it wrote.
+The success result adds `desktop_zip_sha256`, keyed by the ZIP name, and the
+`desktop` field begins with `staged ZIP extracted and paired;`. A refusal
+before the link publishes nothing new. An existing `kagikae-X.Y.Z.zip`, from an earlier or a
+concurrent run, is kept, and the run refuses. Each run removes only its own
+file and subdirectory. An interrupt or SIGTERM is checked before any input is
+read and again after the ZIP is written, right before the link; a run it stops
+publishes nothing and removes its own files. Once the link has committed, the
+closed, complete ZIP stays published. If the check after the link that the
+name is the file this run wrote fails, the run refuses and the entry stays;
+inspect it before use. A run killed outright, as by SIGKILL, can leave its
+`.kae-desktop-stage-*` subdirectory and its private `kae-desktop-stage-*` and
+`kae-desktop-pair-*` work directories under the temporary directory, never a
+partial `kagikae-X.Y.Z.zip`.
+`ditto` extracts only the ZIP this run wrote; the command reads no ZIP from
+elsewhere. Developer ID signing, notarization, the public entry and
+publication remain separate steps. Stapling a notarization ticket changes the
+app, so stage the stapled app again into another staging directory.
+
+`TestDesktopStage*` checks a genuine `ditto` round trip that publishes
+`kagikae-0.25.0.zip` with its reported digest. It checks refusals for an
+unpaired app, the `Contents/Helpers` directory removed or an extra entry added
+after extraction, a name taken after extraction, which is kept, and an
+interrupt after the pairing check, which publishes nothing.
+`TestDesktopPublishConcurrentRunsPublishOnce` publishes two distinct accepted
+ZIPs concurrently and keeps only the winner's.
+`TestDesktopOpenStagingResolvesDotDotThroughSymlink` opens the directory the
+system resolves for `..` after a symlinked ancestor. Refusals before any command
+cover another app name, a missing, symlinked (also with a trailing `/` or
+`/.`) or shared staging directory, an existing name, an interrupt and usage
+errors.
+
 ## Ownership
 
 `releaseverify` supplies kagikae's historical archive policy, release identity and

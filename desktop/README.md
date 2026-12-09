@@ -242,6 +242,30 @@ Apple Silicon 向けの配布物を確認するときは、上のようにリリ
 出力はアドホック署名で、リリースではありません（Developer ID・公証・導入は含みません）。
 `--release` を付けないビルドは変わりません。
 
+Once the app is signed, package it from the repository root:
+
+```sh
+go run ./scripts/releaseverify --desktop-stage vX.Y.Z ARCHIVE_SHA256 /absolute/kae_X.Y.Z_darwin_arm64.tar.gz /absolute/kagikae.app /absolute/existing-staging-directory
+```
+
+The command zips the app with `ditto`, extracts that ZIP privately and runs
+the same pairing check on the extracted tree. Only on success does it place
+`kagikae-X.Y.Z.zip` in the existing private staging directory, without
+replacing an entry of that name; its JSON reports the ZIP's SHA-256. The ZIP
+is staging for publication, not a published release. A notarized app changes
+when its ticket is stapled; stage the stapled app again into another staging
+directory. [Desktop ZIP staging](../docs/DISTRIBUTION-VERIFY.md#desktop-zip-staging)
+states the directory prerequisites and cleanup.
+
+署名済みのアプリは、上の `--desktop-stage` で ZIP にします。`ditto` で作った ZIP を
+非公開の場所に展開し、展開した中身が同じペア照合に通ったときだけ、
+既存の非公開の置き場に `kagikae-X.Y.Z.zip` を置きます。
+同じ名前が既にあれば置き換えずに断ります。JSON に ZIP の SHA-256 が出ます。公開前の置き場で、
+リリースそのものではありません。
+公証のチケットを staple するとアプリの中身が変わるので、
+staple 後のアプリを別の置き場へもう一度 stage します。置き場の前提と片付けは
+[Desktop ZIP staging](../docs/DISTRIBUTION-VERIFY.md#desktop-zip-staging) にあります。
+
 ## Existing Codex sessions
 
 ### Saved records from a local Codex chat link

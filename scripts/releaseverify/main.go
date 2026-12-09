@@ -43,7 +43,10 @@ type (
 		Desktop       string   `json:"desktop,omitempty"`
 		// ArchiveSHA256 is the checksum manifest of archives that passed verification.
 		ArchiveSHA256 map[string]string `json:"archive_sha256,omitempty"`
-		Reason        string            `json:"reason,omitempty"`
+		// DesktopZipSHA256 maps the staged Desktop ZIP name to the SHA-256 of the
+		// bytes the pairing check accepted.
+		DesktopZipSHA256 map[string]string `json:"desktop_zip_sha256,omitempty"`
+		Reason           string            `json:"reason,omitempty"`
 	}
 )
 
@@ -292,6 +295,9 @@ func mainResult(ctx context.Context) (got result, code int) {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "--desktop-pair" {
 		return desktopPair(ctx, os.Args[2:])
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--desktop-stage" {
+		return desktopStage(ctx, os.Args[2:])
 	}
 	if len(os.Args) != 2 {
 		return result{Status: "failed", Reason: "usage: releaseverify vX.Y.Z (from repository root)"}, 1

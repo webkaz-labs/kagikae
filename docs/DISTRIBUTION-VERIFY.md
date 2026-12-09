@@ -396,7 +396,7 @@ an edited archive whose new digest the result names, and a short commit.
 `TestDesktopLauncherStatementIsStrict` refuses the CLI project, another
 version or tag, digest, size, bin or `libc`, and a completion resource, and
 the CLI specification refuses the Desktop statement.
-`TestDesktopLauncherVerifyJob` runs the verification with a stub runner and
+`TestVerifyDesktopLauncher` runs the verification with a stub runner and
 checks the arguments and the private copies. It also checks that a missing
 packslip, a linked bundle, a refused signature, a statement of the CLI project
 or an accepted foreign identity fails. These statements are built by the

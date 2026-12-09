@@ -260,13 +260,13 @@ func TestDesktopLauncherStatementIsStrict(t *testing.T) {
 	}
 }
 
-// Contract: --desktop-launcher-verify gives Packslip private copies of the
+// Contract: the --desktop-launcher-verify check gives Packslip private copies of the
 // staged launcher and the bundle, verifies the release identity and issuer and
 // the Desktop statement, requires the foreign identity refusal, and fails
 // closed on a missing tool, a signature Packslip refuses, a statement of
 // another project and an accepted foreign signer.
-func TestDesktopLauncherVerifyJob(t *testing.T) {
-	for _, outcome := range []string{"verified", "no packslip", "bad signature", "CLI project", "foreign accepted", "staged bundle link"} {
+func TestVerifyDesktopLauncher(t *testing.T) {
+	for _, outcome := range []string{"verified", "no packslip", "bad signature", "CLI project", "foreign accepted", "bundle link"} {
 		t.Run(outcome, func(t *testing.T) {
 			staging, receipt := launchedStaging(t, nil)
 			spec, staged, err := desktopLauncherSigningSpec(receipt, staging, signCommit)
@@ -277,7 +277,7 @@ func TestDesktopLauncherVerifyJob(t *testing.T) {
 			if err := os.WriteFile(bundle, []byte("bundle bytes"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if outcome == "staged bundle link" {
+			if outcome == "bundle link" {
 				link := filepath.Join(t.TempDir(), "link.json")
 				if err := os.Symlink(bundle, link); err != nil {
 					t.Fatal(err)
@@ -348,7 +348,7 @@ func TestDesktopLauncherVerifyJob(t *testing.T) {
 					strings.Join(calls, ",") != "packslip --version,mise --version,packslip verify,packslip show,packslip verify" {
 					t.Fatalf("got %+v err %v calls %v", got, err, calls)
 				}
-			case "no packslip", "staged bundle link":
+			case "no packslip", "bundle link":
 				if err == nil || slices.Contains(calls, "packslip verify") {
 					t.Fatalf("err %v calls %v", err, calls)
 				}

@@ -691,6 +691,37 @@ func TestDesktopPublishConcurrentRunsPublishOnce(t *testing.T) {
 	}
 }
 
+// Contract: only trailing "/" and "/." are trimmed; ".." after a symlinked
+// ancestor resolves as the kernel resolves it, not lexically to a sibling.
+func TestDesktopOpenStagingResolvesDotDotThroughSymlink(t *testing.T) {
+	root := t.TempDir()
+	resolved := filepath.Join(root, "real", "staging")
+	lexical := filepath.Join(root, "staging")
+	for _, dir := range []string{filepath.Join(root, "real", "inner"), resolved, lexical} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(root, "real", "inner"), filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.Stat(resolved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, spelled := range []string{"/link/../staging", "/link/../staging/", "/link/../staging/."} {
+		opened, err := desktopOpenStaging(root + spelled)
+		if err != nil {
+			t.Fatalf("%s: %v", spelled, err)
+		}
+		got, err := opened.Stat(".")
+		opened.Close()
+		if err != nil || !os.SameFile(got, want) {
+			t.Fatalf("%s opened another directory than %s: %v", spelled, resolved, err)
+		}
+	}
+}
+
 // Contract: refusals that need no app content happen before any input is
 // read, so these cases use unbuilt paths.
 func TestDesktopStageEarlyRefusals(t *testing.T) {

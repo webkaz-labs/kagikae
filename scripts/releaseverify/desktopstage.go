@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 )
 
 const (
@@ -114,10 +115,12 @@ func verifyDesktopStage(ctx context.Context, tag, digest, archive, app, staging,
 // desktopOpenStaging opens the caller's existing staging directory as an
 // os.Root and requires the opened directory to be the listed one, owned by the
 // current user without group/other write. Those POSIX bits do not cover ACLs:
-// the caller must trust the directory to be private. The path is cleaned
-// first: Lstat follows a symlink spelled with a trailing "/" or "/.".
+// the caller must trust the directory to be private. Lstat follows a symlink
+// spelled with a trailing "/" or "/.", so those are removed first. Other
+// elements, ".." included, are left for the kernel to resolve: a lexical clean
+// would resolve ".." after a symlinked ancestor to another directory.
 func desktopOpenStaging(staging string) (*os.Root, error) {
-	staging = filepath.Clean(staging)
+	staging = desktopTrimTrailing(staging)
 	listed, err := os.Lstat(staging)
 	if err != nil {
 		return nil, fmt.Errorf("staging directory: %w", err)
@@ -138,6 +141,20 @@ func desktopOpenStaging(staging string) (*os.Root, error) {
 		return nil, err
 	}
 	return root, nil
+}
+
+// desktopTrimTrailing removes trailing "/" and "/." elements, keeping "/".
+func desktopTrimTrailing(p string) string {
+	for {
+		switch {
+		case strings.HasSuffix(p, "/."):
+			p = p[:len(p)-1]
+		case len(p) > 1 && strings.HasSuffix(p, "/"):
+			p = p[:len(p)-1]
+		default:
+			return p
+		}
+	}
 }
 
 func desktopNameFree(root *os.Root, name string) error {

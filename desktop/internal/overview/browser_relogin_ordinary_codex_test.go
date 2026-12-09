@@ -29,6 +29,11 @@ func ordinaryCodexReply(exit int, body string) runner.ReadResult {
 	return runner.ReadResult{ExitCode: exit, Stdout: []byte(body)}
 }
 
+func ordinaryCodexApprovalUntil(deadline time.Time) runner.ReadResult {
+	return ordinaryCodexReply(0, `{`+ordinaryCodexTarget+`,"status":"prepared","prepared_id":"`+ordinaryCodexPrepared+
+		`","expires_at":"`+deadline.Format(time.RFC3339)+`","ok":true}`)
+}
+
 var (
 	ordinaryCodexSaved       = ordinaryCodexReply(0, `{`+ordinaryCodexTarget+`,"status":"prepared","prepared_id":"`+ordinaryCodexPrepared+`","ok":true}`)
 	ordinaryCodexDiscarded   = ordinaryCodexReply(0, `{`+ordinaryCodexTarget+`,"status":"discarded","ok":true}`)
@@ -162,8 +167,7 @@ func TestOrdinaryCodexRetainedApprovalAfterRelaunch(t *testing.T) {
 	deadline := testNow.Add(12 * time.Minute)
 	j.reviewCodex(ordinaryCodexPreview())
 	j.prepareCodex()
-	j.applies <- ordinaryCodexReply(0, `{`+ordinaryCodexTarget+`,"status":"prepared","prepared_id":"`+ordinaryCodexPrepared+
-		`","expires_at":"`+deadline.Format(time.RFC3339)+`","ok":true}`)
+	j.applies <- ordinaryCodexApprovalUntil(deadline)
 	j.publish()
 	until := fmt.Sprintf(j.a.text("reloginOrdinaryCodexPendingUntil"), deadline.Local().Format(localDateTimeMinutes))
 	saved := j.a.ordinaryCodexApproval("codex/main")
@@ -219,10 +223,15 @@ func TestOrdinaryCodexDiscardReconcilesThroughID(t *testing.T) {
 	}{
 		{"different approval saved", ordinaryCodexChanged, "reloginOrdinaryCodexDiscardChanged", false},
 		{"unreadable approval", ordinaryCodexUnsafe, "reloginOrdinaryCodexDiscardUnknown", true},
+		{"approval store busy", ordinaryCodexBusy, "reloginOrdinaryCodexDiscardBusy", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			j := newOrdinaryCodexJourney(t)
-			j.saveCodex()
+			deadline := testNow.Add(12 * time.Minute)
+			j.reviewCodex(ordinaryCodexPreview())
+			j.prepareCodex()
+			j.applies <- ordinaryCodexApprovalUntil(deadline)
+			j.publish()
 			j.discardCodex()
 			j.applies <- tc.reply
 			j.publish()
@@ -232,6 +241,10 @@ func TestOrdinaryCodexDiscardReconcilesThroughID(t *testing.T) {
 			}
 			if !tc.retry {
 				return
+			}
+			until := fmt.Sprintf(j.a.text("reloginOrdinaryCodexPendingUntil"), deadline.Local().Format(localDateTimeMinutes))
+			if !j.a.savedOrdinaryCodexApproval.approvalExpiresAt.Equal(deadline) || !j.view.HasText(until) {
+				t.Fatal("discard retry lost the known approval deadline", j.view.Texts())
 			}
 			// The retry reuses the same ID; the CLI reports a removal that
 			// already happened as missing.

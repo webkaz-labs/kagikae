@@ -705,7 +705,7 @@ var messages = map[string][2]string{
 	"reloginOrdinaryCodexDiscardChanged":     {"A different approval is saved now. It was left in place.", "別の承認が保存されています。削除せずに残しました。"},
 	"reloginOrdinaryCodexDiscardUnknown":     {"Could not confirm the discard. The saved approval may remain.", "破棄を確認できませんでした。保存した承認が残っている可能性があります。"},
 	"reloginOrdinaryCodexDiscardBusy":        {"Another approval operation is in progress. Try discarding again shortly.", "別の承認の処理が進行中です。しばらくしてから破棄し直してください。"},
-	"reloginOrdinaryCodexBusy":               {"Another approval operation is in progress. Try again shortly.", "別の承認の処理が進行中です。しばらくしてから再試行してください。"},
+	"reloginOrdinaryCodexBusy":               {"The login is in use by another operation. Try again shortly.", "別の操作が認証を使用中です。少し待ってから再試行してください。"},
 	"reloginOrdinaryCodexStopped":            {"Approval interrupted. The current Codex login is unchanged.", "承認を中断しました。現在の Codex 認証は変わっていません。"},
 	"reloginOrdinaryCodexPrepareUnconfirmed": {"Could not confirm whether the approval was saved. Before approving again, discard it with this command in a terminal.", "承認を保存できたか確認できませんでした。再度承認する前に、ターミナルで次のコマンドを実行して破棄してください。"},
 	"reloginGlobalClaudeTerminalOnly":        {"Update this login from a terminal with Copy re-login command.", "このログインは「再ログインコマンドをコピー」を使ってターミナルから更新してください。"},

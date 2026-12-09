@@ -337,6 +337,7 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 	mapped := action != nil && action.inline == inline && action.guide == guide && action.mapped
 	args := []string{"relogin", row.Tool, row.Name, "--json"}
 	var chromeReview, preparedID string
+	var approvalExpiresAt time.Time
 	switch mode {
 	case "preview":
 		args = append(args, "--scope", scope, "--dry-run")
@@ -367,6 +368,7 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 			chromeReview = action.chromeReview
 		} else {
 			preparedID = action.preparedID
+			approvalExpiresAt = action.approvalExpiresAt
 			args = append(args, "--browser-login", "discard:"+preparedID)
 		}
 	case "verify":
@@ -432,8 +434,12 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 		raw, err := switcher.run(ctx, request)
 		result := decodeBrowserRelogin(row, mode, scope, raw, err)
 		result.registration, result.selection = registration, selection
-		if mode == browserApplyPrepared || mode == browserDiscardOrdinary && result.preparedID == "" && result.keepsOrdinaryApproval() {
+		if mode == browserApplyPrepared {
 			result.preparedID = preparedID
+		}
+		if mode == browserDiscardOrdinary && result.preparedID == "" && result.keepsOrdinaryApproval() {
+			result.preparedID = preparedID
+			result.approvalExpiresAt = approvalExpiresAt
 		}
 		result.guide = guide
 		result.switcher = switcher

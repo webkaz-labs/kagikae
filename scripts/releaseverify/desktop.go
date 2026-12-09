@@ -113,7 +113,9 @@ func verifyDesktopPair(tag, digest, archive, app, repo string, run commandFunc) 
 	if _, err := run("bash", []string{desktopBundleVerifier, "--public", tag[1:], staged, binary}, nil, repo); err != nil {
 		var refused exitError
 		if errors.As(err, &refused) && strings.TrimSpace(refused.stderr) != "" {
-			return result{}, fmt.Errorf("%w: %s", err, strings.TrimSpace(refused.stderr))
+			// codesign names the private copy; report the app name instead.
+			detail := strings.ReplaceAll(strings.TrimSpace(refused.stderr), staged, filepath.Base(app))
+			return result{}, fmt.Errorf("%w: %s", err, detail)
 		}
 		return result{}, err
 	}

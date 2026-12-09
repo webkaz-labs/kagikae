@@ -306,6 +306,9 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want refusal containing %q, got %+v, %v", tc.want, got, err)
 			}
+			if strings.Contains(err.Error(), "kae-desktop-pair-") {
+				t.Fatalf("refusal names the private copy: %v", err)
+			}
 		})
 	}
 }

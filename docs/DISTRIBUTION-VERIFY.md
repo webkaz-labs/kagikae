@@ -188,7 +188,8 @@ holding `kagikae-X.Y.Z.zip`; a refusal leaves the output path absent.
 elsewhere. The success result adds `desktop_zip_sha256`, keyed by the ZIP name,
 and the `desktop` field begins with `staged ZIP extracted and paired;`.
 Developer ID signing, notarization, the public entry and publication remain
-separate steps.
+separate steps. Stapling a notarization ticket changes the app, so stage the
+stapled app again into another new directory.
 
 `TestDesktopStageWritesOnlyPairedZip` checks the staged ZIP and its reported
 digest, and refusals for an unpaired app, an existing output, a shared output

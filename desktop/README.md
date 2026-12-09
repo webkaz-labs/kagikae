@@ -235,6 +235,13 @@ notarization or installation. Without `--release`, the build is unchanged.
 Check the staged app against the verified CLI archive with
 [Desktop app pairing](../docs/DISTRIBUTION-VERIFY.md#desktop-app-pairing).
 
+Apple Silicon 向けの配布物を確認するときは、上のようにリリースの版と
+署名済み arm64 CLI を渡します。CLI はそのまま同梱します。
+アプリの版は MyGo が `X.Y.Z` に設定します。ローカル導入用の印や XDG・mise の
+設定は書き込まず、渡した CLI と `verify-bundle.sh --public X.Y.Z` で照合できる必要があります。
+出力はアドホック署名で、リリースではありません（Developer ID・公証・導入は含みません）。
+`--release` を付けないビルドは変わりません。
+
 Once the app is signed, package it from the repository root:
 
 ```sh
@@ -244,18 +251,15 @@ go run ./scripts/releaseverify --desktop-stage vX.Y.Z ARCHIVE_SHA256 /absolute/k
 The command zips the app with `ditto`, extracts that ZIP privately and runs
 the same pairing check on the extracted app. Only on success does it create the
 new directory holding `kagikae-X.Y.Z.zip`; its JSON reports the ZIP's SHA-256.
-The ZIP is staging for publication, not a published release.
+The ZIP is staging for publication, not a published release. A notarized app
+changes when its ticket is stapled; stage the stapled app again into another new
+directory.
 
-Apple Silicon 向けの配布物を確認するときは、上のようにリリースの版と
-署名済み arm64 CLI を渡します。CLI はそのまま同梱します。
-アプリの版は MyGo が `X.Y.Z` に設定します。ローカル導入用の印や XDG・mise の
-設定は書き込まず、渡した CLI と `verify-bundle.sh --public X.Y.Z` で照合できる必要があります。
-出力はアドホック署名で、リリースではありません（Developer ID・公証・導入は含みません）。
-`--release` を付けないビルドは変わりません。
 署名済みのアプリは、上の `--desktop-stage` で ZIP にします。`ditto` で作った ZIP を
 非公開の場所に展開し、同じペア照合に通ったときだけ、新しい出力先に
 `kagikae-X.Y.Z.zip` を置きます。JSON に ZIP の SHA-256 が出ます。公開前の置き場で、
 リリースそのものではありません。
+公証のチケットを staple するとアプリの中身が変わるので、staple 後のアプリを別の新しい出力先へもう一度 stage します。
 
 ## Existing Codex sessions
 

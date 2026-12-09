@@ -2,11 +2,8 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 )
@@ -40,6 +37,7 @@ func verifyDesktopStage(tag, digest, archive, app, out, repo string, run command
 	if filepath.Base(app) != desktopAppName {
 		return result{}, fmt.Errorf("the app must be named %s", desktopAppName)
 	}
+	out = filepath.Clean(out)
 	if err := desktopOutputFree(out); err != nil {
 		return result{}, err
 	}
@@ -108,13 +106,9 @@ func desktopOutputFree(out string) error {
 }
 
 // desktopPublish creates the output directory and copies the accepted ZIP into
-// it, removing both again on failure. It returns the SHA-256 of the copied
-// bytes, which must equal the accepted ZIP's.
+// it with the pairing copy rules, removing the directory again on failure. It
+// returns the SHA-256 of the copied bytes.
 func desktopPublish(zip, out, name string) (sum string, err error) {
-	want, err := desktopFileSHA256(zip)
-	if err != nil {
-		return "", err
-	}
 	if err := os.Mkdir(out, 0o755); err != nil {
 		return "", fmt.Errorf("create output directory: %w", err)
 	}
@@ -123,38 +117,5 @@ func desktopPublish(zip, out, name string) (sum string, err error) {
 			_ = os.RemoveAll(out)
 		}
 	}()
-	in, err := os.Open(zip)
-	if err != nil {
-		return "", err
-	}
-	defer in.Close()
-	dst, err := os.OpenFile(filepath.Join(out, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return "", err
-	}
-	hash := sha256.New()
-	_, err = io.Copy(io.MultiWriter(dst, hash), in)
-	if closeErr := dst.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return "", err
-	}
-	if sum = hex.EncodeToString(hash.Sum(nil)); sum != want {
-		return "", errors.New("staged ZIP differs from the checked ZIP")
-	}
-	return sum, nil
-}
-
-func desktopFileSHA256(p string) (string, error) {
-	f, err := os.Open(p)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	hash := sha256.New()
-	if _, err := io.Copy(hash, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
+	return (&desktopStageBudget{bytes: desktopStageMaxBytes, entries: 1}).copyFile(zip, filepath.Join(out, name))
 }

@@ -70,6 +70,36 @@ func TestQuotaWatchEmitsOnlyUsableRoughForecasts(t *testing.T) {
 	}
 }
 
+func TestLiveRoughForecastAgesWithoutChangingRetainedForecasts(t *testing.T) {
+	observed := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	window := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 95, ResetsAt: observed.Add(time.Hour)}
+	prior := window
+	prior.UsedPercent = 55
+	points := []usagelimit.Sample{{At: observed.Add(-6 * time.Minute), Window: prior}, {At: observed, Window: window}}
+	forecast := usagelimit.Estimate(points, observed)
+	forecast.Trend = quotaForecastTrend(points)
+	retained := []usagelimit.Forecast{forecast}
+	report := quotaSnapshot{ObservedAt: observed, Accounts: []quotaAccount{{
+		State: constants.QuotaSampled, Forecasts: retained,
+		Usage: &usageJSON{Windows: []usagelimit.Window{window}, Observation: &usageObservation{
+			Delivery: constants.UsageDeliveryRemoteResponse, TimeBasis: constants.UsageTimeBasisClientResponse,
+			At: observed.Format(time.RFC3339Nano),
+		}},
+	}}}
+	report.addLiveRoughForecasts()
+	if rough := report.Accounts[0].Forecasts[0].Rough; rough == nil || !rough.LimitAt.Equal(observed.Add(45*time.Second)) {
+		t.Fatalf("missing first response estimate: %+v", rough)
+	}
+	if retained[0].Rough != nil {
+		t.Error("publishing a rough estimate changed the retained forecast")
+	}
+	report.ObservedAt = observed.Add(time.Minute)
+	report.addLiveRoughForecasts()
+	if rough := report.Accounts[0].Forecasts[0].Rough; rough != nil {
+		t.Fatalf("refresh carried a passed estimate: %+v", rough)
+	}
+}
+
 func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 	chdirTemp(t)
 	app := testApp(t, nil)

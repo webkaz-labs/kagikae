@@ -10,10 +10,14 @@ import (
 )
 
 func (snapshot *quotaSnapshot) addLiveRoughForecasts() {
-	for _, row := range snapshot.Accounts {
+	for r := range snapshot.Accounts {
+		row := &snapshot.Accounts[r]
+		// The collector retains the original forecasts for subsequent refreshes.
+		row.Forecasts = slices.Clone(row.Forecasts)
 		for i := range row.Forecasts {
 			f := &row.Forecasts[i]
-			if rough := roughForecastForResponse(row, *f, snapshot.ObservedAt); !rough.ResetAt.IsZero() {
+			f.Rough = nil
+			if rough := roughForecastForResponse(*row, *f, snapshot.ObservedAt); !rough.ResetAt.IsZero() {
 				f.Rough = &rough
 			}
 		}

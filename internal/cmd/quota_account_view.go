@@ -92,7 +92,7 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 	ctx = secret.WithReadCache(ctx)
 	cache, _ := app.loadDisplayUsageCache(ctx)
 	var previousCache usageCache
-	projectPrevious := !forPick && tool == constants.ToolClaude
+	projectPrevious := !forPick && tool == constants.ToolClaude && len(captured) != 0
 	if projectPrevious {
 		previousCache.Entries = slices.Clone(cache.Entries)
 	}

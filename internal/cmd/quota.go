@@ -362,11 +362,7 @@ func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-
 		if err != nil {
 			return report, err
 		}
-		var history quotaHistory
-		var historyErr error
-		if display.previous || display.history {
-			history, historyErr = readQuotaHistory(app.quotaHistoryFile(), report.ObservedAt)
-		}
+		history, historyErr := readQuotaHistory(app.quotaHistoryFile(), report.ObservedAt)
 		display.apply(&report, history.Samples, historyErr == nil)
 		return report, nil
 	}

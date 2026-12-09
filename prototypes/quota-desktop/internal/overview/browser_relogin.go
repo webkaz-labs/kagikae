@@ -34,9 +34,12 @@ type browserRelogin struct {
 	profileReviewed, approvalPending         bool
 	dedicatedMissing, prepareOnRelogin       bool
 	claudeApplySupported                     bool
-	inline                                   bool
-	guide                                    uint64
-	switcher                                 *Switcher
+	// runningServer records the CLI's confirmation that the running Codex
+	// server loaded the applied login. Later requests remain unverified.
+	runningServer bool
+	inline        bool
+	guide         uint64
+	switcher      *Switcher
 }
 
 func (r *browserRelogin) applyMode() string {
@@ -273,6 +276,7 @@ type browserReloginReply struct {
 	ApplySupported bool   `json:"apply_supported"`
 	ChromeReviewID string `json:"chrome_review_id"`
 	PreparedID     string `json:"prepared_id"`
+	Method         string `json:"method"`
 	Profile        *struct {
 		Name             string `json:"alias"`
 		Status           string `json:"directory_status"`
@@ -446,6 +450,7 @@ func codexBrowserApplyOutcome(row Account, result browserRelogin, exit int, repl
 			result.status, result.preparedID = "reloginBrowserPrepared", reply.PreparedID
 		case reply.PreparedID == "" && (reply.Status == "applied" || !savedOnly && reply.Status == ""):
 			result.status, result.preservation = "reloginBrowserApplied", reply.Preservation
+			result.runningServer = reply.Status == "applied" && reply.Method == "app_server_reauth"
 		}
 		return result
 	}
@@ -600,6 +605,9 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 			} else if action.dedicated || action.profile != "" {
 				ui.Text(c, a.text("reloginBrowserClaudePreviewOnly")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
+		}
+		if action.status == "reloginBrowserApplied" && action.runningServer {
+			ui.Text(c, a.text("reloginBrowserRunningServer")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if row.Tool == "claude" && action.occupancy == "in_use" {
 			ui.Text(c, a.text("reloginBrowserClaudeCloseSessions")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)

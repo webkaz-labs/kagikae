@@ -633,6 +633,7 @@ var messages = map[string][2]string{
 	"reloginBrowserSavedMissing":      {"The saved approval expired or is no longer available for this store. Review the login again.", "保存済みの承認が期限切れか、この保存先では利用できません。保存先を再確認してください。"},
 	"reloginBrowserApplyUnknown":      {"Could not confirm the update. Check the managed login before retrying.", "更新結果を確認できませんでした。再試行前に共有実行用認証を確認してください。"},
 	"reloginBrowserApplied":           {"Codex shared-config login updated.", "Codexの共有実行用認証を更新しました"},
+	"reloginBrowserRunningServer":     {"Loaded by the Codex server. Use in later session requests is unverified.", "Codex サーバーに反映済み。次のリクエストで使われるかは未確認です。"},
 	"reloginBrowserVerified":          {"User and workspace verified in the temporary login.", "一時ログインでユーザーとワークスペースを確認しました"},
 	"reloginBrowserClaudeVerified":    {"User and organization verified in the temporary login.", "一時ログインでユーザーと組織を確認しました"},
 	"reloginBrowserEmail":             {"Email matched. Organization remains unverified.", "メールアドレスが一致しました。組織は未確認です"},

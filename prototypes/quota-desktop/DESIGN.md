@@ -525,6 +525,10 @@ Acceptance checks:
   either command keeps recovery guidance for that account and suspends sign-in
   actions for the rest of the app session. The guide asks the user to check
   the managed login and shows the preservation ID when available.
+  A successful Codex update that reports `method: "app_server_reauth"` also
+  states that the running Codex server loaded the new login, and that use in
+  later session requests is unverified. Other successful updates show only
+  the updated shared-config login.
   For Claude, start with a read-only `--scope shared-config --dry-run --json`
   review. Offer **Continue in Chrome** when a successful schema-version-1
   preview for the selected tool, account and scope includes

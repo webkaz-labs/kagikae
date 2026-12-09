@@ -144,7 +144,8 @@ func TestMain(m *testing.M) {
 		if mode == "shared-file" || slices.Contains(args, "--local-only") {
 			savedReadFailure = ""
 		}
-		if os.Getenv("KAE_QUOTA_CLAUDE_STORE_REASON") != savedReadFailure {
+		if os.Getenv("KAE_QUOTA_CLAUDE_STORE_REASON") != savedReadFailure ||
+			os.Getenv("KAE_QUOTA_CLAUDE_REVISION_REASON") != savedReadFailure {
 			os.Exit(2)
 		}
 		if os.Getenv("KAE_QUOTA_SAVED_CREDENTIAL_REASON") != savedReadFailure {
@@ -248,6 +249,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_QUOTA_PREVIOUS_PERIODS", "inherited")
 	t.Setenv("KAE_QUOTA_SAVED_CREDENTIAL_REASON", "inherited")
 	t.Setenv("KAE_QUOTA_CLAUDE_STORE_REASON", "inherited")
+	t.Setenv("KAE_QUOTA_CLAUDE_REVISION_REASON", "inherited")
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

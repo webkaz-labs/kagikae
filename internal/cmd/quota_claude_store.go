@@ -24,11 +24,20 @@ var readStoreClaudeQuota = claude.Claude.ReadStoreQuota
 // login with the official client. The scope changes when the selection does.
 type claudeStoreProbe struct {
 	scope quotaRequestScope
-	read  func(context.Context) (reading usagelimit.Reading, ok, started, fallback bool)
+	read  func(context.Context) (reading usagelimit.Reading, ok, started bool, failure claudeStoreQuotaFailure)
 }
 
+type claudeStoreQuotaFailure uint8
+
+const (
+	claudeStoreQuotaNoDiagnostic claudeStoreQuotaFailure = iota
+	claudeStoreQuotaCredentialFallback
+	claudeStoreQuotaCredentialChanged
+)
+
 func (app *App) claudeStoreQuotaEnabled() bool {
-	return app.Env.GOOS == "darwin" && app.Env.Getenv(constants.QuotaClaudeStoreEnv) == "1"
+	mode := app.Env.Getenv(constants.QuotaClaudeStoreEnv)
+	return app.Env.GOOS == "darwin" && (mode == "" || mode == "1")
 }
 
 func claudeStoreQuotaCandidate(capture account.Account) bool {
@@ -57,7 +66,7 @@ func (app *App) claudeStoreQuotaProbe(ctx context.Context, capture account.Accou
 	}
 	return &claudeStoreProbe{
 		scope: quotaRequestScope{endpoint: claudeStoreQuotaScope, authorization: owner},
-		read: func(ctx context.Context) (usagelimit.Reading, bool, bool, bool) {
+		read: func(ctx context.Context) (usagelimit.Reading, bool, bool, claudeStoreQuotaFailure) {
 			return pinned.readClaudeStoreQuota(ctx, configured, capture, home, owner)
 		},
 	}
@@ -66,36 +75,36 @@ func (app *App) claudeStoreQuotaProbe(ctx context.Context, capture account.Accou
 // readClaudeStoreQuota accepts a reading only when the profile fetched with the
 // store's credential names the registration and the store's Keychain item kept
 // one revision from before the client started until after it exited.
-func (app *App) readClaudeStoreQuota(ctx context.Context, configured string, capture account.Account, home, owner string) (reading usagelimit.Reading, ok, started, fallback bool) {
+func (app *App) readClaudeStoreQuota(ctx context.Context, configured string, capture account.Account, home, owner string) (reading usagelimit.Reading, ok, started bool, failure claudeStoreQuotaFailure) {
 	// Share the lease with a running managed client: both renew through the
 	// same store lock. Re-login and restore still take it exclusively.
 	lease, err := app.acquireClaudeNativeLease(ctx, capture.Name, true, false)
 	if err != nil || lease == nil {
-		return reading, false, false, false
+		return reading, false, false, claudeStoreQuotaNoDiagnostic
 	}
 	defer lease.Close()
 	// One store read per account: a detached worker from an earlier read
 	// keeps this lock until its client exits.
 	reader, err := app.acquireClaudeDataLease(ctx, claude.StoreQuotaLeasePrefix, capture.Name, false, false)
 	if err != nil || reader == nil {
-		return reading, false, false, false
+		return reading, false, false, claudeStoreQuotaNoDiagnostic
 	}
 	defer reader.Close()
 	lockDir, err := app.claudeNativeDataDir()
 	if err != nil {
-		return reading, false, false, false
+		return reading, false, false, claudeStoreQuotaNoDiagnostic
 	}
 	binary, err := app.claudeBrowserExecutable(ctx)
 	if err != nil {
-		return reading, false, false, false
+		return reading, false, false, claudeStoreQuotaNoDiagnostic
 	}
 	proof := app.beginClaudeSelectedLogin(ctx, configured, home, capture)
 	if proof == nil || proof.owner != owner {
-		return reading, false, false, false
+		return reading, false, false, claudeStoreQuotaNoDiagnostic
 	}
 	work, err := os.MkdirTemp("", "kae-claude-store-quota-")
 	if err != nil {
-		return reading, false, false, false
+		return reading, false, false, claudeStoreQuotaNoDiagnostic
 	}
 	leases := claude.StoreQuotaLeases{Dir: lockDir, Account: capture.Name, Native: lease, Reader: reader}
 	result, err := readStoreClaudeQuota(claude.Claude{}, ctx, app.Env, binary, work, home, leases)
@@ -105,14 +114,22 @@ func (app *App) readClaudeStoreQuota(ctx context.Context, configured string, cap
 		defer os.RemoveAll(work)
 	}
 	if ctx.Err() == nil && errors.Is(err, claude.ErrStoreQuotaCredentialFallback) {
-		return reading, false, result.Started, true
+		return reading, false, result.Started, claudeStoreQuotaCredentialFallback
 	}
-	if err != nil || result.IdentityDigest != capture.ClaudeIdentityDigest || ctx.Err() != nil {
-		return reading, false, result.Started, false
+	if !result.Started || ctx.Err() != nil || errors.Is(err, runner.ErrDetachedTaskWaitEnded) ||
+		errors.Is(err, runner.ErrOwnedGroupStillRunning) ||
+		result.IdentityDigest != "" && result.IdentityDigest != capture.ClaudeIdentityDigest {
+		return reading, false, result.Started, claudeStoreQuotaNoDiagnostic
 	}
-	if !proof.current(ctx, app, configured, app.Now().UTC()) ||
-		app.claudeDeadlineOwner(ctx, capture, home) != owner {
-		return reading, false, result.Started, false
+	current, changed := proof.recheck(ctx, app, configured, app.Now().UTC())
+	if (!current && !changed) || app.claudeDeadlineOwner(ctx, capture, home) != owner {
+		return reading, false, result.Started, claudeStoreQuotaNoDiagnostic
 	}
-	return usagelimit.Reading{Windows: result.Windows}, true, result.Started, false
+	if changed {
+		return reading, false, result.Started, claudeStoreQuotaCredentialChanged
+	}
+	if err != nil || result.IdentityDigest != capture.ClaudeIdentityDigest {
+		return reading, false, result.Started, claudeStoreQuotaNoDiagnostic
+	}
+	return usagelimit.Reading{Windows: result.Windows}, true, result.Started, claudeStoreQuotaNoDiagnostic
 }

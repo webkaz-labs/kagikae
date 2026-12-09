@@ -516,7 +516,7 @@ holds both exclusively through staging and publication. Renewal
 takes the lifecycle reader, Claude tool lock, runtime account lease and
 exclusive native lease in that order. The detached exchange guard inherits
 all four descriptors. Preview opens existing lock files without creating them.
-An opt-in managed-store quota read takes the shared native lease and an
+A managed-store quota read takes the shared native lease and an
 exclusive `claude-store-quota-<account>.lock` in the same directory, through the
 same canonical-directory checks. The fixed prefixes keep the two kinds apart for
 every account name. Its detached worker accepts the request through a pipe and

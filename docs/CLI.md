@@ -3479,7 +3479,11 @@ and supplies no credential expiry or live login verdict.
 Claude `request_failed` row from the managed-store SDK read. This means the
 worker found an entry at a temporary credential path. The text watch also
 reports it. The report omits file contents and paths and keeps prior readings
-available. This reason is omitted from baselines and all stdin refreshes.
+available. Set `KAE_QUOTA_CLAUDE_REVISION_REASON=1` to receive
+`unavailable_reason: "claude_store_revision_changed"` when the same selected
+login's Keychain revision changed during the read. The row is `request_failed`
+and leaves previous observations and forecast history available. Both reasons
+are omitted from baselines and all stdin refreshes.
 
 `selection_state` is `known` when the tick loads recorded state successfully;
 a missing `state.json` uses the existing known-empty default.
@@ -3546,12 +3550,12 @@ as the menu-bar app does. The source stays `cache` and the observation has no
 `at`. The receipt adds no current login evidence and leaves the watch's
 acquisition cadence independent of the displayed fallback.
 
-`KAE_QUOTA_CLAUDE_STORE=1` is for supervised macOS verification until the
-official client has been checked for Keychain prompts on the target store.
-It lets ordinary listings and regular `quota watch` read
-a canonical Claude registration through its selected managed login store on
-macOS when the saved credential yields no request. The same rule applies to
-selected, unselected and newly registered accounts. This route accepts
+On macOS, ordinary listings and provider-enabled `quota watch` can read a
+canonical Claude registration through its selected managed login store when
+the saved credential yields no request. The same rule applies to selected,
+unselected and newly registered accounts. Set `KAE_QUOTA_CLAUDE_STORE=0`
+to skip this source. Request-free listings and local-only watch still use
+saved and local observations. This route accepts
 Claude Code 2.1.339 or later. The client runs the Agent SDK usage request in a new private
 configuration directory, with `CLAUDE_SECURESTORAGE_CONFIG_DIR` naming the
 store. Kae accepts the windows only when the profile written there during the
@@ -3563,13 +3567,19 @@ supervises the client and keeps both leases, so a CLI or app that returns at its
 deadline or exits does not end the client. A later refresh skips the store while
 the worker holds its read lease. After the quota reply, the worker keeps the
 client's input open while the client or an unattributed process holds the store's
-renewal lock and never stops a client during that renewal. A renewal lock or its
+renewal lock. It waits for the observed renewal before closing input or
+stopping the client. A renewal lock or its
 owner record still in the store after the worker finishes supervising the group
 discards the reading. A matching reading is
 recorded like a saved-credential response for that capture, including its
-receipt time and forecast sample. A failed SDK exchange consumes the
-cooldown, reports `request_failed` and keeps the previous reading with its
-original time. If the exchange cannot start, it reports `unavailable` and
+receipt time and forecast sample. The official client can renew the login.
+When the selected login's Keychain revision changes during a read, the
+collector keeps the previous reading at its original time. The next eligible
+collection checks the new revision. The text watch explains the change, and
+the JSON stream can include the opt-in reason described under
+[Watch stream](#watch-stream). A failed SDK exchange
+consumes the cooldown, reports `request_failed` and also keeps previous
+readings. If the exchange cannot start, it reports `unavailable` and
 leaves the cooldown untouched. The worker uses a private home with a link to
 the verified login Keychain so the managed client can read its selected item
 while the normal Claude home keeps its own files. See

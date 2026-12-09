@@ -120,6 +120,7 @@ type quotaAttempt struct {
 type quotaCollector struct {
 	reportSavedReadFailure bool
 	reportClaudeFallback   bool
+	reportClaudeRevision   bool
 	reportClaudeDeadline   bool
 	reportManagedLogin     bool
 	replayManagedCodex     bool
@@ -699,7 +700,8 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		default:
 			savedReceipt := !live && (acc.Tool != constants.ToolClaude || captureLease != nil)
 			var reading usagelimit.Reading
-			var ok, rejected, storeFallback bool
+			var ok, rejected bool
+			var storeFailure claudeStoreQuotaFailure
 			var status int
 			attempted := true
 			if probe.store != nil {
@@ -710,7 +712,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 					}
 				}
 				storeContext, cancel := context.WithDeadline(ctx, claudeStoreDeadline)
-				reading, ok, attempted, storeFallback = probe.store.read(storeContext)
+				reading, ok, attempted, storeFailure = probe.store.read(storeContext)
 				cancel()
 			} else {
 				reading, ok, status, rejected = c.app.doUsageProbe(ctx, probe.prober, req, probeAt, checkLiveResponse)
@@ -745,7 +747,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				break
 			}
 			windows := usagelimit.Normalize(usagelimit.Fresh(reading.Windows, completed))
-			showStoreFallback := storeFallback && c.reportClaudeFallback && !gapsOnly
+			showStoreFallback := storeFailure == claudeStoreQuotaCredentialFallback && c.reportClaudeFallback && !gapsOnly
 			if ok && len(windows) > 0 {
 				if completed.After(latestEvidenceAt) {
 					latestEvidenceAt = completed
@@ -796,6 +798,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				row.State = constants.QuotaRequestFailed
 				if showStoreFallback {
 					row.UnavailableReason = constants.QuotaClaudeCredentialFallback
+				}
+				if storeFailure == claudeStoreQuotaCredentialChanged && c.reportClaudeRevision && !gapsOnly {
+					row.UnavailableReason = constants.QuotaClaudeRevisionChanged
 				}
 				if attempted {
 					cache.markFailedProbe(key, acc.CapturedAt, probeAt)

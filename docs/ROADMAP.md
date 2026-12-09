@@ -34,8 +34,8 @@ eligible existing managed store supplies both windows while another session
 holds a shared lease, and that the result reaches both CLI and native views.
 Cover the retained-reading fallback in the same acceptance. Continue the
 [SDK refresh-shutdown work](#authentication-maintenance) in parallel. The
-shared-store SDK read can itself start a refresh, so verify that cancellation
-leaves the existing login usable before enabling automatic collection.
+shared-store SDK read can itself start a refresh. Verify that a cancelled
+caller leaves the existing login usable while official renewal finishes.
 Continue the browser-profile trials and collect live renewal evidence when
 the right sessions are available.
 Continue the [native management sequence](#native-management-sequence)
@@ -788,17 +788,17 @@ Claude configuration homes. The official one-shot CLI checks the default
 login through the SDK usage request on supported releases. The SDK response
 also needs independent account attribution for a registered-account collector
 and may reuse a prior response or trigger a renewal.
-For a targeted read, reuse an existing account store only when its owner and
-exclusive access can be confirmed. The confined 2.1.330 trial confirms healthy
+A targeted read requires a verified store owner and coordination with other
+processes using that login. The confined 2.1.330 trial confirms healthy
 credential selection from a separate store. Keychain behavior and renewal
-while another process may use the same login still require acceptance.
+while another process uses the same login still require acceptance.
 The confined 2.1.332 access-only trial in the same acceptance section confirms
 that a pristine Claude client can fetch profile and usage with the same access
 token while leaving the source without a renewal grant. An account-bound route
 must require a new matching user and organization and keep already-authorized
-credential reads within their storage boundary. Verify the exact production
-credential source, behavior on an unreadable or expired source, and the
-absence of renewal and live-store writes before enabling automatic collection.
+credential reads within their storage boundary. For the ordinary store
+path, verify the production credential source, behavior on an unreadable or
+expired source, and coordination with any official renewal.
 The same acceptance section shows that server-managed settings can replace the
 active token after the client verifies the original account. It also shows a
 temporary file replacement changing the request's account while SDK settings
@@ -806,23 +806,20 @@ stay stable. Verify the live store revision across the request in addition to
 checking effective settings. The collector needs evidence for the account used
 by the quota request itself, while retaining managed authentication policy.
 The current Mac refuses non-interactive password reads of the registered
-capture items. Use the existing account-specific Claude store only after the
-official client is shown to select it for the actual quota request and the
-read can complete without interactive Keychain access or a credential write.
+capture items. The managed route instead lets the official client use its
+selected account store and verify which login supplied the quota response.
+Test unattended Keychain behavior across supported client releases.
 The [ordinary service-name trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 confirms the stock client can select the unsuffixed service with a fresh
 configuration in a confined SDK child. Check the ordinary store and payment
 route through the stock lookup before using this for registered accounts.
 
-The selected provider-owned login from shared-config enrollment is the SDK
-source for registered accounts behind `KAE_QUOTA_CLAUDE_STORE=1`
-([CLI.md](CLI.md#watch-stream)). It shares the account lease with a running
-managed client and leaves everyday `claude` startup and the global selection
-alone. A detached worker keeps a renewing client alive when the kae process
-ends. Before enabling it by default, obtain upstream evidence of when a
-renewal can start after the quota reply, since a quiet period without a lock
-is not proof, and decide how to recover a client that hangs while holding the
-renewal lock. The [Agent SDK shutdown sequence](https://code.claude.com/docs/en/agent-sdk/typescript#spawnoptions)
+The managed login enrolled for an account is its default SDK quota source on
+eligible macOS paths when the saved credential yields no request.
+[The watch contract](CLI.md#watch-stream) owns admission and opt-out.
+A detached worker keeps an observed renewal alive when the caller stops
+waiting. Continue validating when renewal can start after the SDK replies,
+and how the worker should recover a hanging renewal. The [Agent SDK shutdown sequence](https://code.claude.com/docs/en/agent-sdk/typescript#spawnoptions)
 gives the client a grace period after closing stdin. It provides no signal
 that a store renewal finished, so it does not settle when a quota worker can
 close stdin without losing an update.
@@ -830,12 +827,14 @@ The client runs in a new configuration with the store named by
 `CLAUDE_SECURESTORAGE_CONFIG_DIR`, because the exact managed directory reuses
 its cached profile and quota on a repeated read. The [confined tests](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 confirm selection and profile attribution with competing file logins and
-disposable Keychain logins behind a read-only broker. Before enabling the route
-by default on macOS, confirm with a real managed store that the official client
-reads its own Keychain item through this variable without prompting or
-writing, and that the new profile names the registration. Registrations
-without a selected managed store, including those used only through ordinary
-launches, still need an attributable source for the default login.
+disposable Keychain logins behind a read-only broker. The supervised
+user-HOME trial in the same section obtained both windows without a prompt
+and rejected a changed store revision. A separate one-pass helper trial
+verified the native handoff. Verify regular unattended Keychain behavior
+and collection for selected, inactive and newly added registrations.
+Registrations without a selected managed store, including those used only
+through ordinary launches, still need an attributable source for the default
+login.
 
 [Claude's official Usage settings](https://claude.ai/settings/usage) provide
 a manual check across Claude surfaces. Cached local login metadata and a

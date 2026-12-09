@@ -756,9 +756,10 @@ snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
 bounded local history and estimation under [kae quota Semantics](../../docs/CLI.md#kae-quota-semantics).
 When a listing is already acquiring quota for the same provider, the watch
 keeps available readings while the other provider can refresh.
-The default watch currently builds requests from captured credentials. Removing the
-manual recapture requirement is mandatory work tracked in the
-[roadmap](../../docs/ROADMAP.md#required--automatic-quota-credential-acquisition).
+The CLI can read through the verified account's selected managed Claude login
+on macOS when the saved credential cannot supply a request. The official
+client can renew that login. Other sources and the remaining acquisition
+work are described in the [roadmap](../../docs/ROADMAP.md#required--automatic-quota-credential-acquisition).
 The [account workflow target](../../docs/PRODUCT.md#target-account-workflow)
 defines the intended CLI and desktop behavior across acquisition and account actions.
 The desktop does not load history or call
@@ -788,6 +789,10 @@ For `unavailable_reason: "claude_store_credential_fallback"`, show the
 temporary credential finding in the same compact warning and reading detail.
 Keep prior readings and login actions based on their own evidence. Only
 completed provider watches carry this finding.
+For `unavailable_reason: "claude_store_revision_changed"`, show an
+information indicator in the same locations. The original observation
+and history remain available. Live estimates still expire under the usual
+forecast freshness rules.
 The fields and collection side effects are defined by
 [the watch stream contract](../../docs/CLI.md#watch-stream).
 

@@ -30,8 +30,10 @@ client's HOME is a private directory whose only entry links
 Keychain. In 2.1.339 fixture trials with a disposable database, the system
 `security` tool resolved that link as the login and default store for the
 item read and for a renewal's write. The worker verifies that route and the selected item before the client starts
-and after it exits, and rejects the result if the link changed. The
-client runs under kae's detached `__claude-store-quota` worker, which outlives
+and after it exits, and rejects the result if the link changed. Claude Code
+may renew its own login. The collector keeps the previous reading when the
+Keychain revision changes and checks the new revision on the next eligible
+read. The client runs under kae's detached `__claude-store-quota` worker, which outlives
 the caller. It keeps the input open after the quota reply while the client, or
 an owner it cannot attribute, holds the store's `.oauth_refresh.lock` with its
 `.owner` record, as observed on 2.1.339. It rejects the result if either

@@ -28,18 +28,19 @@ import (
 
 // claudeStoreQuotaFixture is a canonical registration with a selected managed
 // store whose saved Keychain copy is absent, so only the store route can read.
-func claudeStoreQuotaFixture(t *testing.T, optIn bool) (*App, account.Account, string) {
+func claudeStoreQuotaFixture(t *testing.T, enabled bool) (*App, account.Account, string) {
 	t.Helper()
 	app, capture, home := selectedClaudeDeadlineFixture(t)
 	app.Env.LookPath = func(string) (string, error) { return "/fixture/claude", nil }
-	if optIn {
-		getenv := app.Env.Getenv
-		app.Env.Getenv = func(key string) string {
-			if key == constants.QuotaClaudeStoreEnv {
-				return "1"
+	getenv := app.Env.Getenv
+	app.Env.Getenv = func(key string) string {
+		if key == constants.QuotaClaudeStoreEnv {
+			if enabled {
+				return ""
 			}
-			return getenv(key)
+			return "0"
 		}
+		return getenv(key)
 	}
 	primary := credentialArtifactName(constants.ToolClaude)
 	capture.Version, capture.Driver = 1, constants.DriverClaudeFilePatch
@@ -114,12 +115,14 @@ func TestClaudeStoreQuotaBindsTheReadingToTheRegistration(t *testing.T) {
 		{name: "matching profile and stable item", wantRead: 1, wantRevision: 2, want: true},
 		{name: "equal meters from another login", identity: other, wantRead: 1, wantRevision: 1},
 		{name: "store item missing or unusable", revisionErr: errors.New("item not found"), wantRevision: 1},
-		{name: "client could not read the item", readErr: errors.New("quota unavailable"), wantRead: 1, wantRevision: 1},
+		{name: "client could not read the item", readErr: errors.New("quota unavailable"), wantRead: 1, wantRevision: 2},
+		{name: "SDK error overlaps renewal", readErr: errors.New("quota unavailable"), changed: true, wantRead: 1, wantRevision: 2},
 		{name: "version check still owns its directory", readErr: runner.ErrOwnedGroupStillRunning, wantRead: 1, wantRevision: 1},
 		{name: "stopped waiting for the SDK worker", readErr: runner.ErrDetachedTaskWaitEnded, wantRead: 1, wantRevision: 1},
 		{name: "item replaced while the client ran", changed: true, wantRead: 1, wantRevision: 2},
 		{name: "item written in the starting second", sameSecond: true, wantRevision: 1},
 		{name: "selection replaced while the client ran", reselect: true, wantRead: 1, wantRevision: 2},
+		{name: "selection and item revision both changed", reselect: true, changed: true, wantRead: 1, wantRevision: 2},
 		{name: "re-login holds the account lease", leaseBusy: true},
 		{name: "a running managed client shares the account lease", leaseBusy: true, sharedLease: true, wantRead: 1, wantRevision: 2, want: true},
 		{name: "route not enabled", optOut: true},
@@ -162,6 +165,9 @@ func TestClaudeStoreQuotaBindsTheReadingToTheRegistration(t *testing.T) {
 				if tc.identity != "" {
 					identity = tc.identity
 				}
+				if tc.readErr != nil {
+					identity = ""
+				}
 				return claude.StoreQuota{Windows: windows, IdentityDigest: identity, Started: true}, tc.readErr
 			})
 			if tc.leaseBusy {
@@ -193,14 +199,21 @@ func TestClaudeStoreQuotaBindsTheReadingToTheRegistration(t *testing.T) {
 			probe := app.claudeStoreQuotaProbe(t.Context(), capture)
 			if tc.optOut {
 				if probe != nil {
-					t.Fatal("store route ran without the opt-in")
+					t.Fatal("disabled store route ran")
 				}
 				return
 			}
 			if probe == nil || probe.scope.endpoint != claudeStoreQuotaScope || probe.scope.authorization == "" {
 				t.Fatalf("eligible registration has no store probe: %+v", probe)
 			}
-			reading, ok, started, _ := probe.read(t.Context())
+			reading, ok, started, failure := probe.read(t.Context())
+			wantFailure := claudeStoreQuotaNoDiagnostic
+			if tc.changed && !tc.reselect {
+				wantFailure = claudeStoreQuotaCredentialChanged
+			}
+			if failure != wantFailure {
+				t.Fatalf("store failure = %d, want %d", failure, wantFailure)
+			}
 			if *reads != tc.wantRead || *revisions != tc.wantRevision {
 				t.Fatalf("client reads = %d, revision probes = %d", *reads, *revisions)
 			}
@@ -293,11 +306,17 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 				t.Error("store route sent a direct provider request")
 				return nil, errors.New("unexpected request")
 			})}
+			revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
 			stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) {
-				return keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}, nil
+				return revision, nil
 			})
 			identity, readErr, started := capture.ClaudeIdentityDigest, error(nil), true
+			rotateOnRead := false
 			reads := stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+				if rotateOnRead {
+					revision.Modified = now.Truncate(time.Second)
+					rotateOnRead = false
+				}
 				return claude.StoreQuota{Windows: reading, IdentityDigest: identity, Started: started}, readErr
 			})
 			collector := newQuotaCollector(app)
@@ -359,6 +378,11 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 					started = true
 					now = now.Add(usageReadingTTL + time.Minute)
 				}, constants.QuotaRequestFailed, "", true},
+				{func() {
+					readErr, rotateOnRead = nil, true
+					now = now.Add(usageReadingTTL + time.Minute)
+					collector.reportClaudeRevision = true
+				}, constants.QuotaRequestFailed, constants.QuotaClaudeRevisionChanged, false},
 			} {
 				failure.setup()
 				report, samples, err := collector.collectUsage(t.Context(), true, failure.gapsOnly, nil)
@@ -376,7 +400,62 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 					t.Fatalf("failed tick %d changed the saved reading: %+v", i, entry)
 				}
 			}
+			now = now.Add(usageReadingTTL + time.Minute)
+			report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaSampled ||
+				len(samples) != 2 || report.Accounts[0].Usage == nil ||
+				report.Accounts[0].Usage.ObservedAt != now.UTC().Format(time.RFC3339) {
+				t.Fatalf("next tick did not sample from the renewed login: %+v samples=%d err=%v", report.Accounts, len(samples), err)
+			}
 		})
+	}
+}
+
+func TestClaudeStoreQuotaKeepsTrendAcrossRenewal(t *testing.T) {
+	app, capture, _ := claudeStoreQuotaFixture(t, true)
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Error("store route sent a direct provider request")
+		return nil, os.ErrInvalid
+	})}
+	now := app.Now()
+	firstAt := now
+	app.Now = func() time.Time { return now }
+	revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
+	stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
+	window := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 21, ResetsAt: now.Add(time.Hour)}
+	rotate := false
+	stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+		if rotate {
+			revision.Modified = now.Truncate(time.Second)
+		}
+		return claude.StoreQuota{Windows: []usagelimit.Window{window}, Started: true, IdentityDigest: capture.ClaudeIdentityDigest}, nil
+	})
+	collector := newQuotaCollector(app)
+	collector.reportClaudeRevision = true
+	collector.reportForecastTrend = true
+	for _, tc := range []struct {
+		state       string
+		wantSamples int
+	}{
+		{constants.QuotaSampled, 1},
+		{constants.QuotaRequestFailed, 0},
+		{constants.QuotaSampled, 1},
+	} {
+		rotate = tc.state == constants.QuotaRequestFailed
+		report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+		if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != tc.state || len(samples) != tc.wantSamples {
+			t.Fatalf("expected %s with %d samples: rows=%+v samples=%d err=%v", tc.state, tc.wantSamples, report.Accounts, len(samples), err)
+		}
+		series := collector.series[toolAccount{capture.Tool, capture.Name}]
+		if series == nil {
+			t.Fatalf("state %s lost the quota series", tc.state)
+		}
+		points := series.windows[quotaWindowKey{window.ID, window.Minutes}]
+		if len(points) == 0 || !points[0].At.Equal(firstAt) {
+			t.Fatalf("state %s lost its first observation: %+v", tc.state, points)
+		}
+		window.UsedPercent += 5
+		now = now.Add(usageReadingTTL)
 	}
 }
 
@@ -543,15 +622,15 @@ func TestClaudeStoreQuotaReachesOrdinaryListings(t *testing.T) {
 					}
 				}
 			}
-			check("opt-in listing", 1, constants.UsageDeliveryRemoteResponse)
-			// The same machine without the opt-in replays the verified receipt
+			check("default listing", 1, constants.UsageDeliveryRemoteResponse)
+			// Disabling the store route replays the verified receipt
 			// for this capture with its original time and starts no client.
-			optedInEnv := app.Env.Getenv
+			defaultEnv := app.Env.Getenv
 			app.Env.Getenv = func(key string) string {
 				if key == constants.QuotaClaudeStoreEnv {
-					return ""
+					return "0"
 				}
-				return optedInEnv(key)
+				return defaultEnv(key)
 			}
 			now = now.Add(2 * time.Minute)
 			check("ordinary listing", 1, constants.UsageDeliveryCacheReplay)

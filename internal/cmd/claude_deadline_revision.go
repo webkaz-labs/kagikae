@@ -209,14 +209,21 @@ func (app *App) beginClaudeSelectedLogin(ctx context.Context, configured, home s
 }
 
 func (proof claudeSelectedLogin) current(ctx context.Context, app *App, configured string, observedAt time.Time) bool {
+	current, _ := proof.recheck(ctx, app, configured, observedAt)
+	return current
+}
+
+func (proof claudeSelectedLogin) recheck(ctx context.Context, app *App, configured string, observedAt time.Time) (current, changed bool) {
 	started := app.Now().UTC()
 	if observedAt.Before(proof.checkedAt) || started.Before(observedAt) ||
 		app.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
-		return false
+		return false, false
 	}
 	revision, err := probeClaudeLoginRevision(app, ctx, configured, proof.capture.Name, proof.owner)
-	return err == nil && revision == proof.revision && !app.Now().UTC().Before(started) &&
-		app.checkClaudeConfiguredData(configured) == nil && ctx.Err() == nil
+	if err != nil || app.Now().UTC().Before(started) || app.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
+		return false, false
+	}
+	return revision == proof.revision, revision != proof.revision
 }
 
 func (proof claudeSelectedLogin) saveDeadline(ctx context.Context, app *App, configured, home string, deadline claude.LoginDeadline, observedAt time.Time) {

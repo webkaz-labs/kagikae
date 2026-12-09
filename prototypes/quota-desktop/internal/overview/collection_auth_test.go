@@ -322,6 +322,7 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 	}{
 		{"expired en", expired, "saved_access_token_expired", "Saved access token expired", false, false},
 		{"expired ja", expired, "saved_access_token_expired", "保存済みアクセストークンの期限切れ", true, false},
+		{"revision ja", strings.Replace(fallback, quotaClaudeCredentialFallback, quotaClaudeRevisionChanged, 1), quotaClaudeRevisionChanged, "利用枠の取得中に Claude の認証が更新されました", true, true},
 		{"fallback ja", fallback, "claude_store_credential_fallback", "一時認証用の保存先が検出されたため、取得結果を破棄しました", true, true},
 		{"unreadable en", unreadable, "saved_credential_unreadable", "Could not read saved quota credential", false, true},
 		{"unreadable ja", unreadable, "saved_credential_unreadable", "利用枠取得用の保存済み認証情報を読み取れません", true, true},

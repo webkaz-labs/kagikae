@@ -448,7 +448,7 @@ them detached from the registered account list. It saves no provider output,
 cache entry or forecast sample and makes no direct authenticated Claude request
 on this path.
 
-The opt-in managed-store read uses the same SDK requests in a child process
+The managed-store read uses the same SDK requests in a child process
 group. The child's HOME is a new private directory whose only entry is
 `Library/Keychains/login.keychain-db`, a symbolic link to the effective login
 user's exact login Keychain. The system `security` tool then resolves that
@@ -461,8 +461,9 @@ and without reading the password. A failed check before the start prevents the
 client from starting; a failed check afterwards discards the result. The child
 starts with a private work directory and an empty `CLAUDE_CONFIG_DIR`. `CLAUDE_SECURESTORAGE_CONFIG_DIR` names the
 registration's selected managed store. Kae never reads that store's password.
-Claude Code reads its own Keychain item and fetches the account profile
-with the same credential. Kae reads only that new profile's identity and the
+Claude Code reads and may renew its own Keychain item. The quota read
+never starts re-login or changes the active account. Kae reads only the new
+account profile's identity and the
 item's metadata revision. A plaintext credential in the default Claude home
 stays outside the child's HOME and does not block this read. If a plaintext
 file appears at a credential path in the private working or configuration

@@ -649,10 +649,12 @@ rendering and unit tests.
    The [beta quota-row fixture](ACCEPTANCE.md#mygo-10-beta-account-focus)
    keeps row identity and keyboard focus through updates and detail dismissal.
    Apply that pattern to the account list, then migrate the remaining view
-   callbacks, focus handles and timers before testing
-   the full menu-bar lifecycle. Compare cold startup, idle CPU and memory, quota
-   updates, focus, themes and package size. Adopt it once the existing journeys
-   and packaging checks pass.
+   callbacks, focus handles and timers.
+   The [paired tray fixtures](ACCEPTANCE.md#paired-mygo-tray-fixtures)
+   compare process size, readiness and resource use during an inactive
+   lifecycle. Compare visible quota updates, focus, themes, cold startup,
+   idle CPU and memory, and package size on both production panel builds.
+   Adopt the new version once the existing journeys and packaging checks pass.
 
 Prepare public macOS packaging alongside account workflow work. The
 published `packslip:` mise install remains the default CLI path; adding a Desktop

@@ -3685,6 +3685,32 @@ and Back each restored focus from the account details. `mygo vet -json` on the
 beta fixture reported no Go or native UI diagnostics. This comparison covers the
 tested row layout and keyboard journey. The full Overview remains on v0.11.1.
 
+### Paired MyGo tray fixtures
+
+On 2026-12-10, the same Mac ran separate menu-bar fixtures for MyGo v0.11.1
+and v1.0.0-beta.10. Both used two fictional quota rows, the same timer schedule
+and Go 1.27.4. Each mode ran three times per build. The panel either stayed
+closed or opened and hid without taking focus five times, with a new reading
+between each show and hide. All runs exited normally.
+
+| MyGo | Panel | Launch to tray ready (ms) | Physical footprint (MiB) | Idle CPU, one core |
+| --- | --- | ---: | ---: | ---: |
+| v0.11.1 | Closed | 114.6 | 20.8 | 0.0046% |
+| v1.0.0-beta.10 | Closed | 118.9 | 20.6 | 0.0068% |
+| v0.11.1 | After five cycles | 571.9 | 33.8 | 0.0094% |
+| v1.0.0-beta.10 | After five cycles | 146.2 | 41.6 | 0.0101% |
+
+Values are medians. First launch with the panel closed took 2,152.6 ms on
+v0.11.1 and 563.1 ms on beta; those runs did not control OS caches or concurrent
+activity. CPU was measured over five idle seconds after the updates. The beta
+executable was 9,671,680 bytes, 5.7% smaller than the stable fixture's
+10,252,896 bytes. The beta's view binding observed all five updates per cycle
+run. The stable view callback recorded none in these inactive runs, so the
+cycle results cover AppKit show and hide and resource use under different
+rendering work. Physical repaint and full-app beta parity need separate checks.
+
+### Pinned Desktop build and placement
+
 A separate stable baseline measured the release-shaped v0.11.1 app built from
 `3a9f662e` and installed from the generated declaration. The arm64 app and ZIP
 measured 32,983,239 and 13,047,982 bytes. In three local-only runs with the

@@ -1290,3 +1290,162 @@ func TestBrowserSetupRejectsUnconfirmedLaunch(t *testing.T) {
 		})
 	}
 }
+
+func TestOrdinaryClaudeBrowserReloginInOverview(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	const target = `"schema_version":1,"tool":"claude","account":"main","scope":"global"`
+	updates := make(chan func(), 4)
+	requests := make(chan runner.ReadRequest, 4)
+	approved := make(chan struct{})
+	a := switchApp(t, func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		requests <- req
+		if slices.Contains(req.Args, "--dry-run") {
+			return runner.ReadResult{Stdout: []byte(`{` + target + `,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"alias":"work","directory_status":"directory_present"},"chrome_review_id":"` + fixtureChromeReview + `"}`)}, nil
+		}
+		req.OnOperationStage(runner.OperationChromeApprovalPending)
+		select {
+		case <-ctx.Done():
+			return runner.ReadResult{}, ctx.Err()
+		case <-approved:
+		}
+		return runner.ReadResult{Stdout: []byte(`{` + target + `,"status":"applied"}`)}, nil
+	})
+	t.Cleanup(a.Close)
+	a.Manage = func() { t.Error("ordinary re-login opened Management") }
+	a.Publish = func(update func()) { updates <- update }
+	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
+	a.Accounts = []Account{
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", QuotaGeneration: generation},
+		{Tool: "claude", Name: "side", GlobalMode: "shared"},
+	}
+	a.claudeRenewal.report = automaticRenewalReport{
+		status: "active", ordinaryReloginAccount: "main", ordinaryReloginGeneration: generation,
+	}
+	reader, err := NewReader(a.Switcher.binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		requests <- req
+		return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[]}`)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureOverview(reader)
+	view := ui.NewTester(a.View, 360, 600)
+	expect := func(browser bool, reviewID string, args ...string) {
+		t.Helper()
+		select {
+		case req := <-requests:
+			if !slices.Equal(req.Args, args) || req.BrowserRelogin != browser || req.ReviewedChromeProfile != reviewID {
+				t.Fatalf("unexpected request: %+v", req)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("missing request", args)
+		}
+	}
+	publish := func() {
+		t.Helper()
+		receiveUpdate(t, updates)()
+		view.Frame()
+	}
+	args := []string{"relogin", "claude", "main", "--json", "--scope", "global"}
+	key := a.text("reloginGuide") + " · claude / main"
+	review, apply := a.text("reloginBrowserReview"), a.text("reloginBrowserContinueChrome")
+	open := func() {
+		t.Helper()
+		if err := view.Click(key); err != nil {
+			t.Fatal(err, view.Texts())
+		}
+		view.Frame()
+	}
+	open()
+	if !view.Focused(a.text("reloginClaudeGlobalCopy")) || !view.HasText(review) || view.HasText(apply) || len(requests) != 0 {
+		t.Fatal("opening the ordinary panel started work or moved the existing focus", view.Texts())
+	}
+	if err := view.Click(review); err != nil {
+		t.Fatal(err)
+	}
+	expect(false, "", append(args, "--dry-run")...)
+	publish()
+	if !view.Focused(apply) || !view.HasText(a.text("reloginGlobalClaudeBeforeApply")) || view.HasText(a.text("reloginBrowserClaudeBeforeApply")) {
+		t.Fatal("the global review did not stop at the explicit Chrome decision", view.Texts())
+	}
+	view.Key(0, ui.KeyEscape)
+	open()
+	if view.HasText(apply) {
+		t.Fatal("a reopened panel reused the previous global review", view.Texts())
+	}
+	if err := view.Click(review); err != nil {
+		t.Fatal(err)
+	}
+	expect(false, "", append(args, "--dry-run")...)
+	publish()
+	view.Key(0, ui.KeyEnter)
+	expect(true, fixtureChromeReview, args...)
+	if !view.Focused(a.text("reloginBrowserCancel")) || !view.HasText(a.text("reloginGlobalClaudeUpdating")) || a.CanQuit() {
+		t.Fatal("the global update did not keep its progress and Cancel", view.Texts())
+	}
+	publish()
+	if !view.HasText(a.text("reloginBrowserWaiting")) || !view.Focused(a.text("reloginBrowserCancel")) {
+		t.Fatal("the Chrome handoff did not show approval progress", view.Texts())
+	}
+	close(approved)
+	publish()
+	expect(false, "", "ls", "account", "--cached-only", "--json")
+	if !view.HasText(a.text("reloginGlobalClaudeApplied")) || view.HasText(a.text("reloginBrowserClaudeApplied")) || !a.CanQuit() {
+		t.Fatal("the panel did not report the saved global login", view.Texts())
+	}
+}
+
+func TestOrdinaryClaudeBrowserReloginRequiresCurrentGlobalScope(t *testing.T) {
+	row := Account{Tool: "claude", Name: "main"}
+	target := `"schema_version":1,"tool":"claude","account":"main","scope":"global"`
+	preview := target + `,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"alias":"work","directory_status":"directory_present"},"chrome_review_id":"` + fixtureChromeReview + `"`
+	for _, tc := range []struct {
+		name, mode, scope, body string
+		want                    bool
+	}{
+		{"global preview", "preview", browserGlobalScope, preview, true},
+		{"global applied", browserApplyClaude, browserGlobalScope, target + `,"status":"applied"`, true},
+		{"shared-config preview for a global review", "preview", browserGlobalScope, strings.Replace(preview, `"global"`, `"shared-config"`, 1), false},
+		{"shared-config receipt for a global apply", browserApplyClaude, browserGlobalScope, strings.Replace(target, `"global"`, `"shared-config"`, 1) + `,"status":"applied"`, false},
+		{"global receipt for a shared-config apply", browserApplyClaude, browserSharedScope, target + `,"status":"applied"`, false},
+		{"global apply without capability", "preview", browserGlobalScope, strings.Replace(preview, `"apply_supported":true`, `"apply_supported":false`, 1), false},
+		{"global apply without review", "preview", browserGlobalScope, strings.Replace(preview, `,"chrome_review_id":"`+fixtureChromeReview+`"`, "", 1), false},
+		{"Codex update for global", "apply", browserGlobalScope, strings.Replace(target, "claude", "codex", 1) + `,"status":"applied"`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := runner.ReadResult{Stdout: []byte("{" + tc.body + "}")}
+			got := decodeScopedBrowserRelogin(row, tc.mode, tc.scope, raw, nil)
+			if confirmed := got.applyMode() == browserApplyClaude || got.status == "reloginBrowserClaudeApplied"; confirmed != tc.want {
+				t.Fatalf("unexpected result: %+v", got)
+			}
+		})
+	}
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Fatal("the scope check invoked the CLI")
+		return runner.ReadResult{}, errRead
+	})
+	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
+	a.Accounts = []Account{
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", QuotaGeneration: generation},
+		{Tool: "claude", Name: "side", GlobalMode: "shared"},
+	}
+	a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryReloginAccount: "main", ordinaryReloginGeneration: generation}
+	reviewed := &browserRelogin{
+		key: "claude/main", mode: "preview", scope: browserGlobalScope, status: "reloginBrowserClaudeReady",
+		chromeReview: fixtureChromeReview, claudeApplySupported: true, profile: "work", inline: true, guide: a.reloginGuideGeneration,
+	}
+	a.browserRelogin = reviewed
+	if a.browserReloginScope(a.Accounts[0], true) != browserGlobalScope || a.browserReloginScope(a.Accounts[0], false) != browserSharedScope {
+		t.Fatal("only the Overview panel reviews the ordinary global login")
+	}
+	a.Accounts[0].Active, a.Accounts[1].Active = false, true
+	if a.browserReloginScope(a.Accounts[0], true) != browserSharedScope || a.browserReloginApplyMode(a.Accounts[0], true) != "" {
+		t.Fatal("a global review survived a change of the active account")
+	}
+	a.browserRelogin = &browserRelogin{key: "claude/main", mode: browserApplyClaude, scope: browserGlobalScope, cancel: func() {}}
+	if a.browserReloginScope(a.Accounts[0], true) != browserGlobalScope {
+		t.Fatal("a running global update lost its Cancel control after the active account changed")
+	}
+}

@@ -17,6 +17,7 @@ import (
 
 const (
 	browserSharedScope     = "shared-config"
+	browserGlobalScope     = "global"
 	browserApplyPrepared   = "apply-prepared"
 	browserApplyClaude     = "apply-claude"
 	browserSetup           = "setup-browser"
@@ -27,14 +28,16 @@ const (
 
 type browserRelogin struct {
 	key, mode, status, profile, preservation string
-	occupancy, chromeReview, preparedID      string
-	cancel                                   context.CancelFunc
-	done                                     chan struct{}
-	stopping, dedicated, mapped              bool
-	profileReviewed, approvalPending         bool
-	dedicatedMissing, prepareOnRelogin       bool
-	claudeApplySupported                     bool
-	stage                                    runner.OperationStage
+	// scope is the reviewed --scope. Apply reuses it; an empty value is shared-config.
+	scope                               string
+	occupancy, chromeReview, preparedID string
+	cancel                              context.CancelFunc
+	done                                chan struct{}
+	stopping, dedicated, mapped         bool
+	profileReviewed, approvalPending    bool
+	dedicatedMissing, prepareOnRelogin  bool
+	claudeApplySupported                bool
+	stage                               runner.OperationStage
 	// runningServer records the CLI's confirmation that the running Codex
 	// server loaded the applied login. Later requests remain unverified.
 	runningServer bool
@@ -79,7 +82,7 @@ func (a *App) browserReloginFor(key string) *browserRelogin {
 
 func (a *App) browserReloginApplyMode(row Account, inline bool) string {
 	action := a.browserReloginFor(row.key())
-	if action == nil {
+	if action == nil || action.reviewedScope() != a.browserReloginScope(row, inline) {
 		return ""
 	}
 	if (row.Tool == "claude" || action.mode == "preview") && !a.browserReloginReviewCurrent(action, inline) {
@@ -90,6 +93,61 @@ func (a *App) browserReloginApplyMode(row Account, inline bool) string {
 
 func (a *App) browserReloginReviewCurrent(action *browserRelogin, inline bool) bool {
 	return action.inline == inline && action.guide == a.reloginGuideGeneration && action.switcher == a.Switcher
+}
+
+func (r *browserRelogin) reviewedScope() string {
+	if r.scope == browserGlobalScope {
+		return browserGlobalScope
+	}
+	return browserSharedScope
+}
+
+// browserReloginScope selects the store a guide reviews. The Overview panel of
+// the recorded active global Claude account reviews its ordinary login when the
+// ordinary reminder applies, and keeps an operation on its own scope.
+func (a *App) browserReloginScope(row Account, inline bool) string {
+	if !inline || row.Tool != "claude" {
+		return browserSharedScope
+	}
+	action := a.browserReloginFor(row.key())
+	if action != nil && action.cancel != nil {
+		// A running operation keeps its Cancel control on its own scope.
+		return action.reviewedScope()
+	}
+	if !a.canCopyClaudeGlobalRelogin(row) {
+		return browserSharedScope
+	}
+	if action != nil && (action.mode != "preview" || a.browserReloginReviewCurrent(action, inline)) {
+		return action.reviewedScope()
+	}
+	if a.ordinaryClaudeReloginDue(row) {
+		return browserGlobalScope
+	}
+	return browserSharedScope
+}
+
+// reloginScopeText names the reviewed store for outcomes shared by both scopes.
+func (a *App) reloginScopeText(scope, key string) string {
+	if scope == browserGlobalScope {
+		if global, ok := globalReloginText[key]; ok {
+			return a.text(global)
+		}
+	}
+	return a.text(key)
+}
+
+var globalReloginText = map[string]string{
+	"reloginInlineScope":                   "authSnapshot",
+	"reloginBrowserClaudeReady":            "reloginClaudeGlobal",
+	"reloginBrowserClaudeInUse":            "reloginGlobalClaudeInUse",
+	"reloginBrowserClaudeBeforeApply":      "reloginGlobalClaudeBeforeApply",
+	"reloginBrowserClaudePreviewOnly":      "reloginGlobalClaudeTerminalOnly",
+	"reloginBrowserClaudeCloseSessions":    "reloginGlobalClaudeCloseSessions",
+	"reloginBrowserClaudeApplied":          "reloginGlobalClaudeApplied",
+	"reloginBrowserClaudeSettingsConflict": "reloginGlobalClaudeSettingsConflict",
+	"reloginBrowserUpdating":               "reloginGlobalClaudeUpdating",
+	"reloginBrowserStoreMissing":           "reloginGlobalClaudeStoreMissing",
+	"reloginBrowserPreviewFailed":          "reloginGlobalClaudePreviewFailed",
 }
 
 func (a *App) discardBrowserReloginReview(inline bool) {
@@ -108,7 +166,7 @@ func (a *App) canBrowserRelogin(row Account) bool {
 }
 
 func (a *App) startBrowserRelogin(row Account, mode string) {
-	a.runBrowserRelogin(row, mode, false, false)
+	a.runBrowserRelogin(row, mode, browserSharedScope, false, false)
 }
 
 func (a *App) browserReloginPresented(key string, inline bool) bool {
@@ -126,11 +184,12 @@ func (a *App) browserReloginFocus(inline bool) *string {
 	return &a.managementFocusTarget
 }
 
-func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool) {
+func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inline bool) {
 	key := row.key()
 	saved := a.browserApprovalOutcomes[key]
 	if a.closed || !a.canBrowserRelogin(row) || a.collectionBusy || a.mutationRunning() ||
-		!a.browserReloginPresented(key, inline) ||
+		!a.browserReloginPresented(key, inline) || scope != a.browserReloginScope(row, inline) ||
+		scope == browserGlobalScope && mode != "preview" && mode != browserApplyClaude ||
 		(saved != nil && (mode != browserApplyPrepared || saved.applyMode() != mode)) {
 		return
 	}
@@ -141,7 +200,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 	var chromeReview, preparedID string
 	switch mode {
 	case "preview":
-		args = append(args, "--scope", browserSharedScope, "--dry-run")
+		args = append(args, "--scope", scope, "--dry-run")
 	case "apply", browserApplyPrepared:
 		if row.Tool != "codex" || a.browserReloginApplyMode(row, inline) != mode {
 			return
@@ -157,7 +216,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 		if row.Tool != "claude" || a.browserReloginApplyMode(row, inline) != mode {
 			return
 		}
-		args = append(args, "--scope", browserSharedScope)
+		args = append(args, "--scope", scope)
 		chromeReview = action.chromeReview
 	case "verify":
 		if inline {
@@ -183,7 +242,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	switcher, publish := a.Switcher, a.Publish
-	state := &browserRelogin{key: key, mode: mode, inline: inline, guide: guide, switcher: switcher, cancel: cancel, done: make(chan struct{})}
+	state := &browserRelogin{key: key, mode: mode, scope: scope, inline: inline, guide: guide, switcher: switcher, cancel: cancel, done: make(chan struct{})}
 	a.browserRelogin = state
 	a.notifyMenuBarQuotaChanged()
 	focus := a.browserReloginFocus(inline)
@@ -211,7 +270,8 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 			}
 		}
 		raw, err := switcher.run(ctx, request)
-		result := decodeBrowserRelogin(row, mode, raw, err)
+		result := decodeScopedBrowserRelogin(row, mode, scope, raw, err)
+		result.scope = scope
 		if mode == browserApplyPrepared {
 			result.preparedID = preparedID
 		}
@@ -241,7 +301,7 @@ func (a *App) runBrowserRelogin(row Account, mode string, automatic, inline bool
 			}
 			if mode == "apply" && result.status == "reloginBrowserPrepared" && ctx.Err() == nil &&
 				a.Switcher == switcher && a.reloginGuideGeneration == guide {
-				a.runBrowserRelogin(row, browserApplyPrepared, true, inline)
+				a.runBrowserRelogin(row, browserApplyPrepared, scope, true, inline)
 				if a.browserRelogin != &result {
 					return
 				}
@@ -309,6 +369,12 @@ type browserReloginReply struct {
 }
 
 func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err error) browserRelogin {
+	return decodeScopedBrowserRelogin(row, mode, browserSharedScope, raw, err)
+}
+
+// decodeScopedBrowserRelogin accepts only a report for the requested scope.
+// The Codex update routes accept only shared-config.
+func decodeScopedBrowserRelogin(row Account, mode, scope string, raw runner.ReadResult, err error) browserRelogin {
 	result := browserRelogin{key: row.key(), mode: mode, status: "reloginBrowserFailed"}
 	switch mode {
 	case "preview":
@@ -344,13 +410,16 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		return result
 	}
 	if mode == "apply" || mode == browserApplyPrepared {
+		if scope != browserSharedScope {
+			return result
+		}
 		return codexBrowserApplyOutcome(row, result, raw.ExitCode, reply)
 	}
 	if raw.ExitCode != 0 {
 		if mode == browserApplyClaude && (reply.Status != "" ||
 			reply.Tool != "" && reply.Tool != row.Tool ||
 			reply.Account != "" && reply.Account != row.Name ||
-			reply.Scope != "" && reply.Scope != browserSharedScope) {
+			reply.Scope != "" && reply.Scope != scope) {
 			return result
 		}
 		switch {
@@ -377,7 +446,7 @@ func decodeBrowserRelogin(row Account, mode string, raw runner.ReadResult, err e
 		return result
 	}
 	if raw.Warning && mode == "preview" || reply.Tool != row.Tool || reply.Account != row.Name ||
-		(mode != "verify" && reply.Scope != browserSharedScope) {
+		(mode != "verify" && reply.Scope != scope) {
 		return result
 	}
 	switch mode {
@@ -545,7 +614,7 @@ func (a *App) browserReloginHeader(c *ui.Context) {
 		ui.Text(c, action.key).Bold()
 		a.browserReloginPendingView(c, action, &a.managementFocusTarget)
 	} else if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+action.key {
-		ui.Text(c, action.key+" · "+a.text(action.status)).Role(ui.RoleStatus)
+		ui.Text(c, action.key+" · "+a.reloginScopeText(action.reviewedScope(), action.status)).Role(ui.RoleStatus)
 	}
 }
 
@@ -562,7 +631,7 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin, f
 	} else if action.mode == browserApplyPrepared {
 		key = "reloginBrowserApplyingSaved"
 	}
-	ui.Text(c, a.text(key)).Role(ui.RoleStatus)
+	ui.Text(c, a.reloginScopeText(action.reviewedScope(), key)).Role(ui.RoleStatus)
 	cancelKey := "reloginBrowserCancel"
 	if action.mode == browserSetup {
 		cancelKey = "reloginBrowserCancelSetup"
@@ -582,8 +651,9 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	t := c.Theme()
 	focus := a.browserReloginFocus(inline)
 	action := a.browserReloginFor(row.key())
-	if action != nil && (action.mode == "preview" || action.status == "reloginBrowserSetupMapped") &&
-		!a.browserReloginReviewCurrent(action, inline) {
+	scope := a.browserReloginScope(row, inline)
+	if action != nil && ((action.mode == "preview" || action.status == "reloginBrowserSetupMapped") &&
+		!a.browserReloginReviewCurrent(action, inline) || action.reviewedScope() != scope) {
 		action = nil
 	}
 	applyMode := a.browserReloginApplyMode(row, inline)
@@ -599,7 +669,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 			}
 			return
 		}
-		ui.Text(c, a.text(action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
+		ui.Text(c, a.reloginScopeText(scope, action.status)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
 		if action.mode == "preview" {
 			label = "reloginBrowserReviewAgain"
 			needsSetup = action.dedicatedMissing && applyMode == ""
@@ -623,16 +693,16 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 			ui.Text(c, a.text("reloginBrowserBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		case "reloginBrowserClaudeReady":
 			if applyMode == browserApplyClaude {
-				ui.Text(c, a.text("reloginBrowserClaudeBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			} else if action.dedicated || action.profile != "" {
-				ui.Text(c, a.text("reloginBrowserClaudePreviewOnly")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				ui.Text(c, a.reloginScopeText(scope, "reloginBrowserClaudeBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			} else if scope == browserGlobalScope || action.dedicated || action.profile != "" {
+				ui.Text(c, a.reloginScopeText(scope, "reloginBrowserClaudePreviewOnly")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
 		}
 		if action.status == "reloginBrowserApplied" && action.runningServer {
 			ui.Text(c, a.text("reloginBrowserRunningServer")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if row.Tool == "claude" && action.occupancy == "in_use" {
-			ui.Text(c, a.text("reloginBrowserClaudeCloseSessions")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			ui.Text(c, a.reloginScopeText(scope, "reloginBrowserClaudeCloseSessions")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if action.preservation != "" {
 			ui.Text(c, "kae preservation restore "+action.preservation).FillWidth().FontSize(t.Rem(.8))
@@ -656,7 +726,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	ui.PrimaryButton(c.Key(browserPrimaryFocus), a.text(label)).AlignSelf(ui.Start).
 		FocusBind(focus, browserPrimaryFocus).
 		HandleInput(ignoreRepeatedActivation).Disabled(busy).
-		OnClick(func() { a.runBrowserRelogin(row, mode, false, inline) })
+		OnClick(func() { a.runBrowserRelogin(row, mode, scope, false, inline) })
 	if inline {
 		return
 	}

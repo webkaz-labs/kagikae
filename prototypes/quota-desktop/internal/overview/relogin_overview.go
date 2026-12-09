@@ -126,7 +126,7 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 							a.claudeGlobalReloginView(c, row, true)
 						}
 						if a.canBrowserRelogin(row) {
-							credential := a.text("reloginInlineScope") + " · " + a.credentialSummary(row)
+							credential := a.reloginScopeText(a.browserReloginScope(row, true), "reloginInlineScope") + " · " + a.credentialSummary(row)
 							if row.Tool == "codex" {
 								ui.Text(c, a.loginStatusDescription(row)).FontSize(t.Rem(.85))
 								credential = a.text("authSnapshot") + ": " + a.credentialSummary(row)

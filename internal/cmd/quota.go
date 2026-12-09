@@ -327,7 +327,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 			}
 		}
 		if collector.reportLaunchCandidates {
-			report.projectLaunchCandidates(app.Now().UTC())
+			collector.projectLaunchCandidates(&report, app.Now().UTC())
 		}
 		return report, nil
 	}
@@ -349,7 +349,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 			if err == nil {
 				display.apply(&report, history.Samples, true)
 				if collector.reportLaunchCandidates {
-					report.projectLaunchCandidates(app.Now().UTC())
+					collector.projectLaunchCandidates(&report, app.Now().UTC())
 				}
 			}
 			return report, err

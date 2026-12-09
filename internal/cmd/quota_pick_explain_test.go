@@ -348,6 +348,10 @@ func TestQuotaLaunchCandidatesUsesPrimaryEvidenceAtEvaluation(t *testing.T) {
 			capturedAt: now.Add(-time.Hour), observedAt: now, reason: constants.QuotaBlocked, rejected: true,
 		},
 		{
+			name: "capture appears after the snapshot", windows: []usagelimit.Window{five, weekly}, now: now.Add(500 * time.Millisecond),
+			capturedAt: now.Add(time.Nanosecond), observedAt: now.Add(time.Nanosecond), reason: constants.QuotaUnknown,
+		},
+		{
 			name: "rollback after reading", windows: []usagelimit.Window{five, weekly}, now: now.Add(-time.Nanosecond),
 			capturedAt: now.Add(-time.Hour), observedAt: now,
 		},
@@ -368,11 +372,17 @@ func TestQuotaLaunchCandidatesUsesPrimaryEvidenceAtEvaluation(t *testing.T) {
 				Tool: constants.ToolClaude, Account: "main", generation: accountGeneration(tc.capturedAt), Usage: view.report(),
 				launchEvidence: &quotaLaunchEvidence{capturedAt: tc.capturedAt, usage: view},
 			}
-			if tc.rejected {
-				row.RequestAuthentication = constants.QuotaRequestAuthRejected
-			}
+			row.launchEvidence.rejectedRequest = tc.rejected
 			report := quotaSnapshot{
 				Phase: constants.QuotaPhaseComplete, ObservedAt: now, Accounts: []quotaAccount{row}, clockReversed: tc.clockReversed,
+			}
+			if tc.capturedAt.After(now) {
+				capturedAt := now.Add(-time.Hour)
+				display.ObservedAt = now
+				report.Accounts = append(report.Accounts, quotaAccount{
+					Tool: constants.ToolClaude, Account: "side", generation: accountGeneration(capturedAt),
+					launchEvidence: &quotaLaunchEvidence{capturedAt: capturedAt, usage: display},
+				})
 			}
 			report.projectLaunchCandidates(tc.now)
 			if tc.reason == "" {
@@ -385,9 +395,148 @@ func TestQuotaLaunchCandidatesUsesPrimaryEvidenceAtEvaluation(t *testing.T) {
 				t.Fatal("fixture did not expose separate display evidence")
 			}
 			got := report.LaunchCandidates.Tools[0].Accounts[0]
-			if report.LaunchCandidates.EvaluatedAt != tc.now || got.QuotaGeneration != row.generation ||
+			wantGeneration := row.generation
+			if tc.capturedAt.After(report.ObservedAt) {
+				wantGeneration = ""
+				peer := report.LaunchCandidates.Tools[0].Accounts[1]
+				if !peer.Eligible || peer.Reason != constants.QuotaPickSelected {
+					t.Fatalf("future registration suppressed healthy peer: %+v", peer)
+				}
+			}
+			if report.LaunchCandidates.EvaluatedAt != tc.now || got.QuotaGeneration != wantGeneration ||
+				report.Accounts[0].QuotaGeneration != wantGeneration ||
 				got.Reason != tc.reason || got.Eligible || !got.ValidUntil.IsZero() {
 				t.Fatalf("candidate used display, an old capture or the wrong clock: %+v", got)
+			}
+		})
+	}
+}
+
+func TestQuotaLaunchCandidatesKeepsRejectionAcrossRefresh(t *testing.T) {
+	for _, refreshGaps := range []bool{false, true} {
+		name := "read-only refresh"
+		if refreshGaps {
+			name = "gap refresh during cooldown"
+		}
+		t.Run(name, func(t *testing.T) {
+			env := map[string]string{
+				constants.QuotaLaunchCandidatesEnv:  "1",
+				constants.QuotaRefreshProjectionEnv: "1",
+			}
+			if refreshGaps {
+				env[constants.QuotaRefreshGapsEnv] = "1"
+			}
+			app := testApp(t, env)
+			const tool, accountName = constants.ToolCodex, "main"
+			capturedAt := app.Now()
+			quotaTestAccount(t, app, tool, accountName, "")
+			now := capturedAt.Add(2 * time.Minute)
+			app.Now = func() time.Time { return now }
+			windows := []usagelimit.Window{
+				{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 40, ResetsAt: now.Add(time.Hour)},
+				{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 32, ResetsAt: now.Add(24 * time.Hour)},
+			}
+			app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{
+				accountName: {CapturedAt: capturedAt, ReceivedAt: now.Add(-time.Minute), Windows: windows},
+			}, now)
+			requests := 0
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				requests++
+				if req.Method != http.MethodGet || !usageRequestAllowed(req) {
+					t.Fatal("unexpected quota request")
+				}
+				return &http.Response{StatusCode: http.StatusUnauthorized, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+			})}
+			ready := make(chan struct{}, 1)
+			ready <- struct{}{}
+			close(ready)
+			code, raw := captureStdout(t, func() int {
+				return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, make(chan time.Time),
+					quotaFlags{includeLocalUsage: true}, &quotaRefreshInput{ready: ready})
+			})
+			mustExit(t, constants.ExitOK, code, raw)
+			var requested []bool
+			for line := range strings.SplitSeq(strings.TrimSpace(raw), "\n") {
+				var snapshot quotaSnapshot
+				if err := json.Unmarshal([]byte(line), &snapshot); err != nil {
+					t.Fatal(err)
+				}
+				if snapshot.LaunchCandidates == nil {
+					continue
+				}
+				requested = append(requested, snapshot.RefreshProjection)
+				candidate := snapshot.LaunchCandidates.Tools[0].Accounts[0]
+				row := snapshot.Accounts[0]
+				if candidate.Eligible || candidate.Reason != constants.QuotaBlocked || row.Usage == nil ||
+					!sameUsageWindows(row.Usage.Windows, windows) ||
+					(row.RequestAuthentication == constants.QuotaRequestAuthRejected) == snapshot.RefreshProjection {
+					t.Fatalf("incorrect quota rejection or display: %s", line)
+				}
+			}
+			if requests != 1 || !slices.Equal(requested, []bool{false, true}) {
+				t.Fatalf("provider requests=%d, refresh order=%v", requests, requested)
+			}
+		})
+	}
+}
+
+func TestQuotaLaunchCandidatesRejectionRecovery(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	const tool, name = constants.ToolCodex, "main"
+	key := toolAccount{tool, name}
+	capturedAt := now.Add(-time.Hour)
+	gen := accountGeneration(capturedAt)
+	scope := quotaRequestScope{authorization: quotaTokenCanary, accountHeader: quotaIdentityCanary}
+	changedScope := scope
+	changedScope.authorization += "-changed"
+	windows := []usagelimit.Window{
+		{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 40, ResetsAt: now.Add(time.Hour)},
+		{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 32, ResetsAt: now.Add(24 * time.Hour)},
+	}
+	for _, tc := range []struct {
+		name             string
+		probeScope       quotaRequestScope
+		recaptured       bool
+		acceptedResponse bool
+		managedResponse  bool
+		wantEligible     bool
+	}{
+		{name: "same request scope", probeScope: scope},
+		{name: "request scope unavailable"},
+		{name: "verified scope changed", probeScope: changedScope, wantEligible: true},
+		{name: "new capture", recaptured: true, wantEligible: true},
+		{name: "accepted usage response", acceptedResponse: true, wantEligible: true},
+		{name: "accepted verified App Server response", managedResponse: true, wantEligible: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			collector := &quotaCollector{reportLaunchCandidates: true}
+			collector.recordLaunchRejection(key, gen, scope)
+			collector.observeLaunchRequestScope(key, gen, tc.probeScope)
+			at := capturedAt
+			if tc.recaptured {
+				at = at.Add(time.Minute)
+			}
+			report := quotaSnapshot{
+				Phase: constants.QuotaPhaseComplete, ObservedAt: now,
+				Accounts: []quotaAccount{{
+					Tool: tool, Account: name, generation: accountGeneration(at),
+					launchEvidence: &quotaLaunchEvidence{capturedAt: at, acceptedResponse: tc.acceptedResponse},
+				}},
+				managedFallback: map[toolAccount]managedCodexReceipt{
+					key: {CapturedAt: at, ReceivedAt: now.Add(-time.Minute), Windows: windows},
+				},
+			}
+			if tc.managedResponse {
+				report.managedCodexReceipts = map[string]managedCodexReceipt{
+					name: {CapturedAt: at, ReceivedAt: now, Windows: windows},
+				}
+			}
+			collector.projectLaunchCandidates(&report, now)
+			row := report.LaunchCandidates.Tools[0].Accounts[0]
+			_, rejected := collector.launchRejections[key]
+			if row.Eligible != tc.wantEligible || rejected == tc.wantEligible ||
+				(!row.Eligible && row.Reason != constants.QuotaBlocked) {
+				t.Errorf("candidate eligible=%v, reason=%q, retained rejection=%v", row.Eligible, row.Reason, rejected)
 			}
 		})
 	}

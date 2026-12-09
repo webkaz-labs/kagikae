@@ -129,6 +129,7 @@ type quotaCollector struct {
 	reportManagedLogin     bool
 	replayManagedCodex     bool
 	managedCodexReadings   map[string]managedCodexQuotaReading
+	launchRejections       map[toolAccount]quotaLaunchRejection
 	readLiveQuota          func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
 	readManagedCodexQuota  func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
 	sharedCodexAccount     string
@@ -485,7 +486,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			canCheckScope := backendErr == nil || c.app.claudeStoreQuotaEnabled() && claudeStoreQuotaCandidate(acc)
 			if !clockReversed && !claudeFrontier.After(now) && canCheckScope && (series != nil || c.canSeed[key]) {
 				probe := c.prepareQuotaProbe(ctx, be, acc, st, c.app.Now, false)
-				c.checkProjectedQuotaScope(key, probe, generation, entry, now, writable)
+				c.checkProjectedQuotaScope(key, probe, generation, entry, now, writable, true)
 				if known && writable && c.retainProjectedQuota(key, probe, generation, &prior, &row, local, entry, now) {
 					c.retained[key] = prior
 				}
@@ -695,6 +696,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			}
 			probeStart, probeAt = resolvedAt, resolvedAt.UTC()
 		}
+		if !clockReversed {
+			c.observeLaunchRequestScope(key, generation, scope)
+		}
 		changed := series != nil && (series.scope != scope || series.live != live)
 		generationChanged := series != nil && series.generation != generation
 		if changed && !generationChanged && (!gapsOnly || blocked == "") && c.revokeHistorySeed != nil {
@@ -768,6 +772,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			}
 			if status == http.StatusUnauthorized {
 				row.RequestAuthentication = constants.QuotaRequestAuthRejected
+				c.recordLaunchRejection(key, generation, scope)
 			}
 			completed := c.app.Now().UTC()
 			if completed.Before(probeAt) {
@@ -788,6 +793,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			}
 			showStoreFallback := status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaCredentialFallback && c.reportClaudeFallback && !gapsOnly
 			if ok && len(windows) > 0 {
+				if row.launchEvidence != nil {
+					row.launchEvidence.acceptedResponse = true
+				}
 				if completed.After(latestEvidenceAt) {
 					latestEvidenceAt = completed
 				}
@@ -1340,7 +1348,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 			generation := accountGeneration(acc.CapturedAt)
 			probe := collector.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return report.ObservedAt }, false)
 			entry, _ := originalCache.byAccount(key.tool, key.account)
-			collector.checkProjectedQuotaScope(key, probe, generation, entry, report.ObservedAt, cacheReadable)
+			collector.checkProjectedQuotaScope(key, probe, generation, entry, report.ObservedAt, cacheReadable, !report.clockReversed)
 			historyCutoff := entry.claudeHistoryCutoff(acc.CapturedAt)
 			if series := collector.series[key]; series != nil && series.generation == generation {
 				series.applyHistoryCutoff(historyCutoff)
@@ -1373,8 +1381,11 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	return report, ctx.Err()
 }
 
-func (c *quotaCollector) checkProjectedQuotaScope(key toolAccount, probe quotaProbe, generation string, entry usageEntry, now time.Time, cacheReadable bool) {
+func (c *quotaCollector) checkProjectedQuotaScope(key toolAccount, probe quotaProbe, generation string, entry usageEntry, now time.Time, cacheReadable, clockKnown bool) {
 	scope := probe.requestScope(key.tool)
+	if clockKnown {
+		c.observeLaunchRequestScope(key, generation, scope)
+	}
 	series := c.series[key]
 	if series != nil && series.live {
 		if series.generation != generation || scope != (quotaRequestScope{}) || probe.readLive == nil {
@@ -1485,6 +1496,11 @@ func (series *quotaSeries) applyHistoryCutoff(cutoff time.Time) {
 }
 
 func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bool) {
+	for key := range c.launchRejections {
+		if !present[key] {
+			delete(c.launchRejections, key)
+		}
+	}
 	for name := range c.managedCodexReadings {
 		if !present[toolAccount{constants.ToolCodex, name}] {
 			delete(c.managedCodexReadings, name)

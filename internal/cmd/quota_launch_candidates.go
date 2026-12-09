@@ -36,9 +36,60 @@ type quotaLaunchAccount struct {
 // A watch row can show a previous period, a secondary display view or a
 // retained forecast. Keep the primary observation before any of those projections.
 type quotaLaunchEvidence struct {
-	capturedAt time.Time
-	credential credentialState
-	usage      usageView
+	capturedAt       time.Time
+	credential       credentialState
+	usage            usageView
+	acceptedResponse bool
+	rejectedRequest  bool
+}
+
+// A temporary missing probe or a replaced forecast series is not recovery
+// from a rejected request. Retain its scope separately for this watch.
+type quotaLaunchRejection struct {
+	generation string
+	scope      quotaRequestScope
+}
+
+func (c *quotaCollector) recordLaunchRejection(key toolAccount, generation string, scope quotaRequestScope) {
+	if !c.reportLaunchCandidates || generation == "" {
+		return
+	}
+	if c.launchRejections == nil {
+		c.launchRejections = make(map[toolAccount]quotaLaunchRejection)
+	}
+	c.launchRejections[key] = quotaLaunchRejection{generation: generation, scope: scope}
+}
+
+func (c *quotaCollector) observeLaunchRequestScope(key toolAccount, generation string, scope quotaRequestScope) {
+	prior, rejected := c.launchRejections[key]
+	if rejected && (prior.generation != generation || scope != (quotaRequestScope{}) && prior.scope != scope) {
+		delete(c.launchRejections, key)
+	}
+}
+
+func (c *quotaCollector) projectLaunchCandidates(report *quotaSnapshot, now time.Time) {
+	if report.clockReversed || now.Before(report.ObservedAt) {
+		return
+	}
+	for i := range report.Accounts {
+		row := &report.Accounts[i]
+		evidence := row.launchEvidence
+		if evidence == nil {
+			continue
+		}
+		key := toolAccount{row.Tool, row.Account}
+		prior, rejected := c.launchRejections[key]
+		if !rejected {
+			continue
+		}
+		newManagedResponse := row.Tool == constants.ToolCodex && report.managedCodexReceipts[row.Account].valid(evidence.capturedAt, now)
+		if prior.generation != row.generation || evidence.acceptedResponse || newManagedResponse {
+			delete(c.launchRejections, key)
+		} else {
+			evidence.rejectedRequest = true
+		}
+	}
+	report.projectLaunchCandidates(now)
 }
 
 func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {
@@ -53,7 +104,10 @@ func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {
 			if row.Tool != tool || row.launchEvidence == nil || !config.ValidFileName(row.Account) {
 				continue
 			}
-			row.QuotaGeneration = row.generation
+			row.QuotaGeneration = ""
+			if capturedAt := row.launchEvidence.capturedAt; !capturedAt.IsZero() && !capturedAt.After(report.ObservedAt) {
+				row.QuotaGeneration = row.generation
+			}
 			list.Accounts = append(list.Accounts, report.launchAccountView(row, now))
 		}
 		if len(list.Accounts) == 0 {
@@ -82,13 +136,13 @@ func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {
 func (report *quotaSnapshot) launchAccountView(row *quotaAccount, now time.Time) quotaAccountView {
 	evidence := row.launchEvidence
 	acc := account.Account{Tool: row.Tool, Name: row.Account, CapturedAt: evidence.capturedAt}
-	if acc.CapturedAt.IsZero() || acc.CapturedAt.After(now) || row.State == constants.ForecastClockReversed {
+	if row.QuotaGeneration == "" || row.State == constants.ForecastClockReversed {
 		view := newQuotaAccountView(acc, usageView{}, credentialState{}, now)
-		view.QuotaGeneration, view.Status = row.generation, constants.QuotaUnknown
+		view.QuotaGeneration, view.Status = row.QuotaGeneration, constants.QuotaUnknown
 		return view
 	}
 	credential := evidence.credential
-	if row.RequestAuthentication == constants.QuotaRequestAuthRejected {
+	if evidence.rejectedRequest {
 		credential.State = constants.CredentialStale
 	}
 	view := newQuotaAccountView(acc, evidence.usage, credential, now)
@@ -105,6 +159,6 @@ func (report *quotaSnapshot) launchAccountView(row *quotaAccount, now time.Time)
 			}
 		}
 	}
-	view.QuotaGeneration = row.generation
+	view.QuotaGeneration = row.QuotaGeneration
 	return view
 }

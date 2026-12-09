@@ -82,18 +82,6 @@ var quotaPickWindows = [...]struct {
 	minutes int
 }{{constants.UsageWindowFiveHour, 300}, {constants.UsageWindowSevenDay, 10080}}
 
-// quotaPickDecision is one row's evaluation. limiting names the window that
-// set the headroom or ruled the row out; recheck is when every exhausted
-// window has reset.
-type quotaPickDecision struct {
-	remaining  float64
-	validUntil time.Time
-	reason     string
-	required   []string
-	limiting   string
-	recheck    time.Time
-}
-
 func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool string, pick, explain bool) int {
 	if tool == constants.ToolCodex {
 		app.loadQuotaHandoff()
@@ -251,21 +239,17 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 	var exhausted, unknownReset bool
 	for i, row := range report.Accounts {
 		decision := row.pickDecision(report.EvaluatedAt)
-		remaining := decision.remaining
+		remaining := decision.MinRemainingPercent
 		if explain {
 			pick.Explanations = append(pick.Explanations, quotaPickExplanation{
-				quotaAccountView: row,
-				quotaPickFinding: quotaPickFinding{
-					Reason: decision.reason, MinRemainingPercent: remaining, validUntil: decision.validUntil,
-					RequiredWindows: decision.required, LimitingWindow: decision.limiting, RecheckAt: decision.recheck,
-				},
+				quotaAccountView: row, quotaPickFinding: decision,
 			})
 		}
-		switch decision.reason {
+		switch decision.Reason {
 		case constants.QuotaPickExhausted:
 			exhausted = true
-			if pick.RecheckAt.IsZero() || decision.recheck.Before(pick.RecheckAt) {
-				pick.RecheckAt = decision.recheck
+			if pick.RecheckAt.IsZero() || decision.RecheckAt.Before(pick.RecheckAt) {
+				pick.RecheckAt = decision.RecheckAt
 			}
 		case constants.QuotaPickMissingReset:
 			unknownReset = true
@@ -308,16 +292,16 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 
 // pickDecision ignores a window whose reset is not after now, as the listing
 // does, so a recheck time is always in the future.
-func (row quotaAccountView) pickDecision(now time.Time) quotaPickDecision {
+func (row quotaAccountView) pickDecision(now time.Time) quotaPickFinding {
 	if len(row.Conflicts) != 0 {
-		return quotaPickDecision{reason: constants.QuotaStatuslineConflict}
+		return quotaPickFinding{Reason: constants.QuotaStatuslineConflict}
 	}
 	if row.Status != constants.QuotaAvailable {
-		return quotaPickDecision{reason: row.Status}
+		return quotaPickFinding{Reason: row.Status}
 	}
-	decision := quotaPickDecision{required: make([]string, 0, len(quotaPickWindows))}
+	decision := quotaPickFinding{RequiredWindows: make([]string, 0, len(quotaPickWindows))}
 	for _, want := range quotaPickWindows {
-		decision.required = append(decision.required, want.id)
+		decision.RequiredWindows = append(decision.RequiredWindows, want.id)
 	}
 	var required [len(quotaPickWindows)]*quotaAccountWindow
 	for i, want := range quotaPickWindows {
@@ -326,7 +310,7 @@ func (row quotaAccountView) pickDecision(now time.Time) quotaPickDecision {
 				continue
 			}
 			if required[i] != nil || window.Minutes != 0 && window.Minutes != want.minutes {
-				decision.reason, decision.limiting = constants.QuotaPickInvalidRequiredWindow, want.id
+				decision.Reason, decision.LimitingWindow = constants.QuotaPickInvalidRequiredWindow, want.id
 				return decision
 			}
 			required[i] = &row.Windows[j]
@@ -334,17 +318,17 @@ func (row quotaAccountView) pickDecision(now time.Time) quotaPickDecision {
 	}
 	for i, window := range required {
 		if window == nil {
-			decision.reason, decision.limiting = constants.QuotaPickMissingRequiredWindow, quotaPickWindows[i].id
+			decision.Reason, decision.LimitingWindow = constants.QuotaPickMissingRequiredWindow, quotaPickWindows[i].id
 			return decision
 		}
 	}
 	for _, window := range required {
 		if window.ResetsAt.IsZero() {
-			decision.reason, decision.limiting = constants.QuotaPickMissingReset, window.ID
+			decision.Reason, decision.LimitingWindow = constants.QuotaPickMissingReset, window.ID
 			return decision
 		}
 	}
-	decision.remaining = 100
+	decision.MinRemainingPercent = 100
 	decision.validUntil = row.evidenceAt().Add(usageReadingTTL)
 	if deadline := row.credentialDeadline; !deadline.IsZero() && deadline.Before(decision.validUntil) {
 		decision.validUntil = deadline
@@ -353,15 +337,15 @@ func (row quotaAccountView) pickDecision(now time.Time) quotaPickDecision {
 		if window.ResetsAt.Before(decision.validUntil) {
 			decision.validUntil = window.ResetsAt
 		}
-		if window.RemainingPercent < decision.remaining || decision.limiting == "" {
-			decision.remaining, decision.limiting = window.RemainingPercent, window.ID
+		if window.RemainingPercent < decision.MinRemainingPercent || decision.LimitingWindow == "" {
+			decision.MinRemainingPercent, decision.LimitingWindow = window.RemainingPercent, window.ID
 		}
-		if window.RemainingPercent == 0 && window.ResetsAt.After(decision.recheck) {
-			decision.recheck = window.ResetsAt
+		if window.RemainingPercent == 0 && window.ResetsAt.After(decision.RecheckAt) {
+			decision.RecheckAt = window.ResetsAt
 		}
 	}
-	if decision.remaining == 0 {
-		decision.reason = constants.QuotaPickExhausted
+	if decision.MinRemainingPercent == 0 {
+		decision.Reason = constants.QuotaPickExhausted
 	}
 	return decision
 }

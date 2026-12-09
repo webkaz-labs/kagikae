@@ -45,7 +45,17 @@ func TestLaunchAdviceWatchLifecycle(t *testing.T) {
 		t.Fatal("candidate evidence missing from details", err)
 	}
 	writeTestPNG(t, renderDir, "launch-candidate-detail-360", view.Image())
-	for _, bad := range []string{"", `{"future":true}`, strings.Replace(candidate, "2026-11-01", "2026-11-02", 1), strings.Replace(candidate, `"eligible":true,`, "", 1), strings.Replace(candidate, `"selected"`, `"no_eligible_account"`, 1)} {
+	weeklyOnly := strings.NewReplacer(`"five_hour",`, "", `{"id":"five_hour","minutes":300,"used_percent":20,"remaining_percent":80,"resets_at":"2026-11-16T09:00:15Z"},`, "").Replace(candidate)
+	app.applyQuota(decode(weeklyOnly))
+	if app.Accounts[0].currentLaunchAdvice(testNow) == nil {
+		t.Fatal("native rejected the producer's applicable weekly window")
+	}
+	for _, bad := range []string{
+		strings.Replace(candidate, `"used_percent":20,"remaining_percent":80`, `"used_percent":100,"remaining_percent":0`, 1),
+		strings.Replace(candidate, `"remaining_percent":80`, `"remaining_percent":100`, 1),
+		strings.Replace(candidate, `"min_remaining_percent":50`, `"min_remaining_percent":25`, 1),
+		"", `{"future":true}`, strings.Replace(candidate, "2026-11-01", "2026-11-02", 1), strings.Replace(candidate, `"eligible":true,`, "", 1), strings.Replace(candidate, `"selected"`, `"no_eligible_account"`, 1),
+	} {
 		app.applyQuota(decode(candidate))
 		app.applyQuota(decode(bad))
 		if row := app.Accounts[0]; row.currentLaunchAdvice(testNow) != nil || row.Credential != "ok" {
@@ -66,9 +76,18 @@ func TestLaunchAdviceWatchLifecycle(t *testing.T) {
 }
 
 func TestLaunchAdviceToolRecheck(t *testing.T) {
-	const wire = `{"evaluated_at":"2026-11-16T09:00:00Z","tools":[{"tool":"codex","status":"no_eligible_account","recheck_at":"2026-11-16T09:30:00Z","recheck_timing":"incomplete","accounts":[{"account":"main","quota_generation":"2026-11-01T00:00:00Z","reason":"exhausted","eligible":false,"source":"remote","windows":[],"recheck_at":"2026-11-16T10:00:00Z"},{"account":"side","reason":"unknown","eligible":false,"source":"unknown","windows":[]}]}]}`
+	const generationField = `"quota_generation":"2026-11-01T00:00:00Z"`
+	exhausted := func(name, at string) string {
+		return `{"account":"` + name + `",` + generationField + `,"reason":"exhausted","eligible":false,"source":"remote","observed_at":"2026-11-16T08:59:00Z","required_windows":["seven_day"],"limiting_window":"seven_day","windows":[{"id":"seven_day","minutes":10080,"used_percent":100,"remaining_percent":0,"resets_at":"` + at + `"}],"recheck_at":"` + at + `"}`
+	}
+	wire := `{"evaluated_at":"2026-11-16T09:00:00Z","tools":[{"tool":"codex","status":"no_eligible_account","recheck_at":"2026-11-16T09:30:00Z","recheck_timing":"incomplete","accounts":[` + exhausted("main", "2026-11-16T10:00:00Z") + "," + exhausted("alt", "2026-11-16T09:30:00Z") + `,{"account":"side","reason":"unknown","eligible":false,"source":"unknown","windows":[]},{"account":"beta",` + generationField + `,"eligible":false,"reason":"missing_reset","source":"remote","windows":[{"id":"seven_day","minutes":10080,"used_percent":100,"remaining_percent":0}],"required_windows":["seven_day"],"limiting_window":"seven_day"}]}]}`
 	generation := quotaRecordTime{time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)}
-	s := quotaSnapshot{Phase: "complete", ObservedAt: testNow, LaunchCandidates: []byte(wire), Accounts: []quotaAccount{{Tool: "codex", Name: "main", QuotaGeneration: generation}, {Tool: "codex", Name: "side"}}}
+	s := quotaSnapshot{Phase: "complete", ObservedAt: testNow, LaunchCandidates: []byte(wire), Accounts: []quotaAccount{{Tool: "codex", Name: "main", QuotaGeneration: generation}, {Tool: "codex", Name: "alt", QuotaGeneration: generation}, {Tool: "codex", Name: "beta", QuotaGeneration: generation}, {Tool: "codex", Name: "side"}}}
+	s.LaunchCandidates = []byte(strings.Replace(wire, "09:30:00", "09:15:00", 1))
+	if s.launchAdvice(testNow) != nil {
+		t.Fatal("accepted a tool recheck without a matching account")
+	}
+	s.LaunchCandidates = []byte(wire)
 	rows := s.launchAdvice(testNow)
 	main := Account{QuotaGeneration: generation, launchAdvice: rows[[2]string{"codex", "main"}]}
 	side := Account{launchAdvice: rows[[2]string{"codex", "side"}]}

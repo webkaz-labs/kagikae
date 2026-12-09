@@ -65,6 +65,7 @@ func (s quotaSnapshot) launchAdvice(now time.Time) map[[2]string]*launchAdvice {
 		}
 		seen[tool.Tool] = true
 		selected, eligible := 0, 0
+		var earliestRecheck time.Time
 		for i := range tool.Accounts {
 			row := &tool.Accounts[i]
 			key := [2]string{tool.Tool, row.Account}
@@ -77,6 +78,9 @@ func (s quotaSnapshot) launchAdvice(now time.Time) map[[2]string]*launchAdvice {
 			row.tool = tool.Tool
 			row.toolRecheck = tool.RecheckAt
 			out[key] = row
+			if !row.RecheckAt.IsZero() && (earliestRecheck.IsZero() || row.RecheckAt.Before(earliestRecheck)) {
+				earliestRecheck = row.RecheckAt
+			}
 			if *row.Eligible {
 				eligible++
 			}
@@ -84,7 +88,7 @@ func (s quotaSnapshot) launchAdvice(now time.Time) map[[2]string]*launchAdvice {
 				selected++
 			}
 		}
-		if tool.Status == "selected" && selected != 1 || tool.Status == "no_eligible_account" && eligible != 0 {
+		if tool.Status == "selected" && selected != 1 || tool.Status == "no_eligible_account" && (eligible != 0 || !tool.RecheckAt.Equal(earliestRecheck)) {
 			return nil
 		}
 	}
@@ -102,7 +106,7 @@ func (r *launchAdvice) valid(tool string, evaluated time.Time) bool {
 		return false
 	}
 	for _, w := range r.Windows {
-		if w.ID == "" || w.Used == nil || w.Remaining == nil || *w.Used < 0 || *w.Used > 100 || *w.Remaining < 0 || *w.Remaining > 100 {
+		if w.ID == "" || w.Used == nil || w.Remaining == nil || *w.Used < 0 || *w.Used > 100 || *w.Remaining != 100-*w.Used {
 			return false
 		}
 	}
@@ -115,7 +119,17 @@ func (r *launchAdvice) valid(tool string, evaluated time.Time) bool {
 			return false
 		}
 		for _, id := range r.Required {
-			if !slices.ContainsFunc(r.Windows, func(w launchWindow) bool { return w.ID == id && !w.ResetsAt.Before(r.ValidUntil) }) {
+			matched := false
+			for _, w := range r.Windows {
+				if w.ID != id {
+					continue
+				}
+				if matched || w.ResetsAt.Before(r.ValidUntil) || *w.Remaining < *r.MinRemaining || id == r.Limiting && *w.Remaining != *r.MinRemaining {
+					return false
+				}
+				matched = true
+			}
+			if !matched {
 				return false
 			}
 		}

@@ -3685,9 +3685,9 @@ or credential read.
 - Each tool entry contains `tool`, the pick `status`, optional `recheck_at` and
   `recheck_timing`, and `accounts` in account-name order. Ranking, reasons and
   recheck times follow `kae quota pick --explain`.
-- Each account entry contains `account`, `quota_generation` when the capture date
-  is known, `eligible`, `reason`, `source`, and the evaluated `windows` in the
-  pick's window format. It includes `observed_at` when the observation or record
+- Each account entry contains `account`, `eligible`, `reason`, `source`, and the
+  evaluated `windows` in the pick's window format. `quota_generation` is present
+  when the capture date is known and at or before the snapshot time. It includes `observed_at` when the observation or record
   is dated, and the applicable pick details `required_windows`,
   `limiting_window`, `recheck_at` and `min_remaining_percent`. An eligible
   account includes `valid_until`. Expire the affirmative decision at that
@@ -3701,9 +3701,11 @@ The evidence can differ from the displayed reading or a separate read-only
 pick. A live watch can evaluate an accepted new response at its response time.
 Both paths use the primary observation, including generation-checked stored
 provider observations when eligible. Previous periods, secondary display
-readings and retained forecast rows supply no new eligibility evidence. An
-unrecovered HTTP 401 from the watch blocks the account. The `selected` reason
-identifies the advisory default. All accounts with
+readings and retained forecast rows supply no new eligibility evidence. A
+watch keeps an unrecovered HTTP 401 as an account blocker across refreshes
+and cooldowns in the same registration and request scope. Fresh accepted
+quota evidence or a verified change of registration or request scope clears
+this blocker. The `selected` reason identifies the advisory default. All accounts with
 `eligible: true` remain available for the caller's own policy.
 
 ### Conditional forecasts

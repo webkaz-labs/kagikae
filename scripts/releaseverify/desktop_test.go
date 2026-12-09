@@ -35,7 +35,7 @@ func desktopSDK(t *testing.T) {
 
 // desktopMachO compiles and ad-hoc signs a synthetic executable whose bytes
 // carry the given strings. The fixtures never run.
-func desktopMachO(t *testing.T, path string, strs ...string) []byte {
+func desktopMachO(t *testing.T, path, arch string, strs ...string) []byte {
 	t.Helper()
 	var src strings.Builder
 	src.WriteString("int main(void) { return 0; }\n")
@@ -46,7 +46,7 @@ func desktopMachO(t *testing.T, path string, strs ...string) []byte {
 	if err := os.WriteFile(source, []byte(src.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	desktopRun(t, "xcrun", "--sdk", "macosx", "clang", "-arch", "arm64", "-o", path, source)
+	desktopRun(t, "xcrun", "--sdk", "macosx", "clang", "-arch", arch, "-o", path, source)
 	desktopRun(t, "/usr/bin/codesign", "--force", "--sign", "-", path)
 	if err := os.Remove(source); err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func desktopDigest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(
 // desktopFixture holds executables compiled once per test run.
 type desktopFixture struct {
 	repo, verifier           string
-	kae, other, index        []byte
+	kae, other, index, intel []byte
 	mainLinked, mainUnlinked []byte
 }
 
@@ -109,11 +109,12 @@ func newDesktopFixture(t *testing.T) desktopFixture {
 		t.Fatal(err)
 	}
 	tools := t.TempDir()
-	f.kae = desktopMachO(t, filepath.Join(tools, "kae"), "synthetic kae fixture")
-	f.other = desktopMachO(t, filepath.Join(tools, "other"), "synthetic other kae fixture")
-	f.index = desktopMachO(t, filepath.Join(tools, "index"), "synthetic index fixture")
-	f.mainLinked = desktopMachO(t, filepath.Join(tools, "linked"), desktopDigest(f.index), desktopDigest(f.kae))
-	f.mainUnlinked = desktopMachO(t, filepath.Join(tools, "unlinked"), desktopDigest(f.index))
+	f.kae = desktopMachO(t, filepath.Join(tools, "kae"), "arm64", "synthetic kae fixture")
+	f.other = desktopMachO(t, filepath.Join(tools, "other"), "arm64", "synthetic other kae fixture")
+	f.index = desktopMachO(t, filepath.Join(tools, "index"), "arm64", "synthetic index fixture")
+	f.intel = desktopMachO(t, filepath.Join(tools, "intel"), "x86_64", "synthetic Intel fixture")
+	f.mainLinked = desktopMachO(t, filepath.Join(tools, "linked"), "arm64", desktopDigest(f.index), desktopDigest(f.kae))
+	f.mainUnlinked = desktopMachO(t, filepath.Join(tools, "unlinked"), "arm64", desktopDigest(f.index))
 	return f
 }
 
@@ -186,6 +187,12 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 			_ = os.Remove(filepath.Join(app, "Contents/Helpers/kae"))
 		}, want: "missing bundle helper: kae"},
 		{name: "different CLI bytes", archive: f.other, want: "differs from the paired CLI"},
+		{name: "Intel CLI in an Apple Silicon release", archive: f.intel, app: func(t *testing.T, app string) {
+			desktopWrite(t, filepath.Join(app, "Contents/Helpers/kae"), f.intel, 0o755)
+		}, want: "release helper must support arm64: kae"},
+		{name: "Intel app executable in an Apple Silicon release", app: func(t *testing.T, app string) {
+			desktopWrite(t, filepath.Join(app, "Contents/MacOS/kagikae"), f.intel, 0o755)
+		}, want: "release executable must support arm64"},
 		{name: "unlinked kae digest", unlinked: true, want: "main executable does not contain the SHA-256 literal of kae"},
 		// Staging copies no links, including ones codesign accepts inside the bundle.
 		{name: "symlinked kae helper", app: func(t *testing.T, app string) {

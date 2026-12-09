@@ -60,6 +60,9 @@ executable="$bundle/Contents/MacOS/$executable_name"
 if [[ -L "$executable" || ! -f "$executable" ]]; then
   refuse 'missing or symlinked main executable'
 fi
+if [[ -n "$version" ]] && ! /usr/bin/lipo "$executable" -verify_arch arm64; then
+  refuse 'the release executable must support arm64'
+fi
 require_digest_literal() {
   if ! LC_ALL=C /usr/bin/grep -aFq -- "$1" "$executable"; then
     refuse "main executable does not contain the SHA-256 literal of $2"
@@ -91,6 +94,9 @@ for helper in "$bundle/Contents/Helpers/"*; do
     helper_size <= 0 || helper_size > helper_limit))
   if [[ "$helper_uid" != "$owner" || "$unsafe" != 0 ]]; then
     refuse "bundle helper owner, mode or size is unsafe: $name"
+  fi
+  if [[ -n "$version" ]] && ! /usr/bin/lipo "$helper" -verify_arch arm64; then
+    refuse "the release helper must support arm64: $name"
   fi
 done
 # After the metadata checks, so an unsafe helper is reported before codesign.

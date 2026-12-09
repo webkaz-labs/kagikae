@@ -217,6 +217,31 @@ is supplied.
 If the panel has a current Codex approval or input wait count, the shortcut can
 focus the count. Press Enter or Space to open the existing observations.
 
+## Stage a release bundle
+
+To stage a release-shaped app for packaging checks, pass a release version and
+the already signed macOS CLI:
+
+```sh
+bash native/index/build.sh --release X.Y.Z /absolute/new-output-directory /absolute/kae
+```
+
+This mode copies the signed Apple Silicon CLI bytes unchanged. MyGo stamps
+`X.Y.Z` as the bundle version. The build writes no local install or XDG and
+mise settings keys, and the app must pass
+`native/index/verify-bundle.sh --public X.Y.Z` against the given CLI. The
+result is ad-hoc signed and is not a release: it has no Developer ID,
+notarization or installation. Without `--release`, the build is unchanged.
+Check the staged app against the verified CLI archive with
+[Desktop app pairing](../docs/DISTRIBUTION-VERIFY.md#desktop-app-pairing).
+
+Apple Silicon 向けの配布物を確認するときは、上のようにリリースの版と
+署名済み arm64 CLI を渡します。CLI はそのまま同梱します。
+アプリの版は MyGo が `X.Y.Z` に設定します。ローカル導入用の印や XDG・mise の
+設定は書き込まず、渡した CLI と `verify-bundle.sh --public X.Y.Z` で照合できる必要があります。
+出力はアドホック署名で、リリースではありません（Developer ID・公証・導入は含みません）。
+`--release` を付けないビルドは変わりません。
+
 ## Existing Codex sessions
 
 ### Saved records from a local Codex chat link

@@ -1,11 +1,12 @@
 package installation
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"debug/buildinfo"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -75,6 +76,9 @@ func receiptKey(destination string) string {
 //     executable by its path.
 //   - Held state directory: receipt locking, Load, receipt writes and history
 //     use the state directory opened once (receiptDir), never its path again.
+//     The receipt lock is on that directory itself, so install and removal
+//     transactions for different destinations under one state root also run
+//     one at a time.
 
 // destinationParent reaches the destination directory through an open handle,
 // or through its path when root is nil.
@@ -368,39 +372,14 @@ func (d receiptDir) private() error {
 	return nil
 }
 
-// lock takes the receipt lock in this directory; its file name matches
-// lock.Acquire(root, key) so other kae builds exclude each other. The file is
-// owner-only regardless of umask: the creator sets 0600 on the descriptor it
-// created exclusively, and an opener normalizes an owned file's mode on its own
-// descriptor. An existing file it may not open, such as one another creator has
-// not yet given its mode, is reported busy so the caller retries.
-func (d receiptDir) lock(destination string) (*lock.Lock, error) {
-	name := filepath.Base(lock.Path(".", receiptKey(destination)))
-	f, err := d.root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
-	if os.IsExist(err) {
-		f, err = d.root.OpenFile(name, os.O_RDWR, 0)
-		if errors.Is(err, fs.ErrPermission) {
-			return nil, lock.ErrBusy
-		}
-	}
+// lock takes an advisory lock on the held state directory itself, through a
+// new descriptor for the same directory, so it adds no file to the state
+// directory. Releases sharing the destination are already serialized by the
+// destination's installation lock.
+func (d receiptDir) lock() (*lock.Lock, error) {
+	f, err := d.root.Open(".")
 	if err != nil {
 		return nil, err
-	}
-	info, err := f.Stat()
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || !info.Mode().IsRegular() || st.Nlink != 1 || st.Uid != uint32(os.Geteuid()) {
-		f.Close()
-		return nil, ErrUnsafe
-	}
-	if info.Mode().Perm() != 0o600 {
-		if err := f.Chmod(0o600); err != nil {
-			f.Close()
-			return nil, err
-		}
 	}
 	return lock.AcquireFile(f)
 }
@@ -448,28 +427,19 @@ func (d receiptDir) load(destination string) (Receipt, error) {
 	if _, _, err := patch.GetPointer(data, "/schema_version"); err != nil {
 		return r, ErrUnsafe
 	}
-	// The decoder matches field names case-insensitively, so the ownership
-	// field must appear only under its exact name, as a non-empty string.
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(data, &fields) != nil {
+	// json/v2 matches member names exactly and rejects duplicates, unknown
+	// members and trailing data, so no field can be given under an alias.
+	if jsonv2.Unmarshal(data, &r, jsonv2.RejectUnknownMembers(true)) != nil {
 		return r, ErrUnsafe
 	}
-	for key, value := range fields {
-		if !strings.EqualFold(key, "replaced_sha256") {
-			continue
-		}
-		var digest string
-		if key != "replaced_sha256" || json.Unmarshal(value, &digest) != nil || digest == "" {
-			return r, ErrUnsafe
-		}
+	// A present replaced_sha256 must be a digest; "" and null are refused.
+	var replaced struct {
+		Value jsontext.Value `json:"replaced_sha256"`
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&r); err != nil {
+	if jsonv2.Unmarshal(data, &replaced) != nil {
 		return r, ErrUnsafe
 	}
-	var extra any
-	if dec.Decode(&extra) != io.EOF || r.SchemaVersion != 1 || r.Destination != destination || r.OS != runtime.GOOS || r.Arch != runtime.GOARCH || (r.Source != constants.InstallSourceRelease && r.Source != constants.InstallSourceLocal) {
+	if r.SchemaVersion != 1 || r.Destination != destination || r.OS != runtime.GOOS || r.Arch != runtime.GOARCH || (r.Source != constants.InstallSourceRelease && r.Source != constants.InstallSourceLocal) {
 		return r, ErrUnsafe
 	}
 	if digest, err := hex.DecodeString(r.SHA256); err != nil || len(digest) != sha256.Size {
@@ -480,17 +450,18 @@ func (d receiptDir) load(destination string) (Receipt, error) {
 	default:
 		return r, ErrUnsafe
 	}
-	if r.ReplacedSHA256 != "" && (r.Status != constants.InstallPending || !validDigest(r.ReplacedSHA256)) {
+	if replaced.Value != nil && (r.Status != constants.InstallPending || !validDigest(r.ReplacedSHA256)) {
 		return r, ErrUnsafe
 	}
 	return r, nil
 }
 
-// publishedMode reports whether leaf still has the mode publication gives it;
-// an owned file that lost it is published again.
+// publishedMode reports whether leaf is still a regular file with exactly the
+// mode publication gives it, set-ID and sticky bits included; an owned file
+// that differs is published again.
 func publishedMode(parent destinationParent, leaf string) bool {
 	info, err := parent.lstat(leaf)
-	return err == nil && info.Mode().Perm() == 0o755
+	return err == nil && info.Mode() == 0o755
 }
 
 func (d receiptDir) save(r Receipt) error {
@@ -546,13 +517,13 @@ func retainHistory(root string, r Receipt) error {
 	return d.retainHistory(r)
 }
 
-func acquireReceiptLock(root, destination string) (*lock.Lock, error) {
+func acquireReceiptLock(root string) (*lock.Lock, error) {
 	d, err := openReceiptDir(root, true)
 	if err != nil {
 		return nil, err
 	}
 	defer d.close()
-	return d.lock(destination)
+	return d.lock()
 }
 
 // Install replaces a direct binary and records the matching receipt. A pending
@@ -604,7 +575,7 @@ func install(root, source, destination, version, kind, expected string) (Receipt
 		return r, err
 	}
 	defer receipts.close()
-	receiptLock, err := receipts.lock(destination)
+	receiptLock, err := receipts.lock()
 	if err != nil {
 		return r, err
 	}
@@ -809,7 +780,7 @@ func Remove(root string, confirmed Receipt, checkIntegrations func() error) (rem
 		return false, err
 	}
 	defer receipts.close()
-	receiptLock, err := receipts.lock(confirmed.Destination)
+	receiptLock, err := receipts.lock()
 	if err != nil {
 		return false, err
 	}

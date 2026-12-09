@@ -45,7 +45,7 @@ func testInstallParent(t *testing.T, destination string) destinationParent {
 }
 
 func TestReceiptValidation(t *testing.T) {
-	for _, scenario := range []string{"valid", "schema", "path", "source", "digest", "platform", "status", "mode", "duplicate", "symlink", "hardlink", "directory_mode", "replaced_alias", "replaced_empty", "replaced_null"} {
+	for _, scenario := range []string{"valid", "schema", "path", "source", "digest", "platform", "status", "mode", "duplicate", "symlink", "hardlink", "directory_mode", "replaced_alias", "replaced_empty", "replaced_null", "status_alias"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, r := testReceipt(t)
 			destination := r.Destination
@@ -62,7 +62,7 @@ func TestReceiptValidation(t *testing.T) {
 				r.OS = "unknown"
 			case "status":
 				r.Status = "unknown"
-			case "replaced_alias", "replaced_empty", "replaced_null":
+			case "replaced_alias", "replaced_empty", "replaced_null", "status_alias":
 				r.Status = constants.InstallPending
 			}
 			if err := save(root, r); err != nil {
@@ -94,6 +94,15 @@ func TestReceiptValidation(t *testing.T) {
 					t.Fatal(readErr)
 				}
 				err = os.WriteFile(path, []byte(strings.Replace(string(data), "{", "{"+member, 1)), 0o600)
+			case "status_alias":
+				// A later alias would turn the pending record active under
+				// case-insensitive matching.
+				data, readErr := os.ReadFile(path)
+				if readErr != nil {
+					t.Fatal(readErr)
+				}
+				at := strings.LastIndex(string(data), "\n}")
+				err = os.WriteFile(path, []byte(string(data[:at])+",\n  \"STATUS\": \"active\""+string(data[at:])), 0o600)
 			case "symlink":
 				if err := os.Rename(path, path+".target"); err != nil {
 					t.Fatal(err)
@@ -178,11 +187,14 @@ func TestInstallLockReleaseUsesOriginalParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	stateDir := filepath.Join(base, "installations")
-	receiptLock, err := acquireReceiptLock(stateDir, dest)
+	receiptLock, err := acquireReceiptLock(stateDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer receiptLock.Release()
+	if entries, err := os.ReadDir(stateDir); err != nil || len(entries) != 0 {
+		t.Fatalf("the receipt lock added state: %v, %v", entries, err)
+	}
 	if err := os.Rename(bin, moved); err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +205,7 @@ func TestInstallLockReleaseUsesOriginalParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if other, err := acquireReceiptLock(stateDir, dest); !errors.Is(err, lock.ErrBusy) || other != nil {
+	if other, err := acquireReceiptLock(stateDir); !errors.Is(err, lock.ErrBusy) || other != nil {
 		t.Fatalf("the successor did not share the receipt lock: %v", err)
 	}
 	if err := release(); err != nil {
@@ -643,7 +655,7 @@ func TestReceiptDirectoryStaysBoundWhenItsPathIsReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer receipts.close()
-	held, err := receipts.lock(r.Destination)
+	held, err := receipts.lock()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -670,7 +682,7 @@ func TestReceiptDirectoryStaysBoundWhenItsPathIsReplaced(t *testing.T) {
 	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
 		t.Fatalf("the replacement path received state: %v, %v", entries, err)
 	}
-	if other, err := acquireReceiptLock(moved, r.Destination); !errors.Is(err, lock.ErrBusy) || other != nil {
+	if other, err := acquireReceiptLock(moved); !errors.Is(err, lock.ErrBusy) || other != nil {
 		t.Fatalf("the held lock is not in the directory written: %v", err)
 	}
 }

@@ -421,17 +421,17 @@ test "$(jq -r '.ok' "$HOME/second-removal.json")" = true
 This fixture checks `__install --expected-sha256` with the smoke runner's
 HOME/XDG roots and no uninstall or scheduled-job discovery. An empty or
 receipt-owned destination is replaced. A retry of the installed digest leaves
-the executable, receipt and history unchanged; it can create control lock
-files. A different digest, an unowned file or a pending receipt that matches
+the executable, receipt and history unchanged. A different digest, an unowned file or a pending receipt that matches
 only its new digest is refused with exit 10 and leaves the executable, receipt
 and history unchanged. A pending
 receipt for the bytes it was replacing resumes, and plain `__install` is the
 explicit repair for a refused pending receipt. A separately built binary with a
 different digest then upgrades the owned executable: the file and the active
 receipt carry the new digest, history keeps the old active receipt, and a retry
-keeps the same file and receipt. An owned file that lost its executable mode is
-published again with the same digest. The first placement runs under umask 0777, so
-the later runs also check that the receipt lock it created stays usable.
+keeps the same file and receipt. An owned file that lost its executable mode, or
+gained a set-user-ID bit, is published again with the same digest. The first
+placement runs under umask 0777, so the later runs also check that the receipt it
+wrote stays usable.
 
 ```bash
 go build -o "$HOME/kae-stage" .
@@ -488,6 +488,11 @@ ls -i "$kae_stable" | cmp - "$HOME/inode-upgraded"
 cmp "$HOME/kae-next" "$kae_stable"
 chmod 644 "$kae_stable"
 "$HOME/kae-next" __install --yes --source-kind local_build --destination "$kae_stable" --expected-sha256 "$kae_next_sha" --json > "$HOME/stable-mode-repair.json"
+test -x "$kae_stable"
+cmp "$HOME/kae-next" "$kae_stable"
+chmod 4755 "$kae_stable"
+"$HOME/kae-next" __install --yes --source-kind local_build --destination "$kae_stable" --expected-sha256 "$kae_next_sha" --json > "$HOME/stable-setid-repair.json"
+test ! -u "$kae_stable"
 test -x "$kae_stable"
 cmp "$HOME/kae-next" "$kae_stable"
 ```

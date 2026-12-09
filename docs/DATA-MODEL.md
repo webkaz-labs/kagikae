@@ -86,7 +86,10 @@ These records are bookkeeping, not authenticated provenance or deletion consent.
 An `installing` record for `__install --expected-sha256` also carries
 `replaced_sha256` when the prior record owns the executable being replaced.
 It stores that executable's digest. Finalizing to `active` removes it, and
-`Load` refuses it on any other status.
+`Load` refuses it on any other status. A present `replaced_sha256` must be a
+lowercase 64-hex digest; `""` and `null` are refused. `Load` matches member
+names exactly and refuses unknown or duplicate members, so no field can be
+given under another letter case.
 
 `kae __install --expected-sha256 HEX` is a stable placement through the same
 transaction. Under the installation lock it replaces only an absent
@@ -105,9 +108,13 @@ uses no-replace publication. A collision or parent change during publication
 can leave an `installing` record. Writers updating an existing executable must
 respect the installation lock. Go install and removal open the state directory
 once and keep the record lock, reads and writes in that directory, so replacing
-its path mid-operation cannot split them. A retry of the active digest, version
-and source leaves the executable, record and history unchanged; it can create
-the control lock files. When the file matches only the pending new digest, or an
+its path mid-operation cannot split them. The record lock is an advisory lock on
+the state directory itself and adds no file there, so install and removal
+transactions for different destinations under one state root also run one at a
+time; earlier releases sharing a destination are excluded by the installation
+lock. A retry of the active digest, version and source over a regular file with
+mode exactly 0755 leaves the executable, record and history unchanged; any other
+mode, set-ID bits included, publishes the same bytes again. When the file matches only the pending new digest, or an
 interrupted record owns neither digest, plain `__install` is the explicit
 recovery: it replaces the owned file. Plain `__install` keeps replacing any
 owned regular file.

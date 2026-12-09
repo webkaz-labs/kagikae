@@ -1128,8 +1128,10 @@ always use `Restart=false` and `--no-restart`, including when management retains
 a Codex restart choice. Use the effective target for policy text and Apply
 descriptions. Do not rewrite old preview or operation targets to make them match.
 For a managed Codex restart, Apply shows that it is checking turns before
-switching. When the CLI verifies an active turn, show the wait until the initial
-check finishes, then show the switch in progress. The CLI can refuse before writing if its turn observation fails
+switching. When the CLI verifies an active turn, show the wait in the Overview
+status and switch details. Add elapsed time after five seconds and update it in
+five-second increments until the initial check finishes or the switch returns.
+The CLI can refuse before writing if its turn observation fails
 or times out. The result uses the typed CLI reason and offers another attempt
 after the turn finishes. See [the CLI switch contract](../../docs/CLI.md#kae-use-semantics)
 for the limits of this observation.

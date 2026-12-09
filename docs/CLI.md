@@ -303,9 +303,10 @@ A manual shared switch that applies a Codex account checks the real-home
 managed daemon when its socket exists and the command may restart it. This
 includes `kae use codex side`, `kae use side`, and `kae use -P side` when the
 profile selects Codex and is being applied. Kae waits up to five minutes for
-the threads returned by the daemon to report idle. Text mode announces the wait
-once after observing active work. The Native overview shows the wait until
-the initial check finishes. Under the switch lock it
+the threads returned by the daemon to report idle. Text mode announces verified
+active work on stderr and repeats with elapsed time at least 30 seconds apart
+while checks still find active turns. Native displays elapsed time during the
+verified wait. Under the switch lock kae
 checks the same daemon and its turn status again before creating a backup. If
 the socket was absent, it must still be absent. Hooks, previews, isolated
 switches and `--no-restart` skip both checks.
@@ -4243,9 +4244,10 @@ Each byte reports an observed stage for that invocation.
 | `0x03` | Visible Chrome handoff succeeded and login is awaiting approval |
 | `0x04` | The CLI finished waiting on that Chrome login |
 
-The command arguments identify the intended account and scope. Keep the
-operation pending until the normal result arrives. A progress byte neither
-confirms a credential write nor establishes session adoption. Keep reading
+The command arguments identify the intended account and scope. A caller can
+time the Codex wait locally from receipt of `0x01` until `0x02` or the
+final result. Keep the operation pending until the normal result arrives.
+A progress byte neither confirms a credential write nor establishes session adoption. Keep reading
 the command's single final JSON report and exit status for its result. A
 command without a usable progress pipe runs normally. No credentials,
 approval URL, or browser contents travel over the pipe.

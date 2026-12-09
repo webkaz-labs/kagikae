@@ -168,6 +168,62 @@ checkout root or temporary build-directory prefix. Release discovery,
 production signatures and a scan of the final public bundle remain separate
 checks.
 
+### Desktop launcher pair with actual mise
+
+On 2026-12-10, `releaseverify` from this change composed
+`kagikae-desktop-0.25.0.toml` and `kagikae-desktop_0.25.0_darwin_arm64.tar.gz`
+from the saved stage result of the signed-shape fixture recorded above. That
+result's archive `kae` has the declared `desktop_cli_sha256`. The archive
+was extracted beside a `.mise-bins` link, as mise's Packslip backend lays out
+an install; it was not signed and mise did not install it. The launcher ran
+through that link with mise 2026.12.2 inside an owner-only temporary root:
+
+- HOME was a canonical path there, since `__install` refuses a destination
+  whose directory resolves through a link. The XDG roots were unset, so mise
+  used its defaults below that HOME.
+- `TMPDIR` was private, proxies pointed at a closed loopback port, and
+  `MISE_URL_REPLACEMENTS` sent the declared GitHub URL to a loopback server
+  holding that fixture's ZIP. The declaration bytes kept the release URL.
+- The user-like environment set `MISE_ENV=sentinel`, a system configuration
+  file and `MISE_TRUSTED_CONFIG_PATHS` covering HOME.
+- Unrelated configurations were the global `config.toml`, `conf.d`,
+  `config.override.toml` and `config.sentinel.toml`, that system file,
+  `~/mise.toml`, a parent project, the working directory and `~/Downloads`.
+  Each declared an unrelated `macos-app` and an `install` task, and sourced
+  a script writing a marker. In the working directory, the user's own
+  `mise config ls` listed all but `~/Downloads`.
+
+A `miserc.toml` is read before configuration, even with the fixed-file
+combination: one with an `[env]` table made the user's `mise` and the
+launcher's inner `mise` both fail to parse it. A valid one selecting another
+variant was not listed even by the user's `mise config ls`, so it tested
+nothing.
+
+A first run with the declaration from `809a2eff` exposed a gap. Its task ran
+in the global configuration's root, the home directory. The nested
+`mise bootstrap packages apply` there read the global `config.toml` and
+`conf.d`, `~/mise.toml` and the `MISE_ENV` variant. The `config ls` of
+`mise run` in the private directory had listed only the copy. Adding
+`dir = "{{cwd}}"` to the task fixed it; the results below use that
+declaration.
+
+| Run | Exit | Observation |
+|---|---|---|
+| Direct, from the working directory | 0 | App placed in `~/Applications`; `~/.local/bin/kae` equals the bundled and archive CLI, mode 0755; active `release` receipt; one loopback download; no marker |
+| Retry | 0 | Package already installed; receipt byte-identical; no marker |
+| Under `mise x --` of the user configuration, a pass-through `mise` wrapper logging | 0 | `mise run install` and the nested apply both ran in the private directory, each listing only the copy, with `MISE_ENV` and `__MISE_DIFF` inherited; no marker during the inner run |
+| One byte of the adjacent declaration changed | 1 | `differs from the pinned SHA-256; mise did not read it`; a spy `mise` was never called; HOME paths and app bytes unchanged |
+
+After the first run, the new paths outside `~/Applications/kagikae.app`
+and mise's state and data directories were `~/.local/bin/kae`, its receipt
+and mise's cache in `~/Library/Caches/mise`. mise's state listed only
+`kagikae` under `macos-apps`. Each run left `TMPDIR` empty. With the launcher
+passing its private directory as `TMPDIR` to the inner mise, the four runs
+passed again, also with `TMPDIR=tmp` relative to the working directory,
+which was empty after each run. No signature,
+name discovery or Packslip install was exercised, and the app was not
+launched.
+
 ### Direct CLI removal with a simulated launchd registration
 
 On 2026-12-10, the CLI entry point from `3a9f662e` ran with an isolated

@@ -56,7 +56,10 @@ type (
 		// DesktopDeclarationSHA256 maps the staged Desktop mise declaration name to
 		// the SHA-256 of the bytes written.
 		DesktopDeclarationSHA256 map[string]string `json:"desktop_declaration_sha256,omitempty"`
-		Reason                   string            `json:"reason,omitempty"`
+		// DesktopLauncherSHA256 maps the staged Desktop launcher archive name to
+		// the SHA-256 of the bytes written.
+		DesktopLauncherSHA256 map[string]string `json:"desktop_launcher_sha256,omitempty"`
+		Reason                string            `json:"reason,omitempty"`
 	}
 )
 
@@ -316,6 +319,9 @@ func mainResult(ctx context.Context) (got result, code int) {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "--desktop-declaration" {
 		return desktopDeclarationJob(ctx, os.Args[2:])
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--desktop-launcher" {
+		return desktopLauncherJob(ctx, os.Args[2:])
 	}
 	if len(os.Args) != 2 {
 		return result{Status: "failed", Reason: "usage: releaseverify vX.Y.Z (from repository root)"}, 1

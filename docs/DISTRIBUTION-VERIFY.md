@@ -262,7 +262,9 @@ bytes. The file declares:
 - `"macos-app:kagikae"` with version `X.Y.Z`, the URL
   `https://github.com/webkaz-labs/kagikae/releases/download/vX.Y.Z/kagikae-X.Y.Z.zip`,
   the ZIP's SHA-256 and the artifact `kagikae.app`
-- an `install` task that runs `mise bootstrap packages apply macos-app:kagikae`
+- an `install` task that runs, with `dir = "{{cwd}}"`, in the directory mise
+  was started from rather than in the global configuration's root, the home
+  directory. It runs `mise bootstrap packages apply macos-app:kagikae`
   and creates `$HOME/.local/bin` as `scripts/install.sh` does. It copies
   `$MISE_BREW_CASK_OPT_APPDIR/kagikae.app/Contents/Helpers/kae` under
   `umask 077` into a new `mktemp -d` directory, which an exit trap set before
@@ -278,12 +280,10 @@ The success result adds `desktop_declaration_sha256`, keyed by the file name.
 
 The file is a staging output, not distributed trust. Running its task runs its
 commands, so do not let mise read it until its bytes match a SHA-256 obtained
-through an independently authenticated channel. That public authenticated
-entry point does not exist yet. It must also fix the configuration loading
-recorded in the
-[synthetic one-step trial](ACCEPTANCE.md#desktop-app-with-stable-cli--synthetic-zip-trial-2026-12-10),
-so that mise reads only this file; [ROADMAP](ROADMAP.md#desktop-delivery-order)
-tracks it.
+through an independently authenticated channel. The
+[Desktop launcher](#desktop-launcher) pins that SHA-256 in an archive to be
+signed and runs mise with the configuration loading recorded in the
+[synthetic one-step trial](ACCEPTANCE.md#desktop-app-with-stable-cli--synthetic-zip-trial-2026-12-10).
 
 `TestDesktopDeclarationFromStageResult` compares the whole file for a fixed
 result. `TestDesktopDeclarationRefusesForeignResult` refuses malformed JSON,
@@ -302,6 +302,75 @@ after the check, only the private copy runs, with the expected arguments. A
 helper with another digest and a missing helper run nothing. Each run leaves
 `TMPDIR` empty. How mise 2026.12.2 read a generated file is
 recorded in [ACCEPTANCE](ACCEPTANCE.md#desktop-mise-declaration-shape).
+
+### Desktop launcher
+
+`go run ./scripts/releaseverify --desktop-launcher /absolute/desktop-declaration-result.json /absolute/staging-directory-with-the-declaration`
+
+The first path is the JSON that a successful `--desktop-declaration` printed,
+saved unchanged and read as strictly as the stage result above. It must hold
+the same members plus `desktop_declaration_sha256` with only
+`kagikae-desktop-X.Y.Z.toml`, and its `desktop` field must begin with
+`declaration composed from the stage result;`. The staging directory is the
+one that holds that file, under the same directory rules. The declaration is
+opened without following a link, must be a regular file, and must have the
+result's SHA-256 and exactly the bytes `--desktop-declaration` composes from
+the result's values.
+
+The command then writes `kagikae-desktop_X.Y.Z_darwin_arm64.tar.gz` into the
+staging directory under the no-replace link rules. The archive holds two
+regular files at its root, with fixed times and owners, so the same inputs
+give the same bytes: `kagikae-desktop-install` (0755) and the declaration's
+bytes (0644). The success result adds `desktop_launcher_sha256`, keyed by
+the archive name.
+
+`kagikae-desktop-install` is a `/bin/sh` script holding the declaration's
+SHA-256. It follows links to its own file, at most 16, because mise's
+Packslip backend runs a command through a link in `.mise-bins`. It copies the
+adjacent declaration under `umask 077` into a new `mktemp -d` directory below
+`TMPDIR`, which an exit trap removes, and compares the copy's SHA-256 with the
+pinned value. It names that directory by its physical path, so a relative
+`TMPDIR` and the `/var` link of macOS's default resolve once. A mismatch or a
+failed copy exits 1 before any mise command runs. Otherwise it runs `mise run install` from `PATH` in that directory.
+Only that process gets the fixed-file combination: the copy as
+`MISE_GLOBAL_CONFIG_FILE`, a nonexistent `no-system-config.toml` in the
+directory as `MISE_SYSTEM_CONFIG_FILE` and the directory as
+`MISE_CEILING_PATHS`. It also gets the directory as `TMPDIR`, because a
+relative caller `TMPDIR` would name another place after the change of
+directory, and the task's own `mktemp` then runs there. HOME, the XDG roots
+and the rest of the environment stay the caller's. The task's
+`dir = "{{cwd}}"` keeps the package step in that directory. The launcher's exit status is mise's. It does not launch the
+app.
+
+The archive is meant for the separate Packslip project
+`github.com/webkaz-labs/kagikae/desktop` in the same GitHub release, with the
+bundle `packslip.desktop.sigstore.json` and the bin `kagikae-desktop-install`
+([monorepo convention](https://packslip.dev/release/v1/)). The CLI keeps
+`github.com/webkaz-labs/kagikae` and `packslip.sigstore.json`. The intended
+entry is
+`mise x packslip:github.com/webkaz-labs/kagikae/desktop@X.Y.Z -- kagikae-desktop-install`.
+Before unpacking, mise checks the signature against the repository, then the
+signed project and version, and the archive's digest and size
+([mise backend](https://packslip.dev/docs/mise/)). The signed archive then
+authenticates the launcher, the launcher pins the declaration, and the
+declaration pins the ZIP and the CLI. The release workflow does not produce,
+sign or publish this archive yet; [ROADMAP](ROADMAP.md#desktop-delivery-order)
+tracks it.
+
+`TestDesktopLauncherFromDeclarationResult` checks the two entries, their
+modes, the pinned digest and identical bytes from two runs.
+`TestDesktopLauncherRefusesForeignInput` refuses a stage result, an unknown
+member, a missing, other-version or uppercase declaration digest, a digest of
+other bytes, a ZIP digest changed after composing, an edited, missing or
+linked declaration, an occupied archive name, which is kept, and usage
+errors. `TestDesktopLauncherRunsMiseOnlyOnTheVerifiedCopy` runs the extracted
+launcher directly, by a relative path and through an absolute and a relative
+link with a stub `mise`. The stub sees one `mise run install` from the private directory, an
+owner-only copy with the declaration's bytes, the three settings, that
+directory as `TMPDIR` and the caller's HOME and `XDG_CONFIG_HOME`. A changed
+byte or a missing declaration runs no mise, mise's exit 10 is the launcher's, and each run leaves `TMPDIR`
+empty, a relative one included. The run with actual mise is recorded in
+[ACCEPTANCE](ACCEPTANCE.md#desktop-launcher-pair-with-actual-mise).
 
 ## Ownership
 

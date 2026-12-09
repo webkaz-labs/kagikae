@@ -1850,6 +1850,12 @@ func accountGeneration(capturedAt time.Time) string {
 }
 
 func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, window quotaWindowKey, resetAt, before, cutoff time.Time) []usagelimit.Sample {
+	return comparableQuotaSamples(history, key, generation, window, resetAt, before, cutoff, quotaHistorySample.canSeed, 0)
+}
+
+func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, window quotaWindowKey, resetAt, before, cutoff time.Time,
+	allows func(quotaHistorySample) bool, resetTolerance time.Duration,
+) []usagelimit.Sample {
 	if generation == "" {
 		return nil
 	}
@@ -1877,11 +1883,20 @@ func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generatio
 	sort.Slice(points, func(i, j int) bool { return history[points[i]].At.Before(history[points[j]].At) })
 	// Walk the immediate predecessors; filtering mismatches first could bridge a break.
 	start := len(points)
+	firstReset, lastReset := resetAt, resetAt
 	for i := start - 1; i >= 0; i-- {
 		point := history[points[i]]
 		gap := before.Sub(point.At)
+		pointReset := point.Window.ResetsAt
+		if pointReset.Before(firstReset) {
+			firstReset = pointReset
+		}
+		if pointReset.After(lastReset) {
+			lastReset = pointReset
+		}
 		if gap <= 0 || gap > quotaForecastMaxGap || !point.At.After(omittedAt) ||
-			!point.canSeed() || point.AccountGeneration != generation || !point.Window.ResetsAt.Equal(resetAt) ||
+			!allows(point) || point.AccountGeneration != generation ||
+			pointReset.IsZero() != resetAt.IsZero() || lastReset.Sub(firstReset) > resetTolerance ||
 			(i > 0 && point.At.Equal(history[points[i-1]].At)) {
 			break
 		}

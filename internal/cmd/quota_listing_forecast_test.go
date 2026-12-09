@@ -178,13 +178,93 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 	if code != constants.ExitOK || strings.Contains(stableJSON, `"rough":`) || strings.Contains(stableJSON, `"forecasts":`) {
 		t.Fatalf("ordinary JSON changed: %d %s", code, stableJSON)
 	}
-	now = now.Add(usageReadingTTL)
+	now = now.Add(usagelimit.ForecastMaxAge)
 	code, stale := captureStdout(t, func() int {
 		return runLsRequest(t.Context(), app, commonOpts{Format: formatText}, lsRequest{target: constants.PlaceGroupAccount})
 	})
 	if code != constants.ExitOK || strings.Contains(stale, "to limit") || strings.Contains(stale, "reset first") ||
 		readFile(t, app.quotaHistoryFile()) != originalHistory {
 		t.Fatalf("stale evidence was displayed or history changed: %d %s", code, stale)
+	}
+}
+
+func TestLsShowsAverageFromOneReadingWithoutInventingReset(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	app.usageClient = nil
+	captured := app.Now().UTC()
+	now := captured.Add(time.Hour)
+	app.Now = func() time.Time { return now }
+	quotaTestAccount(t, app, constants.ToolClaude, "side", "")
+	writeState := usageEntry{
+		Tool: constants.ToolClaude, Account: "side", Origin: constants.UsageOriginRemote,
+		CapturedAt: now, ObservedAt: now, ResponseAt: now, SnapshotAt: now,
+		ClaudeCaptureVerified: true,
+		Windows: []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 0},
+			{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 90, ResetsAt: now.Add(5 * 24 * time.Hour)},
+		},
+	}
+	data, err := json.Marshal(usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{writeState}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, app.Paths.UsageCacheFile(), string(data))
+	l10ntest.UseJapanese(t)
+	withTerminalColumns(t, 80)
+	code, out := captureStdout(t, func() int {
+		return runLsRequest(t.Context(), app, commonOpts{Format: formatText, NoColor: true}, lsRequest{target: constants.PlaceGroupAccount})
+	})
+	if code != constants.ExitOK || !strings.Contains(out, "0% [予測待ち]") ||
+		!strings.Contains(out, "[前回の期間平均: 上限まで約5h20m]") {
+		t.Fatalf("unexpected account estimates: %d %s", code, out)
+	}
+	for line := range strings.SplitSeq(out, "\n") {
+		if displayWidth(line) > 80 {
+			t.Fatalf("line exceeds 80 columns: %s", line)
+		}
+	}
+}
+
+func TestListingUsesMatchingManagedClaudeHistory(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	capture := at.Add(-time.Hour)
+	w := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 65, ResetsAt: at.Add(time.Hour)}
+	entry := usageEntry{
+		Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote,
+		CapturedAt: capture, ObservedAt: at, ResponseAt: at, SnapshotAt: at,
+		ClaudeCaptureVerified: true, Windows: []usagelimit.Window{w},
+	}
+	row := accountItem{Tool: entry.Tool, Account: entry.Account, capturedAt: capture, Usage: cachedUsageView(entry, entry.Windows, at).report()}
+	last := quotaHistorySample{
+		Tool: entry.Tool, Account: entry.Account, AccountGeneration: accountGeneration(capture), ClaudeSource: constants.QuotaHistoryClaudeManaged,
+		Sample: usagelimit.Sample{At: at, Window: w},
+	}
+	for _, tc := range []struct {
+		name, source string
+		resetOffset  time.Duration
+		want         bool
+	}{
+		{"same SDK series tolerates subsecond rounding", constants.QuotaHistoryClaudeManaged, -500 * time.Millisecond, true},
+		{"different credential route", constants.QuotaHistoryClaudeSaved, 0, false},
+		{"different period", constants.QuotaHistoryClaudeManaged, -2 * time.Second, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := last
+			first.At = at.Add(-10 * time.Minute)
+			first.Window.ResetsAt = w.ResetsAt.Add(tc.resetOffset)
+			first.Window.UsedPercent = 55
+			first.ClaudeSource = tc.source
+			history := []quotaHistorySample{first, last}
+			labels := listingWindowForecasts(row, entry, history, at)
+			if (len(labels) != 0) != tc.want {
+				t.Fatalf("managed history labels = %v, want estimate %t", labels, tc.want)
+			}
+			if points := recentQuotaSamples(history, toolAccount{entry.Tool, entry.Account}, accountGeneration(capture),
+				quotaWindowKey{w.ID, w.Minutes}, w.ResetsAt, at.Add(time.Nanosecond), capture); len(points) != 0 {
+				t.Fatalf("managed window seeded a new live forecast: %v", points)
+			}
+		})
 	}
 }
 

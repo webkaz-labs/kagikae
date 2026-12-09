@@ -387,6 +387,7 @@ func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountI
 	for i, acc := range captured {
 		key := quotaHistoryOwner{toolAccount{acc.Tool, acc.Name}, accountGeneration(acc.CapturedAt)}
 		items[i].QuotaHistory = projected[key]
+		items[i].showQuotaPace = opts.listingPace && human && (acc.Tool == constants.ToolClaude || acc.Tool == constants.ToolCodex)
 		if acc.Tool == constants.ToolClaude && key.generation != "" && !acc.CapturedAt.After(now) {
 			periods := withClaudePreviousPeriods(previous[key], cache.previousClaudePeriods(acc, now), now)
 			items[i].QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, usages[key.toolAccount].statuslineResets, items[i].Usage, now, human, historyRead)

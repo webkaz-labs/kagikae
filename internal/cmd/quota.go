@@ -581,13 +581,30 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		var usage string
 		shown, conflicts, previous := displayQuotaEvidence(row.Usage, row.QuotaPreviousPeriods, report.ObservedAt)
 		parts := previousQuotaParts(previous, report.ObservedAt)
+		var leading []usagelimit.Part
 		if superseded := supersededWindowIDs(previous); len(superseded) != 0 {
 			forecasts = slices.DeleteFunc(slices.Clone(forecasts), func(f usagelimit.Forecast) bool { return superseded[f.ID] })
+			// A superseding reading keeps its window's place before a later current window.
+			if shown != nil && len(shown.Windows) != 0 {
+				first := usagelimit.Normalize(shown.Windows)[0]
+				rest := parts[:0:0]
+				for _, part := range parts {
+					if superseded[part.ID] && usagelimit.Normalize([]usagelimit.Window{first, {ID: part.ID, Minutes: part.Minutes}})[0].ID == part.ID {
+						leading = append(leading, part)
+					} else {
+						rest = append(rest, part)
+					}
+				}
+				parts = rest
+			}
 		}
 		if shown != nil {
 			usage, forecasts = quotaUsageText(shown.Windows, forecasts, report.ObservedAt)
 			current := append(conflictParts(conflicts, report.ObservedAt, false), shown.statuslineParts(report.ObservedAt)...)
 			parts = append(current, parts...)
+		}
+		for i := len(leading) - 1; i >= 0; i-- {
+			usage = strings.TrimSuffix(leading[i].Text()+usagelimit.Separator+usage, usagelimit.Separator)
 		}
 		for _, part := range parts {
 			if usage == "" {

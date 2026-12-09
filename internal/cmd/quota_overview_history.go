@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"os"
 	"slices"
 	"time"
 
@@ -306,10 +305,9 @@ func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineRese
 	// Only saved provider evidence can supersede a replay, so decide before
 	// callbacks fill the copy. Clearing drops a qualifier from stored input.
 	var superseding [2]bool
-	emitSupersession := human || os.Getenv(constants.QuotaPreviousSupersedesEnv) == "1"
 	for slot := range periods {
 		periods[slot].Supersedes = ""
-		superseding[slot] = emitSupersession && usage.supersededClaudeReplay(periods[slot], now)
+		superseding[slot] = usage.supersededClaudeReplay(periods[slot], now)
 	}
 	for _, statuslineReset := range statuslineResets {
 		if !statuslineReset.usableAt(now) || statuslineReset.Window.ResetsAt.After(now) {

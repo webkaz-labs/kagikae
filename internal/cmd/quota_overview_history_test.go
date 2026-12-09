@@ -1043,10 +1043,8 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 					}
 				}
 			}
-			checkJSON([]quotaPreviousPeriod{})
-			listingText, watchText := run("")
-			t.Setenv(constants.QuotaPreviousSupersedesEnv, "1")
 			checkJSON(tc.want)
+			listingText, watchText := run("")
 			for source, out := range map[string]string{"listing": listingText, "watch": watchText} {
 				if !strings.Contains(out, "41%") {
 					t.Errorf("%s lost the independent weekly window: %s", source, out)
@@ -1054,6 +1052,9 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 				if len(tc.want) != 0 {
 					if strings.Contains(out, "49%") || !strings.Contains(out, "50% · previous reading") {
 						t.Errorf("%s did not show the newer saved reading in the replay's place: %s", source, out)
+					}
+					if short := strings.Index(out, "5h 50%"); source == "watch" && (short < 0 || short > strings.Index(out, "7d 41%")) {
+						t.Errorf("watch did not keep the five-hour window before the weekly window: %s", out)
 					}
 				} else if !strings.Contains(out, "49%") || strings.Contains(out, "50%") {
 					t.Errorf("%s did not keep the replay: %s", source, out)
@@ -1112,12 +1113,8 @@ func TestClaudeReplaySupersessionKeepsCurrentEvidence(t *testing.T) {
 	both := [2]quotaPreviousPeriod{newer[0], elapsedWeek}
 	superseding := newer[0]
 	superseding.Supersedes = constants.UsageDeliveryCacheReplay
-	if got := missingPreviousClaudePeriods(both, nil, replay(nil), now, false, true); !slices.Equal(got, []quotaPreviousPeriod{elapsedWeek}) {
-		t.Fatalf("JSON without the opt-in must keep the replay and the missing sibling only: %+v", got)
-	}
-	t.Setenv(constants.QuotaPreviousSupersedesEnv, "1")
 	if got := missingPreviousClaudePeriods(both, nil, replay(nil), now, false, true); !slices.Equal(got, []quotaPreviousPeriod{superseding, elapsedWeek}) {
-		t.Fatalf("opted-in JSON must list the superseding entry beside the missing sibling: %+v", got)
+		t.Fatalf("JSON must list the superseding entry beside the missing sibling: %+v", got)
 	}
 }
 

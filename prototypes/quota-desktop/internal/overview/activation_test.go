@@ -402,9 +402,10 @@ func TestWarmOverviewRevalidatesInactiveCodexRollout(t *testing.T) {
 	for _, tc := range []struct {
 		name, recorded string
 		recheck        bool
+		delay          time.Duration
 	}{
-		{"old rollout", "2026-11-16T23:00:00Z", true},
-		{"recent rollout", "2026-11-17T00:13:00Z", false},
+		{"old rollout", "2026-11-16T23:00:00Z", true, time.Minute},
+		{"recent rollout", "2026-11-17T00:13:00Z", false, 5 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
@@ -432,7 +433,7 @@ func TestWarmOverviewRevalidatesInactiveCodexRollout(t *testing.T) {
 			if !a.live || len(a.Accounts) != 1 || a.Accounts[0].Active {
 				t.Fatal("overview did not load the inactive account")
 			}
-			reopenedAt := now.Add(time.Minute)
+			reopenedAt := now.Add(tc.delay)
 			a.Now = func() time.Time { return reopenedAt }
 			tray := a.MenuBarQuota()
 			if tray.Account != "codex/main" || !tray.Periods[0].Known || tray.NeedsRead != tc.recheck ||
@@ -445,6 +446,18 @@ func TestWarmOverviewRevalidatesInactiveCodexRollout(t *testing.T) {
 			}
 			if tc.recheck {
 				receiveUpdate(t, updates)()
+				return
+			}
+			account = strings.Replace(account, `"used_percent":100`, `"used_percent":65`, 1)
+			a.HideOverview()
+			a.OpenOverview()
+			a.ActivateOverview()
+			if !a.loading {
+				t.Fatal("reopening the panel skipped the current CLI projection")
+			}
+			receiveUpdate(t, updates)()
+			if got := a.MenuBarQuota().Periods[0]; !got.Known || got.Used != 65 {
+				t.Fatalf("reopening missed the updated local measurement: %+v", got)
 			}
 		})
 	}
@@ -685,12 +698,15 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 	snapshot.Selection = &[]globalSelection{{Tool: "claude", Mode: "shared", Account: "main"}}
 	local := &Reading{
 		Source: "local", Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"}, ObservedAt: testNow.Add(-time.Minute),
-		Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 42, ResetsAt: testNow.Add(time.Hour)}},
+		Windows: []Window{
+			{ID: "five_hour", Minutes: 300, Used: 42, ResetsAt: testNow.Add(time.Hour)},
+			{ID: "seven_day", Minutes: 10080, Used: 15, ResetsAt: testNow.Add(24 * time.Hour)},
+		},
 	}
 	active, inactive := true, false
 	snapshot.Accounts = []quotaAccount{
 		{Tool: "claude", Name: "main", Active: &active, State: "unavailable", Forecasts: []Forecast{}, Usage: local},
-		{Tool: "claude", Name: "side", Active: &inactive, State: "unavailable", Forecasts: []Forecast{}},
+		{Tool: "claude", Name: "side", Active: &inactive, State: "unavailable", Forecasts: []Forecast{}, Usage: local},
 	}
 	deliver := func() {
 		t.Helper()
@@ -704,17 +720,19 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 
 	a.StartOverview()
 	deliver()
-	if a.collectionState != "collecting" {
-		t.Fatal(a.collectionState)
+	if a.collectionState != "collecting" || a.overviewNeedsRead(testNow) {
+		t.Fatalf("want a running watch with current readings, got %s", a.collectionState)
 	}
-	a.ActivateOverview()
+	a.OpenOverview()
+	a.OpenOverview()
 	a.ActivateOverview()
 	if p.refreshes != 1 || !a.loading {
-		t.Fatal("focus did not coalesce into one request to the owned watch")
+		t.Fatal("overlapping foreground refreshes did not coalesce into one request to the owned watch")
 	}
 
 	active, inactive = false, true
 	(*snapshot.Selection)[0].Account = "side"
+	snapshot.Accounts[1].Usage = nil
 	deliver()
 	main, side := a.Accounts[0], a.Accounts[1]
 	if a.loading || main.Active || !side.Active || side.Usage != nil || main.Usage == nil || main.Usage.Windows[0].Used != 42 {

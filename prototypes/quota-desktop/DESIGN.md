@@ -165,9 +165,8 @@ Acceptance checks:
   authentication expiry explicitly.
   A missing Claude period shows a neutral dash and an unfilled track in its usual
   position and is announced as unknown. A measured zero keeps its period,
-  percentage and meter even when the next reset time is unavailable. On opening
-  the overview, a missing expected Claude period qualifies for the throttled
-  recheck of available records.
+  percentage and meter even when the next reset time is unavailable. A missing
+  expected Claude period qualifies for a recheck on focus or detail navigation.
   Codex and other providers show their reported windows and quota scope.
   Once a recorded reset time passes, the cell shows a small reset glyph and a
   neutral empty track across providers. A new record with a future deadline
@@ -853,17 +852,18 @@ startup window is still shown and its first watch result has not arrived after
 a short grace period, it tries the cached-only listing once. The watch stays
 active and its next accepted result takes precedence. An unopened tray has no
 startup fallback timer. Once a
-refresh-capable watch is collecting, opening Overview, its account detail or
-the outlook with stale or missing usage, returning focus, and manual refresh
-ask the same child to project the saved view and acquire eligible gaps through
-its configured routes. Standard overview refreshes can use the verified
-selected or dedicated Codex file route when a saved access token has expired.
+refresh-capable watch is collecting, opening Overview and manual refresh ask
+the same child to project the saved view and acquire eligible gaps through its
+configured routes. The app checks freshness and missing windows on focus or
+when someone opens account details or Outlook. Standard refreshes can use the
+verified selected or dedicated Codex file route when a saved access token has expired.
 A retained sample uses its original response and snapshot time for forecast
 eligibility. An older default CLI that exits with a usage error before
 emitting output is retried with the original watch command. With no refresh-capable
 watch ready, foreground reads including manual refresh use
 `kae ls account --cached-only --json`.
-The foreground fallback is a bounded, coalesced and throttled local projection.
+The foreground fallback is a bounded and coalesced local projection. Focus
+and detail navigation use the foreground throttle.
 The child retains the existing per-account cooldown. For an unavailable provider
 read, identify a usable local or saved record by source and show a missing-record
 status when neither exists. Check actual readings, original times

@@ -80,6 +80,7 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		mygo.Theme.SetSource([]mygo.ThemeSource{mygo.ThemeSystem, mygo.ThemeLight, mygo.ThemeDark}[index])
 	}
 	openWindow := func() {
+		initialShow := s.window == nil
 		if s.window != nil {
 			a.HideOverview()
 		}
@@ -89,7 +90,15 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		window.OnClosed(a.CloseOverview)
 		window.OnHide(a.HideOverview)
 		window.OnMinimize(a.HideOverview)
-		window.OnShow(a.PresentOverview)
+		window.OnShow(func() {
+			if initialShow {
+				initialShow = false
+				a.PresentOverview()
+				return
+			}
+			a.OpenOverview()
+		})
+		window.OnRestore(a.OpenOverview)
 		window.OnFocus(func() {
 			if window.IsVisible() {
 				a.ActivateOverview()
@@ -104,7 +113,6 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 			openWindow()
 		} else {
 			s.window.Show()
-			a.PresentOverview()
 		}
 		s.window.Focus()
 		s.window.Invalidate()
@@ -267,6 +275,8 @@ func (s *desktopShell) show(a *overview.App) {
 		s.window.OnBlur(a.BlurOverview)
 		s.window.OnHide(a.HideOverview)
 		s.window.OnMinimize(a.HideOverview)
+		s.window.OnShow(a.OpenOverview)
+		s.window.OnRestore(a.OpenOverview)
 		s.window.OnClose(func(e *mygo.CloseEvent) {
 			if !s.quitting {
 				e.PreventDefault()
@@ -275,7 +285,6 @@ func (s *desktopShell) show(a *overview.App) {
 		})
 	}
 	s.window.Show()
-	a.ActivateOverview()
 	s.trayStatus.update()
 }
 

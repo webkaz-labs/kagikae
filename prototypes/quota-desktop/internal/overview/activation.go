@@ -49,9 +49,17 @@ func (a *App) StartOverview() {
 	}
 }
 
-// ActivateOverview revalidates saved readings without restarting the owned
-// watch or changing the persisted collection choice.
+// ActivateOverview revalidates stale or incomplete readings on focus.
 func (a *App) ActivateOverview() {
+	a.activateOverview(false)
+}
+
+// OpenOverview checks for new readings when the panel becomes visible.
+func (a *App) OpenOverview() {
+	a.activateOverview(true)
+}
+
+func (a *App) activateOverview(opened bool) {
 	if a.renewalPresented {
 		a.refreshAutomaticRenewal()
 	} else {
@@ -60,7 +68,7 @@ func (a *App) ActivateOverview() {
 	if a.reloginOverviewOpen {
 		a.requestAccountInventory()
 	} else if a.overviewStarted {
-		a.readForeground(false)
+		a.readForeground(opened)
 	}
 }
 

@@ -422,10 +422,9 @@ restrict live requests to one named shared account. The full inventory remains
 visible in that mode.
 
 At readiness with collection stopped, the app reads the saved overview once.
-Opening the overview, an account detail or the outlook, or returning focus,
-revalidates missing or stale readings. The account and menu bar meters keep
-their normal styling for up to an hour when a recorded reset is still in the
-future. Refresh and forecast deadlines use their own shorter thresholds.
+Opening Overview checks for new readings. Opening an account detail or
+Outlook, or returning focus, revalidates missing or stale readings. Refresh
+and forecast decisions use their own deadlines.
 The observation time is available in the tooltip or account details.
 A refresh-capable watch checks eligible gaps using its configured sources and
 retains eligible estimates at their original times. A refresh replays the
@@ -434,8 +433,9 @@ known reset or an incomplete Claude local reading within the existing cooldown
 rules. Account details identify the source of a fallback reading. Otherwise foreground refresh uses
 `kae ls account --cached-only --json`. In the default mode, an older CLI that
 rejects the refresh flag is retried with the original default watch command.
-Automatic refresh is bounded to 20 seconds, coalesced while running and
-throttled to one attempt per 30 seconds. Cached-only refresh reads local and
+Refresh is bounded to 20 seconds and coalesced while running. Refresh
+triggered by focus or detail navigation is throttled to one attempt per 30
+seconds. Cached-only refresh reads local and
 saved data without provider requests or writes. Foreground refresh keeps the
 saved collection choice. A newer watch snapshot cancels an older foreground
 read. Explicit demo selection stays synthetic. Management and session views
@@ -1062,15 +1062,15 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 アプリ設定の「Codex の共有ログインを使う」は、問い合わせを指定した共有アカウント1件に絞る試行です。
 概要にはすべてのアカウントが表示されます。
 
-計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くときや
-フォーカスが戻るときに記録が古い、または不足していれば再確認します。対応する watch が計測中なら、
+計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くたびに新しい記録を確認します。
+フォーカスが戻るときや詳細を開くときは、記録が古いか不足していれば再確認します。対応する watch が計測中なら、
 自動更新と ⌘R は同じ watch に更新を依頼します。片方の枠がリセット済みの取得結果や、一部の枠が欠けた
 Claude の端末内記録も、既存の再試行間隔に従って取り直します。条件を満たす予測は元の時刻で表示します。
 通常の watch が Codex のファイル認証で取得した値は、再確認時に元の取得時刻を付けて表示します。
 通常モードでは、古い CLI が更新オプションを拒否した場合に、従来のコマンドで計測を起動します。
 対応する watch を利用できない場合の自動更新には `kae ls account --cached-only --json` を使います。
-20 秒で打ち切り、進行中の取得を
-重ねず、再試行は 30 秒に 1 回までに制限します。ローカルとキャッシュを読み、提供元への通信や
+20 秒で打ち切り、進行中の取得を重ねません。フォーカスや詳細表示による再確認は 30 秒に 1 回までです。
+キャッシュ専用の再確認はローカルとキャッシュを読み、提供元への通信や
 キャッシュの保存、計測の再開、停止設定の変更は行いません。新しい計測結果が届けば古い
 再確認を取り消します。明示的にデモを選んだ後は自動取得しません。管理画面の端末内の
 情報取得とセッション接続は、概要の再確認とは別の経路です。

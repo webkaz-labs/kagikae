@@ -178,9 +178,17 @@ func TestSwitchFixedContract(t *testing.T) {
 // The detail states unverified adoption once; the session row keeps its guidance.
 func assertSessionAdoptionStatedOnce(t *testing.T, a *App, texts []string) {
 	t.Helper()
+	count := func(text string) int {
+		n := 0
+		for _, got := range texts {
+			if got == text {
+				n++
+			}
+		}
+		return n
+	}
 	row := a.text("residentKind:session") + ": " + a.text("residentOutcome:warned")
-	if !slices.Contains(texts, a.text("switchSessionAdoptionUnverified")) || !slices.Contains(texts, row) ||
-		slices.Contains(texts, a.text("residentObserved:unknown")) {
+	if count(a.text("switchSessionAdoptionUnverified")) != 1 || count(row) != 1 || count(a.text("residentObserved:unknown")) != 0 {
 		t.Fatalf("session adoption repeated or session guidance lost: %q", texts)
 	}
 }

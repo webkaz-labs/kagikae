@@ -20,10 +20,9 @@ recorded against a tier-2 tool here is a description of that tool, not a task.
 
 The explicit quota read uses installed Claude Code's default native login and
 its structured Agent SDK usage control request or the earlier structured
-`/usage` result. The explicit and managed SDK reads share a minimum-version
-check. The explicit read also accepts the older releases listed in
-[CLI.md](CLI.md#kae-quota-semantics). It sets `CLAUDE_CODE_TMPDIR` and `TMPDIR` to the private
-work directory for the invocation. The adapter validates each supported usage
+`/usage` result. The explicit and managed SDK reads share a minimum version.
+The explicit read also accepts some older releases. It sets `CLAUDE_CODE_TMPDIR`
+and `TMPDIR` to the private work directory. The adapter validates each supported usage
 window individually. The managed-store read runs the SDK request in a new
 configuration directory with `CLAUDE_SECURESTORAGE_CONFIG_DIR` set to the store,
 and returns the identity digest of the profile the client wrote there. The
@@ -50,8 +49,8 @@ rejection reason. The worker does not read its contents.
 An explicit null reset carries the percentage with an unknown reset. An invalid
 meter can be omitted while the other window remains available in an unambiguous
 report. See
-[kae quota](CLI.md#kae-quota-semantics) for the releases verified
-specifically for this read, [Quota collection](SECURITY.md#quota-collection)
+[kae quota](CLI.md#kae-quota-semantics) for version eligibility and output,
+[Quota collection](SECURITY.md#quota-collection)
 for subprocess and retention boundaries, and the
 [stock-client trials](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 for the read cases.

@@ -136,7 +136,7 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 		{"newer verified macOS release", "2.1.337", "claude.ai", "firstParty", true, false, 3, "", ""},
 		{"minimum forward-compatible release", "2.1.339", "claude.ai", "firstParty", true, false, 3, "", ""},
 		{"release above the minimum", "2.1.340", "claude.ai", "firstParty", true, false, 3, "", ""},
-		{"release above the minimum without usage support", "2.1.340", "claude.ai", "firstParty", true, true, 3, "", constants.QuotaClaudeReadingUnavailable},
+		{"release above the minimum without meters", "2.1.340", "claude.ai", "firstParty", true, true, 3, "", constants.QuotaClaudeReadingUnavailable},
 		{"newer SDK returned no meters", "2.1.337", "claude.ai", "firstParty", true, true, 3, "", constants.QuotaClaudeReadingUnavailable},
 		{"unknown five-hour reset", "2.1.337", "claude.ai", "firstParty", true, false, 3, "null", ""},
 		{"elapsed five-hour reset", "2.1.337", "claude.ai", "firstParty", true, false, 3, `"2000-01-01T00:00:00Z"`, ""},

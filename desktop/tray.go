@@ -195,7 +195,7 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: tr("Open overview", "概要を開く"), Click: func(*mygo.MenuItem, *mygo.Window) { s.show(a) }},
 		mygo.Separator(),
-		{Label: tr("Quit kagikae prototype", "kagikae 試作を終了"), Role: mygo.RoleQuit},
+		{Label: tr("Quit kagikae", "kagikae を終了"), Role: mygo.RoleQuit},
 	})
 	if runtime.GOOS == "linux" {
 		s.tray.SetMenu(menu)

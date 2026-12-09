@@ -167,7 +167,7 @@ func TestClaudeParentPilotStartRoute(t *testing.T) {
 			if tc.bindingID != "" {
 				descriptor = pilotDescriptor(root, pilotParentID, tc.bindingID)
 			}
-			code := runPrototype("en", []string{"--claude-parent-pilot"}, strings.NewReader(descriptor), func(a *overview.App, _ func(string, string) string) error {
+			code := runDesktop("en", []string{"--claude-parent-pilot"}, strings.NewReader(descriptor), func(a *overview.App, _ func(string, string) string) error {
 				callbacks := make(chan func(), 1)
 				a.Publish = func(fn func()) { callbacks <- fn }
 				view := ui.NewTester(a.ManagementView, 820, 650)
@@ -288,12 +288,12 @@ func TestClaudeParentPilotInvalidArguments(t *testing.T) {
 		{"disallowed positional", good, []string{"CANARY"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if code := runPrototype("en", append([]string{"--claude-parent-pilot"}, tc.extra...), strings.NewReader(tc.input), rejectPilotStart(t)); code != 2 {
+			if code := runDesktop("en", append([]string{"--claude-parent-pilot"}, tc.extra...), strings.NewReader(tc.input), rejectPilotStart(t)); code != 2 {
 				t.Fatal(code)
 			}
 		})
 	}
-	if code := runPrototype("en", []string{"--claude-parent-pilot"}, nil, rejectPilotStart(t)); code != 2 {
+	if code := runDesktop("en", []string{"--claude-parent-pilot"}, nil, rejectPilotStart(t)); code != 2 {
 		t.Fatal(code)
 	}
 	empty, err := os.Open(os.DevNull)
@@ -301,7 +301,7 @@ func TestClaudeParentPilotInvalidArguments(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer empty.Close()
-	if code := runPrototype("en", []string{"--claude-parent-pilot"}, empty, rejectPilotStart(t)); code != 2 {
+	if code := runDesktop("en", []string{"--claude-parent-pilot"}, empty, rejectPilotStart(t)); code != 2 {
 		t.Fatal(code)
 	}
 	if parseClaudeParentPilot(io.LimitReader(strings.NewReader(good), 1), false) != nil {
@@ -323,13 +323,13 @@ func TestResidentClaudeObservationRejectsIncompatibleLaunches(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := strings.NewReader(pilotStatusDescriptor())
-			if code := runPrototype("en", append([]string{"--claude-parent-observation"}, tc.args...), input, rejectPilotStart(t)); code != 2 || int64(input.Len()) != input.Size() {
+			if code := runDesktop("en", append([]string{"--claude-parent-observation"}, tc.args...), input, rejectPilotStart(t)); code != 2 || int64(input.Len()) != input.Size() {
 				t.Fatalf("incompatible launch exit=%d, bytes read=%d", code, input.Size()-int64(input.Len()))
 			}
 		})
 	}
 	args := []string{"--kae-binary=/fixture/kae", "--claude-parent-observation"}
-	if code := runPrototype("en", args, strings.NewReader("{}"), rejectPilotStart(t)); code != 2 {
+	if code := runDesktop("en", args, strings.NewReader("{}"), rejectPilotStart(t)); code != 2 {
 		t.Fatalf("invalid descriptor exit=%d", code)
 	}
 }

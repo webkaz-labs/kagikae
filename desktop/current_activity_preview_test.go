@@ -70,7 +70,7 @@ func TestActivityCurrentProjectRejectsInvalidAndOtherEntryArguments(t *testing.T
 		{"--activity-current-project=/code/side-project", "--claude-parent-pilot"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			if got := runPrototype("en", args, nil, nil); got != 2 {
+			if got := runDesktop("en", args, nil, nil); got != 2 {
 				t.Fatal("invalid or unrelated project argument did not fail before source IO", got)
 			}
 		})
@@ -92,7 +92,7 @@ func TestGuardedLunaRequiresAnExplicitStandaloneCaller(t *testing.T) {
 		{"--activity-current", codex, catalog},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			if got := runPrototype("en", args, nil, nil); got != 2 {
+			if got := runDesktop("en", args, nil, nil); got != 2 {
 				t.Fatalf("invalid guarded Luna entry accepted: exit %d", got)
 			}
 		})
@@ -118,7 +118,7 @@ func TestCodexLiveFileLaunchRejectsDisconnectedAndPreviewModes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := append([]string{"--quota-codex-live-file"}, tc.args...)
-			if got := runPrototype("en", args, nil, nil); got != 2 {
+			if got := runDesktop("en", args, nil, nil); got != 2 {
 				t.Fatalf("conflicting or disconnected launch exited %d", got)
 			}
 		})

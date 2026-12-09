@@ -31,7 +31,7 @@ func main() {
 }
 
 func run(language string) int {
-	return runPrototype(language, os.Args[1:], os.Stdin, startClaudeParentPilot)
+	return runDesktop(language, os.Args[1:], os.Stdin, startClaudeParentPilot)
 }
 
 var bundledKaeSHA256 string
@@ -89,7 +89,7 @@ func showStartupFailure(title, detail, language string) int {
 	return 1
 }
 
-func runPrototype(language string, args []string, stdin io.Reader, startParentPilot func(*overview.App, func(string, string) string) error) int {
+func runDesktop(language string, args []string, stdin io.Reader, startParentPilot func(*overview.App, func(string, string) string) error) int {
 	japanese := strings.HasPrefix(strings.ToLower(language), "ja")
 	tr := func(en, ja string) string {
 		if japanese {
@@ -186,7 +186,7 @@ func runPrototype(language string, args []string, stdin io.Reader, startParentPi
 		}
 		defer pilot.Close()
 		if err := startClaudeSessionListPilot(pilot, tr); err != nil {
-			fmt.Fprintln(os.Stderr, tr("desktop prototype could not start", "デスクトップ試作を起動できませんでした"))
+			fmt.Fprintln(os.Stderr, tr("kagikae Desktop could not start", "kagikae Desktop を起動できませんでした"))
 			return 1
 		}
 		return 0
@@ -204,7 +204,7 @@ func runPrototype(language string, args []string, stdin io.Reader, startParentPi
 		}
 		defer a.Close()
 		if err := startParentPilot(a, tr); err != nil {
-			fmt.Fprintln(os.Stderr, tr("desktop prototype could not start", "デスクトップ試作を起動できませんでした"))
+			fmt.Fprintln(os.Stderr, tr("kagikae Desktop could not start", "kagikae Desktop を起動できませんでした"))
 			return 1
 		}
 		return 0
@@ -393,7 +393,7 @@ func runPrototype(language string, args []string, stdin io.Reader, startParentPi
 		}
 	})
 	if err := runNativeApp(tr("en", "ja")); err != nil {
-		fmt.Fprintln(os.Stderr, tr("desktop prototype could not start", "デスクトップ試作を起動できませんでした"))
+		fmt.Fprintln(os.Stderr, tr("kagikae Desktop could not start", "kagikae Desktop を起動できませんでした"))
 		return 1
 	}
 	return 0

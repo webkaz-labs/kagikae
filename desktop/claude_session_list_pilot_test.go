@@ -13,7 +13,7 @@ import (
 func TestClaudeSessionListPilotRejectsConflictingOptions(t *testing.T) {
 	for _, extra := range []string{"--claude-parent-pilot", "--kae-binary=/fixture/kae", "--render=/fixture/snapshot.png", "extra"} {
 		t.Run(extra, func(t *testing.T) {
-			if code := runPrototype("en", []string{"--claude-sessions-pilot", extra}, strings.NewReader("[]"), nil); code != 2 {
+			if code := runDesktop("en", []string{"--claude-sessions-pilot", extra}, strings.NewReader("[]"), nil); code != 2 {
 				t.Fatalf("expected a usage error, got %d", code)
 			}
 		})
@@ -23,7 +23,7 @@ func TestClaudeSessionListPilotRejectsConflictingOptions(t *testing.T) {
 		{"--claude-sessions-pilot", "--claude-sessions-pilot=false"},
 	} {
 		render := "--render=" + filepath.Join(t.TempDir(), "fixture.png")
-		if code := runPrototype("en", append(args, render), strings.NewReader("[]"), nil); code != 2 {
+		if code := runDesktop("en", append(args, render), strings.NewReader("[]"), nil); code != 2 {
 			t.Fatalf("supplied list option reached the ordinary renderer: exit %d", code)
 		}
 	}
@@ -57,16 +57,16 @@ func TestConnectedClaudeSessionListRejectsInvalidInput(t *testing.T) {
 	} {
 		input := strings.NewReader(`{"rows":[]}`)
 		length := input.Len()
-		if code := runPrototype("en", args, input, nil); code != 2 || input.Len() != length {
+		if code := runDesktop("en", args, input, nil); code != 2 || input.Len() != length {
 			t.Fatalf("%v did not reject conflicting options before reading stdin: exit %d", args, code)
 		}
 	}
 	args := []string{"--claude-sessions-observation", "--kae-binary=/fixture/kae"}
-	if code := runPrototype("en", args, strings.NewReader(`{"rows":[]}`), nil); code != 2 {
+	if code := runDesktop("en", args, strings.NewReader(`{"rows":[]}`), nil); code != 2 {
 		t.Fatalf("invalid stdin accepted: exit %d", code)
 	}
 	args = append(args, "--claude-parent-observation")
-	if code := runPrototype("en", args, strings.NewReader(`[]`), nil); code != 2 {
+	if code := runDesktop("en", args, strings.NewReader(`[]`), nil); code != 2 {
 		t.Fatalf("list-only stdin accepted with both flags: exit %d", code)
 	}
 }

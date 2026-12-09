@@ -1187,6 +1187,41 @@ func TestBrowserReloginDistinguishesUnknownOwnership(t *testing.T) {
 	}
 }
 
+// Contract: a managed sign-in keeps its Chrome stages and ignores the
+// ordinary Claude login phases.
+func TestManagedReloginIgnoresOrdinaryClaudePhases(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	updates, sent := make(chan func(), 4), make(chan struct{})
+	a := switchApp(t, func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		for _, stage := range []runner.OperationStage{runner.OperationClaudeLoginRunning, runner.OperationChromeApprovalPending, runner.OperationClaudeLoginReturned} {
+			req.OnOperationStage(stage)
+		}
+		close(sent)
+		<-ctx.Done()
+		return runner.ReadResult{}, ctx.Err()
+	})
+	t.Cleanup(a.Close)
+	a.Publish = func(update func()) { updates <- update }
+	a.managementSection = managementAccount
+	a.ManagementTool = "claude"
+	a.ManagementAccount = "claude/side"
+	a.managementReloginGuide = true
+	a.managementOrigin = reloginGuidePrefix + "claude/side"
+	a.startBrowserRelogin(Account{Tool: "claude", Name: "side"}, "verify")
+	select {
+	case <-sent:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the managed sign-in did not start")
+	}
+	receiveUpdate(t, updates)()
+	time.Sleep(50 * time.Millisecond)
+	if state := a.browserRelogin; len(updates) != 0 || state == nil || state.stage != runner.OperationChromeApprovalPending {
+		t.Fatalf("managed stage = %+v, extra publications = %d", state, len(updates))
+	}
+}
+
 // MyGo publishes synchronously on its main thread. A quit on that thread
 // must still be able to join the CLI even when its approval update is queued.
 func TestBrowserReloginQuitDoesNotWaitForChromeProgressPublisher(t *testing.T) {
@@ -1374,16 +1409,18 @@ func newGlobalClaudeJourney(t *testing.T) *globalClaudeJourney {
 	return j
 }
 
-func (j *globalClaudeJourney) expect(browser bool, reviewID string, args ...string) {
+func (j *globalClaudeJourney) expect(browser bool, reviewID string, args ...string) runner.ReadRequest {
 	j.t.Helper()
 	select {
 	case req := <-j.requests:
 		if !slices.Equal(req.Args, args) || req.BrowserRelogin != browser || req.ReviewedChromeProfile != reviewID {
 			j.t.Fatalf("unexpected request: %+v", req)
 		}
+		return req
 	case <-time.After(3 * time.Second):
 		j.t.Fatal("missing request", args)
 	}
+	return runner.ReadRequest{}
 }
 
 func (j *globalClaudeJourney) publish() {
@@ -1415,18 +1452,102 @@ func (j *globalClaudeJourney) review(preview string) {
 	j.publish()
 }
 
-// apply starts the reviewed global Apply from the focused Chrome action.
-func (j *globalClaudeJourney) apply() {
+// apply starts the reviewed global Apply from the focused Chrome action and
+// returns its request.
+func (j *globalClaudeJourney) apply() runner.ReadRequest {
 	j.t.Helper()
 	if !j.view.Focused(j.a.text("reloginBrowserContinueChrome")) {
 		j.t.Fatal("the review did not stop at the explicit Chrome decision", j.view.Texts())
 	}
 	j.view.Key(0, ui.KeyEnter)
-	j.expect(true, fixtureChromeReview, globalClaudeArgs...)
+	req := j.expect(true, fixtureChromeReview, globalClaudeArgs...)
 	if !j.view.Focused(j.a.text("reloginBrowserCancel")) || !j.view.HasText(j.a.text("reloginGlobalClaudeUpdating")) ||
 		j.view.HasText(j.a.text("reloginBrowserWaiting")) || j.a.CanQuit() {
 		j.t.Fatal("the global update did not keep its progress and Cancel without a Chrome wait", j.view.Texts())
 	}
+	return req
+}
+
+// ignored delivers a byte the route rejects before any UI publication.
+func (j *globalClaudeJourney) ignored(req runner.ReadRequest, stage runner.OperationStage) {
+	j.t.Helper()
+	req.OnOperationStage(stage)
+	time.Sleep(50 * time.Millisecond)
+	if len(j.updates) != 0 {
+		j.t.Fatalf("stage %d from another route reached the UI", stage)
+	}
+	j.view.Frame()
+}
+
+// stage delivers one CLI progress byte and its UI publication.
+func (j *globalClaudeJourney) stage(req runner.ReadRequest, stage runner.OperationStage) {
+	j.t.Helper()
+	req.OnOperationStage(stage)
+	j.publish()
+}
+
+// Contract: the global Claude update shows the CLI's ordinary login phases in
+// order, ignores managed Chrome bytes, a regressing phase and stale delivery
+// after its result, and claims no Chrome window or approval.
+func TestOrdinaryClaudeReloginPhasesInOverview(t *testing.T) {
+	running, checking := "reloginGlobalClaudeSigningIn", "reloginGlobalClaudeCheckingLogin"
+	shows := func(j *globalClaudeJourney, want string) {
+		t.Helper()
+		for _, key := range []string{"reloginGlobalClaudeUpdating", running, checking, "reloginBrowserWaiting", "reloginBrowserStopping"} {
+			if j.view.HasText(j.a.text(key)) != (key == want) {
+				t.Fatalf("want only %s: %v", want, j.view.Texts())
+			}
+		}
+		if want != "" && (!j.view.Focused(j.a.text("reloginBrowserCancel")) || j.a.CanQuit()) {
+			t.Fatal("a phase moved focus from Cancel or released the operation", j.view.Texts())
+		}
+	}
+	t.Run("phases until the result", func(t *testing.T) {
+		j := newGlobalClaudeJourney(t)
+		j.review(globalClaudePreview("true"))
+		req := j.apply()
+		shows(j, "reloginGlobalClaudeUpdating")
+		j.ignored(req, runner.OperationChromeApprovalPending)
+		shows(j, "reloginGlobalClaudeUpdating")
+		j.stage(req, runner.OperationClaudeLoginRunning)
+		shows(j, running)
+		writeTestPNG(t, os.Getenv("KAE_RELOGIN_RENDER_DIR"), "kagikae-ordinary-relogin-signing-in", j.view.Image())
+		j.stage(req, runner.OperationClaudeLoginReturned)
+		shows(j, checking)
+		j.stage(req, runner.OperationClaudeLoginRunning)
+		shows(j, checking)
+		j.applies <- runner.ReadResult{Stdout: []byte(globalClaudeApplied(""))}
+		j.publish()
+		j.expect(false, "", "ls", "account", "--cached-only", "--json")
+		shows(j, "")
+		result := j.a.browserRelogin
+		if !j.view.HasText(j.a.text("reloginGlobalClaudeApplied")) || result == nil || result.cancel != nil || !j.a.CanQuit() {
+			t.Fatal("the result did not replace the phase", j.view.Texts())
+		}
+		// The delayed phase and the refreshed inventory publish in either order.
+		req.OnOperationStage(runner.OperationClaudeLoginReturned)
+		j.publish()
+		j.publish()
+		if j.a.browserRelogin != result || result.stage != 0 || !j.a.CanQuit() {
+			t.Fatalf("a delayed phase changed the final result: %+v", j.a.browserRelogin)
+		}
+	})
+	t.Run("cancel ends the phase", func(t *testing.T) {
+		j := newGlobalClaudeJourney(t)
+		j.review(globalClaudePreview("true"))
+		req := j.apply()
+		j.stage(req, runner.OperationClaudeLoginRunning)
+		j.view.Key(0, ui.KeyEnter)
+		j.view.Frame()
+		shows(j, "reloginBrowserStopping")
+		req.OnOperationStage(runner.OperationClaudeLoginReturned)
+		j.publish()
+		j.publish()
+		shows(j, "")
+		if !j.view.HasText(j.a.text("reloginBrowserStopped")) || !j.a.CanQuit() {
+			t.Fatal("a cancelled update lost its interrupted outcome", j.view.Texts())
+		}
+	})
 }
 
 func TestOrdinaryClaudeBrowserReloginInOverview(t *testing.T) {

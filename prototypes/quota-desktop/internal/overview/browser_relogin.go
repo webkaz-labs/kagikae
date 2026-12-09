@@ -330,8 +330,12 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 		}
 		switch mode {
 		case "apply", browserApplyClaude, "verify":
+			ordinary := mode == browserApplyClaude && scope == browserGlobalScope
 			request.OnOperationStage = func(stage runner.OperationStage) {
-				if stage != runner.OperationChromeApprovalPending && stage != runner.OperationChromeApprovalFinished {
+				// Each route accepts only its own stages: the global update
+				// cannot observe Chrome, and the managed one has no ordinary login.
+				if ordinary && stage != runner.OperationClaudeLoginRunning && stage != runner.OperationClaudeLoginReturned ||
+					!ordinary && stage != runner.OperationChromeApprovalPending && stage != runner.OperationChromeApprovalFinished {
 					return
 				}
 				// Close joins the login on the UI thread. The worker must be
@@ -711,6 +715,10 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin, f
 		key = "reloginBrowserStopping"
 	} else if action.stage == runner.OperationChromeApprovalPending {
 		key = "reloginBrowserWaiting"
+	} else if action.stage == runner.OperationClaudeLoginRunning {
+		key = "reloginGlobalClaudeSigningIn"
+	} else if action.stage == runner.OperationClaudeLoginReturned {
+		key = "reloginGlobalClaudeCheckingLogin"
 	} else if action.mode == browserSetup {
 		key = "reloginBrowserOpeningSetup"
 	} else if action.mode == "apply" || action.mode == browserApplyClaude {

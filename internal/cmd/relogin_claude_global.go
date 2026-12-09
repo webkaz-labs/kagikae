@@ -90,6 +90,14 @@ func (app *App) globalClaudeApplyReady(ctx context.Context, name string) bool {
 	if _, err := resolveOrdinaryClaudeExecutable(app, ctx); err != nil {
 		return false
 	}
+	return app.globalClaudeRouteReady(ctx, name)
+}
+
+// globalClaudeRouteReady checks the verified ordinary route and the exact
+// default Keychain item. A reviewed launch checks it with the executable it
+// already resolved.
+func (app *App) globalClaudeRouteReady(ctx context.Context, name string) bool {
+	const tool = constants.ToolClaude
 	// The exact probe of the default Keychain item reads its revision only, not
 	// the credential.
 	capture, err := app.readAccountMetadata(ctx, tool, name)
@@ -111,11 +119,7 @@ var (
 	resolveOrdinaryClaudeExecutable = func(app *App, ctx context.Context) (string, error) {
 		return app.claudeNativeRunBinary(ctx, toolBinary(constants.ToolClaude))
 	}
-	readOrdinaryClaudeStatusDeadline = func(app *App, ctx context.Context) (claude.LoginDeadline, error) {
-		binary, err := resolveOrdinaryClaudeExecutable(app, ctx)
-		if err != nil {
-			return claude.LoginDeadline{}, err
-		}
+	readOrdinaryClaudeStatusDeadline = func(app *App, ctx context.Context, binary string) (claude.LoginDeadline, error) {
 		return observeOrdinaryClaudeStatus(ctx, binary, app.Env)
 	}
 	verifyOrdinaryClaudeReadbackRoute = func(app *App, ctx context.Context, capture account.Account) string {
@@ -143,9 +147,9 @@ type ordinaryClaudeDeadlineRead struct {
 // default route is verified for the registration first. afterWrite waits for
 // the next Keychain second, so a login written just before still counts as
 // settled.
-func (app *App) readOrdinaryClaudeDeadline(ctx context.Context, name string, afterWrite bool) ordinaryClaudeDeadlineRead {
+func (app *App) readOrdinaryClaudeDeadline(ctx context.Context, name string, afterWrite bool, binary string) ordinaryClaudeDeadlineRead {
 	capture, err := app.readAccountMetadata(ctx, constants.ToolClaude, name)
-	if err != nil {
+	if err != nil || binary == "" {
 		return ordinaryClaudeDeadlineRead{}
 	}
 	owner := verifyOrdinaryClaudeReadbackRoute(app, ctx, capture)
@@ -160,7 +164,7 @@ func (app *App) readOrdinaryClaudeDeadline(ctx context.Context, name string, aft
 	}
 	deadline, settled := app.observeSettledOrdinaryClaudeStatus(ctx, app, app.Paths.DataDir, name, owner,
 		func(ctx context.Context) (claude.LoginDeadline, error) {
-			return readOrdinaryClaudeStatusDeadline(app, ctx)
+			return readOrdinaryClaudeStatusDeadline(app, ctx, binary)
 		},
 		func() bool { return true },
 		func() bool { return verifyOrdinaryClaudeReadbackRoute(app, ctx, capture) == owner })
@@ -203,25 +207,25 @@ var reviewedClaudeLoginCommand = []string{"claude", "auth", "login", "--claudeai
 // noninteractive official command and the exact default Keychain route. It loads the
 // configuration once, matches it with the review and builds the Chrome launch
 // from that same configuration.
-func (app *App) reviewedClaudeLoginEnv(ctx context.Context, opts commonOpts, name, expected string, command []string) ([]string, string, error) {
+func (app *App) reviewedClaudeLoginEnv(ctx context.Context, opts commonOpts, name, expected string, command []string) ([]string, error) {
 	const tool = constants.ToolClaude
-	binary, err := resolveOrdinaryClaudeExecutable(app, ctx)
-	if err != nil || opts.Format != formatJSON || !slices.Equal(command, reviewedClaudeLoginCommand) || !app.globalClaudeApplyReady(ctx, name) {
-		return nil, "", errReviewedClaudeLoginUnavailable(name)
+	if opts.Format != formatJSON || !slices.Equal(command, reviewedClaudeLoginCommand) ||
+		!app.globalClaudeApplyAllowed(ctx, name) || !app.globalClaudeRouteReady(ctx, name) {
+		return nil, errReviewedClaudeLoginUnavailable(name)
 	}
 	current, ok := app.reviewedChromeSelection(ctx, tool, name, expected)
 	if !ok {
-		return nil, "", errReviewedChromeProfileChanged()
+		return nil, errReviewedChromeProfileChanged()
 	}
 	profile := current.reloginChromeProfile(tool, name)
 	env := current.claudeLoginBrowserEnv(tool, name)
 	configPath, err := filepath.Abs(current.ConfigPath)
 	if profile == nil || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent || err != nil ||
 		!slices.ContainsFunc(env, func(entry string) bool { return strings.HasPrefix(entry, "BROWSER=") }) {
-		return nil, "", errf(constants.ExitUnsafeRefused, "The reviewed Chrome profile is unavailable. Review the re-login again.").
+		return nil, errf(constants.ExitUnsafeRefused, "The reviewed Chrome profile is unavailable. Review the re-login again.").
 			withReason(constants.ReloginReasonBrowserProfileUnavailable)
 	}
-	return append(env, claudeChromeReviewTargetEnv+"="+name+"\n"+configPath), binary, nil
+	return append(env, claudeChromeReviewTargetEnv+"="+name+"\n"+configPath), nil
 }
 
 func errReviewedClaudeLoginUnavailable(name string) *cmdError {

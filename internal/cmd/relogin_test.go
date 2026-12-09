@@ -139,6 +139,8 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		// absent removes the live credential before the login; stale makes the
 		// live credential older than the snapshot; noop writes nothing.
 		absent, stale, noop bool
+		// nullProfile starts from Claude's reachable /oauthAccount: null.
+		nullProfile bool
 	}{
 		{name: "official login failed", loginExit: 1, want: constants.ExitAuthUnchanged},
 		{name: "official login failed while Claude rotated its refresh grant", loginExit: 1, want: constants.ExitAuthUnchanged, rotated: true},
@@ -152,6 +154,7 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		{name: "failed login refreshed only the account's own profile", loginExit: 1, want: constants.ExitAuthUnchanged, identity: "main-uuid"},
 		{name: "canceled after only another account's profile was written without a live credential", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, canceled: true, identity: "side-uuid", absent: true},
 		{name: "failed login left a stale credential beside a fresher snapshot", loginExit: 1, want: constants.ExitAuthUnchanged, stale: true, noop: true},
+		{name: "failed login rebuilt the account's own profile from null", loginExit: 1, want: constants.ExitAuthUnchanged, identity: "main-uuid", nullProfile: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overlayTestApp(t)
@@ -174,6 +177,9 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				if err := os.Remove(credFile); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if tc.nullProfile {
+				claudeJSON(t, app, `{"oauthAccount":null}`)
 			}
 			if tc.stale {
 				writeFile(t, credFile, strings.Replace(claudeOAuthPayload(mainToken, app.Now().Add(-time.Hour)),

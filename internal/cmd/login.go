@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"flag"
+	"os"
 	"slices"
 	"time"
 
@@ -328,17 +329,23 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			ctx = runner.WithInteractiveOutputWithheld(ctx)
 		}
 	}
+	// Resolve Claude once, so the status reads and a reviewed launch run the same
+	// executable.
+	var claudeBinary string
+	if req.deadlines != nil || reviewed {
+		if claudeBinary, err = resolveOrdinaryClaudeExecutable(app, ctx); err != nil && reviewed {
+			return finish(opts, errReviewedClaudeLoginUnavailable(explicitName)), nil, message{}
+		}
+	}
 	if req.deadlines != nil {
-		req.deadlines[0] = app.readOrdinaryClaudeDeadline(ctx, explicitName, false)
+		req.deadlines[0] = app.readOrdinaryClaudeDeadline(ctx, explicitName, false, claudeBinary)
 	}
 	if expected := app.Env.Getenv(reviewedChromeProfileEnv); reviewed {
 		// Recheck after the status read, and launch with the selection that matched.
-		var binary string
-		if loginEnv, binary, err = app.reviewedClaudeLoginEnv(ctx, opts, explicitName, expected, command); err != nil {
+		if loginEnv, err = app.reviewedClaudeLoginEnv(ctx, opts, explicitName, expected, command); err != nil {
 			return finish(opts, err), nil, message{}
 		}
-		// Launch the executable that the review and the status read resolved.
-		command = append([]string{binary}, command[1:]...)
+		command = append([]string{claudeBinary}, command[1:]...)
 	}
 	loginExit, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
 	if err != nil {
@@ -386,7 +393,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			// The comparison skips the identity record. A failed or canceled login
 			// can still have written another account's identity alone; restore only
 			// that record and leave the unchanged credential alone.
-			if restored, err := app.restoreChangedLoginIdentity(ctx, be, meta, plan, explicitName); err != nil {
+			if restored, err := app.restoreChangedLoginIdentity(ctx, be, meta, plan, explicitName); err != nil && restored {
 				return finish(opts, errf(constants.ExitUnsafeRefused,
 					"Claude login wrote another account's profile, and restoring it failed: %v; run: kae rollback --to %s", err, meta.ID)), nil, message{}
 			} else if restored {
@@ -418,21 +425,15 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 
 	// Detect identity for captures. A failed named Claude sign-in already
 	// names the account to use for the usual refusal checks.
-	accountName, identity := explicitName, ""
-	if !namedClaudeFailed {
-		accountName, identity, err = app.resolveAccount(ctx, tool, explicitName, opts.IdentityOverride)
-		if err != nil {
-			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepDetect, err), nil, message{}
-		}
-	}
-	plan.Account = accountName
-	plan.Identity = identity
 	if reviewed && !namedClaudeFailed {
-		// A reviewed success needs Claude to report the registered account itself.
+		// A reviewed success needs Claude's full live account record to match the
+		// registration's digest, whether or not the saved profile payload is
+		// readable. Check before the generic detection reports a capture.
 		registered, err := app.readAccountMetadata(ctx, tool, explicitName)
-		if err != nil || opts.IdentityOverride != "" || identity == "" || identity != registered.Identity {
+		digest, _ := claude.LiveOAuthIdentityRecord(app.Env)
+		if err != nil || opts.IdentityOverride != "" || registered.ClaudeIdentityDigest == "" || digest != registered.ClaudeIdentityDigest {
 			reason := constants.ReloginReasonOwnershipUnverified
-			if identity != "" && err == nil && identity != registered.Identity {
+			if digest != "" && err == nil && registered.ClaudeIdentityDigest != "" {
 				reason = constants.ReloginReasonOwnershipMismatch
 			}
 			if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {
@@ -445,6 +446,15 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 				tool, explicitName, meta.ID).withReason(reason)), nil, message{}
 		}
 	}
+	accountName, identity := explicitName, ""
+	if !namedClaudeFailed {
+		accountName, identity, err = app.resolveAccount(ctx, tool, explicitName, opts.IdentityOverride)
+		if err != nil {
+			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepDetect, err), nil, message{}
+		}
+	}
+	plan.Account = accountName
+	plan.Identity = identity
 
 	if refusal, err := app.captureIntoExistingRefusal(ctx, be, plan, accountName == active); err != nil {
 		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
@@ -495,7 +505,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if req.deadlines != nil && req.deadlines[0].verified {
 		// Read back under the tool lock, after kae captured the changed login.
 		// Without a verified baseline no comparison is possible.
-		req.deadlines[1] = app.readOrdinaryClaudeDeadline(ctx, accountName, true)
+		req.deadlines[1] = app.readOrdinaryClaudeDeadline(ctx, accountName, true, claudeBinary)
 	}
 	return constants.ExitOK, backupCredential(be, meta, tool), msgf("Captured %s/%s (now active)", tool, accountName)
 }
@@ -504,33 +514,34 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 // another account than the record backed up before the login, or than the
 // registration when the backup had none. A refresh of the same account's record
 // stays live.
+//
+// Attribution uses the identity comparison contract: a baseline counts only when
+// it and the live record are both comparable account records. A read failure
+// proves no change, so it neither restores nor reports another account. The
+// error is the failed restore of a proven change.
 func (app *App) restoreChangedLoginIdentity(ctx context.Context, be secret.Backend, meta backup.Meta, plan toolPlan, name string) (bool, error) {
 	for _, sp := range plan.Specs {
 		if !sp.IdentityOnly {
 			continue
 		}
 		live, err := artifact.ReadLive(ctx, sp)
-		if err != nil || !live.Present {
-			return false, err
-		}
-		i := slices.IndexFunc(meta.Artifacts, func(rec backup.ArtifactRecord) bool {
-			return rec.Tool == plan.Tool && rec.Name == sp.Name
-		})
-		if i < 0 {
+		rec, recorded := backupRecord(meta, plan.Tool, sp.Name)
+		if err != nil || !live.Present || !recorded {
 			return false, nil
 		}
-		rec := meta.Artifacts[i]
 		var baseline []byte
 		if rec.Present {
-			value, err := storedValue(ctx, be, rec.SecretRef, true, false, func() error {
-				return errf(constants.ExitNotFound, "backup payload %s is missing from the secret store", rec.SecretRef)
-			})
-			if err != nil {
-				return false, err
+			if value, err := storedValue(ctx, be, rec.SecretRef, true, false, func() error { return os.ErrNotExist }); err == nil &&
+				identityComparable(value.Data, live.Data) {
+				baseline = value.Data
 			}
-			baseline = value.Data
-		} else if acc, found, err := account.Load(app.Paths.AccountDir(plan.Tool, name)); err == nil && found {
-			baseline, _ = storedPayload(ctx, be, acc, sp.Name)
+		}
+		if baseline == nil {
+			if acc, found, err := account.Load(app.Paths.AccountDir(plan.Tool, name)); err == nil && found {
+				if stored, ok := storedPayload(ctx, be, acc, sp.Name); ok && identityComparable(stored, live.Data) {
+					baseline = stored
+				}
+			}
 		}
 		if baseline == nil || !identityDiffers(sp, baseline, live.Data) {
 			return false, nil

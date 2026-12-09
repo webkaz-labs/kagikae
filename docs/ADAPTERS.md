@@ -148,8 +148,9 @@ The comparison authorizes no write and does not qualify the store for
 unattended renewal. A reviewed Overview start launches the official login
 only while its apply route is enabled, the exact default Keychain item probe
 succeeds, the Claude executable resolves and the review still matches after
-the status read. It launches the same absolute executable that the status read
-uses, and reports success only when Claude reports the registered account. The Chrome opener
+the status read. It resolves the Claude executable once and uses that absolute path for the
+status reads and the launch. It reports success only when Claude's live account
+record matches the registration's identity digest. The Chrome opener
 checks the review again and refuses any page other than the recognized
 approval page. In-flight
 work and existing sessions may still hold the previous credential. Leave

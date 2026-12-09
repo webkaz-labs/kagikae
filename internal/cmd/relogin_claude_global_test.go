@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -197,6 +198,7 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			}},
 			{name: "Claude reported no account after login", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipUnverified, loginIdentity: "none", restored: true},
 			{name: "Claude reported another account after login", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipMismatch, loginIdentity: "side-uuid", restored: true},
+			{name: "same email in another workspace while the saved profile payload is unavailable", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipMismatch, loginIdentity: "same-email", restored: true, change: dropSavedClaudeProfile},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				app := setup(t)
@@ -226,11 +228,11 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 					uuid = tc.loginIdentity
 				}
 				login := claudeLoginAs(t, app, reloggedToken, uuid, &seen)
-				if tc.loginIdentity == "none" {
+				if profile, ok := map[string]string{"none": "{}", "same-email": `{"oauthAccount":{"accountUuid":"main-uuid","emailAddress":"main-uuid@example.com","organizationUuid":"org-2"}}`}[tc.loginIdentity]; ok {
 					login = func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
 						seen = append(append([]string{name}, args...), extraEnv...)
 						writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), claudeOAuthPayload(reloggedToken, app.Now().Add(8*time.Hour)))
-						claudeJSON(t, app, "{}")
+						claudeJSON(t, app, profile)
 						return 0, nil
 					}
 				}
@@ -249,6 +251,9 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 				}
 				if tc.reason != "" {
 					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+					if strings.Contains(out+stderr, "captured without one") {
+						t.Fatal("a refused attempt claimed a capture")
+					}
 					if (len(seen) != 0) != tc.restored || !strings.Contains(out, `"reason": "`+tc.reason+`"`) {
 						t.Fatalf("refusal: %v %s%s", seen, out, stderr)
 					}
@@ -266,8 +271,11 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 					t.Fatalf("wire result:\n%s", out)
 				}
 				configPath, _ := filepath.Abs(app.ConfigPath)
-				if len(seen) == 0 || seen[0] != fixtureClaudeExecutable {
-					t.Fatalf("the reviewed login did not launch the verified executable: %v", seen)
+				// The resolver names a new path on every call, so one path across the
+				// status reads and the launch shows a single resolution.
+				if len(stub.resolved) != 1 || len(seen) == 0 || seen[0] != stub.resolved[0] ||
+					slices.ContainsFunc(stub.statusBinaries, func(b string) bool { return b != stub.resolved[0] }) {
+					t.Fatalf("resolved %v, status %v, launched %v", stub.resolved, stub.statusBinaries, seen)
 				}
 				for _, want := range []string{"BROWSER=" + mustExecutable(t), claudeChromeProfileEnv + "=Profile 2\n" + mustExecutable(t), claudeChromeReviewTargetEnv + "=main\n" + configPath} {
 					if !slices.Contains(seen, want) {
@@ -336,6 +344,26 @@ type ordinaryReadbackStub struct {
 	probeErr error
 	modified time.Time
 	onRead   func()
+	// resolved lists each executable resolution; statusBinaries the executable
+	// each status read received.
+	resolved, statusBinaries []string
+}
+
+// dropSavedClaudeProfile removes the snapshot's saved profile payload, so only
+// the registration metadata names the account.
+func dropSavedClaudeProfile(t *testing.T, app *App) {
+	t.Helper()
+	capture, _, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	art, ok := capture.Artifacts[claude.OAuthIdentityArtifact]
+	if !ok || !art.Present || capture.ClaudeIdentityDigest == "" {
+		t.Fatalf("fixture registration lacks its profile: %+v", capture)
+	}
+	if err := testBackend(t, app).Delete(t.Context(), art.SecretRef); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // stubOrdinaryClaudeReadback returns the next deadline on each status read. An
@@ -346,9 +374,14 @@ func stubOrdinaryClaudeReadback(t *testing.T, owner string, deadlines ...claude.
 	t.Cleanup(func() {
 		readOrdinaryClaudeStatusDeadline, verifyOrdinaryClaudeReadbackRoute, probeClaudeOrdinaryRevision, waitOrdinaryClaudeSecond, resolveOrdinaryClaudeExecutable = status, route, revision, wait, executable
 	})
-	resolveOrdinaryClaudeExecutable = func(*App, context.Context) (string, error) { return fixtureClaudeExecutable, nil }
+
 	stub := &ordinaryReadbackStub{modified: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)}
-	readOrdinaryClaudeStatusDeadline = func(*App, context.Context) (claude.LoginDeadline, error) {
+	resolveOrdinaryClaudeExecutable = func(*App, context.Context) (string, error) {
+		stub.resolved = append(stub.resolved, fmt.Sprintf("%s-%d", fixtureClaudeExecutable, len(stub.resolved)+1))
+		return stub.resolved[len(stub.resolved)-1], nil
+	}
+	readOrdinaryClaudeStatusDeadline = func(_ *App, _ context.Context, binary string) (claude.LoginDeadline, error) {
+		stub.statusBinaries = append(stub.statusBinaries, binary)
 		stub.reads++
 		if stub.onRead != nil {
 			stub.onRead()
@@ -428,7 +461,7 @@ func TestOrdinaryClaudeDeadlineReadRequiresASettledItem(t *testing.T) {
 		if tc.sameSecond {
 			stub.modified = app.Now().Truncate(time.Second)
 		}
-		read := app.readOrdinaryClaudeDeadline(t.Context(), "main", false)
+		read := app.readOrdinaryClaudeDeadline(t.Context(), "main", false, fixtureClaudeExecutable)
 		if stub.reads != tc.reads || read.deadline.Latest.IsZero() == tc.dated || read.verified != tc.verified {
 			t.Errorf("%s: read %+v after %d status reads", tc.name, read, stub.reads)
 		}

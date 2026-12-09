@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -56,7 +57,7 @@ func TestQuotaSnapshotReloginWarningStores(t *testing.T) {
 			report := quotaSnapshot{SelectionState: tc.selection, GlobalIsolated: tc.isolated, Phase: tc.phase, Accounts: []quotaAccount{
 				{Tool: constants.ToolClaude, Account: "main", SharedConfigLoginAt: selected},
 			}}
-			report.setReloginWarningStores()
+			report.setAccountDecisions()
 			if got := report.Accounts[0].ReloginWarningStore; got != tc.want {
 				t.Fatalf("store = %q, want %q", got, tc.want)
 			}
@@ -64,8 +65,8 @@ func TestQuotaSnapshotReloginWarningStores(t *testing.T) {
 	}
 }
 
-// Older Native clients decode these rows strictly, so the field needs its own opt-in.
-func TestReloginWarningStoreOptIn(t *testing.T) {
+// Older Native clients decode these rows strictly, so the decisions need their own opt-in.
+func TestAccountDecisionsOptIn(t *testing.T) {
 	chdirTemp(t)
 	app := testApp(t, nil)
 	isolateProcessEnv(t, app)
@@ -80,6 +81,13 @@ func TestReloginWarningStoreOptIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	const field = `"relogin_warning_store": "saved_credential"`
+	const selection = `"global_selection": [
+    {
+      "tool": "claude",
+      "mode": "shared",
+      "account": "main"
+    }
+  ]`
 	for _, tc := range []struct {
 		name string
 		env  string
@@ -93,25 +101,31 @@ func TestReloginWarningStoreOptIn(t *testing.T) {
 		{"account text", "1", []string{"ls", "account"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv(constants.EnvKaeReloginWarningStore, tc.env)
+			t.Setenv(constants.EnvKaeAccountDecisions, tc.env)
 			code, out := captureStdout(t, func() int { return Root(tc.args) })
 			mustExit(t, constants.ExitOK, code, out)
-			if strings.Contains(out, field) != tc.want || !tc.want && strings.Contains(out, "relogin_warning_store") {
-				t.Fatalf("relogin_warning_store presence = %t, want %t: %s", !tc.want, tc.want, out)
+			for _, want := range []string{field, selection} {
+				if strings.Contains(out, want) != tc.want {
+					t.Fatalf("%s presence = %t, want %t: %s", want, !tc.want, tc.want, out)
+				}
+			}
+			if !tc.want && (strings.Contains(out, "relogin_warning_store") || strings.Contains(out, "global_selection")) {
+				t.Fatalf("decisions without the opt-in: %s", out)
 			}
 		})
 	}
 
 	writeFile(t, app.Paths.StateFile(), "{")
-	t.Setenv(constants.EnvKaeReloginWarningStore, "1")
+	t.Setenv(constants.EnvKaeAccountDecisions, "1")
 	code, out := captureStdout(t, func() int { return Root([]string{"ls", "account", "--json"}) })
 	mustExit(t, constants.ExitError, code, out)
-	if strings.Contains(out, "relogin_warning_store") {
-		t.Fatalf("an unreadable selection named a store: %s", out)
+	if strings.Contains(out, "relogin_warning_store") || strings.Contains(out, "global_selection") {
+		t.Fatalf("an unreadable selection produced a decision: %s", out)
 	}
 }
 
-func TestQuotaWatchReloginWarningStoreOptIn(t *testing.T) {
+func TestQuotaWatchAccountDecisionsOptIn(t *testing.T) {
+	selected := &[]globalSelection{{Tool: constants.ToolClaude, Mode: constants.GlobalSelectionUnknown}}
 	for _, tc := range []struct {
 		name  string
 		env   string
@@ -129,7 +143,7 @@ func TestQuotaWatchReloginWarningStoreOptIn(t *testing.T) {
 			quotaTestCapture(t, app, constants.ToolClaude, "main", "", credentialArtifactName(constants.ToolClaude))
 			getenv := app.Env.Getenv
 			app.Env.Getenv = func(key string) string {
-				if key == constants.EnvKaeReloginWarningStore {
+				if key == constants.EnvKaeAccountDecisions {
 					return tc.env
 				}
 				return getenv(key)
@@ -151,6 +165,9 @@ func TestQuotaWatchReloginWarningStoreOptIn(t *testing.T) {
 			}
 			if got := snapshot.Accounts[0].ReloginWarningStore; got != tc.want {
 				t.Fatalf("store = %q, want %q: %s", got, tc.want, out)
+			}
+			if (snapshot.GlobalSelection == nil) != (tc.sel == nil) || tc.sel != nil && !slices.Equal(*snapshot.GlobalSelection, *tc.sel) {
+				t.Fatalf("selection = %+v, want %+v: %s", snapshot.GlobalSelection, wantSelection, out)
 			}
 		})
 	}

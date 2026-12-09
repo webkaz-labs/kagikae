@@ -25,8 +25,9 @@ type lsReport struct {
 	Accounts          []accountItem `json:"accounts"`
 	SharedClaudeUsage *usageJSON    `json:"shared_claude_usage,omitempty"`
 	ordinaryClaudeLoginEstimate
-	Profiles       []profileStatus         `json:"profiles"`
-	GlobalIsolated *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
+	Profiles        []profileStatus         `json:"profiles"`
+	GlobalIsolated  *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
+	GlobalSelection *[]globalSelection      `json:"global_selection,omitempty"`
 }
 
 func finishClaudeLoginObservations(items []accountItem, now time.Time, timing bool) {

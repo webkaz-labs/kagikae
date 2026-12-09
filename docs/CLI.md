@@ -1279,9 +1279,10 @@ also works with `--cached-only`. A report without the field leaves global
 isolation unknown to a consumer. The recorded selections do not establish a
 running session's login.
 
-A client can set `KAE_RELOGIN_WARNING_STORE=1` to add
-`relogin_warning_store` to each account row of `kae ls account --json`,
-including `--cached-only`, and of `kae quota watch --json` snapshots. The value names the
+A client can set `KAE_ACCOUNT_DECISIONS=1` to add the CLI's account decisions
+to `kae ls account --json`, including `--cached-only`, and to
+`kae quota watch --json` snapshots. Each account row gains
+`relogin_warning_store`. The value names the
 store whose health decides that row's re-login warning. `managed_login` marks
 a Claude account whose selected provider-owned login
 (`shared_config_login_at`) serves its launches, unless that account is the
@@ -1290,6 +1291,16 @@ judged by `credential` and `relogin_by`. The field is absent when the
 recorded selection is unreadable and in a watch `baseline`, which is written
 before the managed-login lookup. Absence leaves the choice to the consumer.
 The field does not change `kae relogin --due`.
+
+The report also gains `global_selection`: one entry per listed tool with
+`tool`, `mode` and, unless `mode` is `unknown`, `account`. It is the
+recorded global selection a switch for that tool starts from. A recorded global
+isolated account gives `isolated`; otherwise the single shared `active`
+account gives `shared`. A selection naming an account outside the report, or
+no single active account, gives `unknown`. Like `global_isolated`, it is
+recorded state, not a running session's login, and it does not change which
+store an ordinary or isolated launch reads. The field is absent when the
+recorded selection is unreadable; a watch `baseline` carries it.
 
 **Places-only tool listing.** `kae ls <tool> --places-only` lists that tool's
 places without building account or subscription readings. It does not query the
@@ -3519,8 +3530,9 @@ a missing `state.json` uses the existing known-empty default.
 Account `active` then describes the shared active selection, and
 `global_isolated` uses status's `{tool, account, home}` shape for global isolated
 selections; known none is `[]`. These are recorded selections, not running-session
-login evidence. With `KAE_RELOGIN_WARNING_STORE=1`, complete snapshots also
-carry each row's `relogin_warning_store`, defined with `kae ls account --json`. A state read/parse failure yields `selection_state: "unknown"`
+login evidence. With `KAE_ACCOUNT_DECISIONS=1`, known-selection snapshots also
+carry `global_selection`, and those other than a `baseline` each row's
+`relogin_warning_store`, both defined with `kae ls account --json`. A state read/parse failure yields `selection_state: "unknown"`
 and omits both `global_isolated` and every account's `active`; absence must not be
 interpreted as false or none. Selection metadata, identities and credential-health
 classifications are not saved in quota history.

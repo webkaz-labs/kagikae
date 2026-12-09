@@ -231,10 +231,10 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		defer timer.Stop()
 		ticks = timer.C
 	}
-	reportReloginWarningStore := app.reportsReloginWarningStore(opts)
+	reportAccountDecisions := app.reportsAccountDecisions(opts)
 	addDisplayEvidence := func(report *quotaSnapshot) {
-		if reportReloginWarningStore {
-			report.setReloginWarningStores()
+		if reportAccountDecisions {
+			report.setAccountDecisions()
 		}
 		if reportPreviousPeriods {
 			report.addPreviousClaudePeriods(history.Samples, opts.Format != formatJSON, projectPrevious)
@@ -249,7 +249,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	collect := func(gapsOnly bool, publish func(quotaSnapshot) error) (quotaSnapshot, error) {
 		acquisition := make(quotaAcquisition)
 		defer acquisition.release()
-		if (reportPreviousPeriods || reportOverviewHistory) && publish != nil {
+		if (reportPreviousPeriods || reportOverviewHistory || reportAccountDecisions) && publish != nil {
 			writeBaseline := publish
 			publish = func(baseline quotaSnapshot) error {
 				addDisplayEvidence(&baseline)
@@ -366,8 +366,8 @@ func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-
 				report.addOverviewHistory(history.Samples)
 			}
 		}
-		if err == nil && app.reportsReloginWarningStore(opts) {
-			report.setReloginWarningStores()
+		if err == nil && app.reportsAccountDecisions(opts) {
+			report.setAccountDecisions()
 		}
 		if err == nil && reportRough {
 			report.addRoughForecasts()

@@ -94,14 +94,22 @@ const EnvKaeProfile = "KAE_PROFILE"
 // EnvKaeLsGlobalSelection enables global isolation metadata in ls account JSON when set to "1".
 const EnvKaeLsGlobalSelection = "KAE_LS_GLOBAL_SELECTION"
 
-// EnvKaeReloginWarningStore set to "1" adds relogin_warning_store to account
-// rows in ls account JSON and quota watch JSON (docs/CLI.md § kae ls Semantics).
-const EnvKaeReloginWarningStore = "KAE_RELOGIN_WARNING_STORE"
+// EnvKaeAccountDecisions set to "1" adds the CLI's account decisions,
+// relogin_warning_store and global_selection, to ls account JSON and quota
+// watch JSON (docs/CLI.md § kae ls Semantics).
+const EnvKaeAccountDecisions = "KAE_ACCOUNT_DECISIONS"
 
 // The store whose health decides an account row's re-login warning.
 const (
 	ReloginWarningStoreSaved   = "saved_credential"
 	ReloginWarningStoreManaged = "managed_login"
+)
+
+// The recorded global selection a switch starts from.
+const (
+	GlobalSelectionShared   = "shared"
+	GlobalSelectionIsolated = "isolated"
+	GlobalSelectionUnknown  = "unknown"
 )
 
 // EnvKaeClaudeDriver overrides the claude credential driver. Set to

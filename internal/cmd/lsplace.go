@@ -331,8 +331,8 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 			isolated := globalIsolatedStatuses(app, loaded.st.Synced)
 			report.GlobalIsolated = &isolated
 		}
-		if app.reportsReloginWarningStore(opts) {
-			setAccountReloginWarningStores(report.Accounts, loaded)
+		if app.reportsAccountDecisions(opts) {
+			report.setAccountDecisions(loaded)
 		}
 		return encodeJSON(report)
 	}

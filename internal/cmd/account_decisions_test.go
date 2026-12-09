@@ -1,0 +1,91 @@
+package cmd
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+)
+
+func TestGlobalSelections(t *testing.T) {
+	main := selectionCandidate{constants.ToolClaude, "main", true}
+	side := selectionCandidate{constants.ToolClaude, "side", false}
+	codex := selectionCandidate{constants.ToolCodex, "main", false}
+	for _, tc := range []struct {
+		name     string
+		rows     []selectionCandidate
+		isolated map[string]string
+		want     []globalSelection
+	}{
+		{
+			"shared active",
+			[]selectionCandidate{main, side},
+			nil,
+			[]globalSelection{{constants.ToolClaude, constants.GlobalSelectionShared, "main"}},
+		},
+		{
+			"isolated before active",
+			[]selectionCandidate{main, side},
+			map[string]string{constants.ToolClaude: "side"},
+			[]globalSelection{{constants.ToolClaude, constants.GlobalSelectionIsolated, "side"}},
+		},
+		{
+			"unlisted isolated account",
+			[]selectionCandidate{main, side},
+			map[string]string{constants.ToolClaude: "alt"},
+			[]globalSelection{{constants.ToolClaude, constants.GlobalSelectionUnknown, ""}},
+		},
+		{"no active account", []selectionCandidate{side, codex}, nil, []globalSelection{
+			{constants.ToolClaude, constants.GlobalSelectionUnknown, ""}, {constants.ToolCodex, constants.GlobalSelectionUnknown, ""},
+		}},
+		{
+			"two active accounts",
+			[]selectionCandidate{main, {constants.ToolClaude, "side", true}},
+			nil,
+			[]globalSelection{{constants.ToolClaude, constants.GlobalSelectionUnknown, ""}},
+		},
+		{
+			"isolation of another tool",
+			[]selectionCandidate{main},
+			map[string]string{constants.ToolCodex: "main"},
+			[]globalSelection{{constants.ToolClaude, constants.GlobalSelectionShared, "main"}},
+		},
+		{"no accounts", nil, map[string]string{constants.ToolClaude: "main"}, []globalSelection{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := globalSelections(tc.rows, tc.isolated); !slices.Equal(got, tc.want) {
+				t.Fatalf("selections = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestQuotaSnapshotGlobalSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		selection string
+		isolated  *[]globalIsolatedStatus
+		phase     string
+		want      *[]globalSelection
+	}{
+		{
+			"complete", constants.QuotaSelectionKnown, &[]globalIsolatedStatus{{Tool: constants.ToolClaude, Account: "main"}}, constants.QuotaPhaseComplete,
+			&[]globalSelection{{constants.ToolClaude, constants.GlobalSelectionIsolated, "main"}},
+		},
+		{
+			"baseline", constants.QuotaSelectionKnown, &[]globalIsolatedStatus{}, constants.QuotaPhaseBaseline,
+			&[]globalSelection{{constants.ToolClaude, constants.GlobalSelectionShared, "main"}},
+		},
+		{"unknown selection", constants.QuotaSelectionUnknown, nil, constants.QuotaPhaseComplete, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := quotaSnapshot{SelectionState: tc.selection, GlobalIsolated: tc.isolated, Phase: tc.phase, Accounts: []quotaAccount{
+				{Tool: constants.ToolClaude, Account: "main", Active: new(true)},
+			}}
+			report.setAccountDecisions()
+			if (report.GlobalSelection == nil) != (tc.want == nil) || tc.want != nil && !slices.Equal(*report.GlobalSelection, *tc.want) {
+				t.Fatalf("selection = %+v, want %+v", report.GlobalSelection, tc.want)
+			}
+		})
+	}
+}

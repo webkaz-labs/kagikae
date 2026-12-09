@@ -29,6 +29,7 @@ type quotaSnapshot struct {
 	SharedClaudeUsage *usageJSON              `json:"shared_claude_usage,omitempty"`
 	SelectionState    string                  `json:"selection_state"`
 	GlobalIsolated    *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
+	GlobalSelection   *[]globalSelection      `json:"global_selection,omitempty"`
 
 	cacheUnreadable      bool
 	clockReversed        bool

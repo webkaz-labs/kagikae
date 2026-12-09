@@ -27,11 +27,12 @@ type Forecast struct {
 	Rough          roughForecast   `json:"rough,omitzero"`
 }
 type Observation struct {
-	Delivery            string          `json:"delivery"`
-	TimeBasis           string          `json:"time_basis"`
-	At                  time.Time       `json:"at,omitempty"`
-	RecordedAt          quotaRecordTime `json:"recorded_at,omitzero"`
-	AppServerReceivedAt quotaRecordTime `json:"app_server_received_at,omitzero"`
+	Delivery                 string          `json:"delivery"`
+	TimeBasis                string          `json:"time_basis"`
+	At                       time.Time       `json:"at,omitempty"`
+	RecordedAt               quotaRecordTime `json:"recorded_at,omitzero"`
+	AppServerReceivedAt      quotaRecordTime `json:"app_server_received_at,omitzero"`
+	ClaudeProviderReceivedAt quotaRecordTime `json:"claude_provider_received_at,omitzero"`
 }
 
 type quotaRecordTime struct{ time.Time }
@@ -132,7 +133,7 @@ type quotaPercentages struct {
 func validSharedClaudeQuota(u *Reading, fields *quotaPercentages) bool {
 	if u == nil || fields == nil || u.Source != "local" || u.PreviousVerified || !u.hasLocalQuotaProvenance() ||
 		u.ObservedAt.IsZero() || u.StatuslineFallback != nil || len(u.WindowConflicts) != 0 ||
-		!u.recordedAt().IsZero() || len(u.Windows) == 0 || len(u.Windows) > 2 ||
+		!u.recordedAt().IsZero() || !u.Observation.ClaudeProviderReceivedAt.IsZero() || len(u.Windows) == 0 || len(u.Windows) > 2 ||
 		len(fields.Windows) != len(u.Windows) {
 		return false
 	}
@@ -359,6 +360,16 @@ func (a quotaAccount) validRetainedSample(phase string, observedAt time.Time) bo
 func (o *Observation) hasResponseBy(at time.Time) bool {
 	return o != nil && o.Delivery == "remote_response" && o.TimeBasis == "client_response" &&
 		!o.At.IsZero() && !o.At.After(at)
+}
+
+func (o *Observation) claudeProviderAt(now time.Time) time.Time {
+	if o.hasResponseBy(now) {
+		return o.At
+	}
+	if o != nil {
+		return o.ClaudeProviderReceivedAt.Time
+	}
+	return time.Time{}
 }
 
 func validQuotaWindow(w Window) bool {

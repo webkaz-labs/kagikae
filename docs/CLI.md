@@ -4455,6 +4455,7 @@ reading, separately from `source` and `observed_at`:
 | `at` | UTC RFC3339Nano time, present only with `client_response`; not the provider's measurement time |
 | `recorded_at` | UTC RFC3339Nano time of the Codex rollout record supplying the windows, including a replay of that record, when the reader requests it and the timestamp is usable |
 | `app_server_received_at` | Original UTC RFC3339Nano receipt time of a replayed Codex App Server reading, included by default in listings and opt-in for watch JSON |
+| `claude_provider_received_at` | Original UTC RFC3339Nano receipt time of replayed Claude provider windows verified for the recorded account capture. It describes `usage.windows` and excludes `statusline_fallback`. |
 
 The native reader requests `recorded_at` with `KAE_LOCAL_USAGE_RECORDED_AT=1`
 for its listing and watch children. That field remains opt-in. Older readings
@@ -4467,7 +4468,8 @@ Local file modification times are not promoted to `at`. Cache replays use
 account-owned configuration or statusline reading, `usage.observed_at` carries
 the original client receipt time. The usage cache stores eligible Claude receipt
 times and omits the invocation's `observation` object.
-A replay remains a previous reading. A missing object from an older CLI, an
+A receipt timestamp does not turn replay into a new response or forecast sample.
+A missing object from an older CLI, an
 unknown value, or a missing/invalid time is unknown evidence for a consumer.
 There is no shared `is_new` flag: each consumer has its own receipt history.
 

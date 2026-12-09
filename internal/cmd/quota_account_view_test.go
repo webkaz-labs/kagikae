@@ -1978,13 +1978,15 @@ func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing
 					if !tc.show {
 						if w := usage.Windows[0]; w.ID != constants.UsageWindowFiveHour || w.UsedPercent != 28 ||
 							!w.ResetsAt.Equal(currentReset) || usage.ObservedAt != now.Format(time.RFC3339) ||
+							usage.Observation.ClaudeProviderReceivedAt != "" ||
 							usage.StatuslineFallback != nil && usage.StatuslineFallback.UsedPercent == weekly.UsedPercent {
 							t.Errorf("%s: unmatched weekly receipt displaced the callback: %+v", surface, usage)
 						}
 						return
 					}
 					if usage.PreviousVerified || usage.Windows[0] != weekly || usage.ObservedAt != candidate.ResponseAt.Format(time.RFC3339) ||
-						usage.Observation.Delivery != constants.UsageDeliveryCacheReplay {
+						usage.Observation.Delivery != constants.UsageDeliveryCacheReplay ||
+						usage.Observation.ClaudeProviderReceivedAt != candidate.ResponseAt.Format(time.RFC3339Nano) {
 						t.Errorf("%s: missing verified weekly value at its receipt time: %+v", surface, usage)
 					}
 					if sibling := usage.StatuslineFallback; sibling == nil || sibling.PriorCallback ||
@@ -2003,6 +2005,14 @@ func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing
 					t.Fatalf("listing: %s, %v", output, err)
 				}
 				assertDisplay("listing", listing.Accounts[0].Usage)
+				code, output = captureStdout(t, func() int {
+					return runLsRequest(t.Context(), app, commonOpts{Format: formatJSON}, lsRequest{target: constants.PlaceGroupAccount, cachedOnly: true})
+				})
+				mustExit(t, constants.ExitOK, code, output)
+				if err := json.Unmarshal([]byte(output), &listing); err != nil || len(listing.Accounts) != 1 {
+					t.Fatalf("cached listing: %s, %v", output, err)
+				}
+				assertDisplay("cached listing", listing.Accounts[0].Usage)
 
 				ticks := make(chan time.Time)
 				close(ticks)

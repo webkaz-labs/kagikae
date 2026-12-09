@@ -329,6 +329,13 @@ func verifiedClaudeReceipt(entry usageEntry, now time.Time) bool {
 		!entry.SnapshotAt.Before(entry.ResponseAt) && !entry.SnapshotAt.After(now)
 }
 
+func (entry usageEntry) claudeProviderReceiptAt(now time.Time) time.Time {
+	if !verifiedClaudeReceipt(entry, now) {
+		return time.Time{}
+	}
+	return entry.ResponseAt.UTC()
+}
+
 func (entry *usageEntry) recordClaudeReceipt(responseAt, snapshotAt time.Time) {
 	entry.ClaudeCaptureVerified = true
 	entry.ResponseAt, entry.SnapshotAt = responseAt.UTC(), snapshotAt

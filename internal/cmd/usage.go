@@ -50,6 +50,7 @@ type usageView struct {
 	Windows               []usagelimit.Window
 	Delivery              string
 	ResponseAt            time.Time
+	claudeProviderAt      time.Time
 	savedClaudeResponse   bool
 	claudeResponseWindows []usagelimit.Window
 	RecordedAt            time.Time
@@ -103,7 +104,7 @@ func cachedUsageView(entry usageEntry, fresh []usagelimit.Window, now time.Time)
 	view := usageView{
 		Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt,
 		Windows: usagelimit.Normalize(fresh), Delivery: constants.UsageDeliveryCacheReplay, cacheOrigin: entry.Origin,
-		RecordedAt: entry.codexRolloutRecordedAt(now),
+		RecordedAt: entry.codexRolloutRecordedAt(now), claudeProviderAt: entry.claudeProviderReceiptAt(now),
 	}
 	view.retainElapsedCodexWindows(entry.Tool, entry.Windows, now)
 	return view
@@ -141,6 +142,9 @@ func (v usageView) report() *usageJSON {
 		observation = &usageObservation{Delivery: v.Delivery, TimeBasis: constants.UsageTimeBasisUnknown}
 		if received := v.appServerReceiptForJSON(); !received.IsZero() {
 			observation.AppServerReceivedAt = received.Format(time.RFC3339Nano)
+		}
+		if v.Delivery == constants.UsageDeliveryCacheReplay && !v.claudeProviderAt.IsZero() && len(windows) != 0 {
+			observation.ClaudeProviderReceivedAt = v.claudeProviderAt.Format(time.RFC3339Nano)
 		}
 		if v.Delivery == constants.UsageDeliveryRemoteResponse && !v.ResponseAt.IsZero() {
 			observation.TimeBasis = constants.UsageTimeBasisClientResponse
@@ -186,11 +190,12 @@ func (v usageView) appServerReceiptForJSON() time.Time {
 
 // usageObservation describes delivery, not provider freshness or forecast eligibility.
 type usageObservation struct {
-	Delivery            string `json:"delivery"`
-	TimeBasis           string `json:"time_basis"`
-	At                  string `json:"at,omitempty"`
-	RecordedAt          string `json:"recorded_at,omitempty"`
-	AppServerReceivedAt string `json:"app_server_received_at,omitempty"`
+	Delivery                 string `json:"delivery"`
+	TimeBasis                string `json:"time_basis"`
+	At                       string `json:"at,omitempty"`
+	RecordedAt               string `json:"recorded_at,omitempty"`
+	AppServerReceivedAt      string `json:"app_server_received_at,omitempty"`
+	ClaudeProviderReceivedAt string `json:"claude_provider_received_at,omitempty"`
 }
 
 // usageJSON is the additive `usage` object on account and status rows.

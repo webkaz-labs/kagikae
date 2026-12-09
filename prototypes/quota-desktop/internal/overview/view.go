@@ -290,15 +290,11 @@ func (a *App) overviewSharedClaudeQuota(now time.Time) *Reading {
 			continue
 		}
 		usage := row.Usage
-		providerAt := usage.ObservedAt
-		if usage.Observation.hasResponseBy(now) {
-			providerAt = usage.Observation.At
-		}
+		providerAt := usage.Observation.claudeProviderAt(now)
 		// A current provider reading for the selected account answers the
 		// same periods even if the independent shared file has other values.
 		providerCovers := known && selected.Mode == switchShared && selected.Account == row.Name &&
-			(usage.Observation.hasResponseBy(now) || usage.PreviousVerified) &&
-			!providerAt.IsZero() && !providerAt.After(now) && !readingTooOld(providerAt, now) && !a.quotaReadingHeld(row)
+			!providerAt.IsZero() && !providerAt.After(now) && !readingTooOld(providerAt, now) && !a.preSwitchUsage(row)
 		if !providerCovers && !usage.hasLocalQuotaProvenance() {
 			continue
 		}

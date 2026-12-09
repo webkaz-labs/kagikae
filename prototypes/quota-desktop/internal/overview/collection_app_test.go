@@ -972,8 +972,7 @@ func TestSharedClaudeQuotaFollowsAccountsAndOpensOnDemand(t *testing.T) {
 
 func TestOverviewOnlyShowsDistinctSharedClaudeQuota(t *testing.T) {
 	provider := func(a *App, owned *Reading) {
-		a.Accounts[0].cliSelection = &cliSelection{switchTarget{Tool: "claude", Account: "main"}, true}
-		a.Accounts[1].cliSelection = a.Accounts[0].cliSelection
+		setFixtureSwitchSelection(a.Accounts, "claude", "main", switchShared)
 		owned.Source = "cache"
 		owned.Observation = &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: testNow}
 		a.sharedClaudeUsage.Windows[0].Used, owned.Windows[0].Used = 2, 2
@@ -1001,9 +1000,22 @@ func TestOverviewOnlyShowsDistinctSharedClaudeQuota(t *testing.T) {
 		{name: "selected provider covers both periods despite different usage", edit: provider},
 		{name: "recent verified replay also covers the periods", edit: func(a *App, owned *Reading) {
 			provider(a, owned)
-			owned.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
-			owned.PreviousVerified = true
+			owned.Observation = &Observation{
+				Delivery: "cache_replay", TimeBasis: "unknown", ClaudeProviderReceivedAt: quotaRecordTime{testNow},
+			}
 		}},
+		{name: "replay without verified provider evidence", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			owned.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
+		}, shown: true},
+		{name: "mixed replay has only one provider period", edit: func(a *App, owned *Reading) {
+			provider(a, owned)
+			owned.Observation = &Observation{
+				Delivery: "cache_replay", TimeBasis: "unknown", ClaudeProviderReceivedAt: quotaRecordTime{testNow},
+			}
+			owned.StatuslineFallback = &statuslineFallback{Window: owned.Windows[1], ObservedAt: testNow}
+			owned.Windows = owned.Windows[:1]
+		}, shown: true},
 		{name: "stale provider", edit: func(a *App, owned *Reading) {
 			provider(a, owned)
 			owned.Observation.At = testNow.Add(-10 * time.Minute)

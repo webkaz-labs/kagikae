@@ -196,6 +196,38 @@ func TestAppServerReceiptEvidence(t *testing.T) {
 	}
 }
 
+func TestClaudeProviderReceiptEvidence(t *testing.T) {
+	const received = "2026-11-17T00:00:00.123456789Z"
+	for _, tc := range []struct {
+		name, tool, source, delivery, receivedAt string
+		valid                                    bool
+	}{
+		{"verified provider replay", "claude", "cache", "cache_replay", received, true},
+		{"local file", "claude", "local", "local_file", received, false},
+		{"foreign tool", "codex", "cache", "cache_replay", received, false},
+		{"future receipt", "claude", "cache", "cache_replay", "2999-11-17T00:00:03Z", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			observation := fmt.Sprintf(`{"delivery":%q,"time_basis":"unknown","claude_provider_received_at":%q}`, tc.delivery, tc.receivedAt)
+			account := fmt.Sprintf(quotaRecordAccount, tc.tool, "cache_replay", tc.source, "2026-11-17T00:00:00Z", observation)
+			snapshot, err := decodeQuota(quotaRecordSnapshot(account))
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows, err := decode([]byte(`{"schema_version":1,"accounts":[` + account + `]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, row := range []*Reading{snapshot.Accounts[0].Usage, rows[0].Usage} {
+				at := row.Observation.claudeProviderAt(snapshot.ObservedAt)
+				if (!at.IsZero()) != tc.valid || row.Observation.hasResponseBy(snapshot.ObservedAt) || len(row.Windows) != 1 {
+					t.Fatalf("wrong provider replay evidence: %+v", row)
+				}
+			}
+		})
+	}
+}
+
 func TestCollectionPreferences(t *testing.T) {
 	p := CollectionPreferences{filepath.Join(t.TempDir(), "prefs", "collection.json")}
 	if enabled, err := p.Load(); !enabled || err != nil {

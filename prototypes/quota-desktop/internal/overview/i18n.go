@@ -139,7 +139,7 @@ var messages = map[string][2]string{
 	"quotaRowReadingTime":                {"Recorded", "記録"},
 	"sharedClaudeQuota":                  {"Claude shared usage record", "Claude の共有利用枠の記録"},
 	"sharedClaudeQuotaCompact":           {"Shared usage record", "共有利用枠の記録"},
-	"sharedClaudeQuotaExplanation":       {"This shared file lacks an account label. See the account rows for verified readings.", "この共有ファイルにはアカウント情報がありません。照合済みの利用枠は各アカウントの行で確認できます。"},
+	"sharedClaudeQuotaExplanation":       {"This shared file lacks an account label.", "この共有ファイルにはアカウント情報がありません。"},
 	"quotaFileUpdated":                   {"File updated", "ファイル更新"},
 	"quotaRecordTime":                    {"Recorded at", "記録時刻"},
 	"quotaRowRefreshing":                 {"Refreshing overview", "概要を更新中"},

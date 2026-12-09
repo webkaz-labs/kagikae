@@ -1024,6 +1024,9 @@ func TestUsageObservationDistinguishesSameValueResponsesAndReplay(t *testing.T) 
 				basis = constants.UsageTimeBasisClientResponse
 			}
 			want := usageObservation{Delivery: tc.delivery, TimeBasis: basis, At: tc.at}
+			if tc.delivery == constants.UsageDeliveryCacheReplay {
+				want.ClaudeProviderReceivedAt = tc.receiptAt
+			}
 			if usage.Observation == nil || *usage.Observation != want || hits != tc.wantHits || usage.ObservedAt != tc.requestAt.UTC().Format(time.RFC3339) || usage.Source != constants.UsageSourceCache || usagelimit.Format(usage.Windows) != "5h 10% · 7d 20%" {
 				t.Fatalf("usage = %+v, observation = %+v, want %+v, hits=%d want %d", usage, usage.Observation, want, hits, tc.wantHits)
 			}

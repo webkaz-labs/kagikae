@@ -613,7 +613,10 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		series.discardLiveCacheConflicts(entry, probeAt)
 		var view usageView
 		if cached && entry.Origin == constants.UsageOriginRemote {
-			view = usageView{Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, probeAt), Delivery: constants.UsageDeliveryCacheReplay}
+			view = usageView{
+				Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt, Windows: usagelimit.Fresh(entry.Windows, probeAt),
+				Delivery: constants.UsageDeliveryCacheReplay, claudeProviderAt: entry.claudeProviderReceiptAt(probeAt),
+			}
 		}
 		if blocked != "" {
 			captureLease.Release()

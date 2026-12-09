@@ -14,6 +14,8 @@ type rememberedQuotaPeriod struct {
 	at            time.Time
 	selectedByCLI bool
 	callback      bool
+	// supersedesReplay marks the CLI's replacement for a replayed usage window.
+	supersedesReplay bool
 }
 
 const rememberedQuotaRetention = 7 * 24 * time.Hour
@@ -25,7 +27,12 @@ func (p rememberedQuotaPeriod) visibleAt(now time.Time) bool {
 type quotaPreviousPeriod struct {
 	Window     Window    `json:"window"`
 	ObservedAt time.Time `json:"observed_at"`
+	// Supersedes names the delivery of the current usage window this newer
+	// saved provider observation replaces for display.
+	Supersedes string `json:"supersedes,omitempty"`
 }
+
+const supersedesCacheReplay = "cache_replay"
 
 type quotaPreviousPeriods []quotaPreviousPeriod
 
@@ -46,18 +53,44 @@ func (periods quotaPreviousPeriods) checked(tool string, generation time.Time, u
 	if usage != nil {
 		fallback = usage.StatuslineFallback
 	}
+	var accepted quotaPreviousPeriods
+	if periods != nil {
+		accepted = quotaPreviousPeriods{}
+	}
 	for i, p := range periods {
 		w, at := p.Window, p.ObservedAt
-		if !(w.ID == "five_hour" && w.Minutes == 300 || w.ID == "seven_day" && w.Minutes == 10080) ||
-			!validQuotaWindow(w) || at.IsZero() || at.Before(generation) || at.After(now) ||
-			now.Sub(at) >= rememberedQuotaRetention ||
-			slices.ContainsFunc(periods[:i], func(prior quotaPreviousPeriod) bool { return prior.Window.ID == w.ID }) ||
-			usage.conflictReset(w.ID).After(now) || fallback.openAt(now) && fallback.matches(w.ID) ||
-			usage != nil && slices.ContainsFunc(usage.Windows, func(primary Window) bool { return primary.ID == w.ID }) {
+		valid := (w.ID == "five_hour" && w.Minutes == 300 || w.ID == "seven_day" && w.Minutes == 10080) &&
+			validQuotaWindow(w) && !at.IsZero() && !at.Before(generation) && !at.After(now) &&
+			now.Sub(at) < rememberedQuotaRetention &&
+			!slices.ContainsFunc(periods[:i], func(prior quotaPreviousPeriod) bool { return prior.Window.ID == w.ID }) &&
+			!usage.conflictReset(w.ID).After(now) && !(fallback.openAt(now) && fallback.matches(w.ID))
+		// A failed replacement keeps the replay current without discarding the
+		// CLI's other periods.
+		if p.Supersedes != "" {
+			if valid && usage.supersededByPrevious(p, now) {
+				accepted = append(accepted, p)
+			}
+			continue
+		}
+		if !valid || usage != nil && slices.ContainsFunc(usage.Windows, func(primary Window) bool { return primary.ID == w.ID }) {
 			return nil
 		}
+		accepted = append(accepted, p)
 	}
-	return periods
+	return accepted
+}
+
+// supersededByPrevious reports whether p is a newer provider observation of
+// the replayed window with the same open reset.
+func (r *Reading) supersededByPrevious(p quotaPreviousPeriod, now time.Time) bool {
+	if p.Supersedes != supersedesCacheReplay || r == nil || r.Source != "cache" || r.Observation == nil ||
+		r.Observation.Delivery != "cache_replay" || r.ObservedAt.IsZero() || !p.ObservedAt.After(r.ObservedAt) ||
+		!p.ObservedAt.After(r.Observation.claudeProviderAt()) || !p.Window.ResetsAt.After(now) {
+		return false
+	}
+	return slices.ContainsFunc(r.Windows, func(w Window) bool {
+		return w.ID == p.Window.ID && w.Minutes == p.Window.Minutes && w.ResetsAt.Equal(p.Window.ResetsAt)
+	})
 }
 
 func claudeQuotaObservation(row Account, now time.Time) time.Time {
@@ -77,14 +110,16 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 	currentAt := claudeQuotaObservation(row, now)
 	selected := row.QuotaPreviousPeriods.checked(row.Tool, row.QuotaGeneration.Time, row.Usage, now)
 	hasPreviousSelection := slices.ContainsFunc(selected, func(p quotaPreviousPeriod) bool {
-		return p.Window.ResetsAt.After(p.ObservedAt)
+		return p.Supersedes == "" && p.Window.ResetsAt.After(p.ObservedAt)
 	})
 	var periods []rememberedQuotaPeriod
 	for _, id := range []string{"five_hour", "seven_day"} {
 		var latest rememberedQuotaPeriod
+		superseding := false
 		if i := slices.IndexFunc(selected, func(p quotaPreviousPeriod) bool { return p.Window.ID == id }); i >= 0 {
 			p := selected[i]
-			latest = rememberedQuotaPeriod{Window: p.Window, at: p.ObservedAt, selectedByCLI: true}
+			superseding = p.Supersedes != ""
+			latest = rememberedQuotaPeriod{Window: p.Window, at: p.ObservedAt, selectedByCLI: true, supersedesReplay: superseding}
 		}
 		if latest.ResetsAt.IsZero() && !row.Usage.conflictReset(id).IsZero() {
 			continue
@@ -108,7 +143,7 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 			continue
 		}
 		covered := present || hasFallback
-		if hasPreviousSelection && covered {
+		if hasPreviousSelection && covered && !superseding {
 			continue
 		}
 		verifiedReplay := present && row.Usage.PreviousVerified
@@ -141,14 +176,12 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 		}
 		recordedReplay := present && row.Usage.Source == "cache" && row.Usage.hasLocalQuotaProvenance() &&
 			!row.Usage.ObservedAt.IsZero() && !row.Usage.ObservedAt.After(now)
-		// History can disambiguate a retained or replayed primary reading.
-		if covered {
+		// History can disambiguate a retained primary reading. A replay yields
+		// only to the CLI's supersedes entry, selected above.
+		if covered && !recordedReplay {
 			for _, h := range row.QuotaHistory {
 				if h.ID == id && len(h.Trend) != 0 {
 					last := h.Trend[len(h.Trend)-1]
-					if recordedReplay && (!last.at.After(row.Usage.ObservedAt) || h.matchesLatestWindow(window)) {
-						continue
-					}
 					consider(rememberedQuotaPeriod{Window: Window{ID: h.ID, Minutes: h.Minutes, Used: last.used, ResetsAt: h.latestReset()}, at: last.at})
 				}
 			}

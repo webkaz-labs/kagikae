@@ -98,6 +98,116 @@ func TestCLISelectedClaudePeriodShowsPreviousUntilReset(t *testing.T) {
 	}
 }
 
+func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	stamp := func(at time.Time) string { return at.Format(time.RFC3339Nano) }
+	generation := now.Add(-time.Hour)
+	replayAt := now.Add(-30 * time.Minute)
+	shortReset, weeklyReset := now.Add(2*time.Hour), now.Add(48*time.Hour)
+	original := now.Add(-10*time.Minute + 123*time.Millisecond)
+	entry := func(reset, at time.Time, qualifier string) string {
+		return fmt.Sprintf(`{"window":{"id":"five_hour","minutes":300,"used_percent":63,"resets_at":%q},"observed_at":%q,"supersedes":%q}`,
+			stamp(reset), stamp(at), qualifier)
+	}
+	accepted := entry(shortReset, original, "cache_replay")
+	elapsedWeekly := fmt.Sprintf(`{"window":{"id":"seven_day","minutes":10080,"used_percent":42,"resets_at":%q},"observed_at":%q}`,
+		stamp(now.Add(-15*time.Minute)), stamp(now.Add(-14*time.Minute)))
+	replay := func(weekly bool) string {
+		windows := fmt.Sprintf(`{"id":"five_hour","minutes":300,"used_percent":50,"resets_at":%q}`, stamp(shortReset))
+		if weekly {
+			windows += fmt.Sprintf(`,{"id":"seven_day","minutes":10080,"used_percent":41,"resets_at":%q}`, stamp(weeklyReset))
+		}
+		return fmt.Sprintf(`,"usage":{"source":"cache","observed_at":%q,"observation":{"delivery":"cache_replay","time_basis":"unknown"},"windows":[%s]}`,
+			stamp(replayAt), windows)
+	}
+	history := fmt.Sprintf(`,"quota_history":[{"id":"five_hour","minutes":300,"latest_resets_at":%q,"trend":[{"observed_at":%q,"used_percent":77}]}]`,
+		stamp(shortReset), stamp(now.Add(-5*time.Minute)))
+	for _, tc := range []struct {
+		name, generation, periods, usage string
+		superseded, elapsedSibling       bool
+	}{
+		{"accepted supersedes entry", stamp(generation), `,"quota_previous_periods":[` + accepted + `]`, replay(true), true, false},
+		{"unknown qualifier", stamp(generation), `,"quota_previous_periods":[` + entry(shortReset, original, "statusline") + `]`, replay(true), false, false},
+		{"mismatched reset", stamp(generation), `,"quota_previous_periods":[` + entry(shortReset.Add(time.Second), original, "cache_replay") + `]`, replay(true), false, false},
+		{"other generation", stamp(now.Add(-5 * time.Minute)), `,"quota_previous_periods":[` + accepted + `]`, replay(true), false, false},
+		{"older than the replay", stamp(generation), `,"quota_previous_periods":[` + entry(shortReset, replayAt.Add(-time.Minute), "cache_replay") + `]`, replay(true), false, false},
+		{"supersedes beside an elapsed sibling", stamp(generation), `,"quota_previous_periods":[` + accepted + "," + elapsedWeekly + `]`, replay(false), true, true},
+		{"unknown qualifier beside an elapsed sibling", stamp(generation), `,"quota_previous_periods":[` + entry(shortReset, original, "future") + "," + elapsedWeekly + `]`, replay(false), false, true},
+		{"no supersedes entry", stamp(generation), `,"quota_previous_periods":[]`, replay(true), false, false},
+		{"absent periods with newer history", stamp(generation), history, replay(true), false, false},
+	} {
+		for _, source := range []string{"saved", "watch"} {
+			t.Run(tc.name+"/"+source, func(t *testing.T) {
+				a := testApp()
+				a.live, a.managementCLI = true, true
+				a.Now = func() time.Time { return now }
+				a.Accounts = nil
+				a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
+				a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: "main"}
+				raw := fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"quota_generation":%q,"state":"unavailable","forecasts":[]%s%s}]}`,
+					stamp(now), tc.generation, tc.periods, tc.usage)
+				if source == "watch" {
+					snapshot, err := decodeQuota(raw)
+					if err != nil {
+						t.Fatal(err)
+					}
+					a.applyQuota(snapshot)
+				} else {
+					result, err := decodeAccountInventory(raw)
+					if err != nil {
+						t.Fatal(err)
+					}
+					a.applyAccountInventory(result, now)
+				}
+				row := a.Accounts[0]
+				period, known := row.rememberedPeriod("five_hour")
+				current := currentWindows(row, now)
+				currentShort := slices.ContainsFunc(current, func(w Window) bool { return w.ID == "five_hour" && w.Used == 50 })
+				if known != tc.superseded || currentShort == tc.superseded ||
+					tc.superseded && (period.Used != 63 || !period.at.Equal(original) || !period.ResetsAt.Equal(shortReset)) {
+					t.Fatalf("replay supersession = %t (%+v), current = %+v", known, period, current)
+				}
+				if weekly, kept := row.rememberedPeriod("seven_day"); kept != tc.elapsedSibling || kept && weekly.Used != 42 {
+					t.Fatalf("elapsed sibling = %t (%+v)", kept, weekly)
+				}
+				if len(a.limitEvents(now)) != 0 {
+					t.Fatalf("previous evidence became a forecast: %+v", a.limitEvents(now))
+				}
+				tray := a.MenuBarQuota()
+				wantShort := MenuBarQuotaGauge{true, 50}
+				if tc.superseded {
+					wantShort.Used = 63
+				}
+				if tray.Periods[0] != wantShort || tray.PeriodPrevious[0] != tc.superseded ||
+					!tc.elapsedSibling && (tray.Periods[1] != MenuBarQuotaGauge{true, 41} || tray.PeriodPrevious[1]) {
+					t.Fatalf("status bar: %+v", tray)
+				}
+				view := ui.NewTesterWith(a.View, 450, 620, ui.TesterOptions{Now: now})
+				a.Now = view.Now
+				if view.HasText("63%") != tc.superseded || view.HasText("50%") == tc.superseded || view.HasText("77%") ||
+					!tc.elapsedSibling && !view.HasText("41%") {
+					t.Fatalf("overview: %v", view.Texts())
+				}
+				disclosure := accountDisclosure(t, view, "claude / main")
+				if strings.Contains(disclosure.Description, a.fullResetTime(original)) != tc.superseded {
+					t.Fatalf("overview description: %q", disclosure.Description)
+				}
+				if err := view.Click(disclosure.Name); err != nil {
+					t.Fatal(err)
+				}
+				if err := view.Click(a.text("accountReadingDetails")); err != nil {
+					t.Fatal(err)
+				}
+				detail := "5h · " + a.rememberedQuotaDescription(period, now)
+				if tc.superseded != view.HasText(detail) || tc.superseded && !strings.Contains(detail, a.fullResetTime(original)) ||
+					view.HasText("5h · 50% used") == tc.superseded {
+					t.Fatalf("detail %q: %v", detail, view.Texts())
+				}
+			})
+		}
+	}
+}
+
 func TestCLIPreviousPeriodValidationLeavesQuotaReadable(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
 	stamp := func(offset time.Duration) string { return now.Add(offset).Format(time.RFC3339Nano) }

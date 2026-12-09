@@ -70,9 +70,16 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	}
 
 	row.Usage.Windows[0].Used = 49
+	if remembered = rememberClaudePeriods(row, Account{}, now); len(remembered) != 0 {
+		t.Fatalf("saved history superseded the replay without the CLI's supersedes entry: %+v", remembered)
+	}
+	row.QuotaPreviousPeriods = quotaPreviousPeriods{{
+		Window:     Window{ID: "seven_day", Minutes: 10080, Used: 50, ResetsAt: latestReset},
+		ObservedAt: last, Supersedes: supersedesCacheReplay,
+	}}
 	remembered = rememberClaudePeriods(row, Account{}, now)
-	if len(remembered) != 1 || remembered[0].Used != 50 || !remembered[0].ResetsAt.Equal(latestReset) {
-		t.Fatalf("newer history did not qualify the older replay for the covered period: %+v", remembered)
+	if len(remembered) != 1 || remembered[0].Used != 50 || !remembered[0].ResetsAt.Equal(latestReset) || !remembered[0].at.Equal(last) {
+		t.Fatalf("the CLI's supersedes entry did not qualify the older replay: %+v", remembered)
 	}
 
 	a.Accounts = inventory.accounts

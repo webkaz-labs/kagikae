@@ -33,7 +33,7 @@ require a new login. Backups recover saved bytes, not upstream token validity.
 ## Install
 
 On macOS, run `mise run install` from the source checkout to install the CLI
-and start the native menu-bar app.
+and start the native menu-bar app. Published mise installs currently provide the CLI.
 Use `mise run install --cli-only` on a Mac where you only need the CLI.
 See the [menu-bar quick start](desktop/README.md#macos-menu-bar-quick-start)
 for prerequisites and how to open the app again. In App settings, choose the

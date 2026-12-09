@@ -24,6 +24,11 @@ Releases are cut by pushing a `vX.Y.Z` tag; GitHub Actions
 to build, archive, checksum, and publish. Do **not** create the GitHub release
 by hand — the tag does it.
 
+The tagged release distributes the CLI. On macOS, `mise run install` from a
+checkout builds the Desktop app with a matching CLI. The
+[Desktop delivery order](ROADMAP.md#desktop-delivery-order) tracks public app
+packaging and the combined installation path.
+
 1. Bump `toolVersion` in `internal/cmd/cmd.go` to the new `vX.Y.Z` (the binary's
    reported version is hardcoded, not injected; it must match the tag), the
    `TestBuildVersionReport` expectation and the `toolVersion` needle in

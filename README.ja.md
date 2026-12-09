@@ -17,7 +17,8 @@ Claude Code、Codex CLI、Antigravity、OpenCode、Cursor CLI、GitHub Copilot C
 ## インストール
 
 macOS ではリポジトリのルートで `mise run install` を実行すると、CLI を導入し、ネイティブ版をメニューバーに起動します。
-CLI だけ使う場合は `mise run install --cli-only` を実行してください。
+公開リリースから mise で導入できるのは現在 CLI です。
+ソースから CLI だけ入れる場合は `mise run install --cli-only` を実行してください。
 前提条件と再起動の方法は [メニューバーで使う手順](desktop/README.md#macos-menu-bar-quick-start)を参照してください。
 アプリ設定で概要と管理画面の背景を選び、メニューバーにアカウントの利用枠を表示できます。
 概要、見通し、管理画面を開き直すと、古い情報や未取得の項目を再確認します。管理画面の現在のタブは Cmd+R で更新できます。

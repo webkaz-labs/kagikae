@@ -629,6 +629,36 @@ dark themes, Japanese and English, narrow layouts and keyboard navigation when
 changing the app. Native window acceptance remains separate from headless
 rendering and unit tests.
 
+### Desktop delivery order
+
+1. Verify the Desktop build, test and local install baseline on the pinned
+   MyGo release. Confirm the linked helper digests, menu-bar startup and the
+   offline Overview and Management views.
+2. Continue the [account workflow delivery order](#account-workflow-delivery-order)
+   on that baseline. Use the [MyGo Automation test build](../desktop/README.md#drive-the-demo-with-mygo-automation)
+   to verify navigation, accessible names, focus and operation results with
+   fixture data. Exercise
+   provider adoption and spoken VoiceOver in separate acceptance checks.
+3. Trial MyGo 1.0 in a separate branch against the same fixtures. Use the
+   [upstream migration and UI checks](https://mygo.run/blog/introducing-mygo-1-0-beta#migrating-from-0x)
+   to evaluate signals for changing rows, shared styles and standard controls.
+   Compare cold startup, idle CPU and memory, quota updates, focus, themes and
+   package size. Adopt it once the existing journeys and packaging checks pass.
+
+Prepare public macOS packaging alongside account workflow work. Keep the
+Packslip CLI installation available and publish a signed, notarized Desktop
+artifact with the matching CLI and validated helper digests. Verify a pinned
+[mise bootstrap configuration](https://mise.jdx.dev/bootstrap/packages/#use-in-ci)
+with the Packslip tool and a
+[checksummed macOS app declaration](https://mise.jdx.dev/bootstrap/packages/macos-app.html#declare-a-download)
+in one invocation. Offer the app as a direct download as well. Cover fresh install,
+upgrade, existing local app and settings preservation, matching CLI version
+and menu-bar launch. Verify that Desktop finds the correct user settings
+and can run persistent statusline and renewal jobs when the shell CLI is
+managed by mise. Keep the setup scoped to kagikae on a machine with other
+mise tools and approve the shipped installation flow before documenting it
+as available.
+
 ### Native management sequence
 
 The list-first global switch review and related operation feedback are in

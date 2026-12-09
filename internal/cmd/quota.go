@@ -230,7 +230,11 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		defer timer.Stop()
 		ticks = timer.C
 	}
+	reportReloginWarningStore := app.reportsReloginWarningStore(opts)
 	addDisplayEvidence := func(report *quotaSnapshot) {
+		if reportReloginWarningStore {
+			report.setReloginWarningStores()
+		}
 		if reportPreviousPeriods {
 			report.addPreviousClaudePeriods(history.Samples, opts.Format != formatJSON, projectPrevious)
 		}

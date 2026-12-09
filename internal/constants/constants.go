@@ -94,6 +94,16 @@ const EnvKaeProfile = "KAE_PROFILE"
 // EnvKaeLsGlobalSelection enables global isolation metadata in ls account JSON when set to "1".
 const EnvKaeLsGlobalSelection = "KAE_LS_GLOBAL_SELECTION"
 
+// EnvKaeReloginWarningStore set to "1" adds relogin_warning_store to account
+// rows in ls account JSON and quota watch JSON (docs/CLI.md § kae ls Semantics).
+const EnvKaeReloginWarningStore = "KAE_RELOGIN_WARNING_STORE"
+
+// The store whose health decides an account row's re-login warning.
+const (
+	ReloginWarningStoreSaved   = "saved_credential"
+	ReloginWarningStoreManaged = "managed_login"
+)
+
 // EnvKaeClaudeDriver overrides the claude credential driver. Set to
 // DriverValueFile to force the file-patch driver (.credentials.json under
 // CLAUDE_CONFIG_DIR) even on darwin, so smoke/container checks never touch

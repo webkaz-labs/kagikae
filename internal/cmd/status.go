@@ -473,6 +473,7 @@ type accountItem struct {
 	ReloginBy              string                  `json:"relogin_by,omitempty"`
 	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
 	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at,omitzero"`
+	ReloginWarningStore    string                  `json:"relogin_warning_store,omitempty"`
 	// Usage is this account's subscription windows. Additive and omitempty.
 	// Absent means kae has no reading, never that the account is under its
 	// limit. source is local when this process read the tool's own file, and

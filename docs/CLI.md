@@ -1274,6 +1274,18 @@ also works with `--cached-only`. A report without the field leaves global
 isolation unknown to a consumer. The recorded selections do not establish a
 running session's login.
 
+A client can set `KAE_RELOGIN_WARNING_STORE=1` to add
+`relogin_warning_store` to each account row of `kae ls account --json`,
+including `--cached-only`, and of `kae quota watch --json` snapshots. The value names the
+store whose health decides that row's re-login warning. `managed_login` marks
+a Claude account whose selected provider-owned login
+(`shared_config_login_at`) serves its launches, unless that account is the
+tool's global isolated selection. `saved_credential` marks every other row,
+judged by `credential` and `relogin_by`. The field is absent when the
+recorded selection is unreadable and in a watch `baseline`, which is written
+before the managed-login lookup. Absence leaves the choice to the consumer.
+The field does not change `kae relogin --due`.
+
 **Places-only tool listing.** `kae ls <tool> --places-only` lists that tool's
 places without building account or subscription readings. It does not query the
 secret backend or usage providers. Explicit user-level forms (`-s <tool>` and
@@ -3502,7 +3514,8 @@ a missing `state.json` uses the existing known-empty default.
 Account `active` then describes the shared active selection, and
 `global_isolated` uses status's `{tool, account, home}` shape for global isolated
 selections; known none is `[]`. These are recorded selections, not running-session
-login evidence. A state read/parse failure yields `selection_state: "unknown"`
+login evidence. With `KAE_RELOGIN_WARNING_STORE=1`, complete snapshots also
+carry each row's `relogin_warning_store`, defined with `kae ls account --json`. A state read/parse failure yields `selection_state: "unknown"`
 and omits both `global_isolated` and every account's `active`; absence must not be
 interpreted as false or none. Selection metadata, identities and credential-health
 classifications are not saved in quota history.

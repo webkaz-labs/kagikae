@@ -116,9 +116,11 @@ func cmdRelogin(ctx context.Context, args []string, newApp func(string) *App) in
 	}
 	if browserLogin != nil {
 		action := *browserLogin
-		if id, scoped := strings.CutPrefix(action, constants.ReloginApply+":"); scoped && validDedicatedChromeHex(id, 16) {
-			action = constants.ReloginApply
-			ctx = context.WithValue(ctx, reviewedPreparedCodexLoginKey{}, id)
+		for _, reviewed := range []string{constants.ReloginApply, constants.ReloginDiscard} {
+			if id, scoped := strings.CutPrefix(action, reviewed+":"); scoped && validDedicatedChromeHex(id, 16) {
+				action = reviewed
+				ctx = context.WithValue(ctx, reviewedPreparedCodexLoginKey{}, id)
+			}
 		}
 		ordinary := scope != nil && *scope == constants.ReloginScopeGlobal
 		if opts.DryRun || due || verifyBrowser || scope != nil && *scope != constants.ReloginScopeSharedRun && !ordinary ||

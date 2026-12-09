@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	json "encoding/json/v2"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -82,6 +83,46 @@ func TestPreparedCodexStoreRefusesChangedFileParent(t *testing.T) {
 	payload, found, err = store.backend.Get(ctx, store.key)
 	if err != nil || !found || string(payload) != "replacement-approval" {
 		t.Fatal("a write in progress modified the replacement store")
+	}
+}
+
+// Contract: discard:<id> removes only the reviewed managed approval. A stale
+// ID leaves the current approval in place and a repeated discard reports it
+// missing.
+func TestPreparedCodexReviewedDiscardKeepsAnotherApproval(t *testing.T) {
+	app := testApp(t, nil)
+	captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
+	store, held, err := app.lockPreparedCodexStore(t.Context(), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	defer store.close()
+	saved := strings.Repeat("a", 32)
+	raw, err := json.Marshal(preparedCodexLogin{PreparedID: saved, ExpiresAt: app.Now().Add(-time.Minute)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.set(t.Context(), raw); err != nil {
+		t.Fatal(err)
+	}
+	reviewed := func(id string) context.Context {
+		return context.WithValue(t.Context(), reviewedPreparedCodexLoginKey{}, id)
+	}
+	err = store.discard(reviewed(strings.Repeat("b", 32)))
+	refusal, ok := errors.AsType[*cmdError](err)
+	if !ok || refusal.exit != constants.ExitUnsafeRefused || refusal.reason != constants.ReloginReasonPreparedUnavailable {
+		t.Fatalf("stale discard = %v, want an unavailable refusal", err)
+	}
+	if got, found, err := store.backend.Get(t.Context(), store.key); err != nil || !found || !bytes.Equal(got, raw) {
+		t.Fatalf("stale discard changed the saved approval, err = %v", err)
+	}
+	// An expired approval is still removable by its own ID.
+	if err := store.discard(reviewed(saved)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.discard(reviewed(saved)); exitOf(err) != constants.ExitNotFound {
+		t.Fatalf("repeated discard = %v, want not found", err)
 	}
 }
 

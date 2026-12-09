@@ -2988,7 +2988,11 @@ Without `--scope`, these actions select the existing `shared-config` store. In J
 `status` set to `prepared`, `applied`, or `discarded`. New preparations also
 return a `prepared_id`. Clients that apply a specific approval can pass its
 ID with `--browser-login apply:<id>`. If the pending approval
-has changed, apply requires another review. Apply reports
+has changed, apply requires another review. `--browser-login discard:<id>`
+removes only that approval, including an expired one. When a different
+approval is saved, it stays in place and the command exits 10 with
+`prepared_login_unavailable`. When none is saved, it exits 7 with the same
+reason. Apply reports
 `preservation_id` when it preserved a previous credential. If kae can verify
 the target store and its owner, a missing or expired preparation, or a
 preparation that no longer matches the observed store, reports
@@ -3020,6 +3024,7 @@ Application to the ordinary login is pending. For a valid preparation,
 `--scope global --browser-login apply` returns exit 10 and
 `reason: "ordinary_login_awaiting_safe_application"`.
 `--scope global --browser-login discard` removes the ordinary preparation.
+`discard:<id>` limits removal to that preparation, as for the managed store.
 If a preparation write starts and its result cannot be confirmed, exit 9
 reports `reason: "ordinary_login_preparation_unconfirmed"`. The approval may
 be present in the secret store. Discard it before repeating the browser approval.

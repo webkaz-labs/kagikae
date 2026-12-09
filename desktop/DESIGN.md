@@ -1030,7 +1030,8 @@ original time in the row, detail and menu bar. Saved history and readings or
 callbacks held from earlier reports replace neither a replay nor that entry. An
 unknown qualifier, a malformed entry or a failed match leaves the replay current
 and keeps the other periods. Check each entry alone. A malformed, invalid or
-repeated entry, including a `supersedes` that is null, empty or not a string,
+repeated entry, including a `supersedes` that is null, empty or not a string and a member
+name that is unknown, differently cased or repeated,
 drops only its own window, together with any other entry for that window. An
 entry needs a numeric `used_percent`; a measured 0 is valid. An entry without
 `supersedes` is a plain period.

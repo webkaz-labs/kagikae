@@ -155,6 +155,16 @@ Each run left the temporary `TMPDIR` empty. The replacement of the installed
 app between the check and execution is covered by
 `TestDesktopDeclarationTaskRunsOnlyTheVerifiedCopy`, not by this run.
 
+A separate run from `2b0c5689` paired a test ZIP with its CLI archive and
+produced the declaration from the actual staging result. The harness checked
+the declaration digest and changed only the ZIP URL to use a loopback server.
+In an isolated HOME, mise 2026.12.2 installed the ZIP, and the generated task
+placed the byte-identical CLI with a release receipt. A retry kept the CLI and
+receipt byte-identical. The installed test bundle reported menu-bar readiness
+in local-only mode and exited normally. The test covered task execution and
+bundle startup. Release discovery and production signatures remain separate
+checks.
+
 ### Direct CLI removal with a simulated launchd registration
 
 On 2026-12-10, the CLI entry point from `3a9f662e` ran with an isolated

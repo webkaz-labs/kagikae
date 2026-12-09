@@ -857,6 +857,11 @@ file login. An unverified eligible Codex file login has its own reason in the
 quota details. In the default Overview, an equivalent cached projection can
 retain the reason and the original scheduled snapshot time while the snapshot
 is recent and the registered account and saved authentication state still match.
+A cached listing that arrives after the watch keeps the watch reading when that
+reading was measured later for the same registration, selection and
+authentication. Compare the original measurement times, not arrival times. A
+later reset, an empty result, a conflict, an unknown time or reset, a credential
+change or a clock reversal leaves the listing in place.
 For Claude's `unavailable_reason: "saved_access_token_expired"`, show the
 reason in the compact update tooltip, accessibility description and expanded
 reading details when a standard window is missing or stale. Keep the window

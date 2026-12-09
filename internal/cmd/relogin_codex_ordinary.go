@@ -205,17 +205,11 @@ func (app *App) ordinaryCodexBrowserLogin(ctx context.Context, name, action stri
 		return report, err
 	}
 
-	held, _ := app.lockQuotaCapture(ctx, target.capture)
-	if held == nil {
-		return report, ordinaryCodexPreparationChanged()
-	}
-	defer held.Release()
-	stateLock, err := lock.AcquireShared(app.Paths.LocksDir(), lockNameState)
+	release, err := app.lockOrdinaryCodexCapture(ctx, target)
 	if err != nil {
 		return report, ordinaryCodexPreparationChanged()
 	}
-	defer stateLock.Release()
-
+	defer release()
 	if !app.ordinaryCodexGrantIndependent(ctx, target, staged.payload) ||
 		!(codex.Codex{}).BrowserCredentialMatches(staged.payload, target.principal, app.Now()) {
 		return report, ordinaryCodexPreparationChanged()
@@ -236,20 +230,35 @@ func (app *App) ordinaryCodexApprovalMatches(ctx context.Context, target ordinar
 		(codex.Codex{}).BrowserCredentialMatches(pending.Credential, target.principal, app.Now())
 }
 
-// ordinaryCodexGrantIndependent reports a credential whose grant is neither the
-// saved capture's nor the live login's. The caller holds the store lock; this
-// takes the capture and state locks and rechecks the reviewed target.
-func (app *App) ordinaryCodexGrantIndependent(ctx context.Context, target ordinaryCodexReloginTarget, credential []byte) bool {
-	held, _ := app.lockQuotaCapture(ctx, target.capture)
+// lockOrdinaryCodexCapture takes the capture and state locks that keep the
+// reviewed target and its saved capture still. A busy lock returns lock_busy.
+func (app *App) lockOrdinaryCodexCapture(ctx context.Context, target ordinaryCodexReloginTarget) (func(), error) {
+	held, busy := app.lockQuotaCapture(ctx, target.capture)
 	if held == nil {
-		return false
+		if busy {
+			return nil, errOrdinaryCodexLoginBusy()
+		}
+		return nil, ordinaryCodexPreparationChanged()
 	}
-	defer held.Release()
 	stateLock, err := lock.AcquireShared(app.Paths.LocksDir(), lockNameState)
 	if err != nil {
-		return false
+		held.Release()
+		if errors.Is(err, lock.ErrBusy) {
+			return nil, errOrdinaryCodexLoginBusy()
+		}
+		return nil, ordinaryCodexPreparationChanged()
 	}
-	defer stateLock.Release()
+	return func() { stateLock.Release(); held.Release() }, nil
+}
+
+func errOrdinaryCodexLoginBusy() *cmdError {
+	return errf(constants.ExitLockBusy, "The ordinary Codex login is being updated. Try again shortly.")
+}
+
+// ordinaryCodexGrantIndependent reports a credential whose grant is neither the
+// saved capture's nor the live login's, for the unchanged reviewed target. The
+// caller holds lockOrdinaryCodexCapture.
+func (app *App) ordinaryCodexGrantIndependent(ctx context.Context, target ordinaryCodexReloginTarget, credential []byte) bool {
 	ad := codex.Codex{}
 	saved := app.codexBrowserCapture(ctx, target.name)
 	return target.current(ctx) && sha256.Sum256(saved) == target.identity.Capture &&
@@ -258,19 +267,26 @@ func (app *App) ordinaryCodexGrantIndependent(ctx context.Context, target ordina
 }
 
 // retainedOrdinaryCodexApproval returns the saved approval when a repeated
-// prepare can keep it: its ID, deadline and credential stay as saved. Any
+// prepare can keep it: its ID, deadline and credential stay as saved. The
+// caller's exclusive store lock keeps the approval unchanged after the read. An
 // approval that cannot be read or no longer matches leaves the decision to the
-// intentional prepare, which replaces it after a new browser approval.
+// intentional prepare, which replaces it after a new browser approval. A busy
+// capture or state lock is reported rather than read as a change, so a brief
+// writer does not open Chrome.
 func (app *App) retainedOrdinaryCodexApproval(ctx context.Context, store preparedCodexStore, target ordinaryCodexReloginTarget) (preparedCodexLogin, bool, error) {
 	pending, err := store.read(ctx)
-	if err != nil || !validDedicatedChromeHex(pending.PreparedID, 16) || !app.ordinaryCodexApprovalMatches(ctx, target, pending) ||
-		!app.ordinaryCodexGrantIndependent(ctx, target, pending.Credential) {
+	if err != nil || !validDedicatedChromeHex(pending.PreparedID, 16) {
 		return preparedCodexLogin{}, false, ctx.Err()
 	}
-	if err := store.confirm(ctx, pending); err != nil {
+	release, err := app.lockOrdinaryCodexCapture(ctx, target)
+	if exitOf(err) == constants.ExitLockBusy {
+		return preparedCodexLogin{}, false, err
+	}
+	if err != nil {
 		return preparedCodexLogin{}, false, ctx.Err()
 	}
-	if !app.ordinaryCodexApprovalMatches(ctx, target, pending) || !target.current(ctx) {
+	defer release()
+	if !app.ordinaryCodexApprovalMatches(ctx, target, pending) || !app.ordinaryCodexGrantIndependent(ctx, target, pending.Credential) {
 		return preparedCodexLogin{}, false, ctx.Err()
 	}
 	return pending, true, nil

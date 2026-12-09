@@ -316,6 +316,36 @@ func TestOrdinaryCodexPrepareKeepsMatchingApproval(t *testing.T) {
 		}
 	})
 
+	t.Run("busy capture lock is reported without Chrome", func(t *testing.T) {
+		p := setup(t)
+		var writer *lock.Lock
+		p.app.backendForTest = approvalGetObserver{Backend: testBackend(t, p.app), key: p.ordinary.key, onGet: func() {
+			if writer == nil {
+				var err error
+				if writer, err = lock.Acquire(p.app.Paths.LocksDir(), lockNameState); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}}
+		t.Cleanup(func() {
+			if writer != nil {
+				writer.Release()
+			}
+		})
+		_, err := p.app.ordinaryCodexBrowserLogin(t.Context(), "main", constants.ReloginPrepare, func(context.Context, string) (managedBrowserCredential, error) {
+			t.Fatal("a busy lock started a new approval")
+			return managedBrowserCredential{}, nil
+		})
+		if exitOf(err) != constants.ExitLockBusy {
+			t.Fatalf("err = %v, want lock_busy", err)
+		}
+		writer.Release()
+		writer = nil
+		if got, _, err := p.ordinary.backend.Get(t.Context(), p.ordinary.key); err != nil || !bytes.Equal(got, p.raw) {
+			t.Fatalf("the approval changed, err = %v", err)
+		}
+	})
+
 	for _, tc := range []struct {
 		name   string
 		change func(t *testing.T, p prepared)
@@ -335,6 +365,17 @@ func TestOrdinaryCodexPrepareKeepsMatchingApproval(t *testing.T) {
 		{name: "grant of the live login", change: func(t *testing.T, p prepared) {
 			now := p.app.Now()
 			p.pending.Credential = runningCodexLoginFixture(now, now.Add(time.Hour), "live-grant", "fixture-rotated-refresh")
+			setOrdinaryApprovalForTest(t, p.ordinary, p.pending)
+		}},
+		{name: "expired credential", change: func(t *testing.T, p prepared) {
+			now := p.app.Now()
+			p.pending.Credential = runningCodexLoginFixture(now.Add(-2*time.Hour), now.Add(-time.Minute), "approved-grant", "fixture-approved-refresh")
+			setOrdinaryApprovalForTest(t, p.ordinary, p.pending)
+		}},
+		{name: "another user", change: func(t *testing.T, p prepared) {
+			now := p.app.Now()
+			other, _ := quotaLiveLogin("user-fixture-other", "user-fixture-other", officialQuotaFixtureWorkspace, now.Add(time.Hour))
+			p.pending.Credential = bytes.Replace(other, []byte(`"tokens":{`), []byte(`"tokens":{"login_owner_id":"approved-grant","refresh_token":"fixture-approved-refresh",`), 1)
 			setOrdinaryApprovalForTest(t, p.ordinary, p.pending)
 		}},
 		{name: "invalid ID", change: func(t *testing.T, p prepared) {
@@ -394,6 +435,19 @@ func reviewOrdinaryCodexChromeForTest(t *testing.T, app *App) {
 		}
 		return getenv(name)
 	}
+}
+
+type approvalGetObserver struct {
+	secret.Backend
+	key   string
+	onGet func()
+}
+
+func (b approvalGetObserver) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	if key == b.key {
+		b.onGet()
+	}
+	return b.Backend.Get(ctx, key)
 }
 
 type approvalSetObserver struct {

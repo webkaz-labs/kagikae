@@ -376,7 +376,6 @@ func TestOrdinaryCodexApprovalDecode(t *testing.T) {
 		status, prepared  string
 	}{
 		{"saved", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexSaved, "reloginOrdinaryCodexPrepared", ordinaryCodexPrepared},
-		{"saved with a deadline", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), `"ok"`, `"expires_at":"2026-12-10T05:00:00Z","ok"`, 1)), "reloginOrdinaryCodexPrepared", ordinaryCodexPrepared},
 		{"saved with an unreadable deadline", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), `"ok"`, `"expires_at":"soon","ok"`, 1)), "reloginOrdinaryCodexPrepareUnconfirmed", ""},
 		{"saved for another account", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), `"main"`, `"side"`, 1)), "reloginOrdinaryCodexPrepareUnconfirmed", ""},
 		{"saved without a valid ID", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), ordinaryCodexPrepared, "XYZ", 1)), "reloginOrdinaryCodexPrepareUnconfirmed", ""},

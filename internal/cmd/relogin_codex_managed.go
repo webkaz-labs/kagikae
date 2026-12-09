@@ -30,7 +30,8 @@ type managedCodexReloginReport struct {
 	// ExpiresAt is the saved deadline of an ordinary approval, which a
 	// repeated prepare keeps rather than extends.
 	ExpiresAt time.Time `json:"expires_at,omitzero"`
-	retained  bool
+	// retained selects the text output for a kept approval; JSON omits it.
+	retained bool
 }
 
 type codexRunSelection struct {

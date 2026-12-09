@@ -3027,7 +3027,8 @@ still be applied. It must be unexpired and match the same account's selected
 global login, saved capture and reviewed Chrome profile. Its credential must
 belong to the same user and workspace, with a grant independent of both logins.
 The report returns the original `prepared_id` and `expires_at`; the deadline
-is not extended. Otherwise, `prepare` asks for a new browser approval and
+is not extended. If the ordinary login is being updated during this check, the
+command exits 4 with `lock_busy` and leaves the approval in place. Otherwise, `prepare` asks for a new browser approval and
 replaces the saved approval only after it succeeds. That includes an approval
 that is expired, changed or unreadable.
 

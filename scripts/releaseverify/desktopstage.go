@@ -103,7 +103,12 @@ func verifyDesktopStage(ctx context.Context, tag, digest, archive, app, staging,
 	if err != nil {
 		return result{}, fmt.Errorf("extracted ZIP: %w", err)
 	}
-	sum, err := desktopPublish(ctx, root, zip, name)
+	accepted, err := os.Open(zip)
+	if err != nil {
+		return result{}, err
+	}
+	defer accepted.Close()
+	sum, err := desktopPublish(ctx, root, accepted, name)
 	if err != nil {
 		return result{}, err
 	}
@@ -166,13 +171,13 @@ func desktopNameFree(root *os.Root, name string) error {
 	return nil
 }
 
-// desktopPublish writes an accepted staging file into a fresh private subdirectory of
-// root, syncs and closes it, then links it to name without replacing an
-// existing entry. It removes only its own file and subdirectory, and verifies
-// that name is the file it wrote before reporting the SHA-256 of its bytes.
-// A done ctx stops it before the link; after the link the complete, closed ZIP
-// stays published. A failed check after the link leaves name for inspection.
-func desktopPublish(ctx context.Context, root *os.Root, src, name string) (string, error) {
+// desktopPublish writes the accepted bytes of src into a fresh private
+// subdirectory of root, syncs and closes the file, then links it to name
+// without replacing an existing entry. It removes only its own file and
+// subdirectory, and verifies that name is the file it wrote before reporting
+// the SHA-256 of its bytes. A done ctx stops it before the link; after the
+// link the complete, closed file stays published. A failed check after the link leaves name for inspection.
+func desktopPublish(ctx context.Context, root *os.Root, src io.Reader, name string) (string, error) {
 	nonce := make([]byte, 8)
 	if _, err := rand.Read(nonce); err != nil {
 		return "", err
@@ -204,14 +209,9 @@ func desktopPublish(ctx context.Context, root *os.Root, src, name string) (strin
 	return sum, nil
 }
 
-// desktopWriteFile copies src to temp inside root and returns the SHA-256 of the
+// desktopWriteFile copies in to temp inside root and returns the SHA-256 of the
 // written bytes and the closed file's identity.
-func desktopWriteFile(root *os.Root, src, temp string) (string, fs.FileInfo, error) {
-	in, err := os.Open(src)
-	if err != nil {
-		return "", nil, err
-	}
-	defer in.Close()
+func desktopWriteFile(root *os.Root, in io.Reader, temp string) (string, fs.FileInfo, error) {
 	out, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return "", nil, err

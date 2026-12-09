@@ -299,7 +299,7 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 			got, err := verifyDesktopPair(context.Background(), desktopTag, sum, archive, app, f.repo, run)
 			if tc.name == "paired bundle" {
 				if err != nil || got.Status != "success" || !strings.HasPrefix(got.Desktop, "consistency only:") || got.ArchiveSHA256[archiveName(desktopTag, "darwin", "arm64")] != sum ||
-					got.DesktopCLISHA256 != desktopDigest(f.kae) || got.DesktopCLISHA256 == sum {
+					got.DesktopCLISHA256 != desktopDigest(f.kae) {
 					t.Fatalf("paired bundle refused: %+v, %v", got, err)
 				}
 				return
@@ -663,7 +663,6 @@ func TestDesktopStagePublishesOnlyPairedZip(t *testing.T) {
 // links the name, and the published bytes are the winner's. The real round
 // trip and a name taken after extraction are TestDesktopStagePublishesOnlyPairedZip.
 func TestDesktopPublishConcurrentRunsPublishOnce(t *testing.T) {
-	src := t.TempDir()
 	staging := desktopStaging(t)
 	root, err := desktopOpenStaging(staging)
 	if err != nil {
@@ -676,10 +675,8 @@ func TestDesktopPublishConcurrentRunsPublishOnce(t *testing.T) {
 	}
 	results := make(chan outcome, 2)
 	for _, payload := range []string{"first accepted ZIP", "second accepted ZIP"} {
-		zip := filepath.Join(src, desktopDigest([]byte(payload)))
-		desktopWrite(t, zip, []byte(payload), 0o600)
 		go func() {
-			sum, err := desktopPublish(context.Background(), root, zip, desktopStagedZip)
+			sum, err := desktopPublish(context.Background(), root, strings.NewReader(payload), desktopStagedZip)
 			results <- outcome{payload, sum, err}
 		}()
 	}

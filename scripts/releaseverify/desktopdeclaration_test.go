@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -82,7 +83,7 @@ run = '''
 set -eu
 mise bootstrap packages apply macos-app:kagikae
 kae="$MISE_BREW_CASK_OPT_APPDIR/kagikae.app/Contents/Helpers/kae"
-sum=$(/usr/bin/shasum -a 256 "$kae")
+sum=$(/usr/bin/shasum -a 256 < "$kae")
 if [ "${sum%% *}" != "` + declarationCLISHA + `" ]; then
   echo "kagikae: the installed bundled kae differs from the declared SHA-256; it was not run" >&2
   exit 1
@@ -127,6 +128,8 @@ func TestDesktopDeclarationRefusesForeignResult(t *testing.T) {
 		{"missing CLI digest", set("desktop_cli_sha256", ""), "64 lowercase hex"},
 		{"uppercase ZIP digest", set("desktop_zip_sha256", map[string]string{desktopStagedZip: strings.Repeat("B", 64)}), "64 lowercase hex"},
 		{"archive digest as CLI digest", set("desktop_cli_sha256", declarationArchiveSHA), "must differ"},
+		{"declaration result", set("desktop_declaration_sha256", map[string]string{declarationName: declarationCLISHA}), "fields of another releaseverify result"},
+		{"over 64 KiB", append(receiptJSON(t, nil), []byte(strings.Repeat(" ", desktopReceiptMaxBytes))...), "too large"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			staging := desktopStaging(t)
@@ -141,9 +144,23 @@ func TestDesktopDeclarationRefusesForeignResult(t *testing.T) {
 	}
 }
 
-// Contract: usage errors and an occupied name refuse, keeping that entry.
+// Contract: usage errors, a result path that is a link or not a regular file,
+// and an occupied name refuse, keeping that entry.
 func TestDesktopDeclarationEarlyRefusals(t *testing.T) {
 	receipt := writeReceipt(t, receiptJSON(t, nil))
+	link := filepath.Join(t.TempDir(), "link.json")
+	if err := os.Symlink(receipt, link); err != nil {
+		t.Fatal(err)
+	}
+	fifo := filepath.Join(t.TempDir(), "fifo.json")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{link, fifo, filepath.Dir(receipt)} {
+		if got, code := desktopDeclarationJob(context.Background(), []string{path, desktopStaging(t)}); code != 1 || !strings.HasPrefix(got.Reason, "stage result:") {
+			t.Fatalf("%s: %d %+v", path, code, got)
+		}
+	}
 	for _, args := range [][]string{nil, {receipt}, {"stage.json", desktopStaging(t)}, {receipt, "staging"}} {
 		if got, code := desktopDeclarationJob(context.Background(), args); code != 1 || got.Reason != desktopDeclarationUsage {
 			t.Fatalf("%v: %d %+v", args, code, got)

@@ -54,17 +54,8 @@ func stageDesktopDeclaration(ctx context.Context, receipt, staging string) (resu
 	if err := desktopNameFree(root, name); err != nil {
 		return result{Tag: tag}, err
 	}
-	work, err := os.MkdirTemp("", "kae-desktop-declaration-")
-	if err != nil {
-		return result{Tag: tag}, err
-	}
-	defer os.RemoveAll(work)
-	src := filepath.Join(work, name)
 	declaration := desktopDeclaration(tag, staged.DesktopZipSHA256[desktopZipName(tag)], staged.DesktopCLISHA256)
-	if err := os.WriteFile(src, []byte(declaration), 0o600); err != nil {
-		return result{Tag: tag}, err
-	}
-	sum, err := desktopPublish(ctx, root, src, name)
+	sum, err := desktopPublish(ctx, root, strings.NewReader(declaration), name)
 	if err != nil {
 		return result{Tag: tag}, err
 	}
@@ -167,7 +158,7 @@ run = '''
 set -eu
 mise bootstrap packages apply macos-app:kagikae
 kae="$MISE_BREW_CASK_OPT_APPDIR/%[5]s/Contents/Helpers/kae"
-sum=$(/usr/bin/shasum -a 256 "$kae")
+sum=$(/usr/bin/shasum -a 256 < "$kae")
 if [ "${sum%%%% *}" != "%[6]s" ]; then
   echo "kagikae: the installed bundled kae differs from the declared SHA-256; it was not run" >&2
   exit 1

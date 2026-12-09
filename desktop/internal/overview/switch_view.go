@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -252,8 +253,16 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 					heading = a.text("switchLast") + " · " + heading
 				}
 				ui.Text(c, heading).FillWidth().Bold()
-				context := a.switchScope(*operation) + " · " + a.quickSwitchPolicy(*operation)
-				ui.Text(c, context).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				// The requested policy is an intent; after completion it is secondary
+				// to the reported resident outcomes below.
+				context, policy := a.switchScope(*operation), a.quickSwitchPolicy(*operation)
+				if a.switchApplying {
+					context += " · " + policy
+				}
+				scope := ui.Text(c, context).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				if !a.switchApplying {
+					scope.Description(policy).Tooltip(policy)
+				}
 			})
 		})
 	}
@@ -271,7 +280,17 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 				label = "quickSwitchApplied"
 			}
 		}
-		status(label)
+		if label == "switchApplied" || label == "quickSwitchApplied" {
+			// Lead with the applied credential; the CLI provenance stays in help.
+			report := a.text("quickSwitchApplied")
+			status("switchAppliedResult").Bold().Description(report).Tooltip(report)
+			if label == "switchApplied" {
+				// Without a read action, keep the next check visible.
+				ui.Text(c, a.text("switchAppliedCheck")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+		} else {
+			status(label)
+		}
 		if !result.Confirmed {
 			a.switchReasonView(c, result.ErrorCode)
 		}
@@ -297,12 +316,25 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 	if compact {
 		label.Description(heading).Tooltip(heading)
 	}
+	// An open-session warning with no observation repeats the adoption notice,
+	// so both are stated on one line.
+	merged := -1
 	if result.SessionAdoptionUnverified {
-		ui.Text(c, a.text("switchSessionAdoptionUnverified")).FillWidth().FontSize(c.Theme().Rem(.85))
+		merged = slices.IndexFunc(result.Residents, func(r switchResident) bool {
+			return r.Kind == "session" && r.Outcome == "warned" && r.Observed == "unknown"
+		})
+		notice := "switchSessionAdoptionUnverified"
+		if merged >= 0 {
+			notice = "switchSessionAdoptionCheck"
+		}
+		ui.Text(c, a.text(notice)).FillWidth().FontSize(c.Theme().Rem(.85))
 	} else if len(result.Residents) == 0 {
 		ui.Text(c, a.text("switchNoResidents")).FillWidth().FontSize(c.Theme().Rem(.85))
 	}
-	for _, resident := range result.Residents {
+	for i, resident := range result.Residents {
+		if i == merged {
+			continue
+		}
 		kind, outcome, observed := a.text("residentKind:"+resident.Kind), a.text("residentOutcome:"+resident.Outcome), a.text("residentObserved:"+resident.Observed)
 		if kind == "" || outcome == "" || observed == "" {
 			ui.Text(c, a.text("unavailable")).FillWidth().FontSize(c.Theme().Rem(.85))

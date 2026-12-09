@@ -203,7 +203,10 @@ declaration.
 
 After the first run, the new paths outside `~/Applications/kagikae.app`
 and mise's state and data directories were `~/.local/bin/kae`, its receipt
-and mise's cache in `~/Library/Caches/mise`. mise's state listed only
+and mise's cache in `~/Library/Caches/mise`. The same four runs with the
+launcher from the follow-up giving the inner mise its private directory as
+`TMPDIR` passed again, also with the caller's `TMPDIR=tmp` relative to the
+working directory, which left that `tmp` empty after each run. mise's state listed only
 `kagikae` under `macos-apps`. Each run left `TMPDIR` empty. No signature,
 name discovery or Packslip install was exercised, and the app was not
 launched.

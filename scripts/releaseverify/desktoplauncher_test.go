@@ -217,6 +217,7 @@ const launcherStub = `#!/bin/sh
   echo "global $MISE_GLOBAL_CONFIG_FILE"
   echo "system $MISE_SYSTEM_CONFIG_FILE"
   echo "ceiling $MISE_CEILING_PATHS"
+  echo "tmpdir $TMPDIR"
   echo "home $HOME"
   echo "xdg $XDG_CONFIG_HOME"
   ls -ld "$(dirname "$MISE_GLOBAL_CONFIG_FILE")" "$MISE_GLOBAL_CONFIG_FILE" | cut -c1-10
@@ -337,13 +338,13 @@ func TestDesktopLauncherRunsMiseOnlyOnTheVerifiedCopy(t *testing.T) {
 				return
 			}
 			lines := strings.Split(strings.TrimSpace(string(calls)), "\n")
-			if len(lines) != 10 || lines[0] != "args run install" {
+			if len(lines) != 11 || lines[0] != "args run install" {
 				t.Fatalf("want one mise run install, got %q", lines)
 			}
 			work := strings.TrimPrefix(lines[1], "cwd ")
 			config := filepath.Join(work, declarationName)
 			want := []string{
-				"cwd " + work, "global " + config, "system " + filepath.Join(work, "no-system-config.toml"), "ceiling " + work,
+				"cwd " + work, "global " + config, "system " + filepath.Join(work, "no-system-config.toml"), "ceiling " + work, "tmpdir " + work,
 				"home " + home, "xdg " + xdg, "drwx------", "-rw-------", declarationName,
 			}
 			physicalTmp, err := filepath.EvalSymlinks(tmp)

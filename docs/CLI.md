@@ -3175,7 +3175,8 @@ App Server's `ordinaryUsageAllowed` as `true` or `false`; Codex 0.175.0
 validates it against the active account
 ([protocol](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server-protocol/src/protocol/v2/account.rs)).
 An absent field, `null` or an older server omits it. Neither value states
-which windows apply to the account.
+which windows apply to the account. This one-shot window report requires at
+least one current window.
 The JSON error `reason` can be
 `codex_app_server_unverified` when the selected home, possible writer or
 server connection cannot be verified, `codex_store_exclusivity_unverified` for a private store without
@@ -3316,10 +3317,10 @@ A verified managed App Server reading for the current capture that states
 candidates then report `ordinary_usage_denied` for that account from any
 source. A later verified `true` clears it. `null`, an absent field or an
 older server keeps an earlier denial, because the protocol says such a value
-is unavailable rather than recovered. A window reset does not end it, as the
-protocol forbids inferring recovery from reset times. A new capture or seven
-days after the denying response ends it. A denial without a valid window is
-not recorded. Kae makes no extra request for this value.
+is unavailable rather than recovered. A window reset or an old measurement
+does not end the denial. A new capture stops using the previous permission.
+The watch records a verified permission even without a current window, with
+no extra request.
 
 | Reason | Meaning |
 |---|---|

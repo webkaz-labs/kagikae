@@ -74,11 +74,20 @@ func TestParseOfficialQuotaOrdinaryUsage(t *testing.T) {
 			}
 		})
 	}
+	for _, flag := range []struct {
+		value string
+		want  OrdinaryUsage
+	}{{"true", OrdinaryUsageAllowed}, {"false", OrdinaryUsageDenied}} {
+		result := `{"ordinaryUsageAllowed":` + flag.value + `,` + officialQuotaWorkspace + `,"rateLimits":{"primary":null,"secondary":null}}`
+		if quota, ok := (Codex{}).ParseOfficialQuota([]byte(result), workspace); !ok || quota.OrdinaryUsage != flag.want || len(quota.Windows) != 0 {
+			t.Fatalf("permission without windows: %+v, ok = %v; want %v", quota, ok, flag.want)
+		}
+	}
 	for _, tc := range []struct{ name, result string }{
 		{"denial for another workspace", `{"ordinaryUsageAllowed":false,"accountId":"ws-side",` + limits + `}`},
 		{"alternate-case denial", `{"OrdinaryUsageAllowed":true,"ordinaryUsageAllowed":false,` + officialQuotaWorkspace + `,` + limits + `}`},
 		{"snake-case denial", `{"ordinary_usage_allowed":false,` + officialQuotaWorkspace + `,` + limits + `}`},
-		{"denial without a usable window", `{"ordinaryUsageAllowed":false,` + officialQuotaWorkspace + `,"rateLimits":{"primary":null}}`},
+		{"conflicting windows alongside denial", `{"ordinaryUsageAllowed":false,` + officialQuotaWorkspace + `,"rateLimits":{"primary":` + officialQuotaFiveHour + `,"secondary":{"usedPercent":99,"windowDurationMins":300}}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if quota, ok := (Codex{}).ParseOfficialQuota([]byte(tc.result), workspace); ok || quota.OrdinaryUsage != OrdinaryUsageUnknown {

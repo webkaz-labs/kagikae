@@ -190,8 +190,9 @@ func TestOfficialCodexQuotaOwnedProcess(t *testing.T) {
 			if err != nil {
 				t.Fatal("fixture ran no requests", err)
 			}
-			// On malformed output the child may exit before cancellation reaches it.
-			if string(data) != tc.requests && (tc.mode != "duplicate" || string(data) != tc.requests+"eof\n") {
+			// The final refusal can race the fixture observing the input close.
+			lateEOF := (tc.mode == "duplicate" || tc.mode == "denied-switched") && string(data) == tc.requests+"eof\n"
+			if string(data) != tc.requests && !lateEOF {
 				t.Fatalf("requests %q, want %q", data, tc.requests)
 			}
 			data, err = os.ReadFile(filepath.Join(workdir, "pid"))

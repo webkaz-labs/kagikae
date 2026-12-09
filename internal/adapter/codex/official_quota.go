@@ -126,14 +126,13 @@ func (Codex) ParseOfficialQuota(result []byte, expectedWorkspace adapter.Residen
 		return OfficialQuota{}, false
 	}
 	quota := OfficialQuota{Windows: usagelimit.Normalize(windows)}
-	var allowed *bool
-	if len(doc.Ordinary) != 0 && json.Unmarshal(doc.Ordinary, &allowed) == nil && allowed != nil {
+	switch doc.Ordinary.Kind() {
+	case jsontext.KindFalse:
 		quota.OrdinaryUsage = OrdinaryUsageDenied
-		if *allowed {
-			quota.OrdinaryUsage = OrdinaryUsageAllowed
-		}
+	case jsontext.KindTrue:
+		quota.OrdinaryUsage = OrdinaryUsageAllowed
 	}
-	return quota, true
+	return quota, len(quota.Windows) != 0 || quota.OrdinaryUsage != OrdinaryUsageUnknown
 }
 
 const (

@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -71,11 +70,10 @@ func (c *quotaCollector) observeLaunchRequestScope(key toolAccount, generation s
 	}
 }
 
-func (c *quotaCollector) projectLaunchCandidates(ctx context.Context, report *quotaSnapshot, now time.Time) {
+func (c *quotaCollector) projectLaunchCandidates(report *quotaSnapshot, now time.Time) {
 	if report.clockReversed || now.Before(report.ObservedAt) {
 		return
 	}
-	stored := c.storedCodexReceipts(ctx)
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
 		evidence := row.launchEvidence
@@ -85,9 +83,9 @@ func (c *quotaCollector) projectLaunchCandidates(ctx context.Context, report *qu
 		key := toolAccount{row.Tool, row.Account}
 		evidence.ordinaryUsageDenied = false
 		if row.Tool == constants.ToolCodex {
-			receipt := stored[row.Account]
-			if current := report.managedCodexReceipts[row.Account]; current.ReceivedAt.After(receipt.ReceivedAt) {
-				receipt = current.withOrdinaryUsage(receipt)
+			receipt := report.managedCodexStored[row.Account]
+			if current, observed := report.managedCodexReceipts[row.Account]; observed {
+				receipt = receipt.merge(current, now)
 			}
 			evidence.ordinaryUsageDenied = receipt.ordinaryUsageDenied(evidence.capturedAt, now)
 		}
@@ -103,17 +101,6 @@ func (c *quotaCollector) projectLaunchCandidates(ctx context.Context, report *qu
 		}
 	}
 	report.projectLaunchCandidates(now)
-}
-
-// storedCodexReceipts reads the private receipt record without a provider
-// request. The display fallback is not a substitute: it keeps only receipts
-// newer than other sources, while a denial applies to every source.
-func (c *quotaCollector) storedCodexReceipts(ctx context.Context) map[string]managedCodexReceipt {
-	if c.app == nil {
-		return nil
-	}
-	stored, _ := c.app.loadManagedCodexReceipts(ctx)
-	return stored
 }
 
 func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {

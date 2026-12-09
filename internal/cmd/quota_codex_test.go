@@ -1400,6 +1400,7 @@ func TestListingUsesVerifiedManagedCodexBeforeSavedGET(t *testing.T) {
 		{"verified weekly-only reading", strings.Replace(officialQuotaFixtureResult, `"windowDurationMins":300`, `"windowDurationMins":10080`, 1), constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0},
 		{"weekly reading with a short window elapsed at receipt", `{"accountId":"fixture-workspace","rateLimits":{"primary":{"usedPercent":13,"windowDurationMins":300,"resetsAt":1},"secondary":{"usedPercent":47,"windowDurationMins":10080,"resetsAt":1800000000}}}`, constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0},
 		{"failed quota retains old reading", `{}`, constants.UsageSourceCache, constants.UsageSourceCache, true, 13, 0},
+		{"permission without windows observes the retry cooldown", `{"ordinaryUsageAllowed":false,"accountId":"fixture-workspace","rateLimits":{"primary":null,"secondary":null}}`, constants.UsageSourceCache, constants.UsageSourceCache, true, 13, 0},
 		{"consent declined uses the saved capture", "", constants.UsageSourceCache, constants.UsageSourceCache, false, 28, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

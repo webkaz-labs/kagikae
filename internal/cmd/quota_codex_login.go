@@ -132,7 +132,6 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 		// Later candidates share any time an earlier observation did not use.
 		probeCtx, cancelProbe := context.WithTimeout(ctx, time.Until(deadline)/time.Duration(len(candidates)-i))
 		login, quota, checked := app.readManagedCodexStatus(probeCtx, candidate.home, row.Account, row.generation, reportLogin, begin)
-		windows := quota.Windows
 		cancelProbe()
 		if checked {
 			prior.lastCheck = now
@@ -147,17 +146,20 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 			row.ManagedLogin = login
 			report.ObservedAt = received
 		}
-		if row.managedQuotaAttempted && !clockReversed && len(usagelimit.Fresh(windows, received)) > 0 {
-			prior.view = usageView{
-				Source: constants.UsageSourceAppServer, ObservedAt: received,
-				ResponseAt: received, Delivery: constants.UsageDeliveryRemoteResponse, Windows: windows,
+		if row.managedQuotaAttempted && !clockReversed && !received.Before(capturedAt) {
+			receipt := newManagedCodexReceipt(capturedAt, received, quota)
+			if !receipt.ReceivedAt.IsZero() {
+				prior.view = usageView{
+					Source: constants.UsageSourceAppServer, ObservedAt: received,
+					ResponseAt: received, Delivery: constants.UsageDeliveryRemoteResponse, Windows: receipt.Windows,
+				}
 			}
-			report.ObservedAt = received
-			if !received.Before(capturedAt) {
+			if !receipt.ReceivedAt.IsZero() || receipt.OrdinaryUsage != nil {
+				report.ObservedAt = received
 				if receipts == nil {
 					receipts = make(map[string]managedCodexReceipt)
 				}
-				receipts[row.Account] = managedCodexReceipt{CapturedAt: capturedAt, ReceivedAt: received, Windows: windows, ordinaryUsage: quota.OrdinaryUsage}
+				receipts[row.Account] = receipt
 			}
 		}
 		if readings != nil {

@@ -112,7 +112,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 							FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })
 						return
 					}
-					if reason == "" {
+					if !old && reason == "" {
 						rough, ttl := a.roughQuotaOutlook(liveTrend, windowForecast(row, w), now)
 						if rough != "" {
 							if ttl > 0 && !c.WindowHidden() {

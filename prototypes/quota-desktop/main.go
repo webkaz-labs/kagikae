@@ -23,17 +23,15 @@ import (
 
 func main() {
 	mygo.App.SetLanguages("en", "ja")
-	if os.Getenv("KAE_LANG") == "" {
-		if err := os.Setenv("KAE_LANG", mygo.App.Locale()); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
+	language := os.Getenv("KAE_LANG")
+	if language == "" {
+		language = mygo.App.Locale()
 	}
-	os.Exit(run())
+	os.Exit(run(language))
 }
 
-func run() int {
-	return runPrototype(os.Args[1:], os.Stdin, startClaudeParentPilot)
+func run(language string) int {
+	return runPrototype(language, os.Args[1:], os.Stdin, startClaudeParentPilot)
 }
 
 var bundledKaeSHA256 string
@@ -91,8 +89,8 @@ func showStartupFailure(title, detail, language string) int {
 	return 1
 }
 
-func runPrototype(args []string, stdin io.Reader, startParentPilot func(*overview.App, func(string, string) string) error) int {
-	japanese := strings.HasPrefix(strings.ToLower(os.Getenv("KAE_LANG")), "ja")
+func runPrototype(language string, args []string, stdin io.Reader, startParentPilot func(*overview.App, func(string, string) string) error) int {
+	japanese := strings.HasPrefix(strings.ToLower(language), "ja")
 	tr := func(en, ja string) string {
 		if japanese {
 			return ja
@@ -416,9 +414,11 @@ func renderTester(view func(*ui.Context), width, height int, dark bool, language
 }
 
 func runNativeApp(language string) error {
-	// MYGO_LOCALE selects this launch's language before the ready callbacks run.
-	if err := os.Setenv("MYGO_LOCALE", language); err != nil {
-		return err
+	if os.Getenv("KAE_LANG") != "" {
+		// MYGO_LOCALE selects this launch's override before the ready callbacks run.
+		if err := os.Setenv("MYGO_LOCALE", language); err != nil {
+			return err
+		}
 	}
 	return mygo.App.Run()
 }

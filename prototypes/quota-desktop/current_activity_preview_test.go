@@ -52,7 +52,7 @@ func TestActivityCurrentRejectsMixedEntriesBeforeIO(t *testing.T) {
 	for _, flag := range []string{"--activity-demo", "--activity-demo=", "--activity-demo=false", "--kae-binary=", "--kae-binary=/synthetic/kae", "--render=", "--render=/synthetic/image.png", "--render-view=overview", "--render-view=", "--summary-helper=", "--summary-helper=/synthetic/helper", "--luna-codex=/synthetic/codex"} {
 		t.Run(flag, func(t *testing.T) {
 			os.Args = []string{"quota-desktop", "--activity-current", flag}
-			if code := run(); code != 2 {
+			if code := run("en"); code != 2 {
 				t.Fatal("mixed entry accepted", flag, code)
 			}
 		})
@@ -70,7 +70,7 @@ func TestActivityCurrentProjectRejectsInvalidAndOtherEntryArguments(t *testing.T
 		{"--activity-current-project=/code/side-project", "--claude-parent-pilot"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			if got := runPrototype(args, nil, nil); got != 2 {
+			if got := runPrototype("en", args, nil, nil); got != 2 {
 				t.Fatal("invalid or unrelated project argument did not fail before source IO", got)
 			}
 		})
@@ -92,7 +92,7 @@ func TestGuardedLunaRequiresAnExplicitStandaloneCaller(t *testing.T) {
 		{"--activity-current", codex, catalog},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			if got := runPrototype(args, nil, nil); got != 2 {
+			if got := runPrototype("en", args, nil, nil); got != 2 {
 				t.Fatalf("invalid guarded Luna entry accepted: exit %d", got)
 			}
 		})
@@ -118,7 +118,7 @@ func TestCodexLiveFileLaunchRejectsDisconnectedAndPreviewModes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := append([]string{"--quota-codex-live-file"}, tc.args...)
-			if got := runPrototype(args, nil, nil); got != 2 {
+			if got := runPrototype("en", args, nil, nil); got != 2 {
 				t.Fatalf("conflicting or disconnected launch exited %d", got)
 			}
 		})

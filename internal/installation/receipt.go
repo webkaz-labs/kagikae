@@ -369,37 +369,38 @@ func (d receiptDir) private() error {
 }
 
 // lock takes the receipt lock in this directory; its file name matches
-// lock.Acquire(root, key) so other kae builds exclude each other.
-// The file is owner-only regardless of umask: a creator sets 0600 on the
-// descriptor it created exclusively. An owned lock file without owner read and
-// write (a creator stopped before that step, or an older build under a
-// restrictive umask) is reset to 0600 and opened again.
+// lock.Acquire(root, key) so other kae builds exclude each other. The file is
+// owner-only regardless of umask: the creator sets 0600 on the descriptor it
+// created exclusively, and an opener normalizes an owned file's mode on its own
+// descriptor. An existing file it may not open, such as one another creator has
+// not yet given its mode, is reported busy so the caller retries.
 func (d receiptDir) lock(destination string) (*lock.Lock, error) {
 	name := filepath.Base(lock.Path(".", receiptKey(destination)))
 	f, err := d.root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
-	if err == nil {
+	if os.IsExist(err) {
+		f, err = d.root.OpenFile(name, os.O_RDWR, 0)
+		if errors.Is(err, fs.ErrPermission) {
+			return nil, lock.ErrBusy
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || !info.Mode().IsRegular() || st.Nlink != 1 || st.Uid != uint32(os.Geteuid()) {
+		f.Close()
+		return nil, ErrUnsafe
+	}
+	if info.Mode().Perm() != 0o600 {
 		if err := f.Chmod(0o600); err != nil {
 			f.Close()
 			return nil, err
 		}
-		return lock.AcquireFile(f)
-	}
-	if !os.IsExist(err) {
-		return nil, err
-	}
-	f, err = d.root.OpenFile(name, os.O_RDWR, 0)
-	if errors.Is(err, fs.ErrPermission) {
-		info, statErr := ownedFileAt(name, d.root.Lstat)
-		if statErr != nil || info.Mode().Perm()&0o077 != 0 {
-			return nil, err
-		}
-		if err := d.root.Chmod(name, 0o600); err != nil {
-			return nil, err
-		}
-		f, err = d.root.OpenFile(name, os.O_RDWR, 0)
-	}
-	if err != nil {
-		return nil, err
 	}
 	return lock.AcquireFile(f)
 }
@@ -447,6 +448,21 @@ func (d receiptDir) load(destination string) (Receipt, error) {
 	if _, _, err := patch.GetPointer(data, "/schema_version"); err != nil {
 		return r, ErrUnsafe
 	}
+	// The decoder matches field names case-insensitively, so the ownership
+	// field must appear only under its exact name, as a non-empty string.
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil {
+		return r, ErrUnsafe
+	}
+	for key, value := range fields {
+		if !strings.EqualFold(key, "replaced_sha256") {
+			continue
+		}
+		var digest string
+		if key != "replaced_sha256" || json.Unmarshal(value, &digest) != nil || digest == "" {
+			return r, ErrUnsafe
+		}
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&r); err != nil {
@@ -468,6 +484,13 @@ func (d receiptDir) load(destination string) (Receipt, error) {
 		return r, ErrUnsafe
 	}
 	return r, nil
+}
+
+// publishedMode reports whether leaf still has the mode publication gives it;
+// an owned file that lost it is published again.
+func publishedMode(parent destinationParent, leaf string) bool {
+	info, err := parent.lstat(leaf)
+	return err == nil && info.Mode().Perm() == 0o755
 }
 
 func (d receiptDir) save(r Receipt) error {
@@ -638,7 +661,8 @@ func install(root, source, destination, version, kind, expected string) (Receipt
 		return r, ErrUnsafe
 	}
 	if strict && previous.Status == constants.InstallActive && previous.SHA256 == digest &&
-		replaced == digest && previous.Version == version && previous.Source == kind {
+		replaced == digest && previous.Version == version && previous.Source == kind &&
+		publishedMode(parent, leaf) {
 		return previous, nil
 	}
 	if previousErr == nil {

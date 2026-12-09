@@ -45,7 +45,7 @@ func testInstallParent(t *testing.T, destination string) destinationParent {
 }
 
 func TestReceiptValidation(t *testing.T) {
-	for _, scenario := range []string{"valid", "schema", "path", "source", "digest", "platform", "status", "mode", "duplicate", "symlink", "hardlink", "directory_mode"} {
+	for _, scenario := range []string{"valid", "schema", "path", "source", "digest", "platform", "status", "mode", "duplicate", "symlink", "hardlink", "directory_mode", "replaced_alias", "replaced_empty", "replaced_null"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, r := testReceipt(t)
 			destination := r.Destination
@@ -62,6 +62,8 @@ func TestReceiptValidation(t *testing.T) {
 				r.OS = "unknown"
 			case "status":
 				r.Status = "unknown"
+			case "replaced_alias", "replaced_empty", "replaced_null":
+				r.Status = constants.InstallPending
 			}
 			if err := save(root, r); err != nil {
 				t.Fatal(err)
@@ -81,6 +83,17 @@ func TestReceiptValidation(t *testing.T) {
 					t.Fatal(readErr)
 				}
 				err = os.WriteFile(path, []byte(strings.Replace(string(data), "{", "{\"schema_version\": 1,", 1)), 0o600)
+			case "replaced_alias", "replaced_empty", "replaced_null":
+				member := map[string]string{
+					"replaced_alias": `"REPLACED_SHA256": "` + strings.Repeat("b", 64) + `",`,
+					"replaced_empty": `"replaced_sha256": "",`,
+					"replaced_null":  `"replaced_sha256": null,`,
+				}[scenario]
+				data, readErr := os.ReadFile(path)
+				if readErr != nil {
+					t.Fatal(readErr)
+				}
+				err = os.WriteFile(path, []byte(strings.Replace(string(data), "{", "{"+member, 1)), 0o600)
 			case "symlink":
 				if err := os.Rename(path, path+".target"); err != nil {
 					t.Fatal(err)

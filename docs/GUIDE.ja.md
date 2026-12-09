@@ -797,6 +797,10 @@ Team・Enterprise も含めて、ブラウザ承認後に `claude auth login --c
 固定先の認証を選んだアカウントに取り込めない場合は、終了コード `10` を返します。
 `--scope global` に `--json` を付けると、公式コマンドの表示は標準エラーに出ます。変わった認証を登録済みのアカウントとして取り込めた場合だけ、
 標準出力に `schema_version: 1`、`tool: "claude"`、`account`、`scope: "global"`、`status: "applied"` が出力されます。
+あわせて、ログイン前と取り込み後に読んだ Claude の公式 status から `login_deadline` を返します。`extended` は、
+通常の保存先を確認できた 2 回の読み取りで期限が延びたことを示します。`not_extended` は期限が延びていないこと、
+`unverified` は保存先を確認できなかったこと（既定の Keychain の項目と認証ファイルが共存する場合など）、`unknown` は比べられなかったことを示します。
+`login_expires_at` は 2 回目に読んだ公式の見込みです。延長を確かめたのは `extended` のときだけで、`status: "applied"` は変わった認証を保存したことだけを示します。
 
 同じ Claude アカウントを固定先と `kae use -i` や `kae run -i` で使う場合は、
 固定先から `kae relogin claude <account> --scope isolated` を実行できます。

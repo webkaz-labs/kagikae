@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -133,6 +134,7 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		rotated   bool
 		missing   bool
 		noProfile bool
+		canceled  bool
 	}{
 		{name: "official login failed", loginExit: 1, want: constants.ExitAuthUnchanged},
 		{name: "official login failed while Claude rotated its refresh grant", loginExit: 1, want: constants.ExitAuthUnchanged, rotated: true},
@@ -140,6 +142,7 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		{name: "failed login changed the account profile", loginExit: 1, want: constants.ExitUnsafeRefused, foreign: true, rotated: true},
 		{name: "failed login removed the credential", loginExit: 1, want: constants.ExitAuthMissing, missing: true},
 		{name: "failed login left a credential without the profile", loginExit: 1, want: constants.ExitAuthUnchanged, noProfile: true},
+		{name: "official login canceled before approval", loginExit: -1, want: constants.ExitAuthUnchanged, canceled: true},
 	} {
 		for _, format := range []string{formatText, formatJSON} {
 			t.Run(tc.name+"/"+format, func(t *testing.T) {
@@ -160,10 +163,18 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 					`"expiresAt":%d,"refreshTokenExpiresAt":%d,"subscriptionType":"max"}}`,
 					refreshedToken, refreshGrant, app.Now().Add(2*time.Hour).UnixMilli(), app.Now().Add(27*24*time.Hour).UnixMilli())
 				seen := []string{}
+				reads := stubOrdinaryClaudeReadback(t, "", claude.LoginDeadline{Reported: true, Latest: app.Now().Add(24 * time.Hour)},
+					claude.LoginDeadline{Reported: true, Latest: app.Now().Add(27 * 24 * time.Hour)})
+				runCtx, cancel := context.WithCancel(t.Context())
+				defer cancel()
 				withInteractive(t, func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
 					seen = append(append([]string{name}, args...), extraEnv...)
 					if runner.InteractiveStdoutOnStderr(ctx) != (format == formatJSON) {
 						t.Error("the official login must keep stdout free for the JSON report")
+					}
+					if tc.canceled {
+						cancel()
+						return tc.loginExit, nil
 					}
 					if tc.missing {
 						if err := os.Remove(credFile); err != nil {
@@ -185,11 +196,21 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 					if format == formatJSON {
 						args = append(args, "--json")
 					}
-					return CmdRelogin(t.Context(), args)
+					return CmdRelogin(runCtx, args)
 				})
 				mustExit(t, tc.want, code, out+stderr)
+				// The file store coexists with the default route, so a dated official
+				// read stays a display estimate rather than evidence of renewal.
+				wantDeadline, wantReads := "", 0
 				if format == formatJSON {
-					assertGlobalClaudeReloginJSON(t, out, tc.want == constants.ExitOK)
+					wantReads = 1
+					if tc.want == constants.ExitOK {
+						wantDeadline, wantReads = constants.ReloginDeadlineUnverified, 2
+					}
+					assertGlobalClaudeReloginJSON(t, out, wantDeadline)
+				}
+				if *reads != wantReads {
+					t.Fatalf("official status reads = %d, want %d", *reads, wantReads)
 				}
 				if tc.noProfile && strings.Contains(out+stderr, "was captured without one") {
 					t.Fatal("failed sign-in must not claim to have captured the account")
@@ -211,6 +232,10 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 					if !strings.Contains(live, mainToken) || strings.Contains(live, refreshedToken) ||
 						!strings.Contains(readFile(t, filepath.Join(app.Env.Home, ".claude.json")), "main-uuid") {
 						t.Fatal("the failed foreign login must restore the previous account and credential")
+					}
+				} else if tc.canceled {
+					if !strings.Contains(live, mainToken) {
+						t.Fatal("a canceled login must leave the previous login live")
 					}
 				} else if live != refreshed {
 					t.Fatal("the live login written by the flow must stay live")
@@ -240,19 +265,20 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 }
 
 // assertGlobalClaudeReloginJSON checks the machine result Overview reads: only
-// a captured official login reports applied, and stdout carries one JSON value.
-func assertGlobalClaudeReloginJSON(t *testing.T, out string, applied bool) {
+// a captured official login reports applied with its deadline readback, and
+// stdout carries one JSON value. An empty deadline expects no applied report.
+func assertGlobalClaudeReloginJSON(t *testing.T, out, deadline string) {
 	t.Helper()
-	var report managedClaudeReloginReport
+	var report globalClaudeReloginReport
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatalf("stdout is not one JSON report: %v: %q", err, out)
 	}
-	want := managedClaudeReloginReport{
+	applied := managedClaudeReloginReport{
 		SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Account: "main",
 		Scope: constants.ReloginScopeGlobal, Status: constants.ReloginStatusApplied,
 	}
-	if (report == want) != applied {
-		t.Fatalf("applied report = %+v, want applied %v", report, applied)
+	if (report.managedClaudeReloginReport == applied) != (deadline != "") || report.LoginDeadline != deadline {
+		t.Fatalf("report = %+v, want deadline %q", report, deadline)
 	}
 }
 

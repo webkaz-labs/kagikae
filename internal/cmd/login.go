@@ -147,12 +147,18 @@ type loginRequest struct {
 	namedGlobalClaude  bool
 	ordinaryGeneration time.Time
 	ordinaryDir        string
+	// deadlines receives the official deadline before the login and after a
+	// captured success, for the JSON report of a named global Claude relogin.
+	deadlines *[2]ordinaryClaudeDeadlineRead
 }
 
 // runLoginRequest is runLogin for a full loginRequest; the global form of
 // kae relogin enters here.
 func runLoginRequest(ctx context.Context, app *App, opts commonOpts, req loginRequest) int {
 	tool := req.tool
+	if req.namedGlobalClaude && opts.Format == formatJSON {
+		req.deadlines = &[2]ordinaryClaudeDeadlineRead{}
+	}
 	code, before, result := loginFlow(ctx, app, opts, req)
 	if code != constants.ExitOK {
 		return code
@@ -162,9 +168,13 @@ func runLoginRequest(ctx context.Context, app *App, opts commonOpts, req loginRe
 		// The flow returns success only after it captured the changed login as
 		// the registered account.
 		slot.printDone(false)
-		return encodeJSON(managedClaudeReloginReport{
-			SchemaVersion: constants.SchemaVersion, Tool: tool, Account: req.explicitName,
-			Scope: constants.ReloginScopeGlobal, Status: constants.ReloginStatusApplied,
+		readback, expiresAt := ordinaryClaudeReadback(req.deadlines[0], req.deadlines[1])
+		return encodeJSON(globalClaudeReloginReport{
+			managedClaudeReloginReport: managedClaudeReloginReport{
+				SchemaVersion: constants.SchemaVersion, Tool: tool, Account: req.explicitName,
+				Scope: constants.ReloginScopeGlobal, Status: constants.ReloginStatusApplied,
+			},
+			LoginDeadline: readback, LoginExpiresAt: expiresAt,
 		})
 	}
 	// The result line follows the reconcile, so that the reconcile's success sits
@@ -283,7 +293,6 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		infof("complete the %s login flow; the result is captured as the detected account when it exits (previous state backed up as %s)",
 			tool, meta.ID)
 	}
-	var approval *chromeApprovalWait
 	if req.namedGlobalClaude {
 		// A reviewed Overview start must still target the reviewed registration
 		// and Chrome profile when Claude opens.
@@ -293,15 +302,11 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		if opts.Format == formatJSON {
 			ctx = runner.WithInteractiveStdoutOnStderr(ctx)
 		}
-		if app.reloginChromeProfile(tool, explicitName) != nil {
-			approval = &chromeApprovalWait{ctx: ctx}
-			approval.opened(nil)()
-		}
+	}
+	if req.deadlines != nil {
+		req.deadlines[0] = app.readOrdinaryClaudeDeadline(ctx, explicitName)
 	}
 	loginExit, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
-	if approval != nil {
-		approval.finish()
-	}
 	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
 	}
@@ -411,6 +416,10 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	}
 	if err := app.saveActive(map[string]string{tool: accountName}, ""); err != nil {
 		return finish(opts, err), nil, message{}
+	}
+	if req.deadlines != nil {
+		// Read back under the tool lock, after kae captured the changed login.
+		req.deadlines[1] = app.readOrdinaryClaudeDeadline(ctx, accountName)
 	}
 	return constants.ExitOK, backupCredential(be, meta, tool), msgf("Captured %s/%s (now active)", tool, accountName)
 }

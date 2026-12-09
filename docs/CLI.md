@@ -2665,6 +2665,15 @@ With `--scope global` and `--json`, the official command's own output goes to
 stderr. After kae captures the changed login as the registered account, stdout
 reports `schema_version: 1`, `tool: "claude"`, `account`, `scope: "global"`
 and `status: "applied"`. Other outcomes return the usual JSON error.
+The result also reports `login_deadline` from Claude's official status, read
+before the login and again after the capture. `extended` means both reads
+were verified for the ordinary default route and the later one is later.
+`not_extended` means both were verified and the deadline did not move.
+`unverified` means the route could not be verified, for example because a
+credentials file exists beside the default Keychain item. `unknown` means no
+verified comparison was possible. The optional `login_expires_at` is the
+official estimate from the second read. Only `extended` confirms renewal;
+`status: "applied"` confirms only that kae saved the changed login.
 
 From a directory pinned to the same Claude account, `kae relogin claude main
 --scope isolated` can update the credential also used by `kae use -i` and

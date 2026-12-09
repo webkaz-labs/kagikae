@@ -139,7 +139,12 @@ registration even after normal credential rotation. The match describes
 the local identity record and the default store used for this observation.
 
 After approval, read the selected store again and verify the registered
-identity and a later sign-in deadline before reporting renewal. In-flight
+identity and a later sign-in deadline before reporting renewal. A JSON named
+global relogin compares official status reads taken before the login and after
+the capture. Each read counts only with the ordinary observation's route and
+identity checks and an unchanged default Keychain item around the command.
+Otherwise the date is a display estimate. The comparison authorizes no write
+and does not qualify the store for unattended renewal. In-flight
 work and existing sessions may still hold the previous credential. Leave
 their lifecycle to Claude Code and report when live adoption is unverified.
 See [ROADMAP.md](ROADMAP.md#authentication-maintenance) for the remaining

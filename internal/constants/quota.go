@@ -28,6 +28,7 @@ const (
 	QuotaLiveFileStatusEnv         = "KAE_QUOTA_LIVE_FILE_STATUS"
 	QuotaLiveFileUsedEnv           = "KAE_QUOTA_LIVE_FILE_USED"
 	QuotaForecastTrendEnv          = "KAE_QUOTA_FORECAST_TREND"
+	QuotaRoughForecastEnv          = "KAE_QUOTA_ROUGH_FORECAST"
 	QuotaOverviewHistoryEnv        = "KAE_QUOTA_OVERVIEW_HISTORY"
 	QuotaPreviousPeriodsEnv        = "KAE_QUOTA_PREVIOUS_PERIODS"
 	QuotaPreviousProjectionEnv     = "KAE_QUOTA_PREVIOUS_PROJECTION"

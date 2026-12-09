@@ -15,6 +15,23 @@ type forecastTrendPoint struct {
 
 type forecastTrend []forecastTrendPoint
 
+type roughForecast struct {
+	ResetAt time.Time `json:"reset_at,omitzero"`
+	LimitAt time.Time `json:"limit_at,omitzero"`
+	present bool
+}
+
+func (rough *roughForecast) UnmarshalJSON(raw []byte) error {
+	type wireRoughForecast roughForecast
+	var wire roughForecast
+	if !strictJSON(raw, (*wireRoughForecast)(&wire)) {
+		wire = roughForecast{}
+	}
+	*rough = wire
+	rough.present = true
+	return nil
+}
+
 const quotaTrendMaxPoints = 12
 
 func (trend *forecastTrend) UnmarshalJSON(raw []byte) error {
@@ -81,6 +98,18 @@ func (a *App) roughQuotaOutlook(trend forecastTrend, f Forecast, now time.Time) 
 		return "", 0
 	}
 	first, last := trend[0], trend[len(trend)-1]
+	if rough := f.Rough; rough.present {
+		if !rough.ResetAt.After(now) || rough.ResetAt.After(f.ResetsAt) || now.Before(last.at) {
+			return "", 0
+		}
+		if rough.LimitAt.IsZero() {
+			return a.text("forecastRoughResetFirst"), rough.ResetAt.Sub(now)
+		}
+		if !rough.LimitAt.Before(rough.ResetAt) || !rough.LimitAt.After(now) {
+			return "", 0
+		}
+		return a.roughQuotaLimitLabel(rough.LimitAt.Sub(now), rough.ResetAt.Sub(now))
+	}
 	span, increase := last.at.Sub(first.at), last.used-first.used
 	if span < 5*time.Minute || increase <= 0 {
 		return "", 0
@@ -93,6 +122,10 @@ func (a *App) roughQuotaOutlook(trend forecastTrend, f Forecast, now time.Time) 
 	if remaining <= 0 {
 		return "", 0
 	}
+	return a.roughQuotaLimitLabel(remaining, f.ResetsAt.Sub(now))
+}
+
+func (a *App) roughQuotaLimitLabel(remaining, untilReset time.Duration) (string, time.Duration) {
 	const smallStep = 5 * time.Minute
 	display := "<5m"
 	if remaining >= smallStep {
@@ -101,7 +134,7 @@ func (a *App) roughQuotaOutlook(trend forecastTrend, f Forecast, now time.Time) 
 			step = 30 * time.Minute
 		}
 		rounded := remaining.Round(step)
-		if rounded >= f.ResetsAt.Sub(now) {
+		if rounded >= untilReset {
 			rounded = remaining.Truncate(smallStep)
 		}
 		display = compactDuration(rounded)

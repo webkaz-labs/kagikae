@@ -188,6 +188,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	collector.reportClaudeRevision = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaClaudeRevisionReasonEnv) == "1"
 	collector.reportForecastTrend = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaForecastTrendEnv) == "1"
 	reportOverviewHistory := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
+	reportRough := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaRoughForecastEnv) == "1"
 	normalOverview := mode.includeLocalUsage && !mode.codexLiveFile && mode.codexSharedFile == ""
 	projectPrevious := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
 	reportPreviousPeriods := normalOverview && (opts.Format != formatJSON || projectPrevious || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1")
@@ -240,6 +241,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		}
 		if reportOverviewHistory && !report.clockReversed {
 			report.addOverviewHistory(history.Samples)
+		}
+		if reportRough {
+			report.addRoughForecasts()
 		}
 	}
 	collect := func(gapsOnly bool, publish func(quotaSnapshot) error) (quotaSnapshot, error) {
@@ -345,6 +349,7 @@ func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-
 	ctx = withHumanQuotaOutput(ctx, opts)
 	var owners sharedUsageOwners
 	reportOverviewHistory := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
+	reportRough := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaRoughForecastEnv) == "1"
 	projectPrevious := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
 	reportPreviousPeriods := opts.Format != formatJSON || projectPrevious || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1"
 	project := func() (quotaSnapshot, error) {
@@ -360,6 +365,9 @@ func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-
 			if reportOverviewHistory && !report.clockReversed {
 				report.addOverviewHistory(history.Samples)
 			}
+		}
+		if err == nil && reportRough {
+			report.addRoughForecasts()
 		}
 		return report, err
 	}

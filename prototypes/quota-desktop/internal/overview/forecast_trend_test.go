@@ -121,6 +121,38 @@ func TestRoughQuotaOutlook(t *testing.T) {
 	}
 }
 
+func TestRoughQuotaOutlookUsesCLIResultAndDistinguishesAbsence(t *testing.T) {
+	a := testApp()
+	now := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)
+	trend := forecastTrend{{at: now.Add(-10 * time.Minute), used: 10}, {at: now, used: 20}}
+	for _, tc := range []struct {
+		name, wire, want string
+		after            time.Duration
+	}{
+		{"older CLI fallback", "", "Rough pace · reset first", 0},
+		{"CLI withheld estimate", `{}`, "", 0},
+		{"null never counts as absent", `null`, "", 0},
+		{"invalid CLI estimate does not fall back", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"invalid"}`, "", 0},
+		{"CLI estimate and reset bound", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"2026-11-17T00:10:00Z"}`, "Rough limit · 10m", 0},
+		{"CLI estimate expires", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"2026-11-17T00:10:00Z"}`, "", 10 * time.Minute},
+		{"CLI reset-first expires at bound", `{"reset_at":"2026-11-17T00:30:00Z"}`, "", 30 * time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var f Forecast
+			raw := `{"state":"insufficient_history","resets_at":"2026-11-17T01:00:00Z"`
+			if tc.wire != "" {
+				raw += `,"rough":` + tc.wire
+			}
+			if !strictJSON([]byte(raw+"}"), &f) {
+				t.Fatal("optional rough field invalidated forecast")
+			}
+			if got, _ := a.roughQuotaOutlook(trend, f, now.Add(tc.after)); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestQuotaDetailRoughOutlookExpires(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

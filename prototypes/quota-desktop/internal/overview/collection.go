@@ -24,6 +24,7 @@ type Forecast struct {
 	ResetsAt       time.Time       `json:"resets_at,omitempty"`
 	LatestResetsAt quotaRecordTime `json:"latest_resets_at,omitzero"`
 	Trend          forecastTrend   `json:"trend,omitempty"`
+	Rough          roughForecast   `json:"rough,omitzero"`
 }
 type Observation struct {
 	Delivery            string          `json:"delivery"`

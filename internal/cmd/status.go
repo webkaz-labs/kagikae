@@ -556,6 +556,10 @@ func orDash(s string) string {
 }
 
 func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool) {
+	printSubscriptionUsageWithForecasts(items, nil, now, color, full)
+}
+
+func printSubscriptionUsageWithForecasts(items []accountItem, forecasts listingForecastLabels, now time.Time, color, full bool) {
 	if len(items) == 0 {
 		return
 	}
@@ -568,9 +572,13 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 	)
 	baseColumns := len(header)
 	rows := make([][]string, 0, len(items))
-	var primary [][2]usagelimit.Part
+	type primaryPeriod struct {
+		usagelimit.Part
+		forecast string
+	}
+	var primary [][2]primaryPeriod
 	if full {
-		primary = make([][2]usagelimit.Part, len(items))
+		primary = make([][2]primaryPeriod, len(items))
 	}
 	var hasFiveHour, hasWeekly bool
 	otherColumns, hasAge := 0, false
@@ -590,9 +598,12 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		}
 		parts := previous
 		var statusline []usagelimit.Part
+		var currentCount int
 		if usage != nil {
 			statusline = usage.statuslineParts(now)
-			current := append(usagelimit.Parts(usage.Windows, now), conflictParts(conflicts, now, true)...)
+			current := usagelimit.Parts(usage.Windows, now)
+			currentCount = len(current)
+			current = append(current, conflictParts(conflicts, now, true)...)
 			current = append(current, statusline...)
 			parts = append(current, previous...)
 		}
@@ -601,20 +612,24 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			hasAge = true
 			age = dim(age, color)
 		}
-		for _, part := range parts {
-			cell := subscriptionWindowCell(part, color, full)
+		for index, part := range parts {
+			forecast := ""
+			if index < currentCount {
+				forecast = forecasts.suffix(item, part, color)
+			}
+			cell := subscriptionWindowCell(part, color, full) + forecast
 			switch {
 			case part.Label == "5h" && row[fiveHourColumn] == "-":
 				row[fiveHourColumn] = cell
 				hasFiveHour = true
 				if full {
-					primary[i][0] = part
+					primary[i][0] = primaryPeriod{part, forecast}
 				}
 			case part.Label == "7d" && row[weeklyColumn] == "-":
 				row[weeklyColumn] = cell
 				hasWeekly = true
 				if full {
-					primary[i][1] = part
+					primary[i][1] = primaryPeriod{part, forecast}
 				}
 			default:
 				row = append(row, part.Label+" "+cell)
@@ -676,14 +691,14 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 				printStacked(header, [][]string{row}, color, limit, false)
 				continue
 			}
-			var parts []usagelimit.Part
+			var parts []primaryPeriod
 			if dateDetails {
 				parts = primary[index][firstPrimaryPart : firstPrimaryPart+len(primaryLabels)]
 				compact := make([]string, len(parts))
 				for i, part := range parts {
 					compact[i] = "-"
 					if part.Label != "" {
-						compact[i] = subscriptionWindowCell(part, color, false)
+						compact[i] = subscriptionWindowCell(part.Part, color, false) + part.forecast
 					}
 				}
 				windows = subscriptionPrimaryWindows(primaryLabels, compact, color)

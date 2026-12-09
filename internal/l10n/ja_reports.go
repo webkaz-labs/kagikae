@@ -151,6 +151,9 @@ var jaReports = map[string]string{
 	"samples excluded from restart forecasts: %d": "再起動後の予測に使えない記録 %d 件",
 
 	"at this pace, about %s until the limit":  "このペースで上限まで約%s",
+	"about %s to limit":                       "上限まで約%s",
+	"reset first":                             "リセットが先",
+	"saved: %s":                               "前回: %s",
 	"forecast expired. Awaiting next reading": "予測の有効時間を経過。次の取得待ち",
 	"at the limit. Resets in %s (%s)":         "上限に達しています。リセットまで %s（%s）",
 	"response received":                       "取得しました",

@@ -1,0 +1,219 @@
+package cmd
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+func TestQuotaWatchRoughForecastIsSeparatelyOptedIn(t *testing.T) {
+	for _, mode := range []string{"legacy", "enabled", "no estimate"} {
+		t.Run(mode, func(t *testing.T) {
+			env := map[string]string{constants.QuotaForecastTrendEnv: "1", constants.QuotaOverviewHistoryEnv: "1"}
+			if mode != "legacy" {
+				env[constants.QuotaRoughForecastEnv] = "1"
+			}
+			app := testApp(t, env)
+			captured := app.Now().UTC()
+			quotaTestCapture(t, app, constants.ToolClaude, "main", "", credentialArtifactName(constants.ToolClaude))
+			now := captured.Add(time.Hour)
+			app.Now = func() time.Time { return now }
+			reset := now.Add(2 * time.Hour)
+			point := quotaHistorySample{
+				Tool: constants.ToolClaude, Account: "main", AccountGeneration: accountGeneration(captured), ClaudeSource: constants.QuotaHistoryClaudeSaved,
+				Sample: usagelimit.Sample{At: now.Add(-10 * time.Minute), Window: usagelimit.Window{
+					ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 55, ResetsAt: reset,
+				}},
+			}
+			history := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{point}}
+			if err := writeQuotaHistory(app.quotaHistoryFile(), &history, now); err != nil {
+				t.Fatal(err)
+			}
+			used := float64(65)
+			if mode == "no estimate" {
+				used = 55
+			}
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(quotaResponse(constants.ToolClaude, used, reset, false)))}, nil
+			})}
+			ticks := make(chan time.Time)
+			close(ticks)
+			code, wire := captureStdout(t, func() int {
+				return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, ticks, quotaFlags{includeLocalUsage: true}, nil)
+			})
+			_, line, _ := strings.Cut(strings.TrimSpace(wire), "\n")
+			var snapshot quotaSnapshot
+			if code != constants.ExitOK || json.Unmarshal([]byte(line), &snapshot) != nil ||
+				len(snapshot.Accounts) != 1 || len(snapshot.Accounts[0].Forecasts) != 1 ||
+				len(snapshot.Accounts[0].QuotaHistory) != 1 {
+				t.Fatalf("invalid overview snapshot: %d %s", code, wire)
+			}
+			for _, forecast := range []usagelimit.Forecast{snapshot.Accounts[0].Forecasts[0], snapshot.Accounts[0].QuotaHistory[0]} {
+				if forecast.State != constants.ForecastInsufficientHistory || forecast.SecondsToLimit != nil || len(forecast.Trend) != 2 {
+					t.Fatalf("primary forecast or trend changed: %s", wire)
+				}
+				switch mode {
+				case "legacy":
+					if forecast.Rough != nil || strings.Contains(wire, `"rough":`) {
+						t.Fatalf("legacy client got an unknown field: %s", wire)
+					}
+				case "enabled":
+					if forecast.Rough == nil || !forecast.Rough.LimitAt.Equal(now.Add(35*time.Minute)) || !forecast.Rough.ResetAt.Equal(reset) {
+						t.Fatalf("opted-in consumer did not get a response-anchored estimate: %s", wire)
+					}
+				default:
+					if forecast.Rough == nil || !forecast.Rough.ResetAt.IsZero() || !forecast.Rough.LimitAt.IsZero() {
+						t.Fatalf("opted-in consumer needs explicit no rough estimate: %s", wire)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	app.usageClient = nil
+	captured := app.Now().UTC()
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	now := captured.Add(time.Hour)
+	app.Now = func() time.Time { return now }
+
+	fiveHour := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 65, ResetsAt: now.Add(2 * time.Hour)}
+	weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 40, ResetsAt: now.Add(time.Hour)}
+	receipt := usageEntry{
+		Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote,
+		CapturedAt: captured, ObservedAt: now, ResponseAt: now, SnapshotAt: now, Windows: []usagelimit.Window{fiveHour, weekly},
+	}
+	entryData, err := json.Marshal(usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{receipt}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, app.Paths.UsageCacheFile(), string(entryData))
+	history := quotaHistory{SchemaVersion: constants.SchemaVersion}
+	for _, window := range receipt.Windows {
+		point := quotaHistorySample{
+			Tool: receipt.Tool, Account: receipt.Account, AccountGeneration: accountGeneration(captured),
+			Sample: usagelimit.Sample{At: now.Add(-10 * time.Minute), Window: window},
+		}
+		point.Window.UsedPercent -= 10
+		history.Samples = append(history.Samples, point)
+		point.At, point.Window = now, window
+		history.Samples = append(history.Samples, point)
+	}
+	if err := writeQuotaHistory(app.quotaHistoryFile(), &history, now); err != nil {
+		t.Fatal(err)
+	}
+	originalHistory := readFile(t, app.quotaHistoryFile())
+
+	for _, locale := range []struct {
+		name, eta, reset string
+	}{
+		{"English", "saved: about 35m to limit", "saved: reset first"},
+		{"Japanese", "前回: 上限まで約35m", "前回: リセットが先"},
+	} {
+		t.Run(locale.name, func(t *testing.T) {
+			if locale.name == "Japanese" {
+				l10ntest.UseJapanese(t)
+			}
+			for _, width := range []int{80, 120} {
+				withTerminalColumns(t, width)
+				code, output := captureStdout(t, func() int {
+					return runLsAccount(t.Context(), app, commonOpts{Format: formatText, NoColor: true})
+				})
+				if code != constants.ExitOK || !strings.Contains(output, "65% (2h0m) ["+locale.eta+"]") ||
+					!strings.Contains(output, "40% (1h0m) ["+locale.reset+"]") {
+					t.Fatalf("width %d exit %d, forecasts did not follow their windows: %s", width, code, output)
+				}
+				sameLine := false
+				for line := range strings.SplitSeq(output, "\n") {
+					if displayWidth(line) > width {
+						t.Fatalf("width %d exceeded by %q", width, line)
+					}
+					if strings.Contains(line, locale.eta) && strings.Contains(line, locale.reset) {
+						sameLine = true
+						t.Logf("width %d: %s", width, strings.TrimSpace(line))
+					}
+				}
+				if !sameLine || strings.Contains(output, quotaTokenCanary) {
+					t.Fatalf("expected adjacent periods and no credential at width %d: %s", width, output)
+				}
+			}
+		})
+	}
+
+	code, stableJSON := captureStdout(t, func() int {
+		return runLsAccount(t.Context(), app, commonOpts{Format: formatJSON})
+	})
+	if code != constants.ExitOK || strings.Contains(stableJSON, `"rough":`) || strings.Contains(stableJSON, `"forecasts":`) {
+		t.Fatalf("ordinary JSON changed: %d %s", code, stableJSON)
+	}
+	now = now.Add(usageReadingTTL)
+	code, stale := captureStdout(t, func() int { return runLsAccount(t.Context(), app, commonOpts{Format: formatText}) })
+	if code != constants.ExitOK || strings.Contains(stale, "to limit") || strings.Contains(stale, "reset first") ||
+		readFile(t, app.quotaHistoryFile()) != originalHistory {
+		t.Fatalf("stale evidence was displayed or history changed: %d %s", code, stale)
+	}
+}
+
+func TestListingForecastRejectsMismatchedWindowEvidence(t *testing.T) {
+	responseAt := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	capturedAt := responseAt.Add(-time.Hour)
+	window := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 65, ResetsAt: responseAt.Add(time.Hour)}
+	for _, tc := range []struct {
+		name   string
+		change func(*accountItem, *usageEntry, []quotaHistorySample)
+	}{
+		{"usage differs", func(row *accountItem, _ *usageEntry, _ []quotaHistorySample) { row.Usage.Windows[0].UsedPercent++ }},
+		{"reset differs", func(row *accountItem, _ *usageEntry, _ []quotaHistorySample) {
+			row.Usage.Windows[0].ResetsAt = window.ResetsAt.Add(time.Second)
+		}},
+		{"current window is in conflict", func(row *accountItem, _ *usageEntry, _ []quotaHistorySample) {
+			row.Usage.Conflicts = []usagelimit.WindowConflict{{ID: window.ID, ResetsAt: window.ResetsAt}}
+		}},
+		{"local file", func(row *accountItem, _ *usageEntry, _ []quotaHistorySample) {
+			row.Usage.Observation.Delivery = constants.UsageDeliveryLocalFile
+		}},
+		{"different captured generation", func(_ *accountItem, receipt *usageEntry, _ []quotaHistorySample) { receipt.CapturedAt = responseAt }},
+		{"old history generation", func(_ *accountItem, _ *usageEntry, history []quotaHistorySample) {
+			history[0].AccountGeneration = accountGeneration(capturedAt.Add(-time.Hour))
+		}},
+		{"failed refresh after original response", func(_ *accountItem, receipt *usageEntry, _ []quotaHistorySample) {
+			receipt.ProbedAt = &responseAt
+		}},
+		{"newer history at different receipt", func(_ *accountItem, _ *usageEntry, history []quotaHistorySample) {
+			history[1].At = responseAt.Add(time.Minute)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			receipt := usageEntry{
+				Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote,
+				CapturedAt: capturedAt, ObservedAt: responseAt, ResponseAt: responseAt, SnapshotAt: responseAt,
+				Windows: []usagelimit.Window{window},
+			}
+			row := accountItem{
+				Tool: receipt.Tool, Account: receipt.Account, capturedAt: capturedAt,
+				Usage: cachedUsageView(receipt, receipt.Windows, responseAt).report(),
+			}
+			last := quotaHistorySample{
+				Tool: receipt.Tool, Account: receipt.Account, AccountGeneration: accountGeneration(capturedAt),
+				Sample: usagelimit.Sample{At: responseAt, Window: window},
+			}
+			first := last
+			first.At, first.Window.UsedPercent = responseAt.Add(-10*time.Minute), 55
+			points := []quotaHistorySample{first, last}
+			tc.change(&row, &receipt, points)
+			if labels := listingWindowForecasts(row, receipt, points, responseAt); len(labels) > 0 {
+				t.Fatalf("ineligible evidence supplied a label: %v", labels)
+			}
+		})
+	}
+}

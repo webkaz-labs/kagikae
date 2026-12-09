@@ -3650,6 +3650,17 @@ up to one second across recorded reset deadlines. Use the earliest reported
 deadline when estimating. Gaps, rollover and decreases end the segment.
 This field is independent from the current reading and its `forecasts`.
 
+`KAE_QUOTA_ROUGH_FORECAST=1` adds a `rough` object to forecasts on the
+overview JSON watch and to the optional `quota_history` projection on overview
+watches and `kae ls account --cached-only --json`. With the applicable trend or
+history projection enabled, the CLI can supplement `insufficient_history` or
+`unstable` when the validated endpoints show increasing consumption over at
+least five minutes. An empty object means no rough estimate. `reset_at` alone
+means reset first. `limit_at` gives the estimated arrival time when it precedes
+`reset_at`. The timestamps are UTC RFC3339Nano. The estimate uses the original
+last observation and the earliest applicable reset. This object keeps the
+primary forecast state and ETA and changes no stored data.
+
 Claude account rows in `kae ls --json` and `kae accounts --json` can include
 `quota_previous_periods` with the applicable `quota_generation`. The text
 listings, status and watches with local usage show the same evidence. Watch JSON
@@ -4312,6 +4323,13 @@ When a Codex-only listing has readings for just one of these periods, it shows
 that period's column alone. A row without a reading still says `no reading`.
 In `kae ls` and `kae accounts`, a `*` marks the active account. Account/tool order
 follows the account table.
+Human `kae ls` can append one conditional pace label to each 5h or 7d cell.
+A label uses eligible watch observations when the displayed provider window
+matches the recorded response for the same account capture, percentage and
+open reset. The normal forecast takes precedence over a rough estimate.
+A saved match is labeled as such and keeps its original response time.
+Stale, conflicting, local-only, closed and unmatched readings have no pace
+label. This projection adds no provider requests or history samples.
 Additional windows, such as `90m`, appear with their labels in `Other windows`.
 Missing windows show `-` in displayed columns. When Claude statusline readings
 disagree and only the reset is known, the countdown remains visible, for

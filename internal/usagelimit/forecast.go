@@ -29,8 +29,35 @@ type Forecast struct {
 	ResetsAt       time.Time       `json:"resets_at,omitempty"`
 	LatestResetsAt time.Time       `json:"latest_resets_at,omitzero"`
 	Trend          []ForecastPoint `json:"trend,omitempty"`
+	Rough          *RoughForecast  `json:"rough,omitempty"`
 	responseAt     time.Time
 	limitAt        time.Time
+	resetBound     time.Time
+}
+
+// RoughForecast supplements a warmup or uneven forecast without changing its state.
+// An empty result tells an opted-in consumer that no rough estimate is available.
+type RoughForecast struct {
+	ResetAt time.Time `json:"reset_at,omitzero"`
+	LimitAt time.Time `json:"limit_at,omitzero"`
+}
+
+func (f Forecast) RoughEstimate() RoughForecast {
+	if f.Basis != constants.UsageTimeBasisClientResponse || len(f.Trend) < 2 ||
+		(f.State != constants.ForecastInsufficientHistory && f.State != constants.ForecastUnstable) {
+		return RoughForecast{}
+	}
+	first, last := f.Trend[0], f.Trend[len(f.Trend)-1]
+	span, increase := last.ObservedAt.Sub(first.ObservedAt), last.UsedPercent-first.UsedPercent
+	reset := f.resetBound
+	if span < 5*time.Minute || increase <= 0 || last.UsedPercent >= 100 || !reset.After(last.ObservedAt) {
+		return RoughForecast{}
+	}
+	seconds := (100 - last.UsedPercent) * span.Seconds() / increase
+	if seconds >= reset.Sub(last.ObservedAt).Seconds() {
+		return RoughForecast{ResetAt: reset}
+	}
+	return RoughForecast{ResetAt: reset, LimitAt: last.ObservedAt.Add(time.Duration(seconds * float64(time.Second)))}
 }
 
 const (
@@ -123,6 +150,7 @@ func EstimateWithResetRange(samples []Sample, now time.Time, tolerance time.Dura
 			return f
 		}
 	}
+	f.resetBound = reset
 	if w.UsedPercent >= 100 {
 		f.State = constants.ForecastReached
 		return f

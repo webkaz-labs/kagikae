@@ -1005,15 +1005,15 @@ observation time. In local-only mode, the settings help explains the source
 of the historical outlook.
 After a restart, the CLI may reuse a recent history chain only after a successful
 provider response confirms the captured account generation and exact quota reset.
-Long gaps, account recapture and reset rotation require fresh warmup. When
-the CLI reports insufficient history or an uneven pace, native account
-details may display a labelled rough estimate from the endpoints of that
-window's validated trend. It requires an increase over at least five minutes.
-The estimate ages from the last response and ends at expiration or reset.
-After-reset projections show that reset is likely to come first. The compact
-estimate rounds the displayed duration without moving it past the reset. Its
-tooltip gives the observed span and usage change. The overview and outlook use the CLI forecast for
-prioritizing windows.
+Long gaps, account recapture and reset rotation require fresh warmup.
+Native account details can show the CLI's separately requested rough estimate
+for insufficient history or uneven pace. An explicit empty result suppresses
+the estimate. When an older CLI omits the field, the app can apply the same
+endpoint calculation to the validated trend. The estimate ages from the last
+response and ends at expiration or reset. The compact estimate rounds the
+displayed duration without moving it past the reset. Its tooltip gives the
+observed span and usage change. The overview and outlook use the primary CLI
+forecast for prioritizing windows.
 
 Settings shows status, cadence and the stop and resume actions in both modes.
 Stop requests termination and waits for the owned child. In the default mode,

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -1187,39 +1188,65 @@ func TestBrowserReloginDistinguishesUnknownOwnership(t *testing.T) {
 	}
 }
 
-// Contract: a managed sign-in keeps its Chrome stages and ignores the
-// ordinary Claude login phases.
-func TestManagedReloginIgnoresOrdinaryClaudePhases(t *testing.T) {
+// Contract: each sign-in route accepts only its own progress bytes, before
+// any UI publication. Managed routes keep their Chrome stages; the reviewed
+// global Claude update takes only the ordinary login phases.
+func TestBrowserReloginStageRoutes(t *testing.T) {
+	chrome := []runner.OperationStage{runner.OperationChromeApprovalPending, runner.OperationChromeApprovalFinished}
+	ordinary := []runner.OperationStage{runner.OperationClaudeLoginRunning, runner.OperationClaudeLoginReturned}
+	for _, route := range []struct {
+		mode, scope string
+		want        []runner.OperationStage
+	}{
+		{"apply", browserSharedScope, chrome},
+		{"verify", browserSharedScope, chrome},
+		{browserApplyClaude, browserSharedScope, chrome},
+		{browserApplyClaude, browserGlobalScope, ordinary},
+		{"preview", browserGlobalScope, nil},
+		{"preview", browserSharedScope, nil},
+		{browserApplyPrepared, browserSharedScope, nil},
+		{browserSetup, browserSharedScope, nil},
+	} {
+		for stage := runner.OperationStage(0); stage <= 8; stage++ {
+			if got := browserReloginAcceptsStage(route.mode, route.scope, stage); got != slices.Contains(route.want, stage) {
+				t.Errorf("%s/%s accepts stage %d = %v", route.mode, route.scope, stage, got)
+			}
+		}
+	}
+}
+
+// Contract: the sign-in dispatch applies the route filter before publishing.
+// The bubble lets the test wait until every publication was queued.
+func TestBrowserReloginDispatchFiltersStages(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("the CLI browser login requires macOS")
 	}
-	updates, sent := make(chan func(), 4), make(chan struct{})
-	a := switchApp(t, func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
-		for _, stage := range []runner.OperationStage{runner.OperationClaudeLoginRunning, runner.OperationChromeApprovalPending, runner.OperationClaudeLoginReturned} {
-			req.OnOperationStage(stage)
+	synctest.Test(t, func(t *testing.T) {
+		updates := make(chan func(), 4)
+		a := switchApp(t, func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+			for _, stage := range []runner.OperationStage{runner.OperationClaudeLoginRunning, runner.OperationChromeApprovalPending, runner.OperationClaudeLoginReturned} {
+				req.OnOperationStage(stage)
+			}
+			<-ctx.Done()
+			return runner.ReadResult{}, ctx.Err()
+		})
+		t.Cleanup(a.Close)
+		a.Publish = func(update func()) { updates <- update }
+		a.managementSection = managementAccount
+		a.ManagementTool = "claude"
+		a.ManagementAccount = "claude/side"
+		a.managementReloginGuide = true
+		a.managementOrigin = reloginGuidePrefix + "claude/side"
+		a.startBrowserRelogin(Account{Tool: "claude", Name: "side"}, "verify")
+		synctest.Wait()
+		if len(updates) != 1 {
+			t.Fatalf("published %d stages, want only the managed Chrome stage", len(updates))
 		}
-		close(sent)
-		<-ctx.Done()
-		return runner.ReadResult{}, ctx.Err()
+		(<-updates)()
+		if state := a.browserRelogin; state == nil || state.stage != runner.OperationChromeApprovalPending {
+			t.Fatalf("managed stage = %+v", state)
+		}
 	})
-	t.Cleanup(a.Close)
-	a.Publish = func(update func()) { updates <- update }
-	a.managementSection = managementAccount
-	a.ManagementTool = "claude"
-	a.ManagementAccount = "claude/side"
-	a.managementReloginGuide = true
-	a.managementOrigin = reloginGuidePrefix + "claude/side"
-	a.startBrowserRelogin(Account{Tool: "claude", Name: "side"}, "verify")
-	select {
-	case <-sent:
-	case <-time.After(3 * time.Second):
-		t.Fatal("the managed sign-in did not start")
-	}
-	receiveUpdate(t, updates)()
-	time.Sleep(50 * time.Millisecond)
-	if state := a.browserRelogin; len(updates) != 0 || state == nil || state.stage != runner.OperationChromeApprovalPending {
-		t.Fatalf("managed stage = %+v, extra publications = %d", state, len(updates))
-	}
 }
 
 // MyGo publishes synchronously on its main thread. A quit on that thread
@@ -1468,17 +1495,6 @@ func (j *globalClaudeJourney) apply() runner.ReadRequest {
 	return req
 }
 
-// ignored delivers a byte the route rejects before any UI publication.
-func (j *globalClaudeJourney) ignored(req runner.ReadRequest, stage runner.OperationStage) {
-	j.t.Helper()
-	req.OnOperationStage(stage)
-	time.Sleep(50 * time.Millisecond)
-	if len(j.updates) != 0 {
-		j.t.Fatalf("stage %d from another route reached the UI", stage)
-	}
-	j.view.Frame()
-}
-
 // stage delivers one CLI progress byte and its UI publication.
 func (j *globalClaudeJourney) stage(req runner.ReadRequest, stage runner.OperationStage) {
 	j.t.Helper()
@@ -1487,8 +1503,9 @@ func (j *globalClaudeJourney) stage(req runner.ReadRequest, stage runner.Operati
 }
 
 // Contract: the global Claude update shows the CLI's ordinary login phases in
-// order, ignores managed Chrome bytes, a regressing phase and stale delivery
-// after its result, and claims no Chrome window or approval.
+// order, ignores a regressing phase and stale delivery after Cancel or its
+// result, and claims no Chrome window or approval. The route filter has its
+// own test.
 func TestOrdinaryClaudeReloginPhasesInOverview(t *testing.T) {
 	running, checking := "reloginGlobalClaudeSigningIn", "reloginGlobalClaudeCheckingLogin"
 	shows := func(j *globalClaudeJourney, want string) {
@@ -1506,8 +1523,6 @@ func TestOrdinaryClaudeReloginPhasesInOverview(t *testing.T) {
 		j := newGlobalClaudeJourney(t)
 		j.review(globalClaudePreview("true"))
 		req := j.apply()
-		shows(j, "reloginGlobalClaudeUpdating")
-		j.ignored(req, runner.OperationChromeApprovalPending)
 		shows(j, "reloginGlobalClaudeUpdating")
 		j.stage(req, runner.OperationClaudeLoginRunning)
 		shows(j, running)

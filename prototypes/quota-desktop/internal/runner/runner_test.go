@@ -122,16 +122,11 @@ func TestRunnerProcess(t *testing.T) {
 				os.Exit(2)
 			}
 			stage := os.NewFile(3, "stages")
-			_, _ = stage.Write([]byte{1, 2})
+			// Every known byte, then an unknown one that ends the stream.
+			_, _ = stage.Write([]byte{1, 2, 3, 4, 5, 6, 9, 1})
 			_ = stage.Close()
 		}
 		fmt.Fprint(os.Stderr, "private diagnostic", string([]byte{1, 2}))
-		fmt.Fprint(os.Stdout, `{"ok":true}`)
-	case "login-stages":
-		// An unknown byte ends the stream; later bytes are not read.
-		stage := os.NewFile(3, "stages")
-		_, _ = stage.Write([]byte{3, 4, 5, 6, 9, 1})
-		_ = stage.Close()
 		fmt.Fprint(os.Stdout, `{"ok":true}`)
 	case "small":
 		fmt.Fprint(os.Stdout, "safe output")
@@ -215,7 +210,7 @@ func TestSwitchCommandRetainsOutcomeWithoutReadCancellation(t *testing.T) {
 		name string
 		code int
 		fail bool
-	}{{"operation-stages", 0, false}, {"login-stages", 0, false}, {"failure-json", 10, false}, {"large", 0, true}, {"cwd", 0, false}, {"cancel", -1, true}} {
+	}{{"operation-stages", 0, false}, {"failure-json", 10, false}, {"large", 0, true}, {"cwd", 0, false}, {"cancel", -1, true}} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -230,15 +225,14 @@ func TestSwitchCommandRetainsOutcomeWithoutReadCancellation(t *testing.T) {
 			if test.name == "operation-stages" {
 				var wantStages []OperationStage
 				if runtime.GOOS != "windows" {
-					wantStages = []OperationStage{CodexTurnWaiting, CodexTurnChecked}
+					wantStages = []OperationStage{
+						CodexTurnWaiting, CodexTurnChecked, OperationChromeApprovalPending, OperationChromeApprovalFinished,
+						OperationClaudeLoginRunning, OperationClaudeLoginReturned,
+					}
 				}
 				if !result.Warning || string(result.Stdout) != `{"ok":true}` || !slices.Equal(stages, wantStages) {
 					t.Fatalf("stage channel or output separation: stages=%v result=%v", stages, result)
 				}
-			}
-			want := []OperationStage{OperationChromeApprovalPending, OperationChromeApprovalFinished, OperationClaudeLoginRunning, OperationClaudeLoginReturned}
-			if test.name == "login-stages" && runtime.GOOS != "windows" && !slices.Equal(stages, want) {
-				t.Fatalf("login stages = %v, want %v", stages, want)
 			}
 			if (err != nil) != test.fail || result.ExitCode != test.code {
 				t.Fatalf("code=%d err=%v", result.ExitCode, err)

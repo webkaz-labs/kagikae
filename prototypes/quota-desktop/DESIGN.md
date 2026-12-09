@@ -554,6 +554,14 @@ Acceptance checks:
   verified ordinary reminder or when browser re-login is unavailable. Otherwise
   put it under **Other sign-in options**. Copying writes the command to the
   clipboard. The CLI checks the active account when the user runs it.
+  When the verified ordinary reminder applies, the Overview panel's review
+  uses `--scope global --dry-run --json` for that account instead of
+  shared-config. It offers **Continue in Chrome** only for a matching global
+  preview with a Chrome review identifier and `apply_supported: true`, then
+  applies with the same account and scope. Only a matching `status: "applied"`
+  reports the login as saved; the panel claims neither a later sign-in
+  deadline nor use by open sessions. Without that preview the command copy
+  remains the route.
   Codex can also verify a temporary login. The app keeps a browser operation
   tied to the displayed account when Chrome takes focus.
   Cancel signals the CLI and waits for its result. The CLI rechecks the

@@ -72,11 +72,13 @@ type Account struct {
 	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at"`
 	Usage                  *Reading                `json:"usage"`
 
-	QuotaHistory           quotaOverviewHistory `json:"quota_history,omitempty"`
-	QuotaPreviousPeriods   quotaPreviousPeriods `json:"quota_previous_periods,omitempty"`
-	QuotaGeneration        quotaRecordTime      `json:"quota_generation,omitzero"`
-	rememberedPeriods      []rememberedQuotaPeriod
-	quotaRefreshProjection bool
+	QuotaHistory         quotaOverviewHistory `json:"quota_history,omitempty"`
+	QuotaPreviousPeriods quotaPreviousPeriods `json:"quota_previous_periods,omitzero"`
+
+	QuotaPreviousPeriodsProjected bool            `json:"quota_previous_periods_projected,omitempty"`
+	QuotaGeneration               quotaRecordTime `json:"quota_generation,omitzero"`
+	rememberedPeriods             []rememberedQuotaPeriod
+	quotaRefreshProjection        bool
 }
 
 // A scheduled watch checks the managed server every ten minutes. Allow one

@@ -126,7 +126,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 		name, _, _ := strings.Cut(value, "=")
 		return strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeStatuslineLineageEnv) ||
 			strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, ordinaryClaudeDeadlineEnv) ||
-			strings.EqualFold(name, claudeStatuslineHistoryEnv)
+			strings.EqualFold(name, claudeStatuslineHistoryEnv) || strings.EqualFold(name, quotaPreviousProjectionEnv)
 	})
 	cachedAccountRead := slices.Equal(request.Args, []string{"ls", "account", "--cached-only", "--json"})
 	if cachedAccountRead || slices.Equal(request.Args, []string{"ls", "account", "--json"}) {
@@ -134,7 +134,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	}
 	if len(request.Args) >= 2 && request.Args[0] == "ls" && request.Args[1] == "account" {
 		cmd.Env = append(cmd.Env, localUsageRecordedAtEnv, lsGlobalSelectionEnv, separateSharedClaudeEnv, quotaPastWindowsEnv, quotaAppServerReceiptEnv+"=1",
-			quotaOverviewHistoryEnv+"=1", claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1", claudeStatuslineHistoryEnv+"=1")
+			quotaOverviewHistoryEnv+"=1", quotaPreviousProjectionEnv+"=1", claudeStatuslineLineageEnv+"=1", claudePreviousVerifiedEnv+"=1", claudeStatuslineHistoryEnv+"=1")
 	}
 	if slices.Equal(request.Args, []string{"sessions", "codex", "--json"}) {
 		cmd.Env = append(cmd.Env, sessionsParentThreadIDEnv)

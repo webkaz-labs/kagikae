@@ -34,6 +34,10 @@ type quotaAccountView struct {
 	RecordedAt          time.Time                   `json:"recorded_at,omitzero"`
 	FileUpdatedAt       time.Time                   `json:"file_updated_at,omitzero"`
 	Windows             []quotaAccountWindow        `json:"windows"`
+
+	QuotaGeneration               string                `json:"quota_generation,omitempty"`
+	QuotaPreviousPeriods          []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
+	QuotaPreviousPeriodsProjected bool                  `json:"quota_previous_periods_projected,omitempty"`
 }
 
 type quotaAccountWindow struct {
@@ -88,17 +92,41 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 	st, _ := app.loadState()
 	ctx = secret.WithReadCache(ctx)
 	cache, _ := app.loadDisplayUsageCache(ctx)
+	var previousCache usageCache
+	projectPrevious := !forPick && tool == constants.ToolClaude && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
+	if projectPrevious {
+		previousCache.Entries = slices.Clone(cache.Entries)
+	}
 	owners := &sharedUsageOwners{matchRecords: true}
 	views, _ := app.projectQuotaLocalUsage(ctx, captured, st, app.Now().UTC(), &cache, owners, nil, configuredClaudeUsageMode(tool))
 	credentials := app.capturedCredentialStates(ctx, captured)
 	report.EvaluatedAt = app.Now().UTC()
+	var history map[quotaHistoryOwner][2]quotaPreviousPeriod
+	if projectPrevious {
+		stored, err := readQuotaHistory(app.quotaHistoryFile(), report.EvaluatedAt)
+		projectPrevious = err == nil
+		if projectPrevious {
+			history = previousClaudePeriods(stored.Samples, report.EvaluatedAt)
+		}
+	}
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
 		view := views[key]
 		if !forPick {
 			view = view.forQuotaList(report.EvaluatedAt)
 		}
-		report.Accounts = append(report.Accounts, newQuotaAccountView(acc, view, credentials[key], report.EvaluatedAt))
+		row := newQuotaAccountView(acc, view, credentials[key], report.EvaluatedAt)
+		if projectPrevious && !acc.CapturedAt.IsZero() && !acc.CapturedAt.After(report.EvaluatedAt) {
+			generation := accountGeneration(acc.CapturedAt)
+			periods := withClaudePreviousPeriods(history[quotaHistoryOwner{key, generation}], previousCache.previousClaudePeriods(acc, report.EvaluatedAt), report.EvaluatedAt)
+			usage := &usageJSON{Conflicts: row.Conflicts, StatuslineFallback: row.StatuslineFallback}
+			for _, window := range row.Windows {
+				usage.Windows = append(usage.Windows, usagelimit.Window{ID: window.ID})
+			}
+			row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, views[key].statuslineResets, usage, report.EvaluatedAt, false, true)
+			row.QuotaGeneration, row.QuotaPreviousPeriodsProjected = generation, true
+		}
+		report.Accounts = append(report.Accounts, row)
 	}
 	return report, ctx.Err()
 }

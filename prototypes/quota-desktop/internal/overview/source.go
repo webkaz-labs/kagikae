@@ -97,7 +97,7 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 			}
 			u.validateRecordTime(a.Tool, now)
 		}
-		a.QuotaPreviousPeriods = a.QuotaPreviousPeriods.checked(a.Tool, a.QuotaGeneration.Time, a.Usage, now)
+		a.QuotaPreviousPeriods = a.QuotaPreviousPeriods.checked(a.Tool, a.QuotaGeneration.Time, a.Usage, now, a.QuotaPreviousPeriodsProjected)
 	}
 	result := accountResult{accounts: report.Accounts, isolatedSelections: isolated}
 	if len(report.Shared) != 0 {

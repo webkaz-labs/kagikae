@@ -42,6 +42,9 @@ func finishAccountQuota(items []accountItem, now time.Time) {
 		items[i].QuotaPreviousPeriods = slices.DeleteFunc(items[i].QuotaPreviousPeriods, func(period quotaPreviousPeriod) bool {
 			return !period.usableAt(now)
 		})
+		if len(items[i].QuotaPreviousPeriods) == 0 && !items[i].QuotaPreviousPeriodsProjected {
+			items[i].QuotaPreviousPeriods = nil
+		}
 	}
 }
 

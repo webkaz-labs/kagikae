@@ -189,7 +189,8 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	collector.reportForecastTrend = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaForecastTrendEnv) == "1"
 	reportOverviewHistory := mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
 	normalOverview := mode.includeLocalUsage && !mode.codexLiveFile && mode.codexSharedFile == ""
-	reportPreviousPeriods := normalOverview && (opts.Format != formatJSON || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1")
+	projectPrevious := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
+	reportPreviousPeriods := normalOverview && (opts.Format != formatJSON || projectPrevious || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1")
 	collector.replayManagedCodex = normalOverview
 	selectedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaSelectedCodexFileEnv) == "1"
 	managedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaManagedCodexFileEnv) == "1"
@@ -231,7 +232,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	}
 	addDisplayEvidence := func(report *quotaSnapshot) {
 		if reportPreviousPeriods {
-			report.addPreviousClaudePeriods(history.Samples, opts.Format != formatJSON)
+			report.addPreviousClaudePeriods(history.Samples, opts.Format != formatJSON, projectPrevious)
 		}
 		if reportOverviewHistory && !report.clockReversed {
 			report.addOverviewHistory(history.Samples)
@@ -340,7 +341,8 @@ func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-
 	ctx = withHumanQuotaOutput(ctx, opts)
 	var owners sharedUsageOwners
 	reportOverviewHistory := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1"
-	reportPreviousPeriods := opts.Format != formatJSON || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1"
+	projectPrevious := opts.Format == formatJSON && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
+	reportPreviousPeriods := opts.Format != formatJSON || projectPrevious || app.Env.Getenv(constants.QuotaPreviousPeriodsEnv) == "1"
 	project := func() (quotaSnapshot, error) {
 		report, err := app.localQuotaSnapshot(ctx, &owners)
 		if err == nil && (reportPreviousPeriods || reportOverviewHistory) {
@@ -349,7 +351,7 @@ func runLocalQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-
 				history.Samples = nil
 			}
 			if reportPreviousPeriods {
-				report.addPreviousClaudePeriods(history.Samples, opts.Format != formatJSON)
+				report.addPreviousClaudePeriods(history.Samples, opts.Format != formatJSON, projectPrevious && historyErr == nil)
 			}
 			if reportOverviewHistory && !report.clockReversed {
 				report.addOverviewHistory(history.Samples)

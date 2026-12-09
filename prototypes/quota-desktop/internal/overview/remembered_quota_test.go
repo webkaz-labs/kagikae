@@ -24,12 +24,14 @@ func TestCLISelectedClaudePeriodShowsPreviousUntilReset(t *testing.T) {
 	primary := fmt.Sprintf(`,"usage":{"source":"local","observed_at":%q,"observation":{"delivery":"local_file","time_basis":"unknown"},"windows":[{"id":"seven_day","minutes":10080,"used_percent":34,"resets_at":%q}]}`,
 		now.Add(-3*time.Minute).Format(time.RFC3339), now.Add(48*time.Hour).Format(time.RFC3339))
 	for _, tc := range []struct {
-		name, usage string
-		watch       bool
+		name, usage      string
+		watch, projected bool
 	}{
-		{"saved with a primary window", primary, false},
-		{"watch with a primary window", primary, true},
-		{"watch with only previous evidence", "", true},
+		{"saved with a primary window", primary, false, false},
+		{"watch with a primary window", primary, true, false},
+		{"watch with only previous evidence", "", true, false},
+		{"projected saved reading with an independent primary window", primary, false, true},
+		{"projected watch with only previous evidence", "", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
@@ -42,8 +44,12 @@ func TestCLISelectedClaudePeriodShowsPreviousUntilReset(t *testing.T) {
 			if tc.usage != "" {
 				history += "," + weeklyTrend
 			}
+			fields := tc.usage
+			if tc.projected {
+				fields += `,"quota_previous_periods_projected":true`
+			}
 			raw := fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"quota_generation":%q,"state":"unavailable","forecasts":[],"quota_history":[%s],"quota_previous_periods":[%s]%s}]}`,
-				now.Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339), history, evidence, tc.usage)
+				now.Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339), history, evidence, fields)
 			if tc.watch {
 				snapshot, err := decodeQuota(raw)
 				if err != nil || !snapshot.validLocalOnly() {
@@ -149,7 +155,7 @@ func TestNewClaudeHistoryWithoutResetSupersedesPreviousPeriod(t *testing.T) {
 	a.live, a.managementCLI = true, true
 	a.Now = func() time.Time { return now }
 	a.Accounts = nil
-	apply := func(evidence string) {
+	apply := func(t *testing.T, evidence string) {
 		t.Helper()
 		raw := fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"quota_generation":%q,"state":"unavailable","forecasts":[]%s}]}`,
 			now.Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339), evidence)
@@ -159,18 +165,30 @@ func TestNewClaudeHistoryWithoutResetSupersedesPreviousPeriod(t *testing.T) {
 		}
 		a.applyQuota(snapshot)
 	}
-	apply(fmt.Sprintf(`,"quota_previous_periods":[{"window":{"id":"five_hour","minutes":300,"used_percent":42,"resets_at":%q},"observed_at":%q}]`,
-		now.Add(time.Hour).Format(time.RFC3339), now.Add(-24*time.Minute).Format(time.RFC3339)))
-	if got, ok := a.Accounts[0].rememberedPeriod("five_hour"); !ok || got.Used != 42 {
-		t.Fatalf("previous period missing before the new reading: %+v", got)
-	}
-	apply(fmt.Sprintf(`,"quota_history":[{"id":"five_hour","minutes":300,"state":"missing_reset","trend":[{"observed_at":%q,"used_percent":13}]}]`,
-		now.Add(-time.Minute).Format(time.RFC3339)))
-	if got, ok := a.Accounts[0].rememberedPeriod("five_hour"); ok || len(a.Accounts[0].QuotaHistory) != 1 {
-		t.Fatalf("new percentage without a reset must remain in history only: %+v, %+v", got, a.Accounts[0].QuotaHistory)
+	initial := fmt.Sprintf(`,"quota_previous_periods":[{"window":{"id":"five_hour","minutes":300,"used_percent":42,"resets_at":%q},"observed_at":%q}]`,
+		now.Add(time.Hour).Format(time.RFC3339), now.Add(-24*time.Minute).Format(time.RFC3339))
+	history := fmt.Sprintf(`,"quota_history":[{"id":"five_hour","minutes":300,"state":"missing_reset","trend":[{"observed_at":%q,"used_percent":13}]}]`,
+		now.Add(-time.Minute).Format(time.RFC3339))
+	for _, tc := range []struct {
+		name, evidence string
+	}{
+		{"legacy history", history},
+		{"cleared reset from CLI without forecast history", fmt.Sprintf(`,"quota_previous_periods_projected":true,"quota_previous_periods":[{"window":{"id":"five_hour","minutes":300,"used_percent":13},"observed_at":%q}]`, now.Add(-time.Minute).Format(time.RFC3339))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a.Accounts = nil
+			apply(t, initial)
+			if got, ok := a.Accounts[0].rememberedPeriod("five_hour"); !ok || got.Used != 42 {
+				t.Fatalf("previous period missing before the new reading: %+v", got)
+			}
+			apply(t, tc.evidence)
+			if got, ok := a.Accounts[0].rememberedPeriod("five_hour"); ok || len(a.limitEvents(now)) != 0 {
+				t.Fatalf("new percentage without a reset revived older evidence or became current: %+v, %+v", got, a.Accounts[0])
+			}
+		})
 	}
 	reset := now.Add(time.Hour)
-	apply(fmt.Sprintf(`,"quota_history":[{"id":"five_hour","minutes":300,"state":"insufficient_history","resets_at":%q,"trend":[{"observed_at":%q,"used_percent":13}]}]`,
+	apply(t, fmt.Sprintf(`,"quota_history":[{"id":"five_hour","minutes":300,"state":"insufficient_history","resets_at":%q,"trend":[{"observed_at":%q,"used_percent":13}]}]`,
 		reset.Format(time.RFC3339), now.Format(time.RFC3339)))
 	if got, ok := a.Accounts[0].rememberedPeriod("five_hour"); !ok || got.Used != 13 || !got.ResetsAt.Equal(reset) {
 		t.Fatalf("older CLI history with a known reset must remain visible: %+v", got)
@@ -208,13 +226,16 @@ func TestCLIElapsedResetPreservesIndependentClaudePeriod(t *testing.T) {
 		{"elapsed weekly reset beside a closed conflict", `,"quota_previous_periods":[` + elapsed + `]`, closedConflict, 42, true},
 		{"elapsed weekly reset beside an older five-hour replay", `,"quota_previous_periods":[` + elapsed + `]`, olderShortReplay, 42, true},
 		{"elapsed weekly reset with newer same-window evidence", `,"quota_previous_periods":[` + elapsed + `]`, historyAt(now.Add(-10 * time.Minute)), 79, false},
+		{"projected reset uses the CLI choice", `,"quota_previous_periods_projected":true,"quota_previous_periods":[` + elapsed + `]`, historyAt(now.Add(-10 * time.Minute)), 42, true},
+		{"projected empty keeps an independent earlier callback", `,"quota_previous_periods_projected":true,"quota_previous_periods":[]`, historyAt(now.Add(-10 * time.Minute)), 42, false},
+		{"invalid projection keeps legacy fallback", `,"quota_previous_periods_projected":true,"quota_previous_periods":[{}]`, historyAt(now.Add(-10 * time.Minute)), 79, false},
 		{"only the other window selected", `,"quota_previous_periods":[` + short + `]`, historyAt(observed), 42, false},
 		{"older CLI", "", historyAt(observed), 42, false},
 		{"null fallback", `,"quota_previous_periods":null`, historyAt(observed), 42, false},
 		{"malformed fallback", `,"quota_previous_periods":[{}]`, historyAt(observed), 42, false},
 	} {
 		sources := []string{"saved"}
-		if tc.supplemental == closedConflict {
+		if tc.supplemental == closedConflict || strings.Contains(tc.selection, `"quota_previous_periods_projected"`) {
 			sources = append(sources, "watch")
 		}
 		for _, source := range sources {

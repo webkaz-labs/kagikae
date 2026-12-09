@@ -287,7 +287,8 @@ Acceptance checks:
   by a later partial response. Keep its original time and use the previous
   treatment until its reset. A verified elapsed reset replaces older readings
   for the same period. A newer observation for that period takes precedence.
-  A period without a CLI selection can still use locally projected history.
+  Use a legacy history projection if the CLI has not reconciled the stored
+  evidence for the missing period.
   Each window uses a continuous bar. Choose Monochrome
   or Color after selecting a quota target. Color follows the menu bar's own
   appearance and uses the overview's quota colors. The logo mirrors current
@@ -924,13 +925,15 @@ Account-owned Claude statusline windows carry recorded resets through the first
 overview load. A disputed period keeps the current meter unknown. Show an
 available pre-conflict callback with its original receipt time in details and
 tooltips. Codex meters use the periods present in the reading.
-For a missing Claude window, prefer the CLI's previous period for that window.
-When the CLI supplies none, look for a previous period from the same
-registration in local history. Use the original reset
-date, a clock with the saved measurement while that date is in the future, and
-the reset mark and empty track after it passes. A new measurement of the same
-window takes over. Keep remembered evidence out of current capacity, refresh
-eligibility and forecasts. The account detail identifies its original time.
+For a missing Claude window, use the CLI's selection from the registration's
+stored evidence. A newer stored measurement with an unknown reset rules out
+older reset evidence for that window. If the CLI cannot supply that projection,
+use the legacy local history. Keep a callback already accepted for the same
+registration when the CLI no longer has it and no newer evidence supersedes it.
+Use the original reset date, a clock with the saved measurement while that date
+is in the future, and the reset mark and empty track after it passes. Keep
+remembered evidence out of current capacity, refresh eligibility and forecasts.
+The account detail identifies its original time.
 Foreground refresh continues to revalidate elapsed resets. An estimate can
 return when the watch publishes a new eligible sample. If a later projection loses those readings,
 retain at most one independent, collapsed previous-overview snapshot containing

@@ -98,8 +98,10 @@ type quotaAccount struct {
 	Forecasts              []Forecast              `json:"forecasts"`
 
 	QuotaHistory         quotaOverviewHistory `json:"quota_history,omitempty"`
-	QuotaPreviousPeriods quotaPreviousPeriods `json:"quota_previous_periods,omitempty"`
+	QuotaPreviousPeriods quotaPreviousPeriods `json:"quota_previous_periods,omitzero"`
 	QuotaGeneration      quotaRecordTime      `json:"quota_generation,omitzero"`
+
+	QuotaPreviousPeriodsProjected bool `json:"quota_previous_periods_projected,omitempty"`
 }
 type quotaSnapshot struct {
 	Phase             string               `json:"phase,omitempty"`
@@ -289,7 +291,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			}
 			u.validateRecordTime(a.Tool, recordTimeLimit)
 		}
-		a.QuotaPreviousPeriods = a.QuotaPreviousPeriods.checked(a.Tool, a.QuotaGeneration.Time, a.Usage, recordTimeLimit)
+		a.QuotaPreviousPeriods = a.QuotaPreviousPeriods.checked(a.Tool, a.QuotaGeneration.Time, a.Usage, recordTimeLimit, a.QuotaPreviousPeriodsProjected)
 		forecastSeen := map[string]bool{}
 		for _, f := range a.Forecasts {
 			key := windowKey(f.ID, f.Minutes)

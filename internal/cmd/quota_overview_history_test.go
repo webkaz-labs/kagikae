@@ -100,7 +100,7 @@ func TestClaudeVerifiedSiblingAcrossQuotaReads(t *testing.T) {
 				if err != nil || len(report.Accounts) != 1 {
 					t.Fatalf("watch rows=%d error=%v", len(report.Accounts), err)
 				}
-				report.addPreviousClaudePeriods(samples, false)
+				report.addPreviousClaudePeriods(samples, false, false)
 				row := report.Accounts[0]
 				return accountItem{Usage: row.Usage, QuotaPreviousPeriods: row.QuotaPreviousPeriods, QuotaGeneration: row.QuotaGeneration}, points
 			}
@@ -805,7 +805,8 @@ func TestCachedOverviewProjectsBoundedHistoryWithoutSampling(t *testing.T) {
 	_, legacy := captureStdout(t, func() int {
 		return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks, nil)
 	})
-	if !strings.Contains(legacy, `"quota_history"`) || strings.Contains(legacy, `"quota_previous_periods"`) {
+	if !strings.Contains(legacy, `"quota_history"`) || strings.Contains(legacy, `"quota_previous_periods"`) ||
+		strings.Contains(legacy, `"quota_previous_periods_projected"`) {
 		t.Fatalf("legacy overview consumer received new wire fields: %s", legacy)
 	}
 	env[constants.QuotaPreviousPeriodsEnv] = "1"
@@ -815,8 +816,53 @@ func TestCachedOverviewProjectsBoundedHistoryWithoutSampling(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(raw), "\n")
 	if code != constants.ExitOK || json.Unmarshal([]byte(lines[len(lines)-1]), &snapshot) != nil ||
 		len(snapshot.Accounts) != 2 || !slices.Equal(snapshot.Accounts[0].QuotaPreviousPeriods, wantPrevious) ||
-		snapshot.Accounts[0].Usage != nil || len(snapshot.Accounts[0].Forecasts) != 0 {
+		strings.Contains(raw, `"quota_previous_periods_projected"`) || snapshot.Accounts[0].Usage != nil || len(snapshot.Accounts[0].Forecasts) != 0 {
 		t.Fatalf("provider watch lost or promoted the supplemental period: %s", raw)
+	}
+	env[constants.QuotaPreviousProjectionEnv] = "1"
+	env[constants.QuotaRefreshProjectionEnv] = "1"
+	env[constants.QuotaRefreshGapsEnv] = "1"
+	for _, entry := range []struct {
+		name string
+		run  func() int
+	}{
+		{"saved inventory", func() int { return runLsAccountWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, true) }},
+		{"quota list", func() int {
+			return runQuotaAccountView(t.Context(), app, commonOpts{Format: formatJSON}, "claude", false, false)
+		}},
+		{"local watch", func() int { return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks, nil) }},
+		{"provider watch refresh", func() int {
+			ready := make(chan struct{}, 1)
+			ready <- struct{}{}
+			close(ready)
+			return runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, make(chan time.Time),
+				quotaFlags{includeLocalUsage: true}, &quotaRefreshInput{ready: ready})
+		}},
+	} {
+		t.Run(entry.name, func(t *testing.T) {
+			code, raw := captureStdout(t, entry.run)
+			payload := strings.TrimSpace(raw)
+			refresh := entry.name == "provider watch refresh"
+			if refresh {
+				payload = payload[strings.LastIndexByte(payload, '\n')+1:]
+			}
+			var report struct {
+				accountsReport
+				RefreshProjection bool `json:"refresh_projection"`
+			}
+			if code != constants.ExitOK || json.Unmarshal([]byte(payload), &report) != nil || len(report.Accounts) != 2 ||
+				report.RefreshProjection != refresh ||
+				!report.Accounts[0].QuotaPreviousPeriodsProjected || !slices.Equal(report.Accounts[0].QuotaPreviousPeriods, wantPrevious) ||
+				!report.Accounts[1].QuotaPreviousPeriodsProjected || report.Accounts[1].QuotaPreviousPeriods == nil || len(report.Accounts[1].QuotaPreviousPeriods) != 0 {
+				t.Fatalf("projection lost the history selection or omitted the explicit empty result for a recaptured account: %s", raw)
+			}
+		})
+	}
+	_, picked := captureStdout(t, func() int {
+		return runQuotaAccountView(t.Context(), app, commonOpts{Format: formatJSON}, "claude", true, true)
+	})
+	if strings.Contains(picked, `"quota_previous_periods"`) || strings.Contains(picked, `"quota_previous_periods_projected"`) {
+		t.Fatalf("display evidence leaked into pick: %s", picked)
 	}
 	_, opened := captureStdout(t, func() int { printSubscriptionUsage(refreshed, now, false, false); return 0 })
 	_, resetOutput := captureStdout(t, func() int {
@@ -851,19 +897,19 @@ func TestMissingPreviousClaudePeriodsDefersToCurrentEvidence(t *testing.T) {
 		{"both present", usageJSON{Windows: []usagelimit.Window{short, weekly}}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := missingPreviousClaudePeriods(prior, nil, &tc.usage, now, true); !slices.Equal(got, tc.want) {
+			if got := missingPreviousClaudePeriods(prior, nil, &tc.usage, now, true, false); !slices.Equal(got, tc.want) {
 				t.Fatalf("got %+v, want %+v", got, tc.want)
 			}
 		})
 	}
 	conflicted := &usageJSON{Conflicts: []usagelimit.WindowConflict{{ID: short.ID, ResetsAt: short.ResetsAt}}}
-	if got := missingPreviousClaudePeriods(prior, nil, conflicted, now, false); !slices.Equal(got, prior[1:]) {
+	if got := missingPreviousClaudePeriods(prior, nil, conflicted, now, false, false); !slices.Equal(got, prior[1:]) {
 		t.Fatalf("JSON must keep the conflict separate from the visible previous periods: %+v", got)
 	}
 	_, rendered := captureStdout(t, func() int {
 		printSubscriptionUsage([]accountItem{{
 			Tool: constants.ToolClaude, Account: "main", Usage: conflicted,
-			QuotaPreviousPeriods: missingPreviousClaudePeriods(prior, nil, conflicted, now, true),
+			QuotaPreviousPeriods: missingPreviousClaudePeriods(prior, nil, conflicted, now, true, false),
 		}}, now, false, false)
 		return 0
 	})
@@ -895,22 +941,27 @@ func TestPreviousClaudePeriodDoesNotReviveAnOlderReset(t *testing.T) {
 	newer.At = now.Add(-time.Minute)
 	newer.Window.ResetsAt = time.Time{}
 	for _, tc := range []struct {
-		name     string
-		samples  []quotaHistorySample
-		reversed bool
-		want     int
+		name                string
+		samples             []quotaHistorySample
+		reversed, projected bool
+		want                int
 	}{
-		{"dated observation", []quotaHistorySample{sample}, false, 1},
-		{"new reset unknown", []quotaHistorySample{sample, newer}, false, 0},
-		{"clock reversed with reading unavailable", []quotaHistorySample{sample}, true, 0},
+		{"dated observation", []quotaHistorySample{sample}, false, false, 1},
+		{"new reset unknown", []quotaHistorySample{sample, newer}, false, false, 0},
+		{"new reset unknown carries its own observation", []quotaHistorySample{sample, newer}, false, true, 1},
+		{"clock reversed with reading unavailable", []quotaHistorySample{sample}, true, true, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			report := quotaSnapshot{ObservedAt: now, clockReversed: tc.reversed, Accounts: []quotaAccount{{
 				Tool: constants.ToolClaude, Account: "main", generation: generation, State: constants.QuotaUnavailable,
 			}}}
-			report.addPreviousClaudePeriods(tc.samples, false)
-			if periods := report.Accounts[0].QuotaPreviousPeriods; len(periods) != tc.want {
-				t.Fatalf("unexpected previous periods: %+v", periods)
+			report.addPreviousClaudePeriods(tc.samples, false, tc.projected)
+			row := report.Accounts[0]
+			if len(row.QuotaPreviousPeriods) != tc.want || row.QuotaPreviousPeriodsProjected != (tc.projected && !tc.reversed) {
+				t.Fatalf("unexpected previous period projection: %+v", row)
+			}
+			if row.QuotaPreviousPeriodsProjected && row.QuotaPreviousPeriods[0] != (quotaPreviousPeriod{Window: newer.Window, ObservedAt: newer.At}) {
+				t.Fatalf("the newer unknown reset lost its observation: %+v", row.QuotaPreviousPeriods[0])
 			}
 		})
 	}

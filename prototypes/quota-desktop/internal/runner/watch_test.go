@@ -68,6 +68,7 @@ func TestMain(m *testing.M) {
 		}
 		if !slices.Equal(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" || os.Getenv("KAE_QUOTA_APP_SERVER_RECEIPT") != "1" ||
 			os.Getenv("KAE_LS_GLOBAL_SELECTION") != "1" || os.Getenv("KAE_QUOTA_OVERVIEW_HISTORY") != "1" ||
+			os.Getenv("KAE_QUOTA_PREVIOUS_PROJECTION") != "1" ||
 			os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != "1" || os.Getenv("KAE_CLAUDE_PREVIOUS_VERIFIED") != "1" ||
 			os.Getenv("KAE_CLAUDE_STATUSLINE_HISTORY") != "1" {
 			os.Exit(3)
@@ -123,7 +124,7 @@ func TestMain(m *testing.M) {
 			os.Getenv("KAE_CLAUDE_STATUSLINE_HISTORY") != lineage {
 			os.Exit(3)
 		}
-		if os.Getenv("KAE_QUOTA_PREVIOUS_PERIODS") != lineage {
+		if os.Getenv("KAE_QUOTA_PREVIOUS_PERIODS") != lineage || os.Getenv("KAE_QUOTA_PREVIOUS_PROJECTION") != lineage {
 			os.Exit(3)
 		}
 		gaps := ""
@@ -247,6 +248,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_QUOTA_MANAGED_CODEX_SERVER", "1")
 	t.Setenv("KAE_QUOTA_APP_SERVER_RECEIPT", "1")
 	t.Setenv("KAE_QUOTA_PREVIOUS_PERIODS", "inherited")
+	t.Setenv("KAE_QUOTA_PREVIOUS_PROJECTION", "inherited")
 	t.Setenv("KAE_QUOTA_SAVED_CREDENTIAL_REASON", "inherited")
 	t.Setenv("KAE_QUOTA_CLAUDE_STORE_REASON", "inherited")
 	t.Setenv("KAE_QUOTA_CLAUDE_REVISION_REASON", "inherited")

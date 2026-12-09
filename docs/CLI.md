@@ -3654,9 +3654,19 @@ reading for the same reset, labeled as previous. JSON supplies the open
 conflict for that period. Each previous period has
 a `window` and its original UTC
 `observed_at`. Show an elapsed reset as a reset state, including when its
-deadline had already passed at observation. An omitted window leaves the
-display client's history fallback available for that window. The previous
-percentage stays outside current quota, account picks and forecasts.
+deadline had already passed at observation. The previous percentage stays
+outside current quota, account picks and forecasts.
+
+`KAE_QUOTA_PREVIOUS_PROJECTION=1` requests the stored previous-period
+selection from account listings, `quota list --tool claude --json` and
+overview watches. A Claude row with `quota_previous_periods_projected: true`
+has reconciled its available history and saved readings for the capture in
+`quota_generation`. The array is empty when the CLI chose no stored period.
+An entry with a missing `resets_at` records a newer measurement with an
+unknown reset. It can supersede an older reset without displaying a previous
+percentage. Older CLI output and rows without a usable projection can still
+use client-side history. The client can retain a newer callback accepted on
+screen for the same registration when the CLI no longer has that evidence.
 
 `internal/usagelimit` supplies the shared estimator. Its input is the current
 watch run's successful responses plus an eligible recent chain from quota

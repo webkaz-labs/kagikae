@@ -298,7 +298,7 @@ func previousClaudePeriods(samples []quotaHistorySample, now time.Time) map[quot
 	return result
 }
 
-func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineResets []quotaPreviousPeriod, usage *usageJSON, now time.Time, human bool) []quotaPreviousPeriod {
+func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineResets []quotaPreviousPeriod, usage *usageJSON, now time.Time, human, projected bool) []quotaPreviousPeriod {
 	for _, statuslineReset := range statuslineResets {
 		if !statuslineReset.usableAt(now) || statuslineReset.Window.ResetsAt.After(now) {
 			continue
@@ -310,8 +310,11 @@ func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineRese
 	}
 	usage = usage.withCurrentStatuslineFallback(now)
 	var missing []quotaPreviousPeriod
+	if projected {
+		missing = []quotaPreviousPeriod{}
+	}
 	for _, period := range periods {
-		if period.ObservedAt.IsZero() || period.Window.ResetsAt.IsZero() {
+		if period.ObservedAt.IsZero() || !projected && period.Window.ResetsAt.IsZero() {
 			continue
 		}
 		id := period.Window.ID
@@ -358,26 +361,31 @@ func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountI
 	human, _ := ctx.Value(statuslineLineageKey{}).(bool)
 	var projected map[quotaHistoryOwner][]usagelimit.Forecast
 	var previous map[quotaHistoryOwner][2]quotaPreviousPeriod
+	historyRead := false
 	if includeForecasts || slices.ContainsFunc(captured, func(acc account.Account) bool { return acc.Tool == constants.ToolClaude }) {
 		if history, err := readQuotaHistory(app.quotaHistoryFile(), now); err == nil {
+			historyRead = true
 			if includeForecasts {
 				projected = overviewQuotaHistory(history.Samples, now)
 			}
 			previous = previousClaudePeriods(history.Samples, now)
 		}
 	}
+	projectedPrevious := !human && historyRead && app.Env.Getenv(constants.QuotaPreviousProjectionEnv) == "1"
 	for i, acc := range captured {
 		key := quotaHistoryOwner{toolAccount{acc.Tool, acc.Name}, accountGeneration(acc.CapturedAt)}
 		items[i].QuotaHistory = projected[key]
 		periods := withClaudePreviousPeriods(previous[key], cache.previousClaudePeriods(acc, now), now)
-		items[i].QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, usages[key.toolAccount].statuslineResets, items[i].Usage, now, human)
-		if includeGeneration || len(items[i].QuotaPreviousPeriods) > 0 {
+		items[i].QuotaPreviousPeriodsProjected = projectedPrevious && acc.Tool == constants.ToolClaude && key.generation != "" && !acc.CapturedAt.After(now)
+		items[i].QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, usages[key.toolAccount].statuslineResets,
+			items[i].Usage, now, human, items[i].QuotaPreviousPeriodsProjected)
+		if includeGeneration || items[i].QuotaPreviousPeriods != nil {
 			items[i].QuotaGeneration = key.generation
 		}
 	}
 }
 
-func (r *quotaSnapshot) addPreviousClaudePeriods(samples []quotaHistorySample, human bool) {
+func (r *quotaSnapshot) addPreviousClaudePeriods(samples []quotaHistorySample, human, projected bool) {
 	if r.clockReversed {
 		return
 	}
@@ -389,8 +397,9 @@ func (r *quotaSnapshot) addPreviousClaudePeriods(samples []quotaHistorySample, h
 		}
 		key := quotaHistoryOwner{toolAccount{row.Tool, row.Account}, row.generation}
 		periods := withClaudePreviousPeriods(previous[key], row.claudePreviousPeriods, r.ObservedAt)
-		row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, row.statuslineResets, row.Usage, r.ObservedAt, human)
-		if len(row.QuotaPreviousPeriods) > 0 {
+		row.QuotaPreviousPeriodsProjected = projected && row.Tool == constants.ToolClaude && row.generation != ""
+		row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, row.statuslineResets, row.Usage, r.ObservedAt, human, row.QuotaPreviousPeriodsProjected)
+		if row.QuotaPreviousPeriods != nil {
 			row.QuotaGeneration = row.generation
 		}
 	}

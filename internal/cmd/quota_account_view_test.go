@@ -2242,7 +2242,7 @@ func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 					t.Errorf("cached inventory lost the omitted window's elapsed reset: %+v, %v", items, err)
 				}
 				watch, err := app.localQuotaSnapshot(t.Context(), nil)
-				watch.addPreviousClaudePeriods(nil, false)
+				watch.addPreviousClaudePeriods(nil, false, false)
 				if err != nil || len(watch.Accounts) != 1 || !slices.Equal(watch.Accounts[0].QuotaPreviousPeriods, []quotaPreviousPeriod{wantReset}) ||
 					watch.Accounts[0].Usage != nil || len(watch.Accounts[0].Forecasts) != 0 {
 					t.Errorf("local watch lost or promoted the omitted window's elapsed reset: %+v, %v", watch, err)

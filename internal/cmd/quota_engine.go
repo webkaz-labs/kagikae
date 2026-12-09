@@ -704,6 +704,12 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			var storeFailure claudeStoreQuotaFailure
 			var status int
 			attempted := true
+			if probe.store == nil {
+				reading, ok, status, rejected = c.app.doUsageProbe(ctx, probe.prober, req, probeAt, checkLiveResponse)
+				if canonicalClaude && status == http.StatusUnauthorized && captureLease != nil {
+					probe.store = c.app.claudeStoreQuotaProbe(ctx, acc)
+				}
+			}
 			if probe.store != nil {
 				if claudeStoreDeadline.IsZero() {
 					claudeStoreDeadline = time.Now().Add(claudeStoreQuotaBudget)
@@ -712,10 +718,15 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 					}
 				}
 				storeContext, cancel := context.WithDeadline(ctx, claudeStoreDeadline)
-				reading, ok, attempted, storeFailure = probe.store.read(storeContext)
+				var started bool
+				reading, ok, started, storeFailure = probe.store.read(storeContext)
 				cancel()
-			} else {
-				reading, ok, status, rejected = c.app.doUsageProbe(ctx, probe.prober, req, probeAt, checkLiveResponse)
+				attempted = started || status == http.StatusUnauthorized
+				if ok && status == http.StatusUnauthorized {
+					scope = probe.store.scope
+					series = &quotaSeries{scope: scope, generation: generation, historyCutoff: probeAt, windows: map[quotaWindowKey][]usagelimit.Sample{}}
+					c.series[key] = series
+				}
 			}
 			if attempted {
 				c.attempts[key] = quotaAttempt{at: probeStart, generation: generation}
@@ -736,7 +747,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			if responseRejected || status == http.StatusUnauthorized {
 				c.discardQuotaContinuity(key)
 			}
-			if status == http.StatusUnauthorized {
+			if status == http.StatusUnauthorized && !ok {
 				row.RequestAuthentication = constants.QuotaRequestAuthRejected
 			}
 			completed := c.app.Now().UTC()
@@ -1616,6 +1627,14 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	savedChecked := be != nil
 	primary := credentialArtifactName(acc.Tool)
 	canonicalClaude := acc.Tool == constants.ToolClaude && canonicalClaudeQuotaCapture(acc)
+	if canonicalClaude && !shared && !baseline {
+		prior := c.series[toolAccount{acc.Tool, acc.Name}]
+		if prior != nil && prior.generation == accountGeneration(acc.CapturedAt) && prior.scope.endpoint == claudeStoreQuotaScope {
+			if store := c.app.claudeStoreQuotaProbe(ctx, acc); store != nil && store.scope == prior.scope {
+				return quotaProbe{prober: prober, store: store}
+			}
+		}
+	}
 	for _, name := range acc.ArtifactNames() {
 		if be == nil {
 			break

@@ -1431,6 +1431,7 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 		}
 		defer held.Release()
 	}
+	var savedRejected bool
 	for _, name := range acc.ArtifactNames() {
 		if be == nil {
 			break
@@ -1448,12 +1449,13 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 			continue
 		}
 		attempted = true
-		reading, got, _, _ := app.doUsageProbe(ctx, prober, req, now, nil)
+		reading, got, status, _ := app.doUsageProbe(ctx, prober, req, now, nil)
 		receivedAt := app.Now().UTC()
 		if receivedAt.Before(now) {
 			return usageView{}, false, false
 		}
 		if !got {
+			savedRejected = savedClaude && status == http.StatusUnauthorized
 			continue
 		}
 		fresh := usagelimit.Fresh(reading.Windows, receivedAt)
@@ -1467,7 +1469,7 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 			savedClaudeResponse: savedClaude && name == primary, claudeResponseWindows: reading.Windows,
 		}, true, true
 	}
-	if !savedClaude || attempted {
+	if !savedClaude || attempted && !savedRejected {
 		return usageView{}, false, attempted
 	}
 	if store := app.claudeStoreQuotaProbe(ctx, acc); store != nil {
@@ -1476,7 +1478,7 @@ func (app *App) probeAccountUsage(ctx context.Context, be secret.Backend, acc ac
 		reading, got, started, _ := store.read(readContext)
 		receivedAt := app.Now().UTC()
 		if !got || receivedAt.Before(now) {
-			return usageView{}, false, started
+			return usageView{}, false, attempted || started
 		}
 		return usageView{
 			Source: constants.UsageSourceCache, ObservedAt: now.UTC(),

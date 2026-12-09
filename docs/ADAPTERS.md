@@ -22,8 +22,10 @@ The explicit quota read uses installed Claude Code's default native login and
 its structured Agent SDK usage control request or the earlier structured
 `/usage` result. The explicit and managed SDK reads share a minimum version.
 The explicit read also accepts some older releases. It sets `CLAUDE_CODE_TMPDIR`
-and `TMPDIR` to the private work directory. The adapter validates each supported usage
-window individually. The managed-store read runs the SDK request in a new
+and `TMPDIR` to the private work directory. The adapter validates each supported
+usage window individually. Listings and watch can use the managed-store read
+when the saved request cannot start or returns HTTP 401. The managed-store
+read runs the SDK request in a new
 configuration directory with `CLAUDE_SECURESTORAGE_CONFIG_DIR` set to the store,
 and returns the identity digest of the profile the client wrote there. The
 client's HOME is a private directory whose only entry links

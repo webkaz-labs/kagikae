@@ -821,7 +821,8 @@ configuration in a confined SDK child. Check the ordinary store and payment
 route through the stock lookup before using this for registered accounts.
 
 The managed login enrolled for an account is its default SDK quota source on
-eligible macOS paths when the saved credential yields no request.
+eligible macOS paths when the saved credential yields no request or its request
+is rejected with HTTP 401.
 [The watch contract](CLI.md#watch-stream) owns admission and opt-out.
 A detached worker keeps an observed renewal alive when the caller stops
 waiting. Continue validating when renewal can start after the SDK replies,

@@ -3553,7 +3553,10 @@ acquisition cadence independent of the displayed fallback.
 
 On macOS, ordinary listings and provider-enabled `quota watch` can read a
 canonical Claude registration through its selected managed login store when
-the saved credential yields no request. The same rule applies to selected,
+the saved credential yields no request or its request returns HTTP 401.
+When the watch recovers through that store, it continues there while the
+registration and store selection match. Forecasts start a new series when
+the request source changes. The same rule applies to selected,
 unselected and newly registered accounts. Set `KAE_QUOTA_CLAUDE_STORE=0`
 to skip this source. Request-free listings and local-only watch still use
 saved and local observations. This route accepts

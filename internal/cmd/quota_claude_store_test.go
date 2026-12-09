@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -457,6 +458,61 @@ func TestClaudeStoreQuotaKeepsTrendAcrossRenewal(t *testing.T) {
 	}
 	if len(forecasts) != 1 || !slices.Equal(forecasts[0].Trend, want) {
 		t.Fatalf("published trend after renewal = %+v, want points %+v", forecasts, want)
+	}
+}
+
+func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
+	for _, name := range []string{"listing", "watch"} {
+		t.Run(name, func(t *testing.T) {
+			app, capture, _ := claudeStoreQuotaFixture(t, true)
+			now := app.Now()
+			app.Now = func() time.Time { return now }
+			ref := capture.Artifacts[credentialArtifactName(constants.ToolClaude)].SecretRef
+			if err := app.backendForTest.Set(t.Context(), ref, []byte(endOfLifeClaudeCred(now, time.Hour, quotaTokenCanary))); err != nil {
+				t.Fatal(err)
+			}
+			var rejected int
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Header.Get("Authorization") != "Bearer "+quotaTokenCanary {
+					t.Fatal("the saved request must identify the registered fixture")
+				}
+				rejected++
+				return &http.Response{StatusCode: http.StatusUnauthorized, Body: io.NopCloser(strings.NewReader(""))}, nil
+			})}
+			revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
+			stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
+			window := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 21, ResetsAt: now.Add(time.Hour)}
+			reads := stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+				return claude.StoreQuota{Windows: []usagelimit.Window{window}, IdentityDigest: capture.ClaudeIdentityDigest, Started: true}, nil
+			})
+			if name == "listing" {
+				usage := listClaudeStoreAccount(t, app, capture.Name)
+				if usage == nil || len(usage.Windows) != 1 || usage.Windows[0].UsedPercent != window.UsedPercent || rejected != 1 || *reads != 1 {
+					t.Fatalf("listing did not recover: usage=%+v, saved requests=%d, SDK reads=%d", usage, rejected, *reads)
+				}
+				return
+			}
+			collector := newQuotaCollector(app)
+			collector.reportForecastTrend = true
+			for wantReads := 1; wantReads <= 2; wantReads++ {
+				report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
+				if err != nil || len(report.Accounts) != 1 {
+					t.Fatalf("watch account read failed: rows=%+v err=%v", report.Accounts, err)
+				}
+				row := report.Accounts[0]
+				wantTrend := 0
+				if wantReads == 2 {
+					wantTrend = 2
+				}
+				if row.State != constants.QuotaSampled || row.RequestAuthentication != "" || len(samples) != 1 ||
+					len(row.Forecasts) != 1 || len(row.Forecasts[0].Trend) != wantTrend || rejected != 1 || *reads != wantReads {
+					t.Fatalf("watch did not keep the recovered source: row=%+v, samples=%d, saved requests=%d, SDK reads=%d",
+						row, len(samples), rejected, *reads)
+				}
+				now = now.Add(usageReadingTTL)
+				window.UsedPercent += 5
+			}
+		})
 	}
 }
 

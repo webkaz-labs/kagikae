@@ -226,6 +226,54 @@ func TestLsShowsAverageFromOneReadingWithoutInventingReset(t *testing.T) {
 	}
 }
 
+func TestListingAverageUsesDisplayedWindowAndItsOwnObservation(t *testing.T) {
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	short := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 10, ResetsAt: now.Add(time.Hour)}
+	full := short
+	full.UsedPercent = 100
+	older := short
+	older.ID, older.Minutes, older.UsedPercent = constants.UsageWindowSevenDay, 10080, 0
+	older.ResetsAt = now.Add(2 * 24 * time.Hour)
+	for _, tc := range []struct {
+		name, tool, want, absent string
+		usage                    *usageJSON
+	}{
+		{
+			"undated rollout", constants.ToolCodex, "[awaiting pace]", "window avg",
+			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, Windows: []usagelimit.Window{short}},
+		},
+		{
+			"duplicate full window", constants.ToolCodex, "10% (1h0m) [window avg: reset first]", "100% (1h0m) [",
+			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, recordedAt: now, Windows: []usagelimit.Window{short, full}},
+		},
+		{
+			"current Claude sibling", constants.ToolClaude, "10% (1h0m) [window avg: reset first]", "",
+			&usageJSON{
+				observedAt: now.Add(-time.Hour), Windows: []usagelimit.Window{older},
+				StatuslineFallback: &statuslineFallback{Window: short, ObservedAt: now},
+			},
+		},
+		{
+			"prior Claude callback", constants.ToolClaude, "10% (1h0m)", "10% (1h0m) [",
+			&usageJSON{
+				observedAt: now, Windows: []usagelimit.Window{older},
+				StatuslineFallback: &statuslineFallback{Window: short, ObservedAt: now, PriorCallback: true},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, out := captureStdout(t, func() int {
+				rows := []accountItem{{Tool: tc.tool, Account: "main", Usage: tc.usage, showQuotaPace: true}}
+				printSubscriptionUsage(rows, now, false, false)
+				return 0
+			})
+			if !strings.Contains(out, tc.want) || tc.absent != "" && strings.Contains(out, tc.absent) {
+				t.Fatalf("want %q and no %q in:\n%s", tc.want, tc.absent, out)
+			}
+		})
+	}
+}
+
 func TestListingUsesMatchingManagedClaudeHistory(t *testing.T) {
 	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	capture := at.Add(-time.Hour)
@@ -340,7 +388,7 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 		{"estimate counts down", 65, 10, time.Hour, time.Minute, "[saved: about 34m to limit]"},
 		{"limit passes", 95, 20, time.Hour, 3 * time.Minute, ""},
 		{"reset passes", 65, 10, time.Minute, time.Minute, ""},
-		{"observation expires", 65, 10, time.Hour, usageReadingTTL, ""},
+		{"observation expires", 65, 10, time.Hour, usagelimit.ForecastMaxAge, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			window := usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: tc.used, ResetsAt: observed.Add(tc.reset)}

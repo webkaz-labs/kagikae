@@ -47,7 +47,8 @@ func roughForecastForResponse(row quotaAccount, f usagelimit.Forecast, now time.
 
 type listingForecastWindow struct {
 	quotaWindowKey
-	resetAt time.Time
+	resetAt     time.Time
+	usedPercent float64
 }
 
 type listingForecastEstimate struct {
@@ -59,16 +60,16 @@ type listingForecastEstimate struct {
 type listingForecasts map[listingForecastWindow]listingForecastEstimate
 
 func (estimates listingForecasts) suffix(part usagelimit.Part, now time.Time, color bool) string {
-	key := listingForecastWindow{quotaWindowKey{part.ID, part.Minutes}, part.ResetsAt.UTC()}
+	key := listingForecastWindow{quotaWindowKey{part.ID, part.Minutes}, part.ResetsAt.UTC(), part.UsedPercent}
 	estimate, ok := estimates[key]
-	if !ok || now.Before(estimate.responseAt) || usageOld(estimate.responseAt, now) || !part.ResetsAt.After(now) {
+	if !ok || now.Before(estimate.responseAt) || now.Sub(estimate.responseAt) >= usagelimit.ForecastMaxAge || !estimate.forecast.ResetsAt.After(now) {
 		return ""
 	}
 	label := listingForecastLabel(estimate.forecast, now)
 	if label == "" {
 		return ""
 	}
-	if estimate.saved {
+	if estimate.saved || usageOld(estimate.responseAt, now) {
 		label = l10n.Sprintf("saved: %s", label)
 	}
 	return " " + dim("["+label+"]", color)
@@ -76,46 +77,36 @@ func (estimates listingForecasts) suffix(part usagelimit.Part, now time.Time, co
 
 // A single attributed reading can describe the average since the window
 // opened. Keep this weaker estimate on the human listing.
-func listingAveragePaceSuffix(usage *usageJSON, part usagelimit.Part, now time.Time, color bool) string {
-	if part.ID != constants.UsageWindowFiveHour && part.ID != constants.UsageWindowSevenDay ||
+func listingAveragePaceSuffix(part usagelimit.Part, observedAt, now time.Time, previous, color bool) string {
+	if part.ID != constants.UsageWindowFiveHour && part.ID != constants.UsageWindowSevenDay || part.UsedPercent >= 100 ||
 		!part.ResetsAt.IsZero() && !part.ResetsAt.After(now) {
 		return ""
 	}
-	i := slices.IndexFunc(usage.Windows, func(w usagelimit.Window) bool {
-		return w.ID == part.ID && w.Minutes == part.Minutes && w.ResetsAt.Equal(part.ResetsAt)
-	})
-	if i < 0 || usage.Windows[i].UsedPercent >= 100 ||
-		slices.ContainsFunc(usage.Conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == part.ID && c.ResetsAt.After(now) }) {
-		return ""
-	}
-	at := usage.windowRecordedAt[part.ID]
-	if at.IsZero() {
-		at = usage.readingAt()
-	}
 	label := l10n.Sprintf("awaiting pace")
-	if !at.IsZero() && !at.After(now) && now.Sub(at) < usagelimit.ForecastMaxAge {
-		if average := listingWindowAverage(usage.Windows[i], at, now); average != "" {
-			label = l10n.Sprintf("window avg: %s", average)
-			if usageOld(at, now) || usage.Observation != nil && usage.Observation.Delivery == constants.UsageDeliveryCacheReplay {
+	if !observedAt.IsZero() && !observedAt.After(now) && now.Sub(observedAt) < usagelimit.ForecastMaxAge {
+		if average := listingWindowAverage(part, observedAt, now); average != "" {
+			if previous || usageOld(observedAt, now) {
 				label = l10n.Sprintf("saved window avg: %s", average)
+			} else {
+				label = l10n.Sprintf("window avg: %s", average)
 			}
 		}
 	}
 	return " " + dim("["+label+"]", color)
 }
 
-func listingWindowAverage(w usagelimit.Window, at, now time.Time) string {
-	_, minutes := claudeQuotaPeriod(w.ID)
-	if w.Minutes != minutes || minutes == 0 || !usagelimit.ValidPercent(w.UsedPercent) || w.UsedPercent <= 0 || w.UsedPercent >= 100 || !w.ResetsAt.After(now) {
+func listingWindowAverage(p usagelimit.Part, at, now time.Time) string {
+	_, minutes := claudeQuotaPeriod(p.ID)
+	if p.Minutes != minutes || minutes == 0 || !usagelimit.ValidPercent(p.UsedPercent) || p.UsedPercent <= 0 || p.UsedPercent >= 100 || !p.ResetsAt.After(now) {
 		return ""
 	}
-	start := w.ResetsAt.Add(-time.Duration(minutes) * time.Minute)
+	start := p.ResetsAt.Add(-time.Duration(minutes) * time.Minute)
 	elapsed := at.Sub(start)
 	if elapsed <= 0 {
 		return ""
 	}
-	toLimit := float64(elapsed) * (100 - w.UsedPercent) / w.UsedPercent
-	if toLimit >= float64(w.ResetsAt.Sub(at)) {
+	toLimit := float64(elapsed) * (100 - p.UsedPercent) / p.UsedPercent
+	if toLimit >= float64(p.ResetsAt.Sub(at)) {
 		return l10n.Sprintf("reset first")
 	}
 	return listingLimitTime(at.Add(time.Duration(toLimit)).Sub(now))
@@ -149,7 +140,7 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 		entry.Origin != constants.UsageOriginRemote || item.capturedAt.IsZero() || !entry.CapturedAt.Equal(item.capturedAt) ||
 		entry.ObservedAt.Before(item.capturedAt) || responseAt.Before(entry.ObservedAt) ||
 		entry.SnapshotAt.Before(responseAt) || entry.SnapshotAt.After(now) ||
-		usageOld(responseAt, now) || entry.ProbedAt != nil && !entry.ProbedAt.Before(responseAt) ||
+		now.Sub(responseAt) >= usagelimit.ForecastMaxAge || entry.ProbedAt != nil && !entry.ProbedAt.Before(responseAt) ||
 		item.Tool == constants.ToolClaude && !verifiedClaudeReceipt(entry, now) {
 		return nil
 	}
@@ -209,7 +200,7 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 			forecast.Trend = quotaForecastTrend(points)
 		}
 		if listingForecastLabel(forecast, now) != "" {
-			estimates[listingForecastWindow{key, w.ResetsAt.UTC()}] = listingForecastEstimate{forecast, responseAt, saved}
+			estimates[listingForecastWindow{key, w.ResetsAt.UTC(), w.UsedPercent}] = listingForecastEstimate{forecast, responseAt, saved}
 		}
 	}
 	return estimates

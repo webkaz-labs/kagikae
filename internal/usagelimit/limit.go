@@ -158,13 +158,14 @@ func (w Window) Level() int {
 // percent and the time left separately. Reset is empty when there is no
 // deadline to count down to. ResetsAt retains the deadline for absolute-date views.
 type Part struct {
-	ID       string
-	Minutes  int
-	Label    string
-	Percent  string
-	Reset    string
-	ResetsAt time.Time
-	Level    int
+	ID          string
+	Minutes     int
+	Label       string
+	Percent     string
+	UsedPercent float64
+	Reset       string
+	ResetsAt    time.Time
+	Level       int
 }
 
 // Text is the part as plain text: "5h 16%" or "5h 16% (2h13m)".
@@ -188,7 +189,7 @@ func plain(s string) string { return s }
 func Parts(windows []Window, now time.Time) []Part {
 	parts := make([]Part, 0, len(windows))
 	for _, w := range Normalize(windows) {
-		part := Part{ID: w.ID, Minutes: w.Minutes, Label: w.Label(), Percent: percent(w.UsedPercent), Level: w.Level(), ResetsAt: w.ResetsAt}
+		part := Part{ID: w.ID, Minutes: w.Minutes, Label: w.Label(), Percent: percent(w.UsedPercent), UsedPercent: w.UsedPercent, Level: w.Level(), ResetsAt: w.ResetsAt}
 		if !now.IsZero() && w.ResetsAt.After(now) {
 			part.Reset = CompactDuration(w.ResetsAt.Sub(now))
 		}

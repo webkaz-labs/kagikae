@@ -594,12 +594,13 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		}
 		parts := previous
 		var statusline []usagelimit.Part
-		var currentCount int
+		var currentCount, statuslineStart int
 		if usage != nil {
 			statusline = usage.statuslineParts(now)
 			current := usagelimit.Parts(usage.Windows, now)
 			currentCount = len(current)
 			current = append(current, conflictParts(conflicts, now, true)...)
+			statuslineStart = len(current)
 			current = append(current, statusline...)
 			parts = append(current, previous...)
 		}
@@ -612,9 +613,21 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			forecast := ""
 			if index < currentCount {
 				forecast = item.forecasts.suffix(part, now, color)
-				if forecast == "" && item.showQuotaPace {
-					forecast = listingAveragePaceSuffix(usage, part, now, color)
+				if forecast == "" && item.showQuotaPace && !slices.ContainsFunc(usage.Conflicts, func(c usagelimit.WindowConflict) bool {
+					return c.ID == part.ID && c.ResetsAt.After(now)
+				}) {
+					at := usage.windowRecordedAt[part.ID]
+					switch {
+					case item.Tool == constants.ToolCodex:
+						at = usage.codexQuotaEvidenceAt()
+					case at.IsZero():
+						at = usage.readingAt()
+					}
+					previous := usage.Observation != nil && usage.Observation.Delivery == constants.UsageDeliveryCacheReplay
+					forecast = listingAveragePaceSuffix(part, at, now, previous, color)
 				}
+			} else if item.showQuotaPace && index >= statuslineStart && index < statuslineStart+len(statusline) && !usage.StatuslineFallback.PriorCallback {
+				forecast = listingAveragePaceSuffix(part, usage.StatuslineFallback.ObservedAt, now, false, color)
 			}
 			cell := subscriptionWindowCell(part, color, full) + forecast
 			switch {

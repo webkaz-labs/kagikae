@@ -40,22 +40,29 @@ type quotaPreviousPeriods []quotaPreviousPeriod
 func (periods *quotaPreviousPeriods) UnmarshalJSON(raw []byte) error {
 	*periods = nil
 	var elements []json.RawMessage
-	if !strictJSON(raw, &elements) || elements == nil || len(elements) > 2 {
+	if !strictJSON(raw, &elements) || elements == nil {
 		return nil
 	}
 	decoded := quotaPreviousPeriods{}
+	plainDropped := false
 	for _, element := range elements {
+		// A malformed element drops only itself. A present qualifier must be a
+		// non-empty string: null, "" or another type is not a plain period.
+		var fields map[string]json.RawMessage
 		var p quotaPreviousPeriod
-		if strictJSON(element, &p) {
-			decoded = append(decoded, p)
+		if !strictJSON(element, &fields) || fields == nil {
+			plainDropped = true
 			continue
 		}
-		// A malformed replacement leaves its replay current without voiding the
-		// CLI's other periods; a malformed plain period voids the selection.
-		var fields map[string]json.RawMessage
-		if !strictJSON(element, &fields) || fields["supersedes"] == nil {
-			return nil
+		if _, qualified := fields["supersedes"]; !strictJSON(element, &p) || qualified && p.Supersedes == "" {
+			plainDropped = plainDropped || !qualified
+			continue
 		}
+		decoded = append(decoded, p)
+	}
+	// Only invalid plain periods leave no selection, as an absent array does.
+	if len(decoded) == 0 && plainDropped {
+		return nil
 	}
 	*periods = decoded
 	return nil
@@ -73,25 +80,31 @@ func (periods quotaPreviousPeriods) checked(tool string, generation time.Time, u
 	if periods != nil {
 		accepted = quotaPreviousPeriods{}
 	}
-	for i, p := range periods {
+	// Entries that disagree about one window leave that window unselected.
+	entries := map[string]int{}
+	for _, p := range periods {
+		entries[p.Window.ID]++
+	}
+	// Each entry is checked alone, so a rejected one keeps the other window's entry.
+	plainRejected := false
+	for _, p := range periods {
 		w, at := p.Window, p.ObservedAt
 		valid := (w.ID == "five_hour" && w.Minutes == 300 || w.ID == "seven_day" && w.Minutes == 10080) &&
 			validQuotaWindow(w) && !at.IsZero() && !at.Before(generation) && !at.After(now) &&
-			now.Sub(at) < rememberedQuotaRetention &&
-			!slices.ContainsFunc(periods[:i], func(prior quotaPreviousPeriod) bool { return prior.Window.ID == w.ID }) &&
+			now.Sub(at) < rememberedQuotaRetention && entries[w.ID] == 1 &&
 			!usage.conflictReset(w.ID).After(now) && !(fallback.openAt(now) && fallback.matches(w.ID))
-		// A failed replacement keeps the replay current without discarding the
-		// CLI's other periods.
 		if p.Supersedes != "" {
-			if valid && usage.supersededByPrevious(p, now) {
-				accepted = append(accepted, p)
-			}
-			continue
+			valid = valid && usage.supersededByPrevious(p, now)
+		} else if usage != nil && slices.ContainsFunc(usage.Windows, func(primary Window) bool { return primary.ID == w.ID }) {
+			valid = false
 		}
-		if !valid || usage != nil && slices.ContainsFunc(usage.Windows, func(primary Window) bool { return primary.ID == w.ID }) {
-			return nil
+		if valid {
+			accepted = append(accepted, p)
 		}
-		accepted = append(accepted, p)
+		plainRejected = plainRejected || !valid && p.Supersedes == ""
+	}
+	if len(accepted) == 0 && plainRejected {
+		return nil
 	}
 	return accepted
 }

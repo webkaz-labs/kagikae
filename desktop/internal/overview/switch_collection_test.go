@@ -161,10 +161,19 @@ func TestSwitchCollectionDrainAndGenerations(t *testing.T) {
 			row.Usage.ObservedAt = testNow.Add(-time.Minute)
 			row.Usage.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
 			row.Usage.Windows[0].ResetsAt = testNow.Add(time.Hour)
+			// The first report after the switch applies its CLI-selected replacement at once.
+			row.QuotaGeneration = quotaRecordTime{testNow.Add(-time.Hour)}
+			replacement := Window{ID: "five_hour", Minutes: 300, Used: 63, ResetsAt: row.Usage.Windows[0].ResetsAt}
+			row.QuotaPreviousPeriods = quotaPreviousPeriods{{Window: replacement, ObservedAt: testNow.Add(-30 * time.Second), Supersedes: supersedesCacheReplay}}
 			publishSnapshot(retained, func() bool { return a.collectionState == "collecting" })
 			if len(a.Accounts) != 1 || !a.readingStale(a.Accounts[0], retained.ObservedAt) || !a.overviewNeedsRead(retained.ObservedAt) {
 				t.Fatal("failed replacement probe made cached usage current")
 			}
+			if period, ok := a.Accounts[0].rememberedPeriod("five_hour"); !ok || !period.supersedesReplay || period.Window != replacement ||
+				len(a.Accounts[0].rememberedPeriods) != 1 {
+				t.Fatalf("first post-switch report hid the CLI-selected replacement: %+v", a.Accounts[0].rememberedPeriods)
+			}
+			row.QuotaPreviousPeriods = nil
 			row.State = "sampled"
 			row.Usage.ObservedAt = retained.ObservedAt
 			row.Usage.Observation = &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: testNow.Add(-time.Second)}

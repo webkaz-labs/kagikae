@@ -109,12 +109,13 @@ can leave an `installing` record. Writers updating an existing executable must
 respect the installation lock. Go install and removal open the state directory
 once and keep the record lock, reads and writes in that directory, so replacing
 its path mid-operation cannot split them. The record lock is an advisory lock on
-the state directory itself and adds no file there, so install and removal
-transactions for different destinations under one state root also run one at a
-time; earlier releases sharing a destination are excluded by the installation
-lock. A retry of the active digest, version and source over a regular file with
-mode exactly 0755 leaves the executable, record and history unchanged; any other
-mode, set-ID bits included, publishes the same bytes again. When the file matches only the pending new digest, or an
+the state directory itself and adds no file there. On one host, install and
+removal transactions under the same state root run one at a time. The
+installation lock also excludes earlier releases sharing a destination.
+A retry of the active digest, version and source over a verified owned file
+with mode 0755 leaves the executable, record and history unchanged. A verified
+owned file with another accepted mode is republished with mode 0755. When the
+file matches only the pending new digest, or an
 interrupted record owns neither digest, plain `__install` is the explicit
 recovery: it replaces the owned file. Plain `__install` keeps replacing any
 owned regular file.

@@ -3428,6 +3428,17 @@ The instrumented tray medians and separate uninstrumented stripped sizes were:
 These short app-only measurements leave first paint, panel use and collector
 cost open. They do not establish a change in startup time or idle memory.
 
+### MyGo 1.0 beta account focus
+
+On 2026-12-10, MyGo 1.0.0-beta.10 rendered a three-account quota fixture on
+macOS. The virtual list used stable registration keys and a usage signal per
+row. A refresh filled in a missing five-hour value and moved its row. MyGo
+Automation saw the same accessibility ID and focus on that account. Return
+opened its details, a second reading updated the open detail, and Escape
+closed it and restored the original row's focus. The fixture used fictional
+readings, ran in an inactive window, and closed after the check. The app's own
+views, tray lifecycle, and spoken VoiceOver still need acceptance on MyGo 1.0.
+
 ### Compact management and credential dates (2026-11-18)
 
 The management change adopted as `c1764d6` was compared with 20 fictional

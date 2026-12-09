@@ -644,8 +644,10 @@ rendering and unit tests.
 3. Trial MyGo 1.0 in a separate branch against the same fixtures. Use the
    [upstream migration and UI checks](https://mygo.run/blog/introducing-mygo-1-0-beta#migrating-from-0x)
    to evaluate signals for changing rows, shared styles and standard controls.
-   Start with a quota row that keeps its identity and keyboard focus during an
-   update. Migrate the view callbacks, focus handles and timers before testing
+   The [beta quota-row fixture](ACCEPTANCE.md#mygo-10-beta-account-focus)
+   keeps row identity and keyboard focus through updates and detail dismissal.
+   Apply that pattern to the account list, then migrate the remaining view
+   callbacks, focus handles and timers before testing
    the full menu-bar lifecycle. Compare cold startup, idle CPU and memory, quota
    updates, focus, themes and package size. Adopt it once the existing journeys
    and packaging checks pass.

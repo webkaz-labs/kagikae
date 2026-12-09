@@ -83,22 +83,34 @@ including a removed or interrupted record. Multiple destinations have independen
 records; changing the state root does not rediscover receipts in another root.
 These records are bookkeeping, not authenticated provenance or deletion consent.
 
-An `installing` record also carries `replaced_sha256` when it replaces an
-owned kae binary: that binary's digest. Finalizing to `active` removes it, and
+An `installing` record for `__install --expected-sha256` also carries
+`replaced_sha256` when the prior record owns the executable being replaced.
+It stores that executable's digest. Finalizing to `active` removes it, and
 `Load` refuses it on any other status.
 
 `kae __install --expected-sha256 HEX` is a stable placement through the same
 transaction. Under the installation lock it replaces only an absent
 destination or a kae binary the current record owns for the same destination
 and parent directory: an `active` record for its digest, or an `installing`
-record whose `sha256` (replacement done) or `replaced_sha256` (interrupted
-before replacement) is its digest. History records are not ownership. The
-staged bytes must match the digest the caller has already authenticated; this
-mode does not verify signatures. Refusals exit 10 before any record, history
-or file is written, and a retry of the active digest, version and source
-writes nothing. When an interrupted record owns neither digest, plain
-`__install` repairs it by replacing the owned file. Plain `__install` keeps
-replacing any owned regular file.
+record with a matching `replaced_sha256` for an interrupted replacement.
+Matching only the pending new digest does not prove who published the file.
+History records are not ownership. The
+staged bytes must match the digest the caller has already authenticated.
+Invalid inputs are refused before changing the executable, receipt or history.
+A stable placement holds the destination directory open for locking, checks and
+publishing, so it needs read and search access to that directory. Plain
+`__install` and removal also work through the path of a directory that grants
+only write and search. A stable placement into a previously empty destination
+uses no-replace publication. A collision or parent change during publication
+can leave an `installing` record. Writers updating an existing executable must
+respect the installation lock. Go install and removal open the state directory
+once and keep the record lock, reads and writes in that directory, so replacing
+its path mid-operation cannot split them. A retry of the active digest, version
+and source leaves the executable, record and history unchanged; it can create
+the control lock files. When the file matches only the pending new digest, or an
+interrupted record owns neither digest, plain `__install` is the explicit
+recovery: it replaces the owned file. Plain `__install` keeps replacing any
+owned regular file.
 
 ## Config Schema
 

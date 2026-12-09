@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -50,26 +51,158 @@ type Receipt struct {
 
 // ReceiptPath binds the record filename to the exact canonical destination.
 func ReceiptPath(root, destination string) string {
+	return filepath.Join(root, receiptKey(destination)+".json")
+}
+
+func receiptKey(destination string) string {
 	sum := sha256.Sum256([]byte(destination))
-	return filepath.Join(root, fmt.Sprintf("%x.json", sum))
+	return fmt.Sprintf("%x", sum)
+}
+
+// Protection boundaries. The destination directory and the private state
+// directory are each resolved once per operation and every later step goes
+// through that handle, so replacing either path mid-operation cannot redirect
+// the lock, the checks or the writes:
+//   - A stable placement (--expected-sha256) holds the destination directory
+//     open. It needs read and search access to it and refuses otherwise.
+//   - Plain install, removal and Acquire hold it open when they can and fall
+//     back to the path when the directory grants only write and search (0300),
+//     as installs before stable placement did.
+//   - Receipt locking, Load, the receipt writes and history use the state
+//     directory opened once (receiptDir), never its path again.
+
+// destinationParent reaches the destination directory through an open handle,
+// or through its path when root is nil.
+type destinationParent struct {
+	root *os.Root
+	dir  string
+}
+
+// openDestinationParent requires the open handle when strict is set; otherwise
+// it falls back to the path only for a directory it may not read.
+func openDestinationParent(dir string, strict bool) (destinationParent, error) {
+	root, err := os.OpenRoot(dir)
+	if err == nil {
+		return destinationParent{root: root, dir: dir}, nil
+	}
+	if strict || !errors.Is(err, fs.ErrPermission) {
+		return destinationParent{}, err
+	}
+	return destinationParent{dir: dir}, nil
+}
+
+func (p destinationParent) close() error {
+	if p.root == nil {
+		return nil
+	}
+	return p.root.Close()
+}
+
+func (p destinationParent) lstat(leaf string) (os.FileInfo, error) {
+	if p.root == nil {
+		return os.Lstat(filepath.Join(p.dir, leaf))
+	}
+	return p.root.Lstat(leaf)
+}
+
+func (p destinationParent) open(leaf string) (*os.File, error) {
+	if p.root == nil {
+		return os.Open(filepath.Join(p.dir, leaf))
+	}
+	return p.root.Open(leaf)
+}
+
+func (p destinationParent) identity() (uint64, uint64, error) {
+	var info os.FileInfo
+	var err error
+	if p.root == nil {
+		info, err = os.Stat(p.dir)
+	} else {
+		info, err = p.root.Stat(".")
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, 0, ErrUnsafe
+	}
+	return uint64(st.Dev), st.Ino, nil
+}
+
+// write publishes data at leaf; newOnly refuses to replace an existing file.
+func (p destinationParent) write(leaf string, data []byte, newOnly bool) error {
+	switch {
+	case p.root != nil && newOnly:
+		return patch.WriteFileAtomicNewRoot(p.root, leaf, data, 0o755)
+	case p.root != nil:
+		return patch.WriteFileAtomicRoot(p.root, leaf, data, 0o755)
+	case newOnly:
+		return patch.WriteFileAtomicNew(filepath.Join(p.dir, leaf), data, 0o755)
+	default:
+		return patch.WriteFileAtomic(filepath.Join(p.dir, leaf), data, 0o755)
+	}
 }
 
 // Acquire uses atomic mkdir, also available in the legacy POSIX-shell installer.
 // A killed writer leaves the directory for explicit recovery; never steal it
 // merely because a saved PID is absent or has been reused.
-func Acquire(destination string) (release func() error, err error) {
-	path := filepath.Join(filepath.Dir(destination), "."+filepath.Base(destination)+".kae-install-lock")
-	if err := os.Mkdir(path, 0o700); err != nil {
+func Acquire(destination string) (func() error, error) {
+	parent, err := openDestinationParent(filepath.Dir(destination), false)
+	if err != nil {
+		return nil, err
+	}
+	release, err := acquireInParent(parent, filepath.Base(destination))
+	if err != nil {
+		parent.close()
+		return nil, err
+	}
+	return func() error { return errors.Join(release(), parent.close()) }, nil
+}
+
+// acquireInParent creates the lock directory in parent. Release removes it from
+// the same directory: through the open handle, or by path only while the path
+// still names the lock directory this call created.
+func acquireInParent(parent destinationParent, leaf string) (func() error, error) {
+	name := "." + leaf + ".kae-install-lock"
+	var err error
+	if parent.root == nil {
+		err = os.Mkdir(filepath.Join(parent.dir, name), 0o700)
+	} else {
+		err = parent.root.Mkdir(name, 0o700)
+	}
+	if err != nil {
 		if os.IsExist(err) {
 			return nil, lock.ErrBusy
 		}
 		return nil, err
 	}
-	return func() error { return os.Remove(path) }, nil
+	if parent.root != nil {
+		return func() error { return parent.root.Remove(name) }, nil
+	}
+	path := filepath.Join(parent.dir, name)
+	created, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	return func() error {
+		current, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		if !os.SameFile(created, current) {
+			return ErrUnsafe
+		}
+		return os.Remove(path)
+	}, nil
 }
 
 func ownedFile(path string) (os.FileInfo, error) {
-	info, err := os.Lstat(path)
+	return ownedFileAt(path, os.Lstat)
+}
+
+func ownedFileAt(path string, lstat func(string) (os.FileInfo, error)) (os.FileInfo, error) {
+	info, err := lstat(path)
 	if err != nil {
 		return nil, err
 	}
@@ -114,11 +247,15 @@ func parentIdentity(destination string) (uint64, uint64, error) {
 }
 
 func binaryDigest(path string) (string, os.FileInfo, error) {
-	info, err := ownedFile(path)
+	return binaryDigestAt(path, os.Lstat, os.Open)
+}
+
+func binaryDigestAt(path string, lstat func(string) (os.FileInfo, error), open func(string) (*os.File, error)) (string, os.FileInfo, error) {
+	info, err := ownedFileAt(path, lstat)
 	if err != nil {
 		return "", nil, err
 	}
-	f, err := os.Open(path)
+	f, err := open(path)
 	if err != nil {
 		return "", nil, err
 	}
@@ -141,36 +278,107 @@ func binaryDigest(path string) (string, os.FileInfo, error) {
 	return hex.EncodeToString(h.Sum(nil)), opened, nil
 }
 
+// receiptDir is the private state directory, opened once so the receipt lock,
+// reads and writes stay in that directory even if its path is replaced.
+type receiptDir struct {
+	root *os.Root
+}
+
+// openReceiptDir opens the state directory, creating it when create is set. A
+// created or reused directory must be the current user's private directory.
+func openReceiptDir(path string, create bool) (receiptDir, error) {
+	if create {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			return receiptDir{}, err
+		}
+	}
+	before, err := os.Lstat(path)
+	if err != nil {
+		return receiptDir{}, err
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return receiptDir{}, err
+	}
+	d := receiptDir{root: root}
+	opened, err := root.Stat(".")
+	if err != nil || !os.SameFile(before, opened) || create && d.private() != nil {
+		root.Close()
+		return receiptDir{}, ErrUnsafe
+	}
+	return d, nil
+}
+
+func (d receiptDir) close() { d.root.Close() }
+
+func (d receiptDir) private() error {
+	info, err := d.root.Stat(".")
+	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
+		return ErrUnsafe
+	}
+	return nil
+}
+
+// lock takes the receipt lock in this directory; its file name matches
+// lock.Acquire(root, key) so other kae builds exclude each other.
+func (d receiptDir) lock(destination string) (*lock.Lock, error) {
+	f, err := d.root.OpenFile(filepath.Base(lock.Path(".", receiptKey(destination))), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	return lock.AcquireFile(f)
+}
+
 // Load validates the record's schema, permissions, path binding and platform.
 // It never creates directories, locks or missing records.
 func Load(root, destination string) (Receipt, error) {
+	d, err := openReceiptDir(root, false)
+	if err != nil {
+		return Receipt{}, err
+	}
+	defer d.close()
+	return d.load(destination)
+}
+
+func (d receiptDir) load(destination string) (Receipt, error) {
 	var r Receipt
-	p := ReceiptPath(root, destination)
-	info, err := ownedFile(p)
+	name := receiptKey(destination) + ".json"
+	info, err := ownedFileAt(name, d.root.Lstat)
 	if err != nil {
 		return r, err
 	}
 	if info.Mode().Perm() != 0o600 || info.Size() > 16384 {
 		return r, ErrUnsafe
 	}
-	dir, err := os.Lstat(root)
-	if err != nil || !dir.IsDir() || dir.Mode().Perm() != 0o700 || dir.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
-		return r, ErrUnsafe
+	if err := d.private(); err != nil {
+		return r, err
 	}
-	data, err := os.ReadFile(p)
+	f, err := d.root.Open(name)
 	if err != nil {
 		return r, err
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		return r, ErrUnsafe
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 16385))
+	if err != nil {
+		return r, err
+	}
+	if len(data) > 16384 {
+		return r, ErrUnsafe
 	}
 	if _, _, err := patch.GetPointer(data, "/schema_version"); err != nil {
 		return r, ErrUnsafe
 	}
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&r); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&r); err != nil {
 		return r, ErrUnsafe
 	}
 	var extra any
-	if d.Decode(&extra) != io.EOF || r.SchemaVersion != 1 || r.Destination != destination || r.OS != runtime.GOOS || r.Arch != runtime.GOARCH || (r.Source != constants.InstallSourceRelease && r.Source != constants.InstallSourceLocal) {
+	if dec.Decode(&extra) != io.EOF || r.SchemaVersion != 1 || r.Destination != destination || r.OS != runtime.GOOS || r.Arch != runtime.GOARCH || (r.Source != constants.InstallSourceRelease && r.Source != constants.InstallSourceLocal) {
 		return r, ErrUnsafe
 	}
 	if digest, err := hex.DecodeString(r.SHA256); err != nil || len(digest) != sha256.Size {
@@ -187,19 +395,66 @@ func Load(root, destination string) (Receipt, error) {
 	return r, nil
 }
 
-func save(root string, r Receipt) error {
-	if err := os.MkdirAll(root, 0o700); err != nil {
+func (d receiptDir) save(r Receipt) error {
+	if err := d.private(); err != nil {
 		return err
-	}
-	info, err := os.Lstat(root)
-	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
-		return ErrUnsafe
 	}
 	data, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return err
 	}
-	return patch.WriteFileAtomic(ReceiptPath(root, r.Destination), append(data, '\n'), 0o600)
+	return patch.WriteFileAtomicRoot(d.root, receiptKey(r.Destination)+".json", append(data, '\n'), 0o600)
+}
+
+func (d receiptDir) retainHistory(r Receipt) error {
+	data, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join("history", receiptKey(r.Destination))
+	if err := d.root.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	info, err := d.root.Lstat(dir)
+	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
+		return ErrUnsafe
+	}
+	history, err := d.root.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer history.Close()
+	digest := sha256.Sum256(data)
+	return patch.WriteFileAtomicRoot(history, fmt.Sprintf("%x.json", digest), append(data, '\n'), 0o600)
+}
+
+// save, retainHistory and acquireReceiptLock open the state directory for one
+// step; transactions hold a receiptDir instead.
+func save(root string, r Receipt) error {
+	d, err := openReceiptDir(root, true)
+	if err != nil {
+		return err
+	}
+	defer d.close()
+	return d.save(r)
+}
+
+func retainHistory(root string, r Receipt) error {
+	d, err := openReceiptDir(root, true)
+	if err != nil {
+		return err
+	}
+	defer d.close()
+	return d.retainHistory(r)
+}
+
+func acquireReceiptLock(root, destination string) (*lock.Lock, error) {
+	d, err := openReceiptDir(root, true)
+	if err != nil {
+		return nil, err
+	}
+	defer d.close()
+	return d.lock(destination)
 }
 
 // Install replaces a direct binary and records the matching receipt. A pending
@@ -213,8 +468,7 @@ func Install(root, source, destination, version, kind string) (Receipt, error) {
 // also requires the destination to be empty or owned by the current receipt
 // (see ownedDestination) and the staged SHA-256 to equal expected. It does not
 // verify signatures; the caller supplies a digest it has already authenticated.
-// Its refusals happen before any receipt, history or file is written, and a
-// retry of an installed digest, version and source writes nothing.
+// A retry of an installed digest, version and source writes nothing.
 func InstallExpected(root, source, destination, version, kind, expected string) (Receipt, error) {
 	if !validDigest(expected) {
 		return Receipt{}, ErrUnsafe
@@ -231,26 +485,51 @@ func install(root, source, destination, version, kind, expected string) (Receipt
 	if kind != constants.InstallSourceRelease && kind != constants.InstallSourceLocal {
 		return r, ErrUnsafe
 	}
-	release, err := Acquire(destination)
+	strict := expected != ""
+	parent, err := openDestinationParent(filepath.Dir(destination), strict)
+	if err != nil {
+		return r, err
+	}
+	defer parent.close()
+	if gotDev, gotIno, err := parent.identity(); err != nil || gotDev != dev || gotIno != ino {
+		return r, ErrUnsafe
+	}
+	leaf := filepath.Base(destination)
+	release, err := acquireInParent(parent, leaf)
 	if err != nil {
 		return r, err
 	}
 	defer release()
-	previous, previousErr := Load(root, destination)
+	receipts, err := openReceiptDir(root, true)
+	if err != nil {
+		return r, err
+	}
+	defer receipts.close()
+	receiptLock, err := receipts.lock(destination)
+	if err != nil {
+		return r, err
+	}
+	defer receiptLock.Release()
+	if !matchesInstallParent(destination, dev, ino) {
+		return r, ErrUnsafe
+	}
+	previous, previousErr := receipts.load(destination)
 	if previousErr != nil && !os.IsNotExist(previousErr) {
 		return r, previousErr
 	}
 	// replaced is the digest of the owned kae binary this install replaces.
 	replaced := ""
-	if expected != "" {
-		replaced, err = ownedDestination(previous, previousErr == nil, destination, dev, ino, installedDigest)
+	digestDestination := func(leaf string) (string, error) {
+		digest, _, err := binaryDigestAt(leaf, parent.lstat, parent.open)
+		return digest, err
+	}
+	if strict {
+		replaced, err = ownedDestination(previous, previousErr == nil, destination, dev, ino, parent.lstat, digestDestination)
 		if err != nil {
 			return r, err
 		}
-	} else if _, err := ownedFile(destination); err != nil && !os.IsNotExist(err) {
+	} else if _, err := ownedFileAt(leaf, parent.lstat); err != nil && !os.IsNotExist(err) {
 		return r, err
-	} else if err == nil {
-		replaced, _ = installedDigest(destination)
 	}
 	digest, image, err := binaryDigest(source)
 	if err != nil {
@@ -267,17 +546,27 @@ func install(root, source, destination, version, kind, expected string) (Receipt
 	if hex.EncodeToString(sum[:]) != digest {
 		return r, ErrUnsafe
 	}
-	if expected != "" {
+	if strict {
 		if digest != expected {
 			return r, ErrExpectedDigest
 		}
-		if previousErr == nil && previous.Status == constants.InstallActive && previous.SHA256 == digest &&
-			replaced == digest && previous.Version == version && previous.Source == kind {
-			return previous, nil
+		current, err := ownedDestination(previous, previousErr == nil, destination, dev, ino, parent.lstat, digestDestination)
+		if err != nil {
+			return r, err
+		}
+		if current != replaced {
+			return r, ErrDestinationNotOwned
 		}
 	}
+	if !matchesInstallParent(destination, dev, ino) {
+		return r, ErrUnsafe
+	}
+	if strict && previous.Status == constants.InstallActive && previous.SHA256 == digest &&
+		replaced == digest && previous.Version == version && previous.Source == kind {
+		return previous, nil
+	}
 	if previousErr == nil {
-		if err := retainHistory(root, previous); err != nil {
+		if err := receipts.retainHistory(previous); err != nil {
 			return r, err
 		}
 	}
@@ -287,12 +576,14 @@ func install(root, source, destination, version, kind, expected string) (Receipt
 		Status: constants.InstallPending, ParentDevice: dev, ParentInode: ino,
 		ReplacedSHA256: replaced,
 	}
-	return recordReplacement(root, r, data, save)
+	return recordReplacement(root, parent, r, data, strict && replaced == "", func(_ string, next Receipt) error {
+		return receipts.save(next)
+	})
 }
 
-func installedDigest(path string) (string, error) {
-	digest, _, err := binaryDigest(path)
-	return digest, err
+func matchesInstallParent(destination string, dev, ino uint64) bool {
+	gotDev, gotIno, err := parentIdentity(destination)
+	return err == nil && dev == gotDev && ino == gotIno
 }
 
 func validDigest(s string) bool {
@@ -303,25 +594,27 @@ func validDigest(s string) bool {
 // ownedDestination returns "" for an absent destination, or the digest of the
 // kae binary there when the current receipt owns it: same destination and
 // parent directory identity, and either an active receipt for that digest, or
-// a pending one whose new digest it is (replacement done) or whose replaced
-// digest it is (interrupted before replacement). digestOf checks the owned
-// regular file and its build information. History records are not evidence.
-func ownedDestination(current Receipt, present bool, destination string, dev, ino uint64, digestOf func(string) (string, error)) (string, error) {
-	if _, err := os.Lstat(destination); os.IsNotExist(err) {
+// a pending one whose replaced digest still matches. A pending record cannot
+// prove that the new file was published. digestOf checks the owned regular
+// file and its build information.
+func ownedDestination(current Receipt, present bool, destination string, dev, ino uint64, lstat func(string) (os.FileInfo, error), digestOf func(string) (string, error)) (string, error) {
+	leaf := filepath.Base(destination)
+	if _, err := lstat(leaf); os.IsNotExist(err) {
 		return "", nil
 	} else if err != nil {
 		return "", err
 	}
-	digest, err := digestOf(destination)
-	if err != nil {
+	if !present || current.Destination != destination || current.ParentDevice != dev || current.ParentInode != ino ||
+		current.Status != constants.InstallActive && current.Status != constants.InstallPending {
 		return "", ErrDestinationNotOwned
 	}
-	if !present || current.Destination != destination || current.ParentDevice != dev || current.ParentInode != ino {
+	digest, err := digestOf(leaf)
+	if err != nil {
 		return "", ErrDestinationNotOwned
 	}
 	switch {
 	case current.Status == constants.InstallActive && current.SHA256 == digest,
-		current.Status == constants.InstallPending && (current.SHA256 == digest || current.ReplacedSHA256 == digest):
+		current.Status == constants.InstallPending && current.ReplacedSHA256 == digest:
 		return digest, nil
 	}
 	return "", ErrDestinationNotOwned
@@ -329,15 +622,24 @@ func ownedDestination(current Receipt, present bool, destination string, dev, in
 
 // recordReplacement keeps the transition testable with failed receipt storage.
 // Install has validated source identity and holds the installation lock.
-func recordReplacement(root string, r Receipt, data []byte, record func(string, Receipt) error) (Receipt, error) {
+func recordReplacement(root string, parent destinationParent, r Receipt, data []byte, newOnly bool, record func(string, Receipt) error) (Receipt, error) {
+	if !matchesInstallParent(r.Destination, r.ParentDevice, r.ParentInode) {
+		return r, ErrUnsafe
+	}
 	if err := record(root, r); err != nil {
 		return r, err
 	}
-	if gotDev, gotIno, err := parentIdentity(r.Destination); err != nil || r.ParentDevice != gotDev || r.ParentInode != gotIno {
+	if !matchesInstallParent(r.Destination, r.ParentDevice, r.ParentInode) {
 		return r, ErrUnsafe
 	}
-	if err := patch.WriteFileAtomic(r.Destination, data, 0o755); err != nil {
+	if err := parent.write(filepath.Base(r.Destination), data, newOnly); err != nil {
+		if newOnly && errors.Is(err, os.ErrExist) {
+			return r, ErrDestinationNotOwned
+		}
 		return r, err
+	}
+	if !matchesInstallParent(r.Destination, r.ParentDevice, r.ParentInode) {
+		return r, ErrUnsafe
 	}
 	r.Status = constants.InstallActive
 	r.ReplacedSHA256 = ""
@@ -347,23 +649,6 @@ func recordReplacement(root string, r Receipt, data []byte, record func(string, 
 	return r, nil
 }
 
-func retainHistory(root string, r Receipt) error {
-	data, err := json.Marshal(r)
-	if err != nil {
-		return err
-	}
-	dir := historyDir(root, r.Destination)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
-		return ErrUnsafe
-	}
-	digest := sha256.Sum256(data)
-	return patch.WriteFileAtomic(filepath.Join(dir, fmt.Sprintf("%x.json", digest)), append(data, '\n'), 0o600)
-}
-
 func historyDir(root, destination string) string {
 	key := strings.TrimSuffix(filepath.Base(ReceiptPath(root, destination)), ".json")
 	return filepath.Join(root, "history", key)
@@ -371,7 +656,19 @@ func historyDir(root, destination string) string {
 
 // InspectRemoval is read-only. The selected destination must be the running image.
 func InspectRemoval(root, destination string) (Receipt, error) {
-	r, err := Load(root, destination)
+	receipts, err := openReceiptDir(root, false)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return Receipt{}, errors.Join(ErrUnsafe, ErrReceiptInvalid, err)
+		}
+		return Receipt{}, err
+	}
+	defer receipts.close()
+	return receipts.inspectRemoval(destination)
+}
+
+func (d receiptDir) inspectRemoval(destination string) (Receipt, error) {
+	r, err := d.load(destination)
 	if err != nil {
 		if !os.IsNotExist(err) {
 			return r, errors.Join(ErrUnsafe, ErrReceiptInvalid, err)
@@ -407,10 +704,20 @@ func Remove(root string, confirmed Receipt, checkIntegrations func() error) (rem
 		return false, err
 	}
 	defer release()
+	receipts, err := openReceiptDir(root, true)
+	if err != nil {
+		return false, err
+	}
+	defer receipts.close()
+	receiptLock, err := receipts.lock(confirmed.Destination)
+	if err != nil {
+		return false, err
+	}
+	defer receiptLock.Release()
 	if err := checkIntegrations(); err != nil {
 		return false, err
 	}
-	current, err := InspectRemoval(root, confirmed.Destination)
+	current, err := receipts.inspectRemoval(confirmed.Destination)
 	if err != nil {
 		return false, err
 	}
@@ -418,17 +725,17 @@ func Remove(root string, confirmed Receipt, checkIntegrations func() error) (rem
 		return false, ErrUnsafe
 	}
 	current.Status = constants.InstallRemoving
-	if err := save(root, current); err != nil {
+	if err := receipts.save(current); err != nil {
 		return false, err
 	}
-	if _, err := InspectRemoval(root, current.Destination); err != nil {
+	if _, err := receipts.inspectRemoval(current.Destination); err != nil {
 		return false, err
 	}
 	if err := os.Remove(current.Destination); err != nil {
 		return false, err
 	}
 	current.Status = constants.InstallRemoved
-	if err := save(root, current); err != nil {
+	if err := receipts.save(current); err != nil {
 		return true, errors.Join(l10n.Errorf("binary removed; receipt history could not be finalized"), err)
 	}
 	return true, nil

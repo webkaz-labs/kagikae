@@ -34,6 +34,16 @@ func testReceipt(t *testing.T) (root string, r Receipt) {
 	return filepath.Join(dir, "installations"), r
 }
 
+func testInstallParent(t *testing.T, destination string) destinationParent {
+	t.Helper()
+	parent, err := openDestinationParent(filepath.Dir(destination), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { parent.close() })
+	return parent
+}
+
 func TestReceiptValidation(t *testing.T) {
 	for _, scenario := range []string{"valid", "schema", "path", "source", "digest", "platform", "status", "mode", "duplicate", "symlink", "hardlink", "directory_mode"} {
 		t.Run(scenario, func(t *testing.T) {
@@ -94,8 +104,29 @@ func TestReceiptValidation(t *testing.T) {
 	}
 }
 
+// Contract: plain installs and removal lock a destination directory that
+// grants write and search but not read (0300), as before stable placement.
 func TestInstallationLockProtocol(t *testing.T) {
-	_, r := testReceipt(t)
+	for _, mode := range []os.FileMode{0o700, 0o300} {
+		t.Run(mode.String(), func(t *testing.T) {
+			_, r := testReceipt(t)
+			chmodParent(t, r.Destination, mode)
+			testInstallationLockProtocol(t, r)
+		})
+	}
+}
+
+// chmodParent sets the destination directory's mode and restores it for cleanup.
+func chmodParent(t *testing.T, destination string, mode os.FileMode) {
+	t.Helper()
+	dir := filepath.Dir(destination)
+	if err := os.Chmod(dir, mode); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+}
+
+func testInstallationLockProtocol(t *testing.T, r Receipt) {
 	lockPath := filepath.Join(filepath.Dir(r.Destination), ".kae.kae-install-lock")
 	if err := os.Mkdir(lockPath, 0o700); err != nil {
 		t.Fatal(err)
@@ -115,6 +146,63 @@ func TestInstallationLockProtocol(t *testing.T) {
 	}
 	if err := release(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInstallLockReleaseUsesOriginalParent(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(base, "bin")
+	moved := filepath.Join(base, "moved")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(bin, "kae")
+	release, err := Acquire(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateDir := filepath.Join(base, "installations")
+	receiptLock, err := acquireReceiptLock(stateDir, dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer receiptLock.Release()
+	if err := os.Rename(bin, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	releaseNew, err := Acquire(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other, err := acquireReceiptLock(stateDir, dest); !errors.Is(err, lock.ErrBusy) || other != nil {
+		t.Fatalf("the successor did not share the receipt lock: %v", err)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(moved, ".kae.kae-install-lock")); !os.IsNotExist(err) {
+		t.Fatalf("old lock still exists: %v", err)
+	}
+	if release, err := Acquire(dest); !errors.Is(err, lock.ErrBusy) || release != nil {
+		t.Fatalf("old cleanup released the new lock: %v", err)
+	}
+	if err := releaseNew(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(stateDir, filepath.Join(base, "unused-source"), dest, "v0.25.0", constants.InstallSourceLocal); !errors.Is(err, lock.ErrBusy) {
+		t.Fatalf("install ignored the receipt lock: %v", err)
+	}
+	if removed, err := Remove(stateDir, Receipt{Destination: dest}, func() error {
+		t.Fatal("removal reached its checks without the receipt lock")
+		return nil
+	}); removed || !errors.Is(err, lock.ErrBusy) {
+		t.Fatalf("remove ignored the receipt lock: %v", err)
 	}
 }
 
@@ -181,7 +269,7 @@ func TestReplacementReceiptFailure(t *testing.T) {
 			}
 			r.Status = constants.InstallPending
 			failure := errors.New("receipt storage failed")
-			_, err := recordReplacement(root, r, []byte("replacement binary"), func(root string, next Receipt) error {
+			_, err := recordReplacement(root, testInstallParent(t, r.Destination), r, []byte("replacement binary"), false, func(root string, next Receipt) error {
 				if (failAt == "pending" && next.Status == constants.InstallPending) ||
 					(failAt == "active" && next.Status == constants.InstallActive) {
 					return failure
@@ -215,10 +303,29 @@ func TestReplacementReceiptFailure(t *testing.T) {
 	}
 }
 
+func TestStablePlacementKeepsAFileCreatedAfterItsCheck(t *testing.T) {
+	root, r := testReceipt(t)
+	r.Status = constants.InstallPending
+	data := []byte("other installed data")
+	got, err := recordReplacement(root, testInstallParent(t, r.Destination), r, []byte("expected"), true, func(root string, next Receipt) error {
+		if err := save(root, next); err != nil {
+			return err
+		}
+		return os.WriteFile(r.Destination, data, 0o755)
+	})
+	if !errors.Is(err, ErrDestinationNotOwned) || got.Status != constants.InstallPending {
+		t.Fatalf("replacement returned %+v, %v", got, err)
+	}
+	contents, err := os.ReadFile(r.Destination)
+	if err != nil || string(contents) != string(data) {
+		t.Fatalf("an intervening file was overwritten: %q, %v", contents, err)
+	}
+}
+
 // Contract: a stable placement may replace only an empty destination or a file
 // the current receipt owns for the same destination and parent directory. A
-// pending receipt owns its new digest and the digest it was replacing; history
-// records, manual copies and other parents are not ownership.
+// pending receipt can still own the prior file. Its new digest, unrelated
+// history, manual copies and other parents do not prove ownership.
 func TestStablePlacementOwnership(t *testing.T) {
 	digestOf := func(path string) (string, error) {
 		data, err := os.ReadFile(path)
@@ -251,24 +358,36 @@ func TestStablePlacementOwnership(t *testing.T) {
 		{name: "removed receipt", content: installed, receipt: func(r *Receipt) { r.Status = constants.InstallRemoved }},
 		{name: "removing receipt", content: installed, receipt: func(r *Receipt) { r.Status = constants.InstallRemoving }},
 		{name: "file that is not a kae binary", content: []byte("not kae\n"), receipt: func(r *Receipt) {}},
-		{name: "pending replacement completed", content: installed,
-			receipt: func(r *Receipt) { r.Status = constants.InstallPending }, want: "owned"},
-		{name: "pending interrupted before replacement", content: installed,
-			receipt: func(r *Receipt) { r.Status = constants.InstallPending; r.SHA256 = other; r.ReplacedSHA256 = fileDigest }, want: "owned"},
-		{name: "pending into an empty destination, file appeared", content: installed,
-			receipt: func(r *Receipt) { r.Status = constants.InstallPending; r.SHA256 = other }},
-		{name: "pending replacing other bytes", content: installed,
+		{
+			name: "file matching the pending digest but without proven publication", content: installed,
+			receipt: func(r *Receipt) { r.Status = constants.InstallPending },
+		},
+		{
+			name: "pending interrupted before replacement", content: installed,
+			receipt: func(r *Receipt) { r.Status = constants.InstallPending; r.SHA256 = other; r.ReplacedSHA256 = fileDigest }, want: "owned",
+		},
+		{
+			name: "pending into an empty destination, file appeared", content: installed,
+			receipt: func(r *Receipt) { r.Status = constants.InstallPending; r.SHA256 = other },
+		},
+		{
+			name: "pending replacing other bytes", content: installed,
 			receipt: func(r *Receipt) {
 				r.Status = constants.InstallPending
 				r.SHA256 = other
 				r.ReplacedSHA256 = strings.Repeat("c", 64)
-			}},
-		{name: "unrelated old active history", content: installed,
+			},
+		},
+		{
+			name: "unrelated old active history", content: installed,
 			receipt: func(r *Receipt) { r.Status = constants.InstallPending; r.SHA256 = other },
-			history: func(r *Receipt) {}},
-		{name: "history from another parent", content: installed,
+			history: func(r *Receipt) {},
+		},
+		{
+			name: "history from another parent", content: installed,
 			receipt: func(r *Receipt) { r.SHA256 = other },
-			history: func(r *Receipt) { r.ParentInode++ }},
+			history: func(r *Receipt) { r.ParentInode++ },
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root, r := testReceipt(t)
@@ -297,7 +416,11 @@ func TestStablePlacementOwnership(t *testing.T) {
 			if err != nil && !os.IsNotExist(err) {
 				t.Fatal(err)
 			}
-			replaced, err := ownedDestination(current, present, r.Destination, r.ParentDevice, r.ParentInode, digestOf)
+			parent := testInstallParent(t, r.Destination)
+			digestOfLeaf := func(leaf string) (string, error) {
+				return digestOf(filepath.Join(filepath.Dir(r.Destination), leaf))
+			}
+			replaced, err := ownedDestination(current, present, r.Destination, r.ParentDevice, r.ParentInode, parent.lstat, digestOfLeaf)
 			if (tc.want == "owned") != (err == nil) {
 				t.Fatalf("ownership = %v; want %s", err, tc.want)
 			}
@@ -337,7 +460,7 @@ func TestReplacedDigestLifecycle(t *testing.T) {
 	pending := r
 	pending.Status, pending.ReplacedSHA256 = constants.InstallPending, strings.Repeat("a", 64)
 	var stored []Receipt
-	got, err := recordReplacement(root, pending, []byte("replacement binary"), func(root string, next Receipt) error {
+	got, err := recordReplacement(root, testInstallParent(t, pending.Destination), pending, []byte("replacement binary"), false, func(root string, next Receipt) error {
 		stored = append(stored, next)
 		return save(root, next)
 	})
@@ -396,5 +519,123 @@ func TestStablePlacementRefusalWritesNothing(t *testing.T) {
 				t.Fatalf("installation lock left behind: %v", err)
 			}
 		})
+	}
+}
+
+// Contract: without read access to the destination directory, a released
+// path-mode lock removes only the lock directory it created, so a successor
+// lock in a replacement directory stays held.
+func TestPathModeLockReleaseKeepsSuccessorLock(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(base, "bin")
+	if err := os.Mkdir(bin, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(bin, 0o700) })
+	dest := filepath.Join(bin, "kae")
+	release, err := Acquire(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(base, "moved")
+	if err := os.Rename(bin, moved); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(moved, 0o700) })
+	if err := os.Mkdir(bin, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	releaseNew, err := Acquire(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := release(); !errors.Is(err, ErrUnsafe) {
+		t.Fatalf("old release = %v; want a refusal to remove the successor", err)
+	}
+	if again, err := Acquire(dest); !errors.Is(err, lock.ErrBusy) || again != nil {
+		t.Fatalf("old cleanup released the successor lock: %v", err)
+	}
+	if err := releaseNew(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Contract: plain install reaches its source checks in a 0300 destination
+// directory, while a stable placement, which holds the directory open,
+// refuses it before writing anything.
+func TestWriteOnlyDestinationDirectory(t *testing.T) {
+	root, r := testReceipt(t)
+	chmodParent(t, r.Destination, 0o300)
+	missing := filepath.Join(t.TempDir(), "missing-source")
+	if _, err := Install(root, missing, r.Destination, "v0.25.0", constants.InstallSourceLocal); !os.IsNotExist(err) {
+		t.Fatalf("plain install did not reach the source check: %v", err)
+	}
+	source, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallExpected(root, source, r.Destination, "v0.25.0", constants.InstallSourceLocal, strings.Repeat("f", 64)); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("stable placement into a 0300 directory = %v; want permission refusal", err)
+	}
+	// Control lock files may exist; no receipt or history does.
+	if _, err := os.Lstat(ReceiptPath(root, r.Destination)); !os.IsNotExist(err) {
+		t.Fatalf("refused placements wrote a receipt: %v", err)
+	}
+	if _, err := os.Lstat(historyDir(root, r.Destination)); !os.IsNotExist(err) {
+		t.Fatalf("refused placements wrote history: %v", err)
+	}
+	if _, err := os.Lstat(r.Destination); !os.IsNotExist(err) {
+		t.Fatalf("refused placements wrote the destination: %v", err)
+	}
+	if err := save(root, r); err != nil {
+		t.Fatal(err)
+	}
+	reached := errors.New("reached integration checks")
+	if removed, err := Remove(root, r, func() error { return reached }); removed || !errors.Is(err, reached) {
+		t.Fatalf("removal in a 0300 directory = %v, %v", removed, err)
+	}
+}
+
+// Contract: a transaction's receipt lock, reads and writes stay in the state
+// directory it opened, even when that path is replaced mid-transaction.
+func TestReceiptDirectoryStaysBoundWhenItsPathIsReplaced(t *testing.T) {
+	root, r := testReceipt(t)
+	receipts, err := openReceiptDir(root, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer receipts.close()
+	held, err := receipts.lock(r.Destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	moved := root + ".moved"
+	if err := os.Rename(root, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := receipts.save(r); err != nil {
+		t.Fatal(err)
+	}
+	if err := receipts.retainHistory(r); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := receipts.load(r.Destination); err != nil || got != r {
+		t.Fatalf("bound load = %+v, %v", got, err)
+	}
+	if got, err := Load(moved, r.Destination); err != nil || got != r {
+		t.Fatalf("the write did not land in the locked directory: %+v, %v", got, err)
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Fatalf("the replacement path received state: %v, %v", entries, err)
+	}
+	if other, err := acquireReceiptLock(moved, r.Destination); !errors.Is(err, lock.ErrBusy) || other != nil {
+		t.Fatalf("the held lock is not in the directory written: %v", err)
 	}
 }

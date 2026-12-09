@@ -23,10 +23,12 @@ func registerInstallFlags(fs *flag.FlagSet, destination, sourceKind, expectedVer
 func CmdInstall(args []string) int {
 	flags, positionals := splitArgs(args, "--destination", "--source-kind", "--expected-version", "--expected-sha256")
 	var destination, sourceKind, expectedVersion, expectedSHA256 string
+	var parsed *flag.FlagSet
 	opts, ok := parseCommon("__install", flags, false, func(fs *flag.FlagSet) {
 		registerInstallFlags(fs, &destination, &sourceKind, &expectedVersion, &expectedSHA256)
+		parsed = fs
 	})
-	if !ok || len(positionals) != 0 || !opts.Yes || !filepath.IsAbs(destination) {
+	if !ok || parsed.NArg() != 0 || len(positionals) != 0 || !opts.Yes || !filepath.IsAbs(destination) {
 		return usageError("__install requires --yes --destination <absolute path> --source-kind <release|local_build>")
 	}
 	if sourceKind == constants.InstallSourceRelease && expectedVersion != toolVersion {
@@ -40,11 +42,17 @@ func CmdInstall(args []string) int {
 		return finish(opts, err)
 	}
 	app := newApp(opts.ConfigPath)
+	stable := false
+	parsed.Visit(func(f *flag.Flag) {
+		if f.Name == "expected-sha256" {
+			stable = true
+		}
+	})
 	var r installation.Receipt
-	if expectedSHA256 == "" {
-		r, err = installation.Install(app.Paths.InstallationsDir(), source, destination, toolVersion, sourceKind)
-	} else {
+	if stable {
 		r, err = installation.InstallExpected(app.Paths.InstallationsDir(), source, destination, toolVersion, sourceKind, expectedSHA256)
+	} else {
+		r, err = installation.Install(app.Paths.InstallationsDir(), source, destination, toolVersion, sourceKind)
 	}
 	switch {
 	case errors.Is(err, installation.ErrDestinationNotOwned):
@@ -60,7 +68,7 @@ func CmdInstall(args []string) int {
 	if opts.Format == formatJSON {
 		return encodeJSON(r)
 	}
-	if expectedSHA256 != "" {
+	if stable {
 		reportf("Installed kae %s to %s; bytes matched --expected-sha256 (removal receipt recorded)", toolVersion, app.displayPath(destination))
 		return constants.ExitOK
 	}

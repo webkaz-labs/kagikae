@@ -4768,9 +4768,10 @@ subprocess cleanup. Cached-only listings and place selectors skip it.
 
 `accounts` reuses the `kae accounts` row shape (same ordering); `profiles`
 reuses the `kae status` profile row shape (name ascending). Both are `[]` when
-empty. By default `kae ls account --json` contains only `schema_version`,
-`accounts` and `profiles`. See [kae ls Semantics](#kae-ls-semantics) for the
-optional global selection field.
+empty. The `kae ls account --json` report uses those account and profile
+rows and includes the `global_isolated` and `global_selection` arrays.
+[kae ls Semantics](#kae-ls-semantics) describes the selection fields and each
+row's `relogin_warning_store`.
 
 `places` holds every other group's rows, in the order bare `kae ls` shows them
 (pin, the relevant tools, repo, kae), and is `[]` when empty. Each row has:

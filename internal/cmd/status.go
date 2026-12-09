@@ -602,7 +602,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			current = append(current, statusline...)
 			parts = append(current, previous...)
 		}
-		age := subscriptionWindowAges(usage, conflicts, len(statusline) > 0, previousPeriods, now, full)
+		age := subscriptionWindowAges(item.Tool, usage, conflicts, len(statusline) > 0, previousPeriods, now, full)
 		if age != "" {
 			hasAge = true
 			age = dim(age, color)
@@ -729,8 +729,8 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			windows := subscriptionPrimaryWindows(primaryLabels, row[fiveHourColumn:baseColumns], color)
 			windowsWidth := displayWidth(windows)
 			dateDetails := full && windowsWidth+2 > limit
-			if dateDetails && limit-resetLabelWidth-4 < 2 {
-				printStacked(header, [][]string{row}, color, limit, false)
+			if limit-labelWidth-4 < 2 || dateDetails && limit-resetLabelWidth-4 < 2 {
+				printStacked(header, [][]string{row}, color, limit, true)
 				continue
 			}
 			var parts []usagelimit.Part
@@ -747,7 +747,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 				windowsWidth = displayWidth(windows)
 			}
 			if windowsWidth+2 > limit {
-				printStacked(header, [][]string{row}, color, limit, false)
+				printStacked(header, [][]string{row}, color, limit, true)
 				continue
 			}
 			title := bold(row[0]+"  "+row[1], color)
@@ -787,16 +787,23 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 	}
 }
 
-func subscriptionWindowAges(usage *usageJSON, conflicts []usagelimit.WindowConflict, showFallback bool,
+func subscriptionWindowAges(tool string, usage *usageJSON, conflicts []usagelimit.WindowConflict, showFallback bool,
 	previous []quotaPreviousPeriod, now time.Time, full bool,
 ) string {
 	var windows []usagelimit.Window
 	observations := map[string]time.Time{}
 	var observed time.Time
 	if usage != nil {
-		observed = usage.readingAt()
-		if observed.IsZero() || observed.After(now) {
-			observed, _ = time.Parse(time.RFC3339, usage.ObservedAt)
+		if tool == constants.ToolCodex {
+			observed = usage.codexQuotaEvidenceAt()
+		} else {
+			observed = usage.readingAt()
+			if observed.IsZero() || observed.After(now) {
+				observed, _ = time.Parse(time.RFC3339, usage.ObservedAt)
+			}
+		}
+		if observed.After(now) {
+			observed = time.Time{}
 		}
 		windows = slices.Clone(usage.Windows)
 		for _, window := range windows {
@@ -829,26 +836,30 @@ func subscriptionWindowAges(usage *usageJSON, conflicts []usagelimit.WindowConfl
 		}
 	}
 	if len(windows) == 0 {
-		return subscriptionReadingAge(observed, now, full)
+		return l10n.Sprintf("no reading")
 	}
 	first := observations[windows[0].ID]
 	if !slices.ContainsFunc(windows[1:], func(window usagelimit.Window) bool {
 		return !first.Equal(observations[window.ID])
 	}) {
-		return subscriptionReadingAge(first, now, full)
+		return subscriptionReadingAge(first, now)
 	}
 	var ages []string
 	for _, window := range usagelimit.Normalize(windows) {
-		if age := subscriptionReadingAge(observations[window.ID], now, full); age != "" {
-			ages = append(ages, window.Label()+" "+age)
+		at := observations[window.ID]
+		if full || at.IsZero() || usageOld(at, now) {
+			ages = append(ages, window.Label()+" ("+subscriptionReadingAge(at, now)+")")
 		}
+	}
+	if len(ages) == 0 {
+		return l10n.Sprintf("recent readings")
 	}
 	return strings.Join(ages, usagelimit.Separator)
 }
 
-func subscriptionReadingAge(observed, now time.Time, full bool) string {
-	if observed.IsZero() || !full && !usageOld(observed, now) {
-		return ""
+func subscriptionReadingAge(observed, now time.Time) string {
+	if observed.IsZero() || observed.After(now) {
+		return l10n.Sprintf("time unknown")
 	}
 	return l10n.Sprintf("%s ago", usagelimit.CompactDuration(now.Sub(observed)))
 }

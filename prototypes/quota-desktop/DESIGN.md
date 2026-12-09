@@ -154,11 +154,13 @@ Acceptance checks:
   100%, while selection and focus use the active theme's accent. High contrast uses
   the platform foreground.
   Refresh and display use separate deadlines. When a recorded reset is still
-  ahead, the account and menu bar meters keep their normal styling for up to an
-  hour from the observation. The existing recheck and forecast deadlines still
-  apply. A period without a recorded reset uses the shorter freshness threshold.
-  Stale readings use neutral meters. Keep their observation time in tooltips,
-  accessibility descriptions or account detail so it takes no extra row height.
+  ahead, some readings have up to an hour before the previous-reading
+  indication applies. A period without a recorded reset uses the shorter
+  freshness threshold. Rechecking and forecasts use their own deadlines.
+  Account meters keep the usage color for an attributed previous reading.
+  Keep its observation time and freshness in tooltips, accessibility
+  descriptions or account detail. Use a neutral meter while a switch or account
+  confirmation temporarily holds the data.
   A remembered 100% value stays labelled Previous. Name a Cursor saved
   authentication expiry explicitly.
   A missing Claude period shows a neutral dash and an unfilled track in its usual

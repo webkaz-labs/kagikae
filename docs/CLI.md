@@ -4363,20 +4363,23 @@ change. The date is dim, like the countdown. A window without a reset time shows
 Displayed windows require a used percentage from 0 through 100. The input
 decoders distinguish an explicit zero from a missing or null percentage.
 
-A reading ten minutes old or older (the threshold of the cache rule below) shows
-its age under `Reading age`, with or without `--full`. With `--full`, every
-reading with a usable observation time shows its age. The age column is separate
-from reset countdowns. When windows have different observation times, including
-retained past readings, the age column labels the affected windows, for example
-`5h 3m ago · 7d 1d0h ago`. It uses the countdown's format,
-truncated to the two largest units: `22h13m ago`, for example. Under a minute, or
-an `observed_at` that is not in the past, reads `1m ago`. The age is dim and has
-no status color. A missing reading or unusable `observed_at` gets no age.
+The `Reading age` column shows how long ago data was recorded. A shared
+observation time shows one age, including for a recent reading. When observation
+times differ, the compact table labels windows recorded ten minutes ago or
+earlier and windows with unknown times. With `--full` it lists each period's
+age, for example `5h (3m ago) · 7d (14m ago)`. The compact table says
+`recent readings` when all of the different ages are under ten minutes.
+Retained readings keep their
+original times. Durations use the two largest units and round readings under
+a minute to `1m ago`. A missing reading shows `no reading`. A value with no
+usable observation time shows `time unknown`.
 
 The age column uses the Codex rollout recording time or the verified Claude
 statusline window time when available. It also uses the original event time
-for a cached Codex rollout. Other local readings use the file's modification
-time, which can advance without new data. The formatted cells
+for a cached Codex rollout. An untimed Codex rollout can still supply a value.
+The age of that value remains unknown. Some local Claude files supply only a
+file modification time. Rewriting the file can advance the age reference
+without a new measurement. The formatted cells
 are human output. `--json` continues to provide the raw fields, including
 when combined with `--full`.
 

@@ -94,7 +94,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 						group.Tooltip(hint)
 					}
 					group.Children(func() {
-						label := ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, displayStale))
+						label := ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, a.quotaReadingHeld(row)))
 						if hint != "" {
 							label.Description(hint)
 							quotaSparkline(c, trend, true)

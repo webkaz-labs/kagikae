@@ -189,6 +189,30 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 	}
 }
 
+func TestOverviewKeepsAttributedMeterColorWhileReadingIsOld(t *testing.T) {
+	a := testApp()
+	row := Account{Tool: "claude", Name: "side"}
+	window := Window{ID: "five_hour", Minutes: 300, Used: 82}
+	old := false
+	view := ui.NewTester(func(c *ui.Context) { a.overviewMeter(c, row, window, true, old, testNow) }, 220, 70)
+	bar, ok := view.Find("claude/side 5h 82% used")
+	if !ok {
+		t.Fatal("the measured five-hour value did not render")
+	}
+	x, y := int(bar.X+bar.W/2), int(bar.Y+bar.H/2)
+	freshPixel := view.Image().RGBAAt(x, y)
+	old = true
+	view.Frame()
+	if view.Image().RGBAAt(x, y) != freshPixel {
+		t.Fatal("age alone changed the meter's usage color")
+	}
+	a.switchApplying = true
+	view.Frame()
+	if view.Image().RGBAAt(x, y) == freshPixel {
+		t.Fatal("the meter retained its usage color while the account was changing")
+	}
+}
+
 func TestOverviewElapsedResetKeepsCappedSibling(t *testing.T) {
 	a := testApp()
 	a.live, a.collectionState = true, "collecting"

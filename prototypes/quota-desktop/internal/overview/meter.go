@@ -240,12 +240,12 @@ func (a *App) quotaRecordingTimeDetails(reading *Reading) string {
 		a.text("quotaFileUpdated") + " " + reading.ObservedAt.Local().Format(localDateTimePrecise)
 }
 
-func meterColor(c *ui.Context, w Window, old bool) ui.Color {
+func meterColor(c *ui.Context, w Window, held bool) ui.Color {
 	t := c.Theme()
 	if c.Preferences().HighContrast {
 		return t.Text
 	}
-	if old {
+	if held {
 		return t.TextMuted
 	}
 	return quotaUsageColor(t, w.Used)
@@ -275,7 +275,7 @@ func (a *App) meter(c *ui.Context, row Account, w Window, old bool) ui.Element {
 		owner = a.text("sharedClaudeQuota")
 	}
 	label := owner + " " + windowName(w) + " " + value
-	bar := ui.Progress(c, w.Used/100).FillWidth().TextColor(meterColor(c, w, old)).
+	bar := ui.Progress(c, w.Used/100).FillWidth().TextColor(meterColor(c, w, a.quotaReadingHeld(row))).
 		Background(c.Theme().Border).Label(label).Value(value).IgnoreInput(true)
 	if old {
 		bar.Description(a.text("stale"))
@@ -400,13 +400,13 @@ func (a *App) overviewMeter(c *ui.Context, row Account, w Window, present, old b
 		return
 	}
 	if present && w.Used >= 100 {
-		a.overviewReachedMeter(c, w, old, a.resetDescription(w, now, old))
+		a.overviewReachedMeter(c, row, w, old, a.resetDescription(w, now, old))
 		return
 	}
 	deadline := w.ResetsAt
 	value, description, color := "—", a.text("unknown"), t.TextMuted
 	if present {
-		value, description, color = usagePercent(w.Used), a.resetDescription(w, now, old), meterColor(c, w, old)
+		value, description, color = usagePercent(w.Used), a.resetDescription(w, now, old), meterColor(c, w, a.quotaReadingHeld(row))
 	} else if conflict := row.Usage.windowConflict(w.ID); conflict.ResetsAt.After(now) {
 		deadline = conflict.ResetsAt
 		description = a.statuslineConflictHint(row, w.ID, now)
@@ -459,9 +459,9 @@ func (a *App) overviewResetCountdown(c *ui.Context, remaining time.Duration, des
 	})
 }
 
-func (a *App) overviewReachedMeter(c *ui.Context, w Window, old bool, description string) {
+func (a *App) overviewReachedMeter(c *ui.Context, row Account, w Window, old bool, description string) {
 	t := c.Theme()
-	color := meterColor(c, w, old)
+	color := meterColor(c, w, a.quotaReadingHeld(row))
 	value := usagePercent(w.Used)
 	reset := a.text("resetUnknown")
 	if !w.ResetsAt.IsZero() {
@@ -545,6 +545,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 			}
 			w := windows[i]
 			old := a.displayWindowStale(row, w, now)
+			color := meterColor(c, w, a.quotaReadingHeld(row))
 			estimate := a.numericForecast(row, w, now)
 			status := a.compactForecastLabel(a.currentForecastState(row, w, now, forecastStale))
 			meterLine := columns == 2 && w.Used < 100 && (i == short || i == week)
@@ -597,7 +598,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 							if old && w.Used >= 100 {
 								used = a.text("previous") + used
 							}
-							ui.Text(c, used).Bold().FontSize(t.Rem(.85)).TextColor(meterColor(c, w, old))
+							ui.Text(c, used).Bold().FontSize(t.Rem(.85)).TextColor(color)
 						}
 					})
 				}
@@ -612,7 +613,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 						}
 						ui.Box(c).Grow(1).MinWidth(0).Children(func() { a.meter(c, row, w, old) })
 						ui.Text(c, usagePercent(w.Used)).Width(t.Rem(2.9)).TextAlign(ui.End).Shrink(0).Bold().FontSize(t.Rem(.8)).
-							TextColor(meterColor(c, w, old)).AccessHidden(true)
+							TextColor(color).AccessHidden(true)
 					})
 				} else if w.Used < 100 {
 					a.meter(c, row, w, old)
@@ -626,7 +627,6 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 							return
 						}
 						relative, moment := a.reachedResetParts(w, now, false)
-						color := meterColor(c, w, old)
 						ui.Text(c, relative).Shrink(0).TextColor(color)
 						ui.Text(c, moment).MinWidth(0).TextColor(color)
 					})

@@ -1479,6 +1479,10 @@ func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bo
 
 func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {
 	display := view.claudeDisplay
+	displayedWindows := view.Windows
+	if display != nil {
+		displayedWindows = display.reading.Windows
+	}
 	compared := display != nil && !display.replay
 	if compared {
 		comparison := display.reading
@@ -1504,7 +1508,8 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 	conflicts, _ := quotaConflictsThrough(unresolvedStatuslineConflicts(view.Conflicts, view.Windows), now)
 	for _, w := range prior.usage.Windows {
 		conflicted := slices.ContainsFunc(conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == w.ID })
-		if !conflicted && (w.ResetsAt.After(now) || compared && w.ResetsAt.IsZero()) {
+		undated := w.ResetsAt.IsZero() && (compared || row.Tool == constants.ToolClaude && slices.Contains(displayedWindows, w))
+		if !conflicted && (w.ResetsAt.After(now) || undated) {
 			windows = append(windows, w)
 			live[quotaWindowKey{w.ID, w.Minutes}] = w
 		}
@@ -1534,7 +1539,7 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 		}
 	}
 
-	// Keep only original evidence for live windows and undated comparisons.
+	// Keep the original observation time for dated windows and verified undated values.
 	prior.usage.Windows = windows
 	prior.usage.Conflicts = conflicts
 	prior.usage.StatuslineFallback = view.fallbackFor(windows)

@@ -197,7 +197,7 @@ func (a *App) rememberedQuotaMeter(c *ui.Context, row Account, period remembered
 	t := c.Theme()
 	help := a.rememberedQuotaDescription(period, now)
 	if period.Used >= 100 && period.ResetsAt.After(now) {
-		a.overviewReachedMeter(c, period.Window, true, help)
+		a.overviewReachedMeter(c, row, period.Window, true, help)
 		return
 	}
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Tooltip(help).Children(func() {

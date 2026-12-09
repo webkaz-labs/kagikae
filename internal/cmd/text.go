@@ -290,7 +290,8 @@ func printStacked(header []string, rows [][]string, color bool, wrapWidth int, s
 				continue
 			}
 			if separateLongValues && displayWidth(row[i]) > wrapWidth-label-4 {
-				fmt.Println("  " + dim(header[i], color))
+				label := ansi.WrapWc(dim(header[i], color), max(1, wrapWidth-2), "")
+				fmt.Println("  " + strings.ReplaceAll(label, "\n", "\n  "))
 				printStackedCell("", row[i], color, 0, wrapWidth)
 				continue
 			}

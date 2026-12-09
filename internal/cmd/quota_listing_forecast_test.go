@@ -145,10 +145,10 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 	originalHistory := readFile(t, app.quotaHistoryFile())
 
 	for _, locale := range []struct {
-		name, usageHeading, forecastHeading, legend, sideAge string
+		name, usageHeading, forecastHeading, legend, mainAge, sideAge string
 	}{
-		{"English", "Subscription usage: used % (time to reset)", "Quota forecast:", "! limit before reset / R reset first / ? awaiting pace / p previous observation", "12m ago"},
-		{"Japanese", "利用枠: 使用率（リセットまで）", "利用枠の予測:", "! リセット前に上限 / R リセットが先 / ? 予測待ち / p 前回の観測から推定", "12m 前"},
+		{"English", "Subscription usage: used % (time to reset)", "Quota forecast:", "! limit before reset / R reset first / ? awaiting pace / p previous observation", "1m ago", "12m ago"},
+		{"Japanese", "利用枠: 使用率（リセットまで）", "利用枠の予測:", "! リセット前に上限 / R リセットが先 / ? 予測待ち / p 前回の観測から推定", "1m 前", "12m 前"},
 	} {
 		t.Run(locale.name, func(t *testing.T) {
 			if locale.name == "Japanese" {
@@ -184,6 +184,7 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 				} else if strings.Contains(quotaOutput, locale.forecastHeading) {
 					t.Fatalf("width %d: expected one table: %s", width, output)
 				}
+				want += " " + locale.mainAge
 				if got := strings.Join(strings.Fields(lines[1]), " "); got != want {
 					t.Fatalf("width %d: account row = %q, want %q: %s", width, got, want, output)
 				}
@@ -275,26 +276,26 @@ func TestListingAverageUsesDisplayedWindowAndItsOwnObservation(t *testing.T) {
 		usage            *usageJSON
 	}{
 		{
-			"undated rollout", constants.ToolCodex, "10% (1h0m) ?", 0,
+			"undated rollout", constants.ToolCodex, "10% (1h0m) ? time unknown", 0,
 			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, Windows: []usagelimit.Window{short}},
 		},
 		{
-			"duplicate full window", constants.ToolCodex, "10% (1h0m) R a 5h 100% (1h0m)", 1,
+			"duplicate full window", constants.ToolCodex, "10% (1h0m) R a 5h 100% (1h0m) 1m ago", 1,
 			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, recordedAt: now, Windows: []usagelimit.Window{short, full}},
 		},
 		{
-			"duplicate forecastable window", constants.ToolCodex, "5h 20% (1h0m) R a", 2,
+			"duplicate forecastable window", constants.ToolCodex, "5h 20% (1h0m) R a 1m ago", 2,
 			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, recordedAt: now, Windows: []usagelimit.Window{short, second}},
 		},
 		{
-			"current Claude sibling", constants.ToolClaude, "10% (1h0m) R a 0% (2d0h) ? 7d 1h0m ago", 1,
+			"current Claude sibling", constants.ToolClaude, "10% (1h0m) R a 0% (2d0h) ? 7d (1h0m ago)", 1,
 			&usageJSON{
 				observedAt: now.Add(-time.Hour), Windows: []usagelimit.Window{older},
 				StatuslineFallback: &statuslineFallback{Window: short, ObservedAt: now},
 			},
 		},
 		{
-			"prior Claude callback", constants.ToolClaude, "10% (1h0m) 0% (2d0h) ?", 0,
+			"prior Claude callback", constants.ToolClaude, "10% (1h0m) 0% (2d0h) ? 1m ago", 0,
 			&usageJSON{
 				observedAt: now, Windows: []usagelimit.Window{older},
 				StatuslineFallback: &statuslineFallback{Window: short, ObservedAt: now, PriorCallback: true},

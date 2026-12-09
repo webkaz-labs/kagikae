@@ -2480,6 +2480,31 @@ func TestRetainedQuotaProjectionCrossingResetKeepsIndependentForecast(t *testing
 			t.Fatalf("refresh kept the weekly forecast after observing a different reset: %+v", row)
 		}
 	})
+	t.Run("Claude's recorded zero with no reset survives a cached projection", func(t *testing.T) {
+		undated := short
+		undated.UsedPercent, undated.ResetsAt = 0, time.Time{}
+		for _, mode := range []string{"cached", "reconciled", "unconfirmed"} {
+			prior := sampled
+			prior.usage.Windows = []usagelimit.Window{undated, weekly}
+			view := usageView{Source: constants.UsageSourceCache, ObservedAt: responseAt.Add(-time.Second), Windows: []usagelimit.Window{weekly}}
+			want := []usagelimit.Window{weekly}
+			if mode != "unconfirmed" {
+				want = []usagelimit.Window{undated, weekly}
+				view.Windows = want
+				if mode == "reconciled" {
+					view = usageView{
+						Source: constants.UsageSourceLocal, ObservedAt: view.ObservedAt, Windows: []usagelimit.Window{weekly},
+						claudeDisplay: &claudeQuotaDisplay{reading: view, replay: true},
+					}
+				}
+			}
+			row := quotaAccount{Tool: constants.ToolClaude, Account: "side"}
+			if !prior.project(&row, view, usageEntry{}, reset) || row.Usage == nil || !slices.Equal(row.Usage.Windows, want) ||
+				len(row.Forecasts) != 1 || !reflect.DeepEqual(row.Forecasts[0], weeklyForecast) {
+				t.Fatalf("%s: cached projection lost the displayed windows or forecast: %+v", mode, row)
+			}
+		}
+	})
 }
 
 func TestQuotaRefreshIgnoresSharedFileCachedUnderAnotherAccount(t *testing.T) {

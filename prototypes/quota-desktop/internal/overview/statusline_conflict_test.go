@@ -144,6 +144,58 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 	}
 }
 
+func TestClaudeStatuslineFallbackTakesPriorityOverQuotaHistory(t *testing.T) {
+	const short = `{"id":"five_hour","minutes":300,"used_percent":21,"resets_at":"2026-11-16T10:00:00Z"}`
+	const weekly = `{"id":"seven_day","minutes":10080,"used_percent":34,"resets_at":"2026-11-20T00:00:00Z"}`
+	const history = `"quota_history":[{"id":"seven_day","minutes":10080,"latest_resets_at":"2026-11-20T00:00:00Z","trend":[{"observed_at":"2026-11-16T08:58:00Z","used_percent":41}]}]`
+	const fallback = `"statusline_fallback":{"observed_at":"2026-11-16T08:55:00Z","window":` + weekly + `}`
+	const account = `"tool":"claude","account":"main","active":true,"quota_generation":"2026-11-01T00:00:00Z","forecasts":[]`
+
+	for _, ingress := range []struct {
+		name, marker, delivery, state string
+	}{
+		{"reopen", "", `"delivery":"cache_replay","time_basis":"unknown"`, "cache_replay"},
+		{"manual refresh", `"refresh_projection":true,`, `"delivery":"cache_replay","time_basis":"unknown"`, "cache_replay"},
+		{"scheduled", "", `"delivery":"remote_response","time_basis":"client_response","at":"2026-11-16T08:59:00Z"`, "sampled"},
+	} {
+		t.Run(ingress.name, func(t *testing.T) {
+			a := testApp()
+			a.live, a.managementCLI = true, true
+			a.Accounts = nil
+			a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
+			a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: "main"}
+
+			usage := `"usage":{"source":"cache","observed_at":"2026-11-16T08:59:00Z","observation":{` + ingress.delivery +
+				`},"windows":[` + short + `],` + fallback + `}`
+			row := account + `,"state":"` + ingress.state + `",` + history + `,` + usage
+			raw := []byte(`{"schema_version":1,"event":"snapshot","phase":"complete",` + ingress.marker +
+				`"observed_at":"2026-11-16T09:00:00Z","global_isolated":[],"selection_state":"known","accounts":[{` + row + `}]}`)
+			if ingress.name == "reopen" {
+				inventory, err := decodeAccountInventory(raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyAccountInventory(inventory, testNow)
+			} else {
+				snapshot, err := decodeQuota(raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyQuota(snapshot)
+			}
+			if tray := a.MenuBarQuota(); tray.Periods != [2]MenuBarQuotaGauge{{true, 21}, {true, 34}} ||
+				!strings.Contains(tray.Description, a.text("sourceLocal")+" · "+a.fullResetTime(testNow.Add(-5*time.Minute))) {
+				t.Fatalf("tray dropped the selected statusline fallback: %+v", tray)
+			}
+			view := ui.NewTesterWith(a.View, 450, 620, ui.TesterOptions{Now: testNow})
+			if description := accountDisclosure(t, view, "claude / main").Description; !strings.Contains(description, "7d 34% · "+a.text("sourceLocal")) ||
+				!view.HasText("34%") || view.HasText("41%") {
+				t.Fatalf("overview replaced the selected statusline fallback: %s, %v", description, view.Texts())
+			}
+		})
+	}
+}
+
 func TestStatuslineConflictWireScope(t *testing.T) {
 	const marker = `{"id":"five_hour","reason":"statusline_conflict","resets_at":"2026-11-16T10:00:00Z"}`
 	const short = `{"id":"five_hour","minutes":300,"used_percent":48}`

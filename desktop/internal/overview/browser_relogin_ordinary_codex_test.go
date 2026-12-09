@@ -30,12 +30,15 @@ func ordinaryCodexReply(exit int, body string) runner.ReadResult {
 }
 
 var (
-	ordinaryCodexSaved     = ordinaryCodexReply(0, `{`+ordinaryCodexTarget+`,"status":"prepared","prepared_id":"`+ordinaryCodexPrepared+`","ok":true}`)
-	ordinaryCodexDiscarded = ordinaryCodexReply(0, `{`+ordinaryCodexTarget+`,"status":"discarded","ok":true}`)
-	ordinaryCodexMissing   = ordinaryCodexReply(7, `{"schema_version":1,"ok":false,"error_code":"not_found","reason":"prepared_login_unavailable"}`)
-	ordinaryCodexChanged   = ordinaryCodexReply(10, `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"prepared_login_unavailable"}`)
-	ordinaryCodexCancelled = ordinaryCodexReply(130, `{"schema_version":1,"ok":false,"error_code":"cancelled"}`)
-	ordinaryCodexLost      = runner.ReadResult{ExitCode: -1}
+	ordinaryCodexSaved       = ordinaryCodexReply(0, `{`+ordinaryCodexTarget+`,"status":"prepared","prepared_id":"`+ordinaryCodexPrepared+`","ok":true}`)
+	ordinaryCodexDiscarded   = ordinaryCodexReply(0, `{`+ordinaryCodexTarget+`,"status":"discarded","ok":true}`)
+	ordinaryCodexMissing     = ordinaryCodexReply(7, `{"schema_version":1,"ok":false,"error_code":"not_found","reason":"prepared_login_unavailable"}`)
+	ordinaryCodexChanged     = ordinaryCodexReply(10, `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"prepared_login_changed"}`)
+	ordinaryCodexUnsafe      = ordinaryCodexReply(10, `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"prepared_login_unavailable"}`)
+	ordinaryCodexCancelled   = ordinaryCodexReply(130, `{"schema_version":1,"ok":false,"error_code":"cancelled"}`)
+	ordinaryCodexBusy        = ordinaryCodexReply(4, `{"schema_version":1,"ok":false,"error_code":"lock_busy"}`)
+	ordinaryCodexUnconfirmed = ordinaryCodexReply(9, `{"schema_version":1,"ok":false,"error_code":"secret_store","reason":"ordinary_login_preparation_unconfirmed"}`)
+	ordinaryCodexLost        = runner.ReadResult{ExitCode: -1}
 )
 
 // newOrdinaryCodexJourney drives the Overview panel of the selected global
@@ -103,7 +106,7 @@ func (j *globalClaudeJourney) saveCodex() {
 
 func (j *globalClaudeJourney) expectSaved() {
 	j.t.Helper()
-	saved := j.a.ordinaryCodexApprovals["codex/main"]
+	saved := j.a.ordinaryCodexApproval("codex/main")
 	if saved == nil || saved.preparedID != ordinaryCodexPrepared || !j.view.HasText(j.a.text("reloginOrdinaryCodexPendingNote")) ||
 		!j.view.HasText(j.a.text("reloginOrdinaryCodexDiscard")) || !j.a.CanQuit() {
 		j.t.Fatal("the saved approval was not shown with its explicit discard", j.view.Texts())
@@ -145,10 +148,39 @@ func TestOrdinaryCodexApprovalInOverview(t *testing.T) {
 	j.discardCodex()
 	j.applies <- ordinaryCodexDiscarded
 	j.publish()
-	if !j.view.HasText(j.a.text("reloginOrdinaryCodexDiscarded")) || j.a.ordinaryCodexApprovals["codex/main"] != nil ||
+	if !j.view.HasText(j.a.text("reloginOrdinaryCodexDiscarded")) || j.a.savedOrdinaryCodexApproval != nil ||
 		j.view.HasText(j.a.text("reloginOrdinaryCodexDiscard")) || !j.view.Focused(j.a.text("reloginBrowserReview")) || len(j.requests) != 0 {
 		t.Fatal("the discard did not return to a fresh review", j.view.Texts())
 	}
+}
+
+func TestOrdinaryAndManagedCodexApprovalsCanCoexist(t *testing.T) {
+	j := newOrdinaryCodexJourney(t)
+	j.saveCodex()
+	j.view.Key(0, ui.KeyEscape)
+	main := j.a.Accounts[0]
+	j.a.enterReloginGuide(main.key(), reloginFromOverview)
+	management := ui.NewTester(func(c *ui.Context) { j.a.managementReloginView(c, main) }, 450, 650)
+	click := func(label string) {
+		t.Helper()
+		if err := management.Click(j.a.text(label)); err != nil {
+			t.Fatal(err, management.Texts())
+		}
+		management.Frame()
+	}
+	sharedArgs := slices.Clone(ordinaryCodexArgs)
+	sharedArgs[len(sharedArgs)-1] = browserSharedScope
+	j.previews <- strings.Replace(ordinaryCodexPreview(), `"global"`, `"shared-config"`, 1)
+	click("reloginBrowserReview")
+	j.expect(false, "", append(slices.Clone(sharedArgs), "--dry-run")...)
+	j.publish()
+	management.Frame()
+	click("reloginBrowserStart")
+	j.expect(true, fixtureChromeReview, sharedArgs...)
+	j.applies <- ordinaryCodexReply(10, `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"browser_verification_failed"}`)
+	j.publish()
+	j.openCodex()
+	j.expectSaved()
 }
 
 // A stale or lost discard never removes another approval: the CLI binds the
@@ -161,10 +193,7 @@ func TestOrdinaryCodexDiscardReconcilesThroughID(t *testing.T) {
 		retry  bool
 	}{
 		{"different approval saved", ordinaryCodexChanged, "reloginOrdinaryCodexDiscardChanged", false},
-		{"already removed", ordinaryCodexMissing, "reloginOrdinaryCodexDiscardMissing", false},
-		{"lost response", ordinaryCodexLost, "reloginOrdinaryCodexDiscardUnknown", true},
-		{"busy store", ordinaryCodexReply(4, `{"schema_version":1,"ok":false,"error_code":"lock_busy"}`), "reloginOrdinaryCodexDiscardBusy", true},
-		{"wrong-scope receipt", ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexDiscarded.Stdout), "global", "shared-config", 1)), "reloginOrdinaryCodexDiscardUnknown", true},
+		{"unreadable approval", ordinaryCodexUnsafe, "reloginOrdinaryCodexDiscardUnknown", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			j := newOrdinaryCodexJourney(t)
@@ -172,7 +201,7 @@ func TestOrdinaryCodexDiscardReconcilesThroughID(t *testing.T) {
 			j.discardCodex()
 			j.applies <- tc.reply
 			j.publish()
-			if !j.view.HasText(j.a.text(tc.status)) || (j.a.ordinaryCodexApprovals["codex/main"] != nil) != tc.retry ||
+			if !j.view.HasText(j.a.text(tc.status)) || (j.a.savedOrdinaryCodexApproval != nil) != tc.retry ||
 				j.view.HasText(j.a.text("reloginOrdinaryCodexDiscard")) != tc.retry {
 				t.Fatal("unexpected discard outcome", j.view.Texts())
 			}
@@ -184,7 +213,7 @@ func TestOrdinaryCodexDiscardReconcilesThroughID(t *testing.T) {
 			j.discardCodex()
 			j.applies <- ordinaryCodexMissing
 			j.publish()
-			if !j.view.HasText(j.a.text("reloginOrdinaryCodexDiscardMissing")) || j.a.ordinaryCodexApprovals["codex/main"] != nil {
+			if !j.view.HasText(j.a.text("reloginOrdinaryCodexDiscardMissing")) || j.a.savedOrdinaryCodexApproval != nil {
 				t.Fatal("the retried discard did not reconcile the saved approval", j.view.Texts())
 			}
 		})
@@ -201,11 +230,7 @@ func TestOrdinaryCodexApprovalUnsavedOutcomes(t *testing.T) {
 		next    string
 	}{
 		{"cancelled", ordinaryCodexCancelled, "reloginOrdinaryCodexStopped", false, "reloginBrowserReviewAgain"},
-		{"lost response", ordinaryCodexLost, "reloginOrdinaryCodexPrepareUnconfirmed", true, "reloginBrowserReviewAgain"},
-		{"unconfirmed write", ordinaryCodexReply(9, `{"schema_version":1,"ok":false,"error_code":"secret_store","reason":"ordinary_login_preparation_unconfirmed"}`), "reloginOrdinaryCodexPrepareUnconfirmed", true, "reloginBrowserReviewAgain"},
-		{"wrong-scope receipt", ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), "global", "shared-config", 1)), "reloginOrdinaryCodexPrepareUnconfirmed", true, "reloginBrowserReviewAgain"},
-		{"target changed", ordinaryCodexChanged, "reloginBrowserProfileChanged", false, "reloginBrowserReviewAgain"},
-		{"wrong account", ordinaryCodexReply(10, `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"ownership_mismatch"}`), "reloginBrowserWrongAccount", false, "reloginBrowserReview"},
+		{"unconfirmed write", ordinaryCodexUnconfirmed, "reloginOrdinaryCodexPrepareUnconfirmed", true, "reloginBrowserReviewAgain"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			j := newOrdinaryCodexJourney(t)
@@ -223,7 +248,7 @@ func TestOrdinaryCodexApprovalUnsavedOutcomes(t *testing.T) {
 			}
 			j.publish()
 			if !j.view.HasText(j.a.text(tc.status)) || j.view.HasText(command) != tc.command ||
-				j.a.ordinaryCodexApprovals["codex/main"] != nil || j.view.HasText(j.a.text("reloginOrdinaryCodexDiscard")) ||
+				j.a.savedOrdinaryCodexApproval != nil || j.view.HasText(j.a.text("reloginOrdinaryCodexDiscard")) ||
 				!j.view.Focused(j.a.text(tc.next)) || !j.a.CanQuit() {
 				t.Fatal("an unsaved or unconfirmed approval offered a discard without its ID", j.view.Texts())
 			}
@@ -273,6 +298,13 @@ func TestOrdinaryCodexApprovalBindsRegistration(t *testing.T) {
 					t.Fatal("unexpected binding", mode, j.view.Texts())
 				}
 				if !tc.keep && saved {
+					if j.view.HasText(j.a.text("reloginOrdinaryCodexPrepared")) {
+						t.Fatal("a stale approval still showed as saved", j.view.Texts())
+					}
+					header := ui.NewTester(j.a.browserReloginHeader, 450, 100)
+					if header.HasText("codex/main · " + j.a.text("reloginOrdinaryCodexPrepared")) {
+						t.Fatal("Management showed a stale approval as saved", header.Texts())
+					}
 					j.a.runBrowserRelogin(main, browserDiscardOrdinary, browserGlobalScope, false, true)
 					if len(j.requests) != 0 {
 						t.Fatal("a stale approval started a discard")
@@ -323,9 +355,18 @@ func TestOrdinaryCodexApprovalDecode(t *testing.T) {
 		{"saved without a valid ID", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), ordinaryCodexPrepared, "XYZ", 1)), "reloginOrdinaryCodexPrepareUnconfirmed", ""},
 		{"saved with ok false", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), `"ok":true`, `"ok":false`, 1)), "reloginOrdinaryCodexPrepareUnconfirmed", ""},
 		{"applied is not saved", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), "prepared\"", "applied\"", 1)), "reloginOrdinaryCodexPrepareUnconfirmed", ""},
+		{"prepare without a result", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexLost, "reloginOrdinaryCodexPrepareUnconfirmed", ""},
+		{"prepare with a shared-config receipt", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexSaved.Stdout), "global", "shared-config", 1)), "reloginOrdinaryCodexPrepareUnconfirmed", ""},
+		{"prepare after the target changed", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexUnsafe, "reloginBrowserProfileChanged", ""},
+		{"prepare for the wrong account", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexReply(10, `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"ownership_mismatch"}`), "reloginBrowserWrongAccount", ""},
 		{"managed receipt for a shared-config scope request", browserPrepareOrdinary, browserSharedScope, ordinaryCodexSaved, "reloginOrdinaryCodexPrepareUnconfirmed", ""},
 		{"discarded", browserDiscardOrdinary, browserGlobalScope, ordinaryCodexDiscarded, "reloginOrdinaryCodexDiscarded", ""},
 		{"discard of a missing approval", browserDiscardOrdinary, browserGlobalScope, ordinaryCodexMissing, "reloginOrdinaryCodexDiscardMissing", ""},
+		{"discard of a replaced approval", browserDiscardOrdinary, browserGlobalScope, ordinaryCodexChanged, "reloginOrdinaryCodexDiscardChanged", ""},
+		{"discard without a result", browserDiscardOrdinary, browserGlobalScope, ordinaryCodexLost, "reloginOrdinaryCodexDiscardUnknown", ""},
+		{"discard while the store is busy", browserDiscardOrdinary, browserGlobalScope, ordinaryCodexBusy, "reloginOrdinaryCodexDiscardBusy", ""},
+		{"discard with a shared-config receipt", browserDiscardOrdinary, browserGlobalScope, ordinaryCodexReply(0, strings.Replace(string(ordinaryCodexDiscarded.Stdout), "global", "shared-config", 1)), "reloginOrdinaryCodexDiscardUnknown", ""},
+		{"invalid ok token in a missing result", browserDiscardOrdinary, browserGlobalScope, ordinaryCodexReply(7, strings.Replace(string(ordinaryCodexMissing.Stdout), `"ok":false`, `"ok":null`, 1)), "reloginOrdinaryCodexDiscardUnknown", ""},
 		{"Claude cannot save an ordinary Codex approval", browserPrepareOrdinary, browserGlobalScope, ordinaryCodexSaved, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

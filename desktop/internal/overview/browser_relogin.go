@@ -102,31 +102,30 @@ func (r *browserRelogin) codexUpdateMode() string {
 	return "apply"
 }
 
-func (a *App) browserReloginFor(key string) *browserRelogin {
-	saved := a.ordinaryCodexApproval(key)
-	// A finished result for another store does not hide a saved ordinary approval.
-	if action := a.browserRelogin; action != nil && action.key == key &&
-		(saved == nil || action.cancel != nil || action.reviewedScope() == browserGlobalScope) {
-		return action
+func (a *App) browserReloginFor(key, scope string) *browserRelogin {
+	if action := a.browserRelogin; action != nil && action.key == key && action.reviewedScope() == scope {
+		if scope != browserGlobalScope || action.tool() != "codex" || action.cancel != nil || a.globalReviewBound(action) {
+			return action
+		}
 	}
-	if outcome := a.browserApprovalOutcomes[key]; outcome != nil {
-		return outcome
+	if scope == browserGlobalScope {
+		return a.ordinaryCodexApproval(key)
 	}
-	return saved
+	return a.browserApprovalOutcomes[key]
 }
 
 // ordinaryCodexApproval returns the saved ordinary Codex approval while it
 // still describes the reviewed registration and global selection.
 func (a *App) ordinaryCodexApproval(key string) *browserRelogin {
-	if saved := a.ordinaryCodexApprovals[key]; saved != nil && a.globalReviewBound(saved) {
+	if saved := a.savedOrdinaryCodexApproval; saved != nil && saved.key == key && a.globalReviewBound(saved) {
 		return saved
 	}
 	return nil
 }
 
 func (a *App) browserReloginApplyMode(row Account, inline bool) string {
-	action := a.browserReloginFor(row.key())
-	if action == nil || action.reviewedScope() != a.browserReloginScope(row, inline) {
+	action := a.browserReloginFor(row.key(), a.browserReloginScope(row, inline))
+	if action == nil {
 		return ""
 	}
 	if (row.Tool == "claude" || action.mode == "preview") && !a.browserReloginReviewCurrent(action, inline) ||
@@ -195,7 +194,10 @@ func (a *App) browserReloginScope(row Account, inline bool) string {
 	if !inline || row.Tool != "claude" && row.Tool != "codex" {
 		return browserSharedScope
 	}
-	action := a.browserReloginFor(row.key())
+	action := a.browserRelogin
+	if action != nil && action.key != row.key() {
+		action = nil
+	}
 	if action != nil && action.cancel != nil {
 		// A running operation keeps its Cancel control on its own scope.
 		return action.reviewedScope()
@@ -228,10 +230,12 @@ func (a *App) reloginScopeText(tool, scope, key string) string {
 // ordinaryCodexText describes the ordinary Codex login, whose approval is
 // saved without being applied.
 var ordinaryCodexText = map[string]string{
-	"reloginBrowserReady":       "reloginOrdinaryCodexReady",
-	"reloginBrowserReadyInUse":  "reloginOrdinaryCodexReady",
-	"reloginBrowserBeforeApply": "reloginOrdinaryCodexBeforeSave",
-	"reloginBrowserStopped":     "reloginOrdinaryCodexStopped",
+	"reloginBrowserReady":         "reloginOrdinaryCodexReady",
+	"reloginBrowserReadyInUse":    "reloginOrdinaryCodexReady",
+	"reloginBrowserBeforeApply":   "reloginOrdinaryCodexBeforeSave",
+	"reloginBrowserStopped":       "reloginOrdinaryCodexStopped",
+	"reloginBrowserStoreMissing":  "reloginGlobalStoreMissing",
+	"reloginBrowserPreviewFailed": "reloginGlobalPreviewFailed",
 }
 
 var globalReloginText = map[string]string{
@@ -244,8 +248,8 @@ var globalReloginText = map[string]string{
 	"reloginBrowserClaudeApplied":          "reloginGlobalClaudeApplied",
 	"reloginBrowserClaudeSettingsConflict": "reloginGlobalClaudeSettingsConflict",
 	"reloginBrowserUpdating":               "reloginGlobalClaudeUpdating",
-	"reloginBrowserStoreMissing":           "reloginGlobalClaudeStoreMissing",
-	"reloginBrowserPreviewFailed":          "reloginGlobalClaudePreviewFailed",
+	"reloginBrowserStoreMissing":           "reloginGlobalStoreMissing",
+	"reloginBrowserPreviewFailed":          "reloginGlobalPreviewFailed",
 }
 
 // globalClaudeDeadline records the CLI's deadline readback. Only a matching
@@ -324,7 +328,7 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 		(saved != nil && (mode != browserApplyPrepared || saved.applyMode() != mode)) {
 		return
 	}
-	action := a.browserReloginFor(key)
+	action := a.browserReloginFor(key, scope)
 	guide := a.reloginGuideGeneration
 	mapped := action != nil && action.inline == inline && action.guide == guide && action.mapped
 	args := []string{"relogin", row.Tool, row.Name, "--json"}
@@ -453,12 +457,9 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 			}
 			switch {
 			case result.applyMode() == browserDiscardOrdinary:
-				if a.ordinaryCodexApprovals == nil {
-					a.ordinaryCodexApprovals = make(map[string]*browserRelogin)
-				}
-				a.ordinaryCodexApprovals[key] = &result
+				a.savedOrdinaryCodexApproval = &result
 			case mode == browserDiscardOrdinary:
-				delete(a.ordinaryCodexApprovals, key)
+				a.savedOrdinaryCodexApproval = nil
 			}
 			if mode == "apply" && result.status == "reloginBrowserPrepared" && ctx.Err() == nil &&
 				a.Switcher == switcher && a.reloginGuideGeneration == guide {
@@ -712,7 +713,14 @@ func (r *browserRelogin) keepsOrdinaryApproval() bool {
 // login. An unusable prepare result may have saved an approval without an ID,
 // and a discard that did not confirm removal keeps the approval's ID.
 func ordinaryCodexApprovalOutcome(row Account, result browserRelogin, exit int, reply browserReloginReply) browserRelogin {
-	if row.Tool != "codex" || reply.OK != nil && (reply.OK.Kind() == jsontext.KindTrue) != (exit == 0) {
+	if row.Tool != "codex" {
+		return result
+	}
+	wantOK := jsontext.KindFalse
+	if exit == 0 {
+		wantOK = jsontext.KindTrue
+	}
+	if reply.OK != nil && reply.OK.Kind() != wantOK {
 		return result
 	}
 	prepare := result.mode == browserPrepareOrdinary
@@ -743,7 +751,7 @@ func ordinaryCodexApprovalOutcome(row Account, result browserRelogin, exit int, 
 		}
 	case !prepare && reply.Reason == "prepared_login_unavailable" && exit == 7 && reply.Code == "not_found":
 		result.status = "reloginOrdinaryCodexDiscardMissing"
-	case !prepare && reply.Reason == "prepared_login_unavailable" && exit == 10 && reply.Code == "unsafe_refused":
+	case !prepare && reply.Reason == "prepared_login_changed" && exit == 10 && reply.Code == "unsafe_refused":
 		result.status = "reloginOrdinaryCodexDiscardChanged"
 	case !prepare:
 		// Any other discard failure may have left the approval.
@@ -874,7 +882,7 @@ func browserReloginAcceptsStage(mode, scope string, stage runner.OperationStage)
 
 func (a *App) browserReloginHeader(c *ui.Context) {
 	action := a.browserRelogin
-	if action == nil || action.mode == "preview" {
+	if action == nil || action.mode == "preview" || a.browserReloginFor(action.key, action.reviewedScope()) != action {
 		return
 	}
 	if action.cancel != nil {
@@ -954,16 +962,17 @@ func (a *App) browserReloginStatus(c *ui.Context, action *browserRelogin, scope 
 func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	t := c.Theme()
 	focus := a.browserReloginFocus(inline)
-	action := a.browserReloginFor(row.key())
 	scope := a.browserReloginScope(row, inline)
-	if action != nil && action.reviewedScope() != scope && inline && action.mode != "preview" && action.cancel == nil &&
-		action.inline && action.guide == a.reloginGuideGeneration {
+	if previous := a.browserRelogin; previous != nil && previous.key == row.key() && previous.reviewedScope() != scope &&
+		inline && previous.mode != "preview" && previous.cancel == nil && previous.inline && previous.guide == a.reloginGuideGeneration &&
+		a.browserReloginFor(row.key(), previous.reviewedScope()) == previous {
 		// A managed handoff that arrived during a global update takes the next
 		// action; the panel still reports the update's own outcome.
-		a.browserReloginStatus(c, action, action.reviewedScope())
+		a.browserReloginStatus(c, previous, previous.reviewedScope())
 	}
-	if action != nil && ((action.mode == "preview" || action.status == "reloginBrowserSetupMapped") &&
-		!a.browserReloginReviewCurrent(action, inline) || action.reviewedScope() != scope) {
+	action := a.browserReloginFor(row.key(), scope)
+	if action != nil && (action.mode == "preview" || action.status == "reloginBrowserSetupMapped") &&
+		!a.browserReloginReviewCurrent(action, inline) {
 		action = nil
 	}
 	applyMode := a.browserReloginApplyMode(row, inline)

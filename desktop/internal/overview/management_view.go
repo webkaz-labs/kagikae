@@ -466,7 +466,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 	})
 	if a.canBrowserRelogin(row) {
 		a.browserReloginView(c, row, false)
-		if action := a.browserReloginFor(row.key()); action != nil && action.status == "reloginBrowserApplyUnknown" {
+		if action := a.browserReloginFor(row.key(), browserSharedScope); action != nil && action.status == "reloginBrowserApplyUnknown" {
 			return
 		}
 	}

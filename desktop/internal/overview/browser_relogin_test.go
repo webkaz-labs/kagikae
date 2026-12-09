@@ -1593,7 +1593,7 @@ func TestOrdinaryClaudeBrowserReloginInOverview(t *testing.T) {
 	j.expect(false, "", "ls", "account", "--cached-only", "--json")
 	detail := a.text("reloginGlobalDeadline:extended") + " " + a.ordinaryClaudeDeadlineLabel(expires)
 	if !view.HasText(a.text("reloginGlobalClaudeRenewed")) || view.HasText(a.text("reloginGlobalClaudeApplied")) || view.HasText(detail) ||
-		a.globalClaudeDeadlineDetail(a.browserReloginFor("claude/main")) != detail || !a.CanQuit() {
+		a.globalClaudeDeadlineDetail(a.browserReloginFor("claude/main", browserGlobalScope)) != detail || !a.CanQuit() {
 		t.Fatal("the panel did not report the short renewed result with the date in its detail", view.Texts())
 	}
 	writeTestPNG(t, os.Getenv("KAE_RELOGIN_RENDER_DIR"), "kagikae-ordinary-relogin-renewed", view.Image())

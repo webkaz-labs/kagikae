@@ -719,8 +719,8 @@ var messages = map[string][2]string{
 	"reloginGlobalClaudeUpdating":            {"Updating the Claude login…", "Claude のログインを更新中…"},
 	"reloginGlobalClaudeSigningIn":           {"Claude sign-in in progress…", "Claude のログイン手続き中…"},
 	"reloginGlobalClaudeCheckingLogin":       {"Checking the sign-in result…", "ログイン結果を確認中…"},
-	"reloginGlobalClaudeStoreMissing":        {"The CLI could not confirm the active global login for this account.", "このアカウントの有効なグローバルログインを確認できませんでした"},
-	"reloginGlobalClaudePreviewFailed":       {"Could not review the global login target.", "グローバルログインのログイン先を確認できませんでした"},
+	"reloginGlobalStoreMissing":              {"The CLI could not confirm the active global login for this account.", "このアカウントの有効な通常起動の認証を確認できませんでした"},
+	"reloginGlobalPreviewFailed":             {"Could not review the ordinary login target.", "通常起動のログイン先を確認できませんでした"},
 	"reloginClaudeGlobalCopied":              {"Re-login command copied.", "再ログインコマンドをコピーしました。"},
 	"reloginClaudeGlobalCopyFailed":          {"Could not copy the re-login command.", "再ログインコマンドをコピーできませんでした。"},
 

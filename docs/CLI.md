@@ -2991,8 +2991,10 @@ ID with `--browser-login apply:<id>`. If the pending approval
 has changed, apply requires another review. `--browser-login discard:<id>`
 removes only that approval, including an expired one. When a different
 approval is saved, it stays in place and the command exits 10 with
-`prepared_login_unavailable`. When none is saved, it exits 7 with the same
-reason. Apply reports
+`prepared_login_changed`. When none is saved, it exits 7 with
+`prepared_login_unavailable`. If the saved approval cannot be read or its ID
+is invalid, the command leaves it in place without confirming a replacement.
+Apply reports
 `preservation_id` when it preserved a previous credential. If kae can verify
 the target store and its owner, a missing or expired preparation, or a
 preparation that no longer matches the observed store, reports

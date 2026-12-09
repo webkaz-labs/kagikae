@@ -111,8 +111,8 @@ func TestPreparedCodexReviewedDiscardKeepsAnotherApproval(t *testing.T) {
 	}
 	err = store.discard(reviewed(strings.Repeat("b", 32)))
 	refusal, ok := errors.AsType[*cmdError](err)
-	if !ok || refusal.exit != constants.ExitUnsafeRefused || refusal.reason != constants.ReloginReasonPreparedUnavailable {
-		t.Fatalf("stale discard = %v, want an unavailable refusal", err)
+	if !ok || refusal.exit != constants.ExitUnsafeRefused || refusal.reason != constants.ReloginReasonPreparedChanged {
+		t.Fatalf("stale discard = %v, want a different approval", err)
 	}
 	if got, found, err := store.backend.Get(t.Context(), store.key); err != nil || !found || !bytes.Equal(got, raw) {
 		t.Fatalf("stale discard changed the saved approval, err = %v", err)
@@ -123,6 +123,19 @@ func TestPreparedCodexReviewedDiscardKeepsAnotherApproval(t *testing.T) {
 	}
 	if err := store.discard(reviewed(saved)); exitOf(err) != constants.ExitNotFound {
 		t.Fatalf("repeated discard = %v, want not found", err)
+	}
+	for _, unreadable := range []string{`{`, `{"prepared_id":"invalid"}`} {
+		if err := store.set(t.Context(), []byte(unreadable)); err != nil {
+			t.Fatal(err)
+		}
+		err := store.discard(reviewed(saved))
+		refusal, ok := errors.AsType[*cmdError](err)
+		if !ok || refusal.exit != constants.ExitUnsafeRefused || refusal.reason != constants.ReloginReasonPreparedUnavailable {
+			t.Fatalf("unreadable approval discard = %v, want an unconfirmed refusal", err)
+		}
+		if got, found, err := store.backend.Get(t.Context(), store.key); err != nil || !found || string(got) != unreadable {
+			t.Fatalf("discard changed the unreadable approval, err = %v", err)
+		}
 	}
 }
 

@@ -138,22 +138,20 @@ type App struct {
 	// claudeSelectionGeneration and codexSelectionGeneration advance when a
 	// refresh changes the tool's recorded selection or its registration;
 	// global reviews bind to them.
-	claudeSelectionGeneration uint64
-	codexSelectionGeneration  uint64
-	managementBatchRelogin    *batchReloginDemo
-	managementReloginHelpOpen bool
-	reloginGuideReturnPending bool
-	reloginGuideOrigin        reloginGuideOrigin
-	reloginOverviewOpen       bool
-	reloginOverviewAll        bool
-	inlineReloginKey          string
-	inlineReloginAnchor       ui.Rect
-	browserRelogin            *browserRelogin
-	chromeMapping             *chromeMapping
-	browserApprovalOutcomes   map[string]*browserRelogin
-	// ordinaryCodexApprovals keeps each saved ordinary Codex approval with
-	// its ID until a discard confirms its removal.
-	ordinaryCodexApprovals       map[string]*browserRelogin
+	claudeSelectionGeneration    uint64
+	codexSelectionGeneration     uint64
+	managementBatchRelogin       *batchReloginDemo
+	managementReloginHelpOpen    bool
+	reloginGuideReturnPending    bool
+	reloginGuideOrigin           reloginGuideOrigin
+	reloginOverviewOpen          bool
+	reloginOverviewAll           bool
+	inlineReloginKey             string
+	inlineReloginAnchor          ui.Rect
+	browserRelogin               *browserRelogin
+	chromeMapping                *chromeMapping
+	browserApprovalOutcomes      map[string]*browserRelogin
+	savedOrdinaryCodexApproval   *browserRelogin
 	projectAccountReturn         *projectAccountReturn
 	managementScroll             ui.ScrollState
 	revealSessionKey             string

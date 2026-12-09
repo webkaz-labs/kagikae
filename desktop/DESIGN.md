@@ -601,9 +601,10 @@ Acceptance checks:
   reports the approval as saved with application to the ordinary login
   pending. The panel offers no update or apply action for it. The saved
   approval stays on the account for the app session while its binding holds.
+  Management can still review and update the same account's shared-config login.
   Focus rests on its status, and **Discard saved approval** passes the ID with
   `--browser-login discard:<id>`. A confirmed discard, a missing approval, or
-  the refusal for a different saved approval ends the saved state; the last
+  the `prepared_login_changed` refusal ends the saved state; the last
   says the other approval was left in place. A busy store or an unusable
   discard result keeps the ID for an explicit retry. A cancelled approval
   reports the login unchanged. An unusable or unconfirmed prepare result has

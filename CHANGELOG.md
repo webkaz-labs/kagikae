@@ -5,7 +5,8 @@
 - The Overview re-login panel of the selected global Codex account reviews the
   ordinary login, saves its browser approval with application pending, and
   discards that approval explicitly. `--browser-login discard:<id>` removes
-  only the named Codex approval and leaves a different one in place.
+  only the named Codex approval. It reports `prepared_login_changed` when a
+  different approval stays in place.
 
 - The menu-bar app distinguishes a verified Codex turn wait from a Chrome
   approval wait. Account operations can report stages on an opt-in pipe

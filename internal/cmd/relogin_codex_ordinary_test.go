@@ -121,8 +121,8 @@ func TestOrdinaryCodexBrowserLoginStagesSeparateApproval(t *testing.T) {
 	// A stale client's ID cannot remove the approval saved now.
 	exit, raw = invoke("--browser-login", constants.ReloginDiscard+":"+strings.Repeat("b", 32))
 	mustExit(t, constants.ExitUnsafeRefused, exit, raw)
-	if err := json.Unmarshal([]byte(raw), &refusal); err != nil || refusal.Reason != constants.ReloginReasonPreparedUnavailable {
-		t.Fatalf("stale discard was not refused as unavailable, reason = %q, decode err = %v", refusal.Reason, err)
+	if err := json.Unmarshal([]byte(raw), &refusal); err != nil || refusal.Reason != constants.ReloginReasonPreparedChanged {
+		t.Fatalf("stale discard did not report a different approval, reason = %q, decode err = %v", refusal.Reason, err)
 	}
 	if got, found, err := ordinary.backend.Get(ctx, ordinary.key); err != nil || !found || !bytes.Equal(got, pendingRaw) {
 		t.Fatalf("stale discard changed the ordinary approval, err = %v", err)

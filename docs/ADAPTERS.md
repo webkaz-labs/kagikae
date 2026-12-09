@@ -150,7 +150,10 @@ only while its apply route is enabled, the exact default Keychain item probe
 succeeds, the Claude executable resolves and the review still matches after
 the status read. It resolves the Claude executable once and uses that absolute path for the
 status reads and the launch. It reports success only when Claude's live account
-record matches the registration's identity digest. The Chrome opener
+record has a provider account ID and email, and its digest matches the
+registration. The digest includes the organization when the record supplies
+one. Kae verifies and saves the same profile value, and uses its email for
+the capture metadata. The Chrome opener
 checks the review again and refuses any page other than the recognized
 approval page. In-flight
 work and existing sessions may still hold the previous credential. Leave

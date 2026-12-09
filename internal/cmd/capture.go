@@ -120,15 +120,15 @@ func buildCapture(ctx context.Context, app *App, opts commonOpts, tool, explicit
 // them as the plan's account snapshot. Callers hold the tool lock and update
 // state themselves.
 func (app *App) captureSnapshot(ctx context.Context, be secret.Backend, plan toolPlan) error {
-	values, err := readCapturableValues(ctx, plan)
+	values, err := readCapturableValues(ctx, plan, artifact.ReadLive)
 	if err != nil {
 		return err
 	}
 	return app.persistSnapshot(ctx, be, plan, values)
 }
 
-func readCapturableValues(ctx context.Context, plan toolPlan) ([]artifact.Value, error) {
-	values, anyPresent, err := readLiveValues(ctx, plan.Specs)
+func readCapturableValues(ctx context.Context, plan toolPlan, read func(context.Context, artifact.Spec) (artifact.Value, error)) ([]artifact.Value, error) {
+	values, anyPresent, err := readLiveValuesWith(ctx, plan.Specs, read)
 	if err != nil {
 		return nil, err
 	}
@@ -150,9 +150,13 @@ func readCapturableValues(ctx context.Context, plan toolPlan) ([]artifact.Value,
 // identity cache outlives a logout, so on its own it must not make a
 // credential-less state look like a capturable login.
 func readLiveValues(ctx context.Context, specs []artifact.Spec) (values []artifact.Value, anyPresent bool, err error) {
+	return readLiveValuesWith(ctx, specs, artifact.ReadLive)
+}
+
+func readLiveValuesWith(ctx context.Context, specs []artifact.Spec, read func(context.Context, artifact.Spec) (artifact.Value, error)) (values []artifact.Value, anyPresent bool, err error) {
 	values = make([]artifact.Value, len(specs))
 	for i, sp := range specs {
-		value, err := artifact.ReadLive(ctx, sp)
+		value, err := read(ctx, sp)
 		if err != nil {
 			return nil, false, err
 		}

@@ -397,30 +397,48 @@ func oauthAccountSpec(env adapter.Env) artifact.Spec {
 }
 
 func OAuthIdentityDigest(data []byte) string {
-	digest, _ := oauthIdentityRecord(data)
-	return digest
+	return oauthIdentityRecord(data).Digest
 }
 
-func oauthIdentityRecord(data []byte) (digest string, organizationKnown bool) {
-	var object map[string]string
+// OAuthAccountIdentity identifies the account named by a Claude profile.
+type OAuthAccountIdentity struct {
+	User, Email, Organization, Digest string
+}
+
+// ParseOAuthAccountIdentity requires a provider user and email. An organization,
+// when present, is part of the identity digest as well.
+func ParseOAuthAccountIdentity(data []byte) OAuthAccountIdentity {
+	identity := oauthIdentityRecord(data)
+	if identity.Email == "" || len(identity.Email) > 320 ||
+		strings.ContainsFunc(identity.Email, invalidBrowserLoginRune) ||
+		strings.ContainsFunc(identity.User, invalidBrowserLoginRune) ||
+		strings.ContainsFunc(identity.Organization, invalidBrowserLoginRune) {
+		return OAuthAccountIdentity{}
+	}
+	return identity
+}
+
+func oauthIdentityRecord(data []byte) OAuthAccountIdentity {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(data, &fields) != nil {
-		return "", false
+		return OAuthAccountIdentity{}
 	}
-	object = make(map[string]string, len(oauthIdentityKeys))
+	object := make(map[string]string, len(oauthIdentityKeys))
 	for _, key := range oauthIdentityKeys {
 		var value string
 		if raw := fields[key]; raw != nil && json.Unmarshal(raw, &value) != nil {
-			return "", false
+			return OAuthAccountIdentity{}
 		}
 		object[key] = value
 	}
 	if object["accountUuid"] == "" {
-		return "", false
+		return OAuthAccountIdentity{}
 	}
 	normalized, _ := json.Marshal(object)
-	organization := object["organizationUuid"]
-	return fmt.Sprintf("%x", sha256.Sum256(normalized)), organization != "" && !strings.ContainsFunc(organization, invalidBrowserLoginRune)
+	return OAuthAccountIdentity{
+		User: object["accountUuid"], Email: object["emailAddress"], Organization: object["organizationUuid"],
+		Digest: fmt.Sprintf("%x", sha256.Sum256(normalized)),
+	}
 }
 
 func LiveOAuthIdentityDigest(env adapter.Env) string {
@@ -431,27 +449,32 @@ func LiveOAuthIdentityDigest(env adapter.Env) string {
 // LiveOAuthIdentityRecord returns the local account-record digest and whether
 // the record includes an organization.
 func LiveOAuthIdentityRecord(env adapter.Env) (digest string, organizationKnown bool) {
-	const limit = 8 << 20
-	spec := oauthAccountSpec(env)
+	identity := oauthIdentityRecord(ReadOAuthIdentityArtifact(oauthAccountSpec(env)).Data)
+	return identity.Digest, identity.Organization != "" && !strings.ContainsFunc(identity.Organization, invalidBrowserLoginRune)
+}
+
+// ReadOAuthIdentityArtifact reads the profile value from a bounded regular
+// file without following a symlink at the profile path.
+func ReadOAuthIdentityArtifact(spec artifact.Spec) artifact.Value {
 	fd, err := unix.Open(spec.Target, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
-		return "", false
+		return artifact.Value{}
 	}
 	f := os.NewFile(uintptr(fd), spec.Target)
 	defer f.Close()
 	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-		return "", false
+	if err != nil || !info.Mode().IsRegular() || info.Size() > BrowserLoginIdentityLimit {
+		return artifact.Value{}
 	}
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || len(data) > limit {
-		return "", false
+	data, err := io.ReadAll(io.LimitReader(f, BrowserLoginIdentityLimit+1))
+	if err != nil || len(data) > BrowserLoginIdentityLimit {
+		return artifact.Value{}
 	}
 	value, found, err := patch.GetPointer(data, spec.Pointer)
 	if err != nil || !found {
-		return "", false
+		return artifact.Value{}
 	}
-	return oauthIdentityRecord(value)
+	return artifact.Value{Data: value, Present: true}
 }
 
 // Artifacts returns the credential first, then the identity cache. Detect reads

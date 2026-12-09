@@ -125,6 +125,8 @@ func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
 // retry. Only a completed sign-in captures the newer credential.
 func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *testing.T) {
 	const refreshedToken = "sk-ant-oat01-OPEN-SESSION-ffff"
+	ownProfile := claudeOAuthAccount("main-uuid", "main-uuid@example.com")
+	otherProfile := claudeOAuthAccount("side-uuid", "main-uuid@example.com")
 	for _, tc := range []struct {
 		name      string
 		loginExit int
@@ -134,13 +136,12 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		missing   bool
 		noProfile bool
 		canceled  bool
-		// identity writes only the account profile, as a partial login can.
-		identity string
+		// profile writes only the account profile, as a partial login can.
+		profile string
 		// absent removes the live credential before the login; stale makes the
 		// live credential older than the snapshot; noop writes nothing.
 		absent, stale, noop bool
-		// nullProfile starts from Claude's reachable /oauthAccount: null.
-		nullProfile bool
+		startingProfile     string
 	}{
 		{name: "official login failed", loginExit: 1, want: constants.ExitAuthUnchanged},
 		{name: "official login failed while Claude rotated its refresh grant", loginExit: 1, want: constants.ExitAuthUnchanged, rotated: true},
@@ -150,11 +151,15 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 		{name: "failed login left a credential without the profile", loginExit: 1, want: constants.ExitAuthUnchanged, noProfile: true},
 		{name: "canceled after the open session refreshed", loginExit: -1, want: constants.ExitAuthUnchanged, rotated: true, canceled: true},
 		{name: "canceled after another account was written", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, rotated: true, canceled: true},
-		{name: "canceled after only another account's profile was written", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, canceled: true, identity: "side-uuid"},
-		{name: "failed login refreshed only the account's own profile", loginExit: 1, want: constants.ExitAuthUnchanged, identity: "main-uuid"},
-		{name: "canceled after only another account's profile was written without a live credential", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, canceled: true, identity: "side-uuid", absent: true},
+		{name: "canceled after only another account's profile was written", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, canceled: true, profile: otherProfile},
+		{name: "failed login refreshed only the account's own profile", loginExit: 1, want: constants.ExitAuthUnchanged, profile: ownProfile},
+		{name: "canceled after only another account's profile was written without a live credential", loginExit: -1, want: constants.ExitUnsafeRefused, foreign: true, canceled: true, profile: otherProfile, absent: true},
 		{name: "failed login left a stale credential beside a fresher snapshot", loginExit: 1, want: constants.ExitAuthUnchanged, stale: true, noop: true},
-		{name: "failed login rebuilt the account's own profile from null", loginExit: 1, want: constants.ExitAuthUnchanged, identity: "main-uuid", nullProfile: true},
+		{name: "failed login rebuilt the account's own profile from null", loginExit: 1, want: constants.ExitAuthUnchanged, profile: ownProfile, startingProfile: "null"},
+		{name: "failed login rebuilt the account's own profile from an empty object", loginExit: 1, want: constants.ExitAuthUnchanged, profile: ownProfile, startingProfile: "{}"},
+		{name: "failed login wrote a foreign profile in place of null", loginExit: 1, want: constants.ExitUnsafeRefused, foreign: true, profile: otherProfile, startingProfile: "null"},
+		{name: "failed login wrote a foreign profile in place of an empty object", loginExit: 1, want: constants.ExitUnsafeRefused, foreign: true, profile: otherProfile, startingProfile: "{}"},
+		{name: "failed login wrote only a partial profile", loginExit: 1, want: constants.ExitAuthUnchanged, profile: `{"accountUuid":"side-uuid"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overlayTestApp(t)
@@ -178,8 +183,8 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 					t.Fatal(err)
 				}
 			}
-			if tc.nullProfile {
-				claudeJSON(t, app, `{"oauthAccount":null}`)
+			if tc.startingProfile != "" {
+				claudeJSON(t, app, `{"oauthAccount":`+tc.startingProfile+`}`)
 			}
 			if tc.stale {
 				writeFile(t, credFile, strings.Replace(claudeOAuthPayload(mainToken, app.Now().Add(-time.Hour)),
@@ -204,8 +209,8 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				if runner.InteractiveOutputWithheld(ctx) {
 					t.Error("the terminal command must show the official login")
 				}
-				if tc.identity != "" {
-					claudeJSON(t, app, `{"oauthAccount":`+claudeOAuthAccount(tc.identity, tc.identity+"@example.com")+`}`)
+				if tc.profile != "" {
+					claudeJSON(t, app, `{"oauthAccount":`+tc.profile+`}`)
 				} else if tc.missing {
 					if err := os.Remove(credFile); err != nil {
 						t.Fatal(err)
@@ -213,7 +218,7 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				} else if !tc.noop {
 					writeFile(t, credFile, refreshed)
 				}
-				if tc.foreign && tc.identity == "" {
+				if tc.foreign && tc.profile == "" {
 					claudeJSON(t, app, `{"oauthAccount":`+claudeOAuthAccount("side-uuid", "you@example.com")+`}`)
 				}
 				if tc.noProfile {
@@ -254,19 +259,24 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				return
 			}
 			live := readFile(t, credFile)
-			if tc.identity != "" && !tc.foreign || tc.noop {
+			if tc.profile != "" || tc.noop {
 				refreshed = before
 			}
-			if info, err := os.Stat(credFile); tc.identity != "" && (err != nil || !info.ModTime().Equal(written)) {
+			if info, err := os.Stat(credFile); tc.profile != "" && (err != nil || !info.ModTime().Equal(written)) {
 				t.Fatal("an identity-only restore rewrote the unchanged credential")
 			}
 			if tc.foreign {
-				if !strings.Contains(live, mainToken) || strings.Contains(live, refreshedToken) ||
-					!strings.Contains(readFile(t, filepath.Join(app.Env.Home, ".claude.json")), "main-uuid") {
+				wantProfile := ownProfile
+				if tc.startingProfile != "" {
+					wantProfile = tc.startingProfile
+				}
+				if !strings.Contains(live, mainToken) || strings.Contains(live, refreshedToken) || !strings.Contains(profile, wantProfile) {
 					t.Fatal("the failed foreign login must restore the previous account and credential")
 				}
 			} else if live != refreshed {
 				t.Fatal("the live login written by the flow must stay live")
+			} else if tc.profile != "" && !strings.Contains(profile, tc.profile) {
+				t.Fatal("the profile written by the flow must stay live")
 			}
 			captured := strings.Contains(snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"), refreshedToken)
 			if tc.want == constants.ExitOK {

@@ -18,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -143,6 +144,8 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 		}
 	})
 	t.Run("apply", func(t *testing.T) {
+		const uuidOnly = `{"accountUuid":"main-uuid"}`
+		const withoutOrganization = `{"accountUuid":"main-uuid","emailAddress":"main-uuid@example.com"}`
 		const extendedWire = `"login_deadline": "extended",
   "login_expires_at": "2026-12-28T00:00:00Z"`
 		for _, tc := range []struct {
@@ -154,6 +157,8 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			// loginIdentity replaces the account the official login reports;
 			// "none" removes it. restored expects the previous login back live.
 			loginIdentity string
+			profile       string
+			registration  string
 			restored      bool
 			change        func(*testing.T, *App)
 			during        func(*testing.T, *App)
@@ -199,10 +204,15 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			{name: "Claude reported no account after login", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipUnverified, loginIdentity: "none", restored: true},
 			{name: "Claude reported another account after login", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipMismatch, loginIdentity: "side-uuid", restored: true},
 			{name: "same email in another workspace while the saved profile payload is unavailable", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipMismatch, loginIdentity: "same-email", restored: true, change: dropSavedClaudeProfile},
+			{name: "matching digest from just a provider UUID is unverified", owner: "fixture-owner", reason: constants.ReloginReasonOwnershipUnverified, registration: uuidOnly, profile: uuidOnly, restored: true},
+			{name: "matching account with no organization recorded", owner: "fixture-owner", registration: withoutOrganization, profile: withoutOrganization, after: dated(27 * 24 * time.Hour), deadline: constants.ReloginDeadlineExtended, wire: extendedWire},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				app := setup(t)
 				enable(t)
+				if tc.registration != "" {
+					updateSavedClaudeProfile(t, app, tc.registration)
+				}
 				if tc.beforeReview != nil {
 					tc.beforeReview(t, app)
 				}
@@ -228,7 +238,11 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 					uuid = tc.loginIdentity
 				}
 				login := claudeLoginAs(t, app, reloggedToken, uuid, &seen)
-				if profile, ok := map[string]string{"none": "{}", "same-email": `{"oauthAccount":{"accountUuid":"main-uuid","emailAddress":"main-uuid@example.com","organizationUuid":"org-2"}}`}[tc.loginIdentity]; ok {
+				profile := map[string]string{"none": "{}", "same-email": `{"oauthAccount":{"accountUuid":"main-uuid","emailAddress":"main-uuid@example.com","organizationUuid":"org-2"}}`}[tc.loginIdentity]
+				if tc.profile != "" {
+					profile = `{"oauthAccount":` + tc.profile + `}`
+				}
+				if profile != "" {
 					login = func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
 						seen = append(append([]string{name}, args...), extraEnv...)
 						writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), claudeOAuthPayload(reloggedToken, app.Now().Add(8*time.Hour)))
@@ -288,6 +302,43 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			})
 		}
 	})
+	t.Run("capture keeps the profile it checked", func(t *testing.T) {
+		app := setup(t)
+		enable(t)
+		t.Setenv(reviewedChromeProfileEnv, preview(t).ChromeReviewID)
+		stubOrdinaryClaudeReadback(t, "fixture-owner", dated(24*time.Hour), dated(27*24*time.Hour))
+		app = newApp(app.ConfigPath)
+		const capturedProfile = `{"accountUuid":"main-uuid","emailAddress":"main-uuid@example.com","organizationUuid":"org-1","profileFetchedAt":123}`
+		base := testBackend(t, app)
+		store := &claudeReviewedCaptureBackend{Backend: base}
+		app.backendForTest = store
+		withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+			writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), claudeOAuthPayload(reloggedToken, app.Now().Add(8*time.Hour)))
+			claudeJSON(t, app, `{"oauthAccount":`+capturedProfile+`}`)
+			// The existing-snapshot guard runs after the live values have been read.
+			store.onProfileRead = func() {
+				claudeJSON(t, app, `{"oauthAccount":`+claudeOAuthAccount("side-uuid", "you@example.com")+`}`)
+			}
+			return 0, nil
+		})
+		dir, err := cwdAbs()
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, out, stderr := captureBoth(t, func() int {
+			return runGlobalRelogin(t.Context(), app, commonOpts{Format: formatJSON}, dir, constants.ToolClaude, "main")
+		})
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		if store.onProfileRead != nil {
+			t.Fatal("the fixture did not replace the live profile between the check and save")
+		}
+		got := snapshotArtifact(t, app, base, constants.ToolClaude, "main", claude.OAuthIdentityArtifact)
+		metadata, _, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "main"))
+		if err != nil || got != capturedProfile || metadata.Identity != "main-uuid@example.com" ||
+			metadata.ClaudeIdentityDigest != claude.OAuthIdentityDigest([]byte(capturedProfile)) {
+			t.Fatal("the account metadata and saved profile must come from the checked values")
+		}
+	})
 	t.Run("failed official login", func(t *testing.T) {
 		setup(t)
 		enable(t)
@@ -303,6 +354,36 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			t.Fatalf("structured error:\n%s", out)
 		}
 	})
+}
+
+type claudeReviewedCaptureBackend struct {
+	secret.Backend
+	onProfileRead func()
+}
+
+func (b *claudeReviewedCaptureBackend) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	if key == account.SecretRef(constants.ToolClaude, "main", claude.OAuthIdentityArtifact) && b.onProfileRead != nil {
+		b.onProfileRead()
+		b.onProfileRead = nil
+	}
+	return b.Backend.Get(ctx, key)
+}
+
+func updateSavedClaudeProfile(t *testing.T, app *App, profile string) {
+	t.Helper()
+	dir := app.Paths.AccountDir(constants.ToolClaude, "main")
+	capture, _, err := account.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture.ClaudeIdentityDigest = claude.OAuthIdentityDigest([]byte(profile))
+	if err := account.Save(dir, capture); err != nil {
+		t.Fatal(err)
+	}
+	if err := testBackend(t, app).Set(t.Context(), account.SecretRef(constants.ToolClaude, "main", claude.OAuthIdentityArtifact), []byte(profile)); err != nil {
+		t.Fatal(err)
+	}
+	claudeJSON(t, app, `{"oauthAccount":`+profile+`}`)
 }
 
 const failedReviewedLoginWire = `{

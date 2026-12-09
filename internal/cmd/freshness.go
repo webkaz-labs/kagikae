@@ -785,18 +785,22 @@ func (app *App) captureIntoExistingRefusal(ctx context.Context, be secret.Backen
 	if err != nil || !anyPresent {
 		return nil, err
 	}
+	return app.captureValuesRefusal(ctx, be, plan, active, acc, values), nil
+}
+
+func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, plan toolPlan, active bool, acc account.Account, values []artifact.Value) *captureRefusal {
 	// The three guards read the same snapshot payloads; read each once.
 	ctx = secret.WithReadCache(ctx)
 	be = secret.Cached(be)
 	refusal := &captureRefusal{tool: plan.Tool, account: plan.Account, active: active}
 	if recordedIdentityDiffers(ctx, be, plan.Specs, acc, values) || liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
-		return refusal, nil
+		return refusal
 	}
 	if why, _ := app.recaptureWouldDowngrade(ctx, be, plan.Tool, plan.Account, acc, values); !why.Empty() {
 		refusal.downgrade = why
-		return refusal, nil
+		return refusal
 	}
-	return nil, nil
+	return nil
 }
 
 // supersedes reports whether copy a of one account's credential is provably the

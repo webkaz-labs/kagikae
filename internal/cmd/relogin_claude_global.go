@@ -112,6 +112,16 @@ func (app *App) globalClaudeRouteReady(ctx context.Context, name string) bool {
 	return err == nil && reply.Failure == "" && reply.LoginItemRevision != (keychain.LoginItemRevision{})
 }
 
+// Reviewed ordinary Claude login stages on the shared operation progress
+// reporter. Dispatched follows the final reviewed checks, just before the
+// official login starts; returned follows its return without a launch failure
+// or cancellation, before kae checks the result. Neither says that Chrome
+// opened, that approval is pending, or that the login succeeded.
+const (
+	ordinaryClaudeLoginDispatched operationStage = 0x05
+	ordinaryClaudeLoginReturned   operationStage = 0x06
+)
+
 // Seams for the official status read and the ordinary route check.
 var (
 	// resolveOrdinaryClaudeExecutable is the one executable that the status read

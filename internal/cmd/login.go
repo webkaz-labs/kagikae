@@ -347,9 +347,15 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		}
 		command = append([]string{claudeBinary}, command[1:]...)
 	}
+	if reviewed {
+		reportOperationStage(ctx, ordinaryClaudeLoginDispatched)
+	}
 	loginExit, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
 	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
+	}
+	if reviewed && ctx.Err() == nil {
+		reportOperationStage(ctx, ordinaryClaudeLoginReturned)
 	}
 	namedClaudeFailed := req.namedGlobalClaude && loginExit != 0
 	if req.namedGlobalClaude && ctx.Err() != nil {

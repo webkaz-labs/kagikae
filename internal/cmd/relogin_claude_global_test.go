@@ -250,18 +250,27 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 						return 0, nil
 					}
 				}
+				ctx, stages := recordChromeApproval(t.Context())
 				withInteractive(t, func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
 					if !runner.InteractiveOutputWithheld(ctx) {
 						t.Error("the official login output must not reach the JSON caller")
 					}
+					if !slices.Equal(*stages, []operationStage{ordinaryClaudeLoginDispatched}) {
+						t.Errorf("progress at launch = %v, want only dispatched", *stages)
+					}
 					return login(ctx, extraEnv, name, args...)
 				})
-				ctx, stages := recordChromeApproval(t.Context())
 				code, out, stderr := captureBoth(t, func() int {
 					return CmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
 				})
-				if len(*stages) != 0 {
-					t.Fatalf("progress = %v, want none: kae cannot observe the opener Claude starts", *stages)
+				// kae cannot observe the opener Claude starts, so no Chrome stage
+				// appears; a launched attempt reports only dispatch and return.
+				var want []operationStage
+				if len(seen) != 0 {
+					want = []operationStage{ordinaryClaudeLoginDispatched, ordinaryClaudeLoginReturned}
+				}
+				if !slices.Equal(*stages, want) {
+					t.Fatalf("progress = %v, want %v", *stages, want)
 				}
 				if tc.reason != "" {
 					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
@@ -346,14 +355,58 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 		t.Setenv(reviewedChromeProfileEnv, reviewed.ChromeReviewID)
 		stubOrdinaryClaudeReadback(t, "fixture-owner", dated(24*time.Hour))
 		withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return 1, nil })
+		ctx, stages := recordChromeApproval(t.Context())
 		code, out, stderr := captureBoth(t, func() int {
-			return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
+			return CmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
 		})
 		mustExit(t, constants.ExitAuthUnchanged, code, out+stderr)
 		if out != failedReviewedLoginWire {
 			t.Fatalf("structured error:\n%s", out)
 		}
+		// A failed exit still returns for result checking.
+		if want := []operationStage{ordinaryClaudeLoginDispatched, ordinaryClaudeLoginReturned}; !slices.Equal(*stages, want) {
+			t.Fatalf("progress = %v, want %v", *stages, want)
+		}
 	})
+	// A launch failure or a canceled caller sends no return stage, and an
+	// unreviewed login sends none.
+	for _, tc := range []struct {
+		name     string
+		reviewed bool
+		launch   func(cancel context.CancelFunc) (int, error)
+		want     []operationStage
+	}{
+		{"launch failed", true, func(context.CancelFunc) (int, error) { return -1, errors.New("fixture launch failure") }, []operationStage{ordinaryClaudeLoginDispatched}},
+		{"caller canceled during the login", true, func(cancel context.CancelFunc) (int, error) { cancel(); return 0, nil }, []operationStage{ordinaryClaudeLoginDispatched}},
+		{"unreviewed login", false, func(context.CancelFunc) (int, error) { return 1, nil }, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setup(t)
+			enable(t)
+			reviewed := preview(t)
+			if tc.reviewed {
+				t.Setenv(reviewedChromeProfileEnv, reviewed.ChromeReviewID)
+			}
+			stubOrdinaryClaudeReadback(t, "fixture-owner", dated(24*time.Hour))
+			ctx, stages := recordChromeApproval(t.Context())
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			launched := false
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				launched = true
+				return tc.launch(cancel)
+			})
+			code, out, stderr := captureBoth(t, func() int {
+				return CmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
+			})
+			if !launched || code == constants.ExitOK {
+				t.Fatalf("launched %v, exit %d: %s%s", launched, code, out, stderr)
+			}
+			if !slices.Equal(*stages, tc.want) {
+				t.Fatalf("progress = %v, want %v", *stages, tc.want)
+			}
+		})
+	}
 }
 
 type claudeReviewedCaptureBackend struct {

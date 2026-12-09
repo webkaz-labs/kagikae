@@ -4230,6 +4230,11 @@ Each byte reports an observed stage for that invocation.
 | `0x02` | Initial Codex turn check finished |
 | `0x03` | Visible Chrome handoff succeeded and login is awaiting approval |
 | `0x04` | The CLI finished waiting on that Chrome login |
+| `0x05` | A reviewed global Claude login passed its final checks and the official login is starting |
+| `0x06` | That official login returned without a launch failure or cancellation, and kae is checking its result |
+
+`0x05` and `0x06` do not say that Chrome opened, that approval is pending,
+or that the login succeeded. A failed official login exit also sends `0x06`.
 
 The command arguments identify the intended account and scope. Keep the
 operation pending until the normal result arrives. A progress byte neither

@@ -2548,6 +2548,10 @@ Chrome directory. If any of them changes before relogin, kae returns
 `browser_profile_changed` and the user can review the new selection. The native
 confirmation requires this identifier. A newly prepared Codex browser approval
 keeps its binding when applied separately.
+An explicit Claude `--scope global` preview returns a Chrome review identifier
+for a mapped profile. It covers the registration metadata and the selected
+profile. The global relogin rechecks the active selection before it opens
+Claude.
 An explicit ordinary Codex `--scope global` preview can also return a Chrome
 review identifier for a file-backed destination. It covers the store and
 registration metadata and the selected profile. `prepare` verifies the current
@@ -2657,6 +2661,10 @@ exits non-zero and the live login passes the usual checks, kae keeps the live
 login and exits 11 with the retry command. The registered snapshot changes
 only when the official command succeeds.
 The binding and global selection keep their current account names.
+With `--scope global` and `--json`, the official command's own output goes to
+stderr. After kae captures the changed login as the registered account, stdout
+reports `schema_version: 1`, `tool: "claude"`, `account`, `scope: "global"`
+and `status: "applied"`. Other outcomes return the usual JSON error.
 
 From a directory pinned to the same Claude account, `kae relogin claude main
 --scope isolated` can update the credential also used by `kae use -i` and

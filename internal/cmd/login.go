@@ -158,6 +158,15 @@ func runLoginRequest(ctx context.Context, app *App, opts commonOpts, req loginRe
 		return code
 	}
 	slot := app.residentsAfterLogin(ctx, tool, before, residentModeOf(opts))
+	if req.namedGlobalClaude && opts.Format == formatJSON {
+		// The flow returns success only after it captured the changed login as
+		// the registered account.
+		slot.printDone(false)
+		return encodeJSON(managedClaudeReloginReport{
+			SchemaVersion: constants.SchemaVersion, Tool: tool, Account: req.explicitName,
+			Scope: constants.ReloginScopeGlobal, Status: constants.ReloginStatusApplied,
+		})
+	}
 	// The result line follows the reconcile, so that the reconcile's success sits
 	// under it as a switch's does.
 	reportMessage(result)
@@ -223,23 +232,8 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if restore && explicitName != "" && explicitName == active {
 		return finish(opts, errRestoreActiveAccount(tool, explicitName)), nil, message{}
 	}
-	if req.activeOnly && explicitName != active {
-		if req.namedGlobalClaude {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "the %s store is unavailable for %s/%s",
-				constants.ReloginScopeGlobal, tool, explicitName)), nil, message{}
-		}
-		return finish(opts, errf(constants.ExitUnsafeRefused,
-			"the active %s account changed before login (it is no longer %s/%s); the login flow was not started; %s",
-			tool, tool, explicitName, reloginRemedy(tool))), nil, message{}
-	}
 	if req.namedGlobalClaude {
-		if st.Synced[tool] != "" {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "Claude has a globally isolated selection; confirm the intended store with kae status")), nil, message{}
-		}
-		if err := app.checkNamedGlobalClaudeStore(); err != nil {
-			return finish(opts, err), nil, message{}
-		}
-		if err := validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, claudeAuthNamedRelogin); err != nil {
+		if err := app.checkNamedGlobalClaudeSelection(ctx, st, explicitName); err != nil {
 			return finish(opts, err), nil, message{}
 		}
 		if !req.ordinaryGeneration.IsZero() && plan.Driver != constants.DriverClaudeKeychainPatch {
@@ -248,6 +242,10 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		if err := app.checkOrdinaryClaudeReloginHandoff(ctx, explicitName, req.ordinaryGeneration); err != nil {
 			return finish(opts, err), nil, message{}
 		}
+	} else if req.activeOnly && explicitName != active {
+		return finish(opts, errf(constants.ExitUnsafeRefused,
+			"the active %s account changed before login (it is no longer %s/%s); the login flow was not started; %s",
+			tool, tool, explicitName, reloginRemedy(tool))), nil, message{}
 	}
 	meta, err := app.createBackup(ctx, be, []toolPlan{plan}, st, constants.BackupReasonLogin)
 	if err != nil {
@@ -285,7 +283,25 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		infof("complete the %s login flow; the result is captured as the detected account when it exits (previous state backed up as %s)",
 			tool, meta.ID)
 	}
+	var approval *chromeApprovalWait
+	if req.namedGlobalClaude {
+		// A reviewed Overview start must still target the reviewed registration
+		// and Chrome profile when Claude opens.
+		if err := app.checkReviewedChromeProfile(ctx, tool, explicitName); err != nil {
+			return finish(opts, err), nil, message{}
+		}
+		if opts.Format == formatJSON {
+			ctx = runner.WithInteractiveStdoutOnStderr(ctx)
+		}
+		if app.reloginChromeProfile(tool, explicitName) != nil {
+			approval = &chromeApprovalWait{ctx: ctx}
+			approval.opened(nil)()
+		}
+	}
 	loginExit, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
+	if approval != nil {
+		approval.finish()
+	}
 	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
 	}

@@ -66,6 +66,13 @@ func (app *App) reloginReviewTargetParts(ctx context.Context, tool, name string)
 	case constants.ToolCodex:
 		store = app.codexSharedPathAt(dataDir, app.codexSharedRunHome(name))
 	case constants.ToolClaude:
+		if ordinaryClaudeReviewed(ctx) {
+			// The ordinary login has no kae-owned store directory to observe, so
+			// the review covers the registration. The login flow rechecks the
+			// global selection under its locks.
+			selector = constants.ReloginScopeGlobal
+			break
+		}
 		selection, err := app.claudeNativeSelection(app.Paths.ClaudeSharedRunDir(name))
 		if err != nil {
 			return "", ""

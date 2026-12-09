@@ -795,6 +795,8 @@ Team・Enterprise も含めて、ブラウザ承認後に `claude auth login --c
 認証を更新することがあります。公式コマンドが失敗し、既存の認証チェックを通った場合は、現在の認証ストアをそのまま残します。
 この場合、保存済みのアカウント情報を更新せず、終了コード `11` を返し、再試行のコマンドを表示します。
 固定先の認証を選んだアカウントに取り込めない場合は、終了コード `10` を返します。
+`--scope global` に `--json` を付けると、公式コマンドの表示は標準エラーに出ます。変わった認証を登録済みのアカウントとして取り込めた場合だけ、
+標準出力に `schema_version: 1`、`tool: "claude"`、`account`、`scope: "global"`、`status: "applied"` が出力されます。
 
 同じ Claude アカウントを固定先と `kae use -i` や `kae run -i` で使う場合は、
 固定先から `kae relogin claude <account> --scope isolated` を実行できます。

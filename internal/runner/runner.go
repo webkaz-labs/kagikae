@@ -36,6 +36,20 @@ func RunInput(ctx context.Context, stdin, name string, args ...string) (string, 
 	return Default.RunInput(ctx, stdin, name, args...)
 }
 
+type interactiveStdoutKey struct{}
+
+// WithInteractiveStdoutOnStderr sends a RunInteractive child's stdout to
+// stderr, so a JSON report keeps stdout to itself.
+func WithInteractiveStdoutOnStderr(ctx context.Context) context.Context {
+	return context.WithValue(ctx, interactiveStdoutKey{}, true)
+}
+
+// InteractiveStdoutOnStderr reports WithInteractiveStdoutOnStderr.
+func InteractiveStdoutOnStderr(ctx context.Context) bool {
+	on, _ := ctx.Value(interactiveStdoutKey{}).(bool)
+	return on
+}
+
 // RunInteractive runs a command with inherited stdio for login flows and
 // kae run children. extraEnv entries (KEY=VALUE) are appended to the current
 // environment. Overridable in tests.
@@ -43,6 +57,9 @@ var RunInteractive = func(ctx context.Context, extraEnv []string, name string, a
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
+	if InteractiveStdoutOnStderr(ctx) {
+		cmd.Stdout = os.Stderr
+	}
 	cmd.Stderr = os.Stderr
 	setExtraEnv(cmd, extraEnv)
 	var err error

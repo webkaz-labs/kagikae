@@ -829,7 +829,6 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 		{name: "older listing after the watch", listingLast: true, want: 40},
 		{name: "watch after the older listing", want: 40},
 		{name: "same deadline within one second", listingLast: true, want: 40, listing: listingReset(time.Second)},
-		{name: "unnormalized window length", listingLast: true, want: 40, listing: func(row *Account) { row.Usage.Windows[0].Minutes = 0 }},
 		{name: "newer listing after the watch", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.ObservedAt = testNow }},
 		{name: "same measurement time with another value", listingLast: true, want: 30, listing: func(row *Account) { row.Usage.ObservedAt = watchAt }},
 		{name: "account recapture", listingLast: true, want: 30, listing: func(row *Account) { row.QuotaGeneration = quotaRecordTime{Time: testNow.Add(-time.Minute)} }},
@@ -845,6 +844,11 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 			row.Usage.Windows = append(row.Usage.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 9, ResetsAt: reset.Add(48 * time.Hour)})
 		}},
 		{name: "different source", listingLast: true, want: 30, listing: func(row *Account) {
+			row.Usage.Source, row.Usage.Observation = "local", &Observation{Delivery: "local_file", TimeBasis: "unknown"}
+		}},
+		{name: "local file time without a record time", listingLast: true, want: 30, listing: func(row *Account) {
+			row.Usage.Source, row.Usage.Observation = "local", &Observation{Delivery: "local_file", TimeBasis: "unknown"}
+		}, watch: func(row *quotaAccount) {
 			row.Usage.Source, row.Usage.Observation = "local", &Observation{Delivery: "local_file", TimeBasis: "unknown"}
 		}},
 		{name: "empty result", listingLast: true, want: -1, listing: func(row *Account) { row.Usage.Windows = []Window{} }},

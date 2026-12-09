@@ -293,9 +293,11 @@ observation from a normal launch is visible in the installed CLI and panel
 for the selected generation.
 The [split-store fixture](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
 verified provider identity for a fresh launch with a separate settings directory
-and credential store. Prove that the launcher can hold the selected generation's
-lease in an explicitly isolated run and preserve its settings. Real Keychain
-selection and overlapping renewal remain acceptance cases for this route.
+and credential store. Verify the credential owner separately from the
+configuration identity that `claude auth status` reads. Prove that the launcher
+can hold the selected generation's lease in an explicitly isolated run and
+preserve its settings. Real Keychain selection and overlapping renewal remain
+acceptance cases for this route.
 
 Codex's managed launches and App Server already use the same account home.
 Test whether the other managed entry points can use that engine while

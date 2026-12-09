@@ -2434,6 +2434,18 @@ provider and real Keychain remain separate checks. For Keychain, the adapter
 addresses the default login and the explicit directory override as different
 items. See [credential resolution](CREDENTIAL-RULES.md#resolving-a-credentials-location).
 
+On 2026-12-10, stock Claude Code 2.1.339 beside checkout `4c3d5324` used
+separate configuration and credential directories with fictional file
+credentials and a loopback custom endpoint. With `CLAUDE_SECURESTORAGE_CONFIG_DIR`
+set to the credential directory, the provider saw that directory's login.
+`claude auth status --json` still reported the identity cached in the
+configuration directory, even when the two identities differed. Leaving
+the override unset made the provider see the configuration directory's own
+login.
+This verifies which file supplied the request in the fixture and shows why
+status alone cannot attest the request's identity. First-party requests,
+real Keychain routing and overlapping refresh remain separate checks.
+
 A 2026-12-07 follow-up used a broker to map stock Claude Code 2.1.332's
 default logical Keychain service to one item in a disposable macOS Keychain.
 Creating the disposable Keychain left the default and search list unchanged.

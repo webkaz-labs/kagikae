@@ -295,7 +295,7 @@ func TestDesktopPairVerifiesStagedBundle(t *testing.T) {
 			run := func(name string, args, env []string, cwd string) (string, error) {
 				return commandContext(context.Background(), name, args, env, cwd)
 			}
-			got, err := verifyDesktopPair(desktopTag, sum, archive, app, f.repo, run)
+			got, err := verifyDesktopPair(context.Background(), desktopTag, sum, archive, app, f.repo, run)
 			if tc.name == "paired bundle" {
 				if err != nil || got.Status != "success" || !strings.HasPrefix(got.Desktop, "consistency only:") || got.ArchiveSHA256[archiveName(desktopTag, "darwin", "arm64")] != sum {
 					t.Fatalf("paired bundle refused: %+v, %v", got, err)
@@ -552,8 +552,8 @@ func TestDesktopStagePublishesOnlyPairedZip(t *testing.T) {
 	f := newDesktopFixture(t)
 	in := newDesktopStageInputs(t, f)
 	// afterExtract runs once ditto has extracted the ZIP into dir.
-	withExtract := func(afterExtract func(t *testing.T, dir, staging string)) func(*testing.T, string) commandFunc {
-		return func(t *testing.T, staging string) commandFunc {
+	withExtract := func(afterExtract func(t *testing.T, dir, staging string)) func(*testing.T, string, context.CancelFunc) commandFunc {
+		return func(t *testing.T, staging string, _ context.CancelFunc) commandFunc {
 			return func(name string, args, env []string, cwd string) (string, error) {
 				out, err := desktopRealRun(name, args, env, cwd)
 				if err == nil && name == desktopDitto && args[0] == "-x" {
@@ -566,7 +566,7 @@ func TestDesktopStagePublishesOnlyPairedZip(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		unpaired bool
-		run      func(*testing.T, string) commandFunc
+		run      func(*testing.T, string, context.CancelFunc) commandFunc
 		// kept is the content an occupied ZIP name must keep.
 		kept string
 		want string
@@ -586,6 +586,16 @@ func TestDesktopStagePublishesOnlyPairedZip(t *testing.T) {
 		{name: "name taken before publication", run: withExtract(func(t *testing.T, _, staging string) {
 			desktopWrite(t, filepath.Join(staging, desktopStagedZip), []byte("earlier"), 0o600)
 		}), kept: "earlier", want: "the staging directory already holds kagikae-0.25.0.zip"},
+		// An interrupt after the pairing check accepts stops before the link.
+		{name: "interrupted after pairing", run: func(t *testing.T, _ string, cancel context.CancelFunc) commandFunc {
+			return func(name string, args, env []string, cwd string) (string, error) {
+				out, err := desktopRealRun(name, args, env, cwd)
+				if err == nil && name == "bash" {
+					cancel()
+				}
+				return out, err
+			}
+		}, want: "context canceled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			staging := desktopStaging(t)
@@ -593,11 +603,13 @@ func TestDesktopStagePublishesOnlyPairedZip(t *testing.T) {
 			if tc.unpaired {
 				app = in.unpaired
 			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
 			run := desktopRealRun
 			if tc.run != nil {
-				run = tc.run(t, staging)
+				run = tc.run(t, staging, cancel)
 			}
-			got, err := verifyDesktopStage(desktopTag, in.digest, in.archive, app, staging, f.repo, run)
+			got, err := verifyDesktopStage(ctx, desktopTag, in.digest, in.archive, app, staging, f.repo, run)
 			names := desktopStagingNames(t, staging)
 			if tc.want == "" {
 				if err != nil || got.Status != "success" || !strings.HasPrefix(got.Desktop, "staged ZIP extracted and paired;") {
@@ -648,7 +660,7 @@ func TestDesktopStageConcurrentRunsPublishOnce(t *testing.T) {
 		results := make(chan outcome, 2)
 		for range 2 {
 			go func() {
-				got, err := verifyDesktopStage(desktopTag, in.digest, in.archive, in.paired, staging, f.repo, desktopRealRun)
+				got, err := verifyDesktopStage(context.Background(), desktopTag, in.digest, in.archive, in.paired, staging, f.repo, desktopRealRun)
 				results <- outcome{got, err}
 			}()
 		}
@@ -701,8 +713,11 @@ func TestDesktopStageEarlyRefusals(t *testing.T) {
 	if err := os.Symlink(private, link); err != nil {
 		t.Fatal(err)
 	}
+	interrupted, cancel := context.WithCancel(context.Background())
+	cancel()
 	for _, tc := range []struct {
 		name, app, staging, want string
+		ctx                      context.Context
 	}{
 		{name: "other app name", app: filepath.Join(root, "other.app"), staging: private, want: "the app must be named kagikae.app"},
 		{name: "missing staging directory", staging: filepath.Join(root, "absent"), want: "staging directory: lstat"},
@@ -711,6 +726,7 @@ func TestDesktopStageEarlyRefusals(t *testing.T) {
 		{name: "symlinked staging directory with a trailing dot", staging: link + "/.", want: "the staging directory must be an existing directory"},
 		{name: "shared staging directory", staging: shared, want: "the staging directory must be owned and writable only by the current user"},
 		{name: "existing ZIP name", staging: occupied, want: "the staging directory already holds kagikae-0.25.0.zip"},
+		{name: "interrupted before work", staging: private, ctx: interrupted, want: "context canceled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.app == "" {
@@ -720,7 +736,10 @@ func TestDesktopStageEarlyRefusals(t *testing.T) {
 				t.Fatalf("ran %s before refusing", name)
 				return "", nil
 			}
-			_, err := verifyDesktopStage(desktopTag, digest, archive, tc.app, tc.staging, root, run)
+			if tc.ctx == nil {
+				tc.ctx = context.Background()
+			}
+			_, err := verifyDesktopStage(tc.ctx, desktopTag, digest, archive, tc.app, tc.staging, root, run)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want refusal containing %q, got %v", tc.want, err)
 			}

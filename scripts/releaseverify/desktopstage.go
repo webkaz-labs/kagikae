@@ -37,14 +37,19 @@ var desktopDittoFlags = []string{"--norsrc", "--noextattr", "--noacl", "--noqtn"
 // publication remain separate steps.
 func desktopStage(ctx context.Context, args []string) (result, int) {
 	return desktopJob(ctx, args, 5, desktopStageUsage, func(repo string, run commandFunc) (result, error) {
-		return verifyDesktopStage(args[0], args[1], args[2], args[3], args[4], repo, run)
+		return verifyDesktopStage(ctx, args[0], args[1], args[2], args[3], args[4], repo, run)
 	})
 }
 
 func desktopZipName(tag string) string { return "kagikae-" + tag[1:] + ".zip" }
 
-func verifyDesktopStage(tag, digest, archive, app, staging, repo string, run commandFunc) (result, error) {
+// verifyDesktopStage stops with ctx.Err() before it reads anything and again
+// before the link that publishes the ZIP; run applies ctx to each command.
+func verifyDesktopStage(ctx context.Context, tag, digest, archive, app, staging, repo string, run commandFunc) (result, error) {
 	if err := desktopPairArgs(tag, digest, archive, app); err != nil {
+		return result{}, err
+	}
+	if err := ctx.Err(); err != nil {
 		return result{}, err
 	}
 	if filepath.Base(app) != desktopAppName {
@@ -93,11 +98,11 @@ func verifyDesktopStage(tag, digest, archive, app, staging, repo string, run com
 	if entries, err := os.ReadDir(unpacked); err != nil || len(entries) != 1 || entries[0].Name() != desktopAppName {
 		return result{}, fmt.Errorf("the ZIP must hold only %s", desktopAppName)
 	}
-	got, err := verifyDesktopPair(tag, digest, archive, filepath.Join(unpacked, desktopAppName), repo, run)
+	got, err := verifyDesktopPair(ctx, tag, digest, archive, filepath.Join(unpacked, desktopAppName), repo, run)
 	if err != nil {
 		return result{}, fmt.Errorf("extracted ZIP: %w", err)
 	}
-	sum, err := desktopPublish(root, zip, name)
+	sum, err := desktopPublish(ctx, root, zip, name)
 	if err != nil {
 		return result{}, err
 	}
@@ -148,7 +153,9 @@ func desktopNameFree(root *os.Root, name string) error {
 // root, syncs and closes it, then links it to name without replacing an
 // existing entry. It removes only its own file and subdirectory, and verifies
 // that name is the file it wrote before reporting the SHA-256 of its bytes.
-func desktopPublish(root *os.Root, zip, name string) (string, error) {
+// A done ctx stops it before the link; after the link the complete, closed ZIP
+// stays published. A failed check after the link leaves name for inspection.
+func desktopPublish(ctx context.Context, root *os.Root, zip, name string) (string, error) {
 	nonce := make([]byte, 8)
 	if _, err := rand.Read(nonce); err != nil {
 		return "", err
@@ -164,6 +171,9 @@ func desktopPublish(root *os.Root, zip, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if err := root.Link(temp, name); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return "", fmt.Errorf("the staging directory already holds %s", name)
@@ -172,7 +182,7 @@ func desktopPublish(root *os.Root, zip, name string) (string, error) {
 	}
 	placed, err := root.Lstat(name)
 	if err != nil || !os.SameFile(placed, written) {
-		return "", fmt.Errorf("could not verify the published %s", name)
+		return "", fmt.Errorf("could not verify the published %s; inspect it before use", name)
 	}
 	return sum, nil
 }

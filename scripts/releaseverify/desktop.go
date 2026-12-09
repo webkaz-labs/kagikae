@@ -37,7 +37,7 @@ const (
 // notarization.
 func desktopPair(ctx context.Context, args []string) (result, int) {
 	return desktopJob(ctx, args, 4, desktopPairUsage, func(repo string, run commandFunc) (result, error) {
-		return verifyDesktopPair(args[0], args[1], args[2], args[3], repo, run)
+		return verifyDesktopPair(ctx, args[0], args[1], args[2], args[3], repo, run)
 	})
 }
 
@@ -76,8 +76,11 @@ func desktopJob(ctx context.Context, args []string, n int, usage string, check f
 	return got, 0
 }
 
-func verifyDesktopPair(tag, digest, archive, app, repo string, run commandFunc) (result, error) {
+func verifyDesktopPair(ctx context.Context, tag, digest, archive, app, repo string, run commandFunc) (result, error) {
 	if err := desktopPairArgs(tag, digest, archive, app); err != nil {
+		return result{}, err
+	}
+	if err := ctx.Err(); err != nil {
 		return result{}, err
 	}
 	native := archiveName(tag, "darwin", "arm64")

@@ -41,9 +41,9 @@ type quotaLaunchEvidence struct {
 	usage            usageView
 	acceptedResponse bool
 	rejectedRequest  bool
-	// ordinaryUsageDenied is recomputed at each projection from the stored
+	// ordinaryUsageDeniedAt is recomputed at each projection from the stored
 	// receipt and any newer receipt of this tick.
-	ordinaryUsageDenied bool
+	ordinaryUsageDeniedAt time.Time
 }
 
 // A temporary missing probe or a replaced forecast series is not recovery
@@ -81,13 +81,13 @@ func (c *quotaCollector) projectLaunchCandidates(report *quotaSnapshot, now time
 			continue
 		}
 		key := toolAccount{row.Tool, row.Account}
-		evidence.ordinaryUsageDenied = false
+		evidence.ordinaryUsageDeniedAt = time.Time{}
 		if row.Tool == constants.ToolCodex {
 			receipt := report.managedCodexStored[row.Account]
 			if current, observed := report.managedCodexReceipts[row.Account]; observed {
 				receipt = receipt.merge(current, now)
 			}
-			evidence.ordinaryUsageDenied = receipt.ordinaryUsageDenied(evidence.capturedAt, now)
+			evidence.ordinaryUsageDeniedAt = receipt.ordinaryUsageDeniedAt(evidence.capturedAt, now)
 		}
 		prior, rejected := c.launchRejections[key]
 		if !rejected {
@@ -171,6 +171,6 @@ func (report *quotaSnapshot) launchAccountView(row *quotaAccount, now time.Time)
 		}
 	}
 	view.QuotaGeneration = row.QuotaGeneration
-	view.ordinaryUsageDenied = evidence.ordinaryUsageDenied
+	view.ordinaryUsageDeniedAt = evidence.ordinaryUsageDeniedAt
 	return view
 }

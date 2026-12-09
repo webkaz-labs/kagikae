@@ -35,12 +35,10 @@ type quotaAccountView struct {
 	FileUpdatedAt       time.Time                   `json:"file_updated_at,omitzero"`
 	Windows             []quotaAccountWindow        `json:"windows"`
 
-	QuotaGeneration      string                `json:"quota_generation,omitempty"`
-	QuotaPreviousPeriods []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
-	credentialDeadline   time.Time
-	// ordinaryUsageDenied is a verified Codex denial of included usage for
-	// the current capture; percentages cannot override it.
-	ordinaryUsageDenied bool
+	QuotaGeneration       string                `json:"quota_generation,omitempty"`
+	QuotaPreviousPeriods  []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
+	credentialDeadline    time.Time
+	ordinaryUsageDeniedAt time.Time
 }
 
 type quotaAccountWindow struct {
@@ -69,12 +67,13 @@ type quotaPickExplanation struct {
 }
 
 type quotaPickFinding struct {
-	Reason              string    `json:"reason"`
-	MinRemainingPercent float64   `json:"min_remaining_percent,omitempty"`
-	RequiredWindows     []string  `json:"required_windows,omitempty"`
-	LimitingWindow      string    `json:"limiting_window,omitempty"`
-	RecheckAt           time.Time `json:"recheck_at,omitzero"`
-	validUntil          time.Time
+	Reason               string    `json:"reason"`
+	MinRemainingPercent  float64   `json:"min_remaining_percent,omitempty"`
+	RequiredWindows      []string  `json:"required_windows,omitempty"`
+	LimitingWindow       string    `json:"limiting_window,omitempty"`
+	RecheckAt            time.Time `json:"recheck_at,omitzero"`
+	PermissionObservedAt time.Time `json:"permission_observed_at,omitzero"`
+	validUntil           time.Time
 }
 
 // quotaPickWindows are the windows a recommendation requires of every account.
@@ -139,7 +138,7 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 		}
 		row := newQuotaAccountView(acc, view, credentials[key], report.EvaluatedAt)
 		if acc.Tool == constants.ToolCodex {
-			row.ordinaryUsageDenied = cache.managedCodex[acc.Name].ordinaryUsageDenied(acc.CapturedAt, report.EvaluatedAt)
+			row.ordinaryUsageDeniedAt = cache.managedCodex[acc.Name].ordinaryUsageDeniedAt(acc.CapturedAt, report.EvaluatedAt)
 		}
 		if projectPrevious && !acc.CapturedAt.IsZero() && !acc.CapturedAt.After(report.EvaluatedAt) {
 			generation := accountGeneration(acc.CapturedAt)
@@ -303,8 +302,8 @@ func (row quotaAccountView) pickDecision(now time.Time) quotaPickFinding {
 		return quotaPickFinding{Reason: constants.QuotaStatuslineConflict}
 	}
 	// Re-login remains the first action; a denial outranks reading quality.
-	if row.ordinaryUsageDenied && row.Status != constants.QuotaBlocked {
-		return quotaPickFinding{Reason: constants.QuotaPickOrdinaryUsageDenied}
+	if !row.ordinaryUsageDeniedAt.IsZero() && row.Status != constants.QuotaBlocked {
+		return quotaPickFinding{Reason: constants.QuotaPickOrdinaryUsageDenied, PermissionObservedAt: row.ordinaryUsageDeniedAt.UTC()}
 	}
 	if row.Status != constants.QuotaAvailable {
 		return quotaPickFinding{Reason: row.Status}

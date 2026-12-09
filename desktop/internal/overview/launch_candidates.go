@@ -16,22 +16,23 @@ type launchWindow struct {
 }
 
 type launchAdvice struct {
-	incompleteTiming bool
-	toolRecheck      time.Time
-	tool             string
-	Account          string         `json:"account"`
-	Generation       time.Time      `json:"quota_generation"`
-	Eligible         *bool          `json:"eligible"`
-	ValidUntil       time.Time      `json:"valid_until"`
-	Reason           string         `json:"reason"`
-	Source           string         `json:"source"`
-	ObservedAt       time.Time      `json:"observed_at"`
-	Windows          []launchWindow `json:"windows"`
-	MinRemaining     *float64       `json:"min_remaining_percent"`
-	Required         []string       `json:"required_windows"`
-	Limiting         string         `json:"limiting_window"`
-	RecheckAt        time.Time      `json:"recheck_at"`
-	evaluatedAt      time.Time
+	incompleteTiming     bool
+	toolRecheck          time.Time
+	tool                 string
+	Account              string         `json:"account"`
+	Generation           time.Time      `json:"quota_generation"`
+	Eligible             *bool          `json:"eligible"`
+	ValidUntil           time.Time      `json:"valid_until"`
+	Reason               string         `json:"reason"`
+	PermissionObservedAt time.Time      `json:"permission_observed_at"`
+	Source               string         `json:"source"`
+	ObservedAt           time.Time      `json:"observed_at"`
+	Windows              []launchWindow `json:"windows"`
+	MinRemaining         *float64       `json:"min_remaining_percent"`
+	Required             []string       `json:"required_windows"`
+	Limiting             string         `json:"limiting_window"`
+	RecheckAt            time.Time      `json:"recheck_at"`
+	evaluatedAt          time.Time
 }
 
 func (s quotaSnapshot) launchAdvice(now time.Time) map[[2]string]*launchAdvice {
@@ -102,6 +103,13 @@ func (r *launchAdvice) valid(tool string, evaluated time.Time) bool {
 	if _, ok := messages["launchReason_"+r.Reason]; !ok {
 		return false
 	}
+	if r.Reason == "ordinary_usage_denied" && tool != "codex" {
+		return false
+	}
+	if at := r.PermissionObservedAt; !at.IsZero() &&
+		(r.Reason != "ordinary_usage_denied" || r.Generation.IsZero() || at.Before(r.Generation) || at.After(evaluated)) {
+		return false
+	}
 	if r.Source != "unknown" && r.Source != "remote" && !(r.Source == "codex_rollout" && tool == "codex") && !(r.Source == "claude_statusline" && tool == "claude") {
 		return false
 	}
@@ -151,7 +159,24 @@ func (a *App) launchAdviceDetail(r *launchAdvice) string {
 	if r.Limiting != "" {
 		reason += " (" + windowName(Window{ID: r.Limiting}) + ")"
 	}
-	parts := []string{reason, fmt.Sprintf(a.text("launchChecked"), r.evaluatedAt.Local().Format(localDateTimeMinutes))}
+	parts := []string{reason}
+	switch {
+	case !r.PermissionObservedAt.IsZero():
+		parts = append(parts, a.text("quotaAppServerReceived")+" "+r.PermissionObservedAt.Local().Format(localDateTimeMinutes))
+	case r.Reason == "ordinary_usage_denied" || r.Reason == "blocked" || r.Reason == "statusline_conflict" || r.ObservedAt.IsZero():
+		parts = append(parts, fmt.Sprintf(a.text("launchChecked"), r.evaluatedAt.Local().Format(localDateTimeMinutes)))
+	default:
+		key := "quotaRecordTime"
+		switch r.Source {
+		case "remote":
+			key = "launchProviderReading"
+		case "codex_rollout":
+			key = "launchCodexRecord"
+		case "claude_statusline":
+			key = "launchClaudeRecord"
+		}
+		parts = append(parts, a.text(key)+" "+r.ObservedAt.Local().Format(localDateTimeMinutes))
+	}
 	if !r.RecheckAt.IsZero() && !r.RecheckAt.Equal(r.toolRecheck) {
 		parts = append(parts, fmt.Sprintf(a.text("launchRecheck"), r.RecheckAt.Local().Format(localDateTimeMinutes)))
 	}

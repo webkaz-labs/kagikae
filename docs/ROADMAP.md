@@ -652,31 +652,44 @@ rendering and unit tests.
    updates, focus, themes and package size. Adopt it once the existing journeys
    and packaging checks pass.
 
-Prepare public macOS packaging alongside account workflow work. Keep the
-Packslip CLI installation available and publish a signed, notarized Desktop
-artifact with the matching CLI and validated helper digests. Sign the macOS
-CLI before packaging the same executable in both artifacts. Validate the
-public bundle without checkout-install metadata or build-machine paths. The
+Prepare public macOS packaging alongside account workflow work. The
+published `packslip:` mise install remains the default CLI path; adding a Desktop
+artifact must leave its selection unchanged. Under the Packslip specification, a
+consumer that is not asked for a variant selects only artifacts without one
+([Platform, format, and variant](https://github.com/jdx/packslip/blob/v1.11.5/docs/spec/packslip.md#platform-format-and-variant)).
+The complete Desktop app, with its bundled CLI, is a separate explicit choice.
+Publish a signed, notarized Desktop artifact with the matching CLI and validated
+helper digests. Sign the macOS CLI before packaging the same executable in both
+artifacts. Validate the public bundle without checkout-install metadata or
+build-machine paths. The
 [release-shaped staging build](../desktop/README.md#stage-a-release-bundle) stamps
 the version and omits checkout-install keys. The
 [Desktop app pairing](DISTRIBUTION-VERIFY.md#desktop-app-pairing) consistency
 check covers a staged bundle's CLI bytes against a verified archive digest,
 helper digest literals, version and install keys. Runtime binding, signing
-identity, notarization and build-machine strings remain separate acceptance. Verify a pinned
-[mise bootstrap configuration](https://mise.jdx.dev/bootstrap/packages/#use-in-ci)
-with the Packslip tool and a
-[checksummed macOS app declaration](https://mise.jdx.dev/bootstrap/packages/macos-app.html#declare-a-download)
-in one invocation. The entry point needs to target kagikae's resources because
-[mise also loads global bootstrap declarations](https://mise.jdx.dev/bootstrap/from-repository.html#bootstrap-project-from).
-Verify the paired executable against its signed digest before placing it at a
-stable path for statusline and renewal jobs. The
-[stable placement](DATA-MODEL.md#installation-receipts) of `kae __install`
-requires an empty destination or a receipt-owned file and the authenticated
-digest; the packaging flow still has to supply that digest. Test that the jobs keep working
-after upgrading and pruning the previous mise tool version. Cover per-user app
-ownership, fresh install, upgrades, existing app and settings preservation, and
-menu-bar launch. Offer the app as a direct download as well. Approve the shipped
-flow before documenting it as available.
+identity, notarization and build-machine strings remain separate acceptance.
+
+The candidate installs the application with a pinned, checksummed
+[`macos-app` declaration](https://mise.jdx.dev/bootstrap/packages/macos-app.html#declare-a-download)
+and uses [`kae __install`](DATA-MODEL.md#installation-receipts) to put the bundled
+CLI at a stable path for statusline and renewal jobs. The installer requires
+the authenticated digest and an empty destination or a receipt-owned executable.
+In mise 2026.12.2, the Packslip backend extracts to its versioned tool directory
+and has no handling for app placement. A `postinstall` command would have to
+provide that placement in the user's tool configuration.
+([mise backend](https://github.com/jdx/mise/blob/v2026.12.2/src/backend/packslip.rs),
+[resource handling](https://github.com/jdx/mise/blob/v2026.12.2/src/packslip.rs))
+
+The [synthetic one-step trial](ACCEPTANCE.md#desktop-app-with-stable-cli--synthetic-zip-trial-2026-12-10)
+verified fresh installation, retry and upgrade with fixture checksums. Establish
+a release entry point that reads only the intended declarations, including on a
+Mac with an existing global mise configuration. Verify the CLI against the
+release's signed digest and exercise retries after the app has been placed but
+CLI placement failed. Confirm that statusline and renewal jobs keep working
+after a mise upgrade and prune. Accept settings and privacy permissions after
+app replacement, menu-bar launch, direct download, Apple signing and
+notarization before documenting the public install.
+([mise configuration loading](https://mise.jdx.dev/bootstrap/from-repository.html#bootstrap-project-from))
 
 ### Native management sequence
 

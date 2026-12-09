@@ -59,7 +59,7 @@ type listingForecastEstimate struct {
 
 type listingForecasts map[listingForecastWindow]listingForecastEstimate
 
-func (estimates listingForecasts) suffix(part usagelimit.Part, now time.Time, color bool) string {
+func (estimates listingForecasts) text(part usagelimit.Part, now time.Time) string {
 	key := listingForecastWindow{quotaWindowKey{part.ID, part.Minutes}, part.ResetsAt.UTC(), part.UsedPercent}
 	estimate, ok := estimates[key]
 	if !ok || now.Before(estimate.responseAt) || now.Sub(estimate.responseAt) >= usagelimit.ForecastMaxAge || !estimate.forecast.ResetsAt.After(now) {
@@ -72,12 +72,12 @@ func (estimates listingForecasts) suffix(part usagelimit.Part, now time.Time, co
 	if estimate.saved || usageOld(estimate.responseAt, now) {
 		label = l10n.Sprintf("saved: %s", label)
 	}
-	return " " + dim("["+label+"]", color)
+	return label
 }
 
 // A single attributed reading can describe the average since the window
 // opened. Keep this weaker estimate on the human listing.
-func listingAveragePaceSuffix(part usagelimit.Part, observedAt, now time.Time, previous, color bool) string {
+func listingAveragePaceText(part usagelimit.Part, observedAt, now time.Time, previous bool) string {
 	if part.ID != constants.UsageWindowFiveHour && part.ID != constants.UsageWindowSevenDay || part.UsedPercent >= 100 ||
 		!part.ResetsAt.IsZero() && !part.ResetsAt.After(now) {
 		return ""
@@ -92,7 +92,7 @@ func listingAveragePaceSuffix(part usagelimit.Part, observedAt, now time.Time, p
 			}
 		}
 	}
-	return " " + dim("["+label+"]", color)
+	return label
 }
 
 func listingWindowAverage(p usagelimit.Part, at, now time.Time) string {

@@ -4319,8 +4319,10 @@ When a Codex-only listing has readings for just one of these periods, it shows
 that period's column alone. A row without a reading still says `no reading`.
 In `kae ls` and `kae accounts`, a `*` marks the active account. Account/tool order
 follows the account table.
-Human `kae ls` appends pace information to open 5h and 7d cells. It uses
-matching watch observations first. The history must share the account capture
+Human `kae ls` shows pace in a separate table with the same account order and
+period columns. The quota table keeps the percentages and reset countdowns
+together. The forecast table lists accounts that have an estimate or are waiting
+for usable evidence. Estimates use matching watch observations first. The history must share the account capture
 and match the latest receipt's percentage and reset. An estimate from Claude
 SDK history stays within that source and permits up to one second of reset
 variation. The live watch has its own restart eligibility requirements.

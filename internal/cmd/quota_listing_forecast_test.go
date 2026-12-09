@@ -137,10 +137,10 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 	originalHistory := readFile(t, app.quotaHistoryFile())
 
 	for _, locale := range []struct {
-		name, eta, reset string
+		name, forecastHeading, eta, reset string
 	}{
-		{"English", "saved: about 35m to limit", "saved: reset first"},
-		{"Japanese", "前回: 上限まで約35m", "前回: リセットが先"},
+		{"English", "Quota forecast:", "saved: about 35m to limit", "saved: reset first"},
+		{"Japanese", "利用枠の予測:", "前回: 上限まで約35m", "前回: リセットが先"},
 	} {
 		t.Run(locale.name, func(t *testing.T) {
 			if locale.name == "Japanese" {
@@ -151,23 +151,25 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 				code, output := captureStdout(t, func() int {
 					return runLsRequest(t.Context(), app, commonOpts{Format: formatText, NoColor: true}, lsRequest{})
 				})
-				if code != constants.ExitOK || !strings.Contains(output, "65% (2h0m) ["+locale.eta+"]") ||
-					!strings.Contains(output, "40% (1h0m) ["+locale.reset+"]") {
-					t.Fatalf("width %d exit %d, forecasts did not follow their windows: %s", width, code, output)
+				summary, forecast, found := strings.Cut(output, "\n\n"+locale.forecastHeading+"\n")
+				if code != constants.ExitOK || !found || strings.Contains(summary, locale.eta) ||
+					!strings.Contains(strings.Join(strings.Fields(summary), " "), "5h 7d codex main 65% (2h0m) 40% (1h0m)") {
+					t.Fatalf("width %d exit %d, usage lost its comparison columns: %s", width, code, output)
 				}
-				sameLine := false
+				want := "5h 7d codex main " + locale.eta + " " + locale.reset
+				forecastTable, _, _ := strings.Cut(forecast, "\n\n")
+				if got := strings.Join(strings.Fields(forecastTable), " "); !strings.HasSuffix(got, want) {
+					t.Fatalf("width %d: forecasts did not follow their columns: %s", width, output)
+				}
 				for line := range strings.SplitSeq(output, "\n") {
 					if displayWidth(line) > width {
 						t.Fatalf("width %d exceeded by %q", width, line)
 					}
-					if strings.Contains(line, locale.eta) && strings.Contains(line, locale.reset) {
-						sameLine = true
-						t.Logf("width %d: %s", width, strings.TrimSpace(line))
-					}
 				}
-				if !sameLine || strings.Contains(output, quotaTokenCanary) {
-					t.Fatalf("expected adjacent periods and no credential at width %d: %s", width, output)
+				if strings.Contains(output, quotaTokenCanary) {
+					t.Fatalf("unexpected credential at width %d: %s", width, output)
 				}
+				t.Logf("width %d\n%s", width, output)
 			}
 		})
 	}
@@ -215,8 +217,10 @@ func TestLsShowsAverageFromOneReadingWithoutInventingReset(t *testing.T) {
 	code, out := captureStdout(t, func() int {
 		return runLsRequest(t.Context(), app, commonOpts{Format: formatText, NoColor: true}, lsRequest{target: constants.PlaceGroupAccount})
 	})
-	if code != constants.ExitOK || !strings.Contains(out, "0% [予測待ち]") ||
-		!strings.Contains(out, "[前回の期間平均: 上限まで約5h20m]") {
+	summary, forecast, found := strings.Cut(out, "\n\n利用枠の予測:\n")
+	if code != constants.ExitOK || !found ||
+		!strings.Contains(strings.Join(strings.Fields(summary), " "), "claude side 0% 90% (5d0h)") ||
+		!strings.Contains(strings.Join(strings.Fields(forecast), " "), "5h 7d claude side 予測待ち 前回の期間平均: 上限まで約5h20m") {
 		t.Fatalf("unexpected account estimates: %d %s", code, out)
 	}
 	for line := range strings.SplitSeq(out, "\n") {
@@ -235,26 +239,27 @@ func TestListingAverageUsesDisplayedWindowAndItsOwnObservation(t *testing.T) {
 	older.ID, older.Minutes, older.UsedPercent = constants.UsageWindowSevenDay, 10080, 0
 	older.ResetsAt = now.Add(2 * 24 * time.Hour)
 	for _, tc := range []struct {
-		name, tool, want, absent string
-		usage                    *usageJSON
+		name, tool, want string
+		averageLabels    int
+		usage            *usageJSON
 	}{
 		{
-			"undated rollout", constants.ToolCodex, "[awaiting pace]", "window avg",
+			"undated rollout", constants.ToolCodex, "awaiting pace", 0,
 			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, Windows: []usagelimit.Window{short}},
 		},
 		{
-			"duplicate full window", constants.ToolCodex, "10% (1h0m) [window avg: reset first]", "100% (1h0m) [",
+			"duplicate full window", constants.ToolCodex, "window avg: reset first", 1,
 			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, recordedAt: now, Windows: []usagelimit.Window{short, full}},
 		},
 		{
-			"current Claude sibling", constants.ToolClaude, "10% (1h0m) [window avg: reset first]", "",
+			"current Claude sibling", constants.ToolClaude, "window avg: reset first", 1,
 			&usageJSON{
 				observedAt: now.Add(-time.Hour), Windows: []usagelimit.Window{older},
 				StatuslineFallback: &statuslineFallback{Window: short, ObservedAt: now},
 			},
 		},
 		{
-			"prior Claude callback", constants.ToolClaude, "10% (1h0m)", "10% (1h0m) [",
+			"prior Claude callback", constants.ToolClaude, "10% (1h0m)", 0,
 			&usageJSON{
 				observedAt: now, Windows: []usagelimit.Window{older},
 				StatuslineFallback: &statuslineFallback{Window: short, ObservedAt: now, PriorCallback: true},
@@ -267,8 +272,8 @@ func TestListingAverageUsesDisplayedWindowAndItsOwnObservation(t *testing.T) {
 				printSubscriptionUsage(rows, now, false, false)
 				return 0
 			})
-			if !strings.Contains(out, tc.want) || tc.absent != "" && strings.Contains(out, tc.absent) {
-				t.Fatalf("want %q and no %q in:\n%s", tc.want, tc.absent, out)
+			if !strings.Contains(out, tc.want) || strings.Count(out, "window avg:") != tc.averageLabels {
+				t.Fatalf("want %q and %d average labels in:\n%s", tc.want, tc.averageLabels, out)
 			}
 		})
 	}
@@ -385,7 +390,7 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 		reset, printDelay time.Duration
 		want              string
 	}{
-		{"estimate counts down", 65, 10, time.Hour, time.Minute, "[saved: about 34m to limit]"},
+		{"estimate counts down", 65, 10, time.Hour, time.Minute, "saved: about 34m to limit"},
 		{"limit passes", 95, 20, time.Hour, 3 * time.Minute, ""},
 		{"reset passes", 65, 10, time.Minute, time.Minute, ""},
 		{"observation expires", 65, 10, time.Hour, usagelimit.ForecastMaxAge, ""},
@@ -419,11 +424,11 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 				})
 				return out
 			}
-			if out := outputAt(observed); !strings.Contains(out, "[saved:") {
+			if out := outputAt(observed); !strings.Contains(out, "saved:") {
 				t.Fatalf("fixture projected no pace: %s", out)
 			}
 			out := outputAt(observed.Add(tc.printDelay))
-			if tc.want == "" && strings.Contains(out, "[saved:") || tc.want != "" && !strings.Contains(out, tc.want) {
+			if tc.want == "" && strings.Contains(out, "saved:") || tc.want != "" && !strings.Contains(out, tc.want) {
 				t.Fatalf("aged pace should render %q: %s", tc.want, out)
 			}
 		})

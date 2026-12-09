@@ -628,7 +628,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			} else if item.showQuotaPace && index >= statuslineStart && index < statuslineStart+len(statusline) && !usage.StatuslineFallback.PriorCallback {
 				pace = listingAveragePace(part, usage.StatuslineFallback.ObservedAt, now, false)
 			}
-			mark := pace.cell(legend)
+			mark := pace.cell(legend, color)
 			cell := subscriptionWindowCell(part, color, full)
 			var period int
 			switch {
@@ -640,7 +640,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 				hasWeekly = true
 			default:
 				if mark != "" {
-					cell += " " + dim(mark, color)
+					cell += " " + mark
 				}
 				row = append(row, part.Label+" "+cell)
 				continue
@@ -703,7 +703,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			markedRows[i] = slices.Clone(rows[i])
 			for col := fiveHourColumn; col < baseColumns; col++ {
 				if mark := forecast[col]; mark != "" {
-					markedRows[i][col] += " " + dim(mark, color)
+					markedRows[i][col] += " " + mark
 				}
 			}
 		}

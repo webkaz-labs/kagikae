@@ -147,8 +147,8 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 	for _, locale := range []struct {
 		name, usageHeading, forecastHeading, legend, sideAge string
 	}{
-		{"English", "Subscription usage: used % (time to reset)", "Quota forecast:", "~ time to limit / R reset first / ? awaiting pace / p previous observation", "12m ago"},
-		{"Japanese", "利用枠: 使用率（リセットまで）", "利用枠の予測:", "~ 上限までの目安 / R リセットが先 / ? 予測待ち / p 前回の観測から推定", "12m 前"},
+		{"English", "Subscription usage: used % (time to reset)", "Quota forecast:", "! limit before reset / R reset first / ? awaiting pace / p previous observation", "12m ago"},
+		{"Japanese", "利用枠: 使用率（リセットまで）", "利用枠の予測:", "! リセット前に上限 / R リセットが先 / ? 予測待ち / p 前回の観測から推定", "12m 前"},
 	} {
 		t.Run(locale.name, func(t *testing.T) {
 			if locale.name == "Japanese" {
@@ -165,14 +165,14 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 					!strings.Contains(strings.Join(strings.Fields(lines[0]), " "), "5h 7d") {
 					t.Fatalf("width %d exit %d, missing quota table rows: %s", width, code, output)
 				}
-				want := "codex main 65% (2h0m) ~35m p 40% (1h0m) R p"
+				want := "codex main 65% (2h0m) !35m p 40% (1h0m) R p"
 				wantSide := "codex side 0% (2h0m) ? - " + locale.sideAge
 				if width == 57 {
 					wantSide = "codex side 0% (2h0m) - " + locale.sideAge
 					want = "codex main 65% (2h0m) 40% (1h0m)"
 					if len(lines) < 8 || lines[4] != locale.forecastHeading ||
 						!strings.HasSuffix(strings.Join(strings.Fields(lines[5]), " "), "5h 7d") ||
-						strings.Join(strings.Fields(lines[6]), " ") != "codex main ~35m p R p" ||
+						strings.Join(strings.Fields(lines[6]), " ") != "codex main !35m p R p" ||
 						strings.Join(strings.Fields(lines[7]), " ") != "codex side ?" {
 						t.Fatalf("narrow terminal lost the aligned forecasts: %s", output)
 					}
@@ -191,8 +191,8 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 					t.Fatalf("width %d: second account row = %q, want %q: %s", width, got, wantSide, output)
 				}
 				if !strings.Contains(strings.Join(strings.Fields(quotaOutput), " "), locale.legend) ||
-					strings.Contains(output, quotaTokenCanary) {
-					t.Fatalf("width %d: expected the matching legend without private fields: %s", width, output)
+					strings.Contains(output, quotaTokenCanary) || strings.Contains(output, "\x1b[") {
+					t.Fatalf("width %d: expected a plain legend without private fields: %s", width, output)
 				}
 				for _, line := range lines {
 					if displayWidth(line) > width {
@@ -214,7 +214,7 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 	code, stale := captureStdout(t, func() int {
 		return runLsRequest(t.Context(), app, commonOpts{Format: formatText}, lsRequest{target: constants.PlaceGroupAccount})
 	})
-	if code != constants.ExitOK || strings.Contains(stale, "~ time to limit") || strings.Contains(stale, " reset first") ||
+	if code != constants.ExitOK || strings.Contains(stale, "! limit before reset") || strings.Contains(stale, " reset first") ||
 		readFile(t, app.quotaHistoryFile()) != originalHistory {
 		t.Fatalf("stale evidence was displayed or history changed: %d %s", code, stale)
 	}
@@ -248,8 +248,8 @@ func TestLsShowsAverageFromOneReadingWithoutInventingReset(t *testing.T) {
 		return runLsRequest(t.Context(), app, commonOpts{Format: formatText, NoColor: true}, lsRequest{target: constants.PlaceGroupAccount})
 	})
 	if code != constants.ExitOK ||
-		!strings.Contains(strings.Join(strings.Fields(out), " "), "claude side 0% ? 90% (5d0h) ~5h20m ap") ||
-		!strings.Contains(out, "a 期間平均 / p 前回の観測から推定") {
+		!strings.Contains(strings.Join(strings.Fields(out), " "), "claude side 0% ? 90% (5d0h) !5h20m ap") ||
+		!strings.Contains(strings.Join(strings.Fields(out), " "), "a 期間平均 / p 前回の観測から推定") {
 		t.Fatalf("unexpected account estimates: %d %s", code, out)
 	}
 	for line := range strings.SplitSeq(out, "\n") {
@@ -428,7 +428,7 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 		reset, printDelay time.Duration
 		want              string
 	}{
-		{"estimate counts down", 65, 10, time.Hour, time.Minute, "~34m p"},
+		{"estimate counts down", 65, 10, time.Hour, time.Minute, "!34m p"},
 		{"limit passes", 95, 20, time.Hour, 3 * time.Minute, ""},
 		{"reset passes", 65, 10, time.Minute, time.Minute, ""},
 		{"observation expires", 65, 10, time.Hour, usagelimit.ForecastMaxAge, ""},
@@ -457,7 +457,7 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 			projectListingQuotaForecasts(items, usageCache{Entries: []usageEntry{receipt}}, []quotaHistorySample{first, last}, observed)
 			outputAt := func(at time.Time) string {
 				_, out := captureStdout(t, func() int {
-					printSubscriptionUsage(items, at, false, false)
+					printSubscriptionUsage(items, at, true, false)
 					return 0
 				})
 				return out
@@ -466,8 +466,12 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 				t.Fatalf("fixture projected no pace: %s", out)
 			}
 			out := outputAt(observed.Add(tc.printDelay))
-			if tc.want == "" && strings.Contains(out, "previous observation") || tc.want != "" && !strings.Contains(out, tc.want) {
+			if tc.want == "" && strings.Contains(out, "previous observation") || tc.want != "" && !strings.Contains(stripANSI(out), tc.want) {
 				t.Fatalf("aged pace should render %q: %s", tc.want, out)
+			}
+			if tc.want != "" && !strings.Contains(out, "\x1b[31m!34m\x1b[0m") ||
+				tc.want == "" && strings.Contains(out, "\x1b[31m!") {
+				t.Fatalf("only a current ETA should be red: %q", out)
 			}
 		})
 	}

@@ -61,7 +61,7 @@ type listingForecastEstimate struct {
 type listingForecasts map[listingForecastWindow]listingForecastEstimate
 
 const (
-	quotaPaceETA      = "~"
+	quotaPaceETA      = "!"
 	quotaPaceReset    = "R"
 	quotaPaceSteady   = "="
 	quotaPaceWaiting  = "?"
@@ -74,11 +74,16 @@ type listingPace struct {
 	average, previous bool
 }
 
-func (p listingPace) cell(legend map[string]bool) string {
+func (p listingPace) cell(legend map[string]bool, color bool) string {
 	if p.mark == "" {
 		return ""
 	}
-	legend[p.mark[:1]] = true
+	symbol := p.mark[:1]
+	legend[symbol] = true
+	mark := dim(p.mark, color)
+	if symbol == quotaPaceETA {
+		mark = paint(constants.StatusError, p.mark, color)
+	}
 	var qualifiers string
 	if p.average {
 		legend[quotaPaceAverage] = true
@@ -89,14 +94,14 @@ func (p listingPace) cell(legend map[string]bool) string {
 		qualifiers += quotaPacePrevious
 	}
 	if qualifiers == "" {
-		return p.mark
+		return mark
 	}
-	return p.mark + " " + qualifiers
+	return mark + " " + dim(qualifiers, color)
 }
 
 func printListingPaceLegend(legend map[string]bool, color bool) {
 	entries := []struct{ mark, meaning string }{
-		{quotaPaceETA, l10n.Sprintf("time to limit")},
+		{quotaPaceETA, l10n.Sprintf("limit before reset")},
 		{quotaPaceReset, l10n.Sprintf("reset first")},
 		{quotaPaceSteady, l10n.Sprintf("usage steady")},
 		{quotaPaceWaiting, l10n.Sprintf("awaiting pace")},

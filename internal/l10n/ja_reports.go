@@ -324,7 +324,7 @@ var jaReports = map[string]string{
 
 	// Subscription usage table (status.go).
 	"Forecast:":            "予測:",
-	"time to limit":        "上限までの目安",
+	"limit before reset":   "リセット前に上限",
 	"window average":       "期間平均",
 	"previous observation": "前回の観測から推定",
 	"Quota forecast:":      "利用枠の予測:",

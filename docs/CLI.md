@@ -4320,9 +4320,10 @@ that period's column alone. A row without a reading still says `no reading`.
 In `kae ls` and `kae accounts`, a `*` marks the active account. Account/tool order
 follows the account table.
 Human `kae ls` shows forecasts beside the usage and reset countdown with a
-legend below the table. For example, `~35m` is the estimated time until the
-limit, `R` means a reset is expected first, `=` means usage is steady, and
-`?` means the evidence is insufficient. A suffix of `a` denotes a window
+legend below the table. A red `!35m` means the limit is expected in about
+35 minutes, before the reset. The `!` remains when color is disabled.
+`R` means a reset is expected first, `=` means usage is steady, and `?` means
+the evidence is insufficient. A suffix of `a` denotes a window
 average and `p` denotes an estimate from a previous observation.
 If the marks would make the table too wide, the primary periods get a separate
 forecast table in the same order. Estimates use matching watch observations first. The history must share the account capture

@@ -166,13 +166,13 @@ func desktopNameFree(root *os.Root, name string) error {
 	return nil
 }
 
-// desktopPublish writes the accepted ZIP into a fresh private subdirectory of
+// desktopPublish writes an accepted staging file into a fresh private subdirectory of
 // root, syncs and closes it, then links it to name without replacing an
 // existing entry. It removes only its own file and subdirectory, and verifies
 // that name is the file it wrote before reporting the SHA-256 of its bytes.
 // A done ctx stops it before the link; after the link the complete, closed ZIP
 // stays published. A failed check after the link leaves name for inspection.
-func desktopPublish(ctx context.Context, root *os.Root, zip, name string) (string, error) {
+func desktopPublish(ctx context.Context, root *os.Root, src, name string) (string, error) {
 	nonce := make([]byte, 8)
 	if _, err := rand.Read(nonce); err != nil {
 		return "", err
@@ -184,7 +184,7 @@ func desktopPublish(ctx context.Context, root *os.Root, zip, name string) (strin
 	defer root.Remove(dir)
 	temp := path.Join(dir, name)
 	defer root.Remove(temp)
-	sum, written, err := desktopWriteZip(root, zip, temp)
+	sum, written, err := desktopWriteFile(root, src, temp)
 	if err != nil {
 		return "", err
 	}
@@ -195,7 +195,7 @@ func desktopPublish(ctx context.Context, root *os.Root, zip, name string) (strin
 		if errors.Is(err, fs.ErrExist) {
 			return "", fmt.Errorf("the staging directory already holds %s", name)
 		}
-		return "", fmt.Errorf("publish ZIP: %w", err)
+		return "", fmt.Errorf("publish %s: %w", name, err)
 	}
 	placed, err := root.Lstat(name)
 	if err != nil || !os.SameFile(placed, written) {
@@ -204,10 +204,10 @@ func desktopPublish(ctx context.Context, root *os.Root, zip, name string) (strin
 	return sum, nil
 }
 
-// desktopWriteZip copies zip to temp inside root and returns the SHA-256 of the
+// desktopWriteFile copies src to temp inside root and returns the SHA-256 of the
 // written bytes and the closed file's identity.
-func desktopWriteZip(root *os.Root, zip, temp string) (string, fs.FileInfo, error) {
-	in, err := os.Open(zip)
+func desktopWriteFile(root *os.Root, src, temp string) (string, fs.FileInfo, error) {
+	in, err := os.Open(src)
 	if err != nil {
 		return "", nil, err
 	}
@@ -229,10 +229,10 @@ func desktopWriteZip(root *os.Root, zip, temp string) (string, fs.FileInfo, erro
 		err = closeErr
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf("write ZIP: %w", err)
+		return "", nil, fmt.Errorf("write %s: %w", path.Base(temp), err)
 	}
 	if info.Size() > desktopStageMaxBytes {
-		return "", nil, errors.New("created ZIP is too large")
+		return "", nil, fmt.Errorf("created %s is too large", path.Base(temp))
 	}
 	return hex.EncodeToString(hash.Sum(nil)), info, nil
 }

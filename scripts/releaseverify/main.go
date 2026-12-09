@@ -46,7 +46,13 @@ type (
 		// DesktopZipSHA256 maps the staged Desktop ZIP name to the SHA-256 of the
 		// bytes the pairing check accepted.
 		DesktopZipSHA256 map[string]string `json:"desktop_zip_sha256,omitempty"`
-		Reason           string            `json:"reason,omitempty"`
+		// DesktopCLISHA256 is the SHA-256 of the kae executable inside the verified
+		// archive, the bytes the paired app bundles at Contents/Helpers/kae.
+		DesktopCLISHA256 string `json:"desktop_cli_sha256,omitempty"`
+		// DesktopDeclarationSHA256 maps the staged Desktop mise declaration name to
+		// the SHA-256 of the bytes written.
+		DesktopDeclarationSHA256 map[string]string `json:"desktop_declaration_sha256,omitempty"`
+		Reason                   string            `json:"reason,omitempty"`
 	}
 )
 
@@ -151,10 +157,15 @@ func verifyArchives(dir string, names []string) (map[string]string, error) {
 	return distribution.VerifiedArchiveDigests(dir, artifacts)
 }
 
+// releaseDownloadBase is the fixed origin of the release assets of tag.
+func releaseDownloadBase(tag string) string {
+	return "https://github.com/" + repository + "/releases/download/" + tag + "/"
+}
+
 func shellQuote(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }
 
 func installerSmoke(repo, dir, tag, native string, run commandFunc) error {
-	base := "https://github.com/" + repository + "/releases/download/" + tag + "/"
+	base := releaseDownloadBase(tag)
 	files := map[string]string{}
 	for _, name := range []string{native, "checksums.txt"} {
 		files[base+name] = filepath.Join(dir, name)
@@ -298,6 +309,9 @@ func mainResult(ctx context.Context) (got result, code int) {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "--desktop-stage" {
 		return desktopStage(ctx, os.Args[2:])
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--desktop-declaration" {
+		return desktopDeclarationJob(ctx, os.Args[2:])
 	}
 	if len(os.Args) != 2 {
 		return result{Status: "failed", Reason: "usage: releaseverify vX.Y.Z (from repository root)"}, 1

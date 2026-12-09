@@ -261,7 +261,9 @@ bytes. The file declares:
 - `"macos-app:kagikae"` with version `X.Y.Z`, the URL
   `https://github.com/webkaz-labs/kagikae/releases/download/vX.Y.Z/kagikae-X.Y.Z.zip`,
   the ZIP's SHA-256 and the artifact `kagikae.app`
-- an `install` task that runs `mise bootstrap packages apply macos-app:kagikae`
+- an `install` task that runs, with `dir = "{{cwd}}"`, in the directory mise
+  was started from rather than in the global configuration's root, the home
+  directory. It runs `mise bootstrap packages apply macos-app:kagikae`
   and creates `$HOME/.local/bin` as `scripts/install.sh` does. It copies
   `$MISE_BREW_CASK_OPT_APPDIR/kagikae.app/Contents/Helpers/kae` under
   `umask 077` into a new `mktemp -d` directory, which an exit trap set before

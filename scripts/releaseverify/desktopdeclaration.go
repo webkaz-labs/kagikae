@@ -143,6 +143,9 @@ func desktopStageReceiptValid(r desktopStageWire) error {
 // desktopDeclaration renders the declaration from validated values only: an
 // explicit vX.Y.Z tag and lowercase hex digests, so no value needs quoting.
 // The app goes to $HOME/Applications through the task's environment. The task
+// runs in the directory mise was started from, not the global configuration's
+// root (the home directory), so the package step finds no project
+// configuration when started from a directory that holds only this file. The task
 // copies the bundled CLI into a private directory, checks that copy's digest
 // and executes only the copy, so a replacement of the installed app after the
 // check cannot change what runs; __install then checks its own bytes again.
@@ -161,6 +164,7 @@ MISE_BREW_CASK_OPT_APPDIR = "{{env.HOME}}/Applications"
 
 [tasks.install]
 description = "Install kagikae Desktop %[1]s and place its bundled kae at ~/.local/bin/kae"
+dir = "{{cwd}}"
 run = '''
 set -eu
 mise bootstrap packages apply macos-app:kagikae

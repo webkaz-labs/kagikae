@@ -79,6 +79,7 @@ MISE_BREW_CASK_OPT_APPDIR = "{{env.HOME}}/Applications"
 
 [tasks.install]
 description = "Install kagikae Desktop 0.25.0 and place its bundled kae at ~/.local/bin/kae"
+dir = "{{cwd}}"
 run = '''
 set -eu
 mise bootstrap packages apply macos-app:kagikae

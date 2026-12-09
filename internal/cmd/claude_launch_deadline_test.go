@@ -178,6 +178,7 @@ func TestClaudeDeadlineReadReasons(t *testing.T) {
 		{name: "future record", wantReason: "observation_unusable"},
 		{name: "metadata unavailable", wantReason: "login_metadata_unavailable", wantProbes: 1},
 		{name: "item mismatch", wantReason: "observation_binding_unverified", wantProbes: 1},
+		{name: "item written in the observed second", wantReason: "observation_binding_unverified", wantProbes: 1},
 		{name: "record replaced during read", wantReason: "observation_binding_unverified", wantProbes: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -193,8 +194,11 @@ func TestClaudeDeadlineReadReasons(t *testing.T) {
 			}
 			observedAt := app.Now()
 			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: observedAt.Add(-time.Minute)}
-			if tc.name == "future record" {
+			switch tc.name {
+			case "future record":
 				observedAt = observedAt.Add(time.Hour)
+			case "item written in the observed second":
+				revision.Modified = observedAt.Truncate(time.Second)
 			}
 			path := filepath.Join(filepath.Dir(home), claudeDeadlineFile)
 			raw, err := json.Marshal(claudeDeadlineReceipt{

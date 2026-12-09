@@ -5,11 +5,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -48,78 +48,122 @@ func TestRunInteractiveCanWithholdChildOutput(t *testing.T) {
 	}
 }
 
+const (
+	withheldOutputLauncher = "withheld-output-launcher-fixture"
+	withheldOutputHolder   = "withheld-output-holder-fixture"
+)
+
+// runWithheldOutputLauncher starts the holder with both output descriptors
+// inherited and exits without waiting for it.
+func runWithheldOutputLauncher(control string) int {
+	self, err := os.Executable()
+	if err != nil {
+		return 1
+	}
+	holder := exec.Command(self, withheldOutputHolder, control)
+	holder.Stdout, holder.Stderr = os.Stdout, os.Stderr
+	if holder.Start() != nil {
+		return 1
+	}
+	return 0
+}
+
+// runWithheldOutputHolder reports READY on the control connection while it
+// holds both output descriptors. On exactly RELEASE it closes them and then
+// acknowledges RELEASED. Any other line, a closed connection, or its read
+// deadline also ends the holder.
+func runWithheldOutputHolder(control string) int {
+	conn, err := net.DialTimeout("unix", control, 10*time.Second)
+	if err != nil {
+		return 1
+	}
+	defer conn.Close()
+	if conn.SetDeadline(time.Now().Add(60*time.Second)) != nil {
+		return 1
+	}
+	if _, err := io.WriteString(conn, "READY\n"); err != nil {
+		return 1
+	}
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil || line != "RELEASE\n" {
+		return 1
+	}
+	if os.Stdout.Close() != nil || os.Stderr.Close() != nil {
+		return 1
+	}
+	if _, err := io.WriteString(conn, "RELEASED\n"); err != nil {
+		return 1
+	}
+	return 0
+}
+
 // A descendant that keeps the child's output descriptors open must not hold
-// the withheld command after the child exits. The descendant reports its pid on
-// a FIFO once it holds both descriptors, then blocks until the test releases
-// it, so it is still live when the command returns. Every FIFO exchange and the
-// command are bounded, and cleanup kills the descendant on every path.
+// the withheld command after the child exits. The test owns the only control
+// connection: the holder reports READY while holding both descriptors, the
+// test confirms the launcher's command returned, and only then releases the
+// holder. Cleanup closes the connection and listener on every path, which ends
+// a holder that is waiting or that connects late, and every wait is bounded.
 func TestRunInteractiveWithheldOutputDoesNotWaitForDescendants(t *testing.T) {
 	const bound = 10 * time.Second
-	dir := t.TempDir()
-	ready, release := filepath.Join(dir, "ready"), filepath.Join(dir, "release")
-	for _, fifo := range []string{ready, release} {
-		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-			t.Fatal(err)
-		}
+	dir, err := os.MkdirTemp("/tmp", "kae-runner-out-")
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Opening each FIFO read-write never blocks and lets a blocked peer finish;
-	// the test reads the pid through the ready keeper.
-	keepers := map[string]*os.File{}
-	for _, fifo := range []string{ready, release} {
-		keeper, err := os.OpenFile(fifo, os.O_RDWR, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		keepers[fifo] = keeper
-		t.Cleanup(func() { _ = keeper.Close() })
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	control := filepath.Join(dir, "control.sock")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: control, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	holder := `exec /bin/sh -c 'echo $$ > "$1"; read _ < "$2"' kae-runner-fixture-holder "$1" "$2"`
 	returned := make(chan error, 1)
 	go func() {
-		code, err := RunInteractive(WithInteractiveOutputWithheld(context.Background()), nil, "/bin/sh", "-c",
-			"("+holder+") & printf child-exited; printf child-exited >&2", "sh", ready, release)
+		code, err := RunInteractive(WithInteractiveOutputWithheld(context.Background()), nil, os.Args[0], withheldOutputLauncher, control)
 		if err == nil && code != 0 {
 			err = fmt.Errorf("exit %d", code)
 		}
 		returned <- err
 	}()
-	pid := make(chan int, 1)
-	go func() {
-		line, err := bufio.NewReader(keepers[ready]).ReadString('\n')
-		n, convErr := strconv.Atoi(strings.TrimSpace(line))
-		if err == nil && convErr == nil {
-			pid <- n
+	var conn *net.UnixConn
+	commandReturned := false
+	t.Cleanup(func() {
+		_ = listener.Close()
+		if conn != nil {
+			_ = conn.Close()
 		}
-	}()
-	var holderPID int
-	select {
-	case holderPID = <-pid:
-	case <-time.After(bound):
-		t.Fatal("the descendant did not report that it holds the output")
+		if !commandReturned {
+			select {
+			case <-returned:
+			case <-time.After(bound):
+				t.Error("the command did not return after the holder was ended")
+			}
+		}
+	})
+	if err := listener.SetDeadline(time.Now().Add(bound)); err != nil {
+		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = syscall.Kill(holderPID, syscall.SIGKILL) })
+	if conn, err = listener.AcceptUnix(); err != nil {
+		t.Fatalf("the holder did not connect: %v", err)
+	}
+	if err := conn.SetDeadline(time.Now().Add(3 * bound)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(conn)
+	if line, err := reader.ReadString('\n'); err != nil || line != "READY\n" {
+		t.Fatalf("the holder did not report that it holds the output: %q, %v", line, err)
+	}
 	select {
 	case err := <-returned:
+		commandReturned = true
 		if err != nil {
 			t.Fatal(err)
 		}
 	case <-time.After(bound):
 		t.Fatal("the withheld command waited for a descendant holding its output")
 	}
-	if err := syscall.Kill(holderPID, 0); err != nil {
-		t.Fatalf("the descendant was not live when the command returned: %v", err)
+	if _, err := io.WriteString(conn, "RELEASE\n"); err != nil {
+		t.Fatal(err)
 	}
-	written := make(chan error, 1)
-	go func() {
-		_, err := keepers[release].WriteString("go\n")
-		written <- err
-	}()
-	select {
-	case err := <-written:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(bound):
-		t.Fatal("could not release the descendant")
+	if line, err := reader.ReadString('\n'); err != nil || line != "RELEASED\n" {
+		t.Fatalf("the holder was not live to release its output after the command returned: %q, %v", line, err)
 	}
 }

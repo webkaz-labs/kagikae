@@ -176,6 +176,11 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 						strings.Join(strings.Fields(lines[7]), " ") != "codex side ?" {
 						t.Fatalf("narrow terminal lost the aligned forecasts: %s", output)
 					}
+					fiveHour := displayWidth(lines[5][:strings.Index(lines[5], "5h")])
+					sidePace := displayWidth(lines[7][:strings.Index(lines[7], "?")])
+					if sidePace != fiveHour {
+						t.Fatalf("side forecast is in column %d, want 5h in column %d: %s", sidePace, fiveHour, output)
+					}
 				} else if strings.Contains(quotaOutput, locale.forecastHeading) {
 					t.Fatalf("width %d: expected one table: %s", width, output)
 				}
@@ -209,7 +214,7 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 	code, stale := captureStdout(t, func() int {
 		return runLsRequest(t.Context(), app, commonOpts{Format: formatText}, lsRequest{target: constants.PlaceGroupAccount})
 	})
-	if code != constants.ExitOK || strings.Contains(stale, "~35m") || strings.Contains(stale, " reset first") ||
+	if code != constants.ExitOK || strings.Contains(stale, "~ time to limit") || strings.Contains(stale, " reset first") ||
 		readFile(t, app.quotaHistoryFile()) != originalHistory {
 		t.Fatalf("stale evidence was displayed or history changed: %d %s", code, stale)
 	}
@@ -274,7 +279,7 @@ func TestListingAverageUsesDisplayedWindowAndItsOwnObservation(t *testing.T) {
 			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, Windows: []usagelimit.Window{short}},
 		},
 		{
-			"duplicate full window", constants.ToolCodex, "10% (1h0m) R a", 1,
+			"duplicate full window", constants.ToolCodex, "10% (1h0m) R a 5h 100% (1h0m)", 1,
 			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, recordedAt: now, Windows: []usagelimit.Window{short, full}},
 		},
 		{
@@ -282,14 +287,14 @@ func TestListingAverageUsesDisplayedWindowAndItsOwnObservation(t *testing.T) {
 			&usageJSON{Source: constants.UsageSourceLocal, observedAt: now, recordedAt: now, Windows: []usagelimit.Window{short, second}},
 		},
 		{
-			"current Claude sibling", constants.ToolClaude, "10% (1h0m) R a", 1,
+			"current Claude sibling", constants.ToolClaude, "10% (1h0m) R a 0% (2d0h) ? 7d 1h0m ago", 1,
 			&usageJSON{
 				observedAt: now.Add(-time.Hour), Windows: []usagelimit.Window{older},
 				StatuslineFallback: &statuslineFallback{Window: short, ObservedAt: now},
 			},
 		},
 		{
-			"prior Claude callback", constants.ToolClaude, "10% (1h0m)", 0,
+			"prior Claude callback", constants.ToolClaude, "10% (1h0m) 0% (2d0h) ?", 0,
 			&usageJSON{
 				observedAt: now, Windows: []usagelimit.Window{older},
 				StatuslineFallback: &statuslineFallback{Window: short, ObservedAt: now, PriorCallback: true},
@@ -297,12 +302,15 @@ func TestListingAverageUsesDisplayedWindowAndItsOwnObservation(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			withTerminalColumns(t, 0)
 			_, out := captureStdout(t, func() int {
 				rows := []accountItem{{Tool: tc.tool, Account: "main", Usage: tc.usage, showQuotaPace: true}}
 				printSubscriptionUsage(rows, now, false, false)
 				return 0
 			})
-			if !strings.Contains(out, tc.want) || strings.Count(out, "R a") != tc.averageLabels {
+			lines := strings.Split(strings.TrimSpace(out), "\n")
+			if len(lines) < 3 || !strings.HasSuffix(strings.Join(strings.Fields(lines[2]), " "), tc.want) ||
+				strings.Count(out, "R a") != tc.averageLabels {
 				t.Fatalf("want %q and %d average labels in:\n%s", tc.want, tc.averageLabels, out)
 			}
 		})

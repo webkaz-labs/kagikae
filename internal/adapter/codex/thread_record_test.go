@@ -86,7 +86,7 @@ func TestThreadRecordMatchesOnlyDatedRolloutNames(t *testing.T) {
 				want = adapter.SavedRecordAbsent
 			}
 			if got := ThreadRecord(home, id); got != want {
-				t.Fatalf("ThreadRecord = %v, want %v", got, tc.want)
+				t.Fatalf("ThreadRecord = %v, want %v", got, want)
 			}
 		})
 	}

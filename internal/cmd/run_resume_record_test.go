@@ -47,92 +47,148 @@ func writeResumeRecord(t *testing.T, path string) {
 	writeFile(t, path, resumeRecordCanary)
 }
 
+type resumeRecordCase struct {
+	name, config, store, record string
+	env                         map[string]string
+	// prepared: the case itself creates the account's shared-config home.
+	prepared bool
+	setup    func(t *testing.T, app *App)
+}
+
+// resumeRecordApp is an isolated app with a captured side account of tool.
+func resumeRecordApp(t *testing.T, tool string, tc resumeRecordCase) *App {
+	t.Helper()
+	app := testApp(t, nil)
+	isolateProcessEnv(t, app)
+	// CmdRun reads the process environment.
+	for name, value := range tc.env {
+		t.Setenv(name, value)
+	}
+	writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n"+tc.config)
+	if tool == constants.ToolClaude {
+		captureClaudeAt(t, app, "side", sideToken, time.Now().Add(time.Hour))
+		return app
+	}
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"file\"\n")
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", "auth.json"), codexChatGPTAuth(residentSide, "fixture-side"))
+	mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, constants.ToolCodex, "side"), "")
+	return app
+}
+
+func mkdirAll(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	mkdirAll(t, filepath.Dir(link))
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRunResumePreviewReportsClaudeRecord(t *testing.T) {
 	const id = "12345678-1234-1234-1234-123456789abc"
-	for _, tc := range []struct {
-		name, config, store, record string
-		setup                       func(t *testing.T, app *App, project string)
-	}{
+	workspace, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(workspace)
+	project := claude.ProjectDirName(workspace)
+	shared := func(app *App) string { return filepath.Join(app.Env.Home, ".claude", "projects") }
+	accountHome := func(app *App) string { return app.Paths.ClaudeSharedRunDir("side") }
+	const denyProjects = "[tools.claude]\nshared_denylist_extra = [\"projects\"]\n"
+	for _, tc := range []resumeRecordCase{
 		{
 			name: "absent", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordAbsent,
-			setup: func(*testing.T, *App, string) {},
+			setup: func(*testing.T, *App) {},
 		},
 		{
 			name: "present", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordPresent,
-			setup: func(t *testing.T, app *App, project string) {
-				writeResumeRecord(t, filepath.Join(app.Env.Home, ".claude", "projects", project, id+".jsonl"))
+			setup: func(t *testing.T, app *App) {
+				writeResumeRecord(t, filepath.Join(shared(app), project, id+".jsonl"))
 			},
 		},
 		{
 			name: "another directory's project", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordAbsent,
-			setup: func(t *testing.T, app *App, _ string) {
-				writeResumeRecord(t, filepath.Join(app.Env.Home, ".claude", "projects", "-elsewhere", id+".jsonl"))
+			setup: func(t *testing.T, app *App) {
+				writeResumeRecord(t, filepath.Join(shared(app), "-elsewhere", id+".jsonl"))
+			},
+		},
+		{
+			name: "project directory override", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordPresent,
+			env: map[string]string{claude.ProjectDirNameEnv: "side-project"},
+			setup: func(t *testing.T, app *App) {
+				writeResumeRecord(t, filepath.Join(shared(app), "side-project", id+".jsonl"))
 			},
 		},
 		{
 			name: "not a regular file", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordUnknown,
-			setup: func(t *testing.T, app *App, project string) {
-				if err := os.MkdirAll(filepath.Join(app.Env.Home, ".claude", "projects", project, id+".jsonl"), 0o700); err != nil {
-					t.Fatal(err)
-				}
+			setup: func(t *testing.T, app *App) {
+				mkdirAll(t, filepath.Join(shared(app), project, id+".jsonl"))
 			},
 		},
 		{
 			name: "projects is a file", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordAbsent,
-			setup: func(t *testing.T, app *App, _ string) {
-				writeResumeRecord(t, filepath.Join(app.Env.Home, ".claude", "projects"))
+			setup: func(t *testing.T, app *App) {
+				writeResumeRecord(t, shared(app))
 			},
 		},
 		{
-			name: "private history", config: "[tools.claude]\nshared_denylist_extra = [\"projects\"]\n",
+			name: "denied history", config: denyProjects, prepared: true,
 			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordPresent,
-			setup: func(t *testing.T, app *App, project string) {
+			setup: func(t *testing.T, app *App) {
 				// The shared history's copy does not count for a private one.
-				writeResumeRecord(t, filepath.Join(app.Env.Home, ".claude", "projects", project, "other.jsonl"))
-				writeResumeRecord(t, filepath.Join(app.Paths.ClaudeSharedRunDir("side"), "projects", project, id+".jsonl"))
+				writeResumeRecord(t, filepath.Join(shared(app), project, "other.jsonl"))
+				writeResumeRecord(t, filepath.Join(accountHome(app), "projects", project, id+".jsonl"))
 			},
 		},
 		{
-			name: "local override", store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
-			setup: func(t *testing.T, app *App, project string) {
-				writeResumeRecord(t, filepath.Join(app.Env.Home, ".claude", "projects", project, id+".jsonl"))
-				if err := os.MkdirAll(filepath.Join(app.Paths.ClaudeSharedRunDir("side"), "projects"), 0o700); err != nil {
-					t.Fatal(err)
-				}
+			name: "denied history behind an earlier link", config: denyProjects, prepared: true,
+			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
+			setup: func(t *testing.T, app *App) {
+				// The launch removes the link, so the shared record is not read.
+				writeResumeRecord(t, filepath.Join(shared(app), project, id+".jsonl"))
+				symlink(t, shared(app), filepath.Join(accountHome(app), "projects"))
 			},
 		},
 		{
-			name: "linked history", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordPresent,
-			setup: func(t *testing.T, app *App, project string) {
-				shared := filepath.Join(app.Env.Home, ".claude", "projects")
-				writeResumeRecord(t, filepath.Join(shared, project, id+".jsonl"))
-				if err := os.MkdirAll(app.Paths.ClaudeSharedRunDir("side"), 0o700); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Symlink(shared, filepath.Join(app.Paths.ClaudeSharedRunDir("side"), "projects")); err != nil {
-					t.Fatal(err)
-				}
+			name: "local override", prepared: true,
+			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
+			setup: func(t *testing.T, app *App) {
+				writeResumeRecord(t, filepath.Join(shared(app), project, id+".jsonl"))
+				mkdirAll(t, filepath.Join(accountHome(app), "projects"))
+			},
+		},
+		{
+			name: "linked history", prepared: true,
+			store: constants.RunConversationStoreShared, record: constants.RunConversationRecordPresent,
+			setup: func(t *testing.T, app *App) {
+				writeResumeRecord(t, filepath.Join(shared(app), project, id+".jsonl"))
+				symlink(t, shared(app), filepath.Join(accountHome(app), "projects"))
+			},
+		},
+		{
+			name: "selected login home", prepared: true,
+			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordPresent,
+			setup: func(t *testing.T, app *App) {
+				root := filepath.Join(accountHome(app), ".native-login")
+				writeResumeRecord(t, filepath.Join(root, fixtureClaudeNativeStoreName, "projects", project, id+".jsonl"))
+				writeFile(t, filepath.Join(root, "active"), fixtureClaudeNativeStoreName+"\n")
 			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			workspace, err := filepath.EvalSymlinks(t.TempDir())
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Chdir(workspace)
-			app := testApp(t, nil)
-			isolateProcessEnv(t, app)
-			writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n"+tc.config)
-			captureClaudeAt(t, app, "side", sideToken, time.Now().Add(time.Hour))
-			project := claude.ProjectDirName(workspace)
-			tc.setup(t, app, project)
+			app := resumeRecordApp(t, constants.ToolClaude, tc)
+			tc.setup(t, app)
 			store, record := previewResumeRecord(t, app, "--no-prompt", "--resume", id, "claude", "side")
 			if store != tc.store || record != tc.record {
 				t.Fatalf("store %q, record %q; want %q, %q", store, record, tc.store, tc.record)
 			}
-			if _, err := os.Lstat(app.Paths.ClaudeSharedRunDir("side")); tc.store == constants.RunConversationStoreShared &&
-				tc.name != "linked history" && !os.IsNotExist(err) {
+			if _, err := os.Lstat(accountHome(app)); !tc.prepared && !os.IsNotExist(err) {
 				t.Fatalf("the preview prepared the destination home: %v", err)
 			}
 		})
@@ -142,10 +198,9 @@ func TestRunResumePreviewReportsClaudeRecord(t *testing.T) {
 func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 	const thread = "12345678-1234-1234-1234-123456789abc"
 	rollout := filepath.Join("sessions", "2026", "12", "10", "rollout-2026-12-10T01-02-03-"+thread+".jsonl")
-	for _, tc := range []struct {
-		name, config, store, record string
-		setup                       func(t *testing.T, app *App)
-	}{
+	shared := func(app *App) string { return filepath.Join(app.Env.Home, ".codex") }
+	const denySessions = "[tools.codex]\nshared_denylist_extra = [\"sessions\"]\n"
+	for _, tc := range []resumeRecordCase{
 		{
 			name: "absent", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordAbsent,
 			setup: func(*testing.T, *App) {},
@@ -153,21 +208,29 @@ func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 		{
 			name: "present", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordPresent,
 			setup: func(t *testing.T, app *App) {
-				writeResumeRecord(t, filepath.Join(app.Env.Home, ".codex", rollout))
+				writeResumeRecord(t, filepath.Join(shared(app), rollout))
 			},
 		},
 		{
 			name: "sessions is a file", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordUnknown,
 			setup: func(t *testing.T, app *App) {
-				writeResumeRecord(t, filepath.Join(app.Env.Home, ".codex", "sessions"))
+				writeResumeRecord(t, filepath.Join(shared(app), "sessions"))
 			},
 		},
 		{
-			name: "private history", config: "[tools.codex]\nshared_denylist_extra = [\"sessions\"]\n",
+			name: "denied history", config: denySessions,
 			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
 			setup: func(t *testing.T, app *App) {
 				// Only the shared history has it, which a private launch does not read.
-				writeResumeRecord(t, filepath.Join(app.Env.Home, ".codex", rollout))
+				writeResumeRecord(t, filepath.Join(shared(app), rollout))
+			},
+		},
+		{
+			name: "denied history behind an earlier link", config: denySessions,
+			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
+			setup: func(t *testing.T, app *App) {
+				writeResumeRecord(t, filepath.Join(shared(app), rollout))
+				symlink(t, filepath.Join(shared(app), "sessions"), filepath.Join(app.codexSharedRunHome("side"), "sessions"))
 			},
 		},
 		{
@@ -179,13 +242,7 @@ func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			app := testApp(t, nil)
-			isolateProcessEnv(t, app)
-			writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n"+tc.config)
-			auth := filepath.Join(app.Env.Home, ".codex", "auth.json")
-			writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"file\"\n")
-			writeFile(t, auth, codexChatGPTAuth(residentSide, "fixture-side"))
-			mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, constants.ToolCodex, "side"), "")
+			app := resumeRecordApp(t, constants.ToolCodex, tc)
 			tc.setup(t, app)
 			// An uppercase ID is checked as the lowercase one Codex is given.
 			store, record := previewResumeRecord(t, app, "--resume", strings.ToUpper(thread), "codex", "side")
@@ -203,10 +260,7 @@ func TestRunResumePreviewTextReportsRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(workspace)
-	app := testApp(t, nil)
-	isolateProcessEnv(t, app)
-	writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n")
-	captureClaudeAt(t, app, "side", sideToken, time.Now().Add(time.Hour))
+	app := resumeRecordApp(t, constants.ToolClaude, resumeRecordCase{})
 	writeResumeRecord(t, filepath.Join(app.Env.Home, ".claude", "projects", claude.ProjectDirName(workspace), id+".jsonl"))
 	code, out, stderr := captureBoth(t, func() int {
 		return CmdRun(t.Context(), []string{"--dry-run", "--resume", id, "claude", "side"})

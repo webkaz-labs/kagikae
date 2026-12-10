@@ -1,13 +1,19 @@
 package claude
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"unicode/utf16"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
 
 // The naming rule is owned by docs/CLI.md § kae ls Semantics; the measurements
@@ -80,12 +86,20 @@ func ProjectDirName(physicalCwd string) string {
 	return name[:maxProjectDirNameLen] + "-" + hashSuffix(javaHash(units))
 }
 
-// SessionRecordPath is where claude saves the transcript of session id for the
-// project directory name project, under the config dir history. The resume
-// preview only tests that this path exists (docs/SECURITY.md § Resume record
-// lookup).
-func SessionRecordPath(history, project, id string) string {
-	return filepath.Join(history, "projects", project, id+".jsonl")
+// TranscriptRecord reports whether history, a claude config dir, holds the saved
+// transcript of session id for the project directory name project:
+// projects/<project>/<id>.jsonl. It takes one Lstat and opens nothing
+// (docs/SECURITY.md § Resume record lookup).
+func TranscriptRecord(history, project, id string) adapter.SavedRecordState {
+	info, err := os.Lstat(filepath.Join(history, "projects", project, id+".jsonl"))
+	switch {
+	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
+		return adapter.SavedRecordAbsent
+	case err != nil || !info.Mode().IsRegular():
+		return adapter.SavedRecordUnknown
+	default:
+		return adapter.SavedRecordPresent
+	}
 }
 
 func isASCIIAlnum(c byte) bool {

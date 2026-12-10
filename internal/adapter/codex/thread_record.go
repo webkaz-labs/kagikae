@@ -6,22 +6,17 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
-)
 
-// ThreadRecordState is the answer of a saved-thread lookup.
-type ThreadRecordState int
-
-const (
-	ThreadRecordAbsent ThreadRecordState = iota
-	ThreadRecordPresent
-	// ThreadRecordUnknown means the lookup failed or stopped at its entry bound
-	// before it could tell.
-	ThreadRecordUnknown
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
 
 // threadRecordEntryLimit bounds the directory entries one lookup reads.
 const threadRecordEntryLimit = 100_000
+
+// threadRecordBatch is how many directory entries one read returns.
+const threadRecordBatch = 256
 
 // threadRecordDirWidths are the digit widths of the year, month and day
 // directories Codex files a saved thread's rollout under.
@@ -30,19 +25,21 @@ var threadRecordDirWidths = []int{4, 2, 2}
 // ThreadRecord reports whether home's history holds a saved rollout for thread
 // id, a lowercase UUID: a regular file named rollout-*-<id>.jsonl under
 // sessions/<year>/<month>/<day>/. It reads directory entries only and opens no
-// rollout. It follows no symlink below sessions (docs/SECURITY.md § Resume
-// record lookup). Archived threads are not looked for.
-func ThreadRecord(home, id string) ThreadRecordState {
+// rollout. It follows no symlink below sessions and walks the newest dates
+// first, so a long history reaches the entry bound on its old side
+// (docs/SECURITY.md § Resume record lookup). Archived threads are not looked
+// for.
+func ThreadRecord(home, id string) adapter.SavedRecordState {
 	return threadRecord(filepath.Join(home, "sessions"), id, threadRecordEntryLimit)
 }
 
-func threadRecord(root, id string, limit int) ThreadRecordState {
+func threadRecord(root, id string, limit int) adapter.SavedRecordState {
 	info, err := os.Stat(root)
 	if errors.Is(err, fs.ErrNotExist) {
-		return ThreadRecordAbsent
+		return adapter.SavedRecordAbsent
 	}
 	if err != nil || !info.IsDir() {
-		return ThreadRecordUnknown
+		return adapter.SavedRecordUnknown
 	}
 	lookup := threadRecordLookup{suffix: "-" + id + ".jsonl", limit: limit}
 	return lookup.walk(root, 0)
@@ -54,38 +51,61 @@ type threadRecordLookup struct {
 	seen   int
 }
 
-func (l *threadRecordLookup) walk(dir string, depth int) ThreadRecordState {
+func (l *threadRecordLookup) walk(dir string, depth int) adapter.SavedRecordState {
+	var dated []string
+	found := false
+	complete := l.readNames(dir, func(entry fs.DirEntry) bool {
+		name := entry.Name()
+		if depth < len(threadRecordDirWidths) {
+			// DirEntry reports a symlink as a symlink, so none is followed.
+			if entry.IsDir() && digitsOfWidth(name, threadRecordDirWidths[depth]) {
+				dated = append(dated, name)
+			}
+			return true
+		}
+		found = entry.Type().IsRegular() && strings.HasPrefix(name, "rollout-") && strings.HasSuffix(name, l.suffix)
+		return !found
+	})
+	if found {
+		return adapter.SavedRecordPresent
+	}
+	if !complete {
+		return adapter.SavedRecordUnknown
+	}
+	// Equal-width digit names sort by date as strings.
+	slices.Sort(dated)
+	for _, name := range slices.Backward(dated) {
+		if state := l.walk(filepath.Join(dir, name), depth+1); state != adapter.SavedRecordAbsent {
+			return state
+		}
+	}
+	return adapter.SavedRecordAbsent
+}
+
+// readNames passes dir's entries to visit until visit returns false. It
+// reports whether the listing finished without an error or reaching the bound;
+// a stop asked for by visit counts as finished.
+func (l *threadRecordLookup) readNames(dir string, visit func(fs.DirEntry) bool) bool {
 	f, err := os.Open(dir)
 	if err != nil {
-		return ThreadRecordUnknown
+		return false
 	}
 	defer f.Close()
 	for {
-		entries, err := f.ReadDir(256)
+		entries, err := f.ReadDir(threadRecordBatch)
 		for _, entry := range entries {
 			if l.seen++; l.seen > l.limit {
-				return ThreadRecordUnknown
+				return false
 			}
-			name := entry.Name()
-			if depth < len(threadRecordDirWidths) {
-				// DirEntry reports a symlink as a symlink, so none is followed.
-				if !entry.IsDir() || !digitsOfWidth(name, threadRecordDirWidths[depth]) {
-					continue
-				}
-				if state := l.walk(filepath.Join(dir, name), depth+1); state != ThreadRecordAbsent {
-					return state
-				}
-				continue
-			}
-			if entry.Type().IsRegular() && strings.HasPrefix(name, "rollout-") && strings.HasSuffix(name, l.suffix) {
-				return ThreadRecordPresent
+			if !visit(entry) {
+				return true
 			}
 		}
 		if errors.Is(err, io.EOF) {
-			return ThreadRecordAbsent
+			return true
 		}
 		if err != nil {
-			return ThreadRecordUnknown
+			return false
 		}
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
 
 func TestThreadRecordExistsMatchesOnlyDatedRolloutNames(t *testing.T) {
@@ -22,17 +24,20 @@ func TestThreadRecordExistsMatchesOnlyDatedRolloutNames(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		setup func(t *testing.T, home string)
-		want  ThreadRecordState
+		want  adapter.SavedRecordState
 	}{
 		{name: "no history", setup: func(*testing.T, string) {}},
 		{name: "dated rollout", setup: func(t *testing.T, home string) {
 			write(t, filepath.Join(home, "sessions", "2026", "12", "10", rollout))
-		}, want: ThreadRecordPresent},
+		}, want: adapter.SavedRecordPresent},
 		{name: "another thread", setup: func(t *testing.T, home string) {
 			write(t, filepath.Join(home, "sessions", "2026", "12", "10", "rollout-2026-12-10T01-02-03-"+other+".jsonl"))
 		}},
 		{name: "undated directory", setup: func(t *testing.T, home string) {
 			write(t, filepath.Join(home, "sessions", "latest", "12", "10", rollout))
+		}},
+		{name: "year of the wrong width", setup: func(t *testing.T, home string) {
+			write(t, filepath.Join(home, "sessions", "20261", "12", "10", rollout))
 		}},
 		{name: "too shallow", setup: func(t *testing.T, home string) {
 			write(t, filepath.Join(home, "sessions", "2026", "12", rollout))
@@ -71,7 +76,7 @@ func TestThreadRecordExistsMatchesOnlyDatedRolloutNames(t *testing.T) {
 		}},
 		{name: "sessions is a file", setup: func(t *testing.T, home string) {
 			write(t, filepath.Join(home, "sessions"))
-		}, want: ThreadRecordUnknown},
+		}, want: adapter.SavedRecordUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -95,11 +100,35 @@ func TestThreadRecordExistsStopsAtItsEntryBound(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Three directories and three files: a bound of five ends before the last.
-	if got := threadRecord(root, id, 5); got != ThreadRecordUnknown {
+	// The walk reads the year, month and day directories (3 entries), then
+	// the three rollouts: a bound of five ends before the last.
+	if got := threadRecord(root, id, 5); got != adapter.SavedRecordUnknown {
 		t.Fatalf("bounded lookup = %v", got)
 	}
-	if got := threadRecord(root, id, 6); got != ThreadRecordAbsent {
+	if got := threadRecord(root, id, 6); got != adapter.SavedRecordAbsent {
 		t.Fatalf("lookup within the bound = %v", got)
+	}
+}
+
+func TestThreadRecordReachesTheBoundOnTheOldSide(t *testing.T) {
+	const id = "12345678-1234-1234-1234-123456789abc"
+	root := filepath.Join(t.TempDir(), "sessions")
+	for _, day := range []string{"2025/01/01", "2025/01/02", "2026/12/10"} {
+		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(day)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 20 {
+		name := filepath.Join(root, "2025", "01", "01", "rollout-old-"+string(rune('a'+i))+".jsonl")
+		if err := os.WriteFile(name, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "2026", "12", "10", "rollout-2026-12-10T01-02-03-"+id+".jsonl"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The newest day is read before the old one fills the bound.
+	if got := threadRecord(root, id, 10); got != adapter.SavedRecordPresent {
+		t.Fatalf("newest-first lookup = %v", got)
 	}
 }

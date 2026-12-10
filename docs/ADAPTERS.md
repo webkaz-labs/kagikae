@@ -1813,14 +1813,15 @@ The launcher links existing `settings.json`,
 Claude home, subject to `shared_denylist_extra`. A regular local override
 takes precedence. If Claude replaces a file link with a local file, subsequent
 runs keep that override. Kae prepares `projects/` when it is absent so
-new saved sessions use the shared directory. The resume preview tests only
-whether `projects/<project>/<session-uuid>.jsonl` exists in the history the
-launch would read ([SECURITY.md](SECURITY.md) § Resume record lookup). The launcher is for subscription
+new saved sessions use the shared directory. The launcher is for subscription
 login and checks the environment and local settings for known authentication
 overrides. A `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry, including an empty value,
 in the `env` of the configuration directory's `settings.json` is refused because
 Claude applies it over the launcher's value. `run -i` applies the same check
 before it prepares the account store. Managed settings still follow Claude Code's own precedence.
+The resume preview tests only whether
+`projects/<project>/<session-uuid>.jsonl` exists in the history the launch
+would read ([SECURITY.md](SECURITY.md) § Resume record lookup).
 Claude launch arguments may supply a session-local `--settings` object
 containing only `permissions`. Kae passes the checked JSON inline so Claude
 uses the same policy even if the source file changes.

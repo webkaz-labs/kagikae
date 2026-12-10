@@ -247,6 +247,29 @@ func (app *App) credStoreDir(tool, account string) string {
 	return app.Paths.CredStoreDir(tool, account)
 }
 
+// envDir is one env var and the directory it points at: a tool's home or
+// its credential store.
+type envDir struct {
+	envVar string
+	dir    string
+}
+
+// credentialEntry is the credential env pair a launch route exports beside the
+// tool's home: its credential store, which is keyed by account rather than by
+// home so every binding of that account reads one copy. The bind-time fragment
+// (isolationEntryFor), the global fragment (iterSynced) and `kae run -i` take it
+// from here; renderRebindFragment and `kae relogin` compose theirs, and relogin
+// carries a binding's recorded store, which may be pre-split. false means the
+// tool has no credential variable or the account is empty.
+func (app *App) credentialEntry(tool, account string) (envDir, bool) {
+	envVar := credentialEnvVar(tool)
+	credDir := app.credStoreDir(tool, account)
+	if envVar == "" || credDir == "" {
+		return envDir{}, false
+	}
+	return envDir{envVar, credDir}, true
+}
+
 // isKaeManagedCredStore reports whether dir lies inside kae's per-account
 // credential store root. The sibling of isKaeManagedHomeOverride, for the second
 // variable: applyGlobalScope has to hide a kae-set credential dir exactly as it

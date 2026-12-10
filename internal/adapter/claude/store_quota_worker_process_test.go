@@ -57,6 +57,18 @@ func (r fakeStoreRoot) event(line string) {
 	}
 }
 
+// awaitProviderRelease waits for the test to let the fake provider answer. It
+// gives up after a limit longer than any test's wait, so a renewal whose test
+// stopped does not keep a fake process alive.
+func (r fakeStoreRoot) awaitProviderRelease() bool {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(r.path("provider-release")); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 func writeStoreOwner(store string, pid, parent int) error {
 	dir := filepath.Join(store, storeRefreshLock)
 	if err := os.Mkdir(dir, 0o700); err != nil {
@@ -137,11 +149,8 @@ func fakeClaudeClient(args []string) int {
 					renewing = true
 					root.event("client: renewal started")
 					go func() {
-						for {
-							if _, err := os.Stat(root.path("provider-release")); err == nil {
-								break
-							}
-							time.Sleep(10 * time.Millisecond)
+						if !root.awaitProviderRelease() {
+							os.Exit(1)
 						}
 						_ = os.WriteFile(root.path("secret"), []byte(strconv.Itoa(root.generation()+1)), 0o600)
 						_ = os.Remove(filepath.Join(store, storeRefreshLockOwner))
@@ -243,11 +252,8 @@ func fakeRenewalMember(root fakeStoreRoot, store string) int {
 		return 1
 	}
 	root.event("member: renewal started " + strconv.Itoa(os.Getpid()))
-	for {
-		if _, err := os.Stat(root.path("provider-release")); err == nil {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
+	if !root.awaitProviderRelease() {
+		return 1
 	}
 	if err := os.WriteFile(root.path("secret"), []byte(strconv.Itoa(root.generation()+1)), 0o600); err != nil {
 		return 1
@@ -378,10 +384,15 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 	var client int
 	t.Cleanup(func() {
 		// Let any run end before the root is removed: the provider answers and
-		// the caller stops waiting. When the worker still holds the leases, the
-		// fixture's own processes end on the teardown marker.
+		// the caller stops waiting. After a failure, or when the worker or the
+		// client outlives that, the fixture's own processes end on the
+		// teardown marker.
 		_ = os.WriteFile(r.path("provider-release"), nil, 0o600)
 		_ = stopWaiting.Close()
+		teardown := func() { _ = os.WriteFile(r.path(storeFixtureTeardown), nil, 0o600) }
+		if t.Failed() {
+			teardown()
+		}
 		select {
 		case <-exited:
 		case <-time.After(10 * time.Second):
@@ -409,13 +420,17 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 		}
 		if !eventually(free) {
 			t.Errorf("cleanup: the leases were still held after the provider answered")
-			_ = os.WriteFile(r.path(storeFixtureTeardown), nil, 0o600)
+			teardown()
 			if !eventually(free) {
 				t.Errorf("cleanup: the leases were still held after the teardown")
 			}
 		}
 		if client > 1 && !eventually(func() bool { return processGone(client) }) {
 			t.Errorf("cleanup: client %d did not exit", client)
+			teardown()
+			if !eventually(func() bool { return processGone(client) }) {
+				t.Errorf("cleanup: client %d did not exit after the teardown", client)
+			}
 		}
 	})
 	// The caller stops waiting only once the client holds its renewal lock, so

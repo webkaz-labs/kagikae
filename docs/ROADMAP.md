@@ -41,6 +41,12 @@ stage 3 of the docs scan, filed below.
    store writes, selection and session adoption distinct in the shared operation
    reports. Confirm that launch routes sharing a verified store show one
    sign-in deadline and that independent deadlines are available in details.
+   For scheduled Claude renewal of the ordinary Keychain item, a verified
+   exact-route writer or an upstream change is still needed. The item's
+   modification time has one-second resolution, so a revision check cannot
+   rule out another writer in the same second. Restoring a generic backup can
+   overwrite a concurrent rotation. A plaintext fallback file found after the
+   login cannot be attributed to the login's child.
 3. Keep [attributed quota history](PRODUCT.md#target-behavior-for-account-quota-refresh)
    through a verified re-login. Compare the chart and forecast before and
    after renewal. Cover a different account or organization under the same

@@ -541,6 +541,17 @@ an executable in `BROWSER` both when launched as `claude /login` and when
 also worked. The disposable probe recorded only the URL scheme, host, path
 and argument count. It opened no browser and submitted no approval.
 
+On 2026-12-10, stock Claude Code 2.1.339 ran `claude auth login --claudeai`
+with a disposable home, configuration and XDG directories, and a substitute
+`security` command that refused every Keychain operation. It reported its
+release in the expected `--version` shape and passed one HTTPS authorization
+URL to the executable in `BROWSER`. The URL named the official authorization
+page and a loopback callback. The harness refused the page, so no request
+reached the callback, and the client saved no credential file in the home or
+either configuration directory. The delegate shape matches the 2.1.330
+result above. This check covers neither approval, the real login Keychain nor
+the provider.
+
 A later preflight permitted network access with the real home, Keychain IPC
 and writes outside the temporary directory still denied. The confined
 `claude auth status --json` reported no login and exited 1. An

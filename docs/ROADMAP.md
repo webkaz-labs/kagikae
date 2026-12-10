@@ -693,9 +693,8 @@ rules and only compares CLI-published fields:
 - the fifteen-minute forecast freshness (`currentQuotaResponse`);
 - the ten-minute age of other evidence (`responseFreshness`): a Claude
   provider receipt covering the shared Claude reading, the standalone
-  `kae quota claude` result, request-authentication responses in the
-  management and re-login views, and a watch snapshot kept across a later
-  listing.
+  `kae quota claude` result, and request-authentication responses in the
+  management and re-login views.
 
 ### Desktop delivery order
 
@@ -1217,7 +1216,7 @@ interaction and acceptance checks.
 
 **承認（2026-12-10）:** 利用枠の鮮度の判定と、複数の取得元の突き合わせは CLI が行い、結果を JSON で出す。Native はその結果を表示するだけにし、同じ判定を自前で持たない。
 
-**承認（2026-12-10）:** 突き合わせは watch 1 か所に集め、Native の突き合わせは消す。切替や再ログインの直後に変わった行が一時的に「確認中」になることは受け入れ、その表示は短く理由が分かる文言にする。端末向けの `kae ls` の表示も JSON の鮮度の判定と同じ規則に揃え、JSON の値は変えない（人の「揃えた方が便利なら揃えたい」を受けた親の決定）。
+**承認（2026-12-10）:** 突き合わせは watch 1 か所に集め、Native の突き合わせは消す。切替や再ログインの直後に変わった行が一時的に「確認中」になることは受け入れ、その表示は短く理由が分かる文言にする。端末向けの `kae ls` の表示も JSON の鮮度の判定と同じ規則に揃え、JSON の値は変えない（人の「揃えた方が便利なら揃えたい」という答えを受けて採った範囲）。
 
 ### Approval — Codex isolated file quota trial (2026-11-22)
 

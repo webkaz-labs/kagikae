@@ -1,28 +1,22 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
-	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/keychain"
-	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 // The first row is the real-machine acceptance of 2026-12-11: the saved login
 // expired on 2026-12-09 while the selected managed login is valid until
-// 2027-01-04, so only a switch with kae use cannot use the account.
+// 2027-01-04.
 func TestQuotaManagedLoginDecidesCandidates(t *testing.T) {
 	now := time.Date(2026, 12, 10, 15, 8, 13, 0, time.UTC)
 	savedStale := credentialState{State: constants.CredentialStale, ReloginBy: time.Date(2026, 12, 9, 11, 10, 50, 0, time.UTC)}
@@ -48,6 +42,7 @@ func TestQuotaManagedLoginDecidesCandidates(t *testing.T) {
 		{"managed deadline not observed", savedStale, constants.ReloginWarningStoreManaged, &claudeLoginObservation{State: constants.ClaudeLoginNotObserved}, false, time.Time{}},
 		{"managed deadline not reported", savedStale, constants.ReloginWarningStoreManaged, &claudeLoginObservation{State: constants.ClaudeLoginDateNotReported, ObservedAt: now.Add(-time.Minute)}, false, time.Time{}},
 		{"managed observation missing", savedStale, constants.ReloginWarningStoreManaged, nil, false, time.Time{}},
+		{"saved deadline passed after classification", credentialState{State: constants.CredentialExpiring, ReloginBy: now.Add(-time.Minute)}, constants.ReloginWarningStoreManaged, managedValid, false, time.Time{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			capturedAt := now.Add(-time.Hour)
@@ -67,7 +62,11 @@ func TestQuotaManagedLoginDecidesCandidates(t *testing.T) {
 
 			// quota list and pick
 			row := newDecidedQuotaAccountView(acc, view, tc.saved, quotaDecisionCredential(tc.saved, tc.store, tc.managed, now), now)
-			if row.Credential != tc.saved.State || row.ReloginBy != stampOrEmpty(tc.saved.ReloginBy) {
+			wantCredential := tc.saved.State
+			if tc.saved.staleAt(now) {
+				wantCredential = constants.CredentialStale
+			}
+			if row.Credential != wantCredential || row.ReloginBy != stampOrEmpty(tc.saved.ReloginBy) {
 				t.Fatalf("credential = %s %s, want the saved login %+v", row.Credential, row.ReloginBy, tc.saved)
 			}
 			if got := row.Status == constants.QuotaBlocked; got != tc.blocked {
@@ -104,35 +103,12 @@ func TestQuotaListReportsManagedLoginDecision(t *testing.T) {
 		{"managed login expired", -time.Hour, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := t.Context()
 			app, capture, home := selectedClaudeDeadlineFixture(t)
 			now := app.Now().UTC()
-			// The selection time must precede the listing for a managed selection.
-			selector := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(capture.Name)), claudeNativeSelectorName)
-			selectedAt := now.Add(-time.Hour).Truncate(time.Second)
-			if err := os.Chtimes(selector, selectedAt, selectedAt); err != nil {
-				t.Fatal(err)
-			}
-			pinned, err := app.withCanonicalClaudeData(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			owner := pinned.claudeDeadlineOwner(ctx, capture, home)
-			if owner == "" {
-				t.Fatal("fixture has no verified managed login")
-			}
-			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute).Truncate(time.Second)}
-			previous := probeClaudeLoginRevision
-			t.Cleanup(func() { probeClaudeLoginRevision = previous })
-			probeClaudeLoginRevision = func(*App, context.Context, string, string, string) (keychain.LoginItemRevision, error) {
-				return revision, nil
-			}
-			observedAt := now.Add(-time.Second)
 			deadline := now.Add(tc.offset)
-			pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true, Latest: deadline}, observedAt, owner,
-				func(context.Context) bool { return true })
+			seedManagedLoginDeadline(t, app, capture, home, now, deadline)
 
-			report, err := app.listQuotaAccounts(ctx, constants.ToolClaude, true)
+			report, err := app.listQuotaAccounts(t.Context(), constants.ToolClaude, true)
 			if err != nil || len(report.Accounts) != 1 {
 				t.Fatalf("report = %+v, err = %v", report, err)
 			}
@@ -172,39 +148,8 @@ func TestQuotaWatchLaunchCandidateFollowsManagedLogin(t *testing.T) {
 			}
 			now := app.Now().UTC()
 			app.Now = func() time.Time { return now }
-			selector := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(capture.Name)), claudeNativeSelectorName)
-			selectedAt := now.Add(-time.Hour).Truncate(time.Second)
-			if err := os.Chtimes(selector, selectedAt, selectedAt); err != nil {
-				t.Fatal(err)
-			}
-			ref := account.SecretRef(capture.Tool, capture.Name, credentialArtifactName(capture.Tool))
-			capture.Version, capture.Driver = 1, constants.DriverClaudeFilePatch
-			capture.Artifacts = map[string]account.Artifact{
-				credentialArtifactName(capture.Tool): {Kind: constants.KindJSONPointer, Pointer: "/claudeAiOauth", Present: true, SecretRef: ref},
-			}
-			if err := account.Save(app.Paths.AccountDir(capture.Tool, capture.Name), capture); err != nil {
-				t.Fatal(err)
-			}
-			mem := secrettest.NewMem()
-			mem.Values[ref] = []byte(endOfLifeClaudeCred(now, 30*24*time.Hour, quotaTokenCanary))
-			app.backendForTest = mem
-
-			pinned, err := app.withCanonicalClaudeData(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			owner := pinned.claudeDeadlineOwner(ctx, capture, home)
-			if owner == "" {
-				t.Fatal("fixture has no verified managed login")
-			}
-			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute).Truncate(time.Second)}
-			previous := probeClaudeLoginRevision
-			t.Cleanup(func() { probeClaudeLoginRevision = previous })
-			probeClaudeLoginRevision = func(*App, context.Context, string, string, string) (keychain.LoginItemRevision, error) {
-				return revision, nil
-			}
-			pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true, Latest: now.Add(tc.offset)},
-				now.Add(-time.Second), owner, func(context.Context) bool { return true })
+			saveExpiringClaudeCapture(t, app, &capture, now, now.Add(30*24*time.Hour))
+			seedManagedLoginDeadline(t, app, capture, home, now, now.Add(tc.offset))
 
 			readAt := now.Add(2 * time.Second)
 			fiveReset, weeklyReset := readAt.Add(4*time.Hour), readAt.Add(5*24*time.Hour)

@@ -2573,17 +2573,6 @@ This verifies which file supplied the request in the fixture and shows why
 status alone cannot attest the request's identity. First-party requests,
 real Keychain routing and overlapping refresh remain separate checks.
 
-A separate stock 2.1.339 trial used two configuration directories and the
-same explicit credential directory. While the fixture held one refresh
-connection, both processes used the single refresh lock in that credential
-directory. The second began its exchange only after the lock cleared. In a
-successful exchange trial, Claude saved one replacement in the shared file
-before the second client started. Requests from both clients used that
-replacement and their configuration files retained distinct settings. These
-used fictional credentials and a confined provider. Adoption by a client
-already waiting on the lock and real Keychain persistence remain acceptance
-cases.
-
 A 2026-12-07 follow-up used a broker to map stock Claude Code 2.1.332's
 default logical Keychain service to one item in a disposable macOS Keychain.
 Creating the disposable Keychain left the default and search list unchanged.
@@ -2637,6 +2626,17 @@ simulator. The access expiry advanced. A fresh `auth status --json` process
 read that item and reported the expected configuration and identity without
 making a provider request. The fixture denied access to the real Keychain and
 observed no plaintext fallback or model request.
+
+A separate stock 2.1.339 trial used two configuration directories and the
+same explicit credential directory. While the fixture held one refresh
+connection, both processes used the single refresh lock in that credential
+directory. The second began its exchange only after the lock cleared. In a
+successful exchange trial, Claude saved one replacement in the shared file
+before the second client started. Requests from both clients used that
+replacement and their configuration files retained distinct settings. These
+used fictional credentials and a confined provider. Adoption by a client
+already waiting on the lock and real Keychain persistence remain acceptance
+cases.
 
 The 2026-12-07 comparison repeated the sign-in-deadline controls on stock
 Claude Code 2.1.337 and observed the same shortened, extended, and absent

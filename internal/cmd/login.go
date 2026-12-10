@@ -430,9 +430,6 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	}
 
 	accountName, identity := explicitName, ""
-	// The refusal guards and the quota continuation read the same snapshot
-	// payloads; read each once.
-	snapshotCtx, snapshotBe := secret.WithReadCache(ctx), secret.Cached(be)
 	var reviewedValues []artifact.Value
 	var refusal *captureRefusal
 	if reviewed && !namedClaudeFailed {
@@ -459,7 +456,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		}
 		identity = profile.Email
 		plan.Identity = identity
-		refusal = app.captureValuesRefusal(snapshotCtx, snapshotBe, plan, accountName == active, registered, reviewedValues)
+		refusal = app.captureValuesRefusal(ctx, be, plan, accountName == active, registered, reviewedValues)
 	} else {
 		// A failed named Claude sign-in already names the account to use for the
 		// usual refusal checks.
@@ -471,7 +468,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		}
 		plan.Account = accountName
 		plan.Identity = identity
-		refusal, err = app.captureIntoExistingRefusal(snapshotCtx, snapshotBe, plan, accountName == active)
+		refusal, err = app.captureIntoExistingRefusal(ctx, be, plan, accountName == active)
 		if err != nil {
 			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
 		}
@@ -492,10 +489,10 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	}
 
 	if req.namedGlobalClaude {
-		// Under the tool lock, the registration this capture replaces and the
-		// credential it captured, usually already read by the refusal guards.
-		if registered, err := app.readAccountMetadata(ctx, tool, accountName); err == nil {
-			if credential, ok := storedPayload(snapshotCtx, snapshotBe, registered, credentialArtifactName(tool)); ok {
+		// Read the prior capture's own credential before replacing it.
+		registered, err := app.readAccountMetadata(ctx, tool, accountName)
+		if err == nil && registered.Tool == tool && registered.Name == accountName && canonicalClaudeQuotaCapture(registered) {
+			if credential, ok := storedPayload(ctx, be, registered, credentialArtifactName(tool)); ok {
 				plan.continueQuota = claudeQuotaContinuation(registered, accountName, credential, app.Now().UTC())
 			}
 		}

@@ -789,11 +789,8 @@ func (app *App) captureIntoExistingRefusal(ctx context.Context, be secret.Backen
 }
 
 func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, plan toolPlan, active bool, acc account.Account, values []artifact.Value) *captureRefusal {
-	// The three guards read the same snapshot payloads; read each once, in the
-	// caller's cache when it has one.
-	if !secret.HasReadCache(ctx) {
-		ctx = secret.WithReadCache(ctx)
-	}
+	// The three guards read the same snapshot payloads; read each once.
+	ctx = secret.WithReadCache(ctx)
 	be = secret.Cached(be)
 	refusal := &captureRefusal{tool: plan.Tool, account: plan.Account, active: active}
 	if recordedIdentityDiffers(ctx, be, plan.Specs, acc, values) || liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {

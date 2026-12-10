@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,6 +72,7 @@ func TestClaudeQuotaContinuationRequiresTheSameCredentialAccount(t *testing.T) {
 		{name: "other scopes", credential: claudeLineageCredential(false, "main-uuid", "org-1", "user:inference"), captured: cached},
 		{name: "no inference scope", replacedCredential: claudeLineageCredential(false, "main-uuid", "org-1", "user:profile"), credential: claudeLineageCredential(false, "main-uuid", "org-1", "user:profile"), captured: cached},
 		{name: "profile of another organization", credential: same, captured: profile("main-uuid", "org-2")},
+		{name: "same user and organization with a different profile", credential: same, captured: strings.Replace(cached, "you@example.com", "you+side@example.com", 1)},
 		{name: "no identity record", credential: same},
 		{name: "no replacement credential", captured: cached},
 		{name: "no recorded digest", replaced: account.Account{Tool: constants.ToolClaude, Name: "main", CapturedAt: now.Add(-time.Hour)}, credential: same, captured: cached},

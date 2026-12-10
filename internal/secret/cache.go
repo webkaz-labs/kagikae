@@ -44,11 +44,6 @@ func WithReadCache(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cacheKey{}, &readCache{items: map[string]cacheEntry{}})
 }
 
-// HasReadCache reports whether ctx already carries a read cache.
-func HasReadCache(ctx context.Context) bool {
-	return cacheFrom(ctx) != nil
-}
-
 // WithReadAttemptCache also reuses errors within a single read-only pass.
 func WithReadAttemptCache(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cacheKey{}, &readCache{items: map[string]cacheEntry{}, cacheErrors: true})

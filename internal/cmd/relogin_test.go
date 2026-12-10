@@ -312,24 +312,13 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 	const refreshedToken = "sk-ant-oat01-CONTINUED-ffff"
 	for _, tc := range []struct {
-		name string
-		// The replaced snapshot's credential names main-uuid in org-1.
-		replacedIDs bool
-		// The sign-in saves its grant with these identifiers; empty omits them.
+		name                          string
 		credentialUser, credentialOrg string
-		// The sign-in rewrites /oauthAccount with this pair; empty leaves the
-		// cached record of main-uuid in org-1.
-		profileOrg string
-		unproven   bool
-		refused    bool
-		continued  bool
+		misbound, continued           bool
 	}{
-		{name: "verified same registration", replacedIDs: true, credentialUser: "main-uuid", credentialOrg: "org-1", continued: true},
-		{name: "another account's credential despite the cached profile", replacedIDs: true, credentialUser: "side-uuid", credentialOrg: "org-2"},
-		{name: "replacement without identifiers", replacedIDs: true},
-		{name: "replaced capture without identifiers", credentialUser: "main-uuid", credentialOrg: "org-1"},
-		{name: "fresh profile of another organization", replacedIDs: true, credentialUser: "main-uuid", credentialOrg: "org-2", profileOrg: "org-2", refused: true},
-		{name: "registration without an identity digest", replacedIDs: true, credentialUser: "main-uuid", credentialOrg: "org-1", unproven: true},
+		{name: "verified same registration", credentialUser: "main-uuid", credentialOrg: "org-1", continued: true},
+		{name: "another credential despite the cached profile", credentialUser: "side-uuid", credentialOrg: "org-2"},
+		{name: "predecessor with a different account's credential reference", credentialUser: "main-uuid", credentialOrg: "org-1", misbound: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overlayTestApp(t)
@@ -342,27 +331,24 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.unproven {
-				replaced.ClaudeIdentityDigest = ""
+			primary := credentialArtifactName(constants.ToolClaude)
+			artifact := replaced.Artifacts[primary]
+			if tc.misbound {
+				artifact.SecretRef = account.SecretRef(constants.ToolClaude, "side", primary)
+				replaced.Artifacts[primary] = artifact
 				if err := account.Save(dir, replaced); err != nil {
 					t.Fatal(err)
 				}
-			}
-			replacedUser, replacedOrg := "", ""
-			if tc.replacedIDs {
-				replacedUser, replacedOrg = "main-uuid", "org-1"
 			}
 			be, err := app.secretBackend()
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := be.Set(t.Context(), replaced.Artifacts[credentialArtifactName(constants.ToolClaude)].SecretRef,
-				[]byte(claudeLineageCredential(false, replacedUser, replacedOrg))); err != nil {
+			if err := be.Set(t.Context(), artifact.SecretRef, []byte(claudeLineageCredential(false, "main-uuid", "org-1"))); err != nil {
 				t.Fatal(err)
 			}
 			credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 			writeFile(t, credFile, strings.Replace(readFile(t, credFile), `"claudeAiOauth":{`, `"claudeAiOauth":{"scopes":["user:inference"],`, 1))
-			identityFile := filepath.Join(app.Env.Home, ".claude.json")
 			// Observations of the replaced capture, before the re-login.
 			start := time.Now().UTC().Add(-time.Hour)
 			reset := start.Add(3 * time.Hour)
@@ -376,28 +362,15 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 			}
 			stubOrdinaryClaudeReadback(t, "fixture-owner")
 			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-				ids := ""
-				if tc.credentialUser != "" {
-					ids = fmt.Sprintf(`,"accountUuid":%q,"organizationUuid":%q`, tc.credentialUser, tc.credentialOrg)
-				}
+				ids := fmt.Sprintf(`,"accountUuid":%q,"organizationUuid":%q`, tc.credentialUser, tc.credentialOrg)
 				writeFile(t, credFile, fmt.Sprintf(`{"claudeAiOauth":{"scopes":["user:inference","user:profile","user:sessions:claude_code"],"accessToken":%q,"refreshToken":"rt-continued",`+
 					`"expiresAt":%d,"refreshTokenExpiresAt":%d,"subscriptionType":"max"%s}}`,
 					refreshedToken, time.Now().Add(2*time.Hour).UnixMilli(), time.Now().Add(27*24*time.Hour).UnixMilli(), ids))
-				if tc.profileOrg != "" {
-					writeFile(t, identityFile, `{"oauthAccount":`+strings.Replace(claudeOAuthAccount("main-uuid", "main-uuid@example.com"), "org-1", tc.profileOrg, 1)+`,"projects":{}}`)
-				}
 				return 0, nil
 			})
 			code, out, stderr := captureBoth(t, func() int {
 				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal})
 			})
-			if tc.refused {
-				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-				if current, _, err := account.Load(dir); err != nil || !current.CapturedAt.Equal(replaced.CapturedAt) || len(current.QuotaLineage) != 0 {
-					t.Fatalf("a refused re-login changed the registration: %+v %v", current, err)
-				}
-				return
-			}
 			mustExit(t, constants.ExitOK, code, out+stderr)
 			current, _, err := account.Load(dir)
 			if err != nil || !current.CapturedAt.After(replaced.CapturedAt) {

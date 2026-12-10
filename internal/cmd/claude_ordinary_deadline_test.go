@@ -122,12 +122,13 @@ func TestScheduledClaudeOrdinaryDeadline(t *testing.T) {
 
 func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		changeOn    int
-		fileDriver  bool
-		badFragment bool
-		lateProject bool
-		reassigned  bool
+		name           string
+		changeOn       int
+		fileDriver     bool
+		badFragment    bool
+		lateProject    bool
+		explicitConfig bool
+		reassigned     bool
 	}{
 		{name: "opens mapped profile"},
 		{name: "stale before command", changeOn: 1},
@@ -136,7 +137,8 @@ func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 		{name: "file driver", fileDriver: true},
 		{name: "dangling binding fragment", badFragment: true},
 		{name: "project override during backup", lateProject: true},
-		{name: "reassigned selection", reassigned: true},
+		{name: "stale with explicit config", changeOn: 1, explicitConfig: true},
+		{name: "reassigned before explicit retry", changeOn: 1, reassigned: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{}
@@ -189,13 +191,6 @@ func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 			if err := scheduledClaudeBrowserPass(ctx, app, func() bool { return true }); err != nil {
 				t.Fatal(err)
 			}
-			if tc.reassigned {
-				selected := state.New()
-				selected.Active[constants.ToolClaude] = "side"
-				if err := state.Save(app.Paths.StateFile(), selected); err != nil {
-					t.Fatal(err)
-				}
-			}
 			probingRelogin = true
 			launched := false
 			withInteractive(t, func(_ context.Context, env []string, bin string, args ...string) (int, error) {
@@ -210,37 +205,24 @@ func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 				}
 				return 1, nil
 			})
+			opts := commonOpts{Format: formatJSON}
+			if tc.explicitConfig {
+				opts.ConfigPath = app.ConfigPath
+			}
 			fake := &runnertest.Fake{Stdout: `{"claudeAiOauth":{"scopes":["user:inference"]}}` + "\n"}
 			runner.With(fake, func() {
 				code, out, stderr := captureBoth(t, func() int {
-					return runRelogin(ctx, app, commonOpts{Format: formatJSON}, constants.ToolClaude)
+					return runRelogin(ctx, app, opts, constants.ToolClaude)
 				})
 				named := "kae relogin claude main --scope global"
-				if tc.reassigned {
-					// 別の登録へ切り替わった後は main の案内も明示コマンドも使わない。
-					mustExit(t, constants.ExitNotFound, code, out+stderr)
-					if launched || backupCount(t, app) != 0 || strings.Contains(out+stderr, named) {
-						t.Fatalf("a reassigned selection reused the previous reminder: %s %s", out, stderr)
+				if tc.changeOn != 0 {
+					want := "run: " + named
+					if tc.explicitConfig {
+						want = "run " + named + " with the same --config option"
 					}
-					return
-				}
-				if tc.changeOn != 0 && !strings.Contains(out, named) {
-					t.Fatalf("a stale reminder did not name the explicit re-login: %s %s", out, stderr)
-				}
-				if tc.changeOn == 1 {
-					// 示した名前付きの経路は、古い案内に頼らず通常の確認を通って公式ログインへ進む。
-					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-					if launched {
-						t.Fatal("a stale reminder opened the official login")
+					if !strings.Contains(out, want) || tc.explicitConfig && strings.Contains(out, "run: "+named) {
+						t.Fatalf("an unverified reminder did not name the explicit re-login for this context: %s %s", out, stderr)
 					}
-					code, out, stderr = captureBoth(t, func() int {
-						return runReloginFor(ctx, app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main", constants.ReloginScopeGlobal)
-					})
-					mustExit(t, constants.ExitAuthUnchanged, code, out+stderr)
-					if !launched {
-						t.Fatalf("the named re-login did not open the official login: %s %s", out, stderr)
-					}
-					return
 				}
 				if tc.changeOn != 0 || tc.fileDriver || tc.badFragment || tc.lateProject {
 					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
@@ -251,6 +233,31 @@ func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 					if launched || backupCount(t, app) != wantBackups ||
 						!tc.badFragment && !tc.lateProject && !strings.Contains(out, `"reason": "scope_unavailable"`) {
 						t.Fatalf("changed login must require a fresh decision before opening Chrome: %s %s", out, stderr)
+					}
+					if tc.changeOn != 1 || tc.explicitConfig {
+						return
+					}
+					if tc.reassigned {
+						// 案内を受けた後に別の登録が有効になったら、明示の再試行も main を side に当てない。
+						saveOrdinaryClaudeRegistration(t, app, "side", "side", claudeOAuthAccount("fixture-side", "you@example.com"))
+						isolateProcessEnv(t, app)
+						code, out, stderr = captureBoth(t, func() int {
+							return CmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
+						})
+						mustExit(t, constants.ExitNotFound, code, out+stderr)
+						if launched || backupCount(t, app) != 0 ||
+							strings.Contains(out+stderr, "claude/side") {
+							t.Fatalf("the explicit retry reached the reassigned selection: exit %d %s %s", code, out, stderr)
+						}
+						return
+					}
+					// 示した名前付きの経路は、古い案内に頼らず通常の確認を通って公式ログインへ進む。
+					code, out, stderr = captureBoth(t, func() int {
+						return runReloginFor(ctx, app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main", constants.ReloginScopeGlobal)
+					})
+					mustExit(t, constants.ExitAuthUnchanged, code, out+stderr)
+					if !launched {
+						t.Fatalf("the named re-login did not open the official login: %s %s", out, stderr)
 					}
 					return
 				}

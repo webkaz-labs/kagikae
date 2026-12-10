@@ -46,7 +46,7 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 				return finish(opts, errClaudeReloginHandoffUnverified())
 			}
 			if !current || generation.IsZero() {
-				return finish(opts, errClaudeReloginHandoffStale(active))
+				return finish(opts, errClaudeReloginHandoffStale(active, opts.ConfigPath != ""))
 			}
 			expectedAccount, ordinaryGeneration = pending, generation
 		}
@@ -92,7 +92,7 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 	})
 }
 
-func (app *App) checkOrdinaryClaudeReloginHandoff(ctx context.Context, name string, generation time.Time) error {
+func (app *App) checkOrdinaryClaudeReloginHandoff(ctx context.Context, name string, generation time.Time, explicitConfig bool) error {
 	if generation.IsZero() {
 		return nil
 	}
@@ -102,17 +102,24 @@ func (app *App) checkOrdinaryClaudeReloginHandoff(ctx context.Context, name stri
 			return nil
 		}
 	}
-	return errClaudeReloginHandoffStale(name)
+	return errClaudeReloginHandoffStale(name, explicitConfig)
 }
 
-// errClaudeReloginHandoffStale は、案内がもう現在のログインと一致しないときに
+// errClaudeReloginHandoffStale は、案内がまだ当てはまるか確かめられないときに
 // Chrome を開かずに止め、同じ登録を明示して続ける既存の名前付き経路を示す。
-func errClaudeReloginHandoffStale(name string) *cmdError {
+// 確かめられない理由は不一致に限らない（読み取り失敗・同意の撤回なども含む）。
+// --config を指定した呼び出しには、既定の設定を指すコマンドを出さず同じ指定を求める。
+func errClaudeReloginHandoffStale(name string, explicitConfig bool) *cmdError {
 	if !config.ValidFileName(name) || strings.HasPrefix(name, "-") {
 		return errClaudeReloginHandoffUnverified()
 	}
+	if explicitConfig {
+		return errf(constants.ExitUnsafeRefused,
+			"Could not verify that the ordinary Claude re-login reminder still applies, so the login was not started. To sign in again as claude/%s, run kae relogin claude %s --scope global with the same --config option",
+			name, name).withReason(constants.ReloginReasonUnavailable)
+	}
 	return errf(constants.ExitUnsafeRefused,
-		"The ordinary Claude re-login reminder no longer matches the current login, so the login was not started. To sign in again as claude/%s, run: kae relogin claude %s --scope global",
+		"Could not verify that the ordinary Claude re-login reminder still applies, so the login was not started. To sign in again as claude/%s, run: kae relogin claude %s --scope global",
 		name, name).withReason(constants.ReloginReasonUnavailable)
 }
 

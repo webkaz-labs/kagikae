@@ -262,7 +262,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		if !req.ordinaryGeneration.IsZero() && plan.Driver != constants.DriverClaudeKeychainPatch {
 			return finish(opts, errClaudeReloginHandoffUnverified()), nil, message{}
 		}
-		if err := app.checkOrdinaryClaudeReloginHandoff(ctx, explicitName, req.ordinaryGeneration); err != nil {
+		if err := app.checkOrdinaryClaudeReloginHandoff(ctx, explicitName, req.ordinaryGeneration, opts.ConfigPath != ""); err != nil {
 			return finish(opts, err), nil, message{}
 		}
 	} else if req.activeOnly && explicitName != active {
@@ -301,7 +301,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	} else {
 		loginEnv = app.clearClaudeLoginBrowserEnv(tool)
 	}
-	if err := app.checkOrdinaryClaudeReloginHandoff(ctx, explicitName, req.ordinaryGeneration); err != nil {
+	if err := app.checkOrdinaryClaudeReloginHandoff(ctx, explicitName, req.ordinaryGeneration, opts.ConfigPath != ""); err != nil {
 		return finish(opts, err), nil, message{}
 	}
 	if !req.ordinaryGeneration.IsZero() {

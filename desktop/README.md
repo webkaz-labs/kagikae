@@ -144,8 +144,8 @@ known. The upper and lower gauges show five hours and seven days respectively.
 Choose **Used** (the default, matching the overview) or **Remaining**.
 In **Color**, the logo turns orange when either current window reaches 80%
 and red when either reaches the limit. A cross marks an exhausted window;
-with **Used**, its bar still fills to the end. Faded bars show previous readings and
-hollow bars mark unavailable values. After a switch, the bar can show a
+with **Used**, its bar still fills to the end. Faded bars show previous
+readings and hollow bars mark unavailable values. After a switch, the bar can show a
 cached reading for the selected account. When a value is missing or old, the
 app checks local records shortly. Hover over the icon to see the target,
 values by window and reading time.

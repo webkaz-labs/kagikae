@@ -323,9 +323,20 @@ func TestSubscriptionUsageLabelsSeparateWindowAgesWithoutWideningQuotaCells(t *t
 		printSubscriptionUsage(items, limitCellNow, false, false)
 		return 0
 	})
-	if got := strings.Join(strings.Fields(strings.TrimSpace(brief)), " "); !strings.Contains(got, "claude main 16% (2h13m) 95% (3d4h) 7d (14m 前)") {
+	// A fourteen-minute weekly reading with a future reset is still current
+	// under its one-hour display deadline (docs/CLI.md § Quota freshness deadlines).
+	if got := strings.Join(strings.Fields(strings.TrimSpace(brief)), " "); !strings.Contains(got, "claude main 16% (2h13m) 95% (3d4h) 直近の記録") {
 		t.Fatalf("brief quota cells and age =\n%s", brief)
 	}
+	items[0].Usage.ObservedAt = limitCellNow.Add(-74 * time.Minute).Format(time.RFC3339)
+	_, brief = captureStdout(t, func() int {
+		printSubscriptionUsage(items, limitCellNow, false, false)
+		return 0
+	})
+	if got := strings.Join(strings.Fields(strings.TrimSpace(brief)), " "); !strings.Contains(got, "claude main 16% (2h13m) 95% (3d4h) 7d (1h14m 前)") {
+		t.Fatalf("brief quota cells and previous age =\n%s", brief)
+	}
+	items[0].Usage.ObservedAt = limitCellNow.Add(-14 * time.Minute).Format(time.RFC3339)
 	_, full := captureStdout(t, func() int {
 		printSubscriptionUsage(items, limitCellNow, false, true)
 		return 0

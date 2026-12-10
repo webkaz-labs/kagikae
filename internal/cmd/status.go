@@ -794,6 +794,7 @@ func subscriptionWindowAges(tool string, usage *usageJSON, conflicts []usagelimi
 ) string {
 	var windows []usagelimit.Window
 	observations := map[string]time.Time{}
+	short := map[string]bool{}
 	var observed time.Time
 	if usage != nil {
 		if tool == constants.ToolCodex {
@@ -814,6 +815,7 @@ func subscriptionWindowAges(tool string, usage *usageJSON, conflicts []usagelimi
 				at = observed
 			}
 			observations[window.ID] = at
+			short[window.ID] = usage.shortFreshness()
 		}
 		for _, conflict := range conflicts {
 			if prev := conflict.PreviousAt(now); prev != nil {
@@ -849,7 +851,7 @@ func subscriptionWindowAges(tool string, usage *usageJSON, conflicts []usagelimi
 	var ages []string
 	for _, window := range usagelimit.Normalize(windows) {
 		at := observations[window.ID]
-		if full || at.IsZero() || usageOld(at, now) {
+		if full || previousReading(window, at, now, short[window.ID]) {
 			ages = append(ages, window.Label()+" ("+subscriptionReadingAge(at, now)+")")
 		}
 	}

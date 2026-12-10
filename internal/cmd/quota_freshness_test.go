@@ -14,6 +14,38 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
+// The human reading age uses the JSON deadlines' rule (docs/CLI.md
+// § Subscription windows in listings).
+func TestPreviousReadingFollowsFreshnessDeadlines(t *testing.T) {
+	now := time.Date(2026, 6, 11, 2, 0, 0, 0, time.UTC)
+	future := usagelimit.Window{ID: constants.UsageWindowSevenDay, ResetsAt: now.Add(48 * time.Hour)}
+	unknown := usagelimit.Window{ID: constants.UsageWindowSevenDay}
+	elapsed := usagelimit.Window{ID: constants.UsageWindowFiveHour, ResetsAt: now.Add(-time.Minute)}
+	for _, tc := range []struct {
+		name     string
+		window   usagelimit.Window
+		age      time.Duration
+		short    bool
+		previous bool
+	}{
+		{"future reset under an hour", future, 59 * time.Minute, false, false},
+		{"future reset at an hour", future, time.Hour, false, true},
+		{"future reset short class", future, 10 * time.Minute, true, true},
+		{"unknown reset at ten minutes", unknown, 10 * time.Minute, false, true},
+		{"unknown reset under ten minutes", unknown, 9 * time.Minute, false, false},
+		{"elapsed reset at ten minutes", elapsed, 10 * time.Minute, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := previousReading(tc.window, now.Add(-tc.age), now, tc.short); got != tc.previous {
+				t.Fatalf("previousReading = %v, want %v", got, tc.previous)
+			}
+		})
+	}
+	if !previousReading(future, time.Time{}, now, false) || !previousReading(future, now.Add(time.Minute), now, false) {
+		t.Fatal("an unknown or future observation must be a previous reading")
+	}
+}
+
 func TestUsageFreshnessDeadlines(t *testing.T) {
 	now := time.Date(2026, 6, 11, 2, 0, 0, 0, time.UTC)
 	at := func(d time.Duration) time.Time { return now.Add(d) }

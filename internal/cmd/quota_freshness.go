@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 // withFreshness adds the freshness deadlines to the emitted reading when the
@@ -16,33 +17,62 @@ func (u *usageJSON) withFreshness(now time.Time) *usageJSON {
 	}
 	usage := *u
 	basis := parseJSONTime(usage.ObservedAt)
-	short := usage.Source == constants.UsageSourceAppServer || usage.PreviousVerified
 	if o := usage.Observation; o != nil {
 		if recorded := parseJSONTime(o.RecordedAt); !recorded.IsZero() {
 			basis = recorded
 		}
-		short = short || o.AppServerReceivedAt != ""
 	}
-	usage.FreshUntil, usage.DisplayFreshUntil = freshnessDeadlines(basis, now, short)
+	usage.FreshUntil, usage.DisplayFreshUntil = freshnessDeadlineText(basis, now, usage.shortFreshness())
 	if f := usage.StatuslineFallback; f != nil {
 		fallback := *f
-		fallback.FreshUntil, fallback.DisplayFreshUntil = freshnessDeadlines(f.ObservedAt, now, false)
+		fallback.FreshUntil, fallback.DisplayFreshUntil = freshnessDeadlineText(f.ObservedAt, now, false)
 		usage.StatuslineFallback = &fallback
 	}
 	return &usage
 }
 
+// shortFreshness reports whether the reading's display deadline equals its
+// recheck deadline: an App Server reading, a verified previous reading or a
+// replayed App Server receipt.
+func (u *usageJSON) shortFreshness() bool {
+	return u.Source == constants.UsageSourceAppServer || u.PreviousVerified ||
+		u.Observation != nil && u.Observation.AppServerReceivedAt != ""
+}
+
 // freshnessDeadlines returns the recheck and display deadlines for a reading
 // whose freshness time is basis. An unknown or future basis has neither.
-func freshnessDeadlines(basis, now time.Time, short bool) (fresh, display string) {
+func freshnessDeadlines(basis, now time.Time, short bool) (fresh, display time.Time) {
 	if basis.IsZero() || basis.After(now) {
-		return "", ""
+		return time.Time{}, time.Time{}
 	}
 	displayFor := quotaDisplayFreshness
 	if short {
 		displayFor = usageReadingTTL
 	}
-	return basis.Add(usageReadingTTL).UTC().Format(time.RFC3339Nano), basis.Add(displayFor).UTC().Format(time.RFC3339Nano)
+	return basis.Add(usageReadingTTL), basis.Add(displayFor)
+}
+
+func freshnessDeadlineText(basis, now time.Time, short bool) (fresh, display string) {
+	freshAt, displayAt := freshnessDeadlines(basis, now, short)
+	if freshAt.IsZero() {
+		return "", ""
+	}
+	return freshAt.UTC().Format(time.RFC3339Nano), displayAt.UTC().Format(time.RFC3339Nano)
+}
+
+// previousReading reports whether a window observed at basis is shown as a
+// previous reading at now under the freshness deadlines: a window with a
+// future reset from its display deadline, any other from its recheck deadline.
+// An unknown or future basis is previous.
+func previousReading(window usagelimit.Window, basis, now time.Time, short bool) bool {
+	fresh, display := freshnessDeadlines(basis, now, short)
+	if fresh.IsZero() {
+		return true
+	}
+	if window.ResetsAt.After(now) {
+		return !now.Before(display)
+	}
+	return !now.Before(fresh)
 }
 
 func parseJSONTime(value string) time.Time {

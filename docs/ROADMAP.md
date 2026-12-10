@@ -41,9 +41,10 @@ stage 3 of the docs scan, filed below.
    store writes, selection and session adoption distinct in the shared operation
    reports. Confirm that launch routes sharing a verified store show one
    sign-in deadline and that independent deadlines are available in details.
-3. Keep attributed quota history through a verified re-login and confirm that
-   a different account or organization under the same label starts a separate
-   history. Compare the chart and forecast before and after renewal. Check the
+3. Keep [attributed quota history](PRODUCT.md#target-behavior-for-account-quota-refresh)
+   through a verified re-login. Compare the chart and forecast before and
+   after renewal. Cover a different account or organization under the same
+   label, a changed quota scope and a reset boundary. Check the
    remaining [launch candidate cases](PRODUCT.md#quota-candidates-for-the-next-launch).
    The CLI and Native use shared candidate evidence, and the
    [even-use detail guide](../desktop/DESIGN.md#even-use-guide-in-quota-details)

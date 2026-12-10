@@ -366,8 +366,7 @@ Native chart uses the CLI's projection.
   If silent verification is unavailable, offer the explicit browser flow.
   Show one sign-in deadline for an account whose launch routes share a
   verified store. Show separate stores and their deadlines in the details when
-  independent logins are required. Present credential save and confirmed
-  session adoption as separate stages in the operation result.
+  independent logins are required.
 - Make `kae relogin` and the overview action choose the effective account and
   store when they are unambiguous. An explicit account targets that account.
   Present the target before a change when the caller must choose among several

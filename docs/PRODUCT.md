@@ -306,8 +306,8 @@ Keep the Overview rows compact. See the [Native detail design](../desktop/DESIGN
 ### Quota candidates for the next launch
 
 - Evaluate Codex on the weekly window alone when a fresh, attributed reading
-  supplies that window and omits the five-hour window. When the reading reports
-  both windows, use both. An elapsed five-hour window in the reading requires a
+  supplies that window and has no verified five-hour window. When the reading
+  supplies both windows, use both. An elapsed five-hour window in the reading requires a
   new observation. Claude requires both windows. Conflicting or stale evidence
   leaves eligibility unconfirmed.
 - Reuse the evidence behind `kae quota pick --explain` in CLI and Overview.

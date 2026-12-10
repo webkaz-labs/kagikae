@@ -3338,7 +3338,8 @@ Codex requires the weekly window. It also requires the five-hour window when
 the account's current reading includes it. An elapsed five-hour window in
 that reading still requires a new observation. With a fresh weekly-only
 reading the advice reports `required_windows: ["seven_day"]`. This describes
-the evidence used for the advice. The App Server protocol represents
+the evidence used for the advice. A malformed five-hour reading rejected by
+the adapter provides no verified window. The App Server protocol represents
 `primary` and `secondary` as optional windows
 ([Codex 0.174.0 protocol](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/protocol/src/protocol.rs),
 [backend mapping](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/backend-client/src/client.rs)).

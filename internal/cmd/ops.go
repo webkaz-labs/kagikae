@@ -217,8 +217,8 @@ func (app *App) saveActive(updates map[string]string, explicitProfile string) er
 	return app.saveActiveWith(updates, explicitProfile, nil)
 }
 
-// saveActiveWith is saveActive that also makes the edit also, when not nil, in
-// the same state write (the switch's session adoption receipts).
+// saveActiveWith is saveActive that also applies also, when not nil, in the
+// same state write (the switch's session adoption receipts).
 func (app *App) saveActiveWith(updates map[string]string, explicitProfile string, also func(*state.State)) error {
 	_, err := app.mutateState(func(st *state.State) {
 		if also != nil {

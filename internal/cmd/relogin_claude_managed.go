@@ -26,13 +26,12 @@ const (
 type claudeNativeLoginStage func(context.Context, string, adapter.Env, string, func(context.Context, string) error) (claudeadapter.BrowserLoginIdentity, func(context.Context) error, error)
 
 type managedClaudeReloginReport struct {
-	SchemaVersion int    `json:"schema_version"`
-	Tool          string `json:"tool"`
-	Account       string `json:"account"`
-	Scope         string `json:"scope"`
-	Status        string `json:"status"`
-	// Rejected accompanies a relogin_needed renewal; see claudeRenewalRejection.
-	Rejected *claudeRenewalRejection `json:"managed_renewal_rejected,omitempty"`
+	SchemaVersion int                     `json:"schema_version"`
+	Tool          string                  `json:"tool"`
+	Account       string                  `json:"account"`
+	Scope         string                  `json:"scope"`
+	Status        string                  `json:"status"`
+	Rejected      *claudeRenewalRejection `json:"managed_renewal_rejected,omitempty"`
 }
 
 func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name, scope string, stage claudeNativeLoginStage) int {

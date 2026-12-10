@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -199,15 +200,24 @@ func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, ho
 		return false, errBrowserLogin
 	}
 	status, finished, err := claudeAuthStatus(ctx, binary, work, child, leases, true)
-	keepWork = !finished
-	if err != nil {
-		return true, ErrNativeConfigRenewalUnverified
-	}
-	if _, err := parseOfficialQuotaLogin(status, home, false); err != nil || !stillSelected() {
-		return true, ErrNativeConfigRenewalUnverified
-	}
-	if !finished {
+	running := errors.Is(err, runner.ErrOwnedGroupStillRunning) || err == nil && !finished
+	keepWork = running
+	switch {
+	case errors.Is(err, runner.ErrOwnedGroupStillRunning):
 		return true, ErrNativeConfigRenewalUnfinished
+	case err != nil:
+		return true, ErrNativeConfigRenewalUnverified
+	}
+	if _, err := parseOfficialQuotaLogin(status, home, false); err != nil {
+		return true, ErrNativeConfigRenewalUnverified
+	}
+	// The attempt's time usually ends here, so this precedes the
+	// context-sensitive selection check.
+	if running {
+		return true, ErrNativeConfigRenewalUnfinished
+	}
+	if !stillSelected() {
+		return true, ErrNativeConfigRenewalUnverified
 	}
 	return true, nil
 }

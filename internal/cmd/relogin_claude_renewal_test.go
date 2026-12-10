@@ -234,6 +234,12 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				deadline = app.Now().Add(time.Hour)
 			}
 			selected := payload("fixture-original-access", refresh, deadline)
+			// A rejection records the sign-in deadline read before the attempt.
+			loginEnds := app.Now().Add(30 * 24 * time.Hour).UTC().Truncate(time.Millisecond)
+			if tc.name == "provider rejects the grant" || tc.name == "scheduled rejection" {
+				selected = fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":"fixture-original-access","refreshToken":%q,"expiresAt":%d,"refreshTokenExpiresAt":%d,"scopes":["user:profile","user:inference","user:sessions:claude_code"]}}`,
+					refresh, deadline.UnixMilli(), loginEnds.UnixMilli())
+			}
 			service := fmt.Sprintf("Claude Code-credentials-%x", sha256.Sum256([]byte(home)))[:len("Claude Code-credentials-")+8]
 			swapAfterCursor := tc.name == "scheduled alias changes after cursor selection"
 			configuredLegacyGrant := tc.name == "configured legacy grant under alias" ||
@@ -541,6 +547,9 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				write(fallback, "{}")
 			}
 			selectedBefore := bytes.Clone(selected)
+			// The attempt's time ending is what stops kae waiting for a client.
+			attempt, endAttempt := context.WithCancel(t.Context())
+			defer endAttempt()
 			var retainedLease *os.File
 			saved, leased := runner.RunOwnedStdioGroup, runner.RunLeasedStdioToCompletion
 			t.Cleanup(func() {
@@ -614,7 +623,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 						conflictingClaudeWatch(t, app)
 						output = io.MultiReader(strings.NewReader(status), iotest.ErrReader(context.DeadlineExceeded))
 					case "client still running when kae stops waiting":
-						output = io.MultiReader(strings.NewReader(status), iotest.ErrReader(os.ErrClosed))
+						output = io.MultiReader(strings.NewReader(status), attemptEnds{ctx: ctx, end: endAttempt})
 					case "client leaves the item unchanged":
 					case "provider rejects the grant", "scheduled rejection":
 						selected = []byte(`{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"scopes":["user:profile","user:inference","user:sessions:claude_code"]}}`)
@@ -791,7 +800,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 						t.Fatalf("Claude watch did not rotate one account per tick: %+v", reports)
 					}
 				}
-				wantRejection := &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), IdentityDigest: digest}
+				wantRejection := &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), LoginEndsAt: loginEnds, IdentityDigest: digest}
 				if tc.name != "scheduled rejection" {
 					wantRejection = nil
 				}
@@ -820,7 +829,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			}
 			run := func() (int, string) {
 				return captureStdout(t, func() int {
-					return cmdRelogin(t.Context(), args, func(string) *App { return app })
+					return cmdRelogin(attempt, args, func(string) *App { return app })
 				})
 			}
 			code, report := run()
@@ -899,7 +908,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				var decoded managedClaudeReloginReport
 				want := managedClaudeReloginReport{1, "claude", name, "shared-config", tc.status, nil}
 				if tc.status == constants.ReloginWatchReloginNeeded {
-					want.Rejected = &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), IdentityDigest: digest}
+					want.Rejected = &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), LoginEndsAt: loginEnds, IdentityDigest: digest}
 				}
 				if err := json.Unmarshal([]byte(report), &decoded); err != nil || decoded.Rejected == nil != (want.Rejected == nil) ||
 					decoded.Rejected != nil && *decoded.Rejected != *want.Rejected {
@@ -1037,4 +1046,17 @@ func mustClaudeRenewalMkdir(t *testing.T, dir string) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// attemptEnds is a client's output that stays open until the attempt's time
+// ends, which closes it.
+type attemptEnds struct {
+	ctx context.Context
+	end context.CancelFunc
+}
+
+func (r attemptEnds) Read([]byte) (int, error) {
+	r.end()
+	<-r.ctx.Done()
+	return 0, os.ErrClosed
 }

@@ -1771,10 +1771,10 @@ Kae holds shared runtime, account and native leases, so open managed sessions
 and launches continue, and gives the detached writer guard copies of them.
 Once the client starts, the guard lets it run for up to one minute, the age
 after which Claude Code abandons a renewal lock, even when kae stops waiting or
-exits. Kae stops waiting when the client exits or the attempt's time ends, then
-reads the item. A replacement pair with a later access expiry, whose grant and
-local identity still match the registration, reports `refreshed`. An
-unchanged item, or a client still running, reports retry-later. When the
+exits. Kae stops waiting when the client exits, then reads the item. A
+replacement pair with a later access expiry, whose grant and local identity
+still match the registration, reports `refreshed`. An unchanged item, or a
+client still running when the attempt's time ends, reports retry-later. When the
 provider rejects the grant, Claude Code empties the stored token pair; kae then
 reports `relogin_needed` without writing the store, leaves the new sign-in to
 the browser path, and records the access expiry, sign-in deadline and identity

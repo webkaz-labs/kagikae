@@ -34,7 +34,7 @@ func runScheduledClaudeReloginWatch(ctx context.Context, app *App, ticks <-chan 
 }
 
 // maintenanceAllowed must verify the worker binding and Claude-wide consent.
-// Account consent is checked separately at dispatch and exchange.
+// Account consent is checked separately at dispatch and before Claude Code starts.
 func (app *App) scheduledClaudeWatchPass(ctx context.Context,
 	maintenanceAllowed func(context.Context) bool, consented func(context.Context, string) bool,
 ) (reloginWatchReport, error) {

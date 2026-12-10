@@ -89,9 +89,9 @@ while [ ! -e release ]; do sleep 0.05; done
 	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	deadline, err := nativeConfigLoginDeadline(t.Context(), binary, dir, dir, []string{"PATH=/usr/bin:/bin"})
-	if err != nil || !deadline.Reported {
-		t.Fatalf("deadline %+v, err %v", deadline, err)
+	deadline, finished, err := nativeConfigLoginDeadline(t.Context(), binary, dir, dir, []string{"PATH=/usr/bin:/bin"})
+	if err != nil || !deadline.Reported || finished {
+		t.Fatalf("deadline %+v, finished %v, err %v", deadline, finished, err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "release"), nil, 0o600); err != nil {
 		t.Fatal(err)

@@ -386,6 +386,8 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 	st, stErr := app.loadState()
 	active := activeOf(st, stErr)
 	accounts, err := account.List(app.Paths.AccountsDir())
+	observationCtx, cancelObservation := context.WithTimeout(ctx, app.residentProbeLimit())
+	defer cancelObservation()
 	if err == nil {
 		for _, acc := range accounts {
 			if toolFilter != "" && acc.Tool != toolFilter {
@@ -403,7 +405,7 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 			switch cred.State {
 			case constants.CredentialStale:
 				detail := staleCredentialDetail(info, acc.Tool, acc.Name, isActive(active, acc))
-				if stErr == nil && app.managedLaunchesUsable(ctx, acc, st.Synced, now) {
+				if stErr == nil && app.managedLaunchesUsable(ctx, observationCtx, acc, st.Synced, now) {
 					detail = msgf("%s; %s", detail, msgf("managed launches through kae run %s %s still work: they use the account's managed login", acc.Tool, acc.Name))
 				}
 				checks = append(checks, adapter.Check{
@@ -435,12 +437,10 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 // selected managed login rather than its saved login, and that login is not
 // past a dated deadline. Its re-login warning follows the same store and
 // deadline (docs/CLI.md § kae quota Semantics).
-func (app *App) managedLaunchesUsable(ctx context.Context, acc account.Account, isolated map[string]string, now time.Time) bool {
-	if reloginWarningStore(acc.Tool, acc.Name, app.claudeSharedLoginAt(ctx, acc, now), isolated) != constants.ReloginWarningStoreManaged {
-		return false
-	}
-	managed := app.readClaudeLoginObservation(ctx, acc, now)
-	return quotaDecisionCredential(credentialState{}, constants.ReloginWarningStoreManaged, managed, now).State != constants.CredentialStale
+func (app *App) managedLaunchesUsable(ctx, observationCtx context.Context, acc account.Account, isolated map[string]string, now time.Time) bool {
+	store, managed := app.managedLoginCredential(ctx, observationCtx, acc, now, isolated)
+	return store == constants.ReloginWarningStoreManaged &&
+		quotaDecisionCredential(credentialState{}, store, managed, now).State != constants.CredentialStale
 }
 
 // activeOrphanChecks reports a tool whose recorded active account kae cannot

@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"context"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -15,6 +17,19 @@ func reloginWarningStore(tool, name string, sharedLoginAt time.Time, isolated ma
 		return constants.ReloginWarningStoreManaged
 	}
 	return constants.ReloginWarningStoreSaved
+}
+
+// managedLoginCredential names the store that decides acc's re-login warning
+// and, for a managed_login store, reads the selected managed login's
+// observation under observationCtx. The check finishes after now, so its time
+// is compared with the clock after the check, as ls and watch do.
+func (app *App) managedLoginCredential(ctx, observationCtx context.Context, acc account.Account, now time.Time, isolated map[string]string) (string, *claudeLoginObservation) {
+	store := reloginWarningStore(acc.Tool, acc.Name, app.claudeSharedLoginAt(ctx, acc, now), isolated)
+	if store != constants.ReloginWarningStoreManaged {
+		return store, nil
+	}
+	managed := app.readClaudeLoginObservation(observationCtx, acc, now)
+	return store, managed.forReport(app.Now().UTC(), false)
 }
 
 // quotaDecisionCredential is the credential health that decides whether a quota

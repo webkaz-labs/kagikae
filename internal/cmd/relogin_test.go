@@ -370,11 +370,12 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 				t.Fatal(err)
 			}
 			stubOrdinaryClaudeReadback(t, "fixture-owner")
+			loginUser, loginOrg, loginToken := tc.credentialUser, tc.credentialOrg, refreshedToken
 			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-				ids := fmt.Sprintf(`,"accountUuid":%q,"organizationUuid":%q`, tc.credentialUser, tc.credentialOrg)
+				ids := fmt.Sprintf(`,"accountUuid":%q,"organizationUuid":%q`, loginUser, loginOrg)
 				writeFile(t, credFile, fmt.Sprintf(`{"claudeAiOauth":{"scopes":["user:inference","user:profile","user:sessions:claude_code"],"accessToken":%q,"refreshToken":"rt-continued",`+
 					`"expiresAt":%d,"refreshTokenExpiresAt":%d,"subscriptionType":"max"%s}}`,
-					refreshedToken, time.Now().Add(2*time.Hour).UnixMilli(), time.Now().Add(27*24*time.Hour).UnixMilli(), ids))
+					loginToken, time.Now().Add(2*time.Hour).UnixMilli(), time.Now().Add(27*24*time.Hour).UnixMilli(), ids))
 				if tc.dropProfile {
 					writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), "{}")
 				}
@@ -414,6 +415,19 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 			current, _, err := account.Load(dir)
 			if err != nil || !current.CapturedAt.After(replaced.CapturedAt) {
 				t.Fatalf("the re-login did not capture a new generation: %+v %v", current, err)
+			}
+			if tc.dropProfile {
+				loginUser, loginOrg, loginToken = "side-uuid", "org-2", "fixture-foreign-login"
+				code, out, stderr = captureBoth(t, func() int {
+					return CmdRelogin(t.Context(), append(args, "--json"))
+				})
+				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+				live := readFile(t, credFile)
+				if !strings.Contains(out, constants.ReloginReasonOwnershipMismatch) ||
+					!strings.Contains(live, refreshedToken) || strings.Contains(live, loginToken) ||
+					!strings.Contains(live, "main-uuid") || strings.Contains(live, "side-uuid") {
+					t.Fatal("a second re-login without a live profile must reject the foreign account and restore the previous credential")
+				}
 			}
 			app.Now = func() time.Time { return time.Now() }
 			report, err := app.quotaAccountHistory(constants.ToolClaude, "main")

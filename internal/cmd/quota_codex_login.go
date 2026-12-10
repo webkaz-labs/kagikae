@@ -18,9 +18,10 @@ import (
 const codexAppServerQuotaScope = "kae:codex-app-server"
 
 type managedCodexQuotaReading struct {
-	generation string
-	lastCheck  time.Time
-	view       usageView
+	generation  string
+	lastCheck   time.Time
+	view        usageView
+	retryFailed bool
 	// forecasts were computed when view's response was admitted.
 	forecasts []usagelimit.Forecast
 }
@@ -43,7 +44,7 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, repl
 		return
 	}
 	fileUnverified := row.State == constants.QuotaUnavailable && row.liveFileFailure == quotaLiveFileUnverified
-	sampled := !replay && !fileUnverified
+	sampled := !replay && !fileUnverified && !r.retryFailed
 	if sampled {
 		view.retainElapsedCodexWindows(row.Tool, r.view.Windows, now)
 		row.State = constants.QuotaSampled
@@ -220,8 +221,9 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 		}
 		if row.managedQuotaAttempted && !clockReversed && !received.Before(capturedAt) {
 			receipt := newManagedCodexReceipt(capturedAt, received, quota)
-			if !receipt.ReceivedAt.IsZero() {
-				prior.forecasts = nil
+			prior.retryFailed = receipt.ReceivedAt.IsZero()
+			prior.forecasts = nil
+			if !prior.retryFailed {
 				prior.view = usageView{
 					Source: constants.UsageSourceAppServer, ObservedAt: received,
 					ResponseAt: received, Delivery: constants.UsageDeliveryRemoteResponse, Windows: receipt.Windows,

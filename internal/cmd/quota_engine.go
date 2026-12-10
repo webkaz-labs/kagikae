@@ -177,9 +177,11 @@ func newQuotaCollectorWithHistory(app *App, history []quotaHistorySample) *quota
 	canSeed := map[toolAccount]bool{}
 	appServerSeed := map[toolAccount]bool{}
 	for _, sample := range history {
-		canSeed[toolAccount{sample.Tool, sample.Account}] = true
-		if sample.canSeedCodexAppServer() {
-			appServerSeed[toolAccount{sample.Tool, sample.Account}] = true
+		key := toolAccount{sample.Tool, sample.Account}
+		if sample.CodexSource == "" {
+			canSeed[key] = true
+		} else if sample.canSeedCodexAppServer() {
+			appServerSeed[key] = true
 		}
 	}
 	return &quotaCollector{
@@ -1054,7 +1056,7 @@ func (c *quotaCollector) restoreSavedQuotaResponse(key toolAccount, series *quot
 	}
 	recordedWindows := make(map[quotaWindowKey]bool, len(entry.Windows))
 	for _, point := range c.history {
-		if point.Tool == key.tool && point.Account == key.account && point.At.Equal(responseAt) {
+		if point.Tool == key.tool && point.Account == key.account && point.CodexSource == "" && point.At.Equal(responseAt) {
 			window := quotaWindowKey{point.Window.ID, point.Window.Minutes}
 			if recordedWindows[window] {
 				return quotaSampledRow{}, false

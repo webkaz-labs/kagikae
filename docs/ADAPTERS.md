@@ -190,6 +190,23 @@ effectively never stale and a switched token would leave the previous account's
 identity on screen indefinitely (measured on Claude Code 2.1.220; supersedes the
 2026-06-14 unconditional-self-heal finding — docs/SCOPE-MODEL.md §6).
 
+**The credential names its own account.** After a successful official
+`claude auth login --claudeai`, stock Claude Code 2.1.339 saved
+`accountUuid` and `organizationUuid` inside `claudeAiOauth`, beside the new
+grant and its `scopes`. This held whether the identity came from the profile
+response or, when that request failed, from the token response. When neither
+supplied an account, the saved grant had no identifiers and `/oauthAccount`
+was removed. A cached `/oauthAccount` can therefore name another account than
+the credential beside it, while these identifiers are written with the grant
+itself. A credential saved before the sign-in learned an account, or by a
+version that omits them, has none. `ParseOAuthCredentialAttribution` reads the
+pair and the scopes from the bare or wrapped payload. Quota history uses them as
+its only proof of a continued account ([DATA-MODEL.md](DATA-MODEL.md)
+§ Quota history). The trial used a confined loopback provider, fictional
+credentials, a refresh-token login and the file store. The browser
+authorization-code route, the real provider's responses and the Keychain store
+remain unverified.
+
 Two consequences of the TTL that are easy to misread as an upstream change:
 
 - **A switched identity's lifetime is its snapshot's.** kae applies the

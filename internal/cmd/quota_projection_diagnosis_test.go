@@ -125,3 +125,22 @@ func TestRefreshProjectionCarriesUnverifiedFileLogin(t *testing.T) {
 		t.Fatalf("file-login diagnosis not carried: %+v", got)
 	}
 }
+
+func TestScheduledDiagnosisCarriedOnlyByTheJSONNormalOverview(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mode   quotaFlags
+		format string
+		want   bool
+	}{
+		{name: "JSON normal overview", mode: quotaFlags{includeLocalUsage: true}, format: formatJSON, want: true},
+		{name: "human overview", mode: quotaFlags{includeLocalUsage: true}, format: formatText},
+		{name: "shared-file trial", mode: quotaFlags{includeLocalUsage: true, codexSharedFile: "main"}, format: formatJSON},
+		{name: "live-file trial", mode: quotaFlags{includeLocalUsage: true, codexLiveFile: true}, format: formatJSON},
+		{name: "provider-only watch", format: formatJSON},
+	} {
+		if got := carriesScheduledDiagnosis(tc.mode, tc.format); got != tc.want {
+			t.Errorf("%s: carries = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

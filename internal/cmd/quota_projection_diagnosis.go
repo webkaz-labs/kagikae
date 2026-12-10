@@ -54,6 +54,13 @@ func carryScheduledDiagnosis(scheduled quotaSnapshot, report *quotaSnapshot) {
 	}
 }
 
+// carriesScheduledDiagnosis reports whether a watch carries the diagnosis.
+// Only the JSON normal overview does: human output prints the projection as
+// read, and the Codex file trials verify their own login.
+func carriesScheduledDiagnosis(mode quotaFlags, format string) bool {
+	return mode.includeLocalUsage && !mode.codexLiveFile && mode.codexSharedFile == "" && format == formatJSON
+}
+
 // quotaRowSnapshotAt is the complete scheduled snapshot that supplied a row.
 func quotaRowSnapshotAt(row quotaAccount, snapshot quotaSnapshot) time.Time {
 	if at := parseJSONTime(row.SampledSnapshotAt); !at.IsZero() {

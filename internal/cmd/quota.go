@@ -349,11 +349,10 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		return report, nil
 	}
 	var project func() (quotaSnapshot, error)
-	// scheduled is a copy of the last complete scheduled snapshot as published.
+	// scheduled is a copy of the last complete scheduled snapshot, taken
+	// after collection and before later publications can rewrite its rows.
 	var scheduled quotaSnapshot
-	// Only the JSON normal overview carries the diagnosis: human output prints
-	// the projection as read, and the file trials verify their own login.
-	carryDiagnosis := normalOverview && opts.Format == formatJSON
+	carryDiagnosis := carriesScheduledDiagnosis(mode, opts.Format)
 	if refresh != nil {
 		collector.owners = new(sharedUsageOwners)
 		collector.retained = map[toolAccount]quotaSampledRow{}

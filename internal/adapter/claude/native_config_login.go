@@ -93,17 +93,20 @@ func ObserveDefaultLoginDeadline(ctx context.Context, binary string, env adapter
 	if env.GOOS != "darwin" || !filepath.IsAbs(binary) || !filepath.IsAbs(env.Home) {
 		return LoginDeadline{}, errBrowserLogin
 	}
-	work, err := os.MkdirTemp("", "kae-claude-ordinary-status-")
+	work, err := newClaudeWork(ordinaryStatusWorkPrefix)
 	if err != nil {
 		return LoginDeadline{}, errBrowserLogin
 	}
-	defer os.RemoveAll(work)
 	child := appendClaudeSessionEnv([]string{
 		"HOME=" + env.Home, "PATH=/usr/bin:/bin", "LANG=en_US.UTF-8",
 		"DISABLE_TELEMETRY=1", "DISABLE_ERROR_REPORTING=1", "DISABLE_AUTOUPDATER=1",
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
 	}, env)
-	deadline, _, err := nativeConfigLoginDeadline(ctx, binary, work, filepath.Join(env.Home, ".claude"), child)
+	deadline, running, err := nativeConfigLoginDeadline(ctx, binary, work, filepath.Join(env.Home, ".claude"), child)
+	// A client still running keeps its work directory; a later check removes it once stale.
+	if !running {
+		os.RemoveAll(work)
+	}
 	return deadline, err
 }
 
@@ -202,8 +205,8 @@ func appendClaudeSessionEnv(child []string, env adapter.Env) []string {
 // checkNativeConfigLogin reports runner.ErrOwnedGroupStillRunning while the
 // client may still write the staged directory.
 func checkNativeConfigLogin(ctx context.Context, binary, work, home string, child []string) error {
-	deadline, finished, err := nativeConfigLoginDeadline(ctx, binary, work, home, child)
-	if err == nil && !finished {
+	deadline, running, err := nativeConfigLoginDeadline(ctx, binary, work, home, child)
+	if running {
 		return runner.ErrOwnedGroupStillRunning
 	}
 	if err == nil && !deadline.Latest.IsZero() && !deadline.Latest.After(time.Now()) {
@@ -212,21 +215,22 @@ func checkNativeConfigLogin(ctx context.Context, binary, work, home string, chil
 	return err
 }
 
-// nativeConfigLoginDeadline returns once the status JSON arrives; finished
-// reports that the client had exited by then.
-func nativeConfigLoginDeadline(ctx context.Context, binary, work, home string, child []string) (LoginDeadline, bool, error) {
+// nativeConfigLoginDeadline returns once the status JSON arrives. running
+// reports that the client may still write work and home, whatever the error.
+func nativeConfigLoginDeadline(ctx context.Context, binary, work, home string, child []string) (deadline LoginDeadline, running bool, err error) {
 	ctx, stop := context.WithTimeout(ctx, 8*time.Second)
 	defer stop()
 	if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
 		return LoginDeadline{}, false, err
 	}
 	// A renewal this status check starts runs to completion under its guard.
-	status, finished, err := claudeAuthStatus(ctx, binary, work, child, nil, false)
+	status, finished, err := claudeAuthStatus(ctx, binary, work, child)
+	running = claudeClientRunning(finished, err)
 	if err != nil {
-		return LoginDeadline{}, false, err
+		return LoginDeadline{}, running, err
 	}
-	deadline, err := parseOfficialQuotaLogin(status, home, true)
-	return deadline, finished, err
+	deadline, err = parseOfficialQuotaLogin(status, home, true)
+	return deadline, running, err
 }
 
 // StageNativeConfigLogin signs Claude into an empty private directory at its

@@ -269,10 +269,9 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 				t.Fatal(err)
 			}
 			binary := filepath.Join(t.TempDir(), "claude")
-			previous := runner.RunOwnedStdioGroup
-			t.Cleanup(func() { runner.RunOwnedStdioGroup = previous })
-			routeClaudeStatusThrough(t, &runner.RunOwnedStdioGroup)
-			runner.RunOwnedStdioGroup = func(_ context.Context, name, dir string, env, args []string,
+			previous := runner.RunLeasedStdioToCompletion
+			t.Cleanup(func() { runner.RunLeasedStdioToCompletion = previous })
+			runner.RunLeasedStdioToCompletion = claudeGuardedFake(t, func(_ context.Context, name, dir string, env, args []string,
 				exchange func(io.WriteCloser, io.Reader) error,
 			) error {
 				if name != binary || dir != nativeHome || !slices.Equal(args, []string{"auth", "status", "--json"}) ||
@@ -284,7 +283,7 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 				defer reader.Close()
 				defer writer.Close()
 				return exchange(writer, strings.NewReader(string(status)))
-			}
+			})
 			app.Env.LookPath = func(name string) (string, error) {
 				if tc.securityShim && name == "security" {
 					return "/fixture/security", nil

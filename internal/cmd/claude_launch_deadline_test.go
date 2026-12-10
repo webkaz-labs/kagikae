@@ -102,16 +102,15 @@ func TestRunClaudeLaunchDeadline(t *testing.T) {
 				}
 				return revision, nil
 			}
-			oldRun, oldStatus := runner.RunWithEnv, runner.RunOwnedStdioGroup
-			t.Cleanup(func() { runner.RunWithEnv, runner.RunOwnedStdioGroup = oldRun, oldStatus })
+			oldRun, oldStatus := runner.RunWithEnv, runner.RunLeasedStdioToCompletion
+			t.Cleanup(func() { runner.RunWithEnv, runner.RunLeasedStdioToCompletion = oldRun, oldStatus })
 			runner.RunWithEnv = func(_ context.Context, _ []string, binary string, args ...string) (string, string, int) {
 				if binary != "/usr/bin/security" || !slices.Equal(args, []string{"find-generic-password", "-s", claude.NativeConfigKeychainNamespace(home), "-a", "claude-code-user"}) {
 					t.Fatalf("unexpected local credential check: %s %v", binary, args)
 				}
 				return "", "", 0
 			}
-			routeClaudeStatusThrough(t, &runner.RunOwnedStdioGroup)
-			runner.RunOwnedStdioGroup = func(_ context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+			runner.RunLeasedStdioToCompletion = claudeGuardedFake(t, func(_ context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
 				checks++
 				if binary != "/fixture/claude" || dir != home || !slices.Equal(args, []string{"auth", "status", "--json"}) ||
 					!slices.Contains(env, "CLAUDE_CONFIG_DIR="+home) {
@@ -140,7 +139,7 @@ func TestRunClaudeLaunchDeadline(t *testing.T) {
 					t.Fatal(err)
 				}
 				return exchange(writer, bytes.NewReader(raw))
-			}
+			})
 			withInteractive(t, func(_ context.Context, env []string, binary string, _ ...string) (int, error) {
 				launches++
 				if binary != "/fixture/claude" || !slices.Contains(env, "CLAUDE_CONFIG_DIR="+home) {

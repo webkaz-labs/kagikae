@@ -165,6 +165,7 @@ func TestStageNativeConfigLogin(t *testing.T) {
 		preexistingFile  bool
 		preexistingItem  bool
 		writerStillAlive bool
+		statusRunning    bool
 		wantOpen         bool
 		wantCleanup      bool
 		wantErr          error
@@ -177,6 +178,7 @@ func TestStageNativeConfigLogin(t *testing.T) {
 		{name: "existing keychain item", preexistingItem: true, wantErr: errBrowserLogin},
 		{name: "incomplete identity", loginMode: "partial", wantOpen: true, wantCleanup: true, wantErr: errBrowserLogin},
 		{name: "writer not stopped", writerStillAlive: true, wantCleanup: true, wantErr: ErrBrowserLoginCleanup},
+		{name: "status client still running", loginMode: "keychain", statusRunning: true, wantOpen: true, wantCleanup: true, wantErr: ErrBrowserLoginCleanup},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root, err := filepath.EvalSymlinks(t.TempDir())
@@ -245,6 +247,9 @@ esac
 					return orig(ctx, binary, dir, env, args, exchange)
 				}
 			}
+			if tc.statusRunning {
+				statusClientKeepsRunning(t)
+			}
 			sum := sha256.Sum256([]byte(home))
 			service := fmt.Sprintf("Claude Code-credentials-%x", sum[:4])
 			checkArgs := func(verb string) {
@@ -293,11 +298,16 @@ esac
 				if cleanup == nil {
 					return
 				}
-				if tc.writerStillAlive {
+				if tc.writerStillAlive || tc.statusRunning {
 					if err := cleanup(t.Context()); !errors.Is(err, ErrBrowserLoginCleanup) {
 						t.Fatalf("cleanup after unconfirmed writer termination: %v", err)
 					}
 					checkArgs("find-generic-password")
+					// The client may still write both directories.
+					work, err := filepath.Glob(filepath.Join(root, "kae-claude-native-browser-*"))
+					if _, homeErr := os.Stat(home); err != nil || len(work) != 1 || homeErr != nil {
+						t.Fatalf("a running client's directories were removed: %v, %v", work, homeErr)
+					}
 					return
 				}
 				if err := cleanup(t.Context()); err != nil {

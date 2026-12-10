@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
@@ -28,13 +27,10 @@ type officialClaudeQuotaWindow struct {
 }
 
 func runOfficialClaudeQuota(ctx context.Context, app *App, opts commonOpts) int {
-	work, err := os.MkdirTemp("", "kae-claude-quota-")
-	if err != nil {
-		return finish(opts, errf(constants.ExitError, "could not create a temporary directory for the Claude quota check").withReason(constants.QuotaClaudeSetupFailed))
-	}
-	defer os.RemoveAll(work)
-	windows, err := (claude.Claude{}).ReadOfficialQuota(ctx, app.Env, work)
+	windows, err := (claude.Claude{}).ReadOfficialQuota(ctx, app.Env)
 	switch {
+	case errors.Is(err, claude.ErrQuotaSetupFailed):
+		return finish(opts, &cmdError{exit: constants.ExitError, msg: claude.ErrQuotaSetupFailed, reason: constants.QuotaClaudeSetupFailed})
 	case errors.Is(err, claude.ErrQuotaClientUnavailable):
 		return finish(opts, &cmdError{exit: constants.ExitError, msg: claude.ErrQuotaClientUnavailable, reason: constants.QuotaClaudeClientUnavailable})
 	case errors.Is(err, claude.ErrQuotaVersionUnsupported):

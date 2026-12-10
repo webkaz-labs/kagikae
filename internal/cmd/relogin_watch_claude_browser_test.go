@@ -210,8 +210,8 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 			case "authentication override":
 				writeFile(t, filepath.Join(home, "settings.json"), `{"env":{"ANTHROPIC_API_KEY":"fixture"}}`)
 			}
-			originalProbe, originalStatus := probeClaudeLoginRevision, runner.RunOwnedStdioGroup
-			t.Cleanup(func() { probeClaudeLoginRevision, runner.RunOwnedStdioGroup = originalProbe, originalStatus })
+			originalProbe, originalStatus := probeClaudeLoginRevision, runner.RunLeasedStdioToCompletion
+			t.Cleanup(func() { probeClaudeLoginRevision, runner.RunLeasedStdioToCompletion = originalProbe, originalStatus })
 			probeClaudeLoginRevision = func(pinned *App, ctx context.Context, configured, name, owner string) (keychain.LoginItemRevision, error) {
 				if tc.wantCalls == 0 || configured != app.Paths.DataDir || name != capture.Name || owner == "" ||
 					owner != pinned.claudeDeadlineOwner(ctx, capture, home) {
@@ -220,8 +220,7 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 				return revision, nil
 			}
 			calls := 0
-			routeClaudeStatusThrough(t, &runner.RunOwnedStdioGroup)
-			runner.RunOwnedStdioGroup = func(ctx context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+			runner.RunLeasedStdioToCompletion = claudeGuardedFake(t, func(ctx context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
 				calls++
 				if binary != "/fixture/claude" || dir != home || !slices.Equal(args, []string{"auth", "status", "--json"}) ||
 					!slices.Contains(env, "CLAUDE_CONFIG_DIR="+home) {
@@ -260,7 +259,7 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 				defer reader.Close()
 				defer writer.Close()
 				return exchange(writer, bytes.NewReader(raw))
-			}
+			})
 			code, stdout, stderr := captureBoth(t, func() int {
 				return exitOf(scheduledClaudeBrowserPass(t.Context(), app, func() bool { return consented }))
 			})

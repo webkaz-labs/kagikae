@@ -91,6 +91,7 @@ func TestVerifyClaudeBrowserLoginRemovesFileStore(t *testing.T) {
 		name, version, mode string
 		cancel              bool
 		missingLogin        bool
+		statusRunning       bool
 		statusDirectory     string
 		wantErr             error
 	}{
@@ -102,11 +103,15 @@ func TestVerifyClaudeBrowserLoginRemovesFileStore(t *testing.T) {
 		{name: "missing reported config directory", version: "2.1.339 (Claude Code)", mode: "600", statusDirectory: "missing", wantErr: errBrowserLogin},
 		{name: "different reported config directory", version: "2.1.339 (Claude Code)", mode: "600", statusDirectory: "other", wantErr: errBrowserLogin},
 		{name: "unprotected store", version: "2.1.339 (Claude Code)", mode: "644", wantErr: errBrowserLogin},
+		{name: "status client still running", version: "2.1.339 (Claude Code)", mode: "600", statusRunning: true, wantErr: ErrBrowserLoginCleanup},
 		{name: "release before the minimum", version: "2.1.338 (Claude Code)", wantErr: ErrBrowserLoginVersion},
 		{name: "earlier verified release", version: "2.1.332 (Claude Code)", wantErr: ErrBrowserLoginVersion},
 		{name: "not a release", version: "2.1 (Claude Code)", wantErr: ErrBrowserLoginVersion},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.statusRunning {
+				statusClientKeepsRunning(t)
+			}
 			dir := t.TempDir()
 			storeMarker := filepath.Join(dir, "store")
 			waitMarker := filepath.Join(dir, "wait-finished")
@@ -178,8 +183,14 @@ esac
 			if readErr != nil {
 				t.Fatal(readErr)
 			}
-			if _, statErr := os.Stat(string(store)); !errors.Is(statErr, os.ErrNotExist) {
-				t.Fatalf("temporary store survived: %v", statErr)
+			// A client that may still write keeps the store for a later cleanup.
+			if _, statErr := os.Stat(string(store)); errors.Is(statErr, os.ErrNotExist) == tc.statusRunning {
+				t.Fatalf("temporary store kept = %v, want %v", statErr == nil, tc.statusRunning)
+			}
+			if tc.statusRunning {
+				if err := os.RemoveAll(string(store)); err != nil {
+					t.Fatal(err)
+				}
 			}
 		})
 	}

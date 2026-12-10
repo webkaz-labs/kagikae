@@ -148,7 +148,8 @@ var ErrNativeConfigRenewalUnverified = l10n.Errorf("could not verify the configu
 // status must name home.
 //
 // started reports that the client was started; from then on the store can
-// change. A nil error means the client's output ended, so it has exited and
+// change. A client still running keeps its work directory, which a later
+// attempt removes once stale. A nil error means the client's output ended, so it has exited and
 // the caller can read the store. leases are shared copies the guard holds
 // while the client runs; the caller must close its copies without explicitly
 // unlocking.
@@ -167,11 +168,10 @@ func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, ho
 	if err != nil || !binaryInfo.Mode().IsRegular() || binaryInfo.Mode().Perm()&0o111 == 0 {
 		return false, errBrowserLogin
 	}
-	work, err := os.MkdirTemp("", "kae-claude-renewal-")
+	work, err := newClaudeWork(nativeRenewalWorkPrefix)
 	if err != nil {
 		return false, errBrowserLogin
 	}
-	// A client still running keeps its temporary directory.
 	keepWork := false
 	defer func() {
 		if !keepWork {
@@ -199,9 +199,11 @@ func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, ho
 	if authorize != nil && (!authorize(ctx) || ctx.Err() != nil) {
 		return false, errBrowserLogin
 	}
-	status, finished, err := claudeAuthStatus(ctx, binary, work, child, leases, true)
-	running := errors.Is(err, runner.ErrOwnedGroupStillRunning) || err == nil && !finished
-	keepWork = running
+	status, finished, err := claudeAuthStatusDrained(ctx, binary, work, child, leases)
+	if errors.Is(err, runner.ErrLeasedStdioNotStarted) {
+		return false, errBrowserLogin
+	}
+	keepWork = claudeClientRunning(finished, err)
 	switch {
 	case errors.Is(err, runner.ErrOwnedGroupStillRunning):
 		return true, ErrNativeConfigRenewalUnfinished
@@ -211,9 +213,9 @@ func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, ho
 	if _, err := parseOfficialQuotaLogin(status, home, false); err != nil {
 		return true, ErrNativeConfigRenewalUnverified
 	}
-	// The attempt's time usually ends here, so this precedes the
-	// context-sensitive selection check.
-	if running {
+	// The attempt's time usually ends while the client runs, so this precedes
+	// the context-sensitive selection check.
+	if keepWork {
 		return true, ErrNativeConfigRenewalUnfinished
 	}
 	if !stillSelected() {

@@ -35,15 +35,14 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 		t.Setenv(key, value)
 	}
 
-	var invocations int
+	var invocations, guarded int
 	var work string
 	var version, resetOverride string
 	var authMethod, provider string
 	var sdk, fail bool
-	original := runner.RunOwnedStdio
-	t.Cleanup(func() { runner.RunOwnedStdio = original })
-	routeClaudeStatusThrough(t, &runner.RunOwnedStdio)
-	runner.RunOwnedStdio = func(ctx context.Context, executable, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+	original, originalGuarded := runner.RunOwnedStdio, runner.RunLeasedStdioToCompletion
+	t.Cleanup(func() { runner.RunOwnedStdio, runner.RunLeasedStdioToCompletion = original, originalGuarded })
+	fake := func(ctx context.Context, executable, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
 		invocations++
 		work = dir
 		if executable != binary || !filepath.IsAbs(work) || work == home {
@@ -124,6 +123,22 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 		}
 		return err
 	}
+	// Only --version, which never renews, may run as an owned child; every
+	// later client may renew the login and must outlive the read.
+	runner.RunOwnedStdio = func(ctx context.Context, executable, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+		if !slices.Equal(args, []string{"--version"}) {
+			t.Fatalf("a client that can renew ran without the completion guard: %v", args)
+		}
+		return fake(ctx, executable, dir, env, args, exchange)
+	}
+	runner.RunLeasedStdioToCompletion = claudeGuardedFake(t, func(ctx context.Context, executable, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+		guarded++
+		// The status check has its own time, apart from the version check's.
+		if ctx.Err() != nil {
+			t.Fatalf("guarded client %v started with an ended context", args)
+		}
+		return fake(ctx, executable, dir, env, args, exchange)
+	})
 
 	for _, tc := range []struct {
 		name, version, authMethod, provider string
@@ -154,7 +169,7 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 		{"temporary directory unavailable", "", "", "", false, false, 0, "", constants.QuotaClaudeSetupFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			version, authMethod, provider, sdk, fail, invocations = tc.version, tc.authMethod, tc.provider, tc.sdk, tc.fail, 0
+			version, authMethod, provider, sdk, fail, invocations, guarded = tc.version, tc.authMethod, tc.provider, tc.sdk, tc.fail, 0, 0
 			resetOverride = tc.resetOverride
 			if tc.invocations == 0 {
 				missing := filepath.Join(home, "private-missing")
@@ -169,6 +184,9 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 			})
 			if invocations != tc.invocations || (code == 0) != (tc.reason == "") {
 				t.Fatalf("exit=%d calls=%d want %d calls", code, invocations, tc.invocations)
+			}
+			if invocations != 0 && guarded != invocations-1 {
+				t.Fatalf("%d of %d clients after --version ran under the completion guard", guarded, invocations-1)
 			}
 			if strings.Contains(stdout+stderr, "private-") {
 				t.Fatal("official quota leaked child data")

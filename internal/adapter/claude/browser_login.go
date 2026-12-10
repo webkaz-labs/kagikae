@@ -99,7 +99,7 @@ esac
 	statusCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
 	// A client still writing the private directory keeps it in place.
-	status, finished, err := claudeAuthStatus(statusCtx, binary, work, child, nil, false)
+	status, finished, err := claudeAuthStatus(statusCtx, binary, work, child)
 	if err != nil {
 		return BrowserLoginIdentity{}, browserLoginProcessError(err)
 	}

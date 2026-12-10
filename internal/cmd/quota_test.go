@@ -327,7 +327,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 		sample(base.Add(20*time.Minute), generation, reset),
 		sample(base.Add(25*time.Minute), generation, reset),
 	}
-	got := recentQuotaSamples(history, key, generation, window, reset, base.Add(30*time.Minute), time.Time{})
+	got := recentQuotaSamples(history, key, generation, nil, window, reset, base.Add(30*time.Minute), time.Time{})
 	if len(got) != 4 || !got[0].At.Equal(base) || !got[3].At.Equal(base.Add(25*time.Minute)) {
 		t.Fatalf("matching continuous history = %+v", got)
 	}
@@ -345,7 +345,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 		{"legacy record has no generation", "", reset, base.Add(30 * time.Minute)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := recentQuotaSamples(history, key, tc.generation, window, tc.deadline, tc.before, time.Time{}); len(got) != 0 {
+			if got := recentQuotaSamples(history, key, tc.generation, nil, window, tc.deadline, tc.before, time.Time{}); len(got) != 0 {
 				t.Fatalf("ineligible history joined a series: %+v", got)
 			}
 		})
@@ -366,7 +366,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			interrupted := append([]quotaHistorySample{tc.barrier}, history...)
-			got := recentQuotaSamples(interrupted, key, generation, window, reset, base.Add(30*time.Minute), time.Time{})
+			got := recentQuotaSamples(interrupted, key, generation, nil, window, reset, base.Add(30*time.Minute), time.Time{})
 			if len(got) != 2 || !got[0].At.Equal(base.Add(20*time.Minute)) || !got[1].At.Equal(base.Add(25*time.Minute)) {
 				t.Fatalf("history crossed a continuity break: %+v", got)
 			}
@@ -389,7 +389,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			points := append([]quotaHistorySample{tc.extra}, history...)
-			if got := recentQuotaSamples(points, key, generation, window, reset, base.Add(30*time.Minute), time.Time{}); len(got) != tc.want {
+			if got := recentQuotaSamples(points, key, generation, nil, window, reset, base.Add(30*time.Minute), time.Time{}); len(got) != tc.want {
 				t.Fatalf("restored %d samples; want %d", len(got), tc.want)
 			}
 		})

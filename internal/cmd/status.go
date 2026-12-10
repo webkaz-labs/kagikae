@@ -329,7 +329,7 @@ func accountItems(st *state.State, captured []account.Account, states map[toolAc
 			Driver:     acc.Driver,
 			Active:     st.Active[acc.Tool] == acc.Name,
 			CapturedAt: acc.CapturedAt.UTC().Format(time.RFC3339),
-			capturedAt: acc.CapturedAt,
+			capturedAt: acc.CapturedAt, quotaLineage: quotaChainGenerations(acc),
 			Credential: cred.State,
 			ReloginBy:  stampOrEmpty(cred.ReloginBy),
 			Usage:      usages[toolAccount{acc.Tool, acc.Name}].report(),
@@ -463,6 +463,7 @@ type accountItem struct {
 	Driver        string `json:"driver"`
 	Active        bool   `json:"active"`
 	capturedAt    time.Time
+	quotaLineage  quotaGenerations
 	forecasts     listingForecasts
 	showQuotaPace bool
 	CapturedAt    string `json:"captured_at"`

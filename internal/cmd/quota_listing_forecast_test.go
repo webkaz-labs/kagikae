@@ -356,7 +356,7 @@ func TestListingUsesMatchingManagedClaudeHistory(t *testing.T) {
 			if (len(labels) != 0) != tc.want {
 				t.Fatalf("managed history labels = %v, want estimate %t", labels, tc.want)
 			}
-			if points := recentQuotaSamples(history, toolAccount{entry.Tool, entry.Account}, accountGeneration(capture),
+			if points := recentQuotaSamples(history, toolAccount{entry.Tool, entry.Account}, accountGeneration(capture), nil,
 				quotaWindowKey{w.ID, w.Minutes}, w.ResetsAt, at.Add(time.Nanosecond), capture); len(points) != 0 {
 				t.Fatalf("managed window seeded a new live forecast: %v", points)
 			}

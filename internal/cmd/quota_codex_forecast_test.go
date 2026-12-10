@@ -144,7 +144,7 @@ func TestQuotaWatchManagedCodexAdmitsEachResponseOnce(t *testing.T) {
 	}
 	requireSample(samples, third, 48)
 	// App Server samples never seed the GET series.
-	if got := recentQuotaSamples(history, key, history[0].AccountGeneration, quotaWindowKey{constants.UsageWindowSevenDay, 10080}, reset, third, time.Time{}); len(got) != 0 {
+	if got := recentQuotaSamples(history, key, history[0].AccountGeneration, nil, quotaWindowKey{constants.UsageWindowSevenDay, 10080}, reset, third, time.Time{}); len(got) != 0 {
 		t.Fatalf("GET series seeded from App Server samples: %+v", got)
 	}
 }
@@ -192,9 +192,9 @@ func TestComparableQuotaSamplesFollowOneCodexRoute(t *testing.T) {
 			if tc.source == as {
 				allows = quotaHistorySample.canSeedCodexAppServer
 			}
-			got := comparableQuotaSamples(tc.history, key, generation, weekly, reset, base.Add(20*time.Minute), time.Time{}, tc.source, allows, 0)
+			got := comparableQuotaSamples(tc.history, key, generation, nil, weekly, reset, base.Add(20*time.Minute), time.Time{}, tc.source, allows, 0)
 			if tc.name == "own gap beyond the limit" {
-				got = comparableQuotaSamples(tc.history, key, generation, weekly, reset, base.Add(30*time.Minute), time.Time{}, tc.source, allows, 0)
+				got = comparableQuotaSamples(tc.history, key, generation, nil, weekly, reset, base.Add(30*time.Minute), time.Time{}, tc.source, allows, 0)
 			}
 			minutes := []int{}
 			for _, sample := range got {

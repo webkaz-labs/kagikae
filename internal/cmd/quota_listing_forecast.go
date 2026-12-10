@@ -254,7 +254,12 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 	}
 
 	cutoff := entry.claudeHistoryCutoff(item.capturedAt)
-	if captureCutoff := item.capturedAt.Add(-time.Nanosecond); cutoff.Before(captureCutoff) {
+	// Each lineage sample must also lie within its own generation's span.
+	floor := item.capturedAt
+	if earliest := item.quotaLineage.earliest(); !earliest.IsZero() {
+		floor = earliest
+	}
+	if captureCutoff := floor.Add(-time.Nanosecond); cutoff.Before(captureCutoff) {
 		cutoff = captureCutoff
 	}
 	return listingHistoryForecasts(item, entry.Windows, history, responseAt, cutoff, "", saved, now)
@@ -283,7 +288,7 @@ func listingHistoryForecasts(item accountItem, recordedWindows []usagelimit.Wind
 		key := quotaWindowKey{w.ID, w.Minutes}
 		owner, generation := toolAccount{item.Tool, item.Account}, accountGeneration(item.capturedAt)
 		bound := responseAt.Add(time.Nanosecond)
-		allows, resetTolerance := codexAllows, time.Duration(0)
+		allows, resetTolerance, lineage := codexAllows, time.Duration(0), item.quotaLineage
 		if item.Tool == constants.ToolClaude && slices.ContainsFunc(history, func(s quotaHistorySample) bool {
 			return s.AccountGeneration == generation && s.At.Equal(responseAt) && s.ClaudeSource == constants.QuotaHistoryClaudeManaged &&
 				s.Window.ID == w.ID && s.Window.Minutes == w.Minutes && s.Window.ResetsAt.Equal(w.ResetsAt) && s.Window.UsedPercent == w.UsedPercent
@@ -291,9 +296,9 @@ func listingHistoryForecasts(item accountItem, recordedWindows []usagelimit.Wind
 			// These endpoints are for a human historical estimate. They never
 			// seed the live watch or cross from the saved-token source.
 			allows = func(s quotaHistorySample) bool { return s.ClaudeSource == constants.QuotaHistoryClaudeManaged }
-			resetTolerance = time.Second
+			resetTolerance, lineage = time.Second, nil
 		}
-		points := comparableQuotaSamples(history, owner, generation, key, w.ResetsAt, bound, cutoff, codexSource, allows, resetTolerance)
+		points := comparableQuotaSamples(history, owner, generation, lineage, key, w.ResetsAt, bound, cutoff, codexSource, allows, resetTolerance)
 		if len(points) == 0 {
 			continue
 		}

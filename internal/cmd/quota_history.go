@@ -20,6 +20,11 @@ type quotaHistorySample struct {
 	AccountGeneration string `json:"account_generation,omitempty"`
 	ClaudeSource      string `json:"claude_source,omitempty"`
 	CodexSource       string `json:"codex_source,omitempty"`
+	// ContinuedFrom is set on a Claude saved-login sample whose running watch
+	// carried a chain from an earlier capture of the registration's lineage. It
+	// is the oldest observation of that chain, at or after which a restarted
+	// chain may use earlier captures' samples.
+	ContinuedFrom time.Time `json:"continued_from,omitzero"`
 	usagelimit.Sample
 }
 type quotaHistory struct {
@@ -117,7 +122,7 @@ func (h *quotaHistory) revokeSeed(key toolAccount, generation string) bool {
 	for i := range h.Samples {
 		sample := &h.Samples[i]
 		if sample.Tool == key.tool && sample.Account == key.account && sample.AccountGeneration == generation && sample.canSeed() {
-			sample.AccountGeneration = ""
+			sample.AccountGeneration, sample.ContinuedFrom = "", time.Time{}
 			changed = true
 		}
 	}
@@ -200,6 +205,11 @@ func validQuotaHistorySample(s quotaHistorySample) bool {
 		if err != nil || generation.IsZero() || generation.Year() < 1 || generation.Year() > 9999 {
 			return false
 		}
+		if !s.ContinuedFrom.IsZero() && (s.ClaudeSource != constants.QuotaHistoryClaudeSaved || s.ContinuedFrom.Year() < 1 || !s.ContinuedFrom.Before(generation)) {
+			return false
+		}
+	} else if !s.ContinuedFrom.IsZero() {
+		return false
 	}
 	w := s.Window
 	if !usagelimit.ValidPercent(w.UsedPercent) {

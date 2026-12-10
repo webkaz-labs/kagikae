@@ -96,6 +96,9 @@ type quotaSeries struct {
 	historyCutoff   time.Time
 	firstResponseAt time.Time
 	windows         map[quotaWindowKey][]usagelimit.Sample
+	// lineage is set for a canonical Claude saved-login series whose capture
+	// continues earlier ones (quotaChainGenerations).
+	lineage quotaGenerations
 }
 type quotaProbe struct {
 	prober               adapter.UsageProber
@@ -508,7 +511,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			canCheckScope := backendErr == nil || c.app.claudeStoreQuotaEnabled() && claudeStoreQuotaCandidate(acc)
 			if !clockReversed && !claudeFrontier.After(now) && canCheckScope && (series != nil || c.canSeed[key]) {
 				probe := c.prepareQuotaProbe(ctx, be, acc, st, c.app.Now, false)
-				c.checkProjectedQuotaScope(key, probe, generation, entry, now, writable, true)
+				c.checkProjectedQuotaScope(key, probe, generation, quotaChainGenerations(acc), entry, now, writable, true)
 				if known && writable && c.retainProjectedQuota(key, probe, generation, &prior, &row, local, entry, now) {
 					c.retained[key] = prior
 				}
@@ -734,10 +737,17 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		if series == nil || changed || generationChanged {
 			seedHistory := series == nil && c.canSeed[key] && scope.endpoint != claudeStoreQuotaScope &&
 				(acc.Tool != constants.ToolClaude || canonicalClaude)
-			series = &quotaSeries{
+			next := &quotaSeries{
 				scope: scope, generation: generation, live: live, seedHistory: seedHistory, historyCutoff: historyCutoff,
 				windows: map[quotaWindowKey][]usagelimit.Sample{},
 			}
+			if !live && canonicalClaude && scope.endpoint != claudeStoreQuotaScope {
+				next.lineage = quotaChainGenerations(acc)
+				if generationChanged && !series.live && series.scope.endpoint == scope.endpoint {
+					next.carry(series)
+				}
+			}
+			series = next
 			c.series[key] = series
 		}
 		responseRejected := false
@@ -1091,7 +1101,7 @@ func (c *quotaCollector) restoreSavedQuotaResponse(key toolAccount, series *quot
 			return quotaSampledRow{}, false
 		}
 		delete(recordedWindows, wk)
-		points := recentQuotaSamples(c.history, key, series.generation, wk, window.ResetsAt, responseAt.Add(time.Nanosecond), series.historyCutoff)
+		points := recentQuotaSamples(c.history, key, series.generation, series.lineage, wk, window.ResetsAt, responseAt.Add(time.Nanosecond), series.historyCutoff)
 		if len(points) == 0 {
 			return quotaSampledRow{}, false
 		}
@@ -1382,7 +1392,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 			generation := accountGeneration(acc.CapturedAt)
 			probe := collector.prepareQuotaProbe(ctx, be, acc, st, func() time.Time { return report.ObservedAt }, false)
 			entry, _ := originalCache.byAccount(key.tool, key.account)
-			collector.checkProjectedQuotaScope(key, probe, generation, entry, report.ObservedAt, cacheReadable, !report.clockReversed)
+			collector.checkProjectedQuotaScope(key, probe, generation, quotaChainGenerations(acc), entry, report.ObservedAt, cacheReadable, !report.clockReversed)
 			historyCutoff := entry.claudeHistoryCutoff(acc.CapturedAt)
 			if series := collector.series[key]; series != nil && series.generation == generation {
 				series.applyHistoryCutoff(historyCutoff)
@@ -1415,12 +1425,18 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	return report, ctx.Err()
 }
 
-func (c *quotaCollector) checkProjectedQuotaScope(key toolAccount, probe quotaProbe, generation string, entry usageEntry, now time.Time, cacheReadable, clockKnown bool) {
+func (c *quotaCollector) checkProjectedQuotaScope(key toolAccount, probe quotaProbe, generation string, lineage quotaGenerations, entry usageEntry, now time.Time, cacheReadable, clockKnown bool) {
 	scope := probe.requestScope(key.tool)
 	if clockKnown {
 		c.observeLaunchRequestScope(key, generation, scope)
 	}
 	series := c.series[key]
+	if series != nil && !series.live && series.generation != generation && scope != (quotaRequestScope{}) && scope.endpoint == series.scope.endpoint {
+		if span, ok := lineage[series.generation]; ok && !span.successor.IsZero() {
+			// The next request carries this chain into the re-login's series.
+			return
+		}
+	}
 	if series != nil && series.live {
 		if series.generation != generation || scope != (quotaRequestScope{}) || probe.readLive == nil {
 			c.discardQuotaContinuity(key)
@@ -1512,6 +1528,23 @@ func (c *quotaCollector) discardQuotaContinuity(key toolAccount) {
 	if series := c.series[key]; series != nil {
 		clear(series.windows)
 		series.seedHistory = false
+	}
+}
+
+// carry keeps the in-memory chains of a replaced series whose capture this
+// series' capture continues. The chains already passed this watch's barriers;
+// the replaced capture's credential was proven to be the same account and
+// grant. A chain holding a response that completed after the replaced
+// capture's successor stays behind.
+func (series *quotaSeries) carry(replaced *quotaSeries) {
+	span, ok := series.lineage[replaced.generation]
+	if !ok || span.successor.IsZero() {
+		return
+	}
+	for window, points := range replaced.windows {
+		if len(points) > 0 && points[len(points)-1].At.Before(span.successor) {
+			series.windows[window] = slices.Clone(points)
+		}
 	}
 }
 
@@ -1842,6 +1875,11 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 			claudeSource = constants.QuotaHistoryClaudeSaved
 		}
 	}
+	// Chain points before the current capture come from earlier captures.
+	var continuedBefore time.Time
+	if claudeSource == constants.QuotaHistoryClaudeSaved {
+		continuedBefore = series.lineage.current()
+	}
 	forecasts := []usagelimit.Forecast{}
 	present := map[quotaWindowKey]bool{}
 	for _, w := range view.Windows {
@@ -1849,7 +1887,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		present[wk] = true
 		buffer := series.windows[wk]
 		if len(buffer) == 0 && series.seedHistory {
-			buffer = comparableQuotaSamples(c.history, key, series.generation, wk, w.ResetsAt, view.ResponseAt, series.historyCutoff, codexSource, allows, 0)
+			buffer = comparableQuotaSamples(c.history, key, series.generation, series.lineage, wk, w.ResetsAt, view.ResponseAt, series.historyCutoff, codexSource, allows, 0)
 		}
 		state := ""
 		if len(buffer) > 0 {
@@ -1874,6 +1912,10 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 			buffer = buffer[1:]
 		}
 		series.windows[wk] = buffer
+		var continuedFrom time.Time
+		if len(buffer) > 1 && buffer[0].At.Before(continuedBefore) {
+			continuedFrom = buffer[0].At.UTC()
+		}
 		f := usagelimit.EstimateWithResetRange(buffer, view.ResponseAt, series.resetTolerance(key, wk, buffer))
 		if state != "" {
 			f.State, f.SecondsToLimit = state, nil
@@ -1884,7 +1926,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		if state != constants.ForecastClockReversed {
 			history = append(history, quotaHistorySample{
 				Tool: key.tool, Account: key.account, AccountGeneration: series.generation, Sample: sample,
-				ClaudeSource: claudeSource, CodexSource: codexSource,
+				ClaudeSource: claudeSource, CodexSource: codexSource, ContinuedFrom: continuedFrom,
 			})
 		}
 	}
@@ -1943,14 +1985,19 @@ func accountGeneration(capturedAt time.Time) string {
 	return capturedAt.UTC().Format(time.RFC3339Nano)
 }
 
-func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, window quotaWindowKey, resetAt, before, cutoff time.Time) []usagelimit.Sample {
-	return comparableQuotaSamples(history, key, generation, window, resetAt, before, cutoff, "", quotaHistorySample.canSeed, 0)
+func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, lineage quotaGenerations, window quotaWindowKey, resetAt, before, cutoff time.Time) []usagelimit.Sample {
+	return comparableQuotaSamples(history, key, generation, lineage, window, resetAt, before, cutoff, "", quotaHistorySample.canSeed, 0)
 }
 
 // comparableQuotaSamples considers only Codex records of codexSource, so the
 // other route's responses neither break nor bridge the chain. Records of that
-// source the chain cannot use still end it.
-func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, window quotaWindowKey, resetAt, before, cutoff time.Time,
+// source the chain cannot use still end it. With lineage (quotaChainGenerations
+// of the generation's capture), each sample must lie within its generation's
+// span, and a sample of an earlier generation joins only at or after the
+// ContinuedFrom of a later sample already in the chain: only a running watch
+// that carried the chain across the re-login can vouch that no barrier left
+// in memory alone lies between them.
+func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, lineage quotaGenerations, window quotaWindowKey, resetAt, before, cutoff time.Time,
 	codexSource string, allows func(quotaHistorySample) bool, resetTolerance time.Duration,
 ) []usagelimit.Sample {
 	if generation == "" {
@@ -1982,6 +2029,7 @@ func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, gener
 	// Walk the immediate predecessors; filtering mismatches first could bridge a break.
 	start := len(points)
 	firstReset, lastReset := resetAt, resetAt
+	var continuedFrom time.Time
 	for i := start - 1; i >= 0; i-- {
 		point := history[points[i]]
 		gap := before.Sub(point.At)
@@ -1993,12 +2041,16 @@ func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, gener
 			lastReset = pointReset
 		}
 		if gap <= 0 || gap > quotaForecastMaxGap || !point.At.After(omittedAt) ||
-			!allows(point) || point.AccountGeneration != generation ||
+			!allows(point) || lineage != nil && !lineage.within(point) ||
+			point.AccountGeneration != generation && (lineage == nil || continuedFrom.IsZero() || point.At.Before(continuedFrom)) ||
 			pointReset.IsZero() != resetAt.IsZero() || lastReset.Sub(firstReset) > resetTolerance ||
 			(i > 0 && point.At.Equal(history[points[i-1]].At)) {
 			break
 		}
 		start, before = i, point.At
+		if from := point.ContinuedFrom; lineage != nil && !from.IsZero() && (continuedFrom.IsZero() || from.Before(continuedFrom)) {
+			continuedFrom = from
+		}
 	}
 	var samples []usagelimit.Sample
 	for _, index := range points[start:] {

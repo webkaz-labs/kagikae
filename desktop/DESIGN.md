@@ -1088,8 +1088,8 @@ This redraw uses the same carried evidence and does not request a new reading.
 The overview shows a compact forecast label when the period has a fresh
 response and a matching reset time. The period tooltip and account's accessible
 description use the same validated approximate outlook or observed flat trend
-as the detail when available. An App Server reading received without a forecast
-says the outlook for that reading is unavailable.
+as the detail when available. In the detail, an App Server reading received
+without a forecast says the outlook for that reading is unavailable.
 If the filtered outlook has no events, report unverified reset continuity
 first, then an elapsed estimate from a fresh response, then warmup. Otherwise
 show a common reason when the current windows all report flat usage, unstable

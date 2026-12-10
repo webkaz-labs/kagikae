@@ -105,7 +105,7 @@ func (a *App) currentForecastNote(row Account, w Window, now time.Time, old bool
 	if label, refreshAfter := a.roughQuotaOutlook(trend, f, now); label != "" {
 		return forecastNote{label, a.text("forecastRoughBasis") + "\n" + a.quotaTrendHint(trend), refreshAfter}
 	}
-	if f.State == "insufficient_history" && len(trend) > 0 && trend[0].used == trend[len(trend)-1].used {
+	if len(trend) >= 2 && (f.State == "flat" || f.State == "insufficient_history" && trend[0].used == trend[len(trend)-1].used) {
 		return forecastNote{label: a.text("forecastFlatCompact"), description: a.quotaTrendHint(trend)}
 	}
 	return forecastNote{}

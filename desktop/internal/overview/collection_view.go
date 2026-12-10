@@ -117,14 +117,15 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 							FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })
 						return
 					}
-					var note forecastNote
 					if reason == "" {
-						note = a.currentForecastNote(row, w, now, old)
-						if note.refreshAfter > 0 {
-							if !c.WindowHidden() {
-								c.After(note.refreshAfter)
+						if note := a.currentForecastNote(row, w, now, old); note.label != "" {
+							label := ui.Text(c, note.label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(note.description).Tooltip(note.description)
+							if note.refreshAfter > 0 {
+								label.Bold().TextColor(t.Text)
+								if !c.WindowHidden() {
+									c.After(note.refreshAfter)
+								}
 							}
-							ui.Text(c, note.label).Bold().FontSize(t.Rem(.8)).TextColor(t.Text).Description(note.description).Tooltip(note.description)
 							return
 						}
 						if w.Used >= 100 && reachedObservation {
@@ -136,13 +137,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 						}
 					}
 					if compact && p.eta == 0 {
-						label := note.label
-						if label != "" {
-							reason = note.description
-						} else {
-							label = a.compactForecastLabel(a.currentForecastState(row, w, now, old))
-						}
-						if label != "" {
+						if label := a.compactForecastLabel(a.currentForecastState(row, w, now, old)); label != "" {
 							ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(reason).Tooltip(reason)
 							return
 						}

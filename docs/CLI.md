@@ -3979,11 +3979,12 @@ otherwise the command is usage error `64`. An account that is not captured is
 The report has `schema_version`, `tool`, `account`, `evaluated_at`,
 `quota_generation` and `periods`. `periods` is empty and the generation absent
 when the capture time is unknown or in the future. For each standard window
-whose newest observation in the registered capture generation has a known
-reset, an entry has `id`, `minutes`, `current` and, when observed,
+whose newest observation in the registration's capture generations has a known
+reset (the current capture and the earlier ones in `quota_lineage`,
+[DATA-MODEL.md](DATA-MODEL.md) § Quota history), an entry has `id`, `minutes`, `current` and, when observed,
 `previous` and `if_previous_period_repeats`. `current` holds every retained
 observation of the newest reset period. `previous` holds comparable sources
-from the latest earlier period of the same window and generation. Its reset
+from the latest earlier period of the same window and generations. Its reset
 must be at the current period's start or less than one window length earlier.
 The one-second Claude tolerance applies at the period boundaries. Each period has `resets_at`, `segments` and `truncated: true`
 when it keeps only its newest 2048 points. Each segment has `source` (the

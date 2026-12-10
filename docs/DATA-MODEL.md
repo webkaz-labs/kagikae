@@ -308,6 +308,7 @@ account = "main"
 driver = "claude-keychain-patch"
 identity = "you@example.com"  # optional: the raw detected login identity
 captured_at = 2026-06-11T01:23:45Z
+quota_lineage = [2026-06-01T08:00:00Z]  # optional: § Quota history
 
 [artifacts.claude_ai_oauth]
 kind = "keychain"              # json-pointer | file | keychain
@@ -674,6 +675,19 @@ credential, source path, request value/hash, active selection or global isolated
 home. Records without this field remain readable as statistics but cannot seed
 a forecast after restart. The marker prevents samples from a replaced kae
 account snapshot with the same tool/account label from joining its new series.
+The optional `quota_lineage` in `account.toml` lists earlier `captured_at`
+values, oldest first, whose history continues into the current capture. Only a
+completed named ordinary Claude re-login (`kae relogin claude <account> --scope
+global`) records it, when the captured `/oauthAccount` names the replaced
+snapshot's user and organization (`claude_identity_digest`, with both present).
+Every other capture, including the harvest, omits it. Entries whose successor
+capture is older than fourteen days are dropped, and at most sixteen are kept.
+`kae quota history --account` reads each listed generation's samples from that
+generation's own capture time. Samples keep their own marker and are never
+rewritten. Forecast chains, revocations, cache replay and listing
+previous-period readings still use the current generation only. A snapshot
+without the field, or an older history record, reads as one generation; the
+history schema is unchanged.
 A scheduled saved-credential check with no usable request scope, a same-capture
 scope change on a scheduled tick, or HTTP `401` removes the generation marker
 from prior forecast-eligible samples for that tool, account and capture.

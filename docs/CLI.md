@@ -3317,8 +3317,8 @@ apply the saved login itself, so a stale one needs a re-login before they can
 use the account. `kae use -i`, `kae run -i` and bound directories read the
 account's credential store ([ADAPTERS.md](ADAPTERS.md) § Per-account
 credential store), which can hold a newer login than the saved one. A stale
-saved login does not block the row. A managed login without a dated observation leaves
-the decision unknown and does not block the row.
+saved login does not block the row. A managed login without a dated
+observation leaves the decision unknown and does not block the row.
 
 Consumers that also read Codex rollout `rate_limits` can match windows by
 duration (300 or 10080 minutes) or by the named IDs `five_hour` and

@@ -316,15 +316,17 @@ expired while its selected managed login remains valid, as observed on
 2026-12-11: a saved login that expired on 2026-12-09 beside a managed login
 valid until 2027-01-04. Before convergence, `kae use` and `kae run -s`
 apply the expired saved login and cannot use that account; `kae use -i`,
-`kae run -i` and bound directories depend on the account's credential store. Launch candidates follow the managed
-login, and the saved deadline remains in details. After convergence, every
-supported launch, including a switch, uses the managed login.
+`kae run -i` and bound directories depend on the account's credential store.
+Launch candidates follow the managed login, and the saved deadline remains in
+details. After convergence, every supported launch, including a switch, uses
+the managed login.
 Until then, three follow-ups remain open:
 
 - The watch checks the managed login's deadline for each `managed_login` row on
   every gaps-only tick and refresh; reuse the previous tick's observation.
 - Native shows the saved-login route note only for a `stale` saved login; an
-  `expiring` one whose deadline passes while the panel is open waits for the next read.
+  `expiring` one whose deadline passes while the panel is open waits for the
+  next read.
 - `kae doctor`'s `credential_stale` advice (`kae add --restore`) does not
   mention that the account's managed launches still work.
 

@@ -91,13 +91,13 @@ func (s quotaPeriodSeries) view(recent bool, now time.Time) quotaChartSpan {
 	if !recent || s.length() <= quotaPeriodRecent {
 		return span
 	}
-	start := now.Add(-quotaPeriodRecent)
-	if start.Before(span.start) {
-		start = span.start
-	}
-	end := start.Add(quotaPeriodRecent)
+	end := now
 	if end.After(span.end) {
 		end = span.end
+	}
+	start := end.Add(-quotaPeriodRecent)
+	if start.Before(span.start) {
+		start = span.start
 	}
 	return quotaChartSpan{start, end}
 }
@@ -138,7 +138,7 @@ func decodeQuotaPeriods(raw []byte, tool, name string, now time.Time) (time.Time
 			Scenario *quotaPeriodWireScenario `json:"if_previous_period_repeats"`
 		} `json:"periods"`
 	}
-	if len(raw) > 1<<20 || json.Unmarshal(raw, &report) != nil || report.Schema != 1 || report.Tool != tool ||
+	if len(raw) > runner.QuotaPeriodOutputLimit || json.Unmarshal(raw, &report) != nil || report.Schema != 1 || report.Tool != tool ||
 		report.Account != name || report.Generation.IsZero() || report.Periods == nil || len(*report.Periods) > 2 {
 		return time.Time{}, nil, errRead
 	}
@@ -368,6 +368,16 @@ type quotaPeriodSelection struct {
 	rate  *quotaPeriodRate
 }
 
+func (choice quotaPeriodSelection) markerValue(pace bool) (float64, bool) {
+	if !pace {
+		return choice.point.used, true
+	}
+	if choice.rate == nil {
+		return 0, false
+	}
+	return choice.rate.perHour, true
+}
+
 func (s quotaPeriodSeries) selections(view quotaChartSpan) []quotaPeriodSelection {
 	var out []quotaPeriodSelection
 	for _, segment := range s.current.segments {
@@ -386,12 +396,16 @@ func (s quotaPeriodSeries) selections(view quotaChartSpan) []quotaPeriodSelectio
 }
 
 func (a *App) quotaPeriodCharts(c *ui.Context, row Account, current []Window, now time.Time) {
-	if c.WindowHidden() || !slices.ContainsFunc(current, func(w Window) bool {
+	if !slices.ContainsFunc(current, func(w Window) bool {
 		return (w.ID == "five_hour" || w.ID == "seven_day") && !w.ResetsAt.IsZero()
 	}) {
 		return
 	}
-	a.ensureQuotaPeriod(row)
+	// A user can open the detail through accessibility while the OS considers
+	// the window occluded. Fulfill that read and pause subsequent refreshes.
+	if !c.WindowHidden() || a.quotaPeriod == nil && (a.detailOpen || a.forecastDetail.event != "") {
+		a.ensureQuotaPeriod(row)
+	}
 	var shown []quotaPeriodSeries
 	weekly := false
 	for _, id := range [...]string{"five_hour", "seven_day"} {
@@ -601,6 +615,14 @@ func (a *App) quotaPeriodChart(c *ui.Context, s quotaPeriodSeries, now time.Time
 						if s.previous != nil {
 							path := a.quotaPeriodPath(*s.previous, pace, s.aligned, x, y)
 							p.StrokePath(path.Dash(0, 5, 3), 1.3, previousColor)
+							if !pace {
+								for _, seg := range s.previous.segments {
+									if len(seg.points) == 1 {
+										point := seg.points[0]
+										p.StrokePath(new(ui.Path).Circle(x(s.aligned(point.at)), y(point.used), 2), 1.3, previousColor)
+									}
+								}
+							}
 						}
 						p.StrokePath(a.quotaPeriodPath(s.current, pace, func(at time.Time) time.Time { return at }, x, y), 1.6, color)
 						for i, segment := range s.current.segments {
@@ -618,16 +640,11 @@ func (a *App) quotaPeriodChart(c *ui.Context, s quotaPeriodSeries, now time.Time
 						}
 						if selected >= 0 {
 							choice := choices[selected]
-							value := choice.point.used
-							if pace {
-								value = 0
-								if choice.rate != nil {
-									value = choice.rate.perHour
-								}
-							}
 							px := x(choice.point.at)
 							p.Line(px, plot.Y, px, plot.Y+plot.H, 1, t.Border)
-							p.Fill(ui.Rect{X: px - 2.2, Y: y(value) - 2.2, W: 4.4, H: 4.4}, color, 2.2)
+							if value, ok := choice.markerValue(pace); ok {
+								p.Fill(ui.Rect{X: px - 2.2, Y: y(value) - 2.2, W: 4.4, H: 4.4}, color, 2.2)
+							}
 						}
 					})
 				})

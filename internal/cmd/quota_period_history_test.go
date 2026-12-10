@@ -234,6 +234,31 @@ func TestPreviousPeriodScenarioFollowsLaterObservedIncrements(t *testing.T) {
 	if _, s = scenario(gapped, now); s != nil {
 		t.Fatalf("gap = %+v", s)
 	}
+	// An omitted 5h window ends the chain even though its next reading
+	// is less than twenty minutes away.
+	omitted := previousFixture(now, func(i int) float64 { return float64(i) }, 30)
+	missingAt := now.Add(-5*time.Hour - 35*time.Minute)
+	omitted = append(omitted, periodSample(constants.ToolCodex, periodGeneration, "", constants.UsageWindowSevenDay,
+		missingAt, missingAt.Add(24*time.Hour), 16))
+	got := quotaPeriodWindows(omitted, toolAccount{constants.ToolCodex, "main"}, periodGeneration, now)
+	if len(got) == 0 || got[0].ID != constants.UsageWindowFiveHour || got[0].Previous == nil ||
+		len(got[0].Previous.Segments) != 2 || got[0].IfPreviousRepeats != nil {
+		t.Fatalf("omitted window did not break the previous chain: %+v", got)
+	}
+	decreased := previousFixture(now, func(i int) float64 {
+		if i == 8 {
+			return 100
+		}
+		return float64(i)
+	}, 30)
+	if _, s = scenario(decreased, now); s != nil {
+		t.Fatalf("a decrease reopened the previous period after its limit: %+v", s)
+	}
+	olderOnly := previousFixture(now, func(i int) float64 { return float64(i) }, 30)
+	olderOnly = append(olderOnly[:1:1], olderOnly[31:]...)
+	if current, s := scenario(olderOnly, now); current.Previous != nil || s != nil {
+		t.Fatalf("an older reset replaced the preceding period: %+v, %+v", current.Previous, s)
+	}
 }
 
 func TestPreviousPeriodScenarioRequiresTheAnchorSource(t *testing.T) {
@@ -255,8 +280,7 @@ func TestPreviousPeriodScenarioRequiresTheAnchorSource(t *testing.T) {
 				}
 			}
 			got := quotaPeriodWindows(samples, toolAccount{tool, "main"}, periodGeneration, now)
-			if len(got) != 1 || got[0].Previous == nil || got[0].IfPreviousRepeats != nil ||
-				got[0].Current.Segments[0].Source == got[0].Previous.Segments[0].Source {
+			if len(got) != 1 || got[0].Previous != nil || got[0].IfPreviousRepeats != nil {
 				t.Fatalf("a scenario mixed sources: %+v", got)
 			}
 		})
@@ -337,10 +361,10 @@ func TestQuotaAccountHistoryContract(t *testing.T) {
 	shortReset := now.Add(3 * time.Hour)
 	previousShortReset := shortReset.Add(-5*time.Hour - 30*time.Minute)
 	for i := range 30 {
-		add(saved, five, previousShortReset.Add(-5*time.Hour+time.Duration(i)*10*time.Minute), previousShortReset, min(100, float64(3*i)))
+		add(managed, five, previousShortReset.Add(-5*time.Hour+time.Duration(i)*10*time.Minute), previousShortReset, min(100, float64(3*i)))
 	}
 	for i := range 24 { // every five minutes up to two minutes ago
-		add(saved, five, now.Add(-2*time.Minute-time.Duration(23-i)*5*time.Minute), shortReset, 40+float64(i)/2)
+		add(managed, five, now.Add(-2*time.Minute-time.Duration(23-i)*5*time.Minute), shortReset, 40+float64(i)/2)
 	}
 	weekReset := now.Add(48 * time.Hour)
 	weekStart := weekReset.Add(-7 * 24 * time.Hour)
@@ -365,7 +389,7 @@ func TestQuotaAccountHistoryContract(t *testing.T) {
 	if short.Previous == nil || short.IfPreviousRepeats == nil || short.IfPreviousRepeats.LimitBy.IsZero() ||
 		weekly.Previous == nil || weekly.IfPreviousRepeats != nil || len(weekly.Current.Segments) != 2 ||
 		weekly.Current.Segments[0].Source != managed || weekly.Current.Segments[1].Source != saved {
-		t.Fatalf("contract fixture lost its cases: %+v", report.Periods)
+		t.Fatalf("contract fixture lost its cases: 5h scenario present=%t, 7d scenario present=%t, 7d current segments=%v", short.IfPreviousRepeats != nil, weekly.IfPreviousRepeats != nil, periodSegmentSizes(weekly.Current))
 	}
 	want, err := json.Marshal(report)
 	if err != nil {

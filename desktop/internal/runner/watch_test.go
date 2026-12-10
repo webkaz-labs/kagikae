@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,14 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if size := os.Getenv("KAE_INERT_READ_SIZE"); size != "" {
+		n, err := strconv.Atoi(size)
+		if err != nil || n < 0 || n > QuotaPeriodOutputLimit+1 {
+			os.Exit(2)
+		}
+		fmt.Print(strings.Repeat("x", n))
+		os.Exit(0)
+	}
 	if source := os.Getenv("KAE_INERT_SESSIONS_HELPER"); source != "" {
 		args := []string{"sessions", "codex", "--json"}
 		want := "0"

@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -363,7 +364,7 @@ func TestQuotaPeriodNarrowChartAndSmallPace(t *testing.T) {
 	}
 }
 
-func TestQuotaPeriodReadRequiresVisibleWindowWithReset(t *testing.T) {
+func TestQuotaPeriodReadRequiresResetAndPausesWhileOccluded(t *testing.T) {
 	a := testApp()
 	reader, err := NewReader("/opt/kae/bin/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) { return runner.ReadResult{}, nil })
 	if err != nil {
@@ -381,5 +382,54 @@ func TestQuotaPeriodReadRequiresVisibleWindowWithReset(t *testing.T) {
 	view.Frame()
 	if a.quotaPeriod != nil {
 		t.Fatal("hidden frame started a read")
+	}
+	a.detailOpen = true
+	view.Frame()
+	first := a.quotaPeriod
+	if first == nil {
+		t.Fatal("opening account detail while occluded did not read history")
+	}
+	defer a.cancelQuotaPeriod()
+	row.Usage.ObservedAt = testNow.Add(time.Minute)
+	view.Frame()
+	if a.quotaPeriod != first {
+		t.Fatal("an occluded frame replaced the open detail's history read")
+	}
+}
+
+func TestQuotaPeriodLargeReport(t *testing.T) {
+	var raw bytes.Buffer
+	err := json.Indent(&raw, contractReport(t), "", strings.Repeat(" ", 64))
+	if err != nil || raw.Len() <= 1<<20 {
+		t.Fatalf("invalid large fixture: %d bytes, %v", raw.Len(), err)
+	}
+	if _, series, err := decodeQuotaPeriods(raw.Bytes(), "claude", "main", testNow); err != nil || len(series) != 2 {
+		t.Fatalf("large period report rejected: %v", err)
+	}
+}
+
+func TestQuotaPeriodRecentRangeEndsAtLastElapsedTime(t *testing.T) {
+	weekly := contractSeries(t)[1]
+	span := weekly.span()
+	now := span.start.Add(time.Hour)
+	if got := weekly.view(true, now); !got.start.Equal(span.start) || !got.end.Equal(now) {
+		t.Fatalf("early period range = %v", got)
+	}
+	if got := weekly.view(true, span.end.Add(time.Hour)); !got.start.Equal(span.end.Add(-24*time.Hour)) || !got.end.Equal(span.end) {
+		t.Fatalf("completed period range = %v", got)
+	}
+}
+
+func TestQuotaPeriodPaceMarkerRequiresMeasuredInterval(t *testing.T) {
+	choice := quotaPeriodSelection{point: forecastTrendPoint{used: 43}}
+	if value, ok := choice.markerValue(false); !ok || value != 43 {
+		t.Fatalf("cumulative marker = %v, %v", value, ok)
+	}
+	if _, ok := choice.markerValue(true); ok {
+		t.Fatal("missing interval produced pace marker")
+	}
+	choice.rate = &quotaPeriodRate{}
+	if value, ok := choice.markerValue(true); !ok || value != 0 {
+		t.Fatalf("measured zero pace marker = %v, %v", value, ok)
 	}
 }

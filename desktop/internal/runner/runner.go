@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +17,11 @@ var (
 	ErrRead   = errors.New("CLI information could not be read")
 	ErrSwitch = errors.New("CLI operation outcome could not be confirmed")
 )
+
+// QuotaPeriodOutputLimit bounds the public current/previous report for two windows.
+const QuotaPeriodOutputLimit = 4 << 20
+
+var quotaHistoryAccount = regexp.MustCompile(`^(claude|codex)/[a-zA-Z0-9._-]{1,64}$`)
 
 const separateSharedClaudeEnv = "KAE_CLAUDE_SHARED_QUOTA=1"
 
@@ -152,6 +158,11 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	// Bound pipe cleanup if a child leaves inherited output descriptors open.
 	cmd.WaitDelay = 100 * time.Millisecond
 	var out boundedOutput
+	args := request.Args
+	if len(args) == 5 && slices.Equal(args[:3], []string{"quota", "history", "--account"}) && args[4] == "--json" &&
+		quotaHistoryAccount.MatchString(args[3]) && !strings.HasSuffix(args[3], "/.") && !strings.HasSuffix(args[3], "/..") {
+		out.limit = QuotaPeriodOutputLimit
+	}
 	var warning diagnosticPresence
 	cmd.Stdout = &out
 	cmd.Stderr = &warning

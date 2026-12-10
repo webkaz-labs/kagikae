@@ -3982,14 +3982,16 @@ when the capture time is unknown or in the future. For each standard window
 whose newest observation in the registered capture generation has a known
 reset, an entry has `id`, `minutes`, `current` and, when observed,
 `previous` and `if_previous_period_repeats`. `current` holds every retained
-observation of the newest reset period; `previous` holds the newest earlier
-period of the same window and generation, which ends no later than the current
-period starts. Each period has `resets_at`, `segments` and `truncated: true`
+observation of the newest reset period. `previous` holds comparable sources
+from the latest earlier period of the same window and generation. Its reset
+must be at the current period's start or less than one window length earlier.
+The one-second Claude tolerance applies at the period boundaries. Each period has `resets_at`, `segments` and `truncated: true`
 when it keeps only its newest 2048 points. Each segment has `source` (the
-route that observed it, such as `claude_source`; absent when the route has no
-marker) and chronological `points` of `observed_at` and `used_percent`. A
+route that observed it, such as `managed_sdk` or `app_server`; absent when
+the route has no marker) and chronological `points` of `observed_at` and `used_percent`. A
 segment ends at a gap of more than twenty minutes, a decrease, a source change,
-or an observation with another reset (more than one second apart for Claude).
+an observation with another reset (more than one second apart for Claude), or
+a response from that source that omitted the window.
 An observation of another reset at an included observation's time does not end
 a segment. A decrease stays visible as the first point of the next segment. A
 repeated observation time keeps the first point. Consumers must not join

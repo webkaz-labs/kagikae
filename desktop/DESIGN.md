@@ -1121,12 +1121,13 @@ during startup and in local-only
 mode. A gap, reset discontinuity or consumption decrease separates segments.
 
 Account details add a reset-period chart for a current 5h or 7d window. The
-app runs `kae quota history --account <tool>/<account> --json` only for the
-open detail and again after a new reading. A result attaches only to the same
+app runs `kae quota history --account <tool>/<account> --json` when the detail
+opens, including through accessibility while the window is covered. The open
+detail refreshes after a new reading while visible. A result attaches only to the same
 account, capture generation, window and reset, within Claude's one-second
 tolerance. The horizontal domain is the whole period, from reset minus its
-length to the reset; a 7d chart also offers the last 24 hours, clipped to the
-period. Compact Full period/Last 24h and Cumulative/Pace segmented controls
+length to the reset; a 7d chart also offers the last 24 hours up to now or the
+reset, clipped to the period. Compact Full period/Last 24h and Cumulative/Pace segmented controls
 above the charts keep their choice while the app runs; the range control
 appears only with a 7d chart. Cumulative plots each observation on a fixed
 0–100% scale with the dotted even-use guide, so headroom stays readable. Pace
@@ -1134,9 +1135,9 @@ plots each adjacent pair's increase divided by its elapsed time, in percentage
 points per hour, as a step across that interval. Its scale rounds the highest
 current or previous pace up to 1, 2 or 5 times a power of ten. The current
 period is solid; the previous period is dashed and placed at the same elapsed
-time, not the same calendar time. A line under the chart names its dates;
+time with the same verified source. A line under the chart names its dates;
 without previous evidence neither the line nor the dashed series appears.
-Lines stay within the CLI's segments. A single-point segment is a dot, and a
+Lines stay within the CLI's segments. In Cumulative a single-point segment is a dot, and a
 ring marks where a gap, decrease or source change restarts the line, because a
 long range can draw the break less than a pixel wide. Pace omits the
 disconnected interval. Vertical ticks mark each elapsed day, or every six hours

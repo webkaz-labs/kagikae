@@ -40,10 +40,11 @@ type quotaPeriodWindow struct {
 // segment ends at a gap, a decrease, a source change or an observation with
 // another reset, so a consumer never joins unobserved or incompatible data.
 type quotaPeriodRecord struct {
-	ResetsAt  time.Time            `json:"resets_at"`
-	Truncated bool                 `json:"truncated,omitempty"`
-	Segments  []quotaPeriodSegment `json:"segments"`
-	points    int
+	ResetsAt           time.Time            `json:"resets_at"`
+	Truncated          bool                 `json:"truncated,omitempty"`
+	Segments           []quotaPeriodSegment `json:"segments"`
+	points             int
+	firstLimitBySource map[string]time.Time
 }
 
 type quotaPeriodSegment struct {
@@ -124,12 +125,23 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 	if key.tool == constants.ToolClaude {
 		tolerance = time.Second
 	}
+	var accountSamples []quotaHistorySample
+	for _, s := range samples {
+		if s.Tool == key.tool && s.Account == key.account && s.AccountGeneration == generation &&
+			!s.At.Before(capturedAt) && !s.At.After(now) {
+			accountSamples = append(accountSamples, s)
+		}
+	}
 	for _, window := range quotaPickWindows {
 		var points []quotaHistorySample
-		for _, s := range samples {
-			if s.Tool == key.tool && s.Account == key.account && s.AccountGeneration == generation && s.Window.ID == window.id &&
-				(s.Window.Minutes == 0 || s.Window.Minutes == window.minutes) && !s.At.Before(capturedAt) && !s.At.After(now) {
+		responses := make(map[quotaPeriodResponse]bool)
+		for _, s := range accountSamples {
+			response := quotaPeriodResponse{at: s.At.UTC(), source: s.quotaPeriodSource()}
+			if s.Window.ID == window.id && (s.Window.Minutes == 0 || s.Window.Minutes == window.minutes) {
 				points = append(points, s)
+				responses[response] = true
+			} else if _, included := responses[response]; !included {
+				responses[response] = false
 			}
 		}
 		if len(points) == 0 {
@@ -143,21 +155,25 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 			continue
 		}
 		length := time.Duration(window.minutes) * time.Minute
+		omissions := quotaPeriodOmissions(responses)
 		sortQuotaPeriodPoints(points, reset, tolerance)
-		current := quotaPeriodRecordFor(points, reset, length, tolerance)
+		current := quotaPeriodRecordFor(points, reset, length, tolerance, omissions)
 		if current.points == 0 {
 			continue
 		}
 		period := quotaPeriodWindow{ID: window.id, Minutes: window.minutes, Current: current}
 		var previousReset time.Time
 		for _, s := range points {
-			if r := s.Window.ResetsAt; !r.IsZero() && !r.After(reset.Add(-length+tolerance)) && r.After(previousReset) {
+			if r := s.Window.ResetsAt; r.After(reset.Add(-2*length+tolerance)) &&
+				!r.After(reset.Add(-length+tolerance)) && r.After(previousReset) {
 				previousReset = r
 			}
 		}
 		if !previousReset.IsZero() {
 			sortQuotaPeriodPoints(points, previousReset, tolerance)
-			if previous := quotaPeriodRecordFor(points, previousReset, length, tolerance); previous.points != 0 {
+			previous := quotaPeriodRecordFor(points, previousReset, length, tolerance, omissions)
+			previous.keepComparableSources(key.tool, current)
+			if previous.points != 0 {
 				period.Previous = &previous
 				period.IfPreviousRepeats = previousPeriodScenario(current, previous, length, now)
 			}
@@ -165,6 +181,40 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 		windows = append(windows, period)
 	}
 	return windows
+}
+
+type quotaPeriodResponse struct {
+	at     time.Time
+	source string
+}
+
+func quotaPeriodOmissions(responses map[quotaPeriodResponse]bool) map[string][]time.Time {
+	omissions := make(map[string][]time.Time)
+	for response, included := range responses {
+		if !included {
+			omissions[response.source] = append(omissions[response.source], response.at)
+		}
+	}
+	for _, times := range omissions {
+		slices.SortFunc(times, time.Time.Compare)
+	}
+	return omissions
+}
+
+func (previous *quotaPeriodRecord) keepComparableSources(tool string, current quotaPeriodRecord) {
+	sources := make(map[string]bool)
+	for _, segment := range current.Segments {
+		if tool != constants.ToolClaude || segment.Source != "" {
+			sources[segment.Source] = true
+		}
+	}
+	previous.Segments = slices.DeleteFunc(previous.Segments, func(segment quotaPeriodSegment) bool {
+		if sources[segment.Source] {
+			return false
+		}
+		previous.points -= len(segment.Points)
+		return true
+	})
 }
 
 // sortQuotaPeriodPoints orders points by time and, at one time, puts an
@@ -187,7 +237,7 @@ func sortQuotaPeriodPoints(points []quotaHistorySample, reset time.Time, toleran
 
 // quotaPeriodRecordFor collects the observations of the period ending at
 // reset from points sorted by time.
-func quotaPeriodRecordFor(points []quotaHistorySample, reset time.Time, length, tolerance time.Duration) quotaPeriodRecord {
+func quotaPeriodRecordFor(points []quotaHistorySample, reset time.Time, length, tolerance time.Duration, omissions map[string][]time.Time) quotaPeriodRecord {
 	record := quotaPeriodRecord{ResetsAt: reset.UTC(), Segments: []quotaPeriodSegment{}}
 	start := reset.Add(-length - tolerance)
 	sameReset := func(s quotaHistorySample) bool {
@@ -211,13 +261,22 @@ func quotaPeriodRecordFor(points []quotaHistorySample, reset time.Time, length, 
 		}
 		point := usagelimit.ForecastPoint{ObservedAt: s.At.UTC(), UsedPercent: s.Window.UsedPercent}
 		source := s.quotaPeriodSource()
+		missing := omissions[source]
+		index, _ := slices.BinarySearchFunc(missing, last, time.Time.Compare)
+		omitted := index < len(missing) && missing[index].Before(point.ObservedAt)
 		if segment == nil || broken || segment.Source != source || point.ObservedAt.Sub(last) > quotaForecastMaxGap ||
-			point.UsedPercent < segment.Points[len(segment.Points)-1].UsedPercent {
+			omitted || point.UsedPercent < segment.Points[len(segment.Points)-1].UsedPercent {
 			record.Segments = append(record.Segments, quotaPeriodSegment{Source: source})
 			segment = &record.Segments[len(record.Segments)-1]
 		}
 		broken = false
 		segment.Points = append(segment.Points, point)
+		if point.UsedPercent >= 100 && record.firstLimitBySource[source].IsZero() {
+			if record.firstLimitBySource == nil {
+				record.firstLimitBySource = make(map[string]time.Time)
+			}
+			record.firstLimitBySource[source] = point.ObservedAt
+		}
 		last = point.ObservedAt
 		record.points++
 	}
@@ -246,6 +305,10 @@ func previousPeriodScenario(current, previous quotaPeriodRecord, length time.Dur
 	currentStart := current.ResetsAt.Add(-length)
 	previousStart := previous.ResetsAt.Add(-length)
 	elapsed := anchor.ObservedAt.Sub(currentStart)
+	if firstLimit := previous.firstLimitBySource[lastSegment.Source]; !firstLimit.IsZero() &&
+		!firstLimit.After(previousStart.Add(elapsed)) {
+		return nil
+	}
 	for _, segment := range previous.Segments {
 		if segment.Source != lastSegment.Source {
 			continue

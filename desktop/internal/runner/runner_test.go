@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -323,5 +324,28 @@ func TestBrowserReloginCancellationLetsCLIFinish(t *testing.T) {
 				t.Fatal("CLI fixture did not handle the interrupt")
 			}
 		})
+	}
+}
+
+func TestQuotaPeriodOutputBoundIsScoped(t *testing.T) {
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args   []string
+		size   int
+		accept bool
+	}{
+		{[]string{"quota", "history", "--account", "codex/main", "--json"}, 1999146, true},
+		{[]string{"quota", "history", "--account", "claude/side", "--json"}, QuotaPeriodOutputLimit + 1, false},
+		{[]string{"quota", "history", "--json"}, 1<<20 + 1, false},
+		{[]string{"quota", "list", "--account", "codex/main", "--json"}, 1<<20 + 1, false},
+	} {
+		t.Setenv("KAE_INERT_READ_SIZE", strconv.Itoa(tc.size))
+		out, err := ReadCommand(t.Context(), ReadRequest{Binary: binary, Dir: t.TempDir(), Args: tc.args})
+		if (err == nil) != tc.accept || tc.accept && len(out.Stdout) != tc.size {
+			t.Fatalf("%v returned %d bytes, %v", tc.args, len(out.Stdout), err)
+		}
 	}
 }

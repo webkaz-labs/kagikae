@@ -305,15 +305,17 @@ Keep the Overview rows compact. See the [Native detail design](../desktop/DESIGN
 
 ### Previous quota period comparison
 
-In Native account details, compare the current reset period with the
-immediately preceding period of the same registration, quota window and
-verified source. Align samples by elapsed time from the start of each period.
+In Native account details, compare the current period with the latest recorded
+earlier period of the same registration and quota window. Its reset must fall
+within one window length before the current period's start. Compare observations
+from a verified source also present in the current period. Align samples by
+elapsed time from the start of each period.
 Use a solid line for current observations, a dashed line for the previous
 period and a dotted line for the even-use guide. Leave gaps in the recorded
 series visible. The cumulative view uses the 0–100% scale. The pace view
 shows usage increase per hour only where successive observations support it.
-Keep the full period as the initial range. A shorter range and exact point
-labels make small changes in a weekly period easier to inspect.
+Keep the full period as the initial range. A shorter range and point readouts
+make small changes in a weekly period easier to inspect.
 
 The previous-period scenario starts at the latest fresh current observation
 and adds the increments observed later in the preceding period. Present it as

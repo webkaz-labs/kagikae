@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"syscall"
@@ -129,7 +130,8 @@ func leasedStdioGuard(args []string) int {
 	if err != nil || limitMs < 0 || limitMs > leasedStdioCompletionLimit.Milliseconds() {
 		return 1
 	}
-	limit, args := time.Duration(limitMs)*time.Millisecond, args[1:]
+	limit := time.Duration(limitMs) * time.Millisecond
+	binary, argv := args[2], args[3:]
 	lifetime := os.NewFile(3, "leased subprocess lifetime")
 	defer lifetime.Close()
 	for fd := 3; fd < 4+count; fd++ {
@@ -149,10 +151,23 @@ func leasedStdioGuard(args []string) int {
 		time.Sleep(time.Until(started.Add(limit)))
 		cancel()
 	}()
-	writer := exec.CommandContext(ctx, args[1], args[2:]...)
+	writer := exec.CommandContext(ctx, binary, argv...)
 	writer.Env = os.Environ()
 	writer.Stdin, writer.Stdout = os.Stdin, os.Stdout
 	writer.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	var relay, sink *os.File
+	relayed := make(chan struct{})
+	if limit > 0 {
+		// A writer that outlives its caller must not die on a write to the
+		// caller's closed pipe, so the guard relays its output and discards
+		// it once the caller is gone. With SIGPIPE handled, a write to the
+		// closed stdout returns EPIPE to the guard instead of killing it.
+		signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
+		if relay, sink, err = os.Pipe(); err != nil {
+			return 1
+		}
+		writer.Stdout = sink
+	}
 	if err := prepareLeasedStdioWriter(writer); err != nil {
 		return 1
 	}
@@ -160,8 +175,29 @@ func leasedStdioGuard(args []string) int {
 		return 1
 	}
 	_ = os.Stdin.Close()
-	_ = os.Stdout.Close()
+	if relay != nil {
+		_ = sink.Close()
+		go func() {
+			defer close(relayed)
+			if _, err := io.Copy(os.Stdout, relay); err != nil {
+				_, _ = io.Copy(io.Discard, relay)
+			}
+		}()
+	} else {
+		_ = os.Stdout.Close()
+	}
 	err = waitLeasedStdioWriter(writer)
+	if relay != nil {
+		// The writer's group is gone. A descendant that left it could still
+		// hold the pipe, so the relay gets a moment to drain, not forever.
+		select {
+		case <-relayed:
+		case <-time.After(time.Second):
+		}
+		_ = relay.Close()
+		<-relayed
+		_ = os.Stdout.Close()
+	}
 	if err != nil || ctx.Err() != nil {
 		return 1
 	}

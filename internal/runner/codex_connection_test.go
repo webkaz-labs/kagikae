@@ -49,9 +49,7 @@ func TestMain(m *testing.M) {
 		os.Exit(runLeasedStdioTestWrapper())
 	}
 	if len(os.Args) > 1 && os.Args[1] == leasedStdioTestWriter {
-		fmt.Println(os.Getppid(), os.Getpid())
-		time.Sleep(time.Hour)
-		os.Exit(1)
+		os.Exit(runLeasedStdioTestWriter(os.Args[2:]))
 	}
 	if code, handled := ExecLockGuard(os.Args[1:]); handled {
 		os.Exit(code)

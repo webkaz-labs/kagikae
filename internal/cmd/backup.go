@@ -128,7 +128,7 @@ func runRollback(ctx context.Context, app *App, opts commonOpts, toID string) in
 	// After buildRollback has returned, so its deferred releaseLocks has run, and
 	// never after a failed restore, which returns above.
 	for i := range report.Restored {
-		app.reconcileSlot(ctx, &report.Restored[i].residentSlot)
+		app.reconcileSlot(ctx, &report.Restored[i].residentSlot, nil)
 	}
 	if opts.Format == formatJSON {
 		code := encodeJSON(report)

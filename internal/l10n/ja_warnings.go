@@ -4,9 +4,9 @@ package l10n
 // line that continues a warning, with the message values those lines embed (a
 // refusal reason, a remedy, a consequence). Keys are grouped by source file.
 var jaWarnings = map[string]string{
-	"could not record the open-session check of this switch; later session readings cannot report adoption": "この切替の起動中のセッションの確認を記録できません。後のセッションの確認では反映状況を表示できません",
-	"Codex: the turn check set the managed daemon's client name until its next restart.":                    "Codex: ターンの確認で管理デーモンのクライアント名が設定されました。次にデーモンを再起動するまで保持されます。",
-	"Waiting for active Codex turns (%d seconds elapsed).":                                                  "実行中の Codex ターンが終わるのを待っています（%d 秒経過）。",
+	"could not record the post-switch check of this switch; kae sessions codex reports its sessions unverified": "この切替の後の確認を記録できません。kae sessions codex ではこの切替のセッションを未確認と表示します",
+	"Codex: the turn check set the managed daemon's client name until its next restart.":                        "Codex: ターンの確認で管理デーモンのクライアント名が設定されました。次にデーモンを再起動するまで保持されます。",
+	"Waiting for active Codex turns (%d seconds elapsed).":                                                      "実行中の Codex ターンが終わるのを待っています（%d 秒経過）。",
 	// run_codex_config.go.
 	"The Codex login for %s needs renewal. Approve in Chrome to continue launching Codex.": "%s の Codex 認証を更新します。Chrome で承認すると起動を続けます。",
 	"Login complete. Starting Codex.":                        "ログイン完了。Codex を起動しています。",

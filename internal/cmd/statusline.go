@@ -46,10 +46,10 @@ func CmdStatusline(ctx context.Context, args []string) int {
 		return finish(commonOpts{}, l10n.Errorf("cannot find the home directory"))
 	}
 	env := adapter.Env{Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv}
-	p, now := paths.Resolve(env.Getenv, home), time.Now()
-	summary, err := claudeStatusline(ctx, p, env, input, now)
+	p, now, parsed := paths.Resolve(env.Getenv, home), time.Now(), claudeadapter.ParseStatuslineInput(input)
+	summary, err := claudeParsedStatusline(ctx, p, env, parsed, now)
 	// After the summary is decided and before it is printed; it changes neither.
-	recordClaudeStatuslineSession(p, env, input, now)
+	recordClaudeStatuslineSession(p, env, parsed, now)
 	if err != nil {
 		return finish(commonOpts{}, err)
 	}
@@ -60,9 +60,13 @@ func CmdStatusline(ctx context.Context, args []string) int {
 }
 
 func claudeStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input []byte, now time.Time) (string, error) {
+	return claudeParsedStatusline(ctx, p, env, claudeadapter.ParseStatuslineInput(input), now)
+}
+
+func claudeParsedStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input claudeadapter.StatuslineInput, now time.Time) (string, error) {
 	var held *lock.Lock
 	defer func() { held.Release() }()
-	return formatClaudeStatusline(input, now, func() claudeadapter.StatuslineDestination {
+	return formatStatuslineInput(input, now, func() claudeadapter.StatuslineDestination {
 		var attribution claudeLaunchReport
 		attribution, held = claudeLaunchAttribution(ctx, p, env, "", os.Getppid(), now, claudeAncestorStartedAt)
 		return claudeadapter.StatuslineDestination{Dir: attribution.dir, Owner: attribution.digest, Generation: attribution.generation, Current: func() bool {
@@ -77,22 +81,18 @@ func claudeStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input
 // session adoption (docs/CLI.md § Claude statusline input) when the callback
 // comes from the real-home shared store. Failures are silent: the statusline's
 // output and exit code never depend on it.
-func recordClaudeStatuslineSession(p paths.Paths, env adapter.Env, input []byte, now time.Time) {
-	if !claudeRealHomeSharedSession(p, env) {
+func recordClaudeStatuslineSession(p paths.Paths, env adapter.Env, input claudeadapter.StatuslineInput, now time.Time) {
+	if input.SessionID == "" || !claudeRealHomeSharedSession(p, env) {
 		return
 	}
-	id, value, ok := claudeadapter.StatuslineSession(input)
-	if !ok {
-		return
-	}
-	_ = claudeadapter.RecordStatuslineSession(p.StateDir, id, value, now)
+	_ = claudeadapter.RecordStatuslineSession(p.StateDir, input.SessionID, input.Session, now)
 }
 
-// claudeRealHomeSharedSession reports a direct shared launch with no
-// authentication override and no credential directory, whose
+// claudeRealHomeSharedSession reports a direct shared launch (which has no
+// credential directory) with no authentication override, whose
 // CLAUDE_CONFIG_DIR is unset or names the real-home ~/.claude.
 func claudeRealHomeSharedSession(p paths.Paths, env adapter.Env) bool {
-	if env.Getenv(credentialEnvVar(constants.ToolClaude)) != "" || !(claudeadapter.Claude{}).CanAttributeLocalLogin(env) {
+	if !(claudeadapter.Claude{}).CanAttributeLocalLogin(env) {
 		return false
 	}
 	if _, scope := claudeScopedStatuslineAccount(p, env); scope != constants.ClaudeLaunchScopeDirectShared {
@@ -268,7 +268,11 @@ func claudeDirectStatuslineAccount(ctx context.Context, p paths.Paths, env adapt
 }
 
 func formatClaudeStatusline(input []byte, now time.Time, destination func() claudeadapter.StatuslineDestination) (string, error) {
-	reading, err := claudeadapter.CaptureStatuslineUsage(input, now, destination)
+	return formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), now, destination)
+}
+
+func formatStatuslineInput(input claudeadapter.StatuslineInput, now time.Time, destination func() claudeadapter.StatuslineDestination) (string, error) {
+	reading, err := input.CaptureUsage(now, destination)
 	if err != nil {
 		return "", l10n.Errorf("cannot write Claude statusline usage")
 	}

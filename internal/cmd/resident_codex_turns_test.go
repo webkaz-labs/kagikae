@@ -125,9 +125,7 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long 
 		adoptionUnverified := false
 		for _, result := range report.Results {
 			if result.Tool == constants.ToolCodex {
-				// A verified restart without a target login digest (the
-				// fixture's logins carry no user claims) cannot be attributed.
-				adoptionUnverified = result.Applied && result.SessionAdoption == constants.SwitchSessionAdoptionUnknown
+				adoptionUnverified = result.Applied && result.SessionAdoption == constants.SwitchSessionAdoptionUnverified
 			}
 		}
 		if !adoptionUnverified {

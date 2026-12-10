@@ -109,22 +109,11 @@ func (app *App) compareResidentDaemon(ctx context.Context, h adapter.ResidentHol
 		return unknown
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, app.residentProbeLimit())
-	defer cancel()
 	// The connection goes to the resolved path the owner check examined, which
 	// also keeps a long declared path from reaching the sun_path limit.
-	msgs, err := wsrpc.CallEach(ctx, app.unixDialer(), socket, adapter.DaemonProbeRequests(),
-		[]int{adapter.DaemonProbeInitializeID, adapter.DaemonProbeResponseID}, residentProbeMaxMsg)
-	// CallEach returns one entry per wanted id, whatever the error.
-	got := daemonProbe{observed: constants.ResidentObservedUnknown}
-	if result, ok := rpcResult(msgs[0]); ok {
-		got.originated = adapter.ProbeOriginated(result)
-	}
-	if err != nil {
-		return got
-	}
-	result, ok := rpcResult(msgs[1])
-	if !ok {
+	result, originated, answered := app.callDaemonProbe(ctx, app.unixDialer(), socket)
+	got := daemonProbe{observed: constants.ResidentObservedUnknown, originated: originated}
+	if !answered {
 		return got
 	}
 	held, ok := h.ParseDaemonAccount(result)
@@ -143,6 +132,26 @@ func (app *App) compareResidentDaemon(ctx context.Context, h adapter.ResidentHol
 		}
 	}
 	return got
+}
+
+// callDaemonProbe sends adapter.DaemonProbeRequests to socket over dial,
+// within residentProbeLimit. result is the account/read result, and answered
+// is false without one; originated is read from the answer to initialize
+// whenever one arrived, also when account/read then failed.
+func (app *App) callDaemonProbe(ctx context.Context, dial wsrpc.Dialer, socket string) (result json.RawMessage, originated, answered bool) {
+	ctx, cancel := context.WithTimeout(ctx, app.residentProbeLimit())
+	defer cancel()
+	msgs, err := wsrpc.CallEach(ctx, dial, socket, adapter.DaemonProbeRequests(),
+		[]int{adapter.DaemonProbeInitializeID, adapter.DaemonProbeResponseID}, residentProbeMaxMsg)
+	// CallEach returns one entry per wanted id, whatever the error.
+	if init, ok := rpcResult(msgs[0]); ok {
+		originated = adapter.ProbeOriginated(init)
+	}
+	if err != nil {
+		return nil, originated, false
+	}
+	result, answered = rpcResult(msgs[1])
+	return result, originated, answered
 }
 
 // residentSocket is what a run that may not restart the daemon reads without

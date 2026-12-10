@@ -214,7 +214,16 @@ func (app *App) activeAccounts() map[string]string {
 // against the state on disk at save time (see mutateState).
 // explicitProfile overrides recomputation (used by switch all).
 func (app *App) saveActive(updates map[string]string, explicitProfile string) error {
+	return app.saveActiveWith(updates, explicitProfile, nil)
+}
+
+// saveActiveWith is saveActive that also makes the edit also, when not nil, in
+// the same state write (the switch's session adoption receipts).
+func (app *App) saveActiveWith(updates map[string]string, explicitProfile string, also func(*state.State)) error {
 	_, err := app.mutateState(func(st *state.State) {
+		if also != nil {
+			also(st)
+		}
 		maps.Copy(st.Active, updates)
 		if name, changed := updates[constants.ToolClaude]; changed {
 			app.recordClaudeSharedSelection(st, name)

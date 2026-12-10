@@ -3,16 +3,13 @@ package claude
 import (
 	"encoding/json"
 	"errors"
-	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"time"
 
-	"golang.org/x/sys/unix"
-
-	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
@@ -22,8 +19,11 @@ import (
 // the adjacent SessionRecordsFile + ".lock".
 const SessionRecordsFile = "claude-sessions.json"
 
+// SessionRecordLimit is how many sessions the record file keeps, the least
+// recently seen dropped first.
+const SessionRecordLimit = 32
+
 const (
-	sessionRecordLimit      = 32
 	sessionRecordMaxAge     = 7 * 24 * time.Hour
 	sessionSeenInterval     = time.Minute
 	sessionRecordsByteLimit = 64 << 10
@@ -70,82 +70,42 @@ type sessionRecords struct {
 	Sessions      []SessionRecord `json:"sessions"`
 }
 
-// StatuslineSession reads the session_id and the reset times of the valid
-// rate windows from Claude's statusline input. ok is false without a valid
-// session ID. Everything else in the input is ignored.
-func StatuslineSession(input []byte) (id string, value SessionValue, ok bool) {
-	var doc struct {
-		SessionID  *string                    `json:"session_id"`
-		RateLimits map[string]json.RawMessage `json:"rate_limits"`
-	}
-	if json.Unmarshal(input, &doc) != nil || doc.SessionID == nil || !statuslineSessionID.MatchString(*doc.SessionID) {
-		return "", SessionValue{}, false
-	}
-	if _, exact, valid := parseStatuslineWindow(doc.RateLimits["five_hour"], constants.UsageWindowFiveHour, 300); valid {
-		value.FiveHourResetsAt = int64(exact.ResetsAt)
-	}
-	if _, exact, valid := parseStatuslineWindow(doc.RateLimits["seven_day"], constants.UsageWindowSevenDay, 10080); valid {
-		value.SevenDayResetsAt = int64(exact.ResetsAt)
-	}
-	return *doc.SessionID, value, true
-}
-
-type sessionFileStatus int
-
-const (
-	sessionFileAbsent sessionFileStatus = iota
-	sessionFileValid
-	// sessionFileMalformed is a private file whose content is invalid: read as
-	// unavailable and replaced by the next valid write.
-	sessionFileMalformed
-	// sessionFileRefused is a path that is not a private regular file owned by
-	// the current user: neither read nor replaced.
-	sessionFileRefused
-)
-
-// ReadStatuslineSessions reads the session records under stateDir. ok is
-// false when the file is unreadable or invalid; a missing file is no records.
+// ReadStatuslineSessions reads the session records under stateDir, most
+// recently seen first. ok is false when the file is unreadable or invalid; a
+// missing file is no records.
 func ReadStatuslineSessions(stateDir string) ([]SessionRecord, bool) {
-	records, status := readSessionRecords(filepath.Join(stateDir, SessionRecordsFile))
-	return records, status == sessionFileAbsent || status == sessionFileValid
+	records, status := readSessionRecords(stateDir)
+	slices.SortStableFunc(records, func(a, b SessionRecord) int { return b.SeenAt.Compare(a.SeenAt) })
+	return records, status == privateFileAbsent || status == privateFileValid
 }
 
-func readSessionRecords(path string) ([]SessionRecord, sessionFileStatus) {
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	if errors.Is(err, unix.ENOENT) {
-		return nil, sessionFileAbsent
+func readSessionRecords(stateDir string) ([]SessionRecord, privateFileStatus) {
+	dir, err := os.Open(stateDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, privateFileAbsent
 	}
 	if err != nil {
-		return nil, sessionFileRefused
+		return nil, privateFileRefused
 	}
-	f := os.NewFile(uintptr(fd), path)
-	defer f.Close()
-	var st unix.Stat_t
-	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0o077 != 0 ||
-		int(st.Uid) != os.Geteuid() || st.Nlink != 1 {
-		return nil, sessionFileRefused
-	}
-	if st.Size > sessionRecordsByteLimit {
-		return nil, sessionFileMalformed
-	}
-	body, err := io.ReadAll(io.LimitReader(f, sessionRecordsByteLimit+1))
-	if err != nil || len(body) > sessionRecordsByteLimit {
-		return nil, sessionFileMalformed
+	defer dir.Close()
+	body, _, status := readPrivateFile(dir, SessionRecordsFile, sessionRecordsByteLimit)
+	if status != privateFileValid {
+		return nil, status
 	}
 	var doc sessionRecords
-	if json.Unmarshal(body, &doc) != nil || doc.SchemaVersion != 1 || len(doc.Sessions) > sessionRecordLimit {
-		return nil, sessionFileMalformed
+	if json.Unmarshal(body, &doc) != nil || doc.SchemaVersion != 1 || len(doc.Sessions) > SessionRecordLimit {
+		return nil, privateFileMalformed
 	}
 	seen := map[string]bool{}
 	for _, r := range doc.Sessions {
 		if !statuslineSessionID.MatchString(r.SessionID) || seen[r.SessionID] || !r.valid() ||
 			r.ChangedAt.IsZero() || r.SeenAt.IsZero() ||
 			r.Previous != nil && (!r.Previous.valid() || r.Previous.ChangedAt.IsZero()) {
-			return nil, sessionFileMalformed
+			return nil, privateFileMalformed
 		}
 		seen[r.SessionID] = true
 	}
-	return doc.Sessions, sessionFileValid
+	return doc.Sessions, privateFileValid
 }
 
 // RecordStatuslineSession keeps one statusline value of session id under
@@ -162,24 +122,24 @@ func RecordStatuslineSession(stateDir, id string, value SessionValue, now time.T
 	path := filepath.Join(stateDir, SessionRecordsFile)
 	// The common callback repeats a value within the minute: read without the
 	// lock and stop there.
-	if records, status := readSessionRecords(path); status == sessionFileValid && unchangedSession(records, id, value, now) {
+	if records, status := readSessionRecords(stateDir); status == privateFileValid && unchangedSession(records, id, value, now) {
 		return nil
-	} else if status == sessionFileRefused {
+	} else if status == privateFileRefused {
 		return os.ErrPermission
 	}
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return err
 	}
-	held, err := acquireSessionLock(stateDir)
+	held, err := acquireWithin(sessionLockBudget, func() (*lock.Lock, error) { return lock.Acquire(stateDir, SessionRecordsFile) })
 	if err != nil {
 		return err
 	}
 	defer held.Release()
-	records, status := readSessionRecords(path)
+	records, status := readSessionRecords(stateDir)
 	switch status {
-	case sessionFileRefused:
+	case privateFileRefused:
 		return os.ErrPermission
-	case sessionFileMalformed:
+	case privateFileMalformed:
 		records = nil
 	}
 	if unchangedSession(records, id, value, now) {
@@ -190,18 +150,7 @@ func RecordStatuslineSession(stateDir, id string, value SessionValue, now time.T
 	if err != nil {
 		return err
 	}
-	return patch.WriteFileAtomic(path, data, 0o600)
-}
-
-func acquireSessionLock(stateDir string) (*lock.Lock, error) {
-	deadline := time.Now().Add(sessionLockBudget)
-	for {
-		held, err := lock.Acquire(stateDir, SessionRecordsFile)
-		if !errors.Is(err, lock.ErrBusy) || time.Now().After(deadline) {
-			return held, err
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	return patch.WriteFileAtomic(path, data, patch.CredentialFileMode)
 }
 
 func unchangedSession(records []SessionRecord, id string, value SessionValue, now time.Time) bool {
@@ -231,8 +180,8 @@ func updateSession(records []SessionRecord, id string, value SessionValue, now t
 	}
 	// Newest first; the least recently seen beyond the limit is dropped.
 	slices.SortStableFunc(records, func(a, b SessionRecord) int { return b.SeenAt.Compare(a.SeenAt) })
-	if len(records) > sessionRecordLimit {
-		records = records[:sessionRecordLimit]
+	if len(records) > SessionRecordLimit {
+		records = records[:SessionRecordLimit]
 	}
 	return records
 }

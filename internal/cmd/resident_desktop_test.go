@@ -852,19 +852,11 @@ func TestResidentLinesFold(t *testing.T) {
 					assertNoResidentPII(t, got)
 				}
 				mustExit(t, constants.ExitOK, code, got)
-				// A run that acts on a present daemon checks the sessions after the
-				// switch; the fixture's logins carry no user claims, so it cannot
-				// attribute them and reports unknown.
-				act := !tc.noDaemon && !opts.DryRun && !opts.NoRestart && !opts.ResidentHook
+				// The fixture's logins carry no user claims, so the target has no
+				// login to compare and no run checks the sessions.
 				lines, switchedLine, adoption := tc.en, switched, "  New login in open sessions unverified"
-				if act {
-					adoption = "  Could not check the new login in open sessions; check the account each open session uses"
-				}
 				if japanese {
 					lines, switchedLine, adoption = tc.ja, jaSwitched, "  起動中のセッションへの反映は未確認です"
-					if act {
-						adoption = "  起動中のセッションへの反映を確認できません。各セッションで使用中のアカウントを確認してください"
-					}
 				}
 				if slices.Contains(lines, switchedLine) {
 					lines = append(slices.Clone(lines), adoption)

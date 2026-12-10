@@ -356,8 +356,8 @@ func TestUseRestartsADaemonHoldingAnotherAccount(t *testing.T) {
 		t.Fatal("the switch did not apply main")
 	}
 	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
-	// The fixture's logins carry no user claims, so no login digest.
-	wantCodexAdoption(t, stdout, constants.SwitchSessionAdoptionUnknown)
+	// The fixture's logins carry no user claims, so no login to compare.
+	wantCodexAdoption(t, stdout, constants.SwitchSessionAdoptionUnverified)
 	if f.restartCount() != 1 {
 		t.Fatalf("restarted %d times, want once", f.restartCount())
 	}
@@ -435,7 +435,7 @@ func TestUseComparesTheDaemonWithTheTargetSnapshot(t *testing.T) {
 	f.withDaemon(t, residentMain)
 	stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
 	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedMatches, constants.ResidentOutcomeNone), sessionEntry)
-	wantCodexAdoption(t, stdout, constants.SwitchSessionAdoptionUnknown)
+	wantCodexAdoption(t, stdout, constants.SwitchSessionAdoptionUnverified)
 	if daemonLines(stderr) != "" {
 		t.Errorf("a matching daemon printed a notice:\n%s", stderr)
 	}

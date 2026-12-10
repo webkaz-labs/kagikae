@@ -139,7 +139,10 @@ func TestSessionsClaudeAdoptionRows(t *testing.T) {
 				{SessionID: "s-adopt", FiveHourResetsAt: out.FiveHourResetsAt, SevenDayResetsAt: out.SevenDayResetsAt},
 				{SessionID: "s-wait", FiveHourResetsAt: out.FiveHourResetsAt, SevenDayResetsAt: out.SevenDayResetsAt},
 			}}
-			if _, err := app.mutateState(func(st *state.State) { st.SessionAdoption = &state.SessionAdoption{Claude: receipt} }); err != nil {
+			if _, err := app.mutateState(func(st *state.State) {
+				st.Active[constants.ToolClaude] = "main"
+				st.SessionAdoption = &state.SessionAdoption{Claude: receipt}
+			}); err != nil {
 				t.Fatal(err)
 			}
 			backend := &accountOperationBackend{Backend: mustBackend(t, app)}
@@ -193,11 +196,53 @@ func TestSessionsClaudeAdoptionRows(t *testing.T) {
 	}
 }
 
+// A receipt whose account is no longer active describes a switch that no
+// longer holds: after a rollback the reading shows no adoption.
+func TestSessionsClaudeIgnoresAReceiptAfterRollback(t *testing.T) {
+	f := newResidentFixture(t)
+	app := f.app
+	now := app.Now()
+	if err := claudeadapter.RecordStatuslineSession(app.Paths.StateDir, "s-1",
+		claudeadapter.SessionValue{FiveHourResetsAt: now.Unix() + 3600, SevenDayResetsAt: now.Unix() + 86400}, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
+	adoptionOf := func() *struct {
+		Account string `json:"account"`
+		State   string `json:"state"`
+	} {
+		t.Helper()
+		code, raw := captureStdout(t, func() int { return runClaudeSessions(app, true) })
+		mustExit(t, constants.ExitOK, code, raw)
+		var report claudeSessionsJSON
+		if err := json.Unmarshal([]byte(raw), &report); err != nil || len(report.Sessions) != 1 {
+			t.Fatalf("report %s", raw)
+		}
+		if (report.Adoption == nil) != (report.Sessions[0].Adoption == nil) {
+			t.Fatalf("report and row adoption disagree: %s", raw)
+		}
+		return report.Adoption
+	}
+	if a := adoptionOf(); a == nil || a.Account != "main" {
+		t.Fatalf("no adoption after the switch: %+v", a)
+	}
+	code, out := captureStdout(t, func() int { return runRollback(context.Background(), app, commonOpts{Format: formatText}, "") })
+	mustExit(t, constants.ExitOK, code, out)
+	if st, err := app.loadState(); err != nil || st.Active[constants.ToolClaude] == "main" {
+		t.Fatalf("the rollback left main active: %v", err)
+	}
+	if a := adoptionOf(); a != nil {
+		t.Fatalf("a rolled-back switch still reports adoption: %+v", a)
+	}
+}
+
 func TestSessionsClaudeHumanEnglishAndJapanese(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	report := claudeSessionsReport{
-		Tool: constants.ToolClaude, State: constants.SessionAvailable, ObservedAt: at,
-		Adoption: &adoptionSummary{Account: "main", SwitchedAt: at, State: constants.AdoptionUnknown},
+		sessionsEnvelope: sessionsEnvelope{
+			Tool: constants.ToolClaude, State: constants.SessionAvailable, ObservedAt: at,
+			Adoption: &adoptionSummary{Account: "main", SwitchedAt: at, State: constants.AdoptionUnknown},
+		},
 		Sessions: []claudeSessionRow{
 			{SessionID: "s-1", SeenAt: at, Adoption: &adoptionRow{State: constants.AdoptionUnknown, Reason: constants.AdoptionReasonIndistinguishable}},
 			{SessionID: "s-2", SeenAt: at, Adoption: &adoptionRow{State: constants.AdoptionAdopted}},
@@ -264,7 +309,7 @@ func TestStatuslineRecordsOnlyRealHomeSharedSessions(t *testing.T) {
 			// Each case starts without records.
 			_ = os.Remove(filepath.Join(p.StateDir, claudeadapter.SessionRecordsFile))
 			input := claudeStatuslineInput("s-1", 1_800_010_000, 1_800_300_000)
-			recordClaudeStatuslineSession(p, env, input, app.Now())
+			recordClaudeStatuslineSession(p, env, claudeadapter.ParseStatuslineInput(input), app.Now())
 			records, ok := claudeadapter.ReadStatuslineSessions(p.StateDir)
 			if !ok || (len(records) == 1) != tc.record {
 				t.Fatalf("records %+v (ok %v), want recorded %v", records, ok, tc.record)
@@ -289,7 +334,7 @@ func TestStatuslineSummaryIgnoresSessionRecordFailures(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(app.Paths.StateDir, claudeadapter.SessionRecordsFile), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	recordClaudeStatuslineSession(app.Paths, env, input, app.Now())
+	recordClaudeStatuslineSession(app.Paths, env, claudeadapter.ParseStatuslineInput(input), app.Now())
 	after, err := formatClaudeStatusline(input, app.Now(), func() claudeadapter.StatuslineDestination { return claudeadapter.StatuslineDestination{} })
 	if err != nil || after != before || before == "" {
 		t.Fatalf("summary %q -> %q (%v)", before, after, err)

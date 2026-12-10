@@ -103,8 +103,52 @@ type statuslineLineage struct {
 	SevenDay   *statuslinePeriod `json:"sevenDay,omitempty"`
 }
 
+// StatuslineInput is one statusline callback's input, parsed once for the
+// usage reading and the session record.
+type StatuslineInput struct {
+	snapshot usageExactSnapshot
+	windows  []usagelimit.Window
+	usage    bool
+	// SessionID is the input's session_id when it is a valid one, else "".
+	SessionID string
+	// Session is the reset times of the input's valid rate windows.
+	Session SessionValue
+}
+
+// ParseStatuslineInput reads the rate windows and the session_id of Claude's
+// statusline input; everything else in it is ignored.
+func ParseStatuslineInput(data []byte) StatuslineInput {
+	var doc struct {
+		SessionID  json.RawMessage `json:"session_id"`
+		RateLimits json.RawMessage `json:"rate_limits"`
+	}
+	var in StatuslineInput
+	if json.Unmarshal(data, &doc) != nil {
+		return in
+	}
+	in.snapshot, in.windows, in.usage = usageFromRateLimits(doc.RateLimits)
+	var id string
+	if json.Unmarshal(doc.SessionID, &id) == nil && statuslineSessionID.MatchString(id) {
+		in.SessionID = id
+	}
+	if w := in.snapshot.FiveHour; w != nil {
+		in.Session.FiveHourResetsAt = int64(w.ResetsAt)
+	}
+	if w := in.snapshot.SevenDay; w != nil {
+		in.Session.SevenDayResetsAt = int64(w.ResetsAt)
+	}
+	return in
+}
+
+// CaptureStatuslineUsage is CaptureUsage of the parsed input.
 func CaptureStatuslineUsage(input []byte, now time.Time, destination func() StatuslineDestination) (usagelimit.Reading, error) {
-	snapshot, windows, ok := usageFromStatusline(input)
+	return ParseStatuslineInput(input).CaptureUsage(now, destination)
+}
+
+// CaptureUsage records the input's rate windows for the destination and
+// returns the reading the statusline shows.
+func (in StatuslineInput) CaptureUsage(now time.Time, destination func() StatuslineDestination) (usagelimit.Reading, error) {
+	snapshot, windows, ok := in.snapshot, in.windows, in.usage
 	result := usagelimit.Reading{Windows: windows}
 	if !ok {
 		return result, nil
@@ -168,24 +212,25 @@ func CaptureStatuslineUsage(input []byte, now time.Time, destination func() Stat
 }
 
 func lockStatuslineDirectory(root *os.Root) (*lock.Lock, error) {
-	retry := time.NewTicker(10 * time.Millisecond)
-	defer retry.Stop()
-	budget := time.NewTimer(250 * time.Millisecond)
-	defer budget.Stop()
-	for {
+	return acquireWithin(250*time.Millisecond, func() (*lock.Lock, error) {
 		dir, err := root.Open(".")
 		if err != nil {
 			return nil, err
 		}
-		held, err := lock.AcquireFile(dir)
-		if !errors.Is(err, lock.ErrBusy) {
+		return lock.AcquireFile(dir)
+	})
+}
+
+// acquireWithin retries acquire every 10 ms while the lock is busy, until
+// budget has passed.
+func acquireWithin(budget time.Duration, acquire func() (*lock.Lock, error)) (*lock.Lock, error) {
+	deadline := time.Now().Add(budget)
+	for {
+		held, err := acquire()
+		if !errors.Is(err, lock.ErrBusy) || !time.Now().Before(deadline) {
 			return held, err
 		}
-		select {
-		case <-budget.C:
-			return nil, err
-		case <-retry.C:
-		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -286,21 +331,53 @@ func removeConflictedWindows(windows []usagelimit.Window, conflicts []usagelimit
 }
 
 func privateStatuslineBytes(dir *os.File) ([]byte, time.Time) {
-	fd, err := unix.Openat(int(dir.Fd()), usageExactFile, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	if err != nil {
+	body, modTime, status := readPrivateFile(dir, usageExactFile, usageExactByteLimit)
+	if status != privateFileValid {
 		return nil, time.Time{}
 	}
-	f := os.NewFile(uintptr(fd), usageExactFile)
+	return body, modTime
+}
+
+type privateFileStatus int
+
+const (
+	privateFileAbsent privateFileStatus = iota
+	privateFileValid
+	// privateFileMalformed is a private file over its size limit, changed
+	// while read, or unreadable: its content cannot be used, and the next
+	// write under its lock replaces it.
+	privateFileMalformed
+	// privateFileRefused is a path that is not a private regular file owned by
+	// the current user: neither read nor replaced.
+	privateFileRefused
+)
+
+// readPrivateFile reads name under dir, without following a symlink, when it
+// is a regular file of mode patch.CredentialFileMode that the current user
+// owns with a single link, at most limit bytes, and unchanged while read, and
+// returns its modification time.
+func readPrivateFile(dir *os.File, name string, limit int64) ([]byte, time.Time, privateFileStatus) {
+	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ENOENT) {
+		return nil, time.Time{}, privateFileAbsent
+	}
+	if err != nil {
+		return nil, time.Time{}, privateFileRefused
+	}
+	f := os.NewFile(uintptr(fd), name)
 	defer f.Close()
 	var st, latest unix.Stat_t
-	if unix.Fstat(fd, &st) != nil || st.Mode&(unix.S_IFMT|0o7777) != unix.S_IFREG|0o600 ||
-		int(st.Uid) != os.Geteuid() || st.Nlink != 1 || st.Size > usageExactByteLimit {
-		return nil, time.Time{}
+	if unix.Fstat(fd, &st) != nil || uint32(st.Mode)&(unix.S_IFMT|0o7777) != unix.S_IFREG|uint32(patch.CredentialFileMode.Perm()) ||
+		int(st.Uid) != os.Geteuid() || st.Nlink != 1 {
+		return nil, time.Time{}, privateFileRefused
+	}
+	if st.Size > limit {
+		return nil, time.Time{}, privateFileMalformed
 	}
 	body, err := io.ReadAll(io.LimitReader(f, st.Size+1))
-	if err != nil || int64(len(body)) != st.Size || unix.Fstatat(int(dir.Fd()), usageExactFile, &latest, unix.AT_SYMLINK_NOFOLLOW) != nil ||
+	if err != nil || int64(len(body)) != st.Size || unix.Fstatat(int(dir.Fd()), name, &latest, unix.AT_SYMLINK_NOFOLLOW) != nil ||
 		st.Dev != latest.Dev || st.Ino != latest.Ino || st.Mtim != latest.Mtim || st.Ctim != latest.Ctim {
-		return nil, time.Time{}
+		return nil, time.Time{}, privateFileMalformed
 	}
-	return body, time.Unix(st.Mtim.Sec, st.Mtim.Nsec).UTC()
+	return body, time.Unix(st.Mtim.Sec, st.Mtim.Nsec).UTC(), privateFileValid
 }

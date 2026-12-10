@@ -1,9 +1,7 @@
 package cmd
 
 import (
-	"cmp"
 	"context"
-	"net"
 	"slices"
 	"time"
 
@@ -13,23 +11,24 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/sessionadoption"
 	"github.com/webkaz-labs/kagikae/internal/state"
-	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
 
-// Bounds of the Claude switch receipt (docs/CLI.md § `kae use ... --json`
-// (the switch report)).
-const (
-	claudeAdoptionWindow   = 24 * time.Hour
-	claudeAdoptionSessions = 32
-)
+// claudeAdoptionWindow bounds the Claude switch receipt to the sessions the
+// bridge saw in the day before the switch (docs/CLI.md § `kae use ... --json`
+// (the switch report)). The record file's own 32-session bound
+// (claudeadapter.SessionRecordLimit) bounds the receipt's count.
+const claudeAdoptionWindow = 24 * time.Hour
 
-// switchAdoption is what an applied shared switch keeps for its session
-// adoption receipt (docs/CLI.md § Session adoption after a switch): the
-// commit time and the tool's first evidence. It never reaches the report.
+// switchAdoption is what an applied shared Claude or Codex switch keeps for
+// session adoption (docs/CLI.md § Session adoption after a switch): the
+// evidence read before the switch writes anything, the commit time, and
+// whether the Codex post-switch check may connect. It never reaches the
+// report.
 type switchAdoption struct {
 	switchedAt time.Time
 	// claude is the sessions the bridge recorded before the switch.
@@ -37,165 +36,181 @@ type switchAdoption struct {
 	// targetLogin is the target credential's Codex login digest, "" when it
 	// has none.
 	targetLogin string
-	// probe is the Codex post-switch check's probe, nil when it recorded none.
-	probe *state.CodexAdoptionProbe
-}
-
-// adoptionEvidence is the evidence read before the switch writes anything.
-type adoptionEvidence struct {
-	claude      []state.ClaudeAdoptionSession
-	targetLogin string
+	// check is true when the run may connect to the daemon (the act stance).
+	check bool
 }
 
 // adoptionBeforeSwitch reads, per planned Claude or Codex tool, what the
 // receipt needs from before the switch: the Claude sessions the statusline
-// bridge saw in the 24 hours before now, newest first and at most 32, with
-// their values, and the Codex target's login digest.
-func (app *App) adoptionBeforeSwitch(ctx context.Context, be secret.Backend, plans []toolPlan) map[string]adoptionEvidence {
-	evidence := map[string]adoptionEvidence{}
+// bridge saw in the 24 hours before now, newest first, with their values, and
+// the Codex target's login digest.
+func (app *App) adoptionBeforeSwitch(ctx context.Context, be secret.Backend, plans []toolPlan, mode residentMode) map[string]*switchAdoption {
+	adoption := map[string]*switchAdoption{}
 	now := app.Now()
 	for _, plan := range plans {
 		switch plan.Tool {
 		case constants.ToolClaude:
 			records, _ := claudeadapter.ReadStatuslineSessions(app.Paths.StateDir)
-			records = slices.DeleteFunc(slices.Clone(records), func(r claudeadapter.SessionRecord) bool {
-				return r.SeenAt.After(now) || now.Sub(r.SeenAt) > claudeAdoptionWindow
-			})
-			slices.SortStableFunc(records, func(a, b claudeadapter.SessionRecord) int { return b.SeenAt.Compare(a.SeenAt) })
 			sessions := []state.ClaudeAdoptionSession{}
-			for _, r := range records[:min(len(records), claudeAdoptionSessions)] {
+			for _, r := range records {
+				if r.SeenAt.After(now) || now.Sub(r.SeenAt) > claudeAdoptionWindow {
+					continue
+				}
 				sessions = append(sessions, state.ClaudeAdoptionSession{
 					SessionID: r.SessionID, FiveHourResetsAt: r.FiveHourResetsAt, SevenDayResetsAt: r.SevenDayResetsAt,
 				})
 			}
-			evidence[plan.Tool] = adoptionEvidence{claude: sessions}
+			adoption[plan.Tool] = &switchAdoption{claude: sessions}
 		case constants.ToolCodex:
 			var digest string
 			if payload, ok := snapshotCredential(be, plan)(ctx); ok {
 				digest, _ = (codex.Codex{}).CredentialLoginDigest(payload)
 			}
-			evidence[plan.Tool] = adoptionEvidence{targetLogin: digest}
+			adoption[plan.Tool] = &switchAdoption{targetLogin: digest, check: mode.stance() == stanceAct}
 		}
 	}
-	return evidence
+	return adoption
 }
 
-// adoptionAfterApply starts each applied Claude or Codex result's adoption at
-// switchedAt. A Claude switch with recorded sessions is pending; a Codex one
-// stays unverified until settleSessionAdoption runs its post-switch check.
-func adoptionAfterApply(results []switchResult, evidence map[string]adoptionEvidence, switchedAt time.Time) {
+// adoptionReceipts stamps each adoption with switchedAt and returns the
+// state edit that records their receipts; the switch makes it in the same
+// state write as the active accounts (saveActive), so a receipt exists
+// exactly when its switch is recorded. A Codex receipt starts without a
+// probe: the post-switch check adds it (settleSessionAdoption).
+func adoptionReceipts(adoption map[string]*switchAdoption, accounts map[string]string, switchedAt time.Time) func(*state.State) {
+	for _, a := range adoption {
+		a.switchedAt = switchedAt.UTC()
+	}
+	return func(st *state.State) {
+		if len(adoption) == 0 {
+			return
+		}
+		if st.SessionAdoption == nil {
+			st.SessionAdoption = &state.SessionAdoption{}
+		}
+		if a := adoption[constants.ToolClaude]; a != nil {
+			st.SessionAdoption.Claude = &state.ClaudeAdoptionReceipt{
+				SwitchedAt: a.switchedAt, Account: accounts[constants.ToolClaude], Sessions: a.claude,
+			}
+		}
+		if a := adoption[constants.ToolCodex]; a != nil {
+			st.SessionAdoption.Codex = &state.CodexAdoptionReceipt{
+				SwitchedAt: a.switchedAt, Account: accounts[constants.ToolCodex], TargetLogin: a.targetLogin,
+			}
+		}
+	}
+}
+
+// adoptionAfterApply starts each applied Claude or Codex result's adoption. A
+// Claude switch with recorded sessions is pending; a Codex one stays
+// unverified until settleSessionAdoption runs its post-switch check.
+func adoptionAfterApply(results []switchResult, adoption map[string]*switchAdoption) {
 	for i := range results {
 		res := &results[i]
-		ev, ok := evidence[res.Tool]
+		a, ok := adoption[res.Tool]
 		if !ok {
 			continue
 		}
-		res.adoption = &switchAdoption{switchedAt: switchedAt.UTC(), claude: ev.claude, targetLogin: ev.targetLogin}
+		res.adoption = a
 		res.SessionAdoption = constants.SwitchSessionAdoptionUnverified
-		if res.Tool == constants.ToolClaude && len(ev.claude) > 0 {
+		if res.Tool == constants.ToolClaude && len(a.claude) > 0 {
 			res.SessionAdoption = constants.SwitchSessionAdoptionPending
 		}
 	}
 }
 
 // settleSessionAdoption runs the Codex post-switch check (docs/CLI.md § kae
-// use Semantics, step 4) once the resident reconcile has settled, and records
-// every applied result's receipt in state.json. It runs once per switch.
-func (app *App) settleSessionAdoption(ctx context.Context, results []switchResult, mode residentMode) {
-	pending := false
-	for i := range results {
-		res := &results[i]
-		if res.adoption == nil {
-			continue
-		}
-		pending = true
-		if res.Tool == constants.ToolCodex {
-			res.SessionAdoption = app.codexPostSwitchCheck(ctx, res, mode)
-		}
-	}
-	if !pending {
+// use Semantics, step 4) right after the result's daemon restart, and adds
+// its probe to the receipt the switch recorded. A probe that cannot be added
+// leaves the switch unknown.
+func (app *App) settleSessionAdoption(ctx context.Context, res *switchResult) {
+	a := res.adoption
+	if a == nil || res.Tool != constants.ToolCodex {
 		return
 	}
-	_, err := app.mutateState(func(st *state.State) {
-		if st.SessionAdoption == nil {
-			st.SessionAdoption = &state.SessionAdoption{}
-		}
-		receipts := st.SessionAdoption
-		for _, res := range results {
-			a := res.adoption
-			if a == nil {
-				continue
-			}
-			switch res.Tool {
-			case constants.ToolClaude:
-				// A concurrent later switch of the tool keeps its own receipt.
-				if receipts.Claude == nil || !receipts.Claude.SwitchedAt.After(a.switchedAt) {
-					receipts.Claude = &state.ClaudeAdoptionReceipt{SwitchedAt: a.switchedAt, Account: res.Account, Sessions: a.claude}
-				}
-			case constants.ToolCodex:
-				if receipts.Codex == nil || !receipts.Codex.SwitchedAt.After(a.switchedAt) {
-					receipts.Codex = &state.CodexAdoptionReceipt{SwitchedAt: a.switchedAt, Account: res.Account, TargetLogin: a.targetLogin, Probe: a.probe}
-				}
-			}
-		}
-	})
-	if err != nil {
-		warnf("could not record the open-session check of this switch; later session readings cannot report adoption")
+	probe, adoption := app.codexPostSwitchCheck(ctx, res)
+	res.SessionAdoption = adoption
+	if probe != nil && !app.recordCodexProbe(res.Account, a.switchedAt, probe) {
+		res.SessionAdoption = constants.SwitchSessionAdoptionUnknown
 	}
 }
 
-// codexPostSwitchCheck is the session_adoption of an applied Codex switch,
-// read from what the reconcile observed and did, and the receipt's probe.
-// It never connects to a daemon kae's own restart started, and connects only
-// when step 1 connected and kae did not restart the daemon.
-func (app *App) codexPostSwitchCheck(ctx context.Context, res *switchResult, mode residentMode) string {
+// recordCodexProbe adds probe to the Codex receipt of the switch to account at
+// switchedAt while that receipt is still the applicable one. It reports
+// whether it did.
+func (app *App) recordCodexProbe(account string, switchedAt time.Time, probe *state.CodexAdoptionProbe) bool {
+	recorded := false
+	_, err := app.mutateState(func(st *state.State) {
+		if st.SessionAdoption == nil || st.Active[constants.ToolCodex] != account {
+			return
+		}
+		c := st.SessionAdoption.Codex
+		if c == nil || c.Account != account || !c.SwitchedAt.Equal(switchedAt) {
+			return
+		}
+		c.Probe = probe
+		recorded = true
+	})
+	if err != nil {
+		warnf("could not record the post-switch check of this switch; kae sessions codex reports its sessions unverified")
+		return false
+	}
+	return recorded
+}
+
+// codexPostSwitchCheck is the session_adoption of an applied Codex switch and
+// the probe its receipt records (nil for none), read from what the reconcile
+// observed and did. It never connects to a daemon kae's own restart started,
+// and connects only when step 1 connected, kae did not restart the daemon,
+// and the target has a login to compare.
+func (app *App) codexPostSwitchCheck(ctx context.Context, res *switchResult) (*state.CodexAdoptionProbe, string) {
+	a := res.adoption
 	var daemon *residentEntry
 	for i := range res.Residents {
 		if res.Residents[i].Kind == constants.ResidentKindDaemon {
 			daemon = &res.Residents[i]
 		}
 	}
-	if daemon == nil || mode.stance() != stanceAct {
-		return constants.SwitchSessionAdoptionUnverified
+	if daemon == nil || !a.check || a.targetLogin == "" {
+		// Without a target login no probe can be compared, so none is made.
+		return nil, constants.SwitchSessionAdoptionUnverified
 	}
 	spec := (codex.Codex{}).ResidentDaemon(app.Env)
-	a := res.adoption
 	switch daemon.Observed {
 	case constants.ResidentObservedMatches, constants.ResidentObservedDiffers:
 	case constants.ResidentObservedUnknown:
-		return constants.SwitchSessionAdoptionUnknown
+		return nil, constants.SwitchSessionAdoptionUnknown
 	default:
 		// absent: no managed daemon socket.
-		return constants.SwitchSessionAdoptionUnverified
+		return nil, constants.SwitchSessionAdoptionUnverified
 	}
+	var probe *state.CodexAdoptionProbe
 	switch daemon.Outcome {
 	case constants.ResidentOutcomeRestarted:
 		// The new daemon read the login on disk when it started; connecting
 		// would make kae its first client.
 		generation := app.codexDaemonPIDGeneration(spec)
 		if generation == "" {
-			return constants.SwitchSessionAdoptionUnknown
+			return nil, constants.SwitchSessionAdoptionUnknown
 		}
-		a.probe = &state.CodexAdoptionProbe{At: app.Now().UTC(), Generation: generation, Login: a.targetLogin}
+		probe = &state.CodexAdoptionProbe{At: app.Now().UTC(), Generation: generation, Login: a.targetLogin}
 	case constants.ResidentOutcomeNone:
-		probe, originated := app.codexAdoptionProbe(ctx, spec)
-		if originated {
-			warnMessage(probeOriginatorMessage(app.residentRestartCommand(codex.Codex{}, spec)))
-		}
+		probe = app.codexAdoptionProbe(ctx, spec)
 		if probe == nil {
-			return constants.SwitchSessionAdoptionUnknown
+			return nil, constants.SwitchSessionAdoptionUnknown
 		}
 		// The bracket's lower bound is the end of the exchange.
 		probe.At = app.Now().UTC()
-		a.probe = probe
 	default:
 		// restart_pending, restart_unverified, restart_failed.
-		return constants.SwitchSessionAdoptionUnknown
+		return nil, constants.SwitchSessionAdoptionUnknown
 	}
-	if a.targetLogin == "" || a.probe.Login == "" {
-		return constants.SwitchSessionAdoptionUnknown
+	if probe.Login == "" {
+		// The daemon answered without a readable login: the reading reports
+		// probe_failed for every conversation.
+		return probe, constants.SwitchSessionAdoptionUnknown
 	}
-	return constants.SwitchSessionAdoptionPending
+	return probe, constants.SwitchSessionAdoptionPending
 }
 
 // codexDaemonPIDGeneration is the process generation of the daemon behind
@@ -228,58 +243,32 @@ func (app *App) codexDaemonPIDGeneration(spec adapter.DaemonSpec) string {
 	return found
 }
 
-func (app *App) peerGeneration(socket string, conn net.Conn) string {
-	if app.codexPeerGeneration != nil {
-		return app.codexPeerGeneration(socket, conn)
-	}
-	return runner.CodexAppServerPeerGeneration(socket, conn)
-}
-
-// generationDialer dials through app.unixDialer and records the peer process
-// generation of the connection in *generation.
-func (app *App) generationDialer(generation *string) wsrpc.Dialer {
-	dial := app.unixDialer()
-	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		conn, err := dial(ctx, network, address)
-		if err == nil {
-			*generation = app.peerGeneration(address, conn)
-		}
-		return conn, err
-	}
-}
-
 // codexAdoptionProbe is one more credential-probe connection to the daemon
 // behind spec: the fixed initialize and account/read sequence, then
 // disconnect. It reads no credential. The probe carries the peer generation
 // and the login digest of the answer ("" for a daemon without a readable
 // login), and its At is when the connection started; nil is a probe without
-// an answer. originated reports that it became the daemon's first client.
-func (app *App) codexAdoptionProbe(ctx context.Context, spec adapter.DaemonSpec) (probe *state.CodexAdoptionProbe, originated bool) {
+// an answer or whose peer could not be identified. A probe that became the
+// daemon's first client says so with the probe's warning.
+func (app *App) codexAdoptionProbe(ctx context.Context, spec adapter.DaemonSpec) *state.CodexAdoptionProbe {
 	socket, observed := socketOf(spec, app.euid())
 	if observed != "" {
-		return nil, false
+		return nil
 	}
 	started := app.Now().UTC()
-	ctx, cancel := context.WithTimeout(ctx, app.residentProbeLimit())
-	defer cancel()
 	var generation string
-	msgs, err := wsrpc.CallEach(ctx, app.generationDialer(&generation), socket, adapter.DaemonProbeRequests(),
-		[]int{adapter.DaemonProbeInitializeID, adapter.DaemonProbeResponseID}, residentProbeMaxMsg)
-	if result, ok := rpcResult(msgs[0]); ok {
-		originated = adapter.ProbeOriginated(result)
+	result, originated, answered := app.callDaemonProbe(ctx, runner.CaptureCodexAppServerPeer(app.unixDialer(), &generation), socket)
+	if originated {
+		warnMessage(probeOriginatorMessage(app.residentRestartCommand(codex.Codex{}, spec)))
 	}
-	if err != nil || generation == "" {
-		return nil, originated
+	if !answered || generation == "" {
+		return nil
 	}
-	result, ok := rpcResult(msgs[1])
+	digest, ok := (codex.Codex{}).DaemonLoginDigest(result)
 	if !ok {
-		return nil, originated
+		return nil
 	}
-	digest, answered := (codex.Codex{}).DaemonLoginDigest(result)
-	if !answered {
-		return nil, originated
-	}
-	return &state.CodexAdoptionProbe{At: started, Generation: generation, Login: digest}, originated
+	return &state.CodexAdoptionProbe{At: started, Generation: generation, Login: digest}
 }
 
 // adoptionRow is a row's `adoption` object; adoptionSummary is the report's.
@@ -314,25 +303,23 @@ func summaryOf(account string, switchedAt time.Time, rows []*adoptionRow) *adopt
 	return &adoptionSummary{Account: account, SwitchedAt: switchedAt.UTC(), State: sessionadoption.Report(states)}
 }
 
-// adoptionReceipts reads the receipts without a lock; an unreadable state has
-// none.
-func (app *App) adoptionReceipts() state.SessionAdoption {
+// applicableReceipts reads the receipts without a lock and keeps each only
+// while its account is still the tool's active account: a later rollback,
+// login, capture, rename or removal makes it describe a switch that no longer
+// holds. An unreadable state has none.
+func (app *App) applicableReceipts() state.SessionAdoption {
 	st, err := app.loadState()
 	if err != nil || st.SessionAdoption == nil {
 		return state.SessionAdoption{}
 	}
-	return *st.SessionAdoption
-}
-
-func claudeFingerprint(five, week int64) sessionadoption.Fingerprint {
-	f := sessionadoption.Fingerprint{}
-	if five > 0 {
-		f.FiveHour = &sessionadoption.Window{ResetsAt: five}
+	receipts := *st.SessionAdoption
+	if c := receipts.Claude; c != nil && st.Active[constants.ToolClaude] != c.Account {
+		receipts.Claude = nil
 	}
-	if week > 0 {
-		f.SevenDay = &sessionadoption.Window{ResetsAt: week}
+	if c := receipts.Codex; c != nil && st.Active[constants.ToolCodex] != c.Account {
+		receipts.Codex = nil
 	}
-	return f
+	return receipts
 }
 
 // claudeTargetWindows is the target account's windows from its account-owned
@@ -363,7 +350,7 @@ func (app *App) claudeTargetWindows(name string) sessionadoption.Fingerprint {
 			week = w.ResetsAt.Unix()
 		}
 	}
-	return claudeFingerprint(five, week)
+	return sessionadoption.Fingerprint{FiveHour: five, SevenDay: week}
 }
 
 // claudeSessionAdoption decides each recorded session the receipt covers.
@@ -375,20 +362,18 @@ func claudeSessionAdoption(receipt *state.ClaudeAdoptionReceipt, record claudead
 		return nil
 	}
 	before := receipt.Sessions[i]
-	outgoing := claudeFingerprint(before.FiveHourResetsAt, before.SevenDayResetsAt).Open(receipt.SwitchedAt)
+	outgoing := sessionadoption.Fingerprint{FiveHour: before.FiveHourResetsAt, SevenDay: before.SevenDayResetsAt}.Open(receipt.SwitchedAt)
 	var callbacks []sessionadoption.Callback
+	// The previous distinct value was first seen before the current one.
 	if p := record.Previous; p != nil {
 		callbacks = append(callbacks, sessionadoption.Callback{
-			SessionID: record.SessionID, At: p.ChangedAt,
-			Windows: claudeFingerprint(p.FiveHourResetsAt, p.SevenDayResetsAt),
+			At: p.ChangedAt, Windows: sessionadoption.Fingerprint{FiveHour: p.FiveHourResetsAt, SevenDay: p.SevenDayResetsAt},
 		})
 	}
 	callbacks = append(callbacks, sessionadoption.Callback{
-		SessionID: record.SessionID, At: record.ChangedAt,
-		Windows: claudeFingerprint(record.FiveHourResetsAt, record.SevenDayResetsAt),
+		At: record.ChangedAt, Windows: sessionadoption.Fingerprint{FiveHour: record.FiveHourResetsAt, SevenDay: record.SevenDayResetsAt},
 	})
-	slices.SortStableFunc(callbacks, func(a, b sessionadoption.Callback) int { return cmp.Compare(a.At.UnixNano(), b.At.UnixNano()) })
-	return rowOf(sessionadoption.ClaudeSession(record.SessionID, receipt.SwitchedAt, outgoing, target, callbacks, sessionadoption.ClaudeTolerance))
+	return rowOf(sessionadoption.ClaudeSession(receipt.SwitchedAt, outgoing, target, callbacks, sessionadoption.ClaudeTolerance))
 }
 
 // codexProbeOf converts a receipt probe for the decision.
@@ -405,4 +390,55 @@ func codexTurnsOf(turns []codex.SessionTurn) []sessionadoption.Turn {
 		out = append(out, sessionadoption.Turn{StartedAt: t.StartedAt, CompletedAt: t.CompletedAt, Status: t.Status})
 	}
 	return out
+}
+
+// adoptionRowText is a row's adoption for human output; it names no account.
+func adoptionRowText(row *adoptionRow) string {
+	switch row.State {
+	case constants.AdoptionPending:
+		return l10n.Sprintf("new login: waiting for the next request")
+	case constants.AdoptionAdopted:
+		return l10n.Sprintf("new login: used by a later request")
+	case constants.AdoptionNotAdopted:
+		return l10n.Sprintf("new login: not used; restart the daemon or resume the conversation")
+	default:
+		return l10n.Sprintf("new login: unknown (%s); check the account the conversation uses", adoptionReasonText(row.Reason))
+	}
+}
+
+func adoptionReasonText(reason string) string {
+	switch reason {
+	case constants.AdoptionReasonIndistinguishable:
+		return l10n.Sprintf("both accounts show the same reset times")
+	case constants.AdoptionReasonNoWindow:
+		return l10n.Sprintf("an account has no usable window")
+	case constants.AdoptionReasonServerReplaced:
+		return l10n.Sprintf("another daemon process answered")
+	case constants.AdoptionReasonLoginMoved:
+		return l10n.Sprintf("the daemon's login changed between the checks")
+	default:
+		return l10n.Sprintf("a check had no answer")
+	}
+}
+
+// printAdoptionSummary is the report-level adoption line: the target account
+// the switch report already named, the switch time and the state.
+func printAdoptionSummary(summary *adoptionSummary) {
+	if summary == nil {
+		return
+	}
+	var state string
+	switch summary.State {
+	case constants.AdoptionPending:
+		state = l10n.Sprintf("waiting for the next request")
+	case constants.AdoptionAdopted:
+		state = l10n.Sprintf("used by later requests")
+	case constants.AdoptionNotAdopted:
+		state = l10n.Sprintf("a conversation still uses the previous login")
+	case constants.AdoptionUnknown:
+		state = l10n.Sprintf("unknown for a conversation")
+	default:
+		state = l10n.Sprintf("unverified: no observed conversation")
+	}
+	reportf("new login %s since the switch at %s: %s", summary.Account, summary.SwitchedAt.Format(time.RFC3339), state)
 }

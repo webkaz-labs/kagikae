@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,7 +70,7 @@ func newAdoptionFixture(t *testing.T) *residentFixture {
 	return f
 }
 
-func adoptionReceipts(t *testing.T, app *App) state.SessionAdoption {
+func storedReceipts(t *testing.T, app *App) state.SessionAdoption {
 	t.Helper()
 	st, err := app.loadState()
 	if err != nil || st.SessionAdoption == nil {
@@ -137,19 +136,19 @@ func assertNoAdoptionSecrets(t *testing.T, receipts state.SessionAdoption, outpu
 // unknown or unverified without connecting.
 func TestUseCodexPostSwitchCheck(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		holds       string
-		restart     func(*testing.T, *residentFixture) func(*restartCall) int
-		opts        commonOpts
-		want        string
-		reads       int
-		probe       bool
-		restartedGe bool
+		name          string
+		holds         string
+		restart       func(*testing.T, *residentFixture) func(*restartCall) int
+		opts          commonOpts
+		want          string
+		reads         int
+		probe         bool
+		pidGeneration bool
 	}{
 		{name: "matching daemon gets a second probe", holds: residentMain, want: constants.SwitchSessionAdoptionPending, reads: 2, probe: true},
 		{
 			name: "restarted daemon is not contacted", holds: residentSide, restart: func(t *testing.T, f *residentFixture) func(*restartCall) int { return f.restartTo(t) },
-			want: constants.SwitchSessionAdoptionPending, reads: 1, probe: true, restartedGe: true,
+			want: constants.SwitchSessionAdoptionPending, reads: 1, probe: true, pidGeneration: true,
 		},
 		{name: "failed restart", holds: residentSide, restart: restartExits(3), want: constants.SwitchSessionAdoptionUnknown, reads: 1},
 		{name: "unverified restart", holds: residentSide, restart: restartWithoutReport, want: constants.SwitchSessionAdoptionUnknown, reads: 1},
@@ -171,7 +170,7 @@ func TestUseCodexPostSwitchCheck(t *testing.T) {
 			if got := accountReads(d); got != tc.reads {
 				t.Fatalf("account/read sent %d times, want %d", got, tc.reads)
 			}
-			receipts := adoptionReceipts(t, f.app)
+			receipts := storedReceipts(t, f.app)
 			receipt := receipts.Codex
 			if receipt == nil || receipt.Account != "main" || receipt.TargetLogin != adoptionDigest(t, residentMain) ||
 				receipt.SwitchedAt.IsZero() || receipt.SwitchedAt.After(f.app.Now()) {
@@ -183,12 +182,8 @@ func TestUseCodexPostSwitchCheck(t *testing.T) {
 			if tc.probe && (receipt.Probe.Login != receipt.TargetLogin || receipt.Probe.Generation == "") {
 				t.Fatalf("probe %+v", receipt.Probe)
 			}
-			if tc.restartedGe {
-				resolved, err := filepath.EvalSymlinks(f.holder.ResidentDaemon(f.app.Env).Socket)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if want := runner.CodexAppServerGeneration(resolved, os.Getpid()); want == "" || receipt.Probe.Generation != want {
+			if tc.pidGeneration {
+				if want := fixtureDaemonGeneration(t, f); receipt.Probe.Generation != want {
 					t.Fatalf("restart generation %q, want the PID record's %q", receipt.Probe.Generation, want)
 				}
 			}
@@ -199,6 +194,85 @@ func TestUseCodexPostSwitchCheck(t *testing.T) {
 			// The receipt keeps digests only.
 			assertNoAdoptionSecrets(t, state.SessionAdoption{}, readFile(t, f.app.Paths.StateFile()))
 		})
+	}
+}
+
+// The receipt the switch recorded with its active account cannot take the
+// probe: the switch reports unknown and says what that means for the reading.
+func TestUseCodexUnrecordedProbeIsUnknown(t *testing.T) {
+	f := newAdoptionFixture(t)
+	stateDir := f.app.Paths.StateDir
+	t.Cleanup(func() { _ = os.Chmod(stateDir, 0o700) })
+	var reads int
+	d := f.withDaemonTurns(t, residentMain, func(p *wsrpctest.Peer, msg string) bool {
+		if strings.Contains(msg, `"method":"thread/loaded/list"`) {
+			_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":[]}}`))
+			return true
+		}
+		if strings.Contains(msg, `"method":"account/read"`) {
+			// The second read is the post-switch check, after the switch's
+			// own state write.
+			if reads++; reads == 2 {
+				if err := os.Chmod(stateDir, 0o500); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		return false
+	})
+	d.answers(adoptionReply(residentMain))
+	stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
+	_ = os.Chmod(stateDir, 0o700)
+	if got, _ := switchAdoptionOf(t, stdout, constants.ToolCodex); got != constants.SwitchSessionAdoptionUnknown {
+		t.Fatalf("session_adoption %q, want unknown: %s", got, stdout)
+	}
+	if !strings.Contains(stderr, "could not record the post-switch check of this switch; kae sessions codex reports its sessions unverified") {
+		t.Fatalf("missing warning:\n%s", stderr)
+	}
+	receipt := storedReceipts(t, f.app).Codex
+	if receipt == nil || receipt.Account != "main" || receipt.Probe != nil {
+		t.Fatalf("receipt %+v", receipt)
+	}
+}
+
+// A target without a login to compare makes no post-switch connection and
+// records no probe.
+func TestUseCodexWithoutTargetLoginDoesNotCheck(t *testing.T) {
+	f := newResidentFixture(t)
+	d := f.withDaemon(t, residentMain)
+	stdout, _ := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
+	if got, _ := switchAdoptionOf(t, stdout, constants.ToolCodex); got != constants.SwitchSessionAdoptionUnverified {
+		t.Fatalf("session_adoption %q, want unverified", got)
+	}
+	if n := accountReads(d); n != 1 {
+		t.Fatalf("account/read sent %d times, want once (step 1 only)", n)
+	}
+	if receipt := storedReceipts(t, f.app).Codex; receipt == nil || receipt.TargetLogin != "" || receipt.Probe != nil {
+		t.Fatalf("receipt %+v", receipt)
+	}
+}
+
+// The manual reading's second probe says so when it became the daemon's
+// first client, as every probe does.
+func TestSessionsCodexSecondProbeOriginatorWarns(t *testing.T) {
+	f := newResidentFixture(t)
+	now := f.app.Now().UTC()
+	d := f.withDaemon(t, residentSide)
+	d.answers(adoptionReply(residentSide))
+	d.initializes(probeOriginatorAgent)
+	receipt := &state.CodexAdoptionReceipt{
+		SwitchedAt: now.Add(-time.Minute), Account: "side", TargetLogin: adoptionDigest(t, residentSide),
+		Probe: &state.CodexAdoptionProbe{At: now.Add(-50 * time.Second), Generation: fixtureDaemonGeneration(t, f), Login: adoptionDigest(t, residentSide)},
+	}
+	if _, err := f.app.mutateState(func(st *state.State) {
+		st.Active[constants.ToolCodex] = "side"
+		st.SessionAdoption = &state.SessionAdoption{Codex: receipt}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := captureBoth(t, func() int { return runSessions(context.Background(), f.app, true) })
+	if code != constants.ExitOK || !strings.Contains(stderr, warnOriginator) {
+		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
 }
 
@@ -218,7 +292,7 @@ func TestUseCodexPendingHumanLine(t *testing.T) {
 			if !strings.Contains(stdout, want) {
 				t.Fatalf("missing %q:\n%s", want, stdout)
 			}
-			assertNoAdoptionSecrets(t, adoptionReceipts(t, f.app), stdout, stderr)
+			assertNoAdoptionSecrets(t, storedReceipts(t, f.app), stdout, stderr)
 		})
 	}
 }
@@ -246,7 +320,7 @@ func TestUseClaudeRecordsSessionReceipt(t *testing.T) {
 			if got, _ := switchAdoptionOf(t, stdout, constants.ToolClaude); got != want {
 				t.Fatalf("session_adoption %q, want %q", got, want)
 			}
-			receipt := adoptionReceipts(t, f.app).Claude
+			receipt := storedReceipts(t, f.app).Claude
 			if receipt == nil || receipt.Account != "main" || receipt.Sessions == nil {
 				t.Fatalf("receipt %+v", receipt)
 			}
@@ -283,29 +357,29 @@ func TestUseClaudePreviewOmitsAdoptionAndWritesNoReceipt(t *testing.T) {
 func TestSessionsCodexAdoptionRows(t *testing.T) {
 	const thread = "fixture-thread"
 	for _, tc := range []struct {
-		name                    string
-		target, first, now      string
-		generation, observedGen string
-		turns                   string
-		want, reason, report    string
-		noProbe                 bool
+		name                 string
+		target, first, now   string
+		generation           string
+		turns                string
+		want, reason, report string
+		noProbe              bool
 	}{
 		{
-			name: "adopted", target: residentSide, first: residentSide, now: residentSide, generation: "g1",
+			name: "adopted", target: residentSide, first: residentSide, now: residentSide, generation: livePeer,
 			turns: `[{"id":"t2","status":"completed","startedAt":%[1]d,"completedAt":%[2]d,"items":[],"preview":"CONTENT-CANARY"}]`,
 			want:  constants.AdoptionAdopted, report: constants.AdoptionAdopted,
 		},
 		{
-			name: "not adopted", target: residentSide, first: residentMain, now: residentMain, generation: "g1",
+			name: "not adopted", target: residentSide, first: residentMain, now: residentMain, generation: livePeer,
 			turns: `[{"status":"completed","startedAt":%[1]d,"completedAt":%[2]d}]`,
 			want:  constants.AdoptionNotAdopted, report: constants.AdoptionNotAdopted,
 		},
 		{
-			name: "pending without a turn", target: residentSide, first: residentSide, now: residentSide, generation: "g1",
+			name: "pending without a turn", target: residentSide, first: residentSide, now: residentSide, generation: livePeer,
 			turns: `[]`, want: constants.AdoptionPending, report: constants.AdoptionPending,
 		},
 		{
-			name: "failed turn stays pending", target: residentSide, first: residentSide, now: residentSide, generation: "g1",
+			name: "failed turn stays pending", target: residentSide, first: residentSide, now: residentSide, generation: livePeer,
 			turns: `[{"status":"failed","startedAt":%[1]d,"completedAt":%[2]d,"error":{"message":"CONTENT-CANARY"}}]`,
 			want:  constants.AdoptionPending, report: constants.AdoptionPending,
 		},
@@ -315,7 +389,7 @@ func TestSessionsCodexAdoptionRows(t *testing.T) {
 			want:  constants.AdoptionUnknown, reason: constants.AdoptionReasonServerReplaced, report: constants.AdoptionUnknown,
 		},
 		{
-			name: "login moved", target: residentSide, first: residentSide, now: residentMain, generation: "g1",
+			name: "login moved", target: residentSide, first: residentSide, now: residentMain, generation: livePeer,
 			turns: `[{"status":"completed","startedAt":%[1]d,"completedAt":%[2]d}]`,
 			want:  constants.AdoptionUnknown, reason: constants.AdoptionReasonLoginMoved, report: constants.AdoptionUnknown,
 		},
@@ -352,14 +426,20 @@ func TestSessionsCodexAdoptionRows(t *testing.T) {
 				return true
 			})
 			d.answers(adoptionReply(tc.now))
-			f.app.codexPeerGeneration = func(string, net.Conn) string { return "g1" }
 			backend := &accountOperationBackend{Backend: mustBackend(t, f.app)}
 			f.app.backendForTest = backend
 			receipt := &state.CodexAdoptionReceipt{SwitchedAt: now.Add(-100 * time.Second), Account: "side", TargetLogin: adoptionDigest(t, tc.target)}
 			if !tc.noProbe {
-				receipt.Probe = &state.CodexAdoptionProbe{At: now.Add(-90 * time.Second), Generation: tc.generation, Login: adoptionDigest(t, tc.first)}
+				generation := tc.generation
+				if generation == livePeer {
+					generation = fixtureDaemonGeneration(t, f)
+				}
+				receipt.Probe = &state.CodexAdoptionProbe{At: now.Add(-90 * time.Second), Generation: generation, Login: adoptionDigest(t, tc.first)}
 			}
-			if _, err := f.app.mutateState(func(st *state.State) { st.SessionAdoption = &state.SessionAdoption{Codex: receipt} }); err != nil {
+			if _, err := f.app.mutateState(func(st *state.State) {
+				st.Active[constants.ToolCodex] = "side"
+				st.SessionAdoption = &state.SessionAdoption{Codex: receipt}
+			}); err != nil {
 				t.Fatal(err)
 			}
 			code, out := captureStdout(t, func() int { return runSessions(context.Background(), f.app, true) })
@@ -440,6 +520,24 @@ func TestSessionsCodexAdoptionRows(t *testing.T) {
 			assertNoAdoptionSecrets(t, state.SessionAdoption{Codex: receipt}, human)
 		})
 	}
+}
+
+// livePeer stands for the fixture daemon's own process generation.
+const livePeer = "live"
+
+// fixtureDaemonGeneration is the generation the fixture daemon's connections
+// report: the test process behind the resolved socket.
+func fixtureDaemonGeneration(t *testing.T, f *residentFixture) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(f.holder.ResidentDaemon(f.app.Env).Socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	generation := runner.CodexAppServerGeneration(resolved, os.Getpid())
+	if generation == "" {
+		t.Fatal("cannot determine the fixture daemon generation")
+	}
+	return generation
 }
 
 func mustBackend(t *testing.T, app *App) secret.Backend {

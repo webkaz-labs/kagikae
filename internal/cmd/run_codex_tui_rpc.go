@@ -140,7 +140,7 @@ func (launch codexTUILaunch) attach(ctx context.Context, socket, cwd string) ([]
 
 	var started codexTUIStartResult
 	var generation string
-	err = wsrpc.Sequential(ctx, runner.CaptureCodexAppServerPeer(&generation), socket, 1<<20, 4<<20, func(exchange *wsrpc.Exchange) error {
+	err = wsrpc.Sequential(ctx, runner.CaptureCodexAppServerPeer(nil, &generation), socket, 1<<20, 4<<20, func(exchange *wsrpc.Exchange) error {
 		info := map[string]any{"clientInfo": map[string]string{"name": "kagikae", "version": "1"}}
 		if err := codexTUICall(exchange, 1, "initialize", info, nil); err != nil {
 			return err

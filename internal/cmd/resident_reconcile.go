@@ -141,7 +141,7 @@ func (app *App) residentsAfterLogin(ctx context.Context, tool string, before cre
 	var slot residentSlot
 	mode.op = residentOpLogin
 	app.planResidents(ctx, tool, nil, before, &slot, mode)
-	app.reconcileSlot(ctx, &slot)
+	app.reconcileSlot(ctx, &slot, nil)
 	return &slot
 }
 
@@ -387,7 +387,10 @@ func snapshotCredential(be secret.Backend, plan toolPlan) credentialReader {
 // tool back — the caller returns before reaching it then.
 func (app *App) reconcileResidents(ctx context.Context, results []switchResult) {
 	for i := range results {
-		app.reconcileSlot(ctx, &results[i].residentSlot)
+		res := &results[i]
+		// The session adoption check follows the restart and comes before the
+		// desktop app (docs/CLI.md § kae use Semantics, step 4).
+		app.reconcileSlot(ctx, &res.residentSlot, func() { app.settleSessionAdoption(ctx, res) })
 	}
 }
 
@@ -399,12 +402,17 @@ func (app *App) reconcileResidents(ctx context.Context, results []switchResult) 
 // a verified restart, the first relaunch, or both — is held in slot.done for the
 // line after the command's result (printDone), so an interrupt before then says
 // nothing of it. It owes nothing afterwards, so a second call does not act again.
-func (app *App) reconcileSlot(ctx context.Context, slot *residentSlot) {
+// afterRestart, when not nil, runs once the restart step has settled and
+// before the desktop apps.
+func (app *App) reconcileSlot(ctx context.Context, slot *residentSlot, afterRestart func()) {
 	restarted := false
 	if p := slot.restart; p != nil {
 		slot.restart = nil
 		p.entry.Outcome = app.restartDaemon(ctx, *p)
 		restarted = p.entry.Outcome == constants.ResidentOutcomeRestarted
+	}
+	if afterRestart != nil {
+		afterRestart()
 	}
 	quits := slot.quits
 	slot.quits = nil

@@ -137,7 +137,6 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 		}
 	}
 	app.reconcileResidents(ctx, report.Results)
-	app.settleSessionAdoption(ctx, report.Results, residentModeOf(opts))
 	if opts.Format == formatJSON {
 		code := encodeJSON(report)
 		printResidentsDone(report.Results)
@@ -320,7 +319,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// overwrites the live credential. Best-effort; never aborts the switch.
 	app.recaptureActiveBeforeSwitch(ctx, be, st, plans, meta.ID)
 	app.recordSharedUsage(ctx, st, switchTargetsOf(plans))
-	adoption := app.adoptionBeforeSwitch(ctx, be, plans)
+	adoption := app.adoptionBeforeSwitch(ctx, be, plans, mode)
 
 	appliedTools := map[string]bool{}
 	for _, plan := range plans {
@@ -338,7 +337,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	for _, plan := range plans {
 		updates[plan.Tool] = plan.Account
 	}
-	if err := app.saveActive(updates, profileName); err != nil {
+	if err := app.saveActiveWith(updates, profileName, adoptionReceipts(adoption, updates, app.Now())); err != nil {
 		// live state changed but the record failed: restore so state.json and
 		// reality cannot diverge.
 		if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {
@@ -346,7 +345,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		}
 		return nil, errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err)
 	}
-	adoptionAfterApply(report.Results, adoption, app.Now())
+	adoptionAfterApply(report.Results, adoption)
 	app.pruneBackups(ctx, be)
 	return report, nil
 }

@@ -16,24 +16,28 @@ func sessionInput(id string, five, week int64) []byte {
 	return fmt.Appendf(nil, `{"session_id":%q,"transcript_path":"/home/side-project/t.jsonl","rate_limits":{"five_hour":{"used_percentage":12,"resets_at":%d},"seven_day":{"used_percentage":40,"resets_at":%d}}}`, id, five, week)
 }
 
-func TestStatuslineSessionReadsOnlyIDAndResetTimes(t *testing.T) {
-	id, value, ok := StatuslineSession(sessionInput("s-1_A", 1_800_010_000, 1_800_300_000))
-	if !ok || id != "s-1_A" || value != (SessionValue{1_800_010_000, 1_800_300_000}) {
-		t.Fatalf("got %q %+v %v", id, value, ok)
+func TestStatuslineInputReadsOnlyIDAndResetTimes(t *testing.T) {
+	in := ParseStatuslineInput(sessionInput("s-1_A", 1_800_010_000, 1_800_300_000))
+	if in.SessionID != "s-1_A" || in.Session != (SessionValue{1_800_010_000, 1_800_300_000}) || !in.usage {
+		t.Fatalf("got %+v", in)
 	}
-	_, value, ok = StatuslineSession([]byte(`{"session_id":"s1","rate_limits":{"five_hour":{"used_percentage":"bad","resets_at":1}}}`))
-	if !ok || !value.Empty() {
-		t.Fatalf("invalid window kept: %+v", value)
+	in = ParseStatuslineInput([]byte(`{"session_id":"s1","rate_limits":{"five_hour":{"used_percentage":"bad","resets_at":1}}}`))
+	if in.SessionID != "s1" || !in.Session.Empty() {
+		t.Fatalf("invalid window kept: %+v", in)
+	}
+	// A session_id of the wrong type does not cost the usage reading.
+	if in := ParseStatuslineInput([]byte(`{"session_id":7,"rate_limits":{"five_hour":{"used_percentage":3,"resets_at":1800010000}}}`)); in.SessionID != "" || !in.usage {
+		t.Fatalf("got %+v", in)
 	}
 	for _, input := range []string{
 		`{"session_id":"../escape"}`, `{"session_id":""}`, `{"session_id":7}`, `{}`, `not json`,
 		`{"session_id":"` + strings.Repeat("a", 129) + `"}`, `{"session_id":"a b"}`,
 	} {
-		if _, _, ok := StatuslineSession([]byte(input)); ok {
+		if in := ParseStatuslineInput([]byte(input)); in.SessionID != "" {
 			t.Errorf("accepted %s", input)
 		}
 	}
-	if _, _, ok := StatuslineSession([]byte(`{"session_id":"` + strings.Repeat("a", 128) + `"}`)); !ok {
+	if in := ParseStatuslineInput([]byte(`{"session_id":"` + strings.Repeat("a", 128) + `"}`)); in.SessionID == "" {
 		t.Error("rejected a 128-byte ID")
 	}
 }

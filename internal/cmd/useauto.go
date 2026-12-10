@@ -30,8 +30,8 @@ func runUseAuto(ctx context.Context, app *App, opts commonOpts, profile string, 
 	if err != nil {
 		return finish(opts, err)
 	}
-	// The hook shape connects to no daemon, so Codex stays unverified.
-	app.settleSessionAdoption(ctx, report.Results, residentModeOf(opts))
+	// The hook shape connects to no daemon: the switch recorded the receipts
+	// and Codex stays unverified.
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}

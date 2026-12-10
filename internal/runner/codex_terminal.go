@@ -264,7 +264,7 @@ func codexExecutorEndpoint(source io.Reader) (string, error) {
 
 func registerCodexExecutor(ctx context.Context, socket, id, endpoint, token string) (string, error) {
 	var generation string
-	err := withCodexTerminalRPC(ctx, socket, CaptureCodexAppServerPeer(&generation), func(rpc *wsrpc.Exchange) error {
+	err := withCodexTerminalRPC(ctx, socket, CaptureCodexAppServerPeer(nil, &generation), func(rpc *wsrpc.Exchange) error {
 		_, err := codexTerminalRPC(rpc, 2, "environment/add", map[string]any{
 			"environmentId": id, "execServerUrl": endpoint, "authBearerToken": token, "connectTimeoutMs": 5000,
 		}, []byte(`{"method":"initialized"}`))

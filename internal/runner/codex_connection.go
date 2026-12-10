@@ -49,11 +49,16 @@ func CodexAppServerPeerGeneration(socket string, conn net.Conn) string {
 	return CodexAppServerGeneration(socket, pid)
 }
 
-// CaptureCodexAppServerPeer records the peer of the existing launch exchange.
-// Callers publish the identity only after that exchange succeeds.
-func CaptureCodexAppServerPeer(generation *string) wsrpc.Dialer {
+// CaptureCodexAppServerPeer dials through base (the standard dialer when nil)
+// and records the peer generation of the connection in *generation ("" when
+// it cannot be read). Callers publish the identity only after the exchange
+// succeeds.
+func CaptureCodexAppServerPeer(base wsrpc.Dialer, generation *string) wsrpc.Dialer {
+	if base == nil {
+		base = (&net.Dialer{}).DialContext
+	}
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
+		conn, err := base(ctx, network, address)
 		if err == nil {
 			*generation = CodexAppServerPeerGeneration(address, conn)
 		}

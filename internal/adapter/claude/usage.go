@@ -43,14 +43,17 @@ func UsageFromStatusline(data []byte) ([]byte, []usagelimit.Window, bool) {
 }
 
 func usageFromStatusline(data []byte) (usageExactSnapshot, []usagelimit.Window, bool) {
-	var input struct {
-		RateLimits json.RawMessage `json:"rate_limits"`
-	}
-	if err := json.Unmarshal(data, &input); err != nil || len(input.RateLimits) == 0 || string(input.RateLimits) == "null" {
+	in := ParseStatuslineInput(data)
+	return in.snapshot, in.windows, in.usage
+}
+
+// usageFromRateLimits reads the statusline input's rate_limits member.
+func usageFromRateLimits(rateLimits json.RawMessage) (usageExactSnapshot, []usagelimit.Window, bool) {
+	if len(rateLimits) == 0 || string(rateLimits) == "null" {
 		return usageExactSnapshot{}, nil, false
 	}
 	var limits map[string]json.RawMessage
-	if err := json.Unmarshal(input.RateLimits, &limits); err != nil || limits == nil {
+	if err := json.Unmarshal(rateLimits, &limits); err != nil || limits == nil {
 		return usageExactSnapshot{}, nil, false
 	}
 

@@ -168,6 +168,16 @@ checkout root or temporary build-directory prefix. Release discovery,
 production signatures and a scan of the final public bundle remain separate
 checks.
 
+The same generated-declaration journey passed on `3d2a9706` with MyGo
+v0.11.1, the staged CLI and app from that revision, and mise 2026.12.2.
+The staging command produced the paired ZIP, declaration and launcher
+archive. The declaration's test copy fetched the ZIP over loopback. The
+installed CLI matched the app's bundled CLI byte for byte. A retry kept the
+installation receipt unchanged, and the app reported menu-bar readiness before
+exiting normally. A scan of the executable, the three bundled helpers and
+`Info.plist` found no literal builder home or temporary build path. The bundle
+used a separate test identifier and an ad hoc signature.
+
 ### Desktop launcher pair with actual mise
 
 On 2026-12-10, `releaseverify` from this change composed

@@ -217,10 +217,11 @@ provider adapter and the verified official route where they cover the operation.
    projection and re-login target work can run in parallel. Use the
    [watch launch candidates](CLI.md#watch-launch-candidates) in Native details
    and compare reasons and next-check times with `quota pick --explain`.
-   Verify five-hour applicability before admitting weekly-only Codex. Codex 0.174.0
-   reports optional windows without stating that an absent one does not apply
-   ([CLI.md](CLI.md) § kae quota Semantics). Admitting these accounts needs an
-   upstream field or contract for this.
+   Verify five-hour applicability before admitting weekly-only Codex. In
+   [Codex 0.175.0](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/backend-client/src/client.rs#L825-L838),
+   a missing window and an explicit null produce the same absent window.
+   Listings can show the observed weekly window. Automatic selection needs
+   evidence of applicability for that account and scope.
 3. **Make the official browser route consistent.** Reuse the account's profile
    selection for ordinary Codex re-login alongside the existing ordinary Claude
    route. Prove the CLI and Overview journey before extending unattended
@@ -710,7 +711,9 @@ follow-up found a synthetic combination that reads one fixed declaration file
 and places the app under `$HOME/Applications`. It also recovered from a refused
 CLI placement after a different app version had been installed. Sign the
 launcher archive as `packslip.desktop.sigstore.json` in the release workflow
-and publish it beside the ZIP. Then confirm with actual mise under name
+and check it locally with the
+[Desktop launcher signature verifier](DISTRIBUTION-VERIFY.md#desktop-launcher-signature)
+before publishing it beside the ZIP. Then confirm with actual mise under name
 discovery that `packslip:github.com/webkaz-labs/kagikae` still installs only
 the CLI and `/desktop` only the launcher, and that a foreign signer, project
 or digest is refused. Confirm on a Mac with an existing global mise

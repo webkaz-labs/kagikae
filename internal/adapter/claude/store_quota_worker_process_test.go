@@ -241,15 +241,19 @@ type storeCallerResult struct {
 	Used    float64
 }
 
-// storeCallerProcess is the outer kae process. It returns from the read when
-// its deadline passes and then exits at once, as a CLI or app would.
+// storeCallerProcess is the outer kae process. It stops waiting when its
+// input closes, as a CLI or app would on its deadline, and then exits at once.
 func storeCallerProcess(root string) int {
 	r := fakeStoreRoot(root)
 	storeQuotaWorkerArgs = []string{"-test.run=^$"}
 	storeQuotaWorkerExtraEnv = []string{storeWorkerProcessEnv + "=1"}
-	deadline, _ := time.ParseDuration(r.read("caller-deadline"))
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		cancel()
+	}()
 	result := storeCallerResult{}
-	got, err := readFakeStore(r, deadline)
+	got, err := readFakeStoreContext(ctx, r)
 	if err != nil {
 		result.Err = err.Error()
 	}
@@ -263,6 +267,12 @@ func storeCallerProcess(root string) int {
 }
 
 func readFakeStore(r fakeStoreRoot, deadline time.Duration) (StoreQuota, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
+	defer cancel()
+	return readFakeStoreContext(ctx, r)
+}
+
+func readFakeStoreContext(ctx context.Context, r fakeStoreRoot) (StoreQuota, error) {
 	account, err := lock.AcquireShared(r.path("locks"), NativeLeasePrefix+"main")
 	if err != nil {
 		return StoreQuota{}, err
@@ -277,8 +287,6 @@ func readFakeStore(r fakeStoreRoot, deadline time.Duration) (StoreQuota, error) 
 	if err != nil {
 		return StoreQuota{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), deadline)
-	defer cancel()
 	env := adapter.Env{Home: r.path("home"), GOOS: "darwin", Getenv: func(string) string { return "" }}
 	leases := StoreQuotaLeases{Dir: r.path("locks"), Account: "main", Native: account, Reader: reader}
 	return Claude{}.ReadStoreQuota(ctx, env, r.path("bin/claude"), work, r.path("store"), leases)
@@ -328,13 +336,68 @@ func waitFor(t *testing.T, what string, limit time.Duration, done func() bool) {
 
 func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 	r := newFakeStoreRoot(t, "renew")
-	_ = os.WriteFile(r.path("caller-deadline"), []byte("400ms"), 0o600)
 	self, _ := os.Executable()
 	caller := osexec.Command(self, "-test.run=^$")
 	caller.Env = append(os.Environ(), storeCallerProcessEnv+"="+string(r))
 	caller.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if out, err := caller.CombinedOutput(); err != nil {
-		t.Fatalf("caller process: %v %s", err, out)
+	var out bytes.Buffer
+	caller.Stdout, caller.Stderr = &out, &out
+	stopWaiting, err := caller.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := caller.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var callerErr error
+	exited := make(chan struct{})
+	go func() { callerErr = caller.Wait(); close(exited) }()
+	t.Cleanup(func() {
+		// Let a failed run end: the provider answers, the caller is stopped and
+		// the worker releases its leases before the root is removed.
+		_ = os.WriteFile(r.path("provider-release"), nil, 0o600)
+		_ = stopWaiting.Close()
+		select {
+		case <-exited:
+		case <-time.After(10 * time.Second):
+			_ = syscall.Kill(-caller.Process.Pid, syscall.SIGKILL)
+			<-exited
+		}
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			held, err := lock.Acquire(r.path("locks"), StoreQuotaLeasePrefix+"main")
+			if err == nil {
+				held.Release()
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	})
+	// The caller stops waiting only once the client holds its renewal lock, so
+	// the cancellation always falls inside the renewal however slowly the
+	// client starts.
+	waitFor(t, "the client to hold its renewal lock", 20*time.Second, func() bool {
+		select {
+		case <-exited:
+			t.Fatalf("the caller exited before the renewal: %v %s", callerErr, out.String())
+		default:
+		}
+		return strings.Contains(r.read("events"), "client: renewal started") && storeRefreshPending(r.path("store"))
+	})
+	renewing := time.Now()
+	select {
+	case <-exited:
+		t.Fatalf("the caller returned before it stopped waiting: %v %s", callerErr, out.String())
+	default:
+	}
+	_ = stopWaiting.Close()
+	select {
+	case <-exited:
+	case <-time.After(15 * time.Second):
+		t.Fatal("the caller did not return after it stopped waiting")
+	}
+	if callerErr != nil {
+		t.Fatalf("caller process: %v %s", callerErr, out.String())
 	}
 	var result storeCallerResult
 	if err := json.Unmarshal([]byte(r.read("caller-result")), &result); err != nil {
@@ -357,7 +420,11 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 	if _, err := os.Stat(r.read("client-work")); err != nil {
 		t.Fatalf("work directory removed before the client finished: %v", err)
 	}
-	time.Sleep(300 * time.Millisecond)
+	// The worker runs with the default timings. A worker that ignored the
+	// renewal would close the input one settle period after the reply, which
+	// the client sends right after it takes the lock; waiting twice that period
+	// leaves room for a late poll. A correct worker never closes it here.
+	time.Sleep(time.Until(renewing.Add(2 * storeRefreshSettle)))
 	if strings.Contains(r.read("events"), "exiting without saving") {
 		t.Fatalf("the client's input was closed during the renewal:\n%s", r.read("events"))
 	}

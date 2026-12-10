@@ -833,7 +833,9 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					}
 					if tc.name == "Codex consent alone" {
 						// The Keychain reader fails the test if this pass renews.
-						_ = scheduledClaudeBrowserPass(t.Context(), app, func() bool { return true })
+						if err := scheduledClaudeBrowserPass(t.Context(), app, func() bool { return true }); err != nil {
+							t.Fatal(err)
+						}
 					}
 				}
 				wantRejection := &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), LoginEndsAt: loginEnds}

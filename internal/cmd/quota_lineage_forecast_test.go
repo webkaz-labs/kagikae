@@ -116,7 +116,7 @@ func (w *claudeReloginWatch) capture(token string, lineage []time.Time) {
 	}
 }
 
-func (w *claudeReloginWatch) tick(c *quotaCollector, at time.Duration) (usagelimit.Forecast, []quotaHistorySample) {
+func (w *claudeReloginWatch) tick(c *quotaCollector, at time.Duration) ([]usagelimit.Forecast, []quotaHistorySample) {
 	w.t.Helper()
 	w.clock = w.start.Add(at)
 	report, samples, err := c.tick(w.t.Context())
@@ -124,70 +124,108 @@ func (w *claudeReloginWatch) tick(c *quotaCollector, at time.Duration) (usagelim
 		w.t.Fatal(err)
 	}
 	w.history.Samples = append(w.history.Samples, samples...)
-	if forecasts := report.Accounts[0].Forecasts; len(forecasts) == 1 {
-		return forecasts[0], samples
-	}
-	return usagelimit.Forecast{}, samples
+	return report.Accounts[0].Forecasts, samples
 }
 
+// elapsedClaudeBody reports the five-hour window with a reset in the past.
+const elapsedClaudeBody = `{"five_hour":{"utilization":5,"resets_at":"2000-01-01T00:00:00Z"}}`
+
 func TestQuotaWatchCarriesForecastAcrossProvenRelogin(t *testing.T) {
+	const notContinued = -1
 	for _, tc := range []struct {
-		name          string
-		unproven      bool
-		rejectedAt    time.Duration
-		other         string
-		project       bool
-		wantContinued bool
+		name string
+		// The watch reads at 0 and 10 minutes, the re-login is at 15 and the
+		// new capture's first response at 20, unless rejected then.
+		unproven     bool
+		rejectedAt   time.Duration
+		otherAt10    string        // another body for the watch's 10-minute read
+		elsewhereAt  time.Duration // another process records an elapsed reading
+		elsewhereOld bool          // it reads the replaced capture, before the re-login
+		rotateBefore bool          // the saved credential changes within the first capture
+		project      bool
+		wantFrom     time.Duration // where the recorded continuation begins
+		wantNumeric  bool
 	}{
-		{name: "proven re-login", wantContinued: true},
-		{name: "proven re-login projected before the next request", project: true, wantContinued: true},
-		{name: "unproven re-login", unproven: true},
-		{name: "rejected before the first new response", rejectedAt: 20 * time.Minute},
-		{name: "window missing before the re-login", other: `{"seven_day":{"utilization":5,"resets_at":"2099-01-01T00:00:00Z"}}`},
-		{name: "window elapsed before the re-login", other: `{"five_hour":{"utilization":5,"resets_at":"2000-01-01T00:00:00Z"}}`},
+		{name: "proven re-login", wantFrom: 0, wantNumeric: true},
+		{name: "proven re-login projected before the next request", project: true, wantFrom: 0, wantNumeric: true},
+		{name: "unproven re-login", unproven: true, wantFrom: notContinued},
+		{name: "rejected before the first new response", rejectedAt: 20 * time.Minute, wantFrom: notContinued},
+		{name: "window missing before the re-login", otherAt10: `{"seven_day":{"utilization":5,"resets_at":"2099-01-01T00:00:00Z"}}`, wantFrom: notContinued},
+		{name: "window elapsed before the re-login", otherAt10: elapsedClaudeBody, wantFrom: notContinued},
+		{name: "elapsed reading elsewhere before the re-login", elsewhereAt: 20 * time.Minute, elsewhereOld: true, wantFrom: notContinued},
+		{name: "elapsed reading elsewhere after the re-login", elsewhereAt: 17 * time.Minute, wantFrom: notContinued},
+		{name: "request scope changed before the re-login", rotateBefore: true, wantFrom: 10 * time.Minute},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newClaudeReloginWatch(t)
 			if tc.rejectedAt != 0 {
 				w.status[tc.rejectedAt] = http.StatusUnauthorized
 			}
-			if tc.other != "" {
-				w.other[10*time.Minute] = tc.other
+			if tc.otherAt10 != "" {
+				w.other[10*time.Minute] = tc.otherAt10
+			}
+			if tc.elsewhereAt != 0 {
+				w.other[tc.elsewhereAt] = elapsedClaudeBody
 			}
 			collector := newQuotaCollector(w.app)
 			// Without a barrier, the new capture's first response stays within
 			// twenty minutes of the earlier capture's last one.
 			w.tick(collector, 0)
-			w.tick(collector, 10*time.Minute)
-			w.clock = w.start.Add(15 * time.Minute)
-			var lineage []time.Time
-			if !tc.unproven {
-				lineage = []time.Time{w.start}
+			if tc.rotateBefore {
+				ref := account.SecretRef(constants.ToolClaude, "main", credentialArtifactName(constants.ToolClaude))
+				if err := testBackend(t, w.app).Set(t.Context(), ref, []byte(endOfLifeClaudeCred(w.start, 24*time.Hour, quotaTokenCanary+"-rotated"))); err != nil {
+					t.Fatal(err)
+				}
 			}
-			w.capture("-relogin", lineage)
+			w.tick(collector, 10*time.Minute)
+			reloginAt, first := 15*time.Minute, 20*time.Minute
+			switch {
+			case tc.elsewhereOld:
+				// The watch's own fresh reading defers the other read until then.
+				reloginAt, first = tc.elsewhereAt+time.Minute, tc.elsewhereAt+5*time.Minute
+			case tc.elsewhereAt != 0:
+				first = tc.elsewhereAt + 10*time.Minute // its fresh reading defers the watch's request
+			}
+			relogin := func() {
+				w.clock = w.start.Add(reloginAt)
+				var lineage []time.Time
+				if !tc.unproven {
+					lineage = []time.Time{w.start}
+				}
+				w.capture("-relogin", lineage)
+			}
+			if !tc.elsewhereOld {
+				relogin()
+			}
+			if tc.elsewhereAt != 0 {
+				w.tick(newQuotaCollector(w.app), tc.elsewhereAt)
+			}
+			if tc.elsewhereOld {
+				relogin()
+			}
 			if tc.project {
 				w.clock = w.start.Add(16 * time.Minute)
 				if _, err := w.app.projectQuotaSnapshot(t.Context(), new(sharedUsageOwners), collector); err != nil {
 					t.Fatal(err)
 				}
 			}
-			first := 20 * time.Minute
 			if tc.rejectedAt != 0 {
 				w.tick(collector, tc.rejectedAt)
 				first += 10 * time.Minute
 			}
-			forecast, samples := w.tick(collector, first)
-			if len(samples) != 1 || samples[0].AccountGeneration != accountGeneration(w.start.Add(15*time.Minute)) {
-				t.Fatalf("new capture's response not recorded: %+v", samples)
+			forecasts, samples := w.tick(collector, first)
+			if len(samples) != 1 || samples[0].AccountGeneration != accountGeneration(w.start.Add(reloginAt)) || len(forecasts) != 1 {
+				t.Fatalf("new capture's response not recorded: samples %+v, forecasts %+v", samples, forecasts)
 			}
-			if continued := forecast.State == constants.ForecastNumeric; continued != tc.wantContinued {
-				t.Fatalf("forecast = %+v, want carried %t", forecast, tc.wantContinued)
+			if numeric := forecasts[0].State == constants.ForecastNumeric; numeric != tc.wantNumeric {
+				t.Fatalf("forecast = %+v, want numeric %t", forecasts[0], tc.wantNumeric)
 			}
-			if carried := !samples[0].ContinuedFrom.IsZero(); carried != tc.wantContinued {
-				t.Fatalf("recorded continuation %v, want %t", samples[0].ContinuedFrom, tc.wantContinued)
+			want := time.Time{}
+			if tc.wantFrom != notContinued {
+				want = w.start.Add(tc.wantFrom)
 			}
-			if tc.wantContinued && !samples[0].ContinuedFrom.Equal(w.start) {
-				t.Fatalf("continuation starts at %v, want the first carried observation %v", samples[0].ContinuedFrom, w.start)
+			if !samples[0].ContinuedFrom.Equal(want) {
+				t.Fatalf("recorded continuation %v, want %v", samples[0].ContinuedFrom, want)
 			}
 		})
 	}
@@ -222,9 +260,9 @@ func TestRestartedQuotaWatchContinuesOnlyThroughARecordedRelogin(t *testing.T) {
 				}
 			}
 			restarted := newQuotaCollectorWithHistory(w.app, w.history.Samples)
-			forecast, samples := w.tick(restarted, tc.restartAt)
-			if len(samples) != 1 || forecast.ID == "" {
-				t.Fatalf("restarted watch recorded %d samples, forecast %+v", len(samples), forecast)
+			forecasts, samples := w.tick(restarted, tc.restartAt)
+			if len(samples) != 1 || len(forecasts) != 1 {
+				t.Fatalf("restarted watch recorded %d samples, forecasts %+v", len(samples), forecasts)
 			}
 			chain := restarted.series[toolAccount{constants.ToolClaude, "main"}].windows[quotaWindowKey{constants.UsageWindowFiveHour, 300}]
 			reachesEarlier := len(chain) > 1 && chain[0].At.Before(w.start.Add(15*time.Minute))

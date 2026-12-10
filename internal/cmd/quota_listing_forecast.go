@@ -253,16 +253,7 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 		return nil
 	}
 
-	cutoff := entry.claudeHistoryCutoff(item.capturedAt)
-	// Each lineage sample must also lie within its own generation's span.
-	floor := item.capturedAt
-	if earliest := item.quotaLineage.earliest(); !earliest.IsZero() {
-		floor = earliest
-	}
-	if captureCutoff := floor.Add(-time.Nanosecond); cutoff.Before(captureCutoff) {
-		cutoff = captureCutoff
-	}
-	return listingHistoryForecasts(item, entry.Windows, history, responseAt, cutoff, "", saved, now)
+	return listingHistoryForecasts(item, entry.Windows, history, responseAt, entry.claudeHistoryCutoff(item.capturedAt), "", saved, now)
 }
 
 // listingHistoryForecasts estimates each displayed window from the history
@@ -298,7 +289,17 @@ func listingHistoryForecasts(item accountItem, recordedWindows []usagelimit.Wind
 			allows = func(s quotaHistorySample) bool { return s.ClaudeSource == constants.QuotaHistoryClaudeManaged }
 			resetTolerance, lineage = time.Second, nil
 		}
-		points := comparableQuotaSamples(history, owner, generation, lineage, key, w.ResetsAt, bound, cutoff, codexSource, allows, resetTolerance)
+		// A chain starts no earlier than the oldest capture it may use; lineage
+		// spans bound each earlier generation's samples.
+		floor := item.capturedAt
+		if lineage != nil {
+			floor = lineage.earliest()
+		}
+		windowCutoff := cutoff
+		if captureCutoff := floor.Add(-time.Nanosecond); windowCutoff.Before(captureCutoff) {
+			windowCutoff = captureCutoff
+		}
+		points := comparableQuotaSamples(history, owner, generation, lineage, key, w.ResetsAt, bound, windowCutoff, codexSource, allows, resetTolerance)
 		if len(points) == 0 {
 			continue
 		}

@@ -20,8 +20,9 @@ type quotaHistorySample struct {
 	AccountGeneration string `json:"account_generation,omitempty"`
 	ClaudeSource      string `json:"claude_source,omitempty"`
 	CodexSource       string `json:"codex_source,omitempty"`
-	// ContinuedFrom is set on a Claude saved-login sample whose running watch
-	// carried a chain from an earlier capture of the registration's lineage. It
+	// ContinuedFrom is set on a Claude saved-login sample whose forecast chain
+	// begins in an earlier capture of the registration's lineage: carried by a
+	// running watch, or restored through an earlier sample's ContinuedFrom. It
 	// is the oldest observation of that chain, at or after which a restarted
 	// chain may use earlier captures' samples.
 	ContinuedFrom time.Time `json:"continued_from,omitzero"`

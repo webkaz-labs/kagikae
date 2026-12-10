@@ -743,8 +743,15 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			}
 			if !live && canonicalClaude && scope.endpoint != claudeStoreQuotaScope {
 				next.lineage = quotaChainGenerations(acc)
-				if generationChanged && !series.live && series.scope.endpoint == scope.endpoint {
-					next.carry(series)
+				if generationChanged && next.lineage.continuesSeries(series, scope) {
+					// The replaced capture's cache record is no longer current.
+					stored := usageCache{Entries: base}
+					recorded, _ := stored.byAccount(acc.Tool, acc.Name)
+					newest := recorded.newestProviderEvidence()
+					if at := entry.newestProviderEvidence(); at.After(newest) {
+						newest = at
+					}
+					next.carry(series, newest)
 				}
 			}
 			series = next
@@ -1431,11 +1438,8 @@ func (c *quotaCollector) checkProjectedQuotaScope(key toolAccount, probe quotaPr
 		c.observeLaunchRequestScope(key, generation, scope)
 	}
 	series := c.series[key]
-	if series != nil && !series.live && series.generation != generation && scope != (quotaRequestScope{}) && scope.endpoint == series.scope.endpoint {
-		if span, ok := lineage[series.generation]; ok && !span.successor.IsZero() {
-			// The next request carries this chain into the re-login's series.
-			return
-		}
+	if series != nil && series.generation != generation && lineage.continuesSeries(series, scope) {
+		return // the next request carries this series into the re-login's capture
 	}
 	if series != nil && series.live {
 		if series.generation != generation || scope != (quotaRequestScope{}) || probe.readLive == nil {
@@ -1531,21 +1535,58 @@ func (c *quotaCollector) discardQuotaContinuity(key toolAccount) {
 	}
 }
 
-// carry keeps the in-memory chains of a replaced series whose capture this
-// series' capture continues. The chains already passed this watch's barriers;
-// the replaced capture's credential was proven to be the same account and
-// grant. A chain holding a response that completed after the replaced
-// capture's successor stays behind.
-func (series *quotaSeries) carry(replaced *quotaSeries) {
-	span, ok := series.lineage[replaced.generation]
-	if !ok || span.successor.IsZero() {
-		return
+// continuesSeries reports a saved-login series of an earlier capture in these
+// generations, which the current capture's series can carry. The re-login's
+// credential proof stands in for the request-scope match.
+func (g quotaGenerations) continuesSeries(replaced *quotaSeries, scope quotaRequestScope) bool {
+	if replaced == nil || replaced.live || scope == (quotaRequestScope{}) || scope.endpoint == claudeStoreQuotaScope ||
+		replaced.scope.endpoint != scope.endpoint {
+		return false
 	}
+	span, ok := g[replaced.generation]
+	return ok && !span.successor.IsZero()
+}
+
+// carry keeps the in-memory chains of a replaced series that the lineage
+// continues (continuesSeries). The chains already passed this watch's
+// barriers. A chain stays behind when it holds a response completed after the
+// replaced capture's successor, or when the usage cache records provider
+// evidence newer than its last point: another process may have seen a
+// barrier this watch did not.
+func (series *quotaSeries) carry(replaced *quotaSeries, newestEvidence time.Time) {
+	successor := series.lineage[replaced.generation].successor
 	for window, points := range replaced.windows {
-		if len(points) > 0 && points[len(points)-1].At.Before(span.successor) {
+		if len(points) == 0 {
+			continue
+		}
+		if last := points[len(points)-1].At; last.Before(successor) && !newestEvidence.After(last) {
 			series.windows[window] = slices.Clone(points)
 		}
 	}
+}
+
+// newestProviderEvidence is the latest time the usage cache records a
+// provider outcome for the account: a response, a failed request or a
+// response without open windows, from this or another process.
+func (entry usageEntry) newestProviderEvidence() time.Time {
+	var newest time.Time
+	later := func(at time.Time) {
+		if at.After(newest) {
+			newest = at
+		}
+	}
+	if entry.Origin == constants.UsageOriginRemote {
+		later(entry.ObservedAt)
+		later(entry.ResponseAt)
+	}
+	if entry.ProbedAt != nil {
+		later(*entry.ProbedAt)
+	}
+	if cutoff := entry.ClaudeHistoryCutoff; cutoff != nil {
+		later(cutoff.ObservedAt)
+		later(cutoff.LatestResponseAt)
+	}
+	return newest
 }
 
 func (series *quotaSeries) applyHistoryCutoff(cutoff time.Time) {
@@ -2034,6 +2075,9 @@ func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, gener
 		point := history[points[i]]
 		gap := before.Sub(point.At)
 		pointReset := point.Window.ResetsAt
+		outsideSpan := lineage != nil && !lineage.within(point)
+		uncarried := point.AccountGeneration != generation &&
+			(lineage == nil || continuedFrom.IsZero() || point.At.Before(continuedFrom))
 		if pointReset.Before(firstReset) {
 			firstReset = pointReset
 		}
@@ -2041,8 +2085,7 @@ func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, gener
 			lastReset = pointReset
 		}
 		if gap <= 0 || gap > quotaForecastMaxGap || !point.At.After(omittedAt) ||
-			!allows(point) || lineage != nil && !lineage.within(point) ||
-			point.AccountGeneration != generation && (lineage == nil || continuedFrom.IsZero() || point.At.Before(continuedFrom)) ||
+			!allows(point) || outsideSpan || uncarried ||
 			pointReset.IsZero() != resetAt.IsZero() || lastReset.Sub(firstReset) > resetTolerance ||
 			(i > 0 && point.At.Equal(history[points[i-1]].At)) {
 			break

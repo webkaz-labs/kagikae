@@ -488,8 +488,16 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 			return finish(opts, err)
 		}
 		defer lease.Release()
+		// Before preparation can harvest or write the account store, and again
+		// for the home the child will use.
+		if err := checkClaudeUserSecureStorage(ctx, app.Paths.GlobalIsolatedHomeDir(target.Tool, target.Account)); err != nil {
+			return finish(opts, err)
+		}
 		claudeHome, err = app.prepareClaudeIsolatedRun(ctx, be, target, lease, prepare, parallel, fromProfile)
 		if err != nil {
+			return finish(opts, err)
+		}
+		if err := checkClaudeUserSecureStorage(ctx, claudeHome); err != nil {
 			return finish(opts, err)
 		}
 		launchLocks = append(lifecycleLocks, lease)

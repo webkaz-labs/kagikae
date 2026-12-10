@@ -262,12 +262,21 @@ func (a *App) requestWatchRefresh() bool {
 	a.watchRefreshPending = true
 	a.failed = false
 	publish := a.Publish
+	if publish == nil {
+		// Without a publisher the deadline cannot reach the UI thread;
+		// production always sets Publish before a read is possible.
+		return true
+	}
+	wait := a.watchRefreshTimer
+	if wait == nil {
+		wait = realWatchRefreshTimer
+	}
+	fired, stop := wait(watchRefreshDeadline)
 	go func() {
-		timer := time.NewTimer(20 * time.Second)
-		defer timer.Stop()
+		defer stop()
 		select {
 		case <-ctx.Done():
-		case <-timer.C:
+		case <-fired:
 			publish(func() {
 				if ctx.Err() == nil {
 					a.failWatchRefresh()
@@ -276,6 +285,13 @@ func (a *App) requestWatchRefresh() bool {
 		}
 	}()
 	return true
+}
+
+const watchRefreshDeadline = 20 * time.Second
+
+func realWatchRefreshTimer(d time.Duration) (<-chan time.Time, func()) {
+	t := time.NewTimer(d)
+	return t.C, func() { t.Stop() }
 }
 
 func (a *App) replacingOverview() bool {

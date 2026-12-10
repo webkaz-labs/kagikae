@@ -77,6 +77,11 @@ func TestWatchRefreshDeadlineFailsPendingRefresh(t *testing.T) {
 	if f.a.loading || f.a.watchRefreshPending || !f.a.failed {
 		t.Fatal("the deadline did not fail the pending refresh")
 	}
+	select {
+	case <-f.stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the deadline timer was not stopped after firing")
+	}
 }
 
 func TestWatchRefreshWithoutPublisherArmsNoTimer(t *testing.T) {

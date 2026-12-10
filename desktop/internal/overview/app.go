@@ -228,21 +228,20 @@ type App struct {
 	forecastList                 ui.ListState
 	listScroll                   ui.ScrollState
 	Publish                      func(func())
-	// watchRefreshTimer waits for the watch refresh deadline; tests replace it.
-	watchRefreshTimer    func(time.Duration) (<-chan time.Time, func())
-	LiveSource           Source
-	DemoSource           Source
-	ShortcutStatus       ShortcutStatus
-	ShortcutAssignedKeys string
-	ThemeIndex           int
-	accountSearchOpen    bool
-	accountQuery         string
-	filter               string
-	selected             string
-	loading              bool
-	failed               bool
-	live                 bool
-	cancel               context.CancelFunc
+	LiveSource                   Source
+	DemoSource                   Source
+	ShortcutStatus               ShortcutStatus
+	ShortcutAssignedKeys         string
+	ThemeIndex                   int
+	accountSearchOpen            bool
+	accountQuery                 string
+	filter                       string
+	selected                     string
+	loading                      bool
+	failed                       bool
+	live                         bool
+	cancel                       context.CancelFunc
+	watchRefreshTimer            func(time.Duration) (<-chan time.Time, func()) // tests replace it
 }
 
 func New(japanese bool) *App {

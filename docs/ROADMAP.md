@@ -320,15 +320,6 @@ apply the expired saved login and cannot use that account; `kae use -i`,
 Launch candidates follow the managed login, and the saved deadline remains in
 details. After convergence, every supported launch, including a switch, uses
 the managed login.
-Until then, three follow-ups remain open:
-
-- The watch checks the managed login's deadline for each `managed_login` row on
-  every gaps-only tick and refresh; reuse the previous tick's observation.
-- Native shows the saved-login route note only for a `stale` saved login; an
-  `expiring` one whose deadline passes while the panel is open waits for the
-  next read.
-- `kae doctor`'s `credential_stale` advice (`kae add --restore`) does not
-  mention that the account's managed launches still work.
 
 Claude routes share a credential by reference within two groups. Pinned
 directories and isolated routes point `CLAUDE_SECURESTORAGE_CONFIG_DIR` at the

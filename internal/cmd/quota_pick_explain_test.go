@@ -16,8 +16,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-// A weekly-only Codex reading stays ineligible: no provider response
-// establishes that the five-hour window does not apply.
 func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	early, late, later := now.Add(time.Hour), now.Add(3*time.Hour), now.Add(48*time.Hour)
@@ -35,6 +33,7 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 		return window{constants.UsageWindowSevenDay, used, reset, 0}
 	}
 	both := []string{constants.UsageWindowFiveHour, constants.UsageWindowSevenDay}
+	weekly := []string{constants.UsageWindowSevenDay}
 	type row struct {
 		name       string
 		credential string
@@ -55,8 +54,8 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 	}{{
 		name: "weekly only beside both windows",
 		rows: []row{
-			{"main", "", []window{seven(10, later)}, constants.QuotaPickMissingRequiredWindow, both, constants.UsageWindowFiveHour, time.Time{}},
-			{"side", "", []window{five(40, early), seven(20, later)}, constants.QuotaPickSelected, both, constants.UsageWindowFiveHour, time.Time{}},
+			{"main", "", []window{seven(10, later)}, constants.QuotaPickSelected, weekly, constants.UsageWindowSevenDay, time.Time{}},
+			{"side", "", []window{five(40, early), seven(20, later)}, constants.QuotaPickLowerHeadroom, both, constants.UsageWindowFiveHour, time.Time{}},
 		},
 		status: constants.QuotaPickSelected,
 	}, {
@@ -103,9 +102,11 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 		name: "only blockers without a clock",
 		rows: []row{
 			{"alt", constants.CredentialStale, []window{five(100, late), seven(100, later)}, constants.QuotaBlocked, nil, "", time.Time{}},
-			{"main", "", []window{seven(100, later)}, constants.QuotaPickMissingRequiredWindow, both, constants.UsageWindowFiveHour, time.Time{}},
+			{"main", "", []window{seven(100, later)}, constants.QuotaPickExhausted, weekly, constants.UsageWindowSevenDay, later},
 		},
-		status: constants.QuotaPickNoEligibleAccount,
+		status:  constants.QuotaPickNoEligibleAccount,
+		recheck: later,
+		timing:  constants.QuotaPickRecheckKnown,
 	}, {
 		name: "exhausted window reset after the listing",
 		rows: []row{

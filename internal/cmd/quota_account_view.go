@@ -37,6 +37,7 @@ type quotaAccountView struct {
 
 	QuotaGeneration       string                `json:"quota_generation,omitempty"`
 	QuotaPreviousPeriods  []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
+	fiveHourReported      bool
 	credentialDeadline    time.Time
 	ordinaryUsageDeniedAt time.Time
 }
@@ -76,9 +77,6 @@ type quotaPickFinding struct {
 	validUntil           time.Time
 }
 
-// quotaPickWindows are the windows a recommendation requires of every account.
-// No provider response establishes that one of them does not apply, so an
-// absent window leaves the account ineligible.
 var quotaPickWindows = [...]struct {
 	id      string
 	minutes int
@@ -171,6 +169,9 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 		Credential: credential.State, ReloginBy: stampOrEmpty(credential.ReloginBy),
 		Windows: []quotaAccountWindow{}, credentialDeadline: credential.ReloginBy,
 	}
+	row.fiveHourReported = slices.ContainsFunc(view.Windows, func(window usagelimit.Window) bool {
+		return window.ID == constants.UsageWindowFiveHour
+	})
 	if f := view.statuslineFallback; f != nil && (f.ResetsAt.IsZero() || f.ResetsAt.After(now)) &&
 		(view.claudeReplay == noClaudeReplay || !f.ObservedAt.After(now)) {
 		row.StatuslineFallback = f
@@ -254,7 +255,7 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 	selected := -1
 	var exhausted, unknownReset bool
 	for i, row := range report.Accounts {
-		decision := row.pickDecision(report.EvaluatedAt)
+		decision := row.pickDecision(report.Tool, report.EvaluatedAt)
 		remaining := decision.MinRemainingPercent
 		if explain {
 			pick.Explanations = append(pick.Explanations, quotaPickExplanation{
@@ -308,7 +309,7 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 
 // pickDecision ignores a window whose reset is not after now, as the listing
 // does, so a recheck time is always in the future.
-func (row quotaAccountView) pickDecision(now time.Time) quotaPickFinding {
+func (row quotaAccountView) pickDecision(tool string, now time.Time) quotaPickFinding {
 	if len(row.Conflicts) != 0 {
 		return quotaPickFinding{Reason: constants.QuotaStatuslineConflict}
 	}
@@ -319,12 +320,17 @@ func (row quotaAccountView) pickDecision(now time.Time) quotaPickFinding {
 	if row.Status != constants.QuotaAvailable {
 		return quotaPickFinding{Reason: row.Status}
 	}
-	decision := quotaPickFinding{RequiredWindows: make([]string, 0, len(quotaPickWindows))}
-	for _, want := range quotaPickWindows {
+	windows := quotaPickWindows[:]
+	if tool == constants.ToolCodex && !row.fiveHourReported {
+		windows = windows[1:]
+	}
+	decision := quotaPickFinding{RequiredWindows: make([]string, 0, len(windows))}
+	for _, want := range windows {
 		decision.RequiredWindows = append(decision.RequiredWindows, want.id)
 	}
-	var required [len(quotaPickWindows)]*quotaAccountWindow
-	for i, want := range quotaPickWindows {
+	var requiredWindows [len(quotaPickWindows)]*quotaAccountWindow
+	required := requiredWindows[:len(windows)]
+	for i, want := range windows {
 		for j, window := range row.Windows {
 			if window.ID != want.id || !window.ResetsAt.IsZero() && !window.ResetsAt.After(now) {
 				continue
@@ -338,7 +344,7 @@ func (row quotaAccountView) pickDecision(now time.Time) quotaPickFinding {
 	}
 	for i, window := range required {
 		if window == nil {
-			decision.Reason, decision.LimitingWindow = constants.QuotaPickMissingRequiredWindow, quotaPickWindows[i].id
+			decision.Reason, decision.LimitingWindow = constants.QuotaPickMissingRequiredWindow, windows[i].id
 			return decision
 		}
 	}

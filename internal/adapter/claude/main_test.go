@@ -25,6 +25,7 @@ func TestMain(m *testing.M) {
 		if os.Getenv(storeWorkerShortEnv) == "1" {
 			storeRefreshSettle, storeRefreshPoll, storeQuotaReplyLimit, storeQuotaExitLimit = 100*time.Millisecond, 10*time.Millisecond, 5*time.Second, 200*time.Millisecond
 		}
+		exitOnTeardown(os.Getenv(storeWorkerTeardownEnv))
 		os.Exit(ServeStoreQuotaWorker(os.Stdin, os.Stdout))
 	}
 	if root := os.Getenv(storeCallerProcessEnv); root != "" {

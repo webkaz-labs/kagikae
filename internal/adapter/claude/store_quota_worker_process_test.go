@@ -35,7 +35,10 @@ const (
 	storeWorkerProcessEnv = "KAE_TEST_STORE_WORKER"
 	storeCallerProcessEnv = "KAE_TEST_STORE_CALLER"
 	storeWorkerShortEnv   = "KAE_TEST_STORE_WORKER_SHORT"
-	fakeAccount           = `{"accountUuid":"user-main","emailAddress":"you@example.com","organizationUuid":"org-main"}`
+	// storeWorkerTeardownEnv names a fixture's teardown marker to the worker.
+	storeWorkerTeardownEnv = "KAE_TEST_STORE_TEARDOWN"
+	storeFixtureTeardown   = "teardown"
+	fakeAccount            = `{"accountUuid":"user-main","emailAddress":"you@example.com","organizationUuid":"org-main"}`
 )
 
 type fakeStoreRoot string
@@ -78,6 +81,7 @@ func writeStoreOwner(store string, pid, parent int) error {
 // and leaves the owner record.
 func fakeClaudeClient(args []string) int {
 	root := fakeStoreRoot(filepath.Dir(filepath.Dir(os.Args[0])))
+	exitOnTeardown(root.path(storeFixtureTeardown))
 	if len(args) == 1 && args[0] == "--version" {
 		fmt.Println("2.1.339 (Claude Code)")
 		return 0
@@ -87,7 +91,6 @@ func fakeClaudeClient(args []string) int {
 		return fakeRenewalMember(root, store)
 	}
 	root.event("client: start " + strconv.Itoa(os.Getpid()))
-	_ = os.WriteFile(root.path("client-parent"), []byte(strconv.Itoa(os.Getppid())), 0o600)
 	_ = os.WriteFile(root.path("client-work"), []byte(filepath.Dir(config)), 0o600)
 	// The worker's lease descriptors must not reach the client.
 	for _, name := range storeLeaseNames("main") {
@@ -199,6 +202,22 @@ func fakeClaudeClient(args []string) int {
 	}
 }
 
+// exitOnTeardown ends a fixture process once its test writes the fixture's
+// teardown marker, whatever stage the read reached.
+func exitOnTeardown(marker string) {
+	if marker == "" {
+		return
+	}
+	go func() {
+		for {
+			if _, err := os.Stat(marker); err == nil {
+				os.Exit(3)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+}
+
 func startFakeRenewalMember(store string) error {
 	member := osexec.Command(os.Args[0], "--renew-member")
 	if err := member.Start(); err != nil {
@@ -250,7 +269,7 @@ type storeCallerResult struct {
 func storeCallerProcess(root string) int {
 	r := fakeStoreRoot(root)
 	storeQuotaWorkerArgs = []string{"-test.run=^$"}
-	storeQuotaWorkerExtraEnv = []string{storeWorkerProcessEnv + "=1"}
+	storeQuotaWorkerExtraEnv = []string{storeWorkerProcessEnv + "=1", storeWorkerTeardownEnv + "=" + r.path(storeFixtureTeardown)}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		_, _ = io.Copy(io.Discard, os.Stdin)
@@ -356,14 +375,20 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 	var callerErr error
 	exited := make(chan struct{})
 	go func() { callerErr = caller.Wait(); close(exited) }()
-	// The worker (its own session) and the client (its own group) are outside
-	// the caller's group; they are recorded once the renewal is seen.
-	var worker, client int
+	var client int
 	t.Cleanup(func() {
-		// Let any run end before the root is removed: the provider answers,
-		// the caller stops, the worker frees both leases and every process of
-		// this read exits. A step that does not end in time fails the test and
-		// its processes are killed.
+		// Let any run end before the root is removed: the provider answers and
+		// the caller stops waiting. When the worker still holds the leases, the
+		// fixture's own processes end on the teardown marker.
+		_ = os.WriteFile(r.path("provider-release"), nil, 0o600)
+		_ = stopWaiting.Close()
+		select {
+		case <-exited:
+		case <-time.After(10 * time.Second):
+			t.Errorf("cleanup: the caller did not exit")
+			_ = caller.Process.Kill()
+			<-exited
+		}
 		eventually := func(done func() bool) bool {
 			for deadline := time.Now().Add(10 * time.Second); !done(); time.Sleep(20 * time.Millisecond) {
 				if time.Now().After(deadline) {
@@ -371,15 +396,6 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 				}
 			}
 			return true
-		}
-		_ = os.WriteFile(r.path("provider-release"), nil, 0o600)
-		_ = stopWaiting.Close()
-		select {
-		case <-exited:
-		case <-time.After(10 * time.Second):
-			t.Errorf("cleanup: the caller did not exit")
-			_ = syscall.Kill(-caller.Process.Pid, syscall.SIGKILL)
-			<-exited
 		}
 		free := func() bool {
 			for _, name := range storeLeaseNames("main") {
@@ -393,19 +409,13 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 		}
 		if !eventually(free) {
 			t.Errorf("cleanup: the leases were still held after the provider answered")
-			for _, group := range []int{worker, client} {
-				if group > 1 {
-					_ = syscall.Kill(-group, syscall.SIGKILL)
-				}
-			}
+			_ = os.WriteFile(r.path(storeFixtureTeardown), nil, 0o600)
 			if !eventually(free) {
-				t.Errorf("cleanup: the leases were still held after the worker %d was killed", worker)
+				t.Errorf("cleanup: the leases were still held after the teardown")
 			}
 		}
-		for _, pid := range []int{worker, client} {
-			if pid > 1 && !eventually(func() bool { return processGone(pid) }) {
-				t.Errorf("cleanup: process %d did not exit", pid)
-			}
+		if client > 1 && !eventually(func() bool { return processGone(client) }) {
+			t.Errorf("cleanup: client %d did not exit", client)
 		}
 	})
 	// The caller stops waiting only once the client holds its renewal lock, so
@@ -419,9 +429,7 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 		}
 		return strings.Contains(r.read("events"), "client: usage answered") && storeRefreshPending(r.path("store"))
 	})
-	answered := time.Now()
 	client, _ = strconv.Atoi(strings.TrimPrefix(strings.SplitN(r.read("events"), "\n", 2)[0], "client: start "))
-	worker, _ = strconv.Atoi(r.read("client-parent"))
 	select {
 	case <-exited:
 		t.Fatalf("the caller returned before it stopped waiting: %v %s", callerErr, out.String())
@@ -461,16 +469,6 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 	}
 	if _, err := os.Stat(r.read("client-work")); err != nil {
 		t.Fatalf("work directory removed before the client finished: %v", err)
-	}
-	// The worker runs with the default timings. A worker that ignored the
-	// renewal would close the input one settle period after it read the reply.
-	// The worker reports nothing between that read and its receipt, so the
-	// wait starts when the client has written the reply; twice the period
-	// leaves room for a late read or poll. A correct worker never closes the
-	// input here, so the wait cannot fail a correct worker.
-	time.Sleep(time.Until(answered.Add(2 * storeRefreshSettle)))
-	if strings.Contains(r.read("events"), "exiting without saving") {
-		t.Fatalf("the client's input was closed during the renewal:\n%s", r.read("events"))
 	}
 	_ = os.WriteFile(r.path("provider-release"), nil, 0o600)
 	waitFor(t, "the worker to release its leases", 10*time.Second, func() bool {

@@ -7515,7 +7515,9 @@ branch.
 
 These procedures check the four live premises that
 [ROADMAP.md](ROADMAP.md) § Per-account credential store convergence names
-before launches converge on the managed login. Each procedure records its
+before launches converge on the managed login, and the settings reference
+form its 2026-12-11 approvals require before `kae use` and `kae run -s` are
+decided. Each procedure records its
 result under itself, with the kae revision, the Claude Code version and the
 date. A fixture or test cited here does not replace a live result for the part
 it leaves open.
@@ -7573,7 +7575,9 @@ Keychain is not among them; the binding procedure covers it.
 ### Silent read of the selected managed login item
 
 Premise: kae can read the selected generation's production Keychain item
-without a dialog. Earlier results on this page found the item's attributes
+without a dialog, through its in-process reader or through
+`/usr/bin/security`, which the 2026-12-11 approval in ROADMAP allows for the
+owner check, attended and unattended. Earlier results on this page found the item's attributes
 readable while kae's in-process password read with interaction disabled
 stopped at `SecKeychainItemCopyContent` and reported
 `managed_keychain_unverified`.
@@ -7588,19 +7592,24 @@ stopped at `SecKeychainItemCopyContent` and reported
   2. `kae relogin claude side --renew-managed --dry-run --json; echo $?`;
      record `error_code` and `reason`, or `status` on success, and the exit
      code.
-  3. Diagnostic for the route Claude Code uses:
-     `security find-generic-password -s "$S" -a "$USER" -w ~/Library/Keychains/login.keychain-db | jq -c '.claudeAiOauth | {expiresAt, user: (.accountUuid != null), org: (.organizationUuid != null)}'`
-- **Pass:** step 1 exits 0, step 2 exits 10 with `managed_namespace_unverified`
-  (normal builds report it only after a verified read by kae's reader), and no
-  dialog appears.
-- **Fail:** step 1 exits 44, step 2 reports `managed_keychain_unverified`, or
-  a dialog appears during step 2. `unavailable` or `lock_busy` from step 2 is
+  3. The route Claude Code uses, timed:
+     `time security find-generic-password -s "$S" -a "$USER" -w ~/Library/Keychains/login.keychain-db | jq -c '.claudeAiOauth | {expiresAt, user: (.accountUuid != null), org: (.organizationUuid != null)}'`
+  4. Repeat step 3 from a session without the logged-in desktop, such as
+     `ssh localhost`, under `perl -e 'alarm 10; exec @ARGV' security …` with
+     the same arguments, and record the exit status and duration. This is the
+     unattended case.
+- **Pass:** step 1 exits 0 and no dialog appears, and either step 2 exits 10
+  with `managed_namespace_unverified` (normal builds report it only after a
+  verified read by kae's reader) or step 3 prints the object. Record which
+  route passed, step 3's duration, and step 4's result: the duration sets the
+  owner check's time limit, and step 4 decides whether watches and scheduled
+  checks can use the route or must report unverified.
+- **Fail:** step 1 exits 44, or neither step 2 nor step 3 reads the item
+  without a dialog. `unavailable` or `lock_busy` from step 2 is
   inconclusive; resolve the cause and repeat.
-- **Step 3** is recorded separately and does not pass the premise: it shows
-  whether the `/usr/bin/security` route reads the item without a dialog, which
-  decides the alternative the convergence plan needs when step 2 fails.
-- **Approval:** a person runs every step in their own login session. Step 3
-  reads the production secret; approve it separately from steps 1 and 2.
+- **Approval:** a person runs every step in their own login session. Steps 3
+  and 4 read the production secret; approve them separately from steps 1 and
+  2.
 
 ### User and organization across a managed renewal
 
@@ -7717,6 +7726,51 @@ nor reads Claude's lock.
   renewal that step 3 observed.
 - **Approval:** a person runs every step. Step 3 needs a renewal window and
   spends the refresh grant.
+
+### Managed login named in Claude's user settings
+
+Premise for the `kae use` and `kae run -s` decision: an `env` entry for
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` in `~/.claude/settings.json` that names
+`G` routes an ordinary `claude` to the managed login. The loopback trial in
+§ Claude same-store relogin with ordinary launches (2026-12-10) showed that
+such an entry moves a request to the named directory's login with fictional
+credentials. This procedure records the production Keychain result, the
+current refusals that `checkClaudeUserSecureStorage` and the shared-config
+settings check apply to the same entry, and its effect on launches that
+inherit or link the user settings.
+
+- **Reads:** `~/.claude/settings.json`; attributes of the item at `S`, of
+  the ordinary item `Claude Code-credentials` and of the per-account item;
+  replies and exit codes.
+- **Writes:** `~/.claude/settings.json` gains one `env` key and is restored
+  byte for byte. Claude Code may replace the item at `S`.
+- **Steps:**
+  1. `T="$(mktemp -d)"; cp -p ~/.claude/settings.json "$T/settings.json"`
+     (if the file is absent, record that and restore by removing it), and
+     record `mdat` of the three items.
+  2. Add the entry: `jq --arg g "$G" '.env = ((.env // {}) + {CLAUDE_SECURESTORAGE_CONFIG_DIR: $g})' "$T/settings.json" > "$T/new" && cat "$T/new" > ~/.claude/settings.json`.
+  3. Ordinary launch: `env claude -p "say hi" </dev/null` from a shell outside
+     any bound directory, and `env claude auth status --json`.
+  4. Record the exit code and `reason` of
+     `kae run claude side -- claude -p "say hi" </dev/null` and
+     `kae run -i claude side -- claude -p "say hi" </dev/null`.
+  5. In a scratch directory bound with `kae pin -s claude main`, which links
+     the user settings, start `env claude -p "say hi" </dev/null` and record which item's
+     `mdat` or `expiresAt` changes if a renewal falls in the window.
+  6. Restore: `cat "$T/settings.json" > ~/.claude/settings.json` and
+     `cmp "$T/settings.json" ~/.claude/settings.json`, then move `$T` to the
+     Trash.
+- **Pass:** the observations are recorded and step 6's `cmp` finds no
+  difference. Step 3 replying without a dialog, with the ordinary item
+  unchanged, supports the reference form for `kae use`; step 4 refusing with
+  `unsafe_refused` confirms the conflict the plan has to resolve; step 5 shows
+  whether linked settings would move a pinned `main` directory onto `side`'s
+  login.
+- **Stop:** restore immediately when step 3 reports not logged in or shows a
+  dialog. Run nothing else in Claude while the entry is in place.
+- **Approval:** a person runs every step. Step 2 changes a real HOME file that
+  every ordinary Claude launch reads, and steps 3 and 5 can spend the managed
+  refresh grant.
 
 ## Real-Machine Acceptance (release only)
 

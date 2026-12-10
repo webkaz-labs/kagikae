@@ -17,9 +17,11 @@ type syncedEntry struct {
 
 // credentialEntry is the credential env pair a launch route exports beside the
 // tool's home: its credential store, which is keyed by account rather than by
-// home so every binding of that account reads one copy. Every route that exports
-// the credential variable takes it from here. false means the tool has no
-// credential variable or the account is empty.
+// home so every binding of that account reads one copy. The bind-time fragment
+// (isolationEntryFor), the global fragment (iterSynced) and `kae run -i` take it
+// from here; renderRebindFragment and `kae relogin` compose theirs, and relogin
+// carries a binding's recorded store, which may be pre-split. false means the
+// tool has no credential variable or the account is empty.
 func (app *App) credentialEntry(tool, account string) (syncedEntry, bool) {
 	envVar := credentialEnvVar(tool)
 	credDir := app.credStoreDir(tool, account)

@@ -1265,7 +1265,10 @@ reaches every conversation on that store, the caller shows that impact and
 stops without an explicit choice. The caller refuses a stop it cannot confirm
 as a usage limit unless a person explicitly states that the conversation
 stopped at its limit, and refuses to resume when it cannot carry the original
-launch options.
+launch options. Confirmed on 2026-12-11 as within the path-existence scope: for
+Codex, where kae cannot derive the dated directory from a thread ID, the lookup
+may read directory entries (names only) below `sessions`, newest date first and
+at most 100,000 entries in total, without opening files.
 
 See [Resume from an external caller](CLI.md#resume-from-an-external-caller) and
 [Resume record lookup](SECURITY.md#resume-record-lookup).

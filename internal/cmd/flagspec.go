@@ -73,6 +73,12 @@ type quotaFlags struct {
 	account           string
 }
 
+// normalOverview reports the overview watch without a Codex file trial; the
+// macOS overview's default watch is this mode.
+func (f quotaFlags) normalOverview() bool {
+	return f.includeLocalUsage && !f.codexLiveFile && f.codexSharedFile == ""
+}
+
 func registerStatuslineFlags(fs *flag.FlagSet, diagnose *bool) {
 	fs.BoolVar(diagnose, "diagnose", false, "explain local Claude launch attribution without recording usage")
 }

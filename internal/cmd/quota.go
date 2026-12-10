@@ -230,7 +230,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	collector.reportClaudeRevision = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaClaudeRevisionReasonEnv) == "1"
 	collector.reportClaudeWorker = opts.Format != formatJSON || app.Env.Getenv(constants.QuotaClaudeWorkerReasonEnv) == "1"
 	collector.reportForecastTrend = mode.includeLocalUsage && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaForecastTrendEnv) == "1"
-	normalOverview := mode.includeLocalUsage && !mode.codexLiveFile && mode.codexSharedFile == ""
+	normalOverview := mode.normalOverview()
 	display := app.quotaWatchDisplay(opts, mode.includeLocalUsage, normalOverview)
 	collector.replayManagedCodex = normalOverview
 	collector.reportLaunchCandidates = normalOverview && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaLaunchCandidatesEnv) == "1"

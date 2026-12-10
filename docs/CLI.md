@@ -4554,12 +4554,12 @@ legend below the table. A red `!35m` means the limit is expected in about
 the evidence is insufficient. A suffix of `a` denotes a window
 average and `p` denotes an estimate from a previous observation.
 If the marks would make the table too wide, the primary periods get a separate
-forecast table in the same order. Estimates use matching watch observations first. The history must share the account capture
-and match the latest receipt's percentage and reset. A Codex App Server
-receipt, received by the listing or stored, uses only the watch's App Server
-samples, and a GET receipt only GET samples. An estimate from Claude
-SDK history stays within that source and permits up to one second of reset
-variation. The live watch has its own restart eligibility requirements.
+forecast table in the same order. Estimates use watch observations from the
+same account capture and reset period. A Codex App Server receipt can serve
+as the last point of its App Server series, even between watch observations.
+GET estimates use their own series. Claude SDK estimates stay within that
+source and permit up to one second of reset variation. The live watch has its
+own restart eligibility requirements.
 
 With one usable reading, a window average estimates pace from the usage percentage
 and the elapsed time since the reset timestamp minus the window length. This

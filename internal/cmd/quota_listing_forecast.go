@@ -176,15 +176,19 @@ func projectListingQuotaForecasts(items []accountItem, cache usageCache, history
 	}
 	for i := range items {
 		item := &items[i]
-		if canProjectListingForecast(*item) {
-			key := toolAccount{item.Tool, item.Account}
-			if receipt, ok := cache.managedCodex[key.account]; ok && key.tool == constants.ToolCodex && item.Usage.appServerReading() {
-				item.forecasts = listingAppServerForecasts(*item, receipt, byAccount[key], now)
-				continue
-			}
-			entry, _ := cache.byAccount(key.tool, key.account)
-			item.forecasts = listingWindowForecasts(*item, entry, byAccount[key], now)
+		if !canProjectListingForecast(*item) {
+			continue
 		}
+		key := toolAccount{item.Tool, item.Account}
+		entry, _ := cache.byAccount(key.tool, key.account)
+		if key.tool == constants.ToolCodex && item.Usage.appServerReading() {
+			if receipt, ok := cache.managedCodex[key.account]; ok &&
+				(!entry.codexBackedOff(item.capturedAt, now) || entry.ProbedAt.Before(receipt.ReceivedAt)) {
+				item.forecasts = listingAppServerForecasts(*item, receipt, byAccount[key], now)
+			}
+			continue
+		}
+		item.forecasts = listingWindowForecasts(*item, entry, byAccount[key], now)
 	}
 }
 
@@ -210,7 +214,21 @@ func listingAppServerForecasts(item accountItem, receipt managedCodexReceipt, hi
 	} else if u.Observation.Delivery != constants.UsageDeliveryRemoteResponse {
 		return nil
 	}
-	return listingHistoryForecasts(item, receipt.Windows, history, responseAt, item.capturedAt.Add(-time.Nanosecond), saved, now)
+	// A listing can receive a verified response between watch samples. Add the
+	// receipt as an endpoint for this estimate without writing to watch history.
+	const source = constants.QuotaHistoryCodexAppServer
+	if !slices.ContainsFunc(history, func(sample quotaHistorySample) bool {
+		return sample.CodexSource == source && sample.At.Equal(responseAt)
+	}) {
+		history = slices.Clone(history)
+		for _, window := range receipt.Windows {
+			history = append(history, quotaHistorySample{
+				Tool: item.Tool, Account: item.Account, AccountGeneration: accountGeneration(item.capturedAt), CodexSource: source,
+				Sample: usagelimit.Sample{At: responseAt, Window: window},
+			})
+		}
+	}
+	return listingHistoryForecasts(item, receipt.Windows, history, responseAt, item.capturedAt.Add(-time.Nanosecond), source, saved, now)
 }
 
 func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaHistorySample, now time.Time) listingForecasts {
@@ -226,7 +244,7 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 	saved := u.Observation.Delivery == constants.UsageDeliveryCacheReplay
 	at := u.readingAt()
 	if saved {
-		if u.cacheOrigin != constants.UsageOriginRemote || u.managedCodexReplay ||
+		if u.cacheOrigin != constants.UsageOriginRemote ||
 			(!at.Equal(entry.ObservedAt) && !at.Equal(responseAt)) {
 			return nil
 		}
@@ -239,17 +257,17 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 	if captureCutoff := item.capturedAt.Add(-time.Nanosecond); cutoff.Before(captureCutoff) {
 		cutoff = captureCutoff
 	}
-	return listingHistoryForecasts(item, entry.Windows, history, responseAt, cutoff, saved, now)
+	return listingHistoryForecasts(item, entry.Windows, history, responseAt, cutoff, "", saved, now)
 }
 
 // listingHistoryForecasts estimates each displayed window from the history
 // that ends at the recorded response. App Server responses use only App Server
 // samples and GET responses only GET samples.
-func listingHistoryForecasts(item accountItem, recordedWindows []usagelimit.Window, history []quotaHistorySample, responseAt, cutoff time.Time, saved bool, now time.Time) listingForecasts {
+func listingHistoryForecasts(item accountItem, recordedWindows []usagelimit.Window, history []quotaHistorySample, responseAt, cutoff time.Time, codexSource string, saved bool, now time.Time) listingForecasts {
 	u := item.Usage
-	codexSource, codexAllows := "", quotaHistorySample.canSeed
-	if item.Tool == constants.ToolCodex && u.appServerReading() {
-		codexSource, codexAllows = constants.QuotaHistoryCodexAppServer, quotaHistorySample.canSeedCodexAppServer
+	codexAllows := quotaHistorySample.canSeed
+	if codexSource == constants.QuotaHistoryCodexAppServer {
+		codexAllows = quotaHistorySample.canSeedCodexAppServer
 	}
 	estimates := listingForecasts{}
 	for _, w := range usagelimit.Normalize(u.Windows) {

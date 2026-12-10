@@ -432,10 +432,13 @@ func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountI
 			if listingPace && len(history.Samples) != 0 {
 				// A probe can fail after the listing selected its reading.
 				// Match the evidence against the final persisted receipt.
-				if finalCache, ok := loadUsageCache(app.Paths.UsageCacheFile()); ok {
+				finalCache, _ := loadUsageCache(app.Paths.UsageCacheFile())
+				if slices.ContainsFunc(items, func(item accountItem) bool {
+					return item.Tool == constants.ToolCodex && item.Usage.appServerReading() && canProjectListingForecast(item)
+				}) {
 					finalCache.managedCodex, _ = app.loadManagedCodexReceipts(ctx)
-					projectListingQuotaForecasts(items, finalCache, history.Samples, now)
 				}
+				projectListingQuotaForecasts(items, finalCache, history.Samples, now)
 			}
 			history.prune(now)
 			if opts.trend {

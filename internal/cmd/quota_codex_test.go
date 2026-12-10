@@ -1427,12 +1427,13 @@ func TestListingUsesVerifiedManagedCodexBeforeSavedGET(t *testing.T) {
 		consent                                bool
 		percent                                float64
 		gets                                   int
+		forecast                               bool
 	}{
-		{"verified weekly-only reading", strings.Replace(officialQuotaFixtureResult, `"windowDurationMins":300`, `"windowDurationMins":10080`, 1), constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0},
-		{"weekly reading with a short window elapsed at receipt", `{"accountId":"fixture-workspace","rateLimits":{"primary":{"usedPercent":13,"windowDurationMins":300,"resetsAt":1},"secondary":{"usedPercent":47,"windowDurationMins":10080,"resetsAt":1800000000}}}`, constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0},
-		{"failed quota retains old reading", `{}`, constants.UsageSourceCache, constants.UsageSourceCache, true, 13, 0},
-		{"permission without windows observes the retry cooldown", `{"ordinaryUsageAllowed":false,"accountId":"fixture-workspace","rateLimits":{"primary":null,"secondary":null}}`, constants.UsageSourceCache, constants.UsageSourceCache, true, 13, 0},
-		{"consent declined uses the saved capture", "", constants.UsageSourceCache, constants.UsageSourceCache, false, 28, 1},
+		{"verified weekly-only reading", strings.Replace(officialQuotaFixtureResult, `"windowDurationMins":300`, `"windowDurationMins":10080`, 1), constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0, true},
+		{"weekly reading with a short window elapsed at receipt", `{"accountId":"fixture-workspace","rateLimits":{"primary":{"usedPercent":13,"windowDurationMins":300,"resetsAt":1},"secondary":{"usedPercent":47,"windowDurationMins":10080,"resetsAt":1800000000}}}`, constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0, false},
+		{"failed quota retains old reading", `{}`, constants.UsageSourceCache, constants.UsageSourceCache, true, 13, 0, false},
+		{"permission without windows observes the retry cooldown", `{"ordinaryUsageAllowed":false,"accountId":"fixture-workspace","rateLimits":{"primary":null,"secondary":null}}`, constants.UsageSourceCache, constants.UsageSourceCache, true, 13, 0, false},
+		{"consent declined uses the saved capture", "", constants.UsageSourceCache, constants.UsageSourceCache, false, 28, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -1474,18 +1475,47 @@ func TestListingUsesVerifiedManagedCodexBeforeSavedGET(t *testing.T) {
 				body := quotaResponse(constants.ToolCodex, 28, reset, false)
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
-			read := func(cachedOnly bool) *usageJSON {
+			ctx := t.Context()
+			var originalHistory string
+			if tc.forecast {
+				ctx = withHumanQuotaOutput(ctx, commonOpts{Format: formatText})
+				history := quotaHistory{SchemaVersion: constants.SchemaVersion}
+				for i, used := range []float64{43, 45} {
+					history.Samples = append(history.Samples, quotaHistorySample{
+						Tool: constants.ToolCodex, Account: "main", AccountGeneration: accountGeneration(captured), CodexSource: constants.QuotaHistoryCodexAppServer,
+						Sample: usagelimit.Sample{At: prior.Add(time.Duration(i) * 10 * time.Minute), Window: usagelimit.Window{
+							ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: used, ResetsAt: time.Unix(1800000000, 0).UTC(),
+						}},
+					})
+				}
+				if err := writeQuotaHistory(app.quotaHistoryFile(), &history, now); err != nil {
+					t.Fatal(err)
+				}
+				originalHistory = readFile(t, app.quotaHistoryFile())
+			}
+			read := func(cachedOnly bool) accountItem {
 				t.Helper()
-				report, err := buildLsWithUsage(t.Context(), app, app.readState(), cachedOnly, false)
+				report, err := buildLsWithUsage(ctx, app, app.readState(), cachedOnly, false)
 				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil || len(report.Accounts[0].Usage.Windows) != 1 {
 					t.Fatalf("invalid account report: %+v, error = %v", report, err)
 				}
-				return report.Accounts[0].Usage
+				return report.Accounts[0]
 			}
-			if cached := read(true); cached.Windows[0].UsedPercent != 13 || gets != 0 || dials != 0 {
+			if cached := read(true); cached.Usage.Windows[0].UsedPercent != 13 || gets != 0 || dials != 0 {
 				t.Fatal("cached-only listing attempted acquisition")
 			}
-			first, again := read(false), read(false)
+			liveRow, replayedRow := read(false), read(false)
+			first, again := liveRow.Usage, replayedRow.Usage
+			if tc.forecast {
+				part := usagelimit.Parts(first.Windows, now)[0]
+				if live, replay := liveRow.forecasts.pace(part, now), replayedRow.forecasts.pace(part, now); live != (listingPace{mark: "!4h25m"}) ||
+					replay != (listingPace{mark: "!4h25m", previous: true}) {
+					t.Fatalf("forecasts from two watch samples and the listing response: live=%+v, replay=%+v", live, replay)
+				}
+				if readFile(t, app.quotaHistoryFile()) != originalHistory {
+					t.Fatal("listing appended an observation to watch history")
+				}
+			}
 			wantDials := 0
 			if tc.consent {
 				wantDials = 1

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -486,17 +487,17 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 func TestLsForecastUsesAppServerReceiptAndItsSamples(t *testing.T) {
 	const as = constants.QuotaHistoryCodexAppServer
 	for _, tc := range []struct {
-		name    string
-		age     time.Duration
-		sources [3]string
-		get     bool // a GET receipt for the same response time is displayed instead
-		want    string
+		name, generic string
+		age           time.Duration
+		sources       [3]string
+		want          string
 	}{
-		{"App Server samples", time.Minute, [3]string{as, as, as}, false, "44% (4d23h) !4h39m p 1m ago"},
-		{"GET sample between them", time.Minute, [3]string{as, "", as}, false, "44% (4d23h) !4h39m p 1m ago"},
-		{"GET samples only", time.Minute, [3]string{"", "", ""}, false, "44% (4d23h) !2d13h ap 1m ago"},
-		{"GET receipt with App Server samples", time.Minute, [3]string{as, as, as}, true, "44% (4d23h) !2d13h ap 1m ago"},
-		{"expired estimate", 16 * time.Minute, [3]string{as, as, as}, false, "44% (4d23h) ? 16m ago"},
+		{"App Server samples with unreadable GET cache", "corrupt", time.Minute, [3]string{as, as, as}, "44% (4d23h) !4h39m p 1m ago"},
+		{"GET sample between them", "", time.Minute, [3]string{as, "", as}, "44% (4d23h) !4h39m p 1m ago"},
+		{"GET samples only", "", time.Minute, [3]string{"", "", ""}, "44% (4d23h) !2d13h ap 1m ago"},
+		{"GET receipt with App Server samples", "get", time.Minute, [3]string{as, as, as}, "44% (4d23h) !2d13h ap 1m ago"},
+		{"failed refresh after the App Server receipt", "failed", time.Minute, [3]string{as, as, as}, "44% (4d23h) !2d13h ap 1m ago"},
+		{"expired estimate", "", 16 * time.Minute, [3]string{as, as, as}, "44% (4d23h) ? 16m ago"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chdirTemp(t)
@@ -510,7 +511,12 @@ func TestLsForecastUsesAppServerReceiptAndItsSamples(t *testing.T) {
 				return usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: used, ResetsAt: reset}
 			}
 			app.Now = func() time.Time { return receivedAt }
-			if tc.get {
+			if tc.generic != "get" {
+				receipt := managedCodexReceipt{CapturedAt: captured, ReceivedAt: receivedAt, Windows: []usagelimit.Window{weekly(44)}}
+				app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{"main": receipt}, receivedAt)
+			}
+			switch tc.generic {
+			case "get":
 				entry := usageEntry{
 					Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: captured,
 					ObservedAt: receivedAt, ResponseAt: receivedAt, SnapshotAt: receivedAt, Windows: []usagelimit.Window{weekly(44)},
@@ -520,9 +526,12 @@ func TestLsForecastUsesAppServerReceiptAndItsSamples(t *testing.T) {
 					t.Fatal(err)
 				}
 				writeFile(t, app.Paths.UsageCacheFile(), string(data))
-			} else {
-				receipt := managedCodexReceipt{CapturedAt: captured, ReceivedAt: receivedAt, Windows: []usagelimit.Window{weekly(44)}}
-				app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{"main": receipt}, receivedAt)
+			case "corrupt":
+				writeFile(t, app.Paths.UsageCacheFile(), "{")
+			case "failed":
+				cache := usageCache{SchemaVersion: constants.SchemaVersion}
+				cache.markFailedProbe(toolAccount{constants.ToolCodex, "main"}, captured, receivedAt.Add(30*time.Second))
+				saveUsageCache(app.Paths.UsageCacheFile(), cache)
 			}
 			// Three responses ten minutes apart, rising 2 points each: 56 points
 			// at 4 points per 20 minutes reach the limit 280 minutes after the last.
@@ -559,9 +568,7 @@ func TestLsForecastUsesAppServerReceiptAndItsSamples(t *testing.T) {
 	}
 }
 
-// A response this listing received from the App Server takes the same
-// estimate without the previous-observation qualifier.
-func TestListingAppServerResponseForecast(t *testing.T) {
+func TestListingAppServerForecastRejectsMismatchedEvidence(t *testing.T) {
 	captured := time.Date(2026, 6, 11, 0, 0, 0, 0, time.UTC)
 	receivedAt := captured.Add(time.Hour)
 	window := func(used float64) usagelimit.Window {
@@ -577,32 +584,20 @@ func TestListingAppServerResponseForecast(t *testing.T) {
 	}
 	now := receivedAt.Add(time.Minute)
 	for _, tc := range []struct {
-		name  string
-		usage *usageJSON
-		want  listingPace
+		name   string
+		mutate func(*managedCodexReceipt, []quotaHistorySample)
 	}{
-		{"received now", receipt.liveView(now).report(), listingPace{mark: "!4h39m"}},
-		{"stored receipt", receipt.replay(receipt.Windows, now).report(), listingPace{mark: "!4h39m", previous: true}},
+		{"another capture", func(r *managedCodexReceipt, _ []quotaHistorySample) { r.CapturedAt = captured.Add(time.Second) }},
+		{"different observation at same time", func(_ *managedCodexReceipt, points []quotaHistorySample) { points[2].Window.UsedPercent++ }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			item := accountItem{Tool: constants.ToolCodex, Account: "main", Usage: tc.usage, capturedAt: captured}
-			if !canProjectListingForecast(item) {
-				t.Fatal("listing does not project the App Server response")
-			}
-			cache := usageCache{managedCodex: map[string]managedCodexReceipt{"main": receipt}}
-			items := []accountItem{item}
-			projectListingQuotaForecasts(items, cache, history, now)
-			part := usagelimit.Parts(tc.usage.Windows, now)[0]
-			if got := items[0].forecasts.pace(part, now); got != tc.want {
-				t.Fatalf("pace %+v, want %+v", got, tc.want)
-			}
-			// A receipt from another capture is not this account's evidence.
-			stale := receipt
-			stale.CapturedAt = captured.Add(time.Second)
-			items = []accountItem{item}
-			projectListingQuotaForecasts(items, usageCache{managedCodex: map[string]managedCodexReceipt{"main": stale}}, history, now)
-			if got := items[0].forecasts.pace(part, now); got.mark != "" {
-				t.Fatalf("another capture's receipt gave pace %+v", got)
+			usage := receipt.liveView(now).report()
+			altered, points := receipt, slices.Clone(history)
+			tc.mutate(&altered, points)
+			items := []accountItem{{Tool: constants.ToolCodex, Account: "main", Usage: usage, capturedAt: captured}}
+			projectListingQuotaForecasts(items, usageCache{managedCodex: map[string]managedCodexReceipt{"main": altered}}, points, now)
+			if len(items[0].forecasts) != 0 {
+				t.Fatalf("mismatched evidence produced a forecast: %+v", items[0].forecasts)
 			}
 		})
 	}

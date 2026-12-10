@@ -138,9 +138,21 @@ func (op residentOp) session(dryRun bool) message {
 	case op == residentOpRollback:
 		return msgf("codex sessions started before kae rollback and not connected to the managed daemon may keep using the previous account")
 	case dryRun:
-		return msgf("if the switch is applied, existing codex sessions outside the managed daemon may keep using the previous account; a session started with kae run keeps the account it was started with, as intended; to move a codex --no-daemon session to the new account, exit it once its turn ends and run: codex --no-daemon resume <session-id>")
+		return msgf("if the switch is applied, existing codex sessions outside the managed daemon may keep using the previous account")
 	}
-	return msgf("codex sessions started before the switch and not connected to the managed daemon may keep using the previous account; a session started with kae run keeps the account it was started with, as intended; to move a codex --no-daemon session to the new account, exit it once its turn ends and run: codex --no-daemon resume <session-id>")
+	return msgf("codex sessions started before the switch and not connected to the managed daemon may keep using the previous account")
+}
+
+// sessionRoutes is the warning a switch adds after its session warning, the same
+// for a real run and --dry-run: a session kae run started for a fixed account,
+// the shared-login alias's included, does not follow a global switch by design,
+// and a direct codex --no-daemon session moves by being resumed. kae add and kae
+// rollback do not give it.
+func (op residentOp) sessionRoutes() (m message, ok bool) {
+	if op != residentOpSwitch {
+		return message{}, false
+	}
+	return msgf("a codex session started with kae run, including through the shared-login alias, keeps the account it was started with, as intended; to move a codex --no-daemon session to the live account, exit it once its turn ends and run: codex --no-daemon resume <session-id>"), true
 }
 
 // restartPending is the warning of a restart command kae stopped waiting for and

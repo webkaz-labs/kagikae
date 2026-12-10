@@ -213,6 +213,9 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 	// The session warning follows the notice, so the entries are built above it.
 	if changes {
 		warnMessage(mode.op.session(mode.dryRun))
+		if routes, ok := mode.op.sessionRoutes(); ok {
+			warnMessage(routes)
+		}
 	}
 	// The array is complete before an entry points into it.
 	slot.Residents = residents

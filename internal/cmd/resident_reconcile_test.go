@@ -319,8 +319,9 @@ const (
 	warnOptedOut   = "kae: warning: codex: kae does not restart the managed daemon (--no-restart); to move it to the live account, run: codex app-server daemon restart"
 	warnHook       = "kae: warning: codex: kae does not restart the managed daemon (the enter hook, --auto); to move it to the live account, run: codex app-server daemon restart"
 	warnUnknown    = "kae: warning: codex: could not read the managed daemon's account; if it is not on the live account, run: codex app-server daemon restart"
-	warnSession    = "kae: warning: codex sessions started before the switch and not connected to the managed daemon may keep using the previous account; a session started with kae run keeps the account it was started with, as intended; to move a codex --no-daemon session to the new account, exit it once its turn ends and run: codex --no-daemon resume <session-id>"
-	warnSessionDry = "kae: warning: if the switch is applied, existing codex sessions outside the managed daemon may keep using the previous account; a session started with kae run keeps the account it was started with, as intended; to move a codex --no-daemon session to the new account, exit it once its turn ends and run: codex --no-daemon resume <session-id>"
+	warnSession    = "kae: warning: codex sessions started before the switch and not connected to the managed daemon may keep using the previous account"
+	warnSessionDry = "kae: warning: if the switch is applied, existing codex sessions outside the managed daemon may keep using the previous account"
+	warnRoutes     = "kae: warning: a codex session started with kae run, including through the shared-login alias, keeps the account it was started with, as intended; to move a codex --no-daemon session to the live account, exit it once its turn ends and run: codex --no-daemon resume <session-id>"
 	noteRestarted  = "kae: note: codex: restarted the managed daemon"
 	warnUnverfied  = "kae: warning: codex: codex app-server daemon restart succeeded, but kae could not read its report or it named another socket, so kae cannot tell whether the managed daemon restarted; if it is not using the live account, run: codex app-server daemon restart"
 	warnOriginator = "kae: warning: codex: kae's check was the first program to identify itself to the managed daemon, so the threads the daemon creates from now on name kae_probe as their client until it restarts; to clear it, run: codex app-server daemon restart"
@@ -372,7 +373,7 @@ func TestUseRestartsADaemonHoldingAnotherAccount(t *testing.T) {
 	if !call.lockFree {
 		t.Error("the restart ran while the codex switch lock was held")
 	}
-	for _, line := range []string{noticeRestart, warnSession, noteRestarted} {
+	for _, line := range []string{noticeRestart, warnSession, warnRoutes, noteRestarted} {
 		if !strings.Contains(stderr, line+"\n") {
 			t.Errorf("stderr lacks %q:\n%s", line, stderr)
 		}
@@ -453,7 +454,7 @@ func TestUseWithoutADaemonOrAnAccountChange(t *testing.T) {
 		}
 		wantCodexResidents(t, stdout, want...)
 		wantCodexAdoption(t, stdout, true)
-		if strings.Contains(stderr, warnSession) != tc.session {
+		if strings.Contains(stderr, warnSession) != tc.session || strings.Contains(stderr, warnRoutes) != tc.session {
 			t.Errorf("use codex %s: session warning present = %v, want %v:\n%s",
 				tc.target, !tc.session, tc.session, stderr)
 		}
@@ -512,7 +513,7 @@ func TestUseSuppressesTheRestart(t *testing.T) {
 				if opts.DryRun {
 					session = warnSessionDry
 				}
-				for _, line := range []string{tc.line, session} {
+				for _, line := range []string{tc.line, session, warnRoutes} {
 					if !strings.Contains(stderr, line+"\n") {
 						t.Errorf("%s: stderr lacks %q:\n%s", format, line, stderr)
 					}
@@ -556,7 +557,7 @@ func TestBareUseQuietStillRestarts(t *testing.T) {
 	if f.restartCount() != 1 || !f.restarts[0].lockFree {
 		t.Fatalf("restarts = %+v, want one outside the lock", f.restarts)
 	}
-	for _, line := range []string{noticeRestart, warnSession, noteRestarted} {
+	for _, line := range []string{noticeRestart, warnSession, warnRoutes, noteRestarted} {
 		if !strings.Contains(stderr, line+"\n") {
 			t.Errorf("stderr lacks %q:\n%s", line, stderr)
 		}
@@ -854,7 +855,8 @@ func TestUseResidentsInJapanese(t *testing.T) {
 	stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatText}, constants.ToolCodex, "main")
 	for _, line := range []string{
 		"kae: note: codex: 切替後、管理デーモンを再起動します。",
-		"kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。kae run で起動したセッションは、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションを新しいアカウントに移すには、ターンが終わってから終了し、codex --no-daemon resume <session-id> を実行してください。",
+		"kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。",
+		"kae: warning: kae run で起動した codex セッションは、shared-login のエイリアス経由のものも含め、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションは、ターンの終了後に終了してください。そのうえで codex --no-daemon resume <session-id> を実行すると、現在有効な codex アカウントで同じ会話を開き直せます。",
 		"  codex: 管理デーモンを再起動しました",
 	} {
 		if !strings.Contains(stderr, line+"\n") {

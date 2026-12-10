@@ -690,7 +690,8 @@ func TestChatGPTAppInJapanese(t *testing.T) {
 		t.Errorf("calls = %q, want one quit", chatgpt.calls)
 	}
 	want := "kae: note: codex: 切替後、管理デーモンを再起動し、ChatGPT アプリの再起動を確認します。\n" +
-		"kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。kae run で起動したセッションは、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションを新しいアカウントに移すには、ターンが終わってから終了し、codex --no-daemon resume <session-id> を実行してください。\n" +
+		"kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。\n" +
+		"kae: warning: kae run で起動した codex セッションは、shared-login のエイリアス経由のものも含め、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションは、ターンの終了後に終了してください。そのうえで codex --no-daemon resume <session-id> を実行すると、現在有効な codex アカウントで同じ会話を開き直せます。\n" +
 		"  codex: 管理デーモンと ChatGPT アプリを再起動しました\n"
 	if stderr != want {
 		t.Errorf("stderr =\n%s\nwant\n%s", stderr, want)
@@ -723,8 +724,9 @@ func TestResidentLinesFold(t *testing.T) {
 		jaAheadApp      = "kae: note: codex: 切替後、ChatGPT アプリの再起動を確認します。"
 		jaPlannedBoth   = "kae: note: codex: 切替後、管理デーモンを再起動し、ChatGPT アプリの再起動を確認します（--dry-run のため、実際には行いません）。"
 		jaPlannedDaemon = "kae: note: codex: 切替後、管理デーモンを再起動します（--dry-run のため、実際には行いません）。"
-		jaSession       = "kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。kae run で起動したセッションは、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションを新しいアカウントに移すには、ターンが終わってから終了し、codex --no-daemon resume <session-id> を実行してください。"
-		jaSessionDry    = "kae: warning: 切替後も、管理デーモンに接続していない既存の codex セッションが前のアカウントを使い続ける場合があります。kae run で起動したセッションは、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションを新しいアカウントに移すには、ターンが終わってから終了し、codex --no-daemon resume <session-id> を実行してください。"
+		jaSession       = "kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。"
+		jaRoutes        = "kae: warning: kae run で起動した codex セッションは、shared-login のエイリアス経由のものも含め、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションは、ターンの終了後に終了してください。そのうえで codex --no-daemon resume <session-id> を実行すると、現在有効な codex アカウントで同じ会話を開き直せます。"
+		jaSessionDry    = "kae: warning: 切替後も、管理デーモンに接続していない既存の codex セッションが前のアカウントを使い続ける場合があります。"
 		jaDeclined      = "kae: warning: codex: ChatGPT アプリは起動したままにします。終了して起動し直すまで、起動時の codex アカウントを使い続けます。"
 		jaClosed        = "kae: note: codex: ChatGPT アプリはもう起動していないため、閉じたままにします。次に起動すると、現在有効な codex アカウントを使います。"
 		jaFailed        = "kae: warning: codex: codex app-server daemon restart に失敗しました（終了コード 3）。切替はそのまま有効ですが、管理デーモンは現在有効なアカウントをまだ使っていない可能性があります。再試行するには、" + manual + " を実行してください。"
@@ -753,69 +755,69 @@ func TestResidentLinesFold(t *testing.T) {
 	}{
 		{
 			name: "restarted and relaunched", run: explicit, answer: "y\n", restart: restartsToLive,
-			en: []string{bothNoticeAhead, warnSession, switched, doneBoth},
-			ja: []string{jaAheadAsk, jaSession, jaSwitched, jaDoneBoth},
+			en: []string{bothNoticeAhead, warnSession, warnRoutes, switched, doneBoth},
+			ja: []string{jaAheadAsk, jaSession, jaRoutes, jaSwitched, jaDoneBoth},
 		},
 		{
 			name: "app only", run: explicit, noDaemon: true, answer: "y\n",
-			en: []string{appNoticeAhead, warnSession, switched, doneApp},
-			ja: []string{jaAheadApp, jaSession, jaSwitched, jaDoneApp},
+			en: []string{appNoticeAhead, warnSession, warnRoutes, switched, doneApp},
+			ja: []string{jaAheadApp, jaSession, jaRoutes, jaSwitched, jaDoneApp},
 		},
 		{
 			name: "restarted and declined", run: explicit, answer: "n\n", restart: restartsToLive,
-			en: []string{bothNoticeAhead, warnSession, appWarnDeclined, switched, doneDaemon},
-			ja: []string{jaAheadAsk, jaSession, jaDeclined, jaSwitched, jaDoneDaemon},
+			en: []string{bothNoticeAhead, warnSession, warnRoutes, appWarnDeclined, switched, doneDaemon},
+			ja: []string{jaAheadAsk, jaSession, jaRoutes, jaDeclined, jaSwitched, jaDoneDaemon},
 		},
 		{
 			name: "restarted and closed meanwhile", opts: commonOpts{Yes: true}, run: explicit, restart: restartsToLive, recheck: "closed",
-			en: []string{bothNoticeYes, warnSession, appNoteClosed, switched, doneDaemon},
-			ja: []string{jaAheadYes, jaSession, jaClosed, jaSwitched, jaDoneDaemon},
+			en: []string{bothNoticeYes, warnSession, warnRoutes, appNoteClosed, switched, doneDaemon},
+			ja: []string{jaAheadYes, jaSession, jaRoutes, jaClosed, jaSwitched, jaDoneDaemon},
 		},
 		{
 			name: "restart failed and relaunched", opts: commonOpts{Yes: true}, run: explicit, restart: restartExits(3),
-			en: []string{bothNoticeYes, warnSession, warnFailed, switched, doneApp},
-			ja: []string{jaAheadYes, jaSession, jaFailed, jaSwitched, jaDoneApp},
+			en: []string{bothNoticeYes, warnSession, warnRoutes, warnFailed, switched, doneApp},
+			ja: []string{jaAheadYes, jaSession, jaRoutes, jaFailed, jaSwitched, jaDoneApp},
 		},
 		{
 			name: "restart unverified and relaunched", opts: commonOpts{Yes: true}, run: explicit, restart: restartWithoutReport,
-			en: []string{bothNoticeYes, warnSession, warnUnverfied, switched, doneApp},
-			ja: []string{jaAheadYes, jaSession, jaUnverified, jaSwitched, jaDoneApp},
+			en: []string{bothNoticeYes, warnSession, warnRoutes, warnUnverfied, switched, doneApp},
+			ja: []string{jaAheadYes, jaSession, jaRoutes, jaUnverified, jaSwitched, jaDoneApp},
 		},
 		{
 			name: "cannot ask", run: explicit, restart: restartsToLive,
-			en: []string{noticeRestart, appWarnCannotAsk, warnSession, switched, doneDaemon},
-			ja: []string{jaAheadDaemon, jaCannotAsk, jaSession, jaSwitched, jaDoneDaemon},
+			en: []string{noticeRestart, appWarnCannotAsk, warnSession, warnRoutes, switched, doneDaemon},
+			ja: []string{jaAheadDaemon, jaCannotAsk, jaSession, jaRoutes, jaSwitched, jaDoneDaemon},
 		},
 		{
 			name: "quiet", opts: commonOpts{Yes: true}, run: quietBare, restart: restartsToLive,
-			en: []string{bothNoticeYes, warnSession, "kae: note: codex: restarted the managed daemon and the ChatGPT app"},
-			ja: []string{jaAheadYes, jaSession, "kae: note: codex: 管理デーモンと ChatGPT アプリを再起動しました。"},
+			en: []string{bothNoticeYes, warnSession, warnRoutes, "kae: note: codex: restarted the managed daemon and the ChatGPT app"},
+			ja: []string{jaAheadYes, jaSession, jaRoutes, "kae: note: codex: 管理デーモンと ChatGPT アプリを再起動しました。"},
 		},
 		{
 			name: "json", opts: commonOpts{Yes: true, Format: formatJSON}, run: explicit, restart: restartsToLive, stderr: true,
-			en: []string{bothNoticeYes, warnSession, "kae: note: codex: restarted the managed daemon and the ChatGPT app"},
-			ja: []string{jaAheadYes, jaSession, "kae: note: codex: 管理デーモンと ChatGPT アプリを再起動しました。"},
+			en: []string{bothNoticeYes, warnSession, warnRoutes, "kae: note: codex: restarted the managed daemon and the ChatGPT app"},
+			ja: []string{jaAheadYes, jaSession, jaRoutes, "kae: note: codex: 管理デーモンと ChatGPT アプリを再起動しました。"},
 		},
 		{
 			name: "no-restart", opts: commonOpts{NoRestart: true, Yes: true}, run: explicit,
-			en: []string{"kae: warning: codex: kae does not restart the managed daemon or the ChatGPT app (--no-restart); to move them to the live account, quit and reopen the app, and run: " + manual, warnSession, switched},
-			ja: []string{"kae: warning: codex: --no-restart のため、管理デーモンと ChatGPT アプリを再起動しません。現在有効なアカウントに移すには、アプリを終了して起動し直し、" + manual + " を実行してください。", jaSession, jaSwitched},
+			en: []string{"kae: warning: codex: kae does not restart the managed daemon or the ChatGPT app (--no-restart); to move them to the live account, quit and reopen the app, and run: " + manual, warnSession, warnRoutes, switched},
+			ja: []string{"kae: warning: codex: --no-restart のため、管理デーモンと ChatGPT アプリを再起動しません。現在有効なアカウントに移すには、アプリを終了して起動し直し、" + manual + " を実行してください。", jaSession, jaRoutes, jaSwitched},
 		},
 		{
 			name: "hook", opts: commonOpts{ResidentHook: true, Yes: true}, run: hook,
-			en: []string{"kae: warning: codex: kae does not restart the managed daemon or the ChatGPT app (the enter hook, --auto); to move them to the live account, quit and reopen the app, and run: " + manual, warnSession},
-			ja: []string{"kae: warning: codex: enter フック（--auto）のため、管理デーモンと ChatGPT アプリを再起動しません。現在有効なアカウントに移すには、アプリを終了して起動し直し、" + manual + " を実行してください。", jaSession},
+			en: []string{"kae: warning: codex: kae does not restart the managed daemon or the ChatGPT app (the enter hook, --auto); to move them to the live account, quit and reopen the app, and run: " + manual, warnSession, warnRoutes},
+			ja: []string{"kae: warning: codex: enter フック（--auto）のため、管理デーモンと ChatGPT アプリを再起動しません。現在有効なアカウントに移すには、アプリを終了して起動し直し、" + manual + " を実行してください。", jaSession, jaRoutes},
 		},
 		{
 			name: "dry-run", opts: commonOpts{DryRun: true}, run: explicit, answer: "y\n", stderr: true,
-			en: []string{"kae: note: codex: after the switch, kae would restart the managed daemon and ask whether to quit and relaunch the ChatGPT app", warnSessionDry},
-			ja: []string{jaPlannedBoth, jaSessionDry},
+			en: []string{"kae: note: codex: after the switch, kae would restart the managed daemon and ask whether to quit and relaunch the ChatGPT app", warnSessionDry, warnRoutes},
+			ja: []string{jaPlannedBoth, jaSessionDry, jaRoutes},
 		},
 		{
 			// A dry-run says what a real run would: it could not ask here either.
 			name: "dry-run cannot ask", opts: commonOpts{DryRun: true}, run: explicit, stderr: true,
-			en: []string{noticePlanned, appWarnCannotAsk, warnSessionDry},
-			ja: []string{jaPlannedDaemon, jaCannotAsk, jaSessionDry},
+			en: []string{noticePlanned, appWarnCannotAsk, warnSessionDry, warnRoutes},
+			ja: []string{jaPlannedDaemon, jaCannotAsk, jaSessionDry, jaRoutes},
 		},
 	} {
 		for _, japanese := range []bool{false, true} {

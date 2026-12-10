@@ -865,28 +865,23 @@ listing and watch children, compares the current time with them and treats a
 missing deadline as stale. It derives no threshold or evidence time for a
 reading's freshness itself. The app's own state still holds readings: a switch
 or account confirmation in progress, a starting, stopped or failed collection
-and a replacement read. The listing-after-watch comparison below and the other
-evidence ages the app still computes are listed as
+and a replacement read. The evidence ages the app still computes are listed as
 [remaining CLI-owned reconciliation](../docs/ROADMAP.md#cli-owned-quota-reconciliation).
 When a listing is already acquiring quota for the same provider, the watch
 keeps available readings while the other provider can refresh.
-A listing delivered after the watch preserves a watch reading with a later
-receipt or record time for the same registration, selection, credential and
-request authentication. Compare times only within the same kind of evidence: a
-validated Claude provider receipt, a Codex App Server receipt (a live
-`app_server` row and the listing replay of its receipt), or a Codex rollout
-record time. A Claude response time without its provider receipt, a cached
-reading without such a time and a bare file time are unknown. The retained
-reading keeps its watch provenance, windows and history across repeated
-listings; the listing keeps its authentication and diagnosis, also when both
-readings have the same windows. Reset bounds are exact: a later or unknown
-listing reset, a window only in the listing, a window only in the watch with an
-unknown reset, an empty result, a conflict, a different statusline fallback, or
-an equal or unknown time prevents receipt-based replacement. Equivalent-reading
-handling still applies where the receipt order is equal or unknown. A retained
-elapsed window beside an open one does not by itself keep the listing. When the listing
-carries a later time of the same kind, the listing is shown, also with the same
-windows, so its observation time stays current.
+While a refresh-capable watch is collecting, it is the only reconciler of
+quota. A cached-only listing that arrives then supplies the inventory, the
+selection, the saved authentication and its freshness, and does not replace
+quota. A row whose registration, selection, credential, re-login deadline and
+shared-config login still match the watch row keeps the watch's quota: usage,
+forecasts, history, previous periods, state, request authentication,
+unavailable reason, live-file status, snapshot time and the shared Claude
+reading. A changed row shows the listing's reading held, with the short status
+"Checking quota after the account change" (「アカウント変更後の利用枠を確認中」),
+and the app asks the watch for a stdin refresh. The next watch snapshot
+replaces the hold. Before the first watch snapshot, after the watch stops and
+without a refresh-capable watch, the listing's quota is shown as reported: the
+app switches sources and compares no evidence.
 The CLI can read through the verified account's selected managed Claude login
 on macOS when the saved credential cannot supply a request. The official
 client can renew that login. Other sources and the remaining acquisition
@@ -903,9 +898,10 @@ In expanded details, place the rejection with the authentication evidence.
 Its help and accessibility description give the quota snapshot time. Mark
 the source of a file-login response as a quota read using the verified Codex
 file login. An unverified eligible Codex file login has its own reason in the
-quota details. In the default Overview, an equivalent cached projection can
-retain the reason and the original scheduled snapshot time while the snapshot
-is recent and the registered account and saved authentication state still match.
+quota details. In the default Overview, the watch's stdin refresh projection
+carries the reason and the original scheduled snapshot time while the
+snapshot is recent and the registered account and saved authentication state
+still match.
 For Claude's `unavailable_reason: "saved_access_token_expired"`, show the
 reason in the compact update tooltip, accessibility description and expanded
 reading details when a standard window is missing or stale. Keep the window
@@ -913,9 +909,9 @@ values and their evidence visible under the usual rules. The reason describes
 the saved access token used for quota eligibility. The re-login badge and
 actions still use their own authentication evidence.
 Use the same update and detail locations for
-`unavailable_reason: "saved_credential_unreadable"`. Equivalent request-free
-refreshes can retain this quota diagnosis and the scheduled snapshot time
-while the registration, selection, and reading still match.
+`unavailable_reason: "saved_credential_unreadable"`. The watch's request-free
+refresh projection carries this quota diagnosis and the scheduled snapshot
+time while the registration, selection, and reading still match.
 For `unavailable_reason: "claude_store_credential_fallback"`, show the
 temporary credential finding in the same compact warning and reading detail.
 Keep prior readings and login actions based on their own evidence. Only

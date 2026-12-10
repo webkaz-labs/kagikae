@@ -3541,6 +3541,13 @@ the same capture generation and request scope, an unexpired window and compatibl
 reset evidence. A read-only refresh adds no provider request or history sample
 and leaves the cache and history files untouched. Rows without a retained sample
 show the local/cache state. Scheduled ticks report their provider request outcomes.
+When a refresh row's reading is equivalent to the row of the last complete
+scheduled snapshot, for the same registration, selection, credential and
+re-login deadline and while that snapshot is under ten minutes old, the
+refresh carries that row's `unavailable_reason`
+`saved_credential_unreadable` or `live_file_status` `file_login_unverified`,
+its `state` and `sampled_snapshot_at`, so a consumer does not compare
+the two snapshots itself.
 For the Codex file trial, revalidate only when the selected isolated account has
 an eligible numeric forecast from a retained live-file response. Use the existing
 state lock and retain the same response and snapshot times only on a matching
@@ -4791,10 +4798,14 @@ decoders distinguish an explicit zero from a missing or null percentage.
 
 The `Reading age` column shows how long ago data was recorded. A shared
 observation time shows one age, including for a recent reading. When observation
-times differ, the compact table labels windows recorded ten minutes ago or
-earlier and windows with unknown times. With `--full` it lists each period's
+times differ, the compact table labels windows shown as previous readings and
+windows with unknown times. A window is a previous reading under the rule of
+the JSON [freshness deadlines](#quota-freshness-deadlines), from that window's
+own observation time: a window with a future recorded reset from its display
+deadline, and any other window from its recheck deadline. The JSON values do
+not change with the display. With `--full` it lists each period's
 age, for example `5h (3m ago) · 7d (14m ago)`. The compact table says
-`recent readings` when all of the different ages are under ten minutes.
+`recent readings` when none of the different ages belongs to a previous reading.
 Retained readings keep their
 original times. Durations use the two largest units and round readings under
 a minute to `1m ago`. A missing reading shows `no reading`. A value with no

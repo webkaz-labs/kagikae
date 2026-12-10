@@ -688,12 +688,6 @@ The CLI publishes [freshness deadlines](CLI.md#quota-freshness-deadlines) for
 usage readings. This entry is done when the app keeps none of the following
 rules and only compares CLI-published fields:
 
-- whether a cached-only listing that arrives after the owned watch keeps the
-  watch reading ([DESIGN](../desktop/DESIGN.md#collection-and-forecasts),
-  `retainEquivalentWatchQuota`). The candidate route makes the watch the only
-  reconciler: while it runs, a listing supplies inventory and authentication
-  and triggers a stdin refresh instead of replacing quota. Changed
-  registrations would show held quota until that refresh arrives;
 - whether an elapsed reset beside a current window keeps a sampled reading
   current (`readingStale`);
 - the fifteen-minute forecast freshness (`currentQuotaResponse`);
@@ -1222,6 +1216,8 @@ interaction and acceptance checks.
 ### Approval — CLI-owned quota freshness and reconciliation (2026-12-10)
 
 **承認（2026-12-10）:** 利用枠の鮮度の判定と、複数の取得元の突き合わせは CLI が行い、結果を JSON で出す。Native はその結果を表示するだけにし、同じ判定を自前で持たない。
+
+**承認（2026-12-10）:** 突き合わせは watch 1 か所に集め、Native の突き合わせは消す。切替や再ログインの直後に変わった行が一時的に「確認中」になることは受け入れ、その表示は短く理由が分かる文言にする。端末向けの `kae ls` の表示も JSON の鮮度の判定と同じ規則に揃え、JSON の値は変えない（人の「揃えた方が便利なら揃えたい」を受けた親の決定）。
 
 ### Approval — Codex isolated file quota trial (2026-11-22)
 

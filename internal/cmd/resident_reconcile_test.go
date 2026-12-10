@@ -254,6 +254,31 @@ func codexResidents(t *testing.T, out string) map[string][]residentEntry {
 	return byTool
 }
 
+// wantCodexAdoption requires the JSON report's codex result to say that open
+// sessions' adoption is unverified when the switch applied, whatever the daemon's
+// outcome, and to leave it out of a preview (docs/CLI.md, the switch report).
+func wantCodexAdoption(t *testing.T, stdout string, applied bool) {
+	t.Helper()
+	var report switchReport
+	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+		t.Fatalf("invalid report: %v: %s", err, stdout)
+	}
+	want := ""
+	if applied {
+		want = constants.SwitchSessionAdoptionUnverified
+	}
+	for _, result := range report.Results {
+		if result.Tool == constants.ToolCodex {
+			if result.Applied != applied || result.SessionAdoption != want {
+				t.Errorf("codex applied=%v session_adoption=%q, want applied=%v %q: %s",
+					result.Applied, result.SessionAdoption, applied, want, stdout)
+			}
+			return
+		}
+	}
+	t.Errorf("no codex result: %s", stdout)
+}
+
 func daemonEntry(observed, outcome string) residentEntry {
 	return residentEntry{Kind: constants.ResidentKindDaemon, Observed: observed, Outcome: outcome}
 }
@@ -316,6 +341,7 @@ func TestUseRestartsADaemonHoldingAnotherAccount(t *testing.T) {
 		t.Fatal("the switch did not apply main")
 	}
 	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
+	wantCodexAdoption(t, stdout, true)
 	if f.restartCount() != 1 {
 		t.Fatalf("restarted %d times, want once", f.restartCount())
 	}
@@ -393,6 +419,7 @@ func TestUseComparesTheDaemonWithTheTargetSnapshot(t *testing.T) {
 	f.withDaemon(t, residentMain)
 	stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
 	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedMatches, constants.ResidentOutcomeNone), sessionEntry)
+	wantCodexAdoption(t, stdout, true)
 	if daemonLines(stderr) != "" {
 		t.Errorf("a matching daemon printed a notice:\n%s", stderr)
 	}
@@ -412,6 +439,7 @@ func TestUseWithoutADaemonOrAnAccountChange(t *testing.T) {
 			want = append(want, sessionEntry)
 		}
 		wantCodexResidents(t, stdout, want...)
+		wantCodexAdoption(t, stdout, true)
 		if strings.Contains(stderr, warnSession) != tc.session {
 			t.Errorf("use codex %s: session warning present = %v, want %v:\n%s",
 				tc.target, !tc.session, tc.session, stderr)
@@ -481,6 +509,7 @@ func TestUseSuppressesTheRestart(t *testing.T) {
 				}
 				if format == formatJSON {
 					wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedPresent, tc.outcome), sessionEntry)
+					wantCodexAdoption(t, stdout, !opts.DryRun)
 				}
 				if n := f.daemon.accepted.Load(); n != 0 {
 					t.Errorf("%s: connected to the daemon %d time(s) in a run that cannot restart it", format, n)
@@ -833,58 +862,73 @@ func TestUseOffersNoRestart(t *testing.T) {
 // global isolation), the probe and the restart still reach the real home's
 // daemon, and the manual step names the real home: the bare command typed in
 // that shell would restart the bound home's daemon instead.
+//
+// The exported home is a bound directory's, or the account-scoped home that
+// kae run codex prepares; a probe must not go to that home's managed socket
+// either. kae run's own App Server listens on a private local Unix socket
+// outside any Codex home (docs/ADAPTERS.md § Codex shared-config launch), so it
+// is out of the probe's reach by construction and is not modeled here.
 func TestBoundShellReachesAndNamesTheRealHomeDaemon(t *testing.T) {
-	for _, noRestart := range []bool{true, false} {
-		f := newResidentFixture(t)
-		f.withDaemon(t, residentSide)
-		f.stubRestart(t, f.restartTo(t))
-		realSpec := f.holder.ResidentDaemon(f.app.Env)
-		bound := f.app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "main")
-		if err := os.MkdirAll(bound, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		inner, innerLookup := f.app.Env.Getenv, f.app.Env.LookupEnv
-		f.app.Env.Getenv = func(key string) string {
-			if key == "CODEX_HOME" {
-				return bound
+	homes := []struct {
+		name string
+		path func(*App) string
+	}{
+		{"bound directory", func(app *App) string { return app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "main") }},
+		{"kae run home", func(app *App) string { return app.codexSharedRunHome("main") }},
+	}
+	for _, home := range homes {
+		for _, noRestart := range []bool{true, false} {
+			f := newResidentFixture(t)
+			f.withDaemon(t, residentSide)
+			f.stubRestart(t, f.restartTo(t))
+			realSpec := f.holder.ResidentDaemon(f.app.Env)
+			bound := home.path(f.app)
+			if err := os.MkdirAll(bound, 0o700); err != nil {
+				t.Fatal(err)
 			}
-			return inner(key)
-		}
-		f.app.Env.LookupEnv = func(key string) (string, bool) {
-			if key == "CODEX_HOME" {
-				return bound, true
+			inner, innerLookup := f.app.Env.Getenv, f.app.Env.LookupEnv
+			f.app.Env.Getenv = func(key string) string {
+				if key == "CODEX_HOME" {
+					return bound
+				}
+				return inner(key)
 			}
-			return innerLookup(key)
-		}
-		// The bound home's own daemon already holds the target: a probe that went
-		// there would read matches and restart nothing.
-		boundDaemon := startFakeDaemon(t, accountReadReply(residentMain))
-		linkSocket(t, f.app, f.holder, boundDaemon.socket)
-		canonicalBound, err := filepath.EvalSymlinks(bound)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := f.holder.ResidentDaemon(f.app.Env).Socket; !strings.HasPrefix(got, canonicalBound) {
-			t.Fatalf("fixture: bound socket %s is not under %s", got, canonicalBound)
-		}
+			f.app.Env.LookupEnv = func(key string) (string, bool) {
+				if key == "CODEX_HOME" {
+					return bound, true
+				}
+				return innerLookup(key)
+			}
+			// The bound home's own daemon already holds the target: a probe that went
+			// there would read matches and restart nothing.
+			boundDaemon := startFakeDaemon(t, accountReadReply(residentMain))
+			linkSocket(t, f.app, f.holder, boundDaemon.socket)
+			canonicalBound, err := filepath.EvalSymlinks(bound)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := f.holder.ResidentDaemon(f.app.Env).Socket; !strings.HasPrefix(got, canonicalBound) {
+				t.Fatalf("%s: fixture: socket %s is not under %s", home.name, got, canonicalBound)
+			}
 
-		_, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON, NoRestart: noRestart}, constants.ToolCodex, "main")
-		if n := boundDaemon.accepted.Load(); n != 0 {
-			t.Errorf("noRestart=%v: the bound home's daemon was probed %d times", noRestart, n)
-		}
-		manual := "CODEX_HOME=" + shellSingleQuote(strings.TrimPrefix(realSpec.Env[0], "CODEX_HOME=")) +
-			" codex app-server daemon restart"
-		if noRestart {
-			if !strings.Contains(stderr, "kae does not restart the managed daemon (--no-restart); to move it to the live account, run: "+manual+"\n") {
-				t.Errorf("the manual step does not name the real home %q:\n%s", manual, stderr)
+			_, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON, NoRestart: noRestart}, constants.ToolCodex, "main")
+			if n := boundDaemon.accepted.Load(); n != 0 {
+				t.Errorf("%s, noRestart=%v: the exported home's daemon was probed %d times", home.name, noRestart, n)
 			}
-			continue
-		}
-		if f.restartCount() != 1 {
-			t.Fatalf("restarted %d times, want once (the real home's daemon differs)", f.restartCount())
-		}
-		if want := strings.TrimPrefix(realSpec.Env[0], "CODEX_HOME="); f.restarts[0].codexHome != want {
-			t.Errorf("the restart sees CODEX_HOME=%s, want the real home %s", f.restarts[0].codexHome, want)
+			manual := "CODEX_HOME=" + shellSingleQuote(strings.TrimPrefix(realSpec.Env[0], "CODEX_HOME=")) +
+				" codex app-server daemon restart"
+			if noRestart {
+				if !strings.Contains(stderr, "kae does not restart the managed daemon (--no-restart); to move it to the live account, run: "+manual+"\n") {
+					t.Errorf("%s: the manual step does not name the real home %q:\n%s", home.name, manual, stderr)
+				}
+				continue
+			}
+			if f.restartCount() != 1 {
+				t.Fatalf("%s: restarted %d times, want once (the real home's daemon differs)", home.name, f.restartCount())
+			}
+			if want := strings.TrimPrefix(realSpec.Env[0], "CODEX_HOME="); f.restarts[0].codexHome != want {
+				t.Errorf("%s: the restart sees CODEX_HOME=%s, want the real home %s", home.name, f.restarts[0].codexHome, want)
+			}
 		}
 	}
 }

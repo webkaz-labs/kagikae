@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -432,42 +433,55 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	accountName, identity := explicitName, ""
 	var captureValues []artifact.Value
 	var refusal *captureRefusal
-	if reviewed && !namedClaudeFailed {
-		// The account proof, metadata and snapshot all use these same values,
-		// read once. A read error keeps the established failure handling; the
-		// account is proven before capturability is judged, so a login that
-		// removed the credential and wrote no or another account's profile
-		// restores the previous login.
+	var registered account.Account
+	if req.namedGlobalClaude {
+		read := artifact.ReadLive
+		if reviewed && !namedClaudeFailed {
+			read = readReviewedClaudeArtifact
+		}
 		var anyPresent bool
-		captureValues, anyPresent, err = readLiveValuesWith(ctx, plan.Specs, readReviewedClaudeArtifact)
+		captureValues, anyPresent, err = readLiveValuesWith(ctx, plan.Specs, read)
 		if err != nil {
 			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
 		}
-		registered, err := app.readAccountMetadata(ctx, tool, explicitName)
-		profile := claudeCaptureIdentity(plan, captureValues)
-		if err != nil || opts.IdentityOverride != "" || registered.ClaudeIdentityDigest == "" || profile.Digest == "" {
-			return finish(opts, app.restoreUnverifiedClaudeLogin(ctx, be, meta, plan, constants.ReloginReasonOwnershipUnverified)), nil, message{}
-		}
-		if profile.Digest != registered.ClaudeIdentityDigest {
-			return finish(opts, app.restoreUnverifiedClaudeLogin(ctx, be, meta, plan, constants.ReloginReasonOwnershipMismatch)), nil, message{}
-		}
-		if err := capturableValuesError(plan, captureValues, anyPresent); err != nil {
-			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
-		}
-		identity = profile.Email
-		plan.Identity = identity
-		refusal = app.captureValuesRefusal(ctx, be, plan, accountName == active, registered, captureValues)
-	} else {
-		// A failed named Claude sign-in already names the account to use for the
-		// usual refusal checks.
-		if !namedClaudeFailed {
-			accountName, identity, err = app.resolveAccount(ctx, tool, explicitName, opts.IdentityOverride)
+		var found bool
+		if reviewed && !namedClaudeFailed {
+			registered, err = app.readAccountMetadata(ctx, tool, accountName)
+			profile := claude.ParseOAuthAccountIdentity(claudeCaptureProfile(plan, captureValues))
+			if err != nil || opts.IdentityOverride != "" || registered.ClaudeIdentityDigest == "" || profile.Digest == "" {
+				return finish(opts, app.restoreUnverifiedClaudeLogin(ctx, be, meta, plan, constants.ReloginReasonOwnershipUnverified)), nil, message{}
+			}
+			if profile.Digest != registered.ClaudeIdentityDigest {
+				return finish(opts, app.restoreUnverifiedClaudeLogin(ctx, be, meta, plan, constants.ReloginReasonOwnershipMismatch)), nil, message{}
+			}
+			identity, found = profile.Email, true
+		} else {
+			registered, found, err = account.Load(app.Paths.AccountDir(tool, accountName))
 			if err != nil {
-				return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepDetect, err), nil, message{}
+				return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+			}
+			if !namedClaudeFailed {
+				identity = sanitizeIdentity(opts.IdentityOverride)
+				if identity == "" {
+					identity = strings.TrimSpace(claude.OAuthAccountEmail(claudeCaptureProfile(plan, captureValues)))
+				}
 			}
 		}
-		plan.Account = accountName
 		plan.Identity = identity
+		if found && anyPresent {
+			refusal = app.captureValuesRefusal(ctx, be, plan, accountName == active, registered, captureValues)
+		}
+		if refusal == nil {
+			if err := capturableValuesError(plan, captureValues, anyPresent); err != nil {
+				return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+			}
+		}
+	} else {
+		accountName, identity, err = app.resolveAccount(ctx, tool, explicitName, opts.IdentityOverride)
+		if err != nil {
+			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepDetect, err), nil, message{}
+		}
+		plan.Account, plan.Identity = accountName, identity
 		refusal, err = app.captureIntoExistingRefusal(ctx, be, plan, accountName == active)
 		if err != nil {
 			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
@@ -478,20 +492,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	}
 
 	if req.namedGlobalClaude {
-		if captureValues == nil {
-			captureValues, err = readCapturableValues(ctx, plan, artifact.ReadLive)
-			if err != nil {
-				return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
-			}
-		}
-		// Check the exact credential that would be persisted, using the prior
-		// capture's own credential as the reference when available.
-		var credential []byte
-		registered, err := app.readAccountMetadata(ctx, tool, accountName)
-		if err == nil && registered.Tool == tool && registered.Name == accountName && canonicalClaudeQuotaCapture(registered) {
-			credential, _ = storedPayload(ctx, be, registered, credentialArtifactName(tool))
-		}
-		if claudeReloginOwnerMismatch(plan, captureValues, registered.ClaudeIdentityDigest, credential) {
+		if claudeReloginOwnerMismatch(ctx, be, plan, captureValues, registered) {
 			return finish(opts, app.restoreUnverifiedClaudeLogin(ctx, be, meta, plan, constants.ReloginReasonOwnershipMismatch)), nil, message{}
 		}
 		// An open Claude session may renew a credential even if sign-in fails.
@@ -501,7 +502,12 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 				"Claude sign-in did not complete. The current login was kept without updating the account snapshot. Retry with kae relogin claude %s --scope global",
 				explicitName)), nil, message{}
 		}
-		plan.continueQuota = claudeQuotaContinuation(registered, accountName, credential, app.Now().UTC())
+		// Read the prior capture's own credential before replacing it.
+		if registered.Tool == tool && registered.Name == accountName && canonicalClaudeQuotaCapture(registered) {
+			if credential, ok := storedPayload(ctx, be, registered, credentialArtifactName(tool)); ok {
+				plan.continueQuota = claudeQuotaContinuation(registered, accountName, credential, app.Now().UTC())
+			}
+		}
 	}
 	if captureValues != nil {
 		err = app.persistSnapshot(ctx, be, plan, captureValues)
@@ -552,17 +558,16 @@ func readReviewedClaudeArtifact(ctx context.Context, sp artifact.Spec) (artifact
 	return artifact.ReadLive(ctx, sp)
 }
 
-func claudeCaptureIdentity(plan toolPlan, values []artifact.Value) claude.OAuthAccountIdentity {
-	for i, sp := range plan.Specs {
-		if sp.Name == claude.OAuthIdentityArtifact {
-			return claude.ParseOAuthAccountIdentity(values[i].Data)
+func claudeCaptureProfile(plan toolPlan, values []artifact.Value) []byte {
+	for i, spec := range plan.Specs {
+		if spec.Name == claude.OAuthIdentityArtifact {
+			return values[i].Data
 		}
 	}
-	return claude.OAuthAccountIdentity{}
+	return nil
 }
 
-func claudeReloginOwnerMismatch(plan toolPlan, values []artifact.Value, registeredDigest string, recorded []byte) bool {
-	profile := claudeCaptureIdentity(plan, values)
+func claudeReloginOwnerMismatch(ctx context.Context, be secret.Backend, plan toolPlan, values []artifact.Value, registered account.Account) bool {
 	for i, spec := range plan.Specs {
 		if spec.Name != credentialArtifactName(constants.ToolClaude) || !values[i].Present {
 			continue
@@ -571,15 +576,25 @@ func claudeReloginOwnerMismatch(plan toolPlan, values []artifact.Value, register
 		if !known {
 			return false
 		}
-		if profile.User != "" && profile.User != owner.User ||
-			profile.Organization != "" && profile.Organization != owner.Organization {
+		live := claude.ParseOAuthAccountIdentity(claudeCaptureProfile(plan, values))
+		if live.User != "" && live.User != owner.User ||
+			live.Organization != "" && live.Organization != owner.Organization {
 			return true
 		}
-		if profile.User != "" && profile.Organization != "" && profile.Digest != "" && profile.Digest == registeredDigest {
+		if live.User != "" && live.Organization != "" && live.Digest == registered.ClaudeIdentityDigest {
 			return false
 		}
-		previous, known := claude.ParseOAuthCredentialAttribution(recorded)
-		return known && (previous.User != owner.User || previous.Organization != owner.Organization)
+		// When the live profile is incomplete, compare with the registered
+		// profile rather than assuming its saved credential has the right owner.
+		ref := registered.Artifacts[claude.OAuthIdentityArtifact].SecretRef
+		if registered.Tool != plan.Tool || registered.Name != plan.Account ||
+			ref != account.SecretRef(plan.Tool, plan.Account, claude.OAuthIdentityArtifact) {
+			return false
+		}
+		recorded, _ := storedPayload(ctx, be, registered, claude.OAuthIdentityArtifact)
+		profile := claude.ParseOAuthAccountIdentity(recorded)
+		return profile.Digest != "" && profile.Digest == registered.ClaudeIdentityDigest &&
+			(profile.User != owner.User || profile.Organization != "" && profile.Organization != owner.Organization)
 	}
 	return false
 }

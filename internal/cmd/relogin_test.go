@@ -316,9 +316,12 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 		credentialUser, credentialOrg string
 		misbound, continued           bool
 		wantRefusal                   bool
+		dropProfile, staleSavedOwner  bool
 	}{
 		{name: "verified same registration", credentialUser: "main-uuid", credentialOrg: "org-1", continued: true},
 		{name: "another credential despite the cached profile", credentialUser: "side-uuid", credentialOrg: "org-2", wantRefusal: true},
+		{name: "another credential without a live profile", credentialUser: "side-uuid", credentialOrg: "org-2", dropProfile: true, wantRefusal: true},
+		{name: "correct credential repairs earlier capture without a live profile", credentialUser: "main-uuid", credentialOrg: "org-1", dropProfile: true, staleSavedOwner: true},
 		{name: "predecessor with a different account's credential reference", credentialUser: "main-uuid", credentialOrg: "org-1", misbound: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -345,7 +348,12 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := be.Set(t.Context(), artifact.SecretRef, []byte(claudeLineageCredential(false, "main-uuid", "org-1"))); err != nil {
+			oldUser, oldOrg := "main-uuid", "org-1"
+			if tc.staleSavedOwner {
+				oldUser, oldOrg = "side-uuid", "org-2"
+			}
+			storedCredential := claudeLineageCredential(false, oldUser, oldOrg)
+			if err := be.Set(t.Context(), artifact.SecretRef, []byte(storedCredential)); err != nil {
 				t.Fatal(err)
 			}
 			credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
@@ -367,6 +375,9 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 				writeFile(t, credFile, fmt.Sprintf(`{"claudeAiOauth":{"scopes":["user:inference","user:profile","user:sessions:claude_code"],"accessToken":%q,"refreshToken":"rt-continued",`+
 					`"expiresAt":%d,"refreshTokenExpiresAt":%d,"subscriptionType":"max"%s}}`,
 					refreshedToken, time.Now().Add(2*time.Hour).UnixMilli(), time.Now().Add(27*24*time.Hour).UnixMilli(), ids))
+				if tc.dropProfile {
+					writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), "{}")
+				}
 				return 0, nil
 			})
 			args := []string{"claude", "main", "--scope", constants.ReloginScopeGlobal}
@@ -384,6 +395,14 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 				current, _, err := account.Load(dir)
 				if err != nil || !current.CapturedAt.Equal(replaced.CapturedAt) {
 					t.Fatal("a mismatched sign-in changed the registration")
+				}
+				if saved, ok := storedPayload(t.Context(), be, current, primary); !ok || string(saved) != storedCredential {
+					t.Fatal("a mismatched sign-in changed the saved credential")
+				}
+				for _, private := range []string{mainToken, refreshedToken, "side-uuid", "org-2"} {
+					if strings.Contains(out+stderr, private) {
+						t.Fatal("the refusal exposed a credential or provider identifier")
+					}
 				}
 				live := readFile(t, credFile)
 				if !strings.Contains(live, mainToken) || strings.Contains(live, refreshedToken) {

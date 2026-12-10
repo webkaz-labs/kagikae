@@ -418,6 +418,18 @@ func ParseOAuthAccountIdentity(data []byte) OAuthAccountIdentity {
 	return identity
 }
 
+// OAuthAccountEmail reads the optional display identity of a captured profile.
+// An email alone does not establish the credential's owner.
+func OAuthAccountEmail(data []byte) string {
+	var profile struct {
+		Email string `json:"emailAddress"`
+	}
+	if json.Unmarshal(data, &profile) != nil {
+		return ""
+	}
+	return profile.Email
+}
+
 func oauthIdentityRecord(data []byte) OAuthAccountIdentity {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(data, &fields) != nil {

@@ -831,13 +831,15 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 		refreshable bool
 		editWatch   func(map[string]any)
 		editListing func(map[string]any)
-		// unknown records no single selected account and an inactive row.
-		unknown bool
-		want    float64
-		held    bool
+		// unknown records no single selected account and an inactive row;
+		// noSelection reports no selection at all.
+		unknown, noSelection bool
+		want                 float64
+		held                 bool
 	}{
 		{name: "compatible row keeps the watch quota", refreshable: true, want: 40},
 		{name: "unknown selection is not held", refreshable: true, unknown: true, want: 40},
+		{name: "unreported selection is not held", refreshable: true, noSelection: true, want: 40},
 		{
 			name: "unknown selection with a newly active row", refreshable: true, unknown: true, want: 30, held: true,
 			editListing: func(row map[string]any) { row["active"] = true },
@@ -875,6 +877,10 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 				if tc.unknown {
 					fields["active"] = false
 				}
+				if tc.noSelection && fields["state"] != nil {
+					// A watch without a selection report has no active state.
+					delete(fields, "active")
+				}
 				if edit != nil {
 					edit(fields)
 				}
@@ -895,17 +901,27 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 				}, usage(40, testNow.Add(-time.Minute)), tc.editWatch)
 			}
 			snapshot := func() []byte {
-				return marshal(map[string]any{
+				fields := map[string]any{
 					"schema_version": 1, "event": "snapshot", "phase": "complete", "observed_at": testNow, "selection_state": "known",
 					"global_isolated": []any{}, "global_selection": selection, "accounts": []any{watchRow()},
-				})
+				}
+				if tc.noSelection {
+					fields["selection_state"] = "unknown"
+					delete(fields, "global_selection")
+					delete(fields, "global_isolated")
+				}
+				return marshal(fields)
 			}
-			listing := marshal(map[string]any{
+			listingFields := map[string]any{
 				"schema_version": 1, "global_isolated": []any{}, "global_selection": selection,
 				"accounts": []any{row(map[string]any{
 					"tool": "claude", "account": "main", "active": true, "credential": "ok", "quota_generation": nano(generation.Time),
 				}, usage(30, testNow.Add(-2*time.Minute)), tc.editListing)},
-			})
+			}
+			if tc.noSelection {
+				delete(listingFields, "global_selection")
+			}
+			listing := marshal(listingFields)
 			read, err := decodeQuota(cliJSON(t, snapshot()))
 			if err != nil {
 				t.Fatal(err)
@@ -985,6 +1001,88 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 			a.applyQuota(next)
 			if a.Accounts[0].awaitingWatch || a.awaitingWatchQuota(a.Accounts[0]) {
 				t.Fatal("the next watch snapshot left the row held")
+			}
+		})
+	}
+}
+
+// A terminal switch that the watch reports before a listing conflicts with
+// the inventory. The confirming listing that agrees with that report holds
+// the switched rows and asks the watch once; one that still differs does not.
+func TestAccountInventoryConfirmingSwitchRequestsOneRefresh(t *testing.T) {
+	generation := testNow.Add(-time.Hour).UTC().Format(time.RFC3339Nano)
+	reading := fmt.Sprintf(`{"source":"cache","observed_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":40,"resets_at":%q}],"observation":{"delivery":"cache_replay","time_basis":"unknown"}}`,
+		testNow.Add(-time.Minute).UTC().Format(time.RFC3339), testNow.Add(time.Hour).UTC().Format(time.RFC3339))
+	rows := func(selected string, watch bool) []any {
+		var out []any
+		for _, name := range []string{"main", "side"} {
+			row := map[string]any{"tool": "claude", "account": name, "active": name == selected, "credential": "ok", "quota_generation": generation, "usage": json.RawMessage(reading)}
+			if watch {
+				row["state"], row["forecasts"] = "sampled", []any{}
+			}
+			out = append(out, row)
+		}
+		return out
+	}
+	marshal := func(v any) []byte {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	snapshot := func(selected string) quotaSnapshot {
+		read, err := decodeQuota(cliJSON(t, marshal(map[string]any{
+			"schema_version": 1, "event": "snapshot", "phase": "complete", "observed_at": testNow, "selection_state": "known",
+			"global_isolated": []any{}, "global_selection": []globalSelection{{Tool: "claude", Mode: "shared", Account: selected}},
+			"accounts": rows(selected, true),
+		})))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return read
+	}
+	listing := func(selected string) accountResult {
+		result, err := decodeAccountInventory(cliJSON(t, marshal(map[string]any{
+			"schema_version": 1, "global_isolated": []any{}, "global_selection": []globalSelection{{Tool: "claude", Mode: "shared", Account: selected}},
+			"accounts": rows(selected, false),
+		})))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	for _, tc := range []struct {
+		name, confirmed string
+		refreshes       int
+	}{
+		{name: "listing confirms the switch", confirmed: "side", refreshes: 1},
+		{name: "listing still differs", confirmed: "main"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.Now = func() time.Time { return testNow }
+			process := &refreshableFakeWatch{fakeWatch: newFakeWatch()}
+			a.Collector = &Collector{enabled: true, process: process}
+			a.collectionState = "collecting"
+			a.applyQuota(snapshot("main"))
+			a.applyAccountInventory(listing("main"), testNow)
+			a.applyQuota(snapshot("side"))
+			if !a.accountInventory.watchConflict {
+				t.Fatal("the switch seen first by the watch did not conflict with the inventory")
+			}
+			a.applyAccountInventory(listing(tc.confirmed), testNow)
+			if process.refreshes != tc.refreshes {
+				t.Fatalf("watch refreshes = %d, want %d", process.refreshes, tc.refreshes)
+			}
+			if tc.refreshes == 0 {
+				return
+			}
+			// Repeated confirmations before a snapshot do not ask again.
+			a.failWatchRefresh()
+			a.applyAccountInventory(listing(tc.confirmed), testNow)
+			if process.refreshes != 1 {
+				t.Fatalf("repeated confirmation requested %d refreshes", process.refreshes)
 			}
 		})
 	}

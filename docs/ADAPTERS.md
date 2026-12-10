@@ -1819,9 +1819,8 @@ overrides. A `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry, including an empty value,
 in the `env` of the configuration directory's `settings.json` is refused because
 Claude applies it over the launcher's value. `run -i` applies the same check
 before it prepares the account store. Managed settings still follow Claude Code's own precedence.
-The resume preview tests only whether
-`projects/<project>/<session-uuid>.jsonl` exists in the history the launch
-would read ([SECURITY.md](SECURITY.md) § Resume record lookup).
+The resume preview's record lookup is in [SECURITY.md](SECURITY.md)
+§ Resume record lookup.
 Claude launch arguments may supply a session-local `--settings` object
 containing only `permissions`. Kae passes the checked JSON inline so Claude
 uses the same policy even if the source file changes.
@@ -1880,9 +1879,9 @@ the private login does not reapply the capture on the next run. The launcher
 links `config.toml`, `AGENTS.md`, `AGENTS.override.md`, `sessions`,
 `archived_sessions`, `skills`, `rules`, and `prompts` when supported by the
 effective configuration and the shared denylist. The local Codex home and
-the private home each maintain their own session indexes. The resume preview
-matches the file name `sessions/<year>/<month>/<day>/rollout-*-<thread-uuid>.jsonl`
-in the history the launch would read without opening the rollout. The shared
+the private home each maintain their own session indexes. The resume
+preview's record lookup is in [SECURITY.md](SECURITY.md) § Resume record
+lookup. The shared
 instruction sources support the symlink exception in [CLI.md](CLI.md)
 § kae run Semantics.
 A new launch records the resolved shared source in the private store for

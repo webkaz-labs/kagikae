@@ -1254,6 +1254,22 @@ interaction and acceptance checks.
 
 **承認（2026-12-10）:** 突き合わせは watch 1 か所に集め、Native の突き合わせは消す。切替や再ログインの直後に変わった行が一時的に「確認中」になることは受け入れ、その表示は短く理由が分かる文言にする。端末向けの `kae ls` の表示も JSON の鮮度の判定と同じ規則に揃え、JSON の値は変えない（人の「揃えた方が便利なら揃えたい」という答えを受けて採った範囲）。
 
+### Approval — external conversation resume (2026-12-10)
+
+**Approved (2026-12-10):** kae adds a read that checks whether the destination's
+saved history holds a conversation record by path existence alone, without
+reading contents, and reports it in `kae run --resume --dry-run --json`.
+External callers may resume through both a managed launch and an ordinary
+launch (`kae use -s`, then the upstream resume). Because an ordinary launch
+reaches every conversation on that store, the caller shows that impact and
+stops without an explicit choice. The caller refuses a stop it cannot confirm
+as a usage limit unless a person explicitly states that the conversation
+stopped at its limit, and refuses to resume when it cannot carry the original
+launch options.
+
+See [Resume from an external caller](CLI.md#resume-from-an-external-caller) and
+[Resume record lookup](SECURITY.md#resume-record-lookup).
+
 ### Approval — Codex isolated file quota trial (2026-11-22)
 
 > Codexの利用枠watchで、手動の再取り込みを減らす次の試行を進めてよいですか？ 現行SECURITYは「unexpired captured access-token requirement」です。今回は、保存済みアクセストークンが期限切れで、kagikaeのグローバル独立モードで選択中のファイル型ストアが同じユーザー・ワークスペースだと確認できた場合だけ、その現在のトークンを次の定期取得で使います。送信先は従来のwatchと同じchatgpt.comの利用枠エンドポイントで、公開APIではありません。ログイン・更新・切替や認証情報の保存は行いません。
@@ -1898,22 +1914,6 @@ which additional real-machine checks are necessary before scheduling them.
 Close this entry by transferring accepted work to the release plan and retaining
 only deferred questions with their reopening conditions; do not leave a second
 implementation backlog here.
-
-### Approval — external conversation resume (2026-12-10)
-
-**Approved (2026-12-10):** kae adds a read that checks whether the destination's
-saved history holds a conversation record by path existence alone, without
-reading contents, and reports it in `kae run --resume --dry-run --json`.
-External callers may resume through both a managed launch and an ordinary
-launch (`kae use -s`, then the upstream resume). Because an ordinary launch
-reaches every conversation on that store, the caller shows that impact and
-stops without an explicit choice. The caller refuses a stop it cannot confirm
-as a usage limit unless a person explicitly states that the conversation
-stopped at its limit, and refuses to resume when it cannot carry the original
-launch options.
-
-See [Resume from an external caller](CLI.md#resume-from-an-external-caller) and
-[Resume record lookup](SECURITY.md#resume-record-lookup).
 
 ## Upstream-drift automation — what is left
 

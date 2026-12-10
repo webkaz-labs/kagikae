@@ -953,28 +953,15 @@ Codex. The preview shows the requested route.
 `conversation_store` names the saved history the launch would read. `shared`
 is the history of the tool's ordinary home: the real home, or the user's own
 `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. `account` is the account's own
-shared-config home, used when `shared_denylist_extra` keeps that history out
-of the shared links or the home already holds a local copy in place of the
-link. A denied history starts empty, because the launch removes an earlier
-link to the shared one; Codex refuses to launch when that link points
-elsewhere. When `conversation_record` is `unknown`, the store is
-the best available estimate.
-`conversation_record` is `present` when that history holds a record for the
-conversation ID, `absent` when it does not, and `unknown` when the check could
-not finish. The check tests path existence only and opens no record
-([SECURITY.md](SECURITY.md) § Resume record lookup):
-
-| Tool | Record looked for |
-|---|---|
-| `claude` | `projects/<project>/<session-uuid>.jsonl`, where `<project>` is the current directory's project name (§ kae ls Semantics) |
-| `codex` | a `rollout-*-<thread-uuid>.jsonl` file name, with the ID lowercased, under `sessions/<year>/<month>/<day>/`, newest dates first |
-
-The Claude project name follows `CLAUDE_CODE_PROJECT_DIR_NAME` as the
-shared-config launch does. `present` does not prove that the client can open
-the record. A Claude `absent` covers the current directory only; `claude --resume` can still open a
-unique match in another project directory. Archived Codex threads are not
-looked for. Terminal compatibility and launch permissions are checked
-separately when launching.
+shared-config home, which keeps its own history. `conversation_record` is
+`present` when that history holds a regular-file record for the conversation
+ID, `absent` when it does not, and `unknown` when the check could not tell.
+When the record is `unknown`, the store is the best available estimate. The
+check tests path existence only and opens no record; which paths it reads and
+when each answer applies are in [SECURITY.md](SECURITY.md) § Resume record
+lookup. `present` does not prove that the client can open the record.
+Terminal compatibility and launch permissions are checked separately when
+launching.
 
 #### Resume from an external caller
 
@@ -1010,8 +997,10 @@ conversation stopped at its limit
    unless the ordinary launch was explicitly chosen. The preview's record
    answer applies to an ordinary launch only when `conversation_store` is
    `shared`, the ordinary client runs outside any bound directory, and it
-   has the same tool home (`CLAUDE_CONFIG_DIR` or `CODEX_HOME`). An ordinary Claude client without `CLAUDE_CONFIG_DIR`
-   ignores `CLAUDE_CODE_PROJECT_DIR_NAME`.
+   has the same tool home (`CLAUDE_CONFIG_DIR` or `CODEX_HOME`). An ordinary
+   Claude client without `CLAUDE_CONFIG_DIR` ignores
+   `CLAUDE_CODE_PROJECT_DIR_NAME`, which the preview honours. When any of these
+   conditions fails, the answer does not apply: refuse the ordinary launch.
 4. The shortcut carries none of the original launch options. Carry them with
    the explicit child form above, such as `--settings`, `--add-dir` or the
    Codex sandbox and approval settings. Refuse to resume when an option of the

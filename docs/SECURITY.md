@@ -1623,20 +1623,33 @@ on 2026-12-10 and is limited to path existence:
 
 - The conversation ID must be a UUID before it forms a path. Codex IDs are
   lowercased.
-- The history root is the resolved real tool home for `shared`, or the
-  account's shared-config home for `account`. Choosing it reads kae's own
-  Claude login selector under the account's home, takes one `Lstat` of
-  `projects` (Claude) or `sessions` (Codex) there, and resolves the real tool
-  home. The preview creates no directory and takes no lock.
-- Claude: one `Lstat` of `projects/<project>/<session-uuid>.jsonl`.
+- The history is the one the shared-config launch would read, chosen by the
+  launch's own rule for the item (`projects` for Claude, `sessions` for
+  Codex): a local copy in the account's shared-config home stays and is read
+  (`account`); a denied item (`shared_denylist_extra`) or a missing source
+  leaves no history, because the launch removes an earlier link; otherwise the
+  launch links the real tool home's history (`shared`). Codex refuses a link
+  that points anywhere but the shared source, which gives `unknown`.
+- Choosing it reads kae's own Claude login selector under the account's home,
+  takes one `Lstat` of the item there (and a `Readlink` of a Codex link),
+  and resolves the real tool home and its item. The preview creates no
+  directory and takes no lock.
+- Claude: one `Lstat` of `projects/<project>/<session-uuid>.jsonl`, where
+  `<project>` is the current directory's project name (CLI.md § kae ls
+  Semantics) or a valid `CLAUDE_CODE_PROJECT_DIR_NAME`, as the shared-config
+  launch uses. A Claude `absent` covers that project only; `claude --resume`
+  can still open a unique match in another project directory.
 - Codex: one `Stat` of `sessions`, then directory entries below it down to
-  the day directories, whose names must be digits, newest first. It matches
-  the file name, follows no symlink below `sessions`, stops after 100,000
-  entries and opens no file.
+  the `<year>/<month>/<day>` directories, whose names must be digits, newest
+  first. It matches the file name `rollout-*-<thread-uuid>.jsonl`, follows no
+  symlink below `sessions`, stops after 100,000 entries and opens no file.
+  Archived threads are not looked for.
+- A record that is not a regular file gives `unknown` for both tools.
 - Record contents, other file names and paths are never printed. A failed or
   incomplete check gives `unknown` and does not fail the preview.
 
 ## External Tools
+
 
 | Tool | Use | Trust boundary |
 |------|-----|----------------|

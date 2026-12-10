@@ -20,8 +20,8 @@ const (
 	upstreamRefreshStale = time.Minute
 )
 
-// UpstreamRefreshLock names the lock directory UpstreamRefreshHeld observes,
-// for callers that stage or describe it.
+// UpstreamRefreshLock names the lock directory UpstreamRefreshHeld observes.
+// Tests in other packages use it to stage that lock in their fixtures.
 const UpstreamRefreshLock = storeRefreshLock
 
 var refreshLockEntries = [...]string{storeRefreshLock, storeRefreshLockOwner}

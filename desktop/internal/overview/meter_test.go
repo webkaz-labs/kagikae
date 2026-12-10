@@ -144,6 +144,22 @@ func TestOverviewCompactResetCountdown(t *testing.T) {
 	}
 }
 
+// The overview redraws the shared Claude reading at its display deadline, also
+// after its recheck deadline has passed.
+func TestSharedClaudeFrameDelayReachesDisplayDeadline(t *testing.T) {
+	a := testApp()
+	a.live, a.Accounts = true, nil
+	reading := &Reading{
+		Source: "cache", ObservedAt: testNow.Add(-quotaDisplayFreshness + 15*time.Second),
+		Windows: []Window{{ID: "seven_day", Minutes: 10080, Used: 62, ResetsAt: testNow.Add(76 * time.Hour)}},
+	}
+	withCLIDeadlines(reading, testNow)
+	a.sharedClaudeUsage = reading
+	if got := a.overviewFrameDelay(testNow); got != 15*time.Second {
+		t.Fatalf("frame delay does not reach the shared reading's display deadline: %v", got)
+	}
+}
+
 func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 	a := testApp()
 	a.live, a.collectionState = true, "collecting"

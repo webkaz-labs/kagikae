@@ -293,6 +293,8 @@ func TestSubscriptionWindowAgesUseTheReadingDeadlineClass(t *testing.T) {
 		{name: "verified replay after the recheck deadline", verified: true, wantAge: "14m", wantShown: true},
 		{name: "ordinary reading within the display deadline", wantAge: "14m"},
 		{name: "conflict callback with a future reset", conflict: true, wantAge: "30m"},
+		// The verified reading's short class does not reach a conflict callback.
+		{name: "conflict callback beside a verified replay", verified: true, conflict: true, wantAge: "30m"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			usage := &usageJSON{

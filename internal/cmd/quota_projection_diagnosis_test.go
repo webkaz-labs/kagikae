@@ -46,10 +46,12 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 		return row
 	}
 	for _, tc := range []struct {
-		name    string
-		after   time.Duration
-		change  func(*quotaAccount)
-		account string
+		name   string
+		after  time.Duration
+		change func(*quotaAccount)
+		// changeOld edits the scheduled row.
+		changeOld func(*quotaAccount)
+		account   string
 		// side gives a second row's active state in the scheduled snapshot
 		// and the projection.
 		side    *[2]bool
@@ -60,6 +62,15 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 		{name: "scheduled snapshot ten minutes old", after: 10 * time.Minute},
 		{name: "other registration", after: time.Minute, change: func(r *quotaAccount) { r.QuotaGeneration = "2026-06-02T00:00:00Z" }},
 		{name: "other credential", after: time.Minute, change: func(r *quotaAccount) { r.Credential = "expiring" }},
+		{name: "other relogin deadline", after: time.Minute, change: func(r *quotaAccount) { r.ReloginBy = "2026-06-21T00:00:00Z" }},
+		{name: "other shared config login", after: time.Minute, change: func(r *quotaAccount) { r.SharedConfigLoginAt = scheduledAt.Add(-time.Hour) }},
+		{name: "clock reversed in the scheduled row", after: time.Minute, changeOld: func(r *quotaAccount) { r.State = constants.ForecastClockReversed }},
+		{name: "other App Server receipt", after: time.Minute, change: func(r *quotaAccount) {
+			r.Usage.Observation = &usageObservation{AppServerReceivedAt: scheduledAt.Format(time.RFC3339Nano)}
+		}},
+		{name: "other statusline fallback", after: time.Minute, change: func(r *quotaAccount) {
+			r.Usage.StatuslineFallback = &statuslineFallback{Window: usagelimit.Window{ID: constants.UsageWindowSevenDay}, ObservedAt: scheduledAt}
+		}},
 		{name: "other reading", after: time.Minute, change: func(r *quotaAccount) { r.Usage.Windows[0].UsedPercent = 31 }},
 		{name: "other selection", after: time.Minute, account: "side"},
 		{name: "own diagnosis", after: time.Minute, change: func(r *quotaAccount) { r.RequestAuthentication = "rejected" }},
@@ -78,6 +89,9 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 				account = "main"
 			}
 			old := scheduledRow()
+			if tc.changeOld != nil {
+				tc.changeOld(&old)
+			}
 			var oldRows, newRows []quotaAccount
 			if tc.side != nil {
 				inactive := false

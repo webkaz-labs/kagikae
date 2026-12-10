@@ -3854,8 +3854,7 @@ Claude account listings, `kae quota list --tool claude --json` and quota
 watches with local usage can include `quota_previous_periods` with the
 applicable `quota_generation`. The CLI selects the
 latest saved provider observation for each missing standard period in that
-capture or its verified earlier captures (`quota_lineage`, [DATA-MODEL.md](DATA-MODEL.md)
-§ Quota history), from quota history, a cached provider response or a verified
+capture, from quota history, a cached provider response or a verified
 previous period retained alongside that response. An account-owned local
 record can supply a still-open sibling period when the saved response covers
 only the other period. Each source keeps its original observation time.
@@ -3874,11 +3873,6 @@ a `window` and its original UTC
 `observed_at`. Show an elapsed reset as a reset state, including when its
 deadline had already passed at observation. The previous percentage stays
 outside current quota, account picks and forecasts.
-When the account has verified earlier captures, the row also carries
-`quota_history_since`, the earliest such capture time in the same format as
-`quota_generation`. A consumer accepts previous periods observed from that
-time instead of from `quota_generation`. Strict consumers must support this
-optional field before adopting this producer; update CLI and native together.
 
 An empty array means the CLI reconciled its stored evidence and found no
 previous period for the capture. An absent array means the projection is
@@ -4006,8 +4000,8 @@ segments. How much of the previous period remains depends on history retention.
 
 `if_previous_period_repeats` is a conditional reference, not a forecast or
 pick input. Before the current reset, it starts from the newest observation
-when it is less than fifteen minutes old and below 100%, as `anchor_at` and
-`anchor_used_percent`. The previous period must have two observations of the
+when it is less than fifteen minutes old, below 100% and made by the current
+capture, as `anchor_at` and `anchor_used_percent`. The previous period must have two observations of the
 same source in one segment around the same elapsed period time; usage there is
 interpolated. Later observed increases of that segment are added to the
 anchor, aligned by elapsed time, until the segment ends, the previous period

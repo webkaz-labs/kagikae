@@ -12,13 +12,19 @@
 # script; scripts/tmpwork-selftest.sh pins everything that can.
 #
 # What SIGKILL leaves behind is reclaimed by the next tmpwork_init that looks at the same
-# parent. Each directory holds .tmpwork-owner: the owner's pid and its start time (a pid
-# alone is reused). tmpwork_sweep removes a `kae-*` directory there only when that record
-# parses and no process with that pid and start time exists. It skips symlinks, directories
-# without a readable record (a record is written right after mktemp, atomically) and every directory
-# when `ps` cannot report a start time, so anything it cannot prove abandoned stays. A
-# directory made by scripts/with-gotmpdir.sh has no record and is never swept. Names given to
-# tmpwork_init must therefore start with `kae-`.
+# parent. Each directory holds .tmpwork-owner: the owner's pid and a stamp of when that
+# process started (a pid alone is reused). The stamp is `linux <boot_id> <ticks>` from
+# /proc/<pid>/stat field 22 (unmoved by a clock step) where /proc exists, else
+# `lstart <ps lstart>` (macOS). tmpwork_sweep removes a `kae-*` directory there only when
+# its record parses, its stamp is of this host's kind, and the process with that pid has no
+# row with that stamp. Everything it cannot prove abandoned stays: symlinks, directories
+# not owned by the caller, directories without a readable record, records of the other kind,
+# and every directory when this process's own stamp cannot be read (ps failed, or has no
+# row for the caller). The scan costs one `ps` on macOS and none on Linux. The proof holds
+# on one host and one pid namespace: a parent shared with another container, whose
+# processes this one cannot see, is not safe to sweep. A directory made by
+# scripts/with-gotmpdir.sh has no record and is never swept. Names given to tmpwork_init
+# must therefore start with `kae-`. TMPWORK_PROC replaces /proc, for the selftest only.
 #
 # Callers own no other EXIT/HUP/INT/TERM trap: tmpwork_init replaces them, and a trap set
 # after it replaces these.
@@ -37,35 +43,103 @@ tmpwork_rm() {
   done
 }
 
-# tmpwork_start_time <pid>: the process's start time, empty when it does not exist or ps cannot
-# say. TZ is fixed because the sweeper may run under another TZ than the owner did.
-tmpwork_start_time() {
-  TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | awk '{$1 = $1; print}' || true
+# tmpwork_proc_stamp <pid>: `linux <boot_id> <ticks>`, empty when /proc cannot say.
+tmpwork_proc_stamp() {
+  local root=${TMPWORK_PROC:-/proc} boot stat rest
+  local -a w
+  [ -r "$root/sys/kernel/random/boot_id" ] && [ -r "$root/$1/stat" ] || return 0
+  read -r boot 2>/dev/null < "$root/sys/kernel/random/boot_id" || return 0
+  read -r stat 2>/dev/null < "$root/$1/stat" || return 0
+  # The command name may hold spaces and parentheses: the fields restart after the last ") ".
+  rest=${stat##*) }
+  [ "$rest" != "$stat" ] || return 0
+  read -r -a w <<< "$rest"
+  case ${w[19]:-} in '' | *[!0-9]*) return 0 ;; esac
+  printf 'linux %s %s\n' "$boot" "${w[19]}"
 }
 
-# tmpwork_write_owner <dir> <pid>: record the owner. Written aside and renamed so a sweeper
-# never reads half a record.
-tmpwork_write_owner() {
-  local started
-  started=$(tmpwork_start_time "$2")
-  [ -n "$started" ] || return 0
-  printf '%s\n%s\n' "$2" "$started" > "$1/.tmpwork-owner.new" &&
-    mv -f -- "$1/.tmpwork-owner.new" "$1/.tmpwork-owner"
+# tmpwork_ps_row <table> <pid>: the lstart in a `ps -o pid=,lstart=` table, normalised.
+tmpwork_ps_row() {
+  local p a b c d e
+  while read -r p a b c d e; do
+    if [ "$p" = "$2" ]; then
+      printf '%s %s %s %s %s\n' "$a" "$b" "$c" "$d" "$e"
+      return 0
+    fi
+  done <<< "$1"
+  return 0
 }
 
-# tmpwork_sweep <parent>: remove abandoned kae-* directories directly under parent.
+# tmpwork_stamp <pid>: the stamp of one process on this host; the selftest builds records
+# with it. Empty when the process does not exist or cannot be read.
+tmpwork_stamp() {
+  local row
+  if [ -r "${TMPWORK_PROC:-/proc}/sys/kernel/random/boot_id" ]; then
+    tmpwork_proc_stamp "$1"
+  else
+    row=$(tmpwork_ps_row "$(TZ=UTC LC_ALL=C ps -o pid=,lstart= -p "$1" 2>/dev/null)" "$1")
+    [ -z "$row" ] || printf 'lstart %s\n' "$row"
+  fi
+}
+
+# tmpwork_read_record <dir>: prints "<pid> <stamp>" for a well-formed record, else nothing.
+tmpwork_read_record() {
+  local pid stamp
+  [ -f "$1/.tmpwork-owner" ] || return 0
+  { read -r pid && read -r stamp; } 2>/dev/null < "$1/.tmpwork-owner" || return 0
+  case $pid in '' | *[!0-9]*) return 0 ;; esac
+  printf '%s %s\n' "$pid" "$stamp"
+}
+
+# tmpwork_sweep <parent>: remove abandoned kae-* directories directly under parent. Sets
+# tmpwork_self_stamp, this process's stamp, which stays empty when nothing could be proven.
 tmpwork_sweep() {
-  local d pid started
-  [ -n "$(tmpwork_start_time "$$")" ] || return 0
+  local d rec pid stamp cur host=lstart pids=$$ table=
+  tmpwork_self_stamp=
+  [ -r "${TMPWORK_PROC:-/proc}/sys/kernel/random/boot_id" ] && host=linux
+  if [ "$host" = linux ]; then
+    tmpwork_self_stamp=$(tmpwork_proc_stamp "$$")
+  else
+    # One ps for the caller and every candidate. A missing pid makes ps exit 1 yet still
+    # print the others, and a pid above 99999 makes macOS print nothing at all: so the
+    # exit status says nothing, and the caller's own row is what proves ps worked.
+    for d in "$1"/kae-*; do
+      [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] || continue
+      rec=$(tmpwork_read_record "$d")
+      pid=${rec%% *} stamp=${rec#* }
+      case $stamp in 'lstart '*) [ "$pid" -le 99999 ] && pids=$pids,$pid ;; esac
+    done
+    table=$(TZ=UTC LC_ALL=C ps -o pid=,lstart= -p "$pids" 2>/dev/null) || true
+    cur=$(tmpwork_ps_row "$table" "$$")
+    [ -z "$cur" ] || tmpwork_self_stamp="lstart $cur"
+  fi
+  [ -n "$tmpwork_self_stamp" ] || return 0
   for d in "$1"/kae-*; do
-    [ -d "$d" ] && [ ! -L "$d" ] || continue
-    { read -r pid && read -r started; } < "$d/.tmpwork-owner" 2>/dev/null || continue
-    case $pid in '' | *[!0-9]*) continue ;; esac
-    [ -n "$started" ] || continue
-    [ "$(tmpwork_start_time "$pid")" = "$started" ] && continue
+    rec='' pid='' stamp='' cur=''
+    [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] || continue
+    rec=$(tmpwork_read_record "$d")
+    [ -n "$rec" ] || continue
+    pid=${rec%% *} stamp=${rec#* }
+    [ "${stamp%% *}" = "$host" ] || continue
+    if [ "$host" = linux ]; then
+      cur=$(tmpwork_proc_stamp "$pid")
+    else
+      [ "$pid" -le 99999 ] || continue
+      cur=$(tmpwork_ps_row "$table" "$pid")
+      [ -z "$cur" ] || cur="lstart $cur"
+    fi
+    [ "$cur" = "$stamp" ] && continue
     tmpwork_rm "$d" || true
   done
   return 0
+}
+
+# tmpwork_write_owner <dir>: record this process. Written aside and renamed so a sweeper
+# never reads half a record. Nothing is written when its own stamp is unknown.
+tmpwork_write_owner() {
+  [ -n "${tmpwork_self_stamp:-}" ] || return 0
+  printf '%s\n%s\n' "$$" "$tmpwork_self_stamp" > "$1/.tmpwork-owner.new" &&
+    mv -f -- "$1/.tmpwork-owner.new" "$1/.tmpwork-owner"
 }
 
 tmpwork_cleanup() {
@@ -86,8 +160,8 @@ tmpwork_init() {
   # the signal and exited normally (scripts/tmpwork-selftest.sh, "SIGINT behind a foreground
   # child", fails without the INT trap).
   trap tmpwork_cleanup EXIT
-  tmpwork_write_owner "$work" "$$"
   trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
+  tmpwork_write_owner "$work"
 }

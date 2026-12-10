@@ -41,6 +41,7 @@ verdict() { # verdict <name> <command...>: ok when the command succeeds
 }
 gone() { [ ! -e "$1" ]; }
 empty_dir() { [ -z "$(ls -A "$1")" ]; }
+empty_file() { [ ! -s "$1" ]; }
 status_is() { [ "$1" -eq "$2" ]; }
 under() { case $1 in "$2"/*) return 0 ;; esac; return 1; }
 
@@ -53,6 +54,11 @@ cat > "$work/child.sh" <<'CHILD'
 #!/usr/bin/env bash
 set -u
 . "$TMPWORK_HELPER"
+if [ -n "${TMPWORK_PROC:-}" ]; then
+  # A fake /proc: this child's own entry, so that it has a stamp to record.
+  mkdir -p "$TMPWORK_PROC/$$" || exit 2
+  printf '%s (child) S %s 777 0 0\n' "$$" "$TMPWORK_FILL" > "$TMPWORK_PROC/$$/stat"
+fi
 tmpwork_init kae-tmpwork-child || exit 2
 mkdir -p "$work/fixture/sub" || exit 2
 printf 'x\n' > "$work/fixture/sub/file"
@@ -126,39 +132,92 @@ verdict 'owned parents are empty afterwards' empty_dir "$work/parent"
 verdict 'owned GOTMPDIR is empty afterwards' empty_dir "$work/gotmp"
 
 # Reclaiming what SIGKILL left. Owners are this script's own children, killed here and nowhere
-# else; the helper only ever reads their pids. A record is (pid, start time).
-sweep=$work/sweep
-mkdir "$sweep" "$work/outside"
-: > "$work/outside/keep"
-sleep 60 & live_pid=$!
-sleep 60 & dead_pid=$!
-dead_started=$(tmpwork_start_time "$dead_pid")
-live_started=$(tmpwork_start_time "$live_pid")
-kill -s KILL "$dead_pid"; wait "$dead_pid" 2>/dev/null
-mkrecord() { # mkrecord <dirname> <pid> <start time>
+# else; the helper only ever reads their pids. A record is (pid, stamp); stamps are built with
+# the helper's own tmpwork_stamp so the cases hold on whichever host kind runs them.
+sweep=
+newsweep() { sweep=$work/sweep.$1; mkdir "$sweep"; }
+mkrecord() { # mkrecord <dirname> <pid> <stamp>
   mkdir -p "$sweep/$1/sub"; : > "$sweep/$1/sub/file"
   printf '%s\n%s\n' "$2" "$3" > "$sweep/$1/.tmpwork-owner"
 }
-mkrecord kae-dead.AAAAAAAA "$dead_pid" "$dead_started"
+sweep_child() { TMPDIR="$sweep" bash "$work/child.sh" ok; }
+kids=
+reap() { [ -z "$kids" ] || { kill -s KILL $kids 2>/dev/null; wait $kids 2>/dev/null; }; }
+trap 'reap; tmpwork_cleanup' EXIT
+sleep 60 & live_pid=$!; kids="$kids $live_pid"
+sleep 60 & dead_pid=$!
+live_stamp=$(tmpwork_stamp "$live_pid")
+dead_stamp=$(tmpwork_stamp "$dead_pid")
+kill -s KILL "$dead_pid"; wait "$dead_pid" 2>/dev/null
+case $live_stamp in
+  linux*) reused_stamp="${live_stamp% *} 1" ;;
+  *) reused_stamp='lstart Thu Jan  1 00:00:00 1970' ;;
+esac
+verdict 'sweep: the fixture processes have stamps' test -n "$live_stamp" -a -n "$dead_stamp"
+mkdir "$work/outside" "$work/linktarget"; : > "$work/outside/keep"; : > "$work/linktarget/keep"
+
+newsweep main
+mkrecord kae-dead.AAAAAAAA "$dead_pid" "$dead_stamp"
 chmod 555 "$sweep/kae-dead.AAAAAAAA/sub"            # rm -rf alone cannot remove it
 ln -s "$work/outside" "$sweep/kae-dead.AAAAAAAA/escape"   # must not be followed
-mkrecord kae-alive.BBBBBBBB "$live_pid" "$live_started"
-mkrecord kae-reused.CCCCCCCC "$live_pid" 'Thu Jan  1 00:00:00 1970'   # live pid, other start
-mkrecord other-dead.DDDDDDDD "$dead_pid" "$dead_started"
+mkrecord kae-alive.BBBBBBBB "$live_pid" "$live_stamp"
+mkrecord kae-reused.CCCCCCCC "$live_pid" "$reused_stamp"   # live pid, other start
+mkrecord other-dead.DDDDDDDD "$dead_pid" "$dead_stamp"
 mkdir "$sweep/kae-norecord.EEEEEEEE"
-mkdir "$work/linktarget"; : > "$work/linktarget/keep"
-printf '%s\n%s\n' "$dead_pid" "$dead_started" > "$work/linktarget/.tmpwork-owner"
+printf '%s\n%s\n' "$dead_pid" "$dead_stamp" > "$work/linktarget/.tmpwork-owner"
 ln -s "$work/linktarget" "$sweep/kae-link.FFFFFFFF"
-TMPDIR="$sweep" bash "$work/child.sh" ok
+mkrecord kae-badpid.GGGGGGGG abc "$dead_stamp"
+mkrecord kae-blank.HHHHHHHH "$live_pid" ''
+mkrecord kae-bigpid.IIIIIIII 999999 "$dead_stamp"   # macOS ps prints nothing when any pid is this large
+mkrecord kae-oldform.JJJJJJJJ "$dead_pid" 'Thu Dec 10 19:27:17 2026'   # no kind: not ours to judge
+sweep_child 2> "$work/sweep.err"
 verdict 'sweep: a directory whose owner is gone is removed (unwritable subtree, symlink not followed)' gone "$sweep/kae-dead.AAAAAAAA"
 verdict 'sweep: the symlink target inside it survives' test -e "$work/outside/keep"
 verdict 'sweep: a directory whose owner is alive stays' test -d "$sweep/kae-alive.BBBBBBBB"
-verdict 'sweep: a reused pid (other start time) does not keep a directory' gone "$sweep/kae-reused.CCCCCCCC"
+verdict 'sweep: a reused pid (other start) does not keep a directory' gone "$sweep/kae-reused.CCCCCCCC"
 verdict 'sweep: another prefix stays' test -d "$sweep/other-dead.DDDDDDDD"
 verdict 'sweep: a directory without a record stays' test -d "$sweep/kae-norecord.EEEEEEEE"
 verdict 'sweep: a symlink to a directory is not followed' test -e "$work/linktarget/keep"
 verdict 'sweep: the symlink itself stays' test -L "$sweep/kae-link.FFFFFFFF"
-kill -s KILL "$live_pid"; wait "$live_pid" 2>/dev/null
+verdict 'sweep: a record whose pid is not a number stays' test -d "$sweep/kae-badpid.GGGGGGGG"
+verdict 'sweep: a record with a blank stamp stays' test -d "$sweep/kae-blank.HHHHHHHH"
+verdict 'sweep: a record with no kind stays' test -d "$sweep/kae-oldform.JJJJJJJJ"
+verdict 'sweep: a pid too large for ps neither stays nor blocks the others' test -d "$sweep/kae-bigpid.IIIIIIII"
+verdict 'sweep: says nothing on stderr (records are missing mid-creation)' empty_file "$work/sweep.err"
+
+# A ps that fails proves nothing about anyone: every directory stays.
+newsweep psfail
+mkdir "$work/stubbin"; printf '#!/bin/sh\nexit 1\n' > "$work/stubbin/ps"; chmod +x "$work/stubbin/ps"
+mkrecord kae-dead.AAAAAAAA "$dead_pid" 'lstart Thu Jan  1 00:00:00 2000'
+PATH="$work/stubbin:$PATH" sweep_child
+verdict 'sweep: a failing ps keeps a directory whose owner is gone' test -d "$sweep/kae-dead.AAAAAAAA"
+
+# The same live owner seen from another TZ and locale is still the same process.
+newsweep tz
+mkrecord kae-alive.BBBBBBBB "$live_pid" "$(TZ=Pacific/Auckland LC_ALL=ja_JP.UTF-8 tmpwork_stamp "$live_pid")"
+TZ=America/Los_Angeles LC_ALL=ja_JP.UTF-8 sweep_child
+verdict 'sweep: a live owner stays under another TZ and locale' test -d "$sweep/kae-alive.BBBBBBBB"
+
+# The Linux stamp, against a fake /proc so it runs on any host. Field 22 follows a command
+# name that holds a space and a parenthesis.
+newsweep linux
+export TMPWORK_PROC="$work/proc" TMPWORK_FILL='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+mkdir -p "$TMPWORK_PROC/sys/kernel/random" "$TMPWORK_PROC/$live_pid"
+printf 'boot-1\n' > "$TMPWORK_PROC/sys/kernel/random/boot_id"
+printf '%s (a b) c) S %s 222 0 0\n' "$live_pid" "$TMPWORK_FILL" > "$TMPWORK_PROC/$live_pid/stat"
+mkrecord kae-alive.BBBBBBBB "$live_pid" 'linux boot-1 222'
+mkrecord kae-ticks.CCCCCCCC "$live_pid" 'linux boot-1 223'
+mkrecord kae-boot.DDDDDDDD "$live_pid" 'linux boot-0 222'
+mkrecord kae-dead.AAAAAAAA "$dead_pid" 'linux boot-1 222'
+mkrecord kae-lstart.EEEEEEEE "$dead_pid" 'lstart Thu Jan  1 00:00:00 2000'
+sweep_child
+unset TMPWORK_PROC TMPWORK_FILL
+verdict 'sweep (/proc): the same ticks stay' test -d "$sweep/kae-alive.BBBBBBBB"
+verdict 'sweep (/proc): other ticks of a live pid go' gone "$sweep/kae-ticks.CCCCCCCC"
+verdict 'sweep (/proc): another boot goes' gone "$sweep/kae-boot.DDDDDDDD"
+verdict 'sweep (/proc): a missing pid goes' gone "$sweep/kae-dead.AAAAAAAA"
+verdict 'sweep (/proc): a ps-form record stays' test -d "$sweep/kae-lstart.EEEEEEEE"
+reap; kids=
 
 # The wrapper owns GOTMPDIR; a read-only tree inside it must not survive the wrapper.
 mkdir "$work/wrapped"

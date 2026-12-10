@@ -3702,12 +3702,15 @@ second copy reduced that count to 439. The remaining work includes input
 handlers, focus, timers and changes in when a view evaluates branches and
 loops. The beta build stopped in Overview before checking the root package.
 
-A separate headless port of a command-palette slice used beta.10's
-`ui/command.Palette`. Escape restored the opener's focus, text input kept
-its shortcut priority, disabled actions stayed unavailable, and changed
-signals updated the command list. The current palette's close icon,
-input-method handling, localized account actions and visual treatment still
-need parity in a migration candidate.
+On the same beta, a headless command palette using `ui.DialogBase` and
+signals retained Japanese labels, the Close icon and focus restoration.
+The fixture ignored Enter repeats after IME confirmation and Escape repeats
+after the palette closed. The comparison with beta.10's built-in
+`ui/command.Palette` found that it lacks a Close control, runs a command on the
+Enter repeat after IME confirmation, and drops restored focus on an Escape
+repeat. The fixture passed `go test -race` and `mygo vet -json`. Native IME and
+focus in the real tray panel, account actions and theme parity need separate
+checks.
 
 ### Paired MyGo tray fixtures
 

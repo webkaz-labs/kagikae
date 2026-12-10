@@ -4166,7 +4166,9 @@ login evidence. Rate-window values are not printed.
 An applied Claude or Codex shared switch keeps a private receipt for that tool:
 the switch time, the target account and the tool's first evidence
 ([DATA-MODEL.md](DATA-MODEL.md) § State). A later switch of the tool replaces
-it. While a receipt exists, `kae sessions claude` and `kae sessions codex` add an
+it. A receipt applies only while its account is the tool's recorded active
+account; after a rollback, login, capture or rename changes that, readers
+ignore it. While a receipt applies, `kae sessions claude` and `kae sessions codex` add an
 `adoption` object to each row the receipt covers, and a report-level
 `adoption` with `account`, `switched_at` and `state`. A row object has
 `state`, optional `reason` and optional `evidence_at`, the time of the value
@@ -4189,15 +4191,16 @@ between the probes) or `probe_failed` (a probe had no answer). The report
 Rows never name an account, email or plan.
 
 Claude rows cover the sessions the switch recorded. Windows match by reset time
-within two seconds; percentages are ignored because they move with use. The
+within two seconds, comparing only the windows both accounts have; percentages
+are ignored because they move with use. The
 previous login's windows are the session's own last value before the switch.
 The new login's windows come from the target account's account-owned statusline
 record, ignoring windows that had already reset at the switch. A session value
 first seen after the switch that matches only the new login's windows is
 `adopted`. Timer and UI callbacks repeat the last response's value, so a value
 matching only the previous windows stays `pending`, as does a value matching
-neither. An adopted session stays adopted when an older value returns. Equal
-windows or a missing window give `unknown`. The match never establishes account
+neither. An adopted session stays adopted when the value before it returns. Equal
+common windows, or no window both accounts have, give `unknown`. The match never establishes account
 identity. Renewing the same account cannot be told apart and stays `unknown`.
 
 Codex rows cover the loaded threads of the observed managed server. The first

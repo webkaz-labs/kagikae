@@ -558,7 +558,9 @@ it. Each receipt has `switched_at` and `account`, the target. A Claude receipt
 lists at most 32 `sessions`, each a `session_id` with that session's window
 reset times before the switch. A Codex receipt has a `target_login` digest and
 an optional `probe` with `at`, the daemon process `generation` and a
-`login` digest, absent when the run recorded no probe. A digest is a SHA-256 of
+`login` digest, absent when the run recorded no probe. The switch writes the
+receipt with its active selection; the post-switch check later adds the probe
+only to that same receipt. A digest is a SHA-256 of
 the account and user identifiers the adapter compares; no identifier, email or
 credential is stored. [CLI.md](CLI.md) § Session adoption after a switch owns the
 reading.

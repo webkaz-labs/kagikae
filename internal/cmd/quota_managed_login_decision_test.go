@@ -1,16 +1,21 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -158,5 +163,89 @@ func TestQuotaWatchLaunchCandidateFollowsManagedLogin(t *testing.T) {
 				t.Fatalf("want the scheduled tick and the refresh to carry candidates, got %d: %s", projected, raw)
 			}
 		})
+	}
+}
+
+// A gaps-only tick and a refresh reuse the previous tick's check of the
+// managed login while its stored observation and binding stay the same, and
+// read it again once either changes. The scheduled tick reads it again.
+func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
+	ctx := t.Context()
+	app, capture, home := selectedClaudeDeadlineFixture(t)
+	now := app.Now().UTC()
+	app.Now = func() time.Time { return now }
+	saveExpiringClaudeCapture(t, app, &capture, now, now.Add(30*24*time.Hour))
+	first := now.Add(20 * 24 * time.Hour)
+	seedManagedLoginDeadline(t, app, capture, home, now, first)
+	revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute).Truncate(time.Second)}
+	probes := stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		reset := now.Add(4 * time.Hour).Format(time.RFC3339Nano)
+		body := fmt.Sprintf(`{"five_hour":{"utilization":20,"resets_at":%q},"seven_day":{"utilization":19,"resets_at":%q}}`, reset, reset)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	collector.reportLaunchCandidates = true
+	collector.owners = new(sharedUsageOwners)
+	collector.retained = map[toolAccount]quotaSampledRow{}
+	tick := func(gapsOnly bool) quotaSnapshot {
+		t.Helper()
+		acquisition := make(quotaAcquisition)
+		defer acquisition.release()
+		report, _, err := collector.collectUsageWithAcquisition(ctx, true, gapsOnly, nil, acquisition, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report
+	}
+	refresh := func() quotaSnapshot {
+		t.Helper()
+		report, err := app.projectQuotaSnapshot(ctx, collector.owners, collector)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report
+	}
+	check := func(step string, report quotaSnapshot, wantProbes int, wantState string, wantEnd time.Time) {
+		t.Helper()
+		if *probes != wantProbes {
+			t.Fatalf("%s: login metadata read %d times, want %d", step, *probes, wantProbes)
+		}
+		if len(report.Accounts) != 1 || report.Accounts[0].launchEvidence == nil {
+			t.Fatalf("%s: no launch evidence: %+v", step, report.Accounts)
+		}
+		got := report.Accounts[0].launchEvidence.managedLogin
+		if got == nil || got.State != wantState || !got.LatestExpiresAt.Equal(wantEnd) {
+			t.Fatalf("%s: managed login = %+v, want %s %v", step, got, wantState, wantEnd)
+		}
+	}
+	check("scheduled tick", tick(false), 1, constants.ClaudeLoginDated, first)
+	check("gaps-only tick", tick(true), 1, constants.ClaudeLoginDated, first)
+	check("refresh", refresh(), 1, constants.ClaudeLoginDated, first)
+	check("next scheduled tick", tick(false), 2, constants.ClaudeLoginDated, first)
+
+	// A newer observation of the same login replaces the stored one.
+	pinned, err := app.withCanonicalClaudeData(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := pinned.claudeDeadlineOwner(ctx, capture, home)
+	second := first.Add(24 * time.Hour)
+	now = now.Add(time.Minute)
+	pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true, Latest: second},
+		now.Add(-time.Second), owner, func(context.Context) bool { return true })
+	check("gaps-only tick after a new observation", tick(true), 3, constants.ClaudeLoginDated, second)
+	check("refresh after the gaps-only read", refresh(), 3, constants.ClaudeLoginDated, second)
+
+	// Reselecting the store changes the binding, so the stored observation no
+	// longer matches it.
+	selector := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(capture.Name)), claudeNativeSelectorName)
+	reselectedAt := now.Add(-2 * time.Second).Truncate(time.Second)
+	if err := os.Chtimes(selector, reselectedAt, reselectedAt); err != nil {
+		t.Fatal(err)
+	}
+	report := refresh()
+	if got := report.Accounts[0].launchEvidence.managedLogin; *probes != 4 || got == nil || got.State != constants.ClaudeLoginUnverified {
+		t.Fatalf("refresh after reselection read %d times: %+v, want an unverified observation", *probes, got)
 	}
 }

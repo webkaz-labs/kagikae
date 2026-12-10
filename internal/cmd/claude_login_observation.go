@@ -196,9 +196,29 @@ func (app *App) saveClaudeDeadlineReceipt(ctx context.Context, parent, name stri
 	}
 }
 
-func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.Account, now time.Time) (result *claudeLoginObservation) {
+func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.Account, now time.Time) *claudeLoginObservation {
+	result, _ := app.checkClaudeLoginObservation(ctx, capture, now, nil)
+	return result
+}
+
+// claudeLoginCheck is a verified observation with the stored receipt and the
+// owner it was verified against. A later check reuses the observation while
+// both are unchanged.
+type claudeLoginCheck struct {
+	owner       string
+	receipt     string
+	observation claudeLoginObservation
+}
+
+// checkClaudeLoginObservation reads the selected managed login's observation.
+// With prior, it skips the login metadata lookup and returns prior's
+// observation when the stored receipt and its owner are those prior verified.
+// A Keychain revision that changed without a new receipt then keeps the older
+// dated deadline, which is no later than the one a new observation would
+// record. check is set only for a verified observation.
+func (app *App) checkClaudeLoginObservation(ctx context.Context, capture account.Account, now time.Time, prior *claudeLoginCheck) (result *claudeLoginObservation, check *claudeLoginCheck) {
 	if capture.Tool != constants.ToolClaude || app.Env.GOOS != "darwin" {
-		return nil
+		return nil, nil
 	}
 	startedAt := app.Now().UTC()
 	defer func() {
@@ -207,51 +227,55 @@ func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.
 		}
 		checkedAt := app.Now().UTC()
 		if startedAt.Before(now) || checkedAt.Before(startedAt) || result.ObservedAt.After(checkedAt) {
-			result = unverifiedClaudeLoginObservation(constants.ForecastClockReversed)
+			result, check = unverifiedClaudeLoginObservation(constants.ForecastClockReversed), nil
 			return
 		}
 		result.CheckStartedAt, result.CheckedAt = startedAt, checkedAt
 	}()
 	if !config.ValidFileName(capture.Name) || ctx.Err() != nil {
-		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified)
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified), nil
 	}
 	configured := app.Paths.DataDir
 	pinned, err := app.withCanonicalClaudeData(ctx)
 	if err != nil {
-		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified)
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified), nil
 	}
 	selection, err := pinned.claudeNativeSelection(pinned.Paths.ClaudeSharedRunDir(capture.Name))
 	if err != nil {
-		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified)
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified), nil
 	}
 	home := selection.generation.path
 	if home == "" {
-		return nil
+		return nil, nil
 	}
 	file := quotaSourceFile{root: pinned.claudeNativeData, maxBytes: claudeDeadlineReceiptLimit}
 	raw, err := file.read(ctx, filepath.Join(filepath.Dir(home), claudeDeadlineFile), true)
 	if errors.Is(err, os.ErrNotExist) {
-		return &claudeLoginObservation{State: constants.ClaudeLoginNotObserved}
+		return &claudeLoginObservation{State: constants.ClaudeLoginNotObserved}, nil
 	}
 	receipt, end, valid := decodeClaudeDeadlineReceipt(raw)
 	if err != nil || !valid || receipt.ObservedAt.After(now) {
-		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonObservationUnusable)
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonObservationUnusable), nil
 	}
 	owner := pinned.claudeDeadlineOwner(ctx, capture, home)
 	if owner == "" || pinned.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
-		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified)
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified), nil
+	}
+	if prior != nil && prior.owner == owner && prior.receipt == string(raw) && file.current(ctx) {
+		observation := prior.observation
+		return &observation, prior
 	}
 	revision, err := probeClaudeLoginRevision(pinned, ctx, configured, capture.Name, owner)
 	if err != nil || revision.Modified.IsZero() {
-		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonMetadataUnavailable)
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonMetadataUnavailable), nil
 	}
 	if !receipt.boundTo(owner, revision) || !file.current(ctx) ||
 		pinned.claudeDeadlineOwner(ctx, capture, home) != owner || pinned.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
-		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonBindingUnverified)
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonBindingUnverified), nil
 	}
 	result = &claudeLoginObservation{State: constants.ClaudeLoginDateNotReported, ObservedAt: receipt.ObservedAt}
 	if end != nil {
 		result.State, result.LatestExpiresAt = constants.ClaudeLoginDated, end.UTC()
 	}
-	return result
+	return result, &claudeLoginCheck{owner: owner, receipt: string(raw), observation: *result}
 }

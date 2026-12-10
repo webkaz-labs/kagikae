@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
 var sessionsT0 = time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
@@ -272,4 +274,20 @@ func TestStatuslineSessionFileSafety(t *testing.T) {
 			t.Fatal("wrote a record")
 		}
 	})
+}
+
+func TestRecordStatuslineSessionRepeatSkipsTheLock(t *testing.T) {
+	dir := t.TempDir()
+	v := SessionValue{1_800_010_000, 1_800_300_000}
+	if err := RecordStatuslineSession(dir, "s1", v, sessionsT0); err != nil {
+		t.Fatal(err)
+	}
+	held, err := lock.Acquire(dir, SessionRecordsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	if err := RecordStatuslineSession(dir, "s1", v, sessionsT0.Add(30*time.Second)); err != nil {
+		t.Fatalf("a repeat waited for the lock: %v", err)
+	}
 }

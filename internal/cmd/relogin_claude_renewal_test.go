@@ -125,6 +125,9 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "scheduled interruption and fairness", watch: constants.ReloginWatchRetryLater, steps: []string{"version", "wake"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// The renewal's private work directory is observed under TMPDIR.
+			renewalTemp := t.TempDir()
+			t.Setenv("TMPDIR", renewalTemp)
 			env := map[string]string{"USER": "main"}
 			app := testApp(t, env)
 			app.Env.GOOS = "darwin"
@@ -828,6 +831,10 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 							t.Fatal("a browser pass renewed without account consent")
 						}
 					}
+					if tc.name == "Codex consent alone" {
+						// The Keychain reader fails the test if this pass renews.
+						_ = scheduledClaudeBrowserPass(t.Context(), app, func() bool { return true })
+					}
 				}
 				wantRejection := &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), LoginEndsAt: loginEnds}
 				if tc.name != "scheduled rejection" {
@@ -910,6 +917,11 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				if _, err := os.Lstat(lock.Path(app.Paths.DataDir, "claude-native-"+name)); !errors.Is(err, os.ErrNotExist) {
 					t.Fatal("preview created the native lease file")
 				}
+			}
+			if work, err := filepath.Glob(filepath.Join(renewalTemp, "kae-claude-renewal-*")); err != nil ||
+				len(work) != 0 && tc.name != "client still running when kae stops waiting" ||
+				len(work) != 1 && tc.name == "client still running when kae stops waiting" {
+				t.Fatalf("renewal work directories left: %v", work)
 			}
 			if tc.name == "client still running when kae stops waiting" {
 				// The guard's copy keeps a browser renewal from replacing the

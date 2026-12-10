@@ -336,3 +336,30 @@ func TestLeasedStdioReportsAGuardThatNeverStarted(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// Once the guard has started, a failure no longer means the writer did not
+// run: the writer may have changed what it guards.
+func TestLeasedStdioReportsAStartedGuardsFailureAsStarted(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := filepath.Join(dir, "release")
+	err = runLeasedStdioToCompletion(t.Context(), self, dir, []string{}, []string{leasedStdioTestWriter, release}, nil, 30*time.Second,
+		func(_ io.WriteCloser, out io.Reader) error {
+			if err := os.WriteFile(release, nil, 0o600); err != nil {
+				t.Error(err)
+			}
+			// The writer exits once its output is read, so the guard ends
+			// before the exit wait and the exchange's failure is reported.
+			if _, err := io.Copy(io.Discard, out); err != nil {
+				t.Error(err)
+			}
+			return errors.New("fixture exchange failure")
+		})
+	if err == nil || errors.Is(err, ErrLeasedStdioNotStarted) {
+		t.Fatalf("err = %v", err)
+	}
+}

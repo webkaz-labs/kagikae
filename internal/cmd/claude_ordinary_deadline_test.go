@@ -127,6 +127,7 @@ func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 		fileDriver  bool
 		badFragment bool
 		lateProject bool
+		reassigned  bool
 	}{
 		{name: "opens mapped profile"},
 		{name: "stale before command", changeOn: 1},
@@ -135,6 +136,7 @@ func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 		{name: "file driver", fileDriver: true},
 		{name: "dangling binding fragment", badFragment: true},
 		{name: "project override during backup", lateProject: true},
+		{name: "reassigned selection", reassigned: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{}
@@ -187,6 +189,13 @@ func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 			if err := scheduledClaudeBrowserPass(ctx, app, func() bool { return true }); err != nil {
 				t.Fatal(err)
 			}
+			if tc.reassigned {
+				selected := state.New()
+				selected.Active[constants.ToolClaude] = "side"
+				if err := state.Save(app.Paths.StateFile(), selected); err != nil {
+					t.Fatal(err)
+				}
+			}
 			probingRelogin = true
 			launched := false
 			withInteractive(t, func(_ context.Context, env []string, bin string, args ...string) (int, error) {
@@ -206,6 +215,33 @@ func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 				code, out, stderr := captureBoth(t, func() int {
 					return runRelogin(ctx, app, commonOpts{Format: formatJSON}, constants.ToolClaude)
 				})
+				named := "kae relogin claude main --scope global"
+				if tc.reassigned {
+					// 別の登録へ切り替わった後は main の案内も明示コマンドも使わない。
+					mustExit(t, constants.ExitNotFound, code, out+stderr)
+					if launched || backupCount(t, app) != 0 || strings.Contains(out+stderr, named) {
+						t.Fatalf("a reassigned selection reused the previous reminder: %s %s", out, stderr)
+					}
+					return
+				}
+				if tc.changeOn != 0 && !strings.Contains(out, named) {
+					t.Fatalf("a stale reminder did not name the explicit re-login: %s %s", out, stderr)
+				}
+				if tc.changeOn == 1 {
+					// 示した名前付きの経路は、古い案内に頼らず通常の確認を通って公式ログインへ進む。
+					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+					if launched {
+						t.Fatal("a stale reminder opened the official login")
+					}
+					code, out, stderr = captureBoth(t, func() int {
+						return runReloginFor(ctx, app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main", constants.ReloginScopeGlobal)
+					})
+					mustExit(t, constants.ExitAuthUnchanged, code, out+stderr)
+					if !launched {
+						t.Fatalf("the named re-login did not open the official login: %s %s", out, stderr)
+					}
+					return
+				}
 				if tc.changeOn != 0 || tc.fileDriver || tc.badFragment || tc.lateProject {
 					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
 					wantBackups := 0

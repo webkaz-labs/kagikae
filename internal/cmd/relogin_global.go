@@ -4,9 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
@@ -40,8 +42,11 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 	var ordinaryGeneration time.Time
 	if expectedAccount == "" && tool == constants.ToolClaude && app.claudeOrdinaryObservationConsented() {
 		if pending, generation, current := app.ordinaryClaudeReloginHandoff(ctx); pending != "" {
-			if pending != active || !current || generation.IsZero() {
+			if pending != active {
 				return finish(opts, errClaudeReloginHandoffUnverified())
+			}
+			if !current || generation.IsZero() {
+				return finish(opts, errClaudeReloginHandoffStale(active))
 			}
 			expectedAccount, ordinaryGeneration = pending, generation
 		}
@@ -97,7 +102,18 @@ func (app *App) checkOrdinaryClaudeReloginHandoff(ctx context.Context, name stri
 			return nil
 		}
 	}
-	return errClaudeReloginHandoffUnverified()
+	return errClaudeReloginHandoffStale(name)
+}
+
+// errClaudeReloginHandoffStale は、案内がもう現在のログインと一致しないときに
+// Chrome を開かずに止め、同じ登録を明示して続ける既存の名前付き経路を示す。
+func errClaudeReloginHandoffStale(name string) *cmdError {
+	if !config.ValidFileName(name) || strings.HasPrefix(name, "-") {
+		return errClaudeReloginHandoffUnverified()
+	}
+	return errf(constants.ExitUnsafeRefused,
+		"The ordinary Claude re-login reminder no longer matches the current login, so the login was not started. To sign in again as claude/%s, run: kae relogin claude %s --scope global",
+		name, name).withReason(constants.ReloginReasonUnavailable)
 }
 
 func errClaudeReloginHandoffUnverified() *cmdError {

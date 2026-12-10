@@ -162,10 +162,11 @@ Acceptance checks:
   period its own line. Meters use semantic colors below 80%, from 80% and at
   100%, while selection and focus use the active theme's accent. High contrast uses
   the platform foreground.
-  Refresh and display use separate deadlines. When a recorded reset is still
-  ahead, some readings have up to an hour before the previous-reading
-  indication applies. A period without a recorded reset uses the shorter
-  freshness threshold. Rechecking and forecasts use their own deadlines.
+  Refresh and display use the CLI's separate
+  [freshness deadlines](../docs/CLI.md#quota-freshness-deadlines). When a
+  recorded reset is still ahead, a window stays current until the display
+  deadline. A period without a recorded reset uses the shorter recheck
+  deadline. Forecasts use their own deadlines.
   Account meters keep the usage color for an attributed previous reading.
   Keep its observation time and freshness in tooltips, accessibility
   descriptions or account detail. Use a neutral meter while a switch or account
@@ -857,6 +858,15 @@ The collection policy is recorded in [Approval — native forecast collection po
 By default the app owns one `kae quota watch --include-local-usage --json --refresh-stdin` child and consumes its versioned
 snapshot stream. The CLI owns cadence, cache/backoff, request-scope continuity,
 bounded local history and estimation under [kae quota Semantics](../docs/CLI.md#kae-quota-semantics).
+Under [CLI-owned quota freshness and reconciliation](../docs/ROADMAP.md#approval--cli-owned-quota-freshness-and-reconciliation-2026-12-10),
+the CLI also owns reading freshness: the app requests
+[freshness deadlines](../docs/CLI.md#quota-freshness-deadlines) from its
+listing and watch children, compares the current time with them and treats a
+missing deadline as stale. It derives no freshness threshold or evidence time
+itself. The app's own state still holds readings: a switch or account
+confirmation in progress, a starting, stopped or failed collection and a
+replacement read. The listing-after-watch comparison below remains in the app
+until [the watch becomes the only reconciler](../docs/ROADMAP.md#cli-owned-quota-reconciliation).
 When a listing is already acquiring quota for the same provider, the watch
 keeps available readings while the other provider can refresh.
 A listing delivered after the watch preserves a watch reading with a later

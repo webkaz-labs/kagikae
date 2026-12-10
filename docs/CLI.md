@@ -3647,7 +3647,8 @@ example is formatted for reading; the actual event is compact:
 Accounts keep canonical tool/name order; windows keep listing order. `accounts`
 and each `forecasts` are arrays, including `[]` when empty. `usage` is omitted
 without a reading; otherwise it uses the listing usage object, including its
-legacy `observed_at` meaning. The event's `observed_at` is the client snapshot
+legacy `observed_at` meaning and its
+[freshness deadlines](#quota-freshness-deadlines). The event's `observed_at` is the client snapshot
 time. New sample times are `usage.observation.at`, UTC RFC3339Nano response
 completion times, not provider measurement timestamps. A replay has
 `cache_replay`/`unknown` and no `at`, even if another invocation fetched it.
@@ -4861,6 +4862,26 @@ This metadata describes delivery. Provider measurement, account continuity,
 forecast eligibility and request cadence follow their own rules. An undated
 rollout can serve as display fallback. Polling honors the usual
 source and cooldown checks.
+
+##### Quota freshness deadlines
+
+The CLI owns the freshness of a quota reading. With `KAE_QUOTA_FRESHNESS=1`,
+the listing `usage` object and the watch stream's `usage` object add two UTC
+RFC3339Nano deadlines, and a `statusline_fallback` adds the same pair for its
+own observation:
+
+| Field | Meaning |
+|-------|---------|
+| `fresh_until` | Ten minutes after the reading's freshness time. From then on the reading is due for a recheck and is shown as a previous reading. |
+| `display_fresh_until` | When a window with a future recorded reset stops being shown as current. It equals `fresh_until` for an `app_server` reading, a `previous_verified` reading or a replayed App Server receipt, and is one hour after the freshness time otherwise. A window without a recorded reset, or whose reset has passed, uses `fresh_until`. |
+
+The freshness time is `observation.recorded_at` when present and the usage
+`observed_at` otherwise; a fallback uses its own `observed_at`. Both fields
+are omitted when that time is unknown or later than the output time.
+Consumers compare the current time with the deadlines and treat a missing
+deadline as stale; they do not recompute thresholds or choose another time.
+The deadlines describe the evidence alone: a consumer's own state, such as a
+switch in progress, can still hold a fresh reading.
 
 ### Claude statusline input
 

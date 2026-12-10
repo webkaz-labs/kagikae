@@ -4188,6 +4188,16 @@ and left desktop focus with the previous application. On `dcff0ae5`, the
 manual path kept both values during the read and exposed the refresh status
 and source explanation once each in MyGo Automation's accessibility tree.
 
+On 2026-12-10 the staged CLI (`086147ab`) read the installed accounts'
+local usage twice through `kae quota watch --local-only --json --refresh-stdin`.
+The initial snapshot and explicit refresh returned the same per-account usage.
+An isolated Japanese AppKit overview (`dcff0ae5`) received that refresh with
+account aliases and checked every usage percentage through MyGo Automation.
+All eight windows matched across the five Claude and Codex accounts. The two
+Codex rows omitted the absent five-hour window. The fixture app exited normally.
+This checks the display of locally recorded usage for selected and unselected
+accounts. Provider freshness and session authentication were outside this run.
+
 ### Codex quota notification schema preflight
 
 On 2026-11-20, `codex app-server generate-json-schema --out <temporary-directory>`

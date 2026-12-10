@@ -1625,7 +1625,7 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 				t.Fatalf("%s with empty forecasts: %q", tc.state, got)
 			}
 			if tc.state == "sampled" {
-				later := snapshot.ObservedAt.Add(readingFreshness)
+				later := snapshot.ObservedAt.Add(forecastFreshness)
 				if got := a.forecastUnavailableReason(row, row.Usage.Windows[0], later); got != a.text(tc.reason) {
 					t.Fatalf("App Server reading turned into a warmup state after aging: %q", got)
 				}

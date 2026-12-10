@@ -229,6 +229,53 @@ func restartWithoutPIDRecord(t *testing.T, f *residentFixture) func(*restartCall
 	}
 }
 
+// switched_at is taken before the switch writes its first credential store,
+// so a value of the new login cannot be first seen before it. The clock notes
+// the first tick at which a live Claude store file has changed.
+func TestUseClaudeSwitchedAtPrecedesTheStoreWrites(t *testing.T) {
+	f := newResidentFixture(t)
+	home := f.app.Env.Home
+	var live []string
+	for _, path := range []string{filepath.Join(home, ".claude", ".credentials.json"), filepath.Join(home, ".claude.json")} {
+		if _, err := os.Stat(path); err == nil {
+			live = append(live, path)
+		}
+	}
+	if len(live) == 0 {
+		t.Fatal("the fixture has no live Claude store file")
+	}
+	initial := map[string]string{}
+	for _, path := range live {
+		initial[path] = readFile(t, path)
+	}
+	var mu sync.Mutex
+	var tick time.Duration
+	var firstChanged time.Time
+	base := f.app.Now()
+	f.app.Now = func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		tick += time.Second
+		now := base.Add(tick)
+		if firstChanged.IsZero() {
+			for _, path := range live {
+				if data, err := os.ReadFile(path); err == nil && string(data) != initial[path] {
+					firstChanged = now.UTC()
+				}
+			}
+		}
+		return now
+	}
+	f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
+	receipt := storedReceipts(t, f.app).Claude
+	if firstChanged.IsZero() {
+		t.Fatal("the clock never saw the store written")
+	}
+	if receipt == nil || !receipt.SwitchedAt.Before(firstChanged) {
+		t.Fatalf("receipt %+v, store first seen written at %v", receipt, firstChanged)
+	}
+}
+
 // The probe's time is the end of the exchange, which bounds the turns it can
 // date: a clock read while the daemon answers is before it.
 func TestUseCodexProbeTimeIsTheEndOfTheExchange(t *testing.T) {

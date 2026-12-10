@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
 var sessionsT0 = time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
@@ -93,11 +96,43 @@ func TestRecordStatuslineSessionKeepsValueHistoryAndThrottlesSeen(t *testing.T) 
 	if got.SessionValue != b || !got.SeenAt.Equal(sessionsT0.Add(200*time.Second)) {
 		t.Fatalf("empty value replaced the last one: %+v", got)
 	}
+	// A value that drops a window within the minute is a changed value.
+	partial := SessionValue{FiveHourResetsAt: a.FiveHourResetsAt}
+	if err := RecordStatuslineSession(dir, "s2", a, sessionsT0); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordStatuslineSession(dir, "s2", partial, sessionsT0.Add(10*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	records, _ := ReadStatuslineSessions(dir)
+	i := slices.IndexFunc(records, func(r SessionRecord) bool { return r.SessionID == "s2" })
+	if i < 0 || records[i].SessionValue != partial || !records[i].ChangedAt.Equal(sessionsT0.Add(10*time.Second)) ||
+		records[i].Previous == nil || records[i].Previous.SessionValue != a {
+		t.Fatalf("partial value: %+v", records)
+	}
 	data, _ := os.ReadFile(filepath.Join(dir, SessionRecordsFile))
 	for _, banned := range []string{"used", "percent", "transcript", "side-project"} {
 		if strings.Contains(string(data), banned) {
 			t.Fatalf("record carries %q: %s", banned, data)
 		}
+	}
+}
+
+// A repeat of the value within the minute is settled from the file alone,
+// without the lock: another writer holding it does not make the call fail.
+func TestRecordStatuslineSessionRepeatSkipsTheLock(t *testing.T) {
+	dir := t.TempDir()
+	v := SessionValue{1_800_010_000, 1_800_300_000}
+	if err := RecordStatuslineSession(dir, "s1", v, sessionsT0); err != nil {
+		t.Fatal(err)
+	}
+	held, err := lock.Acquire(dir, SessionRecordsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	if err := RecordStatuslineSession(dir, "s1", v, sessionsT0.Add(30*time.Second)); err != nil {
+		t.Fatalf("a repeat waited for the lock: %v", err)
 	}
 }
 

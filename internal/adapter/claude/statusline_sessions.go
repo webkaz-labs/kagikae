@@ -208,8 +208,9 @@ func seenRecently(body []byte, id string, value SessionValue, now time.Time) boo
 	if err != nil {
 		return false
 	}
-	// ,"five_hour_resets_at":F,"seven_day_resets_at":S, then changed_at.
-	want := append(append([]byte{','}, encoded[1:len(encoded)-1]...), ',')
+	// The whole value up to changed_at, so a value that omits a window does
+	// not match a stored one that has it.
+	want := append(append([]byte{','}, encoded[1:len(encoded)-1]...), `,"changed_at":`...)
 	return bytes.HasPrefix(rest[end+1:], want)
 }
 

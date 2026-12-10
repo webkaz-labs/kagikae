@@ -118,28 +118,117 @@ func TestQuotaWatchManagedCodexAdmitsEachResponseOnce(t *testing.T) {
 	}
 
 	// After a restart, saved App Server samples continue the same reset period.
-	third := second.Add(quotaForecastMaxGap)
-	row, samples = collect(newCollector(history), third, reply(45), false)
-	if got := trendTimes(row); !slices.Equal(got, []time.Time{start, second, third}) {
-		t.Fatalf("restart did not reuse the saved series: %v", got)
-	}
-	requireSample(samples, third, 45)
-
-	// A newer GET sample for the same window ends the App Server chain.
+	// A GET response between them neither ends nor joins that chain.
 	get := quotaHistorySample{
 		Tool: constants.ToolCodex, Account: label, AccountGeneration: history[0].AccountGeneration,
-		Sample: usagelimit.Sample{At: second.Add(15 * time.Minute), Window: history[1].Window},
+		Sample: usagelimit.Sample{At: second.Add(5 * time.Minute), Window: history[1].Window},
 	}
 	if !get.canSeed() || get.canSeedCodexAppServer() {
 		t.Fatal("an unmarked Codex sample must belong to the GET series")
 	}
-	row, samples = collect(newCollector(append(slices.Clone(history), get)), third.Add(time.Second), reply(46), false)
-	if len(trendTimes(row)) != 0 || row.Forecasts[0].State != constants.ForecastInsufficientHistory {
-		t.Fatalf("GET history bridged the App Server series: %+v", row.Forecasts)
+	third := second.Add(quotaForecastMaxGap)
+	row, samples = collect(newCollector(append(slices.Clone(history), get)), third, reply(45), false)
+	if got := trendTimes(row); !slices.Equal(got, []time.Time{start, second, third}) {
+		t.Fatalf("restart did not reuse the saved App Server series: %v", got)
 	}
-	requireSample(samples, third.Add(time.Second), 46)
+	requireSample(samples, third, 45)
 	// App Server samples never seed the GET series.
 	if got := recentQuotaSamples(history, key, history[0].AccountGeneration, quotaWindowKey{constants.UsageWindowSevenDay, 10080}, reset, third, time.Time{}); len(got) != 0 {
 		t.Fatalf("GET series seeded from App Server samples: %+v", got)
+	}
+}
+
+// Each Codex route's restart chain ignores the other route's records, while
+// its own unusable records still end it.
+func TestComparableQuotaSamplesFollowOneCodexRoute(t *testing.T) {
+	base := time.Date(2026, 6, 11, 1, 0, 0, 0, time.UTC)
+	reset := base.Add(5 * 24 * time.Hour)
+	const generation = "2026-06-10T00:00:00Z"
+	key := toolAccount{constants.ToolCodex, "main"}
+	weekly := quotaWindowKey{constants.UsageWindowSevenDay, 10080}
+	point := func(minute int, source string, id string, revoked bool) quotaHistorySample {
+		w := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: float64(40 + minute/5), ResetsAt: reset}
+		if id == constants.UsageWindowFiveHour {
+			w = usagelimit.Window{ID: id, Minutes: 300, UsedPercent: 10, ResetsAt: base.Add(time.Hour)}
+		}
+		s := quotaHistorySample{
+			Tool: constants.ToolCodex, Account: "main", AccountGeneration: generation, CodexSource: source,
+			Sample: usagelimit.Sample{At: base.Add(time.Duration(minute) * time.Minute), Window: w},
+		}
+		if revoked {
+			s.AccountGeneration = ""
+		}
+		return s
+	}
+	const as, get = constants.QuotaHistoryCodexAppServer, ""
+	seven, five := constants.UsageWindowSevenDay, constants.UsageWindowFiveHour
+	for _, tc := range []struct {
+		name    string
+		source  string
+		history []quotaHistorySample
+		want    []int
+	}{
+		{"GET between App Server responses", as, []quotaHistorySample{point(0, as, seven, false), point(5, get, seven, false), point(10, as, seven, false)}, []int{0, 10}},
+		{"App Server between GET responses", get, []quotaHistorySample{point(0, get, seven, false), point(5, as, seven, false), point(10, get, seven, false)}, []int{0, 10}},
+		{"GET response without the window", as, []quotaHistorySample{point(0, as, seven, false), point(5, get, five, false), point(10, as, seven, false)}, []int{0, 10}},
+		{"App Server response without the window", get, []quotaHistorySample{point(0, get, seven, false), point(5, as, five, false), point(10, get, seven, false)}, []int{0, 10}},
+		{"own response without the window", as, []quotaHistorySample{point(0, as, seven, false), point(5, as, five, false), point(10, as, seven, false)}, []int{10}},
+		{"own revoked GET record", get, []quotaHistorySample{point(0, get, seven, false), point(5, get, seven, true), point(10, get, seven, false)}, []int{10}},
+		{"own gap beyond the limit", as, []quotaHistorySample{point(0, as, seven, false), point(21, get, seven, false), point(25, as, seven, false)}, []int{25}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			allows := quotaHistorySample.canSeed
+			if tc.source == as {
+				allows = quotaHistorySample.canSeedCodexAppServer
+			}
+			got := comparableQuotaSamples(tc.history, key, generation, weekly, reset, base.Add(20*time.Minute), time.Time{}, tc.source, allows, 0)
+			if tc.name == "own gap beyond the limit" {
+				got = comparableQuotaSamples(tc.history, key, generation, weekly, reset, base.Add(30*time.Minute), time.Time{}, tc.source, allows, 0)
+			}
+			minutes := []int{}
+			for _, sample := range got {
+				minutes = append(minutes, int(sample.At.Sub(base)/time.Minute))
+			}
+			if !slices.Equal(minutes, tc.want) {
+				t.Fatalf("chain %v, want %v", minutes, tc.want)
+			}
+		})
+	}
+}
+
+// A historical estimate uses the newest consecutive records of one Codex route.
+func TestOverviewHistoryKeepsOneCodexRoute(t *testing.T) {
+	base := time.Date(2026, 6, 11, 1, 0, 0, 0, time.UTC)
+	reset := base.Add(5 * 24 * time.Hour)
+	owner := quotaHistoryOwner{toolAccount{constants.ToolCodex, "main"}, "2026-06-10T00:00:00Z"}
+	sample := func(minute int, used float64, source string) quotaHistorySample {
+		return quotaHistorySample{
+			Tool: owner.tool, Account: owner.account, AccountGeneration: owner.generation, CodexSource: source,
+			Sample: usagelimit.Sample{At: base.Add(time.Duration(minute) * time.Minute), Window: usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: used, ResetsAt: reset}},
+		}
+	}
+	const as = constants.QuotaHistoryCodexAppServer
+	for _, tc := range []struct {
+		name    string
+		history []quotaHistorySample
+		want    []int
+	}{
+		{"App Server after GET", []quotaHistorySample{sample(0, 10, ""), sample(10, 20, ""), sample(20, 22, as), sample(30, 25, as)}, []int{20, 30}},
+		{"GET after App Server", []quotaHistorySample{sample(30, 25, ""), sample(0, 10, as), sample(10, 20, as), sample(20, 22, "")}, []int{20, 30}},
+		{"one route", []quotaHistorySample{sample(0, 10, as), sample(10, 20, as)}, []int{0, 10}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			forecasts := overviewQuotaHistory(tc.history, base.Add(time.Hour))[owner]
+			if len(forecasts) != 1 {
+				t.Fatalf("forecasts %+v", forecasts)
+			}
+			minutes := []int{}
+			for _, p := range forecasts[0].Trend {
+				minutes = append(minutes, int(p.ObservedAt.Sub(base)/time.Minute))
+			}
+			if !slices.Equal(minutes, tc.want) {
+				t.Fatalf("trend %v, want %v", minutes, tc.want)
+			}
+		})
 	}
 }

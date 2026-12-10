@@ -1844,7 +1844,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		present[wk] = true
 		buffer := series.windows[wk]
 		if len(buffer) == 0 && series.seedHistory {
-			buffer = comparableQuotaSamples(c.history, key, series.generation, wk, w.ResetsAt, view.ResponseAt, series.historyCutoff, allows, 0)
+			buffer = comparableQuotaSamples(c.history, key, series.generation, wk, w.ResetsAt, view.ResponseAt, series.historyCutoff, codexSource, allows, 0)
 		}
 		state := ""
 		if len(buffer) > 0 {
@@ -1939,11 +1939,14 @@ func accountGeneration(capturedAt time.Time) string {
 }
 
 func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, window quotaWindowKey, resetAt, before, cutoff time.Time) []usagelimit.Sample {
-	return comparableQuotaSamples(history, key, generation, window, resetAt, before, cutoff, quotaHistorySample.canSeed, 0)
+	return comparableQuotaSamples(history, key, generation, window, resetAt, before, cutoff, "", quotaHistorySample.canSeed, 0)
 }
 
+// comparableQuotaSamples considers only Codex records of codexSource, so the
+// other route's responses neither break nor bridge the chain. Records of that
+// source the chain cannot use still end it.
 func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, window quotaWindowKey, resetAt, before, cutoff time.Time,
-	allows func(quotaHistorySample) bool, resetTolerance time.Duration,
+	codexSource string, allows func(quotaHistorySample) bool, resetTolerance time.Duration,
 ) []usagelimit.Sample {
 	if generation == "" {
 		return nil
@@ -1952,7 +1955,8 @@ func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, gener
 	var points []int
 	responses := map[time.Time]bool{}
 	for index, record := range history {
-		if record.Tool != key.tool || record.Account != key.account || record.At.Before(oldest) || !record.At.After(cutoff) {
+		if record.Tool != key.tool || record.Account != key.account || record.At.Before(oldest) || !record.At.After(cutoff) ||
+			key.tool == constants.ToolCodex && record.CodexSource != codexSource {
 			continue
 		}
 		at := record.At.UTC()

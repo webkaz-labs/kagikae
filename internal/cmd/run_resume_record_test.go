@@ -144,7 +144,7 @@ func TestRunResumePreviewReportsClaudeRecord(t *testing.T) {
 		},
 		{
 			// The launch never links a source inside kae's data.
-			name: "private source", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordAbsent,
+			name: "private source", store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
 			setup: func(t *testing.T, app *App) {
 				private := filepath.Join(app.Paths.DataDir, "elsewhere", "projects")
 				writeResumeRecord(t, filepath.Join(private, project, id+".jsonl"))

@@ -83,10 +83,12 @@ func (app *App) resumeHistory(tool, account string) (store, history string, err 
 		}
 		return constants.RunConversationStoreAccount, home, nil
 	case sharedTargetNone:
-		if denied {
+		// A denied item or a private Claude source is never linked, so the
+		// account's own home is written; a missing Claude history is created
+		// empty in the shared home.
+		if denied || source == sharedSourcePrivate {
 			return constants.RunConversationStoreAccount, "", nil
 		}
-		// A missing Claude history is created empty; a private one is never linked.
 		return constants.RunConversationStoreShared, "", nil
 	}
 	if tool == constants.ToolCodex {

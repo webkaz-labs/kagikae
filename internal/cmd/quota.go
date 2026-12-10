@@ -578,21 +578,38 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		}
 		fmt.Printf("  %s/%s: %s\n", row.Tool, row.Account, state)
 		forecasts := row.Forecasts
-		var usage string
-		conflicts, previous := displayQuotaEvidence(row.Usage, row.QuotaPreviousPeriods, report.ObservedAt)
-		parts := previousQuotaParts(previous, report.ObservedAt)
-		if row.Usage != nil {
-			usage, forecasts = quotaUsageText(row.Usage.Windows, forecasts, report.ObservedAt)
-			current := append(conflictParts(conflicts, report.ObservedAt, false), row.Usage.statuslineParts(report.ObservedAt)...)
-			parts = append(current, parts...)
+		shown, conflicts, previous := displayQuotaEvidence(row.Usage, row.QuotaPreviousPeriods, report.ObservedAt)
+		if superseded := supersededWindowIDs(previous); len(superseded) != 0 {
+			forecasts = slices.DeleteFunc(slices.Clone(forecasts), func(f usagelimit.Forecast) bool { return superseded[f.ID] })
 		}
-		for _, part := range parts {
-			if usage == "" {
-				usage = part.Text()
-			} else {
-				usage += usagelimit.Separator + part.Text()
+		var parts []usagelimit.Part
+		var texts []string
+		if shown != nil {
+			parts, texts, forecasts = quotaUsageParts(shown.Windows, forecasts, report.ObservedAt)
+			parts = append(parts, conflictParts(conflicts, report.ObservedAt, false)...)
+			parts = append(parts, shown.statuslineParts(report.ObservedAt)...)
+		}
+		parts = append(parts, previousQuotaParts(previous, report.ObservedAt)...)
+		// Current, conflicted, fallback and previous parts each name one window,
+		// so the line keeps window order whichever source supplies a window.
+		type usageText struct {
+			part usagelimit.Part
+			text string
+		}
+		lines := make([]usageText, len(parts))
+		for i, part := range parts {
+			text := part.Text()
+			if i < len(texts) {
+				text = texts[i]
 			}
+			lines[i] = usageText{part, text}
 		}
+		slices.SortStableFunc(lines, func(a, b usageText) int { return usagelimit.CompareParts(a.part, b.part) })
+		ordered := make([]string, len(lines))
+		for i, line := range lines {
+			ordered[i] = line.text
+		}
+		usage := strings.Join(ordered, usagelimit.Separator)
 		if usage != "" {
 			if row.Usage != nil && row.Usage.managedCodexReplay {
 				usage += usagelimit.Separator + l10n.Sprintf("Codex App Server receipt at %s", subscriptionResetAt(row.Usage.observedAt))
@@ -625,6 +642,13 @@ func printSharedClaudeUsage(reading *usageJSON, now time.Time) {
 }
 
 func quotaUsageText(windows []usagelimit.Window, forecasts []usagelimit.Forecast, now time.Time) (string, []usagelimit.Forecast) {
+	_, texts, remaining := quotaUsageParts(windows, forecasts, now)
+	return strings.Join(texts, usagelimit.Separator), remaining
+}
+
+// quotaUsageParts returns the display parts of windows, each part's text with
+// its matched forecast, and the forecasts no part matched.
+func quotaUsageParts(windows []usagelimit.Window, forecasts []usagelimit.Forecast, now time.Time) ([]usagelimit.Part, []string, []usagelimit.Forecast) {
 	parts := usagelimit.Parts(windows, now)
 	texts := make([]string, len(parts))
 	remaining := slices.Clone(forecasts)
@@ -657,7 +681,7 @@ func quotaUsageText(windows []usagelimit.Window, forecasts []usagelimit.Forecast
 		}
 		remaining = slices.Delete(remaining, index, index+1)
 	}
-	return strings.Join(texts, usagelimit.Separator), remaining
+	return parts, texts, remaining
 }
 
 func quotaForecastText(f usagelimit.Forecast, now time.Time) string {

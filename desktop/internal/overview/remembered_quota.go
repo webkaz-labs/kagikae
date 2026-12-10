@@ -1,6 +1,9 @@
 package overview
 
 import (
+	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"slices"
 	"time"
 
@@ -14,6 +17,8 @@ type rememberedQuotaPeriod struct {
 	at            time.Time
 	selectedByCLI bool
 	callback      bool
+	// supersedesReplay marks the CLI's replacement for a replayed usage window.
+	supersedesReplay bool
 }
 
 const rememberedQuotaRetention = 7 * 24 * time.Hour
@@ -25,16 +30,60 @@ func (p rememberedQuotaPeriod) visibleAt(now time.Time) bool {
 type quotaPreviousPeriod struct {
 	Window     Window    `json:"window"`
 	ObservedAt time.Time `json:"observed_at"`
+	// Supersedes names the delivery of the current usage window this newer
+	// saved provider observation replaces for display.
+	Supersedes string `json:"supersedes,omitempty"`
+	// marked records a present supersedes key; malformed records an entry that
+	// failed decoding and only disputes its window.
+	marked, malformed bool
 }
+
+// qualified reports whether p names a delivery it replaces, even an invalid one.
+func (p quotaPreviousPeriod) qualified() bool { return p.marked || p.Supersedes != "" }
+
+const supersedesCacheReplay = "cache_replay"
 
 type quotaPreviousPeriods []quotaPreviousPeriod
 
 func (periods *quotaPreviousPeriods) UnmarshalJSON(raw []byte) error {
 	*periods = nil
-	var decoded []quotaPreviousPeriod
-	if strictJSON(raw, &decoded) && len(decoded) <= 2 {
-		*periods = decoded
+	var elements []json.RawMessage
+	if !strictJSON(raw, &elements) || elements == nil {
+		return nil
 	}
+	decoded := make(quotaPreviousPeriods, 0, len(elements))
+	for _, element := range elements {
+		// Exact member names, no duplicates: a case alias or repeated key must
+		// not turn a marked entry into a plain one or a null marker into a valid one.
+		var wire struct {
+			Window     jsontext.Value `json:"window"`
+			ObservedAt jsontext.Value `json:"observed_at"`
+			Supersedes jsontext.Value `json:"supersedes"`
+		}
+		var p quotaPreviousPeriod
+		if jsonv2.Unmarshal(element, &wire, jsonv2.RejectUnknownMembers(true)) != nil {
+			p.malformed = true
+		} else {
+			// A present qualifier must be a non-empty string: null, "" or another
+			// type makes a marked entry, never a plain period.
+			p.marked = wire.Supersedes != nil
+			p.malformed = wire.Window == nil || wire.ObservedAt == nil || !strictJSON(wire.Window, &p.Window) ||
+				!strictJSON(wire.ObservedAt, &p.ObservedAt) ||
+				p.marked && (wire.Supersedes.Kind() != jsontext.KindString || !strictJSON(wire.Supersedes, &p.Supersedes) || p.Supersedes == "")
+		}
+		if p.malformed {
+			// Keep a readable window ID so the malformed entry still disputes its window.
+			var id struct {
+				Window struct {
+					ID string `json:"id"`
+				} `json:"window"`
+			}
+			_ = json.Unmarshal(element, &id)
+			p = quotaPreviousPeriod{Window: Window{ID: id.Window.ID}, marked: p.marked, malformed: true}
+		}
+		decoded = append(decoded, p)
+	}
+	*periods = decoded
 	return nil
 }
 
@@ -46,18 +95,51 @@ func (periods quotaPreviousPeriods) checked(tool string, generation time.Time, u
 	if usage != nil {
 		fallback = usage.StatuslineFallback
 	}
-	for i, p := range periods {
-		w, at := p.Window, p.ObservedAt
-		if !(w.ID == "five_hour" && w.Minutes == 300 || w.ID == "seven_day" && w.Minutes == 10080) ||
-			!validQuotaWindow(w) || at.IsZero() || at.Before(generation) || at.After(now) ||
-			now.Sub(at) >= rememberedQuotaRetention ||
-			slices.ContainsFunc(periods[:i], func(prior quotaPreviousPeriod) bool { return prior.Window.ID == w.ID }) ||
-			usage.conflictReset(w.ID).After(now) || fallback.openAt(now) && fallback.matches(w.ID) ||
-			usage != nil && slices.ContainsFunc(usage.Windows, func(primary Window) bool { return primary.ID == w.ID }) {
-			return nil
-		}
+	var accepted quotaPreviousPeriods
+	if periods != nil {
+		accepted = quotaPreviousPeriods{}
 	}
-	return periods
+	// Entries that disagree about one window leave that window unselected.
+	entries := map[string]int{}
+	for _, p := range periods {
+		entries[p.Window.ID]++
+	}
+	// Each entry is checked alone, so a rejected one keeps the other window's entry.
+	plainRejected := false
+	for _, p := range periods {
+		w, at := p.Window, p.ObservedAt
+		valid := !p.malformed && (w.ID == "five_hour" && w.Minutes == 300 || w.ID == "seven_day" && w.Minutes == 10080) &&
+			validQuotaWindow(w) && !at.IsZero() && !at.Before(generation) && !at.After(now) &&
+			now.Sub(at) < rememberedQuotaRetention && entries[w.ID] == 1 &&
+			!usage.conflictReset(w.ID).After(now) && !(fallback.openAt(now) && fallback.matches(w.ID))
+		if p.qualified() {
+			valid = valid && usage.supersededByPrevious(p, now)
+		} else if usage != nil && slices.ContainsFunc(usage.Windows, func(primary Window) bool { return primary.ID == w.ID }) {
+			valid = false
+		}
+		if valid {
+			accepted = append(accepted, p)
+		}
+		plainRejected = plainRejected || !valid && !p.qualified()
+	}
+	if len(accepted) == 0 && plainRejected {
+		return nil
+	}
+	return accepted
+}
+
+// supersededByPrevious reports whether p is a newer provider observation of
+// the replayed window with the same open reset. validateRecordTime has kept
+// the replay's provider receipt only for a Claude cache replay.
+func (r *Reading) supersededByPrevious(p quotaPreviousPeriod, now time.Time) bool {
+	if p.Supersedes != supersedesCacheReplay || !r.hasLocalQuotaProvenance() || r.Source != "cache" ||
+		r.Observation.claudeProviderAt().IsZero() || r.ObservedAt.IsZero() || !p.ObservedAt.After(r.ObservedAt) ||
+		!p.ObservedAt.After(r.Observation.claudeProviderAt()) || !p.Window.ResetsAt.After(now) {
+		return false
+	}
+	return slices.ContainsFunc(r.Windows, func(w Window) bool {
+		return w.ID == p.Window.ID && w.Minutes == p.Window.Minutes && w.ResetsAt.Equal(p.Window.ResetsAt)
+	})
 }
 
 func claudeQuotaObservation(row Account, now time.Time) time.Time {
@@ -77,7 +159,7 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 	currentAt := claudeQuotaObservation(row, now)
 	selected := row.QuotaPreviousPeriods.checked(row.Tool, row.QuotaGeneration.Time, row.Usage, now)
 	hasPreviousSelection := slices.ContainsFunc(selected, func(p quotaPreviousPeriod) bool {
-		return p.Window.ResetsAt.After(p.ObservedAt)
+		return p.Supersedes == "" && p.Window.ResetsAt.After(p.ObservedAt)
 	})
 	var periods []rememberedQuotaPeriod
 	for _, id := range []string{"five_hour", "seven_day"} {
@@ -85,20 +167,18 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 		if i := slices.IndexFunc(selected, func(p quotaPreviousPeriod) bool { return p.Window.ID == id }); i >= 0 {
 			p := selected[i]
 			latest = rememberedQuotaPeriod{Window: p.Window, at: p.ObservedAt, selectedByCLI: true}
+			// checked matched the replacement to the replayed window, so no other
+			// evidence reconsiders it.
+			if p.Supersedes != "" {
+				latest.supersedesReplay = true
+				periods = append(periods, latest)
+				continue
+			}
 		}
 		if latest.ResetsAt.IsZero() && !row.Usage.conflictReset(id).IsZero() {
 			continue
 		}
-		var window Window
-		if row.Usage != nil {
-			for _, w := range row.Usage.Windows {
-				if w.ID == id {
-					window = w
-					break
-				}
-			}
-		}
-		present := window.ID != ""
+		present := row.Usage != nil && slices.ContainsFunc(row.Usage.Windows, func(w Window) bool { return w.ID == id })
 		var fallback *statuslineFallback
 		if row.Usage != nil {
 			fallback = row.Usage.StatuslineFallback
@@ -111,12 +191,15 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 		if hasPreviousSelection && covered {
 			continue
 		}
-		verifiedReplay := present && row.Usage.PreviousVerified
+		// A replay yields only to the CLI's supersedes entry, selected above.
+		if present && (row.Usage.PreviousVerified || row.Usage.Source == "cache" && row.Usage.hasLocalQuotaProvenance() &&
+			!row.Usage.ObservedAt.IsZero() && !row.Usage.ObservedAt.After(now)) {
+			continue
+		}
 		consider := func(period rememberedQuotaPeriod) {
 			w, at := period.Window, period.at
 			if w.ID == id && validQuotaWindow(w) && at.After(latest.at) &&
-				!at.Before(row.QuotaGeneration.Time) && !at.After(now) && now.Sub(at) < rememberedQuotaRetention &&
-				(!verifiedReplay || w.ResetsAt.Sub(window.ResetsAt) > time.Second) {
+				!at.Before(row.QuotaGeneration.Time) && !at.After(now) && now.Sub(at) < rememberedQuotaRetention {
 				latest = period
 			}
 		}
@@ -139,29 +222,16 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 				}
 			}
 		}
-		recordedReplay := present && row.Usage.Source == "cache" && row.Usage.hasLocalQuotaProvenance() &&
-			!row.Usage.ObservedAt.IsZero() && !row.Usage.ObservedAt.After(now)
-		// History can disambiguate a retained or replayed primary reading.
+		// History can disambiguate a retained primary reading.
 		if covered {
 			for _, h := range row.QuotaHistory {
 				if h.ID == id && len(h.Trend) != 0 {
 					last := h.Trend[len(h.Trend)-1]
-					if recordedReplay && (!last.at.After(row.Usage.ObservedAt) || h.matchesLatestWindow(window)) {
-						continue
-					}
 					consider(rememberedQuotaPeriod{Window: Window{ID: h.ID, Minutes: h.Minutes, Used: last.used, ResetsAt: h.latestReset()}, at: last.at})
 				}
 			}
 		}
 		periodAt := currentAt
-		if recordedReplay || verifiedReplay {
-			periodAt = row.Usage.ObservedAt
-			// A replay of the same measurement can lose receipt precision on the wire.
-			if latest.Used == window.Used && latest.ResetsAt.Equal(window.ResetsAt) &&
-				latest.at.Truncate(time.Second).Equal(periodAt) {
-				periodAt = latest.at
-			}
-		}
 		if hasFallback {
 			present, periodAt = true, fallback.ObservedAt
 		}

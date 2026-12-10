@@ -64,6 +64,9 @@ func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, cur
 			for _, w := range row.Usage.Windows {
 				key := windowKey(w.ID, w.Minutes)
 				shown := slices.ContainsFunc(current, func(other Window) bool { return windowKey(other.ID, other.Minutes) == key })
+				if period, ok := row.rememberedPeriod(w.ID); ok && period.supersedesReplay {
+					continue
+				}
 				if !shown && (w.ID == "five_hour" || w.ID == "seven_day") && validQuotaWindow(w) &&
 					!slices.ContainsFunc(periods, func(f Forecast) bool { return windowKey(f.ID, f.Minutes) == key }) {
 					f := Forecast{ID: w.ID, Minutes: w.Minutes, Trend: forecastTrend{{at: at, used: w.Used}}}

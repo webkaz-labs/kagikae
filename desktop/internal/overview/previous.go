@@ -109,9 +109,13 @@ func (a *App) replaceOverviewRows(rows []Account) {
 				return !reset.IsZero() && (period.LatestResetsAt.IsZero() || period.LatestResetsAt.Equal(reset))
 			})
 		}
-		if !a.historyInvalid {
-			rows[i].rememberedPeriods = rememberClaudePeriods(row, prior, now)
+		// After a switch or clear, prior is empty and saved history waits for the
+		// next report. The report's own validated CLI selection applies now.
+		remembered := row
+		if a.historyInvalid {
+			remembered.QuotaHistory = nil
 		}
+		rows[i].rememberedPeriods = rememberClaudePeriods(remembered, prior, now)
 	}
 	if invalid {
 		a.discardPrevious()

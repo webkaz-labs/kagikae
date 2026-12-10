@@ -3857,6 +3857,24 @@ unavailable. An entry with a missing `resets_at` records a newer measurement
 with an unknown reset and can supersede an older reset. The client can retain
 a newer callback it already accepted for the same registration.
 
+Account listings, `kae quota list --tool claude --json` and quota watches
+with `--include-local-usage` or `--local-only` can also list a period whose
+window is current as a Claude cache replay. That entry has
+`"supersedes": "cache_replay"`. The CLI selects it only
+when the latest saved provider observation for that period in the same capture
+is strictly newer than the replay's original provider receipt. It must also have
+the same window ID and length and the exact, still-open reset. The replayed window stays
+current when it comes from the statusline or a conflict covers it. It also stays
+when only a callback or an equal or older observation exists. `usage`, or the
+`quota list` row's `windows`, keeps the replay. A bare `kae quota watch`
+projects no previous periods and makes no such selection. Text listings, text
+watches with local usage and `kae status` always apply this selection and show the
+entry as previous instead of the replayed window and its forecast. A text watch
+lists each window once in window order, 5h before 7d, whether a current
+reading, a conflict, a statusline fallback or a previous period supplies it.
+The entry stays out of picks and forecasts. A client ignores an entry whose `supersedes` value it
+does not recognize and keeps the replay current.
+
 `internal/usagelimit` supplies the shared estimator. Its input is the current
 watch run's successful responses plus an eligible recent chain from quota
 history. A live forecast uses historical points after a new successful

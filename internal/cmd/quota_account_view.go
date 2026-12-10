@@ -143,10 +143,7 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 		if projectPrevious && !acc.CapturedAt.IsZero() && !acc.CapturedAt.After(report.EvaluatedAt) {
 			generation := accountGeneration(acc.CapturedAt)
 			periods := withClaudePreviousPeriods(history[quotaHistoryOwner{key, generation}], previousCache.previousClaudePeriods(acc, report.EvaluatedAt), report.EvaluatedAt)
-			usage := &usageJSON{Conflicts: row.Conflicts, StatuslineFallback: row.StatuslineFallback}
-			for _, window := range row.Windows {
-				usage.Windows = append(usage.Windows, usagelimit.Window{ID: window.ID})
-			}
+			usage := row.displayedUsage(view)
 			row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, views[key].statuslineResets, usage, report.EvaluatedAt, false, historyReadable)
 			if row.QuotaPreviousPeriods != nil {
 				row.QuotaGeneration = generation
@@ -223,6 +220,20 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 		row.Credential, row.Status = constants.CredentialStale, constants.QuotaBlocked
 	}
 	return row
+}
+
+// displayedUsage is the row's current evidence as a usage report: the row's
+// windows, conflicts and fallback with the delivery of the view that supplied them.
+func (row quotaAccountView) displayedUsage(view usageView) *usageJSON {
+	view.claudeDisplay = nil
+	usage := &usageJSON{Conflicts: row.Conflicts, StatuslineFallback: row.StatuslineFallback}
+	if report := view.report(); report != nil && len(row.Windows) != 0 {
+		usage.Observation, usage.windowRecordedAt = report.Observation, report.windowRecordedAt
+	}
+	for _, w := range row.Windows {
+		usage.Windows = append(usage.Windows, usagelimit.Window{ID: w.ID, Minutes: w.Minutes, UsedPercent: w.UsedPercent, ResetsAt: w.ResetsAt})
+	}
+	return usage
 }
 
 func (row quotaAccountView) evidenceAt() time.Time {

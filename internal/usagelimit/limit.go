@@ -142,6 +142,11 @@ func rank(w Window) int {
 	}
 }
 
+// CompareParts orders parts by their windows as Normalize orders windows.
+func CompareParts(a, b Part) int {
+	return rank(Window{ID: a.ID, Minutes: a.Minutes}) - rank(Window{ID: b.ID, Minutes: b.Minutes})
+}
+
 // Level is this window's attention state.
 func (w Window) Level() int {
 	switch {

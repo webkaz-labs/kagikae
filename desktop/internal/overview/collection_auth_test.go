@@ -157,8 +157,8 @@ func TestSavedCredentialListTimePrecedesQueuedPresentation(t *testing.T) {
 
 func TestQuotaCredentialChangeIsDescribedNeutrally(t *testing.T) {
 	for _, tc := range []struct{ name, reading, want string }{
-		{"fresh Codex login", `"delivery":"remote_response","time_basis":"client_response","at":"2026-11-17T00:00:00Z"`, "認証情報を変更"},
-		{"cache replay", `"delivery":"cache_replay","time_basis":"unknown"`, "認証情報を変更 · 新しい応答なし"},
+		{"fresh Codex login", `"delivery":"remote_response","time_basis":"client_response","at":"2026-11-17T00:00:00Z"`, "認証情報の変更を検出"},
+		{"cache replay", `"delivery":"cache_replay","time_basis":"unknown"`, "認証情報の変更を検出 · 新しい応答なし"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const prefix = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[`

@@ -817,7 +817,7 @@ func subscriptionWindowAges(tool string, usage *usageJSON, conflicts []usagelimi
 			observed = time.Time{}
 		}
 		windows = slices.Clone(usage.Windows)
-		short = usage.displayShortFreshness()
+		short = usage.shortFreshness()
 		for _, window := range windows {
 			at := usage.windowRecordedAt[window.ID]
 			if at.IsZero() || at.After(now) {

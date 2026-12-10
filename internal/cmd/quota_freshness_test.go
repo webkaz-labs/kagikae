@@ -88,6 +88,18 @@ func TestUsageFreshnessDeadlines(t *testing.T) {
 			},
 			text(observed.Add(10 * time.Minute)), text(observed.Add(10 * time.Minute)),
 		},
+		{
+			// KAE_QUOTA_FRESHNESS alone omits previous_verified.
+			"verified previous without its field",
+			usageJSON{Source: constants.UsageSourceCache, verifiedReplay: true, ObservedAt: observed.Format(time.RFC3339)},
+			text(observed.Add(10 * time.Minute)), text(observed.Add(10 * time.Minute)),
+		},
+		{
+			// KAE_QUOTA_FRESHNESS alone drops app_server_received_at.
+			"app server receipt without its field",
+			usageJSON{Source: constants.UsageSourceCache, managedCodexReplay: true, ObservedAt: observed.Format(time.RFC3339)},
+			text(observed.Add(10 * time.Minute)), text(observed.Add(10 * time.Minute)),
+		},
 		{"unknown time", usageJSON{Source: constants.UsageSourceLocal}, "", ""},
 		{"malformed time", usageJSON{Source: constants.UsageSourceLocal, ObservedAt: "yesterday"}, "", ""},
 		{"future time", usageJSON{Source: constants.UsageSourceCache, ObservedAt: at(time.Minute).Format(time.RFC3339)}, "", ""},

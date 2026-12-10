@@ -33,16 +33,12 @@ func (u *usageJSON) withFreshness(now time.Time) *usageJSON {
 
 // shortFreshness reports whether the reading's display deadline equals its
 // recheck deadline: an App Server reading, a verified previous reading or a
-// replayed App Server receipt.
+// replayed App Server receipt. It reads the evidence, not the fields that other
+// opt-ins remove from the output, so the JSON deadlines and the terminal age
+// take the same class for any combination of opt-ins.
 func (u *usageJSON) shortFreshness() bool {
-	return u.Source == constants.UsageSourceAppServer || u.PreviousVerified ||
-		u.Observation != nil && u.Observation.AppServerReceivedAt != ""
-}
-
-// displayShortFreshness is shortFreshness for the terminal, which also knows
-// a verified previous reading that the JSON reports only on opt-in.
-func (u *usageJSON) displayShortFreshness() bool {
-	return u.shortFreshness() || u.verifiedReplay
+	return u.Source == constants.UsageSourceAppServer || u.verifiedReplay || u.managedCodexReplay ||
+		u.PreviousVerified || u.Observation != nil && u.Observation.AppServerReceivedAt != ""
 }
 
 // freshnessDeadlines returns the recheck and display deadlines for a reading

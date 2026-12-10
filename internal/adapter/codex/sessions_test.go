@@ -13,6 +13,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
+	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
 
 const metadataCanary = "PRIVATE-PREVIEW-CANARY"
@@ -20,6 +21,14 @@ const metadataCanary = "PRIVATE-PREVIEW-CANARY"
 // sessionPeer checks the request allowlist and every parameter, independently
 // of the observer's request builder, and never reads a real application socket.
 func sessionPeer(t *testing.T, want []string, replies []string, ctx context.Context, includeParents bool) SessionObservation {
+	t.Helper()
+	return sessionPeerWith(t, want, replies, func(dial wsrpc.Dialer, socket string) SessionObservation {
+		return ObserveSessions(ctx, dial, socket, "test", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), includeParents)
+	})
+}
+
+// sessionPeerWith is sessionPeer for any observation entry point.
+func sessionPeerWith(t *testing.T, want []string, replies []string, observe func(wsrpc.Dialer, string) SessionObservation) SessionObservation {
 	t.Helper()
 	socket, done := wsrpctest.Serve(t, func(p *wsrpctest.Peer) error {
 		if err := p.Upgrade(); err != nil {
@@ -47,7 +56,7 @@ func sessionPeer(t *testing.T, want []string, replies []string, ctx context.Cont
 		}
 		return nil
 	})
-	report := ObserveSessions(ctx, (&net.Dialer{}).DialContext, socket, "test", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), includeParents)
+	report := observe((&net.Dialer{}).DialContext, socket)
 	select {
 	case err := <-done:
 		if err != nil {
@@ -315,5 +324,53 @@ func TestSessionParentClaimRequiresExactResponseEnvelope(t *testing.T) {
 				t.Fatalf("ambiguous envelope affected base status or emitted a parent: %+v", report)
 			}
 		})
+	}
+}
+
+func turnsRequest(id int, thread string) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"thread/turns/list","params":{"threadId":%q,"itemsView":"notLoaded","sortDirection":"desc","limit":4}}`, id, thread)
+}
+
+// Turn reads follow each thread/read on the same connection, keep status and
+// seconds only, and a thread whose turns cannot be read leaves the
+// observation's state alone.
+func TestSessionsWithTurnsProjectsStatusAndSecondsOnly(t *testing.T) {
+	want := append(append([]string{}, sessionInitialRequests...),
+		readRequest(3, "beta"), turnsRequest(4, "beta"), readRequest(5, "main"), turnsRequest(6, "main"))
+	replies := []string{
+		`{"id":1,"result":{}}`, "", `{"id":2,"result":{"data":["beta","main"],"nextCursor":null}}`,
+		`{"id":3,"result":{"thread":{"id":"beta","status":{"type":"idle"}}}}`,
+		`{"id":4,"result":{"data":[{"id":"t2","status":"completed","startedAt":1800000005,"completedAt":1800000009,"items":[{"text":"` + metadataCanary + `"}],"error":null},{"status":"inProgress","startedAt":1800000010,"completedAt":null},{"status":"weird","startedAt":1}],"nextCursor":"` + metadataCanary + `"}}`,
+		`{"id":5,"result":{"thread":{"id":"main","status":{"type":"idle"}}}}`,
+		`{"id":6,"error":{"code":-32601,"message":"` + metadataCanary + `"}}`,
+	}
+	report := sessionPeerWith(t, want, replies, func(dial wsrpc.Dialer, socket string) SessionObservation {
+		return ObserveSessionsWithTurns(context.Background(), dial, socket, "test", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), false)
+	})
+	if report.State != constants.SessionAvailable || len(report.Sessions) != 2 {
+		t.Fatalf("unexpected report: %+v", report)
+	}
+	beta, main := report.Sessions[0], report.Sessions[1]
+	wantTurns := []SessionTurn{{Status: "completed", StartedAt: 1800000005, CompletedAt: 1800000009}, {Status: "inProgress", StartedAt: 1800000010}, {StartedAt: 1}}
+	if !beta.TurnsRead || !reflect.DeepEqual(beta.Turns, wantTurns) {
+		t.Fatalf("beta turns %+v", beta.Turns)
+	}
+	if main.TurnsRead || main.Turns != nil {
+		t.Fatalf("main turns %+v", main)
+	}
+	raw, _ := json.Marshal(report)
+	if strings.Contains(string(raw), metadataCanary) || strings.Contains(string(raw), "1800000005") {
+		t.Fatalf("turns escaped into the report: %s", raw)
+	}
+}
+
+func TestProjectTurnsRejectsMalformedPages(t *testing.T) {
+	for _, raw := range []string{
+		`{}`, `{"data":null}`, `{"data":[{"startedAt":1}]}`, `{"data":[1]}`,
+		`{"data":[{"status":"completed"},{"status":"completed"},{"status":"completed"},{"status":"completed"},{"status":"completed"}]}`,
+	} {
+		if _, ok := projectTurns([]byte(raw)); ok {
+			t.Errorf("accepted %s", raw)
+		}
 	}
 }

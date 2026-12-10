@@ -27,7 +27,11 @@ type State struct {
 	// ClaudeRenewalRejections keeps, per Claude account, the latest renewal
 	// that the provider rejected.
 	ClaudeRenewalRejections map[string]ClaudeRenewalRejection `json:"claude_renewal_rejections,omitempty"`
-	UpdatedAt               time.Time                         `json:"updated_at"`
+	// SessionAdoption keeps one receipt per tool from the last applied shared
+	// switch of Claude or Codex (docs/DATA-MODEL.md § State); the next switch
+	// of the tool replaces it.
+	SessionAdoption *SessionAdoption `json:"session_adoption,omitempty"`
+	UpdatedAt       time.Time        `json:"updated_at"`
 }
 
 type ClaudeSharedSelection struct {
@@ -49,6 +53,49 @@ type ClaudeRenewalRejection struct {
 type ClaudeTemporaryRun struct {
 	From time.Time `json:"from"`
 	To   time.Time `json:"to,omitempty"`
+}
+
+// SessionAdoption holds the switch receipts session adoption reads
+// (docs/CLI.md § Session adoption after a switch). No identifier, email or
+// credential is stored: logins are one-way digests.
+type SessionAdoption struct {
+	Claude *ClaudeAdoptionReceipt `json:"claude,omitempty"`
+	Codex  *CodexAdoptionReceipt  `json:"codex,omitempty"`
+}
+
+// ClaudeAdoptionReceipt lists the real-home shared sessions the statusline
+// bridge saw in the 24 hours before the switch, at most 32, each with its
+// window reset times before the switch.
+type ClaudeAdoptionReceipt struct {
+	SwitchedAt time.Time               `json:"switched_at"`
+	Account    string                  `json:"account"`
+	Sessions   []ClaudeAdoptionSession `json:"sessions"`
+}
+
+// ClaudeAdoptionSession is one session's value before the switch; a reset of 0
+// is a window the session had no value for.
+type ClaudeAdoptionSession struct {
+	SessionID        string `json:"session_id"`
+	FiveHourResetsAt int64  `json:"five_hour_resets_at,omitempty"`
+	SevenDayResetsAt int64  `json:"seven_day_resets_at,omitempty"`
+}
+
+// CodexAdoptionReceipt is the switch's target login digest and the
+// post-switch check's probe, absent when the run recorded none.
+type CodexAdoptionReceipt struct {
+	SwitchedAt  time.Time           `json:"switched_at"`
+	Account     string              `json:"account"`
+	TargetLogin string              `json:"target_login,omitempty"`
+	Probe       *CodexAdoptionProbe `json:"probe,omitempty"`
+}
+
+// CodexAdoptionProbe is one account/read answered by the daemon process
+// generation, or the generation a verified restart started with the target's
+// login on disk.
+type CodexAdoptionProbe struct {
+	At         time.Time `json:"at"`
+	Generation string    `json:"generation"`
+	Login      string    `json:"login,omitempty"`
 }
 
 // New returns an empty state.

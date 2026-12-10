@@ -406,6 +406,7 @@ const helpUsage = `Usage:
   kae preservation rm <id>             delete a preserved record with confirmation
   kae backup list [--json]             list switch backups
   kae sessions codex [--source managed_server|herdr] [--json]  observe existing sessions from an explicit source
+  kae sessions claude [--json]         list recorded real-home shared Claude sessions, offline
   kae quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json]
                                       collect quota and conditional forecasts every 10 minutes
   kae quota watch --local-only [--json]

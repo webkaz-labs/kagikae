@@ -25,3 +25,26 @@ const (
 	SessionWaitingApproval = "waiting_on_approval"
 	SessionWaitingInput    = "waiting_on_user_input"
 )
+
+// Claude statusline session vocabulary (docs/CLI.md § Claude statusline
+// sessions).
+const (
+	SessionSourceStatusline    = "statusline"
+	SessionScopeRealHomeShared = "real_home_shared"
+)
+
+// Per-conversation adoption after a shared switch (docs/CLI.md § Session
+// adoption after a switch). The report-level state adds
+// SwitchSessionAdoptionUnverified for no covered rows.
+const (
+	AdoptionPending    = "pending"
+	AdoptionAdopted    = "adopted"
+	AdoptionNotAdopted = "not_adopted"
+	AdoptionUnknown    = "unknown"
+
+	AdoptionReasonIndistinguishable = "indistinguishable"
+	AdoptionReasonNoWindow          = "no_window"
+	AdoptionReasonServerReplaced    = "server_replaced"
+	AdoptionReasonLoginMoved        = "login_moved"
+	AdoptionReasonProbeFailed       = "probe_failed"
+)

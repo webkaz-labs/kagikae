@@ -255,10 +255,11 @@ func codexResidents(t *testing.T, out string) map[string][]residentEntry {
 }
 
 // wantCodexAdoption requires the JSON report's codex result to carry
-// session_adoption "unverified" when the switch applied, whatever the daemon's
-// outcome, and to have no session_adoption key at all in a preview, not even an
-// empty one (docs/CLI.md, the switch report).
-func wantCodexAdoption(t *testing.T, stdout string, applied bool) {
+// session_adoption want when the switch applied, and to have no
+// session_adoption key at all in a preview (want ""), not even an empty one
+// (docs/CLI.md, the switch report).
+func wantCodexAdoption(t *testing.T, stdout string, want string) {
+	applied := want != ""
 	t.Helper()
 	var report struct {
 		Results []map[string]json.RawMessage `json:"results"`
@@ -280,9 +281,9 @@ func wantCodexAdoption(t *testing.T, stdout string, applied bool) {
 		if present && json.Unmarshal(raw, &adoption) != nil {
 			t.Errorf("codex session_adoption = %s, not a string: %s", raw, stdout)
 		}
-		if applied && adoption != constants.SwitchSessionAdoptionUnverified {
+		if applied && adoption != want {
 			t.Errorf("codex session_adoption = %q (present %v), want %q: %s",
-				adoption, present, constants.SwitchSessionAdoptionUnverified, stdout)
+				adoption, present, want, stdout)
 		}
 		if !applied && present {
 			t.Errorf("a preview carries session_adoption %s: %s", raw, stdout)
@@ -355,7 +356,8 @@ func TestUseRestartsADaemonHoldingAnotherAccount(t *testing.T) {
 		t.Fatal("the switch did not apply main")
 	}
 	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
-	wantCodexAdoption(t, stdout, true)
+	// The fixture's logins carry no user claims, so no login digest.
+	wantCodexAdoption(t, stdout, constants.SwitchSessionAdoptionUnknown)
 	if f.restartCount() != 1 {
 		t.Fatalf("restarted %d times, want once", f.restartCount())
 	}
@@ -433,7 +435,7 @@ func TestUseComparesTheDaemonWithTheTargetSnapshot(t *testing.T) {
 	f.withDaemon(t, residentMain)
 	stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
 	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedMatches, constants.ResidentOutcomeNone), sessionEntry)
-	wantCodexAdoption(t, stdout, true)
+	wantCodexAdoption(t, stdout, constants.SwitchSessionAdoptionUnknown)
 	if daemonLines(stderr) != "" {
 		t.Errorf("a matching daemon printed a notice:\n%s", stderr)
 	}
@@ -453,7 +455,7 @@ func TestUseWithoutADaemonOrAnAccountChange(t *testing.T) {
 			want = append(want, sessionEntry)
 		}
 		wantCodexResidents(t, stdout, want...)
-		wantCodexAdoption(t, stdout, true)
+		wantCodexAdoption(t, stdout, constants.SwitchSessionAdoptionUnverified)
 		if strings.Contains(stderr, warnSession) != tc.session {
 			t.Errorf("use codex %s: session warning present = %v, want %v:\n%s",
 				tc.target, !tc.session, tc.session, stderr)
@@ -527,7 +529,11 @@ func TestUseSuppressesTheRestart(t *testing.T) {
 				}
 				if format == formatJSON {
 					wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedPresent, tc.outcome), sessionEntry)
-					wantCodexAdoption(t, stdout, !opts.DryRun)
+					adoption := constants.SwitchSessionAdoptionUnverified
+					if opts.DryRun {
+						adoption = ""
+					}
+					wantCodexAdoption(t, stdout, adoption)
 				}
 				if n := f.daemon.accepted.Load(); n != 0 {
 					t.Errorf("%s: connected to the daemon %d time(s) in a run that cannot restart it", format, n)

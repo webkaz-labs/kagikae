@@ -9,28 +9,42 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/sessionadoption"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
-const sessionsSynopsis = "sessions codex [--source managed_server|herdr] [--json]"
+const sessionsSynopsis = "sessions codex [--source managed_server|herdr] [--json] | " + toolName + " sessions claude [--json]"
 
 // sessionsReport is the command-owned JSON envelope over adapter metadata.
 type sessionsReport struct {
-	SchemaVersion int             `json:"schema_version"`
-	Tool          string          `json:"tool"`
-	Source        string          `json:"source"`
-	Scope         string          `json:"scope"`
-	State         string          `json:"state"`
-	ObservedAt    time.Time       `json:"observed_at"`
-	ActualAuth    string          `json:"actual_auth"`
-	Truncated     bool            `json:"truncated"`
-	Sessions      []codex.Session `json:"sessions"`
+	SchemaVersion int               `json:"schema_version"`
+	Tool          string            `json:"tool"`
+	Source        string            `json:"source"`
+	Scope         string            `json:"scope"`
+	State         string            `json:"state"`
+	ObservedAt    time.Time         `json:"observed_at"`
+	ActualAuth    string            `json:"actual_auth"`
+	Truncated     bool              `json:"truncated"`
+	Adoption      *adoptionSummary  `json:"adoption,omitempty"`
+	Sessions      []codexSessionRow `json:"sessions"`
+}
+
+// codexSessionRow is an observed thread and, while a Codex switch receipt
+// covers it, its adoption (docs/CLI.md § Session adoption after a switch).
+type codexSessionRow struct {
+	codex.Session
+	Adoption *adoptionRow `json:"adoption,omitempty"`
 }
 
 func buildSessionsReport(observation codex.SessionObservation) sessionsReport {
+	rows := make([]codexSessionRow, 0, len(observation.Sessions))
+	for _, session := range observation.Sessions {
+		rows = append(rows, codexSessionRow{Session: session})
+	}
 	return sessionsReport{
 		SchemaVersion: constants.SchemaVersion, Tool: constants.ToolCodex, Source: constants.SessionSourceManaged,
 		Scope: constants.SessionScopeRealHome, State: observation.State, ObservedAt: observation.ObservedAt,
-		ActualAuth: constants.SessionUnknown, Truncated: observation.Truncated, Sessions: observation.Sessions,
+		ActualAuth: constants.SessionUnknown, Truncated: observation.Truncated, Sessions: rows,
 	}
 }
 
@@ -39,11 +53,20 @@ func buildSessionsReport(observation codex.SessionObservation) sessionsReport {
 func CmdSessions(ctx context.Context, args []string) int {
 	flags, positional := splitArgs(args, "source")
 	var source string
-	opts, ok := parseCommon("sessions", flags, false, func(fs *flag.FlagSet) { registerSessionsFlags(fs, &source) })
+	var parsed *flag.FlagSet
+	opts, ok := parseCommon("sessions", flags, false, func(fs *flag.FlagSet) {
+		parsed = fs
+		registerSessionsFlags(fs, &source)
+	})
 	if !ok {
 		return constants.ExitUsage
 	}
-	if len(positional) != 1 || positional[0] != "codex" || source != constants.SessionSourceManaged && source != constants.SessionSourceHerdr {
+	sourceSet := false
+	parsed.Visit(func(f *flag.Flag) { sourceSet = sourceSet || f.Name == "source" })
+	if len(positional) == 1 && positional[0] == constants.ToolClaude && !sourceSet {
+		return runClaudeSessions(newApp(opts.ConfigPath), opts.Format == formatJSON)
+	}
+	if len(positional) != 1 || positional[0] != constants.ToolCodex || source != constants.SessionSourceManaged && source != constants.SessionSourceHerdr {
 		return usageLine(sessionsSynopsis)
 	}
 	if source == constants.SessionSourceHerdr {
@@ -74,11 +97,34 @@ func runSessions(ctx context.Context, app *App, jsonOutput bool) int {
 	}
 	spec := (codex.Codex{}).ResidentDaemon(env)
 	observation := codex.EmptySessions(app.Now())
+	receipt := app.adoptionReceipts().Codex
+	// Turns and the second probe only while the receipt has a first probe.
+	adopting := receipt != nil && receipt.Probe != nil
+	var observed string
+	var after *state.CodexAdoptionProbe
 	if socket, state := socketOf(spec, app.euid()); state == "" {
 		includeParents := jsonOutput && app.Env.Getenv(constants.SessionsParentThreadIDEnv) == "1"
-		observation = codex.ObserveSessions(ctx, app.unixDialer(), socket, toolVersion, app.Now(), includeParents)
+		if adopting {
+			observation = codex.ObserveSessionsWithTurns(ctx, app.generationDialer(&observed), socket, toolVersion, app.Now(), includeParents)
+			after, _ = app.codexAdoptionProbe(ctx, spec)
+		} else {
+			observation = codex.ObserveSessions(ctx, app.unixDialer(), socket, toolVersion, app.Now(), includeParents)
+		}
 	}
 	report := buildSessionsReport(observation)
+	if receipt != nil {
+		var rows []*adoptionRow
+		if adopting {
+			before := codexProbeOf(receipt.Probe)
+			for i := range report.Sessions {
+				row := &report.Sessions[i]
+				row.Adoption = rowOf(sessionadoption.CodexRow(receipt.SwitchedAt, sessionadoption.Login(receipt.TargetLogin),
+					before, codexProbeOf(after), observed, row.TurnsRead, codexTurnsOf(row.Turns)))
+				rows = append(rows, row.Adoption)
+			}
+		}
+		report.Adoption = summaryOf(receipt.Account, receipt.SwitchedAt, rows)
+	}
 	if jsonOutput {
 		return encodeJSON(report)
 	}
@@ -104,8 +150,12 @@ func printSessions(report sessionsReport) {
 		if row.CWD != "" {
 			fmt.Printf("  %s", row.CWD)
 		}
+		if row.Adoption != nil {
+			fmt.Printf("  %s", adoptionRowText(row.Adoption))
+		}
 		fmt.Println()
 	}
+	printAdoptionSummary(report.Adoption)
 	if report.Truncated {
 		reportf("session observation truncated")
 	}

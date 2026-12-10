@@ -1,0 +1,197 @@
+package claude
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+var sessionsT0 = time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
+
+func sessionInput(id string, five, week int64) []byte {
+	return fmt.Appendf(nil, `{"session_id":%q,"transcript_path":"/home/side-project/t.jsonl","rate_limits":{"five_hour":{"used_percentage":12,"resets_at":%d},"seven_day":{"used_percentage":40,"resets_at":%d}}}`, id, five, week)
+}
+
+func TestStatuslineSessionReadsOnlyIDAndResetTimes(t *testing.T) {
+	id, value, ok := StatuslineSession(sessionInput("s-1_A", 1_800_010_000, 1_800_300_000))
+	if !ok || id != "s-1_A" || value != (SessionValue{1_800_010_000, 1_800_300_000}) {
+		t.Fatalf("got %q %+v %v", id, value, ok)
+	}
+	_, value, ok = StatuslineSession([]byte(`{"session_id":"s1","rate_limits":{"five_hour":{"used_percentage":"bad","resets_at":1}}}`))
+	if !ok || !value.Empty() {
+		t.Fatalf("invalid window kept: %+v", value)
+	}
+	for _, input := range []string{
+		`{"session_id":"../escape"}`, `{"session_id":""}`, `{"session_id":7}`, `{}`, `not json`,
+		`{"session_id":"` + strings.Repeat("a", 129) + `"}`, `{"session_id":"a b"}`,
+	} {
+		if _, _, ok := StatuslineSession([]byte(input)); ok {
+			t.Errorf("accepted %s", input)
+		}
+	}
+	if _, _, ok := StatuslineSession([]byte(`{"session_id":"` + strings.Repeat("a", 128) + `"}`)); !ok {
+		t.Error("rejected a 128-byte ID")
+	}
+}
+
+func readSessionsFile(t *testing.T, dir string) sessionRecords {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, SessionRecordsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc sessionRecords
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func TestRecordStatuslineSessionKeepsValueHistoryAndThrottlesSeen(t *testing.T) {
+	dir := t.TempDir()
+	a := SessionValue{1_800_010_000, 1_800_300_000}
+	b := SessionValue{1_800_015_000, 1_800_400_000}
+	step := func(at time.Duration, v SessionValue) {
+		t.Helper()
+		if err := RecordStatuslineSession(dir, "s1", v, sessionsT0.Add(at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step(0, a)
+	info, err := os.Stat(filepath.Join(dir, SessionRecordsFile))
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("record mode %v %v", info, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, SessionRecordsFile+".lock")); err != nil {
+		t.Fatalf("adjacent lock missing: %v", err)
+	}
+	step(30*time.Second, a)
+	if got := readSessionsFile(t, dir).Sessions[0]; !got.SeenAt.Equal(sessionsT0) {
+		t.Fatalf("seen_at advanced within the minute: %v", got.SeenAt)
+	}
+	step(61*time.Second, a)
+	if got := readSessionsFile(t, dir).Sessions[0]; !got.SeenAt.Equal(sessionsT0.Add(61*time.Second)) || !got.ChangedAt.Equal(sessionsT0) || got.Previous != nil {
+		t.Fatalf("unchanged value after a minute: %+v", got)
+	}
+	step(70*time.Second, b)
+	got := readSessionsFile(t, dir).Sessions[0]
+	if got.SessionValue != b || !got.ChangedAt.Equal(sessionsT0.Add(70*time.Second)) || got.Previous == nil ||
+		got.Previous.SessionValue != a || !got.Previous.ChangedAt.Equal(sessionsT0) {
+		t.Fatalf("changed value: %+v", got)
+	}
+	// A value without reset times keeps the last value.
+	step(200*time.Second, SessionValue{})
+	got = readSessionsFile(t, dir).Sessions[0]
+	if got.SessionValue != b || !got.SeenAt.Equal(sessionsT0.Add(200*time.Second)) {
+		t.Fatalf("empty value replaced the last one: %+v", got)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, SessionRecordsFile))
+	for _, banned := range []string{"used", "percent", "transcript", "side-project"} {
+		if strings.Contains(string(data), banned) {
+			t.Fatalf("record carries %q: %s", banned, data)
+		}
+	}
+}
+
+func TestRecordStatuslineSessionBoundsAndPrunes(t *testing.T) {
+	dir := t.TempDir()
+	v := SessionValue{FiveHourResetsAt: 1_800_010_000}
+	if err := RecordStatuslineSession(dir, "stale", v, sessionsT0); err != nil {
+		t.Fatal(err)
+	}
+	start := sessionsT0.Add(7*24*time.Hour + time.Minute)
+	for i := range 33 {
+		if err := RecordStatuslineSession(dir, fmt.Sprintf("s%02d", i), v, start.Add(time.Duration(i)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc := readSessionsFile(t, dir)
+	if len(doc.Sessions) != 32 || doc.Sessions[0].SessionID != "s32" || doc.Sessions[31].SessionID != "s01" {
+		t.Fatalf("sessions %d first %s last %s", len(doc.Sessions), doc.Sessions[0].SessionID, doc.Sessions[len(doc.Sessions)-1].SessionID)
+	}
+	for _, r := range doc.Sessions {
+		if r.SessionID == "stale" || r.SessionID == "s00" {
+			t.Fatalf("kept %s", r.SessionID)
+		}
+	}
+	records, ok := ReadStatuslineSessions(dir)
+	if !ok || len(records) != 32 {
+		t.Fatalf("read %d %v", len(records), ok)
+	}
+}
+
+func TestStatuslineSessionFileSafety(t *testing.T) {
+	v := SessionValue{FiveHourResetsAt: 1_800_010_000}
+	t.Run("missing is no records", func(t *testing.T) {
+		if records, ok := ReadStatuslineSessions(t.TempDir()); !ok || len(records) != 0 {
+			t.Fatalf("%v %v", records, ok)
+		}
+	})
+	t.Run("malformed is unavailable and replaced", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, SessionRecordsFile)
+		if err := os.WriteFile(path, []byte(`{"schema_version":1,"sessions":[{"session_id":"../x"}]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := ReadStatuslineSessions(dir); ok {
+			t.Fatal("malformed file read as available")
+		}
+		if err := RecordStatuslineSession(dir, "s1", v, sessionsT0); err != nil {
+			t.Fatal(err)
+		}
+		if records, ok := ReadStatuslineSessions(dir); !ok || len(records) != 1 {
+			t.Fatalf("not replaced: %v %v", records, ok)
+		}
+	})
+	for name, prepare := range map[string]func(t *testing.T, path string){
+		"group readable": func(t *testing.T, path string) {
+			if err := os.WriteFile(path, []byte(`{"schema_version":1,"sessions":[]}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"symlink": func(t *testing.T, path string) {
+			target := filepath.Join(filepath.Dir(path), "elsewhere.json")
+			if err := os.WriteFile(target, []byte(`{"schema_version":1,"sessions":[]}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, path); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"directory": func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name+" is neither read nor replaced", func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, SessionRecordsFile)
+			prepare(t, path)
+			before, _ := os.Lstat(path)
+			if _, ok := ReadStatuslineSessions(dir); ok {
+				t.Fatal("read an unsafe path")
+			}
+			if err := RecordStatuslineSession(dir, "s1", v, sessionsT0); err == nil {
+				t.Fatal("replaced an unsafe path")
+			}
+			after, _ := os.Lstat(path)
+			if !os.SameFile(before, after) || before.Mode() != after.Mode() {
+				t.Fatal("unsafe path changed")
+			}
+		})
+	}
+	t.Run("invalid ID is not written", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := RecordStatuslineSession(dir, "../x", v, sessionsT0); err == nil {
+			t.Fatal("accepted invalid ID")
+		}
+		if _, err := os.Stat(filepath.Join(dir, SessionRecordsFile)); !os.IsNotExist(err) {
+			t.Fatal("wrote a record")
+		}
+	})
+}

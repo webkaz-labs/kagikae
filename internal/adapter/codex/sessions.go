@@ -33,6 +33,21 @@ type Session struct {
 	Status         string   `json:"status"`
 	ActiveFlags    []string `json:"active_flags"`
 	CWD            string   `json:"cwd,omitempty"`
+	// Turns are the thread's most recent turns when the observation read them
+	// (ObserveSessionsWithTurns), status and seconds only; TurnsRead is false
+	// when they were not read. Neither is printed.
+	Turns     []SessionTurn `json:"-"`
+	TurnsRead bool          `json:"-"`
+}
+
+// SessionTurn is the projection of one thread/turns/list turn: its status
+// (completed, interrupted, failed, inProgress, or "" for anything else) and
+// its start and completion in Unix seconds, 0 when absent. Items, previews and
+// errors are discarded.
+type SessionTurn struct {
+	Status      string
+	StartedAt   int64
+	CompletedAt int64
 }
 
 // EmptySessions is an unavailable observation, rather than an empty healthy list.
@@ -47,6 +62,9 @@ const (
 	sessionThreadLimit  = 32
 	sessionPageLimit    = 4
 	sessionCursorLimit  = 4096
+	// sessionTurnLimit is the thread/turns/list page size (docs/SECURITY.md
+	// § Existing Codex session observation).
+	sessionTurnLimit = 4
 )
 
 const sessionObserverClientName = "kagikae_session_observer"
@@ -56,6 +74,19 @@ var errSessionShape = errors.New("invalid session metadata")
 // ObserveSessions only observes an already-verified socket. It never resolves a
 // credential, runs a subprocess, loads/resumes a thread, or retries a request.
 func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents bool) SessionObservation {
+	return observeSessions(ctx, dial, socket, version, now, includeParents, false)
+}
+
+// ObserveSessionsWithTurns is ObserveSessions that also reads each listed
+// thread's most recent turns with thread/turns/list (itemsView "notLoaded",
+// newest first, at most four) on the same connection, for session adoption.
+// A thread whose turns cannot be read keeps TurnsRead false; that does not
+// change the observation's state.
+func ObserveSessionsWithTurns(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents bool) SessionObservation {
+	return observeSessions(ctx, dial, socket, version, now, includeParents, true)
+}
+
+func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents, includeTurns bool) SessionObservation {
 	report := EmptySessions(now)
 	ctx, cancel := context.WithTimeout(ctx, sessionTimeout)
 	defer cancel()
@@ -179,6 +210,24 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 					}
 				} else {
 					report.State = constants.SessionPartial
+				}
+				if readErr == nil && includeTurns {
+					// A turn read the server does not support or answers badly
+					// leaves this row's turns unread, not the observation.
+					listedUnsupported := unsupported
+					raw, turnsErr := call("thread/turns/list", struct {
+						ThreadID      string `json:"threadId"`
+						ItemsView     string `json:"itemsView"`
+						SortDirection string `json:"sortDirection"`
+						Limit         int    `json:"limit"`
+					}{thread, "notLoaded", "desc", sessionTurnLimit}, nil)
+					unsupported = listedUnsupported
+					if turnsErr == nil {
+						row.Turns, row.TurnsRead = projectTurns(raw.result)
+					} else if ctx.Err() != nil || !errors.Is(turnsErr, errSessionShape) {
+						report.Sessions = append(report.Sessions, row)
+						return turnsErr
+					}
 				}
 				report.Sessions = append(report.Sessions, row)
 				if readErr != nil && (unsupported || ctx.Err() != nil || !errors.Is(readErr, errSessionShape)) {
@@ -320,4 +369,39 @@ func projectSession(raw []byte, want string) (Session, bool) {
 		slices.Sort(row.ActiveFlags)
 	}
 	return row, true
+}
+
+// projectTurns keeps status and seconds of at most sessionTurnLimit turns of a
+// thread/turns/list result. ok is false for a result without a data array or
+// with an entry that is not a turn object.
+func projectTurns(raw []byte) ([]SessionTurn, bool) {
+	var doc struct {
+		Data *[]struct {
+			Status      *string `json:"status"`
+			StartedAt   *int64  `json:"startedAt"`
+			CompletedAt *int64  `json:"completedAt"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(raw, &doc) != nil || doc.Data == nil || len(*doc.Data) > sessionTurnLimit {
+		return nil, false
+	}
+	turns := make([]SessionTurn, 0, len(*doc.Data))
+	for _, t := range *doc.Data {
+		if t.Status == nil {
+			return nil, false
+		}
+		turn := SessionTurn{}
+		switch *t.Status {
+		case "completed", "interrupted", "failed", "inProgress":
+			turn.Status = *t.Status
+		}
+		if t.StartedAt != nil && *t.StartedAt > 0 {
+			turn.StartedAt = *t.StartedAt
+		}
+		if t.CompletedAt != nil && *t.CompletedAt > 0 {
+			turn.CompletedAt = *t.CompletedAt
+		}
+		turns = append(turns, turn)
+	}
+	return turns, true
 }

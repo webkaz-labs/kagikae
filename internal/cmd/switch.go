@@ -26,6 +26,9 @@ type switchResult struct {
 	// residentSlot carries `residents`: what the switch observed and did about
 	// the tool's resident processes, [] for a tool without them.
 	residentSlot
+	// adoption is an applied switch's session adoption receipt, settled and
+	// recorded by settleSessionAdoption; nil for a preview.
+	adoption *switchAdoption
 }
 
 type switchReport struct {
@@ -134,6 +137,7 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 		}
 	}
 	app.reconcileResidents(ctx, report.Results)
+	app.settleSessionAdoption(ctx, report.Results, residentModeOf(opts))
 	if opts.Format == formatJSON {
 		code := encodeJSON(report)
 		printResidentsDone(report.Results)
@@ -316,6 +320,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// overwrites the live credential. Best-effort; never aborts the switch.
 	app.recaptureActiveBeforeSwitch(ctx, be, st, plans, meta.ID)
 	app.recordSharedUsage(ctx, st, switchTargetsOf(plans))
+	adoption := app.adoptionBeforeSwitch(ctx, be, plans)
 
 	appliedTools := map[string]bool{}
 	for _, plan := range plans {
@@ -341,12 +346,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		}
 		return nil, errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err)
 	}
-	for i := range report.Results {
-		switch report.Results[i].Tool {
-		case constants.ToolClaude, constants.ToolCodex:
-			report.Results[i].SessionAdoption = constants.SwitchSessionAdoptionUnverified
-		}
-	}
+	adoptionAfterApply(report.Results, adoption, app.Now())
 	app.pruneBackups(ctx, be)
 	return report, nil
 }
@@ -424,8 +424,13 @@ func printSwitchReport(report *switchReport) {
 		reportf("Switched %s -> %s", result.Tool, result.Account)
 		// A resident reconcile's success, under the line of its tool.
 		result.printDone(true)
-		if result.SessionAdoption == constants.SwitchSessionAdoptionUnverified {
+		switch result.SessionAdoption {
+		case constants.SwitchSessionAdoptionUnverified:
 			reportf("  New login in open sessions unverified")
+		case constants.SwitchSessionAdoptionPending:
+			reportf("  New login in open sessions waits for each session's next request; check with: kae sessions %s", result.Tool)
+		case constants.SwitchSessionAdoptionUnknown:
+			reportf("  Could not check the new login in open sessions; check the account each open session uses")
 		}
 	}
 	if report.Profile != nil {

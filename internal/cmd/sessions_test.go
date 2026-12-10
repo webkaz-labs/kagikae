@@ -21,7 +21,7 @@ import (
 
 func TestSessionsUsageRejectedBeforeEnvironmentAccess(t *testing.T) {
 	// Invalid command forms reject before app construction or IPC.
-	for _, args := range [][]string{nil, {"claude"}, {"codex", "main"}, {"codex", "--dry-run"}, {"codex", "--isolated"}, {"codex", "--format", "yaml"}, {"codex", "--unknown"}} {
+	for _, args := range [][]string{nil, {"claude", "--source", "herdr"}, {"claude", "--source=managed_server"}, {"claude", "main"}, {"claude", "--dry-run"}, {"cursor"}, {"codex", "main"}, {"codex", "--dry-run"}, {"codex", "--isolated"}, {"codex", "--format", "yaml"}, {"codex", "--unknown"}} {
 		code, _ := captureStdout(t, func() int { return CmdSessions(context.Background(), args) })
 		if code != constants.ExitUsage {
 			t.Fatalf("%v exited %d", args, code)
@@ -204,13 +204,17 @@ func TestSessionsHumanEnglishAndJapanese(t *testing.T) {
 	report := buildSessionsReport(codex.EmptySessions(time.Date(2026, 1, 1, 0, 0, 0, 123, time.UTC)))
 	report.State = constants.SessionPartial
 	report.Truncated = true
-	report.Sessions = []codex.Session{{ThreadID: "main", SessionID: "root-session", Status: constants.SessionActive, ActiveFlags: []string{constants.SessionWaitingApproval, constants.SessionWaitingInput}, CWD: "/code/side-project"}}
+	report.Sessions = []codexSessionRow{{
+		Session:  codex.Session{ThreadID: "main", SessionID: "root-session", Status: constants.SessionActive, ActiveFlags: []string{constants.SessionWaitingApproval, constants.SessionWaitingInput}, CWD: "/code/side-project"},
+		Adoption: &adoptionRow{State: constants.AdoptionNotAdopted},
+	}}
+	report.Adoption = &adoptionSummary{Account: "side", SwitchedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), State: constants.AdoptionNotAdopted}
 	for _, tc := range []struct {
 		language string
 		want     []string
 	}{
-		{"en", []string{"real-home managed server", "2026-01-01T00:00:00.000000123Z", "actual login: unknown", "main: session active", "session ID: root-session", "waiting for approval", "waiting for user input", "/code/side-project", "truncated"}},
-		{"ja", []string{"実ホームの管理サーバー", "2026-01-01T00:00:00.000000123Z", "実際のログイン: 不明", "main: 処理中", "セッションID: root-session", "承認待ち", "入力待ち", "/code/side-project", "上限"}},
+		{"en", []string{"real-home managed server", "2026-01-01T00:00:00.000000123Z", "actual login: unknown", "main: session active", "session ID: root-session", "waiting for approval", "waiting for user input", "/code/side-project", "truncated", "new login: not used; restart the daemon or resume the conversation", "new login side since the switch at 2026-01-01T00:00:00Z: a conversation still uses the previous login"}},
+		{"ja", []string{"実ホームの管理サーバー", "2026-01-01T00:00:00.000000123Z", "実際のログイン: 不明", "main: 処理中", "セッションID: root-session", "承認待ち", "入力待ち", "/code/side-project", "上限", "新しいログイン: 前のログインのまま", "2026-01-01T00:00:00Z の切替後の新しいログイン side: 前のログインのままの会話があります"}},
 	} {
 		t.Run(tc.language, func(t *testing.T) {
 			if tc.language == "ja" {

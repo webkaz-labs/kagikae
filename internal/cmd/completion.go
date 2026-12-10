@@ -459,7 +459,11 @@ _kae() {
       ;;
     sessions)
       if [ "$np" -eq 0 ]; then
-        COMPREPLY=( $(compgen -W "codex" -- "$cur") )
+        # --source selects a Codex source; claude takes no --source.
+        case " ${kae_words[*]:2:cursor-2} " in
+          *" --source"*|*" -source"*) COMPREPLY=( $(compgen -W "codex" -- "$cur") ) ;;
+          *) COMPREPLY=( $(compgen -W "codex claude" -- "$cur") ) ;;
+        esac
       fi
       ;;
     quota)
@@ -692,7 +696,12 @@ _kae() {
       ;;
     sessions)
       if (( np == 0 )); then
-        compadd -- codex
+        # --source selects a Codex source; claude takes no --source.
+        if [[ " ${words[3,CURRENT-1]} " == *" --source"* || " ${words[3,CURRENT-1]} " == *" -source"* ]]; then
+          compadd -- codex
+        else
+          compadd -- codex claude
+        fi
       fi
       ;;
     quota)
@@ -949,7 +958,12 @@ function __kae_complete
             end
         case sessions
             if test $np -eq 0
-                printf '%s\n' codex
+                # --source selects a Codex source; claude takes no --source.
+                if string match -rq -- '^--?source' $tokens[3..$n]
+                    printf '%s\n' codex
+                else
+                    printf '%s\n' codex claude
+                end
             end
         case quota
             if test $np -eq 0

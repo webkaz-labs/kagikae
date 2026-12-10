@@ -46,7 +46,10 @@ func CmdStatusline(ctx context.Context, args []string) int {
 		return finish(commonOpts{}, l10n.Errorf("cannot find the home directory"))
 	}
 	env := adapter.Env{Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv}
-	summary, err := claudeStatusline(ctx, paths.Resolve(env.Getenv, home), env, input, time.Now())
+	p, now := paths.Resolve(env.Getenv, home), time.Now()
+	summary, err := claudeStatusline(ctx, p, env, input, now)
+	// After the summary is decided and before it is printed; it changes neither.
+	recordClaudeStatuslineSession(p, env, input, now)
 	if err != nil {
 		return finish(commonOpts{}, err)
 	}
@@ -68,6 +71,35 @@ func claudeStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input
 				current.CapturedAt.Equal(attribution.generation) && (current.ClaudeIdentityDigest == "" || current.ClaudeIdentityDigest == attribution.digest)
 		}}
 	})
+}
+
+// recordClaudeStatuslineSession keeps the session's last window value for
+// session adoption (docs/CLI.md § Claude statusline input) when the callback
+// comes from the real-home shared store. Failures are silent: the statusline's
+// output and exit code never depend on it.
+func recordClaudeStatuslineSession(p paths.Paths, env adapter.Env, input []byte, now time.Time) {
+	if !claudeRealHomeSharedSession(p, env) {
+		return
+	}
+	id, value, ok := claudeadapter.StatuslineSession(input)
+	if !ok {
+		return
+	}
+	_ = claudeadapter.RecordStatuslineSession(p.StateDir, id, value, now)
+}
+
+// claudeRealHomeSharedSession reports a direct shared launch with no
+// authentication override and no credential directory, whose
+// CLAUDE_CONFIG_DIR is unset or names the real-home ~/.claude.
+func claudeRealHomeSharedSession(p paths.Paths, env adapter.Env) bool {
+	if env.Getenv(credentialEnvVar(constants.ToolClaude)) != "" || !(claudeadapter.Claude{}).CanAttributeLocalLogin(env) {
+		return false
+	}
+	if _, scope := claudeScopedStatuslineAccount(p, env); scope != constants.ClaudeLaunchScopeDirectShared {
+		return false
+	}
+	dir := env.Getenv(isolationEnvVar(constants.ToolClaude))
+	return dir == "" || filepath.IsAbs(dir) && filepath.Clean(dir) == filepath.Join(env.Home, ".claude")
 }
 
 func claudeRunScope(account string, getenv func(string) string) string {

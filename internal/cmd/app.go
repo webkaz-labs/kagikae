@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -87,6 +88,10 @@ type App struct {
 	// codexTurnWaitTimeout and codexTurnPollInterval shorten waits in tests.
 	codexTurnWaitTimeout  time.Duration
 	codexTurnPollInterval time.Duration
+	// codexPeerGeneration identifies the process behind a connected Codex
+	// socket; nil means runner.CodexAppServerPeerGeneration. Tests replace it
+	// to stand in for another daemon process.
+	codexPeerGeneration func(socket string, conn net.Conn) string
 	// residentRestartTimeout bounds the daemon restart command; zero means the
 	// default (residentRestartLimit). Tests shorten it to reach the timeout.
 	residentRestartTimeout time.Duration

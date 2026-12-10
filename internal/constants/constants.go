@@ -347,7 +347,14 @@ const (
 	ResidentObservedRunning = "running"
 )
 
-const SwitchSessionAdoptionUnverified = "unverified"
+// The switch report's session_adoption (docs/CLI.md § `kae use ... --json`
+// (the switch report)): open sessions are observed and wait for a later
+// request, the check failed, or no route observes them.
+const (
+	SwitchSessionAdoptionPending    = AdoptionPending
+	SwitchSessionAdoptionUnknown    = AdoptionUnknown
+	SwitchSessionAdoptionUnverified = "unverified"
+)
 
 // The `kind` of a switch report's `residents` entry: codex's managed daemon, the
 // ChatGPT desktop app, and the codex sessions kae does not look for (docs/CLI.md

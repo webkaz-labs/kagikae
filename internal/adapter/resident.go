@@ -107,6 +107,15 @@ func (a ResidentAccount) Same(b ResidentAccount) bool {
 	return a.ok && b.ok && a.digest == b.digest
 }
 
+// AppendDigest appends the key's SHA-256 digest of the id, for a caller that
+// derives another one-way digest from it; ok is false for a zero key.
+func (a ResidentAccount) AppendDigest(b []byte) ([]byte, bool) {
+	if !a.ok {
+		return b, false
+	}
+	return append(b, a.digest[:]...), true
+}
+
 const residentAccountPlaceholder = "[redacted]"
 
 // Format prints the placeholder for every verb, %#v and %x included. It is a

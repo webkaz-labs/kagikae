@@ -2,8 +2,13 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -40,7 +46,7 @@ func TestQuotaManagedLoginDecidesCandidates(t *testing.T) {
 		{"managed login past its deadline", savedOK, constants.ReloginWarningStoreManaged, dated(now.Add(-time.Hour)), true, time.Time{}},
 		{"managed deadline caps the candidate", savedStale, constants.ReloginWarningStoreManaged, dated(soon), false, soon},
 		{"managed deadline not observed", savedStale, constants.ReloginWarningStoreManaged, &claudeLoginObservation{State: constants.ClaudeLoginNotObserved}, false, time.Time{}},
-		{"managed deadline unverified", savedStale, constants.ReloginWarningStoreManaged, unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonBindingUnverified), false, time.Time{}},
+		{"managed deadline not reported", savedStale, constants.ReloginWarningStoreManaged, &claudeLoginObservation{State: constants.ClaudeLoginDateNotReported, ObservedAt: now.Add(-time.Minute)}, false, time.Time{}},
 		{"managed observation missing", savedStale, constants.ReloginWarningStoreManaged, nil, false, time.Time{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -138,6 +144,104 @@ func TestQuotaListReportsManagedLoginDecision(t *testing.T) {
 			}
 			if got := row.Status == constants.QuotaBlocked; got != tc.blocked {
 				t.Fatalf("status = %s, blocked want %v", row.Status, tc.blocked)
+			}
+		})
+	}
+}
+
+// The watch reads the managed login that decides a managed_login row, on the
+// scheduled tick and on a stdin refresh, so the Native candidate mark follows it.
+func TestQuotaWatchLaunchCandidateFollowsManagedLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		offset   time.Duration
+		eligible bool
+	}{
+		{"managed login expired beside a valid saved login", -time.Hour, false},
+		{"managed login valid", 25 * 24 * time.Hour, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			app, capture, home := selectedClaudeDeadlineFixture(t)
+			getenv := app.Env.Getenv
+			app.Env.Getenv = func(key string) string {
+				if key == constants.QuotaLaunchCandidatesEnv || key == constants.QuotaRefreshProjectionEnv {
+					return "1"
+				}
+				return getenv(key)
+			}
+			now := app.Now().UTC()
+			app.Now = func() time.Time { return now }
+			selector := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(capture.Name)), claudeNativeSelectorName)
+			selectedAt := now.Add(-time.Hour).Truncate(time.Second)
+			if err := os.Chtimes(selector, selectedAt, selectedAt); err != nil {
+				t.Fatal(err)
+			}
+			ref := account.SecretRef(capture.Tool, capture.Name, credentialArtifactName(capture.Tool))
+			capture.Version, capture.Driver = 1, constants.DriverClaudeFilePatch
+			capture.Artifacts = map[string]account.Artifact{
+				credentialArtifactName(capture.Tool): {Kind: constants.KindJSONPointer, Pointer: "/claudeAiOauth", Present: true, SecretRef: ref},
+			}
+			if err := account.Save(app.Paths.AccountDir(capture.Tool, capture.Name), capture); err != nil {
+				t.Fatal(err)
+			}
+			mem := secrettest.NewMem()
+			mem.Values[ref] = []byte(endOfLifeClaudeCred(now, 30*24*time.Hour, quotaTokenCanary))
+			app.backendForTest = mem
+
+			pinned, err := app.withCanonicalClaudeData(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner := pinned.claudeDeadlineOwner(ctx, capture, home)
+			if owner == "" {
+				t.Fatal("fixture has no verified managed login")
+			}
+			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute).Truncate(time.Second)}
+			previous := probeClaudeLoginRevision
+			t.Cleanup(func() { probeClaudeLoginRevision = previous })
+			probeClaudeLoginRevision = func(*App, context.Context, string, string, string) (keychain.LoginItemRevision, error) {
+				return revision, nil
+			}
+			pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true, Latest: now.Add(tc.offset)},
+				now.Add(-time.Second), owner, func(context.Context) bool { return true })
+
+			readAt := now.Add(2 * time.Second)
+			fiveReset, weeklyReset := readAt.Add(4*time.Hour), readAt.Add(5*24*time.Hour)
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				now = readAt
+				body := fmt.Sprintf(`{"five_hour":{"utilization":20,"resets_at":%q},"seven_day":{"utilization":19,"resets_at":%q}}`,
+					fiveReset.Format(time.RFC3339Nano), weeklyReset.Format(time.RFC3339Nano))
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			ready := make(chan struct{}, 1)
+			ready <- struct{}{}
+			close(ready)
+			code, raw := captureStdout(t, func() int {
+				return runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, make(chan time.Time), quotaFlags{includeLocalUsage: true}, &quotaRefreshInput{ready: ready})
+			})
+			mustExit(t, constants.ExitOK, code, raw)
+			var projected int
+			for line := range strings.SplitSeq(strings.TrimSpace(raw), "\n") {
+				var report quotaSnapshot
+				if err := json.Unmarshal([]byte(line), &report); err != nil {
+					t.Fatalf("invalid watch snapshot: %s (%v)", line, err)
+				}
+				if report.LaunchCandidates == nil {
+					continue
+				}
+				projected++
+				if len(report.Accounts) != 1 || report.Accounts[0].Credential != constants.CredentialOK ||
+					report.Accounts[0].ReloginWarningStore != constants.ReloginWarningStoreManaged {
+					t.Fatalf("snapshot row did not keep the saved login beside the managed store: %s", line)
+				}
+				got := report.LaunchCandidates.Tools[0].Accounts[0]
+				if got.Eligible != tc.eligible || !tc.eligible && got.Reason != constants.QuotaBlocked {
+					t.Fatalf("launch candidate = %+v, want eligible %v: %s", got, tc.eligible, line)
+				}
+			}
+			if projected != 2 {
+				t.Fatalf("want the scheduled tick and the refresh to carry candidates, got %d: %s", projected, raw)
 			}
 		})
 	}

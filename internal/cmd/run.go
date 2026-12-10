@@ -492,6 +492,9 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		if err != nil {
 			return finish(opts, err)
 		}
+		if err := checkClaudeUserSecureStorageSetting(ctx, claudeHome); err != nil {
+			return finish(opts, err)
+		}
 		launchLocks = append(lifecycleLocks, lease)
 	}
 	extraEnv := []string{runAccountEnv(targets)}

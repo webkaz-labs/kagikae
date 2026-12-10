@@ -652,7 +652,36 @@ func (app *App) runClaudeRelink(opts commonOpts, accountName, home string) int {
 }
 
 func validateClaudeSharedSettings(ctx context.Context, home, userHome string) error {
+	if err := checkClaudeUserSecureStorageSetting(ctx, home); err != nil {
+		return err
+	}
 	return validateClaudeAuthSettings(ctx, home, userHome, claudeAuthShared)
+}
+
+// checkClaudeUserSecureStorageSetting refuses a user settings env that names the
+// credential directory. Claude Code applies it over the launcher's
+// CLAUDE_SECURESTORAGE_CONFIG_DIR, and an empty value selects the ordinary global
+// login, so a launch that keeps one account would follow another store.
+func checkClaudeUserSecureStorageSetting(ctx context.Context, home string) error {
+	file := filepath.Join(home, "settings.json")
+	data, err := readClaudeAuthSettings(ctx, file, claudeAuthShared)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	unreadable := errf(constants.ExitUnsafeRefused, "cannot check Claude authentication overrides in %s", file)
+	if err != nil {
+		return unreadable
+	}
+	rawEnv, found, err := patch.GetPointerJSONC(data, "/env")
+	var values map[string]json.RawMessage
+	if err != nil || (found && json.Unmarshal(rawEnv, &values) != nil) {
+		return unreadable
+	}
+	if _, present := values[claudeadapter.EnvSecureStorageDir]; present {
+		return errf(constants.ExitUnsafeRefused, "remove %s from the env in %s; Claude would use another credential store than this account's",
+			claudeadapter.EnvSecureStorageDir, file)
+	}
+	return nil
 }
 
 type claudeAuthSettingsMode int

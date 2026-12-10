@@ -194,7 +194,8 @@ After official sign-in, Claude Code can save the provider's user and
 organization IDs and granted scopes beside the credential in
 `claudeAiOauth`. `ParseOAuthCredentialAttribution` reads those fields from
 the bare or wrapped payload. Account quota history requires them to verify
-continuity across captures. See [Quota history](DATA-MODEL.md#quota-history)
+continuity across captures. Named global re-login also uses those IDs
+to check the exact credential and profile it would capture. See [Quota history](DATA-MODEL.md#quota-history)
 and the [isolated sign-in trials](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches).
 The live provider and Keychain storage remain separate checks.
 

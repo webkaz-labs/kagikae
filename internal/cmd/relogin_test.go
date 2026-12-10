@@ -315,9 +315,13 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 		name                          string
 		credentialUser, credentialOrg string
 		misbound, continued           bool
+		wantRefusal                   bool
+		dropProfile, staleSavedOwner  bool
 	}{
 		{name: "verified same registration", credentialUser: "main-uuid", credentialOrg: "org-1", continued: true},
-		{name: "another credential despite the cached profile", credentialUser: "side-uuid", credentialOrg: "org-2"},
+		{name: "another credential despite the cached profile", credentialUser: "side-uuid", credentialOrg: "org-2", wantRefusal: true},
+		{name: "another credential without a live profile", credentialUser: "side-uuid", credentialOrg: "org-2", dropProfile: true, wantRefusal: true},
+		{name: "correct credential repairs earlier capture without a live profile", credentialUser: "main-uuid", credentialOrg: "org-1", dropProfile: true, staleSavedOwner: true},
 		{name: "predecessor with a different account's credential reference", credentialUser: "main-uuid", credentialOrg: "org-1", misbound: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -344,7 +348,12 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := be.Set(t.Context(), artifact.SecretRef, []byte(claudeLineageCredential(false, "main-uuid", "org-1"))); err != nil {
+			oldUser, oldOrg := "main-uuid", "org-1"
+			if tc.staleSavedOwner {
+				oldUser, oldOrg = "side-uuid", "org-2"
+			}
+			storedCredential := claudeLineageCredential(false, oldUser, oldOrg)
+			if err := be.Set(t.Context(), artifact.SecretRef, []byte(storedCredential)); err != nil {
 				t.Fatal(err)
 			}
 			credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
@@ -361,20 +370,64 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 				t.Fatal(err)
 			}
 			stubOrdinaryClaudeReadback(t, "fixture-owner")
+			loginUser, loginOrg, loginToken := tc.credentialUser, tc.credentialOrg, refreshedToken
 			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-				ids := fmt.Sprintf(`,"accountUuid":%q,"organizationUuid":%q`, tc.credentialUser, tc.credentialOrg)
+				ids := fmt.Sprintf(`,"accountUuid":%q,"organizationUuid":%q`, loginUser, loginOrg)
 				writeFile(t, credFile, fmt.Sprintf(`{"claudeAiOauth":{"scopes":["user:inference","user:profile","user:sessions:claude_code"],"accessToken":%q,"refreshToken":"rt-continued",`+
 					`"expiresAt":%d,"refreshTokenExpiresAt":%d,"subscriptionType":"max"%s}}`,
-					refreshedToken, time.Now().Add(2*time.Hour).UnixMilli(), time.Now().Add(27*24*time.Hour).UnixMilli(), ids))
+					loginToken, time.Now().Add(2*time.Hour).UnixMilli(), time.Now().Add(27*24*time.Hour).UnixMilli(), ids))
+				if tc.dropProfile {
+					writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), "{}")
+				}
 				return 0, nil
 			})
+			args := []string{"claude", "main", "--scope", constants.ReloginScopeGlobal}
+			if tc.wantRefusal {
+				args = append(args, "--json")
+			}
 			code, out, stderr := captureBoth(t, func() int {
-				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal})
+				return CmdRelogin(t.Context(), args)
 			})
+			if tc.wantRefusal {
+				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+				if !strings.Contains(out, constants.ReloginReasonOwnershipMismatch) {
+					t.Fatalf("unexpected re-login failure: %s", out)
+				}
+				current, _, err := account.Load(dir)
+				if err != nil || !current.CapturedAt.Equal(replaced.CapturedAt) {
+					t.Fatal("a mismatched sign-in changed the registration")
+				}
+				if saved, ok := storedPayload(t.Context(), be, current, primary); !ok || string(saved) != storedCredential {
+					t.Fatal("a mismatched sign-in changed the saved credential")
+				}
+				for _, private := range []string{mainToken, refreshedToken, "side-uuid", "org-2"} {
+					if strings.Contains(out+stderr, private) {
+						t.Fatal("the refusal exposed a credential or provider identifier")
+					}
+				}
+				live := readFile(t, credFile)
+				if !strings.Contains(live, mainToken) || strings.Contains(live, refreshedToken) {
+					t.Fatal("a mismatched sign-in did not restore the previous login")
+				}
+				return
+			}
 			mustExit(t, constants.ExitOK, code, out+stderr)
 			current, _, err := account.Load(dir)
 			if err != nil || !current.CapturedAt.After(replaced.CapturedAt) {
 				t.Fatalf("the re-login did not capture a new generation: %+v %v", current, err)
+			}
+			if tc.dropProfile {
+				loginUser, loginOrg, loginToken = "side-uuid", "org-2", "fixture-foreign-login"
+				code, out, stderr = captureBoth(t, func() int {
+					return CmdRelogin(t.Context(), append(args, "--json"))
+				})
+				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+				live := readFile(t, credFile)
+				if !strings.Contains(out, constants.ReloginReasonOwnershipMismatch) ||
+					!strings.Contains(live, refreshedToken) || strings.Contains(live, loginToken) ||
+					!strings.Contains(live, "main-uuid") || strings.Contains(live, "side-uuid") {
+					t.Fatal("a second re-login without a live profile must reject the foreign account and restore the previous credential")
+				}
 			}
 			app.Now = func() time.Time { return time.Now() }
 			report, err := app.quotaAccountHistory(constants.ToolClaude, "main")

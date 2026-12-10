@@ -39,9 +39,13 @@ stage 3 of the docs scan, filed below.
    the mapped Chrome handoff and the client’s next request. For Codex, verify
    the authorized official daemon route and direct resume separately. Keep
    store writes, selection and session adoption distinct in the shared operation
-   reports.
-3. Validate remaining [launch candidate](PRODUCT.md#quota-candidates-for-the-next-launch)
-   cases. The CLI and Native use shared candidate evidence, and the
+   reports. Confirm that launch routes sharing a verified store show one
+   sign-in deadline and that independent deadlines are available in details.
+3. Keep attributed quota history through a verified re-login and confirm that
+   a different account or organization under the same label starts a separate
+   history. Compare the chart and forecast before and after renewal. Check the
+   remaining [launch candidate cases](PRODUCT.md#quota-candidates-for-the-next-launch).
+   The CLI and Native use shared candidate evidence, and the
    [even-use detail guide](../desktop/DESIGN.md#even-use-guide-in-quota-details)
    uses the recorded period. Verify a fresh weekly-only Codex reading
    alongside a reading that reports both windows.

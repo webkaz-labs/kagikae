@@ -296,8 +296,10 @@ re-login or changing the account selection.
   Show stale, missing, elapsed, unsupported and rejected results distinctly.
   A new attributable observation advances the observation time. Forecasts use
   eligible past measurements from the same account, verified login scope and
-  reset period. Replaying a measurement adds no point. After a reset, elapsed
-  values remain historical.
+  reset period. A verified re-login of the same account and organization keeps
+  eligible earlier observations with their original sources and times. Reuse
+  requires the same quota scope and a compatible reset period. Replaying a
+  measurement adds no point. After a reset, elapsed values remain historical.
 
 Native account details overlay a dotted even-use guide on the recorded history
 of a verified quota period. This reference is available without a forecast.
@@ -362,6 +364,10 @@ Native chart uses the CLI's projection.
   job with Overview closed, coalesce work, and give each eligible account a
   turn. Preserve the account selection and ongoing sessions during renewal.
   If silent verification is unavailable, offer the explicit browser flow.
+  Show one sign-in deadline for an account whose launch routes share a
+  verified store. Show separate stores and their deadlines in the details when
+  independent logins are required. Present credential save and confirmed
+  session adoption as separate stages in the operation result.
 - Make `kae relogin` and the overview action choose the effective account and
   store when they are unambiguous. An explicit account targets that account.
   Present the target before a change when the caller must choose among several

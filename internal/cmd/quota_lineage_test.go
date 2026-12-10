@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,12 +13,24 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-// Only an identity record naming the replaced registration's user and
-// organization continues its quota history.
-func TestClaudeQuotaContinuationRequiresTheSameUserAndOrganization(t *testing.T) {
+// Only an identity record fetched during the login and naming the replaced
+// registration's user and organization continues its quota history. An
+// unchanged digest from a stale profile proves nothing.
+func TestClaudeQuotaContinuationRequiresAFreshProfileOfTheSameRegistration(t *testing.T) {
 	now := time.Date(2026, 6, 20, 0, 0, 0, 0, time.UTC)
-	own := claudeOAuthAccount("main-uuid", "main-uuid@example.com")
-	withoutOrganization := `{"accountUuid":"main-uuid","emailAddress":"main-uuid@example.com"}`
+	loginStarted, backedUp := now.Add(-10*time.Minute), now.Add(-20*time.Minute)
+	profile := func(user, org string, fetchedAt time.Time) string {
+		record := fmt.Sprintf(`{"accountUuid":%q,"emailAddress":"main-uuid@example.com"`, user)
+		if org != "" {
+			record += fmt.Sprintf(`,"organizationUuid":%q`, org)
+		}
+		if !fetchedAt.IsZero() {
+			record += fmt.Sprintf(`,"profileFetchedAt":%d`, fetchedAt.UnixMilli())
+		}
+		return record + "}"
+	}
+	stale := profile("main-uuid", "org-1", backedUp)
+	fresh := now.Add(-5 * time.Minute)
 	registration := func(record string) account.Account {
 		return account.Account{
 			Tool: constants.ToolClaude, Name: "main", CapturedAt: now.Add(-time.Hour),
@@ -31,21 +44,25 @@ func TestClaudeQuotaContinuationRequiresTheSameUserAndOrganization(t *testing.T)
 		captured   string
 		want       bool
 	}{
-		{name: "same user and organization", replaced: registration(own), captured: own, want: true},
-		{name: "another organization", replaced: registration(own), captured: `{"accountUuid":"main-uuid","emailAddress":"main-uuid@example.com","organizationUuid":"org-2"}`},
-		{name: "another user with the same email", replaced: registration(own), captured: claudeOAuthAccount("side-uuid", "main-uuid@example.com")},
-		{name: "no organization on either side", replaced: registration(withoutOrganization), captured: withoutOrganization},
-		{name: "no identity record", replaced: registration(own), captured: ""},
-		{name: "no recorded digest", replaced: account.Account{Tool: constants.ToolClaude, Name: "main", CapturedAt: now.Add(-time.Hour)}, captured: own},
-		{name: "another registration name", registered: "side", replaced: registration(own), captured: own},
-		{name: "future capture", replaced: func() account.Account { a := registration(own); a.CapturedAt = now.Add(time.Hour); return a }(), captured: own},
+		{name: "verified same registration", replaced: registration(stale), captured: profile("main-uuid", "org-1", fresh), want: true},
+		{name: "unchanged stale profile", replaced: registration(stale), captured: stale},
+		{name: "profile fetched before the login started", replaced: registration(stale), captured: profile("main-uuid", "org-1", loginStarted.Add(-time.Minute))},
+		{name: "profile without a fetch time", replaced: registration(stale), captured: profile("main-uuid", "org-1", time.Time{})},
+		{name: "fresh profile of another organization", replaced: registration(stale), captured: profile("main-uuid", "org-2", fresh)},
+		{name: "fresh profile of another user with the same email", replaced: registration(stale), captured: profile("side-uuid", "org-1", fresh)},
+		{name: "no organization on either side", replaced: registration(profile("main-uuid", "", backedUp)), captured: profile("main-uuid", "", fresh)},
+		{name: "no identity record", replaced: registration(stale), captured: ""},
+		{name: "no recorded digest", replaced: account.Account{Tool: constants.ToolClaude, Name: "main", CapturedAt: now.Add(-time.Hour)}, captured: profile("main-uuid", "org-1", fresh)},
+		{name: "another registration name", registered: "side", replaced: registration(stale), captured: profile("main-uuid", "org-1", fresh)},
+		{name: "future capture", replaced: func() account.Account { a := registration(stale); a.CapturedAt = now.Add(time.Hour); return a }(), captured: profile("main-uuid", "org-1", fresh)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			name := "main"
 			if tc.registered != "" {
 				name = tc.registered
 			}
-			if got := claudeQuotaContinuation(tc.replaced, name, now).continues([]byte(tc.captured)); got != tc.want {
+			continuation := claudeQuotaContinuation(tc.replaced, name, []byte(stale), loginStarted, now)
+			if got := continuation.continues([]byte(tc.captured)); got != tc.want {
 				t.Fatalf("continues = %v, want %v", got, tc.want)
 			}
 		})
@@ -62,7 +79,7 @@ func TestClaudeQuotaContinuationBoundsTheLineage(t *testing.T) {
 		// The first is unobservable: its successor is older than two weeks.
 		QuotaLineage: []time.Time{now.Add(-20 * day), now.Add(-15 * day), now.Add(-10 * day)},
 	}
-	got := claudeQuotaContinuation(replaced, "main", now)
+	got := claudeQuotaContinuation(replaced, "main", nil, now, now)
 	if want := []time.Time{now.Add(-15 * day), now.Add(-10 * day), now.Add(-day)}; got == nil || !slices.Equal(got.lineage, want) {
 		t.Fatalf("lineage = %+v, want %v", got, want)
 	}
@@ -70,7 +87,7 @@ func TestClaudeQuotaContinuationBoundsTheLineage(t *testing.T) {
 	for i := range 40 {
 		replaced.QuotaLineage = append(replaced.QuotaLineage, now.Add(-2*day+time.Duration(i)*time.Minute))
 	}
-	if got := claudeQuotaContinuation(replaced, "main", now); len(got.lineage) != quotaLineageMax || !got.lineage[quotaLineageMax-1].Equal(replaced.CapturedAt) {
+	if got := claudeQuotaContinuation(replaced, "main", nil, now, now); len(got.lineage) != quotaLineageMax || !got.lineage[quotaLineageMax-1].Equal(replaced.CapturedAt) {
 		t.Fatalf("lineage = %d entries", len(got.lineage))
 	}
 }

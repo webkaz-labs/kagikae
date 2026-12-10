@@ -350,6 +350,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if reviewed {
 		reportOperationStage(ctx, ordinaryClaudeLoginDispatched)
 	}
+	loginStarted := app.Now().UTC()
 	loginExit, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
 	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
@@ -488,10 +489,11 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			explicitName)), nil, message{}
 	}
 
-	if req.namedGlobalClaude {
+	if req.namedGlobalClaude && claudeSignInProfileBound {
 		// Under the tool lock, the registration this capture replaces.
 		if registered, err := app.readAccountMetadata(ctx, tool, accountName); err == nil {
-			plan.continueQuota = claudeQuotaContinuation(registered, accountName, app.Now().UTC())
+			plan.continueQuota = claudeQuotaContinuation(registered, accountName,
+				app.backedUpClaudeProfile(ctx, be, meta, plan), loginStarted, app.Now().UTC())
 		}
 	}
 	if reviewedValues != nil {
@@ -561,6 +563,20 @@ func (app *App) restoreUnverifiedReviewedClaudeLogin(ctx context.Context, be sec
 	return errf(constants.ExitUnsafeRefused,
 		"Claude did not confirm the signed-in account as %s/%s. Nothing was captured and the previous login was restored from backup %s.",
 		plan.Tool, plan.Account, meta.ID).withReason(reason)
+}
+
+// backedUpClaudeProfile is the Claude profile record the login's backup holds,
+// or nil.
+func (app *App) backedUpClaudeProfile(ctx context.Context, be secret.Backend, meta backup.Meta, plan toolPlan) []byte {
+	rec, recorded := backupRecord(meta, plan.Tool, claude.OAuthIdentityArtifact)
+	if !recorded || !rec.Present {
+		return nil
+	}
+	value, err := storedValue(ctx, be, rec.SecretRef, true, false, func() error { return os.ErrNotExist })
+	if err != nil {
+		return nil
+	}
+	return value.Data
 }
 
 // restoreChangedLoginIdentity restores only an identity record that now names

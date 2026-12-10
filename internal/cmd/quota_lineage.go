@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -12,6 +13,18 @@ import (
 // first; retention already makes them unobservable after two weeks.
 const quotaLineageMax = 16
 
+// claudeSignInProfileBound is the remaining necessary condition for recording
+// quota lineage. It may become true only after acceptance shows that the
+// official sign-in kae runs writes /oauthAccount from the profile it fetched
+// with the replacement credential, and leaves the record unchanged when that
+// fetch fails. Until then a captured profile proves nothing: the sign-in can
+// succeed with a refused profile request and leave the earlier cache, and a
+// token refresh by another Claude process renews profileFetchedAt without
+// rewriting the user or email (docs/ADAPTERS.md § Live auth locations). No
+// route records quota lineage while it is false (docs/DATA-MODEL.md
+// § Quota history).
+var claudeSignInProfileBound = false
+
 // quotaContinuation lets a named ordinary Claude relogin continue the quota
 // history of the registration it replaces. Each capture keeps its own
 // generation: history samples are never rewritten and the request scope,
@@ -19,12 +32,16 @@ const quotaLineageMax = 16
 type quotaContinuation struct {
 	digest  string
 	lineage []time.Time
+	// The captured profile must have been fetched after both of these: the
+	// pre-login record's fetch time and the official login's start.
+	fetchedAfter time.Time
 }
 
-// claudeQuotaContinuation reads the replaced registration. It returns nil when
-// that registration cannot be compared: another tool or name, no recorded
-// identity digest, or an unknown or future capture time.
-func claudeQuotaContinuation(replaced account.Account, name string, now time.Time) *quotaContinuation {
+// claudeQuotaContinuation reads the replaced registration, the profile record
+// backed up before the login and the login's start. It returns nil when that
+// registration cannot be compared: another tool or name, no recorded identity
+// digest, or an unknown or future capture time.
+func claudeQuotaContinuation(replaced account.Account, name string, backedUpProfile []byte, loginStarted, now time.Time) *quotaContinuation {
 	if replaced.Tool != constants.ToolClaude || replaced.Name != name || replaced.ClaudeIdentityDigest == "" ||
 		replaced.CapturedAt.IsZero() || replaced.CapturedAt.After(now) {
 		return nil
@@ -47,18 +64,37 @@ func claudeQuotaContinuation(replaced account.Account, name string, now time.Tim
 	if len(lineage) > quotaLineageMax {
 		lineage = lineage[len(lineage)-quotaLineageMax:]
 	}
-	return &quotaContinuation{digest: replaced.ClaudeIdentityDigest, lineage: lineage}
+	fetchedAfter := loginStarted
+	if before, ok := claudeProfileFetchedAt(backedUpProfile); ok && before.After(fetchedAfter) {
+		fetchedAfter = before
+	}
+	return &quotaContinuation{digest: replaced.ClaudeIdentityDigest, lineage: lineage, fetchedAfter: fetchedAfter}
 }
 
-// continues reports whether the captured Claude identity record names the
-// replaced registration's user and organization. A record without either
+// continues reports whether the captured Claude identity record was fetched
+// during this login and names the replaced registration's user and
+// organization. A record without either, or one left from before the login,
 // proves nothing.
 func (c *quotaContinuation) continues(identityRecord []byte) bool {
-	if c == nil {
+	if c == nil || c.fetchedAfter.IsZero() {
 		return false
 	}
+	fetchedAt, ok := claudeProfileFetchedAt(identityRecord)
 	identity := claudeadapter.ParseOAuthAccountIdentity(identityRecord)
-	return identity.User != "" && identity.Organization != "" && identity.Digest == c.digest
+	return ok && fetchedAt.After(c.fetchedAfter) &&
+		identity.User != "" && identity.Organization != "" && identity.Digest == c.digest
+}
+
+// claudeProfileFetchedAt reads the profile record's fetch time in Unix
+// milliseconds.
+func claudeProfileFetchedAt(record []byte) (time.Time, bool) {
+	var profile struct {
+		FetchedAt *int64 `json:"profileFetchedAt"`
+	}
+	if json.Unmarshal(record, &profile) != nil || profile.FetchedAt == nil || *profile.FetchedAt <= 0 {
+		return time.Time{}, false
+	}
+	return time.UnixMilli(*profile.FetchedAt).UTC(), true
 }
 
 // quotaHistoryLineage returns the recorded earlier generations that strictly

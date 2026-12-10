@@ -310,14 +310,25 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 	const refreshedToken = "sk-ant-oat01-CONTINUED-ffff"
 	for _, tc := range []struct {
-		name      string
-		unproven  bool
-		continued bool
+		name string
+		// The sign-in rewrites /oauthAccount with this user and organization
+		// and a fetch time during the login; empty leaves the record as it was.
+		profileUser, profileOrg string
+		unbound                 bool
+		unproven                bool
+		refused                 bool
+		continued               bool
 	}{
-		{name: "same user and organization", continued: true},
-		{name: "registration without an identity digest", unproven: true},
+		{name: "verified same registration", profileUser: "main-uuid", profileOrg: "org-1", continued: true},
+		{name: "unchanged stale profile"},
+		{name: "fresh profile of another organization", profileUser: "main-uuid", profileOrg: "org-2", refused: true},
+		{name: "fresh profile while the sign-in binding is unproven", profileUser: "main-uuid", profileOrg: "org-1", unbound: true},
+		{name: "registration without an identity digest", profileUser: "main-uuid", profileOrg: "org-1", unproven: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			bound := claudeSignInProfileBound
+			claudeSignInProfileBound = !tc.unbound
+			t.Cleanup(func() { claudeSignInProfileBound = bound })
 			app := overlayTestApp(t)
 			isolateProcessEnv(t, app)
 			writeConfigFile(t, app, namedClaudeReloginConfig)
@@ -336,6 +347,14 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 			}
 			credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 			writeFile(t, credFile, strings.Replace(readFile(t, credFile), `"claudeAiOauth":{`, `"claudeAiOauth":{"scopes":["user:inference"],`, 1))
+			identityFile := filepath.Join(app.Env.Home, ".claude.json")
+			profile := func(user, org string, fetchedAt time.Time) string {
+				return fmt.Sprintf(`{"oauthAccount":{"accountUuid":%q,"emailAddress":"main-uuid@example.com","organizationUuid":%q,"profileFetchedAt":%d},"projects":{}}`,
+					user, org, fetchedAt.UnixMilli())
+			}
+			// The live record before the login: the registration's identity,
+			// fetched before the login started.
+			writeFile(t, identityFile, profile("main-uuid", "org-1", time.Now().Add(-time.Hour)))
 			// Observations of the replaced capture, before the re-login.
 			start := time.Now().UTC().Add(-time.Hour)
 			reset := start.Add(3 * time.Hour)
@@ -352,11 +371,21 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 				writeFile(t, credFile, fmt.Sprintf(`{"claudeAiOauth":{"scopes":["user:inference"],"accessToken":%q,"refreshToken":"rt-continued",`+
 					`"expiresAt":%d,"refreshTokenExpiresAt":%d,"subscriptionType":"max"}}`,
 					refreshedToken, time.Now().Add(2*time.Hour).UnixMilli(), time.Now().Add(27*24*time.Hour).UnixMilli()))
+				if tc.profileUser != "" {
+					writeFile(t, identityFile, profile(tc.profileUser, tc.profileOrg, time.Now().Add(time.Second)))
+				}
 				return 0, nil
 			})
 			code, out, stderr := captureBoth(t, func() int {
 				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal})
 			})
+			if tc.refused {
+				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+				if current, _, err := account.Load(dir); err != nil || !current.CapturedAt.Equal(replaced.CapturedAt) || len(current.QuotaLineage) != 0 {
+					t.Fatalf("a refused re-login changed the registration: %+v %v", current, err)
+				}
+				return
+			}
 			mustExit(t, constants.ExitOK, code, out+stderr)
 			current, _, err := account.Load(dir)
 			if err != nil || !current.CapturedAt.After(replaced.CapturedAt) {

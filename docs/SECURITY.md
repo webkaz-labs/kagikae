@@ -418,8 +418,10 @@ Listings and regular watches with local usage replay this quota for the same cap
 retain still-open windows as stale after ten minutes, up to the seven-day
 receipt limit. The watch replays windows for display, and candidate advice
 can also use the [recorded permission](DATA-MODEL.md#state) of the same
-capture. Login results stay in memory. The receipt contributes no forecast
-history.
+capture. Login results stay in memory. A replayed receipt contributes no
+forecast history. The regular watch records each response it accepts from this
+route once in quota history, marked as App Server evidence
+([DATA-MODEL.md](DATA-MODEL.md#quota-history)), without another request.
 The ordinary listing uses the same file checks described below when the
 App Server route could not send a quota request and the saved access token
 has expired. Before a listing or watch sends the saved GET, it verifies the

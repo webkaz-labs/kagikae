@@ -3701,8 +3701,12 @@ that route cannot begin a quota request, eligible saved-login or file routes
 can still run in the same pass. Listings and watch leave time for later
 accounts within the shared server-probe deadline. An App Server request
 consumes the account's cooldown. A failed response reports `request_failed`
-with any usable previous data. App Server responses contribute no forecast
-sample.
+with any usable previous data. Each response this exchange accepts adds one
+forecast sample at its client receipt time. It forms a series separate from
+the saved-login and file GETs, so neither route resets, extends or seeds the
+other. Replays, failed or clock-reversed exchanges and later projections of the
+same response add no sample. Such a projection, including a stdin refresh,
+keeps that response's forecasts for windows that have not reset.
 Regular `quota watch --include-local-usage` and account listings replay those
 windows for the same capture. Ordinary listings can also query an eligible
 App Server under [the listing rules](#subscription-windows-in-listings).
@@ -3942,8 +3946,9 @@ the reset countdown.
 `kae quota history [--json]` reads retained statistics; it does not request usage
 or make a forecast by itself. Its schema and retention are in
 [DATA-MODEL.md](DATA-MODEL.md) § Quota history. After a restart, only the newest
-same-generation, same-window, same-reset chain with gaps of at most 20 minutes
-can seed a forecast, and only after a new provider response. Longer gaps and
+same-generation, same-source, same-window, same-reset chain with gaps of at most
+20 minutes can seed a forecast, and only after a new provider response from that
+source. A Codex App Server chain seeds only the App Server series. Longer gaps and
 resets warm up from new responses. The human summary counts samples excluded
 from restart forecasts, including records without an account-generation
 marker and Claude records without a verified saved-login GET source.

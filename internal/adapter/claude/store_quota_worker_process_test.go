@@ -278,7 +278,7 @@ type storeCallerResult struct {
 func storeCallerProcess(root string) int {
 	r := fakeStoreRoot(root)
 	storeQuotaWorkerArgs = []string{"-test.run=^$"}
-	storeQuotaWorkerExtraEnv = []string{storeWorkerProcessEnv + "=1", storeWorkerTeardownEnv + "=" + r.path(storeFixtureTeardown)}
+	storeQuotaWorkerExtraEnv = r.workerEnv()
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		_, _ = io.Copy(io.Discard, os.Stdin)
@@ -296,6 +296,12 @@ func storeCallerProcess(root string) int {
 	raw, _ := json.Marshal(result)
 	_ = os.WriteFile(r.path("caller-result"), raw, 0o600)
 	return 0
+}
+
+// workerEnv is the detached worker's test environment: it serves the worker
+// and ends on this fixture's teardown marker.
+func (r fakeStoreRoot) workerEnv() []string {
+	return []string{storeWorkerProcessEnv + "=1", storeWorkerTeardownEnv + "=" + r.path(storeFixtureTeardown)}
 }
 
 func readFakeStore(r fakeStoreRoot, deadline time.Duration) (StoreQuota, error) {
@@ -319,7 +325,13 @@ func readFakeStoreContext(ctx context.Context, r fakeStoreRoot) (StoreQuota, err
 	if err != nil {
 		return StoreQuota{}, err
 	}
-	env := adapter.Env{Home: r.path("home"), GOOS: "darwin", Getenv: func(string) string { return "" }}
+	// The worker makes its work directory below TMPDIR, inside the fixture.
+	env := adapter.Env{Home: r.path("home"), GOOS: "darwin", Getenv: func(key string) string {
+		if key == "TMPDIR" {
+			return r.path("tmp")
+		}
+		return ""
+	}}
 	leases := StoreQuotaLeases{Dir: r.path("locks"), Account: "main", Native: account, Reader: reader}
 	return Claude{}.ReadStoreQuota(ctx, env, r.path("bin/claude"), work, r.path("store"), leases)
 }
@@ -331,7 +343,7 @@ func newFakeStoreRoot(t *testing.T, mode string) fakeStoreRoot {
 		t.Fatal(err)
 	}
 	r := fakeStoreRoot(dir)
-	for _, sub := range []string{"bin", "home", "store", "locks"} {
+	for _, sub := range []string{"bin", "home", "store", "locks", "tmp"} {
 		if err := os.Mkdir(r.path(sub), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -509,7 +521,7 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 
 	// The next read uses the renewed fictional login.
 	_ = os.WriteFile(r.path("mode"), []byte("plain"), 0o600)
-	storeQuotaWorkerArgs, storeQuotaWorkerExtraEnv = []string{"-test.run=^$"}, []string{storeWorkerProcessEnv + "=1"}
+	storeQuotaWorkerArgs, storeQuotaWorkerExtraEnv = []string{"-test.run=^$"}, r.workerEnv()
 	t.Cleanup(func() { storeQuotaWorkerArgs, storeQuotaWorkerExtraEnv = []string{StoreQuotaWorkerCommand}, nil })
 	next, err := readFakeStore(r, 15*time.Second)
 	if err != nil || len(next.Windows) != 2 || next.Windows[0].UsedPercent != 2 || next.IdentityDigest != OAuthIdentityDigest([]byte(fakeAccount)) {

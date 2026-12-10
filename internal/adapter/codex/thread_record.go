@@ -63,6 +63,7 @@ func (l *threadRecordLookup) walk(dir string, depth int) adapter.SavedRecordStat
 			}
 			return true
 		}
+		// The visit stops at the first match, so found is final once true.
 		found = entry.Type().IsRegular() && strings.HasPrefix(name, "rollout-") && strings.HasSuffix(name, l.suffix)
 		return !found
 	})

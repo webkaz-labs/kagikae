@@ -75,16 +75,16 @@ func resumeRecordApp(t *testing.T, tool string, tc resumeRecordCase) *App {
 	return app
 }
 
-func mkdirAll(t *testing.T, dir string) {
+func mustMkdirAll(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func symlink(t *testing.T, target, link string) {
+func mustSymlink(t *testing.T, target, link string) {
 	t.Helper()
-	mkdirAll(t, filepath.Dir(link))
+	mustMkdirAll(t, filepath.Dir(link))
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestRunResumePreviewReportsClaudeRecord(t *testing.T) {
 		{
 			name: "not a regular file", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordUnknown,
 			setup: func(t *testing.T, app *App) {
-				mkdirAll(t, filepath.Join(shared(app), project, id+".jsonl"))
+				mustMkdirAll(t, filepath.Join(shared(app), project, id+".jsonl"))
 			},
 		},
 		{
@@ -152,7 +152,7 @@ func TestRunResumePreviewReportsClaudeRecord(t *testing.T) {
 			setup: func(t *testing.T, app *App) {
 				// The launch removes the link, so the shared record is not read.
 				writeResumeRecord(t, filepath.Join(shared(app), project, id+".jsonl"))
-				symlink(t, shared(app), filepath.Join(accountHome(app), "projects"))
+				mustSymlink(t, shared(app), filepath.Join(accountHome(app), "projects"))
 			},
 		},
 		{
@@ -160,7 +160,7 @@ func TestRunResumePreviewReportsClaudeRecord(t *testing.T) {
 			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
 			setup: func(t *testing.T, app *App) {
 				writeResumeRecord(t, filepath.Join(shared(app), project, id+".jsonl"))
-				mkdirAll(t, filepath.Join(accountHome(app), "projects"))
+				mustMkdirAll(t, filepath.Join(accountHome(app), "projects"))
 			},
 		},
 		{
@@ -168,7 +168,7 @@ func TestRunResumePreviewReportsClaudeRecord(t *testing.T) {
 			store: constants.RunConversationStoreShared, record: constants.RunConversationRecordPresent,
 			setup: func(t *testing.T, app *App) {
 				writeResumeRecord(t, filepath.Join(shared(app), project, id+".jsonl"))
-				symlink(t, shared(app), filepath.Join(accountHome(app), "projects"))
+				mustSymlink(t, shared(app), filepath.Join(accountHome(app), "projects"))
 			},
 		},
 		{
@@ -230,7 +230,7 @@ func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
 			setup: func(t *testing.T, app *App) {
 				writeResumeRecord(t, filepath.Join(shared(app), rollout))
-				symlink(t, filepath.Join(shared(app), "sessions"), filepath.Join(app.codexSharedRunHome("side"), "sessions"))
+				mustSymlink(t, filepath.Join(shared(app), "sessions"), filepath.Join(app.codexSharedRunHome("side"), "sessions"))
 			},
 		},
 		{

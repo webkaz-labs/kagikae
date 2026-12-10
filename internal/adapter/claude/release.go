@@ -9,7 +9,8 @@ import (
 // minimumClaudeRelease is the oldest Claude Code release whose renewal,
 // browser login and managed-store quota behaviour kae verified in confined
 // trials (docs/ADAPTERS.md § Verified Upstream Versions). Later releases are
-// accepted; kae doctor's upstream_version check covers their drift.
+// accepted without a trial. upstream_version stays silent on patch releases,
+// so a later 2.1.x release has no drift signal besides VerifiedOn's age.
 var minimumClaudeRelease = [...]uint64{2, 1, 339}
 
 // supportsClaudeRelease reports whether release, a bare major.minor.patch, is

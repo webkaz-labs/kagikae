@@ -1772,12 +1772,20 @@ Before it reads the grant, a non-preview renewal waits up to 5 seconds
 while Claude Code's `.oauth_refresh.lock` or its `.owner` record in the
 selected configuration directory exists and was touched within the last
 minute, the age after which the client itself treats the lock as abandoned.
+Unlike the quota reader, which treats either entry as pending at any age,
+renewal applies that age so an owner record left by an abnormal exit cannot
+block it indefinitely.
 Kae never takes or removes either entry. A grant that another client
 extended meanwhile is then not due. A lock still held after the wait, or
 one that appears before the reservation, reports retry-later without a
-reservation. The refresh-grant `auth login` does not take that lock
-(static reading of 2.1.332 and 2.1.337), so a client renewal that starts
-after the reservation is not excluded.
+reservation. One that appears after the reservation but before the exchange
+also reports retry-later: the attempt sent no grant, so it removes its own
+reservation first and keeps it only when that removal fails, reporting
+`managed_refresh_unconfirmed`. The refresh-grant `auth login` neither takes
+that lock nor waits for it (static reading of 2.1.332 and 2.1.337; on
+2026-12-10 a confined stock 2.1.339 run with a fictional file store and a
+loopback provider exchanged and saved while a fixture held the lock), so a
+client renewal that starts after the last check is not excluded.
 The candidate refuses a file fallback. Its durable reservation follows the
 [canonical data root](DATA-MODEL.md#directory-layout-xdg) and survives
 ambiguous exchange outcomes.
@@ -2127,19 +2135,20 @@ the version check already covers the case where something actually changed; this
 one exists for the case where nothing did, and a warning that fires while the
 answer is still right is the kind users learn to scroll past.
 
+The parser takes the leftmost `<major>.<minor>.<patch>` triple of stdout, which
+reads all of the shapes above; `TestParseUpstreamVersion` pins the real outputs so
+a new shape cannot silently start reporting the wrong version.
+
 **Claude minimum release.** Claude's managed renewal, browser login and
 managed-store quota read accept Claude Code 2.1.339 or later instead of
 exact releases. The confined 2.1.339 trials in
 [ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
 and the [browser opener check](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
-are the evidence for that floor. A later
-release is accepted without its own trial; `upstream_version` above is the
-drift signal for it. Raising the floor needs a confined trial of the new
+are the evidence for that floor. A later release is accepted without its own
+trial. `upstream_version` stays silent on patch releases and Claude Code
+advances by patch, so a later 2.1.x release has no drift signal besides the
+`VerifiedOn` age. Raising the floor needs a confined trial of the new
 release for each of those paths.
-
-The parser takes the leftmost `<major>.<minor>.<patch>` triple of stdout, which
-reads all of the shapes above; `TestParseUpstreamVersion` pins the real outputs so
-a new shape cannot silently start reporting the wrong version.
 
 **cursor is deliberately exempt.** Its date version parses as a triple, so the
 comparison reads the *month* as the minor: the first build of any new month is

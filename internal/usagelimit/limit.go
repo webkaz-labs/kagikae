@@ -98,6 +98,10 @@ func ParsePercent(data []byte) (float64, bool) {
 	return *used, true
 }
 
+// NotStarted reports a window the provider has not opened yet: no usage and no
+// reset time. It counts as fully remaining rather than as a missing reset.
+func NotStarted(used float64, reset time.Time) bool { return used == 0 && reset.IsZero() }
+
 // ResetElapsed reports whether the window has a known reset at or before now.
 func (w Window) ResetElapsed(now time.Time) bool {
 	return !w.ResetsAt.IsZero() && !w.ResetsAt.After(now)

@@ -7,6 +7,14 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
+// clearResets gives every sample an unknown reset, as a window without one.
+func clearResets(s []Sample) time.Time {
+	for i := range s {
+		s[i].Window.ResetsAt = time.Time{}
+	}
+	return s[len(s)-1].At
+}
+
 func TestEstimateConditionalPace(t *testing.T) {
 	start := time.Date(2026, 6, 11, 1, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
@@ -29,6 +37,8 @@ func TestEstimateConditionalPace(t *testing.T) {
 			}
 			return s[2].At
 		}},
+		{"not-started", []float64{0, 0, 0}, constants.ForecastFlat, clearResets},
+		{"not-started-warmup", []float64{0}, constants.ForecastInsufficientHistory, clearResets},
 		{"reset", []float64{10, 20, 30}, constants.ForecastResetContinuityUnknown, func(s []Sample) time.Time {
 			s[2].Window.ResetsAt = s[2].Window.ResetsAt.Add(time.Second)
 			return s[2].At

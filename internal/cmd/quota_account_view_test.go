@@ -374,8 +374,8 @@ func TestQuotaAccountViewPickPolicy(t *testing.T) {
 		{"unknown", 0, 0, time.Time{}, reset, reset, "", 0, constants.QuotaUnknown, 0, "unknown"},
 		{"future", 0, 0, now.Add(time.Second), reset, reset, "", 0, constants.QuotaUnknown, 0, "unknown"},
 		{"elapsed", 0, 0, now, reset, now, "", 0, constants.QuotaAvailable, 0, "missing_required_window"},
-		{"no-weekly-reset", 0, 0, now, reset, time.Time{}, "", 0, constants.QuotaAvailable, 0, "missing_reset"},
-		{"no-short-reset", 0, 0, now, time.Time{}, reset, "", 0, constants.QuotaAvailable, 0, "missing_reset"},
+		{"no-weekly-reset", 0, 10, now, reset, time.Time{}, "", 0, constants.QuotaAvailable, 0, "missing_reset"},
+		{"no-short-reset", 10, 0, now, time.Time{}, reset, "", 0, constants.QuotaAvailable, 0, "missing_reset"},
 		{"wrong-duration", 0, 0, now, reset, reset, "", 300, constants.QuotaAvailable, 0, "invalid_required_window"},
 		{"exhausted", 100, 0, now, reset, reset, "", 0, constants.QuotaAvailable, 0, "exhausted"},
 	}

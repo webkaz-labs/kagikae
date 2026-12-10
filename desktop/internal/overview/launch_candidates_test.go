@@ -53,7 +53,14 @@ func TestLaunchAdviceWatchLifecycle(t *testing.T) {
 	if app.Accounts[0].currentLaunchAdvice(testNow) == nil {
 		t.Fatal("native rejected the producer's applicable weekly window")
 	}
+	// The 2026-12-11 acceptance shape: a five-hour window at 0% without a reset has not started.
+	notStarted := strings.Replace(candidate, `"used_percent":20,"remaining_percent":80,"resets_at":"2026-11-16T09:00:15Z"`, `"used_percent":0,"remaining_percent":100`, 1)
+	app.applyQuota(decode(notStarted))
+	if app.Accounts[0].currentLaunchAdvice(testNow) == nil {
+		t.Fatal("native rejected a five-hour window that has not started")
+	}
 	for _, bad := range []string{
+		strings.Replace(candidate, `,"resets_at":"2026-11-16T09:00:15Z"}`, "}", 1),
 		strings.Replace(candidate, `"used_percent":20,"remaining_percent":80`, `"used_percent":100,"remaining_percent":0`, 1),
 		strings.Replace(candidate, `"remaining_percent":80`, `"remaining_percent":100`, 1),
 		strings.Replace(candidate, `"min_remaining_percent":50`, `"min_remaining_percent":25`, 1),

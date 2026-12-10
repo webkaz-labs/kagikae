@@ -614,6 +614,17 @@ func TestForecastPanelExplainsEmptyOutlook(t *testing.T) {
 			},
 		},
 		{
+			name:     "five-hour window that has not started is flat",
+			want:     "forecast_flat",
+			japanese: true,
+			setup: func(t *testing.T, a *App) {
+				responseWithForecast("flat")(t, a)
+				row := &a.Accounts[0]
+				row.Usage.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: 0}}
+				row.Forecasts = []Forecast{{ID: "five_hour", Minutes: 300, State: "flat", Basis: "client_response"}}
+			},
+		},
+		{
 			name: "two current windows have different reasons",
 			want: "forecastEmpty",
 			setup: func(t *testing.T, a *App) {

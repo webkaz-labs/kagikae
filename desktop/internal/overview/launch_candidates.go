@@ -132,7 +132,9 @@ func (r *launchAdvice) valid(tool string, evaluated time.Time) bool {
 				if w.ID != id {
 					continue
 				}
-				if matched || w.ResetsAt.Before(r.ValidUntil) || *w.Remaining < *r.MinRemaining || id == r.Limiting && *w.Remaining != *r.MinRemaining {
+				// A window at 0% without a reset has not started and sets no deadline.
+				notStarted := *w.Used == 0 && w.ResetsAt.IsZero()
+				if matched || !notStarted && w.ResetsAt.Before(r.ValidUntil) || *w.Remaining < *r.MinRemaining || id == r.Limiting && *w.Remaining != *r.MinRemaining {
 					return false
 				}
 				matched = true

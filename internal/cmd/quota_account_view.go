@@ -349,7 +349,7 @@ func (row quotaAccountView) pickDecision(tool string, now time.Time) quotaPickFi
 		}
 	}
 	for _, window := range required {
-		if window.ResetsAt.IsZero() {
+		if window.ResetsAt.IsZero() && !usagelimit.NotStarted(window.UsedPercent, window.ResetsAt) {
 			decision.Reason, decision.LimitingWindow = constants.QuotaPickMissingReset, window.ID
 			return decision
 		}
@@ -360,7 +360,7 @@ func (row quotaAccountView) pickDecision(tool string, now time.Time) quotaPickFi
 		decision.validUntil = deadline
 	}
 	for _, window := range required {
-		if window.ResetsAt.Before(decision.validUntil) {
+		if !window.ResetsAt.IsZero() && window.ResetsAt.Before(decision.validUntil) {
 			decision.validUntil = window.ResetsAt
 		}
 		if window.RemainingPercent < decision.MinRemainingPercent || decision.LimitingWindow == "" {

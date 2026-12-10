@@ -115,6 +115,16 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 		status:    constants.QuotaPickNoEligibleAccount,
 		evaluated: early,
 	}, {
+		// The 2026-12-11 acceptance shape: a five-hour window at 0% without a
+		// reset has not started and counts as fully remaining.
+		name: "five-hour window not started",
+		rows: []row{
+			{"main", "", []window{five(0, time.Time{}), seven(99, later)}, constants.QuotaPickLowerHeadroom, both, constants.UsageWindowSevenDay, time.Time{}},
+			{"side", "", []window{five(46, early), seven(25, later)}, constants.QuotaPickLowerHeadroom, both, constants.UsageWindowFiveHour, time.Time{}},
+			{"zeta", "", []window{five(0, time.Time{}), seven(0, time.Time{})}, constants.QuotaPickSelected, both, constants.UsageWindowFiveHour, time.Time{}},
+		},
+		status: constants.QuotaPickSelected,
+	}, {
 		name: "eligible account beside an exhausted one",
 		rows: []row{
 			{"main", "", []window{five(100, late), seven(30, later)}, constants.QuotaPickExhausted, both, constants.UsageWindowFiveHour, late},
@@ -163,7 +173,7 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 					cli := pick.Explanations[i]
 					if candidate.Reason != cli.Reason || candidate.LimitingWindow != cli.LimitingWindow ||
 						candidate.RecheckAt != cli.RecheckAt || !slices.Equal(candidate.RequiredWindows, cli.RequiredWindows) ||
-						candidate.Eligible != (cli.MinRemainingPercent > 0) {
+						candidate.Eligible != (cli.MinRemainingPercent > 0) || candidate.Eligible && !candidate.ValidUntil.After(now) {
 						t.Errorf("watch advice for %s diverged from the pick: %+v", candidate.Account, candidate)
 					}
 				}

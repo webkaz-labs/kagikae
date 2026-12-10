@@ -154,7 +154,7 @@ func EstimateWithResetRange(samples []Sample, now time.Time, tolerance time.Dura
 		f.State = constants.ForecastReached
 		return f
 	}
-	if w.ResetsAt.IsZero() {
+	if w.ResetsAt.IsZero() && !NotStarted(w.UsedPercent, w.ResetsAt) {
 		f.State = constants.ForecastMissingReset
 		return f
 	}

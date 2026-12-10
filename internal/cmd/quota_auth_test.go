@@ -252,7 +252,9 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 		{name: "rollback before tick completion withholds future cache replay without opt-in", savedReading: true, rollbackRead: 4},
 		{name: "rollback between admission and response withholds cached receipt", optIn: "1", savedReading: true, rollbackRead: 5, rollbackWithinReceipt: true},
 		{name: "local-only watch", optIn: "1", localOnly: true},
-		{name: "provider gap refresh omits the scheduled reason", optIn: "1", gaps: true, wantReason: true},
+		// The projection repeats no saved-credential read, so the watch carries
+		// the scheduled row's diagnosis (docs/CLI.md § Watch stream).
+		{name: "provider gap refresh carries the scheduled reason", optIn: "1", gaps: true, wantReason: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			values := map[string]string{env: tc.optIn, constants.QuotaRefreshProjectionEnv: "1"}
@@ -360,7 +362,7 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 					t.Fatalf("invalid snapshot: %s (%v)", line, err)
 				}
 				published := report.Phase != constants.QuotaPhaseBaseline && !report.RefreshProjection
-				want := tc.wantReason && published
+				want := tc.wantReason && (published || tc.gaps && report.RefreshProjection)
 				row := report.Accounts[0]
 				if (row.UnavailableReason == reason) != want || want && (row.State != constants.QuotaUnavailable ||
 					row.QuotaGeneration != accountGeneration(capturedAt) || row.RequestAuthentication != "" ||

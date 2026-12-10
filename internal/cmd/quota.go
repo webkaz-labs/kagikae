@@ -349,18 +349,28 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		return report, nil
 	}
 	var project func() (quotaSnapshot, error)
+	// scheduled is the last complete scheduled snapshot, before publication.
+	var scheduled quotaSnapshot
+	carryDiagnosis := normalOverview && opts.Format == formatJSON
 	if refresh != nil {
 		collector.owners = new(sharedUsageOwners)
 		collector.retained = map[toolAccount]quotaSampledRow{}
 		project = func() (quotaSnapshot, error) {
 			if mode.includeLocalUsage && app.Env.Getenv(constants.QuotaRefreshGapsEnv) == "1" {
-				return collect(true, nil)
+				report, err := collect(true, nil)
+				if err == nil && carryDiagnosis {
+					carryScheduledDiagnosis(scheduled, &report)
+				}
+				return report, err
 			}
 			report, err := app.projectQuotaSnapshot(ctx, collector.owners, collector)
 			if err == nil && collector.managedCodexReadings != nil {
 				collector.projectManagedCodexRefresh(&report)
 			}
 			if err == nil {
+				if carryDiagnosis {
+					carryScheduledDiagnosis(scheduled, &report)
+				}
 				display.apply(&report, history.Samples, true)
 				if collector.reportLaunchCandidates {
 					collector.projectLaunchCandidates(&report, app.Now().UTC())
@@ -370,7 +380,11 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		}
 	}
 	return runQuotaStream(ctx, opts, ticks, refresh, project, app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1", func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
-		return collect(false, publish)
+		report, err := collect(false, publish)
+		if err == nil && report.Phase == constants.QuotaPhaseComplete {
+			scheduled = report
+		}
+		return report, err
 	})
 }
 

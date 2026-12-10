@@ -249,10 +249,10 @@ func checkWatchContractRow(t *testing.T, a *App, row Account, w watchContractRow
 		} else if !u.Observation.hasResponseBy(now) || !u.Observation.At.Equal(w.response) {
 			fail("observation %+v, want a response at %v", u.Observation, w.response)
 		}
-		// The CLI's deadlines equal what the app derives from the same reading.
-		basis := u.displayObservationTime()
-		if !u.FreshUntil.Equal(basis.Add(readingFreshness)) || !u.DisplayFreshUntil.Equal(basis.Add(u.displayFreshness())) {
-			fail("deadlines fresh=%v display=%v, want %v and %v", u.FreshUntil, u.DisplayFreshUntil, basis.Add(readingFreshness), basis.Add(u.displayFreshness()))
+		// The app reads the CLI's deadlines: ten minutes and an hour after the
+		// reading for these provider responses and replays.
+		if !u.FreshUntil.Equal(w.observedAt.Add(10*time.Minute)) || !u.DisplayFreshUntil.Equal(w.observedAt.Add(time.Hour)) {
+			fail("deadlines fresh=%v display=%v for a reading at %v", u.FreshUntil, u.DisplayFreshUntil, w.observedAt)
 		}
 	}
 	if len(row.Forecasts) != len(w.forecasts) {

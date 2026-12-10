@@ -61,10 +61,10 @@ func firstPoint(record map[string]any) map[string]any {
 func contractRow() Account {
 	return Account{
 		Tool: "claude", Name: "main", QuotaGeneration: quotaRecordTime{contractGeneration},
-		Usage: &Reading{Source: "cache", ObservedAt: testNow.Add(-2 * time.Minute), Windows: []Window{
+		Usage: withCLIDeadlines(&Reading{Source: "cache", ObservedAt: testNow.Add(-2 * time.Minute), Windows: []Window{
 			{ID: "five_hour", Minutes: 300, Used: 51.5, ResetsAt: contractShortReset},
 			{ID: "seven_day", Minutes: 10080, Used: 30, ResetsAt: contractWeekReset},
-		}},
+		}}, testNow),
 	}
 }
 

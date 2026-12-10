@@ -20,10 +20,10 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 		return true
 	}
 	reading := row.Usage
-	observedAt := reading.displayObservationTime()
-	if (a.live && reading != nil && observedAt.IsZero()) || readingTooOld(observedAt, now) || now.Before(observedAt) {
+	if reading != nil && !reading.freshAt(now) {
 		return true
 	}
+	observedAt := reading.displayObservationTime()
 	if !reading.hasElapsedReset(now) {
 		return false
 	}
@@ -38,11 +38,10 @@ func (a *App) readingStale(row Account, now time.Time) bool {
 // A recorded deadline can stay legible while refresh and forecasts continue to
 // use their original freshness rules.
 func (a *App) displayWindowStale(row Account, w Window, now time.Time) bool {
-	observedAt := row.Usage.displayObservationTime()
-	if !w.ResetsAt.After(now) || observedAt.IsZero() || observedAt.After(now) {
+	if !w.ResetsAt.After(now) || row.Usage == nil || row.Usage.DisplayFreshUntil.IsZero() {
 		return a.readingStale(row, now)
 	}
-	return a.quotaReadingHeld(row) || now.Sub(observedAt) >= row.Usage.displayFreshness()
+	return a.quotaReadingHeld(row) || !row.Usage.displayFreshAt(now)
 }
 
 func (a *App) displayReadingStale(row Account, windows []Window, now time.Time) bool {

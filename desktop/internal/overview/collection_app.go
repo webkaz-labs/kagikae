@@ -407,11 +407,10 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		return delay
 	}
 	if reading := a.currentSharedClaudeQuota(now); reading != nil {
-		if untilStale := reading.ObservedAt.Add(readingFreshness).Sub(now); untilStale > 0 {
-			delay = min(delay, untilStale)
-		}
-		if untilStale := reading.displayObservationTime().Add(quotaDisplayFreshness).Sub(now); untilStale > 0 {
-			delay = min(delay, untilStale)
+		for _, deadline := range [...]time.Time{reading.FreshUntil, reading.DisplayFreshUntil} {
+			if untilStale := deadline.Sub(now); untilStale > 0 {
+				delay = min(delay, untilStale)
+			}
 		}
 		for _, w := range reading.Windows {
 			if untilReset := w.ResetsAt.Sub(now); untilReset > 0 {
@@ -432,7 +431,7 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		}
 		if row.LiveFileStatus == quotaLiveFileSampled {
 			if at := a.quotaAuthenticationAt(row, now); !at.IsZero() {
-				delay = min(delay, at.Add(readingFreshness).Sub(now))
+				delay = min(delay, at.Add(responseFreshness).Sub(now))
 			}
 		}
 		for _, period := range row.rememberedPeriods {
@@ -449,8 +448,8 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 		if fallback := row.openStatuslinePeriod(now); fallback != nil {
 			for _, deadline := range [...]time.Time{
 				fallback.Window.ResetsAt,
-				fallback.ObservedAt.Add(readingFreshness),
-				fallback.ObservedAt.Add(quotaDisplayFreshness),
+				fallback.FreshUntil,
+				fallback.DisplayFreshUntil,
 			} {
 				if until := deadline.Sub(now); until > 0 {
 					delay = min(delay, until)
@@ -462,14 +461,12 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 				delay = min(delay, untilReset)
 			}
 		}
-		if freshnessAt := row.Usage.displayObservationTime(); !freshnessAt.IsZero() {
-			if untilDisplayStale := freshnessAt.Add(row.Usage.displayFreshness()).Sub(now); untilDisplayStale > 0 {
-				delay = min(delay, untilDisplayStale)
-			}
-			untilStale := freshnessAt.Add(readingFreshness).Sub(now)
-			if untilStale > 0 && untilStale < delay && !a.readingStale(row, now) && len(currentWindows(row, now)) > 0 {
-				delay = untilStale
-			}
+		if untilDisplayStale := row.Usage.DisplayFreshUntil.Sub(now); untilDisplayStale > 0 {
+			delay = min(delay, untilDisplayStale)
+		}
+		untilStale := row.Usage.FreshUntil.Sub(now)
+		if untilStale > 0 && untilStale < delay && !a.readingStale(row, now) && len(currentWindows(row, now)) > 0 {
+			delay = untilStale
 		}
 		for _, w := range row.Usage.Windows {
 			if untilReset := w.ResetsAt.Sub(now); untilReset > 0 {

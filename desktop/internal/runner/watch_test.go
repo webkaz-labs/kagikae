@@ -78,7 +78,7 @@ func TestMain(m *testing.M) {
 		if os.Getenv("KAE_CLAUDE_LOGIN_OBSERVATION") != deadlineMode {
 			os.Exit(3)
 		}
-		if !slices.Equal(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" || os.Getenv("KAE_QUOTA_APP_SERVER_RECEIPT") != "1" ||
+		if !slices.Equal(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" || os.Getenv("KAE_QUOTA_APP_SERVER_RECEIPT") != "1" || os.Getenv("KAE_QUOTA_FRESHNESS") != "1" ||
 			os.Getenv("KAE_QUOTA_OVERVIEW_HISTORY") != "1" ||
 			os.Getenv("KAE_CLAUDE_STATUSLINE_LINEAGE") != "1" || os.Getenv("KAE_CLAUDE_PREVIOUS_VERIFIED") != "1" ||
 			os.Getenv("KAE_CLAUDE_STATUSLINE_HISTORY") != "1" {
@@ -168,7 +168,8 @@ func TestMain(m *testing.M) {
 			os.Exit(3)
 		}
 		if !reflect.DeepEqual(os.Args[1:], args) || os.Getenv("KAE_LOCAL_USAGE_RECORDED_AT") != "1" ||
-			(slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage")) != (os.Getenv("KAE_QUOTA_APP_SERVER_RECEIPT") == "1") {
+			(slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage")) != (os.Getenv("KAE_QUOTA_APP_SERVER_RECEIPT") == "1") ||
+			(slices.Contains(args, "--local-only") || slices.Contains(args, "--include-local-usage")) != (os.Getenv("KAE_QUOTA_FRESHNESS") == "1") {
 			os.Exit(3)
 		}
 		signals := make(chan os.Signal, 1)
@@ -260,6 +261,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_QUOTA_MANAGED_CODEX_FILE", "1")
 	t.Setenv("KAE_QUOTA_MANAGED_CODEX_SERVER", "1")
 	t.Setenv("KAE_QUOTA_APP_SERVER_RECEIPT", "1")
+	t.Setenv("KAE_QUOTA_FRESHNESS", "1")
 	t.Setenv("KAE_QUOTA_SAVED_CREDENTIAL_REASON", "inherited")
 	t.Setenv("KAE_QUOTA_CLAUDE_STORE_REASON", "inherited")
 	t.Setenv("KAE_QUOTA_CLAUDE_REVISION_REASON", "inherited")

@@ -332,7 +332,7 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcqu
 	for i := range rows {
 		row := &rows[i]
 		old := previous[row.key()]
-		if old.QuotaObservedAt.IsZero() || now.Before(old.QuotaObservedAt) || readingTooOld(old.QuotaObservedAt, now) ||
+		if old.QuotaObservedAt.IsZero() || now.Before(old.QuotaObservedAt) || responseTooOld(old.QuotaObservedAt, now) ||
 			old.QuotaState == "credential_changed" || old.QuotaState == "clock_reversed" ||
 			!sameAccountRegistration(old, *row) ||
 			!old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) ||
@@ -371,10 +371,10 @@ func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcqu
 		// measurement stale; its reset bounds were checked against the listing.
 		staleReading := stale(old, now)
 		if newer {
-			staleReading = readingTooOld(old.Usage.ObservedAt, now)
+			staleReading = !old.Usage.freshAt(now)
 		}
 		if onlyAcquisitionFailure || !old.ReloginBy.Equal(row.ReloginBy) || !matchingSelection[row.Tool] || old.Usage != nil &&
-			(staleReading || now.Before(old.Usage.ObservedAt) || readingTooOld(old.Usage.recordedAt(), now) || a.preSwitchUsage(old)) {
+			(staleReading || now.Before(old.Usage.ObservedAt) || a.preSwitchUsage(old)) {
 			continue
 		}
 		row.Usage = old.Usage

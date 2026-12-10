@@ -301,7 +301,7 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	if err := a.ConfigureCollection(c, prefs); err != nil {
 		t.Fatal(err)
 	}
-	reading := &Reading{Source: "cache", ObservedAt: testNow, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(time.Hour)}}}
+	reading := withCLIDeadlines(&Reading{Source: "cache", ObservedAt: testNow, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(time.Hour)}}}, testNow)
 	a.Accounts = []Account{{Tool: "codex", Name: "main", Usage: reading}, {Tool: "codex", Name: "side", Usage: cloneReading(reading)}}
 	a.accountObservedAt = testNow
 	a.foregroundAttempt = testNow
@@ -310,6 +310,7 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	}
 	futureReading := a.Accounts[1].Usage
 	futureReading.ObservedAt = testNow.Add(2 * time.Minute)
+	withCLIDeadlines(futureReading, testNow)
 	shared := cloneReading(futureReading)
 	shared.Source = "local"
 	a.sharedClaudeUsage = shared
@@ -388,6 +389,7 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	}
 	fresh := cloneReading(reading)
 	fresh.ObservedAt = testNow.Add(30 * time.Second)
+	withCLIDeadlines(fresh, fresh.ObservedAt)
 	list.Accounts[0].Usage = fresh
 	a.Now = func() time.Time { return fresh.ObservedAt }
 	a.ActivateOverview()
@@ -401,6 +403,7 @@ func TestSwitchCollectionStoppedChoiceAndReverseExclusion(t *testing.T) {
 	withNewRecord := a.Accounts[1]
 	withNewRecord.Usage = cloneReading(fileTimeOnly)
 	withNewRecord.Usage.Observation.RecordedAt = quotaRecordTime{fileTimeOnly.ObservedAt}
+	withCLIDeadlines(withNewRecord.Usage, fileTimeOnly.ObservedAt)
 	if a.readingStale(withNewRecord, fileTimeOnly.ObservedAt) {
 		t.Fatal("an unchanged file time blocked a new precise record")
 	}

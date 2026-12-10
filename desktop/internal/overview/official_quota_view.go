@@ -153,7 +153,7 @@ func (a *App) officialQuotaResult(c *ui.Context, check *officialQuotaCheck, now 
 	}
 	t := c.Theme()
 	result := check.result
-	freshUntil := result.ReceivedAt.Add(readingFreshness)
+	freshUntil := result.ReceivedAt.Add(responseFreshness)
 	expiresAt := func(window Window) time.Time {
 		if !window.ResetsAt.IsZero() && window.ResetsAt.Before(freshUntil) {
 			return window.ResetsAt

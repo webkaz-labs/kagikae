@@ -431,9 +431,9 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 			binary := filepath.Join(root, "kae")
 			generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
 			used := 16.0
-			reading := &Reading{Source: "cache", ObservedAt: testNow, Windows: []Window{
+			reading := withCLIDeadlines(&Reading{Source: "cache", ObservedAt: testNow, Windows: []Window{
 				{ID: "five_hour", Used: used, Minutes: 300, ResetsAt: testNow.Add(time.Hour)},
-			}}
+			}}, testNow)
 			cachedGeneration := generation
 			if tc.differentGeneration {
 				cachedGeneration.Time = cachedGeneration.Add(time.Minute)

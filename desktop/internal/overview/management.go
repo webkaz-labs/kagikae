@@ -962,7 +962,7 @@ func (a *App) quotaAuthenticationAt(row Account, now time.Time) time.Time {
 	}
 	at := row.quotaResponseAt(now)
 	if row.LiveFileStatus == quotaLiveFileSampled &&
-		(a.collectionState != "collecting" || a.quotaReadingHeld(row) || readingTooOld(at, now) ||
+		(a.collectionState != "collecting" || a.quotaReadingHeld(row) || responseTooOld(at, now) ||
 			a.accountPartial || a.accountInventory.watchConflict || a.accountInventory.status != "") {
 		return time.Time{}
 	}

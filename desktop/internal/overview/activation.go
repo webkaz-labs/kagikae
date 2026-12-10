@@ -124,11 +124,10 @@ func (a *App) overviewNeedsRead(now time.Time) bool {
 }
 
 func (a *App) needsReadingRefresh(row Account, now time.Time) bool {
-	if row.Usage == nil || row.Usage.ObservedAt.IsZero() || now.Before(row.Usage.ObservedAt) ||
-		a.preSwitchUsage(row) || stale(row, now) || readingTooOld(row.Usage.recordedAt(), now) {
+	if row.Usage == nil || a.preSwitchUsage(row) || stale(row, now) {
 		return true
 	}
-	if f := row.statuslinePeriod(); f != nil && (f.PriorCallback || readingTooOld(f.ObservedAt, now) ||
+	if f := row.statuslinePeriod(); f != nil && (f.PriorCallback || !f.freshAt(now) ||
 		f.Window.resetElapsed(now)) {
 		return true
 	}

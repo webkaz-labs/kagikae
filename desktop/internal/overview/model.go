@@ -114,10 +114,12 @@ func (a Account) key() string { return a.Tool + "/" + a.Name }
 
 func demo(now time.Time) []Account {
 	read := func(age time.Duration, short, long float64) *Reading {
-		return &Reading{Source: "cache", ObservedAt: now.Add(-age), Windows: []Window{
+		// The fictional readings carry the deadlines the CLI would publish.
+		observed := now.Add(-age)
+		return &Reading{Source: "cache", ObservedAt: observed, Windows: []Window{
 			{ID: "five_hour", Used: short, Minutes: 300, ResetsAt: now.Add(2*time.Hour + 13*time.Minute)},
 			{ID: "seven_day", Used: long, Minutes: 10080, ResetsAt: now.Add(3*24*time.Hour + 4*time.Hour)},
-		}}
+		}, FreshUntil: observed.Add(10 * time.Minute), DisplayFreshUntil: observed.Add(time.Hour)}
 	}
 	claude := &cliSelection{target: switchTarget{Tool: "claude", Account: "main"}, known: true}
 	codex := &cliSelection{target: switchTarget{Tool: "codex", Account: "main"}, known: true}
@@ -322,25 +324,47 @@ func (r *Reading) validateRecordTime(tool string, latest time.Time) {
 	}
 }
 
-const (
-	readingFreshness      = 10 * time.Minute
-	quotaDisplayFreshness = time.Hour
-)
+// testFixtureDeadlines lets the tests publish the CLI's deadlines on decoded
+// fixtures written without them. It is nil in the app, which takes deadlines
+// from the CLI alone.
+var testFixtureDeadlines func(*Reading)
 
-func (r *Reading) displayFreshness() time.Duration {
-	if r.Source == "app_server" || r.PreviousVerified || r.Observation != nil && !r.Observation.AppServerReceivedAt.IsZero() {
-		return readingFreshness
+func (r *Reading) fixtureDeadlines() {
+	if r != nil && testFixtureDeadlines != nil {
+		testFixtureDeadlines(r)
 	}
-	return quotaDisplayFreshness
 }
 
-func readingTooOld(observedAt, now time.Time) bool {
-	return !observedAt.IsZero() && now.Sub(observedAt) >= readingFreshness
+// freshAt reports whether the CLI's recheck deadline is still ahead. The CLI
+// owns reading freshness (docs/CLI.md § Quota freshness deadlines); a reading
+// without a deadline is due.
+func (r *Reading) freshAt(now time.Time) bool { return r != nil && now.Before(r.FreshUntil) }
+
+// displayFreshAt reports whether a window with a future recorded reset may
+// still be shown as current.
+func (r *Reading) displayFreshAt(now time.Time) bool {
+	return r != nil && now.Before(r.DisplayFreshUntil)
+}
+
+func (f *statuslineFallback) freshAt(now time.Time) bool { return f != nil && now.Before(f.FreshUntil) }
+
+func (f *statuslineFallback) displayFreshAt(now time.Time) bool {
+	return f != nil && now.Before(f.DisplayFreshUntil)
+}
+
+// responseFreshness ages evidence the CLI does not date with a freshness
+// deadline: a request-authentication response, a provider receipt that covers
+// a shared file, a watch snapshot kept across a later listing, and the
+// standalone default-login check.
+const responseFreshness = 10 * time.Minute
+
+func responseTooOld(at, now time.Time) bool {
+	return !at.IsZero() && now.Sub(at) >= responseFreshness
 }
 
 // A reset still prompts revalidation even if a different window remains current.
 func stale(a Account, now time.Time) bool {
-	return a.Usage != nil && (readingTooOld(a.Usage.ObservedAt, now) || a.Usage.hasElapsedReset(now))
+	return a.Usage != nil && (!a.Usage.freshAt(now) || a.Usage.hasElapsedReset(now))
 }
 
 func (r *Reading) hasElapsedReset(now time.Time) bool {

@@ -234,17 +234,12 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 		if reading.Source != "app_server" {
 			evidenceTime = a.text("clientResponseTime") + " " + observation.At.Local().Format(layout)
 		}
-		if observation.At.Before(at) {
-			at = observation.At
-		}
 	}
 
-	if reading.ObservedAt.Before(at) {
-		at = reading.ObservedAt
-	}
-	recheckAt := at.Add(readingFreshness)
-	readDue := readingTooOld(at, now)
-	displayUntil := at.Add(reading.displayFreshness())
+	// The CLI's deadlines time the recheck and the previous-reading mark.
+	recheckAt := reading.FreshUntil
+	readDue := !reading.freshAt(now)
+	displayUntil := reading.DisplayFreshUntil
 	overviewRefreshing := a.replacingOverview() || a.watchRefreshPending
 	previous := a.failed || row.QuotaState == "request_failed" || overviewRefreshing || preSwitch || !displayUntil.After(now)
 	staleDescription := label + " · " + a.text("stale") + " · " + evidenceTime
@@ -279,10 +274,10 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 			local := f.localAccount(row)
 			w, ok = menuBarQuotaWindow(local.Usage.Windows, id, now)
 			ok = ok && !a.preSwitchUsage(local)
-			periodDue = readingTooOld(f.ObservedAt, now)
-			periodPrevious = a.failed || overviewRefreshing || now.Sub(f.ObservedAt) >= quotaDisplayFreshness
+			periodDue = !f.freshAt(now)
+			periodPrevious = a.failed || overviewRefreshing || !f.displayFreshAt(now)
 			source = " · " + a.text("sourceLocal") + " · " + a.fullResetTime(f.ObservedAt)
-			for _, deadline := range []time.Time{f.ObservedAt.Add(readingFreshness), f.ObservedAt.Add(quotaDisplayFreshness)} {
+			for _, deadline := range []time.Time{f.FreshUntil, f.DisplayFreshUntil} {
 				if deadline.After(now) && (status.NextChange.IsZero() || deadline.Before(status.NextChange)) {
 					status.NextChange = deadline
 				}

@@ -153,6 +153,7 @@ func TestLocalLimitEventsRequireFreshEvidenceAndKnownReset(t *testing.T) {
 				Windows:     []Window{{ID: "seven_day", Minutes: 10080, Used: 100, ResetsAt: now.Add(time.Hour)}},
 			}
 			tc.edit(a, r, &r.Windows[0])
+			withCLIDeadlines(r, now)
 			a.Accounts = []Account{{Tool: "codex", Name: "main", Usage: r}}
 			got := a.limitEvents(now)
 			if tc.want && (len(got) != 1 || got[0].eta != 0 || got[0].window.ID != "seven_day") || !tc.want && len(got) != 0 {
@@ -174,7 +175,7 @@ func TestDefaultOutlookShowsRecordedLocalLimitWithoutAnEstimate(t *testing.T) {
 			{ID: "seven_day", Minutes: 10080, Used: 0, ResetsAt: testNow},
 		},
 	}
-	a.Accounts = []Account{{Tool: "codex", Name: "main", QuotaState: "request_failed", Usage: reading}}
+	a.Accounts = withAccountDeadlines([]Account{{Tool: "codex", Name: "main", QuotaState: "request_failed", Usage: reading}}, testNow)
 	a.toggleForecast()
 	view := ui.NewTester(a.View, 360, 500)
 	view.Frame()
@@ -345,7 +346,7 @@ func testOutlookResetDate(t *testing.T, localOnly bool, availability, reached st
 		reading.Source = "local"
 		reading.Observation = &Observation{Delivery: "local_file", TimeBasis: "unknown"}
 	}
-	a.Accounts = []Account{{Tool: "codex", Name: "main", QuotaState: "sampled", QuotaObservedAt: observed, Usage: reading}}
+	a.Accounts = withAccountDeadlines([]Account{{Tool: "codex", Name: "main", QuotaState: "sampled", QuotaObservedAt: observed, Usage: reading}}, now)
 	tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{
 		Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true},
 	})
@@ -413,7 +414,7 @@ func TestLocalOutlookDistinguishesMissingReadingsFromNoKnownReset(t *testing.T) 
 					Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: tc.used}},
 				}
 			}
-			a.Accounts = []Account{row}
+			a.Accounts = withAccountDeadlines([]Account{row}, testNow)
 			tt := ui.NewTester(a.View, 360, 500)
 			if err := tt.Click(a.text("forecastOverview")); err != nil {
 				t.Fatal(err)
@@ -742,6 +743,7 @@ func TestClaudeReplayDetailShowsOriginalProviderReceipt(t *testing.T) {
 			},
 		},
 	}
+	withCLIDeadlines(row.Usage, testNow)
 	a.Accounts = []Account{row}
 	view := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, testNow, true) }, 450, 500)
 	point, found := view.AccessByRole(ui.RoleHeading, "5h · 70% left")

@@ -450,6 +450,7 @@ func TestMenuBarQuotaDisplayAgeAndRecheck(t *testing.T) {
 	reading.ObservedAt = observed
 	reading.Windows[0].ResetsAt = observed.Add(90 * time.Minute)
 	reading.Windows = append(reading.Windows, Window{ID: "seven_day", Minutes: 10080, Used: 62})
+	withCLIDeadlines(reading, observed)
 	for _, tc := range []struct {
 		name                               string
 		age, next                          time.Duration
@@ -468,6 +469,7 @@ func TestMenuBarQuotaDisplayAgeAndRecheck(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.appServerReceipt {
 				reading.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown", AppServerReceivedAt: quotaRecordTime{observed}}
+				withCLIDeadlines(reading, observed)
 			}
 			a.Now = func() time.Time { return observed.Add(tc.age) }
 			var next time.Time
@@ -733,6 +735,7 @@ func menuBarQuotaFixture(t *testing.T, target menuBarQuotaTarget) (*App, time.Ti
 			Windows: []Window{{ID: "seven_day", Used: 0, Minutes: 10080, ResetsAt: now.Add(24 * time.Hour)}},
 		}},
 	}
+	withAccountDeadlines(a.Accounts, now)
 	setFixtureSwitchSelection(a.Accounts, "codex", "main", switchShared)
 	return a, now
 }
@@ -749,6 +752,7 @@ func TestMenuBarQuotaKeepsMeasuredZeroWithoutReset(t *testing.T) {
 		Observation: &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: observed},
 		Windows:     []Window{{ID: "five_hour", Used: 0, Minutes: 300}, weekly},
 	}}}
+	withAccountDeadlines(a.Accounts, now)
 	setFixtureSwitchSelection(a.Accounts, "claude", "side", switchShared)
 	for _, tc := range []struct {
 		name     string

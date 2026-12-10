@@ -305,7 +305,8 @@ func (f *statuslineFallback) localAccount(row Account) Account {
 	return Account{Tool: row.Tool, Name: row.Name, Usage: &Reading{
 		Source: "local", ObservedAt: f.ObservedAt, Windows: []Window{f.Window},
 		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
-		fromWatch:   row.QuotaState != "",
+		FreshUntil:  f.FreshUntil, DisplayFreshUntil: f.DisplayFreshUntil,
+		fromWatch: row.QuotaState != "",
 	}}
 }
 

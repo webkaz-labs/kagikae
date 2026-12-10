@@ -203,10 +203,12 @@ func TestClaudeStatuslineFallbackTakesPriorityOverQuotaHistory(t *testing.T) {
 			}
 			f := a.Accounts[0].Usage.StatuslineFallback
 			f.ObservedAt = testNow.Add(-readingFreshness + 10*time.Second)
+			withCLIDeadlines(a.Accounts[0].Usage, testNow)
 			if delay := a.overviewFrameDelay(testNow); delay != 10*time.Second {
 				t.Fatalf("overview redraw should show when the statusline reading needs refresh: %v", delay)
 			}
 			f.ObservedAt = testNow.Add(-quotaDisplayFreshness + 15*time.Second)
+			withCLIDeadlines(a.Accounts[0].Usage, testNow)
 			if delay := a.overviewFrameDelay(testNow); delay != 15*time.Second {
 				t.Fatalf("overview redraw should follow the statusline observation's display expiry: %v", delay)
 			}
@@ -339,6 +341,7 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 			}
 			if tc.name == "partial local callback" {
 				f.ObservedAt = now.Add(-time.Minute)
+				withCLIDeadlines(row.Usage, now)
 				a.live = true
 				a.Now = func() time.Time { return now }
 				a.Accounts = []Account{row}

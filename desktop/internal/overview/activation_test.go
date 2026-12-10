@@ -384,6 +384,7 @@ func TestOverviewFreshnessUsesActualReading(t *testing.T) {
 			case "old-envelope":
 				a.accountObservedAt = testNow.Add(-10 * time.Minute)
 			}
+			withCLIDeadlines(row.Usage, testNow)
 			needsRead := mode != "fresh" && mode != "claude-zero" && mode != "codex-weekly-only"
 			if got := a.overviewNeedsRead(testNow); got != needsRead {
 				t.Fatalf("account reading: got %t", got)

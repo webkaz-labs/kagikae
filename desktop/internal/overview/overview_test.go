@@ -503,6 +503,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 			row.Usage.Windows = []Window{{ID: "window_360", Minutes: 360, Used: test.used}}
 			if test.old {
 				row.Usage.ObservedAt = testNow.Add(-11 * time.Minute)
+				withCLIDeadlines(row.Usage, testNow)
 			}
 			if test.missing {
 				row.Usage = nil
@@ -559,6 +560,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 				}
 				observed := row.Usage.ObservedAt
 				row.Usage.ObservedAt = testNow
+				withCLIDeadlines(row.Usage, testNow)
 				a.loading = false
 				tt.Frame()
 				fresh := accountDisclosure(t, tt, "claude / main")
@@ -566,6 +568,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 					t.Fatal("fresh reading retained stale status")
 				}
 				row.Usage.ObservedAt = observed
+				withCLIDeadlines(row.Usage, testNow)
 				a.loading = test.loading
 				tt.Frame()
 			}
@@ -644,6 +647,7 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 						row.Usage.ObservedAt = now.Add(-quotaDisplayFreshness)
 						row.QuotaState = "sampled"
 					}
+					withCLIDeadlines(row.Usage, now)
 					row.Usage.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: test.short, ResetsAt: shortReset}, {ID: "seven_day", Minutes: 10080, Used: test.long, ResetsAt: longReset}}
 					if test.unknown {
 						row.Usage.Windows[0].ResetsAt = time.Time{}

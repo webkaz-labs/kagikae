@@ -98,6 +98,7 @@ func TestOverviewCompactResetCountdown(t *testing.T) {
 			a.Accounts = a.Accounts[:1]
 			row := &a.Accounts[0]
 			row.Usage.ObservedAt = testNow
+			withCLIDeadlines(row.Usage, testNow)
 			row.Usage.Windows = []Window{
 				{ID: "five_hour", Minutes: 300, Used: 34},
 				{ID: "seven_day", Minutes: 10080, Used: 62},
@@ -122,6 +123,7 @@ func TestOverviewCompactResetCountdown(t *testing.T) {
 			}
 			row.Active = false
 			row.Usage.ObservedAt = testNow.Add(-readingFreshness)
+			withCLIDeadlines(row.Usage, testNow)
 			tt.Frame()
 			rechecking := accountDisclosure(t, tt, "claude / main")
 			if rechecking.Bounds.H != after.Bounds.H || !a.readingStale(*row, testNow) || tt.HasText(a.text("staleCompact")) ||
@@ -130,6 +132,7 @@ func TestOverviewCompactResetCountdown(t *testing.T) {
 					after.Bounds, rechecking.Bounds, rechecking.Description)
 			}
 			row.Usage.ObservedAt = testNow.Add(-quotaDisplayFreshness)
+			withCLIDeadlines(row.Usage, testNow)
 			tt.Frame()
 			previous := accountDisclosure(t, tt, "claude / main")
 			if previous.Bounds.H != after.Bounds.H || !tt.HasText(tc.short) || !tt.HasText(tc.weekly) ||
@@ -151,6 +154,7 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 		{ID: "five_hour", Minutes: 300, Used: 34},
 		{ID: "seven_day", Minutes: 10080, Used: 62, ResetsAt: testNow.Add(76 * time.Hour)},
 	}
+	withCLIDeadlines(reading, testNow)
 	if !a.displayWindowStale(row, reading.Windows[0], testNow) || a.displayWindowStale(row, reading.Windows[1], testNow) {
 		t.Fatal("a window with no reset must not borrow another window's display allowance")
 	}
@@ -170,6 +174,7 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 	}
 	reading.ObservedAt = testNow.Add(-readingFreshness + 15*time.Second)
 	reading.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown", AppServerReceivedAt: quotaRecordTime{reading.ObservedAt}}
+	withCLIDeadlines(reading, testNow)
 	if got := a.overviewFrameDelay(testNow); got != 15*time.Second {
 		t.Fatalf("frame delay misses the App Server replay boundary after a sibling window elapsed: %v", got)
 	}
@@ -180,6 +185,7 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 	a.failed = false
 	reading.Windows = reading.Windows[1:]
 	reading.ObservedAt = time.Time{}
+	withCLIDeadlines(reading, testNow)
 	if !a.displayWindowStale(row, reading.Windows[0], testNow) {
 		t.Fatal("a reading without an observation time must not appear current")
 	}

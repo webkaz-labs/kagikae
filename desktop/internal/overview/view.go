@@ -300,7 +300,7 @@ func (a *App) overviewSharedClaudeQuota(now time.Time) *Reading {
 		// same periods even if the independent shared file has other values.
 		providerCovers := known && selected.Mode == switchShared && selected.Account == row.Name && !a.accountInventory.watchConflict &&
 			!providerAt.IsZero() && !usage.ObservedAt.IsZero() && !providerAt.Before(usage.ObservedAt) &&
-			!providerAt.After(observedBy) && !readingTooOld(providerAt, now) && !a.quotaReadingHeld(row)
+			!providerAt.After(observedBy) && !responseTooOld(providerAt, now) && !a.quotaReadingHeld(row)
 		if !providerCovers && (!providerAt.IsZero() || !usage.hasLocalQuotaProvenance()) {
 			continue
 		}

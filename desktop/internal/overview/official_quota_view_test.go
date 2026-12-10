@@ -99,9 +99,9 @@ func TestOfficialClaudeQuotaIsFallbackForSelectedAccount(t *testing.T) {
 		t.Error("rendering the overview must not start a provider request")
 		return runner.ReadResult{}, errRead
 	}, func() bool { return true })
-	quota := &Reading{Source: "local", ObservedAt: testNow, Windows: []Window{
+	quota := withCLIDeadlines(&Reading{Source: "local", ObservedAt: testNow, Windows: []Window{
 		{ID: "five_hour", Minutes: 300, Used: 38, ResetsAt: testNow.Add(time.Hour)},
-	}}
+	}}, testNow)
 	a.Accounts = []Account{
 		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared"},
 		{Tool: "claude", Name: "side", GlobalMode: "shared", Usage: quota},
@@ -129,6 +129,7 @@ func TestOfficialClaudeQuotaIsFallbackForSelectedAccount(t *testing.T) {
 		t.Fatal("focus remained on the removed fallback button")
 	}
 	complete.ObservedAt = testNow.Add(-time.Hour)
+	withCLIDeadlines(&complete, testNow)
 	view.Frame()
 	if _, shown := view.Access(action); !shown || view.HasText(a.text("claudeQuota")) {
 		t.Fatal("stale values should keep the compact check available")
@@ -204,7 +205,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 		t.Fatalf("idle icon available=%t, description=%q, focused=%t, texts=%q", available, button.Description, view.Focused(action), view.Texts())
 	}
 
-	local := &Reading{Source: "local", ObservedAt: testNow, Windows: []Window{{ID: "five_hour", Used: 100, ResetsAt: testNow.Add(2 * time.Hour)}}}
+	local := withCLIDeadlines(&Reading{Source: "local", ObservedAt: testNow, Windows: []Window{{ID: "five_hour", Used: 100, ResetsAt: testNow.Add(2 * time.Hour)}}}, testNow)
 	a.sharedClaudeUsage = local
 	a.Accounts = []Account{{Tool: "claude", Name: "main"}}
 	a.chooseFilter("claude")

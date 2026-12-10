@@ -205,6 +205,7 @@ func TestQuotaDetailsSingleRolloutPointRequiresRecordTime(t *testing.T) {
 		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown", RecordedAt: quotaRecordTime{Time: recorded}},
 		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 30, ResetsAt: testNow.Add(time.Hour)}},
 	}}
+	withCLIDeadlines(row.Usage, testNow)
 	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, true) }, 450, 240)
 	const label = "5h · 70% left"
 	heading, ok := view.AccessByRole(ui.RoleHeading, label)
@@ -213,6 +214,7 @@ func TestQuotaDetailsSingleRolloutPointRequiresRecordTime(t *testing.T) {
 		t.Fatalf("rollout observation lost its original recorded time or guide: %+v", heading)
 	}
 	row.Usage.Observation.RecordedAt = quotaRecordTime{}
+	withCLIDeadlines(row.Usage, testNow)
 	view.Frame()
 	heading, ok = view.AccessByRole(ui.RoleHeading, label)
 	if !ok || !strings.Contains(heading.Description, a.text("forecastHistoryOne")) || strings.Contains(heading.Description, guide) {

@@ -342,7 +342,7 @@ func (a *App) reloginOverviewStatus(row Account, savedWarning bool) string {
 			status = a.text("quotaLiveFileAuthCompact")
 		case row.Credential != "":
 			return saved
-		case a.collectionState == "collecting" && !a.failed && !a.accountInventory.watchConflict && !at.IsZero() && !readingTooOld(at, now):
+		case a.collectionState == "collecting" && !a.failed && !a.accountInventory.watchConflict && !at.IsZero() && !responseTooOld(at, now):
 			return a.text("quotaRequestAuthCompact")
 		}
 	}

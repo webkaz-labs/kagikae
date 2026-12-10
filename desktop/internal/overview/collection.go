@@ -190,6 +190,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		if u.ObservedAt.After(v.ObservedAt) {
 			v.SharedClaudeUsage = nil
 		}
+		v.SharedClaudeUsage.fixtureDeadlines()
 	}
 	for i, account := range required.Accounts {
 		decoded := v.Accounts[i]
@@ -313,6 +314,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 				}
 			}
 			u.validateRecordTime(a.Tool, recordTimeLimit)
+			u.fixtureDeadlines()
 		}
 		a.QuotaPreviousPeriods = a.QuotaPreviousPeriods.checked(a.Tool, a.QuotaGeneration.Time, a.Usage, recordTimeLimit)
 		forecastSeen := map[string]bool{}

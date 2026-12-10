@@ -188,7 +188,7 @@ func TestAppServerReceiptEvidence(t *testing.T) {
 				}
 				if strings.HasPrefix(label, a.text("quotaAppServerReceived")) != tc.valid ||
 					reading.Observation.hasResponseBy(snapshot.ObservedAt) || len(reading.Windows) != 1 ||
-					(reading.displayFreshness() == readingFreshness) != tc.valid || !reading.displayObservationTime().Equal(want) {
+					!reading.displayObservationTime().Equal(want) {
 					t.Fatalf("receipt changed reading or new response evidence: %q, %+v", label, reading)
 				}
 			}

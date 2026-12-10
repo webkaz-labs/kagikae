@@ -342,7 +342,8 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 			a.Now = func() time.Time { return now }
 			a.applyQuota(snapshot)
 			row := a.Accounts[0]
-			if stale(row, now) || a.readingStale(row, now) != tc.stale ||
+			// The CLI times a recheck from the record time, as the display does.
+			if stale(row, now) != tc.stale || a.readingStale(row, now) != tc.stale ||
 				(len(a.limitEvents(now)) == 0) != tc.stale {
 				t.Fatalf("record time changed refresh or failed to govern UI freshness/outlook")
 			}
@@ -864,11 +865,11 @@ func TestOutlookRedrawsWhenProviderReadingExpires(t *testing.T) {
 func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
 	a := testApp()
 	a.Collector = &Collector{localOnly: true}
-	reading := &Reading{
+	reading := withCLIDeadlines(&Reading{
 		Source: "local", ObservedAt: testNow,
 		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
 		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(time.Hour)}},
-	}
+	}, testNow)
 	a.applyQuota(quotaSnapshot{SharedClaudeUsage: reading, ObservedAt: testNow})
 	a.Accounts = []Account{{Tool: "claude", Name: "main"}}
 	a.collectionState = "collecting"
@@ -1195,11 +1196,11 @@ func TestSharedClaudeQuotaRedrawsAtResetAndFreshnessBoundaries(t *testing.T) {
 			a := testApp()
 			a.live = true
 			a.forecastOpen = tc.outlook
-			a.sharedClaudeUsage = &Reading{
+			a.sharedClaudeUsage = withCLIDeadlines(&Reading{
 				Source: "local", ObservedAt: testNow.Add(tc.readingAt),
 				Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
 				Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(tc.resetsAt)}},
-			}
+			}, testNow)
 			tt := newOverviewClockTester(a, testNow)
 			heading := a.text("sharedClaudeQuota")
 			if !tc.outlook {
@@ -1298,11 +1299,12 @@ func TestOutlookUsesPreciseCodexRecordExpiry(t *testing.T) {
 	a.collectionState = "collecting"
 	row := a.Accounts[0]
 	fileExpiry := mustQuotaTestTime(t, "2026-11-17T00:10:00Z")
-	if !stale(row, fileExpiry) || a.readingStale(row, fileExpiry) || len(a.limitEvents(fileExpiry)) != 1 {
-		t.Fatal("rounded file time should prompt revalidation while the reached window remains current")
+	// The CLI times both the recheck and the display from the precise record.
+	if stale(row, fileExpiry) || a.readingStale(row, fileExpiry) || len(a.limitEvents(fileExpiry)) != 1 {
+		t.Fatal("the rounded file time should not expire the reading before its record")
 	}
 	recordExpiry := mustQuotaTestTime(t, "2026-11-17T00:10:00.125Z")
-	if !a.readingStale(row, recordExpiry) || len(a.limitEvents(recordExpiry)) != 0 {
+	if !stale(row, recordExpiry) || !a.readingStale(row, recordExpiry) || len(a.limitEvents(recordExpiry)) != 0 {
 		t.Fatal("the reached window should become stale at the precise record expiry")
 	}
 }
@@ -1497,6 +1499,7 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 			}
 			a.Accounts[2].Usage.Source = "local"
 			a.Accounts[2].Usage.Observation = &Observation{Delivery: "local_file", TimeBasis: "unknown"}
+			withAccountDeadlines(a.Accounts, testNow)
 			tt := ui.NewTesterWith(a.View, 360, 640, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{HighContrast: tc.highContrast, TextScale: tc.scale}})
 			writeTestPNG(t, os.Getenv("KAE_QUOTA_STATE_RENDERS"), tc.name, tt.Image())
 			for i, key := range []string{"quotaRowPending", "quotaRowFailed", "quotaRowReplay"} {
@@ -1547,6 +1550,7 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 			}
 			a.Accounts[0].QuotaState = "sampled"
 			a.Accounts[0].Usage.ObservedAt = testNow
+			withCLIDeadlines(a.Accounts[0].Usage, testNow)
 			a.accountPartial = true
 			tt.Frame()
 			first := a.Accounts[0]
@@ -1848,7 +1852,7 @@ func TestManualQuotaDetailsKeepPeriodsWithoutForecastClaims(t *testing.T) {
 		{ID: "five_hour", Minutes: 300, Used: 65, ResetsAt: testNow.Add(time.Hour)},
 		{ID: "seven_day", Minutes: 10080, Used: 10},
 	}}}
-	a.Accounts = []Account{row}
+	a.Accounts = withAccountDeadlines([]Account{row}, testNow)
 	a.openDetail(row.key())
 	tt := ui.NewTester(a.View, 360, 640)
 	for _, text := range []string{"5h · 35% left", "7d · 90% left", testNow.Add(time.Hour).Local().Format("01/02 Mon 15:04"), a.text("resetUnknown")} {

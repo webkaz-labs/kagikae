@@ -96,6 +96,7 @@ func TestVerifyClaudeBrowserLoginRemovesFileStore(t *testing.T) {
 	}{
 		{name: "2.1.339", version: "2.1.339 (Claude Code)", mode: "600"},
 		{name: "later release", version: "2.2.0 (Claude Code)", mode: "600"},
+		{name: "later patch compared as a number", version: "2.1.1000 (Claude Code)", mode: "600"},
 		{name: "cancellation", version: "2.1.339 (Claude Code)", mode: "600", cancel: true, wantErr: errBrowserLogin},
 		{name: "missing subscription", version: "2.1.339 (Claude Code)", mode: "600", missingLogin: true, wantErr: errBrowserLogin},
 		{name: "missing reported config directory", version: "2.1.339 (Claude Code)", mode: "600", statusDirectory: "missing", wantErr: errBrowserLogin},

@@ -3,6 +3,7 @@ package claude
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -60,11 +61,19 @@ func TestUpstreamRefreshHeld(t *testing.T) {
 				return
 			}
 			// Observation leaves the entries as they were.
-			for _, name := range refreshLockEntries {
-				_, err := os.Lstat(filepath.Join(dir, name))
-				if present := err == nil; present != (name == storeRefreshLock && tc.hasDir || name == storeRefreshLockOwner && tc.hasRec) {
-					t.Fatalf("%s presence changed to %v", name, present)
+			var staged, present []string
+			for name, has := range map[string]bool{storeRefreshLock: tc.hasDir, storeRefreshLockOwner: tc.hasRec} {
+				if has {
+					staged = append(staged, name)
 				}
+				if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
+					present = append(present, name)
+				}
+			}
+			slices.Sort(staged)
+			slices.Sort(present)
+			if !slices.Equal(present, staged) {
+				t.Fatalf("entries changed to %v, staged %v", present, staged)
 			}
 		})
 	}

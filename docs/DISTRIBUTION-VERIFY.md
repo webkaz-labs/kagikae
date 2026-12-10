@@ -424,8 +424,9 @@ The new directory, mode 0700, holds every output, the results' JSON and the
 run's `TMPDIR`. The work runs once under `scripts/with-gotmpdir.sh` with a
 caller's `GOTMPDIR` ignored, so Go's temporary work is a private directory
 inside the run, while the Go build and module caches stay shared. On interruption
-the wrapper terminates its managed process group. The built CLI runs only under an empty
-HOME and XDG roots there, `XDG_RUNTIME_DIR` included. It makes no tag or
+the wrapper forwards `SIGTERM` to the managed process group and waits for its
+child. The built CLI runs only under an empty HOME and XDG roots there,
+`XDG_RUNTIME_DIR` included. It makes no tag or
 upload, uses no credential, installs nothing, does not notarize and does not
 sign the launcher. The darwin/arm64 platform job runs it under the security
 shim.

@@ -360,7 +360,7 @@ var jaErrors = map[string]string{
 	"create shared-config backup directory: %w":                                                                                               "共有設定の退避先を作成できません: %w",
 	"back up Claude shared-config override %s: %w":                                                                                            "Claude のローカル設定 %s を退避できません: %w",
 	"Claude shared-config backups at %s: %w":                                                                                                  "Claude の共有設定の退避先は %s です: %w",
-	"remove %s from the env in the Claude user settings; Claude would use another credential store than this account's":                       "Claude のユーザー設定の env から %s を削除してください。Claude がこのアカウントとは別の認証ストアを使います",
+	"remove %s from the env in the Claude user settings; it overrides the credential directory selected for this launch":                      "Claude のユーザー設定の env から %s を削除してください。今回の起動で選んだ認証先を上書きする設定です",
 	"remove the Claude authentication override in %s before using --shared-config":                                                            "--shared-config を使う前に %s にある Claude 認証を上書きする設定を解除してください",
 	"invalid account name": "アカウント名が不正です",
 	"another Codex shared-config run is using %s; retry after it exits": "別の Codex shared-config の起動が %s を使用中です。終了後に再試行してください",

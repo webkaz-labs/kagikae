@@ -17,18 +17,20 @@ import (
 func TestClaudeFixedLaunchRefusesSecureStorageInUserSettings(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
+		file     string
 		settings string
 		want     int
 	}{
-		{"empty value", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":""}}`, constants.ExitUnsafeRefused},
-		{"other directory", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/fixture/private-sentinel"}}`, constants.ExitUnsafeRefused},
-		{"permissions only", `{"permissions":{"deny":["Edit(//repo/.git/**)"]}}`, constants.ExitOK},
+		{"empty value", "settings.json", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":""}}`, constants.ExitUnsafeRefused},
+		{"other directory", "settings.json", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/fixture/private-sentinel"}}`, constants.ExitUnsafeRefused},
+		{"permissions only", "settings.json", `{"permissions":{"deny":["Edit(//repo/.git/**)"]}}`, constants.ExitOK},
+		{"settings local", "settings.local.json", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":""}}`, constants.ExitOK},
 	} {
 		t.Run("isolated/"+tc.name, func(t *testing.T) {
 			app := applyTestApp(t, nil)
 			ctx := context.Background()
 			home := app.Paths.GlobalIsolatedHomeDir("claude", "main")
-			writeFile(t, filepath.Join(home, "settings.json"), tc.settings)
+			writeFile(t, filepath.Join(home, tc.file), tc.settings)
 			credential := filepath.Join(app.Paths.CredStoreDir("claude", "main"), ".credentials.json")
 			be := testBackend(t, app)
 			snapshot := snapshotPayload(t, app, be, "claude", "main")
@@ -69,7 +71,7 @@ func TestClaudeFixedLaunchRefusesSecureStorageInUserSettings(t *testing.T) {
 			seedClaude(t, app, sideToken, "side")
 			mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "side"), "")
 			seedClaude(t, app, mainToken, "main")
-			writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), tc.settings)
+			writeFile(t, filepath.Join(app.Env.Home, ".claude", tc.file), tc.settings)
 			started := false
 			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
 				started = true

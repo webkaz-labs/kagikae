@@ -296,7 +296,7 @@ func claudeRunPermissionSettings(value string) (string, error) {
 	data := []byte(strings.Trim(value, " \t\r\n"))
 	if len(data) == 0 || data[0] != '{' {
 		var err error
-		data, err = readClaudeRunPermissionSettings(value)
+		data, err = readClaudeSettingsFile(value, claudeRunPermissionSettingsLimit)
 		if err != nil {
 			return "", errf(constants.ExitUnsafeRefused, "cannot read Claude --settings file")
 		}
@@ -353,17 +353,21 @@ func validClaudePermissionRule(rule string) bool {
 	return !hasSelector || (strings.HasSuffix(selector, ")") && !strings.ContainsRune(selector, 0))
 }
 
-func readClaudeRunPermissionSettings(path string) ([]byte, error) {
+func readClaudeSettingsFile(path string, limit int64) ([]byte, error) {
 	file, err := os.OpenFile(path, os.O_RDONLY|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > claudeRunPermissionSettingsLimit {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
 		return nil, l10n.Errorf("invalid config file")
 	}
-	return io.ReadAll(io.LimitReader(file, claudeRunPermissionSettingsLimit+1))
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if int64(len(data)) > limit {
+		return nil, l10n.Errorf("invalid config file")
+	}
+	return data, err
 }
 
 func (app *App) prepareClaudeSharedRun(ctx context.Context, be secret.Backend, entry isolationEntry, strict bool) error {
@@ -724,7 +728,7 @@ func checkClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMo
 		}
 		if _, present := values[claudeadapter.EnvSecureStorageDir]; present && file == userSettings &&
 			(mode == claudeAuthShared || mode == claudeAuthFixedStore) {
-			return errf(constants.ExitUnsafeRefused, "remove %s from the env in the Claude user settings; Claude would use another credential store than this account's",
+			return errf(constants.ExitUnsafeRefused, "remove %s from the env in the Claude user settings; it overrides the credential directory selected for this launch",
 				claudeadapter.EnvSecureStorageDir)
 		}
 		if mode == claudeAuthFixedStore {
@@ -760,14 +764,7 @@ func checkClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMo
 
 func readClaudeAuthSettings(ctx context.Context, path string, mode claudeAuthSettingsMode) ([]byte, error) {
 	if mode != claudeAuthNative {
-		info, err := os.Stat(path)
-		if err != nil {
-			return nil, err
-		}
-		if !info.Mode().IsRegular() || info.Size() > quotaSourceFileLimit {
-			return nil, quotaSourceUnsafe
-		}
-		return os.ReadFile(path)
+		return readClaudeSettingsFile(path, quotaSourceFileLimit)
 	}
 	path, err := filepath.Abs(path)
 	if err != nil {

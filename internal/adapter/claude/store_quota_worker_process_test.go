@@ -87,6 +87,7 @@ func fakeClaudeClient(args []string) int {
 		return fakeRenewalMember(root, store)
 	}
 	root.event("client: start " + strconv.Itoa(os.Getpid()))
+	_ = os.WriteFile(root.path("client-parent"), []byte(strconv.Itoa(os.Getppid())), 0o600)
 	_ = os.WriteFile(root.path("client-work"), []byte(filepath.Dir(config)), 0o600)
 	// The worker's lease descriptors must not reach the client.
 	for _, name := range storeLeaseNames("main") {
@@ -148,6 +149,9 @@ func fakeClaudeClient(args []string) int {
 				}
 				_ = os.WriteFile(filepath.Join(config, ".claude.json"), []byte(`{"oauthAccount":`+fakeAccount+`}`), 0o600)
 				fmt.Printf(`{"type":"control_response","response":{"subtype":"success","request_id":"usage","response":{"subscription_type":"max","rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":%d,"resets_at":null},"seven_day":{"utilization":40,"resets_at":"2099-01-03T00:00:00Z"}}}}}`+"\n", root.generation())
+				if renewing {
+					root.event("client: usage answered")
+				}
 				if mode == "member" {
 					root.event("client: exit while the member renews")
 					return 0
@@ -352,25 +356,56 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 	var callerErr error
 	exited := make(chan struct{})
 	go func() { callerErr = caller.Wait(); close(exited) }()
+	// The worker (its own session) and the client (its own group) are outside
+	// the caller's group; they are recorded once the renewal is seen.
+	var worker, client int
 	t.Cleanup(func() {
-		// Let a failed run end: the provider answers, the caller is stopped and
-		// the worker releases its leases before the root is removed.
+		// Let any run end before the root is removed: the provider answers,
+		// the caller stops, the worker frees both leases and every process of
+		// this read exits. A step that does not end in time fails the test and
+		// its processes are killed.
+		eventually := func(done func() bool) bool {
+			for deadline := time.Now().Add(10 * time.Second); !done(); time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					return false
+				}
+			}
+			return true
+		}
 		_ = os.WriteFile(r.path("provider-release"), nil, 0o600)
 		_ = stopWaiting.Close()
 		select {
 		case <-exited:
 		case <-time.After(10 * time.Second):
+			t.Errorf("cleanup: the caller did not exit")
 			_ = syscall.Kill(-caller.Process.Pid, syscall.SIGKILL)
 			<-exited
 		}
-		deadline := time.Now().Add(10 * time.Second)
-		for time.Now().Before(deadline) {
-			held, err := lock.Acquire(r.path("locks"), StoreQuotaLeasePrefix+"main")
-			if err == nil {
+		free := func() bool {
+			for _, name := range storeLeaseNames("main") {
+				held, err := lock.Acquire(r.path("locks"), name)
+				if err != nil {
+					return false
+				}
 				held.Release()
-				return
 			}
-			time.Sleep(20 * time.Millisecond)
+			return true
+		}
+		if !eventually(free) {
+			t.Errorf("cleanup: the leases were still held after the provider answered")
+			for _, group := range []int{worker, client} {
+				if group > 1 {
+					_ = syscall.Kill(-group, syscall.SIGKILL)
+				}
+			}
+			if !eventually(free) {
+				t.Errorf("cleanup: the leases were still held after the worker %d was killed", worker)
+			}
+		}
+		for _, pid := range []int{worker, client} {
+			if pid > 1 && !eventually(func() bool { return processGone(pid) }) {
+				t.Errorf("cleanup: process %d did not exit", pid)
+			}
 		}
 	})
 	// The caller stops waiting only once the client holds its renewal lock, so
@@ -382,9 +417,11 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 			t.Fatalf("the caller exited before the renewal: %v %s", callerErr, out.String())
 		default:
 		}
-		return strings.Contains(r.read("events"), "client: renewal started") && storeRefreshPending(r.path("store"))
+		return strings.Contains(r.read("events"), "client: usage answered") && storeRefreshPending(r.path("store"))
 	})
-	renewing := time.Now()
+	answered := time.Now()
+	client, _ = strconv.Atoi(strings.TrimPrefix(strings.SplitN(r.read("events"), "\n", 2)[0], "client: start "))
+	worker, _ = strconv.Atoi(r.read("client-parent"))
 	select {
 	case <-exited:
 		t.Fatalf("the caller returned before it stopped waiting: %v %s", callerErr, out.String())
@@ -408,11 +445,16 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 	}
 	// The caller has exited. The worker still holds the reader lease, the
 	// client still renews, and the private work directory is still there.
-	if _, err := lock.Acquire(r.path("locks"), StoreQuotaLeasePrefix+"main"); !errors.Is(err, lock.ErrBusy) {
-		t.Fatalf("a second read could start while the worker ran: %v", err)
-	}
-	if _, err := lock.Acquire(r.path("locks"), NativeLeasePrefix+"main"); !errors.Is(err, lock.ErrBusy) {
-		t.Fatalf("re-login could take the account lease while the worker ran: %v", err)
+	for name, misuse := range map[string]string{
+		StoreQuotaLeasePrefix + "main": "a second read could start while the worker ran",
+		NativeLeasePrefix + "main":     "re-login could take the account lease while the worker ran",
+	} {
+		if held, err := lock.Acquire(r.path("locks"), name); !errors.Is(err, lock.ErrBusy) {
+			if err == nil {
+				held.Release()
+			}
+			t.Fatalf("%s: %v", misuse, err)
+		}
 	}
 	if !storeRefreshPending(r.path("store")) {
 		t.Fatal("the renewal lock disappeared with the caller")
@@ -421,10 +463,12 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 		t.Fatalf("work directory removed before the client finished: %v", err)
 	}
 	// The worker runs with the default timings. A worker that ignored the
-	// renewal would close the input one settle period after the reply, which
-	// the client sends right after it takes the lock; waiting twice that period
-	// leaves room for a late poll. A correct worker never closes it here.
-	time.Sleep(time.Until(renewing.Add(2 * storeRefreshSettle)))
+	// renewal would close the input one settle period after it read the reply.
+	// The worker reports nothing between that read and its receipt, so the
+	// wait starts when the client has written the reply; twice the period
+	// leaves room for a late read or poll. A correct worker never closes the
+	// input here, so the wait cannot fail a correct worker.
+	time.Sleep(time.Until(answered.Add(2 * storeRefreshSettle)))
 	if strings.Contains(r.read("events"), "exiting without saving") {
 		t.Fatalf("the client's input was closed during the renewal:\n%s", r.read("events"))
 	}

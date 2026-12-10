@@ -2662,6 +2662,19 @@ used fictional credentials and a confined provider. Adoption by a client
 already waiting on the lock and real Keychain persistence remain acceptance
 cases.
 
+On 2026-12-10, stock Claude Code 2.1.339 ran the refresh-grant
+`claude auth login --claudeai`, with the grant and its scopes in its
+environment, against a fictional file store and a loopback provider. A
+sandbox denied the real Keychain and non-loopback connections. In one run a
+fixture held `.oauth_refresh.lock` and its `.owner` record in the credential
+directory for 4 seconds. The client exchanged the grant and saved the
+replacement after about 0.4 seconds, while the lock was still held. In
+another run the provider delayed its response by 3 seconds and the client
+created no renewal lock during the exchange, only a storage write lock
+when saving. This shows that the refresh-grant login neither takes nor waits
+for the renewal lock in that fixture. A login Keychain and concurrent
+in-session renewals remain separate checks.
+
 The 2026-12-07 comparison repeated the sign-in-deadline controls on stock
 Claude Code 2.1.337 and observed the same shortened, extended, and absent
 deadlines. In a separate simulated Keychain trial on both 2.1.332 and

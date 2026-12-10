@@ -1782,10 +1782,9 @@ reservation. One that appears after the reservation but before the exchange
 also reports retry-later: the attempt sent no grant, so it removes its own
 reservation first and keeps it only when that removal fails, reporting
 `managed_refresh_unconfirmed`. The refresh-grant `auth login` neither takes
-that lock nor waits for it (static reading of 2.1.332 and 2.1.337; on
-2026-12-10 a confined stock 2.1.339 run with a fictional file store and a
-loopback provider exchanged and saved while a fixture held the lock), so a
-client renewal that starts after the last check is not excluded.
+that lock nor waits for it (static reading of 2.1.332 and 2.1.337, and a
+[confined 2.1.339 trial](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)),
+so a client renewal that starts after the last check is not excluded.
 The candidate refuses a file fallback. Its durable reservation follows the
 [canonical data root](DATA-MODEL.md#directory-layout-xdg) and survives
 ambiguous exchange outcomes.

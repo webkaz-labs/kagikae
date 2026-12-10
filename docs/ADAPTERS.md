@@ -658,9 +658,9 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   originator is settled and begins with `<originator>/`. So kae connects only in a
   run that may restart the daemon (including that run's post-switch check when it
   did not restart the daemon), in `doctor --yes` and in a manual
-  `kae sessions codex` ([CLI.md](CLI.md) § kae use Semantics, § kae sessions
-  Semantics), does not connect within a switch run to the daemon its own restart
-  started (upstream's restart waits for the new daemon to answer under a
+  `kae sessions codex` ([CLI.md](CLI.md) § kae use Semantics,
+  [CLI.md](CLI.md) § kae sessions Semantics), does not connect within a switch run
+  to the daemon its own restart started (upstream's restart waits for the new daemon to answer under a
   reserved name, so kae's restart leaves it uninitialized), and warns, naming the
   manual restart, when a run that does not restart the daemon finds a `userAgent`
   beginning with `kae_probe/`. What remains: such a run, and `doctor --yes`, which

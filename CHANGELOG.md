@@ -9,8 +9,8 @@
   `kae sessions claude` and `kae sessions codex` add an `adoption` object per
   conversation (`pending`, `adopted`, `not_adopted` or `unknown`) and for the
   report. Claude compares rate-window reset times only; Codex reads turn times
-  and states and probes the daemon's account once after the switch, never
-  connecting to a daemon kae restarted. Native shows the rows in the switch
+  and states and probes the daemon's account once after the switch; the switch
+  itself never connects to a daemon it restarted. Native shows the rows in the switch
   details.
 
 - Native account details chart every saved reading of the current 5h or 7d

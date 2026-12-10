@@ -1401,7 +1401,7 @@ one credential probe on its own connection.
 The [recorded approval](ROADMAP.md#approval--manual-existing-codex-session-observation-2026-11-17)
 contains the connection decision, and the
 [session adoption approval](ROADMAP.md#approval--session-adoption-observation-2026-12-10)
-adds turn reads and the post-switch check. The interface is default-disconnected:
+adds turn reads, the manual second account probe and the post-switch check. The interface is default-disconnected:
 no startup, window-open, account-selection or quota-tick request may trigger it.
 The only automatic connection after a switch is the post-switch check of
 [CLI.md](CLI.md) § kae use Semantics step 4. It is the credential probe's fixed

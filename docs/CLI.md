@@ -956,7 +956,8 @@ is the history of the tool's ordinary home: the real home, or the user's own
 shared-config home, used when `shared_denylist_extra` keeps that history out
 of the shared links or the home already holds a local copy in place of the
 link. A denied history starts empty, because the launch removes an earlier
-link to the shared one. When `conversation_record` is `unknown`, the store is
+link to the shared one; Codex refuses to launch when that link points
+elsewhere. When `conversation_record` is `unknown`, the store is
 the best available estimate.
 `conversation_record` is `present` when that history holds a record for the
 conversation ID, `absent` when it does not, and `unknown` when the check could
@@ -1008,8 +1009,8 @@ conversation stopped at its limit
    list those conversations. Show that impact in the confirmation and stop
    unless the ordinary launch was explicitly chosen. The preview's record
    answer applies to an ordinary launch only when `conversation_store` is
-   `shared` and the ordinary client runs outside a bound directory with the
-   same tool home. An ordinary Claude client without `CLAUDE_CONFIG_DIR`
+   `shared`, the ordinary client runs outside any bound directory, and it
+   has the same tool home (`CLAUDE_CONFIG_DIR` or `CODEX_HOME`). An ordinary Claude client without `CLAUDE_CONFIG_DIR`
    ignores `CLAUDE_CODE_PROJECT_DIR_NAME`.
 4. The shortcut carries none of the original launch options. Carry them with
    the explicit child form above, such as `--settings`, `--add-dir` or the

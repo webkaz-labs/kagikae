@@ -1004,7 +1004,7 @@ func (a *App) credentialDescription(row Account) string {
 		fields = append(fields, expiry)
 	}
 	if a.live && usesClaudeSharedLoginForWarning(row) && row.Credential == "stale" {
-		fields = append(fields, a.text("savedAuthUnusableBySwitch"))
+		fields = append(fields, a.text("savedAuthRoutesNote"))
 	}
 	if checked := a.credentialCheckedLabel(row); checked != "" {
 		fields = append(fields, checked)

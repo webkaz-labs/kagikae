@@ -61,7 +61,7 @@ func TestStaleSavedLoginBesideManagedLoginNamesTheSwitch(t *testing.T) {
 				SharedConfigLoginAt: testNow.Add(-24 * time.Hour), SharedLoginObservation: managed,
 			}
 			description := a.credentialDescription(row)
-			if got := strings.Contains(description, a.text("savedAuthUnusableBySwitch")); got != tc.want {
+			if got := strings.Contains(description, a.text("savedAuthRoutesNote")); got != tc.want {
 				t.Fatalf("switch note = %v, want %v: %s", got, tc.want, description)
 			}
 			if tc.want && !strings.Contains(description, a.reloginDeadlineLabel(row)) {

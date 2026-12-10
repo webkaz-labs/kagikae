@@ -91,8 +91,16 @@ SIGINT-behind-a-foreground-child one for the helper's INT trap. Under bash 3.2
 the plain signal cases and the docs-selftest interruptions are guards: bash
 already ran an EXIT trap on those signals, and the interruption cases fail if
 the signal never reached the run. `SIGKILL`
-leaves the directory behind; no script can handle it, and a script killed alone
-under `with-gotmpdir.sh` is reclaimed by the wrapper.
+leaves the directory behind; no script can handle it. A script killed alone under
+`with-gotmpdir.sh` is reclaimed by the wrapper; otherwise the next
+`tmpwork_init` on the same parent removes it. Each helper directory holds
+`.tmpwork-owner` (owner pid and start time), and the sweep removes a `kae-*`
+directory only when no process with that pid and start time exists; it skips
+symlinks, directories without a record and every directory when `ps` cannot
+report a start time. The sweep cases (abandoned directory removed, reused pid
+removed, live owner, other prefix, no record and symlink kept) fail when the
+matching check is dropped, and the removal case also fails without the chmod
+retry. `with-gotmpdir.sh` directories carry no record and are not swept.
 
 Go's build and module caches are shared as usual. The picker harness
 owns its temporary directory and handles those signals separately. The Go

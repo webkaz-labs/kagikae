@@ -3547,7 +3547,9 @@ re-login deadline and while that snapshot is under ten minutes old, the
 refresh carries that row's `unavailable_reason`
 `saved_credential_unreadable` or `live_file_status` `file_login_unverified`,
 its `state` and `sampled_snapshot_at`, so a consumer does not compare
-the two snapshots itself.
+the two snapshots itself. The comparison uses `quota_generation`, which this
+watch reports on every row with `KAE_QUOTA_OVERVIEW_HISTORY=1`; a refresh row
+without a generation carries nothing.
 For the Codex file trial, revalidate only when the selected isolated account has
 an eligible numeric forecast from a retained live-file response. Use the existing
 state lock and retain the same response and snapshot times only on a matching
@@ -4802,7 +4804,9 @@ times differ, the compact table labels windows shown as previous readings and
 windows with unknown times. A window is a previous reading under the rule of
 the JSON [freshness deadlines](#quota-freshness-deadlines), from that window's
 own observation time: a window with a future recorded reset from its display
-deadline, and any other window from its recheck deadline. The JSON values do
+deadline, and any other window from its recheck deadline. Each window is aged
+from its own evidence time, so a window recorded earlier than the others can be
+labelled before the reading-level `fresh_until`. The JSON values do
 not change with the display. With `--full` it lists each period's
 age, for example `5h (3m ago) · 7d (14m ago)`. The compact table says
 `recent readings` when none of the different ages belongs to a previous reading.

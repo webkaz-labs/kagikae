@@ -3285,10 +3285,10 @@ freshness. Codex, for example, can store a refresh token with no stated expiry.
 
 `kae quota pick --tool <claude|codex> --json` emits one schema-version-1 JSON
 object with `tool`, `evaluated_at`, `status` and `selected`. It considers only
-`available` rows that have exactly one 5-hour and one 7-day window, each with
-a future reset and positive remaining percentage. It ranks by the higher of
-the accounts' minimum remaining percentages across those two windows, breaking
-ties by ascending account name. On success, `status: "selected"` includes the
+`available` rows with one of each required window, a future reset and positive
+remaining quota for every required window. It ranks accounts by their minimum
+remaining percentage across those windows, highest first, with account name
+breaking ties. On success, `status: "selected"` includes the
 account row in `selected` and its `min_remaining_percent`. If there is no eligible
 account, the command exits 0 with `status: "no_eligible_account"` and
 `selected: null`. The result is a recommendation from recorded data and makes

@@ -111,5 +111,7 @@ func (c *quotaCollector) probeListingCodexGET(ctx context.Context, backend secre
 	if ctx.Err() != nil || !ok || len(windows) == 0 {
 		return usageView{}, started.UTC()
 	}
-	return usageView{Source: constants.UsageSourceCache, ObservedAt: started.UTC(), Windows: windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: received}, started.UTC()
+	view := usageView{Source: constants.UsageSourceCache, ObservedAt: started.UTC(), Windows: windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: received}
+	view.retainElapsedCodexWindows(acc.Tool, reading.Windows, received)
+	return view, started.UTC()
 }

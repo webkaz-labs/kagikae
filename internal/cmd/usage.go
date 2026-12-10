@@ -66,6 +66,7 @@ type usageView struct {
 	claudeDisplay         *claudeQuotaDisplay
 	statuslineLaterReset  bool
 	hasElapsedCodexWindow bool
+	elapsedCodexFiveHour  *usagelimit.Window
 	displayWindows        []usagelimit.Window
 }
 
@@ -89,15 +90,25 @@ func (v *usageView) retainElapsedCodexWindows(tool string, windows []usagelimit.
 		if named && window.Minutes == 0 || window.Minutes > 0 && window.Minutes <= int((1<<63-1)/time.Minute) &&
 			window.ID == usagelimit.IDForMinutes(window.Minutes) {
 			v.hasElapsedCodexWindow = true
-			if !keepPast {
-				return
+			if window.ID == constants.UsageWindowFiveHour {
+				v.elapsedCodexFiveHour = &window
 			}
-			elapsed = append(elapsed, window)
+			if keepPast {
+				elapsed = append(elapsed, window)
+			}
 		}
 	}
 	if len(elapsed) > 0 {
 		v.displayWindows = append(slices.Clone(v.Windows), elapsed...)
 	}
+}
+
+// cacheWindows retains a reported five-hour period even after its reset.
+func (v usageView) cacheWindows() []usagelimit.Window {
+	if v.elapsedCodexFiveHour == nil {
+		return v.Windows
+	}
+	return append([]usagelimit.Window{*v.elapsedCodexFiveHour}, v.Windows...)
 }
 
 func cachedUsageView(entry usageEntry, fresh []usagelimit.Window, now time.Time) usageView {
@@ -479,7 +490,7 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 				!snapshotAt.Before(view.ResponseAt) && !admissionEntry.claudeAcquisitionFrontier(acc.CapturedAt).After(view.ResponseAt)) {
 				entry := usageEntry{
 					Tool: key.tool, Account: key.account, Origin: constants.UsageOriginRemote,
-					ObservedAt: view.ObservedAt, CapturedAt: acc.CapturedAt, Windows: view.Windows,
+					ObservedAt: view.ObservedAt, CapturedAt: acc.CapturedAt, Windows: view.cacheWindows(),
 					providerResponse: true,
 				}
 				if view.savedClaudeResponse {

@@ -803,6 +803,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 					latestEvidenceAt = completed
 				}
 				view = usageView{Source: constants.UsageSourceCache, ObservedAt: probeAt, Windows: windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: completed}
+				view.retainElapsedCodexWindows(acc.Tool, reading.Windows, completed)
 				view.savedClaudeResponse = acc.Tool == constants.ToolClaude && savedReceipt
 				row.State = constants.QuotaSampled
 				if live {
@@ -811,7 +812,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				row.Forecasts, samples = c.appendSamples(key, series, view, samples)
 				updated := usageEntry{
 					Tool: acc.Tool, Account: acc.Name, Origin: constants.UsageOriginRemote,
-					ObservedAt: probeAt, CapturedAt: acc.CapturedAt, Windows: windows, providerResponse: true,
+					ObservedAt: probeAt, CapturedAt: acc.CapturedAt, Windows: view.cacheWindows(), providerResponse: true,
 				}
 				row.claudePreviousPeriods = [2]quotaPreviousPeriod{}
 				if view.savedClaudeResponse {

@@ -318,7 +318,7 @@ Keep the Overview rows compact. See the [Native detail design](../desktop/DESIGN
   use the same JSON evidence to apply their own policy and explicitly choose
   a different eligible account.
 - When quota blocks all otherwise eligible accounts, determine when all
-  exhausted applicable windows of each account with known timings have reset.
+  exhausted required windows of each account with known timings have reset.
   The earliest of those account times is a time to recheck. Indicate incomplete
   timing evidence when other accounts have unknown reset times. Confirm quota
   with a new observation before treating a reset account as usable.

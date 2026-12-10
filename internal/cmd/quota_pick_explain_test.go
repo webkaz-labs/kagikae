@@ -99,7 +99,7 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 		status: constants.QuotaPickNoEligibleAccount,
 		timing: constants.QuotaPickRecheckIncomplete,
 	}, {
-		name: "only blockers without a clock",
+		name: "blocked account and exhausted weekly-only account",
 		rows: []row{
 			{"alt", constants.CredentialStale, []window{five(100, late), seven(100, later)}, constants.QuotaBlocked, nil, "", time.Time{}},
 			{"main", "", []window{seven(100, later)}, constants.QuotaPickExhausted, weekly, constants.UsageWindowSevenDay, later},
@@ -135,8 +135,9 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 					}
 					windows = append(windows, usagelimit.Window{ID: w.id, Minutes: minutes, UsedPercent: w.used, ResetsAt: w.reset})
 				}
-				view := usageView{ObservedAt: now.Add(-time.Minute), Windows: windows, Delivery: constants.UsageDeliveryCacheReplay, cacheOrigin: constants.UsageOriginRemote}
 				acc := account.Account{Tool: constants.ToolCodex, Name: r.name, CapturedAt: now.Add(-time.Hour)}
+				entry := usageEntry{Tool: acc.Tool, Origin: constants.UsageOriginRemote, ObservedAt: now.Add(-time.Minute), Windows: windows}
+				view := cachedUsageView(entry, usagelimit.Fresh(entry.Windows, now), now)
 				credential := credentialState{State: r.credential}
 				report.Accounts = append(report.Accounts, newQuotaAccountView(acc, view, credential, now))
 				watch.Accounts = append(watch.Accounts, quotaAccount{

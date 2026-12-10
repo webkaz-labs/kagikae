@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -120,5 +121,37 @@ func TestOrdinaryLoginDeadlineRequiresMatchingSavedGrant(t *testing.T) {
 		} else if err == nil || deadline.Reported {
 			t.Fatalf("unmatched grant reported a date: %+v, %v", deadline, err)
 		}
+	}
+}
+
+// Claude のアクセス更新は grant を入れ替え得るが、サインインの終わりは延ばさない。
+// 保存 capture が古いままなら ordinary の期限は読めず、再 capture 後も延長されない。
+func TestOrdinaryLoginDeadlineAfterAccessRefresh(t *testing.T) {
+	const signInEnds = 1831000000000
+	before := `{"claudeAiOauth":{"accessToken":"first","refreshToken":"first-grant","expiresAt":1830000000000,"refreshTokenExpiresAt":1831000000000}}`
+	for _, tc := range []struct {
+		name      string
+		afterEnds int64
+	}{
+		{"sign-in end unchanged", signInEnds},
+		{"sign-in end shorter", signInEnds - 86400000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			after := fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"second","refreshToken":"second-grant","expiresAt":1830003600000,"refreshTokenExpiresAt":%d}}`, tc.afterEnds)
+			first, err := ordinaryLoginDeadline([]byte(before), []byte(before))
+			if err != nil || !first.Latest.Equal(time.UnixMilli(signInEnds)) {
+				t.Fatalf("registered grant did not report its sign-in end: %+v, %v", first, err)
+			}
+			if !(Claude{}).Freshness([]byte(after)).ExpiresAt.After((Claude{}).Freshness([]byte(before)).ExpiresAt) {
+				t.Fatal("fixture did not advance access expiry")
+			}
+			if stale, err := ordinaryLoginDeadline([]byte(after), []byte(before)); !errors.Is(err, ErrOrdinaryLoginUnmatched) || stale.Reported {
+				t.Fatalf("rotated grant matched the stale capture: %+v, %v", stale, err)
+			}
+			recaptured, err := ordinaryLoginDeadline([]byte(after), []byte(after))
+			if err != nil || !recaptured.Latest.Equal(time.UnixMilli(tc.afterEnds)) || recaptured.Latest.After(first.Latest) {
+				t.Fatalf("recaptured grant reported %+v, %v; want %v, not later than %v", recaptured, err, time.UnixMilli(tc.afterEnds), first.Latest)
+			}
+		})
 	}
 }

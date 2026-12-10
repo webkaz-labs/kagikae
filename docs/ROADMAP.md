@@ -838,6 +838,14 @@ clock/HTTP checks.
 covers the overview re-login shortcut, session navigation and status, collection
 settings, demo storage paths and quota freshness.
 
+Account detail layout (decided 2026-12-10, after the MyGo 1.0 migration): replace
+the two detail paths (the row card and the forecast's full-panel detail) with one
+detail pane. The Overview panel widens to the left by about 380 points while the
+account list keeps its screen position, so any row opens its detail with one click
+and the detail stays open. Period values read as usage. Narrow screens and Linux
+fall back to the full-panel detail. Before implementation, settle whether the
+widened state persists, whether arrow keys move the detail with the row, and
+whether to ship the single detail first.
 ### Account attribution and switch clarity
 
 Use the current [Claude statusline input](CLI.md#claude-statusline-input)
@@ -1247,9 +1255,11 @@ and [Subagent activity](../desktop/DESIGN.md#subagent-activity).
 Confirmed on 2026-12-10: after kae's own restart the post-switch check records
 the new daemon without connecting (client name in
 [ADAPTERS.md](ADAPTERS.md) § Resident processes), and the manual second probe may send
-the credential probe's `account/read`. Pending confirmation: a shared switch does
-not change a named `kae run` account server's selection, so it records no
-receipt for that server. See
+the credential probe's `account/read`. A named `kae run` account server is out
+of scope: a shared switch does not change its selection, and a re-login keeps the
+same account before and after, so neither the turn bracket nor window matching
+could tell adoption from no adoption. A stale token there surfaces as the
+client's own authentication error. See
 [Session adoption after a switch](CLI.md#session-adoption-after-a-switch) and
 [Existing Codex session observation](SECURITY.md#existing-codex-session-observation).
 

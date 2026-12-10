@@ -4223,7 +4223,9 @@ do not order. When both report the previous login, such a turn gives
 A login that changed between the probes reads `login_moved`. `--no-daemon` clients have no row; a `pending` switch value covers only the
 managed daemon's threads.
 A `kae run` account server keeps its own selection, so a shared switch records
-no receipt for it.
+no receipt for it. Kae does not observe adoption on that server after a re-login
+either: the account is the same before and after, so no row could distinguish
+`adopted` from `not_adopted`.
 
 ### Herdr current-pane source
 

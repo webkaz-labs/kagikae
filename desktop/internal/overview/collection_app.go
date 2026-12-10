@@ -538,6 +538,7 @@ func (a *App) currentForecastState(row Account, w Window, now time.Time, old boo
 	if w.ResetsAt.IsZero() {
 		// A window at 0% without a reset has not started; the CLI gives it the
 		// ordinary warmup or flat outlook instead of missing_reset.
+		// Used == 0 guards against a CLI of another version labelling a used window.
 		if f.State == "missing_reset" || w.Used == 0 && (f.State == "insufficient_history" || f.State == "flat") {
 			return f.State
 		}

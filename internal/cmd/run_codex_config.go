@@ -595,6 +595,7 @@ func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home st
 		if destErr != nil && !errors.Is(destErr, fs.ErrNotExist) {
 			return destErr
 		}
+		// Any error but a missing entry has returned above.
 		destState, _ := sharedDestState(dest, destErr)
 		if destState == sharedDestLink {
 			link, err := root.Readlink(item.name)

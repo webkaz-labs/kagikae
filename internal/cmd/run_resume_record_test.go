@@ -184,6 +184,15 @@ func TestRunResumePreviewReportsClaudeRecord(t *testing.T) {
 			},
 		},
 		{
+			// The Claude launch resolves its source before it keeps a local copy.
+			name: "local override with an unresolvable source", prepared: true,
+			store: constants.RunConversationStoreShared, record: constants.RunConversationRecordUnknown,
+			setup: func(t *testing.T, app *App) {
+				writeResumeRecord(t, filepath.Join(accountHome(app), "projects", project, id+".jsonl"))
+				mustSymlink(t, shared(app), shared(app))
+			},
+		},
+		{
 			name: "linked history", prepared: true,
 			store: constants.RunConversationStoreShared, record: constants.RunConversationRecordPresent,
 			setup: func(t *testing.T, app *App) {

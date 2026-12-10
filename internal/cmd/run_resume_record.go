@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -45,10 +43,15 @@ func (app *App) resumeRecord(tool, account, id string) (store, record string) {
 // resumeHistory is the history a shared-config launch of tool/account reads,
 // or "" when that history is still empty. It reads the facts the launch
 // decides by, in the launch's order, and applies the launch's rule,
-// sharedItemReadTarget: a local copy or a denied item decides before the
-// source is resolved.
+// sharedItemReadTarget. Both launches resolve the shared home first; Claude
+// then resolves its history source unless the item is denied, while Codex
+// checks the source only after a local copy or a denied item has decided.
 func (app *App) resumeHistory(tool, account string) (store, history string, err error) {
 	item, home, err := app.resumeAccountHome(tool, account)
+	if err != nil {
+		return constants.RunConversationStoreShared, "", err
+	}
+	sharedHome, dataRoot, err := app.resumeSharedHome(tool)
 	if err != nil {
 		return constants.RunConversationStoreShared, "", err
 	}
@@ -58,27 +61,47 @@ func (app *App) resumeHistory(tool, account string) (store, history string, err 
 		return constants.RunConversationStoreShared, "", err
 	}
 	if tool == constants.ToolCodex && dest == sharedDestLink {
-		if err := app.checkCodexResumeLink(destination); err != nil {
+		if err := checkCodexResumeLink(destination, sharedHome); err != nil {
 			return constants.RunConversationStoreShared, "", err
 		}
 	}
 	denied := slices.Contains(app.bondDenylistItems(tool), item)
-	switch sharedItemReadTarget(denied, sharedSourceAvailable, dest) {
+	source := sharedSourceAvailable
+	if tool == constants.ToolClaude && !denied {
+		if source, err = claudeSharedSourceState(filepath.Join(sharedHome, item), dataRoot); err != nil {
+			return constants.RunConversationStoreShared, "", err
+		}
+	}
+	switch sharedItemReadTarget(denied, source, dest) {
 	case sharedTargetAccount:
 		return constants.RunConversationStoreAccount, home, nil
 	case sharedTargetNone:
-		return constants.RunConversationStoreAccount, "", nil
+		if denied {
+			return constants.RunConversationStoreAccount, "", nil
+		}
+		// A missing Claude history is created empty; a private one is never linked.
+		return constants.RunConversationStoreShared, "", nil
 	}
-	sharedHome, source, err := app.resumeSharedSource(tool)
-	if err != nil {
-		return constants.RunConversationStoreShared, "", err
+	if tool == constants.ToolCodex {
+		if source, err = codexResumeSource(sharedHome); err != nil {
+			return constants.RunConversationStoreShared, "", err
+		}
+		if source == sharedSourceMissing {
+			// The launch creates the missing history empty.
+			return constants.RunConversationStoreShared, "", nil
+		}
 	}
-	if sharedItemReadTarget(false, source, dest) == sharedTargetShared {
-		return constants.RunConversationStoreShared, sharedHome, nil
+	return constants.RunConversationStoreShared, sharedHome, nil
+}
+
+// resumeSharedHome is the home the launch links the history from, with Claude's
+// data root for the private-source check.
+func (app *App) resumeSharedHome(tool string) (home, dataRoot string, err error) {
+	if tool == constants.ToolCodex {
+		home, err = app.codexSharedSourceHome()
+		return home, "", err
 	}
-	// A missing history is created empty by the launch; a private one is
-	// never linked.
-	return constants.RunConversationStoreShared, "", nil
+	return app.claudeSharedRoots()
 }
 
 // resumeAccountHome is the history item and the account's shared-config home
@@ -97,11 +120,7 @@ func (app *App) resumeAccountHome(tool, account string) (item, home string, err 
 
 // checkCodexResumeLink refuses, as the Codex launch does, a history link that
 // points anywhere but the shared source.
-func (app *App) checkCodexResumeLink(destination string) error {
-	shared, err := app.codexSharedSourceHome()
-	if err != nil {
-		return err
-	}
+func checkCodexResumeLink(destination, shared string) error {
 	link, err := os.Readlink(destination)
 	if err != nil {
 		return err
@@ -112,40 +131,16 @@ func (app *App) checkCodexResumeLink(destination string) error {
 	return nil
 }
 
-// resumeSharedSource is the home the launch links the history from, with the
-// state of that history there.
-func (app *App) resumeSharedSource(tool string) (string, sharedSource, error) {
-	if tool == constants.ToolCodex {
-		return app.codexResumeSource()
-	}
-	realHome, dataRoot, err := app.claudeSharedRoots()
-	if err != nil {
-		return "", sharedSourceMissing, err
-	}
-	source, err := claudeSharedSourceState(filepath.Join(realHome, claudeadapter.HistoryItem), dataRoot)
-	return realHome, source, err
-}
-
-// codexResumeSource checks the shared Codex history as the launch does: an
-// entry that is not a directory, a symlink included, is refused.
-func (app *App) codexResumeSource() (string, sharedSource, error) {
-	shared, err := app.codexSharedSourceHome()
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", sharedSourceMissing, nil
-	}
-	if err != nil {
-		return "", sharedSourceMissing, err
-	}
+// codexResumeSource checks the shared Codex history with the launch's own entry
+// check, which refuses anything but a directory owned by the user.
+func codexResumeSource(shared string) (sharedSource, error) {
 	path := filepath.Join(shared, codex.HistoryItem)
 	info, err := os.Lstat(path)
 	if adapter.MissingPath(err) {
-		return shared, sharedSourceMissing, nil
+		return sharedSourceMissing, nil
 	}
 	if err != nil {
-		return "", sharedSourceMissing, err
+		return sharedSourceMissing, err
 	}
-	if !info.IsDir() {
-		return "", sharedSourceMissing, codexSharedSymlinkRefused(path)
-	}
-	return shared, sharedSourceAvailable, nil
+	return sharedSourceAvailable, checkCodexSharedEntry(path, info, true, false)
 }

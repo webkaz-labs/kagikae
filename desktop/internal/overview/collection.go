@@ -292,7 +292,8 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 				return quotaSnapshot{}, errRead
 			}
 			if u.Source == "app_server" {
-				if a.Tool != "codex" || a.State != "sampled" || v.Phase != "complete" || len(a.Forecasts) != 0 ||
+				// Its forecasts pass the same window checks as other sources below.
+				if a.Tool != "codex" || a.State != "sampled" || v.Phase != "complete" ||
 					len(u.Windows) == 0 || !u.Observation.hasResponseBy(recordTimeLimit) {
 					return quotaSnapshot{}, errRead
 				}

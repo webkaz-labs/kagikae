@@ -12,38 +12,90 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
+// codexAppServerQuotaScope names the forecast series of verified managed App
+// Server responses. Each read verifies the server's login against the capture,
+// so the series follows the capture generation rather than a server instance.
+const codexAppServerQuotaScope = "kae:codex-app-server"
+
 type managedCodexQuotaReading struct {
 	generation string
 	lastCheck  time.Time
 	view       usageView
+	// forecasts were computed when view's response was admitted.
+	forecasts []usagelimit.Forecast
 }
 
-func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, replay bool) {
+// project shows the reading and reports whether the row now carries it as a
+// current response rather than a replay.
+func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, replay bool) bool {
 	if row.Tool != constants.ToolCodex || r.generation != row.generation ||
 		r.view.ResponseAt.IsZero() || now.Before(r.view.ResponseAt) || usageOld(r.view.ResponseAt, now) {
-		return
+		return false
 	}
 	if !r.view.ResponseAt.After(row.Usage.codexQuotaEvidenceAt()) {
-		return
+		return false
 	}
 	view := r.view
 	view.Windows = usagelimit.Fresh(r.view.Windows, now)
-	if len(view.Windows) == 0 {
-		return
+	current := view.Windows
+	if len(current) == 0 {
+		return false
 	}
 	fileUnverified := row.State == constants.QuotaUnavailable && row.liveFileFailure == quotaLiveFileUnverified
-	if replay || fileUnverified {
-		receipt := managedCodexReceipt{ReceivedAt: view.ResponseAt, Windows: r.view.Windows}
-		view = receipt.replay(view.Windows, now)
-	} else {
+	sampled := !replay && !fileUnverified
+	if sampled {
 		view.retainElapsedCodexWindows(row.Tool, r.view.Windows, now)
 		row.State = constants.QuotaSampled
+	} else {
+		receipt := managedCodexReceipt{ReceivedAt: view.ResponseAt, Windows: r.view.Windows}
+		view = receipt.replay(view.Windows, now)
 	}
 	row.Usage = view.report()
 	row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""
+	if sampled {
+		// A window that has reset since the response loses its forecast.
+		for _, f := range r.forecasts {
+			if slices.ContainsFunc(current, func(w usagelimit.Window) bool {
+				return w.ID == f.ID && w.Minutes == f.Minutes && w.ResetsAt.Equal(f.ResetsAt)
+			}) {
+				row.Forecasts = append(row.Forecasts, f)
+			}
+		}
+	}
 	if !fileUnverified {
 		row.liveFileFailure = ""
 	}
+	return sampled
+}
+
+// admitManagedCodexReading adds the response this tick verified to the App
+// Server series. The caller admits each receipt once; the GET series and its
+// history samples never seed this series, or the reverse.
+func (c *quotaCollector) admitManagedCodexReading(row *quotaAccount, reading *managedCodexQuotaReading, now time.Time, samples []quotaHistorySample) []quotaHistorySample {
+	capturedAt, err := time.Parse(time.RFC3339Nano, row.generation)
+	if err != nil {
+		return samples
+	}
+	key := toolAccount{constants.ToolCodex, row.Account}
+	if c.appServerSeries == nil {
+		c.appServerSeries = make(map[toolAccount]*quotaSeries)
+	}
+	series := c.appServerSeries[key]
+	if series == nil || series.generation != row.generation {
+		series = &quotaSeries{
+			scope: quotaRequestScope{endpoint: codexAppServerQuotaScope}, generation: row.generation,
+			seedHistory: c.appServerSeed[key], historyCutoff: capturedAt.Add(-time.Nanosecond),
+			windows: map[quotaWindowKey][]usagelimit.Sample{},
+		}
+		c.appServerSeries[key] = series
+	}
+	delete(c.appServerSeed, key)
+	view := reading.view
+	// Forecast only the windows the row displays.
+	view.Windows = usagelimit.Normalize(usagelimit.Fresh(reading.view.Windows, now))
+	row.Forecasts, samples = c.appendSamples(key, series, view, samples)
+	reading.forecasts = slices.Clone(row.Forecasts)
+	return samples
 }
 
 func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaSnapshot, reportLogin bool) (map[string]managedCodexReceipt, bool) {
@@ -149,6 +201,7 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 		if row.managedQuotaAttempted && !clockReversed && !received.Before(capturedAt) {
 			receipt := newManagedCodexReceipt(capturedAt, received, quota)
 			if !receipt.ReceivedAt.IsZero() {
+				prior.forecasts = nil
 				prior.view = usageView{
 					Source: constants.UsageSourceAppServer, ObservedAt: received,
 					ResponseAt: received, Delivery: constants.UsageDeliveryRemoteResponse, Windows: receipt.Windows,
@@ -164,7 +217,7 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 		}
 		if readings != nil {
 			if login != constants.QuotaManagedLoginSignedIn {
-				prior.view = usageView{}
+				prior.view, prior.forecasts = usageView{}, nil
 			}
 			readings[row.Account] = prior
 		}

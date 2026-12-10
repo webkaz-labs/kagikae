@@ -336,3 +336,49 @@ func TestCollectorSingleChildStopBeforeClearAndLateGeneration(t *testing.T) {
 		t.Fatalf("starts %d", started)
 	}
 }
+
+// A forecast for a verified App Server response uses the same decoder and
+// window checks as other sources, so one invalid forecast still fails closed.
+func TestQuotaSnapshotAcceptsAppServerForecasts(t *testing.T) {
+	now := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)
+	reset := now.Add(5 * 24 * time.Hour)
+	trend := fmt.Sprintf(`[{"observed_at":%q,"used_percent":40},{"observed_at":%q,"used_percent":42}]`, now.Add(-10*time.Minute).Format(time.RFC3339Nano), now.Format(time.RFC3339Nano))
+	weekly := fmt.Sprintf(`{"id":"seven_day","minutes":10080,"state":"insufficient_history","basis":"client_response","resets_at":%q,"trend":%s}`, reset.Format(time.RFC3339), trend)
+	for _, tc := range []struct {
+		name, forecasts string
+		valid           bool
+	}{
+		{"admitted response", "[" + weekly + "]", true},
+		{"no forecast yet", "[]", true},
+		{"forecast for an absent window", `[{"id":"five_hour","minutes":300,"state":"insufficient_history","basis":"client_response"}]`, false},
+		{"duplicate forecast", "[" + weekly + "," + weekly + "]", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := fmt.Sprintf(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":"main"}],"accounts":[{"tool":"codex","account":"main","active":true,"state":"sampled","forecasts":%s,"usage":{"source":"app_server","observed_at":%q,"observation":{"delivery":"remote_response","time_basis":"client_response","at":%q},"windows":[{"id":"seven_day","minutes":10080,"used_percent":42,"resets_at":%q}]}}]}`,
+				now.Format(time.RFC3339Nano), tc.forecasts, now.Format(time.RFC3339), now.Format(time.RFC3339Nano), reset.Format(time.RFC3339))
+			snapshot, err := decodeQuota([]byte(raw))
+			if !tc.valid {
+				if err == nil {
+					t.Fatal("an invalid App Server forecast was accepted")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := testApp()
+			a.applyQuota(snapshot)
+			row := a.Accounts[0]
+			f := windowForecast(row, row.Usage.Windows[0])
+			if tc.forecasts == "[]" {
+				if f.State != "" {
+					t.Fatalf("forecast appeared without one: %+v", f)
+				}
+				return
+			}
+			if f.State != "insufficient_history" || !f.ResetsAt.Equal(reset) || len(f.Trend) != 2 || row.Usage.Source != "app_server" {
+				t.Fatalf("App Server forecast lost its state, reset or trend: %+v", f)
+			}
+		})
+	}
+}

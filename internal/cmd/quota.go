@@ -501,7 +501,7 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 	reportf("quota history: %d samples", len(h.Samples))
 	unmarked := 0
 	for _, sample := range h.Samples {
-		if !sample.canSeed() {
+		if !sample.canSeed() && !sample.canSeedCodexAppServer() {
 			unmarked++
 		}
 	}

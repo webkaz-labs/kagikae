@@ -151,6 +151,11 @@ type quotaCollector struct {
 	displayOwners          sharedUsageOwners
 	retained               map[toolAccount]quotaSampledRow
 	claudeStoreStart       int
+	// appServerSeries keeps verified managed App Server responses apart from
+	// the GET series in series, so a request on either route cannot reset or
+	// extend the other. appServerSeed allows one restart seed per account.
+	appServerSeries map[toolAccount]*quotaSeries
+	appServerSeed   map[toolAccount]bool
 }
 
 type quotaSampledRow struct {
@@ -170,11 +175,15 @@ func newQuotaCollector(app *App) *quotaCollector {
 
 func newQuotaCollectorWithHistory(app *App, history []quotaHistorySample) *quotaCollector {
 	canSeed := map[toolAccount]bool{}
+	appServerSeed := map[toolAccount]bool{}
 	for _, sample := range history {
 		canSeed[toolAccount{sample.Tool, sample.Account}] = true
+		if sample.canSeedCodexAppServer() {
+			appServerSeed[toolAccount{sample.Tool, sample.Account}] = true
+		}
 	}
 	return &quotaCollector{
-		app: app, history: history, canSeed: canSeed,
+		app: app, history: history, canSeed: canSeed, appServerSeed: appServerSeed,
 		series: map[toolAccount]*quotaSeries{}, attempts: map[toolAccount]quotaAttempt{},
 	}
 }
@@ -221,6 +230,8 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		clockReversed = true
 		clear(c.series)
 		clear(c.canSeed)
+		clear(c.appServerSeries)
+		clear(c.appServerSeed)
 	}
 	if !initial && now.Before(c.lastTick) {
 		reverseClock()
@@ -952,8 +963,16 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 	} else if c.managedCodexReadings != nil {
 		for i := range report.Accounts {
 			row := &report.Accounts[i]
-			received := !report.managedCodexReceipts[row.Account].ReceivedAt.IsZero()
-			c.managedCodexReadings[row.Account].project(row, report.ObservedAt, row.managedQuotaAttempted && !received)
+			receivedAt := report.managedCodexReceipts[row.Account].ReceivedAt
+			received := !receivedAt.IsZero()
+			reading := c.managedCodexReadings[row.Account]
+			// Only this tick's verified exchange adds a sample. Later projections
+			// of the same response reuse the forecasts computed here.
+			admit := row.managedQuotaAttempted && received && reading.view.ResponseAt.Equal(receivedAt)
+			if reading.project(row, report.ObservedAt, row.managedQuotaAttempted && !received) && admit {
+				samples = c.admitManagedCodexReading(row, &reading, report.ObservedAt, samples)
+				c.managedCodexReadings[row.Account] = reading
+			}
 		}
 	}
 	if writable && (cacheChanged || includeLocalUsage && !gapsOnly && c.sharedCodexAccount == "") {
@@ -1098,6 +1117,8 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 	report.clockReversed = true
 	clear(c.series)
 	clear(c.canSeed)
+	clear(c.appServerSeries)
+	clear(c.appServerSeed)
 	clear(c.retained)
 	clear(c.managedCodexReadings)
 	report.managedFallback = nil
@@ -1524,6 +1545,16 @@ func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bo
 			delete(c.series, key)
 		}
 	}
+	for key := range c.appServerSeries {
+		if !present[key] {
+			delete(c.appServerSeries, key)
+		}
+	}
+	for key := range c.appServerSeed {
+		if !present[key] {
+			delete(c.appServerSeed, key)
+		}
+	}
 }
 
 func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {
@@ -1793,7 +1824,11 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 	if series.firstResponseAt.IsZero() {
 		series.firstResponseAt = view.ResponseAt
 	}
-	var claudeSource string
+	var claudeSource, codexSource string
+	allows := quotaHistorySample.canSeed
+	if series.scope.endpoint == codexAppServerQuotaScope {
+		codexSource, allows = constants.QuotaHistoryCodexAppServer, quotaHistorySample.canSeedCodexAppServer
+	}
 	if key.tool == constants.ToolClaude {
 		switch {
 		case series.scope.endpoint == claudeStoreQuotaScope:
@@ -1809,7 +1844,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		present[wk] = true
 		buffer := series.windows[wk]
 		if len(buffer) == 0 && series.seedHistory {
-			buffer = recentQuotaSamples(c.history, key, series.generation, wk, w.ResetsAt, view.ResponseAt, series.historyCutoff)
+			buffer = comparableQuotaSamples(c.history, key, series.generation, wk, w.ResetsAt, view.ResponseAt, series.historyCutoff, allows, 0)
 		}
 		state := ""
 		if len(buffer) > 0 {
@@ -1844,7 +1879,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		if state != constants.ForecastClockReversed {
 			history = append(history, quotaHistorySample{
 				Tool: key.tool, Account: key.account, AccountGeneration: series.generation, Sample: sample,
-				ClaudeSource: claudeSource,
+				ClaudeSource: claudeSource, CodexSource: codexSource,
 			})
 		}
 	}

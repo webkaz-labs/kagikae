@@ -19,6 +19,7 @@ type quotaHistorySample struct {
 	Account           string `json:"account"`
 	AccountGeneration string `json:"account_generation,omitempty"`
 	ClaudeSource      string `json:"claude_source,omitempty"`
+	CodexSource       string `json:"codex_source,omitempty"`
 	usagelimit.Sample
 }
 type quotaHistory struct {
@@ -148,9 +149,16 @@ func commitQuotaHistory(path string, h quotaHistory) error {
 	return nil
 }
 
+// canSeed reports a saved-login GET sample that can seed the GET series.
 func (s quotaHistorySample) canSeed() bool {
 	return s.AccountGeneration != "" &&
-		(s.Tool == constants.ToolCodex || s.ClaudeSource == constants.QuotaHistoryClaudeSaved)
+		(s.Tool == constants.ToolCodex && s.CodexSource == "" || s.ClaudeSource == constants.QuotaHistoryClaudeSaved)
+}
+
+// canSeedCodexAppServer reports a verified App Server sample. It seeds only
+// the App Server series, so neither source bridges the other's gaps.
+func (s quotaHistorySample) canSeedCodexAppServer() bool {
+	return s.AccountGeneration != "" && s.Tool == constants.ToolCodex && s.CodexSource == constants.QuotaHistoryCodexAppServer
 }
 
 func validQuotaHistorySample(s quotaHistorySample) bool {
@@ -159,6 +167,9 @@ func validQuotaHistorySample(s quotaHistorySample) bool {
 	}
 	if s.ClaudeSource != "" && (s.Tool != constants.ToolClaude ||
 		s.ClaudeSource != constants.QuotaHistoryClaudeSaved && s.ClaudeSource != constants.QuotaHistoryClaudeManaged) {
+		return false
+	}
+	if s.CodexSource != "" && (s.Tool != constants.ToolCodex || s.CodexSource != constants.QuotaHistoryCodexAppServer) {
 		return false
 	}
 	if s.AccountGeneration != "" {

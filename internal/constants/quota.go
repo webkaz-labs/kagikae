@@ -59,6 +59,7 @@ const (
 	QuotaUnknown                   = "unknown"
 	QuotaHistoryClaudeSaved        = "saved_get"
 	QuotaHistoryClaudeManaged      = "managed_sdk"
+	QuotaHistoryCodexAppServer     = "app_server"
 	QuotaSourceClaudeStatusline    = "claude_statusline"
 	QuotaSourceCodexRollout        = "codex_rollout"
 	QuotaPickSelected              = "selected"

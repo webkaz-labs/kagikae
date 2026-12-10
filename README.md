@@ -716,8 +716,10 @@ To use Claude Code's documented statusline input as a local usage source, set
 `statusLine.command` to `kae statusline claude` in the intended Claude settings
 file. This is opt in; kae never edits settings or hooks. If you already have a
 custom statusline, compose it yourself so its existing display remains. The
-command ignores session and transcript metadata and records usage when it can
-match the launch to an account. Use `kae statusline claude --diagnose` from
+command does not use session metadata to match accounts and ignores transcript
+paths; for real-home shared sessions it keeps only the session ID and window
+reset times for session adoption. It records usage when it can match the launch
+to an account. Use `kae statusline claude --diagnose` from
 the same launch scope to inspect the match or find the missing evidence. Set
 `KAE_CLAUDE_SHARED_QUOTA=1` to display existing shared-home records separately. See
 [the CLI contract](docs/CLI.md#claude-statusline-input).

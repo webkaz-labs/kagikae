@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- After a shared Claude or Codex switch, `kae use --json` reports
+  `session_adoption` as `pending`, `unknown` or `unverified` instead of always
+  `unverified`. The new `kae sessions claude [--json]` lists the real-home
+  shared sessions the opt-in statusline bridge recorded, and both
+  `kae sessions claude` and `kae sessions codex` add an `adoption` object per
+  conversation (`pending`, `adopted`, `not_adopted` or `unknown`) and for the
+  report. Claude compares rate-window reset times only; Codex reads turn times
+  and states and probes the daemon's account once after the switch, never
+  connecting to a daemon kae restarted. Native shows the rows in the switch
+  details.
+
 - Native account details chart every saved reading of the current 5h or 7d
   reset period with the previous period dashed at the same elapsed time, in
   Cumulative and Pace (percentage points per hour) views. Seven-day charts

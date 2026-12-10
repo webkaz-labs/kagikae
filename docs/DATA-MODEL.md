@@ -555,7 +555,7 @@ artifact.
 The optional `session_adoption` object holds one receipt per tool from the last
 applied shared switch of Claude or Codex; the next switch of the tool replaces
 it. Each receipt has `switched_at` and `account`, the target. A Claude receipt
-lists at most 32 `sessions`, each a `session_id` with that session's window
+lists at most 32 `sessions` the bridge saw in the 24 hours before the switch, each a `session_id` with that session's window
 reset times before the switch. A Codex receipt has a `target_login` digest and
 an optional `probe` with `at`, the daemon process `generation` and a
 `login` digest, absent when the run recorded no probe. The switch writes the

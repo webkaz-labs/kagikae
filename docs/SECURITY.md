@@ -546,7 +546,8 @@ the account's other window. It can also supersede an older dated account-owned
 callback for the same undisputed window. A verified provider response can fill
 an omitted callback while the response is fresh or retained. These projections
 require a matching future reset and keep the original response time.
-No session identifier or input payload is retained.
+Apart from the real-home shared session record above, no session identifier or
+input payload is retained.
 The command never edits Claude settings or hooks. The user opts in by configuring
 their statusline and must compose an existing custom statusline themselves. The
 payload carries no account identity. For direct launches, the bridge takes a
@@ -1092,9 +1093,10 @@ client name of the threads it creates, the user agent of its requests, its
 automatic login ([ADAPTERS.md](ADAPTERS.md) § Resident processes) — so kae connects
 only in a run that may restart the daemon (a `use`, the login flow of `add` or a
 `rollback` that none of `--dry-run`, `--no-restart` and the hook shape suppresses)
-and in `doctor --yes`. The separate metadata-only connection in § Existing Codex
-session observation is explicit manual use; other runs only check that the socket
-exists. Every limit below governs the credential probe:
+and in `doctor --yes`. Such a run's post-switch check reconnects once only when
+it did not restart the daemon. The separate metadata-only connection in § Existing
+Codex session observation, and its second account probe, are explicit manual use;
+other runs only check that the socket exists. Every limit below governs the credential probe:
 
 - kae connects only to the socket of the real codex home — the one a switch
   writes and doctor inspects — and only after
@@ -1393,7 +1395,9 @@ also applies before this live trial.
 ### Existing Codex session observation
 
 `kae sessions codex` is a separate manual connection to one existing real-home
-managed server. It does not reuse the credential probe or `doctor --yes`.
+managed server. Its observation connection is separate from the credential probe
+and `doctor --yes`; while a switch receipt applies, the same manual run also makes
+one credential probe on its own connection.
 The [recorded approval](ROADMAP.md#approval--manual-existing-codex-session-observation-2026-11-17)
 contains the connection decision, and the
 [session adoption approval](ROADMAP.md#approval--session-adoption-observation-2026-12-10)
@@ -1410,14 +1414,15 @@ unowned or unreadable sockets never cause server launch or fallback discovery.
 The separate fixed request allowlist is `initialize` (minimal client identity,
 no capabilities), `initialized`, bounded `thread/loaded/list`, then
 `thread/read` with `includeTurns: false` only for IDs returned by that list.
-While a Codex switch receipt exists, it also sends `thread/turns/list` with
+While a Codex switch receipt applies, it also sends `thread/turns/list` with
 `itemsView: "notLoaded"`, `sortDirection: "desc"` and `limit: 4` for the same
 IDs. After this connection closes, a second account probe uses the credential
 probe's separate connection and fixed sequence. It reads no credential and
 compares a digest of the daemon's answer with the receipt.
 One connection performs the dependent exchanges; it never reconnects per thread
-or retries. No account/authentication, history, start, resume, load, fork, input,
-subscription or unsubscribe method is sent, and server requests are not answered.
+or retries. On the observation connection, no account/authentication, history,
+start, resume, load, fork, input, subscription or unsubscribe method is sent, and
+server requests are not answered.
 Existing credential-probe requests remain unchanged. Bound the whole connection
 to two seconds, individual messages to 1 MiB, cumulative received frame bytes to
 2 MiB and output to 32 threads; truncation and failed per-thread reads are partial,

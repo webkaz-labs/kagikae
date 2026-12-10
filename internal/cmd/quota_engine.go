@@ -862,7 +862,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				savedClaudeResponses[key] = updated
 				row.State = constants.QuotaUnavailable
 				view = usageView{}
-				fallback[key] = local.withoutClaudeProviderReplay()
+				if fallback != nil { // a provider-only watch projects no local usage
+					fallback[key] = local.withoutClaudeProviderReplay()
+				}
 				c.discardQuotaContinuity(key)
 				series.applyHistoryCutoff(completed)
 			} else if attempted || showStoreFallback {

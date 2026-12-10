@@ -2771,3 +2771,24 @@ func checkQuotaProjectionScopeBreak(t *testing.T, change string) {
 		t.Fatalf("recovered request should collect without reseeding: %+v samples=%d err=%v", row, len(samples), err)
 	}
 }
+
+// A provider-only watch keeps running when a verified Claude response reports
+// only elapsed windows: it has no local projection to replace.
+func TestProviderQuotaWatchSurvivesElapsedClaudeReading(t *testing.T) {
+	app := testApp(t, nil)
+	now := app.Now()
+	app.Now = func() time.Time { return now }
+	ref := account.SecretRef(constants.ToolClaude, "main", credentialArtifactName(constants.ToolClaude))
+	saveQuotaWatchClaudeCapture(t, app, "main", ref)
+	if err := testBackend(t, app).Set(t.Context(), ref, []byte(endOfLifeClaudeCred(now, 24*time.Hour, quotaTokenCanary))); err != nil {
+		t.Fatal(err)
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		body := quotaResponse(constants.ToolClaude, 40, now.Add(-time.Minute), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	report, samples, err := newQuotaCollector(app).tick(t.Context())
+	if err != nil || len(samples) != 0 || report.Accounts[0].State != constants.QuotaUnavailable {
+		t.Fatalf("state=%s samples=%d err=%v", report.Accounts[0].State, len(samples), err)
+	}
+}

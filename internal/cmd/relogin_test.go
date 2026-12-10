@@ -406,17 +406,6 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 				!report.Periods[0].Current.Segments[0].Points[0].ObservedAt.Equal(start) {
 				t.Fatalf("the re-login dropped the earlier observations: %+v", report.Periods)
 			}
-			// The listing selects the same verified observation for the missing period.
-			list, err := app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
-			if err != nil || len(list.Accounts) != 1 {
-				t.Fatalf("quota list = %+v %v", list, err)
-			}
-			row, _ := json.Marshal(list.Accounts[0])
-			want := quotaPreviousPeriod{Window: samples[3].Window, ObservedAt: samples[3].At}
-			if !slices.Contains(list.Accounts[0].QuotaPreviousPeriods, want) ||
-				!strings.Contains(string(row), `"quota_history_since":"`+accountGeneration(replaced.CapturedAt)+`"`) {
-				t.Fatalf("the listing dropped the verified previous reading: %s", row)
-			}
 		})
 	}
 }

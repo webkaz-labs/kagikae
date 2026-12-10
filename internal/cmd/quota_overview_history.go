@@ -273,13 +273,16 @@ func withClaudePreviousPeriods(history, receipts [2]quotaPreviousPeriod, now tim
 }
 
 // Previous periods carry saved provider evidence for display. A newer
-// observation of the same window also supersedes an older, later reset. Each
-// account reads the samples its generations admit.
-func previousClaudePeriods(samples []quotaHistorySample, owners map[toolAccount]quotaGenerations, now time.Time) map[toolAccount][2]quotaPreviousPeriod {
-	result := make(map[toolAccount][2]quotaPreviousPeriod)
+// observation of the same window also supersedes an older, later reset.
+func previousClaudePeriods(samples []quotaHistorySample, now time.Time) map[quotaHistoryOwner][2]quotaPreviousPeriod {
+	result := make(map[quotaHistoryOwner][2]quotaPreviousPeriod)
 	for _, point := range samples {
-		key := toolAccount{point.Tool, point.Account}
-		if point.Tool != constants.ToolClaude || now.Sub(point.At) >= quotaHistoryRetention || !owners[key].admits(point, now) {
+		if point.Tool != constants.ToolClaude || point.AccountGeneration == "" || point.At.After(now) ||
+			now.Sub(point.At) >= quotaHistoryRetention {
+			continue
+		}
+		capturedAt, err := time.Parse(time.RFC3339Nano, point.AccountGeneration)
+		if err != nil || capturedAt.IsZero() || point.At.Before(capturedAt) {
 			continue
 		}
 		window := point.Window
@@ -288,6 +291,7 @@ func previousClaudePeriods(samples []quotaHistorySample, owners map[toolAccount]
 			continue
 		}
 		window.Minutes = minutes
+		key := quotaHistoryOwner{toolAccount{point.Tool, point.Account}, point.AccountGeneration}
 		periods := result[key]
 		if point.At.After(periods[slot].ObservedAt) {
 			periods[slot] = quotaPreviousPeriod{Window: window, ObservedAt: point.At.UTC()}
@@ -419,12 +423,8 @@ func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountI
 ) {
 	human, _ := ctx.Value(statuslineLineageKey{}).(bool)
 	var projected map[quotaHistoryOwner][]usagelimit.Forecast
-	var previous map[toolAccount][2]quotaPreviousPeriod
+	var previous map[quotaHistoryOwner][2]quotaPreviousPeriod
 	historyRead := false
-	owners := make(map[toolAccount]quotaGenerations, len(captured))
-	for _, acc := range captured {
-		owners[toolAccount{acc.Tool, acc.Name}] = accountQuotaGenerations(acc)
-	}
 	listingPace := opts.listingPace && human && slices.ContainsFunc(items, canProjectListingForecast)
 	if opts.trend || listingPace || slices.ContainsFunc(captured, func(acc account.Account) bool { return acc.Tool == constants.ToolClaude }) {
 		if history, err := loadQuotaHistory(app.quotaHistoryFile()); err == nil {
@@ -444,7 +444,7 @@ func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountI
 			if opts.trend {
 				projected = overviewQuotaHistory(history.Samples, now)
 			}
-			previous = previousClaudePeriods(history.Samples, owners, now)
+			previous = previousClaudePeriods(history.Samples, now)
 		}
 	}
 	for i, acc := range captured {
@@ -452,12 +452,11 @@ func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountI
 		items[i].QuotaHistory = projected[key]
 		items[i].showQuotaPace = opts.listingPace && human && (acc.Tool == constants.ToolClaude || acc.Tool == constants.ToolCodex)
 		if acc.Tool == constants.ToolClaude && key.generation != "" && !acc.CapturedAt.After(now) {
-			periods := withClaudePreviousPeriods(previous[key.toolAccount], cache.previousClaudePeriods(acc, now), now)
+			periods := withClaudePreviousPeriods(previous[key], cache.previousClaudePeriods(acc, now), now)
 			items[i].QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, usages[key.toolAccount].statuslineResets, items[i].Usage, now, human, historyRead)
 		}
 		if opts.generation || items[i].QuotaPreviousPeriods != nil {
 			items[i].QuotaGeneration = key.generation
-			items[i].QuotaHistorySince = owners[key.toolAccount].since()
 		}
 	}
 }
@@ -466,15 +465,7 @@ func (r *quotaSnapshot) addPreviousClaudePeriods(samples []quotaHistorySample, h
 	if r.clockReversed {
 		return
 	}
-	owners := make(map[toolAccount]quotaGenerations, len(r.Accounts))
-	for _, row := range r.Accounts {
-		generations := row.historyGenerations
-		if generations == nil {
-			generations = currentQuotaGenerations(row.generation)
-		}
-		owners[toolAccount{row.Tool, row.Account}] = generations
-	}
-	previous := previousClaudePeriods(samples, owners, r.ObservedAt)
+	previous := previousClaudePeriods(samples, r.ObservedAt)
 	for i := range r.Accounts {
 		row := &r.Accounts[i]
 		if row.Tool != constants.ToolClaude || row.State == constants.ForecastClockReversed || row.State == constants.QuotaCredentialChanged {
@@ -484,12 +475,11 @@ func (r *quotaSnapshot) addPreviousClaudePeriods(samples []quotaHistorySample, h
 		if err != nil || capturedAt.After(r.ObservedAt) {
 			continue
 		}
-		key := toolAccount{row.Tool, row.Account}
+		key := quotaHistoryOwner{toolAccount{row.Tool, row.Account}, row.generation}
 		periods := withClaudePreviousPeriods(previous[key], row.claudePreviousPeriods, r.ObservedAt)
 		row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, row.statuslineResets, row.Usage, r.ObservedAt, human, historyReadable)
 		if row.QuotaPreviousPeriods != nil {
 			row.QuotaGeneration = row.generation
-			row.QuotaHistorySince = owners[key].since()
 		}
 	}
 }

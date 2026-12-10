@@ -36,7 +36,6 @@ type quotaAccountView struct {
 	Windows             []quotaAccountWindow        `json:"windows"`
 
 	QuotaGeneration       string                `json:"quota_generation,omitempty"`
-	QuotaHistorySince     string                `json:"quota_history_since,omitempty"`
 	QuotaPreviousPeriods  []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
 	fiveHourReported      bool
 	credentialDeadline    time.Time
@@ -120,17 +119,13 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 	views, _ := app.projectQuotaLocalUsage(ctx, captured, st, app.Now().UTC(), &cache, owners, nil, configuredClaudeUsageMode(tool))
 	credentials := app.capturedCredentialStates(ctx, captured)
 	report.EvaluatedAt = app.Now().UTC()
-	var history map[toolAccount][2]quotaPreviousPeriod
+	var history map[quotaHistoryOwner][2]quotaPreviousPeriod
 	var historyReadable bool
-	historyOwners := make(map[toolAccount]quotaGenerations, len(captured))
 	if projectPrevious {
-		for _, acc := range captured {
-			historyOwners[toolAccount{acc.Tool, acc.Name}] = accountQuotaGenerations(acc)
-		}
 		stored, err := readQuotaHistory(app.quotaHistoryFile(), report.EvaluatedAt)
 		historyReadable = err == nil
 		if historyReadable {
-			history = previousClaudePeriods(stored.Samples, historyOwners, report.EvaluatedAt)
+			history = previousClaudePeriods(stored.Samples, report.EvaluatedAt)
 		}
 	}
 	for _, acc := range captured {
@@ -145,12 +140,11 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 		}
 		if projectPrevious && !acc.CapturedAt.IsZero() && !acc.CapturedAt.After(report.EvaluatedAt) {
 			generation := accountGeneration(acc.CapturedAt)
-			periods := withClaudePreviousPeriods(history[key], previousCache.previousClaudePeriods(acc, report.EvaluatedAt), report.EvaluatedAt)
+			periods := withClaudePreviousPeriods(history[quotaHistoryOwner{key, generation}], previousCache.previousClaudePeriods(acc, report.EvaluatedAt), report.EvaluatedAt)
 			usage := row.displayedUsage(view)
 			row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, views[key].statuslineResets, usage, report.EvaluatedAt, false, historyReadable)
 			if row.QuotaPreviousPeriods != nil {
 				row.QuotaGeneration = generation
-				row.QuotaHistorySince = historyOwners[key].since()
 			}
 		}
 		report.Accounts = append(report.Accounts, row)

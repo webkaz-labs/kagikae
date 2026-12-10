@@ -140,16 +140,6 @@ func accountQuotaGenerations(acc account.Account) quotaGenerations {
 	return generations
 }
 
-// currentQuotaGenerations is the single current generation of a row that
-// carries no lineage.
-func currentQuotaGenerations(generation string) quotaGenerations {
-	capturedAt, err := time.Parse(time.RFC3339Nano, generation)
-	if err != nil || capturedAt.IsZero() {
-		return quotaGenerations{}
-	}
-	return quotaGenerations{generation: {capturedAt: capturedAt.UTC()}}
-}
-
 // admits reports a sample of one of the generations observed within its span
 // and not after now. An earlier generation's response that completed after
 // its successor's capture stays out, so it cannot displace a newer anchor.
@@ -159,21 +149,13 @@ func (g quotaGenerations) admits(s quotaHistorySample, now time.Time) bool {
 		(span.successor.IsZero() || s.At.Before(span.successor))
 }
 
-// since is the earliest capture whose samples the generations admit, when it
-// precedes the current capture; otherwise "".
-func (g quotaGenerations) since() string {
-	var earliest time.Time
-	verified := false
+// current is the current capture: observations from it on belong to the
+// current generation, since every earlier generation ends at its successor.
+func (g quotaGenerations) current() time.Time {
 	for _, span := range g {
-		if !span.successor.IsZero() {
-			verified = true
-		}
-		if earliest.IsZero() || span.capturedAt.Before(earliest) {
-			earliest = span.capturedAt
+		if span.successor.IsZero() {
+			return span.capturedAt
 		}
 	}
-	if !verified {
-		return ""
-	}
-	return accountGeneration(earliest)
+	return time.Time{}
 }

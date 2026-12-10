@@ -36,7 +36,7 @@ func periodSegmentSizes(r quotaPeriodRecord) []int {
 
 const periodGeneration = "2026-06-01T00:00:00Z"
 
-var periodGenerations = currentQuotaGenerations(periodGeneration)
+var periodGenerations = quotaGenerations{periodGeneration: {capturedAt: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)}}
 
 func TestQuotaPeriodWindowsKeepEveryObservationOfTheNewestPeriod(t *testing.T) {
 	now := time.Date(2026, 6, 11, 12, 0, 0, 0, time.UTC)
@@ -191,7 +191,7 @@ func TestPreviousPeriodScenarioFollowsLaterObservedIncrements(t *testing.T) {
 			{ObservedAt: now.Add(-5*time.Hour - time.Minute), UsedPercent: 74},
 		},
 	}}}
-	if ended := previousPeriodScenario(endedCurrent, endedPrevious, 5*time.Hour, now); ended != nil {
+	if ended := previousPeriodScenario(endedCurrent, endedPrevious, 5*time.Hour, periodGenerations.current(), now); ended != nil {
 		t.Fatalf("already reset period still has a scenario: %+v", ended)
 	}
 	// A slow previous period ends with a projected point at its last observation.

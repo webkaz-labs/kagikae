@@ -483,7 +483,6 @@ type accountItem struct {
 	Usage                *usageJSON            `json:"usage,omitempty"`
 	QuotaHistory         []usagelimit.Forecast `json:"quota_history,omitempty"`
 	QuotaGeneration      string                `json:"quota_generation,omitempty"`
-	QuotaHistorySince    string                `json:"quota_history_since,omitempty"`
 	QuotaPreviousPeriods []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
 }
 

@@ -124,7 +124,6 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			SharedLoginObservation: source.SharedLoginObservation,
 			Usage:                  source.Usage, Forecasts: source.Forecasts, QuotaHistory: source.QuotaHistory,
 			QuotaGeneration:      source.QuotaGeneration,
-			QuotaHistorySince:    source.QuotaHistorySince,
 			QuotaPreviousPeriods: source.QuotaPreviousPeriods,
 			QuotaState:           source.State, RequestAuthentication: source.RequestAuthentication, QuotaObservedAt: snapshot.ObservedAt,
 			UnavailableReason:      source.UnavailableReason,

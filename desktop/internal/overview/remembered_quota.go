@@ -87,18 +87,6 @@ func (periods *quotaPreviousPeriods) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// quotaHistoryFrom is the earliest observation time a row's previous periods
-// may have: the CLI's verified earlier capture when it precedes the current
-// generation, otherwise the generation itself.
-func quotaHistoryFrom(generation, since quotaRecordTime) time.Time {
-	if generation.IsZero() || since.IsZero() || !since.Before(generation.Time) {
-		return generation.Time
-	}
-	return since.Time
-}
-
-// checked keeps the previous periods observed at or after generation, the
-// row's quotaHistoryFrom.
 func (periods quotaPreviousPeriods) checked(tool string, generation time.Time, usage *Reading, now time.Time) quotaPreviousPeriods {
 	if tool != "claude" || generation.IsZero() || generation.After(now) {
 		return nil
@@ -169,7 +157,7 @@ func rememberClaudePeriods(row, prior Account, now time.Time) []rememberedQuotaP
 		row.SharedConfigLoginAt.Equal(prior.SharedConfigLoginAt) && prior.QuotaState != "credential_changed" && prior.QuotaState != "clock_reversed"
 	previousAt := claudeQuotaObservation(prior, now)
 	currentAt := claudeQuotaObservation(row, now)
-	selected := row.QuotaPreviousPeriods.checked(row.Tool, quotaHistoryFrom(row.QuotaGeneration, row.QuotaHistorySince), row.Usage, now)
+	selected := row.QuotaPreviousPeriods.checked(row.Tool, row.QuotaGeneration.Time, row.Usage, now)
 	hasPreviousSelection := slices.ContainsFunc(selected, func(p quotaPreviousPeriod) bool {
 		return p.Supersedes == "" && p.Window.ResetsAt.After(p.ObservedAt)
 	})

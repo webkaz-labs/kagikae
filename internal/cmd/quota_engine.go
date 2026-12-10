@@ -58,11 +58,9 @@ type quotaAccount struct {
 	Forecasts              []usagelimit.Forecast   `json:"forecasts"`
 	QuotaHistory           []usagelimit.Forecast   `json:"quota_history,omitempty"`
 	QuotaGeneration        string                  `json:"quota_generation,omitempty"`
-	QuotaHistorySince      string                  `json:"quota_history_since,omitempty"`
 	QuotaPreviousPeriods   []quotaPreviousPeriod   `json:"quota_previous_periods,omitzero"`
 
 	generation               string
-	historyGenerations       quotaGenerations
 	launchEvidence           *quotaLaunchEvidence
 	claudePreviousPeriods    [2]quotaPreviousPeriod
 	statuslineResets         []quotaPreviousPeriod
@@ -1249,10 +1247,7 @@ func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapsho
 }
 
 func newQuotaAccount(acc account.Account, st *state.State, selection string) quotaAccount {
-	row := quotaAccount{
-		Tool: acc.Tool, Account: acc.Name, State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{},
-		generation: accountGeneration(acc.CapturedAt), historyGenerations: accountQuotaGenerations(acc),
-	}
+	row := quotaAccount{Tool: acc.Tool, Account: acc.Name, State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{}, generation: accountGeneration(acc.CapturedAt)}
 	if selection == constants.QuotaSelectionKnown {
 		active := st.Active[acc.Tool] == acc.Name
 		row.Active = &active

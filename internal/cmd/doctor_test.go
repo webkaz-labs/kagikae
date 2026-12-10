@@ -9,22 +9,33 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/companion"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/envprofile"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 // findCheck returns the first check with the given code, or false.
 func findCheck(report *doctorReport, code string) (string, bool) {
-	for _, c := range report.Checks {
-		if c.Code == code {
-			return c.Message.Error(), true
-		}
+	if m, ok := findCheckMessage(report.Checks, code); ok {
+		return m.Error(), true
 	}
 	return "", false
+}
+
+// findCheckMessage returns the message of the first check with the given code,
+// or false.
+func findCheckMessage(checks []adapter.Check, code string) (l10n.Msg, bool) {
+	for _, c := range checks {
+		if c.Code == code {
+			return c.Message, true
+		}
+	}
+	return l10n.Msg{}, false
 }
 
 // An expired snapshot with no refresh token produces a credential_stale

@@ -48,12 +48,7 @@ func TestJSONBytesDoNotDependOnTheLanguage(t *testing.T) {
 	ctx := context.Background()
 	const marker = "日本語の訳: "
 	translate := map[string]string{}
-	var doctorMessage l10n.Msg
-	for _, check := range buildDoctor(ctx, app, "claude", doctorOptIns{}).Checks {
-		if check.Code == constants.CheckActiveOrphan {
-			doctorMessage = check.Message
-		}
-	}
+	doctorMessage, _ := findCheckMessage(buildDoctor(ctx, app, "claude", doctorOptIns{}).Checks, constants.CheckActiveOrphan)
 	be, err := app.secretBackend()
 	if err != nil {
 		t.Fatal(err)

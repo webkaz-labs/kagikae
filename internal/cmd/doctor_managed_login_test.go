@@ -35,11 +35,11 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 			now := app.Now().UTC()
 			app.Now = func() time.Time { return now }
 			saveExpiringClaudeCapture(t, app, &capture, now.Add(-10*24*time.Hour), now.Add(-24*time.Hour))
+			var deadline time.Time
 			if tc.managed != 0 {
-				seedManagedLoginDeadline(t, app, capture, home, now, now.Add(tc.managed))
-			} else {
-				seedManagedLoginDeadline(t, app, capture, home, now, time.Time{})
+				deadline = now.Add(tc.managed)
 			}
+			seedManagedLoginDeadline(t, app, capture, home, fixtureLoginRevision(now), now, deadline)
 			if tc.isolated {
 				if _, err := app.mutateState(func(st *state.State) {
 					st.Synced = map[string]string{constants.ToolClaude: capture.Name}
@@ -48,14 +48,8 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 				}
 			}
 			checks, _ := app.credentialHealthChecks(ctx, app.backendForTest, constants.ToolClaude)
-			var check *l10n.Msg
-			for i := range checks {
-				if checks[i].Code == constants.CheckCredentialStale {
-					m := checks[i].Message
-					check = &m
-				}
-			}
-			if check == nil {
+			check, ok := findCheckMessage(checks, constants.CheckCredentialStale)
+			if !ok {
 				t.Fatalf("no credential_stale check: %+v", checks)
 			}
 			if !strings.Contains(check.Error(), "kae add --restore claude main") {
@@ -66,8 +60,8 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 			}
 			l10n.Set(l10n.Japanese)
 			defer l10n.Set(l10n.English)
-			if got := strings.Contains(l10n.Render(*check), ja); got != tc.want {
-				t.Fatalf("Japanese managed launch note = %v, want %v: %s", got, tc.want, l10n.Render(*check))
+			if got := strings.Contains(l10n.Render(check), ja); got != tc.want {
+				t.Fatalf("Japanese managed launch note = %v, want %v: %s", got, tc.want, l10n.Render(check))
 			}
 		})
 	}

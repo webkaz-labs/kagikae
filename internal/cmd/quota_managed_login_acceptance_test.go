@@ -15,17 +15,30 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
 )
 
-// seedManagedLoginDeadline selects the fixture's managed login before now and
-// publishes a verified deadline observation for it. It stubs the login item
-// revision the observation is bound to.
-func seedManagedLoginDeadline(t *testing.T, app *App, capture account.Account, home string, now, deadline time.Time) {
+// fixtureLoginRevision is a settled login item revision for an observation at now.
+func fixtureLoginRevision(now time.Time) keychain.LoginItemRevision {
+	return keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute).Truncate(time.Second)}
+}
+
+// seedManagedLoginDeadline selects the fixture's managed login before now,
+// stubs the login item revision as revision and publishes a verified deadline
+// observation bound to it.
+func seedManagedLoginDeadline(t *testing.T, app *App, capture account.Account, home string, revision keychain.LoginItemRevision, now, deadline time.Time) {
 	t.Helper()
-	ctx := t.Context()
 	selector := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(capture.Name)), claudeNativeSelectorName)
 	selectedAt := now.Add(-time.Hour).Truncate(time.Second)
 	if err := os.Chtimes(selector, selectedAt, selectedAt); err != nil {
 		t.Fatal(err)
 	}
+	stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
+	saveManagedLoginDeadline(t, app, capture, home, revision, now.Add(-time.Second), deadline)
+}
+
+// saveManagedLoginDeadline publishes a deadline observation made at
+// observedAt for the selected managed login, bound to revision.
+func saveManagedLoginDeadline(t *testing.T, app *App, capture account.Account, home string, revision keychain.LoginItemRevision, observedAt, deadline time.Time) {
+	t.Helper()
+	ctx := t.Context()
 	pinned, err := app.withCanonicalClaudeData(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -34,10 +47,8 @@ func seedManagedLoginDeadline(t *testing.T, app *App, capture account.Account, h
 	if owner == "" {
 		t.Fatal("fixture has no verified managed login")
 	}
-	revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute).Truncate(time.Second)}
-	stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
 	pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true, Latest: deadline},
-		now.Add(-time.Second), owner, func(context.Context) bool { return true })
+		observedAt, owner, func(context.Context) bool { return true })
 }
 
 // saveExpiringClaudeCapture gives the fixture's capture a saved login whose
@@ -81,7 +92,7 @@ func TestQuotaPickAcceptanceManagedLoginBesideExpiredSavedLogin(t *testing.T) {
 				return clock
 			}
 			saveExpiringClaudeCapture(t, app, &capture, capturedAt, savedEnd)
-			seedManagedLoginDeadline(t, app, capture, home, evaluatedAt, tc.managed)
+			seedManagedLoginDeadline(t, app, capture, home, fixtureLoginRevision(evaluatedAt), evaluatedAt, tc.managed)
 
 			code, raw := captureStdout(t, func() int {
 				return runQuotaAccountView(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, true, true)

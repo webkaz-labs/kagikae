@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
-	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -124,7 +122,7 @@ func TestQuotaWatchLaunchCandidateFollowsManagedLogin(t *testing.T) {
 			now := app.Now().UTC()
 			app.Now = func() time.Time { return now }
 			saveExpiringClaudeCapture(t, app, &capture, now, now.Add(30*24*time.Hour))
-			seedManagedLoginDeadline(t, app, capture, home, now, now.Add(tc.offset))
+			seedManagedLoginDeadline(t, app, capture, home, fixtureLoginRevision(now), now, now.Add(tc.offset))
 
 			readAt := now.Add(2 * time.Second)
 			fiveReset, weeklyReset := readAt.Add(4*time.Hour), readAt.Add(5*24*time.Hour)
@@ -177,8 +175,8 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 	app.Now = func() time.Time { return now }
 	saveExpiringClaudeCapture(t, app, &capture, now, now.Add(30*24*time.Hour))
 	first := now.Add(20 * 24 * time.Hour)
-	seedManagedLoginDeadline(t, app, capture, home, now, first)
-	revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute).Truncate(time.Second)}
+	revision := fixtureLoginRevision(now)
+	seedManagedLoginDeadline(t, app, capture, home, revision, now, first)
 	current := revision
 	probes := stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return current, nil })
 	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
@@ -243,15 +241,9 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 	check("scheduled tick after the revision returned", tick(false), 5, constants.ClaudeLoginDated, first)
 
 	// A newer observation of the same login replaces the stored one.
-	pinned, err := app.withCanonicalClaudeData(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner := pinned.claudeDeadlineOwner(ctx, capture, home)
 	second := first.Add(24 * time.Hour)
 	now = now.Add(time.Minute)
-	pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true, Latest: second},
-		now.Add(-time.Second), owner, func(context.Context) bool { return true })
+	saveManagedLoginDeadline(t, app, capture, home, revision, now.Add(-time.Second), second)
 	check("gaps-only tick after a new observation", tick(true), 6, constants.ClaudeLoginDated, second)
 	check("refresh after the gaps-only read", refresh(), 6, constants.ClaudeLoginDated, second)
 

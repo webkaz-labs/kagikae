@@ -744,7 +744,8 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			if !live && canonicalClaude && scope.endpoint != claudeStoreQuotaScope {
 				next.lineage = quotaChainGenerations(acc)
 				if generationChanged && next.lineage.continuesSeries(series, scope) {
-					// The replaced capture's cache record is no longer current.
+					// entry already dropped the replaced capture's provider readings;
+					// base still holds what another process recorded.
 					stored := usageCache{Entries: base}
 					recorded, _ := stored.byAccount(acc.Tool, acc.Name)
 					newest := recorded.newestProviderEvidence()

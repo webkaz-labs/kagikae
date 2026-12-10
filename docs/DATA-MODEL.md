@@ -707,7 +707,8 @@ carries only the in-memory chain it held for the replaced capture, so a `401`,
 an omitted or elapsed window, a scope or clock break, or a restart before the
 new capture's first response leaves the field absent. Nothing is carried when
 the usage cache records a provider outcome for the account newer than the
-chain's last point, including one another process recorded. A restarted watch, its
+chain's last point, including one another process recorded. A restarted
+watch, its
 restored replay and listing paces use a listed generation's samples only within
 that generation's span and at or after the `continued_from` of a later sample
 already in the chain. The value is an observation time, not identity or request
@@ -773,7 +774,8 @@ a clear from racing that response. Forced termination limits are in
 Recent history can support a forecast for a new provider response or a cache
 replay that matches a recorded response time and windows. The chain must have
 the same tool/account snapshot generation (or a re-login continuation recorded
-by `continued_from`), the same window id/length and the exact reset deadline. Only the newest contiguous chain is
+by `continued_from`), the same window id/length and the exact reset deadline.
+Only the newest contiguous chain is
 eligible, and each adjacent observation must be no more than 20 minutes apart.
 This lets a quick restart retain an estimate while longer gaps, snapshot
 replacement and quota-window resets begin a fresh series. Cache replays add no

@@ -703,7 +703,8 @@ disappeared account drops its live forecast buffer. The exception is a Claude
 re-login whose credentials prove the same account and grant
 ([DATA-MODEL.md](DATA-MODEL.md) § Quota history): that proof stands in for the
 request-scope match, the saved-login buffer continues under the new capture,
-and history records only the observation time where the carried chain began. Matching request fields are
+and history records only the observation time where the carried chain began.
+Matching request fields are
 not owner identity proof and cannot reveal an unobserved replacement with
 identical fields. A successful response is client-response provenance, not a
 guarantee of a new provider internal measurement. Unknown continuity supplies no

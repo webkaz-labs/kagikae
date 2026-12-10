@@ -587,10 +587,13 @@ func TestRefreshProjectionDiagnosisComesFromCLI(t *testing.T) {
 		reason, liveStatus string
 		claude, valid      bool
 		scheduled          bool
+		// retained is a sample the watch keeps from the snapshot that read it.
+		retained bool
 	}{
 		{name: "carried file login check", fields: `"state":"unavailable","live_file_status":"file_login_unverified","sampled_snapshot_at":"2026-11-17T00:00:00Z"`, liveStatus: quotaLiveFileUnverified, valid: true},
 		{name: "carried unreadable saved login", fields: `"state":"unavailable","unavailable_reason":"saved_credential_unreadable","sampled_snapshot_at":"2026-11-17T00:00:00Z"`, reason: quotaSavedCredentialUnreadable, claude: true, valid: true},
 		{name: "not carried", fields: `"state":"cache_replay"`, valid: true},
+		{name: "retained sample", fields: `"state":"sampled","sampled_snapshot_at":"2026-11-17T00:00:00Z"`, retained: true, valid: true},
 		{name: "snapshot time without a diagnosis", fields: `"state":"unavailable","sampled_snapshot_at":"2026-11-17T00:00:00Z"`},
 		{name: "snapshot time after the refresh", fields: `"state":"unavailable","unavailable_reason":"saved_credential_unreadable","sampled_snapshot_at":"2026-11-17T00:02:00Z"`, claude: true},
 		{name: "unreadable saved login without the scheduled time", fields: `"state":"unavailable","unavailable_reason":"saved_credential_unreadable"`, claude: true},
@@ -601,6 +604,9 @@ func TestRefreshProjectionDiagnosisComesFromCLI(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := prefix + tc.fields + `}]}`
+			if tc.retained {
+				raw = strings.Replace(raw, `"windows":[`, `"observation":{"delivery":"remote_response","time_basis":"client_response","at":"2026-11-16T23:59:00Z"},"windows":[`, 1)
+			}
 			if tc.scheduled {
 				raw = strings.Replace(raw, `"refresh_projection":true,`, "", 1)
 			}
@@ -623,13 +629,19 @@ func TestRefreshProjectionDiagnosisComesFromCLI(t *testing.T) {
 			a.applyQuota(snapshot)
 			got := a.Accounts[0]
 			wantObserved := snapshot.ObservedAt
-			if tc.reason != "" || tc.liveStatus != "" {
+			if tc.reason != "" || tc.liveStatus != "" || tc.retained {
 				wantObserved = sampled
+			}
+			// Only the credential the CLI carry fills for an unreadable saved
+			// login dates from the scheduled snapshot; others are read now.
+			wantAuth := snapshot.ObservedAt
+			if tc.reason == quotaSavedCredentialUnreadable {
+				wantAuth = sampled
 			}
 			// The credential a carried row reports dates from the scheduled
 			// snapshot that read it.
 			if got.UnavailableReason != tc.reason || got.LiveFileStatus != tc.liveStatus || !got.QuotaObservedAt.Equal(wantObserved) ||
-				!got.SavedAuthObservedAt.Equal(wantObserved) || got.Usage == nil || got.Usage.Windows[0].Used != 64 {
+				!got.SavedAuthObservedAt.Equal(wantAuth) || got.Usage == nil || got.Usage.Windows[0].Used != 64 {
 				t.Fatalf("projection row differs from the CLI report: %+v", got)
 			}
 		})

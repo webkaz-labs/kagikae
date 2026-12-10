@@ -145,10 +145,11 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			row.QuotaObservedAt = source.SampledSnapshotAt
 		}
 		if row.Credential != "" {
-			// A row that keeps an earlier scheduled snapshot's diagnosis, and
-			// possibly its credential, keeps that snapshot's time.
+			// The CLI carry fills an unreadable saved login's credential from
+			// the scheduled snapshot, so that credential keeps the snapshot's
+			// time. Other rows read their credential from the current inventory.
 			row.SavedAuthObservedAt = snapshot.ObservedAt
-			if !source.SampledSnapshotAt.IsZero() {
+			if snapshot.RefreshProjection && source.UnavailableReason == quotaSavedCredentialUnreadable && !source.SampledSnapshotAt.IsZero() {
 				row.SavedAuthObservedAt = source.SampledSnapshotAt
 			}
 		}

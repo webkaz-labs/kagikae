@@ -2676,6 +2676,12 @@ while the official sign-in fails or is canceled. If the official command
 exits non-zero and the live login passes the usual checks, kae keeps the live
 login and exits 11 with the retry command. The registered snapshot changes
 only when the official command succeeds.
+Before capture, kae checks that the signed-in credential and the account
+profile agree on the user and organization when Claude supplies those IDs
+in the credential. If the profile cannot identify the registration and both
+credentials carry their IDs, kae compares the replacement with the registered
+credential. A confirmed mismatch restores the previous login and returns
+`ownership_mismatch`.
 The binding and global selection keep their current account names.
 With `--scope global` and `--json`, kae withholds the official command's own
 output and reports only its own result and diagnostics. After kae captures the

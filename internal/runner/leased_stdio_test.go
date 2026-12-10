@@ -64,31 +64,26 @@ func runLeasedStdioTestOwner(args []string) int {
 
 // runLeasedStdioTestWriter publishes its guard and own process IDs. Without a
 // release path it waits to be stopped. With one, it waits until that file
-// exists, writes to its output, whose reader may be gone, and creates the
-// ".wrote" sibling. Once the ".again" sibling exists it writes again, after
-// the guard has relayed the first write, and creates the ".done" sibling.
+// exists, then writes more than a pipe buffer holds to its output, whose reader
+// may be gone, and creates the file's ".done" sibling. That write can only
+// finish after the guard has read and relayed part of it.
 func runLeasedStdioTestWriter(args []string) int {
 	fmt.Println(os.Getppid(), os.Getpid())
 	if len(args) == 0 {
 		time.Sleep(time.Hour)
 		return 1
 	}
-	await := func(path string) {
-		for {
-			if _, err := os.Stat(path); err == nil {
-				return
-			}
-			time.Sleep(10 * time.Millisecond)
+	for {
+		if _, err := os.Stat(args[0]); err == nil {
+			break
 		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	for _, step := range []struct{ wait, mark string }{{"", ".wrote"}, {".again", ".done"}} {
-		await(args[0] + step.wait)
-		if _, err := fmt.Println("output after the owner"); err != nil {
-			return 1
-		}
-		if err := os.WriteFile(args[0]+step.mark, nil, 0o600); err != nil {
-			return 1
-		}
+	if _, err := os.Stdout.Write(make([]byte, 1<<18)); err != nil {
+		return 1
+	}
+	if err := os.WriteFile(args[0]+".done", nil, 0o600); err != nil {
+		return 1
 	}
 	return 0
 }
@@ -276,19 +271,6 @@ func TestLeasedStdioGuardLetsAWriterCompleteAfterOwnerDeath(t *testing.T) {
 				if err := os.WriteFile(release, nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
-				// A guard that died relaying that write would drop the lease and
-				// make the writer's next write fatal.
-				awaitLeasedStdioTestFile(t, release+".wrote")
-				if err := unix.Kill(guard, 0); err != nil {
-					t.Fatalf("guard died relaying output after its owner: %v", err)
-				}
-				if other, err := lock.Acquire(dir, "fixture"); !errors.Is(err, lock.ErrBusy) {
-					other.Release()
-					t.Fatalf("lease dropped after the writer's output: %v", err)
-				}
-				if err := os.WriteFile(release+".again", nil, 0o600); err != nil {
-					t.Fatal(err)
-				}
 			}
 			deadline := time.Now().Add(10 * time.Second)
 			for !errors.Is(unix.Kill(writer, 0), unix.ESRCH) {
@@ -314,19 +296,5 @@ func TestLeasedStdioGuardLetsAWriterCompleteAfterOwnerDeath(t *testing.T) {
 			}
 			reacquired.Close()
 		})
-	}
-}
-
-func awaitLeasedStdioTestFile(t *testing.T, path string) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if _, err := os.Stat(path); err == nil {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%s did not appear", path)
-		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }

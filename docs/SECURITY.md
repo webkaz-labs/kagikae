@@ -1624,13 +1624,15 @@ on 2026-12-10 and is limited to path existence:
 - The conversation ID must be a UUID before it forms a path. Codex IDs are
   lowercased.
 - The history root is the resolved real tool home for `shared`, or the
-  account's shared-config home for `account`. Choosing it takes one `Lstat`
-  of `projects` (Claude) or `sessions` (Codex) in the account's home. The
-  preview creates no directory and takes no lock.
+  account's shared-config home for `account`. Choosing it reads kae's own
+  Claude login selector under the account's home, takes one `Lstat` of
+  `projects` (Claude) or `sessions` (Codex) there, and resolves the real tool
+  home. The preview creates no directory and takes no lock.
 - Claude: one `Lstat` of `projects/<project>/<session-uuid>.jsonl`.
-- Codex: reads directory entries below `sessions` down to the day directories,
-  whose names must be digits, and matches the file name. It follows no symlink
-  below `sessions`, stops after 100,000 entries and opens no file.
+- Codex: one `Stat` of `sessions`, then directory entries below it down to
+  the day directories, whose names must be digits, newest first. It matches
+  the file name, follows no symlink below `sessions`, stops after 100,000
+  entries and opens no file.
 - Record contents, other file names and paths are never printed. A failed or
   incomplete check gives `unknown` and does not fail the preview.
 

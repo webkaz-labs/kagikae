@@ -951,10 +951,13 @@ The route is `shared-config` for Claude and `direct` or `terminal-local` for
 Codex. The preview shows the requested route.
 
 `conversation_store` names the saved history the launch would read. `shared`
-is the real home's history, which an ordinary launch of the tool also reads.
-`account` is the account's own shared-config home, used when
-`shared_denylist_extra` keeps that history out of the shared links or the
-home already holds a local copy in place of the link.
+is the history of the tool's ordinary home: the real home, or the user's own
+`CLAUDE_CONFIG_DIR` or `CODEX_HOME`. `account` is the account's own
+shared-config home, used when `shared_denylist_extra` keeps that history out
+of the shared links or the home already holds a local copy in place of the
+link. A denied history starts empty, because the launch removes an earlier
+link to the shared one. When `conversation_record` is `unknown`, the store is
+the best available estimate.
 `conversation_record` is `present` when that history holds a record for the
 conversation ID, `absent` when it does not, and `unknown` when the check could
 not finish. The check tests path existence only and opens no record
@@ -963,10 +966,11 @@ not finish. The check tests path existence only and opens no record
 | Tool | Record looked for |
 |---|---|
 | `claude` | `projects/<project>/<session-uuid>.jsonl`, where `<project>` is the current directory's project name (§ kae ls Semantics) |
-| `codex` | a `rollout-*-<thread-uuid>.jsonl` file name under `sessions/<year>/<month>/<day>/` |
+| `codex` | a `rollout-*-<thread-uuid>.jsonl` file name, with the ID lowercased, under `sessions/<year>/<month>/<day>/`, newest dates first |
 
-`present` does not prove that the client can open the record. A Claude
-`absent` covers the current directory only; `claude --resume` can still open a
+The Claude project name follows `CLAUDE_CODE_PROJECT_DIR_NAME` as the
+shared-config launch does. `present` does not prove that the client can open
+the record. A Claude `absent` covers the current directory only; `claude --resume` can still open a
 unique match in another project directory. Archived Codex threads are not
 looked for. Terminal compatibility and launch permissions are checked
 separately when launching.
@@ -978,10 +982,14 @@ conversation under another account uses the forms in this section. Kae adds no
 separate command. Kae does not find, end or type into the terminal that holds
 the conversation, and does not decide why the conversation stopped
 ([SECURITY.md](SECURITY.md) § Resident processes). The caller owns those steps
-and the confirmation shown before them.
+and the confirmation shown before them. It refuses a stop that it cannot
+confirm as a usage limit unless a person explicitly states that the
+conversation stopped at its limit
+([recorded approval](ROADMAP.md#approval--external-conversation-resume-2026-12-10)).
 
-1. Preview with `--dry-run --json` and the same tool, account and
-   conversation ID. Resume only when `conversation_record` is `present`.
+1. From the conversation's working directory and environment, preview with
+   `--dry-run --json` and the same tool, account and conversation ID. Resume
+   only when `conversation_record` is `present`.
 2. The managed launch is the default. From the conversation's working
    directory, in the same terminal, run one of:
 
@@ -1000,12 +1008,15 @@ and the confirmation shown before them.
    list those conversations. Show that impact in the confirmation and stop
    unless the ordinary launch was explicitly chosen. The preview's record
    answer applies to an ordinary launch only when `conversation_store` is
-   `shared`.
+   `shared` and the ordinary client runs outside a bound directory with the
+   same tool home. An ordinary Claude client without `CLAUDE_CONFIG_DIR`
+   ignores `CLAUDE_CODE_PROJECT_DIR_NAME`.
 4. The shortcut carries none of the original launch options. Carry them with
    the explicit child form above, such as `--settings`, `--add-dir` or the
    Codex sandbox and approval settings. Refuse to resume when an option of the
    original launch cannot be carried. The shortcut preview still answers the
-   record question for the explicit form, because both read the same history.
+   record question for an explicit form on the shared-config route (without
+   `-s`, `-i` or `--env`), because both read the same history.
 
 ### Codex connection status
 

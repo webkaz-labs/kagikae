@@ -1909,7 +1909,8 @@ launch (`kae use -s`, then the upstream resume). Because an ordinary launch
 reaches every conversation on that store, the caller shows that impact and
 stops without an explicit choice. The caller refuses a stop it cannot confirm
 as a usage limit unless a person explicitly states that the conversation
-stopped at its limit.
+stopped at its limit, and refuses to resume when it cannot carry the original
+launch options.
 
 See [Resume from an external caller](CLI.md#resume-from-an-external-caller) and
 [Resume record lookup](SECURITY.md#resume-record-lookup).

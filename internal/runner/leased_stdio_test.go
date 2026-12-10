@@ -298,3 +298,41 @@ func TestLeasedStdioGuardLetsAWriterCompleteAfterOwnerDeath(t *testing.T) {
 		})
 	}
 }
+
+// A writer that runs to completion is not stopped when the caller's context
+// ends, so its clean exit during the caller's exit wait is still success.
+func TestLeasedStdioToCompletionAcceptsACleanExitAfterTheWaitEnds(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := filepath.Join(dir, "release")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	err = runLeasedStdioToCompletion(ctx, self, dir, []string{}, []string{leasedStdioTestWriter, release}, nil, 30*time.Second,
+		func(_ io.WriteCloser, out io.Reader) error {
+			if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+				return err
+			}
+			// The writer finishes only after the caller stopped reading.
+			cancel()
+			return os.WriteFile(release, nil, 0o600)
+		})
+	if err != nil {
+		t.Fatalf("clean exit after the wait ended: %v", err)
+	}
+	if _, err := os.Stat(release + ".done"); err != nil {
+		t.Fatal("the writer did not finish")
+	}
+}
+
+func TestLeasedStdioReportsAGuardThatNeverStarted(t *testing.T) {
+	t.Parallel()
+	err := runLeasedStdioToCompletion(t.Context(), "relative", t.TempDir(), []string{}, nil, nil, time.Second,
+		func(io.WriteCloser, io.Reader) error { return nil })
+	if !errors.Is(err, ErrLeasedStdioNotStarted) {
+		t.Fatalf("err = %v", err)
+	}
+}

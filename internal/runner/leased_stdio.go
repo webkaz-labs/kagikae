@@ -27,12 +27,20 @@ var RunLeasedStdio = runLeasedStdio
 // interrupted, such as a credential renewal whose provider may already have
 // rotated the grant: when the caller exits or ctx ends, the guard lets the
 // writer run until limit after its start before it stops the writer. The
-// caller still returns as RunLeasedStdio does. leases may be empty for a
-// writer that needs only the guard's completion.
+// caller still returns as RunLeasedStdio does, except that a clean exit is
+// success even when ctx ended while the caller waited for it. leases may be
+// empty for a writer that needs only the guard's completion.
 var RunLeasedStdioToCompletion = runLeasedStdioToCompletion
 
 // leasedStdioCompletionLimit bounds the limit a caller may ask for.
 const leasedStdioCompletionLimit = 10 * time.Minute
+
+// ErrLeasedStdioNotStarted means the guard, and so the writer, never started.
+var ErrLeasedStdioNotStarted error = leasedStdioNotStartedError{}
+
+type leasedStdioNotStartedError struct{}
+
+func (leasedStdioNotStartedError) Error() string { return "owned process did not start" }
 
 func runLeasedStdio(ctx context.Context, binary, dir string, env, args []string, leases []*lock.Lock, exchange func(io.WriteCloser, io.Reader) error) error {
 	return runLeasedStdioGuarded(ctx, binary, dir, env, args, leases, 0, exchange)
@@ -40,13 +48,13 @@ func runLeasedStdio(ctx context.Context, binary, dir string, env, args []string,
 
 func runLeasedStdioToCompletion(ctx context.Context, binary, dir string, env, args []string, leases []*lock.Lock, limit time.Duration, exchange func(io.WriteCloser, io.Reader) error) error {
 	if limit <= 0 || limit > leasedStdioCompletionLimit {
-		return ownedStdioError{}
+		return ErrLeasedStdioNotStarted
 	}
 	return runLeasedStdioGuarded(ctx, binary, dir, env, args, leases, limit, exchange)
 }
 
 func runLeasedStdioGuarded(ctx context.Context, binary, dir string, env, args []string, leases []*lock.Lock, limit time.Duration, exchange func(io.WriteCloser, io.Reader) error) error {
-	failure := ownedStdioError{}
+	failure := ErrLeasedStdioNotStarted
 	if ctx.Err() != nil || !filepath.IsAbs(binary) || !filepath.IsAbs(dir) || env == nil || (len(leases) == 0 && limit == 0) || exchange == nil {
 		return failure
 	}
@@ -87,6 +95,7 @@ func runLeasedStdioGuarded(ctx context.Context, binary, dir string, env, args []
 	if err := guard.Start(); err != nil {
 		return failure
 	}
+	failure = ownedStdioError{}
 	_ = lifetime.Close()
 	_ = childInput.Close()
 	_ = childOutput.Close()
@@ -106,7 +115,9 @@ func runLeasedStdioGuarded(ctx context.Context, binary, dir string, env, args []
 	}
 	select {
 	case waitErr := <-done:
-		if err == nil && waitErr == nil && ctx.Err() == nil {
+		// A writer that runs to completion is not stopped when ctx ends, so
+		// its clean exit stands even if ctx ended during this wait.
+		if err == nil && waitErr == nil && (limit > 0 || ctx.Err() == nil) {
 			return nil
 		}
 	case <-time.After(3 * time.Second):

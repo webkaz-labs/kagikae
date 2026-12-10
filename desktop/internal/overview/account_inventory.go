@@ -163,10 +163,10 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 		}
 		// The watch is the only quota reconciler while it collects.
 		if a.watchOwnsRefresh() {
-			// Held rows ask the watch once until its next snapshot, and not
-			// during another read. A conflicting snapshot keeps the prior
-			// inventory rows without holds, so a confirming listing that
-			// still differs from the watch holds nothing and cannot loop.
+			// Held rows ask the watch once, not during another read, and not
+			// again until a scheduled snapshot or a refresh projection that
+			// agrees with the inventory (applyQuota clears watchHoldRefresh),
+			// so a persistent conflict cannot loop through refreshes.
 			heldTools := a.applyWatchOwnedQuota(result.accounts)
 			refreshWatch = len(heldTools) > 0 && !a.loading && !a.watchHoldRefresh
 			// The shared Claude reading belongs to the Claude rows; a held

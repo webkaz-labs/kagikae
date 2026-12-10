@@ -1099,3 +1099,79 @@ func TestAccountInventorySwitchSeenFirstByWatchRequestsOneRefresh(t *testing.T) 
 		})
 	}
 }
+
+// A row without a quota generation is never compatible with itself, so each
+// listing during a persistent conflict holds it again. The refresh answered
+// by a conflicting projection stays answered: one refresh across the cycles.
+func TestAccountInventoryPersistentConflictRequestsOneRefresh(t *testing.T) {
+	reading := fmt.Sprintf(`{"source":"cache","observed_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":40,"resets_at":%q}],"observation":{"delivery":"cache_replay","time_basis":"unknown"}}`,
+		testNow.Add(-time.Minute).UTC().Format(time.RFC3339), testNow.Add(time.Hour).UTC().Format(time.RFC3339))
+	selection := []globalSelection{{Tool: "claude", Mode: "shared", Account: "main"}}
+	rows := func(credential string, watch bool) []any {
+		var out []any
+		for _, name := range []string{"main", "side"} {
+			row := map[string]any{"tool": "claude", "account": name, "active": name == "main", "credential": credential, "usage": json.RawMessage(reading)}
+			if watch {
+				row["state"], row["forecasts"] = "sampled", []any{}
+			}
+			out = append(out, row)
+		}
+		return out
+	}
+	marshal := func(v any) []byte {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	snapshot := func(credential string, refresh bool) quotaSnapshot {
+		fields := map[string]any{
+			"schema_version": 1, "event": "snapshot", "phase": "complete", "observed_at": testNow, "selection_state": "known",
+			"global_isolated": []any{}, "global_selection": selection, "accounts": rows(credential, true),
+		}
+		if refresh {
+			fields["refresh_projection"] = true
+		}
+		read, err := decodeQuota(cliJSON(t, marshal(fields)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return read
+	}
+	listing := func(credential string) accountResult {
+		result, err := decodeAccountInventory(cliJSON(t, marshal(map[string]any{
+			"schema_version": 1, "global_isolated": []any{}, "global_selection": selection, "accounts": rows(credential, false),
+		})))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	a := testApp()
+	a.Now = func() time.Time { return testNow }
+	process := &refreshableFakeWatch{fakeWatch: newFakeWatch()}
+	a.Collector = &Collector{enabled: true, process: process}
+	a.collectionState = "collecting"
+	a.applyQuota(snapshot("ok", false))
+	a.applyAccountInventory(listing("ok"), testNow)
+	// The watch keeps reporting another saved login than the listing.
+	a.applyQuota(snapshot("expiring", false))
+	before := process.refreshes
+	for cycle := range 5 {
+		if !a.accountInventory.watchConflict {
+			t.Fatalf("cycle %d: the drift no longer conflicts", cycle)
+		}
+		a.applyAccountInventory(listing("ok"), testNow)
+		a.applyQuota(snapshot("expiring", true))
+	}
+	if got := process.refreshes - before; got != 1 {
+		t.Fatalf("persistent conflict requested %d refreshes, want 1", got)
+	}
+	// A scheduled snapshot answers it, so the next held listing asks again.
+	a.applyQuota(snapshot("expiring", false))
+	a.applyAccountInventory(listing("ok"), testNow)
+	if got := process.refreshes - before; got != 2 {
+		t.Fatalf("after a scheduled snapshot: %d refreshes, want 2", got)
+	}
+}

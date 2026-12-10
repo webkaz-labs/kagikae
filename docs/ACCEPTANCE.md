@@ -4178,6 +4178,16 @@ on `8f70ebf0` verified the aligned 34-DIP retry icons. Each issued one
 provider-specific read-only status request and stayed within the isolated
 application.
 
+An inactive AppKit fixture on `0f786dbc` kept the five-hour and seven-day
+values for two fictional Claude accounts, one selected and one unselected,
+while each read was pending. A manual refresh and a hide/reopen through the
+native window lifecycle each sent one request to the same watch process.
+Each response replaced both displayed values for both accounts. The fixture
+called the normal window hide and reopen handlers through a scratch overlay
+and left desktop focus with the previous application. On `dcff0ae5`, the
+manual path kept both values during the read and exposed the refresh status
+and source explanation once each in MyGo Automation's accessibility tree.
+
 ### Codex quota notification schema preflight
 
 On 2026-11-20, `codex app-server generate-json-schema --out <temporary-directory>`

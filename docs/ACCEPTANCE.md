@@ -2608,6 +2608,17 @@ sign-in deadline, respectively. The trial held the response access TTL fixed
 and made no model requests. The responses were fixture-controlled. The live
 provider's lifetime policy and scheduled browser renewal still need verification.
 
+On 2026-12-10, stock Claude Code 2.1.339 signed in through both a simulated
+browser approval and a refresh-token exchange against a loopback provider.
+Both runs started with a populated profile for another fictional account.
+The replacement credential recorded the new user and organization IDs and
+the scopes granted by the provider. The profile in the same configuration
+matched those IDs. In a refresh-token control, the provider omitted account
+metadata and refused the profile request. The CLI exited successfully and
+reported a login, but the replacement credential carried no user or
+organization ID. These trials used an isolated configuration and file
+storage with the real Keychain blocked.
+
 On 2026-12-08, stock Claude Code 2.1.339 exchanged a fictional grant through
 `auth login --claudeai` using a loopback provider. The client made one exchange
 and saved the replacement once at the selected managed Keychain address in the

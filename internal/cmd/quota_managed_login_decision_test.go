@@ -33,16 +33,17 @@ func TestQuotaManagedLoginDecidesCandidates(t *testing.T) {
 		managed    *claudeLoginObservation
 		blocked    bool
 		validUntil time.Time // zero: the observation freshness boundary
+		credential string    // zero: the saved state
 	}{
-		{"saved expired, managed valid", savedStale, constants.ReloginWarningStoreManaged, managedValid, false, time.Time{}},
-		{"saved expired, isolated home reads the saved login", savedStale, constants.ReloginWarningStoreSaved, managedValid, true, time.Time{}},
-		{"saved expired, selection unreadable", savedStale, "", managedValid, true, time.Time{}},
-		{"managed login past its deadline", savedOK, constants.ReloginWarningStoreManaged, dated(now.Add(-time.Hour)), true, time.Time{}},
-		{"managed deadline caps the candidate", savedStale, constants.ReloginWarningStoreManaged, dated(soon), false, soon},
-		{"managed deadline not observed", savedStale, constants.ReloginWarningStoreManaged, &claudeLoginObservation{State: constants.ClaudeLoginNotObserved}, false, time.Time{}},
-		{"managed deadline not reported", savedStale, constants.ReloginWarningStoreManaged, &claudeLoginObservation{State: constants.ClaudeLoginDateNotReported, ObservedAt: now.Add(-time.Minute)}, false, time.Time{}},
-		{"managed observation missing", savedStale, constants.ReloginWarningStoreManaged, nil, false, time.Time{}},
-		{"saved deadline passed after classification", credentialState{State: constants.CredentialExpiring, ReloginBy: now.Add(-time.Minute)}, constants.ReloginWarningStoreManaged, managedValid, false, time.Time{}},
+		{"saved expired, managed valid", savedStale, constants.ReloginWarningStoreManaged, managedValid, false, time.Time{}, ""},
+		{"saved expired, isolated home reads the saved login", savedStale, constants.ReloginWarningStoreSaved, managedValid, true, time.Time{}, ""},
+		{"saved expired, selection unreadable", savedStale, "", managedValid, true, time.Time{}, ""},
+		{"managed login past its deadline", savedOK, constants.ReloginWarningStoreManaged, dated(now.Add(-time.Hour)), true, time.Time{}, ""},
+		{"managed deadline caps the candidate", savedStale, constants.ReloginWarningStoreManaged, dated(soon), false, soon, ""},
+		{"managed deadline not observed", savedStale, constants.ReloginWarningStoreManaged, &claudeLoginObservation{State: constants.ClaudeLoginNotObserved}, false, time.Time{}, ""},
+		{"managed deadline not reported", savedStale, constants.ReloginWarningStoreManaged, &claudeLoginObservation{State: constants.ClaudeLoginDateNotReported, ObservedAt: now.Add(-time.Minute)}, false, time.Time{}, ""},
+		{"managed observation missing", savedStale, constants.ReloginWarningStoreManaged, nil, false, time.Time{}, ""},
+		{"saved deadline passed after classification", credentialState{State: constants.CredentialExpiring, ReloginBy: now.Add(-time.Minute)}, constants.ReloginWarningStoreManaged, managedValid, false, time.Time{}, constants.CredentialStale},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			capturedAt := now.Add(-time.Hour)
@@ -63,8 +64,8 @@ func TestQuotaManagedLoginDecidesCandidates(t *testing.T) {
 			// quota list and pick
 			row := newDecidedQuotaAccountView(acc, view, tc.saved, quotaDecisionCredential(tc.saved, tc.store, tc.managed, now), now)
 			wantCredential := tc.saved.State
-			if tc.saved.staleAt(now) {
-				wantCredential = constants.CredentialStale
+			if tc.credential != "" {
+				wantCredential = tc.credential
 			}
 			if row.Credential != wantCredential || row.ReloginBy != stampOrEmpty(tc.saved.ReloginBy) {
 				t.Fatalf("credential = %s %s, want the saved login %+v", row.Credential, row.ReloginBy, tc.saved)
@@ -88,38 +89,6 @@ func TestQuotaManagedLoginDecidesCandidates(t *testing.T) {
 			if got.Eligible == tc.blocked || tc.blocked && got.Reason != constants.QuotaBlocked ||
 				!tc.blocked && !got.ValidUntil.Equal(wantValidUntil) {
 				t.Fatalf("launch candidate = %+v, want blocked %v until %v", got, tc.blocked, wantValidUntil)
-			}
-		})
-	}
-}
-
-func TestQuotaListReportsManagedLoginDecision(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		offset  time.Duration
-		blocked bool
-	}{
-		{"managed login valid", 25 * 24 * time.Hour, false},
-		{"managed login expired", -time.Hour, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			app, capture, home := selectedClaudeDeadlineFixture(t)
-			now := app.Now().UTC()
-			deadline := now.Add(tc.offset)
-			seedManagedLoginDeadline(t, app, capture, home, now, deadline)
-
-			report, err := app.listQuotaAccounts(t.Context(), constants.ToolClaude, true)
-			if err != nil || len(report.Accounts) != 1 {
-				t.Fatalf("report = %+v, err = %v", report, err)
-			}
-			row := report.Accounts[0]
-			if row.ReloginWarningStore != constants.ReloginWarningStoreManaged || row.SharedLoginObservation == nil ||
-				row.SharedLoginObservation.State != constants.ClaudeLoginDated || !row.SharedLoginObservation.LatestExpiresAt.Equal(deadline) ||
-				!row.SharedLoginObservation.CheckedAt.IsZero() {
-				t.Fatalf("row did not name the managed login that decides it: %+v %+v", row, row.SharedLoginObservation)
-			}
-			if got := row.Status == constants.QuotaBlocked; got != tc.blocked {
-				t.Fatalf("status = %s, blocked want %v", row.Status, tc.blocked)
 			}
 		})
 	}

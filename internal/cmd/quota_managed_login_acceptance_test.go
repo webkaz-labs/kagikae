@@ -97,6 +97,7 @@ func TestQuotaPickAcceptanceManagedLoginBesideExpiredSavedLogin(t *testing.T) {
 					Observation *struct {
 						State           string    `json:"state"`
 						LatestExpiresAt time.Time `json:"latest_expires_at"`
+						CheckedAt       time.Time `json:"checked_at"`
 					} `json:"shared_config_login_observation"`
 				} `json:"explanations"`
 			}
@@ -111,7 +112,8 @@ func TestQuotaPickAcceptanceManagedLoginBesideExpiredSavedLogin(t *testing.T) {
 				t.Fatalf("saved login = %s %s, want stale 2026-12-09T11:10:50Z: %s", row.Credential, row.ReloginBy, raw)
 			}
 			if row.Store != constants.ReloginWarningStoreManaged || row.Observation == nil ||
-				row.Observation.State != constants.ClaudeLoginDated || !row.Observation.LatestExpiresAt.Equal(tc.managed) {
+				row.Observation.State != constants.ClaudeLoginDated || !row.Observation.LatestExpiresAt.Equal(tc.managed) ||
+				!row.Observation.CheckedAt.IsZero() {
 				t.Fatalf("pick did not report the managed login that decides it: %s", raw)
 			}
 		})

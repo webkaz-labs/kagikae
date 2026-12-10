@@ -383,8 +383,11 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 	cached := secret.Cached(be)
 	checks := []adapter.Check{}
 	activeStates := map[string]string{}
-	active := app.activeAccounts()
 	st, stErr := app.loadState()
+	active := map[string]string{}
+	if stErr == nil && st.Active != nil {
+		active = st.Active
+	}
 	accounts, err := account.List(app.Paths.AccountsDir())
 	if err == nil {
 		for _, acc := range accounts {
@@ -403,7 +406,7 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 			switch cred.State {
 			case constants.CredentialStale:
 				detail := staleCredentialDetail(info, acc.Tool, acc.Name, isActive(active, acc))
-				if stErr == nil && st != nil && app.managedLaunchesUsable(ctx, acc, st.Synced, now) {
+				if stErr == nil && app.managedLaunchesUsable(ctx, acc, st.Synced, now) {
 					detail = msgf("%s; %s", detail, msgf("managed launches through kae run %s %s still work: they use the account's managed login", acc.Tool, acc.Name))
 				}
 				checks = append(checks, adapter.Check{

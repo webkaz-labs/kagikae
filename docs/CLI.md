@@ -3334,13 +3334,14 @@ without `--explain` and change no recommendation. A recheck time confirms
 nothing about the account's quota after reset. Read quota again before treating
 that account as usable.
 
-Codex requires both windows as well. The App Server's `rateLimits` has optional
-`primary` and `secondary` windows. Neither the protocol nor its documentation
-states that an absent window does not apply to the account
-([Codex 0.174.0 snapshot](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/protocol/src/protocol.rs),
+Codex requires the weekly window. It also requires the five-hour window when
+the account's current reading includes it. An elapsed five-hour window in
+that reading still requires a new observation. With a fresh weekly-only
+reading the advice reports `required_windows: ["seven_day"]`. This describes
+the evidence used for the advice. The App Server protocol represents
+`primary` and `secondary` as optional windows
+([Codex 0.174.0 protocol](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/protocol/src/protocol.rs),
 [backend mapping](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/backend-client/src/client.rs)).
-A fresh and otherwise eligible Codex reading with just a valid weekly window
-therefore reports `missing_required_window`.
 
 A verified managed App Server reading for the current capture that states
 `ordinaryUsageAllowed: false` records a denial with its receipt (see

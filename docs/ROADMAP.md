@@ -43,8 +43,8 @@ stage 3 of the docs scan, filed below.
 3. Validate remaining [launch candidate](PRODUCT.md#quota-candidates-for-the-next-launch)
    cases. The CLI and Native use shared candidate evidence, and the
    [even-use detail guide](../desktop/DESIGN.md#even-use-guide-in-quota-details)
-   uses the recorded period. Weekly-only selection still needs trusted
-   evidence that five hours does not apply.
+   uses the recorded period. Verify a fresh weekly-only Codex reading
+   alongside a reading that reports both windows.
 4. Continue the [Desktop delivery order](#desktop-delivery-order), [native
    management sequence](#native-management-sequence) and [session source
    integration checks](#session-source-integration-checks) independently.
@@ -217,11 +217,9 @@ provider adapter and the verified official route where they cover the operation.
    projection and re-login target work can run in parallel. Use the
    [watch launch candidates](CLI.md#watch-launch-candidates) in Native details
    and compare reasons and next-check times with `quota pick --explain`.
-   Verify five-hour applicability before admitting weekly-only Codex. In
-   [Codex 0.175.0](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/backend-client/src/client.rs#L825-L838),
-   a missing window and an explicit null produce the same absent window.
-   Listings can show the observed weekly window. Automatic selection needs
-   evidence of applicability for that account and scope.
+   Verify that weekly-only Codex advice uses the windows in the current
+   attributed observation and that an exhausted reported window still blocks
+   eligibility.
 3. **Make the official browser route consistent.** Reuse the account's profile
    selection for ordinary Codex re-login alongside the existing ordinary Claude
    route. Prove the CLI and Overview journey before extending unattended

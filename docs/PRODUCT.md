@@ -305,11 +305,11 @@ Keep the Overview rows compact. See the [Native detail design](../desktop/DESIGN
 
 ### Quota candidates for the next launch
 
-- Evaluate the windows that apply. Evaluate a Codex account on its weekly
-  window alone when trusted provider evidence for that account and scope
-  establishes that the five-hour limit does not apply. Missing, elapsed,
-  conflicting, or stale evidence for a potentially applicable window leaves
-  the account's eligibility unconfirmed.
+- Evaluate Codex on the weekly window alone when a fresh, attributed reading
+  supplies that window and omits the five-hour window. When the reading reports
+  both windows, use both. An elapsed five-hour window in the reading requires a
+  new observation. Claude requires both windows. Conflicting or stale evidence
+  leaves eligibility unconfirmed.
 - Reuse the evidence behind `kae quota pick --explain` in CLI and Overview.
   Return each account's eligibility with the contributing windows,
   limiting window or reason, source, observation time and any evidence-backed
@@ -413,7 +413,7 @@ Keep the Overview rows compact. See the [Native detail design](../desktop/DESIGN
 | --- | --- |
 | Register and launch | Reuse an existing verified login without opening a browser. Verify a new registration, ordinary launch without shell integration, optional managed shell launch, an active binding and a named launch. Verify the real request identity and preserved settings and history. |
 | Refresh quota | Verify a single account row from multiple attributable launch modes. Exercise reopen, manual and scheduled triggers, selected and unselected accounts, missing windows, stale/replayed readings, cooldown and paused collection. Read original times and values through CLI and Native. |
-| Quota candidates | Compare confirmed weekly-only Codex, missing or expired 5h evidence, both windows present, exhausted windows with different reset times, unknown deadlines and accounts needing re-login. Verify CLI and Native share reasons and times, and a caller can choose a different eligible account without a selection side effect. |
+| Quota candidates | Compare fresh weekly-only Codex, missing weekly or expired reported 5h evidence, both windows present, exhausted windows with different reset times, unknown deadlines and accounts needing re-login. Verify CLI and Native share reasons and times, and a caller can choose a different eligible account without a selection side effect. |
 | Quota detail guide | Compare the guide with observations on the same axes. Cover one observation without a forecast, a reset boundary, an unknown period, light and dark appearances, and an accessible explanation. |
 | Proactive renewal from ordinary launch | For each tool on a supported platform, start an ordinary client without shell integration. With maintenance enabled, exercise the actual scheduled renewal before expiry and verify the new deadline or credential in the store that client reads. Verify that later provider requests from the ordinary client and an eligible managed or bound client sharing its login use the renewed credential without a second sign-in. In a fixture, the provider can reject the previous credential to distinguish adoption from cached authentication. For Claude, verify automated official approval where permission and consent allow it, and a one-time Chrome handoff when it cannot complete. Exercise both surfaces on the same job and continuation after restart. |
 | Renew or re-login | Open the mapped browser from CLI and Overview for ordinary and managed stores. Verify natural renewal and later turns on existing sessions, including overlapping same-account clients. Exercise real Keychain where used, browser approval, cancellation, wrong user or organization, ambiguous scope and a busy store. Verify persistence and readback before success. |

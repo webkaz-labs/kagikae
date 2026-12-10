@@ -233,6 +233,10 @@ func (c *quotaCollector) collectUsage(ctx context.Context, includeLocalUsage, ga
 func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includeLocalUsage, gapsOnly bool, publishBaseline func(quotaSnapshot) error, acquisition quotaAcquisition, stageClaudeCache func(func())) (quotaSnapshot, []quotaHistorySample, error) {
 	start := c.app.Now()
 	now := start.UTC()
+	if !gapsOnly {
+		// Reuse only checks made since this scheduled tick.
+		c.claudeLogins = claudeLoginChecks{}
+	}
 	report, captured, st, err := c.app.quotaInventory(ctx, now)
 	if err != nil {
 		return report, nil, err

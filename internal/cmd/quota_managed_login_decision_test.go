@@ -16,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -265,6 +266,26 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 		t.Fatalf("check after a same-name Codex account read %d times: %+v", *probes, got)
 	}
 
+	// A scheduled tick that does not check the managed login leaves no earlier
+	// check for the next gaps-only tick.
+	setIsolated := func(name string) {
+		t.Helper()
+		if _, err := app.mutateState(func(st *state.State) {
+			st.Synced = map[string]string{}
+			if name != "" {
+				st.Synced[constants.ToolClaude] = name
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setIsolated(capture.Name)
+	if report := tick(false); *probes != 6 || report.Accounts[0].launchEvidence.managedLogin != nil {
+		t.Fatalf("scheduled tick for the isolated home read %d times: %+v", *probes, report.Accounts[0].launchEvidence.managedLogin)
+	}
+	setIsolated("")
+	check("gaps-only tick after an unchecked scheduled tick", tick(true), 7, constants.ClaudeLoginDated, second)
+
 	// Reselecting the store changes the binding, so the stored observation no
 	// longer matches it.
 	selector := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(capture.Name)), claudeNativeSelectorName)
@@ -273,7 +294,7 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	report = refresh()
-	if got := report.Accounts[0].launchEvidence.managedLogin; *probes != 7 || got == nil || got.State != constants.ClaudeLoginUnverified {
+	if got := report.Accounts[0].launchEvidence.managedLogin; *probes != 8 || got == nil || got.State != constants.ClaudeLoginUnverified {
 		t.Fatalf("refresh after reselection read %d times: %+v, want an unverified observation", *probes, got)
 	}
 }

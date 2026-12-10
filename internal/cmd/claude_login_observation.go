@@ -210,10 +210,10 @@ type claudeLoginCheck struct {
 	observation claudeLoginObservation
 }
 
-// claudeLoginChecks keeps a watch's last verified managed-login check per
-// account. A gaps-only tick or a refresh passes reuse to take that check while
-// its receipt and binding are unchanged; a scheduled tick reads the login
-// metadata again.
+// claudeLoginChecks keeps the managed-login checks a watch verified since its
+// last scheduled tick, per account. A gaps-only tick or a refresh passes reuse
+// to take that check while its receipt and binding are unchanged; a scheduled
+// tick starts empty and reads the login metadata again.
 type claudeLoginChecks struct {
 	byAccount map[toolAccount]claudeLoginCheck
 }

@@ -35,7 +35,10 @@ const (
 	storeWorkerProcessEnv = "KAE_TEST_STORE_WORKER"
 	storeCallerProcessEnv = "KAE_TEST_STORE_CALLER"
 	storeWorkerShortEnv   = "KAE_TEST_STORE_WORKER_SHORT"
-	fakeAccount           = `{"accountUuid":"user-main","emailAddress":"you@example.com","organizationUuid":"org-main"}`
+	// storeWorkerTeardownEnv names a fixture's teardown marker to the worker.
+	storeWorkerTeardownEnv = "KAE_TEST_STORE_TEARDOWN"
+	storeFixtureTeardown   = "teardown"
+	fakeAccount            = `{"accountUuid":"user-main","emailAddress":"you@example.com","organizationUuid":"org-main"}`
 )
 
 type fakeStoreRoot string
@@ -52,6 +55,18 @@ func (r fakeStoreRoot) event(line string) {
 		fmt.Fprintln(f, line)
 		f.Close()
 	}
+}
+
+// awaitProviderRelease waits for the test to let the fake provider answer. It
+// gives up after a limit longer than any test's wait, so a renewal whose test
+// stopped does not keep a fake process alive.
+func (r fakeStoreRoot) awaitProviderRelease() bool {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(r.path("provider-release")); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func writeStoreOwner(store string, pid, parent int) error {
@@ -78,6 +93,7 @@ func writeStoreOwner(store string, pid, parent int) error {
 // and leaves the owner record.
 func fakeClaudeClient(args []string) int {
 	root := fakeStoreRoot(filepath.Dir(filepath.Dir(os.Args[0])))
+	exitOnTeardown(root.path(storeFixtureTeardown))
 	if len(args) == 1 && args[0] == "--version" {
 		fmt.Println("2.1.339 (Claude Code)")
 		return 0
@@ -133,11 +149,8 @@ func fakeClaudeClient(args []string) int {
 					renewing = true
 					root.event("client: renewal started")
 					go func() {
-						for {
-							if _, err := os.Stat(root.path("provider-release")); err == nil {
-								break
-							}
-							time.Sleep(10 * time.Millisecond)
+						if !root.awaitProviderRelease() {
+							os.Exit(1)
 						}
 						_ = os.WriteFile(root.path("secret"), []byte(strconv.Itoa(root.generation()+1)), 0o600)
 						_ = os.Remove(filepath.Join(store, storeRefreshLockOwner))
@@ -148,6 +161,9 @@ func fakeClaudeClient(args []string) int {
 				}
 				_ = os.WriteFile(filepath.Join(config, ".claude.json"), []byte(`{"oauthAccount":`+fakeAccount+`}`), 0o600)
 				fmt.Printf(`{"type":"control_response","response":{"subtype":"success","request_id":"usage","response":{"subscription_type":"max","rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":%d,"resets_at":null},"seven_day":{"utilization":40,"resets_at":"2099-01-03T00:00:00Z"}}}}}`+"\n", root.generation())
+				if renewing {
+					root.event("client: usage answered")
+				}
 				if mode == "member" {
 					root.event("client: exit while the member renews")
 					return 0
@@ -195,6 +211,25 @@ func fakeClaudeClient(args []string) int {
 	}
 }
 
+// exitOnTeardown ends a fixture process once its test writes the fixture's
+// teardown marker, or once the fixture's directory is gone, whatever stage
+// the read reached.
+func exitOnTeardown(marker string) {
+	if marker == "" {
+		return
+	}
+	go func() {
+		for {
+			_, err := os.Stat(marker)
+			_, dirErr := os.Stat(filepath.Dir(marker))
+			if err == nil || errors.Is(dirErr, os.ErrNotExist) {
+				os.Exit(3)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+}
+
 func startFakeRenewalMember(store string) error {
 	member := osexec.Command(os.Args[0], "--renew-member")
 	if err := member.Start(); err != nil {
@@ -220,11 +255,8 @@ func fakeRenewalMember(root fakeStoreRoot, store string) int {
 		return 1
 	}
 	root.event("member: renewal started " + strconv.Itoa(os.Getpid()))
-	for {
-		if _, err := os.Stat(root.path("provider-release")); err == nil {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
+	if !root.awaitProviderRelease() {
+		return 1
 	}
 	if err := os.WriteFile(root.path("secret"), []byte(strconv.Itoa(root.generation()+1)), 0o600); err != nil {
 		return 1
@@ -241,15 +273,19 @@ type storeCallerResult struct {
 	Used    float64
 }
 
-// storeCallerProcess is the outer kae process. It returns from the read when
-// its deadline passes and then exits at once, as a CLI or app would.
+// storeCallerProcess is the outer kae process. It stops waiting when its
+// input closes, as a CLI or app would on its deadline, and then exits at once.
 func storeCallerProcess(root string) int {
 	r := fakeStoreRoot(root)
 	storeQuotaWorkerArgs = []string{"-test.run=^$"}
-	storeQuotaWorkerExtraEnv = []string{storeWorkerProcessEnv + "=1"}
-	deadline, _ := time.ParseDuration(r.read("caller-deadline"))
+	storeQuotaWorkerExtraEnv = r.workerEnv()
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		cancel()
+	}()
 	result := storeCallerResult{}
-	got, err := readFakeStore(r, deadline)
+	got, err := readFakeStoreContext(ctx, r)
 	if err != nil {
 		result.Err = err.Error()
 	}
@@ -262,7 +298,19 @@ func storeCallerProcess(root string) int {
 	return 0
 }
 
+// workerEnv is the detached worker's test environment: it serves the worker
+// and ends on this fixture's teardown marker.
+func (r fakeStoreRoot) workerEnv() []string {
+	return []string{storeWorkerProcessEnv + "=1", storeWorkerTeardownEnv + "=" + r.path(storeFixtureTeardown)}
+}
+
 func readFakeStore(r fakeStoreRoot, deadline time.Duration) (StoreQuota, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
+	defer cancel()
+	return readFakeStoreContext(ctx, r)
+}
+
+func readFakeStoreContext(ctx context.Context, r fakeStoreRoot) (StoreQuota, error) {
 	account, err := lock.AcquireShared(r.path("locks"), NativeLeasePrefix+"main")
 	if err != nil {
 		return StoreQuota{}, err
@@ -277,9 +325,13 @@ func readFakeStore(r fakeStoreRoot, deadline time.Duration) (StoreQuota, error) 
 	if err != nil {
 		return StoreQuota{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), deadline)
-	defer cancel()
-	env := adapter.Env{Home: r.path("home"), GOOS: "darwin", Getenv: func(string) string { return "" }}
+	// The worker makes its work directory below TMPDIR, inside the fixture.
+	env := adapter.Env{Home: r.path("home"), GOOS: "darwin", Getenv: func(key string) string {
+		if key == "TMPDIR" {
+			return r.path("tmp")
+		}
+		return ""
+	}}
 	leases := StoreQuotaLeases{Dir: r.path("locks"), Account: "main", Native: account, Reader: reader}
 	return Claude{}.ReadStoreQuota(ctx, env, r.path("bin/claude"), work, r.path("store"), leases)
 }
@@ -291,7 +343,7 @@ func newFakeStoreRoot(t *testing.T, mode string) fakeStoreRoot {
 		t.Fatal(err)
 	}
 	r := fakeStoreRoot(dir)
-	for _, sub := range []string{"bin", "home", "store", "locks"} {
+	for _, sub := range []string{"bin", "home", "store", "locks", "tmp"} {
 		if err := os.Mkdir(r.path(sub), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -328,13 +380,99 @@ func waitFor(t *testing.T, what string, limit time.Duration, done func() bool) {
 
 func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 	r := newFakeStoreRoot(t, "renew")
-	_ = os.WriteFile(r.path("caller-deadline"), []byte("400ms"), 0o600)
 	self, _ := os.Executable()
 	caller := osexec.Command(self, "-test.run=^$")
 	caller.Env = append(os.Environ(), storeCallerProcessEnv+"="+string(r))
 	caller.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if out, err := caller.CombinedOutput(); err != nil {
-		t.Fatalf("caller process: %v %s", err, out)
+	var out bytes.Buffer
+	caller.Stdout, caller.Stderr = &out, &out
+	stopWaiting, err := caller.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := caller.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var callerErr error
+	exited := make(chan struct{})
+	go func() { callerErr = caller.Wait(); close(exited) }()
+	var client int
+	t.Cleanup(func() {
+		// Let any run end before the root is removed: the provider answers and
+		// the caller stops waiting. After a failure, or when the worker or the
+		// client outlives that, the fixture's own processes end on the
+		// teardown marker.
+		_ = os.WriteFile(r.path("provider-release"), nil, 0o600)
+		_ = stopWaiting.Close()
+		teardown := func() { _ = os.WriteFile(r.path(storeFixtureTeardown), nil, 0o600) }
+		if t.Failed() {
+			teardown()
+		}
+		select {
+		case <-exited:
+		case <-time.After(10 * time.Second):
+			t.Errorf("cleanup: the caller did not exit")
+			_ = caller.Process.Kill()
+			<-exited
+		}
+		eventually := func(done func() bool) bool {
+			for deadline := time.Now().Add(10 * time.Second); !done(); time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					return false
+				}
+			}
+			return true
+		}
+		free := func() bool {
+			for _, name := range storeLeaseNames("main") {
+				held, err := lock.Acquire(r.path("locks"), name)
+				if err != nil {
+					return false
+				}
+				held.Release()
+			}
+			return true
+		}
+		if !eventually(free) {
+			t.Errorf("cleanup: the leases were still held after the provider answered")
+			teardown()
+			if !eventually(free) {
+				t.Errorf("cleanup: the leases were still held after the teardown")
+			}
+		}
+		if client > 1 && !eventually(func() bool { return processGone(client) }) {
+			t.Errorf("cleanup: client %d did not exit", client)
+			teardown()
+			if !eventually(func() bool { return processGone(client) }) {
+				t.Errorf("cleanup: client %d did not exit after the teardown", client)
+			}
+		}
+	})
+	// The caller stops waiting only once the client holds its renewal lock, so
+	// the cancellation always falls inside the renewal however slowly the
+	// client starts.
+	waitFor(t, "the client to hold its renewal lock", 20*time.Second, func() bool {
+		select {
+		case <-exited:
+			t.Fatalf("the caller exited before the renewal: %v %s", callerErr, out.String())
+		default:
+		}
+		return strings.Contains(r.read("events"), "client: usage answered") && storeRefreshPending(r.path("store"))
+	})
+	client, _ = strconv.Atoi(strings.TrimPrefix(strings.SplitN(r.read("events"), "\n", 2)[0], "client: start "))
+	select {
+	case <-exited:
+		t.Fatalf("the caller returned before it stopped waiting: %v %s", callerErr, out.String())
+	default:
+	}
+	_ = stopWaiting.Close()
+	select {
+	case <-exited:
+	case <-time.After(15 * time.Second):
+		t.Fatal("the caller did not return after it stopped waiting")
+	}
+	if callerErr != nil {
+		t.Fatalf("caller process: %v %s", callerErr, out.String())
 	}
 	var result storeCallerResult
 	if err := json.Unmarshal([]byte(r.read("caller-result")), &result); err != nil {
@@ -345,21 +483,22 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 	}
 	// The caller has exited. The worker still holds the reader lease, the
 	// client still renews, and the private work directory is still there.
-	if _, err := lock.Acquire(r.path("locks"), StoreQuotaLeasePrefix+"main"); !errors.Is(err, lock.ErrBusy) {
-		t.Fatalf("a second read could start while the worker ran: %v", err)
-	}
-	if _, err := lock.Acquire(r.path("locks"), NativeLeasePrefix+"main"); !errors.Is(err, lock.ErrBusy) {
-		t.Fatalf("re-login could take the account lease while the worker ran: %v", err)
+	for name, misuse := range map[string]string{
+		StoreQuotaLeasePrefix + "main": "a second read could start while the worker ran",
+		NativeLeasePrefix + "main":     "re-login could take the account lease while the worker ran",
+	} {
+		if held, err := lock.Acquire(r.path("locks"), name); !errors.Is(err, lock.ErrBusy) {
+			if err == nil {
+				held.Release()
+			}
+			t.Fatalf("%s: %v", misuse, err)
+		}
 	}
 	if !storeRefreshPending(r.path("store")) {
 		t.Fatal("the renewal lock disappeared with the caller")
 	}
 	if _, err := os.Stat(r.read("client-work")); err != nil {
 		t.Fatalf("work directory removed before the client finished: %v", err)
-	}
-	time.Sleep(300 * time.Millisecond)
-	if strings.Contains(r.read("events"), "exiting without saving") {
-		t.Fatalf("the client's input was closed during the renewal:\n%s", r.read("events"))
 	}
 	_ = os.WriteFile(r.path("provider-release"), nil, 0o600)
 	waitFor(t, "the worker to release its leases", 10*time.Second, func() bool {
@@ -382,7 +521,7 @@ func TestStoreQuotaWorkerOutlivesTheCaller(t *testing.T) {
 
 	// The next read uses the renewed fictional login.
 	_ = os.WriteFile(r.path("mode"), []byte("plain"), 0o600)
-	storeQuotaWorkerArgs, storeQuotaWorkerExtraEnv = []string{"-test.run=^$"}, []string{storeWorkerProcessEnv + "=1"}
+	storeQuotaWorkerArgs, storeQuotaWorkerExtraEnv = []string{"-test.run=^$"}, r.workerEnv()
 	t.Cleanup(func() { storeQuotaWorkerArgs, storeQuotaWorkerExtraEnv = []string{StoreQuotaWorkerCommand}, nil })
 	next, err := readFakeStore(r, 15*time.Second)
 	if err != nil || len(next.Windows) != 2 || next.Windows[0].UsedPercent != 2 || next.IdentityDigest != OAuthIdentityDigest([]byte(fakeAccount)) {

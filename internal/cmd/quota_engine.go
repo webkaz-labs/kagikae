@@ -920,7 +920,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			}
 			cacheChanged = cacheChanged || attempted
 		}
-		if changed && (probe.store == nil || row.State == constants.QuotaSampled) && !(row.State == constants.QuotaSampled && series.continued) {
+		if changed && (probe.store == nil || row.State == constants.QuotaSampled) && (row.State != constants.QuotaSampled || !series.continued) {
 			row.State = constants.QuotaCredentialChanged
 		}
 		displayProjection := includeLocalUsage && view.Delivery != constants.UsageDeliveryRemoteResponse

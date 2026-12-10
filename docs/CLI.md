@@ -2244,10 +2244,10 @@ reconcile. The new login stays live and the active account does not change.
 
 - Claude can continue a verified ordinary sign-in reminder using the
   [named global login flow](#automatic-login-maintenance). If kae cannot
-  verify the reminder or the store, the command exits `10` with
-  `scope_unavailable` before opening Chrome. It names the explicit global
-  re-login for the same active registration, or
-  `kae relogin --automatic status claude` when the selection changed.
+  verify that the reminder still applies, the command exits `10` with
+  `scope_unavailable` before opening Chrome. The
+  [maintenance section](#automatic-login-maintenance) describes the
+  recovery it names.
 - `<tool>` named with no active account → exit `7`, naming `kae add <tool> <account>`.
   An active account with no snapshot → exit `7`, naming `kae add <tool> <account>`
   for that account. A tool with no login command → exit `5`.

@@ -127,6 +127,10 @@ run = [
 description = "Verify an explicit published vX.Y.Z tag, provenance and isolated installer"
 run = "go run ./scripts/releaseverify"
 
+[tasks.desktop-rehearsal]
+description = "Stage an ad-hoc signed Apple Silicon Desktop release from this checkout into a new absolute directory"
+run = "bash scripts/desktop-rehearsal.sh"
+
 [tasks.release-smoke]
 description = "Run saved completion and per-account store smoke checks serially"
 run = """

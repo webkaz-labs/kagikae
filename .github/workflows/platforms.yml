@@ -158,6 +158,13 @@ jobs:
           GOFLAGS: -mod=readonly
         run: go test ./...
 
+      # Production-shape packaging without a Developer ID: one stripped, ad-hoc signed CLI in
+      # both the archive and the MyGo app, staged through releaseverify.
+      # docs/DISTRIBUTION-VERIFY.md § Desktop release rehearsal.
+      - name: Desktop release rehearsal
+        if: runner.os == 'macOS'
+        run: bash scripts/desktop-rehearsal.sh "$RUNNER_TEMP/desktop-rehearsal"
+
       # Runs after a failed test step too, so a keychain call is reported either way,
       # but not after a cancel or when the shim never passed its probe. Only the
       # subcommand is logged, never its arguments.

@@ -150,7 +150,7 @@ kagikae adapters use the shared verification implementations.
 | `distributionverify` | Go, gh and Packslip; trusted product spec; native/installer modes execute in temporary HOME/XDG roots; synthetic mode explicitly omits provenance |
 | `completionverify` | Go plus real Bash and Zsh; trusted scripts, binary directory and candidate cases; no fish/interactive-TTY claim |
 | `install.sh`, `install-local.sh`, `installverify` | Product installation/receipt/lock adapters; shared fixture transport in `internal/distribution` |
-| `releaseverify`, `packslipverify`, `release-completions.sh`, `release-smoke/` | kagikae identity, historical release policy and lifecycle adapters; shared distribution/completion engines |
+| `releaseverify`, `packslipverify`, `release-completions.sh`, `desktop-rehearsal.sh`, `release-smoke/` | kagikae identity, historical release policy and lifecycle adapters; shared distribution/completion engines |
 | `namingagreement`, `harvest-smoke-selftest.sh` | kagikae credential behavior and upstream authentication assumptions |
 | `internal/commandrun`, `internal/distribution`, `internal/completioncheck` | Internal maintainer libraries consumed through portable commands, not separately installable modules |
 

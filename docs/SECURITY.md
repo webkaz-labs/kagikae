@@ -1416,7 +1416,11 @@ no capabilities), `initialized`, bounded `thread/loaded/list`, then
 `thread/read` with `includeTurns: false` only for IDs returned by that list.
 While a Codex switch receipt applies, it also sends `thread/turns/list` with
 `itemsView: "notLoaded"`, `sortDirection: "desc"` and `limit: 4` for the same
-IDs. After this connection closes, a second account probe uses the credential
+IDs. The schema that Codex CLI 0.174.0 generated on 2026-12-10
+(`codex app-server generate-json-schema`, `v2/ThreadTurnsListParams.json`)
+lists `sortDirection` as `asc` or `desc`, defaulting to descending, and
+`itemsView` as `notLoaded`, `summary` or `full`. This is schema evidence, not
+a live-server check. After this connection closes, a second account probe uses the credential
 probe's separate connection and fixed sequence. It reads no credential and
 compares a digest of the daemon's answer with the receipt.
 One connection performs the dependent exchanges; it never reconnects per thread

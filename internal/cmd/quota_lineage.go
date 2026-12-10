@@ -75,18 +75,69 @@ func quotaHistoryLineage(acc account.Account) []time.Time {
 	return lineage
 }
 
+// quotaGenerationSpan is when one generation's samples can belong to the
+// registration: from its capture until its verified successor's capture. A
+// zero successor marks the current capture.
+type quotaGenerationSpan struct {
+	capturedAt, successor time.Time
+}
+
 // quotaGenerations maps each history generation of one registration to its
-// capture time: the current capture and its verified earlier ones.
-type quotaGenerations map[string]time.Time
+// span: the current capture and its verified earlier ones.
+type quotaGenerations map[string]quotaGenerationSpan
 
 func accountQuotaGenerations(acc account.Account) quotaGenerations {
 	generations := quotaGenerations{}
 	if acc.CapturedAt.IsZero() {
 		return generations
 	}
-	generations[accountGeneration(acc.CapturedAt)] = acc.CapturedAt.UTC()
-	for _, earlier := range quotaHistoryLineage(acc) {
-		generations[accountGeneration(earlier)] = earlier
+	current := acc.CapturedAt.UTC()
+	generations[accountGeneration(current)] = quotaGenerationSpan{capturedAt: current}
+	lineage := quotaHistoryLineage(acc)
+	for i, earlier := range lineage {
+		successor := current
+		if i+1 < len(lineage) {
+			successor = lineage[i+1]
+		}
+		generations[accountGeneration(earlier)] = quotaGenerationSpan{capturedAt: earlier, successor: successor}
 	}
 	return generations
+}
+
+// currentQuotaGenerations is the single current generation of a row that
+// carries no lineage.
+func currentQuotaGenerations(generation string) quotaGenerations {
+	capturedAt, err := time.Parse(time.RFC3339Nano, generation)
+	if err != nil || capturedAt.IsZero() {
+		return quotaGenerations{}
+	}
+	return quotaGenerations{generation: {capturedAt: capturedAt.UTC()}}
+}
+
+// admits reports a sample of one of the generations observed within its span
+// and not after now. An earlier generation's response that completed after
+// its successor's capture stays out, so it cannot displace a newer anchor.
+func (g quotaGenerations) admits(s quotaHistorySample, now time.Time) bool {
+	span, ok := g[s.AccountGeneration]
+	return ok && !span.capturedAt.IsZero() && !span.capturedAt.After(now) && !s.At.Before(span.capturedAt) && !s.At.After(now) &&
+		(span.successor.IsZero() || s.At.Before(span.successor))
+}
+
+// since is the earliest capture whose samples the generations admit, when it
+// precedes the current capture; otherwise "".
+func (g quotaGenerations) since() string {
+	var earliest time.Time
+	verified := false
+	for _, span := range g {
+		if !span.successor.IsZero() {
+			verified = true
+		}
+		if earliest.IsZero() || span.capturedAt.Before(earliest) {
+			earliest = span.capturedAt
+		}
+	}
+	if !verified {
+		return ""
+	}
+	return accountGeneration(earliest)
 }

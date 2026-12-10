@@ -114,7 +114,7 @@ func validQuotaHistoryTarget(target string) bool {
 
 // quotaPeriodWindows projects each standard window's newest reset period and
 // the preceding one for one registration's capture generations. Each sample
-// must follow its own generation's capture. A window whose newest observation
+// must lie within its own generation's span. A window whose newest observation
 // has no reset is omitted.
 func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generations quotaGenerations, now time.Time) []quotaPeriodWindow {
 	windows := []quotaPeriodWindow{}
@@ -124,9 +124,7 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 	}
 	var accountSamples []quotaHistorySample
 	for _, s := range samples {
-		capturedAt, ok := generations[s.AccountGeneration]
-		if ok && !capturedAt.IsZero() && !capturedAt.After(now) && s.Tool == key.tool && s.Account == key.account &&
-			!s.At.Before(capturedAt) && !s.At.After(now) {
+		if s.Tool == key.tool && s.Account == key.account && generations.admits(s, now) {
 			accountSamples = append(accountSamples, s)
 		}
 	}

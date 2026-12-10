@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,5 +92,52 @@ func TestRecordHarvestTimeEndsTheQuotaLineage(t *testing.T) {
 	app.recordHarvestTime(constants.ToolClaude, "main")
 	if acc, _, err := account.Load(dir); err != nil || acc.QuotaLineage != nil {
 		t.Fatalf("harvested capture kept its lineage: %+v %v", acc.QuotaLineage, err)
+	}
+}
+
+// An earlier capture's observations count up to its successor's capture. A
+// response of the earlier capture that completes after the re-login, a revoked
+// record and another registration's capture stay out of the account-scoped
+// period, the previous-period readings and their anchor.
+func TestVerifiedHistoryStopsAtTheSuccessorCapture(t *testing.T) {
+	now := time.Date(2026, 6, 20, 12, 0, 0, 0, time.UTC)
+	relogin := now.Add(-30 * time.Minute)
+	earlier := now.Add(-48 * time.Hour)
+	acc := account.Account{Tool: constants.ToolClaude, Name: "main", CapturedAt: relogin, QuotaLineage: []time.Time{earlier}}
+	old, current := accountGeneration(earlier), accountGeneration(relogin)
+	const saved = constants.QuotaHistoryClaudeSaved
+	five := constants.UsageWindowFiveHour
+	reset := now.Add(2 * time.Hour)
+	samples := []quotaHistorySample{
+		periodSample(constants.ToolClaude, old, saved, five, relogin.Add(-15*time.Minute), reset, 20),
+		periodSample(constants.ToolClaude, old, saved, five, relogin.Add(-5*time.Minute), reset, 22),
+		periodSample(constants.ToolClaude, current, saved, five, relogin.Add(5*time.Minute), reset, 24),
+		// The earlier capture's response that completed after the re-login.
+		periodSample(constants.ToolClaude, old, saved, five, relogin.Add(10*time.Minute), reset, 90),
+		// A revoked record and another registration's capture.
+		periodSample(constants.ToolClaude, "", saved, five, relogin.Add(12*time.Minute), reset, 91),
+		periodSample(constants.ToolClaude, accountGeneration(earlier.Add(-time.Hour)), saved, five, relogin.Add(14*time.Minute), reset, 92),
+	}
+	periods := quotaPeriodWindows(samples, toolAccount{constants.ToolClaude, "main"}, accountQuotaGenerations(acc), now)
+	if len(periods) != 1 || !slices.Equal(periodSegmentSizes(periods[0].Current), []int{3}) {
+		t.Fatalf("periods = %+v", periods)
+	}
+	if points := periods[0].Current.Segments[0].Points; points[len(points)-1].UsedPercent != 24 {
+		t.Fatalf("a late earlier response displaced the anchor: %+v", points)
+	}
+	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{newQuotaAccount(acc, nil, "")}}
+	report.addPreviousClaudePeriods(samples, false, true)
+	row := report.Accounts[0]
+	want := []quotaPreviousPeriod{{Window: samples[2].Window, ObservedAt: samples[2].At}}
+	if !slices.Equal(row.QuotaPreviousPeriods, want) || row.QuotaGeneration != current {
+		t.Fatalf("previous periods = %+v generation=%q", row.QuotaPreviousPeriods, row.QuotaGeneration)
+	}
+	// Without a current observation the earlier capture's reading is used.
+	report = quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{newQuotaAccount(acc, nil, "")}}
+	report.addPreviousClaudePeriods(samples[:2], false, true)
+	encoded, _ := json.Marshal(report.Accounts[0])
+	if want := []quotaPreviousPeriod{{Window: samples[1].Window, ObservedAt: samples[1].At}}; !slices.Equal(report.Accounts[0].QuotaPreviousPeriods, want) ||
+		!strings.Contains(string(encoded), `"quota_history_since":"`+old+`"`) {
+		t.Fatalf("earlier capture's reading = %s", encoded)
 	}
 }

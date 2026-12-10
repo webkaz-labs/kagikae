@@ -36,7 +36,7 @@ func periodSegmentSizes(r quotaPeriodRecord) []int {
 
 const periodGeneration = "2026-06-01T00:00:00Z"
 
-var periodGenerations = quotaGenerations{periodGeneration: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)}
+var periodGenerations = currentQuotaGenerations(periodGeneration)
 
 func TestQuotaPeriodWindowsKeepEveryObservationOfTheNewestPeriod(t *testing.T) {
 	now := time.Date(2026, 6, 11, 12, 0, 0, 0, time.UTC)

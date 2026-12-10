@@ -84,6 +84,7 @@ type Account struct {
 	QuotaPreviousPeriods quotaPreviousPeriods `json:"quota_previous_periods,omitzero"`
 
 	QuotaGeneration        quotaRecordTime `json:"quota_generation,omitzero"`
+	QuotaHistorySince      quotaRecordTime `json:"quota_history_since,omitzero"`
 	rememberedPeriods      []rememberedQuotaPeriod
 	quotaRefreshProjection bool
 }

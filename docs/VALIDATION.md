@@ -51,9 +51,8 @@ also retains a shim preflight before each upstream invocation.
 The actual upstream comparison stays outside the commit gate and CI because it
 requires an explicitly reviewed macOS binary.
 
-`mise run test` (and `test-fresh`, which adds `-count=1`) runs
-`scripts/testshard` (`go run -trimpath ./scripts/testshard` from the repository
-root). Use the same task from temporary clones and worktrees with the existing
+`mise run test` (and `test-fresh`, which adds `-count=1`) builds and runs
+`scripts/testshard`. Use the same task from temporary clones and worktrees with the existing
 shared Go cache. Discovery and the test runs pass `-trimpath` so identical
 sources share build artifacts across checkout paths.
 `internal/cmd` holds most of the suite's wall time and its tests swap process
@@ -69,15 +68,18 @@ not run. CI keeps a plain
 on the split), so a test that passes only in isolation from its neighbours fails
 there first.
 
-The build, vet, formatter, static analysis and docs checks in `mise.toml`
+The test, build, vet, formatter, static analysis and docs checks in `mise.toml`
 put temporary Go work under the first nonempty value of `GOTMPDIR` and
 `TMPDIR`, with `/tmp` as the default. The selected parent must exist.
+The test task reads `GOTMPDIR` through `go env` and uses a stable subdirectory
+per checkout and command. Concurrent runs fall back to private directories.
+The stable path lets Go reuse results of tests that call `t.TempDir()`.
 These tasks remove their own directory on exit or when interrupted by
 `SIGTERM`, `SIGINT` or `SIGHUP`. A hard kill can leave that directory
 behind. Go's build and module caches are shared as usual. The picker harness
 owns its temporary directory and handles those signals separately. The Go
-test sharder starts its workers in separate process groups. It needs to
-coordinate their shutdown before the task can remove their shared scratch.
+test sharder waits for its workers to stop before the wrapper removes the
+directory.
 
 Run `go mod tidy` before committing dependency changes.
 
@@ -90,7 +92,7 @@ with `includeTurns: false`. These tests cover the local contract with fixture
 responses. Installed App Server compatibility requires separate acceptance.
 
 The `internal/cmd` package's `TestMain` is a process boundary as well as a test
-entrypoint. It refuses a `TMPDIR` inside a Git worktree before tests can append to that
+entrypoint. It refuses a `TMPDIR` or `GOTMPDIR` inside a Git worktree before tests can append to that
 repository's common exclude file, and it installs fail-loud defaults for every
 runner seam so an unstubbed credential command cannot fall through to the machine.
 `TestTMPDIRGuardRejectsAWorktreeBeforeTestsRun` and

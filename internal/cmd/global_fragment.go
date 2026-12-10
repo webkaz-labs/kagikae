@@ -8,16 +8,18 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
-// syncedEntry is one resolved (envVar, home-dir) pair from the synced map,
-// iterated in constants.Tools canonical order.
+// syncedEntry is one env var and the directory it points at: a tool's home or
+// its credential store.
 type syncedEntry struct {
 	envVar string
 	dir    string
 }
 
-// credentialEntry is the second env pair a globally isolated tool needs: its
-// credential store, which is keyed by account rather than by home so every
-// binding of that account reads one copy. Empty envVar means the tool has none.
+// credentialEntry is the credential env pair a launch route exports beside the
+// tool's home: its credential store, which is keyed by account rather than by
+// home so every binding of that account reads one copy. Every route that exports
+// the credential variable takes it from here. false means the tool has no
+// credential variable or the account is empty.
 func (app *App) credentialEntry(tool, account string) (syncedEntry, bool) {
 	envVar := credentialEnvVar(tool)
 	credDir := app.credStoreDir(tool, account)

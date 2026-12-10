@@ -247,8 +247,8 @@ type isolationEntry struct {
 // credential per account).
 func (app *App) isolationEntryFor(tgt runTarget, dir string) isolationEntry {
 	entry := isolationEntry{Tool: tgt.Tool, Account: tgt.Account, EnvVar: isolationEnvVar(tgt.Tool), Dir: dir}
-	if credDir := app.credStoreDir(tgt.Tool, tgt.Account); credDir != "" {
-		entry.CredEnvVar, entry.CredDir = credentialEnvVar(tgt.Tool), credDir
+	if cred, ok := app.credentialEntry(tgt.Tool, tgt.Account); ok {
+		entry.CredEnvVar, entry.CredDir = cred.envVar, cred.dir
 	}
 	return entry
 }

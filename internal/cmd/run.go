@@ -533,10 +533,8 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		// to be the same copy every other binding of that account reads, or the child's
 		// first refresh invalidates all of them. Without this line the child would look
 		// for a credential under the home's own name and find none.
-		if credVar := credentialEnvVar(tgt.Tool); credVar != "" {
-			if credDir := app.credStoreDir(tgt.Tool, tgt.Account); credDir != "" {
-				extraEnv = append(extraEnv, credVar+"="+credDir)
-			}
+		if cred, ok := app.credentialEntry(tgt.Tool, tgt.Account); ok {
+			extraEnv = append(extraEnv, cred.envVar+"="+cred.dir)
 		}
 		rows = append(rows, homeRow{tgt.Tool, tgt.Account, home})
 	}

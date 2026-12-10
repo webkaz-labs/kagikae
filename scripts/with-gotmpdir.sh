@@ -17,6 +17,8 @@ task_group=
 cleanup() {
   trap '' TERM INT HUP
   if [ -n "$gotmp" ]; then
+    # A test that leaves a directory unwritable would otherwise survive the removal.
+    chmod -R u+rwx -- "$gotmp" 2>/dev/null || true
     rm -rf -- "$gotmp"
   fi
 }

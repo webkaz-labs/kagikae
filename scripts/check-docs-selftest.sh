@@ -50,8 +50,9 @@ if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   exit 1
 fi
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# shellcheck source=tmpwork.sh
+. "$(dirname "$0")/tmpwork.sh"
+tmpwork_init kae-docs-selftest || exit 2
 
 # A fresh copy per case, so a mutation cannot leak into the next.
 #
@@ -70,8 +71,15 @@ trap 'rm -rf "$work"' EXIT
 # 18 cases hold`. `set -e` could not see it because the last command in this function is the
 # `printf` that returns the path.
 fixture() {
-  local dir="$work/$1"
-  rm -rf "$dir"
+  local dir="$work/$1" stale
+  # Only the newest copy is live: each case reassigns `dir` and none reads an earlier one, so
+  # keeping every copy would hold one tree (~16 MB) per case, all of it left behind by an
+  # interrupted run.
+  for stale in "$work"/*/; do
+    [ -d "$stale" ] || continue
+    chmod -R u+rwx -- "$stale" 2>/dev/null || true
+    rm -rf -- "$stale"
+  done
   mkdir -p "$dir"
   if ! git ls-files -z | xargs -0 tar -cf - | tar -xf - -C "$dir"; then
     printf 'check-docs-selftest: building the %s fixture failed, so every case would have run against an incomplete copy of the tree\n' "$1" >&2

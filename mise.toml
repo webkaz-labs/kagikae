@@ -112,6 +112,11 @@ hide = true
 description = "Prove the Harvesting smoke's four snap-consumer controls reject an empty reader"
 run = "bash scripts/harvest-smoke-selftest.sh"
 
+[tasks.tmpwork-selftest]
+hide = true
+description = "Check that scratch directories are reclaimed after success, failure and interruption"
+run = "bash scripts/tmpwork-selftest.sh"
+
 [tasks.release-evidence]
 description = "Run the release-only mutation evidence for smoke guards and credential harvesting"
 depends = ["smoke-selftest-mutations", "harvest-smoke-selftest"]
@@ -151,7 +156,7 @@ run = "bash scripts/check-docs-selftest.sh"
 
 [tasks.check]
 description = "Run the standard local validation suite"
-depends = ["lint", "test", "vet", "mod-verify", "build", "smoke-selftest", "smoke-selftest-mutations-fast", "docs-check", "docs-check-selftest", "tui-e2e-fast"]
+depends = ["lint", "test", "vet", "mod-verify", "build", "smoke-selftest", "smoke-selftest-mutations-fast", "docs-check", "docs-check-selftest", "tmpwork-selftest", "tui-e2e-fast"]
 
 # Deliberately not a dependency of `check`. What a report does and does not mean is
 # tools/devtools/cmd/docscan/main.go's header, which is the one copy of it.

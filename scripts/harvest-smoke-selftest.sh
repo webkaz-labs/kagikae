@@ -7,8 +7,9 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# shellcheck source=tmpwork.sh
+. "$root/scripts/tmpwork.sh"
+tmpwork_init kae-harvest-selftest || exit 2
 doc=$work/VALIDATION.md
 block=$work/harvest.sh
 out=$work/out

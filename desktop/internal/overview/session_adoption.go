@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -15,12 +16,11 @@ import (
 // (docs/CLI.md § Session adoption after a switch). Native displays them and
 // attributes nothing itself.
 const (
+	adoptionUnverified = "unverified" // switch report only: nothing observes open sessions
 	adoptionPending    = "pending"
 	adoptionAdopted    = "adopted"
 	adoptionNotAdopted = "not_adopted"
 	adoptionUnknown    = "unknown"
-
-	adoptionMaxRows = 32
 )
 
 // adoptionRow is the optional per-row object of a session observation.
@@ -30,15 +30,14 @@ type adoptionRow struct {
 	EvidenceAt *time.Time `json:"evidence_at,omitempty"`
 }
 
-// adoptionSummary is the report-level object: it names the switch the rows answer.
+// adoptionSummary is the report-level object. Account names the switch the rows
+// answer; the other fields the CLI sends are not used here.
 type adoptionSummary struct {
-	Account    string    `json:"account"`
-	SwitchedAt time.Time `json:"switched_at"`
-	State      string    `json:"state"`
+	Account string `json:"account"`
 }
 
-// The adoption objects stay tolerant of added fields so a newer CLI does not
-// make the whole session observation unreadable.
+// The session decoders reject unknown fields. These objects still accept added
+// ones, so a newer CLI cannot make a whole observation unreadable.
 func (r *adoptionRow) UnmarshalJSON(raw []byte) error {
 	type plain adoptionRow
 	var wire plain
@@ -114,25 +113,30 @@ func (r *Reader) claudeAdoption(ctx context.Context) (claudeAdoptionReport, erro
 		State      string    `json:"state"`
 		ObservedAt time.Time `json:"observed_at"`
 		ActualAuth string    `json:"actual_auth"`
+		Truncated  *bool     `json:"truncated"`
 		Sessions   []struct {
 			SessionID string       `json:"session_id"`
+			SeenAt    time.Time    `json:"seen_at"`
 			Adoption  *adoptionRow `json:"adoption"`
 		} `json:"sessions"`
 		Adoption *adoptionSummary `json:"adoption"`
 	}
-	if json.NewDecoder(bytes.NewReader(raw.Stdout)).Decode(&wire) != nil || wire.Schema != 1 || wire.Tool != "claude" ||
-		wire.Source != "statusline" || wire.Scope != "real_home_shared" || wire.ActualAuth != "unknown" ||
-		wire.ObservedAt.IsZero() || wire.Sessions == nil || !slices.Contains([]string{"available", "unavailable"}, wire.State) {
+	decoder := json.NewDecoder(bytes.NewReader(raw.Stdout))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&wire) != nil || decoder.Decode(new(any)) != io.EOF || wire.Schema != 1 || wire.Tool != "claude" ||
+		wire.Source != "statusline" || wire.Scope != "real_home_shared" || wire.ActualAuth != "unknown" || wire.Truncated == nil ||
+		wire.ObservedAt.IsZero() || wire.Sessions == nil || len(wire.Sessions) > sessionRowLimit ||
+		!slices.Contains([]string{"available", "unavailable"}, wire.State) {
 		return claudeAdoptionReport{}, errRead
 	}
 	report := claudeAdoptionReport{State: wire.State, ObservedAt: wire.ObservedAt, Adoption: wire.Adoption}
 	seen := map[string]bool{}
 	for _, row := range wire.Sessions {
-		if !safeName.MatchString(row.SessionID) || seen[row.SessionID] {
+		if !safeName.MatchString(row.SessionID) || seen[row.SessionID] || row.SeenAt.IsZero() {
 			return claudeAdoptionReport{}, errRead
 		}
 		seen[row.SessionID] = true
-		if row.Adoption != nil && len(report.Rows) < adoptionMaxRows {
+		if row.Adoption != nil {
 			report.Rows = append(report.Rows, adoptionConversation{row.SessionID, row.Adoption.normalized()})
 		}
 	}
@@ -183,29 +187,30 @@ func (a *App) readClaudeAdoption() {
 }
 
 // adoptionConversations returns the rows to show for the switch result and the
-// time they were observed. Rows of another switch (account) or observed before
-// this switch finished are never shown.
+// time they were observed. A reading of another switch (its account) or one
+// observed before this switch finished is never shown. Rows arrive normalized
+// from their decoders.
 func (a *App) adoptionConversations(result *switchOutcome) (rows []adoptionConversation, observedAt time.Time, stale bool) {
+	var summary *adoptionSummary
 	switch result.Target.Tool {
 	case "claude":
-		report := a.adoption.claude
-		if report == nil || report.Adoption == nil || report.Adoption.Account != result.Target.Account || report.ObservedAt.Before(a.switchResultAt) {
-			return nil, time.Time{}, false
+		if report := a.adoption.claude; report != nil {
+			summary, observedAt, rows = report.Adoption, report.ObservedAt, report.Rows
 		}
-		return report.Rows, report.ObservedAt, false
 	case "codex":
-		report := a.sessions
-		if report == nil || report.Adoption == nil || report.Adoption.Account != result.Target.Account || report.ObservedAt.Before(a.switchResultAt) {
-			return nil, time.Time{}, false
-		}
-		for _, row := range report.Sessions {
-			if row.Adoption != nil && len(rows) < adoptionMaxRows {
-				rows = append(rows, adoptionConversation{row.ThreadID, row.Adoption.normalized()})
+		if report := a.sessions; report != nil {
+			summary, observedAt, stale = report.Adoption, report.ObservedAt, a.sessionStale
+			for _, row := range report.Sessions {
+				if row.Adoption != nil {
+					rows = append(rows, adoptionConversation{row.ThreadID, *row.Adoption})
+				}
 			}
 		}
-		return rows, report.ObservedAt, a.sessionStale
 	}
-	return nil, time.Time{}, false
+	if summary == nil || summary.Account != result.Target.Account || observedAt.Before(a.switchResultAt) {
+		return nil, time.Time{}, false
+	}
+	return rows, observedAt, stale
 }
 
 // switchAdoptionView lists each observed conversation under the adoption line.
@@ -255,9 +260,8 @@ func (a *App) switchAdoptionView(c *ui.Context, result *switchOutcome) {
 			}
 		})
 	}
-	reading := a.text("adoptionObserved") + " " + observedAt.Local().Format(localDateTimeMinutes)
+	muted(a.text("observed") + " " + observedAt.Local().Format(localDateTimeMinutes))
 	if stale {
-		reading += " · " + a.text("sessionsStale")
+		ui.Text(c, a.text("sessionsStale")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.Warning)
 	}
-	muted(reading)
 }

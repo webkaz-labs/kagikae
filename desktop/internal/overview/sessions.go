@@ -14,6 +14,8 @@ const (
 	sessionSourceManaged = "managed_server"
 	sessionSourceHerdr   = "herdr"
 	sessionWaitFreshness = time.Minute
+	// sessionRowLimit bounds an observation of either tool.
+	sessionRowLimit = 32
 )
 
 type sessionRow struct {
@@ -56,7 +58,7 @@ func (r *Reader) sessions(ctx context.Context) (sessionReport, error) {
 	if !utf8.Valid(raw.Stdout) || decoder.Decode(&report) != nil || decoder.Decode(new(any)) != io.EOF || report.Schema != 1 || report.Tool != "codex" || report.Source != "managed_server" || report.Scope != "real_home_managed" || report.ActualAuth != "unknown" || report.ObservedAt.IsZero() || report.Truncated == nil || report.Sessions == nil || !slices.Contains([]string{"available", "partial", "unavailable", "unsupported"}, report.State) {
 		return sessionReport{}, errRead
 	}
-	if len(report.Sessions) > 32 || *report.Truncated && report.State != "partial" {
+	if len(report.Sessions) > sessionRowLimit || *report.Truncated && report.State != "partial" {
 		return sessionReport{}, errRead
 	}
 	seen := map[string]bool{}
@@ -72,6 +74,10 @@ func (r *Reader) sessions(ctx context.Context) (sessionReport, error) {
 			return sessionReport{}, errRead
 		}
 		seen[row.ThreadID] = true
+		if row.Adoption != nil {
+			normalized := row.Adoption.normalized()
+			row.Adoption = &normalized
+		}
 		for i, flag := range row.ActiveFlags {
 			if !slices.Contains([]string{"waiting_on_approval", "waiting_on_user_input"}, flag) || slices.Contains(row.ActiveFlags[:i], flag) {
 				return sessionReport{}, errRead

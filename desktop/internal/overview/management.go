@@ -188,6 +188,8 @@ func (a *App) requestManagementFor(section managementSection, account, origin st
 			a.managementFocusTarget = "project"
 		}
 	}
+	// The panel shows the switch result once it opens.
+	a.readClaudeAdoption()
 	if a.Manage != nil {
 		a.Manage()
 	}

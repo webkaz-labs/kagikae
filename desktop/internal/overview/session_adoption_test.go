@@ -3,8 +3,13 @@ package overview
 import (
 	"context"
 	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -27,7 +32,7 @@ const (
 
 func claudeAdoptionJSON(account, rows string) string {
 	return `{"schema_version":1,"tool":"claude","source":"statusline","scope":"real_home_shared","state":"available",` +
-		`"observed_at":"2026-12-10T01:05:00Z","actual_auth":"unknown","sessions":[` + rows + `],` +
+		`"observed_at":"2026-12-10T01:05:00Z","actual_auth":"unknown","truncated":false,"sessions":[` + rows + `],` +
 		`"adoption":{"account":"` + account + `","switched_at":"2026-12-10T00:59:00Z","state":"pending"}}`
 }
 
@@ -186,7 +191,50 @@ func TestSwitchDetailShowsClaudeAdoptionRowsInBothLanguages(t *testing.T) {
 	}
 }
 
-func TestClaudeAdoptionReadsOnlyWhenDetailOpensOrRefreshes(t *testing.T) {
+// Structural guarantee against ticks and startup: the only references to the
+// Claude read are the detail opening, a result published into an open detail,
+// the management panel opening, and the manual refresh button. Collection,
+// quota snapshots and view code have none.
+func TestClaudeAdoptionReadHasOnlyDeliberateTriggers(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := []string{"showQuickSwitchOperation", "applySwitchPlan", "requestManagementFor", "switchAdoptionView"}
+	found := map[string]bool{}
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range parsed.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "readClaudeAdoption" {
+					if !slices.Contains(allowed, fn.Name.Name) {
+						t.Errorf("%s references the Claude session read from %s", name, fn.Name.Name)
+					}
+					found[fn.Name.Name] = true
+				}
+				return true
+			})
+		}
+	}
+	for _, name := range allowed {
+		if !found[name] {
+			t.Errorf("expected trigger %s is gone", name)
+		}
+	}
+}
+
+func TestClaudeAdoptionReadsWhenDetailOpensOrRefreshes(t *testing.T) {
 	updates := make(chan func(), 4)
 	var calls atomic.Int32
 	a := testApp()
@@ -197,12 +245,9 @@ func TestClaudeAdoptionReadsOnlyWhenDetailOpensOrRefreshes(t *testing.T) {
 	})
 	a.Publish = func(fn func()) { updates <- fn }
 	a.switchResult = adoptionResult("claude", "pending")
-	// Rendering, collection, quota snapshots and ticks are not detail openings.
 	adoptionDetail(a)
-	a.applyQuota(quotaSnapshot{ObservedAt: testNow})
-	a.readOverview(false, overviewReadTray)
 	if calls.Load() != 0 {
-		t.Fatal("a view, snapshot or refresh read Claude sessions automatically")
+		t.Fatal("rendering the detail read Claude sessions")
 	}
 	a.showQuickSwitchOperation()
 	receiveUpdate(t, updates)()
@@ -219,64 +264,170 @@ func TestClaudeAdoptionReadsOnlyWhenDetailOpensOrRefreshes(t *testing.T) {
 	}
 }
 
-func TestClaudeAdoptionRejectsSupersededAndMismatchedReadings(t *testing.T) {
-	updates := make(chan func(), 4)
-	release := make(chan struct{})
-	account := "side"
+func TestCodexResultDetailOpeningNeverCallsTheCLI(t *testing.T) {
+	var calls atomic.Int32
 	a := testApp()
 	a.live = true
-	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
-		if release != nil {
-			<-release
+	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		calls.Add(1)
+		return runner.ReadResult{}, errRead
+	})
+	a.Publish = func(fn func()) { t.Error("a Codex detail published a CLI result"); fn() }
+	a.switchResult = adoptionResult("codex", "pending")
+	a.showQuickSwitchOperation()
+	adoptionDetail(a)
+	a.requestManagement(managementProject)
+	time.Sleep(50 * time.Millisecond)
+	if calls.Load() != 0 {
+		t.Fatalf("a Codex result detail made %d CLI calls", calls.Load())
+	}
+}
+
+func TestClaudeResultPublishedIntoOpenDetailIsReadOnce(t *testing.T) {
+	updates := make(chan func(), 8)
+	var sessionCalls atomic.Int32
+	a := switchApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		preview := slices.Contains(req.Args, "--dry-run")
+		raw := strings.Replace(switchToolJSON("claude", preview, false), `,"actions":`, `,"session_adoption":"pending","actions":`, 1)
+		return runner.ReadResult{Stdout: []byte(raw)}, nil
+	})
+	a.Reader, _ = NewReader(a.Switcher.binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if len(req.Args) > 1 && req.Args[0] == "sessions" && req.Args[1] == "claude" {
+			sessionCalls.Add(1)
+			return runner.ReadResult{Stdout: []byte(claudeAdoptionJSON("side", claudeAdoptionRowsJSON))}, nil
 		}
-		return runner.ReadResult{Stdout: []byte(claudeAdoptionJSON(account, claudeAdoptionRowsJSON))}, nil
+		return runner.ReadResult{}, errRead
 	})
 	a.Publish = func(fn func()) { updates <- fn }
-	a.switchResult = adoptionResult("claude", "pending")
-	a.readClaudeAdoption()
-	// A later switch replaces the result before the callback arrives.
-	a.switchResult = adoptionResult("claude", "unverified")
-	a.resetAdoption()
-	close(release)
-	release = nil
+	a.startQuickSwitch("claude/side")
 	receiveUpdate(t, updates)()
-	if a.adoption.claude != nil || adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
-		t.Fatal("a superseded callback published rows")
+	a.applySwitch()
+	if !a.switchApplying {
+		t.Fatal("review did not apply")
 	}
-	// A reading for another account's switch is not shown.
-	account = "alt"
-	a.readClaudeAdoption()
-	receiveUpdate(t, updates)()
-	if a.adoption.claude == nil || adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
-		t.Fatal("rows of another account's switch were shown")
+	if !a.quickSwitchOpen {
+		t.Fatal("applying from review closed the detail")
 	}
-	// A reading older than the switch result is not shown either.
-	account = "side"
-	a.switchResultAt = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
-	a.readClaudeAdoption()
-	receiveUpdate(t, updates)()
-	if adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
-		t.Fatal("a reading observed before the switch finished was shown")
+	deadline := time.After(3 * time.Second)
+	for a.adoption.claude == nil {
+		select {
+		case update := <-updates:
+			update()
+		case <-deadline:
+			t.Fatalf("rows never arrived; reads %d", sessionCalls.Load())
+		}
 	}
+	time.Sleep(50 * time.Millisecond)
+	if sessionCalls.Load() != 1 || !adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
+		t.Fatalf("result published into an open detail made %d reads", sessionCalls.Load())
+	}
+}
+
+func TestClaudeAdoptionRejectsSupersededAndMismatchedReadings(t *testing.T) {
+	newApp := func(account *string, release chan struct{}) (*App, chan func()) {
+		updates := make(chan func(), 4)
+		a := testApp()
+		a.live = true
+		a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+			if release != nil {
+				<-release
+			}
+			return runner.ReadResult{Stdout: []byte(claudeAdoptionJSON(*account, claudeAdoptionRowsJSON))}, nil
+		})
+		a.Publish = func(fn func()) { updates <- fn }
+		a.switchResult = adoptionResult("claude", "pending")
+		return a, updates
+	}
+	side := "side"
+	// The guards, not context cancellation, reject these callbacks: the
+	// read's context stays live while the state it answers is replaced.
+	t.Run("result replaced", func(t *testing.T) {
+		release := make(chan struct{})
+		a, updates := newApp(&side, release)
+		a.readClaudeAdoption()
+		a.switchResult = adoptionResult("claude", "unverified")
+		close(release)
+		receiveUpdate(t, updates)()
+		if a.adoption.claude != nil || a.adoption.failed {
+			t.Fatal("a callback for a replaced result published")
+		}
+	})
+	t.Run("generation advanced", func(t *testing.T) {
+		release := make(chan struct{})
+		a, updates := newApp(&side, release)
+		a.readClaudeAdoption()
+		a.adoption.generation++
+		close(release)
+		receiveUpdate(t, updates)()
+		if a.adoption.claude != nil || a.adoption.failed {
+			t.Fatal("a callback of an older generation published")
+		}
+	})
+	t.Run("reset cancels", func(t *testing.T) {
+		release := make(chan struct{})
+		a, updates := newApp(&side, release)
+		a.readClaudeAdoption()
+		a.resetAdoption()
+		close(release)
+		receiveUpdate(t, updates)()
+		if a.adoption.claude != nil || adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
+			t.Fatal("a reset read published rows")
+		}
+	})
+	t.Run("another account", func(t *testing.T) {
+		other := "alt"
+		a, updates := newApp(&other, nil)
+		a.readClaudeAdoption()
+		receiveUpdate(t, updates)()
+		if a.adoption.claude == nil || adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
+			t.Fatal("rows of another account's switch were shown")
+		}
+	})
+	t.Run("observed before the switch finished", func(t *testing.T) {
+		a, updates := newApp(&side, nil)
+		a.switchResultAt = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+		a.readClaudeAdoption()
+		receiveUpdate(t, updates)()
+		if adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
+			t.Fatal("a reading observed before the switch finished was shown")
+		}
+	})
 }
 
 func TestClaudeAdoptionReadFailureAndBoundary(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "kae")
+	row := func(id string) string {
+		return `{"session_id":"` + id + `","seen_at":"2026-12-10T01:00:00Z","adoption":{"state":"pending"}}`
+	}
+	manyRows := func(n int) string {
+		rows := make([]string, n)
+		for i := range rows {
+			rows[i] = row(fmt.Sprintf("claude-%d", i))
+		}
+		return strings.Join(rows, ",")
+	}
 	for _, tc := range []struct {
 		name, raw string
 		fail, ok  bool
+		wantRows  int
 	}{
-		{"valid", claudeAdoptionJSON("side", claudeAdoptionRowsJSON), false, true},
-		{"empty", claudeAdoptionJSON("side", ""), false, true},
-		{"exit", claudeAdoptionJSON("side", ""), true, false},
-		{"unavailable", strings.Replace(claudeAdoptionJSON("side", ""), `"available"`, `"unavailable"`, 1), false, true},
-		{"tool", strings.Replace(claudeAdoptionJSON("side", ""), `"claude"`, `"codex"`, 1), false, false},
-		{"source", strings.Replace(claudeAdoptionJSON("side", ""), `"statusline"`, `"managed_server"`, 1), false, false},
-		{"auth", strings.Replace(claudeAdoptionJSON("side", ""), `"unknown"`, `"main"`, 1), false, false},
-		{"schema", strings.Replace(claudeAdoptionJSON("side", ""), `"schema_version":1`, `"schema_version":2`, 1), false, false},
-		{"null sessions", strings.Replace(claudeAdoptionJSON("side", ""), `"sessions":[]`, `"sessions":null`, 1), false, false},
-		{"id injection", claudeAdoptionJSON("side", `{"session_id":"a/b","adoption":{"state":"pending"}}`), false, false},
-		{"duplicate id", claudeAdoptionJSON("side", `{"session_id":"a","adoption":{"state":"pending"}},{"session_id":"a","adoption":{"state":"pending"}}`), false, false},
+		{"valid", claudeAdoptionJSON("side", claudeAdoptionRowsJSON), false, true, 5},
+		{"empty", claudeAdoptionJSON("side", ""), false, true, 0},
+		{"exit", claudeAdoptionJSON("side", ""), true, false, 0},
+		{"unavailable", strings.Replace(claudeAdoptionJSON("side", ""), `"available"`, `"unavailable"`, 1), false, true, 0},
+		{"tool", strings.Replace(claudeAdoptionJSON("side", ""), `"claude"`, `"codex"`, 1), false, false, 0},
+		{"source", strings.Replace(claudeAdoptionJSON("side", ""), `"statusline"`, `"managed_server"`, 1), false, false, 0},
+		{"auth", strings.Replace(claudeAdoptionJSON("side", ""), `"unknown"`, `"main"`, 1), false, false, 0},
+		{"schema", strings.Replace(claudeAdoptionJSON("side", ""), `"schema_version":1`, `"schema_version":2`, 1), false, false, 0},
+		{"null sessions", strings.Replace(claudeAdoptionJSON("side", ""), `"sessions":[]`, `"sessions":null`, 1), false, false, 0},
+		{"id injection", claudeAdoptionJSON("side", `{"session_id":"a/b","seen_at":"2026-12-10T01:00:00Z","adoption":{"state":"pending"}}`), false, false, 0},
+		{"duplicate id", claudeAdoptionJSON("side", row("a")+","+row("a")), false, false, 0},
+		{"unknown field", strings.Replace(claudeAdoptionJSON("side", ""), `"tool":"claude"`, `"tool":"claude","token":"CANARY"`, 1), false, false, 0},
+		{"unknown row field", claudeAdoptionJSON("side", strings.Replace(row("a"), `"session_id"`, `"prompt":"CANARY","session_id"`, 1)), false, false, 0},
+		{"missing truncated", strings.Replace(claudeAdoptionJSON("side", ""), `"truncated":false,`, "", 1), false, false, 0},
+		{"trailing data", claudeAdoptionJSON("side", "") + ` {"CANARY":true}`, false, false, 0},
+		{"max rows", claudeAdoptionJSON("side", manyRows(sessionRowLimit)), false, true, sessionRowLimit},
+		{"excess rows", claudeAdoptionJSON("side", manyRows(sessionRowLimit+1)), false, false, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, _ := NewReader(binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
@@ -292,7 +443,7 @@ func TestClaudeAdoptionReadFailureAndBoundary(t *testing.T) {
 			if (err == nil) != tc.ok {
 				t.Fatalf("error %v, report %+v", err, report)
 			}
-			if tc.name == "valid" && (len(report.Rows) != 5 || report.Adoption == nil || report.Adoption.Account != "side") {
+			if tc.ok && tc.wantRows > 0 && (len(report.Rows) != tc.wantRows || report.Adoption == nil || report.Adoption.Account != "side") {
 				t.Fatalf("covered rows or summary lost: %+v", report)
 			}
 		})
@@ -352,7 +503,7 @@ func TestCodexAdoptionRowsComeFromTheManualSessionReading(t *testing.T) {
 		}
 		// A stale reading keeps its rows but says so.
 		a.sessionStale = true
-		if !adoptionDetail(a).HasText(a.text("adoptionObserved") + " " + report.ObservedAt.Local().Format(localDateTimeMinutes) + " · " + a.text("sessionsStale")) {
+		if !adoptionDetail(a).HasText(a.text("sessionsStale")) {
 			t.Fatal("stale Codex reading not marked")
 		}
 		a.sessionStale = false

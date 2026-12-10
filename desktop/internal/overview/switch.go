@@ -170,10 +170,10 @@ func reportedSessionAdoption(applied bool, value string) string {
 	switch {
 	case !applied || value == "":
 		return ""
-	case value == "pending" || value == "unknown":
+	case value == adoptionPending || value == adoptionUnknown:
 		return value
 	}
-	return "unverified"
+	return adoptionUnverified
 }
 
 func switchTurnRefusalLabel(code string) string {
@@ -416,6 +416,10 @@ func (a *App) applySwitchPlan(inline bool) {
 			a.switchRunningTarget = switchTarget{}
 			a.switchResult = &result
 			a.switchResultAt = a.Now()
+			// A result that arrives while its detail is already shown is read once.
+			if a.quickSwitchOpen && a.quickSwitchTarget == nil {
+				a.readClaudeAdoption()
+			}
 			if a.collectionEnabled && a.collectionState != "demo" {
 				a.startCollection(true)
 			} else {

@@ -299,11 +299,12 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 }
 
 // switchAdoptionNotices holds the line for each reported state: alone, and
-// merged with the unobserved-session check.
+// merged with the unobserved-session check. A state whose two lines differ asks
+// to check each session's account, which that session row would repeat.
 var switchAdoptionNotices = map[string][2]string{
-	"unverified": {"switchSessionAdoptionUnverified", "switchSessionAdoptionCheck"},
-	"unknown":    {"switchSessionAdoptionUnknown", "switchSessionAdoptionUnknownCheck"},
-	"pending":    {"switchSessionAdoptionPending", "switchSessionAdoptionPending"},
+	adoptionUnverified: {"switchSessionAdoptionUnverified", "switchSessionAdoptionCheck"},
+	adoptionUnknown:    {"switchSessionAdoptionUnknown", "switchSessionAdoptionUnknownCheck"},
+	adoptionPending:    {"switchSessionAdoptionPending", "switchSessionAdoptionPending"},
 }
 
 func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact bool) {
@@ -325,17 +326,16 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 	// An open-session warning with no observation repeats the adoption notice,
 	// so both are stated on one line.
 	merged := -1
-	// Unverified and unknown both ask to check each session's account; pending
-	// asks for the next request, so the unobserved-session row stays separate.
-	checkAccount := result.SessionAdoption == "unverified" || result.SessionAdoption == "unknown"
+	notices := switchAdoptionNotices[result.SessionAdoption]
+	checkAccount := notices[0] != notices[1]
 	if result.SessionAdoption != "" {
-		notice := switchAdoptionNotices[result.SessionAdoption][0]
+		notice := notices[0]
 		if checkAccount {
 			merged = slices.IndexFunc(result.Residents, func(r switchResident) bool {
 				return r.Kind == "session" && r.Outcome == "warned" && r.Observed == "unknown"
 			})
 			if merged >= 0 {
-				notice = switchAdoptionNotices[result.SessionAdoption][1]
+				notice = notices[1]
 			}
 		}
 		ui.Text(c, a.text(notice)).FillWidth().FontSize(c.Theme().Rem(.85))

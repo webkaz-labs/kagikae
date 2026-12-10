@@ -27,24 +27,29 @@ stage 3 of the docs scan, filed below.
 
 ## Current work order
 
-Prioritize the normal account workflow in `kae ls` and the menu-bar Overview.
-Deliver the [account quota refresh target](PRODUCT.md#target-behavior-for-account-quota-refresh)
-through the existing watch and provider adapters. For Claude, verify that an
-eligible existing managed store supplies both windows while another session
-holds a shared lease, and that the result reaches both CLI and native views.
-Cover the retained-reading fallback in the same acceptance. Continue the
-[SDK refresh-shutdown work](#authentication-maintenance) in parallel. The
-shared-store SDK read can itself start a refresh. Verify that a cancelled
-caller leaves the existing login usable while official renewal finishes.
-Continue the [ordinary Claude renewal and Chrome handoff](#authentication-maintenance)
-on verified stores. In parallel, deliver [quota candidates](PRODUCT.md#quota-candidates-for-the-next-launch)
-and [shared operation progress](PRODUCT.md#account-switching-and-running-sessions).
-The [detail chart guide](#quota-comparison-and-desktop-app) can use the
-existing history independently of those changes.
-Continue the [native management sequence](#native-management-sequence)
-and [session source integration checks](#session-source-integration-checks)
-independently within their existing acceptance scope. Keep staged privacy
-checks and other reviewed fixes eligible for publication on their own.
+1. Complete the [quota refresh acceptance](PRODUCT.md#target-behavior-for-account-quota-refresh)
+   in `kae ls` and the menu-bar Overview. The CLI projects the retained windows
+   through listing and watch. Compare both windows on the same live account
+   with and without a shared lease, and verify the fallback after a failed
+   acquisition. Exercise reopen, manual refresh and the scheduled tick with
+   active and inactive registrations. Cover the existing SDK shutdown path
+   with a renewal in progress and a cancelled caller.
+2. Complete [ordinary launch renewal and switching](#authentication-maintenance).
+   Verify a full sign-in renewal with the actual store an ordinary client uses,
+   the mapped Chrome handoff and the client’s next request. For Codex, verify
+   the authorized official daemon route and direct resume separately. Keep
+   store writes, selection and session adoption distinct in the shared operation
+   reports.
+3. Validate remaining [launch candidate](PRODUCT.md#quota-candidates-for-the-next-launch)
+   cases. The CLI and Native use shared candidate evidence, and the
+   [even-use detail guide](../desktop/DESIGN.md#even-use-guide-in-quota-details)
+   uses the recorded period. Weekly-only selection still needs trusted
+   evidence that five hours does not apply.
+4. Continue the [Desktop delivery order](#desktop-delivery-order), [native
+   management sequence](#native-management-sequence) and [session source
+   integration checks](#session-source-integration-checks) independently.
+   Confirm signed Desktop discovery and install alongside the existing CLI.
+   Assess MyGo beta visually and by keyboard on the production panel.
 
 Daily recovery guidance is documented in [CLI.md](CLI.md) § Recovery guidance.
 Global mise tasks are excluded from priority work; direct `kae` commands and

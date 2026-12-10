@@ -4157,6 +4157,17 @@ within the same second. Returning to Overview lost the five-hour value on
 harness used fictional accounts and a non-activating test window. Each run
 closed its window and ended its owned CLI.
 
+An inactive AppKit switch fixture at `8f70ebf0` received one initial watch
+report and then one after the fictional global switch. The first post-switch
+report's selected five-hour value replaced a 49% replay with 50%. An
+unusable seven-day history entry did not change the displayed 41% weekly
+reading. The CLI fixture log contained the preview, Apply and the two watch
+starts. The older `ee9607e3` run held both values at 49% and 41% through
+the same sequence. Both apps exited normally. A separate settings journey
+on `8f70ebf0` verified the aligned 34-DIP retry icons. Each issued one
+provider-specific read-only status request and stayed within the isolated
+application.
+
 ### Codex quota notification schema preflight
 
 On 2026-11-20, `codex app-server generate-json-schema --out <temporary-directory>`

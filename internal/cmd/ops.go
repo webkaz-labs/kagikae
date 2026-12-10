@@ -203,7 +203,11 @@ func (app *App) loadState() (*state.State, error) {
 // that only words a remedy by it. An unreadable state reads as none active, which
 // selects the non-active remedy rather than failing the report.
 func (app *App) activeAccounts() map[string]string {
-	st, err := app.loadState()
+	return activeOf(app.loadState())
+}
+
+// activeOf is activeAccounts for a state the caller has already loaded.
+func activeOf(st *state.State, err error) map[string]string {
 	if err != nil || st.Active == nil {
 		return map[string]string{}
 	}

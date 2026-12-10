@@ -384,10 +384,7 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 	checks := []adapter.Check{}
 	activeStates := map[string]string{}
 	st, stErr := app.loadState()
-	active := map[string]string{}
-	if stErr == nil && st.Active != nil {
-		active = st.Active
-	}
+	active := activeOf(st, stErr)
 	accounts, err := account.List(app.Paths.AccountsDir())
 	if err == nil {
 		for _, acc := range accounts {

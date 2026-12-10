@@ -1244,13 +1244,12 @@ and [Subagent activity](../desktop/DESIGN.md#subagent-activity).
 
 **承認（2026-12-10）:** Codex の共有 daemon と `kae run` の daemon へは切替直後に一度だけ自動で接続して採用を確かめて切断し、それ以外の Codex 観測は手動・既定切断のままターンの時刻と状態だけを読む（本文は読まない）。Claude は statusline の bridge が会話ごとの最後の値（session_id・窓の resets_at・時刻、秘密なし）を記録して窓の一致だけで判定し（身元は主張せず、区別できなければ unknown）、実機確認と Codex `--no-daemon` の観測はこの承認に含まない。
 
-Design choices within this approval, pending confirmation: a shared switch does
+Confirmed on 2026-12-10: after kae's own restart the post-switch check records
+the new daemon without connecting (client name in
+[ADAPTERS.md](ADAPTERS.md) § Resident processes), and the manual second probe may send
+the credential probe's `account/read`. Pending confirmation: a shared switch does
 not change a named `kae run` account server's selection, so it records no
-receipt for that server. Kae's own restart leaves the new daemon
-uninitialized, so the post-switch check
-records that daemon without connecting (client name in
-[ADAPTERS.md](ADAPTERS.md) § Resident processes). The manual second probe reuses the
-credential probe's `account/read`. See
+receipt for that server. See
 [Session adoption after a switch](CLI.md#session-adoption-after-a-switch) and
 [Existing Codex session observation](SECURITY.md#existing-codex-session-observation).
 

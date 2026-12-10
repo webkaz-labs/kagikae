@@ -303,6 +303,30 @@ Native account details overlay a dotted even-use guide on the recorded history
 of a verified quota period. This reference is available without a forecast.
 Keep the Overview rows compact. See the [Native detail design](../desktop/DESIGN.md#even-use-guide-in-quota-details).
 
+### Previous quota period comparison
+
+In Native account details, compare the current reset period with the
+immediately preceding period of the same registration, quota window and
+verified source. Align samples by elapsed time from the start of each period.
+Use a solid line for current observations, a dashed line for the previous
+period and a dotted line for the even-use guide. Leave gaps in the recorded
+series visible. The cumulative view uses the 0–100% scale. The pace view
+shows usage increase per hour only where successive observations support it.
+Keep the full period as the initial range. A shorter range and exact point
+labels make small changes in a weekly period easier to inspect.
+
+The previous-period scenario starts at the latest fresh current observation
+and adds the increments observed later in the preceding period. Present it as
+“If the previous period repeats” alongside the current forecast. Stop at
+missing continuity or unverifiable boundaries and at a previous observation
+that first reaches 100%. Report a crossing only within the interval that
+contains it. If the available tail is incomplete, show the projected usage
+through its last supported point. Keep the existing current forecast and
+launch recommendation based on current evidence. Keep the default CLI
+listings compact. Provide the same current and previous evidence, with a
+separate scenario result, in the account-scoped CLI detail and JSON. The
+Native chart uses the CLI's projection.
+
 ### Quota candidates for the next launch
 
 - Evaluate Codex on the weekly window alone when a fresh, attributed reading

@@ -5536,7 +5536,11 @@ Credential-health checks (warn-level):
   the credential itself after a failed refresh. Names the global login path and
   its verification prerequisites in § Recovery guidance. Uses the same freshness
   predicate as the switch-time warning. An expired snapshot whose refresh token
-  is still usable is not flagged (the tool refreshes it).
+  is still usable is not flagged (the tool refreshes it). For a Claude account
+  whose `relogin_warning_store` would be `managed_login`
+  (§ kae quota Semantics), the snapshot half adds that managed launches through
+  `kae run claude <account>` still work, unless the managed login's dated
+  `latest_expires_at` has passed.
 
   The **account-snapshot** half inspects only stored bytes — no live read, so no
   extra keychain prompt. The same code also reports the credential of a **bound

@@ -19,9 +19,31 @@ const leasedStdioGuardArg = "__leased-stdio-guard"
 
 // RunLeasedStdio supervises a writer even if the caller exits. After granting
 // descriptors to the guard, callers must use Lock.Close instead of Lock.Release.
+// The guard stops the writer as soon as the caller exits or ctx ends.
 var RunLeasedStdio = runLeasedStdio
 
+// RunLeasedStdioToCompletion is RunLeasedStdio for a writer that must not be
+// interrupted, such as a credential renewal whose provider may already have
+// rotated the grant: when the caller exits or ctx ends, the guard lets the
+// writer run until limit after its start before it stops the writer. The
+// caller still returns as RunLeasedStdio does.
+var RunLeasedStdioToCompletion = runLeasedStdioToCompletion
+
+// leasedStdioCompletionLimit bounds the limit a caller may ask for.
+const leasedStdioCompletionLimit = 10 * time.Minute
+
 func runLeasedStdio(ctx context.Context, binary, dir string, env, args []string, leases []*lock.Lock, exchange func(io.WriteCloser, io.Reader) error) error {
+	return runLeasedStdioGuarded(ctx, binary, dir, env, args, leases, 0, exchange)
+}
+
+func runLeasedStdioToCompletion(ctx context.Context, binary, dir string, env, args []string, leases []*lock.Lock, limit time.Duration, exchange func(io.WriteCloser, io.Reader) error) error {
+	if limit <= 0 || limit > leasedStdioCompletionLimit {
+		return ownedStdioError{}
+	}
+	return runLeasedStdioGuarded(ctx, binary, dir, env, args, leases, limit, exchange)
+}
+
+func runLeasedStdioGuarded(ctx context.Context, binary, dir string, env, args []string, leases []*lock.Lock, limit time.Duration, exchange func(io.WriteCloser, io.Reader) error) error {
 	failure := ownedStdioError{}
 	if ctx.Err() != nil || !filepath.IsAbs(binary) || !filepath.IsAbs(dir) || env == nil || len(leases) == 0 || exchange == nil {
 		return failure
@@ -49,7 +71,10 @@ func runLeasedStdio(ctx context.Context, binary, dir string, env, args []string,
 	defer output.Close()
 	defer childOutput.Close()
 
-	guard := exec.Command(self, append([]string{leasedStdioGuardArg, strconv.Itoa(len(leases)), binary}, args...)...)
+	guard := exec.Command(self, append([]string{
+		leasedStdioGuardArg, strconv.Itoa(len(leases)),
+		strconv.FormatInt(limit.Milliseconds(), 10), binary,
+	}, args...)...)
 	guard.Dir, guard.Env = dir, env
 	guard.Stdin, guard.Stdout = childInput, childOutput
 	guard.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -89,14 +114,22 @@ func runLeasedStdio(ctx context.Context, binary, dir string, env, args []string,
 	return failure
 }
 
+// leasedStdioGuard runs the writer. Its arguments are the lease count, the
+// completion limit in milliseconds (0 stops the writer as soon as the owner
+// goes) and the writer's argv.
 func leasedStdioGuard(args []string) int {
-	if len(args) < 2 || !filepath.IsAbs(args[1]) {
+	if len(args) < 3 || !filepath.IsAbs(args[2]) {
 		return 1
 	}
 	count, err := strconv.Atoi(args[0])
 	if err != nil || count < 1 || count > 16 {
 		return 1
 	}
+	limitMs, err := strconv.ParseInt(args[1], 10, 64)
+	if err != nil || limitMs < 0 || limitMs > leasedStdioCompletionLimit.Milliseconds() {
+		return 1
+	}
+	limit, args := time.Duration(limitMs)*time.Millisecond, args[1:]
 	lifetime := os.NewFile(3, "leased subprocess lifetime")
 	defer lifetime.Close()
 	for fd := 3; fd < 4+count; fd++ {
@@ -109,8 +142,11 @@ func leasedStdioGuard(args []string) int {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	started := time.Now()
 	go func() {
 		_, _ = lifetime.Read(make([]byte, 1))
+		// A writer that must complete keeps running until its limit.
+		time.Sleep(time.Until(started.Add(limit)))
 		cancel()
 	}()
 	writer := exec.CommandContext(ctx, args[1], args[2:]...)

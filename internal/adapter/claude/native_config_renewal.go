@@ -163,7 +163,10 @@ func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, ho
 		EnvOAuthScopes+"="+strings.Join(grant.tokens.Scopes, " "))
 	exchangeCtx, stop := context.WithTimeout(ctx, 25*time.Second)
 	defer stop()
-	if err := runner.RunLeasedStdio(exchangeCtx, binary, work, exchange, []string{"auth", "login", "--claudeai"}, leases, func(in io.WriteCloser, out io.Reader) error {
+	// Once the provider may have rotated the grant, stopping the writer could
+	// lose the replacement: it runs to completion up to the age after which
+	// Claude Code abandons a renewal lock, even if kae stops waiting.
+	if err := runner.RunLeasedStdioToCompletion(exchangeCtx, binary, work, exchange, []string{"auth", "login", "--claudeai"}, leases, upstreamRefreshStale, func(in io.WriteCloser, out io.Reader) error {
 		if err := in.Close(); err != nil {
 			return errBrowserLogin
 		}

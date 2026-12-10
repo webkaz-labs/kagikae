@@ -36,10 +36,22 @@ func runLeasedStdioTestOwner(args []string) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	err = runLeasedStdio(ctx, self, dir, []string{}, []string{leasedStdioTestWriter}, []*lock.Lock{held}, func(_ io.WriteCloser, out io.Reader) error {
+	copyOut := func(_ io.WriteCloser, out io.Reader) error {
 		_, err := io.Copy(os.Stdout, out)
 		return err
-	})
+	}
+	if len(args) > 1 {
+		limit, err := time.ParseDuration(args[1])
+		if err != nil {
+			return 1
+		}
+		err = runLeasedStdioToCompletion(ctx, self, dir, []string{}, []string{leasedStdioTestWriter}, []*lock.Lock{held}, limit, copyOut)
+		if err != nil {
+			return 1
+		}
+		return 0
+	}
+	err = runLeasedStdio(ctx, self, dir, []string{}, []string{leasedStdioTestWriter}, []*lock.Lock{held}, copyOut)
 	if err != nil {
 		return 1
 	}
@@ -172,4 +184,54 @@ func TestLeasedStdioGuardStopsDescendantAfterWriterLeaderExits(t *testing.T) {
 		t.Fatalf("the guard kept the lease after its writer exited: %v", err)
 	}
 	reacquired.Close()
+}
+
+// A writer that must complete outlives its owner until the limit, keeping the
+// lease, and is then stopped.
+func TestLeasedStdioGuardLetsAWriterCompleteAfterOwnerDeath(t *testing.T) {
+	const limit = 2 * time.Second
+	dir := t.TempDir()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := exec.Command(self, leasedStdioTestOwner, dir, limit.String())
+	owner.Dir, owner.Env = dir, []string{}
+	output, err := owner.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = owner.Process.Kill() })
+	started := time.Now()
+	var guard, writer int
+	if _, err := fmt.Fscan(bufio.NewReader(output), &guard, &writer); err != nil || guard <= 1 || writer <= 1 {
+		t.Fatalf("invalid leased writer readiness: %d %d %v", guard, writer, err)
+	}
+	if err := owner.Process.Signal(syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	_ = owner.Wait()
+	time.Sleep(limit / 4)
+	if time.Since(started) < limit*3/4 {
+		if err := unix.Kill(writer, 0); err != nil {
+			t.Fatalf("writer stopped with its owner before the limit: %v", err)
+		}
+		if other, err := lock.Acquire(dir, "fixture"); !errors.Is(err, lock.ErrBusy) {
+			other.Release()
+			t.Fatalf("lease dropped while the writer completes: %v", err)
+		}
+	}
+	deadline := time.Now().Add(limit + 10*time.Second)
+	for !errors.Is(unix.Kill(writer, 0), unix.ESRCH) {
+		if time.Now().After(deadline) {
+			t.Fatal("the guard did not stop the writer after the limit")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if time.Since(started) < limit {
+		t.Fatal("the writer stopped before the limit")
+	}
 }

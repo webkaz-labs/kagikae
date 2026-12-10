@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
@@ -92,6 +93,7 @@ func TestMain(m *testing.M) {
 	savedOwnedStdioGroup := runner.RunOwnedStdioGroup
 	savedOwnedProtocolPipeGroup := runner.RunOwnedProtocolPipeGroup
 	savedLeasedStdio := runner.RunLeasedStdio
+	savedLeasedStdioToCompletion := runner.RunLeasedStdioToCompletion
 	savedChromeForeground := foregroundDedicatedChrome
 	foregroundDedicatedChrome = func(context.Context, string, string, func(context.Context) bool) bool {
 		return false
@@ -139,6 +141,10 @@ func TestMain(m *testing.M) {
 		panicUnstubbedRunner("runner.RunLeasedStdio", name, args)
 		return nil
 	}
+	runner.RunLeasedStdioToCompletion = func(_ context.Context, name, _ string, _, args []string, _ []*lock.Lock, _ time.Duration, _ func(io.WriteCloser, io.Reader) error) error {
+		panicUnstubbedRunner("runner.RunLeasedStdioToCompletion", name, args)
+		return nil
+	}
 
 	code := m.Run()
 	runner.Default = savedDefault
@@ -151,6 +157,7 @@ func TestMain(m *testing.M) {
 	runner.RunOwnedStdioGroup = savedOwnedStdioGroup
 	runner.RunOwnedProtocolPipeGroup = savedOwnedProtocolPipeGroup
 	runner.RunLeasedStdio = savedLeasedStdio
+	runner.RunLeasedStdioToCompletion = savedLeasedStdioToCompletion
 	foregroundDedicatedChrome = savedChromeForeground
 	patch.SyncFile, patch.SyncDir = savedSyncFile, savedSyncDir
 	os.Exit(code)

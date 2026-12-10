@@ -1755,7 +1755,11 @@ is derived from the exact spelling. Kae also checks the corresponding file
 fallbacks. Missing or inconsistent binding evidence stops the comparison
 when kae cannot establish the full set of addresses.
 Kae holds the exclusive native account lease from inspection through fresh
-readback and gives the detached writer guard copies of its leases.
+readback and gives the detached writer guard copies of its leases. Once the
+exchange starts, the guard lets it run for up to one minute, the age after
+which Claude Code abandons a renewal lock, even when kae stops waiting or
+exits, because the provider may already have rotated the grant. Other
+leased writers still stop with their caller.
 The transaction requires evidence that stock Claude Code 2.1.339 or later uses that
 namespace and a way to verify the replacement grant's user and workspace.
 With that capability and explicit consent, the guarded

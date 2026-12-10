@@ -555,9 +555,9 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				patch.SyncFile = func(*os.File) error { return errors.New("fixture fsync failure") }
 			}
 			var retainedLease *os.File
-			saved, leased := runner.RunOwnedStdioGroup, runner.RunLeasedStdio
+			saved, leased := runner.RunOwnedStdioGroup, runner.RunLeasedStdioToCompletion
 			t.Cleanup(func() {
-				runner.RunOwnedStdioGroup, runner.RunLeasedStdio = saved, leased
+				runner.RunOwnedStdioGroup, runner.RunLeasedStdioToCompletion = saved, leased
 			})
 			fakeClaude := func(ctx context.Context, exe, work string, env, args []string,
 				read func(io.WriteCloser, io.Reader) error,
@@ -661,11 +661,14 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				}
 				return fakeClaude(ctx, exe, work, env, args, read)
 			}
-			runner.RunLeasedStdio = func(ctx context.Context, exe, work string, env, args []string, leases []*lock.Lock,
-				read func(io.WriteCloser, io.Reader) error,
+			runner.RunLeasedStdioToCompletion = func(ctx context.Context, exe, work string, env, args []string, leases []*lock.Lock,
+				limit time.Duration, read func(io.WriteCloser, io.Reader) error,
 			) error {
 				if !slices.Equal(args, []string{"auth", "login", "--claudeai"}) || len(leases) != 4 {
 					t.Fatal("exchange did not pass its runtime and native leases to the guard")
+				}
+				if limit != time.Minute {
+					t.Fatalf("the exchange may be stopped after %s, before Claude Code abandons its renewal lock", limit)
 				}
 				if tc.name == "ambiguous exchange survives restart" {
 					for _, lease := range leases {

@@ -783,10 +783,18 @@ For the selected directory, a bound account present in the loaded account list
 opens Account for the exact tool and account. Back returns to Project and
 restores focus to the original account when that binding is still available.
 An applied shared switch's short overview result shows the account and that
-it switched; it omits session adoption. The operation detail shows unverified
-session adoption alongside the applied default credential when the CLI reports it.
-When an open-session check has no observation, that line also asks to check the
-account each open session uses instead of repeating the session check.
+it switched; it omits session adoption. The operation detail shows the reported
+session adoption alongside the applied default credential: unverified, pending
+or unknown. When an open-session check has no observation, that line also asks
+to check the account each open session uses instead of repeating the session
+check. Below it, the detail lists one row per conversation with its adoption
+state (waiting for the next request, handled with the new login, still on the
+previous login with the restart or resume action, or unknown with its reason).
+Claude rows come from the offline `kae sessions claude --json` when the detail
+opens and on manual refresh. Codex rows come only from the manual existing
+session refresh, which connects. Native displays the CLI states and adds no
+attribution of its own. See
+[Session adoption after a switch](../docs/CLI.md#session-adoption-after-a-switch).
 The overview's switch result links to Project. With a valid selected path, show
 any exact record for that path from the available binding inventory. Without a
 selected path, open the inventory disclosure. The route retains the manual

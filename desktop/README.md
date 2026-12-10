@@ -872,7 +872,10 @@ During execution, Back returns to the list. The overview keeps the original
 target, environment, restart policy and reported outcome together, including
 after hiding and reopening. When the CLI reports a failed, pending or unverified
 restart, **Check restart** appears beside the credential result. Open the result
-for the client's specific status.
+for the client's specific status. The result details also show open-session
+adoption: one row per conversation, waiting for the next request, handled with
+the new login, still on the previous login, or unknown. Claude rows need the
+opt-in statusline bridge; Codex rows appear after a manual session refresh.
 Watch refresh and a current CLI both confirm the
 recorded global environment. With collection stopped, **Read CLI state** uses
 local and cached data. If that listing succeeds without the global selection
@@ -1454,6 +1457,8 @@ ChatGPT が開いている場合は、終了して開き直す前に確認を出
 一覧で元の対象・環境・再起動方針・報告された結果をまとめて確認できます。
 再起動の失敗・未完了・未確認などを CLI が報告した場合は、認証情報の適用結果の横に「再起動を確認」と表示します。
 結果を開くと、クライアントごとの状態を確認できます。
+結果の詳細には、開いている会話ごとに「次のリクエスト待ち」「新しいログインで処理済み」「前のログインのまま」「確認できません」を表示します。
+Claude の行には任意設定の statusline の連携が必要で、Codex の行は既存セッションを手動で更新した後に表示します。
 グローバルの環境は利用枠の収集結果や対応 CLI で確認できます。収集を停止している場合は、
 「CLI の状態を取得」が端末内のデータで更新します。取得に成功してグローバルの選択情報が
 含まれない場合は、共有先の記録を表示し、グローバルのモードは不明です。

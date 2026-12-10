@@ -31,6 +31,7 @@ vocabulary for `kae`.
 | scheduled Claude renewal cursor | canonical data directory `claude-renewal-cursor` |
 | quota history | `${XDG_STATE_HOME:-~/.local/state}/kagikae/quota/history.json` — usage statistics only; see § Quota history |
 | managed Codex quota display cache | state directory `managed-codex-usage.json` |
+| Claude statusline session records | state directory `claude-sessions.json`, with the adjacent `claude-sessions.json.lock`; see § State |
 | direct installation receipt | state directory `installations/<path-sha256>.json`; previous records under `installations/history/<path-sha256>/<record-sha256>.json` |
 | preservation records (metadata) | `${XDG_STATE_HOME:-~/.local/state}/kagikae/preservations/<id>.json` |
 | backups (metadata) | `${XDG_STATE_HOME:-~/.local/state}/kagikae/backups/<id>.json` |
@@ -550,6 +551,29 @@ opaque owner tag tied to Claude's account and organization identity. A token
 refresh leaves that identity unchanged. New captures keep a digest of the
 identity with the account metadata, and older snapshots use the saved identity
 artifact.
+
+The optional `session_adoption` object holds one receipt per tool from the last
+applied shared switch of Claude or Codex; the next switch of the tool replaces
+it. Each receipt has `switched_at` and `account`, the target. A Claude receipt
+lists at most 32 `sessions`, each a `session_id` with that session's window
+reset times before the switch. A Codex receipt has a `target_login` digest and
+an optional `probe` with `at`, the daemon process `generation` and a
+`login` digest, absent when the run recorded no probe. A digest is a SHA-256 of
+the account and user identifiers the adapter compares; no identifier, email or
+credential is stored. [CLI.md](CLI.md) § Session adoption after a switch owns the
+reading.
+
+`claude-sessions.json` holds the statusline bridge's session records for the
+real-home shared store. It is private, atomically replaced and limited to 32
+sessions; the bridge drops the least recently seen session beyond that and any
+session not seen for seven days. Each record has `session_id` (letters, digits,
+`-` and `_`, at most 128 bytes), `five_hour_resets_at` and
+`seven_day_resets_at` (Unix seconds, each optional), `changed_at` when this
+value was first seen, an optional `previous` value with its own `changed_at`,
+and `seen_at`. `seen_at` advances at most once a minute while the value is
+unchanged. Malformed files are read as unavailable and replaced by the
+next valid write. A path that is not a private regular file owned by the current
+user is neither read nor replaced.
 
 `usage-cache.json` sits in the same directory. It remembers subscription windows
 per tool and account: `origin` (`local` or `remote`), the source path and mtime

@@ -342,6 +342,11 @@ kae completion zsh --install
 ほかの端末やデスクトップ内のサーバーは対象外です。制限と取得不能時の扱いは
 [CLIの契約](docs/CLI.md#kae-sessions-semantics)を参照してください。
 
+Claude と Codex の共有切替の後、`kae use` は `session_adoption` を返します。開いているセッションを観測できるときは `pending`、確認に失敗したときは `unknown`、観測できないときは `unverified` です。
+その後 `kae sessions claude --json` と `kae sessions codex --json` で、会話ごとに後の要求が新しいログインを使ったか（`pending`・`adopted`・`not_adopted`・`unknown`）を確認できます。
+Claude は任意設定の `kae statusline claude` が必要で、利用枠の窓のリセット時刻だけを比べます。Codex はターンの時刻と状態だけを読み、内容は読みません。
+詳しくは[切替後の採用の確認](docs/CLI.md#session-adoption-after-a-switch)を参照してください。
+
 Herdr 内の Codex からは `kae sessions codex --source herdr --json` で、継承した呼び出し元ペインだけを参照できます。
 ペイン・ソケットの情報と想定する現在の Codex セッション ID が必要で、情報がなければ問い合わせず取得不能にします。
 Herdr の状態は Codex server の活動や認証とは区別し、既定の取得元から自動で代替しません。

@@ -528,8 +528,11 @@ An inconclusive group check keeps the existing wait while the lock is held.
 `kae statusline claude` is an explicit local bridge for Claude Code's documented
 statusline stdin. It accepts at most 1 MiB, extracts only the 5-hour and 7-day
 `rate_limits` windows, and atomically writes the account's `usage-exact.json`
-record with mode `0600` when the launch scope and identity agree. It ignores
-session IDs, transcript paths, credentials, and all other input fields. It makes
+record with mode `0600` when the launch scope and identity agree. For a
+real-home shared session it also keeps the session ID and window reset times
+that [CLI.md](CLI.md) § Claude statusline input lists, in a private file with
+no percentage. It ignores transcript paths, credentials, and all other input
+fields. It makes
 no provider request and reads only identity metadata from older snapshots
 that lack an identity digest. Input with no valid windows keeps the previous
 record. Input with one valid window stores just that window. Owned callbacks
@@ -1392,8 +1395,13 @@ also applies before this live trial.
 `kae sessions codex` is a separate manual connection to one existing real-home
 managed server. It does not reuse the credential probe or `doctor --yes`.
 The [recorded approval](ROADMAP.md#approval--manual-existing-codex-session-observation-2026-11-17)
-contains the connection decision. The interface is default-disconnected: no
-startup, window-open, account-selection or quota-tick request may trigger it.
+contains the connection decision, and the
+[session adoption approval](ROADMAP.md#approval--session-adoption-observation-2026-12-10)
+adds turn reads and the post-switch check. The interface is default-disconnected:
+no startup, window-open, account-selection or quota-tick request may trigger it.
+The only automatic connection after a switch is the post-switch check of
+[CLI.md](CLI.md) § kae use Semantics step 4. It is the credential probe's fixed
+sequence, once per switch, never to a daemon kae's own restart started.
 Inherited `CODEX_HOME`, arbitrary endpoints and process discovery do not select
 this server. Resolve the declared real-home socket, verify socket type and
 current-UID ownership, and connect to that checked path only. Missing, refused,
@@ -1402,6 +1410,11 @@ unowned or unreadable sockets never cause server launch or fallback discovery.
 The separate fixed request allowlist is `initialize` (minimal client identity,
 no capabilities), `initialized`, bounded `thread/loaded/list`, then
 `thread/read` with `includeTurns: false` only for IDs returned by that list.
+While a Codex switch receipt exists, it also sends `thread/turns/list` with
+`itemsView: "notLoaded"`, `sortDirection: "desc"` and `limit: 4` for the same
+IDs. After this connection closes, a second account probe uses the credential
+probe's separate connection and fixed sequence. It reads no credential and
+compares a digest of the daemon's answer with the receipt.
 One connection performs the dependent exchanges; it never reconnects per thread
 or retries. No account/authentication, history, start, resume, load, fork, input,
 subscription or unsubscribe method is sent, and server requests are not answered.
@@ -1417,7 +1430,8 @@ credential probe. Kae calls no auth API and reads no credential for this path;
 that does not guarantee zero upstream auth effects. Metadata summaries can
 contain a first-message preview or title even with turns excluded. Project
 immediately to thread ID, supplied session-tree ID, allowlisted runtime status
-and flags, valid working directory and observation time. For an opted-in managed
+and flags, valid working directory and observation time. Project turns to status
+and start and completion seconds; discard items, previews and errors. For an opted-in managed
 JSON client, also project a supplied immediate parent thread ID only when both
 endpoints have validated metadata in this observation. Reject self-links and
 cycles, including links leading into a cycle. Missing or invalid links leave
@@ -1431,7 +1445,8 @@ running. Draining this client is not proof that upstream credential work stopped
 The result covers loaded threads in that server only. A thread's session-tree ID
 is not inferred from its thread ID. Loaded/idle/active and a current directory or
 recorded account do not establish actual login, all terminal sessions or spare
-subscription quota. Actual authenticated account remains unknown. Native views
+subscription quota. Actual authenticated account remains unknown. Adoption rows
+report only whether bracketed turns ran under the receipt's login. Native views
 retain a previous successful observation only with its original timestamp and
 an explicit stale/failed-refresh indication, and reject superseded callbacks.
 

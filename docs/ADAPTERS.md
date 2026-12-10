@@ -590,6 +590,8 @@ instead of preserving; the commands' behavior is in [CLI.md](CLI.md)).
 Manual loaded-thread observation is separate from account comparison and lifecycle
 handling. It uses the same declared real-home socket with the fixed metadata-only
 request path in [SECURITY.md](SECURITY.md) § Existing Codex session observation.
+After a shared switch the same run also reads turn status and times and makes a
+second account probe ([CLI.md](CLI.md) § Session adoption after a switch).
 The offline stable schemas generated from installed Codex CLI 0.169.0 on
 2026-11-17 expose `thread/loaded/list` pagination and `thread/read` summaries with
 runtime status, cwd and session-tree ID. This is schema evidence, not proof of the
@@ -654,9 +656,10 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   initialized, and nothing says beforehand whether the client is the first. The
   answer to `initialize` does say it afterwards: its `userAgent` is built once the
   originator is settled and begins with `<originator>/`. So kae connects only in a
-  run that may restart the daemon and in `doctor --yes`
-  ([CLI.md](CLI.md) § kae use Semantics), does not connect to the daemon its own
-  restart started (upstream's restart waits for the new daemon to answer under a
+  run that may restart the daemon (including that run's post-switch check when it
+  did not restart the daemon), in `doctor --yes` and in a manual
+  `kae sessions codex` ([CLI.md](CLI.md) § kae use Semantics), does not connect
+  to the daemon its own restart started (upstream's restart waits for the new daemon to answer under a
   reserved name, so kae's restart leaves it uninitialized), and warns, naming the
   manual restart, when a run that does not restart the daemon finds a `userAgent`
   beginning with `kae_probe/`. What remains: such a run, and `doctor --yes`, which

@@ -619,6 +619,7 @@ that come from separate readings.
 | `kae ls <target> --current` / `--at N` | Print one place's path: the current one (with `--project`, `--below` or `--home` for a tool, and `--root` for the directory holding `.claude/`/`.codex/`), or the one numbered `N` in `kae ls <target>`. |
 | `kae ls --pins` | Alias of `kae ls pin`: every directory bound with `kae pin` — one row per bound directory or worktree. |
 | `kae sessions codex [--source herdr] [--json]` | Observe the existing managed server by default, or explicitly read inherited Herdr caller metadata; login stays unknown. |
+| `kae sessions claude [--json]` | List the real-home shared Claude sessions the statusline bridge recorded, offline. |
 | `kae quota watch / history / clear --yes` | Collect conditional quota forecasts, read retained statistics, or delete them after stopping the collector. Watch `--json` is an NDJSON stream. |
 | `kae statusline claude` | Opt in to Claude's local statusline usage input; reads JSON from stdin and writes only the 5-hour / 7-day windows. |
 | `kae statusline claude --diagnose [--json]` | Explain local launch attribution without recording usage. |
@@ -648,6 +649,15 @@ and stored-login reload/refresh. Responses are filtered to IDs, runtime status,
 working directory and observation time; no session history is saved. Other
 terminal/desktop servers are outside this view. See the
 [session contract](docs/CLI.md#kae-sessions-semantics) for limits and failure states.
+
+After a shared Claude or Codex switch, `kae use` reports `session_adoption` as
+`pending` when it can observe open sessions, `unknown` when its check failed and
+`unverified` when it cannot observe them. `kae sessions claude --json` and
+`kae sessions codex --json` then show per conversation whether a later request
+used the new login: `pending`, `adopted`, `not_adopted` or `unknown`. Claude
+needs the opt-in `kae statusline claude` bridge and compares rate-window reset
+times only. Codex reads turn times and states, never their content. See
+[session adoption](docs/CLI.md#session-adoption-after-a-switch).
 
 From a Codex task running inside Herdr, `kae sessions codex --source herdr --json`
 reads only its inherited caller pane. Pane/socket context and the expected current

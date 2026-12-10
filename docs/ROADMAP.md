@@ -39,7 +39,10 @@ stage 3 of the docs scan, filed below.
    the mapped Chrome handoff and the client’s next request. For Codex, verify
    the authorized official daemon route and direct resume separately. Keep
    store writes, selection and session adoption distinct in the shared operation
-   reports. Confirm that launch routes sharing a verified store show one
+   reports. Verify [session adoption](CLI.md#session-adoption-after-a-switch) on
+   the real machine: Claude's first-party windows per conversation with the
+   Keychain delay held as pending, and the Codex shared daemon's bracketed
+   turns after a restart. Codex `--no-daemon` clients remain unverified. Confirm that launch routes sharing a verified store show one
    sign-in deadline and that independent deadlines are available in details.
    For scheduled Claude renewal of the ordinary Keychain item, a verified
    exact-route writer or an upstream change is still needed. The item's
@@ -1237,6 +1240,19 @@ and [native subsequent management](../desktop/DESIGN.md#subsequent-management).
 See [Existing Codex session observation](SECURITY.md#existing-codex-session-observation)
 and [Subagent activity](../desktop/DESIGN.md#subagent-activity).
 
+#### Approval — session adoption observation (2026-12-10)
+
+**承認（2026-12-10）:** Codex の共有 daemon と `kae run` の daemon について、切替の直後に一度だけ自動で接続して開いている会話の採用を確かめ、終わったら切断する。それ以外の Codex の観測は手動で既定は切断のままとし、ターンは時刻と状態だけを読み本文は読まない。Claude は statusline の bridge が会話ごとの最後の値（session_id・窓の resets_at・時刻）を秘密なしで記録し、アカウントの身元は主張せず窓の一致だけを使い、区別できないときは unknown とする。実機での確認と Codex `--no-daemon` の観測はこの承認に含まない。
+
+A shared switch does not change a named `kae run` account server's selection, so
+it records no receipt for that server. Kae's own restart leaves the new daemon
+uninitialized, so the post-switch check
+records that daemon without connecting (client name in
+[ADAPTERS.md](ADAPTERS.md) § Resident processes). The manual second probe reuses the
+credential probe's `account/read`. See
+[Session adoption after a switch](CLI.md#session-adoption-after-a-switch) and
+[Existing Codex session observation](SECURITY.md#existing-codex-session-observation).
+
 ### Explicit Herdr current-pane source
 
 The explicit CLI source follows [its CLI contract](CLI.md#herdr-current-pane-source)
@@ -1659,7 +1675,8 @@ feeds the opt-in `kae statusline claude` stdin bridge for local rate-limit
 windows; it does not install or edit statusline settings or hooks. Existing
 custom statuslines require user composition. Context usage and subscription
 limits remain different measurements, and statusline input does not establish
-account identity. The statusline's documented rate windows provide usage and
+account identity. [Session adoption](CLI.md#session-adoption-after-a-switch)
+compares only window reset times between accounts and claims no identity. The statusline's documented rate windows provide usage and
 the reset deadline. UI updates and timers can deliver the same value again,
 so statusline invocations do not establish distinct quota observations.
 The bridge preserves the modification time of safely matched identical records

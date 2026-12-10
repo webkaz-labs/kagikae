@@ -70,6 +70,7 @@ kae companion list [--json]                        # bindings (knob names + non-
 kae mise init [-P <profile>] [--auto] [--write]    # auth-mode tasks + opt-in hook
                                                    # (bind directories with kae pin instead)
 kae sessions codex [--source managed_server|herdr] [--json] # explicit session metadata source
+kae sessions claude [--json]                       # recorded Claude statusline sessions
 kae accounts [-f|--full] [--json]    # registered accounts, active markers
 kae ls [-f|--full] [--json]          # places and accounts: account, pin, relevant tools, repo, kae
 kae ls account|pin|repo|kae|<tool> [-f|--full] [--json]
@@ -340,7 +341,7 @@ the terminal session once the turn ends, then run
 
 1. **Probe, before anything is written.** Without a lock, kae looks for the daemon
    socket of the real codex home. It connects to the daemon only in a run that may
-   restart it, one that none of `--dry-run`, `--no-restart` and the hook shape
+   restart it (and once more in step 4's post-switch check), one that none of `--dry-run`, `--no-restart` and the hook shape
    suppresses (below): such a run asks the daemon which account it holds, compares it
    with the account the switch will leave live, and reads `absent` (no daemon
    socket), `matches`, `differs` (the daemon holds another account, or answers that
@@ -402,6 +403,19 @@ the terminal session once the turn ends, then run
    [ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running tasks and the
    quit dialog; what is still open is in [ROADMAP.md](ROADMAP.md) § Current work
    order.
+
+   **Post-switch adoption check.** An applied switch that wrote codex's real home
+   then records the first adoption probe for § Session adoption after a switch.
+   After a `restarted` outcome kae still does not connect to the new daemon: it
+   records the new process generation from the daemon's PID file and process start,
+   because the new daemon read the login on disk when it started. When this run
+   connected in step 1 and did not restart the daemon, kae connects once more with
+   the same fixed requests, reads the account the daemon holds, and disconnects.
+   A run that did not connect in step 1 (`--no-restart`, the hook shape) does not
+   connect here and reports `unverified`. A `restart_pending`, `restart_unverified`
+   or `restart_failed` outcome, or a probe without an answer, reports `unknown`
+   without another connection. The check runs once per switch; later readings are
+   manual.
 5. **The ChatGPT app**, when it is running and this command changed codex's account:
    kae asks on the terminal, default No:
    `Quit and relaunch ChatGPT now? Running tasks will be interrupted. [y/N]: `. The
@@ -4081,8 +4095,12 @@ acquire the lock. Human output is `Would clear quota history`; JSON is
 explicit manual observation source. The default `managed_server` source observes
 loaded threads in the existing real-home Codex managed server. It does not start a server, resume a thread,
 send input, modify settings, read credentials or call an auth API. It ignores
-inherited `CODEX_HOME` when selecting the server. Other tools and `--dry-run` are
-usage errors before connection. Common `--yes` has no confirmation to bypass and
+inherited `CODEX_HOME` when selecting the server. With a Codex switch receipt,
+the same manual run also reads turn times and states and makes a second account
+probe (§ Session adoption after a switch). `kae sessions claude [--json]` reads
+recorded statusline sessions without any connection (§ Claude statusline
+sessions). Other tools, `--source` with `claude`, and `--dry-run` are usage
+errors before connection. Common `--yes` has no confirmation to bypass and
 does not broaden this operation. No ordinary listing, collection tick or native
 window opening calls this command. Initialization can cause Codex-side network
 access and stored-login reload/refresh; summaries can transiently include content
@@ -4129,6 +4147,74 @@ history, token, account/email/plan, raw error, socket path or session snapshot
 is written to a cache or history by this command. The explicit row IDs and cwd
 are user-visible metadata, not login evidence. Native consumption is manual and
 in-memory; failed refreshes cannot silently make an old reading fresh.
+
+### Claude statusline sessions
+
+`kae sessions claude` reads the session records that `kae statusline claude`
+keeps for the real-home shared Claude store (§ Claude statusline input). It
+connects to nothing, starts no process and reads no credential, so a Native
+detail may call it when opened. The envelope is the Codex one with
+`tool: "claude"`, `source: "statusline"`, `scope: "real_home_shared"` and
+`actual_auth: "unknown"`. `state` is `available` (including no records) or
+`unavailable` (the record file is unreadable or invalid). Each row has
+`session_id` and `seen_at`, the latest callback time, and is ordered by
+`seen_at`, newest first. A session ID is Claude's conversation identifier, not
+login evidence. Rate-window values are not printed.
+
+### Session adoption after a switch
+
+An applied Claude or Codex shared switch keeps a private receipt for that tool:
+the switch time, the target account and the tool's first evidence
+([DATA-MODEL.md](DATA-MODEL.md) § State). A later switch of the tool replaces
+it. While a receipt exists, `kae sessions claude` and `kae sessions codex` add an
+`adoption` object to each row the receipt covers, and a report-level
+`adoption` with `account`, `switched_at` and `state`. A row object has
+`state`, optional `reason` and optional `evidence_at`, the time of the value
+or turn that settled it.
+
+| `state` | Meaning and next action |
+|---|---|
+| `pending` | The new login is applied and no response of this conversation since the switch is attributed yet. Send the next input. A Keychain store can take tens of seconds to reach Claude. |
+| `adopted` | A response that started after the switch was attributed to the new login. |
+| `not_adopted` | A turn that started after the switch completed under the previous login. Restart the daemon or resume the conversation. |
+| `unknown` | The evidence cannot tell the logins apart. Check the account the conversation uses. |
+
+`reason` accompanies `unknown`: `indistinguishable` (both accounts show the same
+reset times), `no_window` (an account has no usable window), `server_replaced`
+(another daemon process answered), `login_moved` (the daemon's login changed
+between the probes) or `probe_failed` (a probe had no answer). The report
+`state` is `not_adopted` when a row is, else `pending` when a row is, else
+`unknown` when a row is, else `adopted`; without covered rows it is
+`unverified`. It covers the observed rows only, never every terminal.
+Rows never name an account, email or plan.
+
+Claude rows cover the sessions the switch recorded. Windows match by reset time
+within two seconds; percentages are ignored because they move with use. The
+previous login's windows are the session's own last value before the switch.
+The new login's windows come from the target account's account-owned statusline
+record, ignoring windows that had already reset at the switch. A session value
+first seen after the switch that matches only the new login's windows is
+`adopted`. Timer and UI callbacks repeat the last response's value, so a value
+matching only the previous windows stays `pending`, as does a value matching
+neither. An adopted session stays adopted when an older value returns. Equal
+windows or a missing window give `unknown`. The match never establishes account
+identity. Renewing the same account cannot be told apart and stays `unknown`.
+
+Codex rows cover the loaded threads of the observed managed server. The first
+probe is the receipt's: the post-switch check of § kae use Semantics step 4.
+The manual run reads up to four recent turns per listed thread with
+`thread/turns/list` and `itemsView: "notLoaded"`, keeping only status, start
+and completion seconds. It then makes a second account probe on a separate
+connection. Both probes and the observation connection must reach the same
+process generation, or the row reads `server_replaced`. When both probes report
+the new login, a completed turn that started after the switch and the first
+probe and completed before the second probe gives `adopted`. Same-second times
+do not order. When both report the previous login, such a turn gives
+`not_adopted`. Failed, interrupted and running turns leave the row `pending`.
+A login that changed between the probes reads `login_moved`. Threads reached by
+`--no-daemon` clients are not observed; their switch value stays `unverified`.
+A `kae run` account server keeps its own selection, so a shared switch records
+no receipt for it.
 
 ### Herdr current-pane source
 
@@ -4799,8 +4885,17 @@ record is safe to read and its bytes match the normalized input, the command
 keeps the file and its modification time.
 It prints a compact summary for the status line. No settings or hooks
 are installed or edited by kae. If a custom statusline command already exists,
-compose it with this reader yourself so its current display is preserved. The
-input's session metadata is ignored. Callback timing does not establish when
+compose it with this reader yourself so its current display is preserved.
+For a real-home shared session, the command also keeps the session's last
+window value for § Session adoption after a switch. It records only when the
+launch scope is direct shared, no authentication override or credential
+directory is set, and `CLAUDE_CONFIG_DIR` is unset or names the real-home
+`~/.claude`. The record holds the `session_id`, the reset times of the valid
+windows, when that value was first seen, the previous distinct value with its
+first-seen time, and the latest callback time
+([DATA-MODEL.md](DATA-MODEL.md) § Directory Layout (XDG)). It holds no
+percentage, path, transcript or credential. Other session metadata is ignored.
+Callback timing does not establish when
 the quota was measured. For a registered account and the same reset deadline,
 a callback alternating back to the previous percentage makes that window
 ambiguous. The CLI and Native overview withhold the current percentage until
@@ -5727,11 +5822,23 @@ Companion-binding checks (warn-level, unfiltered report only):
 }
 ```
 
-An applied Claude or Codex shared switch reports `session_adoption: "unverified"`.
+An applied Claude or Codex shared switch reports `session_adoption`.
 `applied` confirms the default credential and recorded selection. The
 session field describes whether open sessions have adopted the credential.
 Codex reports the daemon restart separately. Session adoption requires evidence
-that an open session used the new login on its next request.
+that an open session used the new login on a later request, so the switch
+itself reports one of three values:
+
+| Value | Claude | Codex |
+|---|---|---|
+| `pending` | The statusline bridge recorded at least one real-home shared session in the 24 hours before the switch | The post-switch check of § kae use Semantics step 4 recorded the managed daemon's first adoption probe |
+| `unknown` | — | The daemon socket exists, but the restart did not finish verifiably or the probe did not answer |
+| `unverified` | No recorded session, so no route observes open sessions | No managed daemon socket, or the run did not probe it |
+
+`adopted` and `not_adopted` come only from a later reading by
+§ Session adoption after a switch; the switch finishes before any later request.
+Codex `--no-daemon` clients have no observation route. Readers treat values they
+do not know as not verified. Adding values kept `schema_version` at `1`.
 An older report may omit the field. A preview omits the field.
 
 `residents` is always an array, `[]` for a tool without resident processes. A codex

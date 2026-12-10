@@ -104,7 +104,6 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 				}
 			}
 			u.validateRecordTime(a.Tool, now)
-			u.fixtureDeadlines()
 		}
 		a.QuotaPreviousPeriods = a.QuotaPreviousPeriods.checked(a.Tool, a.QuotaGeneration.Time, a.Usage, now)
 	}
@@ -123,7 +122,6 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 		var fields quotaPercentages
 		if strictJSON(report.Shared, &reading) && json.Unmarshal(report.Shared, &fields) == nil &&
 			validSharedClaudeQuota(&reading, &fields) && !reading.ObservedAt.After(now) {
-			reading.fixtureDeadlines()
 			result.sharedClaudeUsage = &reading
 		}
 	}

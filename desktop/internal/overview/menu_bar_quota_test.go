@@ -431,7 +431,7 @@ func TestMenuBarQuotaUpdatesFromManagedCodexWatch(t *testing.T) {
 		t.Fatal("opening a recent cached Codex row skipped the owned watch refresh")
 	}
 	raw := fmt.Sprintf(`{"schema_version":1,"event":"snapshot","phase":"complete","refresh_projection":true,"observed_at":%q,"selection_state":"known","global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":"main"}],"accounts":[{"tool":"codex","account":"main","active":true,"state":"sampled","forecasts":[],"usage":{"source":"app_server","observed_at":%q,"observation":{"delivery":"remote_response","time_basis":"client_response","at":%q},"windows":[{"id":"seven_day","minutes":10080,"used_percent":51,"resets_at":%q}]}}]}`, now.Format(time.RFC3339), now.Format(time.RFC3339), now.Format(time.RFC3339), reset.Format(time.RFC3339))
-	snapshot, err := decodeQuota([]byte(raw))
+	snapshot, err := decodeQuota(cliJSON(t, []byte(raw)))
 	if err != nil || snapshot.validLocalOnly() {
 		t.Fatalf("watch decode %v, local-only %v", err, snapshot.validLocalOnly())
 	}

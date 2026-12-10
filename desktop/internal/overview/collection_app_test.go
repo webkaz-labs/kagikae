@@ -250,7 +250,7 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 		]}`
 	a.Now = func() time.Time { return time.Date(2026, 11, 17, 0, 1, 0, 0, time.UTC) }
 	a.StartOverview()
-	p.lines <- []byte(snapshot)
+	p.lines <- cliJSON(t, []byte(snapshot))
 	receiveUpdate(t, queue)()
 	if a.collectionState != "collecting" || len(a.Accounts) != 3 || a.Accounts[1].Usage == nil ||
 		a.Accounts[1].Usage.Source != "local" || a.Accounts[2].Usage == nil || a.Accounts[2].Usage.Source != "cache" {
@@ -330,7 +330,7 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			observation := fmt.Sprintf(`{"delivery":"local_file","time_basis":"unknown","recorded_at":%q}`, tc.recordTime)
 			account := fmt.Sprintf(quotaRecordAccount, "codex", "unavailable", "local", fileTime, observation)
-			snapshot, err := decodeQuota(quotaRecordSnapshot(account))
+			snapshot, err := decodeQuota(cliJSON(t, quotaRecordSnapshot(account)))
 			if err != nil || !snapshot.validLocalOnly() {
 				t.Fatalf("invalid local quota fixture: %v", err)
 			}
@@ -345,7 +345,7 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 			// The CLI times a recheck from the record time, as the display does.
 			if stale(row, now) != tc.stale || a.readingStale(row, now) != tc.stale ||
 				(len(a.limitEvents(now)) == 0) != tc.stale {
-				t.Fatalf("record time changed refresh or failed to govern UI freshness/outlook")
+				t.Fatalf("the CLI deadline from the record time did not decide the recheck, the display and the outlook (want stale=%t)", tc.stale)
 			}
 
 			list := ui.NewTester(func(c *ui.Context) { a.accountRow(c, row, now, 0) }, 360, 500)
@@ -1252,7 +1252,7 @@ func TestOutlookRedrawsWhenCodexQuotaRecordExpires(t *testing.T) {
 	side := fmt.Sprintf(quotaRecordAccount, "codex", "unavailable", "local", fileTime,
 		fmt.Sprintf(observation, "2026-11-16T23:59:12.345Z"))
 	side = strings.Replace(side, `"account":"main"`, `"account":"side"`, 1)
-	snapshot, err := decodeQuota(quotaRecordSnapshot(main + "," + side))
+	snapshot, err := decodeQuota(cliJSON(t, quotaRecordSnapshot(main+","+side)))
 	if err != nil || !snapshot.validLocalOnly() {
 		t.Fatalf("invalid local quota fixture: %v", err)
 	}
@@ -1289,7 +1289,7 @@ func TestOutlookUsesPreciseCodexRecordExpiry(t *testing.T) {
 	const recordTime = "2026-11-17T00:00:00.125Z"
 	account := fmt.Sprintf(quotaRecordAccount, "codex", "unavailable", "local", "2026-11-17T00:00:00Z",
 		fmt.Sprintf(`{"delivery":"local_file","time_basis":"unknown","recorded_at":%q}`, recordTime))
-	snapshot, err := decodeQuota(quotaRecordSnapshot(account))
+	snapshot, err := decodeQuota(cliJSON(t, quotaRecordSnapshot(account)))
 	if err != nil || !snapshot.validLocalOnly() {
 		t.Fatalf("invalid local quota fixture: %v", err)
 	}

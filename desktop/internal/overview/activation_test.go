@@ -423,7 +423,7 @@ func TestWarmOverviewRevalidatesInactiveCodexRollout(t *testing.T) {
 				if !reflect.DeepEqual(request.Args, []string{"ls", "account", "--cached-only", "--json"}) {
 					t.Errorf("unexpected overview read: %v", request.Args)
 				}
-				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"accounts":[` + account + `]}`)}, nil
+				return runner.ReadResult{Stdout: cliJSON(t, []byte(`{"schema_version":1,"accounts":[`+account+`]}`))}, nil
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -697,13 +697,13 @@ func TestLocalOverviewRefreshUsesTheRunningWatch(t *testing.T) {
 	snapshot.SelectionState = "known"
 	snapshot.Isolated = &[]isolatedSelection{}
 	snapshot.Selection = &[]globalSelection{{Tool: "claude", Mode: "shared", Account: "main"}}
-	local := &Reading{
+	local := withCLIDeadlines(&Reading{
 		Source: "local", Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"}, ObservedAt: testNow.Add(-time.Minute),
 		Windows: []Window{
 			{ID: "five_hour", Minutes: 300, Used: 42, ResetsAt: testNow.Add(time.Hour)},
 			{ID: "seven_day", Minutes: 10080, Used: 15, ResetsAt: testNow.Add(24 * time.Hour)},
 		},
-	}
+	}, testNow)
 	active, inactive := true, false
 	snapshot.Accounts = []quotaAccount{
 		{Tool: "claude", Name: "main", Active: &active, State: "unavailable", Forecasts: []Forecast{}, Usage: local},

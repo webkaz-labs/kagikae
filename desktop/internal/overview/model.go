@@ -36,9 +36,7 @@ type statuslineFallback struct {
 	Window        Window    `json:"window"`
 	ObservedAt    time.Time `json:"observed_at"`
 	PriorCallback bool      `json:"prior_callback,omitempty"`
-	// The CLI's freshness deadlines (docs/CLI.md § Quota freshness deadlines).
-	FreshUntil        time.Time `json:"fresh_until,omitzero"`
-	DisplayFreshUntil time.Time `json:"display_fresh_until,omitzero"`
+	freshnessDeadlines
 }
 
 func (reading *callbackReading) UnmarshalJSON(raw []byte) error {
@@ -58,10 +56,8 @@ type Reading struct {
 	ObservedAt         time.Time           `json:"observed_at"`
 	Windows            []Window            `json:"windows"`
 	WindowConflicts    []windowConflict    `json:"window_conflicts,omitempty"`
-	// The CLI's freshness deadlines (docs/CLI.md § Quota freshness deadlines).
-	FreshUntil        time.Time `json:"fresh_until,omitzero"`
-	DisplayFreshUntil time.Time `json:"display_fresh_until,omitzero"`
-	fromWatch         bool
+	freshnessDeadlines
+	fromWatch bool
 }
 type Account struct {
 	launchAdvice           *launchAdvice
@@ -112,14 +108,21 @@ func (o codexLoginObservation) stateAt(now time.Time) string {
 
 func (a Account) key() string { return a.Tool + "/" + a.Name }
 
+// The demo's fictional cache readings carry the deadlines the CLI would
+// publish for them (docs/CLI.md § Quota freshness deadlines): a recheck after
+// ten minutes and a display allowance of one hour.
+const (
+	demoFreshFor   = 10 * time.Minute
+	demoDisplayFor = time.Hour
+)
+
 func demo(now time.Time) []Account {
 	read := func(age time.Duration, short, long float64) *Reading {
-		// The fictional readings carry the deadlines the CLI would publish.
 		observed := now.Add(-age)
 		return &Reading{Source: "cache", ObservedAt: observed, Windows: []Window{
 			{ID: "five_hour", Used: short, Minutes: 300, ResetsAt: now.Add(2*time.Hour + 13*time.Minute)},
 			{ID: "seven_day", Used: long, Minutes: 10080, ResetsAt: now.Add(3*24*time.Hour + 4*time.Hour)},
-		}, FreshUntil: observed.Add(10 * time.Minute), DisplayFreshUntil: observed.Add(time.Hour)}
+		}, freshnessDeadlines: freshnessDeadlines{FreshUntil: observed.Add(demoFreshFor), DisplayFreshUntil: observed.Add(demoDisplayFor)}}
 	}
 	claude := &cliSelection{target: switchTarget{Tool: "claude", Account: "main"}, known: true}
 	codex := &cliSelection{target: switchTarget{Tool: "codex", Account: "main"}, known: true}
@@ -324,38 +327,47 @@ func (r *Reading) validateRecordTime(tool string, latest time.Time) {
 	}
 }
 
-// testFixtureDeadlines lets the tests publish the CLI's deadlines on decoded
-// fixtures written without them. It is nil in the app, which takes deadlines
-// from the CLI alone.
-var testFixtureDeadlines func(*Reading)
-
-func (r *Reading) fixtureDeadlines() {
-	if r != nil && testFixtureDeadlines != nil {
-		testFixtureDeadlines(r)
-	}
+// freshnessDeadlines are the CLI's deadlines for a reading or a statusline
+// fallback. The CLI owns reading freshness (docs/CLI.md § Quota freshness
+// deadlines); a missing deadline is due.
+type freshnessDeadlines struct {
+	FreshUntil        time.Time `json:"fresh_until,omitzero"`
+	DisplayFreshUntil time.Time `json:"display_fresh_until,omitzero"`
 }
 
-// freshAt reports whether the CLI's recheck deadline is still ahead. The CLI
-// owns reading freshness (docs/CLI.md § Quota freshness deadlines); a reading
-// without a deadline is due.
-func (r *Reading) freshAt(now time.Time) bool { return r != nil && now.Before(r.FreshUntil) }
+// freshAt reports whether the recheck deadline is still ahead of a clock that
+// has not gone back behind the emitted observation time.
+func (d freshnessDeadlines) freshAt(observedAt, now time.Time) bool {
+	return !now.Before(observedAt) && now.Before(d.FreshUntil)
+}
 
 // displayFreshAt reports whether a window with a future recorded reset may
 // still be shown as current.
-func (r *Reading) displayFreshAt(now time.Time) bool {
-	return r != nil && now.Before(r.DisplayFreshUntil)
+func (d freshnessDeadlines) displayFreshAt(observedAt, now time.Time) bool {
+	return !now.Before(observedAt) && now.Before(d.DisplayFreshUntil)
 }
 
-func (f *statuslineFallback) freshAt(now time.Time) bool { return f != nil && now.Before(f.FreshUntil) }
+func (r *Reading) freshAt(now time.Time) bool {
+	return r != nil && r.freshnessDeadlines.freshAt(r.ObservedAt, now)
+}
+
+func (r *Reading) displayFreshAt(now time.Time) bool {
+	return r != nil && r.freshnessDeadlines.displayFreshAt(r.ObservedAt, now)
+}
+
+func (f *statuslineFallback) freshAt(now time.Time) bool {
+	return f != nil && f.freshnessDeadlines.freshAt(f.ObservedAt, now)
+}
 
 func (f *statuslineFallback) displayFreshAt(now time.Time) bool {
-	return f != nil && now.Before(f.DisplayFreshUntil)
+	return f != nil && f.freshnessDeadlines.displayFreshAt(f.ObservedAt, now)
 }
 
 // responseFreshness ages evidence the CLI does not date with a freshness
 // deadline: a request-authentication response, a provider receipt that covers
 // a shared file, a watch snapshot kept across a later listing, and the
-// standalone default-login check.
+// standalone default-login check. Remaining work: docs/ROADMAP.md
+// § CLI-owned quota reconciliation.
 const responseFreshness = 10 * time.Minute
 
 func responseTooOld(at, now time.Time) bool {

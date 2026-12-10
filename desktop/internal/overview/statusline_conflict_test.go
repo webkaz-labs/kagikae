@@ -35,13 +35,13 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 					`"observation":{` + delivery + `},"windows":[` + windows + `]` + detail + `}}`
 				raw := []byte(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","global_isolated":[],"selection_state":"known","accounts":[` + row + `]}`)
 				if ingress == "watch" {
-					snapshot, err := decodeQuota(raw)
+					snapshot, err := decodeQuota(cliJSON(t, raw))
 					if err != nil || snapshot.validLocalOnly() != (state != "sampled") {
 						t.Fatalf("watch: %v, local %t", err, snapshot.validLocalOnly())
 					}
 					a.applyQuota(snapshot)
 				} else {
-					result, err := decodeAccountInventory(raw)
+					result, err := decodeAccountInventory(cliJSON(t, raw))
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -284,8 +284,8 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := []byte(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","selection_state":"unknown","accounts":[{"tool":"claude","account":"main","state":"unavailable","forecasts":[],"usage":{"source":"local","observed_at":"2026-11-16T08:58:00Z","observation":` +
 				tc.observation + `,"windows":[` + tc.windows + `],"window_conflicts":[` + tc.conflict + `],"statusline_fallback":{"prior_callback":true,"observed_at":"` + recorded + `","window":` + tc.fallback + `}}}]}`)
-			watch, watchErr := decodeQuota(raw)
-			list, listErr := decodeAccountInventory(raw)
+			watch, watchErr := decodeQuota(cliJSON(t, raw))
+			list, listErr := decodeAccountInventory(cliJSON(t, raw))
 			if (watchErr == nil) != tc.ok || (listErr == nil) != tc.ok {
 				t.Fatalf("watch=%v list=%v, valid=%t", watchErr, listErr, tc.ok)
 			}

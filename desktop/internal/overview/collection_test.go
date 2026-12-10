@@ -20,7 +20,7 @@ func quotaFixture(t *testing.T) []byte {
 	v := quotaSnapshot{Schema: 1, Event: "snapshot", ObservedAt: time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC), Accounts: []quotaAccount{}, SelectionState: "known", Isolated: &[]isolatedSelection{}}
 	yes := true
 	seconds := int64(3600)
-	v.Accounts = append(v.Accounts, quotaAccount{Tool: "claude", Name: "main", Active: &yes, State: "sampled", Usage: &Reading{Source: "cache", ObservedAt: v.ObservedAt, Observation: &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: v.ObservedAt}, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 30, ResetsAt: v.ObservedAt.Add(2 * time.Hour)}}}, Forecasts: []Forecast{{ID: "five_hour", Minutes: 300, State: "numeric", Basis: "client_response", SecondsToLimit: &seconds, ResetsAt: v.ObservedAt.Add(2 * time.Hour)}}})
+	v.Accounts = append(v.Accounts, quotaAccount{Tool: "claude", Name: "main", Active: &yes, State: "sampled", Usage: withCLIDeadlines(&Reading{Source: "cache", ObservedAt: v.ObservedAt, Observation: &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: v.ObservedAt}, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 30, ResetsAt: v.ObservedAt.Add(2 * time.Hour)}}}, v.ObservedAt), Forecasts: []Forecast{{ID: "five_hour", Minutes: 300, State: "numeric", Basis: "client_response", SecondsToLimit: &seconds, ResetsAt: v.ObservedAt.Add(2 * time.Hour)}}})
 	raw, err := json.Marshal(v)
 	if err != nil {
 		t.Fatal(err)

@@ -304,9 +304,9 @@ func (f *statuslineFallback) matches(id string) bool { return f != nil && f.Wind
 func (f *statuslineFallback) localAccount(row Account) Account {
 	return Account{Tool: row.Tool, Name: row.Name, Usage: &Reading{
 		Source: "local", ObservedAt: f.ObservedAt, Windows: []Window{f.Window},
-		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown"},
-		FreshUntil:  f.FreshUntil, DisplayFreshUntil: f.DisplayFreshUntil,
-		fromWatch: row.QuotaState != "",
+		Observation:        &Observation{Delivery: "local_file", TimeBasis: "unknown"},
+		freshnessDeadlines: f.freshnessDeadlines,
+		fromWatch:          row.QuotaState != "",
 	}}
 }
 

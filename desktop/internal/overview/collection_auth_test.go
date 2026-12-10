@@ -330,7 +330,7 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 		{"unreadable ja", unreadable, "saved_credential_unreadable", "利用枠取得用の保存済み認証情報を読み取れません", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			snapshot, err := decodeQuota([]byte(tc.raw))
+			snapshot, err := decodeQuota(cliJSON(t, []byte(tc.raw)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -367,7 +367,7 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 			unknown := strings.Replace(tc.raw, `,"unavailable_reason":"`+tc.token+`"`, "", 1)
 			success := strings.ReplaceAll(string(quotaFixture(t)), `"account":"main"`, `"account":"alt"`)
 			for _, nextRaw := range []string{fresh, unknown, success} {
-				next, err := decodeQuota([]byte(nextRaw))
+				next, err := decodeQuota(cliJSON(t, []byte(nextRaw)))
 				if err != nil {
 					t.Fatal(err)
 				}

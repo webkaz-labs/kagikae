@@ -1027,14 +1027,14 @@ func TestAccountInventoryKeepsNewerWatchMeasurement(t *testing.T) {
 			for _, step := range steps {
 				// Each application decodes afresh, as each CLI read does.
 				if step == 'W' {
-					read, err := decodeQuota(snapshot)
+					read, err := decodeQuota(cliJSON(t, snapshot))
 					if err != nil {
 						t.Fatalf("watch JSON rejected: %v\n%s", err, snapshot)
 					}
 					a.applyQuota(read)
 					continue
 				}
-				result, err := decodeAccountInventory(listing)
+				result, err := decodeAccountInventory(cliJSON(t, listing))
 				if err != nil {
 					t.Fatalf("listing JSON rejected: %v\n%s", err, listing)
 				}

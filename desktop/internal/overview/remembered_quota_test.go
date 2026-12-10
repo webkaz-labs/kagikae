@@ -45,13 +45,13 @@ func TestCLISelectedClaudePeriodShowsPreviousUntilReset(t *testing.T) {
 			raw := fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"quota_generation":%q,"state":"unavailable","forecasts":[],"quota_history":[%s],"quota_previous_periods":[%s]%s}]}`,
 				now.Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339), history, evidence, tc.usage)
 			if tc.watch {
-				snapshot, err := decodeQuota(raw)
+				snapshot, err := decodeQuota(cliJSON(t, raw))
 				if err != nil || !snapshot.validLocalOnly() {
 					t.Fatalf("watch snapshot: %+v, %v", snapshot, err)
 				}
 				a.applyQuota(snapshot)
 			} else {
-				result, err := decodeAccountInventory(raw)
+				result, err := decodeAccountInventory(cliJSON(t, raw))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -235,13 +235,13 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 					raw := fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"accounts":[{"tool":"claude","account":"main","active":true,"quota_generation":%q,"forecasts":[],%s}]}`,
 						stamp(now), generation, fields)
 					if source == "watch" {
-						snapshot, err := decodeQuota(raw)
+						snapshot, err := decodeQuota(cliJSON(t, raw))
 						if err != nil {
 							t.Fatal(err)
 						}
 						a.applyQuota(snapshot)
 					} else {
-						result, err := decodeAccountInventory(raw)
+						result, err := decodeAccountInventory(cliJSON(t, raw))
 						if err != nil {
 							t.Fatal(err)
 						}

@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -62,15 +61,12 @@ type PreviousSessionValue struct {
 // SessionRecord is one session's last value, when that value was first seen,
 // the previous distinct value, and the latest callback time. It holds no
 // percentage, path, transcript or credential.
-//
-// The field order is the file's: seenRecently reads a record's first fields
-// from the bytes.
 type SessionRecord struct {
-	SessionID string    `json:"session_id"`
-	SeenAt    time.Time `json:"seen_at"`
+	SessionID string `json:"session_id"`
 	SessionValue
 	ChangedAt time.Time             `json:"changed_at"`
 	Previous  *PreviousSessionValue `json:"previous,omitempty"`
+	SeenAt    time.Time             `json:"seen_at"`
 }
 
 type sessionRecords struct {
@@ -98,14 +94,6 @@ func RecentStatuslineSessions(stateDir string, now time.Time) []SessionRecord {
 }
 
 func readSessionRecords(stateDir string) ([]SessionRecord, privateFileStatus) {
-	body, status := readSessionBytes(stateDir)
-	if status != privateFileValid {
-		return nil, status
-	}
-	return decodeSessionRecords(body)
-}
-
-func readSessionBytes(stateDir string) ([]byte, privateFileStatus) {
 	dir, err := os.Open(stateDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, privateFileAbsent
@@ -115,10 +103,9 @@ func readSessionBytes(stateDir string) ([]byte, privateFileStatus) {
 	}
 	defer dir.Close()
 	body, _, status := readPrivateFile(dir, SessionRecordsFile, sessionRecordsByteLimit)
-	return body, status
-}
-
-func decodeSessionRecords(body []byte) ([]SessionRecord, privateFileStatus) {
+	if status != privateFileValid {
+		return nil, status
+	}
 	var doc sessionRecords
 	if json.Unmarshal(body, &doc) != nil || doc.SchemaVersion != 1 || len(doc.Sessions) > SessionRecordLimit {
 		return nil, privateFileMalformed
@@ -147,13 +134,12 @@ func RecordStatuslineSession(stateDir, id string, value SessionValue, now time.T
 	}
 	now = now.UTC()
 	path := filepath.Join(stateDir, SessionRecordsFile)
-	// The common callback repeats a value within the minute: read the file
-	// without the lock, and stop there when its bytes show it. The file is
-	// replaced whole by rename, so the bytes are one writer's complete file.
-	if body, status := readSessionBytes(stateDir); status == privateFileRefused {
-		return os.ErrPermission
-	} else if status == privateFileValid && seenRecently(body, id, value, now) {
+	// The common callback repeats a value within the minute: read without the
+	// lock and stop there.
+	if records, status := readSessionRecords(stateDir); status == privateFileValid && unchangedSession(records, id, value, now) {
 		return nil
+	} else if status == privateFileRefused {
+		return os.ErrPermission
 	}
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return err
@@ -179,39 +165,6 @@ func RecordStatuslineSession(stateDir, id string, value SessionValue, now time.T
 		return err
 	}
 	return patch.WriteFileAtomic(path, data, patch.CredentialFileMode)
-}
-
-// seenRecently is unchangedSession read from the file's bytes without
-// decoding them: the record of id begins with its session ID, seen_at and
-// value as json.Marshal writes them (SessionRecord's field order). It is false
-// whenever the bytes do not show that, and the caller then decodes the file
-// under the lock.
-func seenRecently(body []byte, id string, value SessionValue, now time.Time) bool {
-	prefix := []byte(`{"session_id":"` + id + `","seen_at":"`)
-	i := bytes.Index(body, prefix)
-	if i < 0 {
-		return false
-	}
-	rest := body[i+len(prefix):]
-	end := bytes.IndexByte(rest, '"')
-	if end < 0 {
-		return false
-	}
-	seen, err := time.Parse(time.RFC3339Nano, string(rest[:end]))
-	if err != nil || now.Before(seen) || now.Sub(seen) >= sessionSeenInterval {
-		return false
-	}
-	if value.Empty() {
-		return true
-	}
-	encoded, err := json.Marshal(value)
-	if err != nil {
-		return false
-	}
-	// The whole value up to changed_at, so a value that omits a window does
-	// not match a stored one that has it.
-	want := append(append([]byte{','}, encoded[1:len(encoded)-1]...), `,"changed_at":`...)
-	return bytes.HasPrefix(rest[end+1:], want)
 }
 
 func unchangedSession(records []SessionRecord, id string, value SessionValue, now time.Time) bool {

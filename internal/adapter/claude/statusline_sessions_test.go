@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
 var sessionsT0 = time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
@@ -110,29 +108,22 @@ func TestRecordStatuslineSessionKeepsValueHistoryAndThrottlesSeen(t *testing.T) 
 		records[i].Previous == nil || records[i].Previous.SessionValue != a {
 		t.Fatalf("partial value: %+v", records)
 	}
+	// A seen_at after now (the clock went back) is rewritten to now.
+	if err := RecordStatuslineSession(dir, "s3", a, sessionsT0.Add(60*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordStatuslineSession(dir, "s3", a, sessionsT0); err != nil {
+		t.Fatal(err)
+	}
+	records, _ = ReadStatuslineSessions(dir)
+	if i := slices.IndexFunc(records, func(r SessionRecord) bool { return r.SessionID == "s3" }); i < 0 || !records[i].SeenAt.Equal(sessionsT0) {
+		t.Fatalf("future seen_at kept: %+v", records)
+	}
 	data, _ := os.ReadFile(filepath.Join(dir, SessionRecordsFile))
 	for _, banned := range []string{"used", "percent", "transcript", "side-project"} {
 		if strings.Contains(string(data), banned) {
 			t.Fatalf("record carries %q: %s", banned, data)
 		}
-	}
-}
-
-// A repeat of the value within the minute is settled from the file alone,
-// without the lock: another writer holding it does not make the call fail.
-func TestRecordStatuslineSessionRepeatSkipsTheLock(t *testing.T) {
-	dir := t.TempDir()
-	v := SessionValue{1_800_010_000, 1_800_300_000}
-	if err := RecordStatuslineSession(dir, "s1", v, sessionsT0); err != nil {
-		t.Fatal(err)
-	}
-	held, err := lock.Acquire(dir, SessionRecordsFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer held.Release()
-	if err := RecordStatuslineSession(dir, "s1", v, sessionsT0.Add(30*time.Second)); err != nil {
-		t.Fatalf("a repeat waited for the lock: %v", err)
 	}
 }
 

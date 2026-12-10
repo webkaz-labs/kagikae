@@ -286,14 +286,19 @@ func TestStatuslineRecordsOnlyRealHomeSharedSessions(t *testing.T) {
 		name   string
 		env    map[string]string
 		record bool
+		// bare is a callback with a session ID and no rate_limits, which
+		// formats no usage: it advances seen_at of a session already known.
+		bare bool
 	}{
-		{"direct shared", nil, true},
-		{"real-home config dir", map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(home, ".claude")}, true},
-		{"other config dir", map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(home, "code", "side-project", ".claude")}, false},
-		{"relative config dir", map[string]string{"CLAUDE_CONFIG_DIR": ".claude"}, false},
-		{"credential directory", map[string]string{"CLAUDE_SECURESTORAGE_CONFIG_DIR": filepath.Join(home, "store")}, false},
-		{"authentication override", map[string]string{"CLAUDE_CODE_USE_BEDROCK": "1"}, false},
-		{"temporary shared run", map[string]string{constants.EnvKaeClaudeRunAccount: "temporary"}, false},
+		{"direct shared", nil, true, false},
+		{"direct shared without usage", nil, true, true},
+		{"authentication override without usage", map[string]string{"CLAUDE_CODE_USE_BEDROCK": "1"}, false, true},
+		{"real-home config dir", map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(home, ".claude")}, true, false},
+		{"other config dir", map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(home, "code", "side-project", ".claude")}, false, false},
+		{"relative config dir", map[string]string{"CLAUDE_CONFIG_DIR": ".claude"}, false, false},
+		{"credential directory", map[string]string{"CLAUDE_SECURESTORAGE_CONFIG_DIR": filepath.Join(home, "store")}, false, false},
+		{"authentication override", map[string]string{"CLAUDE_CODE_USE_BEDROCK": "1"}, false, false},
+		{"temporary shared run", map[string]string{constants.EnvKaeClaudeRunAccount: "temporary"}, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vars := map[string]string{}
@@ -310,6 +315,21 @@ func TestStatuslineRecordsOnlyRealHomeSharedSessions(t *testing.T) {
 			// Each case starts without records.
 			_ = os.Remove(filepath.Join(p.StateDir, claudeadapter.SessionRecordsFile))
 			input := claudeStatuslineInput("s-1", 1_800_010_000, 1_800_300_000)
+			if tc.bare {
+				earlier := app.Now().Add(-2 * time.Minute)
+				if err := claudeadapter.RecordStatuslineSession(p.StateDir, "s-1", claudeadapter.SessionValue{FiveHourResetsAt: 1_800_010_000, SevenDayResetsAt: 1_800_300_000}, earlier); err != nil {
+					t.Fatal(err)
+				}
+				input = []byte(`{"session_id":"s-1"}`)
+				if _, err := claudeStatusline(context.Background(), p, env, input, app.Now()); err != nil {
+					t.Fatal(err)
+				}
+				records, ok := claudeadapter.ReadStatuslineSessions(p.StateDir)
+				if !ok || len(records) != 1 || records[0].SeenAt.Equal(app.Now().UTC()) != tc.record {
+					t.Fatalf("records %+v (ok %v), want seen_at advanced %v", records, ok, tc.record)
+				}
+				return
+			}
 			if _, err := claudeStatusline(context.Background(), p, env, input, app.Now()); err != nil {
 				t.Fatal(err)
 			}

@@ -92,8 +92,8 @@ type Turn struct {
 
 // CodexThread decides adoption for one loaded thread on the shared daemon.
 // switchAt is taken before the switch writes its first credential store.
-// before and after are probes of the generation that holds the thread; a nil probe had no
-// answer. turns come from that generation.
+// before and after are probes of the generation that holds the thread; a nil
+// probe had no answer. turns come from that generation.
 //
 // A turn proves adoption only when it completed and lies strictly inside two
 // probes of the same generation that both report the target. Same-second

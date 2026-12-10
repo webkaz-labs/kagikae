@@ -3310,12 +3310,14 @@ The store that `relogin_warning_store` names decides whether a row is
 `blocked`. A row without that field uses the saved credential. A
 `managed_login` row is blocked when its managed login's dated
 `latest_expires_at` has passed. Its `credential` and `relogin_by` still
-describe the saved login. The managed login serves `kae run <account>`,
-`kae run --shared-config` and the shared-login aliases. The saved login serves
-`kae use`, `kae use -i`, `kae run -s`, `kae run -i` and bound directories, directly or through the account's credential store that it
-prepares ([ADAPTERS.md](ADAPTERS.md) § Per-account credential store). A stale
-saved login does not block the row, but those routes need a re-login before
-they can use the account. A managed login without a dated observation leaves
+describe the saved login. The managed login serves `kae run claude <account>`,
+`--shared-config` launches and, outside an activated bound directory, the
+shared-login aliases. `kae use` and `kae run -s`, including a profile run,
+apply the saved login itself, so a stale one needs a re-login before they can
+use the account. `kae use -i`, `kae run -i` and bound directories read the
+account's credential store ([ADAPTERS.md](ADAPTERS.md) § Per-account
+credential store), which can hold a newer login than the saved one. A stale
+saved login does not block the row. A managed login without a dated observation leaves
 the decision unknown and does not block the row.
 
 Consumers that also read Codex rollout `rate_limits` can match windows by

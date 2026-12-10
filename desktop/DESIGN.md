@@ -733,7 +733,7 @@ Use the overview summary for stale and expiring saved logins across tools.
 For a Claude account with a recorded managed shared-config login, use the
 shared login's evidence for overview alerts and the launch candidate. Keep the
 saved snapshot's expiry in details. When that snapshot is stale, name in details
-the launch routes that use it and cannot use the account until a re-login.
+the launch routes that apply it and cannot use the account until a re-login.
 When that account is selected in global isolated mode, use its saved expiry
 alerts.
 Open candidates in the overview without changing the current filter or requesting

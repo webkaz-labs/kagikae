@@ -340,8 +340,8 @@ Native chart uses the CLI's projection.
   leaves eligibility unconfirmed.
 - Judge a Claude account whose launches use its selected managed login by that
   login's deadline. Keep an expired saved login's deadline in details and name
-  the launch routes that use the saved login and cannot use the account, such
-  as a switch with `kae use`, until it is signed in again.
+  the launch routes that apply the saved login, such as a switch with
+  `kae use`, as unusable until it is signed in again.
 - Reuse the evidence behind `kae quota pick --explain` in CLI and Overview.
   Return each account's eligibility with the contributing windows,
   limiting window or reason, source, observation time and any evidence-backed

@@ -314,9 +314,9 @@ scopes. Retain saved captures for recovery.
 The acceptance includes the case that a Claude account's saved login has
 expired while its selected managed login remains valid, as observed on
 2026-12-11: a saved login that expired on 2026-12-09 beside a managed login
-valid until 2027-01-04. Before convergence,
-the routes that use the saved login (`kae use`, `kae use -i`, `kae run -s`, `kae run -i` and bound directories)
-cannot use that account. Launch candidates follow the managed
+valid until 2027-01-04. Before convergence, `kae use` and `kae run -s`
+apply the expired saved login and cannot use that account; `kae use -i`,
+`kae run -i` and bound directories depend on the account's credential store. Launch candidates follow the managed
 login, and the saved deadline remains in details. After convergence, every
 supported launch, including a switch, uses the managed login.
 Until then, three follow-ups remain open:

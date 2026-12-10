@@ -860,7 +860,7 @@ func TestUseResidentsInJapanese(t *testing.T) {
 	for _, line := range []string{
 		"kae: note: codex: 切替後、管理デーモンを再起動します。",
 		"kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。",
-		"kae: warning: kae run で起動した codex セッションは、shared-login のエイリアス経由のものも含め、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションは、ターンの終了後に終了してください。そのうえで codex --no-daemon resume <session-id> を実行すると、現在有効な codex アカウントで同じ会話を開き直せます。",
+		"kae: warning: kae run で起動した codex セッションは、shared-login のエイリアス経由のものも含め、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションは、ターンが終わってから終了してください。そのうえで codex --no-daemon resume <session-id> を実行し、現在有効な codex アカウントで同じ会話を開き直してください。",
 		"  codex: 管理デーモンを再起動しました",
 	} {
 		if !strings.Contains(stderr, line+"\n") {

@@ -691,7 +691,7 @@ func TestChatGPTAppInJapanese(t *testing.T) {
 	}
 	want := "kae: note: codex: 切替後、管理デーモンを再起動し、ChatGPT アプリの再起動を確認します。\n" +
 		"kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。\n" +
-		"kae: warning: kae run で起動した codex セッションは、shared-login のエイリアス経由のものも含め、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションは、ターンの終了後に終了してください。そのうえで codex --no-daemon resume <session-id> を実行すると、現在有効な codex アカウントで同じ会話を開き直せます。\n" +
+		"kae: warning: kae run で起動した codex セッションは、shared-login のエイリアス経由のものも含め、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションは、ターンが終わってから終了してください。そのうえで codex --no-daemon resume <session-id> を実行し、現在有効な codex アカウントで同じ会話を開き直してください。\n" +
 		"  codex: 管理デーモンと ChatGPT アプリを再起動しました\n"
 	if stderr != want {
 		t.Errorf("stderr =\n%s\nwant\n%s", stderr, want)
@@ -725,7 +725,7 @@ func TestResidentLinesFold(t *testing.T) {
 		jaPlannedBoth   = "kae: note: codex: 切替後、管理デーモンを再起動し、ChatGPT アプリの再起動を確認します（--dry-run のため、実際には行いません）。"
 		jaPlannedDaemon = "kae: note: codex: 切替後、管理デーモンを再起動します（--dry-run のため、実際には行いません）。"
 		jaSession       = "kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。"
-		jaRoutes        = "kae: warning: kae run で起動した codex セッションは、shared-login のエイリアス経由のものも含め、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションは、ターンの終了後に終了してください。そのうえで codex --no-daemon resume <session-id> を実行すると、現在有効な codex アカウントで同じ会話を開き直せます。"
+		jaRoutes        = "kae: warning: kae run で起動した codex セッションは、shared-login のエイリアス経由のものも含め、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションは、ターンが終わってから終了してください。そのうえで codex --no-daemon resume <session-id> を実行し、現在有効な codex アカウントで同じ会話を開き直してください。"
 		jaSessionDry    = "kae: warning: 切替後も、管理デーモンに接続していない既存の codex セッションが前のアカウントを使い続ける場合があります。"
 		jaDeclined      = "kae: warning: codex: ChatGPT アプリは起動したままにします。終了して起動し直すまで、起動時の codex アカウントを使い続けます。"
 		jaClosed        = "kae: note: codex: ChatGPT アプリはもう起動していないため、閉じたままにします。次に起動すると、現在有効な codex アカウントを使います。"

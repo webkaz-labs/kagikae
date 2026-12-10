@@ -834,10 +834,18 @@ func TestManagementRestartChoiceIsScopedToAccountAndOperation(t *testing.T) {
 	if !tt.HasText("Restart completed (CLI report)") || !tt.HasText("Initial daemon check · Target account was not reported") || tt.HasText("Initial daemon check · State not confirmed") {
 		t.Fatal("initial daemon observation was not distinguished from the restart outcome", tt.Texts())
 	}
+	// The daemon entry is upstream's managed daemon of the real Codex home, not a
+	// server kae runs for an account (docs/CONTEXT.md, managed daemon).
+	if !tt.HasText("Codex managed daemon: Restart completed (CLI report)") {
+		t.Fatal("the daemon entry did not name Codex's managed daemon", tt.Texts())
+	}
 	a.Japanese = true
 	tt.Frame()
 	if !tt.HasText("再起動完了（CLI の報告）") || !tt.HasText("常駐処理の初回確認 · 対象アカウントの報告なし") {
 		t.Fatal("Japanese result omitted the timing or meaning of the daemon observation", tt.Texts())
+	}
+	if !tt.HasText("Codex の管理デーモン: 再起動完了（CLI の報告）") {
+		t.Fatal("the Japanese daemon entry did not name Codex's managed daemon", tt.Texts())
 	}
 	a.switchResult.Residents[0] = switchResident{Kind: "daemon", Observed: "matches", Outcome: "none"}
 	tt.Frame()

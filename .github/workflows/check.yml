@@ -80,6 +80,16 @@ jobs:
           GOMODCACHE: ${{ runner.temp }}/docs-selftest-modcache
           GOPROXY: off
 
+      # Runs the docs selftest again under interruption, so it takes the same module
+      # constraints. The Linux bash is newer than macOS's 3.2, which is what the
+      # selftest's SIGINT-behind-a-foreground-child case needs to bite.
+      - name: Tmpwork selftest
+        run: bash scripts/tmpwork-selftest.sh
+        env:
+          GOMODCACHE: ${{ runner.temp }}/tmpwork-selftest-modcache
+          GOPROXY: off
+          LC_ALL: C.UTF-8
+
       # TestSignerCLIStatesSpecLibc with the release workflow's signer CLI
       # (docs/VALIDATION.md § Packslip consumer smoke). The digest is the linux-x64
       # archive's entry in action/release.json at release.yml's Packslip Action

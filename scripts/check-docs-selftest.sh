@@ -51,7 +51,7 @@ if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 
 # shellcheck source=tmpwork.sh
-. "$(dirname "$0")/tmpwork.sh"
+. "$root/scripts/tmpwork.sh"
 tmpwork_init kae-docs-selftest || exit 2
 
 # A fresh copy per case, so a mutation cannot leak into the next.
@@ -75,10 +75,8 @@ fixture() {
   # Only the newest copy is live: each case reassigns `dir` and none reads an earlier one, so
   # keeping every copy would hold one tree (~16 MB) per case, all of it left behind by an
   # interrupted run.
-  for stale in "$work"/*/; do
-    [ -d "$stale" ] || continue
-    chmod -R u+rwx -- "$stale" 2>/dev/null || true
-    rm -rf -- "$stale"
+  for stale in "$work"/*; do
+    if [ -d "$stale" ] && [ ! -L "$stale" ]; then tmpwork_rm "$stale"; fi
   done
   mkdir -p "$dir"
   if ! git ls-files -z | xargs -0 tar -cf - | tar -xf - -C "$dir"; then

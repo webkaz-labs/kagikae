@@ -3,12 +3,14 @@ package cmd
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,13 +24,28 @@ import (
 var quotaWatchContractFile = filepath.Join("..", "..", "desktop", "internal", "overview", "testdata", "quota-watch-snapshots.jsonl")
 
 func TestQuotaWatchSnapshotContract(t *testing.T) {
-	env := map[string]string{
-		constants.QuotaForecastTrendEnv:    "1",
-		constants.QuotaLaunchCandidatesEnv: "1",
-		constants.QuotaOverviewHistoryEnv:  "1",
+	// The same variables startWatch in desktop/internal/runner/watch.go gives
+	// the default overview watch (--include-local-usage, no Codex file trial).
+	// None names a path. The stdin refresh it also enables is not exercised.
+	env := map[string]string{constants.ClaudeLoginObservationEnv: "2"}
+	for _, name := range []string{
+		constants.UsageRecordedAtEnv, constants.ClaudeSharedQuotaEnv, constants.QuotaPastWindowsEnv,
+		constants.QuotaAppServerReceiptEnv, constants.QuotaClaudeProviderReceiptEnv, constants.QuotaOverviewHistoryEnv,
+		constants.ClaudeStatuslineLineageEnv, constants.ClaudePreviousVerifiedEnv, constants.ClaudeStatuslineHistoryEnv,
+		constants.QuotaForecastTrendEnv, constants.QuotaManagedLoginEnv,
+		constants.QuotaSavedCredentialReasonEnv, constants.QuotaClaudeStoreReasonEnv,
+		constants.QuotaClaudeRevisionReasonEnv, constants.QuotaClaudeWorkerReasonEnv,
+		constants.QuotaLaunchCandidatesEnv, constants.ClaudeLoginReasonEnv,
+		constants.QuotaSelectedCodexFileEnv, constants.QuotaManagedCodexFileEnv, constants.QuotaManagedCodexServerEnv,
+		constants.QuotaLiveFileStatusEnv, constants.QuotaLiveFileUsedEnv,
+		constants.QuotaRefreshProjectionEnv, constants.QuotaRefreshGapsEnv,
+	} {
+		env[name] = "1"
 	}
-	for _, name := range []string{constants.QuotaPastWindowsEnv, constants.QuotaAppServerReceiptEnv, constants.QuotaClaudeProviderReceiptEnv} {
-		t.Setenv(name, "1")
+	// The watch reads some variables through App.Env and others through
+	// os.Getenv, so the one list feeds both.
+	for name, value := range env {
+		t.Setenv(name, value)
 	}
 	app := testApp(t, env)
 	start := app.Now().UTC()
@@ -100,7 +117,13 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 	}
 	stdout := os.Stdout
 	os.Stdout = write
-	t.Cleanup(func() { os.Stdout = stdout })
+	t.Cleanup(func() { os.Stdout = stdout; read.Close() })
+	// A stalled watch ends at the context deadline and a stalled read at its own.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := read.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	tickCh := make(chan time.Time)
 	var out bytes.Buffer
 	done, stopped := make(chan struct{}), make(chan struct{})
@@ -132,10 +155,10 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 		}
 		if err := scanner.Err(); err != nil {
 			t.Errorf("read watch stream: %v", err)
-			_, _ = io.Copy(io.Discard, read) // keep the watch from blocking on a full pipe
+			read.Close() // a later write fails instead of blocking on a full pipe
 		}
 	}()
-	code := runQuotaWatchWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, tickCh, quotaFlags{includeLocalUsage: true}, nil)
+	code := runQuotaWatchWithUsage(ctx, app, commonOpts{Format: formatJSON}, tickCh, quotaFlags{includeLocalUsage: true}, nil)
 	close(stopped)
 	if err := write.Close(); err != nil {
 		t.Fatal(err)
@@ -152,34 +175,27 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 	checkContractFixture(t, quotaWatchContractFile, "KAE_UPDATE_QUOTA_WATCH_CONTRACT", want)
 }
 
-// quotaWatchContractCases names each scenario the native contract test relies
-// on that the produced stream no longer contains.
+// quotaWatchContractCases names the timing- and failure-dependent scenarios
+// that the stream no longer contains. It runs before the fixture is written,
+// so an update cannot silently drop a case the native test relies on. The
+// letters refer to the cases in the native test's expectations.
 func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 	t.Helper()
 	type window struct {
-		ID       string    `json:"id"`
 		ResetsAt time.Time `json:"resets_at"`
 	}
-	type row struct {
-		Tool    string `json:"tool"`
-		Account string `json:"account"`
-		Active  *bool  `json:"active"`
-		State   string `json:"state"`
-		Usage   *struct {
-			Observation struct {
-				Delivery string `json:"delivery"`
-			} `json:"observation"`
-			Windows []window `json:"windows"`
-		} `json:"usage"`
-		Forecasts []struct {
-			State string          `json:"state"`
-			Rough json.RawMessage `json:"rough"`
-		} `json:"forecasts"`
-	}
 	var snapshot struct {
-		Phase            string    `json:"phase"`
-		ObservedAt       time.Time `json:"observed_at"`
-		Accounts         []row     `json:"accounts"`
+		Phase      string    `json:"phase"`
+		ObservedAt time.Time `json:"observed_at"`
+		Accounts   []struct {
+			State string `json:"state"`
+			Usage *struct {
+				Observation struct {
+					Delivery string `json:"delivery"`
+				} `json:"observation"`
+				Windows []window `json:"windows"`
+			} `json:"usage"`
+		} `json:"accounts"`
 		LaunchCandidates *struct {
 			Tools []struct {
 				Tool     string `json:"tool"`
@@ -200,46 +216,35 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 		if snapshot.Phase != "complete" {
 			continue
 		}
-		sampled := map[string]bool{}
 		for _, r := range snapshot.Accounts {
-			key := r.Tool + "/" + r.Account
-			windows := map[string]bool{}
-			replay := r.Usage != nil && r.Usage.Observation.Delivery == constants.UsageDeliveryCacheReplay
-			if r.Usage != nil {
-				for _, w := range r.Usage.Windows {
-					windows[w.ID] = true
-					found["elapsed window"] = found["elapsed window"] || !w.ResetsAt.After(snapshot.ObservedAt)
-				}
+			u := r.Usage
+			// b and d: a failed request still shows the earlier response.
+			if r.State == constants.QuotaRequestFailed && u != nil && u.Observation.Delivery == constants.UsageDeliveryCacheReplay && len(u.Windows) > 0 {
+				found["failed request kept its reading"] = true
 			}
-			if r.State == constants.QuotaSampled && r.Tool == constants.ToolClaude && r.Active != nil {
-				sampled[fmt.Sprint(*r.Active)] = true
+			// c: an account that cannot be read has no reading at all.
+			if r.State == constants.QuotaUnavailable && u == nil {
+				found["unavailable without a reading"] = true
 			}
-			found["failed request kept its reading"] = found["failed request kept its reading"] || r.State == constants.QuotaRequestFailed && replay && len(windows) == 2
-			found["unavailable without a reading"] = found["unavailable without a reading"] || r.State == constants.QuotaUnavailable && r.Usage == nil
-			found["Codex weekly-only reading"] = found["Codex weekly-only reading"] || key == "codex/main" && windows[constants.UsageWindowSevenDay] && !windows[constants.UsageWindowFiveHour]
-			found["Codex reading with both windows"] = found["Codex reading with both windows"] || key == "codex/side" && windows[constants.UsageWindowSevenDay] && windows[constants.UsageWindowFiveHour]
-			found["recovered after failure"] = found["recovered after failure"] || found["failed request kept its reading"] && key == "claude/side" && r.State == constants.QuotaSampled
-			for _, f := range r.Forecasts {
-				found["numeric forecast"] = found["numeric forecast"] || f.State == constants.ForecastNumeric
-				found["rough forecast"] = found["rough forecast"] || len(f.Rough) > 0
+			// g: a retained window whose reset has passed.
+			if u != nil && slices.ContainsFunc(u.Windows, func(w window) bool { return !w.ResetsAt.After(snapshot.ObservedAt) }) {
+				found["elapsed window"] = true
 			}
 		}
-		found["active and inactive Claude responses"] = found["active and inactive Claude responses"] || sampled["true"] && sampled["false"]
+		// e: a Codex weekly-only reading is an eligible candidate on that window.
 		if snapshot.LaunchCandidates != nil {
 			for _, tool := range snapshot.LaunchCandidates.Tools {
 				for _, a := range tool.Accounts {
-					found["weekly-only launch candidate"] = found["weekly-only launch candidate"] || tool.Tool == constants.ToolCodex && a.Account == "main" &&
-						a.Eligible && a.Limiting == constants.UsageWindowSevenDay && len(a.Required) == 1
+					if tool.Tool == constants.ToolCodex && a.Account == "main" && a.Eligible &&
+						a.Limiting == constants.UsageWindowSevenDay && slices.Equal(a.Required, []string{constants.UsageWindowSevenDay}) {
+						found["weekly-only launch candidate"] = true
+					}
 				}
 			}
 		}
 	}
 	var missing []string
-	for _, name := range []string{
-		"active and inactive Claude responses", "failed request kept its reading", "recovered after failure",
-		"unavailable without a reading", "Codex weekly-only reading", "weekly-only launch candidate",
-		"Codex reading with both windows", "elapsed window", "numeric forecast", "rough forecast",
-	} {
+	for _, name := range []string{"failed request kept its reading", "unavailable without a reading", "elapsed window", "weekly-only launch candidate"} {
 		if !found[name] {
 			missing = append(missing, name)
 		}

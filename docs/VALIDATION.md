@@ -84,12 +84,13 @@ selftest holds one fixture copy at a time. `smoke-run-selftest.sh` and
 were measured to reclaim it on SIGTERM and SIGINT, and moving them to the helper
 (copying it into their fixtures too) is possible but not done.
 
-`tmpwork-selftest` (in `check`, and in CI, where Linux's newer bash is what
-its SIGINT-behind-a-foreground-child case needs) holds the removal contract. The
-cases that fail on the code before the fix are the unwritable-subtree ones for
-the helper and the wrapper. The plain signal cases and the docs-selftest
-interruptions are guards: bash already ran an EXIT trap on those signals, and
-the interruption cases fail if the signal never reached the run. `SIGKILL`
+`tmpwork-selftest` (in `check` under macOS's bash 3.2, and in CI under Linux's
+newer bash) holds the removal contract. The cases that fail on the code before
+the fix are the unwritable-subtree ones for the helper and the wrapper, and the
+SIGINT-behind-a-foreground-child one for the helper's INT trap. Under bash 3.2
+the plain signal cases and the docs-selftest interruptions are guards: bash
+already ran an EXIT trap on those signals, and the interruption cases fail if
+the signal never reached the run. `SIGKILL`
 leaves the directory behind; no script can handle it, and a script killed alone
 under `with-gotmpdir.sh` is reclaimed by the wrapper.
 

@@ -17,7 +17,6 @@ root=$(cd "$(dirname "$0")/.." && pwd -P)
 work=$(mktemp -d "${temp_parent%/}/kae-smoke-mutations.XXXXXXXX") || exit 2
 export TMPDIR=$work
 trap 'rm -rf "$work"' EXIT
-printf '[env]\nSMOKE_OUTSIDE = "1"\n' > "$work/mise.toml"
 failed=0
 ran=0
 pids=()
@@ -25,11 +24,10 @@ indices=()
 
 fixture() {
   dir=$work/$1
-  mkdir -p "$dir/scripts"
-  cp "$root/go.mod" "$dir/go.mod"
+  mkdir -p "$dir/scripts" || return 2
+  cp "$root/go.mod" "$dir/go.mod" || return 2
   cp "$root/scripts/smoke-env.sh" "$root/scripts/smoke-run.sh" \
-    "$root/scripts/smoke-run-selftest.sh" "$dir/scripts/"
-  git -C "$dir" init -q
+    "$root/scripts/smoke-run-selftest.sh" "$dir/scripts/" || return 2
   printf '%s' "$dir"
 }
 
@@ -59,7 +57,7 @@ mutate() {
     failed-allocation) subst_once "$preamble" ' || { unset kae_smoke_home; return 1; }' '' ;;
     checkout-leak) subst_once "$runner" 'if [ "$status_before" != "$status_after" ]; then' 'if [ "$status_before" = "$status_after" ]; then' ;;
     exclude-leak) subst_once "$runner" 'if [ "$excl_before" != "$excl_after" ]; then' 'if [ "$excl_before" = "$excl_after" ]; then' ;;
-    restore-missing) subst_once "$self" 'else rm -f "$excl"; fi' 'else :; fi' ;;
+    restore-missing) subst_once "$self" 'rm -f "$excl" || exit 2' ':' ;;
     root-escape) subst_once "$runner" '  XDG_DATA_HOME="$safe/.local/share" \' '  XDG_DATA_HOME="$safe/../escape" \' ;;
     driver) subst_once "$runner" '  KAE_CLAUDE_DRIVER=file \' '  KAE_CLAUDE_DRIVER=bogus \' ;;
     ignore-failures) subst_once "$runner" '    if [ "$rc" -ne 0 ]; then' '    if false; then' ;;
@@ -87,7 +85,7 @@ mutate() {
   esac
 }
 
-baseline=$(fixture baseline)
+baseline=$(fixture baseline) || exit 2
 baseline_out=$work/baseline.out
 if ! (cd "$baseline" && bash scripts/smoke-run-selftest.sh > "$baseline_out"); then
   printf 'smoke-run-mutations: unmutated selftest failed\n' >&2
@@ -98,7 +96,10 @@ fi
 run_mutation_case() {
   index=$1 id=$2 guard=$3
   result=$work/result-$index marker=$work/ok-$index
-  dir=$(fixture "m$index")
+  if ! dir=$(fixture "m$index"); then
+    printf 'FAIL  %s (fixture for mutation %s could not be prepared)\n' "$guard" "$id" > "$result"
+    return
+  fi
   if ! mutate "$dir" "$id"; then
     printf 'FAIL  %s (mutation %s could not be applied)\n' "$guard" "$id" > "$result"
     return
@@ -147,7 +148,7 @@ fast|root-escape|a root escaped the sandbox|all 6 roots land inside the sandbox
 fast|many-257|256 failing lines do not wrap to exit 0
 full|checkout-leak|a block touching the checkout is caught
 full|exclude-leak|an append to info/exclude is caught
-full|restore-missing|restore_excl removes a file that did not exist before
+full|restore-missing|the temporary info/exclude is removed before the next block
 full|trailing-temp|trailing TMPDIR separators are normalized in sourced HOME
 full|unowned-preamble|sourced HOME is reclaimed on success and failure without deleting outside files
 full|runner-allocation|allocation failures stop before executing the block

@@ -98,11 +98,9 @@
 # prefix can prevent it. The leak detector below sees the checkout only: writes
 # elsewhere on the machine are not detected. It works by comparing `git status`
 # and info/exclude across the run, so **anything** that touches the checkout
-# meanwhile is reported as a leak — measured, and the conclusion it invites is the
-# wrong one ("this block writes to the checkout"). Your own edits are one source.
-# The other is `scripts/smoke-run-selftest.sh`, which perturbs info/exclude on
-# purpose to prove this detector works, and so therefore does `mise run check`.
-# Run one at a time.
+# meanwhile is reported as a leak, including edits in the current worktree or
+# changes to the shared info/exclude from a linked worktree. The selftest uses
+# its own Git repository for deliberate leaks.
 #
 # There is also **no wall-clock cap**: a block containing a command that blocks
 # stalls this script indefinitely with no diagnostic. Deliberately not added — a

@@ -3827,7 +3827,8 @@ Each entry uses the forecast shape and describes the latest recorded segment.
 `latest_resets_at` records the reset from the final `trend` point, when known.
 Any estimate is anchored to that point. A Claude segment may span
 up to one second across recorded reset deadlines. Use the earliest reported
-deadline when estimating. Gaps, rollover and decreases end the segment.
+deadline when estimating. Gaps, rollover and decreases end the segment, as does
+a change between Codex GET and App Server responses.
 This field is independent from the current reading and its `forecasts`.
 
 Forecasts with projected trend or history can include a `rough` object when

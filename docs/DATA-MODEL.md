@@ -682,8 +682,9 @@ Only `saved_get` can seed a restarted Claude watch's live forecast. SDK and
 older Claude records without a source remain available as history.
 The optional `codex_source` is `app_server` for a verified managed Codex App
 Server response; unmarked Codex samples come from saved-login or file GETs.
-Each kind seeds only a restarted watch's series of the same kind, so one route
-never bridges a gap in the other. The GET revocations above leave App Server
+Each kind seeds only a restarted watch's series of the same kind. A restart
+chain skips the other route's records, so they neither end nor bridge it,
+while its own unusable records still end it. The GET revocations above leave App Server
 samples unchanged: the App Server read checks its login against the capture
 at each response. Records with an unknown `codex_source` are invalid.
 

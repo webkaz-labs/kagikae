@@ -490,6 +490,15 @@ unavailable, use the saved segment and its timestamp. A single reading appears
 as a dot. A saved estimate describes the pace at the observation time. With
 flat usage or too few readings, the view gives the corresponding status. When
 there are no live events, Outlook shows the saved trends separately.
+For a current 5h or 7d window, account details also chart every saved reading of
+that reset period, with the previous period dashed at the same elapsed time.
+Choose Cumulative for usage percent or Pace for the observed rate in percentage
+points per hour, and Last 24h to zoom a 7d chart. Focus the chart and use the
+arrow keys, or point at it, to read one observation's time and rounded value.
+"If the previous period repeats" shows when usage would reach 100%, or where the
+previous readings end, if this period follows the previous one; it is not a
+forecast. Gaps, decreases and source changes are not joined.
+`kae quota history --account <tool>/<account> --json` gives the same report.
 
 Add `--quota-local-only` to use local records and the saved CLI cache for quota
 updates. The app runs `kae quota watch --local-only --json --refresh-stdin`
@@ -1195,6 +1204,11 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 保存済みの実測を記録時刻と一緒に表示します。記録が1件なら点で示します。
 保存済みの予測は観測時点の目安です。横ばい、または実測不足の枠にはその状態を表示します。
 現在の上限到達や予測がない場合は、「上限の見通し」にも保存済みの推移を表示します。
+現在の 5h と 7d の枠では、そのリセット期間の保存済みの実測をすべてグラフにし、前回の期間を同じ経過時間に破線で重ねます。
+「累積」は使用率、「ペース」は1時間あたりの増加（ポイント/時）を示し、7d は「直近24時間」に拡大できます。
+グラフにフォーカスして矢印キーを使うか、ポインタを合わせると、1件の実測の時刻と値を正確に表示します。
+「前回と同じ使い方なら」は、今回が前回と同じように進んだ場合に 100% に達する時間帯、または前回の観測が終わる時点の使用率を示します。予測ではありません。
+間隔の空き、減少、取得経路の変化はつなげません。同じ内容は `kae quota history --account <tool>/<account> --json` で確認できます。
 
 `--quota-local-only` を追加すると、端末内の記録と CLI のキャッシュから利用枠を表示します。
 常駐時は `kae quota watch --local-only --json --refresh-stdin` を使います。最初の結果が届いた

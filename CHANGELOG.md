@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Native account details chart every saved reading of the current 5h or 7d
+  reset period with the previous period dashed at the same elapsed time, in
+  Cumulative and Pace (percentage points per hour) views. Seven-day charts
+  offer the last 24 hours, and arrow keys or the pointer show one reading's
+  exact time and value. "If the previous period repeats" gives the interval in
+  which usage would reach 100%, or the usage where the previous readings end.
+  Gaps, decreases and readings from another capture, reset or source are not
+  joined. `kae quota history --account <tool>/<account> --json` provides the
+  same report.
+
 - The Overview re-login panel of the selected global Codex account reviews the
   ordinary login, saves its browser approval with application pending, and
   discards that approval explicitly. `--browser-login discard:<id>` removes

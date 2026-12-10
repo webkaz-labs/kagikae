@@ -339,6 +339,7 @@ _kae() {
         COMPREPLY=( $(compgen -W "` + constants.ReloginPrepare + " " + constants.ReloginApply + " " + constants.ReloginDiscard + `" -- "$cur") )
         ;;
       quota:--tool|quota:-tool) COMPREPLY=( $(compgen -W "claude codex" -- "$cur") ) ;;
+      quota:--account|quota:-account) COMPREPLY=( $(compgen -W "$(kae __complete quota-accounts)" -- "$cur") ) ;;
     esac
     return
   fi
@@ -576,6 +577,7 @@ _kae() {
         ;;
       relogin:--browser-login|relogin:-browser-login) compadd -- ` + constants.ReloginPrepare + " " + constants.ReloginApply + " " + constants.ReloginDiscard + ` ;;
       quota:--tool|quota:-tool) compadd -- claude codex ;;
+      quota:--account|quota:-account) compadd -- ${(f)"$(kae __complete quota-accounts)"} ;;
     esac
     return
   fi
@@ -815,6 +817,8 @@ function __kae_complete
         if test "$cmd" = relogin; and test $watch -eq 1; return; end
         if test "$cmd" = quota; and contains -- $tokens[$n] --tool -tool
             printf '%s\n' claude codex
+        else if test "$cmd" = quota; and contains -- $tokens[$n] --account -account
+            kae __complete quota-accounts
         else if test "$cmd" = relogin; and contains -- $tokens[$n] --automatic -automatic
             printf '%s\n' status enable disable
         else if test "$cmd" = relogin; and contains -- $tokens[$n] --browser-login -browser-login

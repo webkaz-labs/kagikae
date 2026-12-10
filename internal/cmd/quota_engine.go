@@ -176,12 +176,18 @@ func newQuotaCollector(app *App) *quotaCollector {
 func newQuotaCollectorWithHistory(app *App, history []quotaHistorySample) *quotaCollector {
 	canSeed := map[toolAccount]bool{}
 	appServerSeed := map[toolAccount]bool{}
-	for _, sample := range history {
-		key := toolAccount{sample.Tool, sample.Account}
-		if sample.CodexSource == "" {
-			canSeed[key] = true
-		} else if sample.canSeedCodexAppServer() {
-			appServerSeed[key] = true
+	if len(history) > 0 {
+		cutoff := app.Now().Add(-quotaHistoryRetention)
+		for _, sample := range history {
+			if sample.At.Before(cutoff) {
+				continue
+			}
+			key := toolAccount{sample.Tool, sample.Account}
+			if sample.CodexSource == "" {
+				canSeed[key] = true
+			} else if sample.canSeedCodexAppServer() {
+				appServerSeed[key] = true
+			}
 		}
 	}
 	return &quotaCollector{

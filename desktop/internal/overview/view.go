@@ -245,6 +245,7 @@ func (a *App) accountDrawer(c *ui.Context, background OverviewBackground, now ti
 		if c.KeyDown(ui.KeyTab) && !panel.FocusWithin() {
 			a.cancelAccountDetailChecks()
 			a.detailOpen = false
+			return
 		}
 		headingFill := t.SurfaceHover
 		if !c.Preferences().HighContrast {

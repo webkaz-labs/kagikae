@@ -114,6 +114,11 @@ type App struct {
 	officialQuotaRun                 runner.ReadRun
 	officialQuotaPresented           func() bool
 	officialQuotaCheck               *officialQuotaCheck
+	quotaPeriod                      *quotaPeriodFetch
+	quotaPeriodView                  int
+	quotaPeriodRange                 int
+	// quotaPeriodPoint is the chosen observation per window of the period chart.
+	quotaPeriodPoint                 map[string]time.Time
 	officialQuotaDone                chan struct{}
 	Project                          string
 	pinAccount                       string
@@ -250,6 +255,7 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 
 func (a *App) Close() {
 	a.closed = true
+	a.cancelQuotaPeriod()
 	for _, renewal := range []*automaticRenewal{&a.automaticRenewal, &a.claudeRenewal} {
 		if request := renewal.request; request != nil {
 			request.cancel()
@@ -342,7 +348,7 @@ func (a *App) reconcile() {
 			return
 		}
 	}
-	a.cancelSavedAuthCheck()
+	a.cancelAccountDetailChecks()
 	a.detailOpen = false
 	a.selected = ""
 	if len(rows) > 0 {

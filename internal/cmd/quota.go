@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | claude [--json] | list --tool TOOL --json | pick --tool TOOL --json [--explain] | history [--json] | clear [--yes|--dry-run] [--json]"
+	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | claude [--json] | list --tool TOOL --json | pick --tool TOOL --json [--explain] | history [--json] | history --account TOOL/ACCOUNT --json | clear [--yes|--dry-run] [--json]"
 	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
 )
 
@@ -33,7 +33,7 @@ func (e quotaHistoryRevocationError) Unwrap() error { return e.error }
 func CmdQuota(ctx context.Context, args []string) int {
 	for i := 0; i+1 < len(args); i++ {
 		switch args[i] {
-		case "--config", "-config", "--format", "-format", "--tool", "-tool":
+		case "--config", "-config", "--format", "-format", "--tool", "-tool", "--account", "-account":
 			i++
 		case "--codex-shared-file", "-codex-shared-file":
 			if strings.HasPrefix(args[i+1], "-") {
@@ -42,7 +42,7 @@ func CmdQuota(ctx context.Context, args []string) int {
 			i++
 		}
 	}
-	flags, positional := splitArgs(args, "--codex-shared-file", "--tool")
+	flags, positional := splitArgs(args, "--codex-shared-file", "--tool", "--account")
 	clear := len(positional) == 1 && positional[0] == "clear"
 	var mode quotaFlags
 	var extraFlags *flag.FlagSet
@@ -56,9 +56,11 @@ func CmdQuota(ctx context.Context, args []string) int {
 	if len(positional) != 1 || !slices.Contains([]string{"watch", "codex", "claude", "list", "pick", "history", "clear"}, positional[0]) {
 		return usageLine(quotaSynopsis)
 	}
-	var includeGiven, localGiven, refreshGiven, liveGiven, sharedGiven, fullInventoryGiven, toolGiven, explainGiven bool
+	var includeGiven, localGiven, refreshGiven, liveGiven, sharedGiven, fullInventoryGiven, toolGiven, explainGiven, accountGiven bool
 	extraFlags.Visit(func(f *flag.Flag) {
 		switch f.Name {
+		case "account":
+			accountGiven = true
 		case "codex-live-file":
 			liveGiven = true
 		case "codex-shared-file":
@@ -77,6 +79,17 @@ func CmdQuota(ctx context.Context, args []string) int {
 			toolGiven = true
 		}
 	})
+	if accountGiven {
+		if positional[0] != "history" {
+			return usageError("--account is only valid for quota history")
+		}
+		if !validQuotaHistoryTarget(mode.account) {
+			return usageError("--account requires TOOL/ACCOUNT with tool claude or codex")
+		}
+		if opts.Format != formatJSON {
+			return usageError("quota history --account requires --json")
+		}
+	}
 	if includeGiven && positional[0] != "watch" {
 		return usageError("--include-local-usage is only valid for quota watch")
 	}
@@ -162,6 +175,9 @@ func CmdQuota(ctx context.Context, args []string) int {
 			return runLocalQuotaWatch(ctx, app, opts, ticker.C, refresh)
 		}
 		return runQuotaWatchWithUsage(ctx, app, opts, nil, mode, refresh)
+	}
+	if accountGiven {
+		return runQuotaAccountHistory(app, opts, mode.account)
 	}
 	return runQuotaHistory(app, opts, clear)
 }

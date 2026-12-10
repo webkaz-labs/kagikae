@@ -36,6 +36,7 @@ import (
 //   - companion-knobs <id> — the named companion's knob names (its Spec)
 //   - profiles         — config profile names
 //   - accounts [<tool>]— captured account names, optionally scoped to one tool
+//   - quota-accounts   — claude and codex accounts as TOOL/ACCOUNT (quota history --account)
 //   - preservations <restore|rm> — preserved record IDs (metadata only)
 //   - valued-flags <command> — flags whose following word is a value
 //   - flags <command>  — a command's flags (--name / -n), from the same
@@ -139,6 +140,18 @@ func runComplete(app *App, args []string) int {
 		printCompletionLines(ids)
 	case "profiles":
 		printCompletionLines(app.Config.ProfileNames())
+	case "quota-accounts":
+		var targets []string
+		for _, tool := range []string{constants.ToolClaude, constants.ToolCodex} {
+			names, err := completionAccountNames(app, tool)
+			if err != nil {
+				return constants.ExitError
+			}
+			for _, name := range names {
+				targets = append(targets, tool+"/"+name)
+			}
+		}
+		printCompletionLines(targets)
 	case "accounts":
 		tool := ""
 		if len(args) > 1 {

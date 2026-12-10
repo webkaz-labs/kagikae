@@ -440,7 +440,7 @@ func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountI
 				}
 				projectListingQuotaForecasts(items, finalCache, history.Samples, now)
 			}
-			history.prune(now)
+			history.prune(now, false)
 			if opts.trend {
 				projected = overviewQuotaHistory(history.Samples, now)
 			}

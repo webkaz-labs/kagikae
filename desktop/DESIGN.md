@@ -1120,6 +1120,39 @@ Outlook shows saved segments under their own heading. This display is available
 during startup and in local-only
 mode. A gap, reset discontinuity or consumption decrease separates segments.
 
+Account details add a reset-period chart for a current 5h or 7d window. The
+app runs `kae quota history --account <tool>/<account> --json` only for the
+open detail and again after a new reading. A result attaches only to the same
+account, capture generation, window and reset, within Claude's one-second
+tolerance. The horizontal domain is the whole period, from reset minus its
+length to the reset; a 7d chart also offers the last 24 hours, clipped to the
+period. Compact Full period/Last 24h and Cumulative/Pace segmented controls
+above the charts keep their choice while the app runs; the range control
+appears only with a 7d chart. Cumulative plots each observation on a fixed
+0–100% scale with the dotted even-use guide, so headroom stays readable. Pace
+plots each adjacent pair's increase divided by its elapsed time, in percentage
+points per hour, as a step across that interval. Its scale rounds the highest
+current or previous pace up to 1, 2 or 5 times a power of ten. The current
+period is solid; the previous period is dashed and placed at the same elapsed
+time, not the same calendar time. A line under the chart names its dates;
+without previous evidence neither the line nor the dashed series appears.
+Lines stay within the CLI's segments. A single-point segment is a dot, and a
+ring marks where a gap, decrease or source change restarts the line, because a
+long range can draw the break less than a pixel wide. Pace omits the
+disconnected interval. Vertical ticks mark each elapsed day, or every six hours
+in the 24-hour view. Axis labels give the unit, the view start and the reset.
+The chart is focusable: Left, Right, Home and End, or pointing, select a current
+reading. The readout under the chart and the chart's accessible value give its
+time and percentage with up to two decimal places, or in Pace the interval's rate; the newest reading
+is the default. The chart's accessible label and tooltip give the shown range,
+its reading count and first and last usage, the whole period's breaks, omitted earlier readings, the
+previous period and the highest pace. "If the previous period repeats" (「前回と
+同じ使い方なら」) states the CLI's crossing interval, or the projected usage where
+the previous readings end; it is text only, changes no estimate or pick, and
+disappears once its starting reading is fifteen minutes old. The
+chart has no live-trend point limit and appears only in account details, so
+overview rows keep their height.
+
 The detail identifies a missing 5h or 7d window when a fresh Codex reading includes
 the other standard window and still has a current period to display. Check the
 window IDs supplied by the CLI before filtering expired periods in the view.

@@ -70,6 +70,7 @@ type quotaFlags struct {
 	fullInventory     bool
 	tool              string
 	explain           bool
+	account           string
 }
 
 func registerStatuslineFlags(fs *flag.FlagSet, diagnose *bool) {
@@ -85,6 +86,7 @@ func registerQuotaFlags(fs *flag.FlagSet, f *quotaFlags) {
 	fs.BoolVar(&f.localOnly, "local-only", false, "watch local or cached readings without provider requests or persistence")
 	fs.BoolVar(&f.refreshStdin, "refresh-stdin", false, "trigger a read-only JSON watch snapshot on a newline from a pipe")
 	fs.StringVar(&f.tool, "tool", "", "subscription tool for quota list or pick (claude or codex)")
+	fs.StringVar(&f.account, "account", "", "TOOL/ACCOUNT whose current and previous quota periods quota history reports")
 }
 
 func registerLsFlags(fs *flag.FlagSet, f *lsFlags) {

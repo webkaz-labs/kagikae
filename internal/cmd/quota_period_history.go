@@ -1,0 +1,293 @@
+package cmd
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+// quotaPeriodMaxPoints bounds one reset period. A seven-day period sampled
+// every five minutes has 2016 observations.
+const quotaPeriodMaxPoints = 2048
+
+// quotaAccountHistory is the account-scoped report of kae quota history
+// --account. Native account details draw the same report.
+type quotaAccountHistory struct {
+	SchemaVersion   int                 `json:"schema_version"`
+	Tool            string              `json:"tool"`
+	Account         string              `json:"account"`
+	EvaluatedAt     time.Time           `json:"evaluated_at"`
+	QuotaGeneration string              `json:"quota_generation,omitempty"`
+	Periods         []quotaPeriodWindow `json:"periods"`
+}
+
+// quotaPeriodWindow holds one standard window's current reset period, the
+// immediately preceding one and the scenario that repeats the preceding one.
+type quotaPeriodWindow struct {
+	ID                string                 `json:"id"`
+	Minutes           int                    `json:"minutes"`
+	Current           quotaPeriodRecord      `json:"current"`
+	Previous          *quotaPeriodRecord     `json:"previous,omitempty"`
+	IfPreviousRepeats *quotaPreviousScenario `json:"if_previous_period_repeats,omitempty"`
+}
+
+// quotaPeriodRecord is every retained observation of one reset period. A
+// segment ends at a gap, a decrease, a source change or an observation with
+// another reset, so a consumer never joins unobserved or incompatible data.
+type quotaPeriodRecord struct {
+	ResetsAt  time.Time            `json:"resets_at"`
+	Truncated bool                 `json:"truncated,omitempty"`
+	Segments  []quotaPeriodSegment `json:"segments"`
+	points    int
+}
+
+type quotaPeriodSegment struct {
+	Source string                     `json:"source,omitempty"`
+	Points []usagelimit.ForecastPoint `json:"points"`
+}
+
+// quotaPreviousScenario adds the preceding period's later observed increments
+// to the latest current observation at the same elapsed period time. It is a
+// conditional reference, not a forecast.
+type quotaPreviousScenario struct {
+	AnchorAt          time.Time `json:"anchor_at"`
+	AnchorUsedPercent float64   `json:"anchor_used_percent"`
+	LimitAfter        time.Time `json:"limit_after,omitzero"`
+	LimitBy           time.Time `json:"limit_by,omitzero"`
+	ThroughAt         time.Time `json:"through_at,omitzero"`
+	ThroughUsed       *float64  `json:"through_used_percent,omitempty"`
+}
+
+// quotaPeriodSource names the route that observed a sample. Observations of
+// different routes are never joined or compared.
+func (s quotaHistorySample) quotaPeriodSource() string {
+	if s.Tool == constants.ToolCodex {
+		return s.CodexSource
+	}
+	return s.ClaudeSource
+}
+
+func runQuotaAccountHistory(app *App, opts commonOpts, target string) int {
+	tool, name, _ := strings.Cut(target, "/")
+	report, err := app.quotaAccountHistory(tool, name)
+	if err != nil {
+		return finish(opts, err)
+	}
+	return encodeJSON(report)
+}
+
+// quotaAccountHistory reads the account's registration and stored history
+// only: no saved login, usage cache or provider request.
+func (app *App) quotaAccountHistory(tool, name string) (quotaAccountHistory, error) {
+	report := quotaAccountHistory{SchemaVersion: constants.SchemaVersion, Tool: tool, Account: name, Periods: []quotaPeriodWindow{}}
+	acc, found, err := account.Load(app.Paths.AccountDir(tool, name))
+	if err != nil {
+		return report, err
+	}
+	if !found || acc.Tool != tool || acc.Name != name {
+		return report, errf(constants.ExitNotFound, "account %s/%s is not captured", tool, name)
+	}
+	history, err := loadQuotaHistory(app.quotaHistoryFile())
+	if err != nil {
+		return report, err
+	}
+	report.EvaluatedAt = app.Now().UTC()
+	if acc.CapturedAt.IsZero() || acc.CapturedAt.After(report.EvaluatedAt) {
+		return report, nil
+	}
+	history.prune(report.EvaluatedAt, true)
+	report.QuotaGeneration = accountGeneration(acc.CapturedAt)
+	report.Periods = quotaPeriodWindows(history.Samples, toolAccount{tool, name}, report.QuotaGeneration, report.EvaluatedAt)
+	return report, nil
+}
+
+func validQuotaHistoryTarget(target string) bool {
+	tool, name, ok := strings.Cut(target, "/")
+	return ok && (tool == constants.ToolClaude || tool == constants.ToolCodex) && config.ValidFileName(name)
+}
+
+// quotaPeriodWindows projects each standard window's newest reset period and
+// the preceding one for one account's capture generation. A window whose
+// newest observation has no reset is omitted.
+func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generation string, now time.Time) []quotaPeriodWindow {
+	windows := []quotaPeriodWindow{}
+	capturedAt, err := time.Parse(time.RFC3339Nano, generation)
+	if err != nil || capturedAt.IsZero() || capturedAt.After(now) {
+		return windows
+	}
+	var tolerance time.Duration // Native's attachment uses the same tolerance
+	if key.tool == constants.ToolClaude {
+		tolerance = time.Second
+	}
+	for _, window := range quotaPickWindows {
+		var points []quotaHistorySample
+		for _, s := range samples {
+			if s.Tool == key.tool && s.Account == key.account && s.AccountGeneration == generation && s.Window.ID == window.id &&
+				(s.Window.Minutes == 0 || s.Window.Minutes == window.minutes) && !s.At.Before(capturedAt) && !s.At.After(now) {
+				points = append(points, s)
+			}
+		}
+		if len(points) == 0 {
+			continue
+		}
+		slices.SortStableFunc(points, func(a, b quotaHistorySample) int { return a.At.Compare(b.At) })
+		latest := points[len(points)-1].At
+		firstLatest := slices.IndexFunc(points, func(s quotaHistorySample) bool { return s.At.Equal(latest) })
+		reset := points[firstLatest].Window.ResetsAt
+		if reset.IsZero() {
+			continue
+		}
+		length := time.Duration(window.minutes) * time.Minute
+		sortQuotaPeriodPoints(points, reset, tolerance)
+		current := quotaPeriodRecordFor(points, reset, length, tolerance)
+		if current.points == 0 {
+			continue
+		}
+		period := quotaPeriodWindow{ID: window.id, Minutes: window.minutes, Current: current}
+		var previousReset time.Time
+		for _, s := range points {
+			if r := s.Window.ResetsAt; !r.IsZero() && !r.After(reset.Add(-length+tolerance)) && r.After(previousReset) {
+				previousReset = r
+			}
+		}
+		if !previousReset.IsZero() {
+			sortQuotaPeriodPoints(points, previousReset, tolerance)
+			if previous := quotaPeriodRecordFor(points, previousReset, length, tolerance); previous.points != 0 {
+				period.Previous = &previous
+				period.IfPreviousRepeats = previousPeriodScenario(current, previous, length, now)
+			}
+		}
+		windows = append(windows, period)
+	}
+	return windows
+}
+
+// sortQuotaPeriodPoints orders points by time and, at one time, puts an
+// observation of reset before one of another reset, so the history file's
+// order cannot break a segment.
+func sortQuotaPeriodPoints(points []quotaHistorySample, reset time.Time, tolerance time.Duration) {
+	rank := func(s quotaHistorySample) int {
+		if delta := s.Window.ResetsAt.Sub(reset); delta >= -tolerance && delta <= tolerance {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(points, func(a, b quotaHistorySample) int {
+		if c := a.At.Compare(b.At); c != 0 {
+			return c
+		}
+		return rank(a) - rank(b)
+	})
+}
+
+// quotaPeriodRecordFor collects the observations of the period ending at
+// reset from points sorted by time.
+func quotaPeriodRecordFor(points []quotaHistorySample, reset time.Time, length, tolerance time.Duration) quotaPeriodRecord {
+	record := quotaPeriodRecord{ResetsAt: reset.UTC(), Segments: []quotaPeriodSegment{}}
+	start := reset.Add(-length - tolerance)
+	sameReset := func(s quotaHistorySample) bool {
+		delta := s.Window.ResetsAt.Sub(reset)
+		return delta >= -tolerance && delta <= tolerance
+	}
+	var segment *quotaPeriodSegment
+	var last time.Time
+	broken := false
+	for _, s := range points {
+		if s.At.Before(start) || !s.At.Before(reset) {
+			continue
+		}
+		if !sameReset(s) {
+			// An observation of another reset at an included time hides no interval.
+			broken = broken || segment == nil || s.At.After(last)
+			continue
+		}
+		if segment != nil && !s.At.After(last) {
+			continue // a repeated observation time keeps the first
+		}
+		point := usagelimit.ForecastPoint{ObservedAt: s.At.UTC(), UsedPercent: s.Window.UsedPercent}
+		source := s.quotaPeriodSource()
+		if segment == nil || broken || segment.Source != source || point.ObservedAt.Sub(last) > quotaForecastMaxGap ||
+			point.UsedPercent < segment.Points[len(segment.Points)-1].UsedPercent {
+			record.Segments = append(record.Segments, quotaPeriodSegment{Source: source})
+			segment = &record.Segments[len(record.Segments)-1]
+		}
+		broken = false
+		segment.Points = append(segment.Points, point)
+		last = point.ObservedAt
+		record.points++
+	}
+	for record.points > quotaPeriodMaxPoints {
+		record.Truncated = true
+		first := &record.Segments[0]
+		drop := min(record.points-quotaPeriodMaxPoints, len(first.Points))
+		record.points -= drop
+		if first.Points = first.Points[drop:]; len(first.Points) == 0 {
+			record.Segments = record.Segments[1:]
+		}
+	}
+	return record
+}
+
+// previousPeriodScenario anchors at the latest fresh current observation and
+// follows the previous period's same-source segment from the same elapsed
+// time. It stops at the segment's end, the current reset, a crossing of 100%
+// or the previous period's first 100% observation.
+func previousPeriodScenario(current, previous quotaPeriodRecord, length time.Duration, now time.Time) *quotaPreviousScenario {
+	lastSegment := current.Segments[len(current.Segments)-1]
+	anchor := lastSegment.Points[len(lastSegment.Points)-1]
+	if anchor.UsedPercent >= 100 || now.Sub(anchor.ObservedAt) >= usagelimit.ForecastMaxAge {
+		return nil
+	}
+	currentStart := current.ResetsAt.Add(-length)
+	previousStart := previous.ResetsAt.Add(-length)
+	elapsed := anchor.ObservedAt.Sub(currentStart)
+	for _, segment := range previous.Segments {
+		if segment.Source != lastSegment.Source {
+			continue
+		}
+		points := segment.Points
+		for i := 0; i+1 < len(points); i++ {
+			from, to := points[i].ObservedAt.Sub(previousStart), points[i+1].ObservedAt.Sub(previousStart)
+			if elapsed < from || elapsed > to || points[i].UsedPercent >= 100 {
+				continue
+			}
+			// The previous usage at the anchor's elapsed time, within an observed bracket.
+			fraction := float64(elapsed-from) / float64(to-from)
+			base := points[i].UsedPercent + fraction*(points[i+1].UsedPercent-points[i].UsedPercent)
+			if base >= 100 {
+				return nil // the previous period was already at its limit
+			}
+			scenario := &quotaPreviousScenario{AnchorAt: anchor.ObservedAt, AnchorUsedPercent: anchor.UsedPercent}
+			lastAt, lastUsed := anchor.ObservedAt, anchor.UsedPercent
+			for _, point := range points[i+1:] {
+				at := currentStart.Add(point.ObservedAt.Sub(previousStart))
+				if !at.Before(current.ResetsAt) {
+					break
+				}
+				if !at.After(lastAt) {
+					continue
+				}
+				used := anchor.UsedPercent + point.UsedPercent - base
+				if used >= 100 {
+					scenario.LimitAfter, scenario.LimitBy = lastAt, at
+					return scenario
+				}
+				lastAt, lastUsed = at, used
+				if point.UsedPercent >= 100 {
+					break
+				}
+			}
+			if !lastAt.After(anchor.ObservedAt) {
+				return nil
+			}
+			scenario.ThroughAt, scenario.ThroughUsed = lastAt, &lastUsed
+			return scenario
+		}
+	}
+	return nil
+}

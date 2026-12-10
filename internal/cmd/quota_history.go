@@ -28,11 +28,14 @@ type quotaHistory struct {
 }
 
 const (
-	quotaHistoryByteLimit = 16 << 20
-	quotaHistoryRetention = 7 * 24 * time.Hour
+	quotaHistoryByteLimit          = 16 << 20
+	quotaHistoryRetention          = 7 * 24 * time.Hour
+	quotaWeeklyComparisonRetention = 2 * quotaHistoryRetention
 )
 
 const quotaHistoryTooLarge = "quota history exceeds the size limit"
+
+var errQuotaHistoryTooLarge = l10n.Errorf(quotaHistoryTooLarge)
 
 func (app *App) quotaHistoryFile() string {
 	return filepath.Join(app.Paths.StateDir, "quota", "history.json")
@@ -41,7 +44,7 @@ func (app *App) quotaHistoryFile() string {
 func readQuotaHistory(path string, now time.Time) (quotaHistory, error) {
 	h, err := loadQuotaHistory(path)
 	if err == nil {
-		h.prune(now)
+		h.prune(now, false)
 	}
 	return h, err
 }
@@ -85,12 +88,23 @@ func loadQuotaHistory(path string) (quotaHistory, error) {
 	return h, nil
 }
 
-func (h *quotaHistory) prune(now time.Time) {
+func (h *quotaHistory) prune(now time.Time, keepPreviousWeek bool) {
+	cutoff := now.Add(-quotaHistoryRetention)
+	comparisonCutoff := now.Add(-quotaWeeklyComparisonRetention)
 	kept := make([]quotaHistorySample, 0, len(h.Samples))
 	for _, sample := range h.Samples {
-		if !sample.At.Before(now.Add(-quotaHistoryRetention)) && !sample.At.After(now) {
-			kept = append(kept, sample)
+		if sample.At.After(now) {
+			continue
 		}
+		if sample.At.Before(cutoff) {
+			w := sample.Window
+			if !keepPreviousWeek || w.ID != constants.UsageWindowSevenDay || sample.AccountGeneration == "" ||
+				sample.At.Before(comparisonCutoff) || !w.ResetsAt.After(cutoff) || !w.ResetsAt.Before(now) ||
+				sample.At.Before(w.ResetsAt.Add(-quotaHistoryRetention)) {
+				continue
+			}
+		}
+		kept = append(kept, sample)
 	}
 	h.Samples = kept
 }
@@ -112,7 +126,16 @@ func (h *quotaHistory) revokeSeed(key toolAccount, generation string) bool {
 
 func writeQuotaHistory(path string, h *quotaHistory, now time.Time) error {
 	// Later revocations must consult the same retained records we write here.
-	h.prune(now)
+	h.prune(now, true)
+	err := commitQuotaHistory(path, *h)
+	if err != errQuotaHistoryTooLarge {
+		return err
+	}
+	before := len(h.Samples)
+	h.prune(now, false)
+	if len(h.Samples) == before {
+		return err
+	}
 	return commitQuotaHistory(path, *h)
 }
 
@@ -130,7 +153,7 @@ func commitQuotaHistory(path string, h quotaHistory) error {
 		return l10n.Errorf("cannot write quota history")
 	}
 	if len(data) > quotaHistoryByteLimit {
-		return l10n.Errorf(quotaHistoryTooLarge)
+		return errQuotaHistoryTooLarge
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {

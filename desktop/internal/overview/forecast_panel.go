@@ -149,6 +149,7 @@ func (a *App) openForecastEstimate(event string) {
 }
 
 func (a *App) returnToForecast() {
+	a.cancelAccountDetailChecks()
 	a.forecastRevealKey = a.forecastDetail.event
 	a.forecastDetail = forecastDetailRoute{}
 }

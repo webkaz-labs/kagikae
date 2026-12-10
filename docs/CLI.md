@@ -105,6 +105,7 @@ kae statusline claude --diagnose [--json]  # explain local Claude launch attribu
 kae quota list --tool <claude|codex> --json # list account quota from saved and local readings
 kae quota pick --tool <claude|codex> --json [--explain] # recommend one account from available quota
 kae quota history [--json]           # read seven days of usage samples
+kae quota history --account <claude|codex>/<account> --json # current and previous reset periods of one account
 kae quota clear [--dry-run] [--yes] [--json] # preview deletion, or delete with --yes after stopping
 kae preservation list [--json]       # list preserved credential records
 kae preservation restore <id>        # put a preserved credential back in its original store
@@ -3837,6 +3838,10 @@ deadline when estimating. Gaps, rollover and decreases end the segment, as does
 a change between Codex GET and App Server responses.
 This field is independent from the current reading and its `forecasts`.
 
+The account-scoped period report is `kae quota history --account`
+(§ kae quota Semantics). It does not change history, forecasts or the live
+trend's twelve-point limit.
+
 Forecasts with projected trend or history can include a `rough` object when
 the primary state is `insufficient_history` or `unstable` and the validated
 endpoints show increasing consumption over at least five minutes. The object
@@ -3962,6 +3967,47 @@ marker and Claude records without a verified saved-login GET source.
 Invalid or oversize history is rejected with
 a safe error; the 16 MiB capacity bound can stop collection before seven days
 fill for a sufficiently large account set.
+
+`kae quota history --account <claude|codex>/<account> --json` reports one
+registered account's reset periods for account details; Native reads the same
+report. It reads the account's registration and quota history only: no saved
+login, usage cache or provider request. `--account` is valid only for
+`history`, requires `--json`, and takes a tool and a valid account name;
+otherwise the command is usage error `64`. An account that is not captured is
+`not_found`. The unscoped `quota history --json` keeps its ordinary shape.
+
+The report has `schema_version`, `tool`, `account`, `evaluated_at`,
+`quota_generation` and `periods`. `periods` is empty and the generation absent
+when the capture time is unknown or in the future. For each standard window
+whose newest observation in the registered capture generation has a known
+reset, an entry has `id`, `minutes`, `current` and, when observed,
+`previous` and `if_previous_period_repeats`. `current` holds every retained
+observation of the newest reset period; `previous` holds the newest earlier
+period of the same window and generation, which ends no later than the current
+period starts. Each period has `resets_at`, `segments` and `truncated: true`
+when it keeps only its newest 2048 points. Each segment has `source` (the
+route that observed it, such as `claude_source`; absent when the route has no
+marker) and chronological `points` of `observed_at` and `used_percent`. A
+segment ends at a gap of more than twenty minutes, a decrease, a source change,
+or an observation with another reset (more than one second apart for Claude).
+An observation of another reset at an included observation's time does not end
+a segment. A decrease stays visible as the first point of the next segment. A
+repeated observation time keeps the first point. Consumers must not join
+segments. How much of the previous period remains depends on history retention.
+
+`if_previous_period_repeats` is a conditional reference, not a forecast or
+pick input. It starts from the newest current observation when it is less than
+fifteen minutes old and below 100%, as `anchor_at` and
+`anchor_used_percent`. The previous period must have two observations of the
+same source in one segment around the same elapsed period time; usage there is
+interpolated. Later observed increases of that segment are added to the
+anchor, aligned by elapsed time, until the segment ends, the previous period
+first reaches 100%, or the current reset. When the sum reaches 100%,
+`limit_after` and `limit_by` give the observed interval that contains the
+crossing. Otherwise `through_at` and `through_used_percent` give the
+projected usage at the last supported point; this does not claim that the
+reset comes first. The field is absent when any condition fails. It claims no
+calibrated accuracy and changes no forecast or recommendation.
 
 To stop collection, interrupt/terminate watch and wait for it to exit. Then
 `kae quota clear --yes [--json]` removes its history file and reports
@@ -4120,6 +4166,8 @@ words that name places (`kae __complete place-targets`: no `account`).
 `kae env <TAB>` → `set`/`unset`/`list`, then — after `set` or `unset` only — a
 tool and that tool's accounts, since `env list` takes no arguments and offering
 one would suggest a word the command rejects. `kae backup <TAB>` → `list`.
+`kae quota history --account <TAB>` → captured Claude and Codex accounts as
+`<tool>/<account>` (`kae __complete quota-accounts`).
 Positions are computed after excluding flags and the values consumed by the
 command's registered valued flags. Thus `kae env --config /p set <TAB>` still
 completes tools, and `kae use -i claude <TAB>` completes claude's accounts.
@@ -4129,7 +4177,7 @@ When the current word starts with `-`, the command's **flag names** are
 completed (`kae add --<TAB>` → `--no-login` / `--restore`; `kae run -<TAB>` →
 `-s` / `-i` / `--env` / `-P`).
 
-`kae __complete <commands|tools|ls-targets|place-targets|companions|companion-knobs <id>|profiles|accounts [<tool>]|flags <command>|valued-flags <command>>`
+`kae __complete <commands|tools|ls-targets|place-targets|companions|companion-knobs <id>|profiles|accounts [<tool>]|quota-accounts|preservations <restore|rm>|flags <command>|valued-flags <command>>`
 is read-only, takes no locks, prints one candidate per line, and is
 intentionally hidden from `kae help`. The `flags` kind lists a command's flags from the same
 per-command registrars the parser uses. `valued-flags` reads their arity and

@@ -66,6 +66,7 @@ func (a *App) restoreOfficialQuotaFocus() {
 func (a *App) cancelAccountDetailChecks() {
 	a.cancelSavedAuthCheck()
 	a.cancelOfficialQuotaCheck()
+	a.cancelQuotaPeriod()
 }
 
 func (a *App) checkOfficialClaudeQuota() {

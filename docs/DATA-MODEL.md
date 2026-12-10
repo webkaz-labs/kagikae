@@ -703,9 +703,15 @@ current clock; they only need to have been future when observed. Invalid content
 is not echoed in errors. `quota history --json` still uses normal report JSON
 formatting; compact storage does not change that output contract.
 
-Scheduled history writes prune observations older than seven days and observations
-after the current client clock. A generation-marker revocation preserves the
-existing observations. The history command reports observations in the pruned range.
+Scheduled history writes prune observations after the current client clock and
+ordinarily retain seven days. For previous-period comparison, they retain
+attributed weekly observations in the preceding period while its reset lies
+within the last seven days, up to fourteen days from the observation. When
+the added records would exceed the history byte limit, the write keeps just
+the ordinary seven-day records. A generation-marker revocation removes
+eligibility for the extension. The
+ordinary history command and current forecast eligibility retain the
+seven-day horizon.
 When watch starts and the file contains an observation ahead of a new response,
 that record prevents the same account and window from seeding a forecast.
 Collection must be running to prune stored observations. The quota directory
@@ -734,7 +740,9 @@ replacement and quota-window resets begin a fresh series. Cache replays add no
 samples, and local statusline files supply display data. Request-scope comparison remains in memory; the
 persisted generation marker stores no identity or credential material. The
 common estimator's conditions and unavailable states are in [CLI.md](CLI.md)
-§ Conditional forecasts.
+§ Conditional forecasts. `kae quota history --account` (CLI.md § kae quota
+Semantics) reads one account's current and previous reset periods from this
+file and adds no samples.
 
 ## Backups
 

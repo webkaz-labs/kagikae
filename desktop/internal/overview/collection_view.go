@@ -195,6 +195,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 			}
 		}
 	}
+	a.quotaPeriodCharts(c, row, current, now)
 	a.quotaHistoryDetails(c, row, now, current)
 	if row.QuotaState == "" {
 		return

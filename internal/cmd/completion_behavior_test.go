@@ -36,6 +36,9 @@ func TestValuedFlagBackend(t *testing.T) {
 			t.Fatalf("%s missing %s", command, flag)
 		}
 	}
+	if !slices.Contains(valuedFlagCompletions("quota"), "--account") {
+		t.Fatal("quota missing --account")
+	}
 	code, out := captureStdout(t, func() int { return CmdComplete(t.Context(), []string{"flags", "relogin"}) })
 	if code != constants.ExitOK || !slices.Contains(strings.Fields(out), "--device-code") ||
 		slices.Contains(valuedFlagCompletions("relogin"), "--device-code") {
@@ -53,6 +56,8 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 		want  []string
 	}{
 		{"relogin-targeted-tools", []string{"relogin", "--dry-run", ""}, []string{"claude", "codex"}},
+		{"quota-account-value", []string{"quota", "history", "--account", ""}, []string{"claude/main", "codex/side"}},
+		{"quota-account-consumed", []string{"quota", "history", "--account", "claude/main", ""}, nil},
 		{"relogin-targeted-account", []string{"relogin", "--dry-run", "claude", ""}, []string{"main", "side"}},
 		{"relogin-targeted-bool-value", []string{"relogin", "--dry-run=1", "claude", ""}, []string{"main", "side"}},
 		{"relogin-targeted-bool-false", []string{"relogin", "--dry-run", "--dry-run=0", "claude", "main", "--scope", ""}, []string{"directory", "global", "shared-config"}},
@@ -197,6 +202,7 @@ func runCompletionCase(t *testing.T, bin, shell string, words, want []string, so
  place-targets) printf '%s\n' pin repo kae claude codex ;;
  preservations) printf '%s\n' 0123456789abcdef0123456789abcdef ;;
  profiles) printf '%s\n' main ;;
+ quota-accounts) printf '%s\n' claude/main codex/side ;;
  accounts)
    case "$3" in
    claude) printf '%s\n' main side ;;

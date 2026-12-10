@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,12 +30,12 @@ const (
 )
 
 var (
-	browserLoginVersions = [...]string{"2.1.330", "2.1.332"}
-	errBrowserLogin      = l10n.Errorf("Claude browser login could not be verified")
+	errBrowserLogin = l10n.Errorf("Claude browser login could not be verified")
 	// ErrBrowserLoginCleanup means the disposable file store could not be cleared.
 	ErrBrowserLoginCleanup = l10n.Errorf("Claude temporary browser login could not be removed")
 	// ErrBrowserLoginVersion distinguishes upstream incompatibility from approval failure.
-	ErrBrowserLoginVersion = l10n.Errorf("browser login verification requires Claude Code %s", l10n.List(browserLoginVersions[:]))
+	ErrBrowserLoginVersion = l10n.Errorf("browser login verification requires Claude Code %d.%d.%d or later",
+		minimumClaudeRelease[0], minimumClaudeRelease[1], minimumClaudeRelease[2])
 )
 
 // BrowserLoginIdentity describes the freshly authenticated account.
@@ -130,8 +129,8 @@ func checkClaudeBrowserVersion(ctx context.Context, binary, work string, child [
 		if err != nil || len(version) == 256 {
 			return errBrowserLogin
 		}
-		release, isClaude := strings.CutSuffix(strings.TrimSpace(string(version)), " (Claude Code)")
-		versionMismatch = !isClaude || !slices.Contains(browserLoginVersions[:], release)
+		release, isClaude := claudeVersionRelease(string(version))
+		versionMismatch = !isClaude || !supportsClaudeRelease(release)
 		return nil
 	})
 	if err != nil {

@@ -507,7 +507,7 @@ var jaErrors = map[string]string{
 	"the Codex login was applied, but its prepared copy could not be removed":                                "Codex 認証は適用されましたが、準備済みのコピーを削除できませんでした",
 	"Codex login was updated, but older preserved copies could not be pruned.":                               "Codex の認証を更新しました。古い保全記録を整理できませんでした。",
 	"the preserved login does not match the registered Codex user and workspace; no credential was restored": "退避した認証が登録済み Codex ユーザーとワークスペースに一致しないため、復元しませんでした",
-	"browser login verification requires Claude Code %s":                                                     "ブラウザーログインの確認には Claude Code %s が必要です",
+	"browser login verification requires Claude Code %d.%d.%d or later":                                      "ブラウザーログインの確認には Claude Code %d.%d.%d 以降が必要です",
 	"browser login verification requires macOS":                                                              "ブラウザーでのログイン確認には macOS が必要です",
 	"could not verify the saved Codex credential":                                                            "保存済みの Codex 認証を確認できませんでした",
 	"could not complete the isolated Codex browser verification":                                             "一時環境での Codex ブラウザーログイン確認を完了できませんでした",

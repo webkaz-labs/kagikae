@@ -2729,7 +2729,7 @@ On macOS, run `kae relogin claude <account> --scope shared-config` to select an
 official Claude Code login for that account's shared-config launches. If there
 is no browser mapping and no dedicated profile, the named command prepares
 one before opening the official login. Approve the login in the selected
-profile. Claude Code 2.1.330 and 2.1.332 are
+profile. Claude Code 2.1.339 or later is
 supported for this flow. Kae checks first-party subscription status, the exact
 private configuration directory and its credential location, and the registered
 user and workspace before selecting the new login.
@@ -3116,7 +3116,7 @@ reports `verified`.
 A matching email alone reports `email_matched`. Applying a credential to an
 active store is a separate operation.
 
-The command requires Claude Code 2.1.330 or 2.1.332 and a captured email.
+The command requires Claude Code 2.1.339 or later and a captured email.
 An unsupported version emits reason `browser_version_unsupported` in JSON. Kae
 resolves a mise shim to the installed executable before isolating the login.
 `--verify-browser` cannot be combined with `--dry-run` or `--scope`.

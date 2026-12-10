@@ -190,7 +190,8 @@ func checkNativeRenewalVersion(ctx context.Context, binary, work string, child [
 			return errBrowserLogin
 		}
 		version, err := io.ReadAll(io.LimitReader(out, 128))
-		if err != nil || strings.TrimSpace(string(version)) != "2.1.332 (Claude Code)" {
+		release, isClaude := claudeVersionRelease(string(version))
+		if err != nil || !isClaude || !supportsClaudeRelease(release) {
 			return errBrowserLogin
 		}
 		return nil

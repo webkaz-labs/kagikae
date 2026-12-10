@@ -71,7 +71,7 @@ token independently of any refresh token or saved re-login deadline. See the
 [watch stream contract](CLI.md#watch-stream).
 
 [Claude browser login verification](CLI.md#claude-browser-login-verification)
-uses the `BROWSER` delegate in Claude Code 2.1.330 and 2.1.332 on macOS.
+uses the `BROWSER` delegate in Claude Code 2.1.339 or later on macOS.
 The child has a
 disposable home and separate `CLAUDE_CONFIG_DIR` and
 `CLAUDE_SECURESTORAGE_CONFIG_DIR` directories. A private `security`
@@ -1756,7 +1756,7 @@ fallbacks. Missing or inconsistent binding evidence stops the comparison
 when kae cannot establish the full set of addresses.
 Kae holds the exclusive native account lease from inspection through fresh
 readback and gives the detached writer guard copies of its leases.
-The transaction requires evidence that stock Claude Code 2.1.332 uses that
+The transaction requires evidence that stock Claude Code 2.1.339 or later uses that
 namespace and a way to verify the replacement grant's user and workspace.
 With that capability and explicit consent, the guarded
 `auth login --claudeai` process tree receives the selected refresh grant
@@ -2122,6 +2122,16 @@ assumption set has gone unchecked for six months. Six, not one or three, because
 the version check already covers the case where something actually changed; this
 one exists for the case where nothing did, and a warning that fires while the
 answer is still right is the kind users learn to scroll past.
+
+**Claude minimum release.** Claude's managed renewal, browser login and
+managed-store quota read accept Claude Code 2.1.339 or later instead of
+exact releases. The confined 2.1.339 trials in
+[ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
+and the [browser opener check](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
+are the evidence for that floor. A later
+release is accepted without its own trial; `upstream_version` above is the
+drift signal for it. Raising the floor needs a confined trial of the new
+release for each of those paths.
 
 The parser takes the leftmost `<major>.<minor>.<patch>` triple of stdout, which
 reads all of the shapes above; `TestParseUpstreamVersion` pins the real outputs so

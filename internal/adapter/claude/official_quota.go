@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -24,13 +23,12 @@ import (
 var (
 	ErrQuotaClientUnavailable  = l10n.Errorf("could not verify the Claude Code executable and version")
 	ErrQuotaVersionUnsupported = l10n.Errorf("Claude quota requires Claude Code %d.%d.%d or later, or one of %s",
-		minimumStoreQuotaVersion[0], minimumStoreQuotaVersion[1], minimumStoreQuotaVersion[2],
+		minimumClaudeRelease[0], minimumClaudeRelease[1], minimumClaudeRelease[2],
 		l10n.List(slices.Concat(officialUsageCommandVersions[:], earlierOfficialSDKQuotaVersions[:])))
 	ErrQuotaLoginUnavailable        = l10n.Errorf("could not confirm a Claude subscription login")
 	quotaRelease                    = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 	officialUsageCommandVersions    = [...]string{"2.1.327", "2.1.330"}
 	earlierOfficialSDKQuotaVersions = [...]string{"2.1.332", "2.1.337"}
-	minimumStoreQuotaVersion        = [...]uint64{2, 1, 339}
 )
 
 // ErrStoreQuotaCredentialFallback reports an entry at a credential path
@@ -55,7 +53,7 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env, work str
 	if err != nil {
 		return nil, err
 	}
-	useSDK := supportsStoreQuotaRelease(release) || slices.Contains(earlierOfficialSDKQuotaVersions[:], release)
+	useSDK := supportsClaudeRelease(release) || slices.Contains(earlierOfficialSDKQuotaVersions[:], release)
 	if !useSDK && !slices.Contains(officialUsageCommandVersions[:], release) {
 		return nil, ErrQuotaVersionUnsupported
 	}
@@ -149,7 +147,7 @@ func (c Claude) ReadStoreQuota(ctx context.Context, env adapter.Env, binary, wor
 	if err != nil {
 		return StoreQuota{}, err
 	}
-	if !supportsStoreQuotaRelease(release) {
+	if !supportsClaudeRelease(release) {
 		return StoreQuota{}, ErrQuotaVersionUnsupported
 	}
 	if !binaryCurrent() {
@@ -190,22 +188,6 @@ func (c Claude) ReadStoreQuota(ctx context.Context, env adapter.Env, binary, wor
 	}
 	result.Windows, result.IdentityDigest = receipt.Windows, receipt.IdentityDigest
 	return result, nil
-}
-
-func supportsStoreQuotaRelease(release string) bool {
-	parts := strings.Split(release, ".")
-	var version [len(minimumStoreQuotaVersion)]uint64
-	if len(parts) != len(version) {
-		return false
-	}
-	for i, part := range parts {
-		number, err := strconv.ParseUint(part, 10, 64)
-		if err != nil {
-			return false
-		}
-		version[i] = number
-	}
-	return slices.Compare(version[:], minimumStoreQuotaVersion[:]) >= 0
 }
 
 type officialQuotaChild struct {

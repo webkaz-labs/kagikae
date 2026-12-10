@@ -94,14 +94,16 @@ func TestVerifyClaudeBrowserLoginRemovesFileStore(t *testing.T) {
 		statusDirectory     string
 		wantErr             error
 	}{
-		{name: "2.1.330", version: "2.1.330 (Claude Code)", mode: "600"},
-		{name: "2.1.332", version: "2.1.332 (Claude Code)", mode: "600"},
-		{name: "cancellation", version: "2.1.330 (Claude Code)", mode: "600", cancel: true, wantErr: errBrowserLogin},
-		{name: "missing subscription", version: "2.1.330 (Claude Code)", mode: "600", missingLogin: true, wantErr: errBrowserLogin},
-		{name: "missing reported config directory", version: "2.1.330 (Claude Code)", mode: "600", statusDirectory: "missing", wantErr: errBrowserLogin},
-		{name: "different reported config directory", version: "2.1.330 (Claude Code)", mode: "600", statusDirectory: "other", wantErr: errBrowserLogin},
-		{name: "unprotected store", version: "2.1.330 (Claude Code)", mode: "644", wantErr: errBrowserLogin},
-		{name: "unsupported version", version: "2.1.999 (Claude Code)", wantErr: ErrBrowserLoginVersion},
+		{name: "2.1.339", version: "2.1.339 (Claude Code)", mode: "600"},
+		{name: "later release", version: "2.2.0 (Claude Code)", mode: "600"},
+		{name: "cancellation", version: "2.1.339 (Claude Code)", mode: "600", cancel: true, wantErr: errBrowserLogin},
+		{name: "missing subscription", version: "2.1.339 (Claude Code)", mode: "600", missingLogin: true, wantErr: errBrowserLogin},
+		{name: "missing reported config directory", version: "2.1.339 (Claude Code)", mode: "600", statusDirectory: "missing", wantErr: errBrowserLogin},
+		{name: "different reported config directory", version: "2.1.339 (Claude Code)", mode: "600", statusDirectory: "other", wantErr: errBrowserLogin},
+		{name: "unprotected store", version: "2.1.339 (Claude Code)", mode: "644", wantErr: errBrowserLogin},
+		{name: "release before the minimum", version: "2.1.338 (Claude Code)", wantErr: ErrBrowserLoginVersion},
+		{name: "earlier verified release", version: "2.1.332 (Claude Code)", wantErr: ErrBrowserLoginVersion},
+		{name: "not a release", version: "2.1 (Claude Code)", wantErr: ErrBrowserLoginVersion},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

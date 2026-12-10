@@ -51,6 +51,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		localStores bool
 	}{
 		{name: "replaces selected item", want: constants.ExitOK, steps: []string{"version", "exchange", "status"}, status: "refreshed"},
+		{name: "later release", want: constants.ExitOK, steps: []string{"version", "exchange", "status"}, status: "refreshed"},
 		{name: "data alias changes after selection", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
 		{name: "canonical legacy grant under alias", want: constants.ExitUnsafeRefused, preview: true},
 		{name: "configured legacy grant under alias", want: constants.ExitUnsafeRefused, preview: true},
@@ -590,12 +591,15 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					if tc.name == "capture FIFO during recheck" {
 						replaceMetadataWithFIFO()
 					}
-					output = "2.1.332 (Claude Code)"
+					output = "2.1.339 (Claude Code)"
+					if tc.name == "later release" {
+						output = "2.2.0 (Claude Code)"
+					}
 					if tc.name == "revoked before reservation" {
 						consented = false
 					}
 					if tc.name == "unverified version" {
-						output = "2.1.330 (Claude Code)"
+						output = "2.1.338 (Claude Code)"
 					}
 					if tc.name == "upstream renewal starts before the exchange" {
 						mustClaudeRenewalMkdir(t, filepath.Join(home, ".oauth_refresh.lock"))

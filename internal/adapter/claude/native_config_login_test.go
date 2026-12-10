@@ -201,7 +201,7 @@ func TestStageNativeConfigLogin(t *testing.T) {
 [ "$USER" = "main" ] || exit 5
 [ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}${CLAUDE_CODE_CUSTOM_OAUTH_URL+x}${ANTHROPIC_API_KEY+x}" ] || exit 6
 case "$*" in
-    --version) printf '%s\n' '` + browserLoginVersions[0] + ` (Claude Code)' ;;
+    --version) printf '%s\n' '2.1.339 (Claude Code)' ;;
     "auth login --claudeai")
         umask 077
         case '` + tc.loginMode + `' in

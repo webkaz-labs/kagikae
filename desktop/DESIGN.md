@@ -862,11 +862,12 @@ Under [CLI-owned quota freshness and reconciliation](../docs/ROADMAP.md#approval
 the CLI also owns reading freshness: the app requests
 [freshness deadlines](../docs/CLI.md#quota-freshness-deadlines) from its
 listing and watch children, compares the current time with them and treats a
-missing deadline as stale. It derives no freshness threshold or evidence time
-itself. The app's own state still holds readings: a switch or account
-confirmation in progress, a starting, stopped or failed collection and a
-replacement read. The listing-after-watch comparison below remains in the app
-until [the watch becomes the only reconciler](../docs/ROADMAP.md#cli-owned-quota-reconciliation).
+missing deadline as stale. It derives no threshold or evidence time for a
+reading's freshness itself. The app's own state still holds readings: a switch
+or account confirmation in progress, a starting, stopped or failed collection
+and a replacement read. The listing-after-watch comparison below and the other
+evidence ages the app still computes are listed as
+[remaining CLI-owned reconciliation](../docs/ROADMAP.md#cli-owned-quota-reconciliation).
 When a listing is already acquiring quota for the same provider, the watch
 keeps available readings while the other provider can refresh.
 A listing delivered after the watch preserves a watch reading with a later

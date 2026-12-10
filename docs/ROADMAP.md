@@ -680,6 +680,29 @@ dark themes, Japanese and English, narrow layouts and keyboard navigation when
 changing the app. Native window acceptance remains separate from headless
 rendering and unit tests.
 
+### CLI-owned quota reconciliation
+
+Remaining work under the
+[2026-12-10 approval](#approval--cli-owned-quota-freshness-and-reconciliation-2026-12-10).
+The CLI publishes [freshness deadlines](CLI.md#quota-freshness-deadlines) for
+usage readings. This entry is done when the app keeps none of the following
+rules and only compares CLI-published fields:
+
+- whether a cached-only listing that arrives after the owned watch keeps the
+  watch reading ([DESIGN](../desktop/DESIGN.md#collection-and-forecasts),
+  `retainEquivalentWatchQuota`). The candidate route makes the watch the only
+  reconciler: while it runs, a listing supplies inventory and authentication
+  and triggers a stdin refresh instead of replacing quota. Changed
+  registrations would show held quota until that refresh arrives;
+- whether an elapsed reset beside a current window keeps a sampled reading
+  current (`readingStale`);
+- the fifteen-minute forecast freshness (`currentQuotaResponse`);
+- the ten-minute age of other evidence (`responseFreshness`): a Claude
+  provider receipt covering the shared Claude reading, the standalone
+  `kae quota claude` result, request-authentication responses in the
+  management and re-login views, and a watch snapshot kept across a later
+  listing.
+
 ### Desktop delivery order
 
 1. Verify the Desktop build, test and local install baseline on the pinned
@@ -1200,20 +1223,6 @@ interaction and acceptance checks.
 
 **承認（2026-12-10）:** 利用枠の鮮度の判定と、複数の取得元の突き合わせは CLI が行い、結果を JSON で出す。Native はその結果を表示するだけにし、同じ判定を自前で持たない。
 
-### CLI-owned quota reconciliation
-
-Under the approval above, the CLI now publishes
-[freshness deadlines](CLI.md#quota-freshness-deadlines). The app still decides:
-
-- whether a cached-only listing that arrives after the owned watch keeps the
-  watch reading ([DESIGN](../desktop/DESIGN.md#collection-and-forecasts),
-  `retainEquivalentWatchQuota`). The candidate route makes the watch the only
-  reconciler: while it runs, a listing supplies inventory and authentication
-  and triggers a stdin refresh instead of replacing quota. Changed
-  registrations would show held quota until that refresh arrives;
-- whether an elapsed reset beside a current window keeps a sampled reading
-  current (`readingStale`);
-- the fifteen-minute forecast freshness (`currentQuotaResponse`).
 
 ### Approval — Codex isolated file quota trial (2026-11-22)
 

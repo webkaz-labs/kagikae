@@ -4866,13 +4866,14 @@ source and cooldown checks.
 ##### Quota freshness deadlines
 
 The CLI owns the freshness of a quota reading. With `KAE_QUOTA_FRESHNESS=1`,
-the listing `usage` object and the watch stream's `usage` object add two UTC
-RFC3339Nano deadlines, and a `statusline_fallback` adds the same pair for its
-own observation:
+the listing `usage` object, the watch stream's `usage` object, the
+`shared_claude_usage` object of listings and watch snapshots, and the
+`kae status --json` tool `usage` add two UTC RFC3339Nano deadlines. A
+`statusline_fallback` adds the same pair for its own observation:
 
 | Field | Meaning |
 |-------|---------|
-| `fresh_until` | Ten minutes after the reading's freshness time. From then on the reading is due for a recheck and is shown as a previous reading. |
+| `fresh_until` | Ten minutes after the reading's freshness time. From then on the reading is due for a recheck, and a window without a future recorded reset is shown as a previous reading. |
 | `display_fresh_until` | When a window with a future recorded reset stops being shown as current. It equals `fresh_until` for an `app_server` reading, a `previous_verified` reading or a replayed App Server receipt, and is one hour after the freshness time otherwise. A window without a recorded reset, or whose reset has passed, uses `fresh_until`. |
 
 The freshness time is `observation.recorded_at` when present and the usage
@@ -4880,6 +4881,8 @@ The freshness time is `observation.recorded_at` when present and the usage
 are omitted when that time is unknown or later than the output time.
 Consumers compare the current time with the deadlines and treat a missing
 deadline as stale; they do not recompute thresholds or choose another time.
+A current time earlier than the emitted `observed_at` of the reading or
+fallback is also stale, because the clock went back after the output.
 The deadlines describe the evidence alone: a consumer's own state, such as a
 switch in progress, can still hold a fresh reading.
 

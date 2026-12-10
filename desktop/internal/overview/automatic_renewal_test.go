@@ -999,6 +999,26 @@ func TestSettingsRenewalActionAlignment(t *testing.T) {
 					}
 				}
 			}
+			a.automaticRenewal.failed, a.claudeRenewal.failed = true, true
+			view.Frame()
+			for _, tc := range []struct {
+				provider string
+				renewal  *automaticRenewal
+			}{{"Claude", &a.claudeRenewal}, {"Codex", &a.automaticRenewal}} {
+				name := fmt.Sprintf(a.text("automaticRenewalActionName"), tc.provider, a.text("automaticRenewalRetry"))
+				button, ok := view.AccessByRole(ui.RoleButton, name)
+				if !ok || button.Disabled || button.Description != name || button.Bounds.W != overviewActionSize || button.Bounds.H != overviewActionSize {
+					t.Fatalf("expected a compact, provider-named retry: %+v", button)
+				}
+				tc.renewal.request = &automaticRenewalRequest{action: "status"}
+				view.Frame()
+				checking, ok := view.AccessByRole(ui.RoleButton, name)
+				tc.renewal.request = nil
+				if !ok || !checking.Disabled || checking.Bounds.X != button.Bounds.X || checking.Bounds.W != button.Bounds.W {
+					t.Fatalf("%s retry while checking: %+v, before: %+v", tc.provider, checking, button)
+				}
+				view.Frame()
+			}
 			if calls.Load() != 0 {
 				t.Fatal("rendering Settings issued a request")
 			}

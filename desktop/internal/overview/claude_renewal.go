@@ -185,10 +185,10 @@ func (a *App) claudeRenewalSettings(c *ui.Context, busy bool) {
 
 func claudeRenewalPrimaryAction(r *automaticRenewal) (action, label string) {
 	switch {
-	case r.request != nil:
-		return "", ""
 	case r.failed:
 		return "status", "automaticRenewalRetry"
+	case r.request != nil:
+		return "", ""
 	case r.report.claudeCleanupPending():
 		return "disable", "claudeRenewalRetryDisable"
 	}
@@ -205,16 +205,21 @@ func claudeRenewalPrimaryAction(r *automaticRenewal) (action, label string) {
 }
 
 func (a *App) claudeRenewalSettingsAction(c *ui.Context, busy bool, action, label string) {
-	key, icon := "settings-claude-renewal-"+action, "key"
+	key := "settings-claude-renewal-" + action
+	run := func() { a.runClaudeRenewalAction(action, &a.managementFocusTarget, key) }
+	if action == "status" {
+		a.renewalSettingsRetry(c, key, "Claude").Disabled(busy || a.claudeRenewal.request != nil).OnClick(run)
+		return
+	}
+	icon := "key"
 	switch {
-	case action == "status" || label == "claudeRenewalRegister":
+	case label == "claudeRenewalRegister":
 		icon = "refresh"
 	case action == "disable":
 		icon = "close"
 	}
 	button := a.renewalButton(c.Key(key), icon, label, "Claude").FocusBind(&a.managementFocusTarget, key).
-		Disabled(busy || action != "status" && a.persistentKaeUnavailable()).HandleInput(ignoreRepeatedActivation).
-		OnClick(func() { a.runClaudeRenewalAction(action, &a.managementFocusTarget, key) })
+		Disabled(busy || a.persistentKaeUnavailable()).HandleInput(ignoreRepeatedActivation).OnClick(run)
 	if action == "enable" {
 		button.Description(a.text("claudeRenewalConsent")).Tooltip(a.text("claudeRenewalConsent"))
 	}

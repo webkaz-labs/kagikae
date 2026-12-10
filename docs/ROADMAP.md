@@ -1899,6 +1899,21 @@ Close this entry by transferring accepted work to the release plan and retaining
 only deferred questions with their reopening conditions; do not leave a second
 implementation backlog here.
 
+### Approval — external conversation resume (2026-12-10)
+
+**Approved (2026-12-10):** kae adds a read that checks whether the destination's
+saved history holds a conversation record by path existence alone, without
+reading contents, and reports it in `kae run --resume --dry-run --json`.
+External callers may resume through both a managed launch and an ordinary
+launch (`kae use -s`, then the upstream resume). Because an ordinary launch
+reaches every conversation on that store, the caller shows that impact and
+stops without an explicit choice. The caller refuses a stop it cannot confirm
+as a usage limit unless a person explicitly states that the conversation
+stopped at its limit.
+
+See [Resume from an external caller](CLI.md#resume-from-an-external-caller) and
+[Resume record lookup](SECURITY.md#resume-record-lookup).
+
 ## Upstream-drift automation — what is left
 
 The response workflow lives in the `upstream-auth-drift` skill. Version/date

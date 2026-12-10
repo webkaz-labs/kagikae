@@ -945,10 +945,67 @@ exits `64` with `error_code` set to `usage`. The `reason` is
 Add `--dry-run --json` to inspect the resume target and route from a registered
 account's snapshot metadata without opening the provider, reading credential
 contents, or preparing the target store. The schema-version-1 object contains
-`ok`, `dry_run`, `tool`, `account`, `route`, `conversation_id` and `no_prompt`.
+`ok`, `dry_run`, `tool`, `account`, `route`, `conversation_id`, `no_prompt`,
+`conversation_store` and `conversation_record`.
 The route is `shared-config` for Claude and `direct` or `terminal-local` for
-Codex. The preview shows the requested route. Session availability, terminal
-compatibility and launch permissions are checked separately when launching.
+Codex. The preview shows the requested route.
+
+`conversation_store` names the saved history the launch would read. `shared`
+is the real home's history, which an ordinary launch of the tool also reads.
+`account` is the account's own shared-config home, used when
+`shared_denylist_extra` keeps that history out of the shared links or the
+home already holds a local copy in place of the link.
+`conversation_record` is `present` when that history holds a record for the
+conversation ID, `absent` when it does not, and `unknown` when the check could
+not finish. The check tests path existence only and opens no record
+([SECURITY.md](SECURITY.md) § Resume record lookup):
+
+| Tool | Record looked for |
+|---|---|
+| `claude` | `projects/<project>/<session-uuid>.jsonl`, where `<project>` is the current directory's project name (§ kae ls Semantics) |
+| `codex` | a `rollout-*-<thread-uuid>.jsonl` file name under `sessions/<year>/<month>/<day>/` |
+
+`present` does not prove that the client can open the record. A Claude
+`absent` covers the current directory only; `claude --resume` can still open a
+unique match in another project directory. Archived Codex threads are not
+looked for. Terminal compatibility and launch permissions are checked
+separately when launching.
+
+#### Resume from an external caller
+
+An external caller, such as an orchestrator, that restarts a stopped
+conversation under another account uses the forms in this section. Kae adds no
+separate command. Kae does not find, end or type into the terminal that holds
+the conversation, and does not decide why the conversation stopped
+([SECURITY.md](SECURITY.md) § Resident processes). The caller owns those steps
+and the confirmation shown before them.
+
+1. Preview with `--dry-run --json` and the same tool, account and
+   conversation ID. Resume only when `conversation_record` is `present`.
+2. The managed launch is the default. From the conversation's working
+   directory, in the same terminal, run one of:
+
+   ```sh
+   kae run --exec --no-prompt --resume <session-uuid> claude <account>
+   kae run --exec --resume <thread-uuid> codex <account>
+   ```
+
+   Add `--terminal-local` for that Codex route. The caller's global account
+   selection and other conversations stay unchanged.
+3. The ordinary launch runs `kae use -s <tool> <account> --json`, then the
+   upstream resume form: `claude --resume <session-uuid>`,
+   `codex resume <thread-uuid>` or `codex --no-daemon resume <thread-uuid>`.
+   The switch changes the login that every other conversation on that store
+   reads, and it leaves global isolated mode (§ kae use Semantics). Kae does not
+   list those conversations. Show that impact in the confirmation and stop
+   unless the ordinary launch was explicitly chosen. The preview's record
+   answer applies to an ordinary launch only when `conversation_store` is
+   `shared`.
+4. The shortcut carries none of the original launch options. Carry them with
+   the explicit child form above, such as `--settings`, `--add-dir` or the
+   Codex sandbox and approval settings. Refuse to resume when an option of the
+   original launch cannot be carried. The shortcut preview still answers the
+   record question for the explicit form, because both read the same history.
 
 ### Codex connection status
 

@@ -1613,6 +1613,27 @@ credential it holds, and a mislabelled token is undetectable afterwards
   launches `$VISUAL`/`$EDITOR`, all with inherited stdio; kae passes no
   secrets on their command lines.
 
+### Resume record lookup
+
+`kae run --resume --dry-run --json` reports whether the destination's saved
+history holds a record of the requested conversation ([CLI.md](CLI.md)
+§ Resume a conversation under another account). This read surface was
+[approved](ROADMAP.md#approval--external-conversation-resume-2026-12-10)
+on 2026-12-10 and is limited to path existence:
+
+- The conversation ID must be a UUID before it forms a path. Codex IDs are
+  lowercased.
+- The history root is the resolved real tool home for `shared`, or the
+  account's shared-config home for `account`. Choosing it takes one `Lstat`
+  of `projects` (Claude) or `sessions` (Codex) in the account's home. The
+  preview creates no directory and takes no lock.
+- Claude: one `Lstat` of `projects/<project>/<session-uuid>.jsonl`.
+- Codex: reads directory entries below `sessions` down to the day directories,
+  whose names must be digits, and matches the file name. It follows no symlink
+  below `sessions`, stops after 100,000 entries and opens no file.
+- Record contents, other file names and paths are never printed. A failed or
+  incomplete check gives `unknown` and does not fail the preview.
+
 ## External Tools
 
 | Tool | Use | Trust boundary |

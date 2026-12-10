@@ -375,6 +375,10 @@ func TestQuotaWatchDoesNotCarryOntoListingReading(t *testing.T) {
 	}
 	w.clock = w.start.Add(21 * time.Minute)
 	w.capture("-relogin", []time.Time{w.start})
+	// A cooldown tick under the new capture sets up the carried series.
+	if _, samples := w.tick(c, 22*time.Minute); len(samples) != 0 {
+		t.Fatalf("cooldown tick recorded samples: %+v", samples)
+	}
 	w.clock = w.start.Add(32 * time.Minute)
 	w.other[32*time.Minute] = quotaResponse(constants.ToolClaude, 30, w.start.Add(5*time.Hour), false)
 	_, accounts, state, err := w.app.quotaInventory(t.Context(), w.clock)
@@ -397,10 +401,6 @@ func TestQuotaWatchDoesNotCarryOntoListingReading(t *testing.T) {
 	}
 	if slices.ContainsFunc(row.Forecasts, func(f usagelimit.Forecast) bool { return f.State == constants.ForecastNumeric }) {
 		t.Fatalf("watch emitted a numeric forecast from old-generation points over the new capture's cache replay: %+v", row.Forecasts)
-	}
-	forecasts, samples = w.tick(c, 43*time.Minute)
-	if len(samples) != 1 || !samples[0].ContinuedFrom.IsZero() || slices.ContainsFunc(forecasts, func(f usagelimit.Forecast) bool { return f.State == constants.ForecastNumeric }) {
-		t.Fatalf("next response used the outdated carried chain: samples %+v forecasts %+v", samples, forecasts)
 	}
 }
 

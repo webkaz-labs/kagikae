@@ -145,7 +145,10 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 		if stErr == nil && st != nil {
 			store = reloginWarningStore(acc.Tool, acc.Name, app.claudeSharedLoginAt(ctx, acc, report.EvaluatedAt), st.Synced)
 			if store == constants.ReloginWarningStoreManaged {
-				managed = app.readClaudeLoginObservation(observationCtx, acc, report.EvaluatedAt).forReport(report.EvaluatedAt, false)
+				managed = app.readClaudeLoginObservation(observationCtx, acc, report.EvaluatedAt)
+				// The check finishes after EvaluatedAt; compare its time with the
+				// clock after the check, as ls and watch do.
+				managed = managed.forReport(app.Now().UTC(), false)
 			}
 		}
 		row := newDecidedQuotaAccountView(acc, view, saved, quotaDecisionCredential(saved, store, managed, report.EvaluatedAt), report.EvaluatedAt)

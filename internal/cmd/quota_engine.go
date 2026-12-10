@@ -906,6 +906,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 					row.UnavailableReason = constants.QuotaClaudeWorkerWaitEnded
 				}
 				if attempted {
+					series.carried = nil
 					cache.markFailedProbe(key, acc.CapturedAt, probeAt)
 				}
 			} else {

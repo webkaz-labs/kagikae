@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"io"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -138,22 +140,24 @@ func TestQuotaWatchCarriesForecastAcrossProvenRelogin(t *testing.T) {
 		name string
 		// The watch reads at 0 and 10 minutes, the re-login is at 15 and the
 		// new capture's first response at 20, unless rejected then.
-		unproven     bool
-		rejectedAt   time.Duration
-		rejectStatus int
-		otherAt10    string        // another body for the watch's 10-minute read
-		elsewhereAt  time.Duration // another process records an elapsed reading
-		elsewhereOld bool          // it reads the replaced capture, before the re-login
-		rotateBefore bool          // the saved credential changes within the first capture
-		project      bool
-		wantFrom     time.Duration // where the recorded continuation begins
-		wantNumeric  bool
+		unproven      bool
+		rejectedAt    time.Duration
+		rejectStatus  int
+		holdCacheLock bool
+		otherAt10     string        // another body for the watch's 10-minute read
+		elsewhereAt   time.Duration // another process records an elapsed reading
+		elsewhereOld  bool          // it reads the replaced capture, before the re-login
+		rotateBefore  bool          // the saved credential changes within the first capture
+		project       bool
+		wantFrom      time.Duration // where the recorded continuation begins
+		wantNumeric   bool
 	}{
 		{name: "proven re-login", wantFrom: 0, wantNumeric: true},
 		{name: "proven re-login projected before the next request", project: true, wantFrom: 0, wantNumeric: true},
 		{name: "unproven re-login", unproven: true, wantFrom: notContinued},
 		{name: "rejected before the first new response", rejectedAt: 20 * time.Minute, wantFrom: notContinued},
 		{name: "request failed before the first new response", rejectedAt: 20 * time.Minute, rejectStatus: http.StatusInternalServerError, wantFrom: notContinued},
+		{name: "request failure could not be cached", rejectedAt: 20 * time.Minute, rejectStatus: http.StatusInternalServerError, holdCacheLock: true, wantFrom: notContinued},
 		{name: "window missing before the re-login", otherAt10: `{"seven_day":{"utilization":5,"resets_at":"2099-01-01T00:00:00Z"}}`, wantFrom: notContinued},
 		{name: "window elapsed before the re-login", otherAt10: elapsedClaudeBody, wantFrom: notContinued},
 		{name: "elapsed reading elsewhere before the re-login", elsewhereAt: 20 * time.Minute, elsewhereOld: true, wantFrom: notContinued},
@@ -214,7 +218,22 @@ func TestQuotaWatchCarriesForecastAcrossProvenRelogin(t *testing.T) {
 				}
 			}
 			if tc.rejectedAt != 0 {
+				var held *lock.Lock
+				if tc.holdCacheLock {
+					cache := w.app.Paths.UsageCacheFile()
+					var err error
+					held, err = lock.Acquire(filepath.Dir(cache), filepath.Base(cache))
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(held.Release)
+				}
 				w.tick(collector, tc.rejectedAt)
+				held.Release()
+				key := toolAccount{constants.ToolClaude, "main"}
+				if !collector.attempts[key].at.Equal(w.start.Add(tc.rejectedAt)) {
+					t.Fatal("the watch did not attempt the failed provider request")
+				}
 				first += 10 * time.Minute
 			}
 			forecasts, samples := w.tick(collector, first)

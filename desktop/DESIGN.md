@@ -1118,6 +1118,8 @@ If the filtered outlook has no events, report unverified reset continuity
 first, then an elapsed estimate from a fresh response, then warmup. Otherwise
 show a common reason when the current windows all report flat usage, unstable
 pace, a reset before the limit or an unknown reset time.
+A period at 0% without a reset has not started. Show its warmup or flat label
+and accept launch advice that counts it as fully remaining.
 At normal text size the account heading spans both period columns. The 5h
 reading uses the left column and the 7d reading uses the right, including
 when only one survives. Larger text stacks the available periods.

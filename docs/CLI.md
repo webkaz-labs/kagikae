@@ -3338,7 +3338,9 @@ freshness. Codex, for example, can store a refresh token with no stated expiry.
 `kae quota pick --tool <claude|codex> --json` emits one schema-version-1 JSON
 object with `tool`, `evaluated_at`, `status` and `selected`. It considers only
 `available` rows with one of each required window, a future reset and positive
-remaining quota for every required window. It ranks accounts by their minimum
+remaining quota for every required window. A window with `used_percent` 0 and
+no `resets_at` has not started. It counts as 100% remaining and sets no
+reset deadline. It ranks accounts by their minimum
 remaining percentage across those windows, highest first, with account name
 breaking ties in ascending order. On success, `status: "selected"` includes the
 account row in `selected` and its `min_remaining_percent`. If there is no eligible
@@ -3415,7 +3417,7 @@ no extra request.
 | `blocked`, `stale`, `unknown`, `unavailable` | The account status above rules out the row. |
 | `invalid_required_window` | A required window appears more than once or has an incompatible duration. |
 | `missing_required_window` | A required window is absent from the projected row, which excludes elapsed windows. |
-| `missing_reset` | A required window has no known reset time. |
+| `missing_reset` | A required window with usage above 0% has no known reset time. |
 | `exhausted` | A required window has zero remaining quota. |
 | `ordinary_usage_denied` | The verified Codex App Server denied included usage for this capture. |
 
@@ -3858,7 +3860,7 @@ or credential read.
   `permission_observed_at`. An eligible
   account includes `valid_until`. Expire the affirmative decision at that
   timestamp, which is the earliest of the observation freshness boundary, its
-  required window resets and any known saved re-login deadline. Timestamps are
+  known required window resets and any known saved re-login deadline. Timestamps are
   UTC RFC3339Nano. The corresponding snapshot account carries the same
   `quota_generation` when known. Consumers match the account and capture
   generation before using its advice.
@@ -4013,7 +4015,9 @@ Each forecast carries `id`, optional `minutes`, `state`, `basis` and
 seconds at estimation time. The rounded ETA must fall strictly before the
 earliest applicable reset. Human wording is conditional: "at this pace, about
 … until the limit". When `used_percent` is 100, the reached state prioritizes
-the reset countdown.
+the reset countdown. A window at 0% without a reset has not started. Its
+forecast follows the other rules instead of `missing_reset` and, without
+usage, is never `numeric`.
 
 | Forecast state | Meaning |
 |----------------|---------|
@@ -4022,7 +4026,7 @@ the reset countdown.
 | `insufficient_history` | Not enough eligible live points/span, including warmup after restart |
 | `flat` | Eligible endpoint usage has no increase |
 | `stale` | Latest point is too old, or the projected crossing has passed without a new point |
-| `missing_reset` | No usable reset deadline |
+| `missing_reset` | No usable reset deadline while usage is above 0% |
 | `reset_continuity_unknown` | Deadlines are discontinuous or the earliest applicable reset has passed |
 | `reset_first` | The applicable reset deadline occurs before or at the projected crossing or the required whole-second ETA |
 | `unstable` | Percentage/rate changes are invalid, decreasing or too uneven |

@@ -2504,7 +2504,9 @@ Claude applies a fifteen-minute cooldown to due browser login attempts for
 the same registered name. The foreground watch starts no Claude process and
 runs no model requests. A Claude row can include `managed_renewal_status:
 "relogin_needed"` when its selected store has a matching pending browser
-attempt. Use it separately from `kae quota watch --local-only`, which remains
+attempt, or when a scheduled renewal found the grant rejected. The latter row
+also carries `managed_renewal_rejected`, as described under
+[Claude shared-config relogin](#claude-shared-config-relogin). Use it separately from `kae quota watch --local-only`, which remains
 read-only. In JSON mode, each check emits one line with `schema_version`,
 `checked_at`, and an `accounts` array. Each row has `tool`, `account`,
 and `status`. Codex rows include `scope: "shared-config"` and report
@@ -2826,36 +2828,44 @@ omit the observation.
 
 `kae relogin claude <account> --renew-managed --dry-run --json` checks whether
 the selected macOS Keychain login is eligible and due. Preview uses local
-reads and can check existing locks. It creates neither lock files nor a
-renewal reservation and starts no Claude process. Replacing `--dry-run` with
-`--yes` confirms one foreground attempt for the named account. Claude and
-Codex consent are separate. Eligible results are `renewal_due`, `not_due`,
-or `refreshed`. Exit 10 with `managed_login_required` means no managed
+reads and can check existing locks. It creates no lock files and starts no
+Claude process. Replacing `--dry-run` with `--yes` confirms one foreground
+attempt for the named account. Claude and Codex consent are separate. A due
+attempt starts Claude Code's own `auth status --json` for the selected login,
+and Claude Code renews it under its own lock; kae never sends the grant itself.
+A login is due within five minutes of access expiry, when Claude Code renews.
+Eligible results are `renewal_due`, `not_due`, or `refreshed`. Exit 3 with
+status `relogin_needed` means the provider rejected the grant and Claude Code
+signed the selected login out. Kae leaves the store as Claude Code wrote it;
+sign in again with `kae relogin claude <account> --scope shared-config`. The
+report's `managed_renewal_rejected` object gives the access expiry
+(`access_expires_at`), the sign-in deadline (`login_ends_at`, when known) and
+the identity digest (`identity_digest`) read before the attempt.
+Exit 10 with `managed_login_required` means no managed
 login is selected for the registered account. Use
 `kae relogin claude <account> --scope shared-config` for initial enrollment.
 Exit 10 with `managed_keychain_unverified` indicates that
 kae could not verify the initial silent lookup of the selected login in the
 ordinary login Keychain.
 `managed_namespace_unverified` indicates missing evidence for the stock
-Claude exchange route or the ability to verify the replacement grant's
+Claude renewal route or the ability to verify the replacement grant's
 user and workspace. Normal builds report this refusal after a verified
 local read of the selected login pending
 [live acceptance](ROADMAP.md#authentication-maintenance).
-An ambiguous attempt reports `managed_refresh_unconfirmed` and its
-reservation blocks another attempt with the same refresh grant for the
-same canonical data directory, even after changing the state or runtime
-directory. A reservation found in a known older state directory also
-blocks the attempt. An apply carries it into the data directory while
-keeping the old entry. Kae refuses an exchange when it cannot verify the
-historical state roots or attribute the relevant credential stores.
+An item that changed in a way kae cannot verify exits 3 with
+`managed_refresh_unconfirmed`. Kae refuses an attempt when it cannot verify
+that no writer that renews without Claude Code's lock can run on the data
+directory, or cannot attribute the relevant credential stores.
 The scheduled worker records each turn in a verified data directory and uses
 that directory and the selected account for the attempt. If the configured
 alias changes to a different directory after the turn is recorded, that
 turn reports `unavailable`.
-The writer guard retains the account lease while writer exit is unconfirmed.
+Kae holds shared leases, so open sessions and new launches for the account
+continue during an attempt. The writer guard keeps Claude Code running for up
+to one minute after kae stops waiting.
 An attempt waits briefly while Claude Code renews the same login itself. If
-that renewal has not finished, a foreground attempt exits 4 and the scheduled
-worker reports `retry_later`
+that renewal has not finished, or Claude Code leaves the login unchanged, a
+foreground attempt exits 4 and the scheduled worker reports `retry_later`
 ([details](ADAPTERS.md#claude-shared-config-launch)).
 
 ### Claude Chrome profile
@@ -5635,7 +5645,10 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   limit, the app's n and an isolated daemon).
 - `upstream_version`: the installed tool's `--version` is a newer **major or
   minor** than the version its adapter's behaviour assumptions were verified
-  against (`VerifiedVersion()`). A patch bump is silent by design, an older
+  against (`VerifiedVersion()`). A patch bump is silent by design, except that
+  Claude Code also warns when it is newer than the release its renewal, browser
+  login and managed-store quota paths were trialed on (docs/ADAPTERS.md "Verified
+  Upstream Versions"); the release is still accepted. An older
   installed version is fine, and an unparseable or failing `--version` is skipped
   rather than warned about. It exists because kae's structure guards only catch
   layout changes: a behaviour-only upstream change passes all of them and breaks

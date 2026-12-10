@@ -1754,20 +1754,32 @@ uses its recorded config directory as the credential base. Each service
 is derived from the exact spelling. Kae also checks the corresponding file
 fallbacks. Missing or inconsistent binding evidence stops the comparison
 when kae cannot establish the full set of addresses.
-Kae holds the exclusive native account lease from inspection through fresh
-readback and gives the detached writer guard copies of its leases. Once the
-exchange starts, the guard lets it run for up to one minute, the age after
-which Claude Code abandons a renewal lock, even when kae stops waiting or
-exits, because the provider may already have rotated the grant. Other
-leased writers still stop with their caller.
-The transaction requires evidence that stock Claude Code 2.1.339 or later uses that
-namespace and a way to verify the replacement grant's user and workspace.
-With that capability and explicit consent, the guarded
-`auth login --claudeai` process tree receives the selected refresh grant
-and its scopes in its environment. Kae verifies that the same item holds
-a replacement pair with a later access expiry. The grant and local
-identity must both match the registration, and a fresh
-`auth status --json` must accept the store.
+Kae does not exchange the grant itself. A due renewal starts stock Claude
+Code 2.1.339 or later as `auth status --json` for the selected configuration
+directory, and that client renews under its own `.oauth_refresh.lock`, as it
+does at any launch within about five minutes of access expiry
+([confined 2.1.339 trial](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)).
+Kae therefore treats a grant as due only within five minutes of access expiry.
+The child's environment names the selected directory as `CLAUDE_CONFIG_DIR`
+and carries no token. Its JSON must report that directory, because the client
+also writes its account cache to `.claude.json` there.
+Before starting it, kae requires the independent-grant comparison above and
+evidence that no writer that renews without that lock can run on this data
+root: older kae builds that exchanged a grant directly, and the Claude Code
+releases they launched. Without that evidence the attempt is unavailable.
+Kae holds shared runtime, account and native leases, so open managed sessions
+and launches continue, and gives the detached writer guard copies of them.
+Once the client starts, the guard lets it run for up to one minute, the age
+after which Claude Code abandons a renewal lock, even when kae stops waiting or
+exits. Kae stops waiting when the client exits or the attempt's time ends, then
+reads the item. A replacement pair with a later access expiry, whose grant and
+local identity still match the registration, reports `refreshed`. An
+unchanged item, or a client still running, reports retry-later. When the
+provider rejects the grant, Claude Code empties the stored token pair; kae then
+reports `relogin_needed` without writing the store, leaves the new sign-in to
+the browser path, and records the access expiry, sign-in deadline and identity
+digest it read before starting the client. Any other change reports
+`managed_refresh_unconfirmed`.
 Before it reads the grant, a non-preview renewal waits up to 5 seconds
 while Claude Code's `.oauth_refresh.lock` or its `.owner` record in the
 selected configuration directory exists and was touched within the last
@@ -1776,23 +1788,15 @@ Unlike the quota reader, which treats either entry as pending at any age,
 renewal applies that age so an owner record left by an abnormal exit cannot
 block it indefinitely.
 Kae never takes or removes either entry. A grant that another client
-extended meanwhile is then not due. A lock still held after the wait, or
-one that appears before the reservation, reports retry-later without a
-reservation. One that appears after the reservation but before the exchange
-also reports retry-later: the attempt sent no grant, so it removes its own
-reservation first and keeps it only when that removal fails, reporting
-`managed_refresh_unconfirmed`. The refresh-grant `auth login` neither takes
-that lock nor waits for it (static reading of 2.1.332 and 2.1.337, and a
-[confined 2.1.339 trial](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)),
-so a client renewal that starts after the last check is not excluded.
-The candidate refuses a file fallback. Its durable reservation follows the
-[canonical data root](DATA-MODEL.md#directory-layout-xdg) and survives
-ambiguous exchange outcomes.
-The internal scheduled watch checks Claude consent for the named account at dispatch,
-before reservation and again before the official exchange. It uses the
-same transaction and reports the managed-store outcome separately from
-the saved login's expiry estimate. If consent is withdrawn after reservation,
-the exchange is skipped and the reservation is retained.
+extended meanwhile is then not due. A lock still held after the wait reports
+retry-later.
+The candidate refuses a file fallback.
+The internal scheduled watch checks Claude consent for the named account at
+dispatch and again before starting the client. It uses the same transaction
+and reports the managed-store outcome separately from the saved login's expiry
+estimate.
+An unreleased development build reserved exchanged grants as
+`claude-renewal-<digest>` entries in the data directory; kae no longer reads them.
 
 The launcher links existing `settings.json`,
 `settings.local.json`, `CLAUDE.md`, `keybindings.json`, `projects`, `sessions`,
@@ -2110,7 +2114,8 @@ Each adapter declares, via the `Adapter` method `VerifiedVersion()`, the upstrea
 release its behaviour assumptions were last verified against. `kae doctor`
 compares the installed `<binary> --version` against it and warns
 (`upstream_version`) when the installed tool is a newer **major or minor**; a
-patch bump is silent.
+patch bump is silent, except for the Claude trial release described under
+**Claude minimum release** below.
 
 This table is **machine-checked**: `TestVerifiedVersionsMatchTheDocs` parses it
 and fails when a cell disagrees with the adapter, so the lockstep below cannot be
@@ -2144,9 +2149,10 @@ exact releases. The confined 2.1.339 trials in
 [ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
 and the [browser opener check](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
 are the evidence for that floor. A later release is accepted without its own
-trial. `upstream_version` stays silent on patch releases and Claude Code
-advances by patch, so a later 2.1.x release has no drift signal besides the
-`VerifiedOn` age. Raising the floor needs a confined trial of the new
+trial. Because Claude Code advances by patch, `kae doctor` also warns
+(`upstream_version`) when the installed Claude Code is newer than that trial
+release, patch releases included. The warning neither refuses the release nor
+changes the exit code. Raising the floor needs a confined trial of the new
 release for each of those paths.
 
 **cursor is deliberately exempt.** Its date version parses as a triple, so the

@@ -104,10 +104,11 @@ The caller keeps it in memory and reports fixed errors without the path,
 item address, or payload. An ACL denial or ambiguous route stops the read.
 The reader verifies the modern database format before a legacy search can
 trigger automatic migration. The local reader leaves the ACL intact.
-Managed renewal requires evidence for Claude Code's exchange namespace and
-evidence tying the replacement grant to the registered user and workspace.
-Cached identity and official sign-in status provide additional checks.
-Normal builds withhold the exchange pending both forms of evidence. The
+Managed renewal requires evidence for the Keychain namespace Claude Code
+renews in and evidence tying the replacement grant to the registered user and
+workspace. Cached identity and official sign-in status provide additional
+checks. Kae never passes the grant to a process: Claude Code renews its own
+item. Normal builds withhold the renewal pending both forms of evidence. The
 intended release binary must be verified under its existing signing and
 notarization conditions. The native calls are synchronous, so a Go context
 deadline can prevent the next action but cannot interrupt a call in progress.
@@ -846,12 +847,10 @@ launched with older binaries before using the same managed store from a
 different runtime root. Direct Claude processes and server-managed routing
 changes are outside that coordination.
 
-The managed Claude renewal reservation belongs to the same canonical data
-root as the native lease. Changing the state or runtime root leaves a
-reservation effective. Before exchanging an old grant, kae needs a
-complete inventory of state roots used by the previous reservation format
-and confirmation that older writers have stopped. A suspect legacy entry
-blocks the exchange and remains available for inspection.
+Managed Claude renewal relies on Claude Code's own renewal lock and holds only
+shared kae leases. Before starting the client, kae needs confirmation that no
+writer that renews without that lock, such as an older kae build with the
+direct refresh-grant exchange, can run on the data root.
 
 The internal Claude scheduler requires a verified maintenance boundary
 before advancing the private account cursor. It publishes the turn under
@@ -860,7 +859,7 @@ account into renewal. Under the native account lease, the worker checks
 ownership and the selected generation before accessing credentials and
 revalidates the selection through dispatch and readback. It checks consent
 and that the configured alias still reaches the same root before opening
-renewal locks and again before reserving or exchanging the grant. Manual
+renewal locks and again before starting Claude Code. Manual
 previews and the foreground watch leave the cursor untouched.
 
 Original-store preservation for a bound directory uses the pin and preservation

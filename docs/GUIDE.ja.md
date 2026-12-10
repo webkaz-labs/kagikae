@@ -1027,25 +1027,33 @@ Claude Code 2.1.318 以降では、期限が判明している Claude のサブ�
 
 macOS では `kae relogin claude <account> --renew-managed --dry-run --json` で、
 選択中の管理対象の認証がリフレッシュの条件を満たし、期限が近いか確認できます。
-プレビューは読み取り専用で、ロックファイルや予約を作成せず、Claude を起動しません。
+プレビューは読み取り専用で、ロックファイルを作成せず、Claude を起動しません。
 `--dry-run` を `--yes` に置き換えると、指定したアカウントのリフレッシュをその場で1回承認します。
-Claude と Codex の承認は別です。条件を満たした場合は `renewal_due`、`not_due`、
-または `refreshed` を表示します。`managed_login_required` は共有実行用ログインの未登録を示します。
+Claude と Codex の承認は別です。期限が近い場合、kae は選択中の認証に対して Claude Code 自身の
+`auth status --json` を起動し、Claude Code が自分のロックを取ってリフレッシュします。
+kae がリフレッシュトークンを送ることはありません。期限が近いとは、Claude Code がリフレッシュする
+アクセストークンの失効 5 分前以降を指します。条件を満たした場合は `renewal_due`、`not_due`、
+または `refreshed` を表示します。終了コード 3 と状態 `relogin_needed` は、提供元が認証を拒否し、
+Claude Code が選択中の認証をログアウト状態にしたことを示します。kae は Claude Code が書いた
+状態のまま認証ストアに触れません。`kae relogin claude <account> --scope shared-config` で
+再ログインしてください。結果の `managed_renewal_rejected` には、実行前に読み取った
+アクセストークンの期限（`access_expires_at`）、分かる場合はサインインの期限（`login_ends_at`）、
+識別子のダイジェスト（`identity_digest`）が入ります。
+`managed_login_required` は共有実行用ログインの未登録を示します。
 初回は `kae relogin claude <account> --scope shared-config` で登録できます。
 選択中の認証を通常のログインキーチェーンから確認画面なしで
 読み取れるか最初の検索で確認できない場合は `managed_keychain_unverified` を返します。Claude Code が
 リフレッシュに使う保存先や、更新後の認証情報からユーザーとワークスペースを確認する手段が
 確立していない場合は `managed_namespace_unverified` を返します。
 実環境での検証が済むまでは、通常ビルドは選択中の認証をローカルで読み取れてもリフレッシュを見送ります。
-Claude Code が同じログインを自分でリフレッシュしている間は少し待ちます。終わらなければ、
-その場での実行は終了コード 4 で終わり、定期更新は `retry_later` を表示します
-（[詳細](ADAPTERS.md#claude-shared-config-launch)）。
-リフレッシュ後の状態を確認できない場合は `managed_refresh_unconfirmed` を返し、
-予約をデータディレクトリに保持します。同じデータディレクトリを使う限り、ステートや
-ランタイムのディレクトリを変えても、同じリフレッシュトークンでは再試行できません。
-旧形式の予約が見つかった場合も更新を見送ります。適用時は旧形式の予約を残し、
-データディレクトリにも予約を記録します。過去に使ったステートディレクトリや
-比較対象の認証情報の保存先を確認できない場合も、リフレッシュを見送ります。
+実行中のセッションと新しい起動は、リフレッシュの間も止まりません。kae が待つのをやめた後も、
+Claude Code は最大 1 分間そのまま完了まで動きます。
+Claude Code が同じログインを自分でリフレッシュしている間は少し待ちます。終わらない場合や、
+Claude Code が認証を変えなかった場合、その場での実行は終了コード 4 で終わり、定期更新は
+`retry_later` を表示します（[詳細](ADAPTERS.md#claude-shared-config-launch)）。
+認証が確認できない形で変わった場合は `managed_refresh_unconfirmed` を返します。
+ロックを取らずにリフレッシュする書き手（直接交換していた古い kae など）が同じデータディレクトリで
+動かないことや、比較対象の認証情報の保存先を確認できない場合も、リフレッシュを見送ります。
 同じデータディレクトリを使う現行の kae は、ランタイムディレクトリが異なっても
 アカウント単位のロックを共有します。別のランタイムディレクトリで古い kae から起動した
 セッションは、同じ認証ストアを操作する前に終了してください。

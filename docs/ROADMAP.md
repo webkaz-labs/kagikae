@@ -552,27 +552,28 @@ shows why named relogin checks for explicit refresh grants in its environment
 and inspected settings. Production Keychain and consistently attributable
 live stores remain part of ordinary-launch acceptance.
 
-Before enabling direct exchange of a stored Claude refresh grant in a normal
-build, replay the exact
-`auth login --claudeai` route with the stock macOS binary and real Keychain
-routing on a separately enrolled, naturally near-expiry subscription grant.
+Before enabling managed Claude renewal in a normal build, replay it with the
+stock macOS binary and real Keychain routing on a separately enrolled,
+naturally near-expiry subscription grant: kae starts `auth status --json` for
+the selected configuration directory and Claude Code renews under its own lock.
 Verify that the intended release binary can use its in-process silent reader
 on the ordinary macOS login Keychain for the selected item, comparison items
 and saved capture under its existing signing and notarization conditions.
 Establish positive read or independently verified absence for comparison
 items whose legacy search yields no match.
-Before enabling a route that could have prior state-root reservations, verify
-the complete inventory of historical state roots and stop older writers.
-An undiscoverable prior state root leaves the exchange unavailable.
-Establish the destination and effect of the additional Keychain reads seen
-under emulation and verify they cannot substitute another grant or allow a
-write outside the selected service and account. Verify one provider exchange,
-replacement and later access expiry in the addressed item, fresh official
-readback, stable user and workspace, and absence of fallback files, other
+Before enabling it on a data root, establish that every writer that renews
+without Claude Code's lock is stopped: older kae builds with the direct
+refresh-grant exchange and the Claude Code releases they launched. Without that
+evidence the renewal stays unavailable.
+Establish the destination and effect of the client's Keychain reads and verify
+they cannot substitute another grant or allow a write outside the selected
+service and account. Verify one client renewal, replacement and later access
+expiry in the addressed item, stable user and workspace, a `.claude.json`
+write only in the selected directory, and absence of fallback files, other
 credential writes, model requests, browser launches, or secrets in argv and
-diagnostics. Repeat with a rejected Keychain write after provider acceptance
-and confirm the old grant remains reserved. Compare the sign-in deadline
-reported by the official CLI before and after the exchange. The
+diagnostics. Repeat with a grant the provider rejects and confirm that kae
+reports `relogin_needed` without writing the store. Compare the sign-in
+deadline reported by the official CLI before and after the renewal. The
 [same-store controls](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
 show that a successful grant exchange can advance access expiry while
 the sign-in deadline gets shorter or becomes unavailable. Unattended
@@ -583,7 +584,8 @@ interrupted attempts. The [separate-process trial](ACCEPTANCE.md#claude-same-sto
 verified successive selections and continuation after account removal.
 Production intake still needs verified provider namespace evidence, a verified
 worker binding and fresh Claude consent before advancing the cursor, and
-an account-scoped consent check before credential access and exchange.
+an account-scoped consent check before credential access and before starting
+the client.
 
 The named [Codex shared-config relogin](CLI.md#codex-shared-config-relogin)
 targets the managed store and holds the exclusive managed credential lease

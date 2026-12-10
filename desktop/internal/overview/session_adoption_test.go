@@ -77,8 +77,10 @@ func TestSwitchReportParsesSessionAdoptionState(t *testing.T) {
 }
 
 func TestSwitchAdoptionLineByReportedState(t *testing.T) {
-	notices := []string{"switchSessionAdoptionUnverified", "switchSessionAdoptionCheck", "switchSessionAdoptionPending",
-		"switchSessionAdoptionUnknown", "switchSessionAdoptionUnknownCheck"}
+	notices := []string{
+		"switchSessionAdoptionUnverified", "switchSessionAdoptionCheck", "switchSessionAdoptionPending",
+		"switchSessionAdoptionUnknown", "switchSessionAdoptionUnknownCheck",
+	}
 	for _, japanese := range []bool{false, true} {
 		for _, tc := range []struct{ state, want string }{
 			{"unverified", "switchSessionAdoptionUnverified"},
@@ -535,8 +537,10 @@ func TestCodexAdoptionRowsComeFromTheManualSessionReading(t *testing.T) {
 
 func TestAdoptionRowsAreIsolatedToAppliedSharedSwitch(t *testing.T) {
 	a := testApp()
-	a.sessions = &sessionReport{ObservedAt: testNow, Adoption: &adoptionSummary{Account: "side"},
-		Sessions: []sessionRow{{ThreadID: "thread-waiting", Adoption: &adoptionRow{State: "pending"}}}}
+	a.sessions = &sessionReport{
+		ObservedAt: testNow, Adoption: &adoptionSummary{Account: "side"},
+		Sessions: []sessionRow{{ThreadID: "thread-waiting", Adoption: &adoptionRow{State: "pending"}}},
+	}
 	for _, result := range []*switchOutcome{
 		{Target: switchTarget{Tool: "codex", Account: "side", Mode: switchIsolated}, Confirmed: true, Applied: true, SessionAdoption: "pending"},
 		{Target: switchTarget{Tool: "codex", Account: "side"}, Confirmed: true, Applied: true},

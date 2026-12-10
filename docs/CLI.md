@@ -689,6 +689,10 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   duration of a supervised child run. Account rename and `use -i` fail with
   `lock_busy` while this lock is held. Claude runs also hold the account's
   credential lease and can hand both locks to a process-exit guard.
+  Claude `run -i` and `--shared-config` launches refuse (`unsafe_refused`,
+  exit `10`) when the `settings.json` in the launch's configuration directory
+  sets `CLAUDE_SECURESTORAGE_CONFIG_DIR` in `env`, including an empty value.
+  Claude applies that setting over the launcher's credential directory.
   Same-account launches can overlap when they
   can reuse prepared homes with a verified login that matches or supersedes
   the saved snapshot. If preparation is needed during another

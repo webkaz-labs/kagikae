@@ -2573,6 +2573,19 @@ This verifies which file supplied the request in the fixture and shows why
 status alone cannot attest the request's identity. First-party requests,
 real Keychain routing and overlapping refresh remain separate checks.
 
+On 2026-12-10, stock Claude Code 2.1.339 ran with a non-empty
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` in its process environment, fictional file
+credentials and a loopback custom endpoint. A sandbox denied the real Keychain,
+and a substitute `security` command reported each requested service as absent.
+An empty value in the `env` of `settings.json` in the configuration directory
+moved the request to the ordinary default service and the default
+credential file. A different directory in that file moved it to the
+other directory's login. Passing the same value through `--settings` had
+the same effect. The same empty value in `settings.local.json` in the
+configuration directory, or in either project settings file, left the request
+on the process's directory. This checks request routing with fictional
+credentials only.
+
 A 2026-12-07 follow-up used a broker to map stock Claude Code 2.1.332's
 default logical Keychain service to one item in a disposable macOS Keychain.
 Creating the disposable Keychain left the default and search list unchanged.

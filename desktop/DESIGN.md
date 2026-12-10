@@ -785,9 +785,10 @@ restores focus to the original account when that binding is still available.
 An applied shared switch's short overview result shows the account and that
 it switched; it omits session adoption. The operation detail shows the reported
 session adoption alongside the applied default credential: unverified, pending
-or unknown. When an open-session check has no observation, that line also asks
-to check the account each open session uses instead of repeating the session
-check. Below it, the detail lists one row per conversation with its adoption
+or unknown. When an open-session check has no observation (unverified or
+unknown), that line also asks to check the account each open session uses
+instead of repeating the session check. A pending line keeps the separate
+session check, since that route observes the sessions. Below it, the detail lists one row per conversation with its adoption
 state (waiting for the next request, handled with the new login, still on the
 previous login with the restart or resume action, or unknown with its reason).
 Claude rows come from the offline `kae sessions claude --json` when the detail

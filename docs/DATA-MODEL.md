@@ -694,11 +694,23 @@ generation's own capture time until the next capture in the list, or the
 current capture. A response of an earlier capture that completes after the
 next capture stays out, so it cannot replace a newer reading. Its
 `if_previous_period_repeats` anchors only at an observation of the current
-capture. Samples keep their own marker and are never rewritten. Forecast
-chains, revocations, cache replay, listing previous-period readings and the
-`quota_history` trend projection still use the current generation only. A snapshot
-without the field, or an older history record, reads as one generation; the
-history schema is unchanged.
+capture. Samples keep their own marker and are never rewritten. Revocations,
+listing previous-period readings and the `quota_history` trend projection
+still use the current generation only. A forecast chain reaches a listed
+generation only through `continued_from`. A snapshot without the field, or an
+older history record, reads as one generation; the history schema version is
+unchanged.
+The optional `continued_from` on a Claude `saved_get` sample is the
+observation time of the oldest earlier-capture point that a running watch
+carried into that sample's forecast chain across such a re-login. The watch
+carries only the in-memory chain it held for the replaced capture, so a `401`,
+an omitted or elapsed window, a scope or clock break, or a restart before the
+new capture's first response leaves the field absent. A restarted watch, its
+restored replay and listing paces use a listed generation's samples only within
+that generation's span and at or after the `continued_from` of a later sample
+already in the chain. The value is an observation time, not identity or request
+data. A revocation removes it with the marker. A record carrying it on another
+source, without a marker, or not before its own generation is invalid.
 A scheduled saved-credential check with no usable request scope, a same-capture
 scope change on a scheduled tick, or HTTP `401` removes the generation marker
 from prior forecast-eligible samples for that tool, account and capture.
@@ -758,7 +770,8 @@ a clear from racing that response. Forced termination limits are in
 
 Recent history can support a forecast for a new provider response or a cache
 replay that matches a recorded response time and windows. The chain must have
-the same tool/account snapshot generation, window id/length and exact reset deadline. Only the newest contiguous chain is
+the same tool/account snapshot generation, or a re-login chain recorded by
+`continued_from`, window id/length and exact reset deadline. Only the newest contiguous chain is
 eligible, and each adjacent observation must be no more than 20 minutes apart.
 This lets a quick restart retain an estimate while longer gaps, snapshot
 replacement and quota-window resets begin a fresh series. Cache replays add no

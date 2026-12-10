@@ -3613,7 +3613,8 @@ Account `state` is `sampled`, `cache_replay`, `cooldown`, `unavailable`,
 collector's outcome, not authentication health or upstream availability in
 general. `sampled` means a successful client response; it does not guarantee a
 new internal provider measurement. `credential_changed` can accompany a new
-first sample or a cache replay, with the previous buffer discarded.
+first sample or a cache replay, with the previous buffer discarded unless a
+proven Claude re-login carries it (§ Conditional forecasts).
 When a quota request returns HTTP 401 and no verified SDK reading replaces it,
 the account also has optional `request_authentication: "rejected"`.
 The saved credential's offline freshness classification stays as recorded.
@@ -3917,6 +3918,14 @@ the watch. A different percentage or deadline suppresses the previous forecast
 for that window.
 A successful response that records other windows and omits a window breaks
 that window's series, including when restoring history after a restart.
+After a named Claude re-login proven to continue the same account and grant
+([DATA-MODEL.md](DATA-MODEL.md) § Quota history), the running watch keeps the
+saved-login GET series it held for the replaced capture. The new capture's
+responses extend it under the same window, exact-deadline and gap rules. A
+barrier before the new capture's first response, including HTTP 401 or a watch
+restart, starts a new series. The watch records where a carried series began
+on the new samples; a restarted watch, its restored replay and account listing
+paces follow the earlier capture's samples only that far.
 In the Codex live-file trial, a newer remote cache entry also invalidates a
 window it omits or reports with a different reset or lower usage.
 Unaffected windows keep their series. The newer cache entry contributes no point.
@@ -3966,7 +3975,7 @@ the reset countdown.
 or make a forecast by itself. Its schema and retention are in
 [DATA-MODEL.md](DATA-MODEL.md) § Quota history. After a restart, only the newest
 same-generation, same-source, same-window, same-reset chain with gaps of at most
-20 minutes can seed a forecast, and only after a new provider response from that
+20 minutes, or its recorded re-login continuation, can seed a forecast, and only after a new provider response from that
 source. A Codex App Server chain seeds only the App Server series. Longer gaps and
 resets warm up from new responses. The human summary counts samples excluded
 from restart forecasts, including records without an account-generation

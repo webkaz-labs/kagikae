@@ -1007,171 +1007,140 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 	}
 }
 
-// A terminal switch that the watch reports before a listing conflicts with
-// the inventory. The listing that follows holds the switched rows and asks the
-// watch once, whether it confirms the watch or names yet another account;
-// later listings ask nothing until a snapshot, which clears the hold.
-func TestAccountInventorySwitchSeenFirstByWatchRequestsOneRefresh(t *testing.T) {
-	generation := testNow.Add(-time.Hour).UTC().Format(time.RFC3339Nano)
+// Held rows ask the watch for one stdin refresh per listed inventory: the
+// same inventory again does not ask until a scheduled snapshot, and a changed
+// inventory asks once more (desktop/DESIGN.md § Collection and forecasts).
+func TestAccountInventoryHoldRefreshFollowsTheListedInventory(t *testing.T) {
 	reading := fmt.Sprintf(`{"source":"cache","observed_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":40,"resets_at":%q}],"observation":{"delivery":"cache_replay","time_basis":"unknown"}}`,
 		testNow.Add(-time.Minute).UTC().Format(time.RFC3339), testNow.Add(time.Hour).UTC().Format(time.RFC3339))
-	rows := func(selected string, watch bool) []any {
-		var out []any
-		for _, name := range []string{"main", "side", "alt"} {
-			row := map[string]any{"tool": "claude", "account": name, "active": name == selected, "credential": "ok", "quota_generation": generation, "usage": json.RawMessage(reading)}
-			if watch {
-				row["state"], row["forecasts"] = "sampled", []any{}
+	generation := testNow.Add(-time.Hour).UTC().Format(time.RFC3339Nano)
+	type step struct {
+		// op: W scheduled snapshot, P refresh projection, L listing.
+		op                   byte
+		selected, credential string
+		refreshes            int
+		// held: "held" expects held rows, "clear" none, "" is not checked.
+		held string
+	}
+	w := func(selected, credential string) step {
+		return step{op: 'W', selected: selected, credential: credential, refreshes: -1}
+	}
+	p := func(selected, credential, held string) step {
+		return step{op: 'P', selected: selected, credential: credential, refreshes: -1, held: held}
+	}
+	l := func(selected, credential string, refreshes int, held string) step {
+		return step{op: 'L', selected: selected, credential: credential, refreshes: refreshes, held: held}
+	}
+	persistent := []step{w("main", "ok"), l("main", "ok", 1, "held"), w("main", "expiring")}
+	for range 5 {
+		persistent = append(persistent, l("main", "ok", 2, "held"), p("main", "expiring", "clear"))
+	}
+	persistent = append(persistent, w("main", "expiring"), l("main", "ok", 3, "held"))
+	for _, tc := range []struct {
+		name         string
+		noGeneration bool
+		steps        []step
+	}{
+		{
+			name: "switch seen first by the watch, confirmed by the listing",
+			steps: []step{
+				w("main", "ok"), l("main", "ok", 0, "clear"), w("side", "ok"),
+				l("side", "ok", 1, "held"), l("side", "ok", 1, "held"), p("side", "ok", "clear"), l("side", "ok", 1, "clear"),
+			},
+		},
+		{
+			name: "switch seen first by the watch, listing names another account",
+			steps: []step{
+				w("main", "ok"), l("main", "ok", 0, "clear"), w("side", "ok"),
+				l("alt", "ok", 1, "held"), l("alt", "ok", 1, "held"), p("side", "ok", "clear"), l("alt", "ok", 1, "clear"),
+			},
+		},
+		// A row without a generation is never compatible, so every listing
+		// holds it; a scheduled snapshot forgets the request.
+		{name: "persistent conflict without a generation", noGeneration: true, steps: persistent},
+		{
+			name: "transient mismatch, then a listing that agrees with the watch",
+			steps: []step{
+				w("main", "ok"), l("main", "ok", 0, "clear"), l("main", "expiring", 1, "held"),
+				p("main", "stale", ""), l("main", "stale", 2, "held"), p("main", "stale", "clear"),
+			},
+		},
+		{
+			name: "a second switch asks again",
+			steps: []step{
+				w("main", "ok"), l("main", "ok", 0, "clear"), l("side", "ok", 1, "held"), p("side", "ok", "clear"),
+				l("alt", "ok", 2, "held"), p("alt", "ok", "clear"),
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := func(selected, credential string, watch bool) []any {
+				var out []any
+				for _, name := range []string{"main", "side", "alt"} {
+					row := map[string]any{"tool": "claude", "account": name, "active": name == selected, "credential": credential, "usage": json.RawMessage(reading)}
+					if !tc.noGeneration {
+						row["quota_generation"] = generation
+					}
+					if watch {
+						row["state"], row["forecasts"] = "sampled", []any{}
+					}
+					out = append(out, row)
+				}
+				return out
 			}
-			out = append(out, row)
-		}
-		return out
-	}
-	marshal := func(v any) []byte {
-		raw, err := json.Marshal(v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return raw
-	}
-	snapshot := func(selected string) quotaSnapshot {
-		read, err := decodeQuota(cliJSON(t, marshal(map[string]any{
-			"schema_version": 1, "event": "snapshot", "phase": "complete", "observed_at": testNow, "selection_state": "known",
-			"global_isolated": []any{}, "global_selection": []globalSelection{{Tool: "claude", Mode: "shared", Account: selected}},
-			"accounts": rows(selected, true),
-		})))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return read
-	}
-	listing := func(selected string) accountResult {
-		result, err := decodeAccountInventory(cliJSON(t, marshal(map[string]any{
-			"schema_version": 1, "global_isolated": []any{}, "global_selection": []globalSelection{{Tool: "claude", Mode: "shared", Account: selected}},
-			"accounts": rows(selected, false),
-		})))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return result
-	}
-	for _, listed := range []string{"side", "alt"} {
-		t.Run("listing selects "+listed, func(t *testing.T) {
+			marshal := func(v any) []byte {
+				raw, err := json.Marshal(v)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return raw
+			}
+			selection := func(selected string) []globalSelection {
+				return []globalSelection{{Tool: "claude", Mode: "shared", Account: selected}}
+			}
 			a := testApp()
 			a.Now = func() time.Time { return testNow }
 			process := &refreshableFakeWatch{fakeWatch: newFakeWatch()}
 			a.Collector = &Collector{enabled: true, process: process}
 			a.collectionState = "collecting"
-			held := func() int {
-				count := 0
+			for i, s := range tc.steps {
+				switch s.op {
+				case 'W', 'P':
+					fields := map[string]any{
+						"schema_version": 1, "event": "snapshot", "phase": "complete", "observed_at": testNow, "selection_state": "known",
+						"global_isolated": []any{}, "global_selection": selection(s.selected), "accounts": rows(s.selected, s.credential, true),
+					}
+					if s.op == 'P' {
+						fields["refresh_projection"] = true
+					}
+					read, err := decodeQuota(cliJSON(t, marshal(fields)))
+					if err != nil {
+						t.Fatal(err)
+					}
+					a.applyQuota(read)
+				case 'L':
+					// The previous request has ended, so only the rule decides.
+					a.cancelOverviewRead()
+					result, err := decodeAccountInventory(cliJSON(t, marshal(map[string]any{
+						"schema_version": 1, "global_isolated": []any{}, "global_selection": selection(s.selected),
+						"accounts": rows(s.selected, s.credential, false),
+					})))
+					if err != nil {
+						t.Fatal(err)
+					}
+					a.applyAccountInventory(result, testNow)
+				}
+				held := 0
 				for _, row := range a.Accounts {
 					if a.awaitingWatchQuota(row) {
-						count++
+						held++
 					}
 				}
-				return count
-			}
-			a.applyQuota(snapshot("main"))
-			a.applyAccountInventory(listing("main"), testNow)
-			a.applyQuota(snapshot("side"))
-			if !a.accountInventory.watchConflict {
-				t.Fatal("the switch seen first by the watch did not conflict with the inventory")
-			}
-			a.applyAccountInventory(listing(listed), testNow)
-			if held() == 0 || process.refreshes != 1 {
-				t.Fatalf("held %d rows with %d refreshes, want held rows and one refresh", held(), process.refreshes)
-			}
-			// Later listings before a snapshot do not ask again.
-			a.failWatchRefresh()
-			a.applyAccountInventory(listing(listed), testNow)
-			if process.refreshes != 1 {
-				t.Fatalf("a repeated listing requested %d refreshes", process.refreshes)
-			}
-			// The snapshot clears the hold; a remaining conflict is confirmed
-			// by a listing that holds nothing and asks nothing.
-			a.applyQuota(snapshot("side"))
-			if held() != 0 {
-				t.Fatalf("the snapshot left %d rows held", held())
-			}
-			a.applyAccountInventory(listing(listed), testNow)
-			if held() != 0 || process.refreshes != 1 {
-				t.Fatalf("after the snapshot: held %d rows with %d refreshes", held(), process.refreshes)
+				if s.refreshes >= 0 && process.refreshes != s.refreshes || s.held == "held" && held == 0 || s.held == "clear" && held != 0 {
+					t.Fatalf("step %d (%c %s/%s): %d refreshes, %d held rows; want %d refreshes, %q",
+						i, s.op, s.selected, s.credential, process.refreshes, held, s.refreshes, s.held)
+				}
 			}
 		})
-	}
-}
-
-// A row without a quota generation is never compatible with itself, so each
-// listing during a persistent conflict holds it again. The refresh answered
-// by a conflicting projection stays answered: one refresh across the cycles.
-func TestAccountInventoryPersistentConflictRequestsOneRefresh(t *testing.T) {
-	reading := fmt.Sprintf(`{"source":"cache","observed_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":40,"resets_at":%q}],"observation":{"delivery":"cache_replay","time_basis":"unknown"}}`,
-		testNow.Add(-time.Minute).UTC().Format(time.RFC3339), testNow.Add(time.Hour).UTC().Format(time.RFC3339))
-	selection := []globalSelection{{Tool: "claude", Mode: "shared", Account: "main"}}
-	rows := func(credential string, watch bool) []any {
-		var out []any
-		for _, name := range []string{"main", "side"} {
-			row := map[string]any{"tool": "claude", "account": name, "active": name == "main", "credential": credential, "usage": json.RawMessage(reading)}
-			if watch {
-				row["state"], row["forecasts"] = "sampled", []any{}
-			}
-			out = append(out, row)
-		}
-		return out
-	}
-	marshal := func(v any) []byte {
-		raw, err := json.Marshal(v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return raw
-	}
-	snapshot := func(credential string, refresh bool) quotaSnapshot {
-		fields := map[string]any{
-			"schema_version": 1, "event": "snapshot", "phase": "complete", "observed_at": testNow, "selection_state": "known",
-			"global_isolated": []any{}, "global_selection": selection, "accounts": rows(credential, true),
-		}
-		if refresh {
-			fields["refresh_projection"] = true
-		}
-		read, err := decodeQuota(cliJSON(t, marshal(fields)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return read
-	}
-	listing := func(credential string) accountResult {
-		result, err := decodeAccountInventory(cliJSON(t, marshal(map[string]any{
-			"schema_version": 1, "global_isolated": []any{}, "global_selection": selection, "accounts": rows(credential, false),
-		})))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return result
-	}
-	a := testApp()
-	a.Now = func() time.Time { return testNow }
-	process := &refreshableFakeWatch{fakeWatch: newFakeWatch()}
-	a.Collector = &Collector{enabled: true, process: process}
-	a.collectionState = "collecting"
-	a.applyQuota(snapshot("ok", false))
-	a.applyAccountInventory(listing("ok"), testNow)
-	// The watch keeps reporting another saved login than the listing.
-	a.applyQuota(snapshot("expiring", false))
-	before := process.refreshes
-	for cycle := range 5 {
-		if !a.accountInventory.watchConflict {
-			t.Fatalf("cycle %d: the drift no longer conflicts", cycle)
-		}
-		a.applyAccountInventory(listing("ok"), testNow)
-		a.applyQuota(snapshot("expiring", true))
-	}
-	if got := process.refreshes - before; got != 1 {
-		t.Fatalf("persistent conflict requested %d refreshes, want 1", got)
-	}
-	// A scheduled snapshot answers it, so the next held listing asks again.
-	a.applyQuota(snapshot("expiring", false))
-	a.applyAccountInventory(listing("ok"), testNow)
-	if got := process.refreshes - before; got != 2 {
-		t.Fatalf("after a scheduled snapshot: %d refreshes, want 2", got)
 	}
 }

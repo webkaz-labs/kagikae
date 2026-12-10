@@ -101,6 +101,8 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	scope := a.managementScope()
 	if snapshot.RefreshProjection {
 		a.watchMarksRefresh = true
+	} else {
+		a.watchHoldRefresh = holdRefresh{}
 	}
 	a.cancelOverviewRead()
 	var isolated map[string]string
@@ -171,13 +173,6 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	protectInventory := !read.observedAt.IsZero() || read.watchConflict
 	differentInventory := (protectInventory || read.cancel != nil) && a.watchInventoryDiffers(a.Accounts, a.isolatedSelections, rows, isolated, sharedTrial)
 	conflict := differentInventory && protectInventory
-	// A snapshot answers the held rows' refresh request. A conflicting refresh
-	// projection leaves it answered, so a confirming listing that holds rows
-	// again (a row without a generation is never compatible) cannot ask for
-	// another refresh before a scheduled snapshot.
-	if !conflict || !snapshot.RefreshProjection {
-		a.watchHoldRefresh = false
-	}
 	confirmInventory := conflict || read.watchConflict
 	if confirmInventory {
 		a.noteConflictingWatch(rows, isolated, sharedTrial)

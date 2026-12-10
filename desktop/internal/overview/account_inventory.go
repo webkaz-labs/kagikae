@@ -2,8 +2,10 @@ package overview
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -157,18 +159,21 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 	}
 	watchRunning := a.collectionState == "collecting" && a.Collector != nil
 	refreshWatch := false
+	var holdFor holdRefresh
 	if watchRunning {
 		if !result.partial {
 			a.retainManagedLogins(result.accounts, observedAt)
 		}
 		// The watch is the only quota reconciler while it collects.
 		if a.watchOwnsRefresh() {
-			// Held rows ask the watch once, not during another read, and not
-			// again until a scheduled snapshot or a refresh projection that
-			// agrees with the inventory (applyQuota clears watchHoldRefresh),
-			// so a persistent conflict cannot loop through refreshes.
+			// Held rows ask the watch for one refresh, outside another read,
+			// per listed inventory: the same inventory again (a persistent
+			// conflict, or a row without a generation that is never
+			// compatible) does not ask until a scheduled snapshot forgets it,
+			// while a changed inventory asks once more.
 			heldTools := a.applyWatchOwnedQuota(result.accounts)
-			refreshWatch = len(heldTools) > 0 && !a.loading && !a.watchHoldRefresh
+			holdFor = holdRefresh{a.collectionGeneration, inventorySignature(result.accounts, result.isolatedSelections)}
+			refreshWatch = len(heldTools) > 0 && !a.loading && holdFor != a.watchHoldRefresh
 			// The shared Claude reading belongs to the Claude rows; a held
 			// Claude row shows the listing's reading with it.
 			if a.sharedClaudeUsage != nil && a.sharedClaudeUsage.fromWatch && !heldTools["claude"] {
@@ -204,9 +209,8 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 	a.live = true
 	a.managementCLI = true
 	a.reconcile()
-	if refreshWatch {
-		a.watchHoldRefresh = true
-		a.requestWatchRefresh()
+	if refreshWatch && a.requestWatchRefresh() {
+		a.watchHoldRefresh = holdFor
 	}
 	if scope != a.managementScope() {
 		a.invalidateSessions()
@@ -425,6 +429,32 @@ func knownUnselectedTool(rows []Account, tool string) bool {
 	return mode == "shared" && shared == "" && !slices.ContainsFunc(rows, func(row Account) bool {
 		return row.Tool == tool && row.Active
 	})
+}
+
+// holdRefresh is the watch generation and listed inventory whose held rows
+// asked the watch for a refresh.
+type holdRefresh struct {
+	generation uint64
+	signature  string
+}
+
+// inventorySignature identifies a listed inventory by the fields that decide
+// whether a row keeps the watch quota.
+func inventorySignature(rows []Account, isolated map[string]string) string {
+	lines := make([]string, 0, len(rows)+len(isolated))
+	for _, row := range rows {
+		selection := "-"
+		if s := row.cliSelection; s != nil {
+			selection = fmt.Sprintf("%v/%v", s.known, s.target)
+		}
+		lines = append(lines, fmt.Sprintf("%s|%s|%s|%v|%s|%s|%s", row.key(), row.QuotaGeneration.UTC().Format(time.RFC3339Nano),
+			selection, row.Active, row.Credential, row.ReloginBy.UTC().Format(time.RFC3339Nano), row.SharedConfigLoginAt.UTC().Format(time.RFC3339Nano)))
+	}
+	for tool, account := range isolated {
+		lines = append(lines, "isolated|"+tool+"|"+account)
+	}
+	slices.Sort(lines)
+	return strings.Join(lines, "\n")
 }
 
 // awaitingWatchQuota reports a row held until the watch reports it again. A

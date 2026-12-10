@@ -251,10 +251,10 @@ func (a *App) watchOwnsRefresh() bool {
 		(a.localQuotaOnly() || a.Collector.refreshWatch(a.collectionGeneration) != nil)
 }
 
-func (a *App) requestWatchRefresh() {
+func (a *App) requestWatchRefresh() bool {
 	if !a.Collector.requestRefresh(a.collectionGeneration) {
 		a.failed = true
-		return
+		return false
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
@@ -275,6 +275,7 @@ func (a *App) requestWatchRefresh() {
 			})
 		}
 	}()
+	return true
 }
 
 func (a *App) replacingOverview() bool {

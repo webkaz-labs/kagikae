@@ -36,9 +36,11 @@ type App struct {
 	overviewPending     bool
 	reopenQuotaPending  bool
 	watchRefreshPending bool
-	// watchHoldRefresh records the stdin refresh requested for rows held
-	// after a listing; it is asked for once until the next watch snapshot.
-	watchHoldRefresh     bool
+	// watchHoldRefresh remembers the inventory of the listing whose held rows
+	// last asked the watch for a stdin refresh. Another listing with the same
+	// inventory does not ask again; a scheduled snapshot and a new watch
+	// generation forget it.
+	watchHoldRefresh     holdRefresh
 	watchAccountReadback bool
 	watchMarksRefresh    bool
 	trayQuotaPending     bool

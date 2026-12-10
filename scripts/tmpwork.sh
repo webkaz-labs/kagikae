@@ -40,9 +40,9 @@ tmpwork_init() {
   parent=$(CDPATH='' cd -P -- "${GOTMPDIR:-${TMPDIR:-/tmp}}" && pwd -P) || return 2
   work=$(mktemp -d "${parent%/}/$1.XXXXXXXX") || return 2
   # Bash defers a trapped signal until the foreground child ends, then exits with the
-  # status below. Newer bash, without these traps, carries on after a foreground child that
-  # handled the signal and exited normally (scripts/tmpwork-selftest.sh, "SIGINT behind a
-  # foreground child"); bash 3.2 ends either way.
+  # status below. Without these traps bash carries on after a foreground child that handled
+  # the signal and exited normally (scripts/tmpwork-selftest.sh, "SIGINT behind a foreground
+  # child", fails without the INT trap).
   trap tmpwork_cleanup EXIT
   trap 'exit 129' HUP
   trap 'exit 130' INT

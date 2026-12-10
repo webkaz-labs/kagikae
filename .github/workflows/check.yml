@@ -81,8 +81,8 @@ jobs:
           GOPROXY: off
 
       # Interrupts the docs selftest early, but the signal can land after its first Go
-      # call, so the same module constraints apply. The Linux bash is newer than macOS's
-      # 3.2, which the selftest's SIGINT-behind-a-foreground-child case needs to bite.
+      # call, so the same module constraints apply. Runs on Linux's newer bash as well as the
+      # macOS 3.2 the local gate uses, so the removal contract is checked under both.
       - name: Tmpwork selftest
         run: bash scripts/tmpwork-selftest.sh
         env:

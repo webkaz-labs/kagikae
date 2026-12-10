@@ -6,12 +6,13 @@
 # What each case would catch, since a green case that cannot go red is worth nothing:
 #   * the unwritable-subtree cases (helper and wrapper): rm -rf alone fails on them, so they
 #     fail without the chmod retry. This is the leak that actually occurred.
-#   * "SIGINT behind a foreground child": meant to fail without the helper's INT trap (a newer
-#     bash carries on after a child that handled ^C and exited 0). macOS's bash 3.2 ends with 130
-#     either way, so this case only bites on the Linux CI bash (.github/workflows/check.yml).
+#   * "SIGINT behind a foreground child": fails without the helper's INT trap, under bash 3.2
+#     (measured) as well as newer bash: the script would carry on after a child that handled
+#     ^C and exited 0.
 #   * the GOTMPDIR case: fails if the helper stops preferring a caller-owned GOTMPDIR.
-#   * the plain signal cases and the docs-selftest interruptions are guards: bash already
-#     runs an EXIT trap when a signal kills it, so they stay green on the older code too.
+#   * the plain signal cases and the docs-selftest interruptions are guards under macOS's bash
+#     3.2: it already runs an EXIT trap when a signal kills it, so they stay green on the older
+#     code too (not checked under a newer bash).
 #     They pin that, and the interruption cases fail if the signal never reached the run.
 # SIGKILL is out of reach of any script and is not tested.
 #
@@ -46,7 +47,7 @@ under() { case $1 in "$2"/*) return 0 ;; esac; return 1; }
 mkfifo "$work/ready" || exit 2
 # Read-write opens never block on the other end, so a child that dies early cannot wedge us.
 exec 3<> "$work/ready"
-export TMPWORK_HELPER="$root/scripts/tmpwork.sh" TMPWORK_READY="$work/ready"
+export TMPWORK_HELPER="$root/scripts/tmpwork.sh" TMPWORK_READY="$work/ready" TMPWORK_WAIT=$WAIT
 mkdir "$work/parent" "$work/gotmp" || exit 2
 cat > "$work/child.sh" <<'CHILD'
 #!/usr/bin/env bash
@@ -69,15 +70,15 @@ case $mode in
     announce
     # Short sleeps, not a blocking read: bash 3.2 can sit in `read -t` until it times out
     # with a trapped signal pending, and a trapped signal runs between two sleeps.
-    i=0; while [ $i -lt 600 ]; do sleep 0.05; i=$((i + 1)); done
+    while [ "$SECONDS" -lt "$TMPWORK_WAIT" ]; do sleep 0.05; done
     exit 0 ;;
   foreground)
     # A foreground child that handles SIGINT itself and exits 0, as an interactive tool does
-    # on ^C: newer bash would carry on after it, so only the helper's trap makes the script
+    # on ^C: bash would carry on after it, so only the helper's trap makes the script
     # end. The child announces only once its trap is set, and ends within 50 ms of the signal
     # (a read -t would hold a trapped INT until it timed out under bash 3.2).
     bash -c 'trap "exit 0" INT; printf "%s\n" "$1" >> "$TMPWORK_READY"
-      i=0; while [ $i -lt 600 ]; do sleep 0.05; i=$((i + 1)); done' _ "$work"
+      while [ "$SECONDS" -lt "$TMPWORK_WAIT" ]; do sleep 0.05; done' _ "$work"
     exit 0 ;;
 esac
 CHILD

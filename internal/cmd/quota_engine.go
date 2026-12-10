@@ -151,6 +151,11 @@ type quotaCollector struct {
 	displayOwners          sharedUsageOwners
 	retained               map[toolAccount]quotaSampledRow
 	claudeStoreStart       int
+	// appServerSeries keeps verified managed App Server responses apart from
+	// the GET series in series, so a request on either route cannot reset or
+	// extend the other. appServerSeed allows one restart seed per account.
+	appServerSeries map[toolAccount]*quotaSeries
+	appServerSeed   map[toolAccount]bool
 }
 
 type quotaSampledRow struct {
@@ -170,11 +175,17 @@ func newQuotaCollector(app *App) *quotaCollector {
 
 func newQuotaCollectorWithHistory(app *App, history []quotaHistorySample) *quotaCollector {
 	canSeed := map[toolAccount]bool{}
+	appServerSeed := map[toolAccount]bool{}
 	for _, sample := range history {
-		canSeed[toolAccount{sample.Tool, sample.Account}] = true
+		key := toolAccount{sample.Tool, sample.Account}
+		if sample.CodexSource == "" {
+			canSeed[key] = true
+		} else if sample.canSeedCodexAppServer() {
+			appServerSeed[key] = true
+		}
 	}
 	return &quotaCollector{
-		app: app, history: history, canSeed: canSeed,
+		app: app, history: history, canSeed: canSeed, appServerSeed: appServerSeed,
 		series: map[toolAccount]*quotaSeries{}, attempts: map[toolAccount]quotaAttempt{},
 	}
 }
@@ -221,6 +232,8 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		clockReversed = true
 		clear(c.series)
 		clear(c.canSeed)
+		clear(c.appServerSeries)
+		clear(c.appServerSeed)
 	}
 	if !initial && now.Before(c.lastTick) {
 		reverseClock()
@@ -954,8 +967,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 	} else if c.managedCodexReadings != nil {
 		for i := range report.Accounts {
 			row := &report.Accounts[i]
-			received := !report.managedCodexReceipts[row.Account].ReceivedAt.IsZero()
-			c.managedCodexReadings[row.Account].project(row, report.ObservedAt, row.managedQuotaAttempted && !received)
+			samples = c.applyManagedCodexReading(row, report.managedCodexReceipts[row.Account].ReceivedAt, report.ObservedAt, samples)
 		}
 	}
 	if writable && (cacheChanged || includeLocalUsage && !gapsOnly && c.sharedCodexAccount == "") {
@@ -1046,7 +1058,7 @@ func (c *quotaCollector) restoreSavedQuotaResponse(key toolAccount, series *quot
 	}
 	recordedWindows := make(map[quotaWindowKey]bool, len(entry.Windows))
 	for _, point := range c.history {
-		if point.Tool == key.tool && point.Account == key.account && point.At.Equal(responseAt) {
+		if point.Tool == key.tool && point.Account == key.account && point.CodexSource == "" && point.At.Equal(responseAt) {
 			window := quotaWindowKey{point.Window.ID, point.Window.Minutes}
 			if recordedWindows[window] {
 				return quotaSampledRow{}, false
@@ -1100,6 +1112,8 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 	report.clockReversed = true
 	clear(c.series)
 	clear(c.canSeed)
+	clear(c.appServerSeries)
+	clear(c.appServerSeed)
 	clear(c.retained)
 	clear(c.managedCodexReadings)
 	report.managedFallback = nil
@@ -1132,7 +1146,8 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 		}
 		if row.Usage != nil && (row.Usage.Source == constants.UsageSourceAppServer ||
 			row.managedQuotaAttempted && row.Usage.readingAt().After(report.ObservedAt)) {
-			row.Usage, row.State = nil, constants.ForecastClockReversed
+			// A forecast without its windows would invalidate the whole snapshot.
+			row.Usage, row.State, row.Forecasts = nil, constants.ForecastClockReversed, []usagelimit.Forecast{}
 		}
 		if row.SharedConfigLoginAt.After(report.ObservedAt) {
 			row.SharedConfigLoginAt = time.Time{}
@@ -1150,9 +1165,10 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 			f.Trend = nil
 		}
 	}
-	// A rollback detected here can disappear before the history write.
+	// A rollback detected here can disappear before the history write. App
+	// Server admissions of this tick go too: their receipt time cannot be trusted.
 	return slices.DeleteFunc(samples, func(sample quotaHistorySample) bool {
-		return sample.At.After(report.ObservedAt)
+		return sample.At.After(report.ObservedAt) || sample.CodexSource == constants.QuotaHistoryCodexAppServer
 	})
 }
 
@@ -1526,6 +1542,16 @@ func (c *quotaCollector) discardAbsentQuotaContinuity(present map[toolAccount]bo
 			delete(c.series, key)
 		}
 	}
+	for key := range c.appServerSeries {
+		if !present[key] {
+			delete(c.appServerSeries, key)
+		}
+	}
+	for key := range c.appServerSeed {
+		if !present[key] {
+			delete(c.appServerSeed, key)
+		}
+	}
 }
 
 func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry usageEntry, now time.Time) bool {
@@ -1795,7 +1821,11 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 	if series.firstResponseAt.IsZero() {
 		series.firstResponseAt = view.ResponseAt
 	}
-	var claudeSource string
+	var claudeSource, codexSource string
+	allows := quotaHistorySample.canSeed
+	if series.scope.endpoint == codexAppServerQuotaScope {
+		codexSource, allows = constants.QuotaHistoryCodexAppServer, quotaHistorySample.canSeedCodexAppServer
+	}
 	if key.tool == constants.ToolClaude {
 		switch {
 		case series.scope.endpoint == claudeStoreQuotaScope:
@@ -1811,7 +1841,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		present[wk] = true
 		buffer := series.windows[wk]
 		if len(buffer) == 0 && series.seedHistory {
-			buffer = recentQuotaSamples(c.history, key, series.generation, wk, w.ResetsAt, view.ResponseAt, series.historyCutoff)
+			buffer = comparableQuotaSamples(c.history, key, series.generation, wk, w.ResetsAt, view.ResponseAt, series.historyCutoff, codexSource, allows, 0)
 		}
 		state := ""
 		if len(buffer) > 0 {
@@ -1846,7 +1876,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		if state != constants.ForecastClockReversed {
 			history = append(history, quotaHistorySample{
 				Tool: key.tool, Account: key.account, AccountGeneration: series.generation, Sample: sample,
-				ClaudeSource: claudeSource,
+				ClaudeSource: claudeSource, CodexSource: codexSource,
 			})
 		}
 	}
@@ -1906,11 +1936,14 @@ func accountGeneration(capturedAt time.Time) string {
 }
 
 func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, window quotaWindowKey, resetAt, before, cutoff time.Time) []usagelimit.Sample {
-	return comparableQuotaSamples(history, key, generation, window, resetAt, before, cutoff, quotaHistorySample.canSeed, 0)
+	return comparableQuotaSamples(history, key, generation, window, resetAt, before, cutoff, "", quotaHistorySample.canSeed, 0)
 }
 
+// comparableQuotaSamples considers only Codex records of codexSource, so the
+// other route's responses neither break nor bridge the chain. Records of that
+// source the chain cannot use still end it.
 func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, window quotaWindowKey, resetAt, before, cutoff time.Time,
-	allows func(quotaHistorySample) bool, resetTolerance time.Duration,
+	codexSource string, allows func(quotaHistorySample) bool, resetTolerance time.Duration,
 ) []usagelimit.Sample {
 	if generation == "" {
 		return nil
@@ -1919,7 +1952,8 @@ func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, gener
 	var points []int
 	responses := map[time.Time]bool{}
 	for index, record := range history {
-		if record.Tool != key.tool || record.Account != key.account || record.At.Before(oldest) || !record.At.After(cutoff) {
+		if record.Tool != key.tool || record.Account != key.account || record.At.Before(oldest) || !record.At.After(cutoff) ||
+			key.tool == constants.ToolCodex && record.CodexSource != codexSource {
 			continue
 		}
 		at := record.At.UTC()

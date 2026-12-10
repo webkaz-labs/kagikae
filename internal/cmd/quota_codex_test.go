@@ -854,7 +854,7 @@ func TestManagedCodexWatchFallbackPreservesStateAndReceiptLifetime(t *testing.T)
 			Tool: key.tool, Account: key.account, generation: generation,
 			State: constants.QuotaUnavailable, liveFileFailure: quotaLiveFileUnverified,
 		}
-		r.project(&row, received.Add(time.Second), false)
+		r.project(&row, received.Add(time.Second), false, true)
 		if row.State != constants.QuotaUnavailable || row.liveFileFailure != quotaLiveFileUnverified ||
 			row.Usage == nil || !row.Usage.readingAt().Equal(received) || row.Usage.Windows[0].UsedPercent != 51 ||
 			row.Usage.Observation == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay {
@@ -1663,6 +1663,13 @@ func TestQuotaWatchManagedCodexFailedRetryReplaysPriorResponse(t *testing.T) {
 		failed.Usage.Windows[0].UsedPercent != 51 || len(failed.Forecasts) != 0 {
 		t.Fatalf("failed retry lost the cached value or reported a fresh response: %+v", failed)
 	}
+	projection := quotaAccount{Tool: constants.ToolCodex, Account: label, State: constants.QuotaUnavailable, generation: first.generation}
+	collector.managedCodexReadings[label].project(&projection, retryAt, false, true)
+	if projection.State != constants.QuotaCacheReplay || projection.Usage == nil ||
+		projection.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay ||
+		len(projection.Forecasts) != 0 {
+		t.Fatalf("refresh republished the failed retry's cached reading as current: %+v", projection)
+	}
 	report.ObservedAt = receivedAt.Add(-time.Nanosecond)
 	report.Accounts[0].liveFileFailure = quotaLiveFileUnverified
 	collector.discardQuotaClockEvidence(&report, nil)
@@ -1822,8 +1829,27 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour, firstDialFails boo
 		} else if len(windows) != 1 {
 			t.Errorf("report %d added an unreported window: %s", i, line)
 		}
-		if i >= 2 && (row.Usage.Source != constants.UsageSourceAppServer || row.Usage.Observation == nil || row.Usage.Observation.At != now.Format(time.RFC3339Nano) || len(row.Forecasts) != 0) {
+		if i >= 2 && (row.Usage.Source != constants.UsageSourceAppServer || row.Usage.Observation == nil || row.Usage.Observation.At != now.Format(time.RFC3339Nano)) {
 			t.Fatalf("resident projection %d: %s", i, line)
+		}
+		// The admitted response starts its series. The refresh after the
+		// five-hour reset keeps the weekly forecast of the same response.
+		wantForecasts := []string{}
+		if i >= 2 {
+			if withFiveHour && i == 2 {
+				wantForecasts = append(wantForecasts, constants.UsageWindowFiveHour)
+			}
+			wantForecasts = append(wantForecasts, constants.UsageWindowSevenDay)
+		}
+		gotForecasts := []string{}
+		for _, f := range row.Forecasts {
+			if f.State != constants.ForecastInsufficientHistory {
+				t.Fatalf("report %d forecast state: %s", i, line)
+			}
+			gotForecasts = append(gotForecasts, f.ID)
+		}
+		if !slices.Equal(gotForecasts, wantForecasts) {
+			t.Fatalf("report %d forecasts %v, want %v: %s", i, gotForecasts, wantForecasts, line)
 		}
 		t.Logf("snapshot %d: %s %s, %s %.0f%% used, reset %s", i, row.Usage.Source, row.Usage.ObservedAt, weekly.ID, want, reset.Format(time.RFC3339))
 	}
@@ -1832,8 +1858,17 @@ func testManagedCodexWatchRefresh(t *testing.T, withFiveHour, firstDialFails boo
 		t.Fatal(err)
 	}
 	history, err := loadQuotaHistory(app.quotaHistoryFile())
-	if err != nil || len(history.Samples) != 0 || strings.Contains(stdout, officialQuotaFixtureWorkspace) || strings.Contains(stdout, officialQuotaFixtureUser) {
-		t.Fatal("resident response entered history or exposed private identifiers", err)
+	wantSamples := 1
+	if withFiveHour {
+		wantSamples = 2
+	}
+	if err != nil || len(history.Samples) != wantSamples || strings.Contains(stdout, officialQuotaFixtureWorkspace) || strings.Contains(stdout, officialQuotaFixtureUser) {
+		t.Fatal("the resident response was not recorded once or exposed private identifiers", history.Samples, err)
+	}
+	for _, sample := range history.Samples {
+		if sample.CodexSource != constants.QuotaHistoryCodexAppServer || !sample.At.Equal(now) || sample.AccountGeneration == "" || sample.canSeed() {
+			t.Fatalf("resident sample lost its source, time or generation: %+v", sample)
+		}
 	}
 	reader := testAppAtHome(app.Env.Home, nil)
 	reader.dialUnix = func(context.Context, string, string) (net.Conn, error) {

@@ -683,6 +683,13 @@ The optional `claude_source` identifies how a Claude watch observed a sample:
 `saved_get` for the saved-login GET or `managed_sdk` for the Claude Agent SDK.
 Only `saved_get` can seed a restarted Claude watch's live forecast. SDK and
 older Claude records without a source remain available as history.
+The optional `codex_source` is `app_server` for a verified managed Codex App
+Server response; unmarked Codex samples come from saved-login or file GETs.
+Each kind seeds only a restarted watch's series of the same kind. A restart
+chain skips the other route's records, so they neither end nor bridge it,
+while its own unusable records still end it. The GET revocations above leave App Server
+samples unchanged: the App Server read checks its login against the capture
+at each response. Records with an unknown `codex_source` are invalid.
 
 The file has a 16 MiB read/write cap and compact JSON storage. Oversize input
 or output fails with a fixed safe error; a rejected write keeps the prior file.

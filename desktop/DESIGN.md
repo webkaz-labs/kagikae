@@ -404,6 +404,8 @@ Acceptance checks:
   reading for the same registration can reappear after the watch restarts or
   loses its connection. Age that reading from its original receipt time, and
   keep the saved quota separate from the current login status and forecast.
+  A live App Server response carries the CLI forecast and trend through the
+  same checks as other sources; a saved replay carries none.
   Details and menu bar tooltips use `observation.app_server_received_at` to
   identify the source and original receipt time for cached replays. Mark the
   replay as previous after ten minutes and leave unelapsed gauges visible.

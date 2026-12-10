@@ -481,7 +481,7 @@ func (r *quotaSnapshot) addPreviousClaudePeriods(samples []quotaHistorySample, h
 }
 
 func overviewQuotaHistory(samples []quotaHistorySample, now time.Time) map[quotaHistoryOwner][]usagelimit.Forecast {
-	grouped := map[quotaHistoryOwner]map[quotaWindowKey][]usagelimit.Sample{}
+	grouped := map[quotaHistoryOwner]map[quotaWindowKey][]quotaHistorySample{}
 	for _, point := range samples {
 		w := point.Window
 		if point.AccountGeneration == "" || point.At.After(now) || now.Sub(point.At) > quotaHistoryRetention ||
@@ -497,21 +497,36 @@ func overviewQuotaHistory(samples []quotaHistorySample, now time.Time) map[quota
 		}
 		owner := quotaHistoryOwner{toolAccount{point.Tool, point.Account}, point.AccountGeneration}
 		if grouped[owner] == nil {
-			grouped[owner] = map[quotaWindowKey][]usagelimit.Sample{}
+			grouped[owner] = map[quotaWindowKey][]quotaHistorySample{}
 		}
 		key := quotaWindowKey{w.ID, w.Minutes}
-		grouped[owner][key] = append(grouped[owner][key], point.Sample)
+		grouped[owner][key] = append(grouped[owner][key], point)
 	}
 	projected := make(map[quotaHistoryOwner][]usagelimit.Forecast, len(grouped))
 	for owner, windows := range grouped {
-		for _, points := range windows {
-			projected[owner] = append(projected[owner], historicalQuotaForecast(owner.tool, points))
+		for _, records := range windows {
+			projected[owner] = append(projected[owner], historicalQuotaForecast(owner.tool, latestCodexSourceRun(records)))
 		}
 		slices.SortFunc(projected[owner], func(a, b usagelimit.Forecast) int {
 			return a.Minutes - b.Minutes
 		})
 	}
 	return projected
+}
+
+// latestCodexSourceRun keeps the newest consecutive records from one Codex
+// route, so a historical slope never joins a GET and an App Server response.
+func latestCodexSourceRun(records []quotaHistorySample) []usagelimit.Sample {
+	slices.SortStableFunc(records, func(a, b quotaHistorySample) int { return a.At.Compare(b.At) })
+	start := len(records) - 1
+	for start > 0 && (records[start-1].Tool != constants.ToolCodex || records[start-1].CodexSource == records[start].CodexSource) {
+		start--
+	}
+	points := make([]usagelimit.Sample, 0, len(records)-start)
+	for _, record := range records[start:] {
+		points = append(points, record.Sample)
+	}
+	return points
 }
 
 func historicalQuotaForecast(tool string, points []usagelimit.Sample) usagelimit.Forecast {

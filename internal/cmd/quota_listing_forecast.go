@@ -234,7 +234,8 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 			allows = func(s quotaHistorySample) bool { return s.ClaudeSource == constants.QuotaHistoryClaudeManaged }
 			resetTolerance = time.Second
 		}
-		points := comparableQuotaSamples(history, owner, generation, key, w.ResetsAt, bound, cutoff, allows, resetTolerance)
+		// Listings replay saved GET responses only; App Server receipts carry no forecast here.
+		points := comparableQuotaSamples(history, owner, generation, key, w.ResetsAt, bound, cutoff, "", allows, resetTolerance)
 		if len(points) == 0 {
 			continue
 		}

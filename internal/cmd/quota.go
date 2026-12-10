@@ -342,10 +342,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 			}
 			report, err := app.projectQuotaSnapshot(ctx, collector.owners, collector)
 			if err == nil && collector.managedCodexReadings != nil {
-				for i := range report.Accounts {
-					row := &report.Accounts[i]
-					collector.managedCodexReadings[row.Account].project(row, report.ObservedAt, false)
-				}
+				collector.projectManagedCodexRefresh(&report)
 			}
 			if err == nil {
 				display.apply(&report, history.Samples, true)
@@ -501,7 +498,7 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 	reportf("quota history: %d samples", len(h.Samples))
 	unmarked := 0
 	for _, sample := range h.Samples {
-		if !sample.canSeed() {
+		if !sample.canSeed() && !sample.canSeedCodexAppServer() {
 			unmarked++
 		}
 	}

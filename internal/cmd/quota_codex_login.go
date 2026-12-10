@@ -12,13 +12,24 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
+// codexAppServerQuotaScope names the forecast series of verified managed App
+// Server responses. Each read verifies the server's login against the capture,
+// so the series follows the capture generation rather than a server instance.
+const codexAppServerQuotaScope = "kae:codex-app-server"
+
 type managedCodexQuotaReading struct {
-	generation string
-	lastCheck  time.Time
-	view       usageView
+	generation  string
+	lastCheck   time.Time
+	view        usageView
+	retryFailed bool
+	// forecasts were computed when view's response was admitted.
+	forecasts []usagelimit.Forecast
 }
 
-func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, replay bool) {
+// project shows the reading as a current response or, with replay, as a
+// replay. A current response carries its admitted forecasts when forecasts is
+// set, for the windows still open at now.
+func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, replay, forecasts bool) {
 	if row.Tool != constants.ToolCodex || r.generation != row.generation ||
 		r.view.ResponseAt.IsZero() || now.Before(r.view.ResponseAt) || usageOld(r.view.ResponseAt, now) {
 		return
@@ -28,22 +39,87 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, repl
 	}
 	view := r.view
 	view.Windows = usagelimit.Fresh(r.view.Windows, now)
-	if len(view.Windows) == 0 {
+	current := view.Windows
+	if len(current) == 0 {
 		return
 	}
 	fileUnverified := row.State == constants.QuotaUnavailable && row.liveFileFailure == quotaLiveFileUnverified
-	if replay || fileUnverified {
-		receipt := managedCodexReceipt{ReceivedAt: view.ResponseAt, Windows: r.view.Windows}
-		view = receipt.replay(view.Windows, now)
-	} else {
+	sampled := !replay && !fileUnverified && !r.retryFailed
+	if sampled {
 		view.retainElapsedCodexWindows(row.Tool, r.view.Windows, now)
 		row.State = constants.QuotaSampled
+	} else {
+		receipt := managedCodexReceipt{ReceivedAt: view.ResponseAt, Windows: r.view.Windows}
+		view = receipt.replay(view.Windows, now)
+		if r.retryFailed && !fileUnverified && row.State == constants.QuotaUnavailable {
+			row.State = constants.QuotaCacheReplay
+		}
 	}
 	row.Usage = view.report()
 	row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""
+	if sampled && forecasts {
+		// A window that has reset since the response loses its forecast.
+		for _, f := range r.forecasts {
+			if slices.ContainsFunc(current, func(w usagelimit.Window) bool {
+				return w.ID == f.ID && w.Minutes == f.Minutes && w.ResetsAt.Equal(f.ResetsAt)
+			}) {
+				row.Forecasts = append(row.Forecasts, f)
+			}
+		}
+	}
 	if !fileUnverified {
 		row.liveFileFailure = ""
 	}
+}
+
+// applyManagedCodexReading admits the response this tick verified, if any,
+// then shows the account's reading at the completed snapshot time now.
+func (c *quotaCollector) applyManagedCodexReading(row *quotaAccount, receivedAt, now time.Time, samples []quotaHistorySample) []quotaHistorySample {
+	reading := c.managedCodexReadings[row.Account]
+	if row.Tool == constants.ToolCodex && row.managedQuotaAttempted && !receivedAt.IsZero() &&
+		reading.generation == row.generation && reading.view.ResponseAt.Equal(receivedAt) {
+		samples = c.admitManagedCodexReading(row, &reading, samples)
+		c.managedCodexReadings[row.Account] = reading
+	}
+	reading.project(row, now, row.managedQuotaAttempted && receivedAt.IsZero(), true)
+	return samples
+}
+
+// projectManagedCodexRefresh shows retained readings on a stdin refresh. A
+// refresh that detected a clock rollback keeps no forecast of them.
+func (c *quotaCollector) projectManagedCodexRefresh(report *quotaSnapshot) {
+	for i := range report.Accounts {
+		row := &report.Accounts[i]
+		c.managedCodexReadings[row.Account].project(row, report.ObservedAt, false, !report.clockReversed)
+	}
+}
+
+// admitManagedCodexReading adds a verified response to the App Server series
+// once, with the windows open when it was received. The GET series and its
+// history samples never seed this series, or the reverse.
+func (c *quotaCollector) admitManagedCodexReading(row *quotaAccount, reading *managedCodexQuotaReading, samples []quotaHistorySample) []quotaHistorySample {
+	capturedAt, err := time.Parse(time.RFC3339Nano, row.generation)
+	if err != nil {
+		return samples
+	}
+	key := toolAccount{constants.ToolCodex, row.Account}
+	if c.appServerSeries == nil {
+		c.appServerSeries = make(map[toolAccount]*quotaSeries)
+	}
+	series := c.appServerSeries[key]
+	if series == nil || series.generation != row.generation {
+		series = &quotaSeries{
+			scope: quotaRequestScope{endpoint: codexAppServerQuotaScope}, generation: row.generation,
+			seedHistory: c.appServerSeed[key], historyCutoff: capturedAt.Add(-time.Nanosecond),
+			windows: map[quotaWindowKey][]usagelimit.Sample{},
+		}
+		c.appServerSeries[key] = series
+	}
+	delete(c.appServerSeed, key)
+	view := reading.view
+	view.Windows = usagelimit.Normalize(usagelimit.Fresh(reading.view.Windows, view.ResponseAt))
+	reading.forecasts, samples = c.appendSamples(key, series, view, samples)
+	return samples
 }
 
 func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaSnapshot, reportLogin bool) (map[string]managedCodexReceipt, bool) {
@@ -148,7 +224,9 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 		}
 		if row.managedQuotaAttempted && !clockReversed && !received.Before(capturedAt) {
 			receipt := newManagedCodexReceipt(capturedAt, received, quota)
-			if !receipt.ReceivedAt.IsZero() {
+			prior.retryFailed = receipt.ReceivedAt.IsZero()
+			prior.forecasts = nil
+			if !prior.retryFailed {
 				prior.view = usageView{
 					Source: constants.UsageSourceAppServer, ObservedAt: received,
 					ResponseAt: received, Delivery: constants.UsageDeliveryRemoteResponse, Windows: receipt.Windows,
@@ -164,7 +242,7 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 		}
 		if readings != nil {
 			if login != constants.QuotaManagedLoginSignedIn {
-				prior.view = usageView{}
+				prior.view, prior.forecasts = usageView{}, nil
 			}
 			readings[row.Account] = prior
 		}

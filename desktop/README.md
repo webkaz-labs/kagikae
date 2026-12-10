@@ -143,8 +143,8 @@ followed by the account. The global tool picker shows the current account when
 known. The upper and lower gauges show five hours and seven days respectively.
 Choose **Used** (the default, matching the overview) or **Remaining**.
 In **Color**, the logo turns orange when either current window reaches 80%
-and red when either reaches the limit. A cross marks an exhausted window.
-Faded bars show previous readings and
+and red when either reaches the limit. A cross marks an exhausted window;
+with **Used**, its bar still fills to the end. Faded bars show previous readings and
 hollow bars mark unavailable values. After a switch, the bar can show a
 cached reading for the selected account. When a value is missing or old, the
 app checks local records shortly. Hover over the icon to see the target,
@@ -1089,7 +1089,7 @@ macOS の「アプリ設定」にある「ウィンドウの背景」で、不�
 「固定」ならアカウントを続けて選びます。グローバルでは確認できた使用中アカウントも表示します。
 上段は5時間枠、下段は7日間枠です。初期設定の「使用済み」は概要と同じ向きに伸び、
 「残り」にすると、バーの長さは残量を表します。「カラー」では、現在の計測値でどちらかの枠が80%以上なら
-ロゴがオレンジ、上限に達すると赤になります。×は上限到達、薄いバーは前回の記録、輪郭だけのバーは未確認です。
+ロゴがオレンジ、上限に達すると赤になります。×は上限到達で、「使用済み」ではバーが端まで伸びます。薄いバーは前回の記録、輪郭だけのバーは未確認です。
 切替後も、切替先アカウントの保存済みの値があれば前回の記録として表示します。
 値がない場合や古い場合は、手元の記録を早めに確認します。
 アイコンにポインタを合わせると、アカウント、各枠の表示値と取得時刻を確認できます。

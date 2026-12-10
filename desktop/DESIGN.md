@@ -284,8 +284,9 @@ Acceptance checks:
   reported bar. In the two-bar layout the five-hour window is above the
   seven-day window. Bar length defaults to
   usage, as in the overview. Choose Remaining to show available capacity.
-  A cross marks exhaustion in either mode, and hollow bars indicate
-  unavailable values. Show a previous reading with reduced opacity and its
+  A cross marks exhaustion in either mode. With Used, the exhausted bar
+  still runs from the cross to the end of the track; with Remaining, the
+  track stays empty. Hollow bars indicate unavailable values. Show a previous reading with reduced opacity and its
   original timestamp while the recorded window is still usable. When the reset
   time is unknown, keep the measured percentage as a previous value once it is
   due for a refresh. Keep the last usable reading visible and marked as previous

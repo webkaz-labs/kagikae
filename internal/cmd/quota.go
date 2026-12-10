@@ -722,7 +722,7 @@ func quotaStateText(state string) string {
 	case constants.QuotaCacheReplay:
 		return l10n.Sprintf("saved reading; no new observation")
 	case constants.QuotaCredentialChanged:
-		return l10n.Sprintf("credentials changed; forecast restarted")
+		return l10n.Sprintf("credentials changed")
 	case constants.QuotaRequestFailed:
 		return l10n.Sprintf("request failed")
 	case constants.ForecastNumeric:

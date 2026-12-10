@@ -327,7 +327,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 		sample(base.Add(20*time.Minute), generation, reset),
 		sample(base.Add(25*time.Minute), generation, reset),
 	}
-	got := recentQuotaSamples(history, key, generation, window, reset, base.Add(30*time.Minute), time.Time{})
+	got := recentQuotaSamples(history, key, generation, nil, window, reset, base.Add(30*time.Minute), time.Time{})
 	if len(got) != 4 || !got[0].At.Equal(base) || !got[3].At.Equal(base.Add(25*time.Minute)) {
 		t.Fatalf("matching continuous history = %+v", got)
 	}
@@ -345,7 +345,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 		{"legacy record has no generation", "", reset, base.Add(30 * time.Minute)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := recentQuotaSamples(history, key, tc.generation, window, tc.deadline, tc.before, time.Time{}); len(got) != 0 {
+			if got := recentQuotaSamples(history, key, tc.generation, nil, window, tc.deadline, tc.before, time.Time{}); len(got) != 0 {
 				t.Fatalf("ineligible history joined a series: %+v", got)
 			}
 		})
@@ -366,7 +366,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			interrupted := append([]quotaHistorySample{tc.barrier}, history...)
-			got := recentQuotaSamples(interrupted, key, generation, window, reset, base.Add(30*time.Minute), time.Time{})
+			got := recentQuotaSamples(interrupted, key, generation, nil, window, reset, base.Add(30*time.Minute), time.Time{})
 			if len(got) != 2 || !got[0].At.Equal(base.Add(20*time.Minute)) || !got[1].At.Equal(base.Add(25*time.Minute)) {
 				t.Fatalf("history crossed a continuity break: %+v", got)
 			}
@@ -389,7 +389,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			points := append([]quotaHistorySample{tc.extra}, history...)
-			if got := recentQuotaSamples(points, key, generation, window, reset, base.Add(30*time.Minute), time.Time{}); len(got) != tc.want {
+			if got := recentQuotaSamples(points, key, generation, nil, window, reset, base.Add(30*time.Minute), time.Time{}); len(got) != tc.want {
 				t.Fatalf("restored %d samples; want %d", len(got), tc.want)
 			}
 		})
@@ -1746,14 +1746,14 @@ func TestQuotaSnapshotSavedCredentialText(t *testing.T) {
 			"  claude/main: quota unavailable; snapshot auth: 3 day(s) left",
 			"  claude/side: request failed; snapshot auth: stale",
 			"  claude/alt: authentication rejected during fetch (401)",
-			"  claude/beta: credentials changed; forecast restarted; authentication rejected during fetch (401); snapshot auth: 3 day(s) left",
+			"  claude/beta: credentials changed; authentication rejected during fetch (401); snapshot auth: 3 day(s) left",
 			"  codex/main: saved reading; no new observation",
 		}},
 		{"Japanese", true, []string{
 			"  claude/main: 利用枠を確認できません; スナップショットの認証: 残り 3 日",
 			"  claude/side: 取得できませんでした; スナップショットの認証: 古い",
 			"  claude/alt: 取得時に認証を拒否（401）",
-			"  claude/beta: 認証情報の変更により予測を再開; 取得時に認証を拒否（401）; スナップショットの認証: 残り 3 日",
+			"  claude/beta: 認証情報の変更を検出; 取得時に認証を拒否（401）; スナップショットの認証: 残り 3 日",
 			"  codex/main: 保存済みの値",
 		}},
 	} {
@@ -1803,7 +1803,7 @@ func TestQuotaSnapshotHeadingIdentifiesRetainedReading(t *testing.T) {
 			"claude/side: saved reading; no new observation",
 			"claude/alt: authentication rejected during fetch (401); local usage reading",
 			"claude/beta: request failed; saved reading; no new observation",
-			"claude/zeta: credentials changed; forecast restarted; authentication rejected during fetch (401); saved reading; no new observation",
+			"claude/zeta: credentials changed; authentication rejected during fetch (401); saved reading; no new observation",
 			"codex/main: saved reading; no new observation; Codex file login could not be verified",
 			"codex/side: local usage reading; account outside Codex isolated selection",
 		}},
@@ -1812,7 +1812,7 @@ func TestQuotaSnapshotHeadingIdentifiesRetainedReading(t *testing.T) {
 			"claude/side: 保存済みの値",
 			"claude/alt: 取得時に認証を拒否（401）; 端末内の利用枠の記録",
 			"claude/beta: 取得できませんでした; 保存済みの値",
-			"claude/zeta: 認証情報の変更により予測を再開; 取得時に認証を拒否（401）; 保存済みの値",
+			"claude/zeta: 認証情報の変更を検出; 取得時に認証を拒否（401）; 保存済みの値",
 			"codex/main: 保存済みの値; Codex ファイルの認証を確認できず",
 			"codex/side: 端末内の利用枠の記録; Codex の独立取得対象外（未選択）",
 		}},
@@ -2769,5 +2769,26 @@ func checkQuotaProjectionScopeBreak(t *testing.T, change string) {
 	if err != nil || len(samples) != 1 || len(row.Accounts) != 1 || len(row.Accounts[0].Forecasts) != 1 ||
 		row.Accounts[0].Forecasts[0].State != constants.ForecastInsufficientHistory {
 		t.Fatalf("recovered request should collect without reseeding: %+v samples=%d err=%v", row, len(samples), err)
+	}
+}
+
+// A provider-only watch keeps running when a verified Claude response reports
+// only elapsed windows: it has no local projection to replace.
+func TestProviderQuotaWatchSurvivesElapsedClaudeReading(t *testing.T) {
+	app := testApp(t, nil)
+	now := app.Now()
+	app.Now = func() time.Time { return now }
+	ref := account.SecretRef(constants.ToolClaude, "main", credentialArtifactName(constants.ToolClaude))
+	saveQuotaWatchClaudeCapture(t, app, "main", ref)
+	if err := testBackend(t, app).Set(t.Context(), ref, []byte(endOfLifeClaudeCred(now, 24*time.Hour, quotaTokenCanary))); err != nil {
+		t.Fatal(err)
+	}
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		body := quotaResponse(constants.ToolClaude, 40, now.Add(-time.Minute), false)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	report, samples, err := newQuotaCollector(app).tick(t.Context())
+	if err != nil || len(samples) != 0 || report.Accounts[0].State != constants.QuotaUnavailable {
+		t.Fatalf("state=%s samples=%d err=%v", report.Accounts[0].State, len(samples), err)
 	}
 }

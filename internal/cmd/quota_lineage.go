@@ -15,8 +15,9 @@ const quotaLineageMax = 16
 
 // quotaContinuation lets a named ordinary Claude relogin continue the quota
 // history of the registration it replaces. Each capture keeps its own
-// generation: history samples are never rewritten and the request scope,
-// cache and forecast series still follow CapturedAt.
+// generation: history samples are never rewritten and the request scope and
+// cache still follow CapturedAt. A forecast series crosses into an earlier
+// generation only as quotaSeries.carry and comparableQuotaSamples allow.
 type quotaContinuation struct {
 	digest      string
 	attribution claudeadapter.OAuthCredentialAttribution
@@ -121,9 +122,41 @@ func accountQuotaGenerations(acc account.Account) quotaGenerations {
 // and not after now. An earlier generation's response that completed after
 // its successor's capture stays out, so it cannot displace a newer anchor.
 func (g quotaGenerations) admits(s quotaHistorySample, now time.Time) bool {
+	return g.within(s) && !s.At.After(now)
+}
+
+// within reports a sample of one of the generations observed from its capture
+// until its successor's capture.
+func (g quotaGenerations) within(s quotaHistorySample) bool {
 	span, ok := g[s.AccountGeneration]
-	return ok && !span.capturedAt.IsZero() && !span.capturedAt.After(now) && !s.At.Before(span.capturedAt) && !s.At.After(now) &&
+	return ok && !span.capturedAt.IsZero() && !s.At.Before(span.capturedAt) &&
 		(span.successor.IsZero() || s.At.Before(span.successor))
+}
+
+// earliest is the oldest capture of the generations.
+func (g quotaGenerations) earliest() time.Time {
+	var earliest time.Time
+	for _, span := range g {
+		if earliest.IsZero() || span.capturedAt.Before(earliest) {
+			earliest = span.capturedAt
+		}
+	}
+	return earliest
+}
+
+// quotaChainGenerations returns the generations whose saved-login samples a
+// canonical Claude capture's forecast chain may continue, or nil when the
+// capture continues no earlier one. Crossing into an earlier generation also
+// needs a sample whose watch carried the chain (ContinuedFrom).
+func quotaChainGenerations(acc account.Account) quotaGenerations {
+	if acc.Tool != constants.ToolClaude || !canonicalClaudeQuotaCapture(acc) {
+		return nil
+	}
+	generations := accountQuotaGenerations(acc)
+	if len(generations) < 2 {
+		return nil
+	}
+	return generations
 }
 
 // current is the current capture: observations from it on belong to the

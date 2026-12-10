@@ -699,7 +699,12 @@ reuses this cache independently of usage success and adds no provider GET or
 token refresh. Dateable tools without a usage prober can require an additional
 secret read. Read errors are not cached and may be retried; this is not an atomic
 snapshot of external credential stores. Missing/changed request scope or a
-disappeared account drops its live forecast buffer. Matching request fields are
+disappeared account drops its live forecast buffer. The exception is a Claude
+re-login whose credentials prove the same account and grant
+([DATA-MODEL.md](DATA-MODEL.md) § Quota history): that proof stands in for the
+request-scope match, the saved-login buffer continues under the new capture,
+and history records only the observation time where the carried chain began.
+Matching request fields are
 not owner identity proof and cannot reveal an unobserved replacement with
 identical fields. A successful response is client-response provenance, not a
 guarantee of a new provider internal measurement. Unknown continuity supplies no

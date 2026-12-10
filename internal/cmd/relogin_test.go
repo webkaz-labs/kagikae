@@ -315,9 +315,10 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 		name                          string
 		credentialUser, credentialOrg string
 		misbound, continued           bool
+		wantRefusal                   bool
 	}{
 		{name: "verified same registration", credentialUser: "main-uuid", credentialOrg: "org-1", continued: true},
-		{name: "another credential despite the cached profile", credentialUser: "side-uuid", credentialOrg: "org-2"},
+		{name: "another credential despite the cached profile", credentialUser: "side-uuid", credentialOrg: "org-2", wantRefusal: true},
 		{name: "predecessor with a different account's credential reference", credentialUser: "main-uuid", credentialOrg: "org-1", misbound: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -368,9 +369,28 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 					refreshedToken, time.Now().Add(2*time.Hour).UnixMilli(), time.Now().Add(27*24*time.Hour).UnixMilli(), ids))
 				return 0, nil
 			})
+			args := []string{"claude", "main", "--scope", constants.ReloginScopeGlobal}
+			if tc.wantRefusal {
+				args = append(args, "--json")
+			}
 			code, out, stderr := captureBoth(t, func() int {
-				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal})
+				return CmdRelogin(t.Context(), args)
 			})
+			if tc.wantRefusal {
+				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+				if !strings.Contains(out, constants.ReloginReasonOwnershipMismatch) {
+					t.Fatalf("unexpected re-login failure: %s", out)
+				}
+				current, _, err := account.Load(dir)
+				if err != nil || !current.CapturedAt.Equal(replaced.CapturedAt) {
+					t.Fatal("a mismatched sign-in changed the registration")
+				}
+				live := readFile(t, credFile)
+				if !strings.Contains(live, mainToken) || strings.Contains(live, refreshedToken) {
+					t.Fatal("a mismatched sign-in did not restore the previous login")
+				}
+				return
+			}
 			mustExit(t, constants.ExitOK, code, out+stderr)
 			current, _, err := account.Load(dir)
 			if err != nil || !current.CapturedAt.After(replaced.CapturedAt) {

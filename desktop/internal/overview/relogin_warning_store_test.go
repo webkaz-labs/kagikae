@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -32,6 +33,39 @@ func TestSavedCredentialWarningFollowsCLIStore(t *testing.T) {
 			}
 			if got := savedCredentialForReloginWarning(row); got != tc.want {
 				t.Fatalf("saved credential warning = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// The real-machine acceptance of 2026-12-11: a managed login valid until
+// 2027-01-04 beside a saved login that expired on 2026-12-09.
+func TestStaleSavedLoginBesideManagedLoginNamesTheSwitch(t *testing.T) {
+	managed := &claudeLoginObservation{State: "dated", ObservedAt: testNow.Add(-time.Minute), LatestExpiresAt: time.Date(2027, 1, 4, 5, 8, 42, 0, time.UTC)}
+	savedDeadline := time.Date(2026, 12, 9, 11, 10, 50, 0, time.UTC)
+	for _, tc := range []struct {
+		name       string
+		store      string
+		credential string
+		want       bool
+	}{
+		{"managed login with expired saved login", reloginWarningManagedLogin, "stale", true},
+		{"managed login with valid saved login", reloginWarningManagedLogin, "ok", false},
+		{"saved login decides the warning", reloginWarningSavedCredential, "stale", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.live = true
+			row := Account{
+				Tool: "claude", Name: "main", Credential: tc.credential, ReloginBy: savedDeadline, ReloginWarningStore: tc.store,
+				SharedConfigLoginAt: testNow.Add(-24 * time.Hour), SharedLoginObservation: managed,
+			}
+			description := a.credentialDescription(row)
+			if got := strings.Contains(description, a.text("savedAuthUnusableBySwitch")); got != tc.want {
+				t.Fatalf("switch note = %v, want %v: %s", got, tc.want, description)
+			}
+			if tc.want && !strings.Contains(description, a.reloginDeadlineLabel(row)) {
+				t.Fatalf("saved deadline missing from details: %s", description)
 			}
 		})
 	}

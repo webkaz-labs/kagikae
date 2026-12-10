@@ -212,14 +212,17 @@ func fakeClaudeClient(args []string) int {
 }
 
 // exitOnTeardown ends a fixture process once its test writes the fixture's
-// teardown marker, whatever stage the read reached.
+// teardown marker, or once the fixture's directory is gone, whatever stage
+// the read reached.
 func exitOnTeardown(marker string) {
 	if marker == "" {
 		return
 	}
 	go func() {
 		for {
-			if _, err := os.Stat(marker); err == nil {
+			_, err := os.Stat(marker)
+			_, dirErr := os.Stat(filepath.Dir(marker))
+			if err == nil || errors.Is(dirErr, os.ErrNotExist) {
 				os.Exit(3)
 			}
 			time.Sleep(20 * time.Millisecond)

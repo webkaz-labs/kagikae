@@ -691,6 +691,10 @@ rules and only compares CLI-published fields:
 - whether an elapsed reset beside a current window keeps a sampled reading
   current (`readingStale`);
 - the fifteen-minute forecast freshness (`currentQuotaResponse`);
+- a row without a capture generation never matches itself, so while the
+  watch and a listing keep disagreeing it shows the "checking" hold for most
+  of each scheduled interval; decide whether such a row should show the
+  listing reading instead;
 - the ten-minute age of other evidence (`responseFreshness`): a Claude
   provider receipt covering the shared Claude reading, the standalone
   `kae quota claude` result, and request-authentication responses in the

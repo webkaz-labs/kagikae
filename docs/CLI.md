@@ -3613,9 +3613,10 @@ Account `state` is `sampled`, `cache_replay`, `cooldown`, `unavailable`,
 collector's outcome, not authentication health or upstream availability in
 general. `sampled` means a successful client response; it does not guarantee a
 new internal provider measurement. `credential_changed` can accompany a new
-first sample or a cache replay, with the previous buffer discarded. A response
-that extends a series carried across a proven Claude re-login stays `sampled`
-(§ Conditional forecasts). Human output describes the change without claiming
+first sample or a cache replay, with the previous buffer discarded. After a
+proven Claude re-login the series is held until the first accepted response,
+and a response that extends it stays `sampled` (§ Conditional forecasts).
+Human output describes the change without claiming
 that the forecast restarted.
 When a quota request returns HTTP 401 and no verified SDK reading replaces it,
 the account also has optional `request_authentication: "rejected"`.
@@ -3925,8 +3926,9 @@ a running watch keeps the saved-login GET series it held for the replaced
 capture under the same window, exact-deadline and gap rules. The series waits
 for the new capture's first accepted saved-login response; a barrier before
 it, including HTTP 401, a failed request, a newer reading recorded by another
-process or a watch restart, starts a new series. How far a restarted watch and listing paces follow a
-carried series is in [DATA-MODEL.md](DATA-MODEL.md) § Quota history.
+process or a watch restart, starts a new series. How far a restarted watch and
+listing paces follow a carried series is in [DATA-MODEL.md](DATA-MODEL.md)
+§ Quota history.
 In the Codex live-file trial, a newer remote cache entry also invalidates a
 window it omits or reports with a different reset or lower usage.
 Unaffected windows keep their series. The newer cache entry contributes no point.

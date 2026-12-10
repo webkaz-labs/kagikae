@@ -705,12 +705,14 @@ observation time of the oldest earlier-capture point that a running watch
 carried into that sample's forecast chain across such a re-login. The watch
 carries only the in-memory chain it held for the replaced capture, so a `401`,
 an omitted or elapsed window, a scope or clock break, or a restart before the
-new capture's first response leaves the field absent. The carried chain waits
+new capture's first accepted saved-login response leaves the field absent. The
+carried chain waits
 for the new capture's first accepted saved-login response and is dropped when
 the usage cache records a provider outcome for the account newer than its last
 point, including a failed request or a reading another process recorded; a
-cache replay never uses it. A restarted watch, its restored replay and listing paces use a listed generation's samples only within
-that generation's span and at or after the `continued_from` of a later sample
+cache replay never uses it. A restarted watch, its restored replay and listing
+paces use a listed generation's samples only within that generation's span
+and at or after the `continued_from` of a later sample
 already in the chain. The value is an observation time, not identity or request
 data. A revocation removes it with the marker. A record carrying it on another
 source, without a marker, or not before its own generation is invalid.

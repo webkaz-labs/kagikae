@@ -3704,9 +3704,13 @@ consumes the account's cooldown. A failed response reports `request_failed`
 with any usable previous data. Each response this exchange accepts adds one
 forecast sample at its client receipt time. It forms a series separate from
 the saved-login and file GETs, so neither route resets, extends or seeds the
-other. Replays, failed or clock-reversed exchanges and later projections of the
-same response add no sample. Such a projection, including a stdin refresh,
-keeps that response's forecasts for windows that have not reset.
+other. The sample keeps every window open at receipt; the snapshot shows and
+forecasts only the windows still open when it completes. Replays, failed or
+clock-reversed exchanges and later projections of the same response add no
+sample. A clock rollback found before the history write drops that tick's App
+Server samples and forecasts. A later projection, including a stdin refresh,
+keeps the response's forecasts for windows that have not reset, unless the
+refresh found a clock rollback.
 Regular `quota watch --include-local-usage` and account listings replay those
 windows for the same capture. Ordinary listings can also query an eligible
 App Server under [the listing rules](#subscription-windows-in-listings).

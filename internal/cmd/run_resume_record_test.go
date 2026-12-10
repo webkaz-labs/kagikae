@@ -75,16 +75,19 @@ func resumeRecordApp(t *testing.T, tool string, tc resumeRecordCase) *App {
 	return app
 }
 
-func mustMkdirAll(t *testing.T, dir string) {
+// resolvedSource is the shared Codex home as the launch resolves it.
+func resolvedSource(t *testing.T, app *App) string {
 	t.Helper()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	shared, err := filepath.EvalSymlinks(filepath.Join(app.Env.Home, ".codex"))
+	if err != nil {
 		t.Fatal(err)
 	}
+	return shared
 }
 
 func mustSymlink(t *testing.T, target, link string) {
 	t.Helper()
-	mustMkdirAll(t, filepath.Dir(link))
+	mkdirs(t, filepath.Dir(link))
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +131,15 @@ func TestRunResumePreviewReportsClaudeRecord(t *testing.T) {
 		{
 			name: "not a regular file", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordUnknown,
 			setup: func(t *testing.T, app *App) {
-				mustMkdirAll(t, filepath.Join(shared(app), project, id+".jsonl"))
+				mkdirs(t, filepath.Join(shared(app), project, id+".jsonl"))
+			},
+		},
+		{
+			name: "symlinked record", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordUnknown,
+			setup: func(t *testing.T, app *App) {
+				target := filepath.Join(t.TempDir(), "elsewhere.jsonl")
+				writeResumeRecord(t, target)
+				mustSymlink(t, target, filepath.Join(shared(app), project, id+".jsonl"))
 			},
 		},
 		{
@@ -160,7 +171,7 @@ func TestRunResumePreviewReportsClaudeRecord(t *testing.T) {
 			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
 			setup: func(t *testing.T, app *App) {
 				writeResumeRecord(t, filepath.Join(shared(app), project, id+".jsonl"))
-				mustMkdirAll(t, filepath.Join(accountHome(app), "projects"))
+				mkdirs(t, filepath.Join(accountHome(app), "projects"))
 			},
 		},
 		{
@@ -226,15 +237,34 @@ func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 			},
 		},
 		{
-			name: "denied history behind an earlier link", config: denySessions,
+			name: "denied history behind an earlier link", config: denySessions, prepared: true,
 			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
 			setup: func(t *testing.T, app *App) {
 				writeResumeRecord(t, filepath.Join(shared(app), rollout))
-				mustSymlink(t, filepath.Join(shared(app), "sessions"), filepath.Join(app.codexSharedRunHome("side"), "sessions"))
+				mustSymlink(t, filepath.Join(resolvedSource(t, app), "sessions"), filepath.Join(app.codexSharedRunHome("side"), "sessions"))
 			},
 		},
 		{
-			name: "local override", store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordPresent,
+			name: "linked history", prepared: true,
+			store: constants.RunConversationStoreShared, record: constants.RunConversationRecordPresent,
+			setup: func(t *testing.T, app *App) {
+				writeResumeRecord(t, filepath.Join(shared(app), rollout))
+				mustSymlink(t, filepath.Join(resolvedSource(t, app), "sessions"), filepath.Join(app.codexSharedRunHome("side"), "sessions"))
+			},
+		},
+		{
+			// The launch refuses a link to anywhere but the shared source.
+			name: "link elsewhere", prepared: true,
+			store: constants.RunConversationStoreShared, record: constants.RunConversationRecordUnknown,
+			setup: func(t *testing.T, app *App) {
+				elsewhere := filepath.Join(t.TempDir(), "sessions")
+				writeResumeRecord(t, filepath.Join(filepath.Dir(elsewhere), rollout))
+				mustSymlink(t, elsewhere, filepath.Join(app.codexSharedRunHome("side"), "sessions"))
+			},
+		},
+		{
+			name: "local override", prepared: true,
+			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordPresent,
 			setup: func(t *testing.T, app *App) {
 				writeResumeRecord(t, filepath.Join(app.codexSharedRunHome("side"), rollout))
 			},
@@ -249,6 +279,9 @@ func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 			if store != tc.store || record != tc.record {
 				t.Fatalf("store %q, record %q; want %q, %q", store, record, tc.store, tc.record)
 			}
+			if _, err := os.Lstat(app.codexSharedRunHome("side")); !tc.prepared && !os.IsNotExist(err) {
+				t.Fatalf("the preview prepared the destination home: %v", err)
+			}
 		})
 	}
 }
@@ -260,14 +293,26 @@ func TestRunResumePreviewTextReportsRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(workspace)
-	app := resumeRecordApp(t, constants.ToolClaude, resumeRecordCase{})
-	writeResumeRecord(t, filepath.Join(app.Env.Home, ".claude", "projects", claude.ProjectDirName(workspace), id+".jsonl"))
-	code, out, stderr := captureBoth(t, func() int {
-		return CmdRun(t.Context(), []string{"--dry-run", "--resume", id, "claude", "side"})
-	})
-	mustExit(t, constants.ExitOK, code, out+stderr)
-	if !strings.Contains(out+stderr, "The destination history has a record of this conversation.") ||
-		strings.Contains(out+stderr, resumeRecordCanary) || strings.Contains(out+stderr, app.Env.Home) {
-		t.Fatalf("stdout %s, stderr %s", out, stderr)
+	project := claude.ProjectDirName(workspace)
+	for _, tc := range []struct {
+		name, want string
+		setup      func(t *testing.T, record string)
+	}{
+		{"present", "The destination history has a record of this conversation.", writeResumeRecord},
+		{"absent", "The destination history has no record of this conversation.", func(*testing.T, string) {}},
+		{"unknown", "Could not check the destination history for this conversation.", func(t *testing.T, record string) { mkdirs(t, record) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := resumeRecordApp(t, constants.ToolClaude, resumeRecordCase{})
+			tc.setup(t, filepath.Join(app.Env.Home, ".claude", "projects", project, id+".jsonl"))
+			code, out, stderr := captureBoth(t, func() int {
+				return CmdRun(t.Context(), []string{"--dry-run", "--resume", id, "claude", "side"})
+			})
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			if !strings.Contains(out+stderr, tc.want) ||
+				strings.Contains(out+stderr, resumeRecordCanary) || strings.Contains(out+stderr, app.Env.Home) {
+				t.Fatalf("stdout %s, stderr %s", out, stderr)
+			}
+		})
 	}
 }

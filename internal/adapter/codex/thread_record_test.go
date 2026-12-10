@@ -8,7 +8,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
 
-func TestThreadRecordExistsMatchesOnlyDatedRolloutNames(t *testing.T) {
+func TestThreadRecordMatchesOnlyDatedRolloutNames(t *testing.T) {
 	const id = "12345678-1234-1234-1234-123456789abc"
 	const other = "87654321-4321-4321-4321-cba987654321"
 	rollout := "rollout-2026-12-10T01-02-03-" + id + ".jsonl"
@@ -49,7 +49,7 @@ func TestThreadRecordExistsMatchesOnlyDatedRolloutNames(t *testing.T) {
 			if err := os.MkdirAll(filepath.Join(home, "sessions", "2026", "12", "10", rollout), 0o700); err != nil {
 				t.Fatal(err)
 			}
-		}},
+		}, want: adapter.SavedRecordUnknown},
 		{name: "symlinked day is not followed", setup: func(t *testing.T, home string) {
 			elsewhere := filepath.Join(t.TempDir(), "10")
 			write(t, filepath.Join(elsewhere, rollout))
@@ -60,7 +60,7 @@ func TestThreadRecordExistsMatchesOnlyDatedRolloutNames(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{name: "symlinked rollout is not a record", setup: func(t *testing.T, home string) {
+		{name: "symlinked rollout is not a regular record", want: adapter.SavedRecordUnknown, setup: func(t *testing.T, home string) {
 			target := filepath.Join(t.TempDir(), "target.jsonl")
 			write(t, target)
 			day := filepath.Join(home, "sessions", "2026", "12", "10")
@@ -81,14 +81,18 @@ func TestThreadRecordExistsMatchesOnlyDatedRolloutNames(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
 			tc.setup(t, home)
-			if got := ThreadRecord(home, id); got != tc.want {
+			want := tc.want
+			if want == "" {
+				want = adapter.SavedRecordAbsent
+			}
+			if got := ThreadRecord(home, id); got != want {
 				t.Fatalf("ThreadRecord = %v, want %v", got, tc.want)
 			}
 		})
 	}
 }
 
-func TestThreadRecordExistsStopsAtItsEntryBound(t *testing.T) {
+func TestThreadRecordStopsAtItsEntryBound(t *testing.T) {
 	const id = "12345678-1234-1234-1234-123456789abc"
 	root := filepath.Join(t.TempDir(), "sessions")
 	day := filepath.Join(root, "2026", "12", "10")

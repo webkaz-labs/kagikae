@@ -12,6 +12,9 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
 
+// HistoryItem is the Codex home entry that holds saved thread rollouts.
+const HistoryItem = "sessions"
+
 // threadRecordEntryLimit bounds the directory entries one lookup reads.
 const threadRecordEntryLimit = 100_000
 
@@ -24,13 +27,14 @@ var threadRecordDirWidths = []int{4, 2, 2}
 
 // ThreadRecord reports whether home's history holds a saved rollout for thread
 // id, a lowercase UUID: a regular file named rollout-*-<id>.jsonl under
-// sessions/<year>/<month>/<day>/. It reads directory entries only and opens no
+// sessions/<year>/<month>/<day>/. A matching name that is not a regular file
+// gives unknown. It reads directory entries only and opens no
 // rollout. It follows no symlink below sessions and walks the newest dates
 // first, so a long history reaches the entry bound on its old side
 // (docs/SECURITY.md § Resume record lookup). Archived threads are not looked
 // for.
 func ThreadRecord(home, id string) adapter.SavedRecordState {
-	return threadRecord(filepath.Join(home, "sessions"), id, threadRecordEntryLimit)
+	return threadRecord(filepath.Join(home, HistoryItem), id, threadRecordEntryLimit)
 }
 
 func threadRecord(root, id string, limit int) adapter.SavedRecordState {
@@ -53,7 +57,7 @@ type threadRecordLookup struct {
 
 func (l *threadRecordLookup) walk(dir string, depth int) adapter.SavedRecordState {
 	var dated []string
-	found := false
+	state := adapter.SavedRecordAbsent
 	complete := l.readNames(dir, func(entry fs.DirEntry) bool {
 		name := entry.Name()
 		if depth < len(threadRecordDirWidths) {
@@ -63,12 +67,18 @@ func (l *threadRecordLookup) walk(dir string, depth int) adapter.SavedRecordStat
 			}
 			return true
 		}
-		// The visit stops at the first match, so found is final once true.
-		found = entry.Type().IsRegular() && strings.HasPrefix(name, "rollout-") && strings.HasSuffix(name, l.suffix)
-		return !found
+		if !strings.HasPrefix(name, "rollout-") || !strings.HasSuffix(name, l.suffix) {
+			return true
+		}
+		// The first matching name ends the listing.
+		state = adapter.SavedRecordUnknown
+		if entry.Type().IsRegular() {
+			state = adapter.SavedRecordPresent
+		}
+		return false
 	})
-	if found {
-		return adapter.SavedRecordPresent
+	if state != adapter.SavedRecordAbsent {
+		return state
 	}
 	if !complete {
 		return adapter.SavedRecordUnknown

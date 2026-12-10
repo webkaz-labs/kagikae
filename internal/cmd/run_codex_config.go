@@ -45,7 +45,7 @@ var codexSharedItems = []struct {
 	{codexSharedConfigFile, false},
 	{codexSharedInstructionsFile, false},
 	{codexSharedInstructionOverride, false},
-	{"sessions", true},
+	{codex.HistoryItem, true},
 	{"archived_sessions", true},
 	{"skills", true},
 	{"rules", true},
@@ -595,7 +595,8 @@ func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home st
 		if destErr != nil && !errors.Is(destErr, fs.ErrNotExist) {
 			return destErr
 		}
-		if destErr == nil && dest.Mode()&os.ModeSymlink != 0 {
+		destState := sharedDestState(dest, destErr == nil)
+		if destState == sharedDestLink {
 			link, err := root.Readlink(item.name)
 			if err != nil {
 				return err
@@ -603,13 +604,10 @@ func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home st
 			if link != source {
 				return codexSharedSymlinkRefused(destination)
 			}
-			if slices.Contains(denied, item.name) {
-				if err := root.Remove(item.name); err != nil {
-					return err
-				}
-				continue
-			}
-		} else if destErr == nil {
+		}
+		// A local copy or a denied item decides before the source is checked.
+		switch sharedItemReadTarget(slices.Contains(denied, item.name), sharedSourceAvailable, destState) {
+		case sharedTargetAccount:
 			if err := checkCodexSharedEntry(destination, dest, item.dir, false); err != nil {
 				return err
 			}
@@ -619,7 +617,12 @@ func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home st
 				}
 			}
 			continue
-		} else if slices.Contains(denied, item.name) {
+		case sharedTargetNone:
+			if destState == sharedDestLink {
+				if err := root.Remove(item.name); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 
@@ -630,14 +633,14 @@ func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home st
 		default:
 			_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
 		}
-		if errors.Is(err, fs.ErrNotExist) && (item.name == "sessions" || item.name == "archived_sessions") {
+		if errors.Is(err, fs.ErrNotExist) && (item.name == codex.HistoryItem || item.name == "archived_sessions") {
 			if err := sharedRoot.Mkdir(item.name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 				return err
 			}
 			_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
 		}
-		if errors.Is(err, fs.ErrNotExist) {
-			if destErr == nil {
+		if errors.Is(err, fs.ErrNotExist) && sharedItemReadTarget(false, sharedSourceMissing, destState) == sharedTargetNone {
+			if destState == sharedDestLink {
 				if err := root.Remove(item.name); err != nil {
 					return err
 				}

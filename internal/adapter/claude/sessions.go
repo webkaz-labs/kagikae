@@ -1,14 +1,11 @@
 package claude
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"unicode/utf16"
 
 	"golang.org/x/text/unicode/norm"
@@ -86,14 +83,17 @@ func ProjectDirName(physicalCwd string) string {
 	return name[:maxProjectDirNameLen] + "-" + hashSuffix(javaHash(units))
 }
 
+// HistoryItem is the config dir entry that holds claude's saved transcripts.
+const HistoryItem = "projects"
+
 // TranscriptRecord reports whether history, a claude config dir, holds the saved
 // transcript of session id for the project directory name project:
 // projects/<project>/<id>.jsonl. It takes one Lstat and opens nothing
 // (docs/SECURITY.md § Resume record lookup).
 func TranscriptRecord(history, project, id string) adapter.SavedRecordState {
-	info, err := os.Lstat(filepath.Join(history, "projects", project, id+".jsonl"))
+	info, err := os.Lstat(filepath.Join(history, HistoryItem, project, id+".jsonl"))
 	switch {
-	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
+	case adapter.MissingPath(err):
 		return adapter.SavedRecordAbsent
 	case err != nil || !info.Mode().IsRegular():
 		return adapter.SavedRecordUnknown

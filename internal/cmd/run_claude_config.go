@@ -879,7 +879,7 @@ func (app *App) prepareClaudeSharedDirs(home, credentialDir, realHome, dataRoot 
 	return nil
 }
 
-var claudeSharedSettingNames = []string{"settings.json", "settings.local.json", "CLAUDE.md", "keybindings.json", "projects", "sessions", "commands", "agents", "skills", "plugins", "rules"}
+var claudeSharedSettingNames = []string{"settings.json", "settings.local.json", "CLAUDE.md", "keybindings.json", claudeadapter.HistoryItem, "sessions", "commands", "agents", "skills", "plugins", "rules"}
 
 func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action claudeLinkAction) (claudeRelinkReport, error) {
 	denied := app.bondDenylistItems(constants.ToolClaude)
@@ -890,23 +890,22 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 			continue
 		}
 		source := filepath.Join(realHome, name)
-		resolved, err := filepath.EvalSymlinks(source)
-		if os.IsNotExist(err) && name == "projects" && action == prepareClaudeLinks {
+		sourceState, err := claudeSharedSourceState(source, dataRoot)
+		if err == nil && sourceState == sharedSourceMissing && name == claudeadapter.HistoryItem && action == prepareClaudeLinks {
 			if err := os.MkdirAll(source, 0o700); err != nil {
 				return result, l10n.Errorf("create shared-config store: %w", err)
 			}
-			resolved, err = filepath.EvalSymlinks(source)
+			sourceState, err = claudeSharedSourceState(source, dataRoot)
 		}
-		if os.IsNotExist(err) && name == "projects" && action == checkClaudeLinks {
+		if err == nil && sourceState == sharedSourceMissing && name == claudeadapter.HistoryItem && action == checkClaudeLinks {
 			return result, errf(constants.ExitLockBusy, claudeSettingsBusy)
-		}
-		if os.IsNotExist(err) {
-			continue
 		}
 		if err != nil {
 			return result, err
 		}
-		if privateClaudeSharedTarget(resolved, dataRoot) {
+		// A local copy of an unavailable source stays untouched here; only an
+		// available source is linked or reported.
+		if sourceState != sharedSourceAvailable {
 			continue
 		}
 		destination := filepath.Join(home, name)
@@ -917,7 +916,14 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 		if action == checkClaudeLinks && (!exists || staleLink) {
 			return result, errf(constants.ExitLockBusy, claudeSettingsBusy)
 		}
-		if override || (action != prepareClaudeLinks && (!exists || staleLink)) {
+		dest := sharedDestMissing
+		if exists {
+			dest = sharedDestLink
+			if override {
+				dest = sharedDestLocal
+			}
+		}
+		if sharedItemReadTarget(false, sourceState, dest) == sharedTargetAccount || (action != prepareClaudeLinks && (!exists || staleLink)) {
 			result.Items = append(result.Items, name)
 			if action == applyClaudeRelink {
 				if !exists {

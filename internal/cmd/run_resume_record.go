@@ -6,10 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"syscall"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
-	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
@@ -34,63 +33,89 @@ func (app *App) resumeRecord(tool, account, id string) (store, record string) {
 	default:
 		// The shared-config launch exports CLAUDE_CONFIG_DIR, so claude
 		// honours a valid project directory override.
-		project, err := claude.SessionDirName(app.Env.Getenv(claude.ProjectDirNameEnv), true, physicalWd)
+		project, err := claudeadapter.SessionDirName(app.Env.Getenv(claudeadapter.ProjectDirNameEnv), true, physicalWd)
 		if err != nil {
 			return store, constants.RunConversationRecordUnknown
 		}
-		state = claude.TranscriptRecord(history, project, id)
+		state = claudeadapter.TranscriptRecord(history, project, id)
 	}
-	return store, savedRecordTokens[state]
-}
-
-var savedRecordTokens = map[adapter.SavedRecordState]string{
-	adapter.SavedRecordAbsent:  constants.RunConversationRecordAbsent,
-	adapter.SavedRecordPresent: constants.RunConversationRecordPresent,
-	adapter.SavedRecordUnknown: constants.RunConversationRecordUnknown,
+	return store, string(state)
 }
 
 // resumeHistory is the history a shared-config launch of tool/account reads,
-// or "" when that history does not exist yet. The launch links the item from
-// the shared source unless shared_denylist_extra names it or the account's
-// home already holds a local copy in its place (docs/ADAPTERS.md); in those two
-// cases the account's own copy is read. A denied item's existing link is
-// removed by the launch, so the account starts with no history.
+// or "" when that history does not exist yet. It reads the same facts the
+// launch decides by and applies the launch's rule, sharedItemReadTarget.
 func (app *App) resumeHistory(tool, account string) (store, history string, err error) {
-	item := "projects"
-	home := app.Paths.ClaudeSharedRunDir(account)
+	var item, home, sharedHome string
+	var source sharedSource
 	if tool == constants.ToolCodex {
-		item, home = "sessions", app.codexSharedRunHome(account)
+		item, home = codex.HistoryItem, app.codexSharedRunHome(account)
+		sharedHome, source, err = app.codexResumeSource()
 	} else {
-		selected, err := app.selectedClaudeNativeHome(home)
+		item, home = claudeadapter.HistoryItem, app.Paths.ClaudeSharedRunDir(account)
+		var selected string
+		if selected, err = app.selectedClaudeNativeHome(home); err == nil {
+			if selected != "" {
+				home = selected
+			}
+			sharedHome, source, err = app.claudeResumeSource()
+		}
+	}
+	if err != nil {
+		return constants.RunConversationStoreShared, "", err
+	}
+	destination := filepath.Join(home, item)
+	dest, err := lstatSharedDest(destination)
+	if err != nil {
+		return constants.RunConversationStoreShared, "", err
+	}
+	if tool == constants.ToolCodex && dest == sharedDestLink {
+		// The Codex launch refuses a link to anywhere but the shared source.
+		link, err := os.Readlink(destination)
 		if err != nil {
 			return constants.RunConversationStoreShared, "", err
 		}
-		if selected != "" {
-			home = selected
+		if link != filepath.Join(sharedHome, item) {
+			return constants.RunConversationStoreShared, "", codexSharedSymlinkRefused(destination)
 		}
 	}
 	denied := slices.Contains(app.bondDenylistItems(tool), item)
-	info, err := os.Lstat(filepath.Join(home, item))
-	switch {
-	case err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR):
-		return constants.RunConversationStoreShared, "", err
-	case denied && err == nil && info.Mode()&os.ModeSymlink != 0:
-		return constants.RunConversationStoreAccount, "", nil
-	case denied || err == nil && info.Mode()&os.ModeSymlink == 0:
+	switch sharedItemReadTarget(denied, source, dest) {
+	case sharedTargetAccount:
 		return constants.RunConversationStoreAccount, home, nil
+	case sharedTargetShared:
+		return constants.RunConversationStoreShared, sharedHome, nil
 	}
-	shared, err := app.resumeSharedSource(tool)
-	if errors.Is(err, fs.ErrNotExist) {
-		return constants.RunConversationStoreShared, "", nil
+	if denied {
+		return constants.RunConversationStoreAccount, "", nil
 	}
-	return constants.RunConversationStoreShared, shared, err
+	return constants.RunConversationStoreShared, "", nil
 }
 
-// resumeSharedSource is the home the launch links the shared history from.
-func (app *App) resumeSharedSource(tool string) (string, error) {
-	if tool == constants.ToolCodex {
-		return app.codexSharedSourceHome()
+// claudeResumeSource is the real Claude home the launch links the history
+// from, with the state of that history.
+func (app *App) claudeResumeSource() (string, sharedSource, error) {
+	realHome, dataRoot, err := app.claudeSharedRoots()
+	if err != nil {
+		return "", sharedSourceMissing, err
 	}
-	realHome, _, err := app.claudeSharedRoots()
-	return realHome, err
+	source, err := claudeSharedSourceState(filepath.Join(realHome, claudeadapter.HistoryItem), dataRoot)
+	return realHome, source, err
+}
+
+// codexResumeSource is the shared Codex home the launch links the history
+// from, with the state of that history.
+func (app *App) codexResumeSource() (string, sharedSource, error) {
+	shared, err := app.codexSharedSourceHome()
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", sharedSourceMissing, nil
+	}
+	if err != nil {
+		return "", sharedSourceMissing, err
+	}
+	_, err = os.Stat(filepath.Join(shared, codex.HistoryItem))
+	if adapter.MissingPath(err) {
+		return shared, sharedSourceMissing, nil
+	}
+	return shared, sharedSourceAvailable, err
 }

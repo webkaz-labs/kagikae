@@ -319,8 +319,8 @@ const (
 	warnOptedOut   = "kae: warning: codex: kae does not restart the managed daemon (--no-restart); to move it to the live account, run: codex app-server daemon restart"
 	warnHook       = "kae: warning: codex: kae does not restart the managed daemon (the enter hook, --auto); to move it to the live account, run: codex app-server daemon restart"
 	warnUnknown    = "kae: warning: codex: could not read the managed daemon's account; if it is not on the live account, run: codex app-server daemon restart"
-	warnSession    = "kae: warning: codex sessions started before the switch and not connected to the managed daemon may keep using the previous account"
-	warnSessionDry = "kae: warning: if the switch is applied, existing codex sessions outside the managed daemon may keep using the previous account"
+	warnSession    = "kae: warning: codex sessions started before the switch and not connected to the managed daemon may keep using the previous account; a session started with kae run keeps the account it was started with, as intended; to move a codex --no-daemon session to the new account, exit it once its turn ends and run: codex --no-daemon resume <session-id>"
+	warnSessionDry = "kae: warning: if the switch is applied, existing codex sessions outside the managed daemon may keep using the previous account; a session started with kae run keeps the account it was started with, as intended; to move a codex --no-daemon session to the new account, exit it once its turn ends and run: codex --no-daemon resume <session-id>"
 	noteRestarted  = "kae: note: codex: restarted the managed daemon"
 	warnUnverfied  = "kae: warning: codex: codex app-server daemon restart succeeded, but kae could not read its report or it named another socket, so kae cannot tell whether the managed daemon restarted; if it is not using the live account, run: codex app-server daemon restart"
 	warnOriginator = "kae: warning: codex: kae's check was the first program to identify itself to the managed daemon, so the threads the daemon creates from now on name kae_probe as their client until it restarts; to clear it, run: codex app-server daemon restart"
@@ -854,7 +854,7 @@ func TestUseResidentsInJapanese(t *testing.T) {
 	stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatText}, constants.ToolCodex, "main")
 	for _, line := range []string{
 		"kae: note: codex: 切替後、管理デーモンを再起動します。",
-		"kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。",
+		"kae: warning: 管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。kae run で起動したセッションは、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションを新しいアカウントに移すには、ターンが終わってから終了し、codex --no-daemon resume <session-id> を実行してください。",
 		"  codex: 管理デーモンを再起動しました",
 	} {
 		if !strings.Contains(stderr, line+"\n") {

@@ -224,7 +224,10 @@ daemon: each gives its warning or note whenever the command changes codex's
 account while a daemon is there. `kae add --no-login` leaves the live login
 as it is, so it leaves the daemon alone. When the command changes codex's
 account, kae also warns that existing codex sessions outside the managed daemon
-may keep using the previous account ([docs/CLI.md](docs/CLI.md) § kae use Semantics,
+may keep using the previous account. A switch's warning adds that a session started
+with `kae run` keeps its account as intended, and that a `codex --no-daemon` session
+moves to the new account when you exit it and run
+`codex --no-daemon resume <session-id>` ([docs/CLI.md](docs/CLI.md) § kae use Semantics,
 § kae add Semantics). The ChatGPT desktop app may also keep using its previous
 account. When the command changes codex's account and the app is running (macOS), kae
 asks on the terminal whether to quit and relaunch it, default No, because tasks

@@ -423,7 +423,11 @@ the terminal session once the turn ends, then run
    that cannot ask — no terminal, `--json` — warns instead.
 6. **Sessions.** Whenever this command changed codex's account, kae warns, before
    the write, that codex sessions started before the switch and not connected to
-   the managed daemon may keep using the previous account. kae does
+   the managed daemon may keep using the previous account. The same warning says
+   that a session started with `kae run` keeps the account it was started with,
+   as intended, since a global switch does not reach it, and names
+   `codex --no-daemon resume <session-id>` for moving a `codex --no-daemon`
+   session to the new account once its turn ends. kae does
    not look for such a session; the warning is a fixed sentence. Such a session's
    token refreshes after a switch are described in [ADAPTERS.md](ADAPTERS.md)
    § Resident processes; kae does not detect a refresh in flight across the switch.

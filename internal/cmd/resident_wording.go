@@ -138,9 +138,9 @@ func (op residentOp) session(dryRun bool) message {
 	case op == residentOpRollback:
 		return msgf("codex sessions started before kae rollback and not connected to the managed daemon may keep using the previous account")
 	case dryRun:
-		return msgf("if the switch is applied, existing codex sessions outside the managed daemon may keep using the previous account")
+		return msgf("if the switch is applied, existing codex sessions outside the managed daemon may keep using the previous account; a session started with kae run keeps the account it was started with, as intended; to move a codex --no-daemon session to the new account, exit it once its turn ends and run: codex --no-daemon resume <session-id>")
 	}
-	return msgf("codex sessions started before the switch and not connected to the managed daemon may keep using the previous account")
+	return msgf("codex sessions started before the switch and not connected to the managed daemon may keep using the previous account; a session started with kae run keeps the account it was started with, as intended; to move a codex --no-daemon session to the new account, exit it once its turn ends and run: codex --no-daemon resume <session-id>")
 }
 
 // restartPending is the warning of a restart command kae stopped waiting for and

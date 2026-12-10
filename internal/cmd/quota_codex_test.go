@@ -823,7 +823,7 @@ func TestManagedCodexWatchFallbackPreservesStateAndReceiptLifetime(t *testing.T)
 			Tool: key.tool, Account: key.account, generation: generation,
 			State: constants.QuotaUnavailable, liveFileFailure: quotaLiveFileUnverified,
 		}
-		r.project(&row, received.Add(time.Second), false)
+		r.project(&row, received.Add(time.Second), false, true)
 		if row.State != constants.QuotaUnavailable || row.liveFileFailure != quotaLiveFileUnverified ||
 			row.Usage == nil || !row.Usage.readingAt().Equal(received) || row.Usage.Windows[0].UsedPercent != 51 ||
 			row.Usage.Observation == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay {

@@ -25,21 +25,22 @@ type managedCodexQuotaReading struct {
 	forecasts []usagelimit.Forecast
 }
 
-// project shows the reading and reports whether the row now carries it as a
-// current response rather than a replay.
-func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, replay bool) bool {
+// project shows the reading as a current response or, with replay, as a
+// replay. A current response carries its admitted forecasts when forecasts is
+// set, for the windows still open at now.
+func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, replay, forecasts bool) {
 	if row.Tool != constants.ToolCodex || r.generation != row.generation ||
 		r.view.ResponseAt.IsZero() || now.Before(r.view.ResponseAt) || usageOld(r.view.ResponseAt, now) {
-		return false
+		return
 	}
 	if !r.view.ResponseAt.After(row.Usage.codexQuotaEvidenceAt()) {
-		return false
+		return
 	}
 	view := r.view
 	view.Windows = usagelimit.Fresh(r.view.Windows, now)
 	current := view.Windows
 	if len(current) == 0 {
-		return false
+		return
 	}
 	fileUnverified := row.State == constants.QuotaUnavailable && row.liveFileFailure == quotaLiveFileUnverified
 	sampled := !replay && !fileUnverified
@@ -52,7 +53,7 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, repl
 	}
 	row.Usage = view.report()
 	row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""
-	if sampled {
+	if sampled && forecasts {
 		// A window that has reset since the response loses its forecast.
 		for _, f := range r.forecasts {
 			if slices.ContainsFunc(current, func(w usagelimit.Window) bool {
@@ -65,13 +66,34 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, repl
 	if !fileUnverified {
 		row.liveFileFailure = ""
 	}
-	return sampled
 }
 
-// admitManagedCodexReading adds the response this tick verified to the App
-// Server series. The caller admits each receipt once; the GET series and its
+// applyManagedCodexReading admits the response this tick verified, if any,
+// then shows the account's reading at the completed snapshot time now.
+func (c *quotaCollector) applyManagedCodexReading(row *quotaAccount, receivedAt, now time.Time, samples []quotaHistorySample) []quotaHistorySample {
+	reading := c.managedCodexReadings[row.Account]
+	if row.Tool == constants.ToolCodex && row.managedQuotaAttempted && !receivedAt.IsZero() &&
+		reading.generation == row.generation && reading.view.ResponseAt.Equal(receivedAt) {
+		samples = c.admitManagedCodexReading(row, &reading, samples)
+		c.managedCodexReadings[row.Account] = reading
+	}
+	reading.project(row, now, row.managedQuotaAttempted && receivedAt.IsZero(), true)
+	return samples
+}
+
+// projectManagedCodexRefresh shows retained readings on a stdin refresh. A
+// refresh that detected a clock rollback keeps no forecast of them.
+func (c *quotaCollector) projectManagedCodexRefresh(report *quotaSnapshot) {
+	for i := range report.Accounts {
+		row := &report.Accounts[i]
+		c.managedCodexReadings[row.Account].project(row, report.ObservedAt, false, !report.clockReversed)
+	}
+}
+
+// admitManagedCodexReading adds a verified response to the App Server series
+// once, with the windows open when it was received. The GET series and its
 // history samples never seed this series, or the reverse.
-func (c *quotaCollector) admitManagedCodexReading(row *quotaAccount, reading *managedCodexQuotaReading, now time.Time, samples []quotaHistorySample) []quotaHistorySample {
+func (c *quotaCollector) admitManagedCodexReading(row *quotaAccount, reading *managedCodexQuotaReading, samples []quotaHistorySample) []quotaHistorySample {
 	capturedAt, err := time.Parse(time.RFC3339Nano, row.generation)
 	if err != nil {
 		return samples
@@ -91,10 +113,8 @@ func (c *quotaCollector) admitManagedCodexReading(row *quotaAccount, reading *ma
 	}
 	delete(c.appServerSeed, key)
 	view := reading.view
-	// Forecast only the windows the row displays.
-	view.Windows = usagelimit.Normalize(usagelimit.Fresh(reading.view.Windows, now))
-	row.Forecasts, samples = c.appendSamples(key, series, view, samples)
-	reading.forecasts = slices.Clone(row.Forecasts)
+	view.Windows = usagelimit.Normalize(usagelimit.Fresh(reading.view.Windows, view.ResponseAt))
+	reading.forecasts, samples = c.appendSamples(key, series, view, samples)
 	return samples
 }
 

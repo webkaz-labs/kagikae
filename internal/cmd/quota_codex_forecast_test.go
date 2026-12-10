@@ -103,16 +103,27 @@ func TestQuotaWatchManagedCodexAdmitsEachResponseOnce(t *testing.T) {
 	}
 	requireSample(samples, second, 42)
 	history = append(history, samples...)
+
+	// Three responses ten minutes apart, rising 2 points each, leave 56 points
+	// at 4 points per 20 minutes: 280 minutes to the limit.
+	last := second.Add(usageReadingTTL)
+	row, samples = collect(watch, last, reply(44), false)
+	requireSample(samples, last, 44)
+	history = append(history, samples...)
 	forecast := row.Forecasts[0]
+	if forecast.State != constants.ForecastNumeric || forecast.SecondsToLimit == nil || *forecast.SecondsToLimit != int64(280*time.Minute/time.Second) ||
+		!slices.Equal(trendTimes(row), []time.Time{start, second, last}) {
+		t.Fatalf("three rising responses gave no exact estimate: %+v", forecast)
+	}
 
 	// A tick before the next check shows the same response and adds no point.
-	row, samples = collect(watch, second.Add(time.Minute), "", false)
+	row, samples = collect(watch, last.Add(time.Minute), "", false)
 	if len(samples) != 0 || row.State != constants.QuotaSampled || len(row.Forecasts) != 1 ||
-		row.Forecasts[0].State != forecast.State || !slices.Equal(trendTimes(row), []time.Time{start, second}) {
+		row.Forecasts[0].State != forecast.State || *row.Forecasts[0].SecondsToLimit != *forecast.SecondsToLimit {
 		t.Fatalf("re-projection changed the series: %+v, samples %+v", row, samples)
 	}
 	// A failed retry adds neither a forecast nor a point.
-	row, samples = collect(watch, second.Add(usageReadingTTL), `{}`, true)
+	row, samples = collect(watch, last.Add(usageReadingTTL), `{}`, true)
 	if len(samples) != 0 || row.State != constants.QuotaRequestFailed || len(row.Forecasts) != 0 {
 		t.Fatalf("failed retry: %+v, samples %+v", row, samples)
 	}
@@ -121,17 +132,17 @@ func TestQuotaWatchManagedCodexAdmitsEachResponseOnce(t *testing.T) {
 	// A GET response between them neither ends nor joins that chain.
 	get := quotaHistorySample{
 		Tool: constants.ToolCodex, Account: label, AccountGeneration: history[0].AccountGeneration,
-		Sample: usagelimit.Sample{At: second.Add(5 * time.Minute), Window: history[1].Window},
+		Sample: usagelimit.Sample{At: last.Add(5 * time.Minute), Window: history[2].Window},
 	}
 	if !get.canSeed() || get.canSeedCodexAppServer() {
 		t.Fatal("an unmarked Codex sample must belong to the GET series")
 	}
-	third := second.Add(quotaForecastMaxGap)
-	row, samples = collect(newCollector(append(slices.Clone(history), get)), third, reply(45), false)
-	if got := trendTimes(row); !slices.Equal(got, []time.Time{start, second, third}) {
+	third := last.Add(quotaForecastMaxGap)
+	row, samples = collect(newCollector(append(slices.Clone(history), get)), third, reply(48), false)
+	if got := trendTimes(row); !slices.Equal(got, []time.Time{second, last, third}) {
 		t.Fatalf("restart did not reuse the saved App Server series: %v", got)
 	}
-	requireSample(samples, third, 45)
+	requireSample(samples, third, 48)
 	// App Server samples never seed the GET series.
 	if got := recentQuotaSamples(history, key, history[0].AccountGeneration, quotaWindowKey{constants.UsageWindowSevenDay, 10080}, reset, third, time.Time{}); len(got) != 0 {
 		t.Fatalf("GET series seeded from App Server samples: %+v", got)
@@ -228,6 +239,85 @@ func TestOverviewHistoryKeepsOneCodexRoute(t *testing.T) {
 			}
 			if !slices.Equal(minutes, tc.want) {
 				t.Fatalf("trend %v, want %v", minutes, tc.want)
+			}
+		})
+	}
+}
+
+// The admitted point keeps the windows open at receipt; the completed snapshot
+// shows and forecasts only those still open. A later clock rollback drops the
+// point and the forecasts, and a refresh after it shows no retained forecast.
+func TestManagedCodexReceiptRolloverAndRollback(t *testing.T) {
+	app := testApp(t, nil)
+	receivedAt := time.Date(2026, 6, 11, 1, 0, 0, 0, time.UTC)
+	const generation = "2026-06-10T00:00:00Z"
+	five, seven := constants.UsageWindowFiveHour, constants.UsageWindowSevenDay
+	reading := managedCodexQuotaReading{generation: generation, view: usageView{
+		Source: constants.UsageSourceAppServer, Delivery: constants.UsageDeliveryRemoteResponse,
+		ObservedAt: receivedAt, ResponseAt: receivedAt, Windows: []usagelimit.Window{
+			{ID: five, Minutes: 300, UsedPercent: 70, ResetsAt: receivedAt.Add(30 * time.Second)},
+			{ID: seven, Minutes: 10080, UsedPercent: 40, ResetsAt: receivedAt.Add(5 * 24 * time.Hour)},
+		},
+	}}
+	newRow := func(attempted bool) quotaAccount {
+		return quotaAccount{
+			Tool: constants.ToolCodex, Account: "main", State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{},
+			generation: generation, managedQuotaAttempted: attempted,
+		}
+	}
+	ids := func(windows []usagelimit.Window, forecasts []usagelimit.Forecast) ([]string, []string) {
+		var w, f []string
+		for _, window := range windows {
+			w = append(w, window.ID)
+		}
+		for _, forecast := range forecasts {
+			f = append(f, forecast.ID)
+		}
+		return w, f
+	}
+	c := newQuotaCollector(app)
+	c.managedCodexReadings = map[string]managedCodexQuotaReading{"main": reading}
+	// A later account delayed the snapshot past the five-hour reset.
+	completed := receivedAt.Add(time.Minute)
+	row := newRow(true)
+	samples := c.applyManagedCodexReading(&row, receivedAt, completed, nil)
+	var sampled []string
+	for _, sample := range samples {
+		if !sample.At.Equal(receivedAt) || sample.CodexSource != constants.QuotaHistoryCodexAppServer {
+			t.Fatalf("sample lost its receipt time or source: %+v", sample)
+		}
+		sampled = append(sampled, sample.Window.ID)
+	}
+	shown, forecast := ids(row.Usage.Windows, row.Forecasts)
+	if !slices.Equal(sampled, []string{five, seven}) || !slices.Equal(shown, []string{seven}) || !slices.Equal(forecast, []string{seven}) ||
+		row.State != constants.QuotaSampled {
+		t.Fatalf("history %v, shown %v, forecasts %v, state %s", sampled, shown, forecast, row.State)
+	}
+	retained := c.managedCodexReadings["main"]
+	// The history clock moved back between the receipt and the snapshot.
+	report := quotaSnapshot{ObservedAt: receivedAt, Accounts: []quotaAccount{row}}
+	if kept := c.discardQuotaClockEvidence(&report, samples); len(kept) != 0 {
+		t.Fatalf("rollback kept App Server samples: %+v", kept)
+	}
+	if got := report.Accounts[0]; got.Usage != nil || len(got.Forecasts) != 0 {
+		t.Fatalf("rollback left forecasts without their windows: %+v", got)
+	}
+	for _, tc := range []struct {
+		name          string
+		clockReversed bool
+		want          []string
+	}{
+		{"refresh", false, []string{seven}},
+		{"refresh after a detected rollback", true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c.managedCodexReadings = map[string]managedCodexQuotaReading{"main": retained}
+			refresh := quotaSnapshot{ObservedAt: completed, clockReversed: tc.clockReversed, Accounts: []quotaAccount{newRow(false)}}
+			c.projectManagedCodexRefresh(&refresh)
+			got := refresh.Accounts[0]
+			_, forecasts := ids(nil, got.Forecasts)
+			if got.Usage == nil || got.Usage.Source != constants.UsageSourceAppServer || !slices.Equal(forecasts, tc.want) {
+				t.Fatalf("refresh forecasts %v, want %v: %+v", forecasts, tc.want, got)
 			}
 		})
 	}

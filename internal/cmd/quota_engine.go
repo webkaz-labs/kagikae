@@ -963,16 +963,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 	} else if c.managedCodexReadings != nil {
 		for i := range report.Accounts {
 			row := &report.Accounts[i]
-			receivedAt := report.managedCodexReceipts[row.Account].ReceivedAt
-			received := !receivedAt.IsZero()
-			reading := c.managedCodexReadings[row.Account]
-			// Only this tick's verified exchange adds a sample. Later projections
-			// of the same response reuse the forecasts computed here.
-			admit := row.managedQuotaAttempted && received && reading.view.ResponseAt.Equal(receivedAt)
-			if reading.project(row, report.ObservedAt, row.managedQuotaAttempted && !received) && admit {
-				samples = c.admitManagedCodexReading(row, &reading, report.ObservedAt, samples)
-				c.managedCodexReadings[row.Account] = reading
-			}
+			samples = c.applyManagedCodexReading(row, report.managedCodexReceipts[row.Account].ReceivedAt, report.ObservedAt, samples)
 		}
 	}
 	if writable && (cacheChanged || includeLocalUsage && !gapsOnly && c.sharedCodexAccount == "") {
@@ -1151,7 +1142,8 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 		}
 		if row.Usage != nil && (row.Usage.Source == constants.UsageSourceAppServer ||
 			row.managedQuotaAttempted && row.Usage.readingAt().After(report.ObservedAt)) {
-			row.Usage, row.State = nil, constants.ForecastClockReversed
+			// A forecast without its windows would invalidate the whole snapshot.
+			row.Usage, row.State, row.Forecasts = nil, constants.ForecastClockReversed, []usagelimit.Forecast{}
 		}
 		if row.SharedConfigLoginAt.After(report.ObservedAt) {
 			row.SharedConfigLoginAt = time.Time{}
@@ -1169,9 +1161,10 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 			f.Trend = nil
 		}
 	}
-	// A rollback detected here can disappear before the history write.
+	// A rollback detected here can disappear before the history write. App
+	// Server admissions of this tick go too: their receipt time cannot be trusted.
 	return slices.DeleteFunc(samples, func(sample quotaHistorySample) bool {
-		return sample.At.After(report.ObservedAt)
+		return sample.At.After(report.ObservedAt) || sample.CodexSource == constants.QuotaHistoryCodexAppServer
 	})
 }
 

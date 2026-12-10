@@ -172,8 +172,10 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 			// compatible) does not ask until a scheduled snapshot forgets it,
 			// while a changed inventory asks once more.
 			heldTools := a.applyWatchOwnedQuota(result.accounts)
-			holdFor = holdRefresh{a.collectionGeneration, inventorySignature(result.accounts, result.isolatedSelections)}
-			refreshWatch = len(heldTools) > 0 && !a.loading && holdFor != a.watchHoldRefresh
+			if len(heldTools) > 0 {
+				holdFor = holdRefresh{a.collectionGeneration, inventorySignature(result.accounts, result.isolatedSelections)}
+				refreshWatch = !a.loading && holdFor != a.watchHoldRefresh
+			}
 			// The shared Claude reading belongs to the Claude rows; a held
 			// Claude row shows the listing's reading with it.
 			if a.sharedClaudeUsage != nil && a.sharedClaudeUsage.fromWatch && !heldTools["claude"] {

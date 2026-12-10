@@ -810,7 +810,7 @@ func subscriptionWindowAges(tool string, usage *usageJSON, conflicts []usagelimi
 		} else {
 			observed = usage.readingAt()
 			if observed.IsZero() || observed.After(now) {
-				observed, _ = time.Parse(time.RFC3339, usage.ObservedAt)
+				observed = parseJSONTime(usage.ObservedAt)
 			}
 		}
 		if observed.After(now) {

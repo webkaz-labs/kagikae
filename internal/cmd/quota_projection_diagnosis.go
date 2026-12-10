@@ -32,7 +32,7 @@ func carryScheduledDiagnosis(scheduled quotaSnapshot, report *quotaSnapshot) {
 		}
 		old := scheduled.Accounts[j]
 		at := quotaRowSnapshotAt(old, scheduled)
-		if at.IsZero() || now.Before(at) || now.Sub(at) >= usageReadingTTL ||
+		if at.IsZero() || now.Before(at) || usageOld(at, now) ||
 			old.State == constants.QuotaCredentialChanged || old.State == constants.ForecastClockReversed ||
 			old.QuotaGeneration == "" || old.QuotaGeneration != row.QuotaGeneration ||
 			!old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) || !sameActive(old.Active, row.Active) ||
@@ -135,9 +135,7 @@ func equivalentUsageReading(left, right *usageJSON) bool {
 		lo.RecordedAt == ro.RecordedAt && lo.AppServerReceivedAt == ro.AppServerReceivedAt &&
 		lo.ClaudeProviderReceivedAt == ro.ClaudeProviderReceivedAt &&
 		equivalentFallback(left.StatuslineFallback, right.StatuslineFallback) &&
-		slices.EqualFunc(left.Windows, right.Windows, func(l, r usagelimit.Window) bool {
-			return l.ID == r.ID && l.Minutes == r.Minutes && l.UsedPercent == r.UsedPercent && l.ResetsAt.Equal(r.ResetsAt)
-		}) &&
+		sameUsageWindows(left.Windows, right.Windows) &&
 		slices.EqualFunc(left.Conflicts, right.Conflicts, func(l, r usagelimit.WindowConflict) bool {
 			return l.ID == r.ID && l.ResetsAt.Equal(r.ResetsAt) && (l.LastCallback == nil) == (r.LastCallback == nil) &&
 				(l.LastCallback == nil || *l.LastCallback == *r.LastCallback)

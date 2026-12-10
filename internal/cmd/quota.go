@@ -383,7 +383,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	}
 	return runQuotaStream(ctx, opts, ticks, refresh, project, app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1", func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
 		report, err := collect(false, publish)
-		if err == nil && report.Phase == constants.QuotaPhaseComplete {
+		if carryDiagnosis && err == nil && report.Phase == constants.QuotaPhaseComplete {
 			// Publication can rewrite rows in place, so keep an own copy.
 			scheduled = report
 			scheduled.Accounts = slices.Clone(report.Accounts)

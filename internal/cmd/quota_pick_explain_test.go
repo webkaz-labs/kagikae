@@ -115,8 +115,9 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 		status:    constants.QuotaPickNoEligibleAccount,
 		evaluated: early,
 	}, {
-		// The 2026-12-11 acceptance shape: a five-hour window at 0% without a
-		// reset has not started and counts as fully remaining.
+		// The 2026-12-11 acceptance shape, seen on Claude; the rule is
+		// tool-independent. A five-hour window at 0% without a reset has not
+		// started and counts as fully remaining.
 		name: "five-hour window not started",
 		rows: []row{
 			{"main", "", []window{five(0, time.Time{}), seven(99, later)}, constants.QuotaPickLowerHeadroom, both, constants.UsageWindowSevenDay, time.Time{}},

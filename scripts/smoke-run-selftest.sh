@@ -2,8 +2,7 @@
 # Check scripts/smoke-run.sh's own guards. Run from the repository root, or via
 # `mise run smoke-selftest` (which `mise run check` includes).
 #
-# The fixtures are committed and cheap on purpose — no `kae` build, no network — so a
-# guard's claim is checked by the full gate.
+# The fixtures use a temporary Git repository, with no kae build or network.
 #
 # READ THIS BEFORE EDITING EITHER SCRIPT. `smoke-run-mutations.sh` pairs the
 # guards with concrete failing mutations; its full mode checks the table against
@@ -19,6 +18,20 @@ runner=scripts/smoke-run.sh
 tmp=$(mktemp -d "${temp_parent%/}/kae-smoke-selftest.XXXXXXXX") || exit 2
 export TMPDIR=$tmp
 trap 'rm -rf "$tmp"' EXIT
+
+# Linked worktrees share info/exclude. Give each run its own Git metadata and
+# copy the current files so the mutation suite exercises its edited versions.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+git_local_env=$(git rev-parse --local-env-vars) || exit 2
+while IFS= read -r name; do unset "$name"; done <<< "$git_local_env"
+mkdir -p "$tmp/repo/scripts" || exit 2
+cp go.mod "$tmp/repo/" || exit 2
+cp "$runner" scripts/smoke-env.sh "$tmp/repo/scripts/" || exit 2
+# The ceiling test must have a config outside the fixture checkout to detect.
+printf '[env]\nSMOKE_OUTSIDE = "1"\n' > "$tmp/mise.toml" || exit 2
+cd "$tmp/repo" || exit 2
+git init --quiet --template= || exit 2
+
 fails=0
 ok=0
 
@@ -174,44 +187,19 @@ check 'a block touching the checkout is caught' 1 "$rc" 'LEAK' "$tmp/out"
 
 # 1b. The other leak branch: an append to info/exclude, which is the shape the
 #     original `kae pin` leak took and the one guard 1 does not reach.
-excl="$(git rev-parse --git-common-dir)/info/exclude"
-# Whether the file EXISTED is part of the state being restored, not just its
-# contents. `cp "$excl" bak 2>/dev/null || : > bak` looks like it handles the
-# missing case and does the opposite: on a checkout with no info/exclude the
-# fallback writes an EMPTY backup, which the restore then puts back **as a file**.
-# Measured: `mise run check` created `.git/info/exclude` in the operator's
-# checkout — the gate writing to the real environment, which AGENTS.md forbids —
-# and the next `smoke-run.sh` run then reported a false `LEAK`, because its
-# detector reads "missing" and "present but empty" as different states. A false
-# leak is the expensive half: it says the block wrote to the checkout.
-if [ -f "$excl" ]; then cp "$excl" "$tmp/excl.bak"; excl_existed=1; else excl_existed=0; fi
-restore_excl() {
-  if [ "$excl_existed" = 1 ]; then cp "$tmp/excl.bak" "$excl"; else rm -f "$excl"; fi
-}
-# Restore BEFORE deleting $tmp: the backup lives in it, so the previous order
-# made the restore dead code and an interrupted run left the operator's
-# info/exclude dirty (measured).
-trap 'restore_excl; rm -rf "$tmp" ./SMOKE-SELFTEST-LEAK' EXIT
+gitdir=$(git rev-parse --git-common-dir) || exit 2
+excl="$gitdir/info/exclude"
+mkdir -p "$gitdir/info" || exit 2
+printf '# smoke fixture\n' > "$excl" || exit 2
 f=$(doc excl '## Excl' ". scripts/smoke-env.sh" "printf 'smoke-selftest\\n' >> '$excl'")
 run "$f" '## Excl'; rc=$?
-restore_excl
 check 'an append to info/exclude is caught' 1 "$rc" 'LEAK' "$tmp/out"
 
-# 1c. …and the restore must put back the file's EXISTENCE, not only its bytes, which
-#     is the guard for the defect above: the old content-only form left an empty
-#     info/exclude in a checkout that had none, so the gate itself wrote to the
-#     operator's repository and the next run reported a false LEAK.
-#
-#     Asserted against `restore_excl` driven over a FIXTURE path, not against the
-#     real file's state afterwards. Checking the real one reads as the obvious test
-#     and is inert wherever info/exclude exists — both forms restore the content
-#     there — and `git init` creates it from the template (measured, git 2.55.0), so
-#     every fresh clone takes the vacuous branch while still printing `ok`. That is
-#     the shape this file's own header names: a guard whose pass condition is
-#     satisfiable by a degenerate input. A subshell rebinds the two variables the
-#     function reads, so this perturbs nothing and is deterministic everywhere.
-( excl="$tmp/fake-excl"; excl_existed=0; : > "$excl"; restore_excl; [ ! -e "$excl" ] )
-check 'restore_excl removes a file that did not exist before' 0 $?
+# 1c. Return the fixture to its original state before running more blocks.
+rm -f "$excl" || exit 2
+rc=0
+[ ! -e "$excl" ] || rc=1
+check 'the temporary info/exclude is removed before the next block' 0 "$rc"
 
 # Fail after creating a usable fixture path: without the guard the block can
 # execute, so failure is not accidentally supplied by a later missing-file error.

@@ -181,6 +181,17 @@ func TestPreviousPeriodScenarioFollowsLaterObservedIncrements(t *testing.T) {
 	if s == nil || s.AnchorUsedPercent != 52 || s.LimitAfter.IsZero() || s.LimitBy.Sub(s.LimitAfter) > 10*time.Minute || s.ThroughUsed != nil {
 		t.Fatalf("crossing = %+v", s)
 	}
+	endedCurrent := window.Current
+	endedCurrent.ResetsAt = now
+	endedPrevious := quotaPeriodRecord{ResetsAt: now.Add(-5 * time.Hour), Segments: []quotaPeriodSegment{{
+		Points: []usagelimit.ForecastPoint{
+			{ObservedAt: now.Add(-5*time.Hour - 3*time.Minute), UsedPercent: 70},
+			{ObservedAt: now.Add(-5*time.Hour - time.Minute), UsedPercent: 74},
+		},
+	}}}
+	if ended := previousPeriodScenario(endedCurrent, endedPrevious, 5*time.Hour, now); ended != nil {
+		t.Fatalf("already reset period still has a scenario: %+v", ended)
+	}
 	// A slow previous period ends with a projected point at its last observation.
 	_, s = scenario(previousFixture(now, func(i int) float64 { return float64(i) / 2 }, 30), now)
 	if s == nil || !s.LimitAfter.IsZero() || s.ThroughUsed == nil || *s.ThroughUsed >= 100 || !s.ThroughAt.After(now) {
@@ -284,6 +295,26 @@ func TestPreviousPeriodScenarioRequiresTheAnchorSource(t *testing.T) {
 				t.Fatalf("a scenario mixed sources: %+v", got)
 			}
 		})
+	}
+}
+
+func TestPreviousPeriodPointLimitKeepsComparableSources(t *testing.T) {
+	now := time.Date(2026, 6, 11, 12, 0, 0, 0, time.UTC)
+	samples := previousFixture(now, func(i int) float64 { return float64(i) }, 14)
+	for i := range samples {
+		samples[i].Tool = constants.ToolClaude
+		samples[i].ClaudeSource = constants.QuotaHistoryClaudeSaved
+	}
+	previousReset := samples[1].Window.ResetsAt
+	start := previousReset.Add(-2*time.Hour - 40*time.Minute)
+	for i := range quotaPeriodMaxPoints {
+		samples = append(samples, periodSample(constants.ToolClaude, periodGeneration, constants.QuotaHistoryClaudeManaged,
+			constants.UsageWindowFiveHour, start.Add(time.Duration(i)*time.Second), previousReset, 30))
+	}
+	got := quotaPeriodWindows(samples, toolAccount{constants.ToolClaude, "main"}, periodGeneration, now)
+	if len(got) != 1 || got[0].Previous == nil || got[0].IfPreviousRepeats == nil || got[0].Previous.Truncated ||
+		!slices.Equal(periodSegmentSizes(*got[0].Previous), []int{14}) {
+		t.Fatalf("incomparable source displaced earlier evidence: %+v", got)
 	}
 }
 

@@ -158,6 +158,7 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 		omissions := quotaPeriodOmissions(responses)
 		sortQuotaPeriodPoints(points, reset, tolerance)
 		current := quotaPeriodRecordFor(points, reset, length, tolerance, omissions)
+		current.boundPoints()
 		if current.points == 0 {
 			continue
 		}
@@ -173,6 +174,7 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 			sortQuotaPeriodPoints(points, previousReset, tolerance)
 			previous := quotaPeriodRecordFor(points, previousReset, length, tolerance, omissions)
 			previous.keepComparableSources(key.tool, current)
+			previous.boundPoints()
 			if previous.points != 0 {
 				period.Previous = &previous
 				period.IfPreviousRepeats = previousPeriodScenario(current, previous, length, now)
@@ -280,6 +282,10 @@ func quotaPeriodRecordFor(points []quotaHistorySample, reset time.Time, length, 
 		last = point.ObservedAt
 		record.points++
 	}
+	return record
+}
+
+func (record *quotaPeriodRecord) boundPoints() {
 	for record.points > quotaPeriodMaxPoints {
 		record.Truncated = true
 		first := &record.Segments[0]
@@ -289,7 +295,6 @@ func quotaPeriodRecordFor(points []quotaHistorySample, reset time.Time, length, 
 			record.Segments = record.Segments[1:]
 		}
 	}
-	return record
 }
 
 // previousPeriodScenario anchors at the latest fresh current observation and
@@ -299,7 +304,7 @@ func quotaPeriodRecordFor(points []quotaHistorySample, reset time.Time, length, 
 func previousPeriodScenario(current, previous quotaPeriodRecord, length time.Duration, now time.Time) *quotaPreviousScenario {
 	lastSegment := current.Segments[len(current.Segments)-1]
 	anchor := lastSegment.Points[len(lastSegment.Points)-1]
-	if anchor.UsedPercent >= 100 || now.Sub(anchor.ObservedAt) >= usagelimit.ForecastMaxAge {
+	if !current.ResetsAt.After(now) || anchor.UsedPercent >= 100 || now.Sub(anchor.ObservedAt) >= usagelimit.ForecastMaxAge {
 		return nil
 	}
 	currentStart := current.ResetsAt.Add(-length)

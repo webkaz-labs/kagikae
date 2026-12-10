@@ -45,12 +45,10 @@ stage 3 of the docs scan, filed below.
    [even-use detail guide](../desktop/DESIGN.md#even-use-guide-in-quota-details)
    uses the recorded period. Verify a fresh weekly-only Codex reading
    alongside a reading that reports both windows.
-   Add the [previous quota period comparison](PRODUCT.md#previous-quota-period-comparison)
-   after the full-period chart. Retain the immediately preceding verified
-   weekly period for this view, with a storage limit of fourteen days and the
-   existing byte cap. Preserve the seven-day eligibility horizon for current
-   forecasts and ordinary history output. Test different usage patterns,
-   gaps, quota at 100%, capture changes and an incomplete previous period.
+   Verify the [previous quota period comparison](PRODUCT.md#previous-quota-period-comparison)
+   with a live account once a complete previous weekly period is available.
+   Compare the account-scoped CLI report with the Desktop chart and check how
+   often the previous usage pattern resembles the new period.
 4. Continue the [Desktop delivery order](#desktop-delivery-order), [native
    management sequence](#native-management-sequence) and [session source
    integration checks](#session-source-integration-checks) independently.

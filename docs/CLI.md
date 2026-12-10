@@ -3998,8 +3998,8 @@ repeated observation time keeps the first point. Consumers must not join
 segments. How much of the previous period remains depends on history retention.
 
 `if_previous_period_repeats` is a conditional reference, not a forecast or
-pick input. It starts from the newest current observation when it is less than
-fifteen minutes old and below 100%, as `anchor_at` and
+pick input. Before the current reset, it starts from the newest observation
+when it is less than fifteen minutes old and below 100%, as `anchor_at` and
 `anchor_used_percent`. The previous period must have two observations of the
 same source in one segment around the same elapsed period time; usage there is
 interpolated. Later observed increases of that segment are added to the

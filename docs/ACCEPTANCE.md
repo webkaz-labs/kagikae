@@ -125,6 +125,14 @@ It then exited normally. This connects the fixed-declaration install and
 startup in the isolated fixture. Public release authorization and Finder
 startup on the real per-user installation remain separate checks.
 
+On 2026-12-10 the Apple Silicon rehearsal at `c13a7ce0` completed the
+ZIP staging, mise declaration and launcher checks. Their results recorded
+the same CLI SHA-256 as the CLI in the release-shaped archive. The
+`security` shim recorded no invocations. A separate run with a deliberately
+incorrect archive digest stopped at ZIP staging and kept both the JSON and
+the terminal diagnostic. This verifies the ad-hoc-signed package assembly.
+The public signature, notarization and hosted CI remain separate checks.
+
 ### Desktop mise declaration shape
 
 On 2026-12-10, `releaseverify --desktop-declaration` from `91c082ab` composed

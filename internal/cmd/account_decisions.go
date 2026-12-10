@@ -61,15 +61,25 @@ func (report *lsReport) setAccountDecisions(isolated map[string]string) {
 	report.GlobalSelection = globalSelections(rows, isolated)
 }
 
+// isolatedSelections maps each tool to its recorded global isolated account.
+// known is false when the snapshot could not read the selection.
+func (report *quotaSnapshot) isolatedSelections() (isolated map[string]string, known bool) {
+	if report.SelectionState != constants.QuotaSelectionKnown || report.GlobalIsolated == nil {
+		return nil, false
+	}
+	isolated = make(map[string]string, len(*report.GlobalIsolated))
+	for _, selection := range *report.GlobalIsolated {
+		isolated[selection.Tool] = selection.Account
+	}
+	return isolated, true
+}
+
 // An unknown selection leaves both decisions absent. A baseline precedes the
 // managed-login lookup, so it carries only the selection.
 func (report *quotaSnapshot) setAccountDecisions() {
-	if report.SelectionState != constants.QuotaSelectionKnown || report.GlobalIsolated == nil {
+	isolated, known := report.isolatedSelections()
+	if !known {
 		return
-	}
-	isolated := make(map[string]string, len(*report.GlobalIsolated))
-	for _, selection := range *report.GlobalIsolated {
-		isolated[selection.Tool] = selection.Account
 	}
 	rows := make([]selectionCandidate, 0, len(report.Accounts))
 	for i := range report.Accounts {

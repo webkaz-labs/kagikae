@@ -122,8 +122,6 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 	views, _ := app.projectQuotaLocalUsage(ctx, captured, st, app.Now().UTC(), &cache, owners, nil, configuredClaudeUsageMode(tool))
 	credentials := app.capturedCredentialStates(ctx, captured)
 	report.EvaluatedAt = app.Now().UTC()
-	observationCtx, cancelObservation := context.WithTimeout(ctx, app.residentProbeLimit())
-	defer cancelObservation()
 	var history map[quotaHistoryOwner][2]quotaPreviousPeriod
 	var historyReadable bool
 	if projectPrevious {
@@ -133,6 +131,8 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 			history = previousClaudePeriods(stored.Samples, report.EvaluatedAt)
 		}
 	}
+	observationCtx, cancelObservation := context.WithTimeout(ctx, app.residentProbeLimit())
+	defer cancelObservation()
 	for _, acc := range captured {
 		key := toolAccount{acc.Tool, acc.Name}
 		view := views[key]
@@ -238,10 +238,10 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 			row.Status = constants.QuotaAvailable
 		}
 	}
-	if credential.State == constants.CredentialStale || !credential.ReloginBy.IsZero() && !credential.ReloginBy.After(now) {
+	if credential.staleAt(now) {
 		row.Credential = constants.CredentialStale
 	}
-	if decision.State == constants.CredentialStale || !decision.ReloginBy.IsZero() && !decision.ReloginBy.After(now) {
+	if decision.staleAt(now) {
 		row.Status = constants.QuotaBlocked
 	}
 	return row

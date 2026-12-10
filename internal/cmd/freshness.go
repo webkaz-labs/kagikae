@@ -234,6 +234,12 @@ func credentialStateAt(info freshness.Info, now time.Time) credentialState {
 	return credentialStateBefore(deadline, now)
 }
 
+// staleAt reports whether the credential is known stale at now, including a
+// classification whose deadline has passed since it was made.
+func (c credentialState) staleAt(now time.Time) bool {
+	return c.State == constants.CredentialStale || !c.ReloginBy.IsZero() && !c.ReloginBy.After(now)
+}
+
 // credentialStateBefore places a known sign-in deadline in the three states.
 // A managed login's dated observation uses the same bands as a snapshot.
 func credentialStateBefore(deadline, now time.Time) credentialState {

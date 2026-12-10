@@ -1068,7 +1068,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		if c.reportClaudeDeadline && !gapsOnly {
 			row.SharedLoginObservation = c.app.readClaudeLoginObservation(observationCtx, acc, report.ObservedAt)
 		}
-		c.app.recordLaunchManagedLogin(observationCtx, row, acc, report.ObservedAt)
+		c.app.recordLaunchManagedLogin(observationCtx, &report, row, acc)
 	}
 	return report, samples, ctx.Err()
 }
@@ -1444,7 +1444,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	for i, acc := range captured {
 		row := &report.Accounts[i]
 		row.SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
-		app.recordLaunchManagedLogin(observationCtx, row, acc, report.ObservedAt)
+		app.recordLaunchManagedLogin(observationCtx, &report, row, acc)
 	}
 	return report, ctx.Err()
 }

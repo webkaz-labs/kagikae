@@ -74,14 +74,17 @@ func (c *quotaCollector) observeLaunchRequestScope(key toolAccount, generation s
 	}
 }
 
-// recordLaunchManagedLogin keeps the managed login observation that decides a
-// launch candidate whose row has a managed selection. It reuses an observation
+// recordLaunchManagedLogin keeps the observation of the managed login that
+// decides a managed_login row's launch candidate. It reuses an observation
 // already read for the report and copies it, so later report projections of
 // that observation do not change the decision.
-func (app *App) recordLaunchManagedLogin(ctx context.Context, row *quotaAccount, acc account.Account, now time.Time) {
-	if row.launchEvidence == nil || row.SharedConfigLoginAt.IsZero() {
+func (app *App) recordLaunchManagedLogin(ctx context.Context, report *quotaSnapshot, row *quotaAccount, acc account.Account) {
+	isolated, known := report.isolatedSelections()
+	if row.launchEvidence == nil || !known ||
+		reloginWarningStore(row.Tool, row.Account, row.SharedConfigLoginAt, isolated) != constants.ReloginWarningStoreManaged {
 		return
 	}
+	now := report.ObservedAt
 	observation := row.SharedLoginObservation
 	if observation == nil {
 		observation = app.readClaudeLoginObservation(ctx, acc, now)

@@ -1626,10 +1626,12 @@ on 2026-12-10 and is limited to path existence:
 - The history is the one the shared-config launch would read, chosen by the
   launch's own rule for the item (`projects` for Claude, `sessions` for
   Codex): a local copy in the account's shared-config home stays and is read
-  (`account`); a denied item (`shared_denylist_extra`) or a missing source
-  leaves no history, because the launch removes an earlier link; otherwise the
-  launch links the real tool home's history (`shared`). Codex refuses a link
-  that points anywhere but the shared source, which gives `unknown`.
+  (`account`); a denied item (`shared_denylist_extra`) leaves no history,
+  because the launch removes an earlier link; otherwise the launch links the
+  real tool home's history (`shared`), creating it empty when it is missing.
+  A Claude source inside kae's data is never linked. Codex refuses a link that
+  points anywhere but the shared source, and a shared history that is not a
+  directory, which give `unknown`.
 - Choosing it reads kae's own Claude login selector under the account's home,
   takes one `Lstat` of the item there (and a `Readlink` of a Codex link),
   and resolves the real tool home and its item. The preview creates no
@@ -1649,7 +1651,6 @@ on 2026-12-10 and is limited to path existence:
   incomplete check gives `unknown` and does not fail the preview.
 
 ## External Tools
-
 
 | Tool | Use | Trust boundary |
 |------|-----|----------------|

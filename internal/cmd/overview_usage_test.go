@@ -610,7 +610,7 @@ func TestCLIQuotaChoosesCurrentCacheForStaleLocalRecord(t *testing.T) {
 					wantLocalAt = now.Add(-time.Hour)
 				}
 				raw := fmt.Appendf(nil, `{"rate_limits":{"seven_day":{"used_percentage":29,"resets_at":%d}}}`, now.Add(72*time.Hour).Unix())
-				if _, err := formatClaudeStatusline(raw, wantLocalAt, func() claudeadapter.StatuslineDestination {
+				if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(raw), wantLocalAt, func() claudeadapter.StatuslineDestination {
 					return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: acc.CapturedAt}
 				}); err != nil {
 					t.Fatal(err)

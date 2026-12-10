@@ -200,7 +200,7 @@ func TestOwnedStatuslineOmittedPeriodValidation(t *testing.T) {
 			}
 			if tc.last == "" || tc.last == `,"last":null` {
 				input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":21,"resets_at":%d}}}`, reset)
-				if _, err := CaptureStatuslineUsage(input, now, func() StatuslineDestination {
+				if _, err := ParseStatuslineInput(input).CaptureUsage(now, func() StatuslineDestination {
 					return StatuslineDestination{Dir: dir, Owner: "owner", Generation: generation}
 				}); err != nil {
 					t.Fatal(err)
@@ -229,7 +229,7 @@ func TestOwnedStatuslineKeepsBothElapsedOmissions(t *testing.T) {
 		fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":99,"resets_at":%d}}}`, start.Unix()),
 	} {
 		at := start.Add(time.Duration(i+1) * time.Minute)
-		if _, err := CaptureStatuslineUsage(input, at, destination); err != nil {
+		if _, err := ParseStatuslineInput(input).CaptureUsage(at, destination); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes((Claude{}).UsageRecordPath(dir), at, at); err != nil {
@@ -385,7 +385,7 @@ func TestOwnedStatuslinePreservesOpenPeriodOnElapsedReplay(t *testing.T) {
 			input = fmt.Appendf(input, `"five_hour":{"used_percentage":%d,"resets_at":%d},`, step.used, start.Unix()+int64(step.reset))
 		}
 		input = fmt.Appendf(input, `"seven_day":{"used_percentage":%d,"resets_at":%d}}}`, weekly, start.AddDate(0, 0, 7).Unix())
-		got, err := CaptureStatuslineUsage(input, now, func() StatuslineDestination { return dest })
+		got, err := ParseStatuslineInput(input).CaptureUsage(now, func() StatuslineDestination { return dest })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -441,7 +441,7 @@ func TestOwnedStatuslinePreservesPublishedWindowWhenLineageDisagrees(t *testing.
 			dest.Generation = dest.Generation.Add(tc.generationOffset)
 			input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":89,"resets_at":%d},"seven_day":{"used_percentage":20,"resets_at":%d}}}`,
 				elapsed.Unix(), now.Add(24*time.Hour).Unix())
-			if _, err := CaptureStatuslineUsage(input, now, func() StatuslineDestination { return dest }); err != nil {
+			if _, err := ParseStatuslineInput(input).CaptureUsage(now, func() StatuslineDestination { return dest }); err != nil {
 				t.Fatal(err)
 			}
 			stored, ok := (Claude{}).LocalStatuslineUsage(dest.Dir, dest.Owner, dest.Generation, now)
@@ -467,7 +467,7 @@ func TestOwnedStatuslineSerializesMigrationAndDiscardsOldGeneration(t *testing.T
 	dest := StatuslineDestination{Dir: dir, Owner: "main", Generation: start.Add(-time.Hour)}
 	callbackAt := func(percent int, reset int64) (usagelimit.Reading, error) {
 		input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d}}}`, percent, reset)
-		return CaptureStatuslineUsage(input, start.Add(time.Minute), func() StatuslineDestination { return dest })
+		return ParseStatuslineInput(input).CaptureUsage(start.Add(time.Minute), func() StatuslineDestination { return dest })
 	}
 	callback := func(percent int) (usagelimit.Reading, error) { return callbackAt(percent, 1800000000) }
 	if _, err := callback(89); err != nil {

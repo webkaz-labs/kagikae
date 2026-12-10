@@ -456,7 +456,7 @@ func TestQuotaWatchClaudeSavedResponseProvenance(t *testing.T) {
 				for _, percent := range []int{25, 14, 25} {
 					now = now.Add(time.Second)
 					input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d}}}`, percent, reset.Unix())
-					if _, err := formatClaudeStatusline(input, now, destination); err != nil {
+					if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), now, destination); err != nil {
 						t.Fatal(err)
 					}
 				}

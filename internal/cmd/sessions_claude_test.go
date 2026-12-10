@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/sessionadoption"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 )
@@ -32,7 +33,7 @@ func writeTargetWindows(t *testing.T, app *App, name string, five, week int64) {
 	if err != nil || !found || acc.ClaudeIdentityDigest == "" {
 		t.Fatalf("account %s has no identity digest: %v", name, err)
 	}
-	if _, err := claudeadapter.CaptureStatuslineUsage(claudeStatuslineInput("unused", five, week), app.Now(), func() claudeadapter.StatuslineDestination {
+	if _, err := claudeadapter.ParseStatuslineInput(claudeStatuslineInput("unused", five, week)).CaptureUsage(app.Now(), func() claudeadapter.StatuslineDestination {
 		return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: acc.CapturedAt}
 	}); err != nil {
 		t.Fatal(err)
@@ -244,8 +245,8 @@ func TestSessionsClaudeHumanEnglishAndJapanese(t *testing.T) {
 			Adoption: &adoptionSummary{Account: "main", SwitchedAt: at, State: constants.AdoptionUnknown},
 		},
 		Sessions: []claudeSessionRow{
-			{SessionID: "s-1", SeenAt: at, Adoption: &adoptionRow{State: constants.AdoptionUnknown, Reason: constants.AdoptionReasonIndistinguishable}},
-			{SessionID: "s-2", SeenAt: at, Adoption: &adoptionRow{State: constants.AdoptionAdopted}},
+			{SessionID: "s-1", SeenAt: at, Adoption: &sessionadoption.Row{State: constants.AdoptionUnknown, Reason: constants.AdoptionReasonIndistinguishable}},
+			{SessionID: "s-2", SeenAt: at, Adoption: &sessionadoption.Row{State: constants.AdoptionAdopted}},
 		},
 	}
 	for _, tc := range []struct {
@@ -309,7 +310,9 @@ func TestStatuslineRecordsOnlyRealHomeSharedSessions(t *testing.T) {
 			// Each case starts without records.
 			_ = os.Remove(filepath.Join(p.StateDir, claudeadapter.SessionRecordsFile))
 			input := claudeStatuslineInput("s-1", 1_800_010_000, 1_800_300_000)
-			recordClaudeStatuslineSession(p, env, claudeadapter.ParseStatuslineInput(input), app.Now())
+			if _, err := claudeStatusline(context.Background(), p, env, input, app.Now()); err != nil {
+				t.Fatal(err)
+			}
 			records, ok := claudeadapter.ReadStatuslineSessions(p.StateDir)
 			if !ok || (len(records) == 1) != tc.record {
 				t.Fatalf("records %+v (ok %v), want recorded %v", records, ok, tc.record)
@@ -327,15 +330,21 @@ func TestStatuslineSummaryIgnoresSessionRecordFailures(t *testing.T) {
 	app := testAppAtHome(home, nil)
 	env := adapter.Env{Home: home, Getenv: func(string) string { return "" }, LookupEnv: func(string) (string, bool) { return "", false }}
 	input := claudeStatuslineInput("s-1", app.Now().Unix()+3600, app.Now().Unix()+86400)
-	before, err := formatClaudeStatusline(input, app.Now(), func() claudeadapter.StatuslineDestination { return claudeadapter.StatuslineDestination{} })
+	before, err := claudeStatusline(context.Background(), app.Paths, env, input, app.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(app.Paths.StateDir, claudeadapter.SessionRecordsFile), 0o700); err != nil {
+	path := filepath.Join(app.Paths.StateDir, claudeadapter.SessionRecordsFile)
+	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	recordClaudeStatuslineSession(app.Paths, env, claudeadapter.ParseStatuslineInput(input), app.Now())
-	after, err := formatClaudeStatusline(input, app.Now(), func() claudeadapter.StatuslineDestination { return claudeadapter.StatuslineDestination{} })
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	after, err := claudeStatusline(context.Background(), app.Paths, env, input, app.Now())
+	if _, ok := claudeadapter.ReadStatuslineSessions(app.Paths.StateDir); ok {
+		t.Fatal("the record path was read")
+	}
 	if err != nil || after != before || before == "" {
 		t.Fatalf("summary %q -> %q (%v)", before, after, err)
 	}

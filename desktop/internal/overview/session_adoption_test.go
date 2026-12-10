@@ -160,6 +160,28 @@ func assertAdoptionRows(t *testing.T, a *App, ids []string) {
 	}
 }
 
+// A row state or reason this version does not know reads as unknown without a
+// reason, and evidence stays only on adopted.
+func TestAdoptionRowNormalized(t *testing.T) {
+	at := time.Date(2026, 12, 10, 1, 2, 3, 0, time.UTC)
+	for _, tc := range []struct {
+		name      string
+		row, want adoptionRow
+	}{
+		{"unknown state", adoptionRow{State: "future_state", Reason: "indistinguishable"}, adoptionRow{State: adoptionUnknown, Reason: "indistinguishable"}},
+		{"unknown reason", adoptionRow{State: adoptionUnknown, Reason: "CANARY"}, adoptionRow{State: adoptionUnknown}},
+		{"reason on a settled state", adoptionRow{State: adoptionPending, Reason: "no_window"}, adoptionRow{State: adoptionPending}},
+		{"evidence on adopted", adoptionRow{State: adoptionAdopted, EvidenceAt: &at}, adoptionRow{State: adoptionAdopted, EvidenceAt: &at}},
+		{"evidence on not adopted", adoptionRow{State: adoptionNotAdopted, EvidenceAt: &at}, adoptionRow{State: adoptionNotAdopted}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.row.normalized(); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestSwitchDetailShowsClaudeAdoptionRowsInBothLanguages(t *testing.T) {
 	for _, japanese := range []bool{false, true} {
 		updates := make(chan func(), 4)

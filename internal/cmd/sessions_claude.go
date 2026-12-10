@@ -21,9 +21,9 @@ type claudeSessionsReport struct {
 // claudeSessionRow carries no window value: the session ID is Claude's
 // conversation identifier, not login evidence.
 type claudeSessionRow struct {
-	SessionID string       `json:"session_id"`
-	SeenAt    time.Time    `json:"seen_at"`
-	Adoption  *adoptionRow `json:"adoption,omitempty"`
+	SessionID string               `json:"session_id"`
+	SeenAt    time.Time            `json:"seen_at"`
+	Adoption  *sessionadoption.Row `json:"adoption,omitempty"`
 }
 
 // runClaudeSessions connects to nothing, starts no process and reads no
@@ -45,7 +45,7 @@ func runClaudeSessions(app *App, jsonOutput bool) int {
 	if receipt != nil {
 		target = app.claudeTargetWindows(receipt.Account).Open(receipt.SwitchedAt)
 	}
-	var rows []*adoptionRow
+	var rows []*sessionadoption.Row
 	for _, record := range records {
 		row := claudeSessionRow{SessionID: record.SessionID, SeenAt: record.SeenAt.UTC()}
 		if receipt != nil {

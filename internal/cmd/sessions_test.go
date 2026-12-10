@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/sessionadoption"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
@@ -206,7 +207,7 @@ func TestSessionsHumanEnglishAndJapanese(t *testing.T) {
 	report.Truncated = true
 	report.Sessions = []codexSessionRow{{
 		Session:  codex.Session{ThreadID: "main", SessionID: "root-session", Status: constants.SessionActive, ActiveFlags: []string{constants.SessionWaitingApproval, constants.SessionWaitingInput}, CWD: "/code/side-project"},
-		Adoption: &adoptionRow{State: constants.AdoptionNotAdopted},
+		Adoption: &sessionadoption.Row{State: constants.AdoptionNotAdopted},
 	}}
 	report.Adoption = &adoptionSummary{Account: "side", SwitchedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), State: constants.AdoptionNotAdopted}
 	for _, tc := range []struct {

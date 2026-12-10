@@ -112,14 +112,18 @@ func (peer *codexTurnPeer) sameSocket(uid int) bool {
 	return status == "" && socket == peer.socket && os.SameFile(peer.info, info)
 }
 
-func (app *App) codexTurnDaemonGeneration(ctx context.Context, peer *codexTurnPeer) string {
-	generation := func(path string) string {
-		pid := codex.ReadManagedDaemonPID(path)
-		if pid == 0 {
-			return ""
-		}
-		return runner.CodexAppServerGeneration(peer.socket, pid)
+// codexPIDGeneration is the process generation of the live process a stock
+// PID record at path names, behind socket; "" when it names none.
+func codexPIDGeneration(socket, path string) string {
+	pid := codex.ReadManagedDaemonPID(path)
+	if pid == 0 {
+		return ""
 	}
+	return runner.CodexAppServerGeneration(socket, pid)
+}
+
+func (app *App) codexTurnDaemonGeneration(ctx context.Context, peer *codexTurnPeer) string {
+	generation := func(path string) string { return codexPIDGeneration(peer.socket, path) }
 	// The report selects the PID namespace. Snapshot both first so that the
 	// selected process generation must span the upstream management check.
 	legacy, current := codex.ManagedDaemonPIDFiles(peer.spec)

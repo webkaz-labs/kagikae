@@ -25,6 +25,9 @@ const (
 	NotAdopted State = constants.AdoptionNotAdopted
 	// Unknown: the evidence cannot tell the logins apart.
 	Unknown State = constants.AdoptionUnknown
+	// Unverified: a report state only, when no observed conversation is
+	// covered by the switch.
+	Unverified State = constants.SwitchSessionAdoptionUnverified
 )
 
 // Reason accompanies Unknown.
@@ -47,6 +50,23 @@ type Decision struct {
 }
 
 func unknown(reason Reason) Decision { return Decision{State: Unknown, Reason: reason} }
+
+// Row is a decision as a row's `adoption` JSON object.
+type Row struct {
+	State      State      `json:"state"`
+	Reason     Reason     `json:"reason,omitempty"`
+	EvidenceAt *time.Time `json:"evidence_at,omitempty"`
+}
+
+// Row is d for a report row; EvidenceAt is set only for a settled state.
+func (d Decision) Row() *Row {
+	row := &Row{State: d.State, Reason: d.Reason}
+	if !d.EvidenceAt.IsZero() {
+		at := d.EvidenceAt.UTC()
+		row.EvidenceAt = &at
+	}
+	return row
+}
 
 // Login is an opaque digest of a Codex login (the codex adapter's
 // LoginDigest); "" is no readable login.
@@ -223,19 +243,25 @@ func ClaudeSession(switchAt time.Time, outgoing, target Fingerprint, callbacks [
 	return Decision{State: Pending}
 }
 
-// Report aggregates the covered rows: not_adopted when a row is, else pending
-// when a row is, else unknown when a row is, else adopted; without covered
-// rows it is unverified.
-func Report(rows []State) string {
-	if len(rows) == 0 {
-		return constants.SwitchSessionAdoptionUnverified
-	}
-	for _, s := range []State{NotAdopted, Pending, Unknown} {
-		for _, row := range rows {
-			if row == s {
-				return string(s)
-			}
+// Report aggregates the covered rows (nil rows are not covered): not_adopted
+// when a row is, else pending when a row is, else unknown when a row is, else
+// adopted; without covered rows it is unverified.
+func Report(rows []*Row) State {
+	covered := false
+	seen := map[State]bool{}
+	for _, row := range rows {
+		if row != nil {
+			covered = true
+			seen[row.State] = true
 		}
 	}
-	return string(Adopted)
+	if !covered {
+		return Unverified
+	}
+	for _, s := range []State{NotAdopted, Pending, Unknown} {
+		if seen[s] {
+			return s
+		}
+	}
+	return Adopted
 }

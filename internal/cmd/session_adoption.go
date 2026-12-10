@@ -18,17 +18,10 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
-// claudeAdoptionWindow bounds the Claude switch receipt to the sessions the
-// bridge saw in the day before the switch (docs/CLI.md § `kae use ... --json`
-// (the switch report)). The record file's own 32-session bound
-// (claudeadapter.SessionRecordLimit) bounds the receipt's count.
-const claudeAdoptionWindow = 24 * time.Hour
-
 // switchAdoption is what an applied shared Claude or Codex switch keeps for
 // session adoption (docs/CLI.md § Session adoption after a switch): the
-// evidence read before the switch writes anything, the commit time, and
-// whether the Codex post-switch check may connect. It never reaches the
-// report.
+// evidence read before the switch writes anything and the switch time. It
+// never reaches the report.
 type switchAdoption struct {
 	switchedAt time.Time
 	// claude is the sessions the bridge recorded before the switch.
@@ -37,25 +30,22 @@ type switchAdoption struct {
 	// has none.
 	targetLogin string
 	// check is true when the run may connect to the daemon (the act stance).
+	// A run that may not reads a socket it cannot resolve as unknown without
+	// connecting; that is not a failed check, so it stays unverified.
 	check bool
 }
 
 // adoptionBeforeSwitch reads, per planned Claude or Codex tool, what the
 // receipt needs from before the switch: the Claude sessions the statusline
-// bridge saw in the 24 hours before now, newest first, with their values, and
-// the Codex target's login digest.
+// bridge saw recently (claudeadapter.RecentStatuslineSessions), newest
+// first, with their values, and the Codex target's login digest.
 func (app *App) adoptionBeforeSwitch(ctx context.Context, be secret.Backend, plans []toolPlan, mode residentMode) map[string]*switchAdoption {
 	adoption := map[string]*switchAdoption{}
-	now := app.Now()
 	for _, plan := range plans {
 		switch plan.Tool {
 		case constants.ToolClaude:
-			records, _ := claudeadapter.ReadStatuslineSessions(app.Paths.StateDir)
 			sessions := []state.ClaudeAdoptionSession{}
-			for _, r := range records {
-				if r.SeenAt.After(now) || now.Sub(r.SeenAt) > claudeAdoptionWindow {
-					continue
-				}
+			for _, r := range claudeadapter.RecentStatuslineSessions(app.Paths.StateDir, app.Now()) {
 				sessions = append(sessions, state.ClaudeAdoptionSession{
 					SessionID: r.SessionID, FiveHourResetsAt: r.FiveHourResetsAt, SevenDayResetsAt: r.SevenDayResetsAt,
 				})
@@ -74,9 +64,13 @@ func (app *App) adoptionBeforeSwitch(ctx context.Context, be secret.Backend, pla
 
 // adoptionReceipts stamps each adoption with switchedAt and returns the
 // state edit that records their receipts; the switch makes it in the same
-// state write as the active accounts (saveActive), so a receipt exists
-// exactly when its switch is recorded. A Codex receipt starts without a
-// probe: the post-switch check adds it (settleSessionAdoption).
+// state write as the active accounts (saveActiveWith), so a receipt exists
+// exactly when its switch is recorded. switchedAt is taken before the switch
+// writes the first credential store, so a Claude value of the new login can
+// only be first seen after it; a Codex turn's lower bound is the later of it
+// and the first probe, which is always after the writes. A Codex receipt
+// starts without a probe: the post-switch check adds it
+// (settleSessionAdoption).
 func adoptionReceipts(adoption map[string]*switchAdoption, accounts map[string]string, switchedAt time.Time) func(*state.State) {
 	for _, a := range adoption {
 		a.switchedAt = switchedAt.UTC()
@@ -227,11 +221,7 @@ func (app *App) codexDaemonPIDGeneration(spec adapter.DaemonSpec) string {
 	legacy, current := codex.ManagedDaemonPIDFiles(spec)
 	found := ""
 	for _, path := range []string{legacy, current} {
-		pid := codex.ReadManagedDaemonPID(path)
-		if pid == 0 {
-			continue
-		}
-		generation := runner.CodexAppServerGeneration(socket, pid)
+		generation := codexPIDGeneration(socket, path)
 		if generation == "" {
 			continue
 		}
@@ -271,36 +261,15 @@ func (app *App) codexAdoptionProbe(ctx context.Context, spec adapter.DaemonSpec)
 	return &state.CodexAdoptionProbe{At: started, Generation: generation, Login: digest}
 }
 
-// adoptionRow is a row's `adoption` object; adoptionSummary is the report's.
-type adoptionRow struct {
-	State      string     `json:"state"`
-	Reason     string     `json:"reason,omitempty"`
-	EvidenceAt *time.Time `json:"evidence_at,omitempty"`
-}
-
+// adoptionSummary is a session report's `adoption` object.
 type adoptionSummary struct {
-	Account    string    `json:"account"`
-	SwitchedAt time.Time `json:"switched_at"`
-	State      string    `json:"state"`
+	Account    string                `json:"account"`
+	SwitchedAt time.Time             `json:"switched_at"`
+	State      sessionadoption.State `json:"state"`
 }
 
-func rowOf(d sessionadoption.Decision) *adoptionRow {
-	row := &adoptionRow{State: string(d.State), Reason: string(d.Reason)}
-	if !d.EvidenceAt.IsZero() {
-		at := d.EvidenceAt.UTC()
-		row.EvidenceAt = &at
-	}
-	return row
-}
-
-func summaryOf(account string, switchedAt time.Time, rows []*adoptionRow) *adoptionSummary {
-	states := []sessionadoption.State{}
-	for _, row := range rows {
-		if row != nil {
-			states = append(states, sessionadoption.State(row.State))
-		}
-	}
-	return &adoptionSummary{Account: account, SwitchedAt: switchedAt.UTC(), State: sessionadoption.Report(states)}
+func summaryOf(account string, switchedAt time.Time, rows []*sessionadoption.Row) *adoptionSummary {
+	return &adoptionSummary{Account: account, SwitchedAt: switchedAt.UTC(), State: sessionadoption.Report(rows)}
 }
 
 // applicableReceipts reads the receipts without a lock and keeps each only
@@ -356,7 +325,7 @@ func (app *App) claudeTargetWindows(name string) sessionadoption.Fingerprint {
 // claudeSessionAdoption decides each recorded session the receipt covers.
 // A value counts as evidence once it was first seen after the switch: the
 // previous distinct value, then the last one.
-func claudeSessionAdoption(receipt *state.ClaudeAdoptionReceipt, record claudeadapter.SessionRecord, target sessionadoption.Fingerprint) *adoptionRow {
+func claudeSessionAdoption(receipt *state.ClaudeAdoptionReceipt, record claudeadapter.SessionRecord, target sessionadoption.Fingerprint) *sessionadoption.Row {
 	i := slices.IndexFunc(receipt.Sessions, func(s state.ClaudeAdoptionSession) bool { return s.SessionID == record.SessionID })
 	if i < 0 {
 		return nil
@@ -373,7 +342,7 @@ func claudeSessionAdoption(receipt *state.ClaudeAdoptionReceipt, record claudead
 	callbacks = append(callbacks, sessionadoption.Callback{
 		At: record.ChangedAt, Windows: sessionadoption.Fingerprint{FiveHour: record.FiveHourResetsAt, SevenDay: record.SevenDayResetsAt},
 	})
-	return rowOf(sessionadoption.ClaudeSession(receipt.SwitchedAt, outgoing, target, callbacks, sessionadoption.ClaudeTolerance))
+	return sessionadoption.ClaudeSession(receipt.SwitchedAt, outgoing, target, callbacks, sessionadoption.ClaudeTolerance).Row()
 }
 
 // codexProbeOf converts a receipt probe for the decision.
@@ -393,7 +362,7 @@ func codexTurnsOf(turns []codex.SessionTurn) []sessionadoption.Turn {
 }
 
 // adoptionRowText is a row's adoption for human output; it names no account.
-func adoptionRowText(row *adoptionRow) string {
+func adoptionRowText(row *sessionadoption.Row) string {
 	switch row.State {
 	case constants.AdoptionPending:
 		return l10n.Sprintf("new login: waiting for the next request")
@@ -406,7 +375,7 @@ func adoptionRowText(row *adoptionRow) string {
 	}
 }
 
-func adoptionReasonText(reason string) string {
+func adoptionReasonText(reason sessionadoption.Reason) string {
 	switch reason {
 	case constants.AdoptionReasonIndistinguishable:
 		return l10n.Sprintf("both accounts show the same reset times")

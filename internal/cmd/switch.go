@@ -320,6 +320,8 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	app.recaptureActiveBeforeSwitch(ctx, be, st, plans, meta.ID)
 	app.recordSharedUsage(ctx, st, switchTargetsOf(plans))
 	adoption := app.adoptionBeforeSwitch(ctx, be, plans, mode)
+	// The adoption lower bound: before the first credential store write.
+	writesBegin := app.Now()
 
 	appliedTools := map[string]bool{}
 	for _, plan := range plans {
@@ -337,7 +339,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	for _, plan := range plans {
 		updates[plan.Tool] = plan.Account
 	}
-	if err := app.saveActiveWith(updates, profileName, adoptionReceipts(adoption, updates, app.Now())); err != nil {
+	if err := app.saveActiveWith(updates, profileName, adoptionReceipts(adoption, updates, writesBegin)); err != nil {
 		// live state changed but the record failed: restore so state.json and
 		// reality cannot diverge.
 		if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {

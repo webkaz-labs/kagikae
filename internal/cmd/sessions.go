@@ -40,7 +40,7 @@ type sessionsReport struct {
 // covers it, its adoption (docs/CLI.md § Session adoption after a switch).
 type codexSessionRow struct {
 	codex.Session
-	Adoption *adoptionRow `json:"adoption,omitempty"`
+	Adoption *sessionadoption.Row `json:"adoption,omitempty"`
 }
 
 func buildSessionsReport(observation codex.SessionObservation) sessionsReport {
@@ -120,13 +120,13 @@ func runSessions(ctx context.Context, app *App, jsonOutput bool) int {
 	}
 	report := buildSessionsReport(observation)
 	if receipt != nil {
-		var rows []*adoptionRow
+		var rows []*sessionadoption.Row
 		if adopting {
 			before := codexProbeOf(receipt.Probe)
 			for i := range report.Sessions {
 				row := &report.Sessions[i]
-				row.Adoption = rowOf(sessionadoption.CodexRow(receipt.SwitchedAt, sessionadoption.Login(receipt.TargetLogin),
-					before, codexProbeOf(after), observed, row.TurnsRead, codexTurnsOf(row.Turns)))
+				row.Adoption = sessionadoption.CodexRow(receipt.SwitchedAt, sessionadoption.Login(receipt.TargetLogin),
+					before, codexProbeOf(after), observed, row.TurnsRead, codexTurnsOf(row.Turns)).Row()
 				rows = append(rows, row.Adoption)
 			}
 		}

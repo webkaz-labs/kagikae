@@ -140,11 +140,6 @@ func ParseStatuslineInput(data []byte) StatuslineInput {
 	return in
 }
 
-// CaptureStatuslineUsage is CaptureUsage of the parsed input.
-func CaptureStatuslineUsage(input []byte, now time.Time, destination func() StatuslineDestination) (usagelimit.Reading, error) {
-	return ParseStatuslineInput(input).CaptureUsage(now, destination)
-}
-
 // CaptureUsage records the input's rate windows for the destination and
 // returns the reading the statusline shows.
 func (in StatuslineInput) CaptureUsage(now time.Time, destination func() StatuslineDestination) (usagelimit.Reading, error) {

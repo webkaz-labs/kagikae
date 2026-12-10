@@ -128,6 +128,54 @@ func TestRecordStatuslineSessionBoundsAndPrunes(t *testing.T) {
 	}
 }
 
+// A session not seen for seven days is dropped by the next write, well
+// within the count bound; one seen just inside the seven days is kept.
+func TestRecordStatuslineSessionDropsSessionsNotSeenForSevenDays(t *testing.T) {
+	dir := t.TempDir()
+	v := SessionValue{FiveHourResetsAt: 1_800_010_000}
+	for _, r := range []struct {
+		id string
+		at time.Time
+	}{
+		{"stale", sessionsT0},
+		{"kept", sessionsT0.Add(2 * time.Minute)},
+		{"fresh", sessionsT0.Add(7*24*time.Hour + time.Minute)},
+	} {
+		if err := RecordStatuslineSession(dir, r.id, v, r.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ids []string
+	for _, r := range readSessionsFile(t, dir).Sessions {
+		ids = append(ids, r.SessionID)
+	}
+	if strings.Join(ids, ",") != "fresh,kept" {
+		t.Fatalf("sessions %v", ids)
+	}
+}
+
+// RecentStatuslineSessions keeps the sessions seen in the last 24 hours, and
+// none seen after now.
+func TestRecentStatuslineSessions(t *testing.T) {
+	dir := t.TempDir()
+	v := SessionValue{FiveHourResetsAt: 1_800_010_000}
+	now := sessionsT0.Add(48 * time.Hour)
+	for id, at := range map[string]time.Time{
+		"old": now.Add(-RecentSessionWindow - time.Second), "edge": now.Add(-RecentSessionWindow), "recent": now.Add(-time.Minute), "later": now.Add(time.Minute),
+	} {
+		if err := RecordStatuslineSession(dir, id, v, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ids []string
+	for _, r := range RecentStatuslineSessions(dir, now) {
+		ids = append(ids, r.SessionID)
+	}
+	if strings.Join(ids, ",") != "recent,edge" {
+		t.Fatalf("sessions %v", ids)
+	}
+}
+
 func TestStatuslineSessionFileSafety(t *testing.T) {
 	v := SessionValue{FiveHourResetsAt: 1_800_010_000}
 	t.Run("missing is no records", func(t *testing.T) {

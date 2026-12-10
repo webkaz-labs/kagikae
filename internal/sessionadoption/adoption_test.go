@@ -128,6 +128,7 @@ func TestClaudeSession(t *testing.T) {
 		{"no window kind in common", fp(1_800_010_000, 0), fp(0, 1_800_400_000), []Callback{cb(40, tgt)}, Unknown, ReasonNoWindow},
 		{"common window equal, other kinds differ", fp(1_800_010_000, 0), fp(1_800_010_001, 1_800_400_000), []Callback{cb(40, tgt)}, Unknown, ReasonIndistinguishable},
 		{"value matches the target in one window and the outgoing in the other", out, tgt, []Callback{cb(40, fp(1_800_015_000, 1_800_300_000))}, Pending, ""},
+		{"value has only the window both accounts share", fp(1_800_010_000, 1_800_300_000), fp(1_800_010_000, 1_800_400_000), []Callback{cb(40, fp(1_800_010_000, 0))}, Pending, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -161,17 +162,27 @@ func TestFingerprintOpenDropsWindowsResetAtTheSwitch(t *testing.T) {
 func TestReport(t *testing.T) {
 	for _, c := range []struct {
 		name string
-		rows []State
+		rows []State // "" is a row the receipt does not cover
 		want string
 	}{
-		{"no covered rows", nil, constants.SwitchSessionAdoptionUnverified},
+		{"no rows", nil, constants.SwitchSessionAdoptionUnverified},
+		{"no covered rows", []State{""}, constants.SwitchSessionAdoptionUnverified},
+		{"covered and uncovered rows", []State{"", Adopted}, constants.AdoptionAdopted},
 		{"all adopted", []State{Adopted, Adopted}, constants.AdoptionAdopted},
 		{"unknown over adopted", []State{Adopted, Unknown}, constants.AdoptionUnknown},
 		{"pending over unknown", []State{Unknown, Pending, Adopted}, constants.AdoptionPending},
 		{"not adopted over everything", []State{Pending, Unknown, NotAdopted, Adopted}, constants.AdoptionNotAdopted},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Report(c.rows); got != c.want {
+			var rows []*Row
+			for _, s := range c.rows {
+				if s == "" {
+					rows = append(rows, nil)
+				} else {
+					rows = append(rows, Decision{State: s}.Row())
+				}
+			}
+			if got := Report(rows); string(got) != c.want {
 				t.Fatalf("got %s, want %s", got, c.want)
 			}
 		})

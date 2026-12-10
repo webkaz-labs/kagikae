@@ -60,12 +60,12 @@ func claudeLaunchAttribution(ctx context.Context, p paths.Paths, env adapter.Env
 		SchemaVersion: constants.SchemaVersion, OK: true,
 		Status: constants.ClaudeLaunchStatusUnavailable, Scope: constants.ClaudeLaunchScopeUnknown,
 	}
-	if !(claudeadapter.Claude{}).CanAttributeLocalLogin(env) {
+	name, scope := claudeStatuslineScope(p, env)
+	report.Scope = scope
+	if scope == constants.ClaudeLaunchScopeUnknown {
 		report.Reason = constants.ClaudeLaunchReasonOverride
 		return report, nil
 	}
-	name, scope := claudeScopedStatuslineAccount(p, env)
-	report.Scope = scope
 	if scope == constants.ClaudeLaunchScopeUnmanaged {
 		report.Reason = constants.ClaudeLaunchReasonUnmanagedStore
 		return report, nil

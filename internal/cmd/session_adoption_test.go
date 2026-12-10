@@ -4,8 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +21,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/sessionadoption"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
@@ -144,6 +150,9 @@ func TestUseCodexPostSwitchCheck(t *testing.T) {
 		reads         int
 		probe         bool
 		pidGeneration bool
+		// unowned makes the daemon socket one this user does not own, which a
+		// run that cannot restart reads as unknown without connecting.
+		unowned bool
 	}{
 		{name: "matching daemon gets a second probe", holds: residentMain, want: constants.SwitchSessionAdoptionPending, reads: 2, probe: true},
 		{
@@ -152,7 +161,9 @@ func TestUseCodexPostSwitchCheck(t *testing.T) {
 		},
 		{name: "failed restart", holds: residentSide, restart: restartExits(3), want: constants.SwitchSessionAdoptionUnknown, reads: 1},
 		{name: "unverified restart", holds: residentSide, restart: restartWithoutReport, want: constants.SwitchSessionAdoptionUnknown, reads: 1},
+		{name: "restarted daemon without a readable PID record", holds: residentSide, restart: restartWithoutPIDRecord, want: constants.SwitchSessionAdoptionUnknown, reads: 1},
 		{name: "no-restart does not connect", holds: residentSide, opts: commonOpts{NoRestart: true}, want: constants.SwitchSessionAdoptionUnverified},
+		{name: "no-restart with an unowned socket stays unverified", holds: residentSide, opts: commonOpts{NoRestart: true}, unowned: true, want: constants.SwitchSessionAdoptionUnverified},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newAdoptionFixture(t)
@@ -161,9 +172,15 @@ func TestUseCodexPostSwitchCheck(t *testing.T) {
 			if tc.restart != nil {
 				f.stubRestart(t, tc.restart(t, f))
 			}
+			if tc.unowned {
+				f.app.euidForTest = func() int { return os.Geteuid() + 1 }
+			}
 			opts := tc.opts
 			opts.Format = formatJSON
 			stdout, stderr := f.use(t, context.Background(), opts, constants.ToolCodex, "main")
+			if tc.unowned {
+				wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedUnknown, constants.ResidentOutcomeWarned), sessionEntry)
+			}
 			if got, _ := switchAdoptionOf(t, stdout, constants.ToolCodex); got != tc.want {
 				t.Fatalf("session_adoption %q, want %q: %s", got, tc.want, stdout)
 			}
@@ -193,6 +210,175 @@ func TestUseCodexPostSwitchCheck(t *testing.T) {
 			assertNoAdoptionSecrets(t, receipts, stdout, stderr)
 			// The receipt keeps digests only.
 			assertNoAdoptionSecrets(t, state.SessionAdoption{}, readFile(t, f.app.Paths.StateFile()))
+		})
+	}
+}
+
+// restartWithoutPIDRecord restarts the daemon into the target and leaves no
+// PID record to read its generation from.
+func restartWithoutPIDRecord(t *testing.T, f *residentFixture) func(*restartCall) int {
+	return func(*restartCall) int {
+		f.daemon.holds(f.liveAccountID(t))
+		legacy, current := codex.ManagedDaemonPIDFiles(f.holder.ResidentDaemon(f.app.Env))
+		for _, path := range []string{legacy, current} {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				t.Error(err)
+			}
+		}
+		return 0
+	}
+}
+
+// The probe's time is the end of the exchange, which bounds the turns it can
+// date: a clock read while the daemon answers is before it.
+func TestUseCodexProbeTimeIsTheEndOfTheExchange(t *testing.T) {
+	f := newAdoptionFixture(t)
+	var mu sync.Mutex
+	var tick time.Duration
+	base := f.app.Now()
+	f.app.Now = func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		tick += time.Second
+		return base.Add(tick)
+	}
+	var reads int
+	var answering time.Time
+	d := f.withDaemonTurns(t, residentMain, func(p *wsrpctest.Peer, msg string) bool {
+		if strings.Contains(msg, `"method":"thread/loaded/list"`) {
+			_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":[]}}`))
+			return true
+		}
+		if strings.Contains(msg, `"method":"account/read"`) {
+			mu.Lock()
+			reads++
+			second := reads == 2
+			mu.Unlock()
+			if second {
+				answering = f.app.Now().UTC()
+			}
+		}
+		return false
+	})
+	d.answers(adoptionReply(residentMain))
+	stdout, _ := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
+	if got, _ := switchAdoptionOf(t, stdout, constants.ToolCodex); got != constants.SwitchSessionAdoptionPending {
+		t.Fatalf("session_adoption %q: %s", got, stdout)
+	}
+	receipt := storedReceipts(t, f.app).Codex
+	if receipt == nil || receipt.Probe == nil || answering.IsZero() || !receipt.Probe.At.After(answering) {
+		t.Fatalf("probe %+v, daemon answered at %v", receipt, answering)
+	}
+}
+
+// A probe belongs only to the receipt of its own switch: when the receipt was
+// replaced while the check ran, the probe is not recorded on the new one.
+func TestUseCodexProbeOfAReplacedReceiptIsNotRecorded(t *testing.T) {
+	f := newAdoptionFixture(t)
+	replaced := &state.CodexAdoptionReceipt{SwitchedAt: f.app.Now().UTC().Add(time.Hour), Account: "main", TargetLogin: adoptionDigest(t, residentMain)}
+	var reads int
+	d := f.withDaemonTurns(t, residentMain, func(p *wsrpctest.Peer, msg string) bool {
+		if strings.Contains(msg, `"method":"thread/loaded/list"`) {
+			_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":[]}}`))
+			return true
+		}
+		if strings.Contains(msg, `"method":"account/read"`) {
+			// The second read is the post-switch check, after the switch's
+			// own state write.
+			if reads++; reads == 2 {
+				if _, err := f.app.mutateState(func(st *state.State) { st.SessionAdoption.Codex = replaced }); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		return false
+	})
+	d.answers(adoptionReply(residentMain))
+	stdout, _ := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
+	if got, _ := switchAdoptionOf(t, stdout, constants.ToolCodex); got != constants.SwitchSessionAdoptionUnknown {
+		t.Fatalf("session_adoption %q, want unknown: %s", got, stdout)
+	}
+	if receipt := storedReceipts(t, f.app).Codex; receipt == nil || !receipt.SwitchedAt.Equal(replaced.SwitchedAt) || receipt.Probe != nil {
+		t.Fatalf("receipt %+v", receipt)
+	}
+}
+
+// A receipt whose account is no longer active describes a switch that no
+// longer holds: after a rollback the reading covers no conversation.
+func TestSessionsCodexIgnoresAReceiptAfterRollback(t *testing.T) {
+	f := newAdoptionFixture(t)
+	d := f.withDaemon(t, residentMain)
+	d.answers(adoptionReply(residentMain))
+	f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
+	adoptionOf := func() *adoptionSummary {
+		t.Helper()
+		code, raw := captureStdout(t, func() int { return runSessions(context.Background(), f.app, true) })
+		mustExit(t, constants.ExitOK, code, raw)
+		var report struct {
+			Adoption *adoptionSummary `json:"adoption"`
+		}
+		if err := json.Unmarshal([]byte(raw), &report); err != nil {
+			t.Fatalf("report %s", raw)
+		}
+		return report.Adoption
+	}
+	if a := adoptionOf(); a == nil || a.Account != "main" {
+		t.Fatalf("no adoption after the switch: %+v", a)
+	}
+	code, out := captureStdout(t, func() int {
+		return runRollback(context.Background(), f.app, commonOpts{Format: formatText, NoRestart: true}, "")
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	if st, err := f.app.loadState(); err != nil || st.Active[constants.ToolCodex] == "main" {
+		t.Fatalf("the rollback left main active: %v", err)
+	}
+	if a := adoptionOf(); a != nil {
+		t.Fatalf("a rolled-back switch still reports adoption: %+v", a)
+	}
+}
+
+// claudeSessionAdoption compares the session's previous value as well as its
+// current one, and opens the outgoing value at the switch.
+func TestClaudeSessionAdoptionOfARecord(t *testing.T) {
+	switchedAt := time.Unix(1_800_000_000, 0).UTC()
+	s := switchedAt.Unix()
+	out := state.ClaudeAdoptionSession{SessionID: "s-1", FiveHourResetsAt: s + 3600, SevenDayResetsAt: s + 4*86400}
+	target := sessionadoption.Fingerprint{FiveHour: s + 7200, SevenDay: s + 5*86400}
+	value := func(five, week int64) claudeadapter.SessionValue {
+		return claudeadapter.SessionValue{FiveHourResetsAt: five, SevenDayResetsAt: week}
+	}
+	for _, tc := range []struct {
+		name     string
+		outgoing state.ClaudeAdoptionSession
+		record   claudeadapter.SessionRecord
+		state    sessionadoption.State
+		reason   sessionadoption.Reason
+		evidence time.Time
+	}{
+		{
+			name: "previous value adopted before the target's 5h window moved on", outgoing: out,
+			record: claudeadapter.SessionRecord{
+				SessionID: "s-1", SessionValue: value(s+7200+5*3600, s+5*86400), ChangedAt: switchedAt.Add(10 * time.Minute),
+				Previous: &claudeadapter.PreviousSessionValue{SessionValue: value(s+7200, s+5*86400), ChangedAt: switchedAt.Add(time.Minute)},
+			},
+			state: sessionadoption.Adopted, evidence: switchedAt.Add(time.Minute),
+		},
+		{
+			name:     "outgoing window reset before the switch is not compared",
+			outgoing: state.ClaudeAdoptionSession{SessionID: "s-1", FiveHourResetsAt: s - 60},
+			record:   claudeadapter.SessionRecord{SessionID: "s-1", SessionValue: value(s+7200, 0), ChangedAt: switchedAt.Add(time.Minute)},
+			state:    sessionadoption.Unknown, reason: sessionadoption.ReasonNoWindow,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			receipt := &state.ClaudeAdoptionReceipt{SwitchedAt: switchedAt, Account: "main", Sessions: []state.ClaudeAdoptionSession{tc.outgoing}}
+			row := claudeSessionAdoption(receipt, tc.record, target)
+			if row == nil || row.State != tc.state || row.Reason != tc.reason {
+				t.Fatalf("row %+v", row)
+			}
+			if !tc.evidence.IsZero() && (row.EvidenceAt == nil || !row.EvidenceAt.Equal(tc.evidence)) {
+				t.Fatalf("evidence_at %v", row.EvidenceAt)
+			}
 		})
 	}
 }
@@ -547,4 +733,66 @@ func mustBackend(t *testing.T, app *App) secret.Backend {
 		t.Fatal(err)
 	}
 	return be
+}
+
+// The desktop module keeps its own copy of the adoption tokens; it must name
+// exactly the CLI's states and reasons.
+func TestDesktopAdoptionTokensMatchTheCLI(t *testing.T) {
+	path := filepath.Join("..", "..", "desktop", "internal", "overview", "session_adoption.go")
+	parsed, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	literal := func(e ast.Expr) string {
+		lit, ok := e.(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING {
+			t.Fatalf("not a string literal: %#v", e)
+		}
+		s, err := strconv.Unquote(lit.Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	states := map[string]string{}
+	var reasons []string
+	for _, decl := range parsed.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			value, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for i, name := range value.Names {
+				switch {
+				case name.Name == "adoptionReasons":
+					for _, e := range value.Values[i].(*ast.CompositeLit).Elts {
+						reasons = append(reasons, literal(e))
+					}
+				case gen.Tok == token.CONST && strings.HasPrefix(name.Name, "adoption") && i < len(value.Values):
+					states[name.Name] = literal(value.Values[i])
+				}
+			}
+		}
+	}
+	wantStates := map[string]string{
+		"adoptionUnverified": constants.SwitchSessionAdoptionUnverified,
+		"adoptionPending":    constants.AdoptionPending,
+		"adoptionAdopted":    constants.AdoptionAdopted,
+		"adoptionNotAdopted": constants.AdoptionNotAdopted,
+		"adoptionUnknown":    constants.AdoptionUnknown,
+	}
+	if !reflect.DeepEqual(states, wantStates) {
+		t.Fatalf("desktop states %v, want %v", states, wantStates)
+	}
+	wantReasons := []string{
+		constants.AdoptionReasonIndistinguishable, constants.AdoptionReasonNoWindow, constants.AdoptionReasonServerReplaced,
+		constants.AdoptionReasonLoginMoved, constants.AdoptionReasonProbeFailed,
+	}
+	if !reflect.DeepEqual(reasons, wantReasons) {
+		t.Fatalf("desktop reasons %v, want %v", reasons, wantReasons)
+	}
 }

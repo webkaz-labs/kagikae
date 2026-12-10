@@ -23,7 +23,7 @@ import (
 )
 
 func captureClaudeStatusline(input []byte, dir string, now time.Time) (string, error) {
-	return formatClaudeStatusline(input, now, func() claudeadapter.StatuslineDestination {
+	return formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), now, func() claudeadapter.StatuslineDestination {
 		return claudeadapter.StatuslineDestination{Dir: dir, Owner: ""}
 	})
 }

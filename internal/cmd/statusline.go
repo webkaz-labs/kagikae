@@ -46,10 +46,7 @@ func CmdStatusline(ctx context.Context, args []string) int {
 		return finish(commonOpts{}, l10n.Errorf("cannot find the home directory"))
 	}
 	env := adapter.Env{Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv}
-	p, now, parsed := paths.Resolve(env.Getenv, home), time.Now(), claudeadapter.ParseStatuslineInput(input)
-	summary, err := claudeParsedStatusline(ctx, p, env, parsed, now)
-	// After the summary is decided and before it is printed; it changes neither.
-	recordClaudeStatuslineSession(p, env, parsed, now)
+	summary, err := claudeStatusline(ctx, paths.Resolve(env.Getenv, home), env, input, time.Now())
 	if err != nil {
 		return finish(commonOpts{}, err)
 	}
@@ -59,47 +56,68 @@ func CmdStatusline(ctx context.Context, args []string) int {
 	return constants.ExitOK
 }
 
+// claudeStatusline is the statusline summary of one callback. After the
+// summary is decided it records the session (recordClaudeStatuslineSession),
+// which changes neither the summary nor the error.
 func claudeStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input []byte, now time.Time) (string, error) {
-	return claudeParsedStatusline(ctx, p, env, claudeadapter.ParseStatuslineInput(input), now)
+	parsed := claudeadapter.ParseStatuslineInput(input)
+	summary, scope, err := claudeStatuslineSummary(ctx, p, env, parsed, now)
+	if scope == "" && parsed.SessionID != "" {
+		// The usage reading had no destination to attribute.
+		_, scope = claudeStatuslineScope(p, env)
+	}
+	recordClaudeStatuslineSession(p, env, scope, parsed, now)
+	return summary, err
 }
 
-func claudeParsedStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input claudeadapter.StatuslineInput, now time.Time) (string, error) {
+// claudeStatuslineSummary formats the summary; scope is the attribution's
+// launch scope, "" when the input had no usage to attribute.
+func claudeStatuslineSummary(ctx context.Context, p paths.Paths, env adapter.Env, input claudeadapter.StatuslineInput, now time.Time) (summary, scope string, err error) {
 	var held *lock.Lock
 	defer func() { held.Release() }()
-	return formatStatuslineInput(input, now, func() claudeadapter.StatuslineDestination {
+	summary, err = formatStatuslineInput(input, now, func() claudeadapter.StatuslineDestination {
 		var attribution claudeLaunchReport
 		attribution, held = claudeLaunchAttribution(ctx, p, env, "", os.Getppid(), now, claudeAncestorStartedAt)
+		scope = attribution.Scope
 		return claudeadapter.StatuslineDestination{Dir: attribution.dir, Owner: attribution.digest, Generation: attribution.generation, Current: func() bool {
 			current, found, err := account.Load(attribution.dir)
 			return err == nil && found && current.Tool == constants.ToolClaude && current.Name == attribution.Account &&
 				current.CapturedAt.Equal(attribution.generation) && (current.ClaudeIdentityDigest == "" || current.ClaudeIdentityDigest == attribution.digest)
 		}}
 	})
+	return summary, scope, err
 }
 
 // recordClaudeStatuslineSession keeps the session's last window value for
 // session adoption (docs/CLI.md § Claude statusline input) when the callback
 // comes from the real-home shared store. Failures are silent: the statusline's
 // output and exit code never depend on it.
-func recordClaudeStatuslineSession(p paths.Paths, env adapter.Env, input claudeadapter.StatuslineInput, now time.Time) {
-	if input.SessionID == "" || !claudeRealHomeSharedSession(p, env) {
+func recordClaudeStatuslineSession(p paths.Paths, env adapter.Env, scope string, input claudeadapter.StatuslineInput, now time.Time) {
+	if input.SessionID == "" || !claudeRealHomeSharedSession(env, scope) {
 		return
 	}
 	_ = claudeadapter.RecordStatuslineSession(p.StateDir, input.SessionID, input.Session, now)
 }
 
 // claudeRealHomeSharedSession reports a direct shared launch (which has no
-// credential directory) with no authentication override, whose
-// CLAUDE_CONFIG_DIR is unset or names the real-home ~/.claude.
-func claudeRealHomeSharedSession(p paths.Paths, env adapter.Env) bool {
-	if !(claudeadapter.Claude{}).CanAttributeLocalLogin(env) {
-		return false
-	}
-	if _, scope := claudeScopedStatuslineAccount(p, env); scope != constants.ClaudeLaunchScopeDirectShared {
+// credential directory and no authentication override: claudeStatuslineScope)
+// whose CLAUDE_CONFIG_DIR is unset or names the real-home ~/.claude.
+func claudeRealHomeSharedSession(env adapter.Env, scope string) bool {
+	if scope != constants.ClaudeLaunchScopeDirectShared {
 		return false
 	}
 	dir := env.Getenv(isolationEnvVar(constants.ToolClaude))
 	return dir == "" || filepath.IsAbs(dir) && filepath.Clean(dir) == filepath.Join(env.Home, ".claude")
+}
+
+// claudeStatuslineScope is a statusline callback's launch scope and its
+// account name: unknown under an authentication override, which no local
+// login answers.
+func claudeStatuslineScope(p paths.Paths, env adapter.Env) (name, scope string) {
+	if !(claudeadapter.Claude{}).CanAttributeLocalLogin(env) {
+		return "", constants.ClaudeLaunchScopeUnknown
+	}
+	return claudeScopedStatuslineAccount(p, env)
 }
 
 func claudeRunScope(account string, getenv func(string) string) string {
@@ -265,10 +283,6 @@ func claudeDirectStatuslineAccount(ctx context.Context, p paths.Paths, env adapt
 	}
 	held.Release()
 	return "", nil, constants.ClaudeLaunchReasonSelectionUnavailable
-}
-
-func formatClaudeStatusline(input []byte, now time.Time, destination func() claudeadapter.StatuslineDestination) (string, error) {
-	return formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), now, destination)
 }
 
 func formatStatuslineInput(input claudeadapter.StatuslineInput, now time.Time, destination func() claudeadapter.StatuslineDestination) (string, error) {

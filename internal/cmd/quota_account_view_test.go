@@ -200,7 +200,7 @@ func TestQuotaAccountViewUsesAttributedStatuslineRecordTime(t *testing.T) {
 	app.Now = func() time.Time { return recorded.Add(time.Minute) }
 	reset := app.Now().Add(time.Hour).Unix()
 	input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":22,"resets_at":%d},"seven_day":{"used_percentage":55,"resets_at":%d}}}`, reset, reset)
-	if _, err := formatClaudeStatusline(input, app.Now(), func() claudeadapter.StatuslineDestination {
+	if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), app.Now(), func() claudeadapter.StatuslineDestination {
 		return claudeadapter.StatuslineDestination{Dir: dir, Owner: captured.ClaudeIdentityDigest, Generation: captured.CapturedAt}
 	}); err != nil {
 		t.Fatal(err)
@@ -280,7 +280,7 @@ func TestAccountQuotaJSONOmitsAnUnknownReset(t *testing.T) {
 	at := app.Now().UTC()
 	reset := at.Add(time.Hour).Truncate(time.Second)
 	input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":0},"seven_day":{"used_percentage":55,"resets_at":%d}}}`, reset.Unix())
-	if _, err := formatClaudeStatusline(input, at, func() claudeadapter.StatuslineDestination {
+	if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), at, func() claudeadapter.StatuslineDestination {
 		return claudeadapter.StatuslineDestination{Dir: dir, Owner: captured.ClaudeIdentityDigest, Generation: captured.CapturedAt}
 	}); err != nil {
 		t.Fatal(err)
@@ -428,7 +428,7 @@ func TestClaudeComplementaryQuotaSourcesKeepBothWindows(t *testing.T) {
 			receivedAt, localAt := start.Add(time.Minute), start.Add(2*time.Minute)
 			localReset := localAt.Add(4 * time.Hour)
 			input := fmt.Appendf(nil, `{"rate_limits":{%q:{"used_percentage":28,"resets_at":%d}}}`, tc.local, localReset.Unix())
-			if _, err := formatClaudeStatusline(input, localAt, func() claudeadapter.StatuslineDestination {
+			if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), localAt, func() claudeadapter.StatuslineDestination {
 				return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: acc.CapturedAt}
 			}); err != nil {
 				t.Fatal(err)
@@ -651,7 +651,7 @@ func TestListingRetainsClaudeProviderReceiptsAcrossStatuslineConflicts(t *testin
 		for i, percent := range []int{30, 21, 30} {
 			at := start.Add(time.Duration(i+2) * time.Minute)
 			input := fmt.Appendf(nil, `{"rate_limits":{"seven_day":{"used_percentage":%d,"resets_at":%d}}}`, percent, reset.Unix())
-			if _, err := formatClaudeStatusline(input, at, func() claudeadapter.StatuslineDestination {
+			if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), at, func() claudeadapter.StatuslineDestination {
 				return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: acc.CapturedAt}
 			}); err != nil {
 				t.Fatal(err)
@@ -702,7 +702,7 @@ func TestListingRefreshesStaleClaudeStatuslineWithBothWindows(t *testing.T) {
 	publish := func(at time.Time, used int) {
 		t.Helper()
 		input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":35,"resets_at":%d}}}`, used, five.Unix(), weekly.Unix())
-		if _, err := formatClaudeStatusline(input, at, func() claudeadapter.StatuslineDestination {
+		if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), at, func() claudeadapter.StatuslineDestination {
 			return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: acc.CapturedAt}
 		}); err != nil {
 			t.Fatal(err)
@@ -826,7 +826,7 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 	}{{89, false}, {48, false}, {89, true}, {48, true}} {
 		at = at.Add(time.Minute)
 		input := fmt.Appendf(nil, `{"session_id":"SESSION-CANARY","prompt_id":"PROMPT-CANARY","rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":29,"resets_at":%d}}}`, step.used, reset.Unix(), weeklyReset.Unix())
-		summary, err := formatClaudeStatusline(input, at, destination)
+		summary, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), at, destination)
 		short := fmt.Sprintf("5h %d%%", step.used)
 		if step.conflict {
 			short = "5h -"
@@ -1133,7 +1133,7 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 		saveUsageCache(app.Paths.UsageCacheFile(), disk)
 		fileAt := at.Add(-time.Minute)
 		input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":48,"resets_at":%d},"seven_day":{"used_percentage":29}}}`, reset.Unix())
-		if _, err := formatClaudeStatusline(input, fileAt, destination); err != nil {
+		if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), fileAt, destination); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes(record, fileAt, fileAt); err != nil {
@@ -1187,7 +1187,7 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 	disk.upsert(entry)
 	saveUsageCache(app.Paths.UsageCacheFile(), disk)
 	next := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":4,"resets_at":%d},"seven_day":{"used_percentage":29,"resets_at":%d}}}`, nextReset.Unix(), weeklyReset.Unix())
-	if summary, err := formatClaudeStatusline(next, at, destination); err != nil || !strings.Contains(summary, "5h 4%") {
+	if summary, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(next), at, destination); err != nil || !strings.Contains(summary, "5h 4%") {
 		t.Fatalf("new period: %q, %v", summary, err)
 	}
 	if err := os.Chtimes(record, at, at); err != nil {
@@ -1246,7 +1246,7 @@ func TestClaudeDisputedPeriodSurvivesSiblingResetAcrossListingsAndWatch(t *testi
 		for i, used := range []int{30, 21, 30} {
 			at := localAt.Add(time.Duration(i) * time.Minute)
 			input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":%d,"resets_at":%d}}}`, reading.short, localShortReset.Unix(), used, weeklyReset.Unix())
-			if _, err := formatClaudeStatusline(input, at, func() claudeadapter.StatuslineDestination {
+			if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), at, func() claudeadapter.StatuslineDestination {
 				return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: capturedAt}
 			}); err != nil {
 				t.Fatal(err)
@@ -1357,7 +1357,7 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 	for i, used := range []int{30, 21, 30} {
 		at := localAt.Add(time.Duration(i) * time.Minute)
 		input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":22,"resets_at":%d},"seven_day":{"used_percentage":%d,"resets_at":%d}}}`, shortReset.Unix(), used, weeklyReset.Unix())
-		if _, err := formatClaudeStatusline(input, at, destination); err != nil {
+		if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), at, destination); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), at, at); err != nil {
@@ -1533,7 +1533,7 @@ func TestClaudeConflictedStatuslineKeepsPreviousVerifiedWindowAcrossViews(t *tes
 	for i, used := range []int{23, 22, 22} {
 		at := shortReset.Add(time.Duration(i-1) * time.Minute)
 		input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":30,"resets_at":%d}}}`, used, shortReset.Unix(), weeklyReset.Unix())
-		if _, err := formatClaudeStatusline(input, at, destination); err != nil {
+		if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), at, destination); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), at, at); err != nil {
@@ -1577,7 +1577,7 @@ func TestClaudeListingUsesNewerReceiptForAnUnchangedStatuslineWindow(t *testing.
 	}{{first, 28}, {latest, 29}} {
 		input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":35,"resets_at":%d}}}`,
 			callback.fivePercent, shortReset.Unix(), weeklyReset.Unix())
-		if _, err := formatClaudeStatusline(input, callback.at, destination); err != nil {
+		if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), callback.at, destination); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), callback.at, callback.at); err != nil {
@@ -1716,7 +1716,7 @@ func TestClaudeListingDisplaysVerifiedWindowWithUnknownReset(t *testing.T) {
 	destination := func() claudeadapter.StatuslineDestination {
 		return claudeadapter.StatuslineDestination{Dir: dir, Owner: capture.ClaudeIdentityDigest, Generation: capture.CapturedAt}
 	}
-	if _, err := formatClaudeStatusline(input, callback, destination); err != nil {
+	if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), callback, destination); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chtimes((claudeadapter.Claude{}).UsageRecordPath(dir), callback, callback); err != nil {
@@ -1809,7 +1809,7 @@ func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing
 		return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: capturedAt}
 	}
 	input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":51,"resets_at":%d},"seven_day":{"used_percentage":97,"resets_at":%d}}}`, shortReset.Unix(), weeklyReset.Unix())
-	if _, err := formatClaudeStatusline(input, localAt, destination); err != nil {
+	if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), localAt, destination); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), localAt, localAt); err != nil {
@@ -1913,7 +1913,7 @@ func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing
 	t.Run("latest statusline omits a verified weekly period", func(t *testing.T) {
 		currentReset := now.Add(2 * time.Hour)
 		partial := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":28,"resets_at":%d}}}`, currentReset.Unix())
-		if _, err := formatClaudeStatusline(partial, now, destination); err != nil {
+		if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(partial), now, destination); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), now, now); err != nil {
@@ -2114,7 +2114,7 @@ func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 				windows string
 				at      time.Time
 			}{{primary + "," + omitted, observed}, {strings.Replace(primary, ":22,", ":23,", 1), capture.Add(20 * time.Minute)}} {
-				summary, err := formatClaudeStatusline([]byte(`{"rate_limits":{`+frame.windows+`}}`), frame.at, destination)
+				summary, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput([]byte(`{"rate_limits":{`+frame.windows+`}}`)), frame.at, destination)
 				if err != nil || strings.Contains(summary, "61%") != frame.at.Equal(observed) {
 					t.Fatalf("callback %q: %q, %v", frame.windows, summary, err)
 				}
@@ -2392,7 +2392,7 @@ func TestClaudeStatuslineOmittedPeriodAcrossQuotaViews(t *testing.T) {
 			}
 			t.Run("later callback still omits the reset", func(t *testing.T) {
 				at = omittedReset.Add(time.Minute)
-				if _, err := formatClaudeStatusline([]byte(`{"rate_limits":{`+primary+`}}`), at, destination); err != nil {
+				if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput([]byte(`{"rate_limits":{`+primary+`}}`)), at, destination); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.Chtimes(record, at, at); err != nil {

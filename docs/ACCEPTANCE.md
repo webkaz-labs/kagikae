@@ -2675,6 +2675,25 @@ when saving. This shows that the refresh-grant login neither takes nor waits
 for the renewal lock in that fixture. A login Keychain and concurrent
 in-session renewals remain separate checks.
 
+On 2026-12-10, stock Claude Code 2.1.339 ran with fictional file credentials
+and a loopback provider. A sandbox denied the real Keychain and non-loopback
+connections. The SDK quota reader's arguments and environment were used. With
+295, 290, 240, 120, 60 or 20 seconds of access lifetime left, or with an
+expired access token, the client renewed at startup, before answering
+`initialize`. It created `.oauth_refresh.lock` and its `.owner` record,
+saved the replacement and removed both. With 305, 330, 600 or 3600 seconds
+left it made no renewal request. The client also renewed on startup when it
+received no request. `claude auth status --json` renewed at 240 seconds,
+requesting only the token and profile endpoints, and made no renewal request at
+3600 seconds. `claude --version` made no request. With the token response
+delayed by 8 seconds, `auth status` printed its JSON at once but exited only
+after saving the replacement. While a fixture held the lock and then wrote a
+newer pair, the client waited and used that pair without its own exchange.
+After three HTTP 500 responses the original pair remained. An `invalid_grant`
+response emptied the stored access and refresh tokens and set the access
+expiry to zero. The fixture controlled every response, so the production
+provider's threshold and lifetimes remain unverified.
+
 The 2026-12-07 comparison repeated the sign-in-deadline controls on stock
 Claude Code 2.1.337 and observed the same shortened, extended, and absent
 deadlines. In a separate simulated Keychain trial on both 2.1.332 and

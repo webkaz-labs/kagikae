@@ -900,6 +900,12 @@ func (a *App) reloginDeadlineLabel(row Account) string {
 	return a.text("savedAuthDeadline") + ": " + row.ReloginBy.In(time.Local).Format(localDateTimeSeconds)
 }
 
+// savedLoginExpired reports a stale saved login, or an expiring one whose
+// deadline has passed since the listing classified it.
+func (a *App) savedLoginExpired(row Account) bool {
+	return row.Credential == "stale" || row.Credential == "expiring" && !row.ReloginBy.IsZero() && !row.ReloginBy.After(a.Now())
+}
+
 func (a *App) savedExpiryDescription(row Account) string {
 	if deadline := a.reloginDeadlineLabel(row); deadline != "" {
 		return deadline
@@ -1003,7 +1009,7 @@ func (a *App) credentialDescription(row Account) string {
 	if expiry := a.savedExpiryDescription(row); expiry != "" {
 		fields = append(fields, expiry)
 	}
-	if a.live && usesClaudeSharedLoginForWarning(row) && row.Credential == "stale" {
+	if a.live && usesClaudeSharedLoginForWarning(row) && a.savedLoginExpired(row) {
 		fields = append(fields, a.text("savedAuthRoutesNote"))
 	}
 	if checked := a.credentialCheckedLabel(row); checked != "" {

@@ -47,17 +47,28 @@ func TestStaleSavedLoginBesideManagedLoginNamesTheSwitch(t *testing.T) {
 		name       string
 		store      string
 		credential string
+		deadline   time.Time // zero: savedDeadline
 		want       bool
 	}{
-		{"managed login with expired saved login", reloginWarningManagedLogin, "stale", true},
-		{"managed login with valid saved login", reloginWarningManagedLogin, "ok", false},
-		{"saved login decides the warning", reloginWarningSavedCredential, "stale", false},
+		{"managed login with expired saved login", reloginWarningManagedLogin, "stale", time.Time{}, true},
+		{"managed login with valid saved login", reloginWarningManagedLogin, "ok", time.Time{}, false},
+		{"saved login decides the warning", reloginWarningSavedCredential, "stale", time.Time{}, false},
+		// The listing classified the saved login before its deadline passed
+		// while the panel stayed open.
+		{"expiring saved login past its deadline", reloginWarningManagedLogin, "expiring", testNow.Add(-time.Minute), true},
+		{"expiring saved login at its deadline", reloginWarningManagedLogin, "expiring", testNow, true},
+		{"expiring saved login before its deadline", reloginWarningManagedLogin, "expiring", testNow.Add(time.Minute), false},
+		{"expiring saved login decides the warning", reloginWarningSavedCredential, "expiring", testNow.Add(-time.Minute), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
 			a.live = true
+			deadline := savedDeadline
+			if !tc.deadline.IsZero() {
+				deadline = tc.deadline
+			}
 			row := Account{
-				Tool: "claude", Name: "main", Credential: tc.credential, ReloginBy: savedDeadline, ReloginWarningStore: tc.store,
+				Tool: "claude", Name: "main", Credential: tc.credential, ReloginBy: deadline, ReloginWarningStore: tc.store,
 				SharedConfigLoginAt: testNow.Add(-24 * time.Hour), SharedLoginObservation: managed,
 			}
 			description := a.credentialDescription(row)

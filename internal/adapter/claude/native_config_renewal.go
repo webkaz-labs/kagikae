@@ -149,10 +149,10 @@ var ErrNativeConfigRenewalUnverified = l10n.Errorf("could not verify the configu
 //
 // started reports that the client was started; from then on the store can
 // change. A client still running keeps its work directory, which a later
-// attempt removes once stale. A nil error means the client's output ended, so it has exited and
-// the caller can read the store. leases are shared copies the guard holds
-// while the client runs; the caller must close its copies without explicitly
-// unlocking.
+// attempt removes once stale. A nil error means the client's output ended, so
+// it has exited and the caller can read the store. leases are shared copies
+// the guard holds while the client runs; the caller must close its copies
+// without explicitly unlocking.
 func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, home string,
 	leases []*lock.Lock, verify, authorize func(context.Context) bool,
 ) (started bool, err error) {

@@ -58,11 +58,15 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env) ([]usage
 			os.RemoveAll(work)
 		}
 	}()
-	q := officialQuotaChild{binary: binary, work: work, env: officialQuotaChildEnv(env, work), runStdio: runOwnedQuotaChild}
+	childEnv := officialQuotaChildEnv(env, work)
+	// Only --version, which never renews, runs as an ordinary child; every
+	// later client may renew the login, and a renewal outlives this read.
+	versionChild := officialQuotaChild{binary: binary, work: work, env: childEnv, runStdio: runOwnedQuotaChild}
+	q := officialQuotaChild{binary: binary, work: work, env: childEnv, runStdio: runClaudeToCompletion}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	version, cancelVersion := context.WithTimeout(ctx, 6*time.Second)
-	release, err := q.release(version)
+	release, err := versionChild.release(version)
 	// The status check has its own time.
 	cancelVersion()
 	running = errors.Is(err, runner.ErrOwnedGroupStillRunning)
@@ -73,7 +77,6 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env) ([]usage
 	if !useSDK && !slices.Contains(officialUsageCommandVersions[:], release) {
 		return nil, ErrQuotaVersionUnsupported
 	}
-	// Any later client may renew the login, and a renewal outlives this read.
 	statusCtx, cancelStatus := context.WithTimeout(ctx, 6*time.Second)
 	defer cancelStatus()
 	status, finished, err := claudeAuthStatus(statusCtx, q.binary, q.work, q.env)
@@ -84,7 +87,6 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env) ([]usage
 	if _, err := parseOfficialQuotaLogin(status, "", false); err != nil {
 		return nil, ErrQuotaLoginUnavailable
 	}
-	q.runStdio = runClaudeToCompletion
 	var windows []usagelimit.Window
 	if useSDK {
 		windows, _, err = q.sdkQuota(ctx)

@@ -7,11 +7,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-// quotaDisplayFreshness is how long a window with a future recorded reset stays
-// current for a reading other than a Codex App Server or verified previous
-// reading (docs/CLI.md § Quota freshness deadlines).
-const quotaDisplayFreshness = time.Hour
-
 // withFreshness adds the freshness deadlines to the emitted reading when the
 // consumer opts in. It reads the fields as they will be printed, so the
 // deadlines describe exactly the times a consumer receives.

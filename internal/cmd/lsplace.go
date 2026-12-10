@@ -384,7 +384,7 @@ func runLs(ctx context.Context, app *App, opts commonOpts) int {
 		return encodeJSON(bareLsReport{
 			SchemaVersion:               constants.SchemaVersion,
 			Accounts:                    report.Accounts,
-			SharedClaudeUsage:           report.SharedClaudeUsage.withFreshness(app.Now()),
+			SharedClaudeUsage:           report.SharedClaudeUsage,
 			ordinaryClaudeLoginEstimate: report.ordinaryClaudeLoginEstimate,
 			Profiles:                    report.Profiles,
 			Places:                      g.places(),

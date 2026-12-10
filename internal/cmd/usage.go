@@ -33,6 +33,11 @@ import (
 // work session.
 const usageReadingTTL = 10 * time.Minute
 
+// quotaDisplayFreshness is how long a window with a future recorded reset stays
+// current for a reading other than a Codex App Server or verified previous
+// reading (docs/CLI.md § Quota freshness deadlines).
+const quotaDisplayFreshness = time.Hour
+
 // usageOld reports whether a reading taken at observed is ten minutes old.
 func usageOld(observed, now time.Time) bool { return now.Sub(observed) >= usageReadingTTL }
 

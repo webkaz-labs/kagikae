@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -147,4 +148,85 @@ func TestListingFreshnessDeadlinesRedaction(t *testing.T) {
 			t.Fatalf("listing leaked %q: %s", canary, out)
 		}
 	}
+}
+
+// Every output that carries a reading publishes its deadlines: the listings'
+// account and shared readings, the watch's shared reading and kae status.
+func TestFreshnessDeadlinesOnEveryReadingOutput(t *testing.T) {
+	t.Setenv(constants.ClaudeSharedQuotaEnv, "1")
+	t.Setenv(constants.QuotaFreshnessEnv, "1")
+	app, ctx := seedActiveClaudeMain(t)
+	now := app.Now().UTC().Truncate(time.Second)
+	app.Now = func() time.Time { return now }
+	reset := now.Add(time.Hour).Unix()
+	accountAt, sharedAt := now.Add(-2*time.Minute), now.Add(-3*time.Minute)
+	for _, record := range []struct {
+		path string
+		at   time.Time
+	}{
+		{filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), "usage-exact.json"), accountAt},
+		{filepath.Join(app.Env.Home, ".claude", "usage-exact.json"), sharedAt},
+	} {
+		writeFile(t, record.path, fmt.Sprintf(`{"fiveHour":{"usedPercent":16,"resetsAt":%d}}`, reset))
+		if err := os.Chtimes(record.path, record.at, record.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type wire struct {
+		Accounts          []struct{ Usage *usageJSON } `json:"accounts"`
+		Tools             []struct{ Usage *usageJSON } `json:"tools"`
+		SharedClaudeUsage *usageJSON                   `json:"shared_claude_usage"`
+	}
+	want := func(t *testing.T, output string, usage *usageJSON, basis time.Time) {
+		t.Helper()
+		fresh, display := basis.Add(usageReadingTTL).Format(time.RFC3339Nano), basis.Add(quotaDisplayFreshness).Format(time.RFC3339Nano)
+		if usage == nil || usage.FreshUntil != fresh || usage.DisplayFreshUntil != display {
+			t.Fatalf("%s lost its deadlines: %+v, want %s and %s", output, usage, fresh, display)
+		}
+	}
+	opts := commonOpts{Format: formatJSON}
+	for _, tc := range []struct {
+		name    string
+		run     func() int
+		account bool
+	}{
+		{"ls", func() int { return runLs(ctx, app, opts) }, true},
+		{"ls account", func() int { return runLsAccountWithUsage(ctx, app, opts, false) }, true},
+		{"ls account cached", func() int { return runLsAccountWithUsage(ctx, app, opts, true) }, true},
+		{"ls claude", func() int { return runLsTool(ctx, app, opts, lsRequest{verb: "ls", target: constants.ToolClaude}) }, true},
+		{"local watch", func() int {
+			ticks := make(chan time.Time)
+			close(ticks)
+			return runLocalQuotaWatch(ctx, app, opts, ticks, nil)
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, raw := captureStdout(t, tc.run)
+			mustExit(t, constants.ExitOK, code, raw)
+			var got wire
+			if err := json.NewDecoder(strings.NewReader(raw)).Decode(&got); err != nil {
+				t.Fatalf("%v: %s", err, raw)
+			}
+			want(t, "shared_claude_usage", got.SharedClaudeUsage, sharedAt)
+			if tc.account {
+				if len(got.Accounts) != 1 {
+					t.Fatalf("unexpected accounts: %s", raw)
+				}
+				want(t, "account usage", got.Accounts[0].Usage, accountAt)
+			}
+		})
+	}
+	code, raw := captureStdout(t, func() int { return runStatus(ctx, app, opts) })
+	mustExit(t, constants.ExitOK, code, raw)
+	var status wire
+	if err := json.Unmarshal([]byte(raw), &status); err != nil || len(status.Tools) == 0 {
+		t.Fatalf("status: %v, %s", err, raw)
+	}
+	for _, tool := range status.Tools {
+		if tool.Usage != nil {
+			want(t, "status usage", tool.Usage, accountAt)
+			return
+		}
+	}
+	t.Fatalf("status reported no usage: %s", raw)
 }

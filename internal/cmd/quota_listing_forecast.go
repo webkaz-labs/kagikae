@@ -178,15 +178,44 @@ func projectListingQuotaForecasts(items []accountItem, cache usageCache, history
 		item := &items[i]
 		if canProjectListingForecast(*item) {
 			key := toolAccount{item.Tool, item.Account}
+			if receipt, ok := cache.managedCodex[key.account]; ok && key.tool == constants.ToolCodex && item.Usage.appServerReading() {
+				item.forecasts = listingAppServerForecasts(*item, receipt, byAccount[key], now)
+				continue
+			}
 			entry, _ := cache.byAccount(key.tool, key.account)
 			item.forecasts = listingWindowForecasts(*item, entry, byAccount[key], now)
 		}
 	}
 }
 
+// appServerReading reports a Codex App Server response, received in this
+// listing or replayed from its stored receipt.
+func (u *usageJSON) appServerReading() bool {
+	return u != nil && (u.Source == constants.UsageSourceAppServer || u.managedCodexReplay)
+}
+
+// listingAppServerForecasts matches a displayed App Server response with its
+// stored receipt and the App Server samples a watch recorded for it.
+func listingAppServerForecasts(item accountItem, receipt managedCodexReceipt, history []quotaHistorySample, now time.Time) listingForecasts {
+	u, responseAt := item.Usage, receipt.ReceivedAt
+	if u.Observation == nil || item.capturedAt.IsZero() || !receipt.valid(item.capturedAt, now) ||
+		now.Sub(responseAt) >= usagelimit.ForecastMaxAge || !u.readingAt().Equal(responseAt) {
+		return nil
+	}
+	saved := u.managedCodexReplay
+	if saved {
+		if u.Observation.Delivery != constants.UsageDeliveryCacheReplay || u.cacheOrigin != constants.UsageOriginRemote {
+			return nil
+		}
+	} else if u.Observation.Delivery != constants.UsageDeliveryRemoteResponse {
+		return nil
+	}
+	return listingHistoryForecasts(item, receipt.Windows, history, responseAt, item.capturedAt.Add(-time.Nanosecond), saved, now)
+}
+
 func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaHistorySample, now time.Time) listingForecasts {
 	u, responseAt := item.Usage, entry.ResponseAt
-	if u == nil || u.Observation == nil || (item.Tool != constants.ToolClaude && item.Tool != constants.ToolCodex) ||
+	if u == nil || u.Observation == nil || (item.Tool != constants.ToolClaude && item.Tool != constants.ToolCodex) || u.appServerReading() ||
 		entry.Origin != constants.UsageOriginRemote || item.capturedAt.IsZero() || !entry.CapturedAt.Equal(item.capturedAt) ||
 		entry.ObservedAt.Before(item.capturedAt) || responseAt.Before(entry.ObservedAt) ||
 		entry.SnapshotAt.Before(responseAt) || entry.SnapshotAt.After(now) ||
@@ -210,12 +239,24 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 	if captureCutoff := item.capturedAt.Add(-time.Nanosecond); cutoff.Before(captureCutoff) {
 		cutoff = captureCutoff
 	}
+	return listingHistoryForecasts(item, entry.Windows, history, responseAt, cutoff, saved, now)
+}
+
+// listingHistoryForecasts estimates each displayed window from the history
+// that ends at the recorded response. App Server responses use only App Server
+// samples and GET responses only GET samples.
+func listingHistoryForecasts(item accountItem, recordedWindows []usagelimit.Window, history []quotaHistorySample, responseAt, cutoff time.Time, saved bool, now time.Time) listingForecasts {
+	u := item.Usage
+	codexSource, codexAllows := "", quotaHistorySample.canSeed
+	if item.Tool == constants.ToolCodex && u.appServerReading() {
+		codexSource, codexAllows = constants.QuotaHistoryCodexAppServer, quotaHistorySample.canSeedCodexAppServer
+	}
 	estimates := listingForecasts{}
 	for _, w := range usagelimit.Normalize(u.Windows) {
 		if (w.ID != constants.UsageWindowFiveHour && w.ID != constants.UsageWindowSevenDay) ||
 			!w.ResetsAt.After(now) || w.UsedPercent >= 100 || !u.windowRecordedAt[w.ID].IsZero() ||
 			slices.ContainsFunc(u.Conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == w.ID && c.ResetsAt.After(now) }) ||
-			!slices.ContainsFunc(entry.Windows, func(recorded usagelimit.Window) bool {
+			!slices.ContainsFunc(recordedWindows, func(recorded usagelimit.Window) bool {
 				return recorded.ID == w.ID && recorded.Minutes == w.Minutes &&
 					recorded.ResetsAt.Equal(w.ResetsAt) && recorded.UsedPercent == w.UsedPercent
 			}) {
@@ -224,7 +265,7 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 		key := quotaWindowKey{w.ID, w.Minutes}
 		owner, generation := toolAccount{item.Tool, item.Account}, accountGeneration(item.capturedAt)
 		bound := responseAt.Add(time.Nanosecond)
-		allows, resetTolerance := quotaHistorySample.canSeed, time.Duration(0)
+		allows, resetTolerance := codexAllows, time.Duration(0)
 		if item.Tool == constants.ToolClaude && slices.ContainsFunc(history, func(s quotaHistorySample) bool {
 			return s.AccountGeneration == generation && s.At.Equal(responseAt) && s.ClaudeSource == constants.QuotaHistoryClaudeManaged &&
 				s.Window.ID == w.ID && s.Window.Minutes == w.Minutes && s.Window.ResetsAt.Equal(w.ResetsAt) && s.Window.UsedPercent == w.UsedPercent
@@ -234,8 +275,7 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 			allows = func(s quotaHistorySample) bool { return s.ClaudeSource == constants.QuotaHistoryClaudeManaged }
 			resetTolerance = time.Second
 		}
-		// Listings replay saved GET responses only; App Server receipts carry no forecast here.
-		points := comparableQuotaSamples(history, owner, generation, key, w.ResetsAt, bound, cutoff, "", allows, resetTolerance)
+		points := comparableQuotaSamples(history, owner, generation, key, w.ResetsAt, bound, cutoff, codexSource, allows, resetTolerance)
 		if len(points) == 0 {
 			continue
 		}

@@ -480,3 +480,130 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 		})
 	}
 }
+
+// A stored App Server receipt takes its pace from the App Server samples a
+// watch recorded for it, never from GET samples, and only while it is fresh.
+func TestLsForecastUsesAppServerReceiptAndItsSamples(t *testing.T) {
+	const as = constants.QuotaHistoryCodexAppServer
+	for _, tc := range []struct {
+		name    string
+		age     time.Duration
+		sources [3]string
+		get     bool // a GET receipt for the same response time is displayed instead
+		want    string
+	}{
+		{"App Server samples", time.Minute, [3]string{as, as, as}, false, "44% (4d23h) !4h39m p 1m ago"},
+		{"GET sample between them", time.Minute, [3]string{as, "", as}, false, "44% (4d23h) !4h39m p 1m ago"},
+		{"GET samples only", time.Minute, [3]string{"", "", ""}, false, "44% (4d23h) !2d13h ap 1m ago"},
+		{"GET receipt with App Server samples", time.Minute, [3]string{as, as, as}, true, "44% (4d23h) !2d13h ap 1m ago"},
+		{"expired estimate", 16 * time.Minute, [3]string{as, as, as}, false, "44% (4d23h) ? 16m ago"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chdirTemp(t)
+			app := testApp(t, nil)
+			app.usageClient = nil
+			captured := app.Now().UTC()
+			quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+			receivedAt := captured.Add(time.Hour)
+			reset := receivedAt.Add(5 * 24 * time.Hour)
+			weekly := func(used float64) usagelimit.Window {
+				return usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: used, ResetsAt: reset}
+			}
+			app.Now = func() time.Time { return receivedAt }
+			if tc.get {
+				entry := usageEntry{
+					Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: captured,
+					ObservedAt: receivedAt, ResponseAt: receivedAt, SnapshotAt: receivedAt, Windows: []usagelimit.Window{weekly(44)},
+				}
+				data, err := json.Marshal(usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{entry}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, app.Paths.UsageCacheFile(), string(data))
+			} else {
+				receipt := managedCodexReceipt{CapturedAt: captured, ReceivedAt: receivedAt, Windows: []usagelimit.Window{weekly(44)}}
+				app.rememberManagedCodexReceipts(t.Context(), map[string]managedCodexReceipt{"main": receipt}, receivedAt)
+			}
+			// Three responses ten minutes apart, rising 2 points each: 56 points
+			// at 4 points per 20 minutes reach the limit 280 minutes after the last.
+			history := quotaHistory{SchemaVersion: constants.SchemaVersion}
+			for i, source := range tc.sources {
+				history.Samples = append(history.Samples, quotaHistorySample{
+					Tool: constants.ToolCodex, Account: "main", AccountGeneration: accountGeneration(captured), CodexSource: source,
+					Sample: usagelimit.Sample{At: receivedAt.Add(time.Duration(i-2) * 10 * time.Minute), Window: weekly(float64(40 + 2*i))},
+				})
+			}
+			if err := writeQuotaHistory(app.quotaHistoryFile(), &history, receivedAt); err != nil {
+				t.Fatal(err)
+			}
+			originalHistory := readFile(t, app.quotaHistoryFile())
+			now := receivedAt.Add(tc.age)
+			app.Now = func() time.Time { return now }
+			withTerminalColumns(t, 120)
+			code, output := captureStdout(t, func() int {
+				return runLsRequest(t.Context(), app, commonOpts{Format: formatText, NoColor: true}, lsRequest{target: constants.PlaceGroupAccount})
+			})
+			var row string
+			for _, line := range strings.Split(output, "\n") {
+				if fields := strings.Fields(line); len(fields) > 2 && fields[0] == "codex" && strings.Contains(line, "%") {
+					row = strings.Join(fields[2:], " ")
+				}
+			}
+			if code != constants.ExitOK || row != tc.want {
+				t.Fatalf("exit %d, row %q, want %q: %s", code, row, tc.want, output)
+			}
+			if readFile(t, app.quotaHistoryFile()) != originalHistory {
+				t.Fatal("listing changed the quota history")
+			}
+		})
+	}
+}
+
+// A response this listing received from the App Server takes the same
+// estimate without the previous-observation qualifier.
+func TestListingAppServerResponseForecast(t *testing.T) {
+	captured := time.Date(2026, 6, 11, 0, 0, 0, 0, time.UTC)
+	receivedAt := captured.Add(time.Hour)
+	window := func(used float64) usagelimit.Window {
+		return usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: used, ResetsAt: receivedAt.Add(5 * 24 * time.Hour)}
+	}
+	receipt := managedCodexReceipt{CapturedAt: captured, ReceivedAt: receivedAt, Windows: []usagelimit.Window{window(44)}}
+	var history []quotaHistorySample
+	for i := range 3 {
+		history = append(history, quotaHistorySample{
+			Tool: constants.ToolCodex, Account: "main", AccountGeneration: accountGeneration(captured), CodexSource: constants.QuotaHistoryCodexAppServer,
+			Sample: usagelimit.Sample{At: receivedAt.Add(time.Duration(i-2) * 10 * time.Minute), Window: window(float64(40 + 2*i))},
+		})
+	}
+	now := receivedAt.Add(time.Minute)
+	for _, tc := range []struct {
+		name  string
+		usage *usageJSON
+		want  listingPace
+	}{
+		{"received now", receipt.liveView(now).report(), listingPace{mark: "!4h39m"}},
+		{"stored receipt", receipt.replay(receipt.Windows, now).report(), listingPace{mark: "!4h39m", previous: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := accountItem{Tool: constants.ToolCodex, Account: "main", Usage: tc.usage, capturedAt: captured}
+			if !canProjectListingForecast(item) {
+				t.Fatal("listing does not project the App Server response")
+			}
+			cache := usageCache{managedCodex: map[string]managedCodexReceipt{"main": receipt}}
+			items := []accountItem{item}
+			projectListingQuotaForecasts(items, cache, history, now)
+			part := usagelimit.Parts(tc.usage.Windows, now)[0]
+			if got := items[0].forecasts.pace(part, now); got != tc.want {
+				t.Fatalf("pace %+v, want %+v", got, tc.want)
+			}
+			// A receipt from another capture is not this account's evidence.
+			stale := receipt
+			stale.CapturedAt = captured.Add(time.Second)
+			items = []accountItem{item}
+			projectListingQuotaForecasts(items, usageCache{managedCodex: map[string]managedCodexReceipt{"main": stale}}, history, now)
+			if got := items[0].forecasts.pace(part, now); got.mark != "" {
+				t.Fatalf("another capture's receipt gave pace %+v", got)
+			}
+		})
+	}
+}

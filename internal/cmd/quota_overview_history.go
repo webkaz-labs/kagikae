@@ -433,6 +433,7 @@ func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountI
 				// A probe can fail after the listing selected its reading.
 				// Match the evidence against the final persisted receipt.
 				if finalCache, ok := loadUsageCache(app.Paths.UsageCacheFile()); ok {
+					finalCache.managedCodex, _ = app.loadManagedCodexReceipts(ctx)
 					projectListingQuotaForecasts(items, finalCache, history.Samples, now)
 				}
 			}

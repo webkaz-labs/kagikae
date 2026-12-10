@@ -94,13 +94,20 @@ the signal never reached the run. `SIGKILL`
 leaves the directory behind; no script can handle it. A script killed alone under
 `with-gotmpdir.sh` is reclaimed by the wrapper; otherwise the next
 `tmpwork_init` on the same parent removes it. Each helper directory holds
-`.tmpwork-owner` (owner pid and start time), and the sweep removes a `kae-*`
-directory only when no process with that pid and start time exists; it skips
-symlinks, directories without a record and every directory when `ps` cannot
-report a start time. The sweep cases (abandoned directory removed, reused pid
-removed, live owner, other prefix, no record and symlink kept) fail when the
-matching check is dropped, and the removal case also fails without the chmod
-retry. `with-gotmpdir.sh` directories carry no record and are not swept.
+`.tmpwork-owner` (owner pid and a start stamp: boot id and start ticks from
+`/proc/<pid>/stat` on Linux, `ps` `lstart` on macOS). The sweep removes a `kae-*`
+directory only when its record parses, its stamp is this host's kind and the pid has
+no process with that stamp. It keeps symlinks, directories the caller does not own,
+directories without a record, records of the other kind, and every directory when
+the caller's own stamp cannot be read (macOS: one `ps` for all candidates, trusted
+only if it has the caller's row). The proof holds on one host and one pid
+namespace, so a parent shared with another container is not safe to sweep. The
+sweep cases fail when the matching check is dropped, except the ownership check
+(`-O`, which one user cannot exercise) and the pid-number check (caught only by its
+stderr noise); the Linux stamp is exercised on any host through a fake `/proc`
+(`TMPWORK_PROC`) and has not run on a real Linux kernel outside CI. The removal case
+also fails without the chmod retry. `with-gotmpdir.sh` directories carry no record and
+are not swept.
 
 Go's build and module caches are shared as usual. The picker harness
 owns its temporary directory and handles those signals separately. The Go

@@ -102,6 +102,8 @@ run_child() {
   if ! await_line "$name"; then kill -s KILL "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return; fi
   dir=$announced
   verdict "$name: directory is under the expected parent" under "$dir" "$parent"
+  # ok and fail modes exit (and remove the directory) right after announcing: nothing to read.
+  case $mode in ok | fail) ;; *) verdict "$name: directory records its owner" test -s "$dir/.tmpwork-owner" ;; esac
   if [ "$mode" = foreground ]; then
     # Like ^C, the signal goes to the whole process group (the job's pid, under job control).
     kill -s "$sig" -- "-$pid"
@@ -123,6 +125,41 @@ run_child 'caller-owned GOTMPDIR is preferred' ok - 0 "$work/gotmp"
 verdict 'owned parents are empty afterwards' empty_dir "$work/parent"
 verdict 'owned GOTMPDIR is empty afterwards' empty_dir "$work/gotmp"
 
+# Reclaiming what SIGKILL left. Owners are this script's own children, killed here and nowhere
+# else; the helper only ever reads their pids. A record is (pid, start time).
+sweep=$work/sweep
+mkdir "$sweep" "$work/outside"
+: > "$work/outside/keep"
+sleep 60 & live_pid=$!
+sleep 60 & dead_pid=$!
+dead_started=$(tmpwork_start_time "$dead_pid")
+live_started=$(tmpwork_start_time "$live_pid")
+kill -s KILL "$dead_pid"; wait "$dead_pid" 2>/dev/null
+mkrecord() { # mkrecord <dirname> <pid> <start time>
+  mkdir -p "$sweep/$1/sub"; : > "$sweep/$1/sub/file"
+  printf '%s\n%s\n' "$2" "$3" > "$sweep/$1/.tmpwork-owner"
+}
+mkrecord kae-dead.AAAAAAAA "$dead_pid" "$dead_started"
+chmod 555 "$sweep/kae-dead.AAAAAAAA/sub"            # rm -rf alone cannot remove it
+ln -s "$work/outside" "$sweep/kae-dead.AAAAAAAA/escape"   # must not be followed
+mkrecord kae-alive.BBBBBBBB "$live_pid" "$live_started"
+mkrecord kae-reused.CCCCCCCC "$live_pid" 'Thu Jan  1 00:00:00 1970'   # live pid, other start
+mkrecord other-dead.DDDDDDDD "$dead_pid" "$dead_started"
+mkdir "$sweep/kae-norecord.EEEEEEEE"
+mkdir "$work/linktarget"; : > "$work/linktarget/keep"
+printf '%s\n%s\n' "$dead_pid" "$dead_started" > "$work/linktarget/.tmpwork-owner"
+ln -s "$work/linktarget" "$sweep/kae-link.FFFFFFFF"
+TMPDIR="$sweep" bash "$work/child.sh" ok
+verdict 'sweep: a directory whose owner is gone is removed (unwritable subtree, symlink not followed)' gone "$sweep/kae-dead.AAAAAAAA"
+verdict 'sweep: the symlink target inside it survives' test -e "$work/outside/keep"
+verdict 'sweep: a directory whose owner is alive stays' test -d "$sweep/kae-alive.BBBBBBBB"
+verdict 'sweep: a reused pid (other start time) does not keep a directory' gone "$sweep/kae-reused.CCCCCCCC"
+verdict 'sweep: another prefix stays' test -d "$sweep/other-dead.DDDDDDDD"
+verdict 'sweep: a directory without a record stays' test -d "$sweep/kae-norecord.EEEEEEEE"
+verdict 'sweep: a symlink to a directory is not followed' test -e "$work/linktarget/keep"
+verdict 'sweep: the symlink itself stays' test -L "$sweep/kae-link.FFFFFFFF"
+kill -s KILL "$live_pid"; wait "$live_pid" 2>/dev/null
+
 # The wrapper owns GOTMPDIR; a read-only tree inside it must not survive the wrapper.
 mkdir "$work/wrapped"
 TMPDIR="$work/wrapped" bash scripts/with-gotmpdir.sh bash -c '
@@ -138,7 +175,7 @@ interrupt_selftest() { # interrupt_selftest <script> <signal> <expected status>
   TMPDIR="$parent" bash "$script" > "$parent.out" 2>&1 &
   local pid=$!
   while [ "$waited" -lt $((WAIT * 20)) ]; do
-    if [ -n "$(find "$parent" -mindepth 2 -maxdepth 2 -print -quit 2>/dev/null)" ]; then started=true; break; fi
+    if [ -n "$(find "$parent" -mindepth 2 -maxdepth 2 ! -name '.tmpwork-owner*' -print -quit 2>/dev/null)" ]; then started=true; break; fi
     kill -s 0 "$pid" 2>/dev/null || break
     sleep 0.05
     waited=$((waited + 1))

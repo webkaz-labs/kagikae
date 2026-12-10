@@ -369,8 +369,7 @@ func (f *statuslineFallback) displayFreshAt(now time.Time) bool {
 
 // responseFreshness ages evidence the CLI does not date with a freshness
 // deadline: a request-authentication response, a provider receipt that covers
-// a shared file, a watch snapshot kept across a later listing, and the
-// standalone default-login check. Remaining work: docs/ROADMAP.md
+// a shared file, and the standalone default-login check. Remaining work: docs/ROADMAP.md
 // § CLI-owned quota reconciliation.
 const responseFreshness = 10 * time.Minute
 

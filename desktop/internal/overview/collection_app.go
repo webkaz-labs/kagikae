@@ -99,6 +99,7 @@ func (a *App) startCollection(afterAccountMutation bool) {
 
 func (a *App) applyQuota(snapshot quotaSnapshot) {
 	scope := a.managementScope()
+	a.watchHoldRefresh = false
 	if snapshot.RefreshProjection {
 		a.watchMarksRefresh = true
 	}

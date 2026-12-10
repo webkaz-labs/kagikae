@@ -23,19 +23,22 @@ type App struct {
 	menuBarQuotaColored      bool
 	menuBarQuotaRemaining    bool
 
-	quotaHandoff         runner.QuotaHandoff
-	persistentKae        *persistentKae
-	accountList          ui.ListState
-	palette              overviewPalette
-	paletteOpener        string
-	paletteRepeatEnter   bool
-	historyInvalid       bool
-	cliIntent            bool
-	overviewStarted      bool
-	overviewHidden       bool
-	overviewPending      bool
-	reopenQuotaPending   bool
-	watchRefreshPending  bool
+	quotaHandoff        runner.QuotaHandoff
+	persistentKae       *persistentKae
+	accountList         ui.ListState
+	palette             overviewPalette
+	paletteOpener       string
+	paletteRepeatEnter  bool
+	historyInvalid      bool
+	cliIntent           bool
+	overviewStarted     bool
+	overviewHidden      bool
+	overviewPending     bool
+	reopenQuotaPending  bool
+	watchRefreshPending bool
+	// watchHoldRefresh records the stdin refresh requested for rows held
+	// after a listing; it is asked for once until the next watch snapshot.
+	watchHoldRefresh     bool
 	watchAccountReadback bool
 	watchMarksRefresh    bool
 	trayQuotaPending     bool

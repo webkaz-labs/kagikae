@@ -831,10 +831,17 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 		refreshable bool
 		editWatch   func(map[string]any)
 		editListing func(map[string]any)
-		want        float64
-		held        bool
+		// unknown records no single selected account and an inactive row.
+		unknown bool
+		want    float64
+		held    bool
 	}{
 		{name: "compatible row keeps the watch quota", refreshable: true, want: 40},
+		{name: "unknown selection is not held", refreshable: true, unknown: true, want: 40},
+		{
+			name: "unknown selection with a newly active row", refreshable: true, unknown: true, want: 30, held: true,
+			editListing: func(row map[string]any) { row["active"] = true },
+		},
 		{
 			name: "account recapture", refreshable: true, want: 30, held: true,
 			editListing: func(row map[string]any) { row["quota_generation"] = nano(testNow.Add(-time.Minute)) },
@@ -860,8 +867,14 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 			}
 			a.collectionState = "collecting"
 			selection := []globalSelection{{Tool: "claude", Mode: "shared", Account: "main"}}
+			if tc.unknown {
+				selection = []globalSelection{{Tool: "claude", Mode: "unknown"}}
+			}
 			row := func(fields map[string]any, usage string, edit func(map[string]any)) map[string]any {
 				fields["usage"] = json.RawMessage(usage)
+				if tc.unknown {
+					fields["active"] = false
+				}
 				if edit != nil {
 					edit(fields)
 				}
@@ -898,12 +911,23 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 				t.Fatal(err)
 			}
 			a.applyQuota(read)
-			result, err := decodeAccountInventory(cliJSON(t, listing))
-			if err != nil {
-				t.Fatal(err)
+			watchShared := &Reading{Source: "cache", fromWatch: true}
+			a.sharedClaudeUsage = watchShared
+			applyListing := func() {
+				t.Helper()
+				result, err := decodeAccountInventory(cliJSON(t, listing))
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.applyAccountInventory(result, testNow)
 			}
-			a.applyAccountInventory(result, testNow)
+			applyListing()
 			shown := a.Accounts[0]
+			// The shared Claude reading follows the Claude rows: a held row
+			// shows the listing's, which has none here.
+			if keep := tc.refreshable && !tc.held; (a.sharedClaudeUsage == watchShared) != keep {
+				t.Fatalf("shared Claude reading kept = %v, want %v", a.sharedClaudeUsage == watchShared, keep)
+			}
 			if shown.Usage == nil || len(shown.Usage.Windows) != 1 || shown.Usage.Windows[0].Used != tc.want {
 				t.Fatalf("displayed %+v, want %v", shown.Usage, tc.want)
 			}
@@ -932,9 +956,23 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 			if !tc.held {
 				return
 			}
+			// A later listing before any snapshot, after the request ended,
+			// and a listing that confirms a conflicting report do not ask again.
+			a.failWatchRefresh()
+			applyListing()
+			a.accountInventory.watchConflict = true
+			a.watchHoldRefresh = false
+			applyListing()
+			if process.refreshes != 1 || !a.awaitingWatchQuota(a.Accounts[0]) {
+				t.Fatalf("repeated listings requested %d refreshes, held %v", process.refreshes, a.awaitingWatchQuota(a.Accounts[0]))
+			}
+			// A conflicting watch report drops the holds for the confirming listing.
+			if rows := a.updateCompatibleWatchQuota(a.Accounts, true); rows[0].awaitingWatch {
+				t.Fatal("a conflicting watch report kept the hold")
+			}
 			// Stopping the watch shows the listing as reported.
 			a.collectionState = "stopped"
-			if a.quotaReadingHeld(a.Accounts[0]) && a.awaitingWatchQuota(a.Accounts[0]) {
+			if a.awaitingWatchQuota(a.Accounts[0]) {
 				t.Fatal("a stopped watch still holds the listing row")
 			}
 			// The next watch snapshot reports the changed row and replaces the hold.

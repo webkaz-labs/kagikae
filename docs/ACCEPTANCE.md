@@ -7511,6 +7511,213 @@ still works, which is backwards on the rotation row in
 pointing at the other branch is no better measured. Neither record above has such a
 branch.
 
+## Per-account credential store convergence — live premises
+
+These procedures check the four live premises that
+[ROADMAP.md](ROADMAP.md) § Per-account credential store convergence names
+before launches converge on the managed login. Each procedure records its
+result under itself, with the kae revision, the Claude Code version and the
+date. A fixture or test cited here does not replace a live result for the part
+it leaves open.
+
+**Shared preconditions.** macOS with the ordinary login Keychain, stock Claude
+Code 2.1.339 or later, `jq`, and the candidate kae build installed. Use a
+second or throwaway registered Claude account (`side` below) that already has
+a managed login selected by `kae relogin claude side --scope shared-config`,
+under the account precondition in § Real-Machine Acceptance (release only).
+Stop every `kae run claude side` session first unless a step opens one. Use a
+shell where `env | cut -d= -f1 | grep -E '^(ANTHROPIC_|CLAUDE_)'` prints nothing, and start
+Claude through `env` as written so a `kae mise shared-login` alias does not
+apply. Derive the selected generation directory `G` and its Keychain service
+`S` once; `XDG_DATA_HOME` must be unset or absolute:
+
+```sh
+D="$(cd "${XDG_DATA_HOME:-$HOME/.local/share}/kagikae/isolation/global/claude/side/.shared-run/.native-login" && pwd -P)"
+[ -n "$D" ] && [ -s "$D/active" ] || { echo "no managed login selected for side; stop"; false; }
+G="$D/$(tr -d '\n' < "$D/active")"
+S="Claude Code-credentials-$(printf %s "$G" | shasum -a 256 | cut -c1-8)"
+```
+
+`pwd -P` matches the canonical data directory kae uses for the selection. The
+hash matches [ADAPTERS.md](ADAPTERS.md) § Credential storage resolution for an
+ASCII path; a path with non-ASCII characters needs the NFC step that section
+describes. The item's account attribute is `$USER`. Never run
+`security dump-keychain -d` or put a token on a command line. Record user and
+organization identifiers only as present, absent, equal or different, never
+their values.
+
+**Stop conditions for every procedure.** Stop and record the observation when
+macOS shows a Keychain access dialog: choose **Deny**, never **Always Allow**,
+because allowing changes the item's access list. Also stop when `claude` reports
+that it is not logged in, when a kae command returns `relogin_needed` or
+`managed_refresh_unconfirmed`, or when a step would need a Keychain setting
+change. Recovery is the official
+`kae relogin claude side --scope shared-config`.
+
+**Premises already established without the live store.** These parts are
+excluded from the live procedures:
+
+| Part | Evidence |
+|---|---|
+| A credential directory and a separate configuration directory address the item named by the credential directory | `scripts/namingagreement/` and § Bound-directory credential store (macOS, no login needed), case "separate credential directory" |
+| The silent reader refuses an unverified route, a replaced path and a scope outside the login Keychain | `internal/keychain/silent_darwin_test.go` |
+| A managed launch checks the registered owner before and after the official status read | `checkClaudeNativeRunLogin` in `internal/cmd/claude_managed_launch.go`; `TestRunClaudeNativeSharedConfig` |
+| Leases survive the launcher's exit and block covered binding writes | `TestRunClaudeKeepsLeasesAfterLauncherExit`, `TestRunClaudeIsolatedLeaseProtectsTheCredentialAndBinding` |
+| Two 2.1.339 clients with separate configuration directories and one credential directory used one refresh lock in that directory, and a client waiting on a held lock used the newer pair instead of exchanging | § Claude same-store relogin with ordinary launches (file store and loopback provider) |
+| A refresh-token exchange stores the provider's user and organization IDs, and stores none when the provider omits them | § Claude same-store relogin with ordinary launches (2026-12-10, loopback provider) |
+| The stored attribution is parsed and requires both IDs and the inference scope | `TestParseOAuthCredentialAttribution` |
+
+Adoption by an open client after another client's renewal in the production
+Keychain is not among them; the binding procedure covers it.
+
+### Silent read of the selected managed login item
+
+Premise: kae can read the selected generation's production Keychain item
+without a dialog. Earlier results on this page found the item's attributes
+readable while kae's in-process password read with interaction disabled
+stopped at `SecKeychainItemCopyContent` and reported
+`managed_keychain_unverified`.
+
+- **Reads:** the item at `S` and `$USER` in the login Keychain: its
+  attributes, then its password through kae's reader and, separately, through
+  `/usr/bin/security`.
+- **Writes:** none. No lock files, Keychain settings or credentials change.
+- **Steps:**
+  1. `security find-generic-password -s "$S" -a "$USER" ~/Library/Keychains/login.keychain-db >/dev/null; echo $?`
+     reads only attributes.
+  2. `kae relogin claude side --renew-managed --dry-run --json; echo $?`;
+     record `error_code` and `reason`, or `status` on success, and the exit
+     code.
+  3. Diagnostic for the route Claude Code uses:
+     `security find-generic-password -s "$S" -a "$USER" -w ~/Library/Keychains/login.keychain-db | jq -c '.claudeAiOauth | {expiresAt, user: (.accountUuid != null), org: (.organizationUuid != null)}'`
+- **Pass:** step 1 exits 0, step 2 exits 10 with `managed_namespace_unverified`
+  (normal builds report it only after a verified read by kae's reader), and no
+  dialog appears.
+- **Fail:** step 1 exits 44, step 2 reports `managed_keychain_unverified`, or
+  a dialog appears during step 2. `unavailable` or `lock_busy` from step 2 is
+  inconclusive; resolve the cause and repeat.
+- **Step 3** is recorded separately and does not pass the premise: it shows
+  whether the `/usr/bin/security` route reads the item without a dialog, which
+  decides the alternative the convergence plan needs when step 2 fails.
+- **Approval:** a person runs every step in their own login session. Step 3
+  reads the production secret; approve it separately from steps 1 and 2.
+
+### User and organization across a managed renewal
+
+Premise: when Claude Code renews the selected login against the production
+provider, the replacement keeps the same user and organization, and the
+provider's profile for the new access token names the registered account.
+
+- **Reads:** the item at `S` before and after renewal through
+  `/usr/bin/security` as in the silent-read procedure's step 3, printing only
+  `expiresAt` (epoch milliseconds) and the identifiers' presence and
+  equality; the official profile endpoint once with the new access token.
+- **Writes:** Claude Code replaces the item at `S` and may create and remove
+  `.oauth_refresh.lock` in `G`. kae writes nothing.
+- **Steps:**
+  1. Watch `expiresAt` with the silent-read step 3 command. Do not use `side`
+     anywhere else from now on, so no other client renews first.
+  2. When fewer than five minutes remain, save the identifiers for comparison
+     without printing them:
+     `T="$(mktemp -d)"; security find-generic-password -s "$S" -a "$USER" -w ~/Library/Keychains/login.keychain-db | jq -c '.claudeAiOauth | [.accountUuid, .organizationUuid]' > "$T/before"`.
+     `jq -e 'all(. != null)' "$T/before"` must succeed.
+  3. `env -u CLAUDE_SECURESTORAGE_CONFIG_DIR CLAUDE_CONFIG_DIR="$G" claude auth status --json`
+     once. In the 2.1.339 loopback fixture this command renewed at startup
+     with 240 seconds left; the production threshold is part of what this
+     step observes.
+  4. Repeat the step 2 read into `$T/after`, check
+     `jq -e 'all(. != null)' "$T/after"` and `cmp "$T/before" "$T/after"`, and
+     check with the step 1 command that `expiresAt` advanced.
+  5. Query the profile without putting the token on the command line:
+     `security find-generic-password -s "$S" -a "$USER" -w ~/Library/Keychains/login.keychain-db | jq -r '"Authorization: Bearer " + .claudeAiOauth.accessToken' | curl -s -H @- https://api.anthropic.com/api/oauth/profile | jq -c '{account: .account.uuid, organization: .organization.uuid}' > "$T/profile"`,
+     then run `jq -e -s '.[0] == [.[1].account, .[1].organization]' "$T/after" "$T/profile"`.
+     Stop if the read finds no `accessToken`. If either profile value
+     is null, list the response's keys with `jq 'paths | map(tostring) | join(".")'`
+     before concluding.
+  6. `kae run claude side -- claude -p "say hi" </dev/null` returns a reply.
+     Move `$T` to the Trash, also when a stop condition ends the procedure
+     early.
+- **Pass:** `expiresAt` advanced, both identifiers are present and `cmp` finds
+  no difference, the profile's account and organization equal them, and step 6
+  replies.
+- **Fail:** either identifier is missing or changed, the profile names another
+  account or organization, or the item is unchanged after step 3.
+- **Stop:** an `invalid_grant` renewal empties the token pair; stop and
+  relogin. Do not repeat step 3 inside the same window.
+- **Approval:** a person runs every step. Steps 1, 2, 4 and 5 read the
+  production secret, step 3 spends the production refresh grant, and step 5 sends the
+  access token to the provider.
+
+### Binding on every reuse
+
+Premise: a launch outside the shared-config launcher can read the selected
+generation through `CLAUDE_SECURESTORAGE_CONFIG_DIR` with its own
+configuration directory, and an open shared-config process adopts a
+replacement written by that launch. This is the shape a converged Pin or
+`use -i` launch takes.
+
+- **Reads:** attributes of the item at `S` and of the per-account item before
+  and after; replies from both clients.
+- **Writes:** Claude Code may replace the item at `S`. A new private
+  configuration directory `C` receives Claude's own configuration files. The
+  per-account credential store under `credstore/claude/side/` must stay
+  untouched.
+- **Steps:**
+  1. `C="$(mktemp -d)"`. The per-account store a `side` binding exports is
+     `${XDG_DATA_HOME:-$HOME/.local/share}/kagikae/credstore/claude/side`, spelled
+     as in the `CLAUDE_SECURESTORAGE_CONFIG_DIR` line of a `side` Pin fragment
+     when one exists. Derive its service with the `shasum` line above, without
+     `pwd -P`. Record the `mdat`
+     attribute of both items from
+     `security find-generic-password -s "<service>" -a "$USER" ~/Library/Keychains/login.keychain-db`.
+  2. Terminal A: `kae run claude side` and complete one turn.
+  3. Terminal B: `env CLAUDE_CONFIG_DIR="$C" CLAUDE_SECURESTORAGE_CONFIG_DIR="$G" claude -p "say hi" </dev/null`.
+     An onboarding or trust prompt in `C` is not a failure; complete it and
+     repeat.
+  4. If the access expiry is inside Claude's renewal window, start step 3
+     again inside that window so B renews; otherwise record that no renewal
+     was observed.
+  5. Terminal A completes its next turn.
+  6. Record `mdat` again for both items, check that no `.credentials.json`
+     appeared in `G` or `C`, and move `C` to the Trash.
+- **Pass:** B replies without a dialog, A's next turn completes, no plaintext
+  credential appears, and the per-account item's `mdat` is unchanged. With a
+  renewal in step 4, the item at `S` changed and A's next turn still
+  completed.
+- **Fail:** B reports not logged in, A asks for sign-in after B's renewal, a
+  plaintext file appears, or the per-account item changed.
+- **Approval:** a person runs steps 2–5 with the production item; step 4
+  spends the refresh grant.
+
+### Refresh lock for a launch without a kae lease
+
+Premise: a launch from an activated Pin or `use -i` shell holds no kae
+lease, so Claude's own `.oauth_refresh.lock` is the only coordination it
+carries. This procedure checks only where that lock appears and that kae's
+lease check does not see the launch. Whether kae's non-preview renewal or a
+selection change can race such a launch stays open: normal builds stop the
+renewal at `managed_namespace_unverified`, and the preview neither waits on
+nor reads Claude's lock.
+
+- **Reads:** the entries of `G`; kae's renewal preview.
+- **Writes:** Claude Code's refresh lock and item replacement only. No
+  relogin, selection change or renewal `--yes` runs.
+- **Steps:**
+  1. Terminal B as in the binding procedure, interactive, started through
+     `env` with no kae process in its ancestry.
+  2. `kae relogin claude side --renew-managed --dry-run --json; echo $?`;
+     record `error_code`, `reason` and the exit code.
+  3. Before B renews inside the window, start a watcher that records the first
+     sighting, since the lock can last under a second:
+     `while ! ls -la "$G" | grep -q oauth_refresh; do sleep 0.05; done; ls -la "$G"`.
+- **Pass:** step 2 reports something other than `lock_busy`, which confirms
+  that kae's lease check does not see a lease-less launch, and step 3 shows
+  `.oauth_refresh.lock` and its `.owner` record in `G`.
+- **Fail:** the lock appears in another directory or not at all during a
+  renewal that step 3 observed.
+- **Approval:** a person runs every step. Step 3 needs a renewal window and
+  spends the refresh grant.
+
 ## Real-Machine Acceptance (release only)
 
 This run doubles as the re-verification pass for the **Upstream Behaviour

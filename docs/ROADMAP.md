@@ -311,6 +311,9 @@ scopes. Retain saved captures for recovery.
 
 **承認（2026-12-11）:** 収束の前提（本番の Keychain 項目を確認なしで読めること、更新しても user と組織が変わらないこと、使うたびの結び付き、Pin と `use -i` の lease）を実機で確かめたら、すぐに収束を実装し、中核の作業として扱う。到達形は全起動が管理ログインを参照で使う形で、single-use の rotation で logout になるため保存済みのログインを写す形は採らない。
 
+The live procedures for these premises are in
+[ACCEPTANCE.md](ACCEPTANCE.md#per-account-credential-store-convergence--live-premises).
+
 The acceptance includes the case that a Claude account's saved login has
 expired while its selected managed login remains valid, as observed on
 2026-12-11: a saved login that expired on 2026-12-09 beside a managed login

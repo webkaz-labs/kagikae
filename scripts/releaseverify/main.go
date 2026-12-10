@@ -65,9 +65,10 @@ type (
 
 // tools records the versions this run actually exercised. Verifier versions
 // float within their accepted range, so the result is the compatibility record.
+// A run that does not use mise leaves it out.
 type tools struct {
 	Packslip string `json:"packslip"`
-	Mise     string `json:"mise"`
+	Mise     string `json:"mise,omitempty"`
 }
 
 // exitError is a completed process with a nonzero status, distinguishable from
@@ -242,7 +243,7 @@ func verify(tag, repo, dir, system, arch string, run commandFunc) (result, error
 		if err := verifyPackslip(filepath.Join(dir, packslipAsset), tag, commit, dir, repo, run); err != nil {
 			return result{}, err
 		}
-		if err := refuseForeignSigner(filepath.Join(dir, packslipAsset), tag, commit, dir, repo, run); err != nil {
+		if err := refuseForeignSigner(filepath.Join(dir, packslipAsset), releaseSpec(tag, commit), dir, repo, run); err != nil {
 			return result{}, err
 		}
 		packslip = "signature, source, archives and completion resources verified; foreign signer identity refused"
@@ -322,6 +323,9 @@ func mainResult(ctx context.Context) (got result, code int) {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "--desktop-launcher" {
 		return desktopLauncherJob(ctx, os.Args[2:])
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--desktop-launcher-verify" {
+		return desktopLauncherVerifyJob(ctx, os.Args[2:])
 	}
 	if len(os.Args) != 2 {
 		return result{Status: "failed", Reason: "usage: releaseverify vX.Y.Z (from repository root)"}, 1

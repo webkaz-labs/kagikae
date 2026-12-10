@@ -107,20 +107,30 @@ func readDesktopResult(path string, wire any) error {
 		return err
 	}
 	defer in.Close()
-	if info, err := in.Stat(); err != nil || !info.Mode().IsRegular() {
-		return errors.New("not a regular file")
-	}
-	data, err := io.ReadAll(io.LimitReader(in, desktopReceiptMaxBytes+1))
+	data, err := desktopReadOpened(in, desktopReceiptMaxBytes)
 	if err != nil {
 		return err
-	}
-	if len(data) > desktopReceiptMaxBytes {
-		return errors.New("too large")
 	}
 	if err := jsonv2.Unmarshal(data, wire, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return fmt.Errorf("malformed JSON: %w", err)
 	}
 	return nil
+}
+
+// desktopReadOpened reads a file its caller opened without following a link:
+// it must be regular and hold at most limit bytes.
+func desktopReadOpened(in *os.File, limit int64) ([]byte, error) {
+	if info, err := in.Stat(); err != nil || !info.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	data, err := io.ReadAll(io.LimitReader(in, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, errors.New("too large")
+	}
+	return data, nil
 }
 
 // desktopStageReceiptValid checks the members a staging result and the

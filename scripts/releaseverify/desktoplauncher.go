@@ -5,9 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -24,6 +22,9 @@ const (
 	// desktopDeclarationMaxBytes bounds the declaration read; a real one is
 	// under 2 KiB.
 	desktopDeclarationMaxBytes = 64 << 10
+	// desktopLaunchedPrefix begins the desktop field of a launcher result; the
+	// signing preflight requires it.
+	desktopLaunchedPrefix = "launcher composed from the declaration;"
 )
 
 // desktopLauncherJob composes the launcher archive from the JSON result of a
@@ -83,11 +84,7 @@ func stageDesktopLauncher(ctx context.Context, receipt, staging string) (result,
 		return result{Tag: tag}, fmt.Errorf("declaration: %w", err)
 	}
 	defer in.Close()
-	info, err := in.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return result{Tag: tag}, errors.New("declaration: not a regular file")
-	}
-	declaration, err := io.ReadAll(io.LimitReader(in, desktopDeclarationMaxBytes+1))
+	declaration, err := desktopReadOpened(in, desktopDeclarationMaxBytes)
 	if err != nil {
 		return result{Tag: tag}, fmt.Errorf("declaration: %w", err)
 	}
@@ -109,7 +106,7 @@ func stageDesktopLauncher(ctx context.Context, receipt, staging string) (result,
 		DesktopZipSHA256: declared.DesktopZipSHA256, DesktopCLISHA256: declared.DesktopCLISHA256,
 		DesktopDeclarationSHA256: declared.DesktopDeclarationSHA256,
 		DesktopLauncherSHA256:    map[string]string{archive: archiveSum},
-		Desktop:                  "launcher composed from the declaration; sign it as Packslip project " + desktopLauncherProject + " before publication",
+		Desktop:                  desktopLaunchedPrefix + " sign it as Packslip project " + desktopLauncherProject + " before publication",
 	}, nil
 }
 

@@ -2244,7 +2244,7 @@ reconcile. The new login stays live and the active account does not change.
 
 - Claude can continue a verified ordinary sign-in reminder using the
   [named global login flow](#automatic-login-maintenance). If kae cannot
-  verify that the reminder still applies, the command exits `10` with
+  verify that a pending reminder still applies, the command exits `10` with
   `scope_unavailable` before opening Chrome. The
   [maintenance section](#automatic-login-maintenance) describes the
   recovery it names.
@@ -2378,11 +2378,12 @@ elapsed deadline or one within seven days prompts manual re-login.
 Outside a directory binding, `kae relogin claude` continues the verified
 ordinary sign-in using the registered account and its Chrome profile.
 The command checks the registration and reminder again before opening the
-official login. When kae cannot verify that the reminder still applies, such
-as after Claude replaced the saved grant, the command stops before opening
-Chrome and names `kae relogin claude <account> --scope global` for the active
-registration. With `--config`, it asks to rerun that form with the same
-option. The named form runs its usual checks without the reminder. The menu-bar app offers the explicit
+official login. When it cannot verify that a pending reminder still
+applies, such as after Claude replaced the saved grant, it stops before
+opening Chrome. When the refusal names a global re-login, run the command it
+prints (with the same `--config` when you passed one); the named form runs
+its usual checks without the reminder. For a status-only hint, inspect
+`kae relogin --automatic status claude` before choosing an account. The menu-bar app offers the explicit
 `kae relogin claude <account> --scope global` command in the re-login panel.
 Status validates that the default item is
 still the observed revision. Set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=1` on

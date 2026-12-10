@@ -83,13 +83,12 @@ func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI, primar
 	if c.Preferences().HighContrast {
 		color = t.Text
 	}
+	if status != "" {
+		help = status + "\n" + help
+	}
 	button := ui.ButtonBase(c).Label(label).Description(help).Tooltip(help).Size(overviewActionSize, overviewActionSize).
 		Shrink(0).Center().Radius(overviewActionSize / 2).TextColor(color).
 		Disabled(a.loading || a.mutationRunning() || a.collectionBusy).OnClick(func() { a.refresh(readCLI) })
-	if status != "" {
-		detail := status + "\n" + help
-		button.Description(detail).Tooltip(detail)
-	}
 	rest := ui.Transparent
 	if pending && primary {
 		rest = t.SurfaceHover

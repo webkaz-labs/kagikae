@@ -2,7 +2,6 @@ package overview
 
 import (
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -44,8 +43,8 @@ func TestOverviewRefreshStatusKeepsLayout(t *testing.T) {
 			t.Fatalf("%s shifted the list: %v -> %v", state.key, list.Bounds, target.Bounds)
 		}
 		status := app.text(state.key)
-		if _, found := view.AccessByRole(state.role, status); !found || !strings.Contains(got.Description, status) {
-			t.Fatalf("%s is missing from the accessibility tree", state.key)
+		if _, found := view.AccessByRole(state.role, status); !found || got.Description != status+"\n"+button.Description {
+			t.Fatalf("%s should precede one copy of the refresh help: %q", state.key, got.Description)
 		}
 		writeTestPNG(t, os.Getenv("KAE_REFRESH_RENDER_DIR"), "refresh-"+state.key, view.Image())
 		view.Move(got.Bounds.X+got.Bounds.W/2, got.Bounds.Y+got.Bounds.H/2)

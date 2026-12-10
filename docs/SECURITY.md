@@ -123,9 +123,9 @@ date or explicit null, observation time and local binding digest in the
 private selector root. Writers serialize publication and retain newer
 observations of the same revision that agree with the current clock.
 Before reuse, verify the registered account, selector publication, selected store, routing and exact item
-revision. A quota watch's gaps-only tick or refresh skips the item revision
-lookup and reuses its previous verified check while the stored observation and
-its binding are unchanged; a scheduled tick verifies the revision again.
+revision. A quota watch can reuse a check without the item revision lookup
+until its next scheduled tick; [CLI.md](CLI.md#watch-launch-candidates) owns
+when. Such a reuse keeps the deadline that the reused check verified.
 Maintenance observation, launch and display, including the managed launch note
 of `kae doctor`, run the synchronous Keychain metadata lookup in a bounded
 child with a private pipe. Display starts no Claude process.

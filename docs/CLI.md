@@ -3923,11 +3923,12 @@ rollback omit it. This schema-version-1 projection uses the watch inventory
 and quota evidence already read for the snapshot. It adds no provider request
 or credential read. For a `managed_login` row it checks the selected managed
 login's deadline observation (§ kae quota Semantics) when the snapshot has not
-already checked it; that check reads only local metadata of the login. A
-gaps-only tick or a refresh reuses the previous verified check while the stored
-observation and its binding are unchanged, and checks again when either
-changes. A Keychain revision that changes without a new observation keeps the
-earlier dated deadline until the next scheduled tick checks again.
+already checked it; that check reads only local metadata of the login. Each
+scheduled tick checks again. A gaps-only tick or a refresh reuses a check
+verified since the last scheduled tick while the stored observation and its
+binding are unchanged, and checks again when either changes. A Keychain
+revision that changes without a new observation keeps the earlier dated
+deadline until the next scheduled tick.
 
 - `evaluated_at` is the UTC time when the watch evaluates advice. `tools` is an
   array in canonical tool order for Claude and Codex registrations.

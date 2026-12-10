@@ -35,6 +35,11 @@ thread; visible windows update through `Window.Update`.
 
 ## Visual hierarchy across screens
 
+The Dock and Finder icon use a white key silhouette on a blue-violet tile.
+The circular opening and the K outline stay visible at small sizes. The
+existing MyGo app packaging reads the artwork from `mygo.json`. The menu bar
+uses its own compact logo and optional quota gauges.
+
 - Read the account name, current usage and the next reset in the same scan.
   Keep the active-account mark in the switch action's slot. Give account names
   the space that optional labels would otherwise use. Preserve the row

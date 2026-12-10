@@ -7516,8 +7516,7 @@ branch.
 These procedures check the four live premises that
 [ROADMAP.md](ROADMAP.md) § Per-account credential store convergence names
 before launches converge on the managed login, and the settings reference
-form its 2026-12-11 approvals require before `kae use` and `kae run -s` are
-decided. Each procedure records its
+form that must be tried before `kae use` and `kae run -s` are decided. Each procedure records its
 result under itself, with the kae revision, the Claude Code version and the
 date. A fixture or test cited here does not replace a live result for the part
 it leaves open.
@@ -7577,8 +7576,8 @@ Keychain is not among them; the binding procedure covers it.
 Premise: kae can read the selected generation's production Keychain item
 without a dialog, through its in-process reader or through
 `/usr/bin/security`, which the 2026-12-11 approval in ROADMAP allows for the
-owner check, attended and unattended. Earlier results on this page found the item's attributes
-readable while kae's in-process password read with interaction disabled
+owner check, attended and unattended. Earlier results on this page found the
+item's attributes readable while kae's in-process password read with interaction disabled
 stopped at `SecKeychainItemCopyContent` and reported
 `managed_keychain_unverified`.
 
@@ -7592,12 +7591,26 @@ stopped at `SecKeychainItemCopyContent` and reported
   2. `kae relogin claude side --renew-managed --dry-run --json; echo $?`;
      record `error_code` and `reason`, or `status` on success, and the exit
      code.
-  3. The route Claude Code uses, timed:
+  3. The route Claude Code uses, timed, in a shell with `set -o pipefail` so
+     a failed read is not hidden by `jq`:
      `time security find-generic-password -s "$S" -a "$USER" -w ~/Library/Keychains/login.keychain-db | jq -c '.claudeAiOauth | {expiresAt, user: (.accountUuid != null), org: (.organizationUuid != null)}'`
-  4. Repeat step 3 from a session without the logged-in desktop, such as
-     `ssh localhost`, under `perl -e 'alarm 10; exec @ARGV' security …` with
-     the same arguments, and record the exit status and duration. This is the
-     unattended case.
+  4. The unattended case, from a one-shot LaunchAgent in the same login
+     session. launchd supplies neither `S` nor a usable `PATH`, so write a
+     script with both filled in, then submit it:
+
+     ```sh
+     T="$(mktemp -d)"
+     cat > "$T/probe.sh" <<EOF
+     #!/bin/sh
+     { /usr/bin/perl -e 'alarm 10; exec @ARGV' /usr/bin/security find-generic-password -s '$S' -a '$USER' -w "$HOME/Library/Keychains/login.keychain-db"; echo "rc=\$?" >&2; } 2>"$T/rc" | $(command -v jq) -c '.claudeAiOauth | {expiresAt, user: (.accountUuid != null), org: (.organizationUuid != null)}' > "$T/out"
+     EOF
+     chmod 700 "$T/probe.sh"
+     launchctl submit -l kae.convergence.probe -- "$T/probe.sh"
+     ```
+
+     Wait ten seconds, record `$T/rc` (the `security` status; 142 is the
+     ten-second alarm), `$T/out` and whether a dialog appeared on the desktop,
+     then `launchctl remove kae.convergence.probe` and move `$T` to the Trash.
 - **Pass:** step 1 exits 0 and no dialog appears, and either step 2 exits 10
   with `managed_namespace_unverified` (normal builds report it only after a
   verified read by kae's reader) or step 3 prints the object. Record which
@@ -7734,43 +7747,76 @@ Premise for the `kae use` and `kae run -s` decision: an `env` entry for
 `G` routes an ordinary `claude` to the managed login. The loopback trial in
 § Claude same-store relogin with ordinary launches (2026-12-10) showed that
 such an entry moves a request to the named directory's login with fictional
-credentials. This procedure records the production Keychain result, the
-current refusals that `checkClaudeUserSecureStorage` and the shared-config
-settings check apply to the same entry, and its effect on launches that
-inherit or link the user settings.
+credentials, and that `claude auth status` reports the cached identity rather
+than the login that served a request. This procedure records the production
+Keychain result and two effects on kae's routes. The shared-config launcher
+links `settings.json` from the normal Claude home and refuses this key in it
+(`checkClaudeAuthSettingsFiles`). A `kae pin -s` directory links the same
+file, so the entry would apply there over the binding's own variable. `kae run -i`
+uses the isolated home's own `settings.json` unless `isolated_shared_items`
+lists it, so the entry neither applies there nor is refused.
 
-- **Reads:** `~/.claude/settings.json`; attributes of the item at `S`, of
-  the ordinary item `Claude Code-credentials` and of the per-account item;
-  replies and exit codes.
+- **Additional precondition:** no Claude process runs for the whole
+  procedure (`pgrep -x claude` prints nothing), because step 6 restores
+  `~/.claude.json` from a copy and would discard another process's writes.
+  `isolated_shared_items` does not list `settings.json`. The ordinary login (the default item
+  `Claude Code-credentials`) belongs to a different account than `side`, so
+  the two logins can be told apart. The access expiry of `G`'s login must
+  enter Claude's renewal window during step 3, as in the managed renewal
+  procedure.
+- **Reads:** `~/.claude/settings.json` and `~/.claude.json`; attributes of the
+  item at `S`, of the default item and of `main`'s per-account item (derive
+  its service as in the binding procedure's step 1); exit codes.
 - **Writes:** `~/.claude/settings.json` gains one `env` key and is restored
-  byte for byte. Claude Code may replace the item at `S`.
+  byte for byte; `~/.claude.json` may change and is restored the same way.
+  Claude Code may replace the item at `S`. Step 5 creates a profile, a scratch
+  directory and its binding (fragment, `isolation/<pin-id>/claude/shared/`,
+  credential copy for `main`), which step 6 removes except the store that
+  `kae unpin` keeps.
 - **Steps:**
-  1. `T="$(mktemp -d)"; cp -p ~/.claude/settings.json "$T/settings.json"`
-     (if the file is absent, record that and restore by removing it), and
-     record `mdat` of the three items.
-  2. Add the entry: `jq --arg g "$G" '.env = ((.env // {}) + {CLAUDE_SECURESTORAGE_CONFIG_DIR: $g})' "$T/settings.json" > "$T/new" && cat "$T/new" > ~/.claude/settings.json`.
-  3. Ordinary launch: `env claude -p "say hi" </dev/null` from a shell outside
-     any bound directory, and `env claude auth status --json`.
-  4. Record the exit code and `reason` of
-     `kae run claude side -- claude -p "say hi" </dev/null` and
-     `kae run -i claude side -- claude -p "say hi" </dev/null`.
-  5. In a scratch directory bound with `kae pin -s claude main`, which links
-     the user settings, start `env claude -p "say hi" </dev/null` and record which item's
-     `mdat` or `expiresAt` changes if a renewal falls in the window.
-  6. Restore: `cat "$T/settings.json" > ~/.claude/settings.json` and
-     `cmp "$T/settings.json" ~/.claude/settings.json`, then move `$T` to the
-     Trash.
-- **Pass:** the observations are recorded and step 6's `cmp` finds no
-  difference. Step 3 replying without a dialog, with the ordinary item
-  unchanged, supports the reference form for `kae use`; step 4 refusing with
-  `unsafe_refused` confirms the conflict the plan has to resolve; step 5 shows
-  whether linked settings would move a pinned `main` directory onto `side`'s
-  login.
+  1. `T="$(mktemp -d)"`. Copy `~/.claude/settings.json` and `~/.claude.json`
+     there with `cp -p`, recording any file that is absent; if `settings.json`
+     is absent, use
+     `echo '{}' > "$T/settings.json"` as the base. If it contains JSONC
+     comments, stop: the `jq` edit below cannot preserve them. If it is a
+     symlink, note that the edit writes through to its target. Record `mdat` of
+     the three items.
+  2. Add the entry:
+     `jq --arg g "$G" '.env = ((.env // {}) + {CLAUDE_SECURESTORAGE_CONFIG_DIR: $g})' "$T/settings.json" > "$T/new" && cat "$T/new" > ~/.claude/settings.json`.
+  3. Inside `G`'s renewal window, from a shell outside any bound directory:
+     `env claude --no-session-persistence -p "say hi" </dev/null`. Record the
+     reply, then `mdat` and `expiresAt` at `S` and `mdat` of the default
+     item.
+  4. Record the exit code and message of
+     `kae run claude side -- claude --no-session-persistence -p "say hi" </dev/null`
+     (shared-config) and of
+     `kae run -i claude side -- claude --no-session-persistence -p "say hi" </dev/null`.
+  5. In a later renewal window of `G`'s login, since step 3 used the first:
+     `kae profile set convergence-scratch claude main`; in a new scratch
+     directory outside any repository run `kae pin -s convergence-scratch`,
+     then in a mise-activated shell there
+     `claude --no-session-persistence -p "say hi" </dev/null` through
+     `env`. Record which of the items at `S` and `main`'s per-account item
+     changed.
+  6. Restore: `cat "$T/settings.json" > ~/.claude/settings.json` (or remove the
+     file if it was absent) and `cat "$T/.claude.json" > ~/.claude.json` (or
+     remove it if it was absent), then `cmp` both against `$T`. In the scratch
+     directory run `kae unpin`, then `kae profile rm convergence-scratch`, and
+     move the scratch directory and `$T` to the Trash. Report the store
+     `kae unpin` keeps under `isolation/<pin-id>/claude/shared/`: it holds a
+     copy of `main`'s login.
+- **Pass:** the observations are recorded and both `cmp` checks find no
+  difference. Routing to `G` is shown only when step 3 or step 5 advanced
+  `expiresAt` at `S` and left the other item unchanged; without an observed
+  renewal, record routing as unproven. A reply alone does not show routing.
+  The expected step 4 results are a refusal (`unsafe_refused`, exit 10) for
+  shared-config and a launch for `run -i`; record any difference.
 - **Stop:** restore immediately when step 3 reports not logged in or shows a
-  dialog. Run nothing else in Claude while the entry is in place.
+  dialog. Start no Claude process other than the steps' own while the entry
+  is in place.
 - **Approval:** a person runs every step. Step 2 changes a real HOME file that
-  every ordinary Claude launch reads, and steps 3 and 5 can spend the managed
-  refresh grant.
+  every ordinary Claude launch reads, step 5 creates a real binding, and steps
+  3 and 5 can spend the managed refresh grant.
 
 ## Real-Machine Acceptance (release only)
 

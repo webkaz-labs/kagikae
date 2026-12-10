@@ -47,9 +47,9 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env, work str
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	preflight, cancelPreflight := context.WithTimeout(ctx, 6*time.Second)
-	defer cancelPreflight()
-	release, err := q.release(preflight)
+	version, cancelVersion := context.WithTimeout(ctx, 6*time.Second)
+	defer cancelVersion()
+	release, err := q.release(version)
 	if err != nil {
 		return nil, err
 	}
@@ -57,10 +57,14 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env, work str
 	if !useSDK && !slices.Contains(officialUsageCommandVersions[:], release) {
 		return nil, ErrQuotaVersionUnsupported
 	}
-	err = q.run(preflight, []string{"auth", "status", "--json"}, func(out io.Reader) error {
-		return readOfficialQuotaLogin(out, "")
-	})
+	// The status check has its own time, and a renewal it starts outlives it.
+	statusCtx, cancelStatus := context.WithTimeout(ctx, 6*time.Second)
+	defer cancelStatus()
+	status, _, err := claudeAuthStatus(statusCtx, q.binary, q.work, q.env, nil, false)
 	if err != nil {
+		return nil, ErrQuotaLoginUnavailable
+	}
+	if _, err := parseOfficialQuotaLogin(status, "", false); err != nil {
 		return nil, ErrQuotaLoginUnavailable
 	}
 	var windows []usagelimit.Window
@@ -214,7 +218,12 @@ func (c Claude) officialQuotaChild(env adapter.Env, work string) (officialQuotaC
 			childEnv = append(childEnv, key+"="+value)
 		}
 	}
-	return officialQuotaChild{binary: binary, work: work, env: childEnv, runStdio: runner.RunOwnedStdio}, nil
+	// Claude Code renews a login near expiry when it starts, so a client that
+	// outlives this read finishes under the completion guard.
+	runStdio := func(ctx context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+		return runner.RunLeasedStdioToCompletion(ctx, binary, dir, env, args, nil, upstreamRefreshStale, exchange)
+	}
+	return officialQuotaChild{binary: binary, work: work, env: childEnv, runStdio: runStdio}, nil
 }
 
 func (q officialQuotaChild) run(ctx context.Context, args []string, read func(io.Reader) error) error {
@@ -283,18 +292,6 @@ func (q officialQuotaChild) sdkQuotaWithCompletion(ctx context.Context, completi
 	return windows, started, err
 }
 
-func readOfficialQuotaLogin(out io.Reader, expectedConfig string) error {
-	return readOfficialQuotaLoginAt(out, expectedConfig, time.Time{})
-}
-
-func readOfficialQuotaLoginAt(out io.Reader, expectedConfig string, now time.Time) error {
-	deadline, err := officialQuotaLoginDeadline(out, expectedConfig, !now.IsZero())
-	if err == nil && !now.IsZero() && !deadline.Latest.IsZero() && !deadline.Latest.After(now) {
-		return ErrNativeConfigLoginExpired
-	}
-	return err
-}
-
 // LoginDeadline is Claude's estimate for the selected configuration. A reported
 // zero time is an explicit null. Older clients can omit the field entirely.
 type LoginDeadline struct {
@@ -302,8 +299,8 @@ type LoginDeadline struct {
 	Reported bool
 }
 
-func officialQuotaLoginDeadline(out io.Reader, expectedConfig string, readDeadline bool) (LoginDeadline, error) {
-	data, err := io.ReadAll(io.LimitReader(out, officialQuotaOutputLimit+1))
+// parseOfficialQuotaLogin reads the JSON of `auth status --json`.
+func parseOfficialQuotaLogin(data []byte, expectedConfig string, readDeadline bool) (LoginDeadline, error) {
 	var status struct {
 		LoggedIn         bool           `json:"loggedIn"`
 		AuthMethod       string         `json:"authMethod"`
@@ -312,7 +309,7 @@ func officialQuotaLoginDeadline(out io.Reader, expectedConfig string, readDeadli
 		ConfigDirectory  jsontext.Value `json:"configDirectory"`
 		LoginExpiresAt   jsontext.Value `json:"loginExpiresAt"`
 	}
-	if err != nil || len(data) > officialQuotaOutputLimit || json.Unmarshal(data, &status) != nil || !status.LoggedIn ||
+	if len(data) > officialQuotaOutputLimit || json.Unmarshal(data, &status) != nil || !status.LoggedIn ||
 		status.AuthMethod != "claude.ai" || status.APIProvider != "firstParty" || strings.TrimSpace(status.SubscriptionType) == "" {
 		return LoginDeadline{}, errOfficialQuota
 	}

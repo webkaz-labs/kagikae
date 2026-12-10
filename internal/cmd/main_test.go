@@ -491,3 +491,18 @@ func recoveredPanic(t *testing.T, fn func()) (message string) {
 	fn()
 	return ""
 }
+
+// routeClaudeStatusThrough sends guarded Claude processes to a fake written
+// for an owned-process runner, after checking that the guard lets a renewal
+// they start run for Claude Code's one-minute lock age.
+func routeClaudeStatusThrough(t *testing.T, owned *func(context.Context, string, string, []string, []string, func(io.WriteCloser, io.Reader) error) error) {
+	t.Helper()
+	saved := runner.RunLeasedStdioToCompletion
+	t.Cleanup(func() { runner.RunLeasedStdioToCompletion = saved })
+	runner.RunLeasedStdioToCompletion = func(ctx context.Context, binary, dir string, env, args []string, _ []*lock.Lock, limit time.Duration, exchange func(io.WriteCloser, io.Reader) error) error {
+		if limit != time.Minute {
+			t.Fatalf("guarded Claude process %v may stop after %s", args, limit)
+		}
+		return (*owned)(ctx, binary, dir, env, args, exchange)
+	}
+}

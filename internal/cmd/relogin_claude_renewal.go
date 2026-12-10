@@ -13,7 +13,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 )
@@ -24,12 +23,10 @@ const (
 )
 
 // Waiting for a renewal that Claude Code runs itself. claudeRenewalBudget's
-// context bounds the attempt's wall-clock time. Its timed steps are this wait,
-// the version check (5 s), the exchange (25 s), the guard's exit wait (up to
-// 3 s) and the status readback (8 s), 46 s in all, besides the Keychain,
-// routing and namespace checks. A run that uses every step's limit therefore
-// ends before its readback and reports managed_refresh_unconfirmed; the grant
-// is not lost, since the exchange itself still completes under its guard.
+// context bounds the attempt's wall-clock time: this wait, the version check
+// (5 s), the Keychain, routing and namespace checks, and the wait for the
+// client the attempt starts. A client still running when the budget ends
+// reports retry-later and finishes under its guard.
 const (
 	claudeUpstreamRefreshLimit = 5 * time.Second
 	claudeUpstreamRefreshPoll  = 250 * time.Millisecond
@@ -42,24 +39,47 @@ type claudeRenewalStores struct {
 	snapshot                    func(ctx context.Context, dir, ref string, root *guardedSourceRoot) ([]byte, bool, error)
 	namespaceVerified           func(ctx context.Context, binary, home, service, account string) bool
 	replacementIdentityVerified func(ctx context.Context, item []byte, workspace string) bool
-	// Supplies all prior state roots for this data root, with older writers stopped.
-	legacyStateRoots func(ctx context.Context, dataDir string) ([]string, error)
+	// writersStopped returns nil only when no writer that renews this data
+	// root's Claude logins without Claude Code's renewal lock can run: older
+	// kae builds that exchanged a grant directly, and the Claude Code releases
+	// they launched. Normal builds leave it unset pending live acceptance.
+	writersStopped func(ctx context.Context, dataDir string) error
 }
 
-var errClaudeRenewalReserved = l10n.Errorf("this Claude grant already has a renewal reservation")
+// claudeRenewalRejection records what kae read before starting a renewal that
+// the provider rejected. It holds no token.
+type claudeRenewalRejection struct {
+	AccessExpiresAt time.Time `json:"access_expires_at"`
+	LoginEndsAt     time.Time `json:"login_ends_at,omitzero"`
+	IdentityDigest  string    `json:"identity_digest"`
+}
+
+type claudeRenewalOutcome struct {
+	Status   string
+	Rejected *claudeRenewalRejection
+}
 
 func runManagedClaudeRenewal(ctx context.Context, app *App, opts commonOpts, name string) int {
 	ctx, stop := context.WithTimeout(ctx, claudeRenewalBudget)
 	defer stop()
-	status, err := app.renewManagedClaude(ctx, app.Paths, account.Account{Name: name}, opts.DryRun, nil, nil)
+	outcome, err := app.renewManagedClaude(ctx, app.Paths, account.Account{Name: name}, opts.DryRun, nil, nil)
 	if err != nil {
 		return finish(opts, err)
 	}
+	status := outcome.Status
 	if opts.Format == formatJSON {
-		return encodeJSON(managedClaudeReloginReport{
+		code := encodeJSON(managedClaudeReloginReport{
 			SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Account: name,
-			Scope: constants.ReloginScopeSharedRun, Status: status,
+			Scope: constants.ReloginScopeSharedRun, Status: status, Rejected: outcome.Rejected,
 		})
+		if code == constants.ExitOK && outcome.Rejected != nil {
+			return constants.ExitAuthMissing
+		}
+		return code
+	}
+	if outcome.Rejected != nil {
+		reportf("The provider rejected the Claude login for claude/%s; sign in again with kae relogin claude %s --scope shared-config.", name, name)
+		return constants.ExitAuthMissing
 	}
 	row := reloginWatchRow{Status: status}
 	if status == constants.ReloginWatchRenewalDue {
@@ -77,6 +97,15 @@ func (app *App) claudeRenewalSupported() bool {
 
 func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, selected account.Account, preview bool,
 	authorize func(context.Context) bool, observeSnapshot func([]byte),
+) (claudeRenewalOutcome, error) {
+	var outcome claudeRenewalOutcome
+	status, err := app.renewManagedClaudeLogin(ctx, configured, selected, preview, authorize, observeSnapshot, &outcome.Rejected)
+	outcome.Status = status
+	return outcome, err
+}
+
+func (app *App) renewManagedClaudeLogin(ctx context.Context, configured paths.Paths, selected account.Account, preview bool,
+	authorize func(context.Context) bool, observeSnapshot func([]byte), rejected **claudeRenewalRejection,
 ) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -110,7 +139,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 	if authorize != nil && (!authorize(ctx) || app.checkClaudeConfiguredData(configured.DataDir) != nil) {
 		return "", unavailable
 	}
-	held, err := app.acquireClaudeRenewalLocks(ctx, name, preview)
+	held, guardLeases, err := app.acquireClaudeRenewalLocks(ctx, name, preview)
 	if err != nil {
 		return "", err
 	}
@@ -260,64 +289,48 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 	if !before.Due(app.Now(), claudeRenewalLead) {
 		return constants.ReloginWatchNotDue, nil
 	}
-	marker := "claude-renewal-" + before.ReservationID()
-	alreadyReserved := errf(constants.ExitUnsafeRefused, "this Claude grant already has a renewal reservation").
-		withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
-	legacy, err := app.claudeRenewalReservation(ctx, marker)
-	if errors.Is(err, errClaudeRenewalReserved) {
-		return "", alreadyReserved
-	}
-	if err != nil || !stillSelected(ctx) {
+	if err := app.claudeRenewalWritersStopped(ctx); err != nil || !stillSelected(ctx) {
 		return "", unavailable
-	}
-	if legacy {
-		if !preview {
-			if err := app.reserveClaudeRenewal(ctx, marker); err != nil && !errors.Is(err, errClaudeRenewalReserved) {
-				return "", unavailable
-			}
-		}
-		return "", alreadyReserved
 	}
 	if preview {
 		return constants.ReloginWatchRenewalDue, nil
 	}
-	var reservedHere bool
-	reserved, err := claude.NativeConfigRenewal(ctx, binary, app.Env, home, before, held, func() error {
-		legacy, err := app.claudeRenewalReservation(ctx, marker)
-		if err != nil {
-			return err
-		}
-		if !stillSelected(ctx) {
-			return unavailable
-		}
-		err = app.reserveClaudeRenewal(ctx, marker)
-		if legacy && err == nil {
-			return errClaudeRenewalReserved
-		}
-		reservedHere = err == nil
-		return err
-	}, func(ctx context.Context, replaced bool) bool {
-		return namespaceVerified(ctx) && verify(ctx, replaced)
+	// The guard needs only the shared leases: Claude Code's own lock orders the
+	// renewal against open sessions.
+	started, err := claude.NativeConfigRenewal(ctx, binary, app.Env, home, guardLeases, func(ctx context.Context) bool {
+		return namespaceVerified(ctx) && verify(ctx, false)
 	}, func(ctx context.Context) bool {
 		return (authorize == nil || authorize(ctx)) && stillSelected(ctx)
 	})
+	unconfirmed := errf(constants.ExitAuthMissing, "could not confirm Claude renewal in the selected Keychain item").
+		withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
 	switch {
-	case err == nil:
-		return constants.ReloginWatchRefreshed, nil
-	case errors.Is(err, errClaudeRenewalReserved):
-		return "", alreadyReserved
-	// Only the check before the exchange sees an upstream renewal, so this
-	// attempt sent no grant and its own reservation can go.
-	case reserved && upstreamSeen && reservedHere && app.releaseClaudeRenewal(ctx, marker) == nil:
+	case !started && upstreamSeen:
 		return "", upstreamBusy()
-	case reserved:
-		return "", errf(constants.ExitAuthMissing, "could not confirm Claude renewal in the selected Keychain item").
-			withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
-	case upstreamSeen:
-		return "", upstreamBusy()
-	default:
+	case !started:
 		return "", unavailable
+	case errors.Is(err, claude.ErrNativeConfigRenewalUnfinished):
+		return "", upstreamBusy()
+	case err != nil:
+		return "", unconfirmed
 	}
+	if raw, found, err := app.claudeRenewal.keychain(ctx, service, keyAccount); err == nil && found &&
+		claude.NativeRenewalGrantCleared(raw) && stillSelected(ctx) {
+		// Claude Code signed the login out after the provider rejected the
+		// grant. Leave the store as it is for the browser route.
+		*rejected = &claudeRenewalRejection{
+			AccessExpiresAt: before.AccessExpiresAt(), LoginEndsAt: before.LoginEndsAt(), IdentityDigest: expectedIdentity,
+		}
+		return constants.ReloginWatchReloginNeeded, nil
+	}
+	if namespaceVerified(ctx) && verify(ctx, true) {
+		return constants.ReloginWatchRefreshed, nil
+	}
+	if raw, found, err := app.claudeRenewal.keychain(ctx, service, keyAccount); err == nil && found &&
+		sha256.Sum256(raw) == beforeDigest && stillSelected(ctx) {
+		return "", errf(constants.ExitLockBusy, "Claude Code did not renew the login for %s; retry later", name)
+	}
+	return "", unconfirmed
 }
 
 // awaitClaudeUpstreamRefresh waits while Claude Code holds its renewal lock in
@@ -342,12 +355,16 @@ func sameClaudeRenewalCapture(a, b account.Account) bool {
 		a.ClaudeIdentityDigest == b.ClaudeIdentityDigest && maps.Equal(a.Artifacts, b.Artifacts)
 }
 
-func (app *App) acquireClaudeRenewalLocks(ctx context.Context, name string, preview bool) ([]*lock.Lock, error) {
+// acquireClaudeRenewalLocks returns every lease it holds and the shared ones a
+// renewal's guard keeps while Claude Code runs. Open sessions hold the account
+// and native leases shared too, so an attempt neither waits for them nor
+// blocks their launches; the exclusive tool lease stays with this process.
+func (app *App) acquireClaudeRenewalLocks(ctx context.Context, name string, preview bool) (held, guard []*lock.Lock, err error) {
 	shared, exclusive := lock.AcquireShared, lock.Acquire
 	if preview {
 		dir, err := resolveCodexWatchRetryDir(ctx, app.Paths.LocksDir())
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		openExisting := func(acquire func(*os.File) (*lock.Lock, error)) func(string, string) (*lock.Lock, error) {
 			return func(_, name string) (*lock.Lock, error) {
@@ -368,26 +385,38 @@ func (app *App) acquireClaudeRenewalLocks(ctx context.Context, name string, prev
 	lifecycle, err := app.acquireNamed(shared, isolationLifecycleLockName(tool),
 		"another kae process is changing %s isolated account paths; retry shortly", tool)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	global, err := app.acquireNamed(exclusive, tool, "another kae process is switching %s; retry shortly", tool)
 	if err != nil {
 		lifecycle.Release()
-		return nil, err
+		return nil, nil, err
 	}
-	account, err := app.acquireNamed(exclusive, claudeSharedRunLockName(name), claudeSharedRunBusy, name)
+	account, err := app.acquireNamed(shared, claudeSharedRunLockName(name), claudeSharedRunBusy, name)
 	if err != nil {
 		lifecycle.Release()
 		global.Release()
-		return nil, err
+		return nil, nil, err
 	}
-	held := []*lock.Lock{lifecycle, global, account}
-	native, err := app.acquireClaudeNativeLease(ctx, name, false, preview)
+	native, err := app.acquireClaudeNativeLease(ctx, name, true, preview)
 	if err != nil {
-		releaseLocks(held)
-		return nil, err
+		releaseLocks([]*lock.Lock{lifecycle, global, account})
+		return nil, nil, err
 	}
-	return append(held, native), nil
+	return []*lock.Lock{lifecycle, global, account, native}, []*lock.Lock{lifecycle, account, native}, nil
+}
+
+// claudeRenewalWritersStopped checks that nothing renews this data root's
+// logins without Claude Code's lock; see claudeRenewalStores.writersStopped.
+func (app *App) claudeRenewalWritersStopped(ctx context.Context) error {
+	if app.claudeRenewal.writersStopped == nil {
+		return quotaSourceUnsafe
+	}
+	dir, err := app.claudeNativeDataDir()
+	if err != nil {
+		return err
+	}
+	return app.claudeRenewal.writersStopped(ctx, dir)
 }
 
 func (app *App) claudeRenewalCaptureIdentity(ctx context.Context, capture account.Account) string {

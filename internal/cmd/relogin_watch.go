@@ -42,6 +42,9 @@ type reloginWatchRow struct {
 	SnapshotCredential   string    `json:"snapshot_credential,omitempty"`
 	SnapshotReloginBy    time.Time `json:"snapshot_relogin_by,omitzero"`
 	ManagedRenewalStatus string    `json:"managed_renewal_status,omitempty"`
+	// ManagedRenewalRejected accompanies a relogin_needed renewal that the
+	// provider rejected.
+	ManagedRenewalRejected *claudeRenewalRejection `json:"managed_renewal_rejected,omitempty"`
 }
 
 var errReloginWatchPending = l10n.Errorf("manual Codex login operation is in progress")

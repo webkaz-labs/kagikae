@@ -700,7 +700,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				})
 				mustExit(t, constants.ExitOK, code, stdout+stderr)
 				var report managedClaudeReloginReport
-				want := managedClaudeReloginReport{1, "claude", name, "shared-config", "applied"}
+				want := managedClaudeReloginReport{1, "claude", name, "shared-config", "applied", nil}
 				if stderr != "" || json.Unmarshal([]byte(stdout), &report) != nil || report != want {
 					t.Fatalf("unexpected managed relogin report: stdout=%q stderr=%q", stdout, stderr)
 				}

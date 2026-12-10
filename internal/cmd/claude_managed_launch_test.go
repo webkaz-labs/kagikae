@@ -271,6 +271,7 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 			binary := filepath.Join(t.TempDir(), "claude")
 			previous := runner.RunOwnedStdioGroup
 			t.Cleanup(func() { runner.RunOwnedStdioGroup = previous })
+			routeClaudeStatusThrough(t, &runner.RunOwnedStdioGroup)
 			runner.RunOwnedStdioGroup = func(_ context.Context, name, dir string, env, args []string,
 				exchange func(io.WriteCloser, io.Reader) error,
 			) error {
@@ -331,12 +332,21 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 					t.Fatal(err)
 				}
 				other.Paths.DataDir = alias
-				held, err := other.acquireClaudeRenewalLocks(ctx, "main", true)
+				// Renewal shares the launch's leases; Claude Code's lock orders
+				// its renewal against the session. A browser renewal's exclusive
+				// native lease still sees the launch across runtimes and aliases.
+				held, _, err := other.acquireClaudeRenewalLocks(ctx, "main", true)
 				releaseLocks(held)
-				if exitOf(err) != constants.ExitLockBusy {
-					t.Fatalf("renewal through a different runtime and data alias can race Claude launch: %v", err)
+				if err != nil {
+					t.Fatalf("renewal waits for an open Claude launch: %v", err)
 				}
-				held, err = other.acquireClaudeRenewalLocks(ctx, "side", true)
+				if native, err := other.acquireClaudeNativeLease(ctx, "main", false, true); exitOf(err) != constants.ExitLockBusy {
+					if native != nil {
+						native.Release()
+					}
+					t.Fatalf("a different runtime and data alias can replace the store under a Claude launch: %v", err)
+				}
+				held, _, err = other.acquireClaudeRenewalLocks(ctx, "side", true)
 				releaseLocks(held)
 				if err != nil {
 					t.Fatalf("main launch blocked another account: %v", err)

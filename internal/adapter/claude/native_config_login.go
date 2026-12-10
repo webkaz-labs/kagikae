@@ -208,22 +208,15 @@ func checkNativeConfigLogin(ctx context.Context, binary, work, home string, chil
 func nativeConfigLoginDeadline(ctx context.Context, binary, work, home string, child []string) (LoginDeadline, error) {
 	ctx, stop := context.WithTimeout(ctx, 8*time.Second)
 	defer stop()
-	var deadline LoginDeadline
 	if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
 		return LoginDeadline{}, err
 	}
-	err := runner.RunOwnedStdioGroup(ctx, binary, work, child, []string{"auth", "status", "--json"}, func(in io.WriteCloser, out io.Reader) error {
-		if err := in.Close(); err != nil {
-			return err
-		}
-		var err error
-		deadline, err = officialQuotaLoginDeadline(out, home, true)
-		return err
-	})
+	// A renewal this status check starts runs to completion under its guard.
+	status, _, err := claudeAuthStatus(ctx, binary, work, child, nil, false)
 	if err != nil {
 		return LoginDeadline{}, err
 	}
-	return deadline, nil
+	return parseOfficialQuotaLogin(status, home, true)
 }
 
 // StageNativeConfigLogin signs Claude into an empty private directory at its

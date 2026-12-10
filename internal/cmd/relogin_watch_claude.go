@@ -213,14 +213,14 @@ func (app *App) watchManagedClaude(ctx context.Context, configured paths.Paths, 
 	authorize := func(ctx context.Context) bool {
 		return ctx.Err() == nil && consented != nil && consented(ctx, acc.Name) && ctx.Err() == nil
 	}
-	status, err := app.renewManagedClaude(ctx, configured, acc, false, authorize, func(raw []byte) {
+	outcome, err := app.renewManagedClaude(ctx, configured, acc, false, authorize, func(raw []byte) {
 		row = watchClaudeSnapshot(acc.Name, credentialStateAt(freshnessOf(constants.ToolClaude, raw), now))
 		row.Scope = constants.ReloginScopeSharedRun
 	})
 	var refused *cmdError
 	switch {
 	case err == nil:
-		row.ManagedRenewalStatus = status
+		row.ManagedRenewalStatus, row.ManagedRenewalRejected = outcome.Status, outcome.Rejected
 	case errors.As(err, &refused) && refused.reason == constants.ReloginReasonManagedRefreshUnconfirmed:
 		row.ManagedRenewalStatus = constants.ReloginWatchRefreshUnconfirmed
 	case exitOf(err) == constants.ExitLockBusy || errors.Is(ctx.Err(), context.DeadlineExceeded):

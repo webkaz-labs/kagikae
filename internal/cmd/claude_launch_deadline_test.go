@@ -110,6 +110,7 @@ func TestRunClaudeLaunchDeadline(t *testing.T) {
 				}
 				return "", "", 0
 			}
+			routeClaudeStatusThrough(t, &runner.RunOwnedStdioGroup)
 			runner.RunOwnedStdioGroup = func(_ context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
 				checks++
 				if binary != "/fixture/claude" || dir != home || !slices.Equal(args, []string{"auth", "status", "--json"}) ||

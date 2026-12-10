@@ -90,14 +90,6 @@ esac
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Minute)
 	defer cancel()
 
-	run := func(runCtx context.Context, args []string, read func(io.Reader) error) error {
-		return runner.RunOwnedStdioGroup(runCtx, binary, work, child, args, func(in io.WriteCloser, out io.Reader) error {
-			if err := in.Close(); err != nil {
-				return errBrowserLogin
-			}
-			return read(out)
-		})
-	}
 	if err := checkClaudeBrowserVersion(ctx, binary, work, child); err != nil {
 		return BrowserLoginIdentity{}, err
 	}
@@ -106,10 +98,16 @@ esac
 	}
 	statusCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
-	if err := run(statusCtx, []string{"auth", "status", "--json"}, func(out io.Reader) error {
-		return readOfficialQuotaLogin(out, config)
-	}); err != nil {
+	// A client still writing the private directory keeps it in place.
+	status, finished, err := claudeAuthStatus(statusCtx, binary, work, child, nil, false)
+	if err != nil {
 		return BrowserLoginIdentity{}, browserLoginProcessError(err)
+	}
+	if !finished {
+		return BrowserLoginIdentity{}, ErrBrowserLoginCleanup
+	}
+	if _, err := parseOfficialQuotaLogin(status, config, false); err != nil {
+		return BrowserLoginIdentity{}, errBrowserLogin
 	}
 	if ctx.Err() != nil || !privateClaudeBrowserCredential(config, credentials) {
 		return BrowserLoginIdentity{}, errBrowserLogin

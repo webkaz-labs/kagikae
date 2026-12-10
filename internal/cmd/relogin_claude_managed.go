@@ -31,6 +31,8 @@ type managedClaudeReloginReport struct {
 	Account       string `json:"account"`
 	Scope         string `json:"scope"`
 	Status        string `json:"status"`
+	// Rejected accompanies a relogin_needed renewal; see claudeRenewalRejection.
+	Rejected *claudeRenewalRejection `json:"managed_renewal_rejected,omitempty"`
 }
 
 func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name, scope string, stage claudeNativeLoginStage) int {

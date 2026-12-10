@@ -105,6 +105,7 @@ var jaReports = map[string]string{
 
 	"Claude access-token renewal is due for claude/%s.": "claude/%s のアクセストークンはリフレッシュの対象です。",
 	"Claude renewal for %s [%s]":                        "Claude のリフレッシュ %s（%s）",
+	"The provider rejected the Claude login for claude/%s; sign in again with kae relogin claude %s --scope shared-config.": "提供元が claude/%s の Claude ログインを拒否しました。kae relogin claude %s --scope shared-config で再ログインしてください。",
 
 	"codex sessions (Herdr current caller pane), observed %s: %s; actual login: unknown": "codex セッション（Herdr の呼び出し元ペイン）、確認時刻 %s: %s。実際のログイン: 不明",
 	"session reference (%s): %s": "セッション参照（%s）: %s",

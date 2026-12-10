@@ -27,7 +27,8 @@ var RunLeasedStdio = runLeasedStdio
 // interrupted, such as a credential renewal whose provider may already have
 // rotated the grant: when the caller exits or ctx ends, the guard lets the
 // writer run until limit after its start before it stops the writer. The
-// caller still returns as RunLeasedStdio does.
+// caller still returns as RunLeasedStdio does. leases may be empty for a
+// writer that needs only the guard's completion.
 var RunLeasedStdioToCompletion = runLeasedStdioToCompletion
 
 // leasedStdioCompletionLimit bounds the limit a caller may ask for.
@@ -46,7 +47,7 @@ func runLeasedStdioToCompletion(ctx context.Context, binary, dir string, env, ar
 
 func runLeasedStdioGuarded(ctx context.Context, binary, dir string, env, args []string, leases []*lock.Lock, limit time.Duration, exchange func(io.WriteCloser, io.Reader) error) error {
 	failure := ownedStdioError{}
-	if ctx.Err() != nil || !filepath.IsAbs(binary) || !filepath.IsAbs(dir) || env == nil || len(leases) == 0 || exchange == nil {
+	if ctx.Err() != nil || !filepath.IsAbs(binary) || !filepath.IsAbs(dir) || env == nil || (len(leases) == 0 && limit == 0) || exchange == nil {
 		return failure
 	}
 	self, err := os.Executable()
@@ -122,12 +123,13 @@ func leasedStdioGuard(args []string) int {
 	if len(args) < 3 || !filepath.IsAbs(args[2]) {
 		return 1
 	}
-	count, err := strconv.Atoi(args[0])
-	if err != nil || count < 1 || count > 16 {
-		return 1
-	}
 	limitMs, err := strconv.ParseInt(args[1], 10, 64)
 	if err != nil || limitMs < 0 || limitMs > leasedStdioCompletionLimit.Milliseconds() {
+		return 1
+	}
+	// Only a writer that runs to completion may go without leases.
+	count, err := strconv.Atoi(args[0])
+	if err != nil || count < 0 || count > 16 || (count == 0 && limitMs == 0) {
 		return 1
 	}
 	limit := time.Duration(limitMs) * time.Millisecond

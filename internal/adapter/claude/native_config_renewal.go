@@ -2,8 +2,6 @@ package claude
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"io"
@@ -14,6 +12,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
@@ -101,17 +100,60 @@ func (grant NativeRenewalGrant) ReplacedBy(after NativeRenewalGrant) bool {
 		slices.Equal(grant.tokens.Scopes, after.tokens.Scopes)
 }
 
-func (grant NativeRenewalGrant) ReservationID() string {
-	sum := sha256.Sum256([]byte(grant.tokens.Refresh))
-	return hex.EncodeToString(sum[:])
+// AccessExpiresAt is the access token's expiry.
+func (grant NativeRenewalGrant) AccessExpiresAt() time.Time {
+	return time.UnixMilli(grant.tokens.Expires).UTC()
 }
 
-// NativeConfigRenewal runs stock Claude against the already-selected namespace.
-// The reserve callback must durably reserve the observed grant before returning.
-// The caller must close its copies of the leases without explicitly unlocking.
-func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, home string, grant NativeRenewalGrant,
-	leases []*lock.Lock, reserve func() error, verify func(context.Context, bool) bool, authorize func(context.Context) bool,
-) (reserved bool, err error) {
+// LoginEndsAt is the stored sign-in deadline, or zero when the item has none.
+func (grant NativeRenewalGrant) LoginEndsAt() time.Time {
+	if grant.tokens.LoginEnds == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(grant.tokens.LoginEnds).UTC()
+}
+
+// NativeRenewalGrantCleared reports a store whose access and refresh tokens
+// Claude Code emptied and whose access expiry it set to zero, as it does when
+// the provider rejects the grant (confined 2.1.339 trial).
+func NativeRenewalGrantCleared(raw []byte) bool {
+	var doc struct {
+		OAuth *struct {
+			Access  *string `json:"accessToken"`
+			Refresh *string `json:"refreshToken"`
+			Expires *int64  `json:"expiresAt"`
+		} `json:"claudeAiOauth"`
+	}
+	if json.Unmarshal(raw, &doc) != nil || doc.OAuth == nil {
+		return false
+	}
+	t := doc.OAuth
+	return t.Access != nil && t.Refresh != nil && t.Expires != nil && *t.Access == "" && *t.Refresh == "" && *t.Expires == 0
+}
+
+// ErrNativeConfigRenewalUnfinished means kae stopped waiting while Claude Code
+// was still running. Its guard lets it finish.
+var ErrNativeConfigRenewalUnfinished = l10n.Errorf("Claude Code is still renewing the managed login")
+
+// ErrNativeConfigRenewalUnverified means Claude Code ran but its status did not
+// name the selected configuration directory.
+var ErrNativeConfigRenewalUnverified = l10n.Errorf("could not verify the configuration directory Claude Code renewed")
+
+// NativeConfigRenewal starts stock Claude Code's `auth status --json` for the
+// already-selected configuration directory home. Within about five minutes of
+// access expiry the client renews the login itself, under its own renewal
+// lock, and saves the replacement before it exits. Kae passes it no grant.
+// The client also writes its account cache to home's .claude.json, so its
+// status must name home.
+//
+// started reports that the client was started; from then on the store can
+// change. A nil error means the client's output ended, so it has exited and
+// the caller can read the store. leases are shared copies the guard holds
+// while the client runs; the caller must close its copies without explicitly
+// unlocking.
+func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, home string,
+	leases []*lock.Lock, verify, authorize func(context.Context) bool,
+) (started bool, err error) {
 	if env.GOOS != "darwin" || !filepath.IsAbs(binary) || !filepath.IsAbs(env.Home) || ctx.Err() != nil {
 		return false, errBrowserLogin
 	}
@@ -128,7 +170,13 @@ func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, ho
 	if err != nil {
 		return false, errBrowserLogin
 	}
-	defer os.RemoveAll(work)
+	// A client still running keeps its temporary directory.
+	keepWork := false
+	defer func() {
+		if !keepWork {
+			os.RemoveAll(work)
+		}
+	}()
 	session := env
 	session.Getenv = func(key string) string {
 		if key == "USER" {
@@ -144,43 +192,22 @@ func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, ho
 		currentBinary, err := os.Stat(binary)
 		return err == nil && os.SameFile(binaryInfo, currentBinary) && sameClaudeNativeConfig(pinned, home) && ctx.Err() == nil
 	}
-	if !stillSelected() || !verify(ctx, false) || !stillSelected() {
+	if !stillSelected() || !verify(ctx) || !stillSelected() {
 		return false, errBrowserLogin
 	}
 	if authorize != nil && (!authorize(ctx) || ctx.Err() != nil) {
 		return false, errBrowserLogin
 	}
-	if err := reserve(); err != nil {
-		return false, err
+	status, finished, err := claudeAuthStatus(ctx, binary, work, child, leases, true)
+	keepWork = !finished
+	if err != nil {
+		return true, ErrNativeConfigRenewalUnverified
 	}
-	if !stillSelected() || !verify(ctx, false) || !stillSelected() {
-		return true, errBrowserLogin
+	if _, err := parseOfficialQuotaLogin(status, home, false); err != nil || !stillSelected() {
+		return true, ErrNativeConfigRenewalUnverified
 	}
-	if authorize != nil && (!authorize(ctx) || ctx.Err() != nil) {
-		return true, errBrowserLogin
-	}
-	exchange := append(slices.Clone(child), EnvOAuthRefreshToken+"="+grant.tokens.Refresh,
-		EnvOAuthScopes+"="+strings.Join(grant.tokens.Scopes, " "))
-	exchangeCtx, stop := context.WithTimeout(ctx, 25*time.Second)
-	defer stop()
-	// Once the provider may have rotated the grant, stopping the writer could
-	// lose the replacement: it runs to completion up to the age after which
-	// Claude Code abandons a renewal lock, even if kae stops waiting.
-	if err := runner.RunLeasedStdioToCompletion(exchangeCtx, binary, work, exchange, []string{"auth", "login", "--claudeai"}, leases, upstreamRefreshStale, func(in io.WriteCloser, out io.Reader) error {
-		if err := in.Close(); err != nil {
-			return errBrowserLogin
-		}
-		const maxOutput = 64 << 10
-		n, err := io.Copy(io.Discard, io.LimitReader(out, maxOutput+1))
-		if err != nil || n > maxOutput {
-			return errBrowserLogin
-		}
-		return nil
-	}); err != nil || !stillSelected() || !verify(ctx, true) {
-		return true, errBrowserLogin
-	}
-	if err := checkNativeConfigLogin(ctx, binary, work, home, child); err != nil || !stillSelected() || !verify(ctx, true) {
-		return true, errBrowserLogin
+	if !finished {
+		return true, ErrNativeConfigRenewalUnfinished
 	}
 	return true, nil
 }

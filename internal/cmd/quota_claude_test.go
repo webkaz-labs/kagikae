@@ -42,6 +42,7 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 	var sdk, fail bool
 	original := runner.RunOwnedStdio
 	t.Cleanup(func() { runner.RunOwnedStdio = original })
+	routeClaudeStatusThrough(t, &runner.RunOwnedStdio)
 	runner.RunOwnedStdio = func(ctx context.Context, executable, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
 		invocations++
 		work = dir

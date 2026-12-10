@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -23,7 +24,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
-	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -54,8 +54,8 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		// siblingRenews makes that client store its renewal during the wait.
 		upstreamLock, siblingRenews bool
 	}{
-		{name: "replaces selected item", want: constants.ExitOK, steps: []string{"version", "exchange", "status"}, status: "refreshed"},
-		{name: "later release", want: constants.ExitOK, steps: []string{"version", "exchange", "status"}, status: "refreshed", version: "2.2.0 (Claude Code)"},
+		{name: "replaces selected item", want: constants.ExitOK, steps: []string{"version", "wake"}, status: "refreshed"},
+		{name: "later release", want: constants.ExitOK, steps: []string{"version", "wake"}, status: "refreshed", version: "2.2.0 (Claude Code)"},
 		{name: "data alias changes after selection", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
 		{name: "canonical legacy grant under alias", want: constants.ExitUnsafeRefused, preview: true},
 		{name: "configured legacy grant under alias", want: constants.ExitUnsafeRefused, preview: true},
@@ -64,9 +64,8 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "recorded global alias grant", want: constants.ExitUnsafeRefused, preview: true},
 		{name: "incomplete pin attribution", want: constants.ExitUnsafeRefused, preview: true},
 		{name: "incomplete global attribution", want: constants.ExitUnsafeRefused, preview: true},
-		{name: "unknown historical state roots", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonUnavailable, preview: true},
-		{name: "legacy reservation preview", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedRefreshUnconfirmed, preview: true},
-		{name: "suspect legacy reservation", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "unverified lock-free writers", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonUnavailable, preview: true},
+		{name: "lock-free writer may run", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonUnavailable},
 		{name: "preview", want: constants.ExitOK, status: "renewal_due", preview: true},
 		{name: "preview beside an upstream renewal", want: constants.ExitOK, status: "renewal_due", preview: true, upstreamLock: true},
 		{name: "unsupported platform", want: constants.ExitUnsupported},
@@ -86,42 +85,43 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "capture FIFO during recheck", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
 		{name: "settings link to FIFO", want: constants.ExitUnsafeRefused, preview: true},
 		{name: "safe shared settings link", want: constants.ExitOK, preview: true, status: "renewal_due"},
-		{name: "busy launch lease", want: constants.ExitLockBusy},
-		{name: "busy launch lease in preview", want: constants.ExitLockBusy, preview: true},
-		{name: "busy launch in a different runtime", want: constants.ExitLockBusy, preview: true},
+		{name: "open launch lease", want: constants.ExitOK, steps: []string{"version", "wake"}, status: "refreshed"},
+		{name: "open launch lease in preview", want: constants.ExitOK, preview: true, status: "renewal_due"},
+		{name: "open launch in a different runtime", want: constants.ExitOK, preview: true, status: "renewal_due"},
+		{name: "preparing launch", want: constants.ExitLockBusy},
+		{name: "browser renewal holds the store", want: constants.ExitLockBusy},
 		{name: "shared global grant", want: constants.ExitUnsafeRefused},
 		{name: "shared snapshot grant", want: constants.ExitUnsafeRefused},
-		{name: "file snapshot", want: constants.ExitOK, steps: []string{"version", "exchange", "status"}, status: "refreshed"},
+		{name: "file snapshot", want: constants.ExitOK, steps: []string{"version", "wake"}, status: "refreshed"},
 		{name: "unreadable other item", want: constants.ExitUnsafeRefused},
 		{name: "fallback file", want: constants.ExitUnsafeRefused},
 		{name: "not due", want: constants.ExitOK, status: "not_due"},
 		{name: "unverified version", want: constants.ExitUnsafeRefused, steps: []string{"version"}, version: "2.1.338 (Claude Code)"},
-		{name: "selection changes before exchange", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
-		{name: "reservation sync fails", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
-		{name: "exit zero without replacement", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
-		{name: "ambiguous exchange survives restart", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
-		{name: "wrong workspace after exchange", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
-		{name: "wrong replacement with original workspace cache", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
-		{name: "fallback after exchange", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
-		{name: "data alias changes during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
-		{name: "fallback appears during final Keychain read", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
-		{name: "fallback appears during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
-		{name: "item changes during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
-		{name: "readback changes the selected item", want: constants.ExitAuthMissing, steps: []string{"version", "exchange", "status"}},
+		{name: "selection changes before the client starts", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
+		{name: "client leaves the item unchanged", want: constants.ExitLockBusy, steps: []string{"version", "wake"}},
+		{name: "client still running when kae stops waiting", want: constants.ExitLockBusy, steps: []string{"version", "wake"}},
+		{name: "provider rejects the grant", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}, status: "relogin_needed"},
+		{name: "status names another directory", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "wrong workspace after renewal", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}},
+		{name: "wrong replacement with original workspace cache", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}},
+		{name: "fallback after renewal", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}},
+		{name: "data alias changes during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "fallback appears during final Keychain read", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "fallback appears during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "item changes during replacement verification", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "Codex consent alone", watch: constants.ReloginWatchUnavailable},
 		{name: "revoked at dispatch", watch: constants.ReloginWatchUnavailable},
 		{name: "scheduled alias changes after cursor selection", watch: constants.ReloginWatchUnavailable},
 		{name: "scheduled configured legacy grant under alias", watch: constants.ReloginWatchUnavailable},
 		{name: "partial reader", watch: constants.ReloginWatchUnavailable},
-		{name: "revoked before reservation", watch: constants.ReloginWatchUnavailable, steps: []string{"version"}},
-		{name: "revoked after reservation", watch: constants.ReloginWatchRefreshUnconfirmed, steps: []string{"version"}},
+		{name: "revoked before the client starts", watch: constants.ReloginWatchUnavailable, steps: []string{"version"}},
 		{name: "just before watch window", watch: constants.ReloginWatchNotDue},
 		{name: "sibling renewal under the upstream lock", watch: constants.ReloginWatchNotDue, upstreamLock: true, siblingRenews: true},
 		{name: "upstream lock held past the wait", watch: constants.ReloginWatchRetryLater, upstreamLock: true},
-		{name: "upstream renewal starts before the exchange", watch: constants.ReloginWatchRetryLater, steps: []string{"version"}},
-		{name: "upstream renewal starts after the reservation", watch: constants.ReloginWatchRetryLater, steps: []string{"version"}},
-		{name: "scheduled refresh with stale capture", watch: constants.ReloginWatchRefreshed, steps: []string{"version", "exchange", "status"}},
-		{name: "scheduled interruption and fairness", watch: constants.ReloginWatchRefreshUnconfirmed, steps: []string{"version", "exchange"}},
+		{name: "upstream renewal starts before the client", watch: constants.ReloginWatchRetryLater, steps: []string{"version"}},
+		{name: "scheduled refresh with stale capture", watch: constants.ReloginWatchRefreshed, steps: []string{"version", "wake"}},
+		{name: "scheduled rejection", watch: constants.ReloginWatchReloginNeeded, steps: []string{"version", "wake"}},
+		{name: "scheduled interruption and fairness", watch: constants.ReloginWatchRetryLater, steps: []string{"version", "wake"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{"USER": "main"}
@@ -326,16 +326,18 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					bindingService = claude.NativeConfigKeychainNamespace(recorded.Paths.CredStoreDir(constants.ToolClaude, name))
 				}
 			}
-			var historical []string
 			var canonicalRead, configuredRead, bindingRead bool
 			var steps []string
 			var lastReplacementCheck bool
 			app.claudeRenewal = &claudeRenewalStores{
-				legacyStateRoots: func(_ context.Context, dir string) ([]string, error) {
+				writersStopped: func(_ context.Context, dir string) error {
 					if dir != canonicalData {
-						t.Fatal("migration used an unverified data root")
+						t.Fatal("writer check used an unverified data root")
 					}
-					return historical, nil
+					if tc.name == "lock-free writer may run" {
+						return errors.New("fixture older writer")
+					}
+					return nil
 				},
 				keychain: func(_ context.Context, item, keyAccount string) ([]byte, bool, error) {
 					if swapAfterCursor || tc.name == "Codex consent alone" || tc.name == "revoked at dispatch" || tc.name == "partial reader" {
@@ -404,7 +406,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					return exe == binary && configDir == home && item == service && keyAccount == "main"
 				},
 				replacementIdentityVerified: func(_ context.Context, raw []byte, workspace string) bool {
-					if slices.Contains(steps, "status") {
+					if slices.Contains(steps, "wake") {
 						lastReplacementCheck = true
 						switch tc.name {
 						case "data alias changes during replacement verification":
@@ -450,8 +452,8 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					})
 				}
 			}
-			if tc.name == "unknown historical state roots" {
-				app.claudeRenewal.legacyStateRoots = nil
+			if tc.name == "unverified lock-free writers" {
+				app.claudeRenewal.writersStopped = nil
 			}
 			var reads []string
 			if tc.localStores {
@@ -498,7 +500,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				if tc.status != "" {
 					app.claudeRenewal.namespaceVerified = fixture.namespaceVerified
 					app.claudeRenewal.replacementIdentityVerified = fixture.replacementIdentityVerified
-					app.claudeRenewal.legacyStateRoots = fixture.legacyStateRoots
+					app.claudeRenewal.writersStopped = fixture.writersStopped
 				}
 			}
 			if tc.name == "unsupported platform" {
@@ -510,17 +512,25 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			if tc.name == "namespace without replacement identity evidence" {
 				app.claudeRenewal.replacementIdentityVerified = nil
 			}
-			if strings.HasPrefix(tc.name, "busy launch lease") {
+			// Open sessions hold the account and native leases shared; a
+			// preparing launch and a browser renewal hold them exclusively.
+			switch tc.name {
+			case "open launch lease", "open launch lease in preview":
 				lease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName(name))
 				if err != nil {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { lease.Release() })
-			}
-			if tc.name == "busy launch in a different runtime" {
+			case "preparing launch":
+				lease, err := lock.Acquire(app.Paths.LocksDir(), claudeSharedRunLockName(name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { lease.Release() })
+			case "open launch in a different runtime", "browser renewal holds the store":
 				other := *app
 				other.Paths.RuntimeDir = t.TempDir()
-				lease, err := other.acquireClaudeNativeLease(t.Context(), name, true, false)
+				lease, err := other.acquireClaudeNativeLease(t.Context(), name, tc.name == "open launch in a different runtime", false)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -530,49 +540,13 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			if tc.name == "fallback file" {
 				write(fallback, "{}")
 			}
-			marker := fmt.Sprintf("claude-renewal-%x", sha256.Sum256([]byte(refresh)))
-			reservation := filepath.Join(canonicalData, marker)
-			var legacy string
-			if tc.name == "legacy reservation preview" || tc.name == "suspect legacy reservation" {
-				historical = []string{t.TempDir()}
-				legacy = filepath.Join(historical[0], marker)
-				if tc.preview {
-					write(legacy, "")
-				} else if err := os.Symlink("missing-reservation", legacy); err != nil {
-					t.Fatal(err)
-				}
-			}
 			selectedBefore := bytes.Clone(selected)
-			if tc.name == "upstream renewal starts after the reservation" {
-				previous := patch.SyncFile
-				t.Cleanup(func() { patch.SyncFile = previous })
-				patch.SyncFile = func(file *os.File) error {
-					if file.Name() == marker {
-						mustClaudeRenewalMkdir(t, upstreamLock)
-					}
-					return previous(file)
-				}
-			}
-			if tc.name == "revoked after reservation" {
-				previous := patch.SyncFile
-				t.Cleanup(func() { patch.SyncFile = previous })
-				patch.SyncFile = func(file *os.File) error {
-					if file.Name() == marker {
-						consented = false
-					}
-					return previous(file)
-				}
-			}
-			if tc.name == "reservation sync fails" {
-				previous := patch.SyncFile
-				t.Cleanup(func() { patch.SyncFile = previous })
-				patch.SyncFile = func(*os.File) error { return errors.New("fixture fsync failure") }
-			}
 			var retainedLease *os.File
 			saved, leased := runner.RunOwnedStdioGroup, runner.RunLeasedStdioToCompletion
 			t.Cleanup(func() {
 				runner.RunOwnedStdioGroup, runner.RunLeasedStdioToCompletion = saved, leased
 			})
+			wake := []string{"auth", "status", "--json"}
 			fakeClaude := func(ctx context.Context, exe, work string, env, args []string,
 				read func(io.WriteCloser, io.Reader) error,
 			) error {
@@ -580,17 +554,24 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					!slices.Contains(env, "HOME="+app.Env.Home) || !slices.Contains(env, "PATH=/usr/bin:/bin") {
 					t.Fatal("unexpected Claude subprocess route")
 				}
-				if lease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName(name)); err == nil {
+				// Kae holds the account lease shared, so open sessions continue,
+				// but a preparing launch still waits.
+				if lease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName(name)); err != nil {
+					t.Fatalf("Claude subprocess blocked an open session: %v", err)
+				} else {
 					lease.Release()
-					t.Fatal("Claude subprocess ran without the exclusive account lease")
 				}
-				exchanging := slices.Equal(args, []string{"auth", "login", "--claudeai"})
+				if lease, err := lock.Acquire(app.Paths.LocksDir(), claudeSharedRunLockName(name)); err == nil {
+					lease.Release()
+					t.Fatal("Claude subprocess ran without the account lease")
+				}
 				for _, value := range env {
-					if !exchanging && (strings.HasPrefix(value, claude.EnvOAuthRefreshToken+"=") || strings.HasPrefix(value, claude.EnvOAuthScopes+"=")) {
-						t.Fatal("refresh environment escaped the login subprocess")
+					if strings.HasPrefix(value, claude.EnvOAuthRefreshToken+"=") || strings.HasPrefix(value, claude.EnvOAuthScopes+"=") ||
+						strings.Contains(value, refresh) {
+						t.Fatal("a Claude subprocess received the grant")
 					}
 				}
-				var output string
+				var output io.Reader
 				switch {
 				case slices.Equal(args, []string{"--version"}):
 					steps = append(steps, "version")
@@ -605,54 +586,51 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					if tc.name == "capture FIFO during recheck" {
 						replaceMetadataWithFIFO()
 					}
-					output = "2.1.339 (Claude Code)"
+					version := "2.1.339 (Claude Code)"
 					if tc.version != "" {
-						output = tc.version
+						version = tc.version
 					}
-					if tc.name == "revoked before reservation" {
+					if tc.name == "revoked before the client starts" {
 						consented = false
 					}
-					if tc.name == "upstream renewal starts before the exchange" {
+					if tc.name == "upstream renewal starts before the client" {
 						mustClaudeRenewalMkdir(t, upstreamLock)
 					}
-					if tc.name == "selection changes before exchange" {
+					if tc.name == "selection changes before the client starts" {
 						mustClaudeRenewalMkdir(t, filepath.Join(root, alternative))
 						write(selector, alternative+"\n")
 					}
-				case exchanging:
-					steps = append(steps, "exchange")
-					info, err := os.Stat(reservation)
-					if err != nil || info.Mode().Perm() != 0o600 || info.Size() != 0 {
-						t.Fatal("exchange started before a private reservation was present")
+					output = strings.NewReader(version)
+				case slices.Equal(args, wake):
+					steps = append(steps, "wake")
+					reported := home
+					if tc.name == "status names another directory" {
+						reported = filepath.Join(root, alternative)
 					}
-					if !slices.Contains(env, claude.EnvOAuthRefreshToken+"="+refresh) ||
-						!slices.Contains(env, claude.EnvOAuthScopes+"="+scopes) {
-						t.Fatal("exchange did not receive the selected grant with its saved scopes")
-					}
-					output = refresh // Arbitrary subprocess output must not enter reports.
+					// Claude Code prints its status before it renews and saves.
+					status := fmt.Sprintf(`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"pro","configDirectory":%q,"loginExpiresAt":null}`, reported)
 					switch tc.name {
 					case "scheduled interruption and fairness":
 						conflictingClaudeWatch(t, app)
-						return context.DeadlineExceeded
-					case "ambiguous exchange survives restart":
-						return errors.New(refresh)
-					case "exit zero without replacement":
+						output = io.MultiReader(strings.NewReader(status), iotest.ErrReader(context.DeadlineExceeded))
+					case "client still running when kae stops waiting":
+						output = io.MultiReader(strings.NewReader(status), iotest.ErrReader(os.ErrClosed))
+					case "client leaves the item unchanged":
+					case "provider rejects the grant", "scheduled rejection":
+						selected = []byte(`{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"scopes":["user:profile","user:inference","user:sessions:claude_code"]}}`)
 					case "wrong replacement with original workspace cache":
 						selected = payload("fixture-other-access", next, app.Now().Add(time.Hour))
 					default:
 						selected = payload("fixture-replacement-access", next, app.Now().Add(time.Hour))
 					}
-					if tc.name == "wrong workspace after exchange" {
+					if tc.name == "wrong workspace after renewal" {
 						write(configPath, strings.ReplaceAll(`{"oauthAccount":`+identity+`}`, `"org"`, `"other"`))
 					}
-					if tc.name == "fallback after exchange" {
+					if tc.name == "fallback after renewal" {
 						write(fallback, "{}")
 					}
-				case slices.Equal(args, []string{"auth", "status", "--json"}):
-					steps = append(steps, "status")
-					output = fmt.Sprintf(`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"pro","configDirectory":%q,"loginExpiresAt":null}`, home)
-					if tc.name == "readback changes the selected item" {
-						selected = payload("fixture-other-access", "fixture-other-refresh", app.Now().Add(2*time.Hour))
+					if output == nil {
+						output = strings.NewReader(status + "\n" + refresh) // Later output must not enter reports.
 					}
 				default:
 					t.Fatal("unexpected Claude subprocess arguments")
@@ -662,26 +640,33 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer in.Close()
-				return read(in, strings.NewReader(output))
+				return read(in, output)
 			}
 			runner.RunOwnedStdioGroup = func(ctx context.Context, exe, work string, env, args []string,
 				read func(io.WriteCloser, io.Reader) error,
 			) error {
-				if slices.Equal(args, []string{"auth", "login", "--claudeai"}) {
-					t.Fatal("writer launched without a lease guard")
+				if slices.Equal(args, wake) {
+					t.Fatal("status that can renew ran without a completion guard")
 				}
 				return fakeClaude(ctx, exe, work, env, args, read)
 			}
 			runner.RunLeasedStdioToCompletion = func(ctx context.Context, exe, work string, env, args []string, leases []*lock.Lock,
 				limit time.Duration, read func(io.WriteCloser, io.Reader) error,
 			) error {
-				if !slices.Equal(args, []string{"auth", "login", "--claudeai"}) || len(leases) != 4 {
-					t.Fatal("exchange did not pass its runtime and native leases to the guard")
+				var names []string
+				for _, lease := range leases {
+					names = append(names, filepath.Base(lease.GuardFile().Name()))
+				}
+				slices.Sort(names)
+				want := []string{"claude-native-" + name + ".lock", claudeSharedRunLockName(name) + ".lock", isolationLifecycleLockName(constants.ToolClaude) + ".lock"}
+				slices.Sort(want)
+				if !slices.Equal(args, wake) || !slices.Equal(names, want) {
+					t.Fatalf("the client's guard holds %v, want only the shared leases %v", names, want)
 				}
 				if limit != time.Minute {
-					t.Fatalf("the exchange may be stopped after %s, before Claude Code abandons its renewal lock", limit)
+					t.Fatalf("the client may be stopped after %s, before Claude Code abandons its renewal lock", limit)
 				}
-				if tc.name == "ambiguous exchange survives restart" {
+				if tc.name == "client still running when kae stops waiting" {
 					for _, lease := range leases {
 						file := lease.GuardFile()
 						if file.Name() != "claude-native-"+name+".lock" {
@@ -695,11 +680,12 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 						retainedLease = os.NewFile(uintptr(fd), file.Name())
 						t.Cleanup(func() { _ = retainedLease.Close() })
 					}
-					if retainedLease == nil {
-						t.Fatal("native lease was not passed to the writer guard")
-					}
 				}
-				return fakeClaude(ctx, exe, work, env, args, read)
+				err := fakeClaude(ctx, exe, work, env, args, read)
+				if tc.name == "client still running when kae stops waiting" || tc.name == "scheduled interruption and fairness" {
+					return runner.ErrOwnedGroupStillRunning
+				}
+				return err
 			}
 			if tc.watch != "" {
 				var swapped bool
@@ -738,7 +724,8 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 						t.Fatal(err)
 					}
 					defer codexPending.Release()
-					lease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName("alt"))
+					// A launch preparing alt's store holds its account lease.
+					lease, err := lock.Acquire(app.Paths.LocksDir(), claudeSharedRunLockName("alt"))
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -776,7 +763,6 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 						lock.Path(replacement.DataDir, claudeWatchCursor),
 						lock.Path(replacement.DataDir, "claude-native-"+name),
 						filepath.Join(replacement.DataDir, claudeWatchCursor),
-						filepath.Join(replacement.DataDir, marker),
 					} {
 						if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 							t.Errorf("unexpected replacement root state at %s: %v", filepath.Base(path), err)
@@ -804,23 +790,19 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 						reports[2].Accounts[0].ManagedRenewalStatus != constants.ReloginWatchRetryLater {
 						t.Fatalf("Claude watch did not rotate one account per tick: %+v", reports)
 					}
-					restarted := *app
-					app = &restarted
-					app.Now = func() time.Time { return deadline.Add(time.Hour) }
-					ticks = make(chan time.Time)
-					close(ticks)
-					if got := watch()[0].Accounts[1].ManagedRenewalStatus; got != constants.ReloginWatchRefreshUnconfirmed {
-						t.Fatalf("restart lost an interrupted exchange: %s", got)
-					}
 				}
-				wantReservation := tc.watch == constants.ReloginWatchRefreshUnconfirmed || tc.watch == constants.ReloginWatchRefreshed
-				if info, err := os.Lstat(reservation); wantReservation && (err != nil || info.Size() != 0 || info.Mode().Perm() != 0o600) ||
-					!wantReservation && !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("incorrect durable reservation, stat error %v", err)
+				wantRejection := &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), IdentityDigest: digest}
+				if tc.name != "scheduled rejection" {
+					wantRejection = nil
 				}
-				// The sibling's own renewal is the only change kae may observe there.
+				if (row.ManagedRenewalRejected == nil) != (wantRejection == nil) ||
+					wantRejection != nil && *row.ManagedRenewalRejected != *wantRejection {
+					t.Fatalf("wrong rejection record: %+v", row.ManagedRenewalRejected)
+				}
+				// Claude Code's own renewals are the only changes kae may observe there.
 				if tc.watch != constants.ReloginWatchRefreshed && !bytes.Equal(selected, selectedBefore) &&
-					(!tc.siblingRenews || !bytes.Contains(selected, []byte("fixture-sibling-access"))) {
+					(!tc.siblingRenews || !bytes.Contains(selected, []byte("fixture-sibling-access"))) &&
+					tc.name != "scheduled rejection" {
 					t.Fatal("an unconfirmed or unauthorized watch changed the selected grant")
 				}
 				if !slices.Equal(steps, tc.steps) {
@@ -881,7 +863,8 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					t.Fatal("legacy identity did not use the scoped Keychain decoder")
 				}
 			}
-			if tc.preview && tc.want != constants.ExitLockBusy {
+			// Open launches created their own lock files.
+			if tc.preview && tc.want != constants.ExitLockBusy && !strings.HasPrefix(tc.name, "open launch") {
 				if _, err := os.Lstat(app.Paths.LocksDir()); !errors.Is(err, os.ErrNotExist) {
 					t.Fatal("preview created runtime lock state")
 				}
@@ -889,58 +872,42 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					t.Fatal("preview created the native lease file")
 				}
 			}
-			if tc.name == "ambiguous exchange survives restart" {
-				restarted := *app
-				restarted.Paths.RuntimeDir = t.TempDir()
-				restarted.Paths.StateDir = t.TempDir()
-				if held, err := restarted.acquireClaudeRenewalLocks(t.Context(), name, true); exitOf(err) != constants.ExitLockBusy {
-					releaseLocks(held)
-					t.Fatalf("surviving writer lost the native lease: %v", err)
+			if tc.name == "client still running when kae stops waiting" {
+				// The guard's copy keeps a browser renewal from replacing the
+				// store while Claude Code finishes, but not open sessions.
+				other := *app
+				other.Paths.RuntimeDir = t.TempDir()
+				if lease, err := other.acquireClaudeNativeLease(t.Context(), name, false, true); exitOf(err) != constants.ExitLockBusy {
+					if lease != nil {
+						lease.Release()
+					}
+					t.Fatalf("a still-running client lost its native lease: %v", err)
 				}
+				lease, err := other.acquireClaudeNativeLease(t.Context(), name, true, true)
+				if err != nil {
+					t.Fatalf("a still-running client blocked open sessions: %v", err)
+				}
+				lease.Release()
 				if err := retainedLease.Close(); err != nil {
 					t.Fatal(err)
-				}
-				app = &restarted
-				app.Now = func() time.Time { return deadline.Add(time.Hour) }
-				code, report = run()
-				if code != constants.ExitUnsafeRefused || !strings.Contains(report, constants.ReloginReasonManagedRefreshUnconfirmed) {
-					t.Fatalf("ambiguous attempt did not block later invocation: %d", code)
 				}
 			}
 			if !slices.Equal(steps, tc.steps) {
 				t.Fatalf("unexpected subprocess sequence: got %v, want %v", steps, tc.steps)
 			}
-			switch tc.name {
-			case "suspect legacy reservation":
-				if info, err := os.Lstat(reservation); err != nil || info.Size() != 0 || info.Mode().Perm() != 0o600 {
-					t.Fatalf("legacy reservation was not carried forward: %v", err)
-				}
-				if _, err := os.Readlink(legacy); err != nil {
-					t.Fatal("migration removed or replaced suspect legacy evidence")
-				}
-				app.Paths.StateDir = t.TempDir()
-				app.Paths.RuntimeDir = t.TempDir()
-				app.claudeRenewal.legacyStateRoots = nil
-				if code, report := run(); code != constants.ExitUnsafeRefused || !strings.Contains(report, constants.ReloginReasonManagedRefreshUnconfirmed) {
-					t.Fatal("canonical reservation did not retain the block without legacy access")
-				}
-			case "reservation sync fails":
-				if _, err := os.Lstat(reservation); err != nil {
-					t.Fatal("a sync failure discarded a suspect reservation")
-				}
-			default:
-				if slices.Contains(steps, "exchange") {
-					break
-				}
-				if _, err := os.Lstat(reservation); !errors.Is(err, os.ErrNotExist) {
-					t.Fatal("a check without exchange unexpectedly reserved the grant")
-				}
-			}
 			if tc.status != "" {
 				var decoded managedClaudeReloginReport
-				if err := json.Unmarshal([]byte(report), &decoded); err != nil ||
-					decoded != (managedClaudeReloginReport{1, "claude", name, "shared-config", tc.status}) {
-					t.Fatal("incorrect managed renewal report")
+				want := managedClaudeReloginReport{1, "claude", name, "shared-config", tc.status, nil}
+				if tc.status == constants.ReloginWatchReloginNeeded {
+					want.Rejected = &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), IdentityDigest: digest}
+				}
+				if err := json.Unmarshal([]byte(report), &decoded); err != nil || decoded.Rejected == nil != (want.Rejected == nil) ||
+					decoded.Rejected != nil && *decoded.Rejected != *want.Rejected {
+					t.Fatalf("incorrect managed renewal report: %s", report)
+				}
+				decoded.Rejected, want.Rejected = nil, nil
+				if decoded != want {
+					t.Fatalf("incorrect managed renewal report: %s", report)
 				}
 			}
 		})

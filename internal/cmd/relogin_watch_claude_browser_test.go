@@ -220,6 +220,7 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 				return revision, nil
 			}
 			calls := 0
+			routeClaudeStatusThrough(t, &runner.RunOwnedStdioGroup)
 			runner.RunOwnedStdioGroup = func(ctx context.Context, binary, dir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
 				calls++
 				if binary != "/fixture/claude" || dir != home || !slices.Equal(args, []string{"auth", "status", "--json"}) ||

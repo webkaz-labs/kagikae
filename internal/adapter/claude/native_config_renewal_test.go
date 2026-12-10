@@ -39,3 +39,25 @@ func TestNativeRenewalComparisonTokens(t *testing.T) {
 		})
 	}
 }
+
+// Only the shape Claude Code writes after the provider rejects the grant
+// counts as signed out; a partial or malformed item is a different change.
+func TestNativeRenewalGrantCleared(t *testing.T) {
+	for _, tc := range []struct {
+		raw     string
+		cleared bool
+	}{
+		{raw: `{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"scopes":["user:profile"]}}`, cleared: true},
+		{raw: `{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":1}}`},
+		{raw: `{"claudeAiOauth":{"accessToken":"a","refreshToken":"","expiresAt":0}}`},
+		{raw: `{"claudeAiOauth":{"accessToken":"","refreshToken":"r","expiresAt":0}}`},
+		{raw: `{"claudeAiOauth":{"accessToken":"","refreshToken":""}}`},
+		{raw: `{"claudeAiOauth":null}`},
+		{raw: `{}`},
+		{raw: `not json`},
+	} {
+		if got := NativeRenewalGrantCleared([]byte(tc.raw)); got != tc.cleared {
+			t.Errorf("%s: cleared = %v, want %v", tc.raw, got, tc.cleared)
+		}
+	}
+}

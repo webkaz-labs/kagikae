@@ -460,7 +460,7 @@ var messages = map[string][2]string{
 	"switchAction:file":                  {"Credential file", "認証情報のファイル"},
 	"switchAction:json-pointer":          {"Credential fields", "認証情報の項目"},
 	"switchAction:keychain":              {"Credential store item", "認証ストアの項目"},
-	"residentKind:daemon":                {"Codex managed daemon", "Codex の管理デーモン"},
+	"residentKind:daemon":                {"Managed Codex daemon", "Codex の管理デーモン"},
 	"residentKind:desktop_app":           {"ChatGPT desktop app", "ChatGPT デスクトップアプリ"},
 	"residentKind:session":               {"Existing sessions (not individually checked)", "起動済みセッション（個別確認なし）"},
 	"residentOutcome:none":               {"No lifecycle action reported", "起動や終了の操作なし"},

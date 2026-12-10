@@ -3709,8 +3709,8 @@ completes. The past-window option can retain elapsed windows for display. Replay
 clock-reversed exchanges and later projections of the same response add no
 sample. A clock rollback found before the history write drops that tick's App
 Server samples and forecasts. A later projection, including a stdin refresh,
-keeps forecasts for open windows unless a later retry failed or the refresh
-found a clock rollback.
+can retain forecasts while the response is fresh and its windows are open.
+A failed retry or a clock rollback suppresses those forecasts.
 Regular `quota watch --include-local-usage` and account listings replay those
 windows for the same capture. Ordinary listings can also query an eligible
 App Server under [the listing rules](#subscription-windows-in-listings).

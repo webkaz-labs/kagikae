@@ -1632,9 +1632,10 @@ func TestQuotaWatchManagedCodexFailedRetryReplaysPriorResponse(t *testing.T) {
 		failed.Usage.Windows[0].UsedPercent != 51 || len(failed.Forecasts) != 0 {
 		t.Fatalf("failed retry lost the cached value or reported a fresh response: %+v", failed)
 	}
-	projection := quotaAccount{Tool: constants.ToolCodex, Account: label, generation: first.generation}
+	projection := quotaAccount{Tool: constants.ToolCodex, Account: label, State: constants.QuotaUnavailable, generation: first.generation}
 	collector.managedCodexReadings[label].project(&projection, retryAt, false, true)
-	if projection.Usage == nil || projection.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay ||
+	if projection.State != constants.QuotaCacheReplay || projection.Usage == nil ||
+		projection.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay ||
 		len(projection.Forecasts) != 0 {
 		t.Fatalf("refresh republished the failed retry's cached reading as current: %+v", projection)
 	}

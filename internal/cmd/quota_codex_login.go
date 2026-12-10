@@ -51,6 +51,9 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, repl
 	} else {
 		receipt := managedCodexReceipt{ReceivedAt: view.ResponseAt, Windows: r.view.Windows}
 		view = receipt.replay(view.Windows, now)
+		if r.retryFailed && !fileUnverified && row.State == constants.QuotaUnavailable {
+			row.State = constants.QuotaCacheReplay
+		}
 	}
 	row.Usage = view.report()
 	row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""

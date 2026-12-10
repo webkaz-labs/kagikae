@@ -428,14 +428,20 @@ func TestQuotaAccountHistoryContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = append(want, '\n')
-	if os.Getenv("KAE_UPDATE_QUOTA_HISTORY_CONTRACT") == "1" {
-		if err := os.WriteFile(quotaHistoryContractFile, want, 0o644); err != nil {
+	checkContractFixture(t, quotaHistoryContractFile, "KAE_UPDATE_QUOTA_HISTORY_CONTRACT", append(want, '\n'))
+}
+
+// checkContractFixture compares CLI output with a fixture that a Native test
+// decodes. Setting updateEnv to 1 rewrites the fixture first.
+func checkContractFixture(t *testing.T, path, updateEnv string, want []byte) {
+	t.Helper()
+	if os.Getenv(updateEnv) == "1" {
+		if err := os.WriteFile(path, want, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := os.ReadFile(quotaHistoryContractFile)
+	got, err := os.ReadFile(path)
 	if err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("%s differs from the CLI report (rerun with KAE_UPDATE_QUOTA_HISTORY_CONTRACT=1): %v", quotaHistoryContractFile, err)
+		t.Fatalf("%s differs from the CLI output (rerun with %s=1): %v", path, updateEnv, err)
 	}
 }

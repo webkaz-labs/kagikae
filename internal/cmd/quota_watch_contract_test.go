@@ -149,15 +149,7 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 	if missing := quotaWatchContractCases(t, want); len(missing) > 0 {
 		t.Fatalf("contract fixture lost its cases: %v\n%s", missing, want)
 	}
-	if os.Getenv("KAE_UPDATE_QUOTA_WATCH_CONTRACT") == "1" {
-		if err := os.WriteFile(quotaWatchContractFile, want, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := os.ReadFile(quotaWatchContractFile)
-	if err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("%s differs from the CLI watch (rerun with KAE_UPDATE_QUOTA_WATCH_CONTRACT=1): %v", quotaWatchContractFile, err)
-	}
+	checkContractFixture(t, quotaWatchContractFile, "KAE_UPDATE_QUOTA_WATCH_CONTRACT", want)
 }
 
 // quotaWatchContractCases names each scenario the native contract test relies

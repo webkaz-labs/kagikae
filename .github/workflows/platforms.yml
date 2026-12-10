@@ -158,7 +158,7 @@ jobs:
           GOFLAGS: -mod=readonly
         run: go test ./...
 
-      # Production-shape unsigned packaging: one stripped, ad-hoc signed CLI in
+      # Production-shape packaging without a Developer ID: one stripped, ad-hoc signed CLI in
       # both the archive and the MyGo app, staged through releaseverify.
       # docs/DISTRIBUTION-VERIFY.md § Desktop release rehearsal.
       - name: Desktop release rehearsal

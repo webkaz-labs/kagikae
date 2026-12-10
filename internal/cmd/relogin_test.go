@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -398,6 +399,10 @@ func TestNamedBoundClaudeReloginRequiresVerifiedCapture(t *testing.T) {
 }
 
 func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
+	sharedConfigExit := constants.ExitUnsafeRefused
+	if runtime.GOOS != "darwin" {
+		sharedConfigExit = constants.ExitUnsupported
+	}
 	for _, tc := range []struct {
 		name, account, scope, authEnv    string
 		bound, isolated, linkedAuth, yes bool
@@ -410,8 +415,8 @@ func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 		{name: "bound account cannot change", account: "side", bound: true, exit: constants.ExitNotFound},
 		{name: "bound auth symlink", account: "main", bound: true, linkedAuth: true, exit: constants.ExitUnsafeRefused},
 		{name: "recorded isolation outside activated shell", account: "main", scope: "global", isolated: true, exit: constants.ExitUnsafeRefused},
-		{name: "managed --yes without a prepared Chrome profile", account: "main", scope: "shared-config", yes: true, exit: constants.ExitUnsafeRefused},
-		{name: "settings redirect the managed store", account: "main", scope: "shared-config", settingsOverride: "CLAUDE_SECURESTORAGE_CONFIG_DIR", exit: constants.ExitUnsafeRefused},
+		{name: "managed --yes without a prepared Chrome profile", account: "main", scope: "shared-config", yes: true, exit: sharedConfigExit},
+		{name: "settings redirect the managed store", account: "main", scope: "shared-config", settingsOverride: "CLAUDE_SECURESTORAGE_CONFIG_DIR", exit: sharedConfigExit},
 		{name: "isolated without a verified binding", account: "main", scope: "isolated", exit: constants.ExitNotFound},
 		{name: "bound store without an isolated selection", account: "main", scope: "isolated", bound: true, exit: constants.ExitNotFound},
 		{name: "inherited auth override", account: "main", authEnv: "ANTHROPIC_API_KEY", exit: constants.ExitUnsafeRefused},

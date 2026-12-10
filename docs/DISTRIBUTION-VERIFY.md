@@ -409,17 +409,26 @@ verified.
 
 `scripts/desktop-rehearsal.sh` runs the chain above on one production-shape
 build from the checkout, on Apple Silicon macOS. It builds the CLI with the
-`.goreleaser.yaml` flags, ad-hoc signs it once, and packs those bytes with
-LICENSE, README and the completions from that binary into
-`kae_X.Y.Z_darwin_arm64.tar.gz`, X.Y.Z being the version the binary reports.
-`desktop/native/index/build.sh --release X.Y.Z` builds the MyGo app around the
-same file. `--desktop-stage`, `--desktop-declaration` and `--desktop-launcher`
-then run in order, and the CLI digest in the stage result must be the signed
-build's. The new directory holds every output, the results' JSON and the run's
-`TMPDIR`; the built CLI runs only under an empty HOME and XDG roots there.
-It makes no tag or upload, uses no credential or Developer ID, installs
-nothing, does not notarize and does not sign the launcher. The darwin/arm64
-platform job runs it under the security shim.
+`.goreleaser.yaml` flags and gives it an ad-hoc signature once
+(`codesign --sign -`: no identity, no Developer ID, not accepted by
+Gatekeeper as a download). It packs those bytes with LICENSE, README and the
+completions from that binary into `kae_X.Y.Z_darwin_arm64.tar.gz`; the binary
+must report exactly `kae vX.Y.Z`. `desktop/native/index/build.sh --release
+X.Y.Z` builds the MyGo app around the same file. `--desktop-stage`,
+`--desktop-declaration` and `--desktop-launcher` then run in order, and the
+CLI digest in the stage result must be the signed build's. A refused mode
+leaves its JSON in the directory, prints the mode, status and reason on
+stderr and exits with the verifier's status.
+
+The new directory, mode 0700, holds every output, the results' JSON and the
+run's `TMPDIR`. The work runs once under `scripts/with-gotmpdir.sh` with a
+caller's `GOTMPDIR` ignored, so Go's temporary work is a private directory
+inside the run, while the Go build and module caches stay shared. An interrupt
+or SIGTERM stops the whole build tree. The built CLI runs only under an empty
+HOME and XDG roots there, `XDG_RUNTIME_DIR` included. It makes no tag or
+upload, uses no credential, installs nothing, does not notarize and does not
+sign the launcher. The darwin/arm64 platform job runs it under the security
+shim.
 
 A pass shows that the release-shaped build composes with the staging commands
 on real bytes; the synthetic bundles of `TestDesktop*` cover their refusals.

@@ -257,8 +257,8 @@ when its ticket is stapled; stage the stapled app again into another staging
 directory. [Desktop ZIP staging](../docs/DISTRIBUTION-VERIFY.md#desktop-zip-staging)
 states the directory prerequisites and cleanup.
 
-To run this build and the commands below on one unsigned build of the
-checkout, use `mise run desktop-rehearsal -- /absolute/new-output-directory`
+To run this build and the commands below on one ad-hoc signed build of the
+checkout, without a Developer ID, use `mise run desktop-rehearsal -- /absolute/new-output-directory`
 ([Desktop release rehearsal](../docs/DISTRIBUTION-VERIFY.md#desktop-release-rehearsal)).
 
 Save, unchanged, the JSON of the successful run that staged the exact ZIP to be
@@ -298,7 +298,7 @@ the installer runs.
 staple 後のアプリを別の置き場へもう一度 stage します。置き場の前提と片付けは
 [Desktop ZIP staging](../docs/DISTRIBUTION-VERIFY.md#desktop-zip-staging) にあります。
 
-チェックアウトから署名なしで 1 回ビルドし、このビルドと以下のコマンドを通しで
+チェックアウトから Developer ID を使わずアドホック署名で 1 回ビルドし、このビルドと以下のコマンドを通しで
 試すときは `mise run desktop-rehearsal -- /absolute/new-output-directory` を使います
 （[Desktop release rehearsal](../docs/DISTRIBUTION-VERIFY.md#desktop-release-rehearsal)）。
 

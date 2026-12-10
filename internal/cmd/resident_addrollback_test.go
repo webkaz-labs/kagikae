@@ -96,6 +96,9 @@ func TestAddRestartsADaemonHoldingAnotherAccount(t *testing.T) {
 			t.Errorf("stderr lacks %q:\n%s", line, stderr)
 		}
 	}
+	if strings.Contains(stderr, warnRoutes) {
+		t.Errorf("a non-switch command printed the switch's session routes:\n%s", stderr)
+	}
 	assertNoResidentPII(t, stdout, stderr)
 }
 
@@ -380,6 +383,9 @@ func TestRollbackRestartsADaemonHoldingAnotherAccount(t *testing.T) {
 			t.Errorf("stderr lacks %q:\n%s", line, stderr)
 		}
 	}
+	if strings.Contains(stderr, warnRoutes) {
+		t.Errorf("a non-switch command printed the switch's session routes:\n%s", stderr)
+	}
 	if strings.Index(stderr, rbNoticeRestart) > strings.Index(stderr, rbNoteRestarted) {
 		t.Errorf("the outcome precedes the notice:\n%s", stderr)
 	}
@@ -457,6 +463,9 @@ func TestRollbackSuppressesTheRestart(t *testing.T) {
 				if !strings.Contains(stderr, line+"\n") {
 					t.Errorf("stderr lacks %q:\n%s", line, stderr)
 				}
+			}
+			if strings.Contains(stderr, warnRoutes) {
+				t.Errorf("a non-switch command printed the switch's session routes:\n%s", stderr)
 			}
 			if f.liveAccountID(t) != tc.live {
 				t.Error("the live account after the run is not the expected one")

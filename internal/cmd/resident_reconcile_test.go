@@ -454,8 +454,12 @@ func TestUseWithoutADaemonOrAnAccountChange(t *testing.T) {
 		}
 		wantCodexResidents(t, stdout, want...)
 		wantCodexAdoption(t, stdout, true)
-		if strings.Contains(stderr, warnSession) != tc.session || strings.Contains(stderr, warnRoutes) != tc.session {
+		if strings.Contains(stderr, warnSession) != tc.session {
 			t.Errorf("use codex %s: session warning present = %v, want %v:\n%s",
+				tc.target, !tc.session, tc.session, stderr)
+		}
+		if strings.Contains(stderr, warnRoutes) != tc.session {
+			t.Errorf("use codex %s: session routes warning present = %v, want %v:\n%s",
 				tc.target, !tc.session, tc.session, stderr)
 		}
 		if daemonLines(stderr) != "" {

@@ -759,8 +759,18 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		if estimate := a.numericForecast(row, window, now); estimate != "" {
 			details = append(details, windowName(window)+" "+estimate)
 			hasForecast = true
-		} else if status := a.compactForecastLabel(a.currentForecastState(row, window, now, old)); status != "" {
-			details = append(details, windowName(window)+" "+status)
+		} else {
+			note := a.currentForecastNote(row, window, now, old)
+			status := note.label
+			if status == "" {
+				status = a.compactForecastLabel(a.currentForecastState(row, window, now, old))
+			}
+			if status != "" {
+				details = append(details, windowName(window)+" "+status)
+			}
+			if note.refreshAfter > 0 && !c.WindowHidden() {
+				c.After(note.refreshAfter)
+			}
 		}
 	}
 	if hasForecast {

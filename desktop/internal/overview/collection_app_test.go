@@ -1583,6 +1583,7 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 	for _, tc := range []struct{ phase, state, collection, reason string }{
 		{"baseline", "pending", "starting", "forecast_refreshing"},
+		{"complete", "sampled", "collecting", "forecastAppServerUnavailable"},
 		{"complete", "request_failed", "collecting", "forecast_read_failed"},
 		{"complete", "unavailable", "collecting", "quotaRetainedLocal"},
 		{"complete", "cache_replay", "collecting", "quotaRowReplay"},
@@ -1597,8 +1598,12 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 			snapshot.Phase = tc.phase
 			source := &snapshot.Accounts[0]
 			source.State, source.Forecasts = tc.state, []Forecast{}
-			source.Usage.Source = "local"
-			source.Usage.Observation = &Observation{Delivery: "local_file", TimeBasis: "unknown"}
+			if tc.state == "sampled" {
+				source.Tool, source.Usage.Source = "codex", "app_server"
+			} else {
+				source.Usage.Source = "local"
+				source.Usage.Observation = &Observation{Delivery: "local_file", TimeBasis: "unknown"}
+			}
 			a := testApp()
 			a.applyQuota(snapshot)
 			a.collectionState = tc.collection
@@ -1618,6 +1623,12 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 			}
 			if got := a.forecastUnavailableReason(row, row.Usage.Windows[0], snapshot.ObservedAt); got != a.text(tc.reason) {
 				t.Fatalf("%s with empty forecasts: %q", tc.state, got)
+			}
+			if tc.state == "sampled" {
+				later := snapshot.ObservedAt.Add(forecastFreshness)
+				if got := a.forecastUnavailableReason(row, row.Usage.Windows[0], later); got != a.text(tc.reason) {
+					t.Fatalf("App Server reading turned into a warmup state after aging: %q", got)
+				}
 			}
 			if tc.state == "cooldown" || tc.state == "clock_reversed" {
 				if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); !strings.HasPrefix(got, a.text(tc.reason)+" · ") {

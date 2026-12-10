@@ -75,6 +75,9 @@ func (a *App) overviewPeriod(row Account, w Window, present, old bool, now time.
 	if present {
 		p.kind, p.value, p.description = overviewPeriodCurrent, usagePercent(w.Used), a.resetDescription(w, now, old)
 		p.held = a.quotaReadingHeld(row)
+		if note := a.currentForecastNote(row, w, now, a.readingStale(row, now)); note.label != "" {
+			p.description += "\n" + note.label + "\n" + note.description
+		}
 	} else {
 		p.kind, p.value, p.description = overviewPeriodMissing, "—", a.text("unknown")
 		if conflict := row.Usage.windowConflict(w.ID); conflict.ResetsAt.After(now) {

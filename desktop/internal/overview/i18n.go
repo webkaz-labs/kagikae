@@ -417,6 +417,7 @@ var messages = map[string][2]string{
 	"isolatedGlobal":                     {"Isolated (global)", "独立して有効（全体）"},
 	"selectionUnknown":                   {"Global selection/mode unknown", "全体の選択とモードは不明"},
 	"forecast_insufficient_history":      {"Not enough observations", "観測がまだ不足しています"},
+	"forecastAppServerUnavailable":       {"No forecast for this App Server reading", "今回の App Server の観測は予測なし"},
 	"forecastWarmupCompact":              {"Learning", "観測中"},
 	"forecastFlatCompact":                {"Flat", "横ばい"},
 	"forecastUnstableCompact":            {"Pace unclear", "ペース不明"},

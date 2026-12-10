@@ -117,18 +117,17 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 							FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })
 						return
 					}
-					if !old && reason == "" {
-						rough, ttl := a.roughQuotaOutlook(liveTrend, windowForecast(row, w), now)
-						if rough != "" {
-							if ttl > 0 && !c.WindowHidden() {
-								c.After(ttl)
+					if reason == "" {
+						if note := a.currentForecastNote(row, w, now, old); note.label != "" {
+							label := ui.Text(c, note.label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(note.description).Tooltip(note.description)
+							if note.refreshAfter > 0 {
+								label.Bold().TextColor(t.Text)
+								if !c.WindowHidden() {
+									c.After(note.refreshAfter)
+								}
 							}
-							help := a.text("forecastRoughBasis") + "\n" + hint
-							ui.Text(c, rough).Bold().FontSize(t.Rem(.8)).TextColor(t.Text).Description(help).Tooltip(help)
 							return
 						}
-					}
-					if reason == "" {
 						if w.Used >= 100 && reachedObservation {
 							reason = a.text("forecast_reached")
 						} else if row.RequestAuthentication == quotaRequestAuthRejected {
@@ -138,16 +137,9 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 						}
 					}
 					if compact && p.eta == 0 {
-						if state := a.currentForecastState(row, w, now, old); state != "" {
-							label := a.compactForecastLabel(state)
-							if state == "insufficient_history" && len(liveTrend) > 0 && liveTrend[0].used == liveTrend[len(liveTrend)-1].used {
-								label = a.text("forecastFlatCompact")
-								reason = hint
-							}
-							if label != "" {
-								ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(reason).Tooltip(reason)
-								return
-							}
+						if label := a.compactForecastLabel(a.currentForecastState(row, w, now, old)); label != "" {
+							ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(reason).Tooltip(reason)
+							return
 						}
 						statusIcon, tone := "info", t.TextMuted
 						if row.RequestAuthentication == quotaRequestAuthRejected {

@@ -165,7 +165,7 @@ var jaReports = map[string]string{
 	"previous reading":                        "前回",
 	"quota window reset":                      "リセット済み",
 	"Codex App Server receipt at %s":          "Codex App Server の記録 %s",
-	"credentials changed; forecast restarted": "認証情報の変更により予測を再開",
+	"credentials changed":                     "認証情報の変更を検出",
 	"request failed":                          "取得できませんでした",
 	"conditional pace estimate":               "このペースでの予測",
 	"at the limit":                            "上限に達しています",

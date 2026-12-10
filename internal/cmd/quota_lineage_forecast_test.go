@@ -3,6 +3,7 @@ package cmd
 import (
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -354,5 +355,86 @@ func TestQuotaHistoryContinuedFromValidation(t *testing.T) {
 	h := quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: []quotaHistorySample{valid}}
 	if !h.revokeSeed(toolAccount{constants.ToolClaude, "main"}, valid.AccountGeneration) || !validQuotaHistorySample(h.Samples[0]) || !h.Samples[0].ContinuedFrom.IsZero() {
 		t.Fatalf("revocation kept the continuation: %+v", h.Samples[0])
+	}
+}
+
+// A carried chain waits for the new capture's accepted saved-login response:
+// after a failed first request, a listing's reading of the new capture is
+// newer evidence, so neither its replay nor the next response uses the chain.
+func TestQuotaWatchDoesNotCarryOntoListingReplayAfterFailure(t *testing.T) {
+	w := newClaudeReloginWatch(t)
+	c := newQuotaCollector(w.app)
+	w.tick(c, 0)
+	w.tick(c, 10*time.Minute)
+	forecasts, _ := w.tick(c, 20*time.Minute)
+	if len(forecasts) != 1 || forecasts[0].State != constants.ForecastNumeric {
+		t.Fatalf("old capture did not warm up: %+v", forecasts)
+	}
+	w.clock = w.start.Add(21 * time.Minute)
+	w.capture("-relogin", []time.Time{w.start})
+	w.status[22*time.Minute] = http.StatusInternalServerError
+	if _, samples := w.tick(c, 22*time.Minute); len(samples) != 0 {
+		t.Fatalf("failed response recorded samples: %+v", samples)
+	}
+	w.clock = w.start.Add(32 * time.Minute)
+	w.other[32*time.Minute] = quotaResponse(constants.ToolClaude, 30, w.start.Add(5*time.Hour), false)
+	_, accounts, state, err := w.app.quotaInventory(t.Context(), w.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	views := w.app.accountUsages(t.Context(), accounts, state)
+	view := views[toolAccount{constants.ToolClaude, "main"}]
+	if !view.ResponseAt.Equal(w.clock) || !view.savedClaudeResponse {
+		t.Fatalf("listing did not record a verified response of the new capture: %+v", view)
+	}
+	w.clock = w.start.Add(33 * time.Minute)
+	report, samples, err := c.tick(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := report.Accounts[0]
+	if len(samples) != 0 || row.Usage == nil || row.Usage.Observation == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay {
+		t.Fatalf("watch did not replay the listing receipt: row=%+v samples=%+v", row, samples)
+	}
+	if slices.ContainsFunc(row.Forecasts, func(f usagelimit.Forecast) bool { return f.State == constants.ForecastNumeric }) {
+		t.Fatalf("watch emitted a numeric forecast from old-generation points over the new capture's cache replay: %+v", row.Forecasts)
+	}
+	forecasts, samples = w.tick(c, 43*time.Minute)
+	if len(samples) != 1 || !samples[0].ContinuedFrom.IsZero() || slices.ContainsFunc(forecasts, func(f usagelimit.Forecast) bool { return f.State == constants.ForecastNumeric }) {
+		t.Fatalf("next response used the outdated carried chain: samples %+v forecasts %+v", samples, forecasts)
+	}
+}
+
+// The response that extends a carried chain stays a verified sampled row, so
+// a gap refresh keeps its forecast and trend.
+func TestQuotaWatchKeepsCarriedForecastOnGapsRefresh(t *testing.T) {
+	w := newClaudeReloginWatch(t)
+	c := newQuotaCollector(w.app)
+	c.owners = new(sharedUsageOwners)
+	c.retained = map[toolAccount]quotaSampledRow{}
+	c.reportForecastTrend = true
+	tick := func(at time.Duration, gapsOnly bool) quotaAccount {
+		w.clock = w.start.Add(at)
+		report, _, err := c.collectUsage(t.Context(), true, gapsOnly, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report.Accounts[0]
+	}
+	tick(0, false)
+	tick(10*time.Minute, false)
+	w.clock = w.start.Add(15 * time.Minute)
+	w.capture("-relogin", []time.Time{w.start})
+	numeric := func(f usagelimit.Forecast) bool { return f.State == constants.ForecastNumeric }
+	sampled := tick(20*time.Minute, false)
+	if sampled.State != constants.QuotaSampled {
+		t.Fatalf("carried response state = %s, want sampled", sampled.State)
+	}
+	if !slices.ContainsFunc(sampled.Forecasts, numeric) {
+		t.Fatalf("sampled state %s did not show continuity: %+v", sampled.State, sampled.Forecasts)
+	}
+	refreshed := tick(21*time.Minute, true)
+	if !slices.ContainsFunc(refreshed.Forecasts, func(f usagelimit.Forecast) bool { return numeric(f) && len(f.Trend) >= 2 }) {
+		t.Fatalf("fresh forecast lost on refresh: sampled state=%s forecasts=%+v, projected state=%s forecasts=%+v", sampled.State, sampled.Forecasts, refreshed.State, refreshed.Forecasts)
 	}
 }

@@ -162,7 +162,7 @@ var messages = map[string][2]string{
 	"quotaRowPending":                    {"Update pending", "取得待ち"},
 	"quotaRowCooldown":                   {"Waiting for next request", "次の取得待ち"},
 	"quotaRowFailed":                     {"Last request failed", "前回の取得に失敗"},
-	"quotaRowCredentialChanged":          {"Credentials changed · forecast restarted", "認証変更・予測を再計測"},
+	"quotaRowCredentialChanged":          {"Credentials changed", "認証情報を変更"},
 	"quotaRowAuthRejected":               {"Quota request rejected (401)", "利用枠の取得時に認証を拒否（401）"},
 	"quotaClaudeRevisionChanged":         {"Claude login changed during the quota read", "利用枠の取得中に Claude の認証が更新されました"},
 	"quotaClaudeWorkerWaitEnded":         {"Stopped waiting for the quota reply", "利用枠の応答待ちを終了"},

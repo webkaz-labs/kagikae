@@ -99,6 +99,12 @@ type quotaSeries struct {
 	// lineage is set for a canonical Claude saved-login series whose capture
 	// continues earlier ones (quotaChainGenerations).
 	lineage quotaGenerations
+	// carried holds a replaced capture's chains until this capture's first
+	// accepted saved-login response extends them (quotaSeries.carry).
+	carried map[quotaWindowKey][]usagelimit.Sample
+	// continued reports that the latest accepted response extended a carried
+	// chain, so the credential change did not restart its forecast.
+	continued bool
 }
 type quotaProbe struct {
 	prober               adapter.UsageProber
@@ -744,19 +750,22 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			if !live && canonicalClaude && scope.endpoint != claudeStoreQuotaScope {
 				next.lineage = quotaChainGenerations(acc)
 				if generationChanged && next.lineage.continuesSeries(series, scope) {
-					// entry already dropped the replaced capture's provider readings;
-					// base still holds what another process recorded.
-					stored := usageCache{Entries: base}
-					recorded, _ := stored.byAccount(acc.Tool, acc.Name)
-					newest := recorded.newestProviderEvidence()
-					if at := entry.newestProviderEvidence(); at.After(newest) {
-						newest = at
-					}
-					next.carry(series, newest)
+					next.carry(series)
 				}
 			}
 			series = next
 			c.series[key] = series
+		}
+		if len(series.carried) > 0 {
+			// entry already dropped the replaced capture's provider readings;
+			// base still holds what another process recorded.
+			stored := usageCache{Entries: base}
+			recorded, _ := stored.byAccount(acc.Tool, acc.Name)
+			newest := recorded.newestProviderEvidence()
+			if at := entry.newestProviderEvidence(); at.After(newest) {
+				newest = at
+			}
+			series.dropOutdatedCarry(newest)
 		}
 		responseRejected := false
 		switch {
@@ -911,7 +920,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			}
 			cacheChanged = cacheChanged || attempted
 		}
-		if changed && (probe.store == nil || row.State == constants.QuotaSampled) {
+		if changed && (probe.store == nil || row.State == constants.QuotaSampled) && !(row.State == constants.QuotaSampled && series.continued) {
 			row.State = constants.QuotaCredentialChanged
 		}
 		displayProjection := includeLocalUsage && view.Delivery != constants.UsageDeliveryRemoteResponse
@@ -1533,6 +1542,7 @@ func (c *quotaCollector) discardQuotaContinuity(key toolAccount) {
 	if series := c.series[key]; series != nil {
 		clear(series.windows)
 		series.seedHistory = false
+		series.carried = nil
 	}
 }
 
@@ -1548,20 +1558,31 @@ func (g quotaGenerations) continuesSeries(replaced *quotaSeries, scope quotaRequ
 	return ok && !span.successor.IsZero()
 }
 
-// carry keeps the in-memory chains of a replaced series that the lineage
-// continues (continuesSeries). The chains already passed this watch's
-// barriers. A chain stays behind when it holds a response completed after the
-// replaced capture's successor, or when the usage cache records provider
-// evidence newer than its last point: another process may have seen a
-// barrier this watch did not.
-func (series *quotaSeries) carry(replaced *quotaSeries, newestEvidence time.Time) {
+// carry holds the in-memory chains of a replaced series that the lineage
+// continues (continuesSeries) until this capture's first accepted saved-login
+// response. The chains already passed this watch's barriers. A chain holding
+// a response completed after the replaced capture's successor stays behind,
+// and dropOutdatedCarry removes one older than newer provider evidence: a
+// failure, a reading by another process or a replay cannot use it.
+func (series *quotaSeries) carry(replaced *quotaSeries) {
 	successor := series.lineage[replaced.generation].successor
 	for window, points := range replaced.windows {
-		if len(points) == 0 {
-			continue
+		if len(points) > 0 && points[len(points)-1].At.Before(successor) {
+			if series.carried == nil {
+				series.carried = map[quotaWindowKey][]usagelimit.Sample{}
+			}
+			series.carried[window] = slices.Clone(points)
 		}
-		if last := points[len(points)-1].At; last.Before(successor) && !newestEvidence.After(last) {
-			series.windows[window] = slices.Clone(points)
+	}
+}
+
+// dropOutdatedCarry discards carried chains older than the newest provider
+// outcome the usage cache records, including this watch's own failed request
+// or another process's reading of the new capture.
+func (series *quotaSeries) dropOutdatedCarry(newestEvidence time.Time) {
+	for window, points := range series.carried {
+		if newestEvidence.After(points[len(points)-1].At) {
+			delete(series.carried, window)
 		}
 	}
 }
@@ -1924,11 +1945,15 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 	}
 	forecasts := []usagelimit.Forecast{}
 	present := map[quotaWindowKey]bool{}
+	series.continued = false
 	for _, w := range view.Windows {
 		wk := quotaWindowKey{w.ID, w.Minutes}
 		present[wk] = true
 		buffer := series.windows[wk]
-		if len(buffer) == 0 && series.seedHistory {
+		carried := false
+		if len(buffer) == 0 && claudeSource == constants.QuotaHistoryClaudeSaved && len(series.carried[wk]) > 0 {
+			buffer, carried = series.carried[wk], true
+		} else if len(buffer) == 0 && series.seedHistory {
 			buffer = comparableQuotaSamples(c.history, key, series.generation, series.lineage, wk, w.ResetsAt, view.ResponseAt, series.historyCutoff, codexSource, allows, 0)
 		}
 		state := ""
@@ -1947,6 +1972,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 				buffer = nil
 			}
 		}
+		series.continued = series.continued || carried && len(buffer) > 0
 		sample := usagelimit.Sample{At: view.ResponseAt, Window: w}
 		buffer = append(buffer, sample)
 		// Keep one endpoint before twenty minutes, plus later responses.
@@ -1974,6 +2000,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 	}
 	// A window missing from this response cannot seed from pre-response history later.
 	series.seedHistory = false
+	series.carried = nil
 	for wk := range series.windows {
 		if !present[wk] {
 			delete(series.windows, wk)

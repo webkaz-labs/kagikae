@@ -143,6 +143,15 @@ func TestRunResumePreviewReportsClaudeRecord(t *testing.T) {
 			},
 		},
 		{
+			// The launch never links a source inside kae's data.
+			name: "private source", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordAbsent,
+			setup: func(t *testing.T, app *App) {
+				private := filepath.Join(app.Paths.DataDir, "elsewhere", "projects")
+				writeResumeRecord(t, filepath.Join(private, project, id+".jsonl"))
+				mustSymlink(t, private, shared(app))
+			},
+		},
+		{
 			name: "projects is a file", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordAbsent,
 			setup: func(t *testing.T, app *App) {
 				writeResumeRecord(t, shared(app))
@@ -250,6 +259,24 @@ func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 			setup: func(t *testing.T, app *App) {
 				writeResumeRecord(t, filepath.Join(shared(app), rollout))
 				mustSymlink(t, filepath.Join(resolvedSource(t, app), "sessions"), filepath.Join(app.codexSharedRunHome("side"), "sessions"))
+			},
+		},
+		{
+			// The launch creates the shared history empty and keeps the link.
+			name: "shared history not created yet", prepared: true,
+			store: constants.RunConversationStoreShared, record: constants.RunConversationRecordAbsent,
+			setup: func(t *testing.T, app *App) {
+				mustSymlink(t, filepath.Join(resolvedSource(t, app), "sessions"), filepath.Join(app.codexSharedRunHome("side"), "sessions"))
+			},
+		},
+		{
+			// The launch refuses a shared history that is not a directory.
+			name:  "symlinked shared history",
+			store: constants.RunConversationStoreShared, record: constants.RunConversationRecordUnknown,
+			setup: func(t *testing.T, app *App) {
+				elsewhere := filepath.Join(t.TempDir(), "sessions")
+				writeResumeRecord(t, filepath.Join(filepath.Dir(elsewhere), rollout))
+				mustSymlink(t, elsewhere, filepath.Join(shared(app), "sessions"))
 			},
 		},
 		{

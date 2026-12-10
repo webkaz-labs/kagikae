@@ -38,14 +38,18 @@ const (
 	// sharedTargetAccount: the account's local copy stays in place.
 	sharedTargetAccount
 	// sharedTargetNone: no copy and no link remain, as the launch removes a
-	// link to a denied or unavailable source.
+	// link to a denied or unavailable source. For the history item a missing
+	// source is created empty before the launch links it, so the preview reads
+	// None there as an empty history.
 	sharedTargetNone
 )
 
 // sharedItemReadTarget is the shared-config launch's rule for one item
-// (docs/ADAPTERS.md): a local copy always stays; otherwise a denied item or an
-// unavailable source leaves nothing, and an available source is linked. The
-// Claude and Codex launches and the resume preview all decide by it.
+// (docs/SECURITY.md § Resume record lookup states it for the history): a local
+// copy always stays; otherwise a denied item or an unavailable source leaves
+// nothing, and an available source is linked. The Claude launch and the resume
+// preview decide by it in full; the Codex launch decides the local-copy and
+// denied cases by it before it checks the source.
 func sharedItemReadTarget(denied bool, source sharedSource, dest sharedDest) sharedTarget {
 	switch {
 	case dest == sharedDestLocal:
@@ -74,27 +78,17 @@ func claudeSharedSourceState(source, dataRoot string) (sharedSource, error) {
 	return sharedSourceAvailable, nil
 }
 
-// sharedDestState classifies an existing entry info; exists is false when the
-// entry is missing.
-func sharedDestState(info os.FileInfo, exists bool) sharedDest {
+// sharedDestState classifies the Lstat result of an entry of a shared-config
+// home. A missing entry is not an error.
+func sharedDestState(info os.FileInfo, err error) (sharedDest, error) {
 	switch {
-	case !exists:
-		return sharedDestMissing
-	case info.Mode()&os.ModeSymlink != 0:
-		return sharedDestLink
-	default:
-		return sharedDestLocal
-	}
-}
-
-// lstatSharedDest reads the state of path, an entry of a shared-config home.
-func lstatSharedDest(path string) (sharedDest, error) {
-	info, err := os.Lstat(path)
-	if adapter.MissingPath(err) {
+	case adapter.MissingPath(err):
 		return sharedDestMissing, nil
-	}
-	if err != nil {
+	case err != nil:
 		return sharedDestMissing, err
+	case info.Mode()&os.ModeSymlink != 0:
+		return sharedDestLink, nil
+	default:
+		return sharedDestLocal, nil
 	}
-	return sharedDestState(info, true), nil
 }

@@ -595,7 +595,7 @@ func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home st
 		if destErr != nil && !errors.Is(destErr, fs.ErrNotExist) {
 			return destErr
 		}
-		destState := sharedDestState(dest, destErr == nil)
+		destState, _ := sharedDestState(dest, destErr)
 		if destState == sharedDestLink {
 			link, err := root.Readlink(item.name)
 			if err != nil {
@@ -633,13 +633,15 @@ func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home st
 		default:
 			_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
 		}
+		// The history items are created empty so that new threads are shared.
 		if errors.Is(err, fs.ErrNotExist) && (item.name == codex.HistoryItem || item.name == "archived_sessions") {
 			if err := sharedRoot.Mkdir(item.name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 				return err
 			}
 			_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
 		}
-		if errors.Is(err, fs.ErrNotExist) && sharedItemReadTarget(false, sharedSourceMissing, destState) == sharedTargetNone {
+		// A local copy has been kept above, so a missing source leaves no link.
+		if errors.Is(err, fs.ErrNotExist) {
 			if destState == sharedDestLink {
 				if err := root.Remove(item.name); err != nil {
 					return err

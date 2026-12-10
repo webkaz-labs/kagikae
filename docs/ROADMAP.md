@@ -297,11 +297,23 @@ renewal paths. Group their display evidence by account when ownership is
 verified. Keep project settings and conversation storage in their existing
 scopes. Retain saved captures for recovery.
 
-Claude's pinned and isolated routes can already share an account credential
-directory independently of their settings. An enrolled shared-config route
-selects its own native login generation. Start by routing verified managed
-launches to that selected generation by reference. Pin activation and isolated
-launches need the same lease before they can use it. Verify that the deadline
+Claude routes share a credential by reference within two groups. Pinned
+directories and isolated routes point `CLAUDE_SECURESTORAGE_CONFIG_DIR` at the
+account's credential store, so one refresh rotates the copy they all read; the
+[file-store fixture](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
+verified adoption across separate configuration directories. After
+enrollment, `kae run --shared-config` and the ordinary-shell aliases through
+`kae run --current` use the selected native generation as their configuration
+directory, and managed renewal replaces only that generation's item. The two
+groups remain separate stores with independent renewal. A stock `/login` or
+`/logout` in a launch with its own profile writes the shared credential, while
+open shared-config processes keep their cached profile, and `claude auth status`
+reports that profile rather than the credential owner. Keep separate-profile
+launches off the selected generation until live proof shows that kae can read
+the selected production Keychain item silently, that refresh keeps the grant's
+user and organization, and that every reuse binds the credential, including
+open shared-config processes. Pin activation and `use -i` also have no process
+to hold the generation's lease. Verify that the deadline
 observation from a normal launch is visible in the installed CLI and panel
 for the selected generation.
 The [split-store fixture](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)

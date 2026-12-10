@@ -251,18 +251,22 @@ func TestSwitchCommandRetainsOutcomeWithoutReadCancellation(t *testing.T) {
 	}
 }
 
+// The Claude statusline read is offline and carries no Codex-only opt-in.
 func TestOnlyManagedJSONReadOptsIntoSessionParentMetadata(t *testing.T) {
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("KAE_SESSIONS_PARENT_THREAD_ID", "0")
-	for _, source := range []string{"managed_server", "herdr"} {
+	for _, source := range []string{"managed_server", "herdr", "claude"} {
 		t.Run(source, func(t *testing.T) {
 			t.Setenv("KAE_INERT_SESSIONS_HELPER", source)
 			args := []string{"sessions", "codex", "--json"}
-			if source == "herdr" {
+			switch source {
+			case "herdr":
 				args = []string{"sessions", "codex", "--source", "herdr", "--json"}
+			case "claude":
+				args = []string{"sessions", "claude", "--json"}
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()

@@ -17,24 +17,26 @@ const (
 )
 
 type sessionRow struct {
-	ThreadID       string   `json:"thread_id"`
-	ParentThreadID string   `json:"parent_thread_id,omitempty"`
-	SessionID      *string  `json:"session_id,omitempty"`
-	Status         string   `json:"status"`
-	ActiveFlags    []string `json:"active_flags"`
-	CWD            *string  `json:"cwd,omitempty"`
+	ThreadID       string       `json:"thread_id"`
+	ParentThreadID string       `json:"parent_thread_id,omitempty"`
+	SessionID      *string      `json:"session_id,omitempty"`
+	Status         string       `json:"status"`
+	ActiveFlags    []string     `json:"active_flags"`
+	CWD            *string      `json:"cwd,omitempty"`
+	Adoption       *adoptionRow `json:"adoption,omitempty"`
 }
 
 type sessionReport struct {
-	Schema     int          `json:"schema_version"`
-	Tool       string       `json:"tool"`
-	Source     string       `json:"source"`
-	Scope      string       `json:"scope"`
-	State      string       `json:"state"`
-	ObservedAt time.Time    `json:"observed_at"`
-	ActualAuth string       `json:"actual_auth"`
-	Truncated  *bool        `json:"truncated"`
-	Sessions   []sessionRow `json:"sessions"`
+	Schema     int              `json:"schema_version"`
+	Tool       string           `json:"tool"`
+	Source     string           `json:"source"`
+	Scope      string           `json:"scope"`
+	State      string           `json:"state"`
+	ObservedAt time.Time        `json:"observed_at"`
+	ActualAuth string           `json:"actual_auth"`
+	Truncated  *bool            `json:"truncated"`
+	Sessions   []sessionRow     `json:"sessions"`
+	Adoption   *adoptionSummary `json:"adoption,omitempty"`
 }
 
 func (r *sessionReport) hasObservation() bool {

@@ -29,9 +29,12 @@ func TestMain(m *testing.M) {
 	if source := os.Getenv("KAE_INERT_SESSIONS_HELPER"); source != "" {
 		args := []string{"sessions", "codex", "--json"}
 		want := "0"
-		if source == "herdr" {
+		switch source {
+		case "herdr":
 			args = []string{"sessions", "codex", "--source", "herdr", "--json"}
-		} else {
+		case "claude":
+			args = []string{"sessions", "claude", "--json"}
+		default:
 			want = "1"
 		}
 		if !reflect.DeepEqual(os.Args[1:], args) || os.Getenv("KAE_SESSIONS_PARENT_THREAD_ID") != want {

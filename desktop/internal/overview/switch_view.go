@@ -298,6 +298,14 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 	}
 }
 
+// switchAdoptionNotices holds the line for each reported state: alone, and
+// merged with the unobserved-session check.
+var switchAdoptionNotices = map[string][2]string{
+	"unverified": {"switchSessionAdoptionUnverified", "switchSessionAdoptionCheck"},
+	"unknown":    {"switchSessionAdoptionUnknown", "switchSessionAdoptionUnknownCheck"},
+	"pending":    {"switchSessionAdoptionPending", "switchSessionAdoptionPending"},
+}
+
 func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact bool) {
 	if result.Target.Mode == switchIsolated {
 		if result.Warning {
@@ -317,15 +325,21 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 	// An open-session warning with no observation repeats the adoption notice,
 	// so both are stated on one line.
 	merged := -1
-	if result.SessionAdoptionUnverified {
-		merged = slices.IndexFunc(result.Residents, func(r switchResident) bool {
-			return r.Kind == "session" && r.Outcome == "warned" && r.Observed == "unknown"
-		})
-		notice := "switchSessionAdoptionUnverified"
-		if merged >= 0 {
-			notice = "switchSessionAdoptionCheck"
+	// Unverified and unknown both ask to check each session's account; pending
+	// asks for the next request, so the unobserved-session row stays separate.
+	checkAccount := result.SessionAdoption == "unverified" || result.SessionAdoption == "unknown"
+	if result.SessionAdoption != "" {
+		notice := switchAdoptionNotices[result.SessionAdoption][0]
+		if checkAccount {
+			merged = slices.IndexFunc(result.Residents, func(r switchResident) bool {
+				return r.Kind == "session" && r.Outcome == "warned" && r.Observed == "unknown"
+			})
+			if merged >= 0 {
+				notice = switchAdoptionNotices[result.SessionAdoption][1]
+			}
 		}
 		ui.Text(c, a.text(notice)).FillWidth().FontSize(c.Theme().Rem(.85))
+		a.switchAdoptionView(c, result)
 	} else if len(result.Residents) == 0 {
 		ui.Text(c, a.text("switchNoResidents")).FillWidth().FontSize(c.Theme().Rem(.85))
 	}
@@ -340,7 +354,7 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 		}
 		ui.Text(c, kind+": "+outcome).FillWidth().FontSize(c.Theme().Rem(.85))
 		// The adoption notice above already states that open sessions are unverified.
-		if result.SessionAdoptionUnverified && resident.Kind == "session" && resident.Observed == "unknown" {
+		if checkAccount && resident.Kind == "session" && resident.Observed == "unknown" {
 			continue
 		}
 		if result.Applied && result.Target.Restart && resident.Kind == "daemon" {

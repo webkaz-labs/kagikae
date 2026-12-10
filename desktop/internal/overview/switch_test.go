@@ -228,7 +228,7 @@ func TestSwitchResultKeepsObservedOpenSessionGuidance(t *testing.T) {
 		a.Japanese = japanese
 		a.switchResult = &switchOutcome{
 			Target:    switchTarget{Tool: "codex", Account: "side"},
-			Confirmed: true, Applied: true, SessionAdoptionUnverified: true,
+			Confirmed: true, Applied: true, SessionAdoption: "unverified",
 			Residents: []switchResident{{Kind: "session", Outcome: "warned", Observed: "present"}},
 		}
 		tt := ui.NewTester(func(c *ui.Context) { a.switchOperation(c, false, nil) }, 450, 320)
@@ -256,7 +256,7 @@ func TestSharedSwitchSeparatesOpenSessionAdoption(t *testing.T) {
 				return runner.ReadResult{Stdout: []byte(raw)}, nil
 			})
 			result := a.Switcher.execute(t.Context(), switchTarget{Tool: tc.tool, Account: "side"}, tc.preview)
-			if !result.Confirmed || result.Applied == tc.preview || result.SessionAdoptionUnverified != tc.notice {
+			if !result.Confirmed || result.Applied == tc.preview || (result.SessionAdoption == "unverified") != tc.notice {
 				t.Fatalf("wrong default or session status: %+v", result)
 			}
 			if tc.preview {
@@ -275,12 +275,12 @@ func TestSharedSwitchSeparatesOpenSessionAdoption(t *testing.T) {
 			}
 			if tc.notice {
 				withNotice := slices.Clone(tt.Image().Pix)
-				result.SessionAdoptionUnverified = false
+				result.SessionAdoption = ""
 				tt.Frame()
 				if !slices.Equal(withNotice, tt.Image().Pix) {
 					t.Fatal("the session notice changed the visible overview")
 				}
-				result.SessionAdoptionUnverified = true
+				result.SessionAdoption = "unverified"
 			}
 			detail := ui.NewTester(func(c *ui.Context) { a.switchOperation(c, false, nil) }, 450, 320)
 			adoption := detail.HasText(notice) || detail.HasText(a.text("switchSessionAdoptionCheck"))

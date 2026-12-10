@@ -199,6 +199,7 @@ func (a *App) showQuickSwitchOperation() {
 	a.quickSwitchOpen = true
 	a.quickSwitchScroll = ui.ScrollState{}
 	a.focusTarget = quickSwitchBackKey
+	a.readClaudeAdoption()
 }
 
 func (a *App) completeQuickSwitchRead(rows []Account, partial bool, err error) {

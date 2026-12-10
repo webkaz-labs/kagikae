@@ -1063,7 +1063,7 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 				t.Fatal(err)
 			}
 			result := switcher.execute(t.Context(), target, false)
-			if !result.Confirmed || !result.Applied || !result.Warning || !result.SessionAdoptionUnverified {
+			if !result.Confirmed || !result.Applied || !result.Warning || result.SessionAdoption != "unverified" {
 				t.Fatalf("CLI report did not decode as an applied, unverified switch: %+v", result)
 			}
 			a.switchResult = &result

@@ -195,6 +195,8 @@ type App struct {
 	managementRevalidate         bool
 	managementProjectEditing     bool
 	sessions                     *sessionReport
+	adoption                     adoptionReading
+	switchResultAt               time.Time
 	herdrSessions                *herdrSessionReport
 	sessionSource                string
 	sessionSourceDetailsOpen     bool

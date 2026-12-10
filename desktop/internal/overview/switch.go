@@ -48,7 +48,7 @@ type switchOutcome struct {
 	Preview, Confirmed, Applied, Warning bool
 	Actions                              []switchAction
 	Residents                            []switchResident
-	SessionAdoptionUnverified            bool
+	SessionAdoption                      string // "", unverified, pending or unknown (applied shared switch)
 	ErrorCode                            string
 	Fragment, Home                       string
 }
@@ -156,12 +156,24 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, p
 	}
 	result.Confirmed = true
 	result.Applied = *row.Applied
-	result.SessionAdoptionUnverified = result.Applied && row.SessionAdoption == "unverified"
+	result.SessionAdoption = reportedSessionAdoption(result.Applied, row.SessionAdoption)
 	result.Warning = result.Warning || len(row.Warnings) > 0
 	result.Actions = row.Actions
 	result.Residents = row.Residents
 	raw.ConfirmQuotaHandoff()
 	return result
+}
+
+// reportedSessionAdoption keeps the three values a switch report can carry. A
+// value this version does not know is shown as not verified, never as adopted.
+func reportedSessionAdoption(applied bool, value string) string {
+	switch {
+	case !applied || value == "":
+		return ""
+	case value == "pending" || value == "unknown":
+		return value
+	}
+	return "unverified"
 }
 
 func switchTurnRefusalLabel(code string) string {
@@ -336,6 +348,7 @@ func (a *App) applySwitchPlan(inline bool) {
 	a.switchStage = 0
 	a.switchTurnWaitSince = time.Time{}
 	a.switchResult = nil
+	a.resetAdoption()
 	a.invalidateSwitchPreview()
 	if a.quickSwitchTarget != nil && !inline {
 		a.focusTarget = quickSwitchBackKey
@@ -402,6 +415,7 @@ func (a *App) applySwitchPlan(inline bool) {
 			a.advanceSwitchUsageCutoff()
 			a.switchRunningTarget = switchTarget{}
 			a.switchResult = &result
+			a.switchResultAt = a.Now()
 			if a.collectionEnabled && a.collectionState != "demo" {
 				a.startCollection(true)
 			} else {

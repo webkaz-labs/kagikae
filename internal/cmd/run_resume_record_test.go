@@ -299,6 +299,17 @@ func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 			},
 		},
 		{
+			// The launch refuses a group-writable local copy.
+			name: "group-writable local override", prepared: true,
+			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordUnknown,
+			setup: func(t *testing.T, app *App) {
+				writeResumeRecord(t, filepath.Join(app.codexSharedRunHome("side"), rollout))
+				if err := os.Chmod(filepath.Join(app.codexSharedRunHome("side"), "sessions"), 0o770); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
 			name: "local override", prepared: true,
 			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordPresent,
 			setup: func(t *testing.T, app *App) {

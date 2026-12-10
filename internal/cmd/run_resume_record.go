@@ -56,7 +56,8 @@ func (app *App) resumeHistory(tool, account string) (store, history string, err 
 		return constants.RunConversationStoreShared, "", err
 	}
 	destination := filepath.Join(home, item)
-	dest, err := sharedDestState(os.Lstat(destination))
+	info, err := os.Lstat(destination)
+	dest, err := sharedDestState(info, err)
 	if err != nil {
 		return constants.RunConversationStoreShared, "", err
 	}
@@ -74,6 +75,12 @@ func (app *App) resumeHistory(tool, account string) (store, history string, err 
 	}
 	switch sharedItemReadTarget(denied, source, dest) {
 	case sharedTargetAccount:
+		if tool == constants.ToolCodex {
+			// The Codex launch checks a local copy before it keeps it.
+			if err := checkCodexSharedEntry(destination, info, true, false); err != nil {
+				return constants.RunConversationStoreAccount, "", err
+			}
+		}
 		return constants.RunConversationStoreAccount, home, nil
 	case sharedTargetNone:
 		if denied {

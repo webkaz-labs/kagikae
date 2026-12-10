@@ -75,8 +75,14 @@ The test task reads `GOTMPDIR` through `go env` and uses a stable subdirectory
 per checkout and command. Concurrent runs fall back to private directories.
 The stable path lets Go reuse results of tests that call `t.TempDir()`.
 These tasks remove their own directory on exit or when interrupted by
-`SIGTERM`, `SIGINT` or `SIGHUP`. A hard kill can leave that directory
-behind. Go's build and module caches are shared as usual. The picker harness
+`SIGTERM`, `SIGINT` or `SIGHUP`, after restoring owner permissions so an
+unwritable subtree cannot make the removal fail. The fixture-building selftests
+(`docs-check-selftest`, `harvest-smoke-selftest`) source `scripts/tmpwork.sh`
+for a `kae-<script>.XXXXXXXX` directory under `GOTMPDIR` (else `TMPDIR`) with the
+same removal rules, and the docs selftest keeps one fixture copy at a time.
+`tmpwork-selftest`, part of `check`, pins success, failure, each signal, the
+unwritable-subtree case and an interrupted docs selftest. A hard kill (`SIGKILL`)
+can leave that directory behind; no script can handle it. Go's build and module caches are shared as usual. The picker harness
 owns its temporary directory and handles those signals separately. The Go
 test sharder waits for its workers to stop before the wrapper removes the
 directory.

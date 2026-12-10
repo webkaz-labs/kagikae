@@ -233,8 +233,13 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 	if got := report.Accounts[0].launchEvidence.managedLogin; *probes != 3 || got == nil || got.State != constants.ClaudeLoginUnverified {
 		t.Fatalf("scheduled tick after an unobserved revision read %d times: %+v, want an unverified observation", *probes, got)
 	}
+	// The failed check leaves nothing for a gaps-only tick to reuse.
+	report = tick(true)
+	if got := report.Accounts[0].launchEvidence.managedLogin; *probes != 4 || got == nil || got.State != constants.ClaudeLoginUnverified {
+		t.Fatalf("gaps-only tick after a failed check read %d times: %+v, want an unverified observation", *probes, got)
+	}
 	current = revision
-	check("scheduled tick after the revision returned", tick(false), 4, constants.ClaudeLoginDated, first)
+	check("scheduled tick after the revision returned", tick(false), 5, constants.ClaudeLoginDated, first)
 
 	// A newer observation of the same login replaces the stored one.
 	pinned, err := app.withCanonicalClaudeData(ctx)
@@ -246,8 +251,8 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 	now = now.Add(time.Minute)
 	pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true, Latest: second},
 		now.Add(-time.Second), owner, func(context.Context) bool { return true })
-	check("gaps-only tick after a new observation", tick(true), 5, constants.ClaudeLoginDated, second)
-	check("refresh after the gaps-only read", refresh(), 5, constants.ClaudeLoginDated, second)
+	check("gaps-only tick after a new observation", tick(true), 6, constants.ClaudeLoginDated, second)
+	check("refresh after the gaps-only read", refresh(), 6, constants.ClaudeLoginDated, second)
 
 	// Another tool's account of the same name keeps no check and leaves this
 	// one in place.
@@ -256,7 +261,7 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 	if got := collector.observeClaudeLogin(ctx, app, other, now, false); got != nil {
 		t.Fatalf("a Codex account got a Claude login observation: %+v", got)
 	}
-	if got := collector.observeClaudeLogin(ctx, app, capture, now, true); *probes != 5 || got == nil || !got.LatestExpiresAt.Equal(second) {
+	if got := collector.observeClaudeLogin(ctx, app, capture, now, true); *probes != 6 || got == nil || !got.LatestExpiresAt.Equal(second) {
 		t.Fatalf("check after a same-name Codex account read %d times: %+v", *probes, got)
 	}
 
@@ -268,7 +273,7 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	report = refresh()
-	if got := report.Accounts[0].launchEvidence.managedLogin; *probes != 6 || got == nil || got.State != constants.ClaudeLoginUnverified {
+	if got := report.Accounts[0].launchEvidence.managedLogin; *probes != 7 || got == nil || got.State != constants.ClaudeLoginUnverified {
 		t.Fatalf("refresh after reselection read %d times: %+v, want an unverified observation", *probes, got)
 	}
 }

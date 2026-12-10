@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"io"
 	"net/http"
 	"slices"
@@ -139,6 +140,7 @@ func TestQuotaWatchCarriesForecastAcrossProvenRelogin(t *testing.T) {
 		// new capture's first response at 20, unless rejected then.
 		unproven     bool
 		rejectedAt   time.Duration
+		rejectStatus int
 		otherAt10    string        // another body for the watch's 10-minute read
 		elsewhereAt  time.Duration // another process records an elapsed reading
 		elsewhereOld bool          // it reads the replaced capture, before the re-login
@@ -151,6 +153,7 @@ func TestQuotaWatchCarriesForecastAcrossProvenRelogin(t *testing.T) {
 		{name: "proven re-login projected before the next request", project: true, wantFrom: 0, wantNumeric: true},
 		{name: "unproven re-login", unproven: true, wantFrom: notContinued},
 		{name: "rejected before the first new response", rejectedAt: 20 * time.Minute, wantFrom: notContinued},
+		{name: "request failed before the first new response", rejectedAt: 20 * time.Minute, rejectStatus: http.StatusInternalServerError, wantFrom: notContinued},
 		{name: "window missing before the re-login", otherAt10: `{"seven_day":{"utilization":5,"resets_at":"2099-01-01T00:00:00Z"}}`, wantFrom: notContinued},
 		{name: "window elapsed before the re-login", otherAt10: elapsedClaudeBody, wantFrom: notContinued},
 		{name: "elapsed reading elsewhere before the re-login", elsewhereAt: 20 * time.Minute, elsewhereOld: true, wantFrom: notContinued},
@@ -160,7 +163,7 @@ func TestQuotaWatchCarriesForecastAcrossProvenRelogin(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newClaudeReloginWatch(t)
 			if tc.rejectedAt != 0 {
-				w.status[tc.rejectedAt] = http.StatusUnauthorized
+				w.status[tc.rejectedAt] = cmp.Or(tc.rejectStatus, http.StatusUnauthorized)
 			}
 			if tc.otherAt10 != "" {
 				w.other[10*time.Minute] = tc.otherAt10
@@ -359,9 +362,9 @@ func TestQuotaHistoryContinuedFromValidation(t *testing.T) {
 }
 
 // A carried chain waits for the new capture's accepted saved-login response:
-// after a failed first request, a listing's reading of the new capture is
-// newer evidence, so neither its replay nor the next response uses the chain.
-func TestQuotaWatchDoesNotCarryOntoListingReplayAfterFailure(t *testing.T) {
+// a listing's reading of the new capture is newer evidence, so neither the
+// watch's replay of it nor its next response uses the chain.
+func TestQuotaWatchDoesNotCarryOntoListingReading(t *testing.T) {
 	w := newClaudeReloginWatch(t)
 	c := newQuotaCollector(w.app)
 	w.tick(c, 0)
@@ -372,10 +375,6 @@ func TestQuotaWatchDoesNotCarryOntoListingReplayAfterFailure(t *testing.T) {
 	}
 	w.clock = w.start.Add(21 * time.Minute)
 	w.capture("-relogin", []time.Time{w.start})
-	w.status[22*time.Minute] = http.StatusInternalServerError
-	if _, samples := w.tick(c, 22*time.Minute); len(samples) != 0 {
-		t.Fatalf("failed response recorded samples: %+v", samples)
-	}
 	w.clock = w.start.Add(32 * time.Minute)
 	w.other[32*time.Minute] = quotaResponse(constants.ToolClaude, 30, w.start.Add(5*time.Hour), false)
 	_, accounts, state, err := w.app.quotaInventory(t.Context(), w.clock)

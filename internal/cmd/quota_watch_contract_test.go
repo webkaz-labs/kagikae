@@ -24,9 +24,13 @@ import (
 var quotaWatchContractFile = filepath.Join("..", "..", "desktop", "internal", "overview", "testdata", "quota-watch-snapshots.jsonl")
 
 func TestQuotaWatchSnapshotContract(t *testing.T) {
-	// The same variables startWatch in desktop/internal/runner/watch.go gives
-	// the default overview watch (--include-local-usage, no Codex file trial).
-	// None names a path. The stdin refresh it also enables is not exercised.
+	// Exactly the variables startWatch in desktop/internal/runner/watch.go sets
+	// for StartOverviewWatch (--include-local-usage alone): the branches for
+	// local usage, the non-shared scope, the overview without a Codex file
+	// trial, the else-if that also sets the live-file status and use
+	// variables, and the projection and gaps lines. The branches for the Codex
+	// live-file and shared-file trials and --local-only are not taken. None
+	// names a path. The stdin refresh it also enables is not exercised.
 	env := map[string]string{constants.ClaudeLoginObservationEnv: "2"}
 	for _, name := range []string{
 		constants.UsageRecordedAtEnv, constants.ClaudeSharedQuotaEnv, constants.QuotaPastWindowsEnv,
@@ -175,19 +179,23 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 	checkContractFixture(t, quotaWatchContractFile, "KAE_UPDATE_QUOTA_WATCH_CONTRACT", want)
 }
 
-// quotaWatchContractCases names the timing- and failure-dependent scenarios
-// that the stream no longer contains. It runs before the fixture is written,
-// so an update cannot silently drop a case the native test relies on. The
-// letters refer to the cases in the native test's expectations.
+// quotaWatchContractCases names the scenarios the native test relies on that
+// the stream no longer contains. It runs before the fixture is written, so an
+// update cannot silently drop one; the local gate does not run the desktop
+// module, so this guard covers every case the native expectations name.
 func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 	t.Helper()
 	type window struct {
+		ID       string    `json:"id"`
 		ResetsAt time.Time `json:"resets_at"`
 	}
-	var snapshot struct {
+	type snapshot struct {
 		Phase      string    `json:"phase"`
 		ObservedAt time.Time `json:"observed_at"`
 		Accounts   []struct {
+			Tool         string `json:"tool"`
+			Account      string `json:"account"`
+			Active       bool   `json:"active"`
 			State        string `json:"state"`
 			QuotaHistory []struct {
 				Trend []json.RawMessage `json:"trend"`
@@ -198,6 +206,10 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 				} `json:"observation"`
 				Windows []window `json:"windows"`
 			} `json:"usage"`
+			Forecasts []struct {
+				State string          `json:"state"`
+				Rough json.RawMessage `json:"rough"`
+			} `json:"forecasts"`
 		} `json:"accounts"`
 		LaunchCandidates *struct {
 			Tools []struct {
@@ -211,47 +223,76 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 			} `json:"tools"`
 		} `json:"launch_candidates"`
 	}
-	found := map[string]bool{}
+	windowIDs := func(windows []window) []string {
+		var ids []string
+		for _, w := range windows {
+			ids = append(ids, w.ID)
+		}
+		return ids
+	}
+	found, failed := map[string]bool{}, map[string]bool{}
 	for line := range bytes.Lines(stream) {
-		if err := json.Unmarshal(line, &snapshot); err != nil {
+		var s snapshot // a fresh value per line: decoding into a reused one keeps absent fields
+		if err := json.Unmarshal(line, &s); err != nil {
 			t.Fatalf("invalid snapshot %s: %v", line, err)
 		}
-		if snapshot.Phase != "complete" {
+		if s.Phase != "complete" {
 			continue
 		}
-		for _, r := range snapshot.Accounts {
-			u := r.Usage
-			// b and d: a failed request still shows the earlier response.
+		for _, r := range s.Accounts {
+			u, key := r.Usage, r.Tool+"/"+r.Account
+			if r.Tool == constants.ToolClaude && r.State == constants.QuotaSampled {
+				found["active Claude reading"] = found["active Claude reading"] || r.Active
+				found["inactive Claude reading"] = found["inactive Claude reading"] || !r.Active
+			}
 			if r.State == constants.QuotaRequestFailed && u != nil && u.Observation.Delivery == constants.UsageDeliveryCacheReplay && len(u.Windows) > 0 {
 				found["failed request kept its reading"] = true
+				failed[key] = true
 			}
-			// c: an account that cannot be read has no reading at all.
+			if r.State == constants.QuotaSampled && failed[key] {
+				found["recovered after failure"] = true
+			}
 			if r.State == constants.QuotaUnavailable && u == nil {
 				found["unavailable without a reading"] = true
 			}
-			// h: the overview history carries a segment of several responses.
+			if r.Tool == constants.ToolCodex && u != nil {
+				switch ids := windowIDs(u.Windows); {
+				case slices.Equal(ids, []string{constants.UsageWindowSevenDay}):
+					found["Codex weekly-only reading"] = true
+				case slices.Equal(ids, []string{constants.UsageWindowFiveHour, constants.UsageWindowSevenDay}):
+					found["Codex reading with both windows"] = true
+				}
+			}
+			if u != nil && slices.ContainsFunc(u.Windows, func(w window) bool { return !w.ResetsAt.After(s.ObservedAt) }) {
+				found["elapsed window"] = true
+			}
+			for _, f := range r.Forecasts {
+				found["numeric forecast"] = found["numeric forecast"] || f.State == constants.ForecastNumeric
+				found["rough forecast"] = found["rough forecast"] || len(f.Rough) > 0
+			}
+			// The overview history carries a segment of several responses.
 			for _, segment := range r.QuotaHistory {
 				found["overview history"] = found["overview history"] || len(segment.Trend) > 1
 			}
-			// g: a retained window whose reset has passed.
-			if u != nil && slices.ContainsFunc(u.Windows, func(w window) bool { return !w.ResetsAt.After(snapshot.ObservedAt) }) {
-				found["elapsed window"] = true
-			}
 		}
-		// e: a Codex weekly-only reading is an eligible candidate on that window.
-		if snapshot.LaunchCandidates != nil {
-			for _, tool := range snapshot.LaunchCandidates.Tools {
+		if s.LaunchCandidates != nil {
+			for _, tool := range s.LaunchCandidates.Tools {
 				for _, a := range tool.Accounts {
 					if tool.Tool == constants.ToolCodex && a.Account == "main" && a.Eligible &&
 						a.Limiting == constants.UsageWindowSevenDay && slices.Equal(a.Required, []string{constants.UsageWindowSevenDay}) {
-						found["weekly-only launch candidate"] = true
+						found["Codex weekly-only launch candidate"] = true
 					}
 				}
 			}
 		}
 	}
 	var missing []string
-	for _, name := range []string{"failed request kept its reading", "unavailable without a reading", "elapsed window", "weekly-only launch candidate", "overview history"} {
+	for _, name := range []string{
+		"active Claude reading", "inactive Claude reading",
+		"failed request kept its reading", "recovered after failure", "unavailable without a reading",
+		"Codex weekly-only reading", "Codex weekly-only launch candidate", "Codex reading with both windows",
+		"elapsed window", "numeric forecast", "rough forecast", "overview history",
+	} {
 		if !found[name] {
 			missing = append(missing, name)
 		}

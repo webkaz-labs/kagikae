@@ -16,8 +16,8 @@
 # SIGKILL is out of reach of any script and is not tested.
 #
 # Signals are delivered after a rendezvous over FIFOs, not after a delay: the child announces
-# its directory only once it exists, and blocks on a read that only the signal (or a bounded
-# timeout) can end. Every wait has an upper bound so a broken child fails instead of hanging.
+# its directory only once it exists, and then sleeps in short steps that only the signal (or a
+# bounded count) can end. Every wait has an upper bound so a broken child fails instead of hanging.
 
 set -u
 # Job control: a background job of a non-interactive shell starts with SIGINT ignored, and a
@@ -36,17 +36,17 @@ readonly WAIT=30   # seconds any single wait may take before the case fails
 verdict() { # verdict <name> <command...>: ok when the command succeeds
   local name=$1
   shift
-  if "$@"; then printf 'ok    %s\n' "$name"; else printf 'FAIL  %s\n' "$name"; failures=$((failures + 1)); fi
+  if "$@"; then printf 'ok    %s [%ss]\n' "$name" "$SECONDS"; else printf 'FAIL  %s [%ss]\n' "$name" "$SECONDS"; failures=$((failures + 1)); fi
 }
 gone() { [ ! -e "$1" ]; }
 empty_dir() { [ -z "$(ls -A "$1")" ]; }
 status_is() { [ "$1" -eq "$2" ]; }
 under() { case $1 in "$2"/*) return 0 ;; esac; return 1; }
 
-mkfifo "$work/ready" "$work/hold" || exit 2
+mkfifo "$work/ready" || exit 2
 # Read-write opens never block on the other end, so a child that dies early cannot wedge us.
 exec 3<> "$work/ready"
-export TMPWORK_HELPER="$root/scripts/tmpwork.sh" TMPWORK_READY="$work/ready" TMPWORK_HOLD="$work/hold" TMPWORK_WAIT=$WAIT
+export TMPWORK_HELPER="$root/scripts/tmpwork.sh" TMPWORK_READY="$work/ready"
 mkdir "$work/parent" "$work/gotmp" || exit 2
 cat > "$work/child.sh" <<'CHILD'
 #!/usr/bin/env bash
@@ -61,15 +61,23 @@ if [ "$mode" = readonly ]; then
   chmod 555 "$work/fixture/sub"
   mode=fail
 fi
-printf '%s\n' "$work" >> "$TMPWORK_READY"
+announce() { printf '%s\n' "$work" >> "$TMPWORK_READY"; }
 case $mode in
-  ok) exit 0 ;;
-  fail) exit 3 ;;
-  hold) read -r -t "$TMPWORK_WAIT" _ 2>/dev/null <> "$TMPWORK_HOLD"; exit 0 ;;
+  ok) announce; exit 0 ;;
+  fail) announce; exit 3 ;;
+  hold)
+    announce
+    # Short sleeps, not a blocking read: bash 3.2 can sit in `read -t` until it times out
+    # with a trapped signal pending, and a trapped signal runs between two sleeps.
+    i=0; while [ $i -lt 600 ]; do sleep 0.05; i=$((i + 1)); done
+    exit 0 ;;
   foreground)
     # A foreground child that handles SIGINT itself and exits 0, as an interactive tool does
-    # on ^C: bash would carry on after it, so only the helper's trap makes the script end.
-    bash -c 'trap "exit 0" INT; read -r -t "$TMPWORK_WAIT" _ 2>/dev/null <> "$TMPWORK_HOLD"'
+    # on ^C: newer bash would carry on after it, so only the helper's trap makes the script
+    # end. The child announces only once its trap is set, and ends within 50 ms of the signal
+    # (a read -t would hold a trapped INT until it timed out under bash 3.2).
+    bash -c 'trap "exit 0" INT; printf "%s\n" "$1" >> "$TMPWORK_READY"
+      i=0; while [ $i -lt 600 ]; do sleep 0.05; i=$((i + 1)); done' _ "$work"
     exit 0 ;;
 esac
 CHILD

@@ -80,9 +80,9 @@ jobs:
           GOMODCACHE: ${{ runner.temp }}/docs-selftest-modcache
           GOPROXY: off
 
-      # Runs the docs selftest again under interruption, so it takes the same module
-      # constraints. The Linux bash is newer than macOS's 3.2, which is what the
-      # selftest's SIGINT-behind-a-foreground-child case needs to bite.
+      # Interrupts the docs selftest early, but the signal can land after its first Go
+      # call, so the same module constraints apply. The Linux bash is newer than macOS's
+      # 3.2, which the selftest's SIGINT-behind-a-foreground-child case needs to bite.
       - name: Tmpwork selftest
         run: bash scripts/tmpwork-selftest.sh
         env:

@@ -304,11 +304,13 @@ account's credential store, so one refresh rotates the copy they all read; the
 verified adoption across separate configuration directories. After
 enrollment, `kae run --shared-config` and the ordinary-shell aliases through
 `kae run --current` use the selected native generation as their configuration
-directory, and managed renewal replaces only that generation's item. The two
-groups remain separate stores with independent renewal. A stock `/login` or
-`/logout` in a launch with its own profile writes the shared credential, while
-open shared-config processes keep their cached profile, and `claude auth status`
-reports that profile rather than the credential owner. Keep separate-profile
+directory, and the managed renewal action replaces only that generation's item.
+The two groups remain separate stores with independent renewal. Within the
+pinned group, a stock `/login` or `/logout` in one directory replaces the
+credential the others read while each keeps its own cached profile, and
+`claude auth status` reports that profile rather than the credential owner.
+Routing separate-profile launches to the selected generation would extend this
+to open shared-config processes. Keep separate-profile
 launches off the selected generation until live proof shows that kae can read
 the selected production Keychain item silently, that refresh keeps the grant's
 user and organization, and that every reuse binds the credential, including

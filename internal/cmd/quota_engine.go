@@ -143,7 +143,7 @@ type quotaCollector struct {
 	launchRejections       map[toolAccount]quotaLaunchRejection
 	// claudeLoginChecks keeps each account's last verified managed-login
 	// check for observeClaudeLogin.
-	claudeLoginChecks      map[string]claudeLoginCheck
+	claudeLoginChecks      map[toolAccount]claudeLoginCheck
 	readLiveQuota          func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
 	readManagedCodexQuota  func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
 	sharedCodexAccount     string
@@ -1069,9 +1069,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		row := &report.Accounts[i]
 		row.SharedConfigLoginAt = c.app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
 		if c.reportClaudeDeadline && !gapsOnly {
-			row.SharedLoginObservation = c.observeClaudeLogin(c.app, observationCtx, acc, report.ObservedAt, false)
+			row.SharedLoginObservation = c.observeClaudeLogin(observationCtx, c.app, acc, report.ObservedAt, false)
 		}
-		c.recordLaunchManagedLogin(c.app, observationCtx, &report, row, acc, gapsOnly)
+		c.recordLaunchManagedLogin(observationCtx, c.app, &report, row, acc, gapsOnly)
 	}
 	return report, samples, ctx.Err()
 }
@@ -1447,7 +1447,7 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 	for i, acc := range captured {
 		row := &report.Accounts[i]
 		row.SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
-		collector.recordLaunchManagedLogin(app, observationCtx, &report, row, acc, true)
+		collector.recordLaunchManagedLogin(observationCtx, app, &report, row, acc, true)
 	}
 	return report, ctx.Err()
 }

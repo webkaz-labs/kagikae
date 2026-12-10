@@ -9,8 +9,9 @@ import (
 )
 
 // withFreshness adds the freshness deadlines to the emitted reading when the
-// consumer opts in. It reads the fields as they will be printed, so the
-// deadlines describe exactly the times a consumer receives.
+// consumer opts in. The basis time is the printed one, so the deadlines date
+// from the times a consumer receives; the deadline class follows the evidence
+// (docs/CLI.md § Quota freshness deadlines).
 func (u *usageJSON) withFreshness(now time.Time) *usageJSON {
 	if u == nil || os.Getenv(constants.QuotaFreshnessEnv) != "1" {
 		return u

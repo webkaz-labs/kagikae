@@ -435,7 +435,8 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 					row.Usage = &copyUsage
 				}
 			}
-			// The deadlines follow the receipts this consumer actually receives.
+			// The deadlines date from the printed times; their class follows
+			// the evidence (docs/CLI.md § Quota freshness deadlines).
 			row.Usage = row.Usage.withFreshness(report.ObservedAt)
 		}
 		report.SharedClaudeUsage = report.SharedClaudeUsage.withFreshness(report.ObservedAt)

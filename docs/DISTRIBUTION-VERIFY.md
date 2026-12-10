@@ -379,15 +379,15 @@ empty, a relative one included. The run with actual mise is recorded in
 This verifies a supplied launcher signature locally, with no GitHub request
 or download. It requires the staged archive to equal byte for byte the archive
 composed from the launcher result's values. It reads the bundle without
-following a link and requires packslip >=1.1.1,<2 and the minimum mise as the
-CLI verification does. Packslip then gets private copies of the accepted
+following a link and requires packslip >=1.1.1,<2 as the CLI verification
+does; it does not run mise. Packslip then gets private copies of the accepted
 archive and the bundle, so a staging entry replaced after the check is not
 what it reads. `packslip verify` must accept the release workflow identity for
 the tag and the GitHub issuer over that archive. The signed statement must
 name the Desktop project, the version, tag and commit, one darwin/arm64
 artifact with its digest and size, the single bin `kagikae-desktop-install`,
 and no resources. A prefix of the identity must then be refused. The success
-result records the launcher SHA-256 and the toolchain. It does not check the
+result records the launcher SHA-256 and the Packslip version. It does not check the
 archive's source attestation, which needs the published release.
 
 `TestDesktopLauncherSigningSpecRefusesForeignInput` refuses a declaration

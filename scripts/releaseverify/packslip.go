@@ -30,22 +30,32 @@ func packslipIdentity(tag string) string {
 // notes), so the verifier accepts that major from the oldest version exercised.
 var minimumPackslip = [3]uint64{1, 1, 1}
 
-// verifierTools checks both floating verifiers before anything is downloaded and
-// returns the versions this run exercises.
-func verifierTools(repo string, run commandFunc) (*tools, error) {
-	out, err := run("packslip", []string{"--version"}, nil, repo)
+// packslipVerifier checks the floating Packslip verifier and returns its
+// version.
+func packslipVerifier(cwd string, run commandFunc) (string, error) {
+	out, err := run("packslip", []string{"--version"}, nil, cwd)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	version, named := strings.CutPrefix(strings.TrimSpace(out), "packslip ")
 	got, ok := distribution.Triple(version)
 	if !named || !ok {
-		return nil, fmt.Errorf("unrecognized packslip version %q", strings.TrimSpace(out))
+		return "", fmt.Errorf("unrecognized packslip version %q", strings.TrimSpace(out))
 	}
 	if got[0] != minimumPackslip[0] || slices.Compare(got[:], minimumPackslip[:]) < 0 {
-		return nil, fmt.Errorf("verifier requires packslip >=1.1.1,<2; found %s", strings.TrimSpace(out))
+		return "", fmt.Errorf("verifier requires packslip >=1.1.1,<2; found %s", strings.TrimSpace(out))
 	}
-	out, err = run("mise", []string{"--version"}, nil, repo)
+	return version, nil
+}
+
+// verifierTools checks both floating verifiers before anything is downloaded and
+// returns the versions this run exercises.
+func verifierTools(repo string, run commandFunc) (*tools, error) {
+	version, err := packslipVerifier(repo, run)
+	if err != nil {
+		return nil, err
+	}
+	out, err := run("mise", []string{"--version"}, nil, repo)
 	if err != nil {
 		return nil, err
 	}

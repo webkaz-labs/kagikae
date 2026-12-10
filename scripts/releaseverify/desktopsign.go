@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -93,7 +92,7 @@ func verifyDesktopLauncher(ctx context.Context, receipt, staging, commit, bundle
 			err = errors.Join(err, fmt.Errorf("temporary directory cleanup failed: %w", e))
 		}
 	}()
-	toolchain, err := verifierTools(work, run)
+	packslip, err := packslipVerifier(work, run)
 	if err != nil {
 		return got, err
 	}
@@ -109,7 +108,7 @@ func verifyDesktopLauncher(ctx context.Context, receipt, staging, commit, bundle
 		return got, err
 	}
 	return result{
-		Status: resultSuccess, Tag: spec.Tag, Toolchain: toolchain,
+		Status: resultSuccess, Tag: spec.Tag, Toolchain: &tools{Packslip: packslip},
 		DesktopLauncherSHA256: map[string]string{name: desktopSHA256(archive)},
 		Packslip:              "signature by " + spec.Identity + " verified for project " + spec.Project + " over the staged launcher; foreign signer identity refused; source provenance not checked",
 	}, nil
@@ -122,13 +121,7 @@ func desktopReadBundle(path string) ([]byte, error) {
 		return nil, fmt.Errorf("signature bundle: %w", err)
 	}
 	defer in.Close()
-	if info, err := in.Stat(); err != nil || !info.Mode().IsRegular() {
-		return nil, errors.New("signature bundle: not a regular file")
-	}
-	data, err := io.ReadAll(io.LimitReader(in, desktopBundleMaxBytes+1))
-	if err == nil && len(data) > desktopBundleMaxBytes {
-		err = errors.New("too large")
-	}
+	data, err := desktopReadOpened(in, desktopBundleMaxBytes)
 	if err != nil {
 		return nil, fmt.Errorf("signature bundle: %w", err)
 	}
@@ -181,10 +174,8 @@ func desktopLauncherSigningSpec(receipt, staging, commit string) (distribution.S
 		return distribution.Spec{}, nil, fmt.Errorf("launcher archive: %w", err)
 	}
 	defer in.Close()
-	if info, err := in.Stat(); err != nil || !info.Mode().IsRegular() {
-		return distribution.Spec{}, nil, errors.New("launcher archive: not a regular file")
-	}
-	got, err := io.ReadAll(io.LimitReader(in, int64(len(want))+1))
+	// The archive is accepted only as exactly want, so want's length bounds it.
+	got, err := desktopReadOpened(in, int64(len(want)))
 	if err != nil {
 		return distribution.Spec{}, nil, fmt.Errorf("launcher archive: %w", err)
 	}

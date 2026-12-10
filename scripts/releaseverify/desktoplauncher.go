@@ -5,9 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -86,11 +84,7 @@ func stageDesktopLauncher(ctx context.Context, receipt, staging string) (result,
 		return result{Tag: tag}, fmt.Errorf("declaration: %w", err)
 	}
 	defer in.Close()
-	info, err := in.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return result{Tag: tag}, errors.New("declaration: not a regular file")
-	}
-	declaration, err := io.ReadAll(io.LimitReader(in, desktopDeclarationMaxBytes+1))
+	declaration, err := desktopReadOpened(in, desktopDeclarationMaxBytes)
 	if err != nil {
 		return result{Tag: tag}, fmt.Errorf("declaration: %w", err)
 	}

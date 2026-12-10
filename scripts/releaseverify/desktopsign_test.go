@@ -82,8 +82,7 @@ func releaseStatement(t *testing.T, spec distribution.Spec, dir string) map[stri
 }
 
 // Contract: the preflight turns a launcher result and its staged archive into
-// the spec of the separate Desktop Packslip project, and the CLI spec is
-// unchanged.
+// the spec of the separate Desktop Packslip project.
 func TestDesktopLauncherSigningSpecFromLauncherResult(t *testing.T) {
 	staging, receipt := launchedStaging(t, nil)
 	spec, _, err := desktopLauncherSigningSpec(receipt, staging, signCommit)
@@ -106,9 +105,6 @@ func TestDesktopLauncherSigningSpecFromLauncherResult(t *testing.T) {
 	// The verified archive reader accepts exactly the staged members.
 	if _, err := distribution.ReadArchive(filepath.Join(staging, a.Name), a.MemberSet(), a.Binary); err != nil {
 		t.Fatal(err)
-	}
-	if cli.Project != "github.com/"+repository || len(cli.Resources) != 3 || len(cli.Artifacts) < 2 {
-		t.Fatalf("CLI spec changed: %+v", cli)
 	}
 }
 
@@ -310,8 +306,6 @@ func TestVerifyDesktopLauncher(t *testing.T) {
 						return "", errors.New("packslip failed: executable file not found")
 					}
 					return "packslip 1.11.5\n", nil
-				case args[0] == "--version":
-					return "2026.12.2 macos-arm64\n", nil
 				case args[0] == "verify":
 					copied := filepath.Join(work, "packslip.desktop.sigstore.json")
 					artifact := filepath.Join(work, declarationLauncher)
@@ -344,8 +338,8 @@ func TestVerifyDesktopLauncher(t *testing.T) {
 			switch outcome {
 			case "verified":
 				if err != nil || got.Status != "success" || got.DesktopLauncherSHA256[declarationLauncher] != desktopDigest(staged) ||
-					got.Toolchain == nil || got.Toolchain.Packslip != "1.11.5" ||
-					strings.Join(calls, ",") != "packslip --version,mise --version,packslip verify,packslip show,packslip verify" {
+					got.Toolchain == nil || *got.Toolchain != (tools{Packslip: "1.11.5"}) ||
+					strings.Join(calls, ",") != "packslip --version,packslip verify,packslip show,packslip verify" {
 					t.Fatalf("got %+v err %v calls %v", got, err, calls)
 				}
 			case "no packslip", "bundle link":

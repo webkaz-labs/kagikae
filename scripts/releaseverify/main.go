@@ -65,9 +65,10 @@ type (
 
 // tools records the versions this run actually exercised. Verifier versions
 // float within their accepted range, so the result is the compatibility record.
+// A run that does not use mise leaves it out.
 type tools struct {
 	Packslip string `json:"packslip"`
-	Mise     string `json:"mise"`
+	Mise     string `json:"mise,omitempty"`
 }
 
 // exitError is a completed process with a nonzero status, distinguishable from

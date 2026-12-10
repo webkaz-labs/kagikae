@@ -193,22 +193,34 @@ func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagV
 		}
 	}
 	conversationID := child[len(child)-1]
+	store, record := app.resumeRecord(tool, name, conversationID)
 	if opts.Format == formatJSON {
 		return encodeJSON(struct {
-			SchemaVersion  int    `json:"schema_version"`
-			OK             bool   `json:"ok"`
-			DryRun         bool   `json:"dry_run"`
-			Tool           string `json:"tool"`
-			Account        string `json:"account"`
-			Route          string `json:"route"`
-			ConversationID string `json:"conversation_id"`
-			NoPrompt       bool   `json:"no_prompt"`
+			SchemaVersion      int    `json:"schema_version"`
+			OK                 bool   `json:"ok"`
+			DryRun             bool   `json:"dry_run"`
+			Tool               string `json:"tool"`
+			Account            string `json:"account"`
+			Route              string `json:"route"`
+			ConversationID     string `json:"conversation_id"`
+			NoPrompt           bool   `json:"no_prompt"`
+			ConversationStore  string `json:"conversation_store"`
+			ConversationRecord string `json:"conversation_record"`
 		}{
 			SchemaVersion: constants.SchemaVersion, OK: true, DryRun: true,
 			Tool: tool, Account: name, Route: route, ConversationID: conversationID, NoPrompt: v.noPrompt,
+			ConversationStore: store, ConversationRecord: record,
 		})
 	}
 	reportf("Would reopen conversation %s with %s/%s via %s from the current directory.", conversationID, tool, name, route)
+	switch record {
+	case constants.RunConversationRecordPresent:
+		reportf("The destination history has a record of this conversation.")
+	case constants.RunConversationRecordAbsent:
+		reportf("The destination history has no record of this conversation.")
+	default:
+		reportf("Could not check the destination history for this conversation.")
+	}
 	return constants.ExitOK
 }
 

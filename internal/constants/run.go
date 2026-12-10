@@ -13,6 +13,15 @@ const (
 	RunConnectionShared        = "shared"
 	RunConnectionDirect        = "direct"
 
+	// The saved history a resume preview checks (docs/CLI.md § Resume a
+	// conversation under another account).
+	RunConversationStoreShared  = "shared"
+	RunConversationStoreAccount = "account"
+
+	RunConversationRecordPresent = "present"
+	RunConversationRecordAbsent  = "absent"
+	RunConversationRecordUnknown = "unknown"
+
 	RunReasonCodexVersionTooOld         = "codex_version_too_old"
 	RunReasonCodexVersionUnknown        = "codex_version_unknown"
 	RunReasonUnsupportedOption          = "unsupported_option"

@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -77,6 +78,14 @@ func ProjectDirName(physicalCwd string) string {
 		return name
 	}
 	return name[:maxProjectDirNameLen] + "-" + hashSuffix(javaHash(units))
+}
+
+// SessionRecordPath is where claude saves the transcript of session id for the
+// project directory name project, under the config dir history. The resume
+// preview only tests that this path exists (docs/SECURITY.md § Resume record
+// lookup).
+func SessionRecordPath(history, project, id string) string {
+	return filepath.Join(history, "projects", project, id+".jsonl")
 }
 
 func isASCIIAlnum(c byte) bool {

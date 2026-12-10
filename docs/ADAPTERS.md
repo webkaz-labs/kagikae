@@ -1813,7 +1813,9 @@ The launcher links existing `settings.json`,
 Claude home, subject to `shared_denylist_extra`. A regular local override
 takes precedence. If Claude replaces a file link with a local file, subsequent
 runs keep that override. Kae prepares `projects/` when it is absent so
-new saved sessions use the shared directory. The launcher is for subscription
+new saved sessions use the shared directory. The resume preview tests only
+whether `projects/<project>/<session-uuid>.jsonl` exists in the history the
+launch would read ([SECURITY.md](SECURITY.md) § Resume record lookup). The launcher is for subscription
 login and checks the environment and local settings for known authentication
 overrides. A `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry, including an empty value,
 in the `env` of the configuration directory's `settings.json` is refused because
@@ -1877,7 +1879,9 @@ the private login does not reapply the capture on the next run. The launcher
 links `config.toml`, `AGENTS.md`, `AGENTS.override.md`, `sessions`,
 `archived_sessions`, `skills`, `rules`, and `prompts` when supported by the
 effective configuration and the shared denylist. The local Codex home and
-the private home each maintain their own session indexes. The shared
+the private home each maintain their own session indexes. The resume preview
+matches the file name `sessions/<year>/<month>/<day>/rollout-*-<thread-uuid>.jsonl`
+in the history the launch would read without opening the rollout. The shared
 instruction sources support the symlink exception in [CLI.md](CLI.md)
 § kae run Semantics.
 A new launch records the resolved shared source in the private store for

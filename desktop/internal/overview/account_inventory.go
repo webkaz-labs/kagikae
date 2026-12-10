@@ -163,17 +163,12 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 		}
 		// The watch is the only quota reconciler while it collects.
 		if a.watchOwnsRefresh() {
-			read := &a.accountInventory
-			// A confirming listing asks for the held rows only when it agrees
-			// with the watch report it confirms; a persistent difference, a
-			// read in progress or an earlier request does not ask again, so
-			// the refreshes cannot loop.
-			sharedTrial := a.sharedCodexTrial()
-			confirmsWatch := read.conflictingWatch != nil &&
-				!a.watchInventoryDiffers(result.accounts, result.isolatedSelections, read.conflictingWatch.accounts, read.conflictingWatch.isolatedSelections, sharedTrial) &&
-				!a.watchInventoryDiffers(read.conflictingWatch.accounts, read.conflictingWatch.isolatedSelections, result.accounts, result.isolatedSelections, sharedTrial)
+			// Held rows ask the watch once until its next snapshot, and not
+			// during another read. A conflicting snapshot keeps the prior
+			// inventory rows without holds, so a confirming listing that
+			// still differs from the watch holds nothing and cannot loop.
 			heldTools := a.applyWatchOwnedQuota(result.accounts)
-			refreshWatch = len(heldTools) > 0 && (!read.watchConflict || confirmsWatch) && !a.loading && !a.watchHoldRefresh
+			refreshWatch = len(heldTools) > 0 && !a.loading && !a.watchHoldRefresh
 			// The shared Claude reading belongs to the Claude rows; a held
 			// Claude row shows the listing's reading with it.
 			if a.sharedClaudeUsage != nil && a.sharedClaudeUsage.fromWatch && !heldTools["claude"] {
@@ -347,7 +342,7 @@ func unchangedWatchSelections(before, after []Account) map[string]bool {
 		if !matching {
 			unchanged[tool] = (undecidedSelection(before, tool) && undecidedSelection(after, tool) ||
 				knownUnselectedTool(before, tool) && knownUnselectedTool(after, tool)) &&
-				(!reportsActivity(before, tool) || !reportsActivity(after, tool) || sameToolActivity(before, after, tool))
+				sameToolActivity(before, after, tool)
 		}
 	}
 	return unchanged
@@ -369,12 +364,6 @@ func undecidedSelection(rows []Account, tool string) bool {
 	return found
 }
 
-// reportsActivity reports that every row of the tool comes with a selection
-// report; without one the watch does not report which row is active.
-func reportsActivity(rows []Account, tool string) bool {
-	return !slices.ContainsFunc(rows, func(row Account) bool { return row.Tool == tool && row.cliSelection == nil })
-}
-
 func sameToolActivity(before, after []Account, tool string) bool {
 	active := func(rows []Account) map[string]bool {
 		byName := map[string]bool{}
@@ -392,8 +381,7 @@ func sameToolActivity(before, after []Account, tool string) bool {
 // the inventory row: the same registration, selection, active state, saved
 // credential, re-login deadline and shared-config login.
 func watchQuotaCompatible(inventory, watch Account, unchangedSelection map[string]bool) bool {
-	sameActivity := inventory.cliSelection == nil || watch.cliSelection == nil || inventory.Active == watch.Active
-	return unchangedSelection[inventory.Tool] && sameActivity && sameAccountRegistration(inventory, watch) &&
+	return unchangedSelection[inventory.Tool] && inventory.Active == watch.Active && sameAccountRegistration(inventory, watch) &&
 		inventory.Credential == watch.Credential && inventory.ReloginBy.Equal(watch.ReloginBy) &&
 		inventory.SharedConfigLoginAt.Equal(watch.SharedConfigLoginAt) && watch.QuotaState != "credential_changed"
 }

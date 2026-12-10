@@ -919,7 +919,11 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 				}, usage(30, testNow.Add(-2*time.Minute)), tc.editListing)},
 			}
 			if tc.noSelection {
-				delete(listingFields, "global_selection")
+				// The listing reports an unknown selection with no active row.
+				listingFields["global_selection"] = []globalSelection{{Tool: "claude", Mode: "unknown"}}
+				for _, account := range listingFields["accounts"].([]any) {
+					account.(map[string]any)["active"] = false
+				}
 			}
 			listing := marshal(listingFields)
 			read, err := decodeQuota(cliJSON(t, snapshot()))
@@ -973,11 +977,8 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 				return
 			}
 			// A later listing before any snapshot, after the request ended,
-			// and a listing that confirms a conflicting report do not ask again.
+			// does not ask again.
 			a.failWatchRefresh()
-			applyListing()
-			a.accountInventory.watchConflict = true
-			a.watchHoldRefresh = false
 			applyListing()
 			if process.refreshes != 1 || !a.awaitingWatchQuota(a.Accounts[0]) {
 				t.Fatalf("repeated listings requested %d refreshes, held %v", process.refreshes, a.awaitingWatchQuota(a.Accounts[0]))
@@ -1007,15 +1008,16 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 }
 
 // A terminal switch that the watch reports before a listing conflicts with
-// the inventory. The confirming listing that agrees with that report holds
-// the switched rows and asks the watch once; one that still differs does not.
-func TestAccountInventoryConfirmingSwitchRequestsOneRefresh(t *testing.T) {
+// the inventory. The listing that follows holds the switched rows and asks the
+// watch once, whether it confirms the watch or names yet another account;
+// later listings ask nothing until a snapshot, which clears the hold.
+func TestAccountInventorySwitchSeenFirstByWatchRequestsOneRefresh(t *testing.T) {
 	generation := testNow.Add(-time.Hour).UTC().Format(time.RFC3339Nano)
 	reading := fmt.Sprintf(`{"source":"cache","observed_at":%q,"windows":[{"id":"five_hour","minutes":300,"used_percent":40,"resets_at":%q}],"observation":{"delivery":"cache_replay","time_basis":"unknown"}}`,
 		testNow.Add(-time.Minute).UTC().Format(time.RFC3339), testNow.Add(time.Hour).UTC().Format(time.RFC3339))
 	rows := func(selected string, watch bool) []any {
 		var out []any
-		for _, name := range []string{"main", "side"} {
+		for _, name := range []string{"main", "side", "alt"} {
 			row := map[string]any{"tool": "claude", "account": name, "active": name == selected, "credential": "ok", "quota_generation": generation, "usage": json.RawMessage(reading)}
 			if watch {
 				row["state"], row["forecasts"] = "sampled", []any{}
@@ -1052,37 +1054,47 @@ func TestAccountInventoryConfirmingSwitchRequestsOneRefresh(t *testing.T) {
 		}
 		return result
 	}
-	for _, tc := range []struct {
-		name, confirmed string
-		refreshes       int
-	}{
-		{name: "listing confirms the switch", confirmed: "side", refreshes: 1},
-		{name: "listing still differs", confirmed: "main"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, listed := range []string{"side", "alt"} {
+		t.Run("listing selects "+listed, func(t *testing.T) {
 			a := testApp()
 			a.Now = func() time.Time { return testNow }
 			process := &refreshableFakeWatch{fakeWatch: newFakeWatch()}
 			a.Collector = &Collector{enabled: true, process: process}
 			a.collectionState = "collecting"
+			held := func() int {
+				count := 0
+				for _, row := range a.Accounts {
+					if a.awaitingWatchQuota(row) {
+						count++
+					}
+				}
+				return count
+			}
 			a.applyQuota(snapshot("main"))
 			a.applyAccountInventory(listing("main"), testNow)
 			a.applyQuota(snapshot("side"))
 			if !a.accountInventory.watchConflict {
 				t.Fatal("the switch seen first by the watch did not conflict with the inventory")
 			}
-			a.applyAccountInventory(listing(tc.confirmed), testNow)
-			if process.refreshes != tc.refreshes {
-				t.Fatalf("watch refreshes = %d, want %d", process.refreshes, tc.refreshes)
+			a.applyAccountInventory(listing(listed), testNow)
+			if held() == 0 || process.refreshes != 1 {
+				t.Fatalf("held %d rows with %d refreshes, want held rows and one refresh", held(), process.refreshes)
 			}
-			if tc.refreshes == 0 {
-				return
-			}
-			// Repeated confirmations before a snapshot do not ask again.
+			// Later listings before a snapshot do not ask again.
 			a.failWatchRefresh()
-			a.applyAccountInventory(listing(tc.confirmed), testNow)
+			a.applyAccountInventory(listing(listed), testNow)
 			if process.refreshes != 1 {
-				t.Fatalf("repeated confirmation requested %d refreshes", process.refreshes)
+				t.Fatalf("a repeated listing requested %d refreshes", process.refreshes)
+			}
+			// The snapshot clears the hold; a remaining conflict is confirmed
+			// by a listing that holds nothing and asks nothing.
+			a.applyQuota(snapshot("side"))
+			if held() != 0 {
+				t.Fatalf("the snapshot left %d rows held", held())
+			}
+			a.applyAccountInventory(listing(listed), testNow)
+			if held() != 0 || process.refreshes != 1 {
+				t.Fatalf("after the snapshot: held %d rows with %d refreshes", held(), process.refreshes)
 			}
 		})
 	}

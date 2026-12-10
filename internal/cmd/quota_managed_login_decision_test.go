@@ -258,10 +258,10 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 	// one in place.
 	other := capture
 	other.Tool = constants.ToolCodex
-	if got := collector.observeClaudeLogin(ctx, app, other, now, false); got != nil {
+	if got := collector.claudeLogins.observe(ctx, app, other, now, false); got != nil {
 		t.Fatalf("a Codex account got a Claude login observation: %+v", got)
 	}
-	if got := collector.observeClaudeLogin(ctx, app, capture, now, true); *probes != 6 || got == nil || !got.LatestExpiresAt.Equal(second) {
+	if got := collector.claudeLogins.observe(ctx, app, capture, now, true); *probes != 6 || got == nil || !got.LatestExpiresAt.Equal(second) {
 		t.Fatalf("check after a same-name Codex account read %d times: %+v", *probes, got)
 	}
 

@@ -210,6 +210,33 @@ type claudeLoginCheck struct {
 	observation claudeLoginObservation
 }
 
+// claudeLoginChecks keeps a watch's last verified managed-login check per
+// account. A gaps-only tick or a refresh passes reuse to take that check while
+// its receipt and binding are unchanged; a scheduled tick reads the login
+// metadata again.
+type claudeLoginChecks struct {
+	byAccount map[toolAccount]claudeLoginCheck
+}
+
+// observe checks acc's managed login and keeps the check when it is verified.
+func (checks *claudeLoginChecks) observe(ctx context.Context, app *App, acc account.Account, now time.Time, reuse bool) *claudeLoginObservation {
+	key := toolAccount{acc.Tool, acc.Name}
+	var prior *claudeLoginCheck
+	if previous, ok := checks.byAccount[key]; ok && reuse {
+		prior = &previous
+	}
+	observation, check := app.checkClaudeLoginObservation(ctx, acc, now, prior)
+	if check == nil {
+		delete(checks.byAccount, key)
+		return observation
+	}
+	if checks.byAccount == nil {
+		checks.byAccount = make(map[toolAccount]claudeLoginCheck)
+	}
+	checks.byAccount[key] = *check
+	return observation
+}
+
 // checkClaudeLoginObservation reads the selected managed login's observation.
 // With prior, it skips the login metadata lookup and returns prior's
 // observation when the stored receipt and its owner are those prior verified.

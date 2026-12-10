@@ -77,9 +77,9 @@ func (c *quotaCollector) observeLaunchRequestScope(key toolAccount, generation s
 // recordLaunchManagedLogin keeps the observation of the managed login that
 // decides a managed_login row's launch candidate. It reuses an observation
 // already read for the report and copies it, so later report projections of
-// that observation do not change the decision. Otherwise reuse lets the watch
-// take the previous tick's check (observeClaudeLogin).
-func (c *quotaCollector) recordLaunchManagedLogin(ctx context.Context, app *App, report *quotaSnapshot, row *quotaAccount, acc account.Account, reuse bool) {
+// that observation do not change the decision. Otherwise a watch passes its
+// checks, and reuse lets it take the previous tick's check.
+func (app *App) recordLaunchManagedLogin(ctx context.Context, report *quotaSnapshot, row *quotaAccount, acc account.Account, checks *claudeLoginChecks, reuse bool) {
 	isolated, known := report.isolatedSelections()
 	if row.launchEvidence == nil || !known ||
 		reloginWarningStore(row.Tool, row.Account, row.SharedConfigLoginAt, isolated) != constants.ReloginWarningStoreManaged {
@@ -87,38 +87,17 @@ func (c *quotaCollector) recordLaunchManagedLogin(ctx context.Context, app *App,
 	}
 	now := report.ObservedAt
 	observation := row.SharedLoginObservation
-	if observation == nil {
-		observation = c.observeClaudeLogin(ctx, app, acc, now, reuse)
+	switch {
+	case observation != nil:
+	case checks != nil:
+		observation = checks.observe(ctx, app, acc, now, reuse)
+	default:
+		observation = app.readClaudeLoginObservation(ctx, acc, now)
 	}
 	if observation != nil {
 		copied := *observation
 		row.launchEvidence.managedLogin = &copied
 	}
-}
-
-// observeClaudeLogin checks an account's managed login and keeps the verified
-// check for the watch's next tick. A gaps-only tick or a refresh passes reuse
-// to take that check while its receipt and binding are unchanged; a scheduled
-// tick reads the login metadata again. A nil collector always reads.
-func (c *quotaCollector) observeClaudeLogin(ctx context.Context, app *App, acc account.Account, now time.Time, reuse bool) *claudeLoginObservation {
-	if c == nil {
-		return app.readClaudeLoginObservation(ctx, acc, now)
-	}
-	key := toolAccount{acc.Tool, acc.Name}
-	var prior *claudeLoginCheck
-	if previous, ok := c.claudeLoginChecks[key]; ok && reuse {
-		prior = &previous
-	}
-	observation, check := app.checkClaudeLoginObservation(ctx, acc, now, prior)
-	if check == nil {
-		delete(c.claudeLoginChecks, key)
-		return observation
-	}
-	if c.claudeLoginChecks == nil {
-		c.claudeLoginChecks = make(map[toolAccount]claudeLoginCheck)
-	}
-	c.claudeLoginChecks[key] = *check
-	return observation
 }
 
 func (c *quotaCollector) projectLaunchCandidates(report *quotaSnapshot, now time.Time) {

@@ -141,9 +141,7 @@ type quotaCollector struct {
 	replayManagedCodex     bool
 	managedCodexReadings   map[string]managedCodexQuotaReading
 	launchRejections       map[toolAccount]quotaLaunchRejection
-	// claudeLoginChecks keeps each account's last verified managed-login
-	// check for observeClaudeLogin.
-	claudeLoginChecks      map[toolAccount]claudeLoginCheck
+	claudeLogins           claudeLoginChecks
 	readLiveQuota          func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
 	readManagedCodexQuota  func(context.Context, *state.State, account.Account, bool) ([]byte, bool)
 	sharedCodexAccount     string
@@ -1069,9 +1067,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		row := &report.Accounts[i]
 		row.SharedConfigLoginAt = c.app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
 		if c.reportClaudeDeadline && !gapsOnly {
-			row.SharedLoginObservation = c.observeClaudeLogin(observationCtx, c.app, acc, report.ObservedAt, false)
+			row.SharedLoginObservation = c.claudeLogins.observe(observationCtx, c.app, acc, report.ObservedAt, false)
 		}
-		c.recordLaunchManagedLogin(observationCtx, c.app, &report, row, acc, gapsOnly)
+		c.app.recordLaunchManagedLogin(observationCtx, &report, row, acc, &c.claudeLogins, gapsOnly)
 	}
 	return report, samples, ctx.Err()
 }
@@ -1442,12 +1440,16 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		collector.discardAbsentQuotaContinuity(present)
 		collector.retained = next
 	}
+	var checks *claudeLoginChecks
+	if collector != nil {
+		checks = &collector.claudeLogins
+	}
 	observationCtx, cancelObservation := context.WithTimeout(ctx, app.residentProbeLimit())
 	defer cancelObservation()
 	for i, acc := range captured {
 		row := &report.Accounts[i]
 		row.SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
-		collector.recordLaunchManagedLogin(observationCtx, app, &report, row, acc, true)
+		app.recordLaunchManagedLogin(observationCtx, &report, row, acc, checks, true)
 	}
 	return report, ctx.Err()
 }

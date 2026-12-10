@@ -1629,7 +1629,8 @@ on 2026-12-10 and is limited to path existence:
   (`account`); a denied item (`shared_denylist_extra`) leaves no history,
   because the launch removes an earlier link; otherwise the launch links the
   real tool home's history (`shared`), creating it empty when it is missing.
-  A Claude source inside kae's data is never linked. Codex refuses a link that
+  A Claude source inside kae's data is never linked, so the account's own home
+  is written (`account`). Codex refuses a link that
   points anywhere but the shared source, and a shared history that is not a
   directory, which give `unknown`.
 - Choosing it reads kae's own Claude login selector under the account's home,

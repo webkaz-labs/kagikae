@@ -311,11 +311,11 @@ scopes. Retain saved captures for recovery.
 
 **承認（2026-12-11）:** 収束の前提（本番の Keychain 項目を確認なしで読めること、更新しても user と組織が変わらないこと、使うたびの結び付き、Pin と `use -i` の lease）を実機で確かめたら、すぐに収束を実装し、中核の作業として扱う。到達形は全起動が管理ログインを参照で使う形で、single-use の rotation で logout になるため保存済みのログインを写す形は採らない。
 
-**承認（2026-12-11）:** 管理ログインの持ち主確認は `/usr/bin/security` 経由の読み取りを認め、人が起動するときと watch・定期の確認の両方で使う。読み取りには時間の上限を設け、ダイアログ・timeout・失敗は unverified として判定を進めない（[SECURITY.md](SECURITY.md) § Unattended Keychain reads の silent reader 必須を、この読み取りについて変える）。
+**承認（2026-12-11）:** 管理ログインの持ち主確認は `/usr/bin/security` 経由の読み取りを認め、人が起動するときと watch・定期の確認の両方で使う。読み取りには時間の上限を設け、ダイアログ・timeout・失敗は unverified として判定を進めない。この読み取りについて、[SECURITY.md](SECURITY.md) § Unattended Keychain reads と [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Exact Keychain address for an unattended read が定める in-process の silent reader だけを使う境界を変える。
 
 **承認（2026-12-11）:** kae を経ない素の `claude` も収束の対象にする。別アカウントへの `/login` による差し替わりは防がず、次の kae の起動が上の持ち主確認で検知して知らせる。
 
-**承認（2026-12-11）:** `kae use` と `kae run -s` の到達形は、Claude の設定の env で `CLAUDE_SECURESTORAGE_CONFIG_DIR` を管理ログインに向ける参照の形を実機で試してから決める。`run -s` は既存の shared-config 起動へ回す案を比べる。
+**承認（2026-12-11）:** `kae use` と `kae run -s` の到達形は、Claude の設定の env で `CLAUDE_SECURESTORAGE_CONFIG_DIR` を管理ログインに向ける参照の形を実機で試してから決める。
 
 The live procedures for these premises are in
 [ACCEPTANCE.md](ACCEPTANCE.md#per-account-credential-store-convergence--live-premises).
@@ -324,8 +324,7 @@ login stops at launch and names `kae relogin claude <account> --scope shared-con
 kae does not fall back to a saved login. An existing binding that still exports
 the legacy per-account store keeps its fragment unchanged, and `kae doctor`
 reports it. After convergence every route of one account reads one login, so
-that login's sign-in deadline ends all of them at the same time. Report that
-single deadline wherever kae shows the account's launches.
+that login's sign-in deadline ends all of them at the same time.
 
 The acceptance includes the case that a Claude account's saved login has
 expired while its selected managed login remains valid, as observed on

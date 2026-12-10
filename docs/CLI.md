@@ -693,6 +693,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   exit `10`) when the `settings.json` in the launch's configuration directory
   sets `CLAUDE_SECURESTORAGE_CONFIG_DIR` in `env`, including an empty value.
   Claude applies that setting over the launcher's credential directory.
+  `run -i` checks it before preparing the account store. Claude arguments
+  after `--` on `run -i`, such as `--settings`, stay under the caller's
+  control and are not checked.
   Same-account launches can overlap when they
   can reuse prepared homes with a verified login that matches or supersedes
   the saved snapshot. If preparation is needed during another

@@ -254,27 +254,40 @@ func codexResidents(t *testing.T, out string) map[string][]residentEntry {
 	return byTool
 }
 
-// wantCodexAdoption requires the JSON report's codex result to say that open
-// sessions' adoption is unverified when the switch applied, whatever the daemon's
-// outcome, and to leave it out of a preview (docs/CLI.md, the switch report).
+// wantCodexAdoption requires the JSON report's codex result to carry
+// session_adoption "unverified" when the switch applied, whatever the daemon's
+// outcome, and to have no session_adoption key at all in a preview, not even an
+// empty one (docs/CLI.md, the switch report).
 func wantCodexAdoption(t *testing.T, stdout string, applied bool) {
 	t.Helper()
-	var report switchReport
+	var report struct {
+		Results []map[string]json.RawMessage `json:"results"`
+	}
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 		t.Fatalf("invalid report: %v: %s", err, stdout)
 	}
-	want := ""
-	if applied {
-		want = constants.SwitchSessionAdoptionUnverified
-	}
 	for _, result := range report.Results {
-		if result.Tool == constants.ToolCodex {
-			if result.Applied != applied || result.SessionAdoption != want {
-				t.Errorf("codex applied=%v session_adoption=%q, want applied=%v %q: %s",
-					result.Applied, result.SessionAdoption, applied, want, stdout)
-			}
-			return
+		var tool string
+		if json.Unmarshal(result["tool"], &tool) != nil || tool != constants.ToolCodex {
+			continue
 		}
+		var gotApplied bool
+		if err := json.Unmarshal(result["applied"], &gotApplied); err != nil || gotApplied != applied {
+			t.Errorf("codex applied = %s, want %v: %s", result["applied"], applied, stdout)
+		}
+		raw, present := result["session_adoption"]
+		var adoption string
+		if present && json.Unmarshal(raw, &adoption) != nil {
+			t.Errorf("codex session_adoption = %s, not a string: %s", raw, stdout)
+		}
+		if applied && adoption != constants.SwitchSessionAdoptionUnverified {
+			t.Errorf("codex session_adoption = %q (present %v), want %q: %s",
+				adoption, present, constants.SwitchSessionAdoptionUnverified, stdout)
+		}
+		if !applied && present {
+			t.Errorf("a preview carries session_adoption %s: %s", raw, stdout)
+		}
+		return
 	}
 	t.Errorf("no codex result: %s", stdout)
 }

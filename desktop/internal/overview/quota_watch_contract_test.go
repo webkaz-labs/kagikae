@@ -35,11 +35,21 @@ type watchContractAdvice struct {
 	validUntil       time.Time
 }
 
+// watchContractHistory is the latest overview segment for one window.
+type watchContractHistory struct {
+	id     string
+	points int
+	at     time.Time
+	used   float64
+}
+
 type watchContractRow struct {
 	tool, name, state    string
+	active               bool
 	windows              []watchContractWindow
 	observedAt, response time.Time
 	forecasts            []watchContractForecast
+	history              []watchContractHistory
 	current, past        []string
 	menu                 [2]MenuBarQuotaGauge
 	omitted              [2]bool
@@ -58,7 +68,12 @@ func TestQuotaWatchContractMatchesCLI(t *testing.T) {
 	if len(lines) != ticks+1 {
 		t.Fatalf("contract fixture lost its cases: %d lines, want a baseline and %d complete snapshots", len(lines), ticks)
 	}
-	start := time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
+	// The CLI test fixes its clock through testApp; the baseline carries it.
+	baseline, err := decodeQuota(lines[0])
+	if err != nil {
+		t.Fatalf("native rejected the CLI baseline: %v", err)
+	}
+	start := baseline.ObservedAt
 	at := func(k int) time.Time { return start.Add(time.Duration(k) * 10 * time.Minute) }
 	claudeShort, claudeWeek := start.Add(3*time.Hour), start.Add(50*time.Hour)
 	codexWeek, codexShort, codexNextShort := start.Add(100*time.Hour), start.Add(15*time.Minute), start.Add(5*time.Hour+15*time.Minute)
@@ -75,11 +90,12 @@ func TestQuotaWatchContractMatchesCLI(t *testing.T) {
 		rows := []watchContractRow{
 			{tool: "claude", name: "alt", state: "unavailable", rowReason: "quotaRowUnavailable", advice: watchContractAdvice{reason: "unavailable"}},
 			{
-				tool: "claude", name: "main", state: "sampled", observedAt: at(k), response: at(k),
+				tool: "claude", name: "main", active: true, state: "sampled", observedAt: at(k), response: at(k),
 				windows:   []watchContractWindow{{"five_hour", 10 + 4*f, claudeShort}, {"seven_day", 30 + f, claudeWeek}},
 				forecasts: mainForecasts, current: both,
-				menu:   [2]MenuBarQuotaGauge{{true, 10 + 4*f}, {true, 30 + f}},
-				advice: watchContractAdvice{eligible: true, reason: "selected", limiting: "seven_day", required: both, minRemaining: 70 - f, validUntil: at(k + 1)},
+				history: []watchContractHistory{{"five_hour", k + 1, at(k), 10 + 4*f}, {"seven_day", k + 1, at(k), 30 + f}},
+				menu:    [2]MenuBarQuotaGauge{{true, 10 + 4*f}, {true, 30 + f}},
+				advice:  watchContractAdvice{eligible: true, reason: "selected", limiting: "seven_day", required: both, minRemaining: 70 - f, validUntil: at(k + 1)},
 			},
 		}
 		side := watchContractRow{tool: "claude", name: "side", current: both}
@@ -88,21 +104,25 @@ func TestQuotaWatchContractMatchesCLI(t *testing.T) {
 			side.state, side.observedAt, side.response = "sampled", at(k), at(k)
 			side.windows = []watchContractWindow{{"five_hour", 40 + 2*f, claudeShort}, {"seven_day", 60 + f, claudeWeek}}
 			side.forecasts = []watchContractForecast{{id: "five_hour", state: "insufficient_history"}, {id: "seven_day", state: "insufficient_history"}}
+			// The thirty-minute gap after the failures starts a new segment.
+			side.history = []watchContractHistory{{"five_hour", 1, at(k), 40 + 2*f}, {"seven_day", 1, at(k), 60 + f}}
 			side.menu = [2]MenuBarQuotaGauge{{true, 40 + 2*f}, {true, 60 + f}}
 			side.advice = watchContractAdvice{eligible: true, reason: "lower_headroom", limiting: "seven_day", required: both, minRemaining: 40 - f, validUntil: at(k + 1)}
 		default:
 			// The failed request keeps the first response at its original time.
 			side.state, side.observedAt = "request_failed", at(0)
 			side.windows = []watchContractWindow{{"five_hour", 40, claudeShort}, {"seven_day", 60, claudeWeek}}
+			side.history = []watchContractHistory{{"five_hour", 1, at(0), 40}, {"seven_day", 1, at(0), 60}}
 			side.menu = [2]MenuBarQuotaGauge{{true, 40}, {true, 60}}
 			side.previous, side.stale, side.rowReason = true, true, "quotaRowFailed"
 			side.advice = watchContractAdvice{reason: "stale"}
 		}
 		rows = append(rows, side)
 		codexMain := watchContractRow{
-			tool: "codex", name: "main", state: "sampled", observedAt: at(k), response: at(k),
+			tool: "codex", name: "main", active: true, state: "sampled", observedAt: at(k), response: at(k),
 			windows: []watchContractWindow{{"seven_day", 25 + f, codexWeek}}, current: weekly,
-			menu: [2]MenuBarQuotaGauge{{}, {true, 25 + f}}, omitted: [2]bool{true, false},
+			history: []watchContractHistory{{"seven_day", k + 1, at(k), 25 + f}},
+			menu:    [2]MenuBarQuotaGauge{{}, {true, 25 + f}}, omitted: [2]bool{true, false},
 			forecasts: [][]watchContractForecast{
 				{{id: "seven_day", state: "insufficient_history"}},
 				{{id: "seven_day", state: "insufficient_history", roughLimit: at(1).Add(740 * time.Minute), roughReset: codexWeek, trend: 2}},
@@ -116,6 +136,7 @@ func TestQuotaWatchContractMatchesCLI(t *testing.T) {
 		case 0, 1:
 			codexSide.state, codexSide.observedAt, codexSide.response, codexSide.current = "sampled", at(k), at(k), both
 			codexSide.windows = []watchContractWindow{{"five_hour", 50 + f, codexShort}, {"seven_day", 20 + f, codexWeek}}
+			codexSide.history = []watchContractHistory{{"five_hour", k + 1, at(k), 50 + f}, {"seven_day", k + 1, at(k), 20 + f}}
 			codexSide.menu = [2]MenuBarQuotaGauge{{true, 50 + f}, {true, 20 + f}}
 			codexSide.forecasts = []watchContractForecast{{id: "five_hour", state: "insufficient_history"}, {id: "seven_day", state: "insufficient_history"}}
 			codexSide.advice = watchContractAdvice{eligible: true, reason: "lower_headroom", limiting: "five_hour", required: both, minRemaining: 50 - f, validUntil: at(k + 1)}
@@ -127,12 +148,16 @@ func TestQuotaWatchContractMatchesCLI(t *testing.T) {
 			// The retained five-hour window reset between the response and this snapshot.
 			codexSide.state, codexSide.observedAt, codexSide.current, codexSide.past = "request_failed", at(1), weekly, []string{"five_hour"}
 			codexSide.windows = []watchContractWindow{{"five_hour", 51, codexShort}, {"seven_day", 21, codexWeek}}
+			codexSide.history = []watchContractHistory{{"five_hour", 2, at(1), 51}, {"seven_day", 2, at(1), 21}}
 			codexSide.menu = [2]MenuBarQuotaGauge{{}, {true, 21}}
 			codexSide.previous, codexSide.stale, codexSide.rowReason = true, true, "quotaRowFailed"
 			codexSide.advice = watchContractAdvice{reason: "stale"}
 		case 3:
 			codexSide.state, codexSide.observedAt, codexSide.response, codexSide.current = "sampled", at(3), at(3), both
 			codexSide.windows = []watchContractWindow{{"five_hour", 3, codexNextShort}, {"seven_day", 22, codexWeek}}
+			// The new five-hour window starts its own segment; the weekly one
+			// continues across the twenty-minute gap.
+			codexSide.history = []watchContractHistory{{"five_hour", 1, at(3), 3}, {"seven_day", 3, at(3), 22}}
 			codexSide.menu = [2]MenuBarQuotaGauge{{true, 3}, {true, 22}}
 			codexSide.forecasts = []watchContractForecast{{id: "five_hour", state: "reset_continuity_unknown"}, {id: "seven_day", state: "insufficient_history", roughLimit: at(3).Add(1170 * time.Minute), roughReset: codexWeek, trend: 3}}
 			codexSide.advice = watchContractAdvice{eligible: true, reason: "selected", limiting: "seven_day", required: both, minRemaining: 78, validUntil: at(4)}
@@ -168,7 +193,7 @@ func TestQuotaWatchContractMatchesCLI(t *testing.T) {
 			t.Fatalf("snapshot %d: %d rows, want %d", k, len(a.Accounts), len(want))
 		}
 		for j, w := range want {
-			checkWatchContractRow(t, a, a.Accounts[j], w, k, now)
+			checkWatchContractRow(t, a, a.Accounts[j], w, k, now, start)
 		}
 	}
 }
@@ -190,15 +215,15 @@ func checkWatchContractBaseline(t *testing.T, a *App, snapshot quotaSnapshot, st
 	}
 }
 
-func checkWatchContractRow(t *testing.T, a *App, row Account, w watchContractRow, k int, now time.Time) {
+func checkWatchContractRow(t *testing.T, a *App, row Account, w watchContractRow, k int, now, start time.Time) {
 	t.Helper()
 	name := w.tool + "/" + w.name
 	fail := func(format string, args ...any) {
 		t.Helper()
 		t.Fatalf("snapshot %d %s: "+format, append([]any{k, name}, args...)...)
 	}
-	if row.key() != name || row.QuotaState != w.state || !row.QuotaGeneration.Equal(time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)) {
-		fail("row %s state=%q generation=%v, want state %q", row.key(), row.QuotaState, row.QuotaGeneration, w.state)
+	if row.key() != name || row.Active != w.active || row.QuotaState != w.state || !row.QuotaGeneration.Equal(start) {
+		fail("row %s active=%t state=%q generation=%v, want active=%t state %q", row.key(), row.Active, row.QuotaState, row.QuotaGeneration, w.active, w.state)
 	}
 	if w.windows == nil {
 		if row.Usage != nil {
@@ -243,6 +268,20 @@ func checkWatchContractRow(t *testing.T, a *App, row Account, w watchContractRow
 			}
 		}
 	}
+	// The overview sparkline in the details reads the history segments.
+	history := row.QuotaHistory.through(now)
+	if len(row.QuotaHistory) != len(w.history) || len(history) != len(w.history) {
+		fail("overview history %+v (%d through now), want %+v", row.QuotaHistory, len(history), w.history)
+	}
+	for i, want := range w.history {
+		got := history[i]
+		if got.ID != want.id || len(got.Trend) != want.points {
+			fail("overview history %d = %+v, want %+v", i, got, want)
+		}
+		if last := got.Trend[len(got.Trend)-1]; !last.at.Equal(want.at) || last.used != want.used {
+			fail("overview history %s ends at %v %g, want %v %g", want.id, last.at, last.used, want.at, want.used)
+		}
+	}
 	ids := func(windows []Window) []string {
 		var out []string
 		for _, x := range windows {
@@ -250,8 +289,19 @@ func checkWatchContractRow(t *testing.T, a *App, row Account, w watchContractRow
 		}
 		return out
 	}
-	if got := ids(currentWindows(row, now)); !slices.Equal(got, w.current) {
+	current := currentWindows(row, now)
+	if got := ids(current); !slices.Equal(got, w.current) {
 		fail("current windows %v, want %v", got, w.current)
+	}
+	// The detail chart shows the live trend only for a fresh response.
+	for _, window := range current {
+		points := 0
+		if i := slices.IndexFunc(w.forecasts, func(f watchContractForecast) bool { return f.id == window.ID }); i >= 0 {
+			points = w.forecasts[i].trend
+		}
+		if got := len(a.currentQuotaTrend(row, window, now)); got != points {
+			fail("live %s trend has %d points, want %d", window.ID, got, points)
+		}
 	}
 	if got := ids(pastWindows(row, now)); !slices.Equal(got, w.past) {
 		fail("elapsed windows %v, want %v", got, w.past)

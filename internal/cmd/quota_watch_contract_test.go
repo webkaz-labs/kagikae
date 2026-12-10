@@ -188,7 +188,10 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 		Phase      string    `json:"phase"`
 		ObservedAt time.Time `json:"observed_at"`
 		Accounts   []struct {
-			State string `json:"state"`
+			State        string `json:"state"`
+			QuotaHistory []struct {
+				Trend []json.RawMessage `json:"trend"`
+			} `json:"quota_history"`
 			Usage *struct {
 				Observation struct {
 					Delivery string `json:"delivery"`
@@ -226,6 +229,10 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 			if r.State == constants.QuotaUnavailable && u == nil {
 				found["unavailable without a reading"] = true
 			}
+			// h: the overview history carries a segment of several responses.
+			for _, segment := range r.QuotaHistory {
+				found["overview history"] = found["overview history"] || len(segment.Trend) > 1
+			}
 			// g: a retained window whose reset has passed.
 			if u != nil && slices.ContainsFunc(u.Windows, func(w window) bool { return !w.ResetsAt.After(snapshot.ObservedAt) }) {
 				found["elapsed window"] = true
@@ -244,7 +251,7 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 		}
 	}
 	var missing []string
-	for _, name := range []string{"failed request kept its reading", "unavailable without a reading", "elapsed window", "weekly-only launch candidate"} {
+	for _, name := range []string{"failed request kept its reading", "unavailable without a reading", "elapsed window", "weekly-only launch candidate", "overview history"} {
 		if !found[name] {
 			missing = append(missing, name)
 		}

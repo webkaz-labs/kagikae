@@ -3859,7 +3859,9 @@ Set `KAE_QUOTA_LAUNCH_CANDIDATES=1` on the regular
 Baseline snapshots, other watch modes and evaluations affected by a clock
 rollback omit it. This schema-version-1 projection uses the watch inventory
 and quota evidence already read for the snapshot. It adds no provider request
-or credential read.
+or credential read. For a `managed_login` row it checks the selected managed
+login's deadline observation (§ kae quota Semantics) when the snapshot has not
+already checked it; that check reads only local metadata of the login.
 
 - `evaluated_at` is the UTC time when the watch evaluates advice. `tools` is an
   array in canonical tool order for Claude and Codex registrations.

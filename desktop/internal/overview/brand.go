@@ -111,6 +111,11 @@ func writeQuotaGauge(svg *strings.Builder, y int, period MenuBarQuotaGauge, ink 
 	case used == 100:
 		fmt.Fprintf(svg, `<path d="M.5 .5l3 3m0-3-3 3" fill="none" stroke="%s" stroke-width="1.4"/>`, color)
 		trackStart = 6
+		if !remaining {
+			// Usage still reads as full: the bar runs from the cross to the track's end.
+			fmt.Fprintf(svg, `<rect x="%.2f" width="%.2f" height="4" rx="1" fill="%s"/>`, trackStart, quotaBarWidth-trackStart, color)
+			trackStart = quotaBarWidth
+		}
 	case fill == 0:
 		trackStart = 0
 	default:

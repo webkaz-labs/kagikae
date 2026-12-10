@@ -81,6 +81,37 @@ func TestMenuBarQuotaPNGUsedFill(t *testing.T) {
 	}
 }
 
+// An exhausted window keeps its cross in both modes; with Used its bar still
+// reaches the end of the track, while Remaining leaves the track empty.
+func TestMenuBarQuotaPNGExhaustedFill(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		remaining bool
+		full      bool
+	}{
+		{name: "used", full: true},
+		{name: "remaining", remaining: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bars := MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{Known: true, Used: 100}, {Known: true, Used: 27}}, Remaining: tc.remaining}
+			img := decodeQuotaIcon(t, false, bars, true, false)
+			if got := color.NRGBAModel.Convert(img.At(38, 8)); got != (color.NRGBA{R: 180, G: 63, B: 79, A: 255}) {
+				t.Fatalf("the exhaustion cross is missing or not red: %v", got)
+			}
+			// Row 7 lies inside the 4-point bar but above the 1-point track.
+			for x := 50; x < 86; x++ {
+				_, _, _, a := img.At(x, 7).RGBA()
+				if tc.full && a != 0xffff {
+					t.Fatalf("a used bar at 100%% should fill to the end of the track; gap at %d (alpha %d)", x, a)
+				}
+				if !tc.full && a != 0 {
+					t.Fatalf("a remaining bar at 0%% should leave the track empty; filled at %d (alpha %d)", x, a)
+				}
+			}
+		})
+	}
+}
+
 func TestMenuBarQuotaPNGLogoSeverity(t *testing.T) {
 	neutral := color.NRGBA{R: 39, G: 44, B: 56, A: 255}
 	orange := color.NRGBA{R: 139, G: 96, B: 21, A: 255}

@@ -3288,7 +3288,7 @@ object with `tool`, `evaluated_at`, `status` and `selected`. It considers only
 `available` rows with one of each required window, a future reset and positive
 remaining quota for every required window. It ranks accounts by their minimum
 remaining percentage across those windows, highest first, with account name
-breaking ties. On success, `status: "selected"` includes the
+breaking ties in ascending order. On success, `status: "selected"` includes the
 account row in `selected` and its `min_remaining_percent`. If there is no eligible
 account, the command exits 0 with `status: "no_eligible_account"` and
 `selected: null`. The result is a recommendation from recorded data and makes

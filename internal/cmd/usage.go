@@ -66,7 +66,7 @@ type usageView struct {
 	claudeDisplay         *claudeQuotaDisplay
 	statuslineLaterReset  bool
 	hasElapsedCodexWindow bool
-	elapsedCodexFiveHour  *usagelimit.Window
+	elapsedCodexFiveHour  bool
 	displayWindows        []usagelimit.Window
 }
 
@@ -80,6 +80,7 @@ func (v *usageView) retainElapsedCodexWindows(tool string, windows []usagelimit.
 	if tool != constants.ToolCodex || len(windows) <= len(v.Windows) {
 		return
 	}
+	v.elapsedCodexFiveHour = hasElapsedFiveHour(windows, now)
 	keepPast := os.Getenv(constants.QuotaPastWindowsEnv) == "1"
 	var elapsed []usagelimit.Window
 	for _, window := range windows {
@@ -90,12 +91,10 @@ func (v *usageView) retainElapsedCodexWindows(tool string, windows []usagelimit.
 		if named && window.Minutes == 0 || window.Minutes > 0 && window.Minutes <= int((1<<63-1)/time.Minute) &&
 			window.ID == usagelimit.IDForMinutes(window.Minutes) {
 			v.hasElapsedCodexWindow = true
-			if window.ID == constants.UsageWindowFiveHour {
-				v.elapsedCodexFiveHour = &window
+			if !keepPast {
+				return
 			}
-			if keepPast {
-				elapsed = append(elapsed, window)
-			}
+			elapsed = append(elapsed, window)
 		}
 	}
 	if len(elapsed) > 0 {
@@ -103,12 +102,11 @@ func (v *usageView) retainElapsedCodexWindows(tool string, windows []usagelimit.
 	}
 }
 
-// cacheWindows retains a reported five-hour period even after its reset.
-func (v usageView) cacheWindows() []usagelimit.Window {
-	if v.elapsedCodexFiveHour == nil {
-		return v.Windows
-	}
-	return append([]usagelimit.Window{*v.elapsedCodexFiveHour}, v.Windows...)
+func hasElapsedFiveHour(windows []usagelimit.Window, now time.Time) bool {
+	return slices.ContainsFunc(windows, func(window usagelimit.Window) bool {
+		return window.ID == constants.UsageWindowFiveHour && (window.Minutes == 0 || window.Minutes == 300) &&
+			usagelimit.ValidPercent(window.UsedPercent) && window.ResetElapsed(now)
+	})
 }
 
 func cachedUsageView(entry usageEntry, fresh []usagelimit.Window, now time.Time) usageView {
@@ -118,6 +116,7 @@ func cachedUsageView(entry usageEntry, fresh []usagelimit.Window, now time.Time)
 		RecordedAt: entry.codexRolloutRecordedAt(now), claudeProviderAt: entry.claudeProviderReceiptAt(now),
 	}
 	view.retainElapsedCodexWindows(entry.Tool, entry.Windows, now)
+	view.elapsedCodexFiveHour = view.elapsedCodexFiveHour || entry.Tool == constants.ToolCodex && entry.CodexFiveHourElapsed
 	return view
 }
 
@@ -327,6 +326,7 @@ type usageEntry struct {
 	ResponseAt            time.Time               `json:"response_at,omitzero"`
 	SnapshotAt            time.Time               `json:"snapshot_at,omitzero"`
 	Windows               []usagelimit.Window     `json:"windows"`
+	CodexFiveHourElapsed  bool                    `json:"codex_five_hour_elapsed,omitempty"`
 	ClaudeCaptureVerified bool                    `json:"claude_capture_verified,omitempty"`
 	ClaudePreviousPeriod  *claudePreviousReceipt  `json:"claude_previous_period,omitempty"`
 	ClaudePreviousPeriods []claudePreviousReceipt `json:"claude_previous_periods,omitempty"`
@@ -490,8 +490,9 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 				!snapshotAt.Before(view.ResponseAt) && !admissionEntry.claudeAcquisitionFrontier(acc.CapturedAt).After(view.ResponseAt)) {
 				entry := usageEntry{
 					Tool: key.tool, Account: key.account, Origin: constants.UsageOriginRemote,
-					ObservedAt: view.ObservedAt, CapturedAt: acc.CapturedAt, Windows: view.cacheWindows(),
-					providerResponse: true,
+					ObservedAt: view.ObservedAt, CapturedAt: acc.CapturedAt, Windows: view.Windows,
+					CodexFiveHourElapsed: view.elapsedCodexFiveHour,
+					providerResponse:     true,
 				}
 				if view.savedClaudeResponse {
 					entry.recordClaudeReceipt(view.ResponseAt, snapshotAt)

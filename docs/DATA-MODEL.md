@@ -565,7 +565,10 @@ out of view. Source path and mtime still identify the file for ownership checks.
 The remaining fields stay usable when the optional event time is missing or
 invalid.
 An outgoing Codex account can keep this source association alongside a newer
-provider reading. Its provider windows carry the provider time.
+provider reading. Its provider windows carry the provider time. A Codex
+provider entry can record `codex_five_hour_elapsed` when its response included a
+five-hour window that had already reset at receipt. Launch advice uses the flag
+to require a new observation. The flag leaves the acquisition cooldown intact.
 New Codex failures also carry `probe_captured_at`, including
 entries with no windows, to bind the attempt to the capture generation. Older
 markers retain their original cooldown. An unrelated rollout append preserves

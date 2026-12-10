@@ -725,6 +725,37 @@ func TestListingCodexGETUsesCurrentCaptureGeneration(t *testing.T) {
 	}
 }
 
+func TestListingCodexExpiredFiveHourKeepsQuotaCooldown(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+	now := app.Now().Add(time.Minute)
+	app.Now = func() time.Time { return now }
+	gets := 0
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		gets++
+		body := fmt.Sprintf(`{"rate_limit":{"primary_window":{"used_percent":100,"limit_window_seconds":18000,"reset_at":%d},"secondary_window":{"used_percent":20,"limit_window_seconds":604800,"reset_at":%d}}}`, now.Add(-time.Minute).Unix(), now.Add(24*time.Hour).Unix())
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	for range 2 {
+		if _, err := buildLsWithUsage(t.Context(), app, app.readState(), false, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if gets != 1 {
+		t.Fatalf("listings sent %d requests within one cooldown", gets)
+	}
+	list, err := app.listQuotaAccounts(t.Context(), constants.ToolCodex, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pick := list.pick(true)
+	if len(pick.Explanations) != 1 || pick.Explanations[0].Reason != constants.QuotaPickMissingRequiredWindow ||
+		pick.Explanations[0].LimitingWindow != constants.UsageWindowFiveHour {
+		t.Fatalf("candidate forgot a reported, elapsed short window: %+v", pick)
+	}
+}
+
 func TestCancelledListingCodexGETKeepsCooldown(t *testing.T) {
 	chdirTemp(t)
 	app := testApp(t, nil)

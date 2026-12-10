@@ -112,6 +112,6 @@ func (c *quotaCollector) probeListingCodexGET(ctx context.Context, backend secre
 		return usageView{}, started.UTC()
 	}
 	view := usageView{Source: constants.UsageSourceCache, ObservedAt: started.UTC(), Windows: windows, Delivery: constants.UsageDeliveryRemoteResponse, ResponseAt: received}
-	view.retainElapsedCodexWindows(acc.Tool, reading.Windows, received)
+	view.elapsedCodexFiveHour = hasElapsedFiveHour(reading.Windows, received)
 	return view, started.UTC()
 }

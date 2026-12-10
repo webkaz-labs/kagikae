@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -41,6 +42,9 @@ type quotaLaunchEvidence struct {
 	usage            usageView
 	acceptedResponse bool
 	rejectedRequest  bool
+	// managedLogin is the selected managed login's observation, read for a
+	// Claude row with a managed selection. It decides a managed_login row.
+	managedLogin *claudeLoginObservation
 	// ordinaryUsageDeniedAt is recomputed at each projection from the stored
 	// receipt and any newer receipt of this tick.
 	ordinaryUsageDeniedAt time.Time
@@ -67,6 +71,24 @@ func (c *quotaCollector) observeLaunchRequestScope(key toolAccount, generation s
 	prior, rejected := c.launchRejections[key]
 	if rejected && (prior.generation != generation || scope != (quotaRequestScope{}) && prior.scope != scope) {
 		delete(c.launchRejections, key)
+	}
+}
+
+// recordLaunchManagedLogin keeps the managed login observation that decides a
+// launch candidate whose row has a managed selection. It reuses an observation
+// already read for the report and copies it, so later report projections of
+// that observation do not change the decision.
+func (app *App) recordLaunchManagedLogin(ctx context.Context, row *quotaAccount, acc account.Account, now time.Time) {
+	if row.launchEvidence == nil || row.SharedConfigLoginAt.IsZero() {
+		return
+	}
+	observation := row.SharedLoginObservation
+	if observation == nil {
+		observation = app.readClaudeLoginObservation(ctx, acc, now)
+	}
+	if observation != nil {
+		copied := *observation
+		row.launchEvidence.managedLogin = &copied
 	}
 }
 
@@ -152,7 +174,7 @@ func (report *quotaSnapshot) launchAccountView(row *quotaAccount, now time.Time)
 		view.QuotaGeneration, view.Status = row.QuotaGeneration, constants.QuotaUnknown
 		return view
 	}
-	credential := evidence.credential
+	credential := quotaDecisionCredential(evidence.credential, row.ReloginWarningStore, evidence.managedLogin, now)
 	if evidence.rejectedRequest {
 		credential.State = constants.CredentialStale
 	}

@@ -21,19 +21,22 @@ type quotaAccountList struct {
 }
 
 type quotaAccountView struct {
-	StatuslineFallback  *statuslineFallback         `json:"statusline_fallback,omitempty"`
-	Conflicts           []usagelimit.WindowConflict `json:"window_conflicts,omitempty"`
-	Account             string                      `json:"account"`
-	Status              string                      `json:"status"`
-	Credential          string                      `json:"credential"`
-	ReloginBy           string                      `json:"relogin_by,omitempty"`
-	Source              string                      `json:"source"`
-	Delivery            string                      `json:"delivery,omitempty"`
-	ObservedAt          time.Time                   `json:"observed_at,omitzero"`
-	AppServerReceivedAt time.Time                   `json:"app_server_received_at,omitzero"`
-	RecordedAt          time.Time                   `json:"recorded_at,omitzero"`
-	FileUpdatedAt       time.Time                   `json:"file_updated_at,omitzero"`
-	Windows             []quotaAccountWindow        `json:"windows"`
+	StatuslineFallback *statuslineFallback         `json:"statusline_fallback,omitempty"`
+	Conflicts          []usagelimit.WindowConflict `json:"window_conflicts,omitempty"`
+	Account            string                      `json:"account"`
+	Status             string                      `json:"status"`
+	Credential         string                      `json:"credential"`
+	ReloginBy          string                      `json:"relogin_by,omitempty"`
+	// ReloginWarningStore names the store whose credential decides blocked.
+	ReloginWarningStore    string                  `json:"relogin_warning_store,omitempty"`
+	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
+	Source                 string                  `json:"source"`
+	Delivery               string                  `json:"delivery,omitempty"`
+	ObservedAt             time.Time               `json:"observed_at,omitzero"`
+	AppServerReceivedAt    time.Time               `json:"app_server_received_at,omitzero"`
+	RecordedAt             time.Time               `json:"recorded_at,omitzero"`
+	FileUpdatedAt          time.Time               `json:"file_updated_at,omitzero"`
+	Windows                []quotaAccountWindow    `json:"windows"`
 
 	QuotaGeneration       string                `json:"quota_generation,omitempty"`
 	QuotaPreviousPeriods  []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
@@ -107,7 +110,7 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 	captured = slices.DeleteFunc(captured, func(acc account.Account) bool {
 		return acc.Tool != tool || !config.ValidFileName(acc.Name)
 	})
-	st, _ := app.loadState()
+	st, stErr := app.loadState()
 	ctx = secret.WithReadCache(ctx)
 	cache, _ := app.loadDisplayUsageCache(ctx)
 	var previousCache usageCache
@@ -119,6 +122,8 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 	views, _ := app.projectQuotaLocalUsage(ctx, captured, st, app.Now().UTC(), &cache, owners, nil, configuredClaudeUsageMode(tool))
 	credentials := app.capturedCredentialStates(ctx, captured)
 	report.EvaluatedAt = app.Now().UTC()
+	observationCtx, cancelObservation := context.WithTimeout(ctx, app.residentProbeLimit())
+	defer cancelObservation()
 	var history map[quotaHistoryOwner][2]quotaPreviousPeriod
 	var historyReadable bool
 	if projectPrevious {
@@ -134,7 +139,17 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 		if !forPick {
 			view = view.forQuotaList(report.EvaluatedAt)
 		}
-		row := newQuotaAccountView(acc, view, credentials[key], report.EvaluatedAt)
+		saved := credentials[key]
+		var store string
+		var managed *claudeLoginObservation
+		if stErr == nil && st != nil {
+			store = reloginWarningStore(acc.Tool, acc.Name, app.claudeSharedLoginAt(ctx, acc, report.EvaluatedAt), st.Synced)
+			if store == constants.ReloginWarningStoreManaged {
+				managed = app.readClaudeLoginObservation(observationCtx, acc, report.EvaluatedAt).forReport(report.EvaluatedAt, false)
+			}
+		}
+		row := newDecidedQuotaAccountView(acc, view, saved, quotaDecisionCredential(saved, store, managed, report.EvaluatedAt), report.EvaluatedAt)
+		row.ReloginWarningStore, row.SharedLoginObservation = store, managed
 		if acc.Tool == constants.ToolCodex {
 			row.ordinaryUsageDeniedAt = cache.managedCodex[acc.Name].ordinaryUsageDeniedAt(acc.CapturedAt, report.EvaluatedAt)
 		}
@@ -153,6 +168,12 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 }
 
 func newQuotaAccountView(acc account.Account, view usageView, credential credentialState, now time.Time) quotaAccountView {
+	return newDecidedQuotaAccountView(acc, view, credential, credential, now)
+}
+
+// newDecidedQuotaAccountView reports the saved credential and decides blocked
+// and the candidate deadline from decision, the deciding store's credential.
+func newDecidedQuotaAccountView(acc account.Account, view usageView, credential, decision credentialState, now time.Time) quotaAccountView {
 	for view.managedCodexReplay && view.ObservedAt.After(now) {
 		if view.appServerFallback == nil {
 			view = usageView{}
@@ -167,7 +188,7 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 	row := quotaAccountView{
 		Conflicts: conflicts, Account: acc.Name, Status: constants.QuotaUnavailable, Source: constants.QuotaUnknown,
 		Credential: credential.State, ReloginBy: stampOrEmpty(credential.ReloginBy),
-		Windows: []quotaAccountWindow{}, credentialDeadline: credential.ReloginBy,
+		Windows: []quotaAccountWindow{}, credentialDeadline: decision.ReloginBy,
 	}
 	row.fiveHourReported = view.elapsedCodexFiveHour || slices.ContainsFunc(view.Windows, func(window usagelimit.Window) bool {
 		return window.ID == constants.UsageWindowFiveHour
@@ -218,7 +239,10 @@ func newQuotaAccountView(acc account.Account, view usageView, credential credent
 		}
 	}
 	if credential.State == constants.CredentialStale || !credential.ReloginBy.IsZero() && !credential.ReloginBy.After(now) {
-		row.Credential, row.Status = constants.CredentialStale, constants.QuotaBlocked
+		row.Credential = constants.CredentialStale
+	}
+	if decision.State == constants.CredentialStale || !decision.ReloginBy.IsZero() && !decision.ReloginBy.After(now) {
+		row.Status = constants.QuotaBlocked
 	}
 	return row
 }

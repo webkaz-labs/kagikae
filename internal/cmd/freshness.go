@@ -231,6 +231,12 @@ func credentialStateAt(info freshness.Info, now time.Time) credentialState {
 	if !ok {
 		return credentialState{}
 	}
+	return credentialStateBefore(deadline, now)
+}
+
+// credentialStateBefore places a known sign-in deadline in the three states.
+// A managed login's dated observation uses the same bands as a snapshot.
+func credentialStateBefore(deadline, now time.Time) credentialState {
 	switch {
 	case !deadline.After(now):
 		return credentialState{State: constants.CredentialStale, ReloginBy: deadline}

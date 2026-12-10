@@ -1063,10 +1063,12 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 	observationCtx, cancelObservation := context.WithTimeout(ctx, c.app.residentProbeLimit())
 	defer cancelObservation()
 	for i, acc := range captured {
-		report.Accounts[i].SharedConfigLoginAt = c.app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
+		row := &report.Accounts[i]
+		row.SharedConfigLoginAt = c.app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
 		if c.reportClaudeDeadline && !gapsOnly {
-			report.Accounts[i].SharedLoginObservation = c.app.readClaudeLoginObservation(observationCtx, acc, report.ObservedAt)
+			row.SharedLoginObservation = c.app.readClaudeLoginObservation(observationCtx, acc, report.ObservedAt)
 		}
+		c.app.recordLaunchManagedLogin(observationCtx, row, acc, report.ObservedAt)
 	}
 	return report, samples, ctx.Err()
 }
@@ -1437,8 +1439,12 @@ func (app *App) projectQuotaSnapshot(ctx context.Context, owners *sharedUsageOwn
 		collector.discardAbsentQuotaContinuity(present)
 		collector.retained = next
 	}
+	observationCtx, cancelObservation := context.WithTimeout(ctx, app.residentProbeLimit())
+	defer cancelObservation()
 	for i, acc := range captured {
-		report.Accounts[i].SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
+		row := &report.Accounts[i]
+		row.SharedConfigLoginAt = app.claudeSharedLoginAt(ctx, acc, report.ObservedAt)
+		app.recordLaunchManagedLogin(observationCtx, row, acc, report.ObservedAt)
 	}
 	return report, ctx.Err()
 }

@@ -108,8 +108,9 @@ run_child() {
   if ! await_line "$name"; then kill -s KILL "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return; fi
   dir=$announced
   verdict "$name: directory is under the expected parent" under "$dir" "$parent"
-  # ok and fail modes exit (and remove the directory) right after announcing: nothing to read.
-  case $mode in ok | fail) ;; *) verdict "$name: directory records its owner" test -s "$dir/.tmpwork-owner" ;; esac
+  # ok, fail and readonly (which turns into fail) exit and remove the directory right after
+  # announcing: nothing to read.
+  case $mode in ok | fail | readonly) ;; *) verdict "$name: directory records its owner" test -s "$dir/.tmpwork-owner" ;; esac
   if [ "$mode" = foreground ]; then
     # Like ^C, the signal goes to the whole process group (the job's pid, under job control).
     kill -s "$sig" -- "-$pid"
@@ -195,6 +196,26 @@ mkdir "$work/stubbin"; printf '#!/bin/sh\nexit 1\n' > "$work/stubbin/ps"; chmod 
 mkrecord kae-dead.AAAAAAAA "$dead_pid" 'lstart Thu Jan  1 00:00:00 2000'
 PATH="$work/stubbin:$PATH" sweep_child
 verdict 'sweep: a failing ps keeps a directory whose owner is gone' test -d "$sweep/kae-dead.AAAAAAAA"
+
+# A directory whose record appears while ps runs is not in ps's answer: its live owner must
+# not be called gone. The stub's first ps call plays that creator, then runs the real ps.
+newsweep late
+mkdir "$work/latebin"
+cat > "$work/latebin/ps" <<'STUB'
+#!/bin/sh
+if [ ! -e "$LATE_DONE" ]; then
+  : > "$LATE_DONE"
+  mkdir "$LATE_DIR"
+  printf '%s\n%s\n' "$LATE_PID" "$LATE_STAMP" > "$LATE_DIR/.tmpwork-owner"
+fi
+exec "$REAL_PS" "$@"
+STUB
+chmod +x "$work/latebin/ps"
+real_ps=$(command -v ps)
+PATH="$work/latebin:$PATH" REAL_PS=$real_ps LATE_DONE="$work/late.done" LATE_DIR="$sweep/kae-late.LLLLLLLL" \
+  LATE_PID=$live_pid LATE_STAMP=$live_stamp sweep_child
+# A /proc host never runs ps, so the stub never fires there and nothing is at stake.
+verdict 'sweep: a directory whose record appears during ps stays' sh -c '[ ! -e "$1" ] || [ -d "$2" ]' _ "$work/late.done" "$sweep/kae-late.LLLLLLLL"
 
 # The same live owner seen from another TZ and locale is still the same process.
 newsweep tz

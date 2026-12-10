@@ -93,32 +93,43 @@ tmpwork_read_record() {
 
 # tmpwork_sweep <parent>: remove abandoned kae-* directories directly under parent. Sets
 # tmpwork_self_stamp, this process's stamp, which stays empty when nothing could be proven.
+# The directories and records are read once, before ps runs: a directory that appears (or
+# gets its record) later is not in ps's answer, so judging it would call its live owner gone.
 tmpwork_sweep() {
-  local d rec pid stamp cur host=lstart pids=$$ table=
+  local d rec pid stamp cur i host=lstart pids=$$ table=
+  local -a dirs=() recs=()
   tmpwork_self_stamp=
   [ -r "${TMPWORK_PROC:-/proc}/sys/kernel/random/boot_id" ] && host=linux
+  for d in "$1"/kae-*; do
+    [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] || continue
+    rec=$(tmpwork_read_record "$d")
+    [ -n "$rec" ] || continue
+    dirs[${#dirs[@]}]=$d
+    recs[${#recs[@]}]=$rec
+  done
   if [ "$host" = linux ]; then
     tmpwork_self_stamp=$(tmpwork_proc_stamp "$$")
   else
     # One ps for the caller and every candidate. A missing pid makes ps exit 1 yet still
-    # print the others, and a pid above 99999 (more than 5 digits) makes macOS print nothing at all: so the
-    # exit status says nothing, and the caller's own row is what proves ps worked.
-    for d in "$1"/kae-*; do
-      [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] || continue
-      rec=$(tmpwork_read_record "$d")
+    # print the others, and a pid above 99999 (more than 5 digits) makes macOS print
+    # nothing at all: so the exit status says nothing, and the caller's own row is what
+    # proves ps worked.
+    i=0
+    while [ "$i" -lt "${#dirs[@]}" ]; do
+      rec=${recs[$i]}
       pid=${rec%% *} stamp=${rec#* }
       case $stamp in 'lstart '*) [ "${#pid}" -le 5 ] && pids=$pids,$pid ;; esac
+      i=$((i + 1))
     done
     table=$(TZ=UTC LC_ALL=C ps -o pid=,lstart= -p "$pids" 2>/dev/null) || true
     cur=$(tmpwork_ps_row "$table" "$$")
     [ -z "$cur" ] || tmpwork_self_stamp="lstart $cur"
   fi
   [ -n "$tmpwork_self_stamp" ] || return 0
-  for d in "$1"/kae-*; do
-    rec='' pid='' stamp='' cur=''
-    [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] || continue
-    rec=$(tmpwork_read_record "$d")
-    [ -n "$rec" ] || continue
+  i=0
+  while [ "$i" -lt "${#dirs[@]}" ]; do
+    d=${dirs[$i]} rec=${recs[$i]} cur=''
+    i=$((i + 1))
     pid=${rec%% *} stamp=${rec#* }
     [ "${stamp%% *}" = "$host" ] || continue
     if [ "$host" = linux ]; then

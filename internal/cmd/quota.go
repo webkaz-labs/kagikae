@@ -349,8 +349,10 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		return report, nil
 	}
 	var project func() (quotaSnapshot, error)
-	// scheduled is the last complete scheduled snapshot, before publication.
+	// scheduled is a copy of the last complete scheduled snapshot as published.
 	var scheduled quotaSnapshot
+	// Only the JSON normal overview carries the diagnosis: human output prints
+	// the projection as read, and the file trials verify their own login.
 	carryDiagnosis := normalOverview && opts.Format == formatJSON
 	if refresh != nil {
 		collector.owners = new(sharedUsageOwners)
@@ -368,10 +370,11 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 				collector.projectManagedCodexRefresh(&report)
 			}
 			if err == nil {
+				// The account decisions that the carry compares are set here.
+				display.apply(&report, history.Samples, true)
 				if carryDiagnosis {
 					carryScheduledDiagnosis(scheduled, &report)
 				}
-				display.apply(&report, history.Samples, true)
 				if collector.reportLaunchCandidates {
 					collector.projectLaunchCandidates(&report, app.Now().UTC())
 				}
@@ -382,7 +385,9 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	return runQuotaStream(ctx, opts, ticks, refresh, project, app.Env.Getenv(constants.QuotaRefreshProjectionEnv) == "1", func(publish func(quotaSnapshot) error) (quotaSnapshot, error) {
 		report, err := collect(false, publish)
 		if err == nil && report.Phase == constants.QuotaPhaseComplete {
+			// Publication can rewrite rows in place, so keep an own copy.
 			scheduled = report
+			scheduled.Accounts = slices.Clone(report.Accounts)
 		}
 		return report, err
 	})

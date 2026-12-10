@@ -9,8 +9,8 @@ import (
 )
 
 // carryScheduledDiagnosis lets a stdin refresh projection keep the quota
-// diagnosis of the last complete scheduled snapshot (docs/CLI.md § Watch
-// stream). A request-free projection cannot repeat the saved-credential read
+// diagnosis of the last complete scheduled snapshot (docs/CLI.md § kae quota
+// Semantics). A request-free projection cannot repeat the saved-credential read
 // or the file-login verification that produced the diagnosis, so a row whose
 // reading, registration, selection and saved login are unchanged keeps the
 // scheduled row's reason, state and snapshot time while that snapshot is
@@ -67,7 +67,8 @@ func sameActive(left, right *bool) bool {
 }
 
 // sameToolSelection reports that both snapshots record the same global
-// selection for the tool.
+// selection for the tool. An unknown selection also needs every row of the
+// tool to keep its active state.
 func sameToolSelection(left, right quotaSnapshot, tool string) bool {
 	find := func(snapshot quotaSnapshot) (globalSelection, bool) {
 		if snapshot.GlobalSelection == nil {
@@ -81,7 +82,33 @@ func sameToolSelection(left, right quotaSnapshot, tool string) bool {
 	}
 	l, lok := find(left)
 	r, rok := find(right)
-	return lok && rok && l == r
+	if !lok || !rok || l != r {
+		return false
+	}
+	return l.Mode != constants.GlobalSelectionUnknown || sameToolActivity(left.Accounts, right.Accounts, tool)
+}
+
+func sameToolActivity(left, right []quotaAccount, tool string) bool {
+	rows := func(accounts []quotaAccount) map[string]*bool {
+		active := map[string]*bool{}
+		for _, row := range accounts {
+			if row.Tool == tool {
+				active[row.Account] = row.Active
+			}
+		}
+		return active
+	}
+	l, r := rows(left), rows(right)
+	if len(l) != len(r) {
+		return false
+	}
+	for account, active := range l {
+		other, ok := r[account]
+		if !ok || !sameActive(active, other) {
+			return false
+		}
+	}
+	return true
 }
 
 // equivalentUsageReading reports that two rows carry the same measurement: the

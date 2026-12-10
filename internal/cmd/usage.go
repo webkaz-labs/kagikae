@@ -191,6 +191,7 @@ func (v usageView) report() *usageJSON {
 		observedAt:         v.ObservedAt,
 		windowRecordedAt:   v.statuslineWindowAt,
 		claudeReplay:       v.claudeReplay,
+		verifiedReplay:     verifiedReplay,
 		managedCodexReplay: v.managedCodexReplay,
 	}
 	if v.appServerFallback != nil {
@@ -232,6 +233,9 @@ type usageJSON struct {
 	observedAt         time.Time
 	windowRecordedAt   map[string]time.Time
 	claudeReplay       claudeReceiptReplay
+	// verifiedReplay is the verified previous reading that PreviousVerified
+	// reports only to consumers who opt in.
+	verifiedReplay     bool
 	managedCodexReplay bool
 	appServerFallback  *usageJSON
 }

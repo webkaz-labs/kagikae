@@ -262,3 +262,47 @@ func TestFreshnessDeadlinesOnEveryReadingOutput(t *testing.T) {
 	}
 	t.Fatalf("status reported no usage: %s", raw)
 }
+
+// The terminal ages a verified previous Claude reading by the short class
+// even when the JSON omits previous_verified, and a conflict's previous
+// callback window keeps its reset for the display deadline.
+func TestSubscriptionWindowAgesUseTheReadingDeadlineClass(t *testing.T) {
+	now := time.Date(2026, 6, 11, 2, 0, 0, 0, time.UTC)
+	window := func(id string, minutes int) usagelimit.Window {
+		return usagelimit.Window{ID: id, Minutes: minutes, UsedPercent: 10, ResetsAt: now.Add(time.Hour)}
+	}
+	for _, tc := range []struct {
+		name      string
+		verified  bool
+		conflict  bool
+		wantAge   string
+		wantShown bool
+	}{
+		{name: "verified replay after the recheck deadline", verified: true, wantAge: "14m", wantShown: true},
+		{name: "ordinary reading within the display deadline", wantAge: "14m"},
+		{name: "conflict callback with a future reset", conflict: true, wantAge: "30m"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			usage := &usageJSON{
+				Source: constants.UsageSourceCache, ObservedAt: now.Add(-14 * time.Minute).Format(time.RFC3339),
+				Windows: []usagelimit.Window{window(constants.UsageWindowFiveHour, 300)}, observedAt: now.Add(-14 * time.Minute),
+				verifiedReplay: tc.verified,
+			}
+			var conflicts []usagelimit.WindowConflict
+			if !tc.conflict {
+				// A recent second window makes each window carry its own label.
+				usage.Windows = append(usage.Windows, window(constants.UsageWindowSevenDay, 10080))
+				usage.windowRecordedAt = map[string]time.Time{constants.UsageWindowSevenDay: now.Add(-2 * time.Minute)}
+			} else {
+				conflicts = []usagelimit.WindowConflict{{
+					ID: constants.UsageWindowSevenDay, ResetsAt: now.Add(48 * time.Hour),
+					LastCallback: &usagelimit.CallbackReading{UsedPercent: 5, ObservedAt: now.Add(-30 * time.Minute)},
+				}}
+			}
+			got := subscriptionWindowAges(constants.ToolClaude, usage, conflicts, false, nil, now, false)
+			if shown := strings.Contains(got, tc.wantAge); shown != tc.wantShown {
+				t.Fatalf("ages %q: %s shown = %v, want %v", got, tc.wantAge, shown, tc.wantShown)
+			}
+		})
+	}
+}

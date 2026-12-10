@@ -39,6 +39,12 @@ func (u *usageJSON) shortFreshness() bool {
 		u.Observation != nil && u.Observation.AppServerReceivedAt != ""
 }
 
+// displayShortFreshness is shortFreshness for the terminal, which also knows
+// a verified previous reading that the JSON reports only on opt-in.
+func (u *usageJSON) displayShortFreshness() bool {
+	return u.shortFreshness() || u.verifiedReplay
+}
+
 // freshnessDeadlines returns the recheck and display deadlines for a reading
 // whose freshness time is basis. An unknown or future basis has neither.
 func freshnessDeadlines(basis, now time.Time, short bool) (fresh, display time.Time) {

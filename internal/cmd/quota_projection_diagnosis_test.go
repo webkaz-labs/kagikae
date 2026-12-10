@@ -18,13 +18,20 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 		}
 	}
 	selection := func(account string) *[]globalSelection {
+		if account == constants.GlobalSelectionUnknown {
+			return &[]globalSelection{{Tool: constants.ToolClaude, Mode: constants.GlobalSelectionUnknown}}
+		}
 		return &[]globalSelection{{Tool: constants.ToolClaude, Mode: "shared", Account: account}}
 	}
-	snapshot := func(at time.Time, row quotaAccount, account string) quotaSnapshot {
+	snapshot := func(at time.Time, row quotaAccount, account string, rows ...quotaAccount) quotaSnapshot {
 		return quotaSnapshot{
 			Phase: constants.QuotaPhaseComplete, ObservedAt: at, SelectionState: constants.QuotaSelectionKnown,
-			GlobalSelection: selection(account), Accounts: []quotaAccount{row},
+			GlobalSelection: selection(account), Accounts: append([]quotaAccount{row}, rows...),
 		}
+	}
+	// other is a second Claude row whose active state is given.
+	other := func(active bool) quotaAccount {
+		return quotaAccount{Tool: constants.ToolClaude, Account: "side", Active: &active, QuotaGeneration: "2026-06-01T00:00:00Z"}
 	}
 	scheduledRow := func() quotaAccount {
 		return quotaAccount{
@@ -43,6 +50,9 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 		after   time.Duration
 		change  func(*quotaAccount)
 		account string
+		// side gives a second row's active state in the scheduled snapshot
+		// and the projection.
+		side    *[2]bool
 		carried bool
 	}{
 		{name: "equivalent reading", after: 5 * time.Minute, carried: true},
@@ -54,6 +64,9 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 		{name: "other selection", after: time.Minute, account: "side"},
 		{name: "own diagnosis", after: time.Minute, change: func(r *quotaAccount) { r.RequestAuthentication = "rejected" }},
 		{name: "new sample", after: time.Minute, change: func(r *quotaAccount) { r.State = constants.QuotaSampled }},
+		{name: "projection before the diagnosis", after: -time.Minute},
+		{name: "unselected row with an unchanged unknown selection", after: time.Minute, account: constants.GlobalSelectionUnknown, side: &[2]bool{false, false}, carried: true},
+		{name: "unknown selection with another active row", after: time.Minute, account: constants.GlobalSelectionUnknown, side: &[2]bool{false, true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			row := projectionRow()
@@ -64,8 +77,19 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 			if account == "" {
 				account = "main"
 			}
-			report := snapshot(scheduledAt.Add(tc.after), row, account)
-			carryScheduledDiagnosis(snapshot(scheduledAt, scheduledRow(), "main"), &report)
+			old := scheduledRow()
+			var oldRows, newRows []quotaAccount
+			if tc.side != nil {
+				inactive := false
+				old.Active, row.Active = &inactive, &inactive
+				oldRows, newRows = []quotaAccount{other(tc.side[0])}, []quotaAccount{other(tc.side[1])}
+			}
+			oldAccount := "main"
+			if account == constants.GlobalSelectionUnknown {
+				oldAccount = account
+			}
+			report := snapshot(scheduledAt.Add(tc.after), row, account, newRows...)
+			carryScheduledDiagnosis(snapshot(scheduledAt, old, oldAccount, oldRows...), &report)
 			got := report.Accounts[0]
 			if !tc.carried {
 				if got.UnavailableReason != "" || got.SampledSnapshotAt != "" {

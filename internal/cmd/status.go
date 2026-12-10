@@ -789,12 +789,20 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 	}
 }
 
+// subscriptionWindowAges labels each window with the age of its own evidence:
+// a statusline window's record time, the Codex quota evidence time or the
+// reading time. The JSON deadlines (withFreshness) intentionally date the
+// reading by the times printed for the consumer instead, so a per-window
+// record time can make a label differ from fresh_until; both apply the same
+// deadline rule (previousReading).
 func subscriptionWindowAges(tool string, usage *usageJSON, conflicts []usagelimit.WindowConflict, showFallback bool,
 	previous []quotaPreviousPeriod, now time.Time, full bool,
 ) string {
 	var windows []usagelimit.Window
 	observations := map[string]time.Time{}
-	short := map[string]bool{}
+	// Only the reading's own windows take its deadline class; fallback,
+	// conflict and previous-period windows have the default one.
+	var short bool
 	var observed time.Time
 	if usage != nil {
 		if tool == constants.ToolCodex {
@@ -809,17 +817,17 @@ func subscriptionWindowAges(tool string, usage *usageJSON, conflicts []usagelimi
 			observed = time.Time{}
 		}
 		windows = slices.Clone(usage.Windows)
+		short = usage.displayShortFreshness()
 		for _, window := range windows {
 			at := usage.windowRecordedAt[window.ID]
 			if at.IsZero() || at.After(now) {
 				at = observed
 			}
 			observations[window.ID] = at
-			short[window.ID] = usage.shortFreshness()
 		}
 		for _, conflict := range conflicts {
 			if prev := conflict.PreviousAt(now); prev != nil {
-				window := usagelimit.Window{ID: conflict.ID}
+				window := usagelimit.Window{ID: conflict.ID, ResetsAt: conflict.ResetsAt}
 				windows = append(windows, window)
 				observations[window.ID] = prev.ObservedAt
 			}
@@ -851,7 +859,8 @@ func subscriptionWindowAges(tool string, usage *usageJSON, conflicts []usagelimi
 	var ages []string
 	for _, window := range usagelimit.Normalize(windows) {
 		at := observations[window.ID]
-		if full || previousReading(window, at, now, short[window.ID]) {
+		ownWindow := usage != nil && slices.ContainsFunc(usage.Windows, func(w usagelimit.Window) bool { return w.ID == window.ID })
+		if full || previousReading(window, at, now, short && ownWindow) {
 			ages = append(ages, window.Label()+" ("+subscriptionReadingAge(at, now)+")")
 		}
 	}

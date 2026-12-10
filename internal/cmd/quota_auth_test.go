@@ -234,7 +234,7 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 	const env = "KAE_QUOTA_SAVED_CREDENTIAL_REASON"
 	const reason = "saved_credential_unreadable"
 	for _, tc := range []struct {
-		name, optIn, refAccount                   string
+		name, optIn, refAccount, trial            string
 		localOnly, gaps, human, absent, misplaced bool
 		savedReading, cooldown, wantReason        bool
 		rollbackRead                              int
@@ -253,8 +253,10 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 		{name: "rollback between admission and response withholds cached receipt", optIn: "1", savedReading: true, rollbackRead: 5, rollbackWithinReceipt: true},
 		{name: "local-only watch", optIn: "1", localOnly: true},
 		// The projection repeats no saved-credential read, so the watch carries
-		// the scheduled row's diagnosis (docs/CLI.md § Watch stream).
+		// the scheduled row's diagnosis (docs/CLI.md § kae quota Semantics).
 		{name: "provider gap refresh carries the scheduled reason", optIn: "1", gaps: true, wantReason: true},
+		// The Codex file trials verify their own login and carry nothing.
+		{name: "live-file trial", optIn: "1", trial: "live-file", wantReason: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			values := map[string]string{env: tc.optIn, constants.QuotaRefreshProjectionEnv: "1"}
@@ -332,7 +334,12 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 					if tc.human {
 						opts.Format = formatText
 					}
-					return runQuotaWatchWithUsage(t.Context(), app, opts, ticks, quotaFlags{includeLocalUsage: !tc.human && !tc.savedReading}, refresh)
+					flags := quotaFlags{includeLocalUsage: !tc.human && !tc.savedReading}
+					switch tc.trial {
+					case "live-file":
+						flags.codexLiveFile = true
+					}
+					return runQuotaWatchWithUsage(t.Context(), app, opts, ticks, flags, refresh)
 				})
 			})
 			if code != constants.ExitOK || strings.Contains(raw, "PRIVATE-KEYCHAIN-ERROR") || strings.Contains(raw, ref) {
@@ -362,7 +369,10 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 					t.Fatalf("invalid snapshot: %s (%v)", line, err)
 				}
 				published := report.Phase != constants.QuotaPhaseBaseline && !report.RefreshProjection
-				want := tc.wantReason && (published || tc.gaps && report.RefreshProjection)
+				// The JSON normal overview carries the scheduled reason on both
+				// refresh paths.
+				normalOverview := !tc.savedReading && tc.trial == ""
+				want := tc.wantReason && (published || normalOverview && report.RefreshProjection)
 				row := report.Accounts[0]
 				if (row.UnavailableReason == reason) != want || want && (row.State != constants.QuotaUnavailable ||
 					row.QuotaGeneration != accountGeneration(capturedAt) || row.RequestAuthentication != "" ||

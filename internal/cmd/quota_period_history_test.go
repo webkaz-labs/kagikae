@@ -36,6 +36,8 @@ func periodSegmentSizes(r quotaPeriodRecord) []int {
 
 const periodGeneration = "2026-06-01T00:00:00Z"
 
+var periodGenerations = quotaGenerations{periodGeneration: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)}
+
 func TestQuotaPeriodWindowsKeepEveryObservationOfTheNewestPeriod(t *testing.T) {
 	now := time.Date(2026, 6, 11, 12, 0, 0, 0, time.UTC)
 	const saved = constants.QuotaHistoryClaudeSaved
@@ -49,7 +51,7 @@ func TestQuotaPeriodWindowsKeepEveryObservationOfTheNewestPeriod(t *testing.T) {
 		samples = append(samples, periodSample(constants.ToolClaude, periodGeneration, saved, constants.UsageWindowSevenDay,
 			weekReset.Add(-10080*time.Minute).Add(time.Duration(i)*10*time.Minute), weekReset, float64(i)/20))
 	}
-	got := quotaPeriodWindows(samples, toolAccount{constants.ToolClaude, "main"}, periodGeneration, now)
+	got := quotaPeriodWindows(samples, toolAccount{constants.ToolClaude, "main"}, periodGenerations, now)
 	if len(got) != 2 || got[0].ID != constants.UsageWindowFiveHour || got[1].ID != constants.UsageWindowSevenDay ||
 		!slices.Equal(periodSegmentSizes(got[0].Current), []int{30}) || !slices.Equal(periodSegmentSizes(got[1].Current), []int{1008}) ||
 		got[1].Current.Truncated || got[0].Previous != nil || got[0].Current.Segments[0].Source != saved {
@@ -88,7 +90,7 @@ func TestQuotaPeriodWindowsDisconnectGapsDecreasesSourcesAndResets(t *testing.T)
 		periodSample(constants.ToolClaude, periodGeneration, saved, five, at(70), reset, 19),
 		periodSample(constants.ToolClaude, periodGeneration, saved, five, now.Add(time.Minute), reset, 30), // future
 	}
-	got := quotaPeriodWindows(samples, toolAccount{constants.ToolClaude, "main"}, periodGeneration, now)
+	got := quotaPeriodWindows(samples, toolAccount{constants.ToolClaude, "main"}, periodGenerations, now)
 	if len(got) != 1 {
 		t.Fatalf("periods = %+v", got)
 	}
@@ -104,7 +106,7 @@ func TestQuotaPeriodWindowsDisconnectGapsDecreasesSourcesAndResets(t *testing.T)
 		periodSample(constants.ToolCodex, periodGeneration, "", five, at(10), reset.Add(600*time.Millisecond), 12),
 		periodSample(constants.ToolCodex, periodGeneration, "", five, at(10), reset, 90),
 	}
-	got = quotaPeriodWindows(codex, toolAccount{constants.ToolCodex, "main"}, periodGeneration, now)
+	got = quotaPeriodWindows(codex, toolAccount{constants.ToolCodex, "main"}, periodGenerations, now)
 	if len(got) != 1 || !slices.Equal(periodSegmentSizes(got[0].Current), []int{1}) || got[0].Current.Segments[0].Points[0].UsedPercent != 12 {
 		t.Fatalf("codex period crossed a reset: %+v", got)
 	}
@@ -115,12 +117,12 @@ func TestQuotaPeriodWindowsDisconnectGapsDecreasesSourcesAndResets(t *testing.T)
 		periodSample(constants.ToolClaude, periodGeneration, saved, five, at(10), reset, 12),
 		periodSample(constants.ToolClaude, periodGeneration, saved, five, at(20), reset, 13),
 	}
-	got = quotaPeriodWindows(tie, toolAccount{constants.ToolClaude, "main"}, periodGeneration, now)
+	got = quotaPeriodWindows(tie, toolAccount{constants.ToolClaude, "main"}, periodGenerations, now)
 	if len(got) != 1 || !slices.Equal(periodSegmentSizes(got[0].Current), []int{3}) {
 		t.Fatalf("file order broke a segment: %+v", got)
 	}
 	codex = append(codex, periodSample(constants.ToolCodex, periodGeneration, "", five, at(20), time.Time{}, 13))
-	if got = quotaPeriodWindows(codex, toolAccount{constants.ToolCodex, "main"}, periodGeneration, now); len(got) != 0 {
+	if got = quotaPeriodWindows(codex, toolAccount{constants.ToolCodex, "main"}, periodGenerations, now); len(got) != 0 {
 		t.Fatalf("an unverified newest reset attached a period: %+v", got)
 	}
 }
@@ -134,7 +136,7 @@ func TestQuotaPeriodWindowsBoundEachPeriod(t *testing.T) {
 		samples = append(samples, periodSample(constants.ToolCodex, periodGeneration, "", constants.UsageWindowSevenDay,
 			now.Add(-time.Duration(total-i)*time.Minute), reset, 1))
 	}
-	got := quotaPeriodWindows(samples, toolAccount{constants.ToolCodex, "main"}, periodGeneration, now)
+	got := quotaPeriodWindows(samples, toolAccount{constants.ToolCodex, "main"}, periodGenerations, now)
 	if len(got) != 1 || !got[0].Current.Truncated || !slices.Equal(periodSegmentSizes(got[0].Current), []int{quotaPeriodMaxPoints}) {
 		t.Fatalf("bounded period = %+v", got)
 	}
@@ -167,7 +169,7 @@ func TestPreviousPeriodScenarioFollowsLaterObservedIncrements(t *testing.T) {
 	now := time.Date(2026, 6, 11, 12, 0, 0, 0, time.UTC)
 	key := toolAccount{constants.ToolCodex, "main"}
 	scenario := func(samples []quotaHistorySample, at time.Time) (*quotaPeriodWindow, *quotaPreviousScenario) {
-		got := quotaPeriodWindows(samples, key, periodGeneration, at)
+		got := quotaPeriodWindows(samples, key, periodGenerations, at)
 		if len(got) != 1 {
 			t.Fatalf("periods = %+v", got)
 		}
@@ -251,7 +253,7 @@ func TestPreviousPeriodScenarioFollowsLaterObservedIncrements(t *testing.T) {
 	missingAt := now.Add(-5*time.Hour - 35*time.Minute)
 	omitted = append(omitted, periodSample(constants.ToolCodex, periodGeneration, "", constants.UsageWindowSevenDay,
 		missingAt, missingAt.Add(24*time.Hour), 16))
-	got := quotaPeriodWindows(omitted, toolAccount{constants.ToolCodex, "main"}, periodGeneration, now)
+	got := quotaPeriodWindows(omitted, toolAccount{constants.ToolCodex, "main"}, periodGenerations, now)
 	if len(got) == 0 || got[0].ID != constants.UsageWindowFiveHour || got[0].Previous == nil ||
 		len(got[0].Previous.Segments) != 2 || got[0].IfPreviousRepeats != nil {
 		t.Fatalf("omitted window did not break the previous chain: %+v", got)
@@ -290,7 +292,7 @@ func TestPreviousPeriodScenarioRequiresTheAnchorSource(t *testing.T) {
 					point.CodexSource = constants.QuotaHistoryCodexAppServer
 				}
 			}
-			got := quotaPeriodWindows(samples, toolAccount{tool, "main"}, periodGeneration, now)
+			got := quotaPeriodWindows(samples, toolAccount{tool, "main"}, periodGenerations, now)
 			if len(got) != 1 || got[0].Previous != nil || got[0].IfPreviousRepeats != nil {
 				t.Fatalf("a scenario mixed sources: %+v", got)
 			}
@@ -311,7 +313,7 @@ func TestPreviousPeriodPointLimitKeepsComparableSources(t *testing.T) {
 		samples = append(samples, periodSample(constants.ToolClaude, periodGeneration, constants.QuotaHistoryClaudeManaged,
 			constants.UsageWindowFiveHour, start.Add(time.Duration(i)*time.Second), previousReset, 30))
 	}
-	got := quotaPeriodWindows(samples, toolAccount{constants.ToolClaude, "main"}, periodGeneration, now)
+	got := quotaPeriodWindows(samples, toolAccount{constants.ToolClaude, "main"}, periodGenerations, now)
 	if len(got) != 1 || got[0].Previous == nil || got[0].IfPreviousRepeats == nil || got[0].Previous.Truncated ||
 		!slices.Equal(periodSegmentSizes(*got[0].Previous), []int{14}) {
 		t.Fatalf("incomparable source displaced earlier evidence: %+v", got)
@@ -411,7 +413,7 @@ func TestQuotaAccountHistoryContract(t *testing.T) {
 	}
 	report := quotaAccountHistory{
 		SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Account: "main", EvaluatedAt: now, QuotaGeneration: periodGeneration,
-		Periods: quotaPeriodWindows(samples, toolAccount{constants.ToolClaude, "main"}, periodGeneration, now),
+		Periods: quotaPeriodWindows(samples, toolAccount{constants.ToolClaude, "main"}, periodGenerations, now),
 	}
 	if len(report.Periods) != 2 {
 		t.Fatalf("periods = %+v", report.Periods)

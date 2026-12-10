@@ -488,6 +488,12 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			explicitName)), nil, message{}
 	}
 
+	if req.namedGlobalClaude {
+		// Under the tool lock, the registration this capture replaces.
+		if registered, err := app.readAccountMetadata(ctx, tool, accountName); err == nil {
+			plan.continueQuota = claudeQuotaContinuation(registered, accountName, app.Now().UTC())
+		}
+	}
 	if reviewedValues != nil {
 		err = app.persistSnapshot(ctx, be, plan, reviewedValues)
 	} else {

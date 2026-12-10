@@ -103,7 +103,7 @@ func (app *App) quotaAccountHistory(tool, name string) (quotaAccountHistory, err
 	}
 	history.prune(report.EvaluatedAt, true)
 	report.QuotaGeneration = accountGeneration(acc.CapturedAt)
-	report.Periods = quotaPeriodWindows(history.Samples, toolAccount{tool, name}, report.QuotaGeneration, report.EvaluatedAt)
+	report.Periods = quotaPeriodWindows(history.Samples, toolAccount{tool, name}, accountQuotaGenerations(acc), report.EvaluatedAt)
 	return report, nil
 }
 
@@ -113,21 +113,19 @@ func validQuotaHistoryTarget(target string) bool {
 }
 
 // quotaPeriodWindows projects each standard window's newest reset period and
-// the preceding one for one account's capture generation. A window whose
-// newest observation has no reset is omitted.
-func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generation string, now time.Time) []quotaPeriodWindow {
+// the preceding one for one registration's capture generations. Each sample
+// must follow its own generation's capture. A window whose newest observation
+// has no reset is omitted.
+func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generations quotaGenerations, now time.Time) []quotaPeriodWindow {
 	windows := []quotaPeriodWindow{}
-	capturedAt, err := time.Parse(time.RFC3339Nano, generation)
-	if err != nil || capturedAt.IsZero() || capturedAt.After(now) {
-		return windows
-	}
 	var tolerance time.Duration // Native's attachment uses the same tolerance
 	if key.tool == constants.ToolClaude {
 		tolerance = time.Second
 	}
 	var accountSamples []quotaHistorySample
 	for _, s := range samples {
-		if s.Tool == key.tool && s.Account == key.account && s.AccountGeneration == generation &&
+		capturedAt, ok := generations[s.AccountGeneration]
+		if ok && !capturedAt.IsZero() && !capturedAt.After(now) && s.Tool == key.tool && s.Account == key.account &&
 			!s.At.Before(capturedAt) && !s.At.After(now) {
 			accountSamples = append(accountSamples, s)
 		}

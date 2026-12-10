@@ -128,7 +128,11 @@ type toolPlan struct {
 	// **target**, and carrying its identity would file one account's identity under
 	// another's name, the mislabel every guard on that path exists to prevent.
 	Identity string
-	Specs    []artifact.Spec
+	// continueQuota is set only by a named ordinary Claude relogin. persistSnapshot
+	// keeps the replaced registration's quota lineage when the captured identity
+	// record proves the same user and organization (quota_lineage.go).
+	continueQuota *quotaContinuation
+	Specs         []artifact.Spec
 	// Meta is a captured snapshot, populated by loadPlansWithSnapshots for switch and run —
 	// but it means different things to the two, and the difference is load-bearing. On the
 	// run paths it is the account being run as, so it is the pre-child baseline both

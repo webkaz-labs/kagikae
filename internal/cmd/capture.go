@@ -199,6 +199,9 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 			}
 			if plan.Tool == constants.ToolClaude && sp.Name == claudeadapter.OAuthIdentityArtifact {
 				acc.ClaudeIdentityDigest = claudeadapter.OAuthIdentityDigest(values[i].Data)
+				if plan.continueQuota.continues(values[i].Data) {
+					acc.QuotaLineage = plan.continueQuota.lineage
+				}
 			}
 		} else if err := be.Delete(ctx, ref); err != nil {
 			return l10n.Errorf("clear stale payload: %w", err)

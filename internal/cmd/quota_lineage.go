@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -13,37 +13,28 @@ import (
 // first; retention already makes them unobservable after two weeks.
 const quotaLineageMax = 16
 
-// claudeSignInProfileBound is the remaining necessary condition for recording
-// quota lineage. It may become true only after acceptance shows that the
-// official sign-in kae runs writes /oauthAccount from the profile it fetched
-// with the replacement credential, and leaves the record unchanged when that
-// fetch fails. Until then a captured profile proves nothing: the sign-in can
-// succeed with a refused profile request and leave the earlier cache, and a
-// token refresh by another Claude process renews profileFetchedAt without
-// rewriting the user or email (docs/ADAPTERS.md § Live auth locations). No
-// route records quota lineage while it is false (docs/DATA-MODEL.md
-// § Quota history).
-var claudeSignInProfileBound = false
-
 // quotaContinuation lets a named ordinary Claude relogin continue the quota
 // history of the registration it replaces. Each capture keeps its own
 // generation: history samples are never rewritten and the request scope,
 // cache and forecast series still follow CapturedAt.
 type quotaContinuation struct {
-	digest  string
-	lineage []time.Time
-	// The captured profile must have been fetched after both of these: the
-	// pre-login record's fetch time and the official login's start.
-	fetchedAfter time.Time
+	digest      string
+	attribution claudeadapter.OAuthCredentialAttribution
+	lineage     []time.Time
 }
 
-// claudeQuotaContinuation reads the replaced registration, the profile record
-// backed up before the login and the login's start. It returns nil when that
-// registration cannot be compared: another tool or name, no recorded identity
-// digest, or an unknown or future capture time.
-func claudeQuotaContinuation(replaced account.Account, name string, backedUpProfile []byte, loginStarted, now time.Time) *quotaContinuation {
+// claudeQuotaContinuation reads the replaced registration and the credential
+// it captured. It returns nil when that registration cannot be compared:
+// another tool or name, no recorded identity digest, an unknown or future
+// capture time, or a credential that does not name its user, organization
+// and inference grant.
+func claudeQuotaContinuation(replaced account.Account, name string, replacedCredential []byte, now time.Time) *quotaContinuation {
 	if replaced.Tool != constants.ToolClaude || replaced.Name != name || replaced.ClaudeIdentityDigest == "" ||
 		replaced.CapturedAt.IsZero() || replaced.CapturedAt.After(now) {
+		return nil
+	}
+	attribution, ok := claudeadapter.ParseOAuthCredentialAttribution(replacedCredential)
+	if !ok {
 		return nil
 	}
 	// An earlier generation's samples precede its successor's capture, so it is
@@ -64,37 +55,23 @@ func claudeQuotaContinuation(replaced account.Account, name string, backedUpProf
 	if len(lineage) > quotaLineageMax {
 		lineage = lineage[len(lineage)-quotaLineageMax:]
 	}
-	fetchedAfter := loginStarted
-	if before, ok := claudeProfileFetchedAt(backedUpProfile); ok && before.After(fetchedAfter) {
-		fetchedAfter = before
-	}
-	return &quotaContinuation{digest: replaced.ClaudeIdentityDigest, lineage: lineage, fetchedAfter: fetchedAfter}
+	return &quotaContinuation{digest: replaced.ClaudeIdentityDigest, attribution: attribution, lineage: lineage}
 }
 
-// continues reports whether the captured Claude identity record was fetched
-// during this login and names the replaced registration's user and
-// organization. A record without either, or one left from before the login,
-// proves nothing.
-func (c *quotaContinuation) continues(identityRecord []byte) bool {
-	if c == nil || c.fetchedAfter.IsZero() {
+// continues reports whether the replacement credential names the replaced
+// credential's user and organization with the same scopes, and the captured
+// identity record names that user and organization with the replaced
+// registration's digest. The digest ties the saved profile to the same pair,
+// so a cached profile cannot vouch for another account's credential.
+func (c *quotaContinuation) continues(credential, identityRecord []byte) bool {
+	if c == nil {
 		return false
 	}
-	fetchedAt, ok := claudeProfileFetchedAt(identityRecord)
+	replacement, ok := claudeadapter.ParseOAuthCredentialAttribution(credential)
 	identity := claudeadapter.ParseOAuthAccountIdentity(identityRecord)
-	return ok && fetchedAt.After(c.fetchedAfter) &&
-		identity.User != "" && identity.Organization != "" && identity.Digest == c.digest
-}
-
-// claudeProfileFetchedAt reads the profile record's fetch time in Unix
-// milliseconds.
-func claudeProfileFetchedAt(record []byte) (time.Time, bool) {
-	var profile struct {
-		FetchedAt *int64 `json:"profileFetchedAt"`
-	}
-	if json.Unmarshal(record, &profile) != nil || profile.FetchedAt == nil || *profile.FetchedAt <= 0 {
-		return time.Time{}, false
-	}
-	return time.UnixMilli(*profile.FetchedAt).UTC(), true
+	return ok && replacement.User == c.attribution.User && replacement.Organization == c.attribution.Organization &&
+		slices.Equal(replacement.Scopes, c.attribution.Scopes) &&
+		identity.User == replacement.User && identity.Organization == replacement.Organization && identity.Digest == c.digest
 }
 
 // quotaHistoryLineage returns the recorded earlier generations that strictly

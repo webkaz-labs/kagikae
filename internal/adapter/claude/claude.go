@@ -608,6 +608,40 @@ func (Claude) Freshness(payload []byte) freshness.Info {
 	}
 }
 
+// OAuthCredentialAttribution is the provider user and organization the
+// official sign-in stores beside a Claude.ai OAuth grant, with the grant's
+// scopes sorted and unique.
+type OAuthCredentialAttribution struct {
+	User, Organization string
+	Scopes             []string
+}
+
+// ParseOAuthCredentialAttribution reads accountUuid, organizationUuid and
+// scopes from a stored credential, bare or wrapped in claudeAiOauth. It
+// reports false unless both identifiers are present and the scopes include
+// the inference grant: a sign-in that learned no account stores neither
+// identifier (docs/ADAPTERS.md § Live auth locations).
+func ParseOAuthCredentialAttribution(payload []byte) (OAuthCredentialAttribution, bool) {
+	obj, valid := decodeOAuthCredential(payload)
+	var attribution OAuthCredentialAttribution
+	if !valid || json.Unmarshal(obj["accountUuid"], &attribution.User) != nil ||
+		json.Unmarshal(obj["organizationUuid"], &attribution.Organization) != nil ||
+		json.Unmarshal(obj["scopes"], &attribution.Scopes) != nil {
+		return OAuthCredentialAttribution{}, false
+	}
+	for _, id := range []string{attribution.User, attribution.Organization} {
+		if id == "" || len(id) > 256 || strings.ContainsFunc(id, invalidBrowserLoginRune) {
+			return OAuthCredentialAttribution{}, false
+		}
+	}
+	slices.Sort(attribution.Scopes)
+	attribution.Scopes = slices.Compact(attribution.Scopes)
+	if !slices.Contains(attribution.Scopes, "user:inference") {
+		return OAuthCredentialAttribution{}, false
+	}
+	return attribution, true
+}
+
 // HasInferenceScope recognizes Claude.ai OAuth from its saved inference grant.
 func HasInferenceScope(payload []byte) bool {
 	obj, valid := decodeOAuthCredential(payload)

@@ -350,7 +350,6 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if reviewed {
 		reportOperationStage(ctx, ordinaryClaudeLoginDispatched)
 	}
-	loginStarted := app.Now().UTC()
 	loginExit, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
 	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
@@ -431,6 +430,9 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	}
 
 	accountName, identity := explicitName, ""
+	// The refusal guards and the quota continuation read the same snapshot
+	// payloads; read each once.
+	snapshotCtx, snapshotBe := secret.WithReadCache(ctx), secret.Cached(be)
 	var reviewedValues []artifact.Value
 	var refusal *captureRefusal
 	if reviewed && !namedClaudeFailed {
@@ -457,7 +459,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		}
 		identity = profile.Email
 		plan.Identity = identity
-		refusal = app.captureValuesRefusal(ctx, be, plan, accountName == active, registered, reviewedValues)
+		refusal = app.captureValuesRefusal(snapshotCtx, snapshotBe, plan, accountName == active, registered, reviewedValues)
 	} else {
 		// A failed named Claude sign-in already names the account to use for the
 		// usual refusal checks.
@@ -469,7 +471,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		}
 		plan.Account = accountName
 		plan.Identity = identity
-		refusal, err = app.captureIntoExistingRefusal(ctx, be, plan, accountName == active)
+		refusal, err = app.captureIntoExistingRefusal(snapshotCtx, snapshotBe, plan, accountName == active)
 		if err != nil {
 			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
 		}
@@ -489,11 +491,13 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			explicitName)), nil, message{}
 	}
 
-	if req.namedGlobalClaude && claudeSignInProfileBound {
-		// Under the tool lock, the registration this capture replaces.
+	if req.namedGlobalClaude {
+		// Under the tool lock, the registration this capture replaces and the
+		// credential it captured, usually already read by the refusal guards.
 		if registered, err := app.readAccountMetadata(ctx, tool, accountName); err == nil {
-			plan.continueQuota = claudeQuotaContinuation(registered, accountName,
-				app.backedUpClaudeProfile(ctx, be, meta, plan), loginStarted, app.Now().UTC())
+			if credential, ok := storedPayload(snapshotCtx, snapshotBe, registered, credentialArtifactName(tool)); ok {
+				plan.continueQuota = claudeQuotaContinuation(registered, accountName, credential, app.Now().UTC())
+			}
 		}
 	}
 	if reviewedValues != nil {
@@ -563,20 +567,6 @@ func (app *App) restoreUnverifiedReviewedClaudeLogin(ctx context.Context, be sec
 	return errf(constants.ExitUnsafeRefused,
 		"Claude did not confirm the signed-in account as %s/%s. Nothing was captured and the previous login was restored from backup %s.",
 		plan.Tool, plan.Account, meta.ID).withReason(reason)
-}
-
-// backedUpClaudeProfile is the Claude profile record the login's backup holds,
-// or nil.
-func (app *App) backedUpClaudeProfile(ctx context.Context, be secret.Backend, meta backup.Meta, plan toolPlan) []byte {
-	rec, recorded := backupRecord(meta, plan.Tool, claude.OAuthIdentityArtifact)
-	if !recorded || !rec.Present {
-		return nil
-	}
-	value, err := storedValue(ctx, be, rec.SecretRef, true, false, func() error { return os.ErrNotExist })
-	if err != nil {
-		return nil
-	}
-	return value.Data
 }
 
 // restoreChangedLoginIdentity restores only an identity record that now names

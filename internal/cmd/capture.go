@@ -191,6 +191,21 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 		CapturedAt: app.Now().UTC(),
 		Artifacts:  map[string]account.Artifact{},
 	}
+	if plan.continueQuota != nil {
+		var credential, identityRecord []byte
+		for i, sp := range plan.Specs {
+			switch {
+			case !values[i].Present:
+			case sp.Name == credentialArtifactName(plan.Tool):
+				credential = values[i].Data
+			case sp.Name == claudeadapter.OAuthIdentityArtifact:
+				identityRecord = values[i].Data
+			}
+		}
+		if plan.continueQuota.continues(credential, identityRecord) {
+			acc.QuotaLineage = plan.continueQuota.lineage
+		}
+	}
 	for i, sp := range plan.Specs {
 		ref := account.SecretRef(plan.Tool, plan.Account, sp.Name)
 		if values[i].Present {
@@ -199,9 +214,6 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 			}
 			if plan.Tool == constants.ToolClaude && sp.Name == claudeadapter.OAuthIdentityArtifact {
 				acc.ClaudeIdentityDigest = claudeadapter.OAuthIdentityDigest(values[i].Data)
-				if plan.continueQuota.continues(values[i].Data) {
-					acc.QuotaLineage = plan.continueQuota.lineage
-				}
 			}
 		} else if err := be.Delete(ctx, ref); err != nil {
 			return l10n.Errorf("clear stale payload: %w", err)

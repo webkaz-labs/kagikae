@@ -682,10 +682,14 @@ global`) records it, when the captured `/oauthAccount` names the replaced
 snapshot's user and organization (`claude_identity_digest`, with both present).
 Every other capture, including the harvest, omits it. Entries whose successor
 capture is older than fourteen days are dropped, and at most sixteen are kept.
-`kae quota history --account` reads each listed generation's samples from that
-generation's own capture time. Samples keep their own marker and are never
-rewritten. Forecast chains, revocations, cache replay and listing
-previous-period readings still use the current generation only. A snapshot
+`kae quota history --account` and the Claude previous-period readings of
+listings, `kae quota list` and quota watches read each listed generation's
+samples from that generation's own capture time until the next capture in the
+list, or the current capture. A response of an earlier capture that completes
+after the next capture stays out, so it cannot replace a newer reading. Samples
+keep their own marker and are never rewritten. Forecast chains, revocations,
+cache replay and the `quota_history` trend projection still use the current
+generation only. A snapshot
 without the field, or an older history record, reads as one generation; the
 history schema is unchanged.
 A scheduled saved-credential check with no usable request scope, a same-capture

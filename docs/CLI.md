@@ -3854,7 +3854,8 @@ Claude account listings, `kae quota list --tool claude --json` and quota
 watches with local usage can include `quota_previous_periods` with the
 applicable `quota_generation`. The CLI selects the
 latest saved provider observation for each missing standard period in that
-capture, from quota history, a cached provider response or a verified
+capture or its verified earlier captures (`quota_lineage`, [DATA-MODEL.md](DATA-MODEL.md)
+§ Quota history), from quota history, a cached provider response or a verified
 previous period retained alongside that response. An account-owned local
 record can supply a still-open sibling period when the saved response covers
 only the other period. Each source keeps its original observation time.
@@ -3873,6 +3874,11 @@ a `window` and its original UTC
 `observed_at`. Show an elapsed reset as a reset state, including when its
 deadline had already passed at observation. The previous percentage stays
 outside current quota, account picks and forecasts.
+When the account has verified earlier captures, the row also carries
+`quota_history_since`, the earliest such capture time in the same format as
+`quota_generation`. A consumer accepts previous periods observed from that
+time instead of from `quota_generation`. Strict consumers must support this
+optional field before adopting this producer; update CLI and native together.
 
 An empty array means the CLI reconciled its stored evidence and found no
 previous period for the capture. An absent array means the projection is
@@ -3980,8 +3986,8 @@ The report has `schema_version`, `tool`, `account`, `evaluated_at`,
 `quota_generation` and `periods`. `periods` is empty and the generation absent
 when the capture time is unknown or in the future. For each standard window
 whose newest observation in the registration's capture generations has a known
-reset (the current capture and the earlier ones in `quota_lineage`,
-[DATA-MODEL.md](DATA-MODEL.md) § Quota history), an entry has `id`, `minutes`, `current` and, when observed,
+reset (the current capture and the earlier ones in `quota_lineage`, each up to
+the next capture, [DATA-MODEL.md](DATA-MODEL.md) § Quota history), an entry has `id`, `minutes`, `current` and, when observed,
 `previous` and `if_previous_period_repeats`. `current` holds every retained
 observation of the newest reset period. `previous` holds comparable sources
 from the latest earlier period of the same window and generations. Its reset

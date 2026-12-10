@@ -307,10 +307,7 @@ Keep the Overview rows compact. See the [Native detail design](../desktop/DESIGN
 
 In Native account details, compare the current period with the latest recorded
 earlier period of the same registration and quota window. Its reset must fall
-within one window length before the current period's start. A completed named
-ordinary Claude re-login that proves the same user and organization keeps the
-registration's recorded observations at their original times. Other captures
-start a new record. Compare observations
+within one window length before the current period's start. Compare observations
 from a verified source also present in the current period. Align samples by
 elapsed time from the start of each period.
 Use a solid line for current observations, a dashed line for the previous

@@ -2616,7 +2616,9 @@ Two offline `doctor` checks watch the table between releases:
   *already* broken.
 - `upstream_version` — the installed tool is a newer major/minor than the
   `VerifiedVersion()` its adapter declares. Flags the release where one *could*
-  have broken, before it costs a wrong-account session. Patch bumps stay silent,
+  have broken, before it costs a wrong-account session. Patch bumps stay silent
+  except for Claude Code, which also warns past the release its renewal paths
+  were trialed on (docs/ADAPTERS.md "Verified Upstream Versions"),
   and **cursor is exempt**: its date version would make every new build month look
   like a minor bump, so its adapter declares `""` and doctor never reports it
   (docs/ADAPTERS.md "Verified Upstream Versions"). Cursor's rows are therefore due

@@ -4555,7 +4555,9 @@ the evidence is insufficient. A suffix of `a` denotes a window
 average and `p` denotes an estimate from a previous observation.
 If the marks would make the table too wide, the primary periods get a separate
 forecast table in the same order. Estimates use matching watch observations first. The history must share the account capture
-and match the latest receipt's percentage and reset. An estimate from Claude
+and match the latest receipt's percentage and reset. A Codex App Server
+receipt, received by the listing or stored, uses only the watch's App Server
+samples, and a GET receipt only GET samples. An estimate from Claude
 SDK history stays within that source and permits up to one second of reset
 variation. The live watch has its own restart eligibility requirements.
 

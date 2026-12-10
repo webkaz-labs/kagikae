@@ -191,10 +191,12 @@ func TestSwitchDetailShowsClaudeAdoptionRowsInBothLanguages(t *testing.T) {
 	}
 }
 
-// Structural guarantee against ticks and startup: the only references to the
-// Claude read are the detail opening, a result published into an open detail,
-// the management panel opening, and the manual refresh button. Collection,
-// quota snapshots and view code have none.
+// Pins the direct references to the Claude read: the detail opening, a result
+// published into an open detail, the management panel opening, and the manual
+// refresh button. Who calls those entry points, and closures declared at
+// package level, are outside this check; switchAdoptionView is a render
+// function, so TestClaudeAdoptionReadsWhenDetailOpensOrRefreshes covers that
+// rendering alone does not read.
 func TestClaudeAdoptionReadHasOnlyDeliberateTriggers(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -277,8 +279,8 @@ func TestCodexResultDetailOpeningNeverCallsTheCLI(t *testing.T) {
 	a.showQuickSwitchOperation()
 	adoptionDetail(a)
 	a.requestManagement(managementProject)
-	time.Sleep(50 * time.Millisecond)
-	if calls.Load() != 0 {
+	// A read starts synchronously by setting the cancel func.
+	if a.adoption.cancel != nil || calls.Load() != 0 {
 		t.Fatalf("a Codex result detail made %d CLI calls", calls.Load())
 	}
 }
@@ -317,8 +319,17 @@ func TestClaudeResultPublishedIntoOpenDetailIsReadOnce(t *testing.T) {
 			t.Fatalf("rows never arrived; reads %d", sessionCalls.Load())
 		}
 	}
-	time.Sleep(50 * time.Millisecond)
-	if sessionCalls.Load() != 1 || !adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
+	// Run what is already queued; a second read would start synchronously in
+	// one of these and leave its cancel func set.
+	for drained := false; !drained; {
+		select {
+		case update := <-updates:
+			update()
+		default:
+			drained = true
+		}
+	}
+	if a.adoption.cancel != nil || sessionCalls.Load() != 1 || !adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
 		t.Fatalf("result published into an open detail made %d reads", sessionCalls.Load())
 	}
 }

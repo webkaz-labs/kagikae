@@ -160,7 +160,9 @@ func (a *App) canReadAdoption() bool {
 }
 
 // readClaudeAdoption reads the offline statusline records. It runs when the
-// operation detail opens and on the detail's manual refresh, never on a tick.
+// operation detail opens, when a result is published into an open detail, when
+// the management panel opens, and on the detail's manual refresh; never on a
+// tick or at startup.
 func (a *App) readClaudeAdoption() {
 	if !a.canReadAdoption() || a.adoption.cancel != nil {
 		return

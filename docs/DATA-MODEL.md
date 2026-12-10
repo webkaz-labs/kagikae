@@ -676,11 +676,20 @@ home. Records without this field remain readable as statistics but cannot seed
 a forecast after restart. The marker prevents samples from a replaced kae
 account snapshot with the same tool/account label from joining its new series.
 The optional `quota_lineage` in `account.toml` lists earlier `captured_at`
-values, oldest first, whose history continues into the current capture. Only a
-completed named ordinary Claude re-login (`kae relogin claude <account> --scope
-global`) records it, when the captured `/oauthAccount` names the replaced
-snapshot's user and organization (`claude_identity_digest`, with both present).
-Every other capture, including the harvest, omits it. Entries whose successor
+values, oldest first, whose history continues into the current capture. No
+route records it yet; readers accept it so that a proven route can. The only
+candidate is a completed named ordinary Claude re-login (`kae relogin claude
+<account> --scope global`). A matching `claude_identity_digest` alone does not
+prove it: the sign-in can succeed with a refused profile request and leave the
+earlier `/oauthAccount`, and a token refresh by another Claude process renews
+`profileFetchedAt` without rewriting the user or email ([ADAPTERS.md](ADAPTERS.md)
+§ Live auth locations). That route can record the lineage only after
+acceptance shows that the official sign-in writes `/oauthAccount` from the
+profile fetched with the replacement credential, and leaves it unchanged when
+that fetch fails. It then also requires a record fetched after the login
+started and after the backed-up record, naming the replaced snapshot's user and
+organization with both present. Every other capture, including the harvest,
+omits it. Entries whose successor
 capture is older than fourteen days are dropped, and at most sixteen are kept.
 `kae quota history --account` and the Claude previous-period readings of
 listings, `kae quota list` and quota watches read each listed generation's

@@ -97,14 +97,13 @@ leaves the directory behind; no script can handle it. A script killed alone unde
 `.tmpwork-owner` (owner pid and a start stamp: boot id and start ticks from
 `/proc/<pid>/stat` on Linux, `ps` `lstart` on macOS). The sweep removes a `kae-*`
 directory only when its record parses, its stamp is this host's kind and the pid has
-no process with that stamp. It keeps symlinks, directories the caller does not own,
+no process with that stamp (on Linux: no `/proc/<pid>`, or one that parses to another stamp). It keeps symlinks, directories the caller does not own,
 directories without a record, records of the other kind, and every directory when
 the caller's own stamp cannot be read (macOS: one `ps` for all candidates, trusted
 only if it has the caller's row). The proof holds on one host and one pid
 namespace, so a parent shared with another container is not safe to sweep. The
 sweep cases fail when the matching check is dropped, except the ownership check
-(`-O`, which one user cannot exercise) and the pid-number check (caught only by its
-stderr noise); the Linux stamp is exercised on any host through a fake `/proc`
+(`-O`, which one user cannot exercise); the Linux stamp is exercised on any host through a fake `/proc`
 (`TMPWORK_PROC`) and has not run on a real Linux kernel outside CI. The removal case
 also fails without the chmod retry. `with-gotmpdir.sh` directories carry no record and
 are not swept.

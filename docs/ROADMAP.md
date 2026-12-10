@@ -44,6 +44,9 @@ stage 3 of the docs scan, filed below.
    Keychain delay held as pending, and the Codex shared daemon's bracketed
    turns after a restart. Codex `--no-daemon` clients remain unverified. Confirm that launch routes sharing a verified store show one
    sign-in deadline and that independent deadlines are available in details.
+   Once the live checks establish the preconditions of
+   [per-account credential store convergence](#per-account-credential-store-convergence),
+   implement that convergence next as core work.
    For scheduled Claude renewal of the ordinary Keychain item, a verified
    exact-route writer or an upstream change is still needed. The item's
    modification time has one-second resolution, so a revision check cannot
@@ -305,6 +308,16 @@ for direct launches. Independently issued logins retain their own stores and
 renewal paths. Group their display evidence by account when ownership is
 verified. Keep project settings and conversation storage in their existing
 scopes. Retain saved captures for recovery.
+
+**承認（2026-12-11）:** 収束の前提（本番の Keychain 項目を確認なしで読めること、更新しても user と組織が変わらないこと、使うたびの結び付き、Pin と `use -i` の lease）を実機で確かめたら、すぐに収束を実装し、中核の作業として扱う。到達形は全起動が管理ログインを参照で使う形で、single-use の rotation で logout になるため保存済みのログインを写す形は採らない。
+
+The acceptance includes the case that a Claude account's saved login has
+expired while its selected managed login remains valid, as observed on
+2026-12-11: a saved login that expired on 2026-12-09 beside a managed login
+valid until 2027-01-04. Before convergence,
+`kae use` alone cannot use that account. Launch candidates follow the managed
+login, and the saved deadline remains in details. After convergence, every
+supported launch, including a switch, uses the managed login.
 
 Claude routes share a credential by reference within two groups. Pinned
 directories and isolated routes point `CLAUDE_SECURESTORAGE_CONFIG_DIR` at the

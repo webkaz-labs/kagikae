@@ -3292,7 +3292,11 @@ report includes `reason`.
 object with `tool`, `evaluated_at` and `accounts` in account-name order. It uses
 the existing read-only account attribution and local/cache projection. An
 unattributed shared Claude reading stays outside the account list. Each row
-includes `account`, `status`, saved `credential` status and `windows`. Each
+includes `account`, `status`, saved `credential` status and `windows`. When the
+recorded selection is readable, each row also carries `relogin_warning_store`
+as in [kae ls Semantics](#kae-ls-semantics). A `managed_login` row adds
+`shared_config_login_observation` for its selected managed login, in the
+listing's shape without check times. Each
 window contains its ID, duration in minutes when known, `used_percent`,
 `remaining_percent` (100 minus the used percentage), and `resets_at` when known.
 Elapsed windows are omitted. Missing readings have an empty array.
@@ -3301,6 +3305,16 @@ The optional `relogin_by` is the captured credential's deadline in UTC
 (RFC3339), as defined in [Credential freshness in listings](#credential-freshness-in-listings).
 Kae omits it when the snapshot yields no deadline. The field describes the
 saved login independently of live authentication and quota evidence.
+
+The store that `relogin_warning_store` names decides whether a row is
+`blocked`. A row without that field uses the saved credential. A
+`managed_login` row is blocked when its managed login's dated
+`latest_expires_at` has passed. Its `credential` and `relogin_by` still
+describe the saved login that a switch with `kae use` applies. A stale saved
+login there does not block the row: launches through `kae run` and the
+shared-login aliases use the managed login, and a switch with `kae use` cannot
+use the saved one until it is signed in again. A managed login without a
+dated observation leaves the decision unknown and does not block the row.
 
 Consumers that also read Codex rollout `rate_limits` can match windows by
 duration (300 or 10080 minutes) or by the named IDs `five_hour` and
@@ -3330,7 +3344,7 @@ and provide no upstream measurement timestamp. Unavailable timestamps are omitte
 | `stale` | The evidence predates the capture or is at least ten minutes old. |
 | `unknown` | Windows exist and the time of the observation or record cannot establish freshness. |
 | `unavailable` | No usable window remains. |
-| `blocked` | The saved credential is known stale. This takes precedence over the reading status. |
+| `blocked` | The credential of the deciding store is known stale. This takes precedence over the reading status. |
 
 `credential: "unknown"` means the local credential check could not establish
 freshness. Codex, for example, can store a refresh token with no stated expiry.
@@ -3860,7 +3874,8 @@ or credential read.
   `permission_observed_at`. An eligible
   account includes `valid_until`. Expire the affirmative decision at that
   timestamp, which is the earliest of the observation freshness boundary, its
-  known required window resets and any known saved re-login deadline. Timestamps are
+  known required window resets and any known re-login deadline of the
+  deciding store (§ kae quota Semantics). Timestamps are
   UTC RFC3339Nano. The corresponding snapshot account carries the same
   `quota_generation` when known. Consumers match the account and capture
   generation before using its advice.

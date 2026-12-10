@@ -338,6 +338,9 @@ Native chart uses the CLI's projection.
   supplies both windows, use both. An elapsed five-hour window in the reading requires a
   new observation. Claude requires both windows. Conflicting or stale evidence
   leaves eligibility unconfirmed.
+- Judge a Claude account whose launches use its selected managed login by that
+  login's deadline. Keep an expired saved login's deadline in details and say
+  that a switch with `kae use` cannot use it.
 - Reuse the evidence behind `kae quota pick --explain` in CLI and Overview.
   Return each account's eligibility with the contributing windows,
   limiting window or reason, source, observation time and any evidence-backed

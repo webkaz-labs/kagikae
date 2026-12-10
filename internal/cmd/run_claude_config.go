@@ -652,36 +652,7 @@ func (app *App) runClaudeRelink(opts commonOpts, accountName, home string) int {
 }
 
 func validateClaudeSharedSettings(ctx context.Context, home, userHome string) error {
-	if err := checkClaudeUserSecureStorageSetting(ctx, home); err != nil {
-		return err
-	}
 	return validateClaudeAuthSettings(ctx, home, userHome, claudeAuthShared)
-}
-
-// checkClaudeUserSecureStorageSetting refuses a user settings env that names the
-// credential directory. Claude Code applies it over the launcher's
-// CLAUDE_SECURESTORAGE_CONFIG_DIR, and an empty value selects the ordinary global
-// login, so a launch that keeps one account would follow another store.
-func checkClaudeUserSecureStorageSetting(ctx context.Context, home string) error {
-	file := filepath.Join(home, "settings.json")
-	data, err := readClaudeAuthSettings(ctx, file, claudeAuthShared)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	unreadable := errf(constants.ExitUnsafeRefused, "cannot check Claude authentication overrides in %s", file)
-	if err != nil {
-		return unreadable
-	}
-	rawEnv, found, err := patch.GetPointerJSONC(data, "/env")
-	var values map[string]json.RawMessage
-	if err != nil || (found && json.Unmarshal(rawEnv, &values) != nil) {
-		return unreadable
-	}
-	if _, present := values[claudeadapter.EnvSecureStorageDir]; present {
-		return errf(constants.ExitUnsafeRefused, "remove %s from the env in %s; Claude would use another credential store than this account's",
-			claudeadapter.EnvSecureStorageDir, file)
-	}
-	return nil
 }
 
 type claudeAuthSettingsMode int
@@ -690,6 +661,9 @@ const (
 	claudeAuthShared claudeAuthSettingsMode = iota
 	claudeAuthNamedRelogin
 	claudeAuthNative
+	// claudeAuthFixedStore checks only the credential directory in the user
+	// settings of a launch that keeps one account's store.
+	claudeAuthFixedStore
 )
 
 func validateClaudeAuthSettings(ctx context.Context, home, userHome string, mode claudeAuthSettingsMode) error {
@@ -713,10 +687,27 @@ func validateClaudeAuthSettings(ctx context.Context, home, userHome string, mode
 			}
 		}
 	}
-	return validateClaudeAuthSettingsFiles(ctx, mode, files...)
+	return checkClaudeAuthSettingsFiles(ctx, mode, files[0], files...)
 }
 
 func validateClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMode, files ...string) error {
+	return checkClaudeAuthSettingsFiles(ctx, mode, "", files...)
+}
+
+// checkClaudeUserSecureStorage refuses a fixed-store launch whose user settings
+// name the credential directory. Claude Code applies that env over the
+// launcher's CLAUDE_SECURESTORAGE_CONFIG_DIR, and an empty value selects the
+// ordinary default login (ACCEPTANCE § Claude same-store relogin with ordinary
+// launches).
+func checkClaudeUserSecureStorage(ctx context.Context, home string) error {
+	file := filepath.Join(home, "settings.json")
+	return checkClaudeAuthSettingsFiles(ctx, claudeAuthFixedStore, file, file)
+}
+
+// userSettings names the file whose env Claude applies over the process for
+// the credential directory; only that file's presence of the variable refuses
+// a shared or fixed-store launch.
+func checkClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMode, userSettings string, files ...string) error {
 	for _, file := range files {
 		data, err := readClaudeAuthSettings(ctx, file, mode)
 		if os.IsNotExist(err) {
@@ -730,6 +721,14 @@ func validateClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSetting
 		var values map[string]string
 		if parseErr != nil || envErr != nil || (found && json.Unmarshal(rawEnv, &values) != nil) {
 			return errf(constants.ExitUnsafeRefused, "cannot check Claude authentication overrides in %s", file)
+		}
+		if _, present := values[claudeadapter.EnvSecureStorageDir]; present && file == userSettings &&
+			(mode == claudeAuthShared || mode == claudeAuthFixedStore) {
+			return errf(constants.ExitUnsafeRefused, "remove %s from the env in the Claude user settings; Claude would use another credential store than this account's",
+				claudeadapter.EnvSecureStorageDir)
+		}
+		if mode == claudeAuthFixedStore {
+			continue
 		}
 		env := adapter.Env{
 			Getenv:    func(key string) string { return values[key] },

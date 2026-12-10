@@ -6,12 +6,12 @@ shellcheck = "0.12.0"
 
 [tasks.test]
 description = "Run Go tests, internal/cmd sharded across processes, with cache and wall time"
-run = "/usr/bin/time -p go run -trimpath ./scripts/testshard"
+run = "bash scripts/test-shards.sh"
 
 [tasks.test-fresh]
 hide = true
 description = "Run Go tests without cache and show wall time"
-run = "/usr/bin/time -p go run -trimpath ./scripts/testshard -count1"
+run = "bash scripts/test-shards.sh -count1"
 
 [tasks.vet]
 hide = true

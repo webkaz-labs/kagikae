@@ -56,14 +56,23 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "kae tests: cannot pin English: %v\n", err)
 		os.Exit(1)
 	}
-	if root, inside, err := tempDirGitWorktree(os.TempDir()); err != nil {
-		fmt.Fprintf(os.Stderr, "kae tests: cannot verify TMPDIR isolation: %v\n", err)
-		os.Exit(1)
-	} else if inside {
-		fmt.Fprintf(os.Stderr,
-			"kae tests: refusing TMPDIR %q inside git worktree %q; tests can append to that repository's .git/info/exclude\n",
-			os.TempDir(), root)
-		os.Exit(1)
+	for _, base := range []struct{ name, dir string }{
+		{"TMPDIR", os.TempDir()}, {"GOTMPDIR", os.Getenv("GOTMPDIR")},
+	} {
+		if base.dir == "" {
+			continue
+		}
+		root, inside, err := tempDirGitWorktree(base.dir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "kae tests: cannot verify %s isolation: %v\n", base.name, err)
+			os.Exit(1)
+		}
+		if inside {
+			fmt.Fprintf(os.Stderr,
+				"kae tests: refusing %s %q inside git worktree %q; tests can append to that repository's .git/info/exclude\n",
+				base.name, base.dir, root)
+			os.Exit(1)
+		}
 	}
 
 	// Power-loss durability cannot be observed by a test, and a full fsync costs
@@ -256,16 +265,23 @@ func TestTMPDIRGuardRejectsAWorktreeBeforeTestsRun(t *testing.T) {
 	}
 	repo := t.TempDir()
 	gitInit(t, repo)
-
-	out, err := runTMPDIRChild(t, repo, nil)
-	if err == nil {
-		t.Fatalf("child tests ran with TMPDIR inside a worktree:\n%s", out)
-	}
-	if !strings.Contains(out, "refusing TMPDIR") || !strings.Contains(out, repo) {
-		t.Fatalf("child did not fail at the TMPDIR boundary: %v\n%s", err, out)
-	}
-	if strings.Contains(out, testTMPDIRChildRan) {
-		t.Fatalf("child test body ran after the TMPDIR refusal:\n%s", out)
+	outDir := t.TempDir()
+	for _, tc := range []struct {
+		name, tmpdir string
+		extra        []string
+	}{
+		{name: "TMPDIR", tmpdir: repo},
+		{name: "GOTMPDIR", tmpdir: outDir, extra: []string{"GOTMPDIR=" + repo}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := runTMPDIRChild(t, tc.tmpdir, tc.extra)
+			if err == nil || !strings.Contains(out, "refusing "+tc.name) || !strings.Contains(out, repo) {
+				t.Fatalf("child did not fail at the %s boundary: %v\n%s", tc.name, err, out)
+			}
+			if strings.Contains(out, testTMPDIRChildRan) {
+				t.Fatalf("child test body ran after the %s refusal:\n%s", tc.name, out)
+			}
+		})
 	}
 }
 

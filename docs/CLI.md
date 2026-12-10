@@ -2376,7 +2376,10 @@ elapsed deadline or one within seven days prompts manual re-login.
 Outside a directory binding, `kae relogin claude` continues the verified
 ordinary sign-in using the registered account and its Chrome profile.
 The command checks the registration and reminder again before opening the
-official login. The menu-bar app offers the explicit
+official login. When the reminder no longer matches the current login, such
+as after Claude replaced the saved grant, the command stops before opening
+Chrome and names `kae relogin claude <account> --scope global` for the active
+registration. That named form runs its usual checks without the reminder. The menu-bar app offers the explicit
 `kae relogin claude <account> --scope global` command in the re-login panel.
 Status validates that the default item is
 still the observed revision. Set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=1` on

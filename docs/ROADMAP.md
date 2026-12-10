@@ -1223,7 +1223,6 @@ interaction and acceptance checks.
 
 **承認（2026-12-10）:** 利用枠の鮮度の判定と、複数の取得元の突き合わせは CLI が行い、結果を JSON で出す。Native はその結果を表示するだけにし、同じ判定を自前で持たない。
 
-
 ### Approval — Codex isolated file quota trial (2026-11-22)
 
 > Codexの利用枠watchで、手動の再取り込みを減らす次の試行を進めてよいですか？ 現行SECURITYは「unexpired captured access-token requirement」です。今回は、保存済みアクセストークンが期限切れで、kagikaeのグローバル独立モードで選択中のファイル型ストアが同じユーザー・ワークスペースだと確認できた場合だけ、その現在のトークンを次の定期取得で使います。送信先は従来のwatchと同じchatgpt.comの利用枠エンドポイントで、公開APIではありません。ログイン・更新・切替や認証情報の保存は行いません。

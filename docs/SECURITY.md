@@ -602,7 +602,8 @@ recommendation without switching accounts or launching an agent. The saved
 credential check can invoke the configured Keychain or libsecret helper. For an
 account whose `relogin_warning_store` is `managed_login`, they also check the
 selected managed login's deadline observation from local metadata, as
-`kae ls` does; the login itself is not read.
+`kae ls` does; the login itself is not read. That check starts kae's own
+bounded child process, which reads only the login item's attributes.
 
 `kae quota watch --local-only` repeats the local/cache projection without the
 provider request pipeline or the history lock. It leaves the cache and history

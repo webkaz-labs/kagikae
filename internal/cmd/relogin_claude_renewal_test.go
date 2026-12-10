@@ -63,6 +63,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "legacy reservation preview", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedRefreshUnconfirmed, preview: true},
 		{name: "suspect legacy reservation", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "preview", want: constants.ExitOK, status: "renewal_due", preview: true},
+		{name: "preview beside an upstream renewal", want: constants.ExitOK, status: "renewal_due", preview: true},
 		{name: "unsupported platform", want: constants.ExitUnsupported},
 		{name: "no selected login", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonManagedLoginRequired},
 		{name: "unregistered without selected login", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable},
@@ -110,6 +111,9 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "revoked before reservation", watch: constants.ReloginWatchUnavailable, steps: []string{"version"}},
 		{name: "revoked after reservation", watch: constants.ReloginWatchRefreshUnconfirmed, steps: []string{"version"}},
 		{name: "just before watch window", watch: constants.ReloginWatchNotDue},
+		{name: "sibling renewal under the upstream lock", watch: constants.ReloginWatchNotDue},
+		{name: "upstream lock held past the wait", watch: constants.ReloginWatchRetryLater},
+		{name: "upstream renewal starts before the exchange", watch: constants.ReloginWatchRetryLater, steps: []string{"version"}},
 		{name: "scheduled refresh with stale capture", watch: constants.ReloginWatchRefreshed, steps: []string{"version", "exchange", "status"}},
 		{name: "scheduled interruption and fairness", watch: constants.ReloginWatchRefreshUnconfirmed, steps: []string{"version", "exchange"}},
 	} {
@@ -414,6 +418,33 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 						bytes.Contains(raw, []byte(`"accessToken":"fixture-replacement-access"`))
 				},
 			}
+			// A client renewing the store itself holds Claude Code's lock in the
+			// config directory. Kae waits without touching it and reads the grant
+			// afterwards; in the sibling case the second poll sees the renewal end.
+			upstreamLock := filepath.Join(home, ".oauth_refresh.lock")
+			switch tc.name {
+			case "sibling renewal under the upstream lock", "upstream lock held past the wait", "preview beside an upstream renewal":
+				mustClaudeRenewalMkdir(t, upstreamLock)
+				polls := 0
+				app.sleepForTest = func(time.Duration) {
+					if tc.preview {
+						t.Fatal("a preview waited for the upstream renewal")
+					}
+					if polls++; polls == 2 && tc.name == "sibling renewal under the upstream lock" {
+						selected = payload("fixture-sibling-access", "fixture-sibling-refresh", app.Now().Add(time.Hour))
+						if err := os.Remove(upstreamLock); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				if tc.name == "upstream lock held past the wait" {
+					t.Cleanup(func() {
+						if info, err := os.Lstat(upstreamLock); err != nil || !info.IsDir() {
+							t.Error("kae removed or replaced the upstream lock")
+						}
+					})
+				}
+			}
 			if tc.name == "unknown historical state roots" {
 				app.claudeRenewal.legacyStateRoots = nil
 			}
@@ -565,6 +596,9 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					}
 					if tc.name == "unverified version" {
 						output = "2.1.330 (Claude Code)"
+					}
+					if tc.name == "upstream renewal starts before the exchange" {
+						mustClaudeRenewalMkdir(t, filepath.Join(home, ".oauth_refresh.lock"))
 					}
 					if tc.name == "selection changes before exchange" {
 						mustClaudeRenewalMkdir(t, filepath.Join(root, alternative))
@@ -766,7 +800,9 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					!wantReservation && !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("incorrect durable reservation, stat error %v", err)
 				}
-				if tc.watch != constants.ReloginWatchRefreshed && !bytes.Equal(selected, selectedBefore) {
+				// The sibling's own renewal is the only change kae may observe there.
+				if tc.watch != constants.ReloginWatchRefreshed && !bytes.Equal(selected, selectedBefore) &&
+					(tc.name != "sibling renewal under the upstream lock" || !bytes.Contains(selected, []byte("fixture-sibling-access"))) {
 					t.Fatal("an unconfirmed or unauthorized watch changed the selected grant")
 				}
 				if !slices.Equal(steps, tc.steps) {

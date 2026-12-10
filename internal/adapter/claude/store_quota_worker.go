@@ -200,14 +200,6 @@ type storeQuotaReceipt struct {
 
 const storeQuotaRejectedCredentialFallback = "private_credential_path_found"
 
-// Claude Code 2.1.339 serializes OAuth renewal with these entries inside the
-// credential store directory. They are observations of that release, not a
-// public contract.
-const (
-	storeRefreshLock      = ".oauth_refresh.lock"
-	storeRefreshLockOwner = storeRefreshLock + ".owner"
-)
-
 // Timing seams. storeRefreshSettle is how long the worker looks for a
 // renewal lock after the quota reply before it closes the client's input. An
 // empty observation is not proof that no renewal will start; the reading is
@@ -224,51 +216,6 @@ var (
 	storeQuotaStragglerLimit = 10 * time.Minute
 	storeQuotaOutputGroup    = runner.OwnedOutputProcessGroup
 )
-
-// storeRefreshPending reports a renewal lock, or the owner record the client
-// left behind when its input closed during a renewal. An unreadable entry
-// counts as pending.
-func storeRefreshPending(store string) bool {
-	for _, name := range []string{storeRefreshLock, storeRefreshLockOwner} {
-		if _, err := os.Lstat(filepath.Join(store, name)); !errors.Is(err, fs.ErrNotExist) {
-			return true
-		}
-	}
-	return false
-}
-
-// storeLockSnapshot identifies the lock entries present before the client
-// started, so a leftover from an earlier process is not mistaken for this
-// client's renewal.
-type storeLockSnapshot map[string]os.FileInfo
-
-func snapshotStoreLock(store string) storeLockSnapshot {
-	snapshot := storeLockSnapshot{}
-	for _, name := range []string{storeRefreshLock, storeRefreshLockOwner} {
-		if info, err := os.Lstat(filepath.Join(store, name)); err == nil {
-			snapshot[name] = info
-		}
-	}
-	return snapshot
-}
-
-// unchanged reports that every present lock entry is the one seen before the
-// client started, and that at least one is present.
-func (s storeLockSnapshot) unchanged(store string) bool {
-	present := false
-	for _, name := range []string{storeRefreshLock, storeRefreshLockOwner} {
-		info, err := os.Lstat(filepath.Join(store, name))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		before, ok := s[name]
-		if err != nil || !ok || !os.SameFile(before, info) || !before.ModTime().Equal(info.ModTime()) {
-			return false
-		}
-		present = true
-	}
-	return present
-}
 
 // storeRenewalWait supervises one client from its start until its exchange
 // ends. Before the quota reply it stops a client that has shown no renewal of

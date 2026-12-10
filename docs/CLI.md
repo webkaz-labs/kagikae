@@ -2853,6 +2853,9 @@ that directory and the selected account for the attempt. If the configured
 alias changes to a different directory after the turn is recorded, that
 turn reports `unavailable`.
 The writer guard retains the account lease while writer exit is unconfirmed.
+An attempt waits briefly while Claude Code renews the same login itself and
+exits 4 if that renewal has not finished
+([details](ADAPTERS.md#claude-shared-config-launch)).
 
 ### Claude Chrome profile
 

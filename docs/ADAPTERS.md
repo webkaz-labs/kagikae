@@ -1764,6 +1764,16 @@ and its scopes in its environment. Kae verifies that the same item holds
 a replacement pair with a later access expiry. The grant and local
 identity must both match the registration, and a fresh
 `auth status --json` must accept the store.
+Before it reads the grant, a non-preview renewal waits up to 5 seconds
+while Claude Code's `.oauth_refresh.lock` or its `.owner` record in the
+selected configuration directory exists and was touched within the last
+minute, the age after which the client itself treats the lock as abandoned.
+Kae never takes or removes either entry. A grant that another client
+extended meanwhile is then not due. A lock still held after the wait, or
+one that appears before the reservation, reports retry-later without a
+reservation. The refresh-grant `auth login` does not take that lock
+(static reading of 2.1.332 and 2.1.337), so a client renewal that starts
+after the reservation is not excluded.
 The candidate refuses a file fallback. Its durable reservation follows the
 [canonical data root](DATA-MODEL.md#directory-layout-xdg) and survives
 ambiguous exchange outcomes.

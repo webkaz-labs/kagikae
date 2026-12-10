@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,9 +10,14 @@ import (
 // minimumClaudeRelease is the oldest Claude Code release whose renewal,
 // browser login and managed-store quota behaviour kae verified in confined
 // trials (docs/ADAPTERS.md § Verified Upstream Versions). Later releases are
-// accepted without a trial. upstream_version stays silent on patch releases,
-// so a later 2.1.x release has no drift signal besides VerifiedOn's age.
+// accepted without a trial; kae doctor warns about them (TrialRelease).
 var minimumClaudeRelease = [...]uint64{2, 1, 339}
+
+// TrialRelease is minimumClaudeRelease as Claude Code prints it: the release
+// those paths were last trialed on.
+func TrialRelease() string {
+	return fmt.Sprintf("%d.%d.%d", minimumClaudeRelease[0], minimumClaudeRelease[1], minimumClaudeRelease[2])
+}
 
 // supportsClaudeRelease reports whether release, a bare major.minor.patch, is
 // minimumClaudeRelease or later.

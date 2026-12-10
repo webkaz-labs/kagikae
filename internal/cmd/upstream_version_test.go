@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
@@ -339,3 +340,52 @@ func mustAdapter(t *testing.T, tool string) adapter.Adapter {
 
 // upstreamVersionOnly keeps the `--version` half of doctorProbeRound.
 func upstreamVersionOnly(version, _ []adapter.Check) []adapter.Check { return version }
+
+// Claude Code advances by patch, so doctor also compares it with the release
+// its renewal paths were trialed on: a later patch warns, the trial release
+// and older ones do not, and the exit code is not the check's concern.
+func TestClaudeTrialReleaseCheck(t *testing.T) {
+	trial := claude.TrialRelease()
+	for _, tc := range []struct {
+		output string
+		want   bool
+	}{
+		{output: trial + " (Claude Code)"},
+		{output: "2.1.338 (Claude Code)"},
+		{output: "2.1.340 (Claude Code)", want: true},
+		{output: "2.2.0 (Claude Code)", want: true},
+		{output: "3.0.0 (Claude Code)", want: true},
+		{output: "claude (unknown build)"},
+	} {
+		check, got := claudeTrialReleaseCheck(tc.output, trial)
+		if got != tc.want {
+			t.Errorf("%s: warned = %v, want %v", tc.output, got, tc.want)
+			continue
+		}
+		if got && (check.Code != constants.CheckUpstreamVersion || check.Status != constants.StatusWarn ||
+			check.Tool != constants.ToolClaude || !strings.Contains(check.Message.Error(), trial)) {
+			t.Errorf("%s: unexpected check %+v", tc.output, check)
+		}
+	}
+}
+
+// A patch release past the trial release warns through doctor's probe even
+// though it is not past VerifiedVersion's minor.
+func TestUpstreamVersionChecksWarnPastClaudeTrialPatch(t *testing.T) {
+	for _, tc := range []struct {
+		output string
+		want   int
+	}{
+		{output: "2.1.340 (Claude Code)\n", want: 1},
+		{output: claude.TrialRelease() + " (Claude Code)\n"},
+	} {
+		app := testApp(t, nil)
+		claudeOnlyPath(app)
+		fake := &runnertest.Fake{Stdout: tc.output}
+		runner.With(fake, func() {
+			if got := upstreamVersionOnly(app.doctorProbeRound(context.Background(), "")); len(got) != tc.want {
+				t.Fatalf("%q: got %+v, want %d warning(s)", tc.output, got, tc.want)
+			}
+		})
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
@@ -43,6 +44,17 @@ func parseUpstreamVersion(s string) (raw string, v upstreamVersion, ok bool) {
 		*field = n
 	}
 	return m[0], v, true
+}
+
+// newer reports whether v is a later release than other, patch included.
+func (v upstreamVersion) newer(other upstreamVersion) bool {
+	if v.major != other.major {
+		return v.major > other.major
+	}
+	if v.minor != other.minor {
+		return v.minor > other.minor
+	}
+	return v.patch > other.patch
 }
 
 // movedPast reports whether v is a newer major or minor than verified. A
@@ -91,7 +103,10 @@ func (app *App) upstreamVersionProbes(tools []string) []roundProbe {
 			if code != 0 {
 				return adapter.Check{}, false
 			}
-			return upstreamVersionCheck(tool, stdout, verified)
+			if check, ok := upstreamVersionCheck(tool, stdout, verified); ok || tool != constants.ToolClaude {
+				return check, ok
+			}
+			return claudeTrialReleaseCheck(stdout, claude.TrialRelease())
 		}
 	}
 	return probes
@@ -169,6 +184,26 @@ func upstreamVersionCheck(tool, output, verified string) (adapter.Check, bool) {
 		Message: msgf(
 			"installed %s %s is past %s, the version kae's behaviour assumptions were last verified against; the layout guards still pass when only the behaviour changed (a field the tool stops maintaining, a cache it stops refreshing), so re-verify the assumptions in docs/VALIDATION.md \"Upstream Behaviour Assumptions\"",
 			tool, rawLive, verified,
+		),
+	}, true
+}
+
+// claudeTrialReleaseCheck warns when the installed Claude Code is newer than
+// trial, the release its managed renewal, browser login and managed-store
+// quota paths were trialed on. Claude Code advances by patch, which
+// upstreamVersionCheck leaves silent. kae still accepts the release, so this
+// is a warning only.
+func claudeTrialReleaseCheck(output, trial string) (adapter.Check, bool) {
+	rawLive, live, okLive := parseUpstreamVersion(output)
+	_, want, okWant := parseUpstreamVersion(trial)
+	if !okLive || !okWant || !live.newer(want) {
+		return adapter.Check{}, false
+	}
+	return adapter.Check{
+		Tool: constants.ToolClaude, Code: constants.CheckUpstreamVersion, Status: constants.StatusWarn,
+		Message: msgf(
+			"installed claude %s is newer than %s, the release kae's managed renewal, browser login and managed-store quota were last trialed on; kae still uses it, but its behaviour is unverified until those trials are repeated (docs/ADAPTERS.md \"Verified Upstream Versions\")",
+			rawLive, trial,
 		),
 	}, true
 }

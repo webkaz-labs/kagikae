@@ -168,7 +168,10 @@ printf '%s\n%s\n' "$dead_pid" "$dead_stamp" > "$work/linktarget/.tmpwork-owner"
 ln -s "$work/linktarget" "$sweep/kae-link.FFFFFFFF"
 mkrecord kae-badpid.GGGGGGGG abc "$dead_stamp"
 mkrecord kae-blank.HHHHHHHH "$live_pid" ''
-mkrecord kae-bigpid.IIIIIIII 999999 "$dead_stamp"   # macOS ps prints nothing when any pid is this large
+# macOS ps prints nothing when any pid is this large, and bash complains about one this long.
+# Written in the ps form so that every host keeps them (a /proc host judges its own kind only).
+mkrecord kae-bigpid.IIIIIIII 999999 'lstart Thu Jan  1 00:00:00 2000'
+mkrecord kae-hugepid.KKKKKKKK 9999999999999999999999999 'lstart Thu Jan  1 00:00:00 2000'
 mkrecord kae-oldform.JJJJJJJJ "$dead_pid" 'Thu Dec 10 19:27:17 2026'   # no kind: not ours to judge
 sweep_child 2> "$work/sweep.err"
 verdict 'sweep: a directory whose owner is gone is removed (unwritable subtree, symlink not followed)' gone "$sweep/kae-dead.AAAAAAAA"
@@ -182,7 +185,8 @@ verdict 'sweep: the symlink itself stays' test -L "$sweep/kae-link.FFFFFFFF"
 verdict 'sweep: a record whose pid is not a number stays' test -d "$sweep/kae-badpid.GGGGGGGG"
 verdict 'sweep: a record with a blank stamp stays' test -d "$sweep/kae-blank.HHHHHHHH"
 verdict 'sweep: a record with no kind stays' test -d "$sweep/kae-oldform.JJJJJJJJ"
-verdict 'sweep: a pid too large for ps neither stays nor blocks the others' test -d "$sweep/kae-bigpid.IIIIIIII"
+verdict 'sweep: a pid too large for ps neither goes nor blocks the others' test -d "$sweep/kae-bigpid.IIIIIIII"
+verdict 'sweep: a pid too long for a number stays' test -d "$sweep/kae-hugepid.KKKKKKKK"
 verdict 'sweep: says nothing on stderr (records are missing mid-creation)' empty_file "$work/sweep.err"
 
 # A ps that fails proves nothing about anyone: every directory stays.
@@ -210,6 +214,14 @@ mkrecord kae-ticks.CCCCCCCC "$live_pid" 'linux boot-1 223'
 mkrecord kae-boot.DDDDDDDD "$live_pid" 'linux boot-0 222'
 mkrecord kae-dead.AAAAAAAA "$dead_pid" 'linux boot-1 222'
 mkrecord kae-lstart.EEEEEEEE "$dead_pid" 'lstart Thu Jan  1 00:00:00 2000'
+mkrecord kae-badpid.FFFFFFFF abc 'linux boot-1 222'
+mkrecord kae-bigpid.GGGGGGGG 999999 'lstart Thu Jan  1 00:00:00 2000'
+# An entry that is there but cannot be read, or whose name breaks the line, proves nothing.
+mkdir "$TMPWORK_PROC/424242" "$TMPWORK_PROC/424243"
+printf '424242 (a) S %s 222 0 0\n' "$TMPWORK_FILL" > "$TMPWORK_PROC/424242/stat"; chmod 000 "$TMPWORK_PROC/424242/stat"
+printf '424243 (a\nb) S %s 222 0 0\n' "$TMPWORK_FILL" > "$TMPWORK_PROC/424243/stat"
+mkrecord kae-noread.HHHHHHHH 424242 'linux boot-1 222'
+mkrecord kae-newline.IIIIIIII 424243 'linux boot-1 222'
 sweep_child
 unset TMPWORK_PROC TMPWORK_FILL
 verdict 'sweep (/proc): the same ticks stay' test -d "$sweep/kae-alive.BBBBBBBB"
@@ -217,6 +229,10 @@ verdict 'sweep (/proc): other ticks of a live pid go' gone "$sweep/kae-ticks.CCC
 verdict 'sweep (/proc): another boot goes' gone "$sweep/kae-boot.DDDDDDDD"
 verdict 'sweep (/proc): a missing pid goes' gone "$sweep/kae-dead.AAAAAAAA"
 verdict 'sweep (/proc): a ps-form record stays' test -d "$sweep/kae-lstart.EEEEEEEE"
+verdict 'sweep (/proc): a ps-form record with a big pid stays' test -d "$sweep/kae-bigpid.GGGGGGGG"
+verdict 'sweep (/proc): a record whose pid is not a number stays' test -d "$sweep/kae-badpid.FFFFFFFF"
+verdict 'sweep (/proc): an unreadable stat stays' test -d "$sweep/kae-noread.HHHHHHHH"
+verdict 'sweep (/proc): a stat whose command name has a newline stays' test -d "$sweep/kae-newline.IIIIIIII"
 reap; kids=
 
 # The wrapper owns GOTMPDIR; a read-only tree inside it must not survive the wrapper.

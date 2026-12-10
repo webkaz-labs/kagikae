@@ -101,13 +101,13 @@ tmpwork_sweep() {
     tmpwork_self_stamp=$(tmpwork_proc_stamp "$$")
   else
     # One ps for the caller and every candidate. A missing pid makes ps exit 1 yet still
-    # print the others, and a pid above 99999 makes macOS print nothing at all: so the
+    # print the others, and a pid above 99999 (more than 5 digits) makes macOS print nothing at all: so the
     # exit status says nothing, and the caller's own row is what proves ps worked.
     for d in "$1"/kae-*; do
       [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] || continue
       rec=$(tmpwork_read_record "$d")
       pid=${rec%% *} stamp=${rec#* }
-      case $stamp in 'lstart '*) [ "$pid" -le 99999 ] && pids=$pids,$pid ;; esac
+      case $stamp in 'lstart '*) [ "${#pid}" -le 5 ] && pids=$pids,$pid ;; esac
     done
     table=$(TZ=UTC LC_ALL=C ps -o pid=,lstart= -p "$pids" 2>/dev/null) || true
     cur=$(tmpwork_ps_row "$table" "$$")
@@ -122,9 +122,13 @@ tmpwork_sweep() {
     pid=${rec%% *} stamp=${rec#* }
     [ "${stamp%% *}" = "$host" ] || continue
     if [ "$host" = linux ]; then
-      cur=$(tmpwork_proc_stamp "$pid")
+      # Gone only when /proc has no entry; an entry that cannot be read or parsed stays.
+      if [ -e "${TMPWORK_PROC:-/proc}/$pid" ]; then
+        cur=$(tmpwork_proc_stamp "$pid")
+        [ -n "$cur" ] || continue
+      fi
     else
-      [ "$pid" -le 99999 ] || continue
+      [ "${#pid}" -le 5 ] || continue
       cur=$(tmpwork_ps_row "$table" "$pid")
       [ -z "$cur" ] || cur="lstart $cur"
     fi

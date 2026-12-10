@@ -878,7 +878,8 @@ forecasts, history, previous periods, state, request authentication,
 unavailable reason, live-file status, snapshot time and the shared Claude
 reading. A changed row shows the listing's reading held, with the short status
 "Checking quota after the account change" (「アカウント変更後の利用枠を確認中」),
-and the app asks the watch for a stdin refresh. The next watch snapshot
+and the app asks the watch for a stdin refresh. The menu bar shows the held
+reading as a previous reading, not as current usage. The next watch snapshot
 replaces the hold. Before the first watch snapshot, after the watch stops and
 without a refresh-capable watch, the listing's quota is shown as reported: the
 app switches sources and compares no evidence.

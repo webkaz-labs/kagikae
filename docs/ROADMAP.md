@@ -691,14 +691,22 @@ rules and only compares CLI-published fields:
 - whether an elapsed reset beside a current window keeps a sampled reading
   current (`readingStale`);
 - the fifteen-minute forecast freshness (`currentQuotaResponse`);
-- a row without a capture generation never matches itself, so while the
-  watch and a listing keep disagreeing it shows the "checking" hold for most
-  of each scheduled interval; decide whether such a row should show the
-  listing reading instead;
+- a row without a capture generation, or a row whose listing and watch fields
+  keep disagreeing, is held again by each listing and shows the "checking"
+  hold for most of each scheduled interval; decide whether such a row should
+  show the listing reading instead;
+- the listing-versus-watch compatibility check (`watchQuotaCompatible`) still
+  compares registration, selection and activity in the app, duplicating the
+  CLI's diagnosis carry. A CLI-published token, such as the generation with a
+  selection digest, would leave the app an equality check;
 - the ten-minute age of other evidence (`responseFreshness`): a Claude
   provider receipt covering the shared Claude reading, the standalone
   `kae quota claude` result, and request-authentication responses in the
   management and re-login views.
+
+The offline demo keeps its own copy of the ten-minute and one-hour deadlines
+(`demoFreshFor`, `demoDisplayFor`) because it has no CLI; that copy is
+accepted and does not block this entry.
 
 ### Desktop delivery order
 

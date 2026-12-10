@@ -4890,7 +4890,7 @@ the listing `usage` object, the watch stream's `usage` object, the
 | Field | Meaning |
 |-------|---------|
 | `fresh_until` | Ten minutes after the reading's freshness time. From then on the reading is due for a recheck, and a window without a future recorded reset is shown as a previous reading. |
-| `display_fresh_until` | When a window with a future recorded reset stops being shown as current. It equals `fresh_until` for an `app_server` reading, a `previous_verified` reading or a replayed App Server receipt, and is one hour after the freshness time otherwise. A window without a recorded reset, or whose reset has passed, uses `fresh_until`. |
+| `display_fresh_until` | When a window with a future recorded reset stops being shown as current. It equals `fresh_until` for an `app_server` reading, a verified previous Claude reading or a replayed App Server receipt, and is one hour after the freshness time otherwise. The CLI decides this class from the evidence itself, also when other opt-ins omit `previous_verified` or `app_server_received_at` from the output. A window without a recorded reset, or whose reset has passed, uses `fresh_until`. |
 
 The freshness time is `observation.recorded_at` when present and the usage
 `observed_at` otherwise; a fallback uses its own `observed_at`. Both fields

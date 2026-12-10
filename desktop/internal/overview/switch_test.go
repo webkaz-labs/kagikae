@@ -838,12 +838,12 @@ func TestManagementRestartChoiceIsScopedToAccountAndOperation(t *testing.T) {
 	}
 	a.Japanese = true
 	tt.Frame()
-	if !tt.HasText("Codex の管理デーモン: 再起動完了（CLI の報告）") || !tt.HasText("常駐処理の初回確認 · 対象アカウントの報告なし") {
+	if !tt.HasText("Codex の管理デーモン: 再起動完了（CLI の報告）") || !tt.HasText("管理デーモンの初回確認 · 対象アカウントの報告なし") {
 		t.Fatal("Japanese result omitted the timing or meaning of the daemon observation", tt.Texts())
 	}
 	a.switchResult.Residents[0] = switchResident{Kind: "daemon", Observed: "matches", Outcome: "none"}
 	tt.Frame()
-	if !tt.HasText("常駐処理の初回確認 · 対象アカウントと一致") || tt.HasText("再起動完了（CLI の報告）") {
+	if !tt.HasText("管理デーモンの初回確認 · 対象アカウントと一致") || tt.HasText("再起動完了（CLI の報告）") {
 		t.Fatal("restart permission implied that a restart occurred", tt.Texts())
 	}
 	if next, ok := a.switchTarget(); !ok || next.Restart {

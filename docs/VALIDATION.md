@@ -80,8 +80,9 @@ so an unwritable subtree cannot make the removal fail. The docs and harvest
 selftests source `scripts/tmpwork.sh` for a `kae-<script>.XXXXXXXX` directory
 under `GOTMPDIR` (else `TMPDIR`) with the same removal rules, and the docs
 selftest holds one fixture copy at a time. `smoke-run-selftest.sh` and
-`smoke-run-mutations.sh` keep their own named directory and EXIT trap: they
-copy the selftest into fixtures, which would need the helper copied too.
+`smoke-run-mutations.sh` keep their own named directory and EXIT trap; both
+were measured to reclaim it on SIGTERM and SIGINT, and moving them to the helper
+(copying it into their fixtures too) is possible but not done.
 
 `tmpwork-selftest` (in `check`, and in CI, where Linux's newer bash is what
 its SIGINT-behind-a-foreground-child case needs) holds the removal contract. The

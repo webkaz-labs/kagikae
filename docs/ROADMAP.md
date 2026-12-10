@@ -680,6 +680,9 @@ helper digest literals, version and install keys. Its
 [ZIP staging](DISTRIBUTION-VERIFY.md#desktop-zip-staging) runs the same check on
 the extracted release ZIP before placing it. Runtime binding, signing
 identity, notarization and build-machine strings remain separate acceptance.
+The [Desktop release rehearsal](DISTRIBUTION-VERIFY.md#desktop-release-rehearsal)
+runs build, staging, declaration and launcher on one unsigned production-shape
+build in the darwin/arm64 platform job.
 
 The candidate installs the application with a pinned, checksummed
 [`macos-app` declaration](https://mise.jdx.dev/bootstrap/packages/macos-app.html#declare-a-download)

@@ -257,6 +257,10 @@ when its ticket is stapled; stage the stapled app again into another staging
 directory. [Desktop ZIP staging](../docs/DISTRIBUTION-VERIFY.md#desktop-zip-staging)
 states the directory prerequisites and cleanup.
 
+To run this build and the commands below on one unsigned build of the
+checkout, use `mise run desktop-rehearsal -- /absolute/new-output-directory`
+([Desktop release rehearsal](../docs/DISTRIBUTION-VERIFY.md#desktop-release-rehearsal)).
+
 Save, unchanged, the JSON of the successful run that staged the exact ZIP to be
 published; after stapling, that is the run that re-staged the stapled app.
 Pass it to compose the version-pinned mise declaration:
@@ -293,6 +297,10 @@ the installer runs.
 公証のチケットを staple するとアプリの中身が変わるので、
 staple 後のアプリを別の置き場へもう一度 stage します。置き場の前提と片付けは
 [Desktop ZIP staging](../docs/DISTRIBUTION-VERIFY.md#desktop-zip-staging) にあります。
+
+チェックアウトから署名なしで 1 回ビルドし、このビルドと以下のコマンドを通しで
+試すときは `mise run desktop-rehearsal -- /absolute/new-output-directory` を使います
+（[Desktop release rehearsal](../docs/DISTRIBUTION-VERIFY.md#desktop-release-rehearsal)）。
 
 公開する ZIP そのものを stage した成功時の JSON を、そのまま保存します。
 staple した場合は、staple 後のアプリをもう一度 stage したときの JSON です。

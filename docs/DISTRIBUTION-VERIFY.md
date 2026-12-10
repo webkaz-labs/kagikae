@@ -403,6 +403,30 @@ or an accepted foreign identity fails. These statements are built by the
 test, not signed by Packslip; a real signature over the launcher has not been
 verified.
 
+### Desktop release rehearsal
+
+`mise run desktop-rehearsal -- /absolute/new-output-directory`
+
+`scripts/desktop-rehearsal.sh` runs the chain above on one production-shape
+build from the checkout, on Apple Silicon macOS. It builds the CLI with the
+`.goreleaser.yaml` flags, ad-hoc signs it once, and packs those bytes with
+LICENSE, README and the completions from that binary into
+`kae_X.Y.Z_darwin_arm64.tar.gz`, X.Y.Z being the version the binary reports.
+`desktop/native/index/build.sh --release X.Y.Z` builds the MyGo app around the
+same file. `--desktop-stage`, `--desktop-declaration` and `--desktop-launcher`
+then run in order, and the CLI digest in the stage result must be the signed
+build's. The new directory holds every output, the results' JSON and the run's
+`TMPDIR`; the built CLI runs only under an empty HOME and XDG roots there.
+It makes no tag or upload, uses no credential or Developer ID, installs
+nothing, does not notarize and does not sign the launcher. The darwin/arm64
+platform job runs it under the security shim.
+
+A pass shows that the release-shaped build composes with the staging commands
+on real bytes; the synthetic bundles of `TestDesktop*` cover their refusals.
+The archive's times differ between runs, so its digest is not reproducible.
+GoReleaser does not build this archive, so a pass does not compare with the
+published one.
+
 ## Ownership
 
 `releaseverify` supplies kagikae's historical archive policy, release identity and

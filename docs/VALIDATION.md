@@ -186,7 +186,8 @@ not observed.
 **arm64 platform jobs.** `platforms.yml`, called from `ci.yml` beside `check.yml`,
 runs build, vet and `go test ./...` on `macos-latest` (darwin/arm64) and
 `ubuntu-24.04-arm` (linux/arm64). On darwin/arm64 the same job then builds, vets and
-tests the separate [Desktop module](../desktop/README.md) with `-mod=readonly`,
+tests the separate [Desktop module](../desktop/README.md) with `-mod=readonly`
+and runs the [Desktop release rehearsal](DISTRIBUTION-VERIFY.md#desktop-release-rehearsal),
 after the root test and before the security shim check. `release.yml` gates the tag on `check.yml` alone,
 so these jobs are not part of that workflow's gate; the release procedure requires
 them green on the commit before it is tagged, because it requires `ci.yml` green
@@ -197,7 +198,10 @@ platform.
   does not see a broken darwin-only file (a `_darwin.go` file or `//go:build darwin`
   code that no longer compiles or vets), a darwin-only test failure, or an
   arm64-only failure. The `Confirm platform` step fails when a runner label stops
-  resolving to the platform its job is named for.
+  resolving to the platform its job is named for. The Desktop release rehearsal
+  detects a release-shaped app build or staging chain that no longer composes
+  on real bytes, which the synthetic `TestDesktop*` bundles do not build. It took
+  28 s locally with warm caches (2026-12-10); its CI cost is not yet measured.
 - **Excluded.** The formatter, picker PTY suite, Node, docs checks, module verify and
   every other local-gate step stay where they are. Linux installs zsh, which the
   completion and shell-function tests skip without; fish stays skipped on both, and

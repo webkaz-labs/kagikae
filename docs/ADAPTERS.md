@@ -1771,14 +1771,18 @@ Kae holds shared runtime, account and native leases, so open managed sessions
 and launches continue, and gives the detached writer guard copies of them.
 Once the client starts, the guard lets it run for up to one minute, the age
 after which Claude Code abandons a renewal lock, even when kae stops waiting or
-exits. Kae stops waiting when the client exits, then reads the item. A
+exits. A client still running keeps the attempt's private work directory; a
+later attempt removes such directories 30 minutes after their last change. A
+guard that never starts reports the attempt unavailable. Kae stops waiting when
+the client exits, then reads the item. A
 replacement pair with a later access expiry, whose grant and local identity
 still match the registration, reports `refreshed`. An unchanged item, or a
 client still running when the attempt's time ends, reports retry-later. When the
 provider rejects the grant, Claude Code empties the stored token pair; kae then
 reports `relogin_needed` without writing the store, leaves the new sign-in to
-the browser path, and records the access expiry, sign-in deadline and identity
-digest it read before starting the client. Any other change reports
+the browser path, and reports the access expiry and sign-in deadline it read
+before starting the client. `state.json` keeps them with the identity digest
+([State](DATA-MODEL.md#state)). Any other change reports
 `managed_refresh_unconfirmed`.
 Before it reads the grant, a non-preview renewal waits up to 5 seconds
 while Claude Code's `.oauth_refresh.lock` or its `.owner` record in the
@@ -1794,7 +1798,8 @@ The candidate refuses a file fallback.
 The internal scheduled watch checks Claude consent for the named account at
 dispatch and again before starting the client. It uses the same transaction
 and reports the managed-store outcome separately from the saved login's expiry
-estimate.
+estimate. The browser pass of the automatic job tries a renewal only with the
+same account-scoped consent; no build provides one yet, so it starts none.
 An unreleased development build reserved exchanged grants as
 `claude-renewal-<digest>` entries in the data directory; kae no longer reads them.
 

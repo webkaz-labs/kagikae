@@ -1037,8 +1037,8 @@ kae がリフレッシュトークンを送ることはありません。期限�
 Claude Code が選択中の認証をログアウト状態にしたことを示します。kae は Claude Code が書いた
 状態のまま認証ストアに触れません。`kae relogin claude <account> --scope shared-config` で
 再ログインしてください。結果の `managed_renewal_rejected` には、実行前に読み取った
-アクセストークンの期限（`access_expires_at`）、分かる場合はサインインの期限（`login_ends_at`）、
-識別子のダイジェスト（`identity_digest`）が入ります。
+アクセストークンの期限（`access_expires_at`）と、分かる場合はサインインの期限（`login_ends_at`）が入ります。
+識別子のダイジェストは結果に出さず、これらの値と一緒に `state.json` にだけ記録します。
 `managed_login_required` は共有実行用ログインの未登録を示します。
 初回は `kae relogin claude <account> --scope shared-config` で登録できます。
 選択中の認証を通常のログインキーチェーンから確認画面なしで

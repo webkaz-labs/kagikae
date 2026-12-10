@@ -449,7 +449,10 @@ input and skips the local behavior scan. The older releases run the fixed
 session persistence. Claude Code
 manages its own login and may renew it during this operation. Kagikae reads only
 the bounded command stream, extracts the supported quota windows and leaves
-them detached from the registered account list. It saves no provider output,
+them detached from the registered account list. The version check runs as an
+ordinary child. Every later client can renew, so a detached guard lets it run
+for up to one minute after kae stops waiting; a client still running keeps the
+working directory, which a later read removes 30 minutes after its last change. It saves no provider output,
 cache entry or forecast sample and makes no direct authenticated Claude request
 on this path.
 

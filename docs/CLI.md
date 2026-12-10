@@ -2839,8 +2839,9 @@ status `relogin_needed` means the provider rejected the grant and Claude Code
 signed the selected login out. Kae leaves the store as Claude Code wrote it;
 sign in again with `kae relogin claude <account> --scope shared-config`. The
 report's `managed_renewal_rejected` object gives the access expiry
-(`access_expires_at`), the sign-in deadline (`login_ends_at`, when known) and
-the identity digest (`identity_digest`) read before the attempt.
+(`access_expires_at`) and the sign-in deadline (`login_ends_at`, when known)
+read before the attempt. Only `state.json` keeps the identity digest with them
+([State](DATA-MODEL.md#state)).
 Exit 10 with `managed_login_required` means no managed
 login is selected for the registered account. Use
 `kae relogin claude <account> --scope shared-config` for initial enrollment.

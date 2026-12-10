@@ -572,11 +572,19 @@ expiry in the addressed item, stable user and workspace, a `.claude.json`
 write only in the selected directory, and absence of fallback files, other
 credential writes, model requests, browser launches, or secrets in argv and
 diagnostics. Repeat with a grant the provider rejects and confirm that kae
-reports `relogin_needed` without writing the store. Compare the sign-in
+reports `relogin_needed` without writing the store. Kae recognizes the
+rejection by the emptied token pair a file store showed; confirm the same shape
+in the Keychain item, because a removed item reports
+`managed_refresh_unconfirmed` and records no rejection. Compare the sign-in
 deadline reported by the official CLI before and after the renewal. The
 [same-store controls](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
 show that a successful grant exchange can advance access expiry while
-the sign-in deadline gets shorter or becomes unavailable. Unattended
+the sign-in deadline gets shorter or becomes unavailable. `refreshed` requires
+a sign-in deadline that does not move earlier, so such a renewal reports
+`managed_refresh_unconfirmed`; settle that rule from the live deadline result.
+Status checks for launches, quota and deadline observation run their client
+without kae's leases, so a renewal one starts can continue beside browser
+staging, selection or restore; decide whether those guards need the leases. Unattended
 activation additionally requires independent Claude action consent.
 The internal watch gives one Claude account a bounded turn per pass. Its
 durable data-root cursor advances before dispatch, including for busy or
@@ -585,7 +593,7 @@ verified successive selections and continuation after account removal.
 Production intake still needs verified provider namespace evidence, a verified
 worker binding and fresh Claude consent before advancing the cursor, and
 an account-scoped consent check before credential access and before starting
-the client.
+the client. Until it exists, the automatic job's browser pass starts no renewal.
 
 The named [Codex shared-config relogin](CLI.md#codex-shared-config-relogin)
 targets the managed store and holds the exclusive managed credential lease

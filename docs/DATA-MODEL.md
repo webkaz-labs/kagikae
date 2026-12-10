@@ -533,6 +533,12 @@ diverge from that profile's mapping. Bare `kae use` (no positional, idempotent
 apply) decides its no-op by comparing the target profile against `active`
 (belief only — external drift is neither verified nor repaired).
 
+The optional `claude_renewal_rejections` keeps, per Claude account name, the
+latest managed renewal the provider rejected: when kae saw it (`at`), the access
+expiry and sign-in deadline read before the attempt (`access_expires_at`,
+`login_ends_at` when known) and the registration's `identity_digest`. It holds
+no token. Reports carry the same values without the digest.
+
 The optional `claude_shared_selection` records the time of the last Claude
 shared selection and a scope identifier derived from its account and environment.
 The statusline uses it for later direct launches. It also records recent

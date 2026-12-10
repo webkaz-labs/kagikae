@@ -95,7 +95,8 @@ func TestMenuBarQuotaPNGExhaustedFill(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			bars := MenuBarQuotaBars{Periods: [2]MenuBarQuotaGauge{{Known: true, Used: 100}, {Known: true, Used: 27}}, Remaining: tc.remaining}
 			img := decodeQuotaIcon(t, false, bars, true, false)
-			if got := color.NRGBAModel.Convert(img.At(38, 8)); got != (color.NRGBA{R: 180, G: 63, B: 79, A: 255}) {
+			red := color.NRGBA{R: 180, G: 63, B: 79, A: 255}
+			if got := color.NRGBAModel.Convert(img.At(38, 8)); got != red {
 				t.Fatalf("the exhaustion cross is missing or not red: %v", got)
 			}
 			// Row 7 lies inside the 4-point bar but above the 1-point track.
@@ -103,6 +104,11 @@ func TestMenuBarQuotaPNGExhaustedFill(t *testing.T) {
 				_, _, _, a := img.At(x, 7).RGBA()
 				if tc.full && a != 0xffff {
 					t.Fatalf("a used bar at 100%% should fill to the end of the track; gap at %d (alpha %d)", x, a)
+				}
+				if tc.full && x == 60 {
+					if got := color.NRGBAModel.Convert(img.At(x, 7)); got != red {
+						t.Fatalf("a used bar at 100%% should share the cross's red, got %v", got)
+					}
 				}
 				if !tc.full && a != 0 {
 					t.Fatalf("a remaining bar at 0%% should leave the track empty; filled at %d (alpha %d)", x, a)

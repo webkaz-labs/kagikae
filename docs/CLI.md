@@ -3616,8 +3616,7 @@ new internal provider measurement. `credential_changed` can accompany a new
 first sample or a cache replay, with the previous buffer discarded. After a
 proven Claude re-login the series is held until the first accepted response,
 and a response that extends it stays `sampled` (§ Conditional forecasts).
-Human output describes the change without claiming
-that the forecast restarted.
+Human output describes the change without claiming that the forecast restarted.
 When a quota request returns HTTP 401 and no verified SDK reading replaces it,
 the account also has optional `request_authentication: "rejected"`.
 The saved credential's offline freshness classification stays as recorded.

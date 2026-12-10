@@ -1010,8 +1010,8 @@ Show supported per-account provider outcomes alongside retained readings in the
 default mode. A credential change is stated without claiming that the
 forecast restarted; a response extending a series carried across a proven
 Claude re-login arrives as `sampled`. Distinguish a replay from a new response
-and keep request
-authentication rejection as the primary status when both are reported. The
+and keep request authentication rejection as the primary status when both are
+reported. The
 collapsed rejection shows the retained reading’s source and makes its timestamp
 available in the tooltip and accessibility description.
 Keep the credential-change label compact in the overview. Reading times
@@ -1074,9 +1074,11 @@ only original tool/name, usage source, windows and their evidence times. A
 retained Codex recording time stays distinct from the file update time. Never join
 it into current account rows or carry auth, active selection or forecasts into
 it. Inventory changes, credential-change evidence, switch, demo and clear discard
-that snapshot. A proven Claude re-login whose first accepted response extends
-the carried series is not credential-change evidence and keeps it. Its
-collapsed form uses one compact disclosure row.
+that snapshot. A response extending a series carried across a proven Claude
+re-login arrives as `sampled` and is not itself credential-change evidence; a
+`credential_changed` row reported before it, such as a cooldown at the
+re-login, still discards the snapshot. Its collapsed form uses one compact
+disclosure row.
 
 In the default mode, the UI uses the CLI estimator and its unavailable states.
 The header ages a numeric `seconds_to_limit` from the

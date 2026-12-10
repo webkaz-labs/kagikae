@@ -107,6 +107,46 @@ func TestQuotaDetailsShowObservedTrendWithoutAnETA(t *testing.T) {
 	}
 }
 
+func TestOverviewDescribesObservedForecastEvidence(t *testing.T) {
+	snapshot := readQuotaTrendFixture(t, `[{"observed_at":"2026-11-16T23:50:00Z","used_percent":26},{"observed_at":"2026-11-17T00:00:00Z","used_percent":30}]`)
+	account := &snapshot.Accounts[0]
+	short := &account.Forecasts[0]
+	short.State, short.SecondsToLimit = "insufficient_history", nil
+	short.Rough.ResetAt = short.ResetsAt
+	weekly := Window{ID: "seven_day", Minutes: 10080, Used: 45, ResetsAt: snapshot.ObservedAt.Add(49 * time.Hour)}
+	account.Usage.Windows = append(account.Usage.Windows, weekly)
+	account.Forecasts = append(account.Forecasts, Forecast{
+		ID: weekly.ID, Minutes: weekly.Minutes, ResetsAt: weekly.ResetsAt, State: "insufficient_history", Basis: "client_response",
+		Trend: forecastTrend{{at: snapshot.ObservedAt.Add(-10 * time.Minute), used: 45}, {at: snapshot.ObservedAt, used: 45}},
+	})
+	a := testApp()
+	a.Japanese, a.collectionState = true, "collecting"
+	a.applyQuota(snapshot)
+	view := newOverviewClockTester(a, snapshot.ObservedAt.Add(readingFreshness-3*time.Second))
+	const rough = "概算 · リセットが先"
+	const flat = "横ばい"
+	description := accountDisclosure(t, view, "claude / main").Description
+	if !strings.Contains(description, "5h "+rough) || !strings.Contains(description, "7d "+flat) || strings.Contains(description, "観測中") {
+		t.Fatalf("account description does not match the current forecasts: %q", description)
+	}
+	for _, meter := range []struct{ percent, forecast string }{{"30%", rough}, {"45%", flat}} {
+		value, ok := view.Find(meter.percent)
+		if !ok || view.HasText(meter.forecast) {
+			t.Fatalf("meter changed the compact display for %s: %v", meter.percent, view.Texts())
+		}
+		view.Move(value.X+value.W/2, value.Y+value.H/2)
+		view.Advance(time.Second)
+		if !view.HasText(meter.forecast) {
+			t.Fatalf("meter tooltip for %s lacks %q: %v", meter.percent, meter.forecast, view.Texts())
+		}
+	}
+	view.Advance(time.Second)
+	description = accountDisclosure(t, view, "claude / main").Description
+	if strings.Contains(description, rough) || strings.Contains(description, flat) || view.HasText(flat) {
+		t.Fatalf("stale observations still describe a current forecast: %q", description)
+	}
+}
+
 func TestQuotaDetailsEvenUseGuideWithOneReading(t *testing.T) {
 	for _, tc := range []struct {
 		name, want string

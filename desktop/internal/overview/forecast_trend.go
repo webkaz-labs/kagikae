@@ -91,6 +91,26 @@ func (a *App) quotaTrendHint(trend forecastTrend) string {
 	return fmt.Sprintf(a.text("forecastObservedTrend"), duration(last.at.Sub(first.at)), from, to)
 }
 
+type forecastNote struct {
+	label, description string
+	refreshAfter       time.Duration
+}
+
+func (a *App) currentForecastNote(row Account, w Window, now time.Time, old bool) forecastNote {
+	if old {
+		return forecastNote{}
+	}
+	trend := a.currentQuotaTrend(row, w, now)
+	f := windowForecast(row, w)
+	if label, refreshAfter := a.roughQuotaOutlook(trend, f, now); label != "" {
+		return forecastNote{label, a.text("forecastRoughBasis") + "\n" + a.quotaTrendHint(trend), refreshAfter}
+	}
+	if f.State == "insufficient_history" && len(trend) > 0 && trend[0].used == trend[len(trend)-1].used {
+		return forecastNote{label: a.text("forecastFlatCompact"), description: a.quotaTrendHint(trend)}
+	}
+	return forecastNote{}
+}
+
 func (a *App) roughQuotaOutlook(trend forecastTrend, f Forecast, now time.Time) (string, time.Duration) {
 	if len(trend) < 2 || (f.State != "insufficient_history" && f.State != "unstable") {
 		return "", 0

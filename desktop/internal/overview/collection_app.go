@@ -639,6 +639,9 @@ func (a *App) forecastUnavailableReason(row Account, w Window, now time.Time) st
 		}
 		return a.text("forecast_" + state)
 	}
+	if row.Usage != nil && row.Usage.Source == "app_server" && a.currentQuotaResponse(row, now) {
+		return a.text("forecastAppServerUnavailable")
+	}
 	return a.text("forecast_insufficient_history")
 }
 

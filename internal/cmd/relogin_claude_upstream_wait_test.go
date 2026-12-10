@@ -2,31 +2,32 @@ package cmd
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 )
 
 func TestAwaitClaudeUpstreamRefresh(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		lock      bool
-		releaseAt int // poll that removes the lock; 0 never
-		cancelAt  int // poll that cancels the context; 0 never
-		want      error
+		releaseAt int  // poll that removes the lock; 0 never
+		cancelAt  int  // poll that cancels the context; 0 never
+		want      bool // the lock was released
 		polls     int
 	}{
-		{name: "no lock", want: nil, polls: 0},
-		{name: "released during the wait", lock: true, releaseAt: 3, want: nil, polls: 3},
-		{name: "held past the limit", lock: true, want: errClaudeUpstreamRefresh, polls: int(claudeUpstreamRefreshLimit / claudeUpstreamRefreshPoll)},
-		{name: "cancelled while waiting", lock: true, cancelAt: 2, want: context.Canceled, polls: 2},
+		{name: "no lock", want: true, polls: 0},
+		{name: "released during the wait", lock: true, releaseAt: 3, want: true, polls: 3},
+		{name: "held past the limit", lock: true, want: false, polls: int(claudeUpstreamRefreshLimit / claudeUpstreamRefreshPoll)},
+		{name: "cancelled while waiting", lock: true, cancelAt: 2, want: false, polls: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
 			dir := t.TempDir()
-			lock := filepath.Join(dir, ".oauth_refresh.lock")
+			lock := filepath.Join(dir, claude.UpstreamRefreshLock)
 			if tc.lock {
 				if err := os.Mkdir(lock, 0o700); err != nil {
 					t.Fatal(err)
@@ -46,8 +47,8 @@ func TestAwaitClaudeUpstreamRefresh(t *testing.T) {
 					cancel()
 				}
 			}
-			if err := app.awaitClaudeUpstreamRefresh(ctx, dir); !errors.Is(err, tc.want) || polls != tc.polls {
-				t.Fatalf("got %v after %d polls, want %v after %d", err, polls, tc.want, tc.polls)
+			if got := app.awaitClaudeUpstreamRefresh(ctx, dir); got != tc.want || polls != tc.polls {
+				t.Fatalf("released = %v after %d polls, want %v after %d", got, polls, tc.want, tc.polls)
 			}
 		})
 	}

@@ -23,9 +23,13 @@ const (
 	claudeRenewalBudget = 45 * time.Second
 )
 
-// Waiting for a renewal that Claude Code runs itself. The wait, the version
-// check (5 s), the exchange (25 s) and the status readback (8 s) fit within
-// claudeRenewalBudget, whose context also bounds the wall-clock time.
+// Waiting for a renewal that Claude Code runs itself. claudeRenewalBudget's
+// context bounds the attempt's wall-clock time. Its timed steps are this wait,
+// the version check (5 s), the exchange (25 s), the guard's exit wait (up to
+// 3 s) and the status readback (8 s), 46 s in all, besides the Keychain,
+// routing and namespace checks. A run that uses every step's limit therefore
+// ends before its readback and reports managed_refresh_unconfirmed; the grant
+// is not lost, since the exchange itself still completes under its guard.
 const (
 	claudeUpstreamRefreshLimit = 5 * time.Second
 	claudeUpstreamRefreshPoll  = 250 * time.Millisecond
@@ -177,14 +181,14 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 	}
 	// A client renewing this login itself would exchange the same grant. Read
 	// the item after that renewal, so one it extended is not renewed again.
-	upstreamBusy := errf(constants.ExitLockBusy, "Claude Code is renewing the login for %s; retry shortly", name)
-	if !preview {
-		if err := app.awaitClaudeUpstreamRefresh(ctx, home); err != nil {
-			if ctx.Err() != nil {
-				return "", err
-			}
-			return "", upstreamBusy
+	upstreamBusy := func() error {
+		return errf(constants.ExitLockBusy, "Claude Code is renewing the login for %s; retry shortly", name)
+	}
+	if !preview && !app.awaitClaudeUpstreamRefresh(ctx, home) {
+		if err := ctx.Err(); err != nil {
+			return "", err
 		}
+		return "", upstreamBusy()
 	}
 	raw, found, err := app.claudeRenewal.keychain(ctx, service, keyAccount)
 	if err != nil {
@@ -249,7 +253,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 	}
 	if !verify(ctx, false) {
 		if upstreamSeen {
-			return "", upstreamBusy
+			return "", upstreamBusy()
 		}
 		return "", unavailable
 	}
@@ -277,6 +281,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 	if preview {
 		return constants.ReloginWatchRenewalDue, nil
 	}
+	var reservedHere bool
 	reserved, err := claude.NativeConfigRenewal(ctx, binary, app.Env, home, before, held, func() error {
 		legacy, err := app.claudeRenewalReservation(ctx, marker)
 		if err != nil {
@@ -289,6 +294,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		if legacy && err == nil {
 			return errClaudeRenewalReserved
 		}
+		reservedHere = err == nil
 		return err
 	}, func(ctx context.Context, replaced bool) bool {
 		return namespaceVerified(ctx) && verify(ctx, replaced)
@@ -300,33 +306,35 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		return constants.ReloginWatchRefreshed, nil
 	case errors.Is(err, errClaudeRenewalReserved):
 		return "", alreadyReserved
+	// Only the check before the exchange sees an upstream renewal, so this
+	// attempt sent no grant and its own reservation can go.
+	case reserved && upstreamSeen && reservedHere && app.releaseClaudeRenewal(ctx, marker) == nil:
+		return "", upstreamBusy()
 	case reserved:
 		return "", errf(constants.ExitAuthMissing, "could not confirm Claude renewal in the selected Keychain item").
 			withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
 	case upstreamSeen:
-		return "", upstreamBusy
+		return "", upstreamBusy()
 	default:
 		return "", unavailable
 	}
 }
 
-var errClaudeUpstreamRefresh = l10n.Errorf("Claude Code still holds its renewal lock")
-
 // awaitClaudeUpstreamRefresh waits while Claude Code holds its renewal lock in
-// dir. It counts polls rather than reading the clock so App.sleepForTest
-// controls it; the lock's file times are compared with the wall clock. It
-// returns ctx's error when ctx ends first.
-func (app *App) awaitClaudeUpstreamRefresh(ctx context.Context, dir string) error {
+// dir and reports whether the lock was released. It counts polls rather than
+// reading the clock so App.sleepForTest controls it; the lock's file times are
+// compared with the wall clock. It stops early when ctx ends.
+func (app *App) awaitClaudeUpstreamRefresh(ctx context.Context, dir string) bool {
 	for waited := time.Duration(0); claude.UpstreamRefreshHeld(dir, time.Now()); waited += claudeUpstreamRefreshPoll {
 		if waited >= claudeUpstreamRefreshLimit {
-			return errClaudeUpstreamRefresh
+			return false
 		}
 		app.sleep(ctx, claudeUpstreamRefreshPoll)
-		if err := ctx.Err(); err != nil {
-			return err
+		if ctx.Err() != nil {
+			return false
 		}
 	}
-	return nil
+	return true
 }
 
 func sameClaudeRenewalCapture(a, b account.Account) bool {

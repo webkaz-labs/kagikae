@@ -96,3 +96,21 @@ func (app *App) reserveClaudeRenewal(ctx context.Context, marker string) error {
 	}
 	return unix.Fsync(parent)
 }
+
+// releaseClaudeRenewal removes a reservation this attempt made before it sent
+// the grant. Callers must not release one that records an exchange.
+func (app *App) releaseClaudeRenewal(ctx context.Context, marker string) error {
+	source := quotaSourceFile{root: app.claudeNativeData}
+	parent, _, err := source.openParent(ctx, filepath.Join(app.Paths.DataDir, marker))
+	if err != nil {
+		return err
+	}
+	defer unix.Close(parent)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := unix.Unlinkat(parent, marker, 0); err != nil {
+		return err
+	}
+	return unix.Fsync(parent)
+}

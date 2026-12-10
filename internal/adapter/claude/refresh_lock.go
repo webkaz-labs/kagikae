@@ -20,6 +20,10 @@ const (
 	upstreamRefreshStale = time.Minute
 )
 
+// UpstreamRefreshLock names the lock directory UpstreamRefreshHeld observes,
+// for callers that stage or describe it.
+const UpstreamRefreshLock = storeRefreshLock
+
 var refreshLockEntries = [...]string{storeRefreshLock, storeRefreshLockOwner}
 
 // refreshLockPresent reports whether held accepts a present renewal entry in

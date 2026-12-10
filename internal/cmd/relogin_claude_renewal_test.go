@@ -49,9 +49,13 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		reason      string
 		preview     bool
 		localStores bool
+		version     string // claude --version; empty is 2.1.339
+		// upstreamLock stages Claude Code's renewal lock before the attempt;
+		// siblingRenews makes that client store its renewal during the wait.
+		upstreamLock, siblingRenews bool
 	}{
 		{name: "replaces selected item", want: constants.ExitOK, steps: []string{"version", "exchange", "status"}, status: "refreshed"},
-		{name: "later release", want: constants.ExitOK, steps: []string{"version", "exchange", "status"}, status: "refreshed"},
+		{name: "later release", want: constants.ExitOK, steps: []string{"version", "exchange", "status"}, status: "refreshed", version: "2.2.0 (Claude Code)"},
 		{name: "data alias changes after selection", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
 		{name: "canonical legacy grant under alias", want: constants.ExitUnsafeRefused, preview: true},
 		{name: "configured legacy grant under alias", want: constants.ExitUnsafeRefused, preview: true},
@@ -64,7 +68,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "legacy reservation preview", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedRefreshUnconfirmed, preview: true},
 		{name: "suspect legacy reservation", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "preview", want: constants.ExitOK, status: "renewal_due", preview: true},
-		{name: "preview beside an upstream renewal", want: constants.ExitOK, status: "renewal_due", preview: true},
+		{name: "preview beside an upstream renewal", want: constants.ExitOK, status: "renewal_due", preview: true, upstreamLock: true},
 		{name: "unsupported platform", want: constants.ExitUnsupported},
 		{name: "no selected login", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonManagedLoginRequired},
 		{name: "unregistered without selected login", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable},
@@ -91,7 +95,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "unreadable other item", want: constants.ExitUnsafeRefused},
 		{name: "fallback file", want: constants.ExitUnsafeRefused},
 		{name: "not due", want: constants.ExitOK, status: "not_due"},
-		{name: "unverified version", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
+		{name: "unverified version", want: constants.ExitUnsafeRefused, steps: []string{"version"}, version: "2.1.338 (Claude Code)"},
 		{name: "selection changes before exchange", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
 		{name: "reservation sync fails", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
 		{name: "exit zero without replacement", want: constants.ExitAuthMissing, steps: []string{"version", "exchange"}},
@@ -112,9 +116,10 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "revoked before reservation", watch: constants.ReloginWatchUnavailable, steps: []string{"version"}},
 		{name: "revoked after reservation", watch: constants.ReloginWatchRefreshUnconfirmed, steps: []string{"version"}},
 		{name: "just before watch window", watch: constants.ReloginWatchNotDue},
-		{name: "sibling renewal under the upstream lock", watch: constants.ReloginWatchNotDue},
-		{name: "upstream lock held past the wait", watch: constants.ReloginWatchRetryLater},
+		{name: "sibling renewal under the upstream lock", watch: constants.ReloginWatchNotDue, upstreamLock: true, siblingRenews: true},
+		{name: "upstream lock held past the wait", watch: constants.ReloginWatchRetryLater, upstreamLock: true},
 		{name: "upstream renewal starts before the exchange", watch: constants.ReloginWatchRetryLater, steps: []string{"version"}},
+		{name: "upstream renewal starts after the reservation", watch: constants.ReloginWatchRetryLater, steps: []string{"version"}},
 		{name: "scheduled refresh with stale capture", watch: constants.ReloginWatchRefreshed, steps: []string{"version", "exchange", "status"}},
 		{name: "scheduled interruption and fairness", watch: constants.ReloginWatchRefreshUnconfirmed, steps: []string{"version", "exchange"}},
 	} {
@@ -422,16 +427,15 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			// A client renewing the store itself holds Claude Code's lock in the
 			// config directory. Kae waits without touching it and reads the grant
 			// afterwards; in the sibling case the second poll sees the renewal end.
-			upstreamLock := filepath.Join(home, ".oauth_refresh.lock")
-			switch tc.name {
-			case "sibling renewal under the upstream lock", "upstream lock held past the wait", "preview beside an upstream renewal":
+			upstreamLock := filepath.Join(home, claude.UpstreamRefreshLock)
+			if tc.upstreamLock {
 				mustClaudeRenewalMkdir(t, upstreamLock)
 				polls := 0
 				app.sleepForTest = func(time.Duration) {
 					if tc.preview {
 						t.Fatal("a preview waited for the upstream renewal")
 					}
-					if polls++; polls == 2 && tc.name == "sibling renewal under the upstream lock" {
+					if polls++; polls == 2 && tc.siblingRenews {
 						selected = payload("fixture-sibling-access", "fixture-sibling-refresh", app.Now().Add(time.Hour))
 						if err := os.Remove(upstreamLock); err != nil {
 							t.Fatal(err)
@@ -539,6 +543,16 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				}
 			}
 			selectedBefore := bytes.Clone(selected)
+			if tc.name == "upstream renewal starts after the reservation" {
+				previous := patch.SyncFile
+				t.Cleanup(func() { patch.SyncFile = previous })
+				patch.SyncFile = func(file *os.File) error {
+					if file.Name() == marker {
+						mustClaudeRenewalMkdir(t, upstreamLock)
+					}
+					return previous(file)
+				}
+			}
 			if tc.name == "revoked after reservation" {
 				previous := patch.SyncFile
 				t.Cleanup(func() { patch.SyncFile = previous })
@@ -592,17 +606,14 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 						replaceMetadataWithFIFO()
 					}
 					output = "2.1.339 (Claude Code)"
-					if tc.name == "later release" {
-						output = "2.2.0 (Claude Code)"
+					if tc.version != "" {
+						output = tc.version
 					}
 					if tc.name == "revoked before reservation" {
 						consented = false
 					}
-					if tc.name == "unverified version" {
-						output = "2.1.338 (Claude Code)"
-					}
 					if tc.name == "upstream renewal starts before the exchange" {
-						mustClaudeRenewalMkdir(t, filepath.Join(home, ".oauth_refresh.lock"))
+						mustClaudeRenewalMkdir(t, upstreamLock)
 					}
 					if tc.name == "selection changes before exchange" {
 						mustClaudeRenewalMkdir(t, filepath.Join(root, alternative))
@@ -809,7 +820,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				}
 				// The sibling's own renewal is the only change kae may observe there.
 				if tc.watch != constants.ReloginWatchRefreshed && !bytes.Equal(selected, selectedBefore) &&
-					(tc.name != "sibling renewal under the upstream lock" || !bytes.Contains(selected, []byte("fixture-sibling-access"))) {
+					(!tc.siblingRenews || !bytes.Contains(selected, []byte("fixture-sibling-access"))) {
 					t.Fatal("an unconfirmed or unauthorized watch changed the selected grant")
 				}
 				if !slices.Equal(steps, tc.steps) {

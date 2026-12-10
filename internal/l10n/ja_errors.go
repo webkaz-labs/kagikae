@@ -38,7 +38,6 @@ var jaErrors = map[string]string{
 	"no managed Claude login is selected; run kae relogin claude %s --scope shared-config to enroll one":                            "共有実行用の Claude ログインが未登録です。kae relogin claude %s --scope shared-config で登録してください",
 	"cannot verify the selected Claude Keychain login for renewal":                                                                  "選択した Claude キーチェーン認証がリフレッシュの条件を満たすか確認できません",
 	"Claude Code is renewing the login for %s; retry shortly":                                                                       "Claude Code が %s のログインをリフレッシュしています。少し待ってから再試行してください",
-	"Claude Code still holds its renewal lock":                                                                                      "Claude Code がリフレッシュのロックを保持したままです",
 	"this Claude grant already has a renewal reservation":                                                                           "この Claude 認証情報のリフレッシュはすでに予約済みです",
 	"could not confirm Claude renewal in the selected Keychain item":                                                                "選択したキーチェーン項目で Claude 認証のリフレッシュを確認できませんでした",
 	"account %s/%s has no credential snapshot":                                                                                      "%s/%s の認証スナップショットがありません",

@@ -586,6 +586,7 @@ func TestRefreshProjectionDiagnosisComesFromCLI(t *testing.T) {
 		name, fields       string
 		reason, liveStatus string
 		claude, valid      bool
+		scheduled          bool
 	}{
 		{name: "carried file login check", fields: `"state":"unavailable","live_file_status":"file_login_unverified","sampled_snapshot_at":"2026-11-17T00:00:00Z"`, liveStatus: quotaLiveFileUnverified, valid: true},
 		{name: "carried unreadable saved login", fields: `"state":"unavailable","unavailable_reason":"saved_credential_unreadable","sampled_snapshot_at":"2026-11-17T00:00:00Z"`, reason: quotaSavedCredentialUnreadable, claude: true, valid: true},
@@ -593,9 +594,16 @@ func TestRefreshProjectionDiagnosisComesFromCLI(t *testing.T) {
 		{name: "snapshot time without a diagnosis", fields: `"state":"unavailable","sampled_snapshot_at":"2026-11-17T00:00:00Z"`},
 		{name: "snapshot time after the refresh", fields: `"state":"unavailable","unavailable_reason":"saved_credential_unreadable","sampled_snapshot_at":"2026-11-17T00:02:00Z"`, claude: true},
 		{name: "unreadable saved login without the scheduled time", fields: `"state":"unavailable","unavailable_reason":"saved_credential_unreadable"`, claude: true},
+		// A scheduled snapshot reads its own diagnosis; only a refresh
+		// projection carries one with an earlier snapshot's time.
+		{name: "carried file login check on a scheduled snapshot", fields: `"state":"unavailable","live_file_status":"file_login_unverified","sampled_snapshot_at":"2026-11-17T00:00:00Z"`, scheduled: true},
+		{name: "carried unreadable saved login on a scheduled snapshot", fields: `"state":"unavailable","unavailable_reason":"saved_credential_unreadable","sampled_snapshot_at":"2026-11-17T00:00:00Z"`, claude: true, scheduled: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := prefix + tc.fields + `}]}`
+			if tc.scheduled {
+				raw = strings.Replace(raw, `"refresh_projection":true,`, "", 1)
+			}
 			if tc.claude {
 				raw = strings.ReplaceAll(raw, `"codex"`, `"claude"`)
 			}
@@ -618,8 +626,10 @@ func TestRefreshProjectionDiagnosisComesFromCLI(t *testing.T) {
 			if tc.reason != "" || tc.liveStatus != "" {
 				wantObserved = sampled
 			}
+			// The credential a carried row reports dates from the scheduled
+			// snapshot that read it.
 			if got.UnavailableReason != tc.reason || got.LiveFileStatus != tc.liveStatus || !got.QuotaObservedAt.Equal(wantObserved) ||
-				got.Usage == nil || got.Usage.Windows[0].Used != 64 {
+				!got.SavedAuthObservedAt.Equal(wantObserved) || got.Usage == nil || got.Usage.Windows[0].Used != 64 {
 				t.Fatalf("projection row differs from the CLI report: %+v", got)
 			}
 		})

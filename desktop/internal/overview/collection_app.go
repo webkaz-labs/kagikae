@@ -145,7 +145,12 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			row.QuotaObservedAt = source.SampledSnapshotAt
 		}
 		if row.Credential != "" {
+			// A row that keeps an earlier scheduled snapshot's diagnosis, and
+			// possibly its credential, keeps that snapshot's time.
 			row.SavedAuthObservedAt = snapshot.ObservedAt
+			if !source.SampledSnapshotAt.IsZero() {
+				row.SavedAuthObservedAt = source.SampledSnapshotAt
+			}
 		}
 		if sharedTrial != "" && row.QuotaState == "unavailable" && !isSharedTarget {
 			row.QuotaState = ""

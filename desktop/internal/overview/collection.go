@@ -223,7 +223,7 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		if len(account.LiveFileStatus) > 0 && !decoded.validLiveFileStatus(v.Phase, v.ObservedAt, len(account.SampledSnapshotAt) > 0) {
 			return quotaSnapshot{}, errRead
 		}
-		if len(account.SampledSnapshotAt) > 0 && !decoded.validRetainedSample(v.Phase, v.ObservedAt) {
+		if len(account.SampledSnapshotAt) > 0 && !decoded.validRetainedSample(v.Phase, v.ObservedAt, v.RefreshProjection) {
 			return quotaSnapshot{}, errRead
 		}
 		if account.Usage != nil {
@@ -352,14 +352,15 @@ func (a quotaAccount) validLiveFileStatus(phase string, observedAt time.Time, re
 	}
 }
 
-func (a quotaAccount) validRetainedSample(phase string, observedAt time.Time) bool {
+func (a quotaAccount) validRetainedSample(phase string, observedAt time.Time, refreshProjection bool) bool {
 	at := a.SampledSnapshotAt
 	if at.IsZero() || at.After(observedAt) || phase != "complete" || a.RequestAuthentication != "" {
 		return false
 	}
 	// A refresh projection carries the scheduled row's acquisition diagnosis
-	// with that snapshot's time (docs/CLI.md § kae quota Semantics).
-	if a.State == "unavailable" && (a.UnavailableReason == quotaSavedCredentialUnreadable || a.LiveFileStatus == quotaLiveFileUnverified) {
+	// with that snapshot's time (docs/CLI.md § kae quota Semantics); a
+	// scheduled snapshot reads it itself.
+	if refreshProjection && a.State == "unavailable" && (a.UnavailableReason == quotaSavedCredentialUnreadable || a.LiveFileStatus == quotaLiveFileUnverified) {
 		return true
 	}
 	if a.State != "sampled" || a.Usage == nil || a.Usage.Source != "cache" {

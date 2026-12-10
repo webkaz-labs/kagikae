@@ -241,7 +241,10 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 	readDue := !reading.freshAt(now)
 	displayUntil := reading.DisplayFreshUntil
 	overviewRefreshing := a.replacingOverview() || a.watchRefreshPending
-	previous := a.failed || row.QuotaState == "request_failed" || overviewRefreshing || preSwitch || !displayUntil.After(now)
+	// A row held for the watch after an account change shows its listing
+	// reading as a previous one, as the overview does (desktop/DESIGN.md).
+	previous := a.failed || row.QuotaState == "request_failed" || overviewRefreshing || preSwitch || a.awaitingWatchQuota(row) ||
+		!displayUntil.After(now)
 	staleDescription := label + " · " + a.text("stale") + " · " + evidenceTime
 	var usage, omissions []string
 	missing := false

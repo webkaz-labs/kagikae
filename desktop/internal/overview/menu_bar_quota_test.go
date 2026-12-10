@@ -717,6 +717,21 @@ func TestMenuBarQuotaRestoresWhenPreviewIsDismissed(t *testing.T) {
 	}
 }
 
+// A row held for the watch after an account change shows its listing reading
+// as a previous one in the menu bar, as in the overview (desktop/DESIGN.md).
+func TestMenuBarQuotaShowsHeldRowAsPrevious(t *testing.T) {
+	a, _ := menuBarQuotaFixture(t, menuBarQuotaTarget{Mode: menuBarQuotaActive, Tool: "codex"})
+	a.Collector = &Collector{localOnly: true}
+	a.collectionState = "collecting"
+	if got := a.MenuBarQuota(); !got.Periods[0].Known || got.Previous {
+		t.Fatalf("a current row is not shown as current: %+v", got)
+	}
+	a.Accounts[0].awaitingWatch = true
+	if got := a.MenuBarQuota(); !got.Periods[0].Known || !got.Previous || !strings.Contains(got.Description, " · Previous · ") {
+		t.Fatalf("a held row is shown as current usage: %+v", got)
+	}
+}
+
 func menuBarQuotaFixture(t *testing.T, target menuBarQuotaTarget) (*App, time.Time) {
 	t.Helper()
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -383,6 +384,7 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 	checks := []adapter.Check{}
 	activeStates := map[string]string{}
 	active := app.activeAccounts()
+	st, stErr := app.loadState()
 	accounts, err := account.List(app.Paths.AccountsDir())
 	if err == nil {
 		for _, acc := range accounts {
@@ -400,11 +402,14 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 			}
 			switch cred.State {
 			case constants.CredentialStale:
+				detail := staleCredentialDetail(info, acc.Tool, acc.Name, isActive(active, acc))
+				if stErr == nil && st != nil && app.managedLaunchesUsable(ctx, acc, st.Synced, now) {
+					detail = msgf("%s; %s", detail, msgf("managed launches through kae run %s %s still work: they use the account's managed login", acc.Tool, acc.Name))
+				}
 				checks = append(checks, adapter.Check{
 					Tool: acc.Tool, Code: constants.CheckCredentialStale,
-					Status: constants.StatusWarn,
-					Message: msgf("snapshot %q is stale: %s",
-						acc.Name, staleCredentialDetail(info, acc.Tool, acc.Name, isActive(active, acc))),
+					Status:  constants.StatusWarn,
+					Message: msgf("snapshot %q is stale: %s", acc.Name, detail),
 				})
 			case constants.CredentialExpiring:
 				// Ahead of the deadline, so this is the window in which a re-login is
@@ -424,6 +429,18 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 		checks = append(checks, credentialConflictSnapshotChecks(ctx, cached, accounts, active, toolFilter)...)
 	}
 	return append(checks, app.orphanChecks(ctx, be, toolFilter)...), activeStates
+}
+
+// managedLaunchesUsable reports whether an account's managed launches use a
+// selected managed login rather than its saved login, and that login is not
+// past a dated deadline. Its re-login warning follows the same store and
+// deadline (docs/CLI.md § kae quota Semantics).
+func (app *App) managedLaunchesUsable(ctx context.Context, acc account.Account, isolated map[string]string, now time.Time) bool {
+	if reloginWarningStore(acc.Tool, acc.Name, app.claudeSharedLoginAt(ctx, acc, now), isolated) != constants.ReloginWarningStoreManaged {
+		return false
+	}
+	managed := app.readClaudeLoginObservation(ctx, acc, now)
+	return quotaDecisionCredential(credentialState{}, constants.ReloginWarningStoreManaged, managed, now).State != constants.CredentialStale
 }
 
 // activeOrphanChecks reports a tool whose recorded active account kae cannot

@@ -488,6 +488,15 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			explicitName)), nil, message{}
 	}
 
+	if req.namedGlobalClaude {
+		// Read the prior capture's own credential before replacing it.
+		registered, err := app.readAccountMetadata(ctx, tool, accountName)
+		if err == nil && registered.Tool == tool && registered.Name == accountName && canonicalClaudeQuotaCapture(registered) {
+			if credential, ok := storedPayload(ctx, be, registered, credentialArtifactName(tool)); ok {
+				plan.continueQuota = claudeQuotaContinuation(registered, accountName, credential, app.Now().UTC())
+			}
+		}
+	}
 	if reviewedValues != nil {
 		err = app.persistSnapshot(ctx, be, plan, reviewedValues)
 	} else {

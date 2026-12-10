@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -297,6 +298,98 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 			}
 			if strings.Contains(out+stderr, refreshedToken) || strings.Contains(out+stderr, mainToken) {
 				t.Fatal("a credential reached the output")
+			}
+		})
+	}
+}
+
+// A completed named ordinary re-login whose replaced and replacement
+// credentials name the same Claude user and organization keeps the
+// registration's quota history: observations recorded under the replaced
+// capture stay in the account-scoped report at their own times. A cached
+// profile cannot vouch for another credential, and a credential without
+// identifiers starts a new series.
+func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
+	const refreshedToken = "sk-ant-oat01-CONTINUED-ffff"
+	for _, tc := range []struct {
+		name                          string
+		credentialUser, credentialOrg string
+		misbound, continued           bool
+	}{
+		{name: "verified same registration", credentialUser: "main-uuid", credentialOrg: "org-1", continued: true},
+		{name: "another credential despite the cached profile", credentialUser: "side-uuid", credentialOrg: "org-2"},
+		{name: "predecessor with a different account's credential reference", credentialUser: "main-uuid", credentialOrg: "org-1", misbound: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := overlayTestApp(t)
+			isolateProcessEnv(t, app)
+			writeConfigFile(t, app, namedClaudeReloginConfig)
+			captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+			chdirTemp(t)
+			dir := app.Paths.AccountDir(constants.ToolClaude, "main")
+			replaced, _, err := account.Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			primary := credentialArtifactName(constants.ToolClaude)
+			artifact := replaced.Artifacts[primary]
+			if tc.misbound {
+				artifact.SecretRef = account.SecretRef(constants.ToolClaude, "side", primary)
+				replaced.Artifacts[primary] = artifact
+				if err := account.Save(dir, replaced); err != nil {
+					t.Fatal(err)
+				}
+			}
+			be, err := app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := be.Set(t.Context(), artifact.SecretRef, []byte(claudeLineageCredential(false, "main-uuid", "org-1"))); err != nil {
+				t.Fatal(err)
+			}
+			credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+			writeFile(t, credFile, strings.Replace(readFile(t, credFile), `"claudeAiOauth":{`, `"claudeAiOauth":{"scopes":["user:inference"],`, 1))
+			// Observations of the replaced capture, before the re-login.
+			start := time.Now().UTC().Add(-time.Hour)
+			reset := start.Add(3 * time.Hour)
+			var samples []quotaHistorySample
+			for i := range 4 {
+				samples = append(samples, periodSample(constants.ToolClaude, accountGeneration(replaced.CapturedAt), constants.QuotaHistoryClaudeSaved,
+					constants.UsageWindowFiveHour, start.Add(time.Duration(i)*5*time.Minute), reset, float64(10+i)))
+			}
+			if err := commitQuotaHistory(app.quotaHistoryFile(), quotaHistory{SchemaVersion: constants.SchemaVersion, Samples: samples}); err != nil {
+				t.Fatal(err)
+			}
+			stubOrdinaryClaudeReadback(t, "fixture-owner")
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				ids := fmt.Sprintf(`,"accountUuid":%q,"organizationUuid":%q`, tc.credentialUser, tc.credentialOrg)
+				writeFile(t, credFile, fmt.Sprintf(`{"claudeAiOauth":{"scopes":["user:inference","user:profile","user:sessions:claude_code"],"accessToken":%q,"refreshToken":"rt-continued",`+
+					`"expiresAt":%d,"refreshTokenExpiresAt":%d,"subscriptionType":"max"%s}}`,
+					refreshedToken, time.Now().Add(2*time.Hour).UnixMilli(), time.Now().Add(27*24*time.Hour).UnixMilli(), ids))
+				return 0, nil
+			})
+			code, out, stderr := captureBoth(t, func() int {
+				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal})
+			})
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			current, _, err := account.Load(dir)
+			if err != nil || !current.CapturedAt.After(replaced.CapturedAt) {
+				t.Fatalf("the re-login did not capture a new generation: %+v %v", current, err)
+			}
+			app.Now = func() time.Time { return time.Now() }
+			report, err := app.quotaAccountHistory(constants.ToolClaude, "main")
+			if err != nil || report.QuotaGeneration != accountGeneration(current.CapturedAt) {
+				t.Fatalf("report = %+v %v", report, err)
+			}
+			if !tc.continued {
+				if len(report.Periods) != 0 {
+					t.Fatalf("an unproven re-login continued the history: %+v", report.Periods)
+				}
+				return
+			}
+			if len(report.Periods) != 1 || !slices.Equal(periodSegmentSizes(report.Periods[0].Current), []int{4}) ||
+				!report.Periods[0].Current.Segments[0].Points[0].ObservedAt.Equal(start) {
+				t.Fatalf("the re-login dropped the earlier observations: %+v", report.Periods)
 			}
 		})
 	}

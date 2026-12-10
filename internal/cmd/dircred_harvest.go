@@ -769,6 +769,8 @@ func (app *App) recordHarvestTime(tool, accountName string) {
 		return
 	}
 	acc.CapturedAt = app.Now().UTC()
+	// The harvest proves no identity for quota history (quota_lineage.go).
+	acc.QuotaLineage = nil
 	if err := account.Save(dir, acc); err != nil {
 		warnCaptureTimeNotUpdated(tool, accountName, err)
 	}

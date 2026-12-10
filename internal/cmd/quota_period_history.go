@@ -103,7 +103,7 @@ func (app *App) quotaAccountHistory(tool, name string) (quotaAccountHistory, err
 	}
 	history.prune(report.EvaluatedAt, true)
 	report.QuotaGeneration = accountGeneration(acc.CapturedAt)
-	report.Periods = quotaPeriodWindows(history.Samples, toolAccount{tool, name}, report.QuotaGeneration, report.EvaluatedAt)
+	report.Periods = quotaPeriodWindows(history.Samples, toolAccount{tool, name}, accountQuotaGenerations(acc), report.EvaluatedAt)
 	return report, nil
 }
 
@@ -113,22 +113,18 @@ func validQuotaHistoryTarget(target string) bool {
 }
 
 // quotaPeriodWindows projects each standard window's newest reset period and
-// the preceding one for one account's capture generation. A window whose
-// newest observation has no reset is omitted.
-func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generation string, now time.Time) []quotaPeriodWindow {
+// the preceding one for one registration's capture generations. Each sample
+// must lie within its own generation's span. A window whose newest observation
+// has no reset is omitted.
+func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generations quotaGenerations, now time.Time) []quotaPeriodWindow {
 	windows := []quotaPeriodWindow{}
-	capturedAt, err := time.Parse(time.RFC3339Nano, generation)
-	if err != nil || capturedAt.IsZero() || capturedAt.After(now) {
-		return windows
-	}
 	var tolerance time.Duration // Native's attachment uses the same tolerance
 	if key.tool == constants.ToolClaude {
 		tolerance = time.Second
 	}
 	var accountSamples []quotaHistorySample
 	for _, s := range samples {
-		if s.Tool == key.tool && s.Account == key.account && s.AccountGeneration == generation &&
-			!s.At.Before(capturedAt) && !s.At.After(now) {
+		if s.Tool == key.tool && s.Account == key.account && generations.admits(s, now) {
 			accountSamples = append(accountSamples, s)
 		}
 	}
@@ -177,7 +173,7 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 			previous.boundPoints()
 			if previous.points != 0 {
 				period.Previous = &previous
-				period.IfPreviousRepeats = previousPeriodScenario(current, previous, length, now)
+				period.IfPreviousRepeats = previousPeriodScenario(current, previous, length, generations.current(), now)
 			}
 		}
 		windows = append(windows, period)
@@ -299,12 +295,15 @@ func (record *quotaPeriodRecord) boundPoints() {
 
 // previousPeriodScenario anchors at the latest fresh current observation and
 // follows the previous period's same-source segment from the same elapsed
-// time. It stops at the segment's end, the current reset, a crossing of 100%
-// or the previous period's first 100% observation.
-func previousPeriodScenario(current, previous quotaPeriodRecord, length time.Duration, now time.Time) *quotaPreviousScenario {
+// time. The anchor must be an observation of the current capture: an earlier
+// capture's readings alone imply no new prediction. It stops at the segment's
+// end, the current reset, a crossing of 100% or the previous period's first
+// 100% observation.
+func previousPeriodScenario(current, previous quotaPeriodRecord, length time.Duration, capturedAt, now time.Time) *quotaPreviousScenario {
 	lastSegment := current.Segments[len(current.Segments)-1]
 	anchor := lastSegment.Points[len(lastSegment.Points)-1]
-	if !current.ResetsAt.After(now) || anchor.UsedPercent >= 100 || now.Sub(anchor.ObservedAt) >= usagelimit.ForecastMaxAge {
+	if capturedAt.IsZero() || anchor.ObservedAt.Before(capturedAt) ||
+		!current.ResetsAt.After(now) || anchor.UsedPercent >= 100 || now.Sub(anchor.ObservedAt) >= usagelimit.ForecastMaxAge {
 		return nil
 	}
 	currentStart := current.ResetsAt.Add(-length)

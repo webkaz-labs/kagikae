@@ -3986,11 +3986,12 @@ otherwise the command is usage error `64`. An account that is not captured is
 The report has `schema_version`, `tool`, `account`, `evaluated_at`,
 `quota_generation` and `periods`. `periods` is empty and the generation absent
 when the capture time is unknown or in the future. For each standard window
-whose newest observation in the registered capture generation has a known
-reset, an entry has `id`, `minutes`, `current` and, when observed,
+whose newest observation in the registration's capture generations has a known
+reset (the current capture and the earlier ones in `quota_lineage`, each up to
+the next capture, [DATA-MODEL.md](DATA-MODEL.md) § Quota history), an entry has `id`, `minutes`, `current` and, when observed,
 `previous` and `if_previous_period_repeats`. `current` holds every retained
 observation of the newest reset period. `previous` holds comparable sources
-from the latest earlier period of the same window and generation. Its reset
+from the latest earlier period of the same window and generations. Its reset
 must be at the current period's start or less than one window length earlier.
 The one-second Claude tolerance applies at the period boundaries. Each period has `resets_at`, `segments` and `truncated: true`
 when it keeps only its newest 2048 points. Each segment has `source` (the
@@ -4006,8 +4007,8 @@ segments. How much of the previous period remains depends on history retention.
 
 `if_previous_period_repeats` is a conditional reference, not a forecast or
 pick input. Before the current reset, it starts from the newest observation
-when it is less than fifteen minutes old and below 100%, as `anchor_at` and
-`anchor_used_percent`. The previous period must have two observations of the
+when it is less than fifteen minutes old, below 100% and made by the current
+capture, as `anchor_at` and `anchor_used_percent`. The previous period must have two observations of the
 same source in one segment around the same elapsed period time; usage there is
 interpolated. Later observed increases of that segment are added to the
 anchor, aligned by elapsed time, until the segment ends, the previous period

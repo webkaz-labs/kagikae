@@ -55,6 +55,11 @@ type Account struct {
 	ClaudeIdentityDigest string              `toml:"claude_identity_digest,omitempty"`
 	CapturedAt           time.Time           `toml:"captured_at"`
 	Artifacts            map[string]Artifact `toml:"artifacts"`
+	// QuotaLineage lists earlier CapturedAt values of this registration, oldest
+	// first, whose quota history continues into this capture. Only a capture
+	// that proved the same user and organization records it; every other
+	// capture starts a new series without it.
+	QuotaLineage []time.Time `toml:"quota_lineage,omitempty"`
 }
 
 // SecretRef builds the secret-backend key for one account artifact. This is the

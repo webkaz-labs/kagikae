@@ -220,6 +220,8 @@ type usageJSON struct {
 	ObservedAt         string                      `json:"observed_at,omitempty"`
 	Windows            []usagelimit.Window         `json:"windows"`
 	Observation        *usageObservation           `json:"observation,omitempty"`
+	FreshUntil         string                      `json:"fresh_until,omitempty"`
+	DisplayFreshUntil  string                      `json:"display_fresh_until,omitempty"`
 	cacheOrigin        string
 	recordedAt         time.Time
 	observedAt         time.Time

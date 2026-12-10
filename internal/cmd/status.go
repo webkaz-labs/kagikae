@@ -114,7 +114,7 @@ func runStatus(ctx context.Context, app *App, opts commonOpts) int {
 	}
 	now := app.Now()
 	for i := range report.Tools {
-		report.Tools[i].Usage = report.Tools[i].Usage.withoutFutureQuotaEvidence(now)
+		report.Tools[i].Usage = report.Tools[i].Usage.withoutFutureQuotaEvidence(now).withFreshness(now)
 	}
 	if opts.Format == formatJSON {
 		return encodeJSON(report)

@@ -270,6 +270,8 @@ type statuslineFallback struct {
 	usagelimit.Window `json:"window"`
 	ObservedAt        time.Time `json:"observed_at"`
 	PriorCallback     bool      `json:"prior_callback,omitempty"`
+	FreshUntil        string    `json:"fresh_until,omitempty"`
+	DisplayFreshUntil string    `json:"display_fresh_until,omitempty"`
 	currentOnly       bool
 }
 

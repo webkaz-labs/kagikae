@@ -40,7 +40,7 @@ func finishClaudeLoginObservations(items []accountItem, now time.Time, timing bo
 func finishAccountQuota(items []accountItem, now time.Time) {
 	for i := range items {
 		item := &items[i]
-		item.Usage = item.Usage.withoutFutureQuotaEvidence(now).withCurrentStatuslineFallback(now)
+		item.Usage = item.Usage.withoutFutureQuotaEvidence(now).withCurrentStatuslineFallback(now).withFreshness(now)
 		if item.capturedAt.After(now) {
 			item.QuotaPreviousPeriods = nil
 			continue
@@ -248,7 +248,7 @@ func buildLsWithUsage(ctx context.Context, app *App, loaded loadedState, cachedO
 	return &lsReport{
 		SchemaVersion:     constants.SchemaVersion,
 		Accounts:          items,
-		SharedClaudeUsage: shared,
+		SharedClaudeUsage: shared.withFreshness(app.Now()),
 		Profiles:          app.profileStatuses(app.activeProfileName(st)),
 	}, nil
 }

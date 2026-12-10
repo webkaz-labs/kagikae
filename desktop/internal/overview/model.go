@@ -36,6 +36,9 @@ type statuslineFallback struct {
 	Window        Window    `json:"window"`
 	ObservedAt    time.Time `json:"observed_at"`
 	PriorCallback bool      `json:"prior_callback,omitempty"`
+	// The CLI's freshness deadlines (docs/CLI.md § Quota freshness deadlines).
+	FreshUntil        time.Time `json:"fresh_until,omitzero"`
+	DisplayFreshUntil time.Time `json:"display_fresh_until,omitzero"`
 }
 
 func (reading *callbackReading) UnmarshalJSON(raw []byte) error {
@@ -55,7 +58,10 @@ type Reading struct {
 	ObservedAt         time.Time           `json:"observed_at"`
 	Windows            []Window            `json:"windows"`
 	WindowConflicts    []windowConflict    `json:"window_conflicts,omitempty"`
-	fromWatch          bool
+	// The CLI's freshness deadlines (docs/CLI.md § Quota freshness deadlines).
+	FreshUntil        time.Time `json:"fresh_until,omitzero"`
+	DisplayFreshUntil time.Time `json:"display_fresh_until,omitzero"`
+	fromWatch         bool
 }
 type Account struct {
 	launchAdvice           *launchAdvice

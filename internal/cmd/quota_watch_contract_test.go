@@ -42,7 +42,7 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 		constants.QuotaLaunchCandidatesEnv, constants.ClaudeLoginReasonEnv,
 		constants.QuotaSelectedCodexFileEnv, constants.QuotaManagedCodexFileEnv, constants.QuotaManagedCodexServerEnv,
 		constants.QuotaLiveFileStatusEnv, constants.QuotaLiveFileUsedEnv,
-		constants.QuotaRefreshProjectionEnv, constants.QuotaRefreshGapsEnv,
+		constants.QuotaRefreshProjectionEnv, constants.QuotaRefreshGapsEnv, constants.QuotaFreshnessEnv,
 	} {
 		env[name] = "1"
 	}

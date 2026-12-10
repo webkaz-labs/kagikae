@@ -402,24 +402,25 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 		for i := range report.Accounts {
 			row := &report.Accounts[i]
 			row.Usage = row.Usage.withoutFutureRolloutTime(report.ObservedAt).withoutFutureClaudeReplay(report.ObservedAt).withCurrentStatuslineFallback(report.ObservedAt)
-			usage := row.Usage
-			if usage == nil || usage.Observation == nil {
-				continue
-			}
-			dropCodex := omitCodexReceipt && usage.Observation.AppServerReceivedAt != ""
-			dropClaude := omitClaudeReceipt && usage.Observation.ClaudeProviderReceivedAt != ""
-			if dropCodex || dropClaude {
-				copyUsage, observation := *usage, *usage.Observation
-				if dropCodex {
-					observation.AppServerReceivedAt = ""
+			if usage := row.Usage; usage != nil && usage.Observation != nil {
+				dropCodex := omitCodexReceipt && usage.Observation.AppServerReceivedAt != ""
+				dropClaude := omitClaudeReceipt && usage.Observation.ClaudeProviderReceivedAt != ""
+				if dropCodex || dropClaude {
+					copyUsage, observation := *usage, *usage.Observation
+					if dropCodex {
+						observation.AppServerReceivedAt = ""
+					}
+					if dropClaude {
+						observation.ClaudeProviderReceivedAt = ""
+					}
+					copyUsage.Observation = &observation
+					row.Usage = &copyUsage
 				}
-				if dropClaude {
-					observation.ClaudeProviderReceivedAt = ""
-				}
-				copyUsage.Observation = &observation
-				row.Usage = &copyUsage
 			}
+			// The deadlines follow the receipts this consumer actually receives.
+			row.Usage = row.Usage.withFreshness(report.ObservedAt)
 		}
+		report.SharedClaudeUsage = report.SharedClaudeUsage.withFreshness(report.ObservedAt)
 		if opts.Format == formatJSON {
 			return encoder.Encode(report)
 		}

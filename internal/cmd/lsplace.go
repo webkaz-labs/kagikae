@@ -384,7 +384,7 @@ func runLs(ctx context.Context, app *App, opts commonOpts) int {
 		return encodeJSON(bareLsReport{
 			SchemaVersion:               constants.SchemaVersion,
 			Accounts:                    report.Accounts,
-			SharedClaudeUsage:           report.SharedClaudeUsage,
+			SharedClaudeUsage:           report.SharedClaudeUsage.withFreshness(app.Now()),
 			ordinaryClaudeLoginEstimate: report.ordinaryClaudeLoginEstimate,
 			Profiles:                    report.Profiles,
 			Places:                      g.places(),
@@ -542,7 +542,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 		}
 		return encodeJSON(toolLsReport{
 			SchemaVersion: constants.SchemaVersion, Tool: tool, Accounts: items, Places: rows,
-			SharedClaudeUsage: shared, ordinaryClaudeLoginEstimate: ordinaryDeadline,
+			SharedClaudeUsage: shared.withFreshness(app.Now()), ordinaryClaudeLoginEstimate: ordinaryDeadline,
 		})
 	}
 	code := constants.ExitOK

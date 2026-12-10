@@ -100,6 +100,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "selection changes before the client starts", want: constants.ExitUnsafeRefused, steps: []string{"version"}},
 		{name: "client leaves the item unchanged", want: constants.ExitLockBusy, steps: []string{"version", "wake"}},
 		{name: "client still running when kae stops waiting", want: constants.ExitLockBusy, steps: []string{"version", "wake"}},
+		{name: "client guard never starts", want: constants.ExitUnsafeRefused, steps: []string{"version"}, reason: constants.ReloginReasonUnavailable},
 		{name: "provider rejects the grant", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}, status: "relogin_needed"},
 		{name: "status names another directory", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "wrong workspace after renewal", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}},
@@ -675,6 +676,9 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				if limit != time.Minute {
 					t.Fatalf("the client may be stopped after %s, before Claude Code abandons its renewal lock", limit)
 				}
+				if tc.name == "client guard never starts" {
+					return runner.ErrLeasedStdioNotStarted
+				}
 				if tc.name == "client still running when kae stops waiting" {
 					for _, lease := range leases {
 						file := lease.GuardFile()
@@ -695,6 +699,20 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					return runner.ErrOwnedGroupStillRunning
 				}
 				return err
+			}
+			// Only state.json keeps the identity digest of a rejected grant.
+			identityDigest := claude.OAuthIdentityDigest([]byte(identity))
+			checkRejectionRecord := func(want *claudeRenewalRejection) {
+				t.Helper()
+				st, err := app.loadState()
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, found := st.ClaudeRenewalRejections[name]
+				if found != (want != nil) || want != nil && (got.IdentityDigest != identityDigest || !got.At.Equal(app.Now().UTC()) ||
+					!got.AccessExpiresAt.Equal(want.AccessExpiresAt) || !got.LoginEndsAt.Equal(want.LoginEndsAt)) {
+					t.Fatalf("wrong rejection state %+v", st.ClaudeRenewalRejections)
+				}
 			}
 			if tc.watch != "" {
 				var swapped bool
@@ -749,7 +767,8 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					code, out := captureStdout(t, func() int {
 						return runScheduledClaudeReloginWatch(t.Context(), app, ticks, func(context.Context) bool { return true }, checkConsent)
 					})
-					if code != constants.ExitOK || strings.Contains(out, refresh) || strings.Contains(out, next) || strings.Contains(out, app.Env.Home) {
+					if code != constants.ExitOK || strings.Contains(out, refresh) || strings.Contains(out, next) || strings.Contains(out, app.Env.Home) ||
+						strings.Contains(out, identityDigest) {
 						t.Fatalf("unsafe or unsuccessful watch report, exit %d", code)
 					}
 					var reports []reloginWatchReport
@@ -800,7 +819,17 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 						t.Fatalf("Claude watch did not rotate one account per tick: %+v", reports)
 					}
 				}
-				wantRejection := &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), LoginEndsAt: loginEnds, IdentityDigest: digest}
+				if tc.name == "Codex consent alone" || tc.name == "revoked at dispatch" {
+					// The browser pass asks for the same account consent before
+					// a renewal, and the production pass has none to give.
+					for _, consent := range []func(context.Context, string) bool{nil, checkConsent} {
+						if _, done := app.claudeBrowserPassRenewal(t.Context(), app.Paths, account.Account{Name: name},
+							func(context.Context) bool { return true }, consent); done {
+							t.Fatal("a browser pass renewed without account consent")
+						}
+					}
+				}
+				wantRejection := &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), LoginEndsAt: loginEnds}
 				if tc.name != "scheduled rejection" {
 					wantRejection = nil
 				}
@@ -808,6 +837,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					wantRejection != nil && *row.ManagedRenewalRejected != *wantRejection {
 					t.Fatalf("wrong rejection record: %+v", row.ManagedRenewalRejected)
 				}
+				checkRejectionRecord(wantRejection)
 				// Claude Code's own renewals are the only changes kae may observe there.
 				if tc.watch != constants.ReloginWatchRefreshed && !bytes.Equal(selected, selectedBefore) &&
 					(!tc.siblingRenews || !bytes.Contains(selected, []byte("fixture-sibling-access"))) &&
@@ -833,7 +863,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				})
 			}
 			code, report := run()
-			if code != tc.want || strings.Contains(report, refresh) || strings.Contains(report, next) {
+			if code != tc.want || strings.Contains(report, refresh) || strings.Contains(report, next) || strings.Contains(report, identityDigest) {
 				t.Fatalf("unexpected exit or unsafe report for %s: %d", tc.name, code)
 			}
 			if tc.reason != "" {
@@ -908,8 +938,9 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				var decoded managedClaudeReloginReport
 				want := managedClaudeReloginReport{1, "claude", name, "shared-config", tc.status, nil}
 				if tc.status == constants.ReloginWatchReloginNeeded {
-					want.Rejected = &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), LoginEndsAt: loginEnds, IdentityDigest: digest}
+					want.Rejected = &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), LoginEndsAt: loginEnds}
 				}
+				checkRejectionRecord(want.Rejected)
 				if err := json.Unmarshal([]byte(report), &decoded); err != nil || decoded.Rejected == nil != (want.Rejected == nil) ||
 					decoded.Rejected != nil && *decoded.Rejected != *want.Rejected {
 					t.Fatalf("incorrect managed renewal report: %s", report)

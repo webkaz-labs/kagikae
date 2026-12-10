@@ -47,7 +47,17 @@ func (app *App) scheduledClaudeWatchPass(ctx context.Context,
 	})
 }
 
+// scheduledClaudeBrowserPass is the production pass. No account-scoped
+// consent exists yet, so it starts no managed renewal.
 func scheduledClaudeBrowserPass(ctx context.Context, app *App, allowed func() bool) error {
+	return scheduledClaudeBrowserPassWithConsent(ctx, app, allowed, nil)
+}
+
+// scheduledClaudeBrowserPassWithConsent tries a managed renewal before the
+// browser route only when accountConsented names the account.
+func scheduledClaudeBrowserPassWithConsent(ctx context.Context, app *App, allowed func() bool,
+	accountConsented func(context.Context, string) bool,
+) error {
 	_, err := app.scheduledClaudeAccountPass(ctx, func(context.Context) bool { return allowed() },
 		func(ctx context.Context, pinned *App, configured paths.Paths, acc account.Account, allowed func(context.Context) bool) reloginWatchRow {
 			if pinned.claudeOrdinaryObservationConsented() {
@@ -55,16 +65,8 @@ func scheduledClaudeBrowserPass(ctx context.Context, app *App, allowed func() bo
 					return allowed(ctx) && pinned.claudeOrdinaryObservationConsented()
 				})
 			}
-			if stores := pinned.claudeRenewal; stores != nil && stores.namespaceVerified != nil && stores.replacementIdentityVerified != nil {
-				refreshed := pinned.watchManagedClaude(ctx, configured, acc, pinned.Now(), func(ctx context.Context, _ string) bool {
-					return allowed(ctx)
-				})
-				switch refreshed.ManagedRenewalStatus {
-				case constants.ReloginWatchNotDue, constants.ReloginWatchUnavailable:
-					// A subscription deadline can still need a fresh browser login.
-				default:
-					return refreshed
-				}
+			if refreshed, done := pinned.claudeBrowserPassRenewal(ctx, configured, acc, allowed, accountConsented); done {
+				return refreshed
 			}
 			row := watchClaudeSnapshot(acc.Name, credentialState{})
 			row.Scope = constants.ReloginScopeSharedRun
@@ -97,6 +99,26 @@ func scheduledClaudeBrowserPass(ctx context.Context, app *App, allowed func() bo
 			return row
 		})
 	return err
+}
+
+// claudeBrowserPassRenewal tries a managed renewal before the browser route
+// when accountConsented names acc. done reports a row that ends the pass.
+func (app *App) claudeBrowserPassRenewal(ctx context.Context, configured paths.Paths, acc account.Account,
+	allowed func(context.Context) bool, accountConsented func(context.Context, string) bool,
+) (row reloginWatchRow, done bool) {
+	stores := app.claudeRenewal
+	if accountConsented == nil || stores == nil || stores.namespaceVerified == nil || stores.replacementIdentityVerified == nil {
+		return reloginWatchRow{}, false
+	}
+	row = app.watchManagedClaude(ctx, configured, acc, app.Now(), func(ctx context.Context, name string) bool {
+		return allowed(ctx) && accountConsented(ctx, name)
+	})
+	switch row.ManagedRenewalStatus {
+	case constants.ReloginWatchNotDue, constants.ReloginWatchUnavailable:
+		// A subscription deadline can still need a fresh browser login.
+		return reloginWatchRow{}, false
+	}
+	return row, true
 }
 
 func (app *App) scheduledClaudeAccountPass(ctx context.Context, maintenanceAllowed func(context.Context) bool,

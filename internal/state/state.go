@@ -24,7 +24,10 @@ type State struct {
 	// fragment from it. The real ~/.<tool> is never modified.
 	Synced                map[string]string      `json:"synced,omitempty"`
 	ClaudeSharedSelection *ClaudeSharedSelection `json:"claude_shared_selection,omitempty"`
-	UpdatedAt             time.Time              `json:"updated_at"`
+	// ClaudeRenewalRejections keeps, per Claude account, the latest renewal
+	// that the provider rejected.
+	ClaudeRenewalRejections map[string]ClaudeRenewalRejection `json:"claude_renewal_rejections,omitempty"`
+	UpdatedAt               time.Time                         `json:"updated_at"`
 }
 
 type ClaudeSharedSelection struct {
@@ -32,6 +35,15 @@ type ClaudeSharedSelection struct {
 	At        time.Time            `json:"at"`
 	BootID    string               `json:"boot_id,omitempty"`
 	Temporary []ClaudeTemporaryRun `json:"temporary_runs,omitempty"`
+}
+
+// ClaudeRenewalRejection is what kae read before starting a renewal that the
+// provider rejected. It holds no token.
+type ClaudeRenewalRejection struct {
+	At              time.Time `json:"at"`
+	AccessExpiresAt time.Time `json:"access_expires_at"`
+	LoginEndsAt     time.Time `json:"login_ends_at,omitzero"`
+	IdentityDigest  string    `json:"identity_digest"`
 }
 
 type ClaudeTemporaryRun struct {

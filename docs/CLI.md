@@ -5543,7 +5543,9 @@ Credential-health checks (warn-level):
   `latest_expires_at` has passed.
 
   The **account-snapshot** half inspects only stored bytes — no live read, so no
-  extra keychain prompt. The same code also reports the credential of a **bound
+  extra keychain prompt. The managed launch note is the exception: it checks the
+  managed login's deadline observation, which reads only local metadata of the
+  login. The same code also reports the credential of a **bound
   directory** (see "Bound-directory credentials" below), and that half does read
   live, because a bound directory does not use a snapshot. A third half reads the
   **live store of each tool's active account** in the real home, the credential the

@@ -125,9 +125,10 @@ observations of the same revision that agree with the current clock.
 Before reuse, verify the registered account, selector publication, selected store, routing and exact item
 revision. A quota watch's gaps-only tick or refresh skips the item revision
 lookup and reuses its previous verified check while the stored observation and
-its binding are unchanged; a scheduled tick verifies the revision again. Maintenance observation, launch and display run the synchronous
-Keychain metadata lookup in a bounded child with a private pipe. Display
-starts no Claude process.
+its binding are unchanged; a scheduled tick verifies the revision again.
+Maintenance observation, launch and display, including the managed launch note
+of `kae doctor`, run the synchronous Keychain metadata lookup in a bounded
+child with a private pipe. Display starts no Claude process.
 The digest and item address remain private. See [CLI.md](CLI.md) § Claude shared-config relogin.
 
 The Claude worker checks separate ordinary-observation consent before

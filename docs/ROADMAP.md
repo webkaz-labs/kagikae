@@ -592,8 +592,9 @@ interrupted attempts. The [separate-process trial](ACCEPTANCE.md#claude-same-sto
 verified successive selections and continuation after account removal.
 Production intake still needs verified provider namespace evidence, a verified
 worker binding and fresh Claude consent before advancing the cursor, and
-an account-scoped consent check before credential access and before starting
-the client. Until it exists, the automatic job's browser pass starts no renewal.
+a source of account-scoped consent, which no build provides yet, checked before
+credential access and before starting the client. Until that source exists, the
+automatic job's browser pass starts no renewal.
 
 The named [Codex shared-config relogin](CLI.md#codex-shared-config-relogin)
 targets the managed store and holds the exclusive managed credential lease

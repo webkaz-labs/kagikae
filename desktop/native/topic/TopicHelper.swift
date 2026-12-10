@@ -59,7 +59,7 @@ func parse(_ b: Data) throws -> Request {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             let prompt = String(decoding: try encoder.encode(req.events), as: UTF8.self)
-            let answer = try await session.respond(to: prompt, schema: schema, includeSchemaInPrompt: true, options: GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 80))
+            let answer = try await session.respond(to: prompt, schema: schema, includeSchemaInPrompt: true, options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 80))
             let data = Data(answer.rawContent.jsonString.utf8)
             guard data.count <= 8192, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], keys(object, ["topic", "evidenceIDs"]) else { emit("error", "invalid_output"); return }
             let topic = try JSONDecoder().decode(Topic.self, from: data)

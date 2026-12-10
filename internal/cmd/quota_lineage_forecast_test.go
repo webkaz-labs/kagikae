@@ -362,8 +362,8 @@ func TestQuotaHistoryContinuedFromValidation(t *testing.T) {
 }
 
 // A carried chain waits for the new capture's accepted saved-login response:
-// a listing's reading of the new capture is newer evidence, so neither the
-// watch's replay of it nor its next response uses the chain.
+// a listing's reading of the new capture is newer evidence, so the watch's
+// replay of it does not use the chain.
 func TestQuotaWatchDoesNotCarryOntoListingReading(t *testing.T) {
 	w := newClaudeReloginWatch(t)
 	c := newQuotaCollector(w.app)

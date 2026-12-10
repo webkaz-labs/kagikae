@@ -1011,8 +1011,7 @@ default mode. A credential change is stated without claiming that the
 forecast restarted; a response extending a series carried across a proven
 Claude re-login arrives as `sampled`. Distinguish a replay from a new response
 and keep request authentication rejection as the primary status when both are
-reported. The
-collapsed rejection shows the retained reading’s source and makes its timestamp
+reported. The collapsed rejection shows the retained reading’s source and makes its timestamp
 available in the tooltip and accessibility description.
 Keep the credential-change label compact in the overview. Reading times
 remain in account details.

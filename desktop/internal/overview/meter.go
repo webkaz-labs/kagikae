@@ -12,6 +12,7 @@ func (a *App) quotaReadingHeld(row Account) bool {
 	reading := row.Usage
 	fromWatch := row.QuotaState != "" || (reading != nil && reading.fromWatch)
 	return a.switchApplying || a.collectionState == "switchPaused" || (a.live && a.collectionState == "starting") ||
+		a.awaitingWatchQuota(row) ||
 		a.preSwitchUsage(row) || a.replacingOverview() || a.failed || (fromWatch && a.quotaStopped())
 }
 
@@ -130,6 +131,8 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 			update.reason += " · " + source
 		}
 		return update
+	case a.awaitingWatchQuota(row):
+		update = quotaUpdate{icon: "refresh", reason: a.text("quotaRowAwaitingWatch")}
 	case providerWatch && row.UnavailableReason == quotaSavedAccessExpired && a.claudeQuotaIncomplete(row, now):
 		update = quotaUpdate{icon: "info", reason: a.text("quotaSavedAccessExpired")}
 	case providerWatch && row.UnavailableReason == quotaSavedCredentialUnreadable:

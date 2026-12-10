@@ -156,14 +156,19 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 		a.reconcileClaudeLoginObservations(result.accounts, true)
 	}
 	watchRunning := a.collectionState == "collecting" && a.Collector != nil
+	refreshWatch := false
 	if watchRunning {
 		if !result.partial {
 			a.retainManagedLogins(result.accounts, observedAt)
 		}
-		a.retainEquivalentWatchQuota(result.accounts, observedAt, false)
-		if a.sharedClaudeUsage != nil && a.sharedClaudeUsage.fromWatch &&
-			equivalentQuotaReading(a.sharedClaudeUsage, result.sharedClaudeUsage) {
-			result.sharedClaudeUsage = a.sharedClaudeUsage
+		// The watch is the only quota reconciler while it collects.
+		if a.watchOwnsRefresh() {
+			if a.keepWatchQuota(result.accounts) && !a.watchRefreshPending {
+				refreshWatch = true
+			}
+			if a.sharedClaudeUsage != nil && a.sharedClaudeUsage.fromWatch {
+				result.sharedClaudeUsage = a.sharedClaudeUsage
+			}
 		}
 	} else if a.collectionState == "starting" && a.Collector != nil && a.defaultProviderWatch(a.sharedCodexTrial()) {
 		a.retainUnprobedWatchAuthentication(result.accounts, "", false, true)
@@ -194,6 +199,9 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 	a.live = true
 	a.managementCLI = true
 	a.reconcile()
+	if refreshWatch {
+		a.requestWatchRefresh()
+	}
 	if scope != a.managementScope() {
 		a.invalidateSessions()
 	}
@@ -306,185 +314,56 @@ func (a *App) updateCompatibleWatchQuota(rows []Account, defaultWatch bool) []Ac
 			old.LiveFileStatus = ""
 		}
 		row := byAccount[old.key()]
-		if !matchingSelection[old.Tool] || !sameAccountRegistration(*old, row) ||
-			old.Credential != row.Credential || !old.ReloginBy.Equal(row.ReloginBy) ||
-			!old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) || row.QuotaState == "credential_changed" {
+		if !watchQuotaCompatible(*old, row, matchingSelection) {
 			continue
 		}
 		old.SharedLoginObservation = row.SharedLoginObservation
-		old.Usage, old.Forecasts, old.QuotaHistory = row.Usage, row.Forecasts, row.QuotaHistory
-		old.QuotaPreviousPeriods = row.QuotaPreviousPeriods
-		old.QuotaState, old.RequestAuthentication = row.QuotaState, row.RequestAuthentication
-		old.UnavailableReason = row.UnavailableReason
-		old.QuotaObservedAt, old.LiveFileStatus = row.QuotaObservedAt, row.LiveFileStatus
-		old.managedLogin, old.quotaRefreshProjection = row.managedLogin, row.quotaRefreshProjection
+		old.takeWatchQuota(row)
+		old.managedLogin = row.managedLogin
 	}
 	return current
 }
 
-func (a *App) retainEquivalentWatchQuota(rows []Account, now time.Time, onlyAcquisitionFailure bool) {
-	defaultWatch := a.defaultProviderWatch(a.sharedCodexTrial())
-	if onlyAcquisitionFailure && !defaultWatch {
-		return
-	}
-	previous := indexAccounts(a.Accounts)
+// watchQuotaCompatible reports whether the watch row's quota still belongs to
+// the inventory row: the same registration, recorded selection, saved
+// credential, re-login deadline and shared-config login.
+func watchQuotaCompatible(inventory, watch Account, matchingSelection map[string]bool) bool {
+	return matchingSelection[inventory.Tool] && sameAccountRegistration(inventory, watch) &&
+		inventory.Credential == watch.Credential && inventory.ReloginBy.Equal(watch.ReloginBy) &&
+		inventory.SharedConfigLoginAt.Equal(watch.SharedConfigLoginAt) && watch.QuotaState != "credential_changed"
+}
+
+// takeWatchQuota copies the quota fields the watch owns while it collects.
+func (row *Account) takeWatchQuota(watch Account) {
+	row.Usage, row.Forecasts, row.QuotaHistory = watch.Usage, watch.Forecasts, watch.QuotaHistory
+	row.QuotaPreviousPeriods = watch.QuotaPreviousPeriods
+	row.QuotaState, row.RequestAuthentication = watch.QuotaState, watch.RequestAuthentication
+	row.UnavailableReason = watch.UnavailableReason
+	row.QuotaObservedAt, row.LiveFileStatus = watch.QuotaObservedAt, watch.LiveFileStatus
+	row.quotaRefreshProjection = watch.quotaRefreshProjection
+	row.awaitingWatch = false
+}
+
+// keepWatchQuota applies a listing that arrives while the watch owns quota.
+// The listing supplies the inventory and saved authentication; a compatible
+// row keeps the displayed watch quota, and any other row holds the listing's
+// reading until the next watch snapshot. It reports whether a row is held.
+func (a *App) keepWatchQuota(rows []Account) bool {
+	watch := indexAccounts(a.Accounts)
 	matchingSelection := matchingRecordedSelections(a.Accounts, rows)
+	held := false
 	for i := range rows {
 		row := &rows[i]
-		old := previous[row.key()]
-		if old.QuotaObservedAt.IsZero() || now.Before(old.QuotaObservedAt) || responseTooOld(old.QuotaObservedAt, now) ||
-			old.QuotaState == "credential_changed" || old.QuotaState == "clock_reversed" ||
-			!sameAccountRegistration(old, *row) ||
-			!old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) ||
-			old.Active != row.Active {
+		old, known := watch[row.key()]
+		if known && !old.awaitingWatch && watchQuotaCompatible(*row, old, matchingSelection) {
+			row.takeWatchQuota(old)
+			row.launchAdvice = old.launchAdvice
 			continue
 		}
-		// A newer watch measurement reaches only the final copy below; the
-		// diagnosis retention applies to an equivalent reading alone.
-		// Rounded observed times can match across different receipts, so an
-		// ordered pair never takes the equivalent path of a listing: a later
-		// listing is shown, and a later watch reading needs the gated retention.
-		order := compareQuotaEvidence(old, *row, now)
-		equivalent := equivalentQuotaReading(old.Usage, row.Usage) && order != evidenceEarlier &&
-			(onlyAcquisitionFailure || order != evidenceLater)
-		newer := order == evidenceLater && !onlyAcquisitionFailure && supersedesInventoryReading(old, *row)
-		if !equivalent && !newer {
-			continue
-		}
-		if equivalent && defaultWatch && (old.LiveFileStatus == quotaLiveFileUnverified || old.UnavailableReason == quotaSavedCredentialUnreadable) {
-			if row.LiveFileStatus == "" && row.UnavailableReason == "" && row.RequestAuthentication == "" &&
-				(row.QuotaObservedAt.IsZero() || !row.QuotaObservedAt.Before(old.QuotaObservedAt)) &&
-				(row.QuotaState == "" || row.QuotaState == "unavailable" || row.QuotaState == "cache_replay") &&
-				(matchingSelection[row.Tool] || knownUnselectedTool(a.Accounts, row.Tool) && knownUnselectedTool(rows, row.Tool)) {
-				if old.UnavailableReason == quotaSavedCredentialUnreadable && row.Credential == "" && row.ReloginBy.IsZero() && old.Credential != "" {
-					row.Credential, row.ReloginBy = old.Credential, old.ReloginBy
-					row.SavedAuthObservedAt = old.SavedAuthObservedAt
-				}
-				if old.Credential == row.Credential && old.ReloginBy.Equal(row.ReloginBy) {
-					row.LiveFileStatus, row.UnavailableReason = old.LiveFileStatus, old.UnavailableReason
-					row.QuotaState, row.QuotaObservedAt = old.QuotaState, old.QuotaObservedAt
-				}
-			}
-			continue
-		}
-		// A retained elapsed window beside an open one does not make a newer
-		// measurement stale; its reset bounds were checked against the listing.
-		staleReading := stale(old, now)
-		if newer {
-			staleReading = !old.Usage.freshAt(now)
-		}
-		if onlyAcquisitionFailure || !old.ReloginBy.Equal(row.ReloginBy) || !matchingSelection[row.Tool] || old.Usage != nil &&
-			(staleReading || now.Before(old.Usage.ObservedAt) || a.preSwitchUsage(old)) {
-			continue
-		}
-		row.Usage = old.Usage
-		row.Forecasts = old.Forecasts
-		row.QuotaObservedAt = old.QuotaObservedAt
-		row.quotaRefreshProjection = old.quotaRefreshProjection
-		if newer {
-			// The newer measurement brings its own history and previous periods. The
-			// listing keeps its later authentication and diagnosis, so an earlier
-			// acquisition state does not return with the windows.
-			row.QuotaHistory, row.QuotaPreviousPeriods = old.QuotaHistory, old.QuotaPreviousPeriods
-			if old.QuotaState == "sampled" || old.QuotaState == "cache_replay" {
-				row.QuotaState = old.QuotaState
-			}
-			continue
-		}
-		row.QuotaState = old.QuotaState
-		row.RequestAuthentication = old.RequestAuthentication
-		row.UnavailableReason = old.UnavailableReason
-		row.LiveFileStatus = old.LiveFileStatus
+		row.awaitingWatch = true
+		held = true
 	}
-}
-
-// supersedesInventoryReading reports whether a watch reading whose evidence is
-// later than a listing that arrived after it may replace the listing's
-// windows. A changed authentication scope, an empty result, a conflict or a
-// different statusline fallback keeps the listing. Window bounds are exact:
-// every listing window needs a watch window with a known reset that is not
-// earlier, and a window only in the watch needs a known reset, so the
-// replacement drops no independently valid listing window.
-func supersedesInventoryReading(watch, listing Account) bool {
-	w, l := watch.Usage, listing.Usage
-	if w == nil || !w.fromWatch || l == nil || len(l.Windows) == 0 ||
-		watch.Credential != listing.Credential || watch.RequestAuthentication != listing.RequestAuthentication ||
-		len(l.WindowConflicts) != 0 || !equivalentStatuslineFallback(w.StatuslineFallback, l.StatuslineFallback) {
-		return false
-	}
-	for _, ww := range w.Windows {
-		key := windowKey(ww.ID, ww.Minutes)
-		i := slices.IndexFunc(l.Windows, func(lw Window) bool { return windowKey(lw.ID, lw.Minutes) == key })
-		if ww.ResetsAt.IsZero() || i >= 0 && (l.Windows[i].ResetsAt.IsZero() || l.Windows[i].ResetsAt.After(ww.ResetsAt)) {
-			return false
-		}
-	}
-	return !slices.ContainsFunc(l.Windows, func(lw Window) bool {
-		key := windowKey(lw.ID, lw.Minutes)
-		return !slices.ContainsFunc(w.Windows, func(ww Window) bool { return windowKey(ww.ID, ww.Minutes) == key })
-	})
-}
-
-type quotaEvidenceOrder int
-
-const (
-	evidenceUncomparable quotaEvidenceOrder = iota
-	evidenceSame
-	evidenceEarlier
-	evidenceLater
-)
-
-// compareQuotaEvidence orders the first row's reading against the second's by
-// attributable evidence of one kind. Wire sources can differ for one
-// measurement: a live Codex App Server row and the listing replay of that
-// receipt compare by the receipt time.
-func compareQuotaEvidence(left, right Account, now time.Time) quotaEvidenceOrder {
-	leftKind, leftAt := left.attributableQuotaEvidence(now)
-	rightKind, rightAt := right.attributableQuotaEvidence(now)
-	switch {
-	case leftKind == "" || leftKind != rightKind:
-		return evidenceUncomparable
-	case leftAt.After(rightAt):
-		return evidenceLater
-	case leftAt.Before(rightAt):
-		return evidenceEarlier
-	default:
-		return evidenceSame
-	}
-}
-
-// attributableQuotaEvidence returns the receipt or record time that the
-// producer attributes to the reading's windows, with its evidence class. A
-// Claude response without its validated provider receipt, a cached reading
-// without a receipt or record time and a bare file time are unknown: each can
-// stand for another measurement than the windows.
-func (row Account) attributableQuotaEvidence(now time.Time) (string, time.Time) {
-	u := row.Usage
-	if u == nil {
-		return "", time.Time{}
-	}
-	switch row.Tool {
-	case "claude":
-		// Record-time validation kept only a live response's own receipt or a
-		// replay of a verified provider response.
-		if at := u.Observation.claudeProviderAt(); !at.IsZero() && !at.After(now) {
-			return "claude_provider", at
-		}
-	case "codex":
-		if u.Source == "app_server" {
-			if at := row.quotaResponseAt(now); !at.IsZero() {
-				return "codex_app_server", at
-			}
-			return "", time.Time{}
-		}
-		if o := u.Observation; o != nil && !o.AppServerReceivedAt.IsZero() && !o.AppServerReceivedAt.After(now) {
-			return "codex_app_server", o.AppServerReceivedAt.Time
-		}
-		if at := u.recordedAt(); !at.IsZero() && !at.After(now) {
-			return "codex_rollout", at
-		}
-	}
-	return "", time.Time{}
+	return held
 }
 
 func knownUnselectedTool(rows []Account, tool string) bool {
@@ -494,29 +373,10 @@ func knownUnselectedTool(rows []Account, tool string) bool {
 	})
 }
 
-func equivalentQuotaReading(left, right *Reading) bool {
-	if left == nil || right == nil {
-		return left == right
-	}
-	if !equivalentStatuslineFallback(left.StatuslineFallback, right.StatuslineFallback) {
-		return false
-	}
-	return left.Source == right.Source &&
-		left.ObservedAt.Equal(right.ObservedAt) && left.recordedAt().Equal(right.recordedAt()) &&
-		slices.EqualFunc(left.WindowConflicts, right.WindowConflicts, func(left, right windowConflict) bool {
-			return left.ID == right.ID && left.ResetsAt.Equal(right.ResetsAt) &&
-				equivalentStatuslineCallback(left.LastCallback, right.LastCallback)
-		}) &&
-		slices.EqualFunc(left.Windows, right.Windows, func(left, right Window) bool {
-			return left.ID == right.ID && left.Minutes == right.Minutes && left.Used == right.Used && left.ResetsAt.Equal(right.ResetsAt)
-		})
-}
-
-func equivalentStatuslineFallback(left, right *statuslineFallback) bool {
-	if left == nil || right == nil {
-		return left == right
-	}
-	return left.Window == right.Window && left.ObservedAt.Equal(right.ObservedAt) && left.PriorCallback == right.PriorCallback
+// awaitingWatchQuota reports a row held until the watch reports it again. A
+// watch that no longer collects leaves the listing's quota as reported.
+func (a *App) awaitingWatchQuota(row Account) bool {
+	return row.awaitingWatch && a.watchOwnsRefresh()
 }
 
 func equivalentStatuslineCallback(left, right *callbackReading) bool {

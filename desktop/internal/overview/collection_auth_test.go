@@ -427,7 +427,7 @@ func TestClaudeQuotaReadFailureKeepsCachedAuthObservation(t *testing.T) {
 	const watch = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:01:00Z","selection_state":"known",` + selection + `,"accounts":[{` +
 		registration + sharedLogin + `,"state":"unavailable","unavailable_reason":"saved_credential_unreadable","forecasts":[]}]}`
 	const projection = `{"schema_version":1,"event":"snapshot","phase":"complete","refresh_projection":true,"observed_at":"2026-11-17T00:02:00Z","selection_state":"known",` + selection + `,"accounts":[{` +
-		registration + sharedLogin + `,"state":"unavailable","forecasts":[]}]}`
+		registration + sharedLogin + `,"state":"unavailable","unavailable_reason":"saved_credential_unreadable","sampled_snapshot_at":"2026-11-17T00:01:00Z","forecasts":[]}]}`
 	a := testApp()
 	a.Now = func() time.Time { return time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC) }
 	t.Cleanup(a.Close)
@@ -444,7 +444,7 @@ func TestClaudeQuotaReadFailureKeepsCachedAuthObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.ConfigureOverview(reader)
-	process := newFakeWatch()
+	process := &refreshableFakeWatch{fakeWatch: newFakeWatch()}
 	collector, err := NewCollector("/tmp/kae", func(string) (runner.WatchProcess, error) { return process, nil }, read)
 	if err != nil {
 		t.Fatal(err)
@@ -506,8 +506,19 @@ func TestClaudeQuotaReadFailureKeepsCachedAuthObservation(t *testing.T) {
 		}
 	}
 	assertRetained()
+	// A listing without the saved login is a changed row: it is held and the
+	// watch is asked to report it again.
 	a.applyAccountInventory(accountResult{accounts: []Account{withoutAuth}, isolatedSelections: a.isolatedSelections}, refresh.ObservedAt)
-	assertRetained()
+	if !a.awaitingWatchQuota(a.Accounts[0]) || process.refreshes != 1 {
+		t.Fatalf("changed listing row was not held for the watch: refreshes=%d %+v", process.refreshes, a.Accounts[0])
+	}
+	// The listing supplies the saved authentication; the next watch snapshot
+	// clears the hold and carries the diagnosis again.
+	a.applyQuota(refresh)
+	if row := a.Accounts[0]; a.awaitingWatchQuota(row) || row.UnavailableReason != quotaSavedCredentialUnreadable ||
+		row.Credential != "" || !row.QuotaObservedAt.Equal(got.QuotaObservedAt) {
+		t.Fatalf("the watch snapshot did not replace the held listing row: %+v", row)
+	}
 
 	a.collectionState = "starting"
 	withdrawn := before
@@ -565,79 +576,51 @@ func TestQuotaLiveFileStatusInNativeOverview(t *testing.T) {
 	}
 }
 
-func TestQuotaAcquisitionFailureSurvivesEquivalentProjection(t *testing.T) {
-	const raw = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"known","global_isolated":[],"accounts":[{"tool":"codex","account":"side","active":true,"quota_generation":"2026-11-16T22:00:00Z","credential":"stale","state":"unavailable","live_file_status":"file_login_unverified","forecasts":[],"usage":{"source":"cache","observed_at":"2026-11-16T23:00:00Z","windows":[{"id":"seven_day","minutes":10080,"used_percent":64,"resets_at":"2026-11-18T00:00:00Z"}]}}]}`
-	checked, err := decodeQuota([]byte(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
+// The watch carries the scheduled acquisition diagnosis on a refresh
+// projection (docs/CLI.md § kae quota Semantics); the app shows what the CLI
+// reports and does not compare the two snapshots.
+func TestRefreshProjectionDiagnosisComesFromCLI(t *testing.T) {
+	const prefix = `{"schema_version":1,"event":"snapshot","phase":"complete","refresh_projection":true,"observed_at":"2026-11-17T00:01:00Z","selection_state":"known","global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":"side"}],"accounts":[{"tool":"codex","account":"side","active":true,"quota_generation":"2026-11-16T22:00:00Z","credential":"stale","forecasts":[],"usage":{"source":"cache","observed_at":"2026-11-16T23:00:00Z","windows":[{"id":"seven_day","minutes":10080,"used_percent":64,"resets_at":"2026-11-18T00:00:00Z"}]},`
+	sampled := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
-		name                         string
-		delay                        time.Duration
-		project, change, keep        bool
-		unselected, shared, conflict bool
-		olderSnapshot, claude        bool
+		name, fields       string
+		reason, liveStatus string
+		claude, valid      bool
 	}{
-		{name: "same registration", delay: time.Minute, project: true, keep: true},
-		{name: "new registration", delay: time.Minute, project: true, change: true},
-		{name: "conflicting registration", delay: time.Minute, project: true, change: true, conflict: true},
-		{name: "known empty global selection", delay: time.Minute, project: true, unselected: true, keep: true},
-		{name: "explicit shared trial refresh", delay: time.Minute, project: true, shared: true},
-		{name: "projection predates diagnostic", delay: time.Minute, project: true, olderSnapshot: true},
-		{name: "expired check", delay: readingFreshness, project: true},
-		{name: "new scheduled snapshot", delay: time.Minute},
-		{name: "Claude same registration", delay: time.Minute, project: true, keep: true, claude: true},
-		{name: "Claude new registration", delay: time.Minute, project: true, change: true, claude: true},
-		{name: "Claude new scheduled snapshot", delay: time.Minute, claude: true},
+		{name: "carried file login check", fields: `"state":"unavailable","live_file_status":"file_login_unverified","sampled_snapshot_at":"2026-11-17T00:00:00Z"`, liveStatus: quotaLiveFileUnverified, valid: true},
+		{name: "carried unreadable saved login", fields: `"state":"unavailable","unavailable_reason":"saved_credential_unreadable","sampled_snapshot_at":"2026-11-17T00:00:00Z"`, reason: quotaSavedCredentialUnreadable, claude: true, valid: true},
+		{name: "not carried", fields: `"state":"cache_replay"`, valid: true},
+		{name: "snapshot time without a diagnosis", fields: `"state":"unavailable","sampled_snapshot_at":"2026-11-17T00:00:00Z"`},
+		{name: "snapshot time after the refresh", fields: `"state":"unavailable","unavailable_reason":"saved_credential_unreadable","sampled_snapshot_at":"2026-11-17T00:02:00Z"`, claude: true},
+		{name: "unreadable saved login without the scheduled time", fields: `"state":"unavailable","unavailable_reason":"saved_credential_unreadable"`, claude: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			raw := prefix + tc.fields + `}]}`
+			if tc.claude {
+				raw = strings.ReplaceAll(raw, `"codex"`, `"claude"`)
+			}
+			snapshot, err := decodeQuota([]byte(raw))
+			if !tc.valid {
+				if err == nil {
+					t.Fatal("inconsistent carried diagnosis accepted")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
 			a := testApp()
 			t.Cleanup(a.Close)
-			if tc.shared {
-				a.Collector = &Collector{codexSharedFile: "side"}
-				a.collectionState = "collecting"
-			}
-			checked := checked
-			checked.Accounts = slices.Clone(checked.Accounts)
-			if tc.claude {
-				row := &checked.Accounts[0]
-				row.Tool, row.LiveFileStatus, row.UnavailableReason = "claude", "", quotaSavedCredentialUnreadable
-			}
-			rowTool := checked.Accounts[0].Tool
-			checked.Selection = &[]globalSelection{{Tool: rowTool, Mode: "shared", Account: "side"}}
-			if tc.unselected {
-				active := false
-				checked.Accounts[0].Active = &active
-				checked.Selection = &[]globalSelection{{Tool: rowTool, Mode: "unknown"}}
-			}
-			now := checked.ObservedAt
-			a.Now = func() time.Time { return now }
-			a.applyQuota(checked)
-			if tc.conflict {
-				a.accountInventory.observedAt = now
-			}
-			now = now.Add(tc.delay)
-			next := checked
-			next.ObservedAt, next.RefreshProjection = now, tc.project
-			if tc.olderSnapshot {
-				next.ObservedAt = checked.ObservedAt.Add(-time.Second)
-			}
-			next.Accounts = slices.Clone(checked.Accounts)
-			row := &next.Accounts[0]
-			row.State, row.LiveFileStatus, row.UnavailableReason = "cache_replay", "", ""
-			if tc.change {
-				row.QuotaGeneration = quotaRecordTime{Time: now}
-			}
-			a.applyQuota(next)
+			a.Now = func() time.Time { return snapshot.ObservedAt }
+			a.applyQuota(snapshot)
 			got := a.Accounts[0]
-			kept := got.LiveFileStatus == quotaLiveFileUnverified || got.UnavailableReason == quotaSavedCredentialUnreadable
-			if kept != tc.keep ||
-				tc.keep && (got.QuotaState != "unavailable" || !got.QuotaObservedAt.Equal(checked.ObservedAt)) ||
-				got.Usage == nil || !got.Usage.ObservedAt.Equal(checked.Accounts[0].Usage.ObservedAt) || got.Usage.Windows[0].Used != 64 {
-				t.Fatalf("incorrect failure or reading after projection: %+v", got)
+			wantObserved := snapshot.ObservedAt
+			if tc.reason != "" || tc.liveStatus != "" {
+				wantObserved = sampled
 			}
-			if tc.shared && !a.awaitingSharedForecast(got) {
-				t.Fatal("the shared trial refresh lost its scheduled-wait state")
+			if got.UnavailableReason != tc.reason || got.LiveFileStatus != tc.liveStatus || !got.QuotaObservedAt.Equal(wantObserved) ||
+				got.Usage == nil || got.Usage.Windows[0].Used != 64 {
+				t.Fatalf("projection row differs from the CLI report: %+v", got)
 			}
 		})
 	}

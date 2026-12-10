@@ -165,9 +165,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 		incompleteAuth = a.retainUnprobedWatchAuthentication(rows, sharedTrial, false, false)
 	}
 	if snapshot.RefreshProjection {
-		now := a.Now()
-		a.retainManagedLogins(rows, now)
-		a.retainEquivalentWatchQuota(rows, now, true)
+		a.retainManagedLogins(rows, a.Now())
 	}
 	read := &a.accountInventory
 	protectInventory := !read.observedAt.IsZero() || read.watchConflict

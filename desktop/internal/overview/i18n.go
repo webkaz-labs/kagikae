@@ -190,6 +190,7 @@ var messages = map[string][2]string{
 	"quotaFileUpdated":                   {"File updated", "ファイル更新"},
 	"quotaRecordTime":                    {"Recorded at", "記録時刻"},
 	"quotaRowRefreshing":                 {"Refreshing overview", "概要を更新中"},
+	"quotaRowAwaitingWatch":              {"Checking quota after the account change", "アカウント変更後の利用枠を確認中"},
 	"quotaRowRefreshFailed":              {"Overview refresh failed", "概要の更新に失敗"},
 	"previousPeriodHint":                 {"The recorded reset times have passed. Current capacity is unknown. Open details for the recorded dates and reset times.", "記録上のリセット時刻を過ぎました。現在の残量は不明です。詳細で記録の日時とリセット日時を確認できます。"},
 	"overviewPending":                    {"Waiting for the first CLI reading…", "CLI の最初の記録を取得中です。"},

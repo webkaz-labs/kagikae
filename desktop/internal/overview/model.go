@@ -88,6 +88,10 @@ type Account struct {
 	QuotaGeneration        quotaRecordTime `json:"quota_generation,omitzero"`
 	rememberedPeriods      []rememberedQuotaPeriod
 	quotaRefreshProjection bool
+	// awaitingWatch marks a listing row whose registration, selection or saved
+	// login changed while the watch owns quota; its reading stays held until
+	// the next watch snapshot (desktop/DESIGN.md § Collection and forecasts).
+	awaitingWatch bool
 }
 
 // A scheduled watch checks the managed server every ten minutes. Allow one

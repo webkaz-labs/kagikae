@@ -743,6 +743,18 @@ another read. Selecting a candidate opens its existing account guide.
 When the candidate clears, return focus to the summary or the filter.
 With no warning, keep the key beside Refresh and allow account selection
 without interpreting an unknown verdict as a warning.
+
+When the latest account listing or watch snapshot reports a
+[`claude_plaintext_fallback`](../docs/CLI.md#kae-ls-semantics) path, show one
+compact warning above the account list: "Plaintext Claude login found. Check
+kae doctor." (「平文の Claude のログインがあります。kae doctor を確認してください。」).
+Its tooltip and accessibility description name each path and say that
+`kae doctor` identifies the login and gives the steps to move the file into a
+private folder ([Recovery guidance](../docs/CLI.md#recovery-guidance)). The menu
+bar tooltip adds the same short line; the menu bar icon is unchanged. The app
+does not read, move or delete the file. Each listing or snapshot replaces the
+paths, and a report without the field shows no warning. No warning covers a
+session without Keychain access: the app runs in the macOS login session.
 Keep the sequential re-login demo in disconnected Account management.
 Its fictional selection, simulated confirmation and results stay in memory
 and use no CLI runner. Real batch execution is tracked in

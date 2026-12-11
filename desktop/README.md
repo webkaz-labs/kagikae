@@ -149,6 +149,10 @@ readings and hollow bars mark unavailable values. After a switch, the bar can sh
 cached reading for the selected account. When a value is missing or old, the
 app checks local records shortly. Hover over the icon to see the target,
 values by window and reading time.
+When Claude Code has saved a plaintext login outside the Keychain, the Overview
+shows a warning above the accounts and the icon's tooltip adds the same line.
+Run `kae doctor` and follow its plaintext Claude credential steps; the app does
+not move or delete the file.
 These settings persist across restarts.
 
 The All filter shows the registered account count. Scroll the Overview to see

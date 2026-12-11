@@ -1416,6 +1416,15 @@ The `kae ls account --json` report, including `--cached-only`, includes
 The array uses the `{tool, account, home}` shape from `kae status --json`.
 An empty array means no global isolated selection is recorded.
 
+The same report includes `claude_plaintext_fallback`, the path of each file
+the `plaintext_fallback` check of § `kae doctor --json` would report, in its
+order: the real home's `~/.claude` first, then the registered Claude accounts'
+credential stores. Each path is found by an `lstat` alone; the field carries no
+attribution and nothing read from the file. It is `[]` when there is none,
+including off macOS, outside the Keychain driver and with Claude disabled.
+`kae doctor` names whose login a file holds, and § Recovery guidance gives the
+cleanup.
+
 Each account row's `relogin_warning_store` names the
 store whose health decides that row's re-login warning. `managed_login` marks
 a Claude account whose selected provider-owned login
@@ -3771,6 +3780,7 @@ example is formatted for reading; the actual event is compact:
   "selection_state": "known",
   "global_isolated": [],
   "global_selection": [{"tool": "claude", "mode": "shared", "account": "main"}],
+  "claude_plaintext_fallback": [],
   "accounts": [{
     "tool": "claude", "account": "main", "active": true, "state": "sampled",
     "relogin_warning_store": "saved_credential",
@@ -3877,7 +3887,9 @@ selections. Known none is `[]`. Known-selection snapshots also include
 `global_selection`. Complete snapshots include each row's
 `relogin_warning_store`. Both fields follow `kae ls account --json`.
 A state read or parse failure yields `selection_state: "unknown"` and omits the
-selection fields, each row's `active` flag and warning target. Selection metadata, identities and credential-health
+selection fields, each row's `active` flag and warning target.
+Every snapshot carries `claude_plaintext_fallback` as `kae ls account --json`
+does, checked again for each snapshot. Selection metadata, identities and credential-health
 classifications are not saved in quota history.
 
 A terminal error uses the standard error-report fields (`schema_version`, `ok`,
@@ -5485,7 +5497,8 @@ subprocess cleanup. Cached-only listings and place selectors skip it.
 `accounts` reuses the `kae accounts` row shape (same ordering); `profiles`
 reuses the `kae status` profile row shape (name ascending). Both are `[]` when
 empty. The `kae ls account --json` report uses those account and profile
-rows and includes the `global_isolated` and `global_selection` arrays.
+rows and includes the `global_isolated`, `global_selection` and
+`claude_plaintext_fallback` arrays.
 [kae ls Semantics](#kae-ls-semantics) describes the selection fields and each
 row's `relogin_warning_store`.
 

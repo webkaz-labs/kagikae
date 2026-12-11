@@ -60,6 +60,9 @@ type App struct {
 	// claudeRegistry replaces the Claude session registry reading in tests;
 	// nil reads the real home's registry (readClaudeRegistry).
 	claudeRegistry func() claudeadapter.RegistryReading
+	// claudePlaintextMoveHook lets a test act between the steps of a launch's
+	// move of a plaintext Claude credential; nil in production.
+	claudePlaintextMoveHook func(stage, path string)
 	// Local managed-renewal readers and provider-route evidence.
 	claudeRenewal *claudeRenewalStores
 	// Set on the scoped App used by a managed Claude store operation.

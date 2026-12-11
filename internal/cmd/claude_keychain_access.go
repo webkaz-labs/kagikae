@@ -195,3 +195,14 @@ func claudeStatuslineWarning(ctx context.Context, p paths.Paths, env adapter.Env
 	}
 	return ""
 }
+
+// claudeKeychainItemPresent reports that the Keychain item Claude reads for env
+// exists, from its attributes alone: never its secret.
+func claudeKeychainItemPresent(ctx context.Context, env adapter.Env) bool {
+	specs, err := claude.Claude{}.Artifacts(ctx, env)
+	if err != nil || len(specs) == 0 || specs[0].Kind != constants.KindKeychain {
+		return false
+	}
+	found, err := dirItemExists(ctx, specs[0])
+	return err == nil && found
+}

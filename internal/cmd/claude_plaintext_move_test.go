@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
@@ -108,7 +109,7 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 		{name: "another kae is moving it", content: datedClaudeCredential("zeta-uuid", "org-1", expired), busy: true},
 		{name: "restored by the user", content: datedClaudeCredential("zeta-uuid", "org-1", expired), restored: true},
 		{name: "a symlink", content: datedClaudeCredential("zeta-uuid", "org-1", expired), symlink: true},
-		{name: "larger than the bound", content: strings.Repeat("x", claudePlaintextMoveLimit+1), age: 10 * time.Hour},
+		{name: "larger than the bound", content: strings.Repeat("x", claude.PlaintextFileLimit+1), age: 10 * time.Hour},
 		{name: "a session without Keychain access", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errKeychainExit36},
 		{name: "a failed check", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errors.New("security show-keychain-info failed (exit 51)")},
 		{name: "a copy that cannot be saved only warns", content: datedClaudeCredential("zeta-uuid", "org-1", expired), noRoom: true, wantWarning: failed},
@@ -224,8 +225,7 @@ func TestClaudePlaintextMoveRaces(t *testing.T) {
 			path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 			content := datedClaudeCredential("zeta-uuid", "org-1", app.Now().Add(-time.Hour))
 			writeFile(t, path, content)
-			saved := claudePlaintextMoveHook
-			claudePlaintextMoveHook = func(stage, hooked string) {
+			app.claudePlaintextMoveHook = func(stage, hooked string) {
 				if stage == tc.stage && hooked == path {
 					// Claude writes a new file and renames it over the path.
 					next := filepath.Join(filepath.Dir(path), ".credentials.json.next")
@@ -235,7 +235,6 @@ func TestClaudePlaintextMoveRaces(t *testing.T) {
 					}
 				}
 			}
-			t.Cleanup(func() { claudePlaintextMoveHook = saved })
 			run := launchClaudeOverPlaintext(t, app, nil, 0)
 			if run.err != nil || !strings.Contains(run.stderr, tc.wantWarning) {
 				t.Fatalf("err %v, stderr %q", run.err, run.stderr)

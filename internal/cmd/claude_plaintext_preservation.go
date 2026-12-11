@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
@@ -15,7 +14,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
-	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 // claudePlaintextLocator names the whole plaintext credential file in a
@@ -30,7 +28,9 @@ func claudePlaintextLockName(path string) string {
 	return "claude-plaintext-" + hex.EncodeToString(sum[:8])
 }
 
-// acquireClaudePlaintextLock takes that lock without waiting.
+// acquireClaudePlaintextLock takes that lock without waiting: the one entry a
+// launch's move, its cleanup and a restore share. A busy lock is lock_busy; a
+// launch skips the file on any error.
 func (app *App) acquireClaudePlaintextLock(path string) (func(), error) {
 	l, err := app.acquireNamedLock(claudePlaintextLockName(path),
 		"another kae process is moving or restoring the plaintext Claude credential at %s; retry shortly", app.displayPath(path))
@@ -38,6 +38,15 @@ func (app *App) acquireClaudePlaintextLock(path string) (func(), error) {
 		return nil, err
 	}
 	return func() { l.Release() }, nil
+}
+
+// claudePlaintextStore is the credential store of origin as
+// claudeCredentialStoreEnv takes it: "" for the real home's ~/.claude.
+func claudePlaintextStore(origin preservation.Origin) string {
+	if origin.BoundAccount == constants.PreservationRealHomeAccount {
+		return ""
+	}
+	return origin.CredDir
 }
 
 // claudePlaintextOrigin is the preservation origin of the plaintext Claude
@@ -79,16 +88,4 @@ func (app *App) claudePlaintextOrigin(path string) (preservation.Origin, artifac
 		Mode: constants.PreservationModeClaudePlaintext, ConfigDir: dir, CredDir: dir,
 		Locator: preservation.Locator{Name: spec.Name, Kind: spec.Kind, Target: spec.Target},
 	}, spec, nil
-}
-
-// markClaudePlaintextRestored records that the user put the file at path back,
-// so a launch leaves it in place until it finds the path absent.
-func (app *App) markClaudePlaintextRestored(path string) error {
-	_, err := app.mutateState(func(st *state.State) {
-		if st.ClaudePlaintextRestored == nil {
-			st.ClaudePlaintextRestored = map[string]time.Time{}
-		}
-		st.ClaudePlaintextRestored[path] = app.Now().UTC()
-	})
-	return err
 }

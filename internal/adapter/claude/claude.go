@@ -326,7 +326,7 @@ func UsesKeychain(env adapter.Env) bool {
 // as ParseOAuthCredentialAttribution does, from a bounded regular file without
 // following a symlink. Nothing else leaves this function.
 func ReadPlaintextAttribution(path string) (OAuthCredentialAttribution, bool) {
-	data, ok := readBoundedRegularFile(path)
+	data, _, ok := readBoundedRegularFile(path, BrowserLoginIdentityLimit)
 	defer clear(data)
 	if !ok {
 		return OAuthCredentialAttribution{}, false
@@ -334,27 +334,27 @@ func ReadPlaintextAttribution(path string) (OAuthCredentialAttribution, bool) {
 	return ParseOAuthCredentialAttribution(data)
 }
 
-// readBoundedRegularFile reads a regular file of at most
-// BrowserLoginIdentityLimit bytes without following a symlink at path.
-func readBoundedRegularFile(path string) ([]byte, bool) {
+// readBoundedRegularFile reads a regular file of at most limit bytes without
+// following a symlink at path, with the FileInfo of the file it read.
+func readBoundedRegularFile(path string, limit int64) ([]byte, os.FileInfo, bool) {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
-		return nil, false
+		return nil, nil, false
 	}
 	f := os.NewFile(uintptr(fd), path)
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, false
+		return nil, nil, false
 	}
 	// The limited read is the bound: it reads one byte past the limit to see an
 	// oversized file, including one that grew after the stat.
-	data, err := io.ReadAll(io.LimitReader(f, BrowserLoginIdentityLimit+1))
-	if err != nil || len(data) > BrowserLoginIdentityLimit {
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || int64(len(data)) > limit {
 		clear(data)
-		return nil, false
+		return nil, nil, false
 	}
-	return data, true
+	return data, info, true
 }
 
 // CanAttributeLocalLogin checks that the environment uses a known Claude login namespace.
@@ -527,7 +527,7 @@ func LiveOAuthIdentityRecord(env adapter.Env) (digest string, organizationKnown 
 // ReadOAuthIdentityArtifact reads the profile value from a bounded regular
 // file without following a symlink at the profile path.
 func ReadOAuthIdentityArtifact(spec artifact.Spec) artifact.Value {
-	data, ok := readBoundedRegularFile(spec.Target)
+	data, _, ok := readBoundedRegularFile(spec.Target, BrowserLoginIdentityLimit)
 	if !ok {
 		return artifact.Value{}
 	}

@@ -204,7 +204,9 @@ func (s Store) List(ctx context.Context) ([]Record, error) {
 }
 
 func secretRef(id string) string { return secret.NSPreservation + "/" + id + "/payload" }
-func digest(data []byte) string  { v := sha256.Sum256(data); return hex.EncodeToString(v[:]) }
+
+// Digest is the digest a record keeps of its payload.
+func Digest(data []byte) string { v := sha256.Sum256(data); return hex.EncodeToString(v[:]) }
 func (s Store) payload(ctx context.Context, r Record) ([]byte, error) {
 	if s.Backend == nil {
 		return nil, errors.New("preservation secret backend is required")
@@ -216,7 +218,7 @@ func (s Store) payload(ctx context.Context, r Record) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !found || int64(len(data)) != r.Size || digest(data) != r.Digest {
+	if !found || int64(len(data)) != r.Size || Digest(data) != r.Digest {
 		return nil, fmt.Errorf("%w: payload missing or inconsistent for %s", ErrIncomplete, r.ID)
 	}
 	return data, nil
@@ -510,7 +512,7 @@ func (s Store) save(ctx context.Context, origin Origin, data []byte, protectID s
 	if len(records) > 0 && !now.After(records[0].CreatedAt) {
 		now = records[0].CreatedAt.Add(time.Nanosecond)
 	}
-	r := Record{SchemaVersion: 1, ID: hex.EncodeToString(random[:]), CreatedAt: now, Origin: origin, Size: int64(len(data)), Digest: digest(data), State: constants.PreservationStatePending}
+	r := Record{SchemaVersion: 1, ID: hex.EncodeToString(random[:]), CreatedAt: now, Origin: origin, Size: int64(len(data)), Digest: Digest(data), State: constants.PreservationStatePending}
 	// Guard the astronomically unlikely collision rather than overwrite evidence.
 	if _, err := s.stat(r.ID + ".json"); err == nil {
 		return result, errors.New("preservation id collision")

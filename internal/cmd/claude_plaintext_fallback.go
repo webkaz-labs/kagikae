@@ -2,6 +2,9 @@ package cmd
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -89,13 +92,16 @@ func (app *App) claudePlaintextSwitchWarnings(tool, accountName string) []messag
 // Semantics). It is empty, never nil, when Claude is not an enabled tool or no
 // such file exists.
 func claudeKeychainOnlyFallbacks[T any](app *App, rows []T, key func(T) (tool, name string)) []string {
-	return claudeKeychainOnlyPaths(app, rows, key, true)
+	return slices.DeleteFunc(claudeKeychainOnlyPaths(app, rows, key), func(path string) bool {
+		_, err := os.Lstat(path)
+		return errors.Is(err, fs.ErrNotExist)
+	})
 }
 
-// claudeKeychainOnlyPaths is claudeKeychainOnlyFallbacks with presentOnly
-// false as well: the path of each such store's plaintext credential whether
-// or not a file is there.
-func claudeKeychainOnlyPaths[T any](app *App, rows []T, key func(T) (tool, name string), presentOnly bool) []string {
+// claudeKeychainOnlyPaths is the path of the plaintext Claude credential of
+// each store claudeKeychainOnlyFallbacks looks at, whether or not a file is
+// there. It is empty, never nil, when Claude is not an enabled tool.
+func claudeKeychainOnlyPaths[T any](app *App, rows []T, key func(T) (tool, name string)) []string {
 	paths := []string{}
 	if !slices.Contains(app.enabledTools(), constants.ToolClaude) {
 		return paths
@@ -107,8 +113,8 @@ func claudeKeychainOnlyPaths[T any](app *App, rows []T, key func(T) (tool, name 
 		}
 	}
 	for _, store := range stores {
-		path, present := claude.PlaintextFallback(claudeCredentialStoreEnv(app.Env, store))
-		if (present || !presentOnly) && path != "" && !slices.Contains(paths, path) && claudeKeychainOnlyStore(app.Paths, app.Env.Home, path) {
+		path, _ := claude.PlaintextFallback(claudeCredentialStoreEnv(app.Env, store))
+		if path != "" && !slices.Contains(paths, path) && claudeKeychainOnlyStore(app.Paths, app.Env.Home, path) {
 			paths = append(paths, path)
 		}
 	}

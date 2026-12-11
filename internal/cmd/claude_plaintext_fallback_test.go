@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -432,6 +433,65 @@ func TestClaudeStatuslineLeavesAPlaintextFallbackUnattributed(t *testing.T) {
 			if tc.wantReason == "plaintext_credential_present" && (report.Status != "unavailable" || report.Account != "" || report.dir != "") {
 				t.Fatalf("a plaintext fallback must leave the callback unattributed: %+v", report)
 			}
+		})
+	}
+}
+
+// kae use claude warns of a plaintext Claude credential before it applies the
+// switch, from an lstat alone (docs/CLI.md § kae use): on stderr for a real
+// switch, in the dry-run report, and in the JSON warnings; never in the --auto
+// hook form; and it never changes the exit code or names a secret.
+func TestSwitchWarnsOfPlaintextClaudeCredential(t *testing.T) {
+	const warning = "a plaintext Claude credential is at %s; Claude started without Keychain access runs on it instead of the selected account"
+	for _, tc := range []struct {
+		name, store string // store: "" is the real home's ~/.claude, else the target account's store
+		absent      bool
+		opts        commonOpts
+		wantErr     bool // the warning rides stderr (a real text switch)
+		wantOut     bool // the warning rides stdout (a dry-run report or JSON)
+	}{
+		{name: "real home file", opts: commonOpts{Format: formatText}, wantErr: true},
+		{name: "target account store file", store: "main", opts: commonOpts{Format: formatText}, wantErr: true},
+		{name: "another account's store is not the target's", store: "side", opts: commonOpts{Format: formatText}},
+		{name: "no file", absent: true, opts: commonOpts{Format: formatText}},
+		{name: "dry-run", opts: commonOpts{Format: formatText, DryRun: true}, wantOut: true},
+		{name: "json", opts: commonOpts{Format: formatJSON}, wantErr: true, wantOut: true},
+		{name: "auto hook", opts: commonOpts{Format: formatText, ResidentHook: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sim := &keychainSim{present: true, account: "me", payload: `{"claudeAiOauth":{"accessToken":"` + mainToken + `"}}`}
+			runner.With(sim, func() {
+				app := testApp(t, map[string]string{"USER": "me"})
+				app.Env.GOOS = "darwin"
+				ctx := context.Background()
+				for _, name := range []string{"main", "side"} {
+					if code, out := captureStdout(t, func() int { return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, name) }); code != constants.ExitOK {
+						t.Fatalf("capture %s: %s", name, out)
+					}
+				}
+				path, want := filepath.Join(app.Env.Home, ".claude", ".credentials.json"), "~/.claude/.credentials.json"
+				if tc.store != "" {
+					path = filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, tc.store), ".credentials.json")
+					want = app.displayPath(path)
+				}
+				if !tc.absent {
+					writeFile(t, path, plaintextClaudeCredential("alt-uuid", "org-1"))
+				}
+				code, out, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, tc.opts, constants.ToolClaude, "main") })
+				mustExit(t, constants.ExitOK, code, out)
+				line := fmt.Sprintf(warning, want)
+				if got := strings.Contains(stderr, "kae: warning: claude: "+line); got != tc.wantErr {
+					t.Errorf("stderr warning = %v, want %v: %q", got, tc.wantErr, stderr)
+				}
+				if got := strings.Contains(out, line); got != tc.wantOut {
+					t.Errorf("stdout warning = %v, want %v: %q", got, tc.wantOut, out)
+				}
+				for _, secret := range []string{plaintextAccessCanary, plaintextRefreshCanary, "alt-uuid", "org-1"} {
+					if strings.Contains(out+stderr, secret) {
+						t.Errorf("output carries %q: %q %q", secret, out, stderr)
+					}
+				}
+			})
 		})
 	}
 }

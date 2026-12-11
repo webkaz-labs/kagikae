@@ -788,7 +788,7 @@ var jaErrors = map[string]string{
 	// internal/keychain: the `security` command and its exit code stay verbatim,
 	// and so does its stderr snippet.
 	"the login Keychain does not allow user interaction": "ログインキーチェーンがユーザー操作を許可していません",
-	"this terminal cannot use the login Keychain (a session started from ssh or mosh, for example), so Claude would run on a plaintext fallback instead of the selected account; start Claude from a terminal in the macOS login session": "この端末はログインキーチェーンを使えません（ssh や mosh から起動したセッションなど）。このままでは Claude が選んだアカウントではなく平文の予備の認証情報で動きます。macOS のログインセッションの端末から Claude を起動してください",
+	"this terminal cannot use the login Keychain (a session started from ssh or mosh, for example), so Claude would run on a plaintext fallback instead of the selected account; start Claude from a terminal in the macOS login session (inside a terminal server started from the desktop, for example), and through a kae mise shared-login alias, which checks the Keychain before every launch": "この端末はログインキーチェーンを使えません（ssh や mosh から起動したセッションなど）。このままでは Claude が選んだアカウントではなく平文の予備の認証情報で動きます。macOS のログインセッションの端末（デスクトップで起動した terminal server の中の端末など）から、kae mise shared-login のエイリアスを通して Claude を起動してください。エイリアスは起動のたびにキーチェーンを確かめます",
 	"security show-keychain-info failed (exit %d): %s":                "security show-keychain-info が失敗しました（終了コード %d）: %s",
 	"security find-generic-password %q failed (exit %d)":              "security find-generic-password %q が失敗しました（終了コード %d）",
 	"security find-generic-password %q (account %q) failed (exit %d)": "security find-generic-password %q（アカウント %q）が失敗しました（終了コード %d）",

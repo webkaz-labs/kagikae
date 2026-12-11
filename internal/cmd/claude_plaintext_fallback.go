@@ -63,6 +63,24 @@ func (app *App) claudePlaintextFallbackChecks(ctx context.Context, be secret.Bac
 	return checks
 }
 
+// claudePlaintextSwitchWarnings is the warning of each plaintext Claude
+// credential beside the Keychain store a switch to claude/accountName meets: the
+// real home's ~/.claude and that account's credential store (docs/CLI.md § kae
+// use). The check is an lstat, so it reads no content and starts no process, and
+// the message carries the path alone. Another tool has none.
+func (app *App) claudePlaintextSwitchWarnings(tool, accountName string) []message {
+	if tool != constants.ToolClaude {
+		return nil
+	}
+	target := []account.Account{{Tool: tool, Name: accountName}}
+	var warnings []message
+	for _, path := range claudeKeychainOnlyFallbacks(app, target, accountToolName) {
+		warnings = append(warnings, msgf("a plaintext Claude credential is at %s; Claude started without Keychain access"+
+			" runs on it instead of the selected account; see docs/CLI.md Recovery guidance", app.displayPath(path)))
+	}
+	return warnings
+}
+
 // claudeKeychainOnlyFallbacks is the path of each plaintext Claude credential
 // in a store kae keeps in the Keychain alone — the real home's ~/.claude, then
 // the credential store of each Claude account in rows, which key names by tool

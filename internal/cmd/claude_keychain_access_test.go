@@ -138,6 +138,12 @@ func TestClaudeLaunchesStopWithoutKeychainAccess(t *testing.T) {
 			if code != constants.ExitUnsafeRefused || *started != 0 || !strings.Contains(out, constants.RunReasonKeychainUnavailable) {
 				t.Fatalf("exit %d, started %d, output %s", code, *started, out)
 			}
+			// The way out: a login-session terminal, and the alias that checks first.
+			for _, hint := range []string{"terminal in the macOS login session", "terminal server started from the desktop", "kae mise shared-login alias"} {
+				if !strings.Contains(out, hint) {
+					t.Fatalf("the refusal lacks %q: %s", hint, out)
+				}
+			}
 		})
 	}
 }

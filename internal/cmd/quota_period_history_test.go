@@ -445,3 +445,53 @@ func checkContractFixture(t *testing.T, path, updateEnv string, want []byte) {
 		t.Fatalf("%s differs from the CLI output (rerun with %s=1): %v", path, updateEnv, err)
 	}
 }
+
+// The 2026-12-11 claude/side weekly readings: once a provider reading
+// confirms the early reset, the interrupted period is the previous period
+// when all its observations precede the new period's first one (PRODUCT.md
+// § Early provider resets).
+func TestQuotaPeriodWindowsTreatAnInterruptedPeriodAsPrevious(t *testing.T) {
+	scheduled := time.Date(2026, 12, 14, 13, 0, 0, 0, time.UTC)
+	early := time.Date(2026, 12, 18, 2, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 11, 3, 5, 0, 0, time.UTC)
+	const managed = constants.QuotaHistoryClaudeManaged
+	sample := func(at time.Time, reset time.Time, used float64) quotaHistorySample {
+		return periodSample(constants.ToolClaude, periodGeneration, managed, constants.UsageWindowSevenDay, at, reset, used)
+	}
+	samples := []quotaHistorySample{
+		sample(time.Date(2026, 12, 10, 16, 45, 15, 0, time.UTC), scheduled, 30),
+		sample(time.Date(2026, 12, 10, 16, 55, 15, 0, time.UTC), scheduled, 31),
+		sample(time.Date(2026, 12, 10, 17, 5, 15, 0, time.UTC), scheduled, 32),
+		sample(time.Date(2026, 12, 11, 2, 50, 0, 0, time.UTC), early, 0),
+		sample(time.Date(2026, 12, 11, 3, 0, 0, 0, time.UTC), early, 1),
+	}
+	for _, tc := range []struct {
+		name         string
+		late         bool
+		wantPrevious bool
+	}{
+		{"interrupted period", false, true},
+		{"old period observed after the new one began", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := slices.Clone(samples)
+			if tc.late {
+				input = append(input, sample(time.Date(2026, 12, 11, 2, 55, 0, 0, time.UTC), scheduled, 33))
+			}
+			got := quotaPeriodWindows(input, toolAccount{constants.ToolClaude, "main"}, periodGenerations, now)
+			if len(got) != 1 || !got[0].Current.ResetsAt.Equal(early) || got[0].Current.points != 2 {
+				t.Fatalf("periods = %+v", got)
+			}
+			previous := got[0].Previous
+			if !tc.wantPrevious {
+				if previous != nil {
+					t.Fatalf("a contradicted period became the previous one: %+v", previous)
+				}
+				return
+			}
+			if previous == nil || !previous.ResetsAt.Equal(scheduled) || !slices.Equal(periodSegmentSizes(*previous), []int{3}) {
+				t.Fatalf("previous = %+v", previous)
+			}
+		})
+	}
+}

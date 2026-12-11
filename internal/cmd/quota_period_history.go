@@ -154,15 +154,26 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 		omissions := quotaPeriodOmissions(responses)
 		sortQuotaPeriodPoints(points, reset, tolerance)
 		current := quotaPeriodRecordFor(points, reset, length, tolerance, omissions)
-		current.boundPoints()
 		if current.points == 0 {
 			continue
 		}
+		firstAt := current.Segments[0].Points[0].ObservedAt
+		current.boundPoints()
 		period := quotaPeriodWindow{ID: window.id, Minutes: window.minutes, Current: current}
+		// The previous period ends at most one window length before the
+		// current one starts, or is the period an early reset interrupted:
+		// all its observations precede the current period's first one
+		// (PRODUCT.md § Early provider resets).
 		var previousReset time.Time
 		for _, s := range points {
-			if r := s.Window.ResetsAt; r.After(reset.Add(-2*length+tolerance)) &&
-				!r.After(reset.Add(-length+tolerance)) && r.After(previousReset) {
+			r := s.Window.ResetsAt
+			if !r.After(reset.Add(-2*length+tolerance)) || !r.After(previousReset) || !r.Before(reset.Add(-tolerance)) {
+				continue
+			}
+			if !r.After(reset.Add(-length+tolerance)) || !slices.ContainsFunc(points, func(p quotaHistorySample) bool {
+				delta := p.Window.ResetsAt.Sub(r)
+				return delta >= -tolerance && delta <= tolerance && !p.At.Before(firstAt)
+			}) {
 				previousReset = r
 			}
 		}

@@ -433,3 +433,42 @@ func TestQuotaPeriodPaceMarkerRequiresMeasuredInterval(t *testing.T) {
 		t.Fatalf("measured zero pace marker = %v, %v", value, ok)
 	}
 }
+
+// An early reset that a provider reading confirmed ends the previous period
+// before the current one starts; the CLI reports it as the previous period
+// only when all its observations precede the current period's first one
+// (PRODUCT.md § Early provider resets). The values are the 2026-12-11
+// weekly readings.
+func TestQuotaPeriodDecodeAcceptsAnInterruptedPreviousPeriod(t *testing.T) {
+	now := time.Date(2026, 12, 11, 3, 5, 0, 0, time.UTC)
+	point := func(at string, used float64) map[string]any {
+		return map[string]any{"observed_at": at, "used_percent": used}
+	}
+	report := func(previousPoints ...map[string]any) []byte {
+		segments := []any{}
+		for _, p := range previousPoints {
+			segments = append(segments, map[string]any{"source": "managed_sdk", "points": []any{p}})
+		}
+		raw, err := json.Marshal(map[string]any{
+			"schema_version": 1, "tool": "claude", "account": "main", "quota_generation": "2026-12-01T00:00:00Z",
+			"periods": []any{map[string]any{
+				"id": "seven_day", "minutes": 10080,
+				"current": map[string]any{"resets_at": "2026-12-18T02:00:00Z", "segments": []any{map[string]any{
+					"source": "managed_sdk", "points": []any{point("2026-12-11T02:50:00Z", 0), point("2026-12-11T03:00:00Z", 1)},
+				}}},
+				"previous": map[string]any{"resets_at": "2026-12-14T13:00:00Z", "segments": segments},
+			}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	_, series, err := decodeQuotaPeriods(report(point("2026-12-10T17:05:15Z", 32)), "claude", "main", now)
+	if err != nil || len(series) != 1 || series[0].previous == nil || !series[0].previous.resetsAt.Equal(time.Date(2026, 12, 14, 13, 0, 0, 0, time.UTC)) {
+		t.Fatalf("interrupted previous period rejected: %+v %v", series, err)
+	}
+	if _, _, err := decodeQuotaPeriods(report(point("2026-12-10T17:05:15Z", 32), point("2026-12-11T02:55:00Z", 33)), "claude", "main", now); err == nil {
+		t.Fatal("a previous period observed after the current one began was accepted")
+	}
+}

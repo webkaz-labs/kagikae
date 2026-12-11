@@ -745,27 +745,18 @@ accepted and does not block this entry.
 **人の決定（2026-12-11）:** 確かめられない早期リセットは、主の表示に提供元の値を「古い」の印で残し、未確認の値を副の枠に「リセットされた可能性（未確認）」の印で出す。予定のリセット R を過ぎたら、前の期間は終わったものとし、未確認の値を通常の切り替わりと同じに扱う。
 
 The target behavior is [PRODUCT.md § Early provider resets](PRODUCT.md#early-provider-resets).
-Today the CLI and Native treat a reset change as a new period: a stale
-callback for the earlier reset can restore it, a provider reading with a single
-window yields to any later local reset, and an interrupted period never
-becomes a previous period. This entry is done when CLI.md, the CLI and Native
-implement the target behavior. Open:
+The CLI implements it for Claude listings, watches, picks, forecasts and the
+account period history; Native reads an interrupted previous period. This
+entry is done when Native shows `early_reset_unconfirmed` entries as decided
+and Codex readings follow the same rules. Open:
 
-- The target replaces the statusline rule in [CLI.md](CLI.md) § Claude
-  statusline input that lets a correction to a different, still-future reset
-  replace the window: a correction to an earlier reset becomes a conflict, and
-  a correction to a later reset that indicates an early reset stays
-  unconfirmed, and a reading of a period that has not started is discarded. A
-  provider reading of the earlier, open period also releases such a conflict,
-  which the current release conditions in that section do not cover.
-- Use the claude/side readings of 2026-12-11 as test cases. The weekly window
-  read 32% with reset 2026-12-14T13:00:00Z through the managed SDK at
-  2026-12-10T17:05:15Z. The statusline then read 0% with reset
-  2026-12-18T02:00:00Z at 2026-12-11T02:45:55Z, with the five-hour window at
-  1% and reset 2026-12-11T06:30:00Z. That record showed a same-reset
-  alternation in both windows, so the listing withheld them as
-  `statusline_conflict`; whether another session or another account wrote it
-  is unverified.
+- Native ignores the `early_reset_unconfirmed` reason today, so the window
+  is absent from Overview while the state lasts.
+- Codex compares no rollout or cache reading against the App Server reset.
+- Find out what wrote the claude/side statusline record of 2026-12-11,
+  whose same-reset alternation in both windows the listing withheld as
+  `statusline_conflict`: another session or another account. Its readings
+  are the test cases of the early-reset rules.
 - Measure before fixing tolerances: how providers round reset times, whether
   a window starts at first use or a fixed anchor, whether idle Claude sessions
   resend older `rate_limits` to the statusline, how soon the managed SDK

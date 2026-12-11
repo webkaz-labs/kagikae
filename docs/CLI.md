@@ -4216,7 +4216,9 @@ the next capture, [DATA-MODEL.md](DATA-MODEL.md) § Quota history), an entry has
 `previous` and `if_previous_period_repeats`. `current` holds every retained
 observation of the newest reset period. `previous` holds comparable sources
 from the latest earlier period of the same window and generations. Its reset
-must be at the current period's start or less than one window length earlier.
+must be at the current period's start or less than one window length earlier,
+unless an early reset interrupted it: then it is earlier than the current reset
+and every observation of it precedes the current period's first observation.
 The one-second Claude tolerance applies at the period boundaries. Each period has `resets_at`, `segments` and `truncated: true`
 when it keeps only its newest 2048 points. Each segment has `source` (the
 route that observed it, such as `managed_sdk` or `app_server`; absent when

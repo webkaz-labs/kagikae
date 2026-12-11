@@ -155,7 +155,7 @@ func decodeQuotaPeriods(raw []byte, tool, name string, now time.Time) (time.Time
 		}
 		if period.Previous != nil {
 			previous, ok := decodeQuotaPeriodRecord(*period.Previous, s.length(), now)
-			if !ok || previous.resetsAt.After(s.span().start.Add(time.Second)) {
+			if !ok || previous.resetsAt.After(s.span().start.Add(time.Second)) && !previous.interruptedBefore(s.current) {
 				return time.Time{}, nil, errRead
 			}
 			s.previous = &previous
@@ -178,6 +178,17 @@ func decodeQuotaPeriods(raw []byte, tool, name string, now time.Time) (time.Time
 		series = append(series, s)
 	}
 	return report.Generation.Time, series, nil
+}
+
+// interruptedBefore reports whether r is a period that an early reset ended
+// before current began: its reset is earlier than current's and all its
+// observations precede current's first one.
+func (r quotaPeriodRecord) interruptedBefore(current quotaPeriodRecord) bool {
+	if !r.resetsAt.Before(current.resetsAt.Add(-time.Second)) || len(r.segments) == 0 || len(current.segments) == 0 {
+		return false
+	}
+	last := r.segments[len(r.segments)-1].points
+	return last[len(last)-1].at.Before(current.segments[0].points[0].at)
 }
 
 func decodeQuotaPeriodRecord(wire quotaPeriodWireRecord, length time.Duration, now time.Time) (quotaPeriodRecord, bool) {

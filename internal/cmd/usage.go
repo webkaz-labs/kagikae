@@ -761,7 +761,14 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 		local, ok := views[key]
 		// A rejected early reset's view already compared the record with the
 		// provider reading.
-		if local.statuslineLaterReset || local.statuslineRejected {
+		if local.statuslineRejected {
+			cache.upsert(entry) // keep the reading the record was compared with
+			if saved != nil {
+				saved.cache.upsert(entry)
+			}
+			continue
+		}
+		if local.statuslineLaterReset {
 			continue
 		}
 		projected, hasFile := display.newest[key]

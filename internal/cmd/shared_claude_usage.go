@@ -196,7 +196,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		}
 		fresh := usagelimit.Fresh(reading.Windows, now)
 		var rejected []string
-		reference, refAt := claudeProviderReference(previous, provider, acc.CapturedAt, now)
+		reference, refAt, refVerified := claudeProviderReference(previous, provider, acc.CapturedAt, now)
 		if !reference.empty() {
 			var kept []usagelimit.Window
 			var early []usagelimit.WindowConflict
@@ -235,8 +235,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		// A rejected statusline window leaves the provider reading in place,
 		// with the record's other window beside it.
 		if len(rejected) != 0 {
-			verified := reference.savedClaudeResponse || reference.Delivery != constants.UsageDeliveryRemoteResponse && verifiedClaudeReceipt(provider, now)
-			views[key] = rejectedEarlyResetView(reference, local, rejected, verified, refAt, now)
+			views[key] = rejectedEarlyResetView(reference, local, rejected, refVerified, refAt, now)
 			continue
 		}
 
@@ -288,19 +287,21 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 
 // claudeProviderReference is the latest provider reading of the account's
 // current capture, at any age: this listing's own response, else the saved
-// one. It returns the reading's still-open windows and its receipt time.
-func claudeProviderReference(current usageView, saved usageEntry, capturedAt, now time.Time) (usageView, time.Time) {
+// one. It returns the reading's still-open windows, its receipt time and
+// whether the receipt is verified.
+func claudeProviderReference(current usageView, saved usageEntry, capturedAt, now time.Time) (usageView, time.Time, bool) {
 	if current.Delivery == constants.UsageDeliveryRemoteResponse && !current.ResponseAt.IsZero() {
-		return current, current.ResponseAt
+		return current, current.ResponseAt, current.savedClaudeResponse
 	}
 	if capturedAt.IsZero() || saved.Origin != constants.UsageOriginRemote || !saved.CapturedAt.Equal(capturedAt) {
-		return usageView{}, time.Time{}
+		return usageView{}, time.Time{}, false
 	}
 	at := saved.claudeProviderReceiptAt(now)
-	if at.IsZero() {
+	verified := !at.IsZero()
+	if !verified {
 		at = saved.ObservedAt
 	}
-	return cachedUsageView(saved, usagelimit.Fresh(saved.Windows, now), now), at
+	return cachedUsageView(saved, usagelimit.Fresh(saved.Windows, now), now), at, verified
 }
 
 // claudeEarlyResets compares each still-open statusline window with the

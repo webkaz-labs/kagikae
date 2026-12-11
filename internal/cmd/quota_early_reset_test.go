@@ -409,17 +409,24 @@ func TestClaudeRejectedEarlyResetBesideAConflict(t *testing.T) {
 		name       string
 		providerAt time.Time
 		now        time.Time
+		unverified bool
 		released   bool
 	}{
-		{"aged provider reading", earlyNewReset.Add(-7*24*time.Hour + 5*time.Minute), earlyCallbackAt.Add(20 * time.Minute), false},
-		{"current provider reading older than the record", earlyCallbackAt.Add(-time.Minute), earlyCallbackAt.Add(4 * time.Minute), false},
-		{"provider reading newer than the record", earlyCallbackAt.Add(time.Minute), earlyCallbackAt.Add(4 * time.Minute), true},
+		{"aged provider reading", earlyNewReset.Add(-7*24*time.Hour + 5*time.Minute), earlyCallbackAt.Add(20 * time.Minute), false, false},
+		{"current provider reading older than the record", earlyCallbackAt.Add(-time.Minute), earlyCallbackAt.Add(4 * time.Minute), false, false},
+		{"provider reading newer than the record", earlyCallbackAt.Add(time.Minute), earlyCallbackAt.Add(4 * time.Minute), false, true},
+		{"unverified provider reading newer than the record", earlyCallbackAt.Add(time.Minute), earlyCallbackAt.Add(4 * time.Minute), true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newEarlyResetFixture(t)
 			f.providerWindows(tc.providerAt,
 				usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 10, ResetsAt: earlyFiveHourReset},
 				usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 32, ResetsAt: earlyScheduledReset})
+			if tc.unverified {
+				cache, _ := loadUsageCache(f.app.Paths.UsageCacheFile())
+				cache.Entries[0].ClaudeCaptureVerified, cache.Entries[0].ResponseAt, cache.Entries[0].SnapshotAt = false, time.Time{}, time.Time{}
+				saveUsageCache(f.app.Paths.UsageCacheFile(), cache)
+			}
 			f.callbackWith(t, earlyCallbackAt.Add(-2*time.Minute), 30, earlyFiveHourReset.Add(time.Hour), 0, earlyNewReset)
 			f.callbackWith(t, earlyCallbackAt, 40, earlyFiveHourReset, 0, earlyNewReset)
 			*f.now = tc.now

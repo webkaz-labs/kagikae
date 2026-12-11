@@ -102,8 +102,7 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 		now        time.Time
 		// want is the current weekly window; without it the weekly window is
 		// the unconfirmed early reset.
-		want        *weekly
-		unconfirmed bool
+		want *weekly
 		// providerFiveHour, when set, adds a five-hour window to the provider
 		// reading; callbackFiveHour is the callback's five-hour value.
 		providerFiveHour *float64
@@ -114,7 +113,7 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 	}{
 		{
 			name: "statusline early reset stays unconfirmed", providerAt: earlyProviderAt, provider: weekly{32, earlyScheduledReset},
-			now: earlyCallbackAt.Add(4 * time.Minute), unconfirmed: true,
+			now: earlyCallbackAt.Add(4 * time.Minute),
 		},
 		{
 			name: "newer provider reading of the scheduled reset rejects it", providerAt: earlyCallbackAt.Add(2 * time.Minute),
@@ -174,13 +173,12 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 					current = &row.Windows[i]
 				}
 			}
-			unconfirmed := tc.unconfirmed
-			switch {
-			case tc.want != nil:
-				if current == nil || current.UsedPercent != tc.want.used || !current.ResetsAt.Equal(tc.want.reset) || len(row.Conflicts) != 0 {
+			unconfirmed := tc.want == nil
+			if want := tc.want; want != nil {
+				if current == nil || current.UsedPercent != want.used || !current.ResetsAt.Equal(want.reset) || len(row.Conflicts) != 0 {
 					t.Fatalf("weekly window: %+v", row)
 				}
-			case unconfirmed:
+			} else {
 				if current != nil || len(row.Conflicts) != 1 {
 					t.Fatalf("unconfirmed early reset entered current quota: %+v", row)
 				}
@@ -207,8 +205,6 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 					!strings.Contains(text, "possibly reset to 0% (unconfirmed: no newer provider reading)") {
 					t.Fatalf("watch text: %q", text)
 				}
-			default:
-				t.Fatal("a case needs want or unconfirmed")
 			}
 			if tc.wantFallback != nil && (row.StatuslineFallback == nil || row.StatuslineFallback.ID != constants.UsageWindowFiveHour ||
 				row.StatuslineFallback.UsedPercent != *tc.wantFallback) {
@@ -277,7 +273,7 @@ func TestClaudeProviderResponseSettlesAnUnconfirmedEarlyReset(t *testing.T) {
 	now := earlyCallbackAt.Add(10 * time.Minute)
 	conflict := usagelimit.WindowConflict{
 		ID: constants.UsageWindowSevenDay, Reason: constants.QuotaEarlyResetUnconfirmed, ResetsAt: earlyNewReset,
-		StaleReading: &usagelimit.StaleReading{UsedPercent: 32, ResetsAt: earlyScheduledReset, ObservedAt: earlyProviderAt},
+		StaleReading: &usagelimit.StaleReading{CallbackReading: usagelimit.CallbackReading{UsedPercent: 32, ObservedAt: earlyProviderAt}, ResetsAt: earlyScheduledReset},
 		Unconfirmed:  &usagelimit.CallbackReading{UsedPercent: 0, ObservedAt: earlyCallbackAt},
 	}
 	local := usageView{

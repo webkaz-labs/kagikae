@@ -79,9 +79,19 @@ type WindowConflict struct {
 // StaleReading is a provider reading kept for display after a newer local
 // record suggests that its period ended early.
 type StaleReading struct {
-	UsedPercent float64   `json:"used_percent"`
-	ResetsAt    time.Time `json:"resets_at"`
-	ObservedAt  time.Time `json:"observed_at"`
+	CallbackReading
+	ResetsAt time.Time `json:"resets_at"`
+}
+
+// EarlyResetReadings returns an unconfirmed early reset's stale provider
+// window and unconfirmed window while the stale window is still open.
+func (c WindowConflict) EarlyResetReadings(now time.Time) (stale, unconfirmed Window, ok bool) {
+	s, u := c.StaleReading, c.Unconfirmed
+	if c.Reason != constants.QuotaEarlyResetUnconfirmed || s == nil || u == nil || !s.ResetsAt.After(now) {
+		return Window{}, Window{}, false
+	}
+	return Window{ID: c.ID, UsedPercent: s.UsedPercent, ResetsAt: s.ResetsAt},
+		Window{ID: c.ID, UsedPercent: u.UsedPercent, ResetsAt: c.ResetsAt}, true
 }
 
 type CallbackReading struct {

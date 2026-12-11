@@ -346,8 +346,10 @@ func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Tim
 		}
 		conflicts = append(conflicts, usagelimit.WindowConflict{
 			ID: w.ID, Reason: constants.QuotaEarlyResetUnconfirmed, ResetsAt: w.ResetsAt,
-			StaleReading: &usagelimit.StaleReading{UsedPercent: scheduled.UsedPercent, ResetsAt: scheduled.ResetsAt, ObservedAt: providerAt.UTC()},
-			Unconfirmed:  &usagelimit.CallbackReading{UsedPercent: w.UsedPercent, ObservedAt: at.UTC()},
+			StaleReading: &usagelimit.StaleReading{
+				CallbackReading: usagelimit.CallbackReading{UsedPercent: scheduled.UsedPercent, ObservedAt: providerAt.UTC()}, ResetsAt: scheduled.ResetsAt,
+			},
+			Unconfirmed: &usagelimit.CallbackReading{UsedPercent: w.UsedPercent, ObservedAt: at.UTC()},
 		})
 	}
 	return kept, conflicts, rejected

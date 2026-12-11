@@ -830,8 +830,8 @@ func subscriptionWindowAges(tool string, usage *usageJSON, conflicts []usagelimi
 				window := usagelimit.Window{ID: conflict.ID, ResetsAt: conflict.ResetsAt}
 				windows = append(windows, window)
 				observations[window.ID] = prev.ObservedAt
-			} else if _, ok := earlyResetPart(conflict, now); ok {
-				windows = append(windows, usagelimit.Window{ID: conflict.ID, ResetsAt: conflict.StaleReading.ResetsAt})
+			} else if stale, _, ok := conflict.EarlyResetReadings(now); ok {
+				windows = append(windows, usagelimit.Window{ID: conflict.ID, ResetsAt: stale.ResetsAt})
 				observations[conflict.ID] = conflict.StaleReading.ObservedAt
 			}
 		}
@@ -950,14 +950,11 @@ func conflictParts(conflicts []usagelimit.WindowConflict, now time.Time, showPre
 // stale provider reading with its own reset, then the unconfirmed value and
 // why it is unconfirmed (PRODUCT.md § Early provider resets).
 func earlyResetPart(conflict usagelimit.WindowConflict, now time.Time) (usagelimit.Part, bool) {
-	stale, unconfirmed := conflict.StaleReading, conflict.Unconfirmed
-	if conflict.Reason != constants.QuotaEarlyResetUnconfirmed || stale == nil || unconfirmed == nil || !stale.ResetsAt.After(now) {
+	stale, unconfirmed, ok := conflict.EarlyResetReadings(now)
+	if !ok {
 		return usagelimit.Part{}, false
 	}
-	parts := usagelimit.Parts([]usagelimit.Window{
-		{ID: conflict.ID, UsedPercent: stale.UsedPercent, ResetsAt: stale.ResetsAt},
-		{ID: conflict.ID, UsedPercent: unconfirmed.UsedPercent, ResetsAt: conflict.ResetsAt},
-	}, now)
+	parts := usagelimit.Parts([]usagelimit.Window{stale, unconfirmed}, now)
 	if len(parts) != 2 {
 		return usagelimit.Part{}, false
 	}

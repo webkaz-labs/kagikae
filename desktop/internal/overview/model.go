@@ -38,6 +38,14 @@ type staleReading struct {
 	ObservedAt  time.Time `json:"observed_at"`
 }
 
+// Window conflict reasons the CLI reports (CLI.md § Claude statusline input).
+const (
+	statuslineConflictReason = "statusline_conflict"
+	earlyResetReason         = "early_reset_unconfirmed"
+)
+
+func (c windowConflict) isEarlyReset() bool { return c.Reason == earlyResetReason }
+
 type callbackReading struct {
 	UsedPercent *float64  `json:"used_percent"`
 	ObservedAt  time.Time `json:"observed_at"`
@@ -237,7 +245,7 @@ func currentWindows(a Account, now time.Time) []Window {
 // statusline input).
 func (c windowConflict) earlyReset(now time.Time) (stale, unconfirmed Window, ok bool) {
 	s, u := c.StaleReading, c.Unconfirmed
-	if c.Reason != "early_reset_unconfirmed" || s == nil || u == nil || s.UsedPercent == nil || u.UsedPercent == nil ||
+	if !c.isEarlyReset() || s == nil || u == nil || s.UsedPercent == nil || u.UsedPercent == nil ||
 		!c.ResetsAt.After(now) || !s.ResetsAt.After(now) || !s.ResetsAt.Before(c.ResetsAt) ||
 		s.ObservedAt.IsZero() || s.ObservedAt.After(now) || u.ObservedAt.IsZero() || u.ObservedAt.After(now) {
 		return Window{}, Window{}, false
@@ -308,7 +316,7 @@ func (r *Reading) validStatuslineEvidence(tool string, now time.Time) bool {
 		if recent := conflict.LastCallback; recent != nil && recent.ObservedAt.After(now) {
 			r.WindowConflicts[i].LastCallback = nil
 		}
-		if tool != "claude" || (conflict.Reason != "statusline_conflict" && conflict.Reason != "early_reset_unconfirmed") || conflict.ResetsAt.IsZero() ||
+		if tool != "claude" || (conflict.Reason != statuslineConflictReason && !conflict.isEarlyReset()) || conflict.ResetsAt.IsZero() ||
 			(conflict.ID != "five_hour" && conflict.ID != "seven_day") ||
 			slices.ContainsFunc(r.WindowConflicts[:i], func(other windowConflict) bool { return other.ID == conflict.ID }) ||
 			slices.ContainsFunc(r.Windows, func(w Window) bool { return w.ID == conflict.ID }) {

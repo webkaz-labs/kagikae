@@ -191,15 +191,17 @@ func previousQuotaPeriodReset(points []quotaHistorySample, reset time.Time, leng
 			lateResets = append(lateResets, s.Window.ResetsAt)
 		}
 	}
+	slices.SortFunc(lateResets, time.Time.Compare)
+	observedLate := func(r time.Time) bool {
+		i, _ := slices.BinarySearchFunc(lateResets, r.Add(-tolerance), time.Time.Compare)
+		return i < len(lateResets) && !lateResets[i].After(r.Add(tolerance))
+	}
 	var previous time.Time
 	for _, s := range points {
 		r := s.Window.ResetsAt
 		inRange := r.After(reset.Add(-2*length+tolerance)) && r.After(previous)
 		adjacent := !r.After(reset.Add(-length + tolerance))
-		ended := allowInterrupted && r.Before(reset.Add(-tolerance)) && !slices.ContainsFunc(lateResets, func(late time.Time) bool {
-			delta := late.Sub(r)
-			return delta >= -tolerance && delta <= tolerance
-		})
+		ended := allowInterrupted && r.Before(reset.Add(-tolerance)) && !observedLate(r)
 		if inRange && (adjacent || ended) {
 			previous = r
 		}

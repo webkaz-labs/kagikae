@@ -216,16 +216,8 @@ func validQuotaHistorySample(s quotaHistorySample) bool {
 	if !usagelimit.ValidPercent(w.UsedPercent) {
 		return false
 	}
-	minutes := w.Minutes
-	if minutes == 0 {
-		switch w.ID {
-		case constants.UsageWindowFiveHour:
-			minutes = 300
-		case constants.UsageWindowSevenDay:
-			minutes = 10080
-		}
-	}
-	if minutes <= 0 || usagelimit.IDForMinutes(minutes) != w.ID {
+	minutes := int(w.Length() / time.Minute)
+	if w.Minutes < 0 || minutes <= 0 || usagelimit.IDForMinutes(minutes) != w.ID {
 		return false
 	}
 	return w.ResetsAt.IsZero() || (w.ResetsAt.Year() >= 1 && w.ResetsAt.Year() <= 9999 && w.ResetsAt.After(s.At))

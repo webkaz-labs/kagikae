@@ -165,8 +165,8 @@ func (a *App) launchAdviceDetail(r *launchAdvice) string {
 	switch {
 	case !r.PermissionObservedAt.IsZero():
 		parts = append(parts, a.text("quotaAppServerReceived")+" "+r.PermissionObservedAt.Local().Format(localDateTimeMinutes))
-	case r.Reason == "ordinary_usage_denied" || r.Reason == "blocked" || r.Reason == "statusline_conflict" ||
-		r.Reason == "early_reset_unconfirmed" || r.ObservedAt.IsZero():
+	case r.Reason == "ordinary_usage_denied" || r.Reason == "blocked" || r.Reason == statuslineConflictReason ||
+		r.Reason == earlyResetReason || r.ObservedAt.IsZero():
 		parts = append(parts, fmt.Sprintf(a.text("launchChecked"), r.evaluatedAt.Local().Format(localDateTimeMinutes)))
 	default:
 		key := "quotaRecordTime"

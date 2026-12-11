@@ -387,8 +387,9 @@ func TestEarlyResetConflictKeepsTheOverviewReadable(t *testing.T) {
 	if err != nil || len(snapshot.Accounts) != 1 {
 		t.Fatalf("watch snapshot: %+v %v", snapshot, err)
 	}
-	// Decision B: the stale provider reading keeps the period's place, and the
-	// unconfirmed value and its reason are in the details.
+	// The stale provider reading keeps the period's place, and the unconfirmed
+	// value and its reason are in the details (PRODUCT.md § Early provider
+	// resets).
 	a := testApp()
 	a.Japanese, a.live, a.managementCLI = true, true, true
 	a.Accounts = nil

@@ -115,6 +115,9 @@ type StatuslineInput struct {
 	Session SessionValue
 }
 
+// Windows is the input's valid rate windows.
+func (in StatuslineInput) Windows() []usagelimit.Window { return slices.Clone(in.windows) }
+
 // ParseStatuslineInput reads the rate windows and the session_id of Claude's
 // statusline input; everything else in it is ignored.
 func ParseStatuslineInput(data []byte) StatuslineInput {

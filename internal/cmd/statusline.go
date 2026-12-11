@@ -25,9 +25,10 @@ import (
 
 const statuslineInputByteLimit = 1 << 20
 
+// claudeLaunchTime is the earliest time the calling Claude process can have
+// started; zero when its start is unknown.
 type claudeLaunchTime struct {
 	earliest time.Time
-	latest   time.Time
 }
 
 func CmdStatusline(ctx context.Context, args []string) int {
@@ -79,6 +80,9 @@ func claudeStatuslineSummary(ctx context.Context, p paths.Paths, env adapter.Env
 		var attribution claudeLaunchReport
 		attribution, held = claudeLaunchAttribution(ctx, p, env, "", os.Getppid(), now, claudeAncestorStartedAt)
 		scope = attribution.Scope
+		if attribution.dir != "" && claudeStatuslineContradictsProvider(p, attribution.Account, attribution.generation, input.Windows(), now) {
+			return claudeadapter.StatuslineDestination{}
+		}
 		return claudeadapter.StatuslineDestination{Dir: attribution.dir, Owner: attribution.digest, Generation: attribution.generation, Current: func() bool {
 			current, found, err := account.Load(attribution.dir)
 			return err == nil && found && current.Tool == constants.ToolClaude && current.Name == attribution.Account &&
@@ -86,6 +90,27 @@ func claudeStatuslineSummary(ctx context.Context, p paths.Paths, env adapter.Env
 		}}
 	})
 	return summary, scope, err
+}
+
+// claudeStatuslineContradictsProvider reports whether a callback names another
+// reset for a window that the account's verified provider response for the
+// same capture still has open. Readings of one account share their reset
+// deadlines, so such a callback is left unattributed (docs/CLI.md § Claude
+// statusline input).
+func claudeStatuslineContradictsProvider(p paths.Paths, name string, generation time.Time, windows []usagelimit.Window, now time.Time) bool {
+	cache, ok := loadUsageCache(p.UsageCacheFile())
+	if !ok {
+		return false
+	}
+	entry, found := cache.byAccount(constants.ToolClaude, name)
+	if !found || !verifiedClaudeReceipt(entry, now) || !entry.CapturedAt.Equal(generation) {
+		return false
+	}
+	return slices.ContainsFunc(windows, func(local usagelimit.Window) bool {
+		return !local.ResetsAt.IsZero() && slices.ContainsFunc(entry.Windows, func(provider usagelimit.Window) bool {
+			return provider.ID == local.ID && provider.ResetsAt.After(now) && !matchesStatuslineReset(provider, local.ID, local.ResetsAt)
+		})
+	})
 }
 
 // recordClaudeStatuslineSession keeps the session's last window value for
@@ -256,8 +281,10 @@ func claudeDirectStatuslineAccount(ctx context.Context, p paths.Paths, env adapt
 	clock, bootID := claudeSelectionClock(now)
 	start := startedAt(ctx, parent)
 	if bootID != selection.BootID || !start.earliest.After(selection.At) || start.earliest.After(clock) ||
+		// A Claude process adopts a stored login while it runs, so any process
+		// alive during a temporary run may still hold that run's login.
 		slices.ContainsFunc(selection.Temporary, func(run state.ClaudeTemporaryRun) bool {
-			return !start.latest.Before(run.From) && (run.To.IsZero() || !start.earliest.After(run.To))
+			return run.To.IsZero() || !start.earliest.After(run.To)
 		}) {
 		return "", nil, constants.ClaudeLaunchReasonStartUnverified
 	}

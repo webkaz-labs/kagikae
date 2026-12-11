@@ -20,6 +20,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 func captureClaudeStatusline(input []byte, dir string, now time.Time) (string, error) {
@@ -178,13 +179,12 @@ func TestClaudeDirectStatuslineChecksLastSwitchAndProcessStart(t *testing.T) {
 	}
 	at := st.ClaudeSharedSelection.At
 	now := app.Now().Add(time.Second)
-	var precision time.Duration
 	lookup := func(start time.Time, env adapter.Env) string {
 		name, reader, _ := claudeDirectStatuslineAccount(t.Context(), app.Paths, env, 42, now, func(_ context.Context, pid int) claudeLaunchTime {
 			if pid != 42 {
 				t.Fatalf("lookup parent = %d", pid)
 			}
-			return claudeLaunchTime{earliest: start, latest: start.Add(precision)}
+			return claudeLaunchTime{earliest: start}
 		}, nil)
 		defer reader.Release()
 		return name
@@ -221,12 +221,17 @@ func TestClaudeDirectStatuslineChecksLastSwitchAndProcessStart(t *testing.T) {
 	if got := lookup(temporaryStart, app.Env); got != "" {
 		t.Fatalf("Claude started during a temporary run was assigned to %q", got)
 	}
-	if got := lookup(at.Add(time.Nanosecond), app.Env); got != "side" {
-		t.Fatalf("Claude from before a temporary run stopped matching: %q", got)
+	// Claude adopts a stored login while it runs (docs/CLI.md § Session
+	// adoption after a switch), so a process alive during the temporary run can
+	// still answer with that run's login after the store is restored.
+	if got := lookup(at.Add(time.Nanosecond), app.Env); got != "" {
+		t.Fatalf("Claude running across a temporary run was assigned to %q", got)
 	}
-	precision = time.Nanosecond
-	if got := lookup(temporaryStart.Add(-time.Nanosecond), app.Env); got != "" {
-		t.Fatalf("Claude with a start range overlapping a temporary run was assigned to %q", got)
+	if got := lookup(temporaryStart.Add(2*time.Nanosecond), app.Env); got != "side" {
+		t.Fatalf("Claude started after the temporary run ended stopped matching: %q", got)
+	}
+	if got := lookup(temporaryStart.Add(time.Nanosecond), app.Env); got != "" {
+		t.Fatalf("Claude started as the temporary run ended was assigned to %q", got)
 	}
 }
 
@@ -389,4 +394,86 @@ func TestClaudeStatuslineChecksTheWriteDestination(t *testing.T) {
 			t.Fatalf("statusline record was not replaced through the existing writer: %v", err)
 		}
 	})
+}
+
+// TestClaudeStatuslineRefusesWindowsThatContradictTheProvider uses the
+// 2026-12-11 observation: a main callback (5h 1% to 06:30:00Z, 7d 0% to
+// 2026-12-18T02:00:00Z) reached side's account store while side's verified
+// provider response still had its windows open to other resets.
+func TestClaudeStatuslineRefusesWindowsThatContradictTheProvider(t *testing.T) {
+	home := t.TempDir()
+	p := paths.Resolve(func(string) string { return "" }, home)
+	generation := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	identities := map[string]string{"main": claudeOAuthAccount("fixture-main", "you@example.com"), "side": claudeOAuthAccount("fixture-side", "you@example.com")}
+	for name, identity := range identities {
+		if err := account.Save(p.AccountDir("claude", name), account.Account{
+			Tool: "claude", Name: name, CapturedAt: generation,
+			ClaudeIdentityDigest: claudeadapter.OAuthIdentityDigest([]byte(identity)),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := func(value string) time.Time {
+		parsed, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parsed
+	}
+	receipt := func(name, responseAt string, windows ...usagelimit.Window) usageEntry {
+		response := at(responseAt)
+		return usageEntry{
+			Tool: "claude", Account: name, Origin: constants.UsageOriginRemote, CapturedAt: generation,
+			ObservedAt: response, ResponseAt: response, SnapshotAt: response, ClaudeCaptureVerified: true, Windows: windows,
+		}
+	}
+	fiveHour := func(used float64, reset string) usagelimit.Window {
+		return usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: used, ResetsAt: at(reset)}
+	}
+	sevenDay := func(used float64, reset string) usagelimit.Window {
+		return usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: used, ResetsAt: at(reset)}
+	}
+	saveUsageCache(p.UsageCacheFile(), usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{
+		receipt("side", "2026-12-11T04:22:28Z", fiveHour(0, "2026-12-11T06:19:59Z"), sevenDay(33, "2026-12-14T12:59:59Z")),
+		receipt("main", "2026-12-11T04:22:24Z", fiveHour(75, "2026-12-11T06:29:59Z"), sevenDay(13, "2026-12-18T01:59:59Z")),
+	}})
+	callback := func(windows ...string) []byte {
+		return fmt.Appendf(nil, `{"session_id":"7d3c9a52-0b7e-4c41-9a51-2f1d0e6c8b11","rate_limits":{%s}}`, strings.Join(windows, ","))
+	}
+	window := func(name string, used float64, reset string) string {
+		return fmt.Sprintf(`"%s":{"used_percentage":%g,"resets_at":%d}`, name, used, at(reset).Unix())
+	}
+	mainCallback := callback(window("five_hour", 1, "2026-12-11T06:30:00Z"), window("seven_day", 0, "2026-12-18T02:00:00Z"))
+	now := at("2026-12-11T04:22:30Z")
+	for _, tc := range []struct {
+		name, account string
+		input         []byte
+		now           time.Time
+		recorded      bool
+	}{
+		{"main callback on side", "side", mainCallback, now, false},
+		{"main weekly window alone on side", "side", callback(window("seven_day", 0, "2026-12-18T02:00:00Z")), now, false},
+		{"main callback on main", "main", mainCallback, now, true},
+		{"side callback on side", "side", callback(window("five_hour", 0, "2026-12-11T06:20:00Z"), window("seven_day", 33, "2026-12-14T13:00:00Z")), now, true},
+		{"side callback after its five-hour reset", "side", callback(window("five_hour", 2, "2026-12-11T11:20:00Z")), at("2026-12-11T06:20:30Z"), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolated := p.GlobalIsolatedHomeDir("claude", tc.account)
+			writeFile(t, filepath.Join(isolated, ".claude.json"), fmt.Sprintf(`{"oauthAccount":%s}`, identities[tc.account]))
+			values := map[string]string{"CLAUDE_CONFIG_DIR": isolated, "CLAUDE_SECURESTORAGE_CONFIG_DIR": p.CredStoreDir("claude", tc.account)}
+			env := adapter.Env{Home: home, Getenv: func(key string) string { return values[key] }}
+			record := filepath.Join(p.AccountDir("claude", tc.account), "usage-exact.json")
+			if err := os.Remove(record); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			summary, scope, err := claudeStatuslineSummary(t.Context(), p, env, claudeadapter.ParseStatuslineInput(tc.input), tc.now)
+			if err != nil || summary == "" || scope != constants.ClaudeLaunchScopeAccountStore {
+				t.Fatalf("summary = %q, scope = %q, err = %v", summary, scope, err)
+			}
+			_, err = os.Stat(record)
+			if recorded := err == nil; recorded != tc.recorded {
+				t.Fatalf("recorded = %v, want %v (stat error %v)", recorded, tc.recorded, err)
+			}
+		})
+	}
 }

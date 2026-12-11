@@ -26,7 +26,7 @@ func claudeAncestorStartedAt(ctx context.Context, parent int) claudeLaunchTime {
 			if start.IsZero() {
 				return claudeLaunchTime{}
 			}
-			return claudeLaunchTime{earliest: start, latest: start.Add(time.Second)}
+			return claudeLaunchTime{earliest: start}
 		}
 		parent, _ = strconv.Atoi(fields[0])
 	}

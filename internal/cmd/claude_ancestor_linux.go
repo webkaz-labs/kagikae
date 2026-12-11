@@ -58,8 +58,7 @@ func linuxProcessStart(ctx context.Context, ticks int64) claudeLaunchTime {
 		return claudeLaunchTime{}
 	}
 	start := time.Duration(ticks/hz)*time.Second + time.Duration(ticks%hz)*time.Second/time.Duration(hz)
-	first := time.Unix(0, int64(start)).UTC()
-	return claudeLaunchTime{earliest: first, latest: first.Add(time.Second / time.Duration(hz))}
+	return claudeLaunchTime{earliest: time.Unix(0, int64(start)).UTC()}
 }
 
 func claudeSelectionClock(_ time.Time) (time.Time, string) {

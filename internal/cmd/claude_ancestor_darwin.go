@@ -14,8 +14,7 @@ func claudeAncestorStartedAt(ctx context.Context, parent int) claudeLaunchTime {
 			break
 		}
 		if unix.ByteSliceToString(proc.Proc.P_comm[:]) == "claude" {
-			start := time.Unix(proc.Proc.P_starttime.Unix())
-			return claudeLaunchTime{earliest: start, latest: start.Add(time.Microsecond)}
+			return claudeLaunchTime{earliest: time.Unix(proc.Proc.P_starttime.Unix())}
 		}
 		parent = int(proc.Eproc.Ppid)
 	}

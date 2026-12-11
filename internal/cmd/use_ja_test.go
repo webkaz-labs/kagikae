@@ -76,6 +76,16 @@ func useReportCases() []useReportCase {
 			ja: "切り替えました: claude -> main\n  起動中のセッションへの反映は未確認です\n有効なプロファイル: main\nバックアップ: 20261004T000000Z。元に戻すには kae rollback を実行してください\n",
 		},
 		{
+			name: "applied switch report with running sessions",
+			run: stdout(func() {
+				printSwitchReport(&switchReport{
+					Results: []switchResult{{Tool: "claude", Account: "main", Applied: true, SessionAdoption: constants.SwitchSessionAdoptionUnverified, OpenSessions: new(2)}},
+				})
+			}),
+			en: "Switched claude -> main\n  New login in open sessions unverified\n  Claude sessions running before the switch: 2; whether they use the new login is not observed\n",
+			ja: "切り替えました: claude -> main\n  起動中のセッションへの反映は未確認です\n  切替の前から起動している Claude のセッション: 2 件。新しいログインを使っているかは観測していません\n",
+		},
+		{
 			name: "applied switch report with observed sessions",
 			run: stdout(func() {
 				printSwitchReport(&switchReport{

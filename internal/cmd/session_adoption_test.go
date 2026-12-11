@@ -533,9 +533,25 @@ func TestUseCodexPendingHumanLine(t *testing.T) {
 // A Claude switch keeps the sessions the bridge saw in the 24 hours before
 // it, with their values, and is pending only when there is one.
 func TestUseClaudeRecordsSessionReceipt(t *testing.T) {
-	for _, recorded := range []bool{true, false} {
-		t.Run(fmt.Sprint(recorded), func(t *testing.T) {
+	two := []claudeadapter.RegistrySession{{SessionID: "s-run-1"}, {SessionID: "s-run-2"}}
+	for _, tc := range []struct {
+		name     string
+		recorded bool
+		registry claudeadapter.RegistryReading
+		// open is the open_sessions value, -1 for none.
+		open int
+	}{
+		{name: "recorded", recorded: true, registry: claudeadapter.RegistryReading{State: constants.SessionAvailable, Sessions: two}, open: -1},
+		{name: "running", registry: claudeadapter.RegistryReading{State: constants.SessionAvailable, Sessions: two}, open: 2},
+		{name: "none running", registry: claudeadapter.RegistryReading{State: constants.SessionAvailable, Sessions: []claudeadapter.RegistrySession{}}, open: 0},
+		{name: "truncated", registry: claudeadapter.RegistryReading{State: constants.SessionAvailable, Truncated: true, Sessions: two}, open: -1},
+		{name: "unavailable", registry: claudeadapter.RegistryReading{State: constants.SessionUnavailable}, open: -1},
+		{name: "unsupported", registry: claudeadapter.RegistryReading{State: constants.SessionUnsupported}, open: -1},
+	} {
+		recorded := tc.recorded
+		t.Run(tc.name, func(t *testing.T) {
 			f := newResidentFixture(t)
+			f.app.claudeRegistry = func() claudeadapter.RegistryReading { return tc.registry }
 			now := f.app.Now()
 			if recorded {
 				for id, at := range map[string]time.Duration{"s-recent": -time.Hour, "s-old": -25 * time.Hour, "s-later": time.Hour} {
@@ -566,8 +582,19 @@ func TestUseClaudeRecordsSessionReceipt(t *testing.T) {
 			} else if len(receipt.Sessions) != 0 {
 				t.Fatalf("receipt sessions %+v", receipt.Sessions)
 			}
-			if strings.Contains(stdout+stderr, "s-recent") {
+			if strings.Contains(stdout+stderr, "s-recent") || strings.Contains(stdout+stderr, "s-run-") {
 				t.Fatal("the switch report names a session")
+			}
+			var report struct {
+				Results []struct {
+					OpenSessions *int `json:"open_sessions"`
+				} `json:"results"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &report); err != nil || len(report.Results) != 1 {
+				t.Fatalf("report %s", stdout)
+			}
+			if got := report.Results[0].OpenSessions; (got == nil) != (tc.open < 0) || got != nil && *got != tc.open {
+				t.Fatalf("open_sessions %v, want %d", got, tc.open)
 			}
 		})
 	}

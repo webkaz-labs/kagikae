@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,9 @@ type claudeSessionsJSON struct {
 
 func TestSessionsClaudeOfflineEnvelope(t *testing.T) {
 	app := testApp(t, nil)
+	app.claudeRegistry = func() claudeadapter.RegistryReading {
+		return claudeadapter.RegistryReading{State: constants.SessionUnavailable}
+	}
 	app.dialUnix = func(context.Context, string, string) (net.Conn, error) {
 		t.Fatal("kae sessions claude connected")
 		return nil, nil
@@ -79,6 +83,10 @@ func TestSessionsClaudeOfflineEnvelope(t *testing.T) {
   "observed_at": "2026-06-11T01:23:45Z",
   "actual_auth": "unknown",
   "truncated": false,
+  "registry": {
+    "state": "unavailable",
+    "truncated": false
+  },
   "sessions": []
 }
 `
@@ -245,9 +253,11 @@ func TestSessionsClaudeHumanEnglishAndJapanese(t *testing.T) {
 			Adoption: &adoptionSummary{Account: "main", SwitchedAt: at, State: constants.AdoptionUnknown},
 		},
 		Sessions: []claudeSessionRow{
-			{SessionID: "s-1", SeenAt: at, Adoption: &sessionadoption.Row{State: constants.AdoptionUnknown, Reason: constants.AdoptionReasonIndistinguishable}},
-			{SessionID: "s-2", SeenAt: at, Adoption: &sessionadoption.Row{State: constants.AdoptionAdopted}},
+			{SessionID: "s-1", SeenAt: &at, Adoption: &sessionadoption.Row{State: constants.AdoptionUnknown, Reason: constants.AdoptionReasonIndistinguishable}},
+			{SessionID: "s-2", SeenAt: &at, Adoption: &sessionadoption.Row{State: constants.AdoptionAdopted}},
+			{SessionID: "s-3", Registry: &claudeRegistryRow{Status: constants.SessionBusy, StartedAt: at, CWD: "/code/side-project"}},
 		},
+		Registry: claudeRegistryState{State: constants.SessionAvailable},
 	}
 	for _, tc := range []struct {
 		language string
@@ -257,11 +267,15 @@ func TestSessionsClaudeHumanEnglishAndJapanese(t *testing.T) {
 			"claude sessions (real-home shared statusline records)", "actual login: unknown", "s-1  last seen 2026-01-01T00:00:00Z",
 			"new login: unknown (both accounts show the same reset times); check the account the conversation uses",
 			"new login: used by a later request", "new login main since the switch at 2026-01-01T00:00:00Z: unknown for a conversation",
+			"Claude session registry: available", "s-2  last seen 2026-01-01T00:00:00Z  not running",
+			"s-3  running since 2026-01-01T00:00:00Z: busy  /code/side-project",
 		}},
 		{"ja", []string{
 			"claude セッション（実ホームの共有 statusline の記録）", "実際のログイン: 不明", "s-1  最終確認 2026-01-01T00:00:00Z",
 			"新しいログイン: 確認できません（両方のアカウントのリセット時刻が同じです）", "新しいログイン: 処理済み",
 			"2026-01-01T00:00:00Z の切替後の新しいログイン main: 確認できない会話があります",
+			"Claude のセッション登録: 確認済み", "s-2  最終確認 2026-01-01T00:00:00Z  起動していません",
+			"s-3  2026-01-01T00:00:00Z から起動中: 処理中  /code/side-project",
 		}},
 	} {
 		t.Run(tc.language, func(t *testing.T) {
@@ -367,5 +381,107 @@ func TestStatuslineSummaryIgnoresSessionRecordFailures(t *testing.T) {
 	}
 	if err != nil || after != before || before == "" {
 		t.Fatalf("summary %q -> %q (%v)", before, after, err)
+	}
+}
+
+// Registry sessions join the statusline records by session ID: running
+// sessions first, then the recorded ones the registry does not list.
+func TestSessionsClaudeRegistryRows(t *testing.T) {
+	app := testApp(t, nil)
+	now := app.Now().UTC()
+	value := claudeadapter.SessionValue{FiveHourResetsAt: now.Unix() + 3600, SevenDayResetsAt: now.Unix() + 86400}
+	for id, at := range map[string]time.Duration{"s-both": -time.Minute, "s-closed": -2 * time.Minute} {
+		if err := claudeadapter.RecordStatuslineSession(app.Paths.StateDir, id, value, now.Add(at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	running := []claudeadapter.RegistrySession{
+		{SessionID: "s-only", PID: 11, CWD: "/code/side-project", StartedAt: now.Add(-time.Hour), Status: constants.SessionBusy},
+		{SessionID: "s-both", PID: 12, StartedAt: now.Add(-2 * time.Hour), Status: constants.SessionIdle},
+	}
+	type row struct {
+		SessionID string     `json:"session_id"`
+		SeenAt    *time.Time `json:"seen_at"`
+		Registry  *struct {
+			Status    string    `json:"status"`
+			StartedAt time.Time `json:"started_at"`
+			CWD       string    `json:"cwd"`
+		} `json:"registry"`
+	}
+	for _, tc := range []struct {
+		name     string
+		reading  claudeadapter.RegistryReading
+		ids      string
+		human    []string
+		notHuman []string
+	}{
+		{
+			name: "available", reading: claudeadapter.RegistryReading{State: constants.SessionAvailable, Sessions: running},
+			ids:   "s-only,s-both,s-closed",
+			human: []string{"Claude session registry: available", "s-only  running since " + now.Add(-time.Hour).Format(time.RFC3339) + ": busy  /code/side-project", "s-both  running since " + now.Add(-2*time.Hour).Format(time.RFC3339) + ": idle  last seen", "s-closed  last seen " + now.Add(-2*time.Minute).Format(time.RFC3339) + "  not running"},
+		},
+		{
+			name: "truncated", reading: claudeadapter.RegistryReading{State: constants.SessionAvailable, Truncated: true, Sessions: running[:1]},
+			ids: "s-only,s-both,s-closed", human: []string{"session observation truncated"},
+		},
+		{
+			name: "unavailable", reading: claudeadapter.RegistryReading{State: constants.SessionUnavailable},
+			ids: "s-both,s-closed", human: []string{"Claude session registry: session observation unavailable"}, notHuman: []string{"not running"},
+		},
+		{
+			name: "unsupported", reading: claudeadapter.RegistryReading{State: constants.SessionUnsupported},
+			ids: "s-both,s-closed", human: []string{"Claude session registry: session observation unsupported"}, notHuman: []string{"not running"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app.claudeRegistry = func() claudeadapter.RegistryReading { return tc.reading }
+			code, raw := captureStdout(t, func() int { return runClaudeSessions(app, true) })
+			mustExit(t, constants.ExitOK, code, raw)
+			var report struct {
+				State    string `json:"state"`
+				Registry struct {
+					State     string `json:"state"`
+					Truncated bool   `json:"truncated"`
+				} `json:"registry"`
+				Sessions []row `json:"sessions"`
+			}
+			if err := json.Unmarshal([]byte(raw), &report); err != nil || report.State != constants.SessionAvailable ||
+				report.Registry.State != tc.reading.State || report.Registry.Truncated != tc.reading.Truncated {
+				t.Fatalf("report %s", raw)
+			}
+			var ids []string
+			rows := map[string]row{}
+			for _, r := range report.Sessions {
+				ids = append(ids, r.SessionID)
+				rows[r.SessionID] = r
+			}
+			if strings.Join(ids, ",") != tc.ids {
+				t.Fatalf("rows %v, want %s", ids, tc.ids)
+			}
+			if only, ok := rows["s-only"]; ok && (only.SeenAt != nil || only.Registry == nil || only.Registry.CWD != "/code/side-project" || only.Registry.Status != constants.SessionBusy) {
+				t.Fatalf("s-only %s", raw)
+			}
+			listed := slices.ContainsFunc(tc.reading.Sessions, func(s claudeadapter.RegistrySession) bool { return s.SessionID == "s-both" })
+			if both := rows["s-both"]; both.SeenAt == nil || listed != (both.Registry != nil) {
+				t.Fatalf("s-both %s", raw)
+			}
+			if closed := rows["s-closed"]; closed.SeenAt == nil || closed.Registry != nil {
+				t.Fatalf("s-closed %s", raw)
+			}
+			if strings.Contains(raw, "\"pid\"") || strings.Contains(raw, fmt.Sprint(value.FiveHourResetsAt)) {
+				t.Fatalf("the report carries a PID or a window: %s", raw)
+			}
+			_, human := captureStdout(t, func() int { return runClaudeSessions(app, false) })
+			for _, want := range tc.human {
+				if !strings.Contains(human, want) {
+					t.Errorf("missing %q:\n%s", want, human)
+				}
+			}
+			for _, banned := range tc.notHuman {
+				if strings.Contains(human, banned) {
+					t.Errorf("carries %q:\n%s", banned, human)
+				}
+			}
+		})
 	}
 }

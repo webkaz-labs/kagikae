@@ -16,13 +16,17 @@ import (
 )
 
 type switchResult struct {
-	Tool            string    `json:"tool"`
-	Account         string    `json:"account"`
-	Driver          string    `json:"driver"`
-	Applied         bool      `json:"applied"`
-	SessionAdoption string    `json:"session_adoption,omitempty"`
-	Actions         []action  `json:"actions"`
-	Warnings        []message `json:"warnings"`
+	Tool            string `json:"tool"`
+	Account         string `json:"account"`
+	Driver          string `json:"driver"`
+	Applied         bool   `json:"applied"`
+	SessionAdoption string `json:"session_adoption,omitempty"`
+	// OpenSessions is an unverified Claude switch's count of sessions running
+	// in the registry before it (docs/CLI.md § `kae use ... --json` (the
+	// switch report)); nil when the registry was not readable.
+	OpenSessions *int      `json:"open_sessions,omitempty"`
+	Actions      []action  `json:"actions"`
+	Warnings     []message `json:"warnings"`
 	// residentSlot carries `residents`: what the switch observed and did about
 	// the tool's resident processes, [] for a tool without them.
 	residentSlot
@@ -429,6 +433,9 @@ func printSwitchReport(report *switchReport) {
 		switch result.SessionAdoption {
 		case constants.SwitchSessionAdoptionUnverified:
 			reportf("  New login in open sessions unverified")
+			if result.OpenSessions != nil {
+				reportf("  Claude sessions running before the switch: %d; whether they use the new login is not observed", *result.OpenSessions)
+			}
 		case constants.SwitchSessionAdoptionPending:
 			reportf("  New login in open sessions waits for each session's next request; check with: kae sessions %s", result.Tool)
 		case constants.SwitchSessionAdoptionUnknown:

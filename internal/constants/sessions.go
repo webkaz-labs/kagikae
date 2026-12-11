@@ -26,11 +26,11 @@ const (
 	SessionWaitingInput    = "waiting_on_user_input"
 )
 
-// Claude statusline session vocabulary (docs/CLI.md § Claude statusline
-// sessions).
+// Claude session vocabulary (docs/CLI.md § Claude sessions).
 const (
 	SessionSourceStatusline    = "statusline"
 	SessionScopeRealHomeShared = "real_home_shared"
+	SessionBusy                = "busy"
 )
 
 // Per-conversation adoption after a shared switch (docs/CLI.md § Session

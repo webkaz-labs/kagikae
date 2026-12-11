@@ -26,6 +26,10 @@ type switchAdoption struct {
 	switchedAt time.Time
 	// claude is the sessions the bridge recorded before the switch.
 	claude []state.ClaudeAdoptionSession
+	// openSessions is how many sessions ran in the Claude session registry
+	// when the bridge had recorded none; nil when it was not read or not
+	// readable.
+	openSessions *int
 	// targetLogin is the target credential's Codex login digest, "" when it
 	// has none.
 	targetLogin string
@@ -38,7 +42,8 @@ type switchAdoption struct {
 // adoptionBeforeSwitch reads, per planned Claude or Codex tool, what the
 // receipt needs from before the switch: the Claude sessions the statusline
 // bridge saw recently (claudeadapter.RecentStatuslineSessions), newest
-// first, with their values, and the Codex target's login digest.
+// first, with their values, or without any the count of running registry
+// sessions, and the Codex target's login digest.
 func (app *App) adoptionBeforeSwitch(ctx context.Context, be secret.Backend, plans []toolPlan, mode residentMode) map[string]*switchAdoption {
 	adoption := map[string]*switchAdoption{}
 	for _, plan := range plans {
@@ -50,7 +55,13 @@ func (app *App) adoptionBeforeSwitch(ctx context.Context, be secret.Backend, pla
 					SessionID: r.SessionID, FiveHourResetsAt: r.FiveHourResetsAt, SevenDayResetsAt: r.SevenDayResetsAt,
 				})
 			}
-			adoption[plan.Tool] = &switchAdoption{claude: sessions}
+			a := &switchAdoption{claude: sessions}
+			if len(sessions) == 0 {
+				if registry := app.readClaudeRegistry(); registry.State == constants.SessionAvailable && !registry.Truncated {
+					a.openSessions = new(len(registry.Sessions))
+				}
+			}
+			adoption[plan.Tool] = a
 		case constants.ToolCodex:
 			var digest string
 			if payload, ok := snapshotCredential(be, plan)(ctx); ok {
@@ -109,6 +120,9 @@ func adoptionAfterApply(results []switchResult, adoption map[string]*switchAdopt
 		res.SessionAdoption = constants.SwitchSessionAdoptionUnverified
 		if res.Tool == constants.ToolClaude && len(a.claude) > 0 {
 			res.SessionAdoption = constants.SwitchSessionAdoptionPending
+		}
+		if res.SessionAdoption == constants.SwitchSessionAdoptionUnverified {
+			res.OpenSessions = a.openSessions
 		}
 	}
 }

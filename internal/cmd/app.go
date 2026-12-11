@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -56,6 +57,9 @@ type App struct {
 	// test seam (App is constructed directly in tests; see app.go newApp doc);
 	// nil in production, so secretBackend resolves from config as usual.
 	backendForTest secret.Backend
+	// claudeRegistry replaces the Claude session registry reading in tests;
+	// nil reads the real home's registry (readClaudeRegistry).
+	claudeRegistry func() claudeadapter.RegistryReading
 	// Local managed-renewal readers and provider-route evidence.
 	claudeRenewal *claudeRenewalStores
 	// Set on the scoped App used by a managed Claude store operation.

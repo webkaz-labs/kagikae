@@ -756,7 +756,8 @@ implement the target behavior. Open:
   statusline input that lets a correction to a different, still-future reset
   replace the window: a correction to an earlier reset becomes a conflict, and
   a correction to a later reset that indicates an early reset stays
-  unconfirmed. A provider response that rejects an early reset also releases
+  unconfirmed, and a reading of a period that has not started is discarded. A
+  provider response that rejects an early reset also releases
   the resulting conflict for picks, which the current release conditions in
   that section do not cover.
 - Use the claude/side readings of 2026-12-11 as test cases. The weekly window

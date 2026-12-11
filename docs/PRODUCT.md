@@ -367,15 +367,16 @@ is the safe direction.
   provider observation of R made at or after R′ − L, rejects the unconfirmed
   early reset. The provider reading is current again and the local window is
   a conflict on R′. The rejecting provider response releases that conflict for
-  picks, so the account is judged by the provider reading; a newer local record
-  of R′ starts the check again.
+  picks, so the account is judged by the provider reading; a local record of R′
+  newer than the rejecting provider response starts the check again.
 - After a window's local record has moved to R′, confirmed or not, a local
   callback for an earlier, still-open reset makes that window a conflict,
   whatever its value. A callback cannot restore the earlier period. A lower
   percentage at the same reset keeps the existing statusline rules.
 - A local reading with a later reset replaces a provider reading only as a
   normal rollover: R′ − L is at or after R and the reading was observed at or
-  after R, within the same tolerance. A reading of a period that has not started is discarded.
+  after R, within the rounding tolerance above. A reading of a period that has
+  not started is discarded.
 - Forecasts start again from provider responses for R′. Points of the
   interrupted period never join the new series.
 - Codex relative resets move with each read, so the comparison tolerance for

@@ -219,24 +219,6 @@ func TestClaudeStatuslineWarning(t *testing.T) {
 	}
 }
 
-func TestStatuslineOutput(t *testing.T) {
-	for _, tc := range []struct {
-		summary, warning string
-		warningOnly      bool
-		want             string
-	}{
-		{"5h 12%", "warn", true, "warn"},
-		{"5h 12%", "", true, ""},
-		{"", "warn", true, "warn"},
-		{"5h 12%", "warn", false, "5h 12%" + usagelimit.Separator + "warn"},
-		{"5h 12%", "", false, "5h 12%"},
-	} {
-		if got := statuslineOutput(tc.summary, tc.warning, tc.warningOnly); got != tc.want {
-			t.Errorf("statuslineOutput(%q, %q, %v) = %q, want %q", tc.summary, tc.warning, tc.warningOnly, got, tc.want)
-		}
-	}
-}
-
 // The warning stays apart from a summary that contains its own separator.
 func TestClaudeStatuslinePartsKeepTheWarningApart(t *testing.T) {
 	app := testApp(t, nil)

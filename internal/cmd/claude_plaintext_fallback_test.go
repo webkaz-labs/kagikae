@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -62,13 +63,25 @@ func plaintextFallbackApp(t *testing.T, envVars map[string]string) *App {
 	t.Helper()
 	app := testApp(t, envVars)
 	ctx := context.Background()
-	for _, name := range []string{"main", "side"} {
-		seedClaude(t, app, name+"-token", name+"-uuid")
+	capture := func(name string) {
 		code, out := captureStdout(t, func() int {
 			return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, name)
 		})
 		mustExit(t, constants.ExitOK, code, out)
 	}
+	for _, name := range []string{"main", "side"} {
+		seedClaude(t, app, name+"-token", name+"-uuid")
+		capture(name)
+	}
+	// alt records no identity; only its saved credential names its account.
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), plaintextClaudeCredential("alt-uuid", "org-1"))
+	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"projects":{}}`)
+	capture("alt")
+	// beta's recorded identity has no organization.
+	seedClaude(t, app, "beta-token", "beta-uuid")
+	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":{"accountUuid":"beta-uuid","emailAddress":"you@example.com"}}`)
+	capture("beta")
+	removeIfPresent(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"))
 	app.Env.GOOS = "darwin"
 	return app
 }
@@ -76,17 +89,24 @@ func plaintextFallbackApp(t *testing.T, envVars map[string]string) *App {
 func TestDoctorPlaintextFallbackNamesOnlyTheMatchingAccount(t *testing.T) {
 	const noAttribution = "kae cannot attribute it to an account"
 	for _, tc := range []struct {
-		name, content, filter, want, store   string
-		envVars                              map[string]string
-		linux, noBackend, failingGet, absent bool
+		name, content, filter, want, store                      string
+		envVars                                                 map[string]string
+		linux, noBackend, failingGet, absent, statErr, disabled bool
 	}{
+		{name: "matches by the saved credential", content: plaintextClaudeCredential("alt-uuid", "org-1"), want: "it matches registered account alt"},
+		{name: "saved credential of another organization", content: plaintextClaudeCredential("alt-uuid", "org-2"), want: "it matches no registered account"},
+		{name: "recorded identity without an organization", content: plaintextClaudeCredential("beta-uuid", "org-9"), want: "it matches registered account beta"},
+		{name: "external credential store", content: plaintextClaudeCredential("main-uuid", "org-1"), store: "-external"},
+		{name: "explicit real-home config dir", content: plaintextClaudeCredential("main-uuid", "org-1"), store: "-realhome", want: "it matches registered account main"},
+		{name: "unreadable store directory", content: plaintextClaudeCredential("main-uuid", "org-1"), statErr: true, want: noAttribution},
+		{name: "claude disabled", content: plaintextClaudeCredential("main-uuid", "org-1"), disabled: true},
 		{name: "a read the backend fails", content: plaintextClaudeCredential("main-uuid", "org-1"), failingGet: true, want: noAttribution},
 		{name: "account credential store", content: plaintextClaudeCredential("side-uuid", "org-1"), store: "side", want: "it matches registered account side"},
 		{name: "managed config home", content: plaintextClaudeCredential("main-uuid", "org-1"), store: "-managed"},
 		{name: "matches main", content: plaintextClaudeCredential("main-uuid", "org-1"), want: "it matches registered account main"},
 		{name: "matches side", content: plaintextClaudeCredential("side-uuid", "org-1"), want: "it matches registered account side"},
 		{name: "another organization", content: plaintextClaudeCredential("main-uuid", "org-2"), want: "it matches no registered account"},
-		{name: "unregistered account", content: plaintextClaudeCredential("beta-uuid", "org-1"), want: "it matches no registered account"},
+		{name: "unregistered account", content: plaintextClaudeCredential("zeta-uuid", "org-1"), want: "it matches no registered account"},
 		{name: "no account fields", content: `{"claudeAiOauth":{"accessToken":"` + plaintextAccessCanary + `"}}`, want: noAttribution},
 		{name: "not JSON", content: plaintextAccessCanary, want: noAttribution},
 		{name: "no secret backend", content: plaintextClaudeCredential("main-uuid", "org-1"), noBackend: true, want: noAttribution},
@@ -104,6 +124,13 @@ func TestDoctorPlaintextFallbackNamesOnlyTheMatchingAccount(t *testing.T) {
 			path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 			wantPath := "~/.claude/.credentials.json"
 			switch tc.store {
+			case "-realhome":
+				app.Env.Getenv = envWith(app.Env.Getenv, "CLAUDE_CONFIG_DIR", filepath.Join(app.Env.Home, ".claude"))
+			case "-external":
+				// A credential store outside kae's layout is not one kae keeps in the Keychain alone.
+				dir := filepath.Join(app.Env.Home, "external-store")
+				app.Env.Getenv = envWith(app.Env.Getenv, "CLAUDE_SECURESTORAGE_CONFIG_DIR", dir)
+				path = filepath.Join(dir, ".credentials.json")
 			case "-managed":
 				// A config dir that is neither the real home nor an account store
 				// may hold its own file login on purpose.
@@ -124,6 +151,18 @@ func TestDoctorPlaintextFallbackNamesOnlyTheMatchingAccount(t *testing.T) {
 			}
 			if tc.linux {
 				app.Env.GOOS = "linux"
+			}
+			if tc.statErr {
+				// An entry kae cannot stat counts as present and cannot be read.
+				dir := filepath.Dir(path)
+				if err := os.Chmod(dir, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			}
+			if tc.disabled {
+				disabled := false
+				app.Config.Tools = map[string]config.Tool{constants.ToolClaude: {Enabled: &disabled}}
 			}
 			var be secret.Backend
 			if !tc.noBackend {
@@ -219,6 +258,7 @@ func TestClaudeStatuslineLeavesAPlaintextFallbackUnattributed(t *testing.T) {
 		{"linux file store", "linux", "", "", "main", filepath.Join(home, ".claude"), "", "", "temporary_shared", "identity_matches"},
 		{"file driver from the environment", "darwin", "", "", "main", filepath.Join(home, ".claude"), "", "file", "temporary_shared", "identity_matches"},
 		{"file driver from the configuration", "darwin", "", "", "main", filepath.Join(home, ".claude"), "[tools.claude]\ndriver = \"file\"\n", "", "temporary_shared", "identity_matches"},
+		{"explicit real-home config dir", "darwin", filepath.Join(home, ".claude"), "", "", filepath.Join(home, ".claude"), "", "", "direct_shared", "plaintext_credential_present"},
 		{"managed config home", "darwin", filepath.Join(home, "managed-home"), "", "main", filepath.Join(home, "managed-home"), "", "", "temporary_shared", "identity_matches"},
 		{"unreadable configuration", "darwin", "", "", "main", filepath.Join(home, ".claude"), "[tools.claude\n", "", "temporary_shared", "plaintext_credential_present"},
 	} {

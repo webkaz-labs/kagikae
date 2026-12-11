@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/text/width"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
@@ -340,14 +341,7 @@ func stripANSI(s string) string {
 
 // displayPath shortens an absolute path under home to ~/... for output.
 func (app *App) displayPath(path string) string {
-	home := app.Env.Home
-	if home != "" && path == home {
-		return "~"
-	}
-	if home != "" && strings.HasPrefix(path, home+string(os.PathSeparator)) {
-		return "~" + path[len(home):]
-	}
-	return path
+	return adapter.DisplayPath(app.Env.Home, path)
 }
 
 // printResultWarnings lists an apply result's warnings as indented report lines.

@@ -47,7 +47,7 @@ func CmdStatusline(ctx context.Context, args []string) int {
 	if err != nil {
 		return finish(commonOpts{}, l10n.Errorf("cannot find the home directory"))
 	}
-	env := adapter.Env{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv}
+	env := claudeProcessEnv(home)
 	summary, err := claudeStatusline(ctx, paths.Resolve(env.Getenv, home), env, input, time.Now())
 	if err != nil {
 		return finish(commonOpts{}, err)
@@ -133,7 +133,19 @@ func claudeRealHomeSharedSession(env adapter.Env, scope string) bool {
 		return false
 	}
 	dir := env.Getenv(isolationEnvVar(constants.ToolClaude))
-	return dir == "" || filepath.IsAbs(dir) && filepath.Clean(dir) == filepath.Join(env.Home, ".claude")
+	return dir == "" || isRealClaudeHome(env.Home, dir)
+}
+
+// isRealClaudeHome reports whether dir names the real home's ~/.claude.
+func isRealClaudeHome(home, dir string) bool {
+	return filepath.IsAbs(dir) && filepath.Clean(dir) == filepath.Join(home, ".claude")
+}
+
+// claudeProcessEnv is the environment of a Claude callback: this process's
+// variables and platform. The platform decides whether the Keychain driver
+// applies (claudeadapter.PlaintextFallback).
+func claudeProcessEnv(home string) adapter.Env {
+	return adapter.Env{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv}
 }
 
 // claudeStatuslineScope is a statusline callback's launch scope and its

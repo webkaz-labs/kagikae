@@ -248,11 +248,7 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	}
 	// A plaintext Claude credential beside the Keychain store: the backend only
 	// attributes it, so an unavailable one still reports the file.
-	var fallbackBackend secret.Backend
-	if err == nil {
-		fallbackBackend = be
-	}
-	report.Checks = append(report.Checks, app.claudePlaintextFallbackChecks(ctx, fallbackBackend, toolFilter)...)
+	report.Checks = append(report.Checks, app.claudePlaintextFallbackChecks(ctx, be, err, toolFilter)...)
 	// Reported against the snapshot half's verdicts, so it says only what that half
 	// does not; with no backend every snapshot counts as unknown.
 	report.Checks = append(report.Checks, liveCredentialChecks(lives, activeSnapshots, app.Now())...)

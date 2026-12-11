@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/artifact"
@@ -216,6 +217,18 @@ func FileModeCheck(env Env, tool, path string) (Check, bool) {
 		Tool: tool, Code: constants.CheckFileMode, Status: constants.StatusWarn,
 		Message: l10n.Msgf("%s is group/world readable; expected 0600", path),
 	}, true
+}
+
+// DisplayPath shows path with home abbreviated to ~, the form every human
+// report uses for a path under the home directory.
+func DisplayPath(home, path string) string {
+	if home != "" && path == home {
+		return "~"
+	}
+	if home != "" && strings.HasPrefix(path, home+string(os.PathSeparator)) {
+		return "~" + path[len(home):]
+	}
+	return path
 }
 
 // EnvConflictWarning is the message for one environment variable that overrides

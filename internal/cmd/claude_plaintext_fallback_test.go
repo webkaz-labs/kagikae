@@ -135,7 +135,7 @@ func TestDoctorPlaintextFallbackNamesOnlyTheMatchingAccount(t *testing.T) {
 					be = failingGetBackend{be}
 				}
 			}
-			checks := app.claudePlaintextFallbackChecks(context.Background(), be, tc.filter)
+			checks := app.claudePlaintextFallbackChecks(context.Background(), be, nil, tc.filter)
 			if tc.want == "" {
 				if len(checks) != 0 {
 					t.Fatalf("expected no plaintext_fallback check, got %+v", checks)

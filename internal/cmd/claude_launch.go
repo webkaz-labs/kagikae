@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"runtime"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -44,7 +43,7 @@ func cmdClaudeLaunchDiagnostic(ctx context.Context, args []string) int {
 	if err != nil {
 		return finish(opts, l10n.Errorf("cannot find the home directory"))
 	}
-	env := adapter.Env{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv}
+	env := claudeProcessEnv(home)
 	report, held := claudeLaunchAttribution(ctx, paths.Resolve(env.Getenv, home), env, opts.ConfigPath, os.Getppid(), time.Now(), claudeAncestorStartedAt)
 	held.Release()
 	if opts.Format == formatJSON {

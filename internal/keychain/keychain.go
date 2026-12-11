@@ -25,24 +25,23 @@ var ErrInteractionNotAllowed = l10n.Errorf("the login Keychain does not allow us
 
 const exitInteractionNotAllowed = 36
 
-// commandError is a failed `security` call: its localized message and the exit
-// status, which only errors.Is reads.
-type commandError struct {
-	msg  *l10n.Error
-	code int
-}
+// interactionError is a failed `security` call that exited 36: its localized
+// message, wrapped together with ErrInteractionNotAllowed.
+type interactionError struct{ msg *l10n.Error }
 
-func (e *commandError) Error() string { return e.msg.Error() }
+func (e *interactionError) Error() string { return e.msg.Error() }
 
 // MessageFormat keeps the message localized: l10n.Render reads it.
-func (e *commandError) MessageFormat() (format string, args []any) { return e.msg.MessageFormat() }
-func (e *commandError) Unwrap() error                              { return e.msg }
-func (e *commandError) Is(target error) bool {
-	return target == ErrInteractionNotAllowed && e.code == exitInteractionNotAllowed
-}
+func (e *interactionError) MessageFormat() (format string, args []any) { return e.msg.MessageFormat() }
 
+func (e *interactionError) Unwrap() []error { return []error{e.msg, ErrInteractionNotAllowed} }
+
+// commandFailed returns msg, wrapped with ErrInteractionNotAllowed only for exit 36.
 func commandFailed(code int, msg *l10n.Error) error {
-	return &commandError{msg: msg, code: code}
+	if code == exitInteractionNotAllowed {
+		return &interactionError{msg: msg}
+	}
+	return msg
 }
 
 // NotFoundMarker is the stable substring the security CLI prints on stderr

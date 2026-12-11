@@ -21,13 +21,15 @@ import (
 // the names of the registered accounts the file's account matches, never a token,
 // id or email. A nil backend, or one that fails a read, leaves the file
 // unattributed. kae does not remove the file.
-func (app *App) claudePlaintextFallbackChecks(ctx context.Context, be secret.Backend, toolFilter string) []adapter.Check {
-	if toolFilter != "" && toolFilter != constants.ToolClaude || !slices.Contains(app.enabledTools(), constants.ToolClaude) ||
-		!claudeKeychainOnlyStore(app.Paths, app.Env) {
+func (app *App) claudePlaintextFallbackChecks(ctx context.Context, be secret.Backend, beErr error, toolFilter string) []adapter.Check {
+	if toolFilter != "" && toolFilter != constants.ToolClaude || !slices.Contains(app.enabledTools(), constants.ToolClaude) {
 		return nil
 	}
+	if beErr != nil {
+		be = nil
+	}
 	path, present := claude.PlaintextFallback(app.Env)
-	if !present {
+	if !present || !claudeKeychainOnlyStore(app.Paths, app.Env.Home, path) {
 		return nil
 	}
 	tail := l10n.Msgf("kae cannot attribute it to an account")
@@ -89,24 +91,21 @@ func (app *App) claudeAccountsOwning(ctx context.Context, be secret.Backend, fil
 	return names, complete
 }
 
-// claudeKeychainOnlyStore reports whether the launch's credential base dir is a
-// store kae keeps in the Keychain alone: the real home's default or an account's
-// credential store. Another config dir, such as a managed launch's home, may hold
-// its login in that file on purpose.
-func claudeKeychainOnlyStore(p paths.Paths, env adapter.Env) bool {
-	if store := env.Getenv(credentialEnvVar(constants.ToolClaude)); store != "" {
-		name := filepath.Base(store)
-		return config.ValidName(name) && p.CredStoreDir(constants.ToolClaude, name) == store
-	}
-	dir := env.Getenv(isolationEnvVar(constants.ToolClaude))
-	return dir == "" || filepath.IsAbs(dir) && filepath.Clean(dir) == filepath.Join(env.Home, ".claude")
+// claudeKeychainOnlyStore reports whether the plaintext credential path the
+// adapter resolved lies in a store kae keeps in the Keychain alone: the real
+// home's ~/.claude or an account's credential store. Another config dir, such as
+// a managed launch's home, may hold its login in that file on purpose.
+func claudeKeychainOnlyStore(p paths.Paths, home, path string) bool {
+	dir := filepath.Dir(path)
+	name := filepath.Base(dir)
+	return isRealClaudeHome(home, dir) || config.ValidName(name) && p.CredStoreDir(constants.ToolClaude, name) == dir
 }
 
 // claudeStatuslinePlaintextFallback reports a plaintext Claude credential the
 // launch may run on (docs/CLI.md § Claude statusline input).
 func claudeStatuslinePlaintextFallback(p paths.Paths, env adapter.Env, configPath string) bool {
 	// An existence check first, so the configuration is read only when a file is there.
-	if _, present := claude.PlaintextFallback(env); !present || !claudeKeychainOnlyStore(p, env) {
+	if path, present := claude.PlaintextFallback(env); !present || !claudeKeychainOnlyStore(p, env.Home, path) {
 		return false
 	}
 	if configPath == "" {

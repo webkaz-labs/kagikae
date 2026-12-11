@@ -640,8 +640,13 @@ func TestAccountInventoryConflictingWatchRequiresCachedConfirmation(t *testing.T
 	now = now.Add(time.Second)
 	latest.ObservedAt = now
 	latest.Accounts[1].Usage = &Reading{Source: "cache", ObservedAt: now, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 25, ResetsAt: now.Add(time.Hour)}}}
+	plaintext := []string{"/fixture/home/.claude/.credentials.json"}
+	latest.ClaudePlaintext = &plaintext
 	a.applyQuota(latest)
 	a.applyQuota(latest)
+	if !a.accountInventory.watchConflict || !slices.Equal(a.claudePlaintext, plaintext) {
+		t.Fatalf("a conflicting watch did not replace the plaintext paths: %q", a.claudePlaintext)
+	}
 	preConflict()
 	assertCurrent()
 	if a.Accounts[2].Usage == nil || a.Accounts[2].Usage.Windows[0].Used != 25 || !a.accountInventory.watchConflict ||

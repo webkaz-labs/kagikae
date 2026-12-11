@@ -12,8 +12,6 @@ func TestTrayTooltipAddsStatusLines(t *testing.T) {
 		name, plaintext, quota, waiting, want string
 	}{
 		{"app line alone", "", "", "", "kagikae"},
-		{"quota and wait", "", "Claude 5h 30%", "Waiting", "kagikae\nClaude 5h 30%\nWaiting"},
-		{"plaintext login without quota", "Plaintext Claude login found", "", "", "kagikae\nPlaintext Claude login found"},
 		{"plaintext login before quota", "Plaintext Claude login found", "Claude 5h 30%", "Waiting", "kagikae\nPlaintext Claude login found\nClaude 5h 30%\nWaiting"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

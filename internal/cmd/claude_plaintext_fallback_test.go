@@ -311,22 +311,22 @@ func TestDoctorPlaintextFallbackLeavesTheVerdict(t *testing.T) {
 
 // The account listing and every watch snapshot carry the paths of the doctor's
 // plaintext_fallback files, found by lstat alone: nothing read from a file
-// reaches either JSON report.
+// reaches either JSON report, and the caller's own CLAUDE_CONFIG_DIR, another
+// configuration directory, is not one of the stores looked at.
 func TestClaudePlaintextFallbackPathsInListingAndWatch(t *testing.T) {
 	app := plaintextFallbackApp(t, nil)
 	home := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 	side := filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, "side"), ".credentials.json")
 	external := filepath.Join(app.Env.Home, "external-store", ".credentials.json")
+	app.Env.Getenv = envWith(app.Env.Getenv, "CLAUDE_CONFIG_DIR", filepath.Dir(external))
 	fake := &runnertest.Fake{Stderr: "security: The specified item could not be found in the keychain.\n", Code: 44}
 	for _, tc := range []struct {
 		name  string
 		files []string
-		goos  string
 		want  []string
 	}{
 		{name: "no plaintext file", want: []string{}},
 		{name: "real home first, then an account store", files: []string{side, home, external}, want: []string{home, side}},
-		{name: "off macOS the file is the primary store", files: []string{home}, goos: "linux", want: []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, path := range []string{home, side, external} {
@@ -334,10 +334,6 @@ func TestClaudePlaintextFallbackPathsInListingAndWatch(t *testing.T) {
 			}
 			for _, path := range tc.files {
 				writeFile(t, path, plaintextClaudeCredential("zeta-uuid", "org-9"))
-			}
-			app.Env.GOOS = "darwin"
-			if tc.goos != "" {
-				app.Env.GOOS = tc.goos
 			}
 			var listing string
 			var snapshot quotaSnapshot

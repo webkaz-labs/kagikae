@@ -736,7 +736,7 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 		case "ls claude --places-only --json":
 			raw = claudePlacesJSON
 		case "ls account --json":
-			raw = accountJSON
+			raw = strings.Replace(accountJSON, `{"schema_version":1,`, `{"schema_version":1,"claude_plaintext_fallback":["/fixture/home/.claude/.credentials.json"],`, 1)
 		}
 		return runner.ReadResult{Stdout: []byte(fixtureJSON(raw, root))}, nil
 	})
@@ -784,6 +784,9 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 	tt.Frame()
 	if len(commands) != 4 || commands[3] != "ls account --json" || !a.live || a.Accounts[0].Credential != "ok" || a.management != nil {
 		t.Fatal("explicit account read was not independent", commands)
+	}
+	if want := []string{filepath.Join(root, "home", ".claude", ".credentials.json")}; !slices.Equal(a.claudePlaintext, want) {
+		t.Fatalf("account read left the plaintext paths %q, want %q", a.claudePlaintext, want)
 	}
 	a.Reader.run = func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		return runner.ReadResult{}, errors.New("private credential diagnostic")

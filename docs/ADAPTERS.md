@@ -340,17 +340,10 @@ Under `claude-keychain-patch` the file is not a kae artifact: kae switches the
 item and `/oauthAccount`, and neither writes nor deletes the file, so it keeps
 whichever account last wrote it across switches. Claude in such a session then
 runs as that account while `/oauthAccount`, `/status` and kae name the selected
-one. Observed 2026-12-11 on one Mac: under a mosh-started terminal server
-`security` returned exit 36, a new `~/.claude/.credentials.json` appeared four
-seconds after a Claude process started there, and it held another account than
-the default item and `/oauthAccount`. How that account's login reached the
-process was not established ([ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity).
-`kae doctor` reports such a file as `plaintext_fallback` and kae's own exit 36
-as `keychain_interaction`, and the statusline leaves usage unattributed while
-the file exists — both only in a store kae keeps in the Keychain alone, the real
-home's default or an account's credential store ([CLI.md](CLI.md) § Claude statusline input).
-[CLI.md](CLI.md) § Recovery guidance gives the cleanup; kae never removes the
-file itself.
+one. kae never removes the file itself. What kae reports about it, and where,
+is owned by [CLI.md](CLI.md) § `kae doctor --json` (`plaintext_fallback`,
+`keychain_interaction`) and § Claude statusline input; the observed case is in
+[ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity.
 
 **Neither this formula nor codex's ports to the other tool.** codex hashes
 a canonicalized `CODEX_HOME` into the item's **account** under one shared service

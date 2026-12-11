@@ -5781,8 +5781,10 @@ honoring the tool filter):
   dir ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution), which Claude
   Code started without Keychain access runs on instead of the selected login.
   Checked where kae keeps the credential in the Keychain alone — the real home's
-  default and an account's credential store — and not in another configuration
-  directory, which may hold its login in that file on purpose. The message names
+  default `~/.claude` and every registered Claude account's credential store,
+  wherever doctor runs, a bound directory included — and not in another
+  configuration directory, which may hold its login in that file on purpose. The
+  check stats those paths only and starts no process. One finding per file. The message names
   the path and says whether the file's account matches a registered Claude
   account (by name), matches none, or cannot be attributed. A match is the file's
   `accountUuid` equal to an account's recorded identity, with its

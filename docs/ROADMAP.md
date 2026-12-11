@@ -925,7 +925,11 @@ still require evidence that binds a login to the selected running session.
 In the 2026-12-11 case of a Claude process started after the selection still
 answering as `main`, Claude ran under a mosh-started terminal server on a
 plaintext fallback that held `main`
-([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution). The statusline
+([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution). Observed
+2026-12-11 on one Mac: under that server `security` returned exit 36, a new
+`~/.claude/.credentials.json` appeared four seconds after a Claude process
+started there, and it held another account than the default item and
+`/oauthAccount`. The statusline
 now leaves callbacks unattributed while such a file exists. How `main`'s login
 reached that file is still unidentified. Without such a file and without a
 verified provider window that is still open, a callback started after the

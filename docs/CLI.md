@@ -5155,7 +5155,7 @@ is empty. Set `KAE_CLAUDE_STATUSLINE_HISTORY=1` to include an optional
 for the same registration and reset. The native overview can display this
 value with a previous-reading label in the same slot. The tooltip includes
 the original observation time. Older strict readers can use the default
-conflict shape.
+`statusline_conflict` shape.
 
 A statusline window can indicate an early reset
 ([PRODUCT.md](PRODUCT.md#early-provider-resets)). Let R be the still-open

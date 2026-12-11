@@ -274,3 +274,14 @@ func TestClaudeProviderResponseSettlesAnUnconfirmedEarlyReset(t *testing.T) {
 		})
 	}
 }
+
+// Only windows of a known, matching length can indicate an early reset.
+func TestClaudeEarlyResetsKeepWindowsOfUnknownLength(t *testing.T) {
+	now := sideCallbackAt.Add(time.Minute)
+	local := []usagelimit.Window{{ID: "window_1", UsedPercent: 0, ResetsAt: sideEarlyReset}}
+	provider := []usagelimit.Window{{ID: "window_1", UsedPercent: 32, ResetsAt: sideScheduledReset}}
+	kept, conflicts, rejected := claudeEarlyResets(local, nil, sideCallbackAt, provider, sideProviderAt, now)
+	if len(kept) != 1 || len(conflicts) != 0 || rejected {
+		t.Fatalf("kept=%+v conflicts=%+v rejected=%v", kept, conflicts, rejected)
+	}
+}

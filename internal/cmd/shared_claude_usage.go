@@ -324,7 +324,8 @@ func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Tim
 	}
 	for _, w := range local {
 		i := slices.IndexFunc(provider, func(p usagelimit.Window) bool { return p.ID == w.ID })
-		if i < 0 || w.ResetsAt.IsZero() || !provider[i].ResetsAt.After(now) || !w.ResetsAt.After(provider[i].ResetsAt.Add(time.Second)) {
+		if i < 0 || w.ResetsAt.IsZero() || w.Length() <= 0 || provider[i].Length() != w.Length() ||
+			!provider[i].ResetsAt.After(now) || !w.ResetsAt.After(provider[i].ResetsAt.Add(time.Second)) {
 			kept = append(kept, w)
 			continue
 		}

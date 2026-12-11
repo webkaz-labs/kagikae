@@ -160,7 +160,8 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 		firstAt := current.Segments[0].Points[0].ObservedAt
 		current.boundPoints()
 		period := quotaPeriodWindow{ID: window.id, Minutes: window.minutes, Current: current}
-		previousReset := previousQuotaPeriodReset(points, reset, length, tolerance, firstAt, key.tool == constants.ToolClaude)
+		allowInterrupted := key.tool == constants.ToolClaude
+		previousReset := previousQuotaPeriodReset(points, reset, length, tolerance, firstAt, allowInterrupted)
 		if !previousReset.IsZero() {
 			sortQuotaPeriodPoints(points, previousReset, tolerance)
 			previous := quotaPeriodRecordFor(points, previousReset, length, tolerance, omissions)
@@ -183,7 +184,7 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 // current period's first one (PRODUCT.md § Early provider resets). Codex
 // relative resets move with each read, so a slightly earlier Codex reset is
 // the same period rather than an interrupted one.
-func previousQuotaPeriodReset(points []quotaHistorySample, reset time.Time, length, tolerance time.Duration, firstAt time.Time, interrupted bool) time.Time {
+func previousQuotaPeriodReset(points []quotaHistorySample, reset time.Time, length, tolerance time.Duration, firstAt time.Time, allowInterrupted bool) time.Time {
 	var lateResets []time.Time
 	for _, s := range points {
 		if !s.At.Before(firstAt) {
@@ -195,7 +196,7 @@ func previousQuotaPeriodReset(points []quotaHistorySample, reset time.Time, leng
 		r := s.Window.ResetsAt
 		inRange := r.After(reset.Add(-2*length+tolerance)) && r.After(previous)
 		adjacent := !r.After(reset.Add(-length + tolerance))
-		ended := interrupted && r.Before(reset.Add(-tolerance)) && !slices.ContainsFunc(lateResets, func(late time.Time) bool {
+		ended := allowInterrupted && r.Before(reset.Add(-tolerance)) && !slices.ContainsFunc(lateResets, func(late time.Time) bool {
 			delta := late.Sub(r)
 			return delta >= -tolerance && delta <= tolerance
 		})

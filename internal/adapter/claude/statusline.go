@@ -52,7 +52,7 @@ func (p *statuslinePeriod) update(next *usageExactWindow, now time.Time) *status
 	// A callback for an earlier reset that is still open cannot restore that
 	// period once the record has moved past it (PRODUCT.md § Early provider
 	// resets); a difference within the one-second reset tolerance can.
-	if p != nil && reset < p.Reset-1 && reset > now.Unix() {
+	if p.rewindsOpenReset(reset, now.Unix()) {
 		p.Conflict = true
 		return p
 	}
@@ -79,6 +79,12 @@ func (p *statuslinePeriod) update(next *usageExactWindow, now time.Time) *status
 	return p
 }
 
+// rewindsOpenReset reports whether reset is a still-open reset more than the
+// one-second tolerance before the period's own.
+func (p *statuslinePeriod) rewindsOpenReset(reset, now int64) bool {
+	return p != nil && reset > now && reset < p.Reset-1
+}
+
 func (p *statuslinePeriod) observe(next *usageExactWindow, now time.Time, published usagelimit.Window) (*statuslinePeriod, *usageExactWindow) {
 	if next != nil {
 		reset, current := int64(next.ResetsAt), now.Unix()
@@ -96,7 +102,7 @@ func (p *statuslinePeriod) observe(next *usageExactWindow, now time.Time, publis
 		}
 		// A rewind to an earlier, still-open reset is a conflict even within
 		// a disputed span (PRODUCT.md § Early provider resets).
-		if p != nil && reset > current && reset < p.Reset-1 {
+		if p.rewindsOpenReset(reset, current) {
 			return p.update(next, now), next
 		}
 		if p != nil && p.DisputedThrough != 0 && reset <= p.DisputedThrough {

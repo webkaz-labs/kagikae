@@ -2,8 +2,8 @@ package cmd
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -15,78 +15,97 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
-// claudePlaintextFallbackChecks reports a plaintext Claude credential in the
-// credential base dir on macOS under the Keychain driver (docs/CLI.md
-// § `kae doctor --json`). The message carries the path and the names of the
-// registered accounts the file's account matches, never a token, id or email.
-// A nil backend leaves the file unattributed. kae does not remove the file.
+// claudePlaintextFallbackChecks reports a plaintext Claude credential in a
+// Keychain-only store (claudeKeychainOnlyStore) on macOS under the Keychain
+// driver (docs/CLI.md § `kae doctor --json`). The message carries the path and
+// the names of the registered accounts the file's account matches, never a token,
+// id or email. A nil backend, or one that fails a read, leaves the file
+// unattributed. kae does not remove the file.
 func (app *App) claudePlaintextFallbackChecks(ctx context.Context, be secret.Backend, toolFilter string) []adapter.Check {
-	if toolFilter != "" && toolFilter != constants.ToolClaude || !slices.Contains(app.enabledTools(), constants.ToolClaude) {
+	if toolFilter != "" && toolFilter != constants.ToolClaude || !slices.Contains(app.enabledTools(), constants.ToolClaude) ||
+		!claudeKeychainOnlyStore(app.Paths, app.Env) {
 		return nil
 	}
 	path, present := claude.PlaintextFallback(app.Env)
 	if !present {
 		return nil
 	}
-	display := app.displayPath(path)
-	owner, attributed := claude.ReadPlaintextAttribution(path)
-	var message l10n.Msg
-	switch matches := app.claudeAccountsOwning(ctx, be, owner); {
-	case !attributed || be == nil:
-		message = l10n.Msgf("a plaintext Claude credential is at %s while the Keychain is the primary store;"+
-			" Claude started without Keychain access runs on it; kae cannot attribute it to an account", display)
-	case len(matches) > 0:
-		message = l10n.Msgf("a plaintext Claude credential is at %s while the Keychain is the primary store;"+
-			" Claude started without Keychain access runs on it; it matches registered account %s", display, strings.Join(matches, ", "))
-	default:
-		message = l10n.Msgf("a plaintext Claude credential is at %s while the Keychain is the primary store;"+
-			" Claude started without Keychain access runs on it; it matches no registered account", display)
+	tail := l10n.Msgf("kae cannot attribute it to an account")
+	if fileAccount, attributed := claude.ReadPlaintextAttribution(path); attributed {
+		if matches, complete := app.claudeAccountsOwning(ctx, be, fileAccount); len(matches) > 0 {
+			tail = l10n.Msgf("it matches registered account %s", l10n.List(matches))
+		} else if complete {
+			tail = l10n.Msgf("it matches no registered account")
+		}
 	}
 	return []adapter.Check{{
-		Tool: constants.ToolClaude, Code: constants.CheckPlaintextFallback,
-		Status: constants.StatusWarn, Message: message,
+		Tool: constants.ToolClaude, Code: constants.CheckPlaintextFallback, Status: constants.StatusWarn,
+		Message: l10n.Msgf("a plaintext Claude credential is at %s while the Keychain is the primary store;"+
+			" Claude started without Keychain access runs on it; %s", app.displayPath(path), l10n.Unstopped(tail)),
 	}}
 }
 
 // claudeAccountsOwning names the registered Claude accounts whose recorded
-// identity, or saved credential, carries owner's provider user and organization.
-func (app *App) claudeAccountsOwning(ctx context.Context, be secret.Backend, owner claude.OAuthCredentialAttribution) []string {
-	if be == nil || owner.User == "" {
-		return nil
+// identity, or saved credential, carries the file account's provider user and
+// organization. complete is false when a payload could not be read, since an
+// unread account may be the owner: "no match" then would be a guess.
+func (app *App) claudeAccountsOwning(ctx context.Context, be secret.Backend, fileAccount claude.OAuthCredentialAttribution) (names []string, complete bool) {
+	if be == nil {
+		return nil, false
 	}
 	accounts, err := account.List(app.Paths.AccountsDir())
 	if err != nil {
-		return nil
+		return nil, false
 	}
-	names := []string{}
+	complete = true
+	read := func(acc account.Account, name string) []byte {
+		art, ok := acc.Artifacts[name]
+		if !ok || !art.Present {
+			return nil
+		}
+		data, found, err := be.Get(ctx, art.SecretRef)
+		if err != nil || !found {
+			complete = false
+			return nil
+		}
+		return data
+	}
 	for _, acc := range accounts {
 		if acc.Tool != constants.ToolClaude {
 			continue
 		}
-		if recorded, ok := storedPayload(ctx, be, acc, claude.OAuthIdentityArtifact); ok {
-			if identity := claude.ParseOAuthAccountIdentity(recorded); identity.User == owner.User &&
-				(identity.Organization == "" || identity.Organization == owner.Organization) {
-				names = append(names, acc.Name)
-				continue
-			}
+		identity := claude.ParseOAuthAccountIdentity(read(acc, claude.OAuthIdentityArtifact))
+		if identity.User == fileAccount.User && (identity.Organization == "" || identity.Organization == fileAccount.Organization) {
+			names = append(names, acc.Name)
+			continue
 		}
-		if saved, ok := storedPayload(ctx, be, acc, credentialArtifactName(constants.ToolClaude)); ok {
-			if attribution, known := claude.ParseOAuthCredentialAttribution(saved); known &&
-				attribution.User == owner.User && attribution.Organization == owner.Organization {
-				names = append(names, acc.Name)
-			}
+		if saved, known := claude.ParseOAuthCredentialAttribution(read(acc, credentialArtifactName(constants.ToolClaude))); known &&
+			saved.User == fileAccount.User && saved.Organization == fileAccount.Organization {
+			names = append(names, acc.Name)
 		}
 	}
 	slices.Sort(names)
-	return names
+	return names, complete
+}
+
+// claudeKeychainOnlyStore reports whether the launch's credential base dir is a
+// store kae keeps in the Keychain alone: the real home's default or an account's
+// credential store. Another config dir, such as a managed launch's home, may hold
+// its login in that file on purpose.
+func claudeKeychainOnlyStore(p paths.Paths, env adapter.Env) bool {
+	if store := env.Getenv(credentialEnvVar(constants.ToolClaude)); store != "" {
+		name := filepath.Base(store)
+		return config.ValidName(name) && p.CredStoreDir(constants.ToolClaude, name) == store
+	}
+	dir := env.Getenv(isolationEnvVar(constants.ToolClaude))
+	return dir == "" || filepath.IsAbs(dir) && filepath.Clean(dir) == filepath.Join(env.Home, ".claude")
 }
 
 // claudeStatuslinePlaintextFallback reports a plaintext Claude credential the
-// launch may run on (docs/CLI.md § Claude statusline input). The configured
-// driver decides whether the file is the primary store, and the configuration
-// is read only when an entry exists.
+// launch may run on (docs/CLI.md § Claude statusline input).
 func claudeStatuslinePlaintextFallback(p paths.Paths, env adapter.Env, configPath string) bool {
-	if _, present := claude.PlaintextFallback(env); !present {
+	// An existence check first, so the configuration is read only when a file is there.
+	if _, present := claude.PlaintextFallback(env); !present || !claudeKeychainOnlyStore(p, env) {
 		return false
 	}
 	if configPath == "" {

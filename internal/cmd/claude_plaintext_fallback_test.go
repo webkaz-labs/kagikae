@@ -32,6 +32,23 @@ func removeIfPresent(t *testing.T, path string) {
 	}
 }
 
+// failingGetBackend fails every read, as the Keychain backend does in a session
+// without Keychain access.
+type failingGetBackend struct{ secret.Backend }
+
+func (failingGetBackend) Get(context.Context, string) ([]byte, bool, error) {
+	return nil, false, errors.New("security exit 36")
+}
+
+func envWith(inner func(string) string, key, value string) func(string) string {
+	return func(name string) string {
+		if name == key {
+			return value
+		}
+		return inner(name)
+	}
+}
+
 func plaintextClaudeCredential(uuid, organization string) string {
 	return `{"claudeAiOauth":{"accessToken":"` + plaintextAccessCanary + `","refreshToken":"` + plaintextRefreshCanary +
 		`","expiresAt":1893456000000,"scopes":["user:inference","user:profile"],"accountUuid":"` + uuid +
@@ -59,10 +76,13 @@ func plaintextFallbackApp(t *testing.T, envVars map[string]string) *App {
 func TestDoctorPlaintextFallbackNamesOnlyTheMatchingAccount(t *testing.T) {
 	const noAttribution = "kae cannot attribute it to an account"
 	for _, tc := range []struct {
-		name, content, filter, want string
-		envVars                     map[string]string
-		linux, noBackend, absent    bool
+		name, content, filter, want, store   string
+		envVars                              map[string]string
+		linux, noBackend, failingGet, absent bool
 	}{
+		{name: "a read the backend fails", content: plaintextClaudeCredential("main-uuid", "org-1"), failingGet: true, want: noAttribution},
+		{name: "account credential store", content: plaintextClaudeCredential("side-uuid", "org-1"), store: "side", want: "it matches registered account side"},
+		{name: "managed config home", content: plaintextClaudeCredential("main-uuid", "org-1"), store: "-managed"},
 		{name: "matches main", content: plaintextClaudeCredential("main-uuid", "org-1"), want: "it matches registered account main"},
 		{name: "matches side", content: plaintextClaudeCredential("side-uuid", "org-1"), want: "it matches registered account side"},
 		{name: "another organization", content: plaintextClaudeCredential("main-uuid", "org-2"), want: "it matches no registered account"},
@@ -82,6 +102,21 @@ func TestDoctorPlaintextFallbackNamesOnlyTheMatchingAccount(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app := plaintextFallbackApp(t, tc.envVars)
 			path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+			wantPath := "~/.claude/.credentials.json"
+			switch tc.store {
+			case "-managed":
+				// A config dir that is neither the real home nor an account store
+				// may hold its own file login on purpose.
+				dir := filepath.Join(app.Env.Home, "managed-home")
+				app.Env.Getenv = envWith(app.Env.Getenv, "CLAUDE_CONFIG_DIR", dir)
+				path = filepath.Join(dir, ".credentials.json")
+			case "":
+			default:
+				dir := app.Paths.CredStoreDir(constants.ToolClaude, tc.store)
+				app.Env.Getenv = envWith(app.Env.Getenv, "CLAUDE_SECURESTORAGE_CONFIG_DIR", dir)
+				path = filepath.Join(dir, ".credentials.json")
+				wantPath = app.displayPath(path)
+			}
 			if tc.absent {
 				removeIfPresent(t, path)
 			} else {
@@ -96,6 +131,9 @@ func TestDoctorPlaintextFallbackNamesOnlyTheMatchingAccount(t *testing.T) {
 				if be, err = app.secretBackend(); err != nil {
 					t.Fatal(err)
 				}
+				if tc.failingGet {
+					be = failingGetBackend{be}
+				}
 			}
 			checks := app.claudePlaintextFallbackChecks(context.Background(), be, tc.filter)
 			if tc.want == "" {
@@ -109,7 +147,7 @@ func TestDoctorPlaintextFallbackNamesOnlyTheMatchingAccount(t *testing.T) {
 				t.Fatalf("expected one plaintext_fallback warning, got %+v", checks)
 			}
 			msg := checks[0].Message.Error()
-			if !strings.Contains(msg, tc.want) || !strings.Contains(msg, "~/.claude/.credentials.json") {
+			if !strings.Contains(msg, tc.want) || !strings.Contains(msg, wantPath) {
 				t.Fatalf("message should name the displayed path and %q: %q", tc.want, msg)
 			}
 			// Redaction: the file's tokens and identity never reach the output.
@@ -181,6 +219,7 @@ func TestClaudeStatuslineLeavesAPlaintextFallbackUnattributed(t *testing.T) {
 		{"linux file store", "linux", "", "", "main", filepath.Join(home, ".claude"), "", "", "temporary_shared", "identity_matches"},
 		{"file driver from the environment", "darwin", "", "", "main", filepath.Join(home, ".claude"), "", "file", "temporary_shared", "identity_matches"},
 		{"file driver from the configuration", "darwin", "", "", "main", filepath.Join(home, ".claude"), "[tools.claude]\ndriver = \"file\"\n", "", "temporary_shared", "identity_matches"},
+		{"managed config home", "darwin", filepath.Join(home, "managed-home"), "", "main", filepath.Join(home, "managed-home"), "", "", "temporary_shared", "identity_matches"},
 		{"unreadable configuration", "darwin", "", "", "main", filepath.Join(home, ".claude"), "[tools.claude\n", "", "temporary_shared", "plaintext_credential_present"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1473,6 +1473,37 @@ report only whether bracketed turns ran under the receipt's login. Native views
 retain a previous successful observation only with its original timestamp and
 an explicit stale/failed-refresh indication, and reject superseded callbacks.
 
+### Claude session registry observation
+
+`kae sessions claude` and an applied shared Claude switch read Claude Code's
+session registry, `sessions/` under the real home's `~/.claude`
+([CLI.md](CLI.md) § Claude sessions). Inherited `CLAUDE_CONFIG_DIR` does not
+select it. The read connects to nothing, starts no process and writes nothing.
+Open the directory without following a final symlink. Consider only names of
+the form `<pid>.json` whose directory entry is a regular file. Never open or
+stat the adjacent `<pid>.<hex>.key` files, which are private, or any other
+name. Open each candidate without following symlinks and require a regular
+file owned by the current user, at most 16 KiB.
+
+Decode only `pid`, `sessionId`, `cwd`, `startedAt`, `procStart`,
+`status` and `pidDomain`. Other fields, including `name`,
+`messagingSocketPath` and the `peer` fields, are discarded unread. Drop a
+record whose `pid` differs from its file name, whose session ID or start
+times do not parse, whose `pidDomain` names another platform, or whose
+`cwd` is not an absolute, clean path of at most 4096 bytes without control
+characters (the Codex row rule). A dropped record never becomes a row or a
+count.
+
+A record counts as running only when one `kern.proc.pid` sysctl for its PID
+finds a live process owned by the current user whose start second equals
+`procStart`, read as UTC. The check starts no `ps` or other process. Other
+platforms report `unsupported` without reading. Bound the scan to 1024
+directory entries and 64 candidate records, and the output to 32 running
+sessions; hitting a bound marks the reading truncated. Nothing read is cached
+or persisted; a switch keeps only the count in its report. The registry's
+shape is undocumented: [ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions
+records the observed key set.
+
 ### Herdr session observation
 
 The explicit `herdr` source is separate from the default managed-server source.

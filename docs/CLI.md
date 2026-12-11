@@ -70,7 +70,7 @@ kae companion list [--json]                        # bindings (knob names + non-
 kae mise init [-P <profile>] [--auto] [--write]    # auth-mode tasks + opt-in hook
                                                    # (bind directories with kae pin instead)
 kae sessions codex [--source managed_server|herdr] [--json] # explicit session metadata source
-kae sessions claude [--json]                       # recorded Claude statusline sessions
+kae sessions claude [--json]                       # running and recorded Claude sessions
 kae accounts [-f|--full] [--json]    # registered accounts, active markers
 kae ls [-f|--full] [--json]          # places and accounts: account, pin, relevant tools, repo, kae
 kae ls account|pin|repo|kae|<tool> [-f|--full] [--json]
@@ -4298,8 +4298,8 @@ probe below (`account/read` with `refreshToken: false`), it calls no account or
 auth API. It ignores inherited `CODEX_HOME` when selecting the server. While a
 Codex switch receipt applies, the same manual run also reads turn times and
 states and makes that second account probe (§ Session adoption after a switch). `kae sessions claude [--json]` reads
-recorded statusline sessions without any connection (§ Claude statusline
-sessions). Other tools, `--source` with `claude`, and `--dry-run` are usage
+Claude's session registry and recorded statusline sessions without any
+connection (§ Claude sessions). Other tools, `--source` with `claude`, and `--dry-run` are usage
 errors before connection. Common `--yes` has no confirmation to bypass and
 does not broaden this operation. No ordinary listing, collection tick or native
 window opening calls this command. Initialization can cause Codex-side network
@@ -4348,18 +4348,44 @@ is written to a cache or history by this command. The explicit row IDs and cwd
 are user-visible metadata, not login evidence. Native consumption is manual and
 in-memory; failed refreshes cannot silently make an old reading fresh.
 
-### Claude statusline sessions
+### Claude sessions
 
-`kae sessions claude` reads the session records that `kae statusline claude`
-keeps for the real-home shared Claude store (§ Claude statusline input). It
-connects to nothing, starts no process and reads no credential, so a Native
-detail may call it when opened. The envelope is the Codex one with
-`tool: "claude"`, `source: "statusline"`, `scope: "real_home_shared"` and
-`actual_auth: "unknown"`. `state` is `available` (including no records) or
-`unavailable` (the record file is unreadable or invalid). Each row has
-`session_id` and `seen_at`, the latest callback time, and is ordered by
-`seen_at`, newest first. A session ID is Claude's conversation identifier, not
-login evidence. Rate-window values are not printed.
+`kae sessions claude` lists real-home Claude sessions from two sources: the
+session registry Claude Code keeps in the real home's `~/.claude/sessions/`,
+and the session records that `kae statusline claude` keeps for the real-home
+shared Claude store (§ Claude statusline input). It ignores
+`CLAUDE_CONFIG_DIR`. It connects to nothing, starts no process and reads no
+credential, so a Native detail may call it when opened. The envelope is the
+Codex one with `tool: "claude"`, `source: "statusline"`,
+`scope: "real_home_shared"` and `actual_auth: "unknown"`. `source` and
+`state` keep describing the statusline records: `state` is `available`
+(including no records) or `unavailable` (the record file is unreadable or
+invalid).
+
+The envelope's `registry` object describes the registry reading. Its `state`
+is `available` (including no running session), `unavailable` (the directory
+is missing or unreadable) or `unsupported` (kae cannot match the records'
+processes on this platform; only macOS is supported). Its `truncated` is true
+when a resource bound cut the reading; omitted sessions are not idle or closed.
+A registry record lists a session as running only while its process exists,
+belongs to the current user and started in the same second as the record says.
+A record left by an exited process, or by an earlier process with the same PID,
+lists nothing. A malformed record lists nothing. `kae run` Claude launches
+share the real-home registry, so running sessions can include them.
+[SECURITY.md](SECURITY.md) § Claude session registry observation owns the files
+read, the fields kept and the resource bounds.
+
+Each row has `session_id`. A session running in the registry has a `registry`
+object with `status` (`busy`, `idle`, or `unknown` when the record names
+neither), `started_at` and an optional valid absolute `cwd`. A row the
+statusline bridge recorded has `seen_at`, the latest callback time. A recorded
+session that is not running in the registry keeps its row without `registry`;
+while the registry is `available`, human output marks it as not running. Rows
+of running sessions come first, newest `started_at` first, then the other
+recorded rows, newest `seen_at` first. A session ID is Claude's conversation
+identifier, not login evidence. Rate-window values, session names and
+account/email/plan are not printed. Adding `registry` kept `schema_version`
+at `1`; only a row without a statusline record omits `seen_at`.
 
 ### Session adoption after a switch
 
@@ -4391,7 +4417,8 @@ between the probes) or `probe_failed` (a probe had no answer). The report
 Rows never name an account, email or plan.
 
 Claude rows cover the up to 32 sessions the bridge saw in the 24 hours before
-the switch. Windows match by reset time
+the switch. A session the registry lists without such a record carries no
+`adoption`: kae does not observe whether it moved to the new login. Windows match by reset time
 within two seconds, comparing only the windows both accounts have; percentages
 are ignored because they move with use. The
 previous login's windows are the session's own last value before the switch.
@@ -6167,6 +6194,15 @@ itself reports one of three values:
 | `pending` | The statusline bridge recorded at least one real-home shared session in the 24 hours before the switch | The post-switch check of § kae use Semantics step 4 recorded the managed daemon's first adoption probe |
 | `unknown` | — | The daemon socket exists, but the restart did not finish verifiably, the restarted daemon's process generation could not be read, or the probe did not answer |
 | `unverified` | No readable recorded session, so no route observes open sessions | No managed daemon socket, or the run did not probe it |
+
+An `unverified` Claude result adds `open_sessions`, the number of sessions
+running in the registry (§ Claude sessions) when the switch started, read
+before the switch writes anything. Whether they moved to the new login is not
+observed. The count can include `kae run` launches, which a shared switch does
+not change. Without a readable registry, or when a resource bound truncated
+it, the field is absent, which differs from `0`. Human output adds a line with the count under the same condition.
+A `pending` result is decided by the statusline records alone and has no
+`open_sessions`.
 
 `adopted` and `not_adopted` come only from a later reading by
 § Session adoption after a switch; the switch finishes before any later request.

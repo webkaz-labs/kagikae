@@ -5865,6 +5865,14 @@ the Native Japanese session view showed the recorded job failure with unknown
 process state and authentication, and offered no saved activity action.
 Working and blocked background sessions remain unverified.
 
+On 2026-12-11 the real-home registry of Claude Code 2.1.339 and 2.1.332 still
+held records of exited processes. One record named a PID that now belonged to
+a different process started days after the record's `procStart`. A PID alone
+therefore does not show a running session; the
+[direct registry read](SECURITY.md#claude-session-registry-observation) also
+compares the process start second. Only key names, PIDs and start times were
+compared; no values were printed.
+
 ### Claude saved-work preflight (2026-11-18)
 
 An isolated count-only runner matched a Herdr-reported Claude session UUID

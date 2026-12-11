@@ -2187,6 +2187,22 @@ release, patch releases included. The warning neither refuses the release nor
 changes the exit code. Raising the floor needs a confined trial of the new
 release for each of those paths.
 
+**Claude session registry.** The registry read of
+[SECURITY.md](SECURITY.md) § Claude session registry observation depends on an
+undocumented layout. On 2026-12-11 the real-home registry of Claude Code
+2.1.339 and 2.1.332 held `<pid>.json` files (mode 0644) beside private
+`<pid>.<hex>.key` files (0600). Each record had the keys `pid` (number),
+`sessionId`, `cwd`, `startedAt` (Unix milliseconds), `procStart`,
+`version`, `peerProtocol`, `peerFeatures`, `kind` (`interactive`),
+`entrypoint` (`cli`), `pidDomain` (`darwin`), `asksForConvertedSkills`,
+`messagingSocketPath`, `name`, `nameSource`, `nameSince`, `updatedAt`,
+`status` (`idle` or `busy`) and `statusUpdatedAt`. `procStart` is the
+process start in the C `ctime` form, in UTC (`Fri Dec 11 10:28:54 2026`);
+it matched the `ps` start time of the running records to the second. Only key
+names and these comparisons were inspected, not values. A changed shape drops
+records, so rows and counts disappear rather than being misattributed.
+Compare the key set again when Claude Code moves to a new minor release.
+
 **cursor is deliberately exempt.** Its date version parses as a triple, so the
 comparison reads the *month* as the minor: the first build of any new month is
 "past" the verified one, and doctor would warn every month about a tool built

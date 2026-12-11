@@ -1655,7 +1655,18 @@ refresh rules.
 | Tool | Session listing and status | Herdr | Saved activity |
 |---|---|---|---|
 | Codex | Observe loaded threads in the existing real-home managed app-server, including reported approval and input flags. | Use the validated current caller pane's session reference and Herdr-reported status when present. | Render supported records from the identity-bound rollout JSONL. The live trial remains scoped to the app's launching session. |
-| Claude | Use `claude agents --json` in a verified configuration root to list supported interactive and background sessions when the source is ready. | Use the pane's full Claude session UUID, reported working directory and status when available. | Resolve one exact project JSONL in the known launch root and verify embedded identity before projecting supported activity. |
+| Claude | List the sessions running in the real-home registry through the offline `kae sessions claude --json` on an explicit read. `claude agents --json` in a verified configuration root remains the candidate for background sessions. | Use the pane's full Claude session UUID, reported working directory and status when available. | Resolve one exact project JSONL in the known launch root and verify embedded identity before projecting supported activity. |
+
+In the connected app without a supplied list or parent, the Claude tab offers
+an explicit read of the offline [`kae sessions claude --json`](../docs/CLI.md#claude-sessions)
+and the same action again to refresh; navigation does not read. List the
+sessions the report shows running in the registry with the reported working
+directory name, status (busy, idle or unknown) and observation source. A
+statusline is not required. Recorded sessions that are not running stay with
+the switch detail. Keep the observation time visible. Show an unavailable,
+unsupported or truncated registry reading as such, never as an empty list.
+Keep the list in memory only; hiding or closing the management window
+discards it.
 
 The [selected Claude parent pilot](README.md#selected-claude-parent-pilot)
 opens Management with one supplied observation. Saved activity requires a

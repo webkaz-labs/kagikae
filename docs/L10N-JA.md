@@ -37,6 +37,7 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | place | 場所 | 確定 | 初出では「場所」を定義する形（GUIDE.ja.md）を踏襲する |
 | session row | セッション記録の行 | 決定 | GUIDE.ja.md の「セッション記録を置く `projects/` 以下の行」に合わせる |
 | session / transcript | セッション / セッション記録 | 確定 | |
+| session registry (Claude) | セッション登録 | 提案 | Claude Code が `~/.claude/sessions/` に置く、起動中のセッションの記録。transcript（セッション記録）と区別する |
 | mise | mise | 訳さない | 製品名 |
 
 ### 仕組みの語

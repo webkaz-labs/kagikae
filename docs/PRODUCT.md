@@ -359,20 +359,27 @@ is the safe direction.
 - Any other reading of R′, such as the Claude statusline or a Codex rollout,
   leaves the early reset unconfirmed. That window's earlier reading for R,
   from the provider or a local record, is then stale: it supplies no pick
-  eligibility and no forecast, and the watch requests a new provider reading
-  within the usual cooldown. The unconfirmed value enters no current meter,
-  pick or forecast. How listings and Overview show it is an open decision in
-  [ROADMAP](ROADMAP.md#early-provider-resets-and-reset-tickets).
+  eligibility and no forecast. The unconfirmed value enters no current meter,
+  pick or forecast. Listings and Overview keep the earlier reading in the
+  window's place, labelled stale, and show the unconfirmed value beside it,
+  labelled as a possible reset that no provider reading has confirmed yet.
+- The unconfirmed state ends at the next provider reading for the
+  registration, which confirms or rejects it. While it lasts, listings and the
+  watch request that reading within the usual cooldown. Without a readable
+  provider route, for example an expired saved login with no usable managed
+  login, an unreadable Keychain item or no running watch or listing, it lasts
+  until R. Once R has passed, the earlier period has ended and the unconfirmed
+  reading is a normal rollover.
 - A provider response for R that is newer than the unconfirmed record, or a
   provider observation of R made at or after R′ − L, rejects the unconfirmed
-  early reset. The provider reading is current again and the local window is
-  a conflict on R′. The rejecting provider response releases that conflict for
-  picks, so the account is judged by the provider reading; a local record of R′
-  newer than the rejecting provider response starts the check again.
+  early reset. The provider reading is current again and the local value is
+  dropped. A local record of R′ newer than the rejecting provider response
+  starts the check again.
 - After a window's local record has moved to R′, confirmed or not, a local
   callback for an earlier, still-open reset makes that window a conflict,
-  whatever its value. A callback cannot restore the earlier period. A lower
-  percentage at the same reset keeps the existing statusline rules.
+  whatever its value. A callback cannot restore the earlier period. A provider
+  reading that still reports the earlier, open period releases the conflict.
+  A lower percentage at the same reset keeps the existing statusline rules.
 - A local reading with a later reset replaces a provider reading only as a
   normal rollover: R′ − L is at or after R and the reading was observed at or
   after R, within the rounding tolerance above. A reading of a period that has

@@ -742,6 +742,8 @@ accepted and does not block this entry.
 
 **人の要件（2026-12-11）:** Claude や Codex は、キャンペーンなどで予定より前に利用枠をリセットすることがあり、利用者が好きな時にリセットできるリセットチケットを配ることもある。kae はこれを考慮した作りにする。
 
+**人の決定（2026-12-11）:** 確かめられない早期リセットは、主の表示に提供元の値を「古い」の印で残し、未確認の値を副の枠に「リセットされた可能性（未確認）」の印で出す。予定のリセット R を過ぎたら、前の期間は終わったものとし、未確認の値を通常の切り替わりと同じに扱う。
+
 The target behavior is [PRODUCT.md § Early provider resets](PRODUCT.md#early-provider-resets).
 Today the CLI and Native treat a reset change as a new period: a stale
 callback for the earlier reset can restore it, a provider reading with a single
@@ -749,17 +751,13 @@ window yields to any later local reset, and an interrupted period never
 becomes a previous period. This entry is done when CLI.md, the CLI and Native
 implement the target behavior. Open:
 
-- Decide how listings and Overview show an unconfirmed early reset: the local
-  value marked unconfirmed in place of the provider value, the local value in
-  the secondary slot with the provider value kept as stale, or neither value.
 - The target replaces the statusline rule in [CLI.md](CLI.md) § Claude
   statusline input that lets a correction to a different, still-future reset
   replace the window: a correction to an earlier reset becomes a conflict, and
   a correction to a later reset that indicates an early reset stays
   unconfirmed, and a reading of a period that has not started is discarded. A
-  provider response that rejects an early reset also releases
-  the resulting conflict for picks, which the current release conditions in
-  that section do not cover.
+  provider reading of the earlier, open period also releases such a conflict,
+  which the current release conditions in that section do not cover.
 - Use the claude/side readings of 2026-12-11 as test cases. The weekly window
   read 32% with reset 2026-12-14T13:00:00Z through the managed SDK at
   2026-12-10T17:05:15Z. The statusline then read 0% with reset

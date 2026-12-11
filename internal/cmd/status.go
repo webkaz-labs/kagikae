@@ -962,7 +962,7 @@ func earlyResetPart(conflict usagelimit.WindowConflict, now time.Time) (usagelim
 		return usagelimit.Part{}, false
 	}
 	part := parts[0]
-	part.Percent += " · " + l10n.Sprintf("stale reading") + " · " + l10n.Sprintf("possibly reset to %s (unconfirmed: no provider reading yet)", parts[1].Percent)
+	part.Percent += " · " + l10n.Sprintf("stale reading") + " · " + l10n.Sprintf("possibly reset to %s (unconfirmed: no newer provider reading)", parts[1].Percent)
 	return part, true
 }
 

@@ -465,6 +465,17 @@ func TestQuotaPeriodWindowsTreatAnInterruptedPeriodAsPrevious(t *testing.T) {
 		sample(time.Date(2026, 12, 11, 2, 50, 0, 0, time.UTC), early, 0),
 		sample(time.Date(2026, 12, 11, 3, 0, 0, 0, time.UTC), early, 1),
 	}
+	t.Run("Codex relative reset moving between reads", func(t *testing.T) {
+		reset := time.Date(2026, 6, 11, 15, 0, 0, 0, time.UTC)
+		input := []quotaHistorySample{
+			periodSample(constants.ToolCodex, periodGeneration, "", constants.UsageWindowFiveHour, reset.Add(-61*time.Minute), reset.Add(-time.Second), 10),
+			periodSample(constants.ToolCodex, periodGeneration, "", constants.UsageWindowFiveHour, reset.Add(-time.Hour), reset, 11),
+		}
+		got := quotaPeriodWindows(input, toolAccount{constants.ToolCodex, "main"}, periodGenerations, reset.Add(-59*time.Minute))
+		if len(got) != 1 || got[0].Previous != nil {
+			t.Fatalf("a moving Codex reset became an interrupted previous period: %+v", got)
+		}
+	})
 	for _, tc := range []struct {
 		name         string
 		late         bool

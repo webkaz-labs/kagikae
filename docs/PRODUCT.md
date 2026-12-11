@@ -382,8 +382,8 @@ is the safe direction.
   A lower percentage at the same reset keeps the existing statusline rules.
 - A local reading with a later reset replaces a provider reading only as a
   normal rollover: R′ − L is at or after R and the reading was observed at or
-  after R, within the rounding tolerance above. A reading of a period that has
-  not started is discarded.
+  after R, within the rounding tolerance above, or once R has passed. A reading
+  of a period that has not started is discarded.
 - Forecasts start again from provider responses for R′. Points of the
   interrupted period never join the new series.
 - Codex relative resets move with each read, so the comparison tolerance for

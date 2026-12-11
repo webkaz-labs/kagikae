@@ -307,6 +307,15 @@ func (w Window) Length() time.Duration {
 	return time.Duration(minutes) * time.Minute
 }
 
+// InterruptedBy reports whether a period of w's window that resets at later
+// would have started before w's reset, beyond tolerance: an early reset
+// (PRODUCT.md § Early provider resets).
+func (w Window) InterruptedBy(later time.Time, tolerance time.Duration) bool {
+	length := w.Length()
+	return !w.ResetsAt.IsZero() && length > 0 && w.ResetsAt.Before(later.Add(-tolerance)) &&
+		later.Add(-length).Before(w.ResetsAt.Add(-tolerance))
+}
+
 // IDForMinutes maps a window length onto the contract id when the length is
 // one kae already names, and a stable fallback otherwise.
 func IDForMinutes(minutes int) string {

@@ -92,13 +92,14 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 		providerAt time.Time
 		provider   weekly
 		now        time.Time
-		// want is the current weekly window, or nil when only the unconfirmed
-		// early reset is shown beside the stale provider reading.
-		want *weekly
+		// want is the current weekly window; without it the weekly window is
+		// either the unconfirmed early reset or dropped.
+		want        *weekly
+		unconfirmed bool
 	}{
 		{
 			name: "statusline early reset stays unconfirmed", providerAt: sideProviderAt, provider: weekly{32, sideScheduledReset},
-			now: sideCallbackAt.Add(4 * time.Minute),
+			now: sideCallbackAt.Add(4 * time.Minute), unconfirmed: true,
 		},
 		{
 			name: "newer provider reading of the scheduled reset rejects it", providerAt: sideCallbackAt.Add(2 * time.Minute),
@@ -133,7 +134,7 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 					current = &row.Windows[i]
 				}
 			}
-			unconfirmed := tc.want == nil && tc.providerAt.Equal(sideProviderAt)
+			unconfirmed := tc.unconfirmed
 			switch {
 			case tc.want != nil:
 				if current == nil || current.UsedPercent != tc.want.used || !current.ResetsAt.Equal(tc.want.reset) || len(row.Conflicts) != 0 {
@@ -163,11 +164,13 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 					return 0
 				})
 				if !strings.Contains(text, "7d 32%") || !strings.Contains(text, "stale reading") ||
-					!strings.Contains(text, "possibly reset to 0% (unconfirmed: no provider reading yet)") {
+					!strings.Contains(text, "possibly reset to 0% (unconfirmed: no newer provider reading)") {
 					t.Fatalf("watch text: %q", text)
 				}
 			default:
-				if current != nil && current.UsedPercent == 0 || len(row.Conflicts) != 0 {
+				// The provider reading is too old to be current, so nothing
+				// shows the weekly window.
+				if current != nil || len(row.Conflicts) != 0 {
 					t.Fatalf("a contradicted early reset was shown: %+v", row)
 				}
 			}

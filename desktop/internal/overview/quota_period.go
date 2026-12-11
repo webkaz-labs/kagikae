@@ -155,7 +155,7 @@ func decodeQuotaPeriods(raw []byte, tool, name string, now time.Time) (time.Time
 		}
 		if period.Previous != nil {
 			previous, ok := decodeQuotaPeriodRecord(*period.Previous, s.length(), now)
-			if !ok || previous.resetsAt.After(s.span().start.Add(time.Second)) && !previous.interruptedBefore(s.current) {
+			if !ok || previous.resetsAt.After(s.span().start.Add(time.Second)) && (tool != "claude" || !previous.interruptedBefore(s.current)) {
 				return time.Time{}, nil, errRead
 			}
 			s.previous = &previous

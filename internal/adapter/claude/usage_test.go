@@ -425,11 +425,13 @@ func TestOwnedStatuslineRewindToAnEarlierOpenResetIsAConflict(t *testing.T) {
 	start := time.Date(2026, 12, 11, 2, 45, 55, 0, time.UTC)
 	for _, tc := range []struct {
 		name         string
+		disputed     bool
 		rewind       time.Time
 		wantConflict bool
 	}{
-		{"earlier open reset", scheduled, true},
-		{"one-second reset tolerance", early.Add(-time.Second), false},
+		{"earlier open reset", false, scheduled, true},
+		{"earlier reset after a same-reset alternation", true, scheduled, true},
+		{"one-second reset tolerance", false, early.Add(-time.Second), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dest := StatuslineDestination{Dir: t.TempDir(), Owner: "side", Generation: start.Add(-24 * time.Hour)}
@@ -443,6 +445,12 @@ func TestOwnedStatuslineRewindToAnEarlierOpenResetIsAConflict(t *testing.T) {
 				return got
 			}
 			callback(start.Add(-10*time.Hour), 32, scheduled)
+			if tc.disputed {
+				callback(start.Add(-9*time.Hour), 31, scheduled)
+				if got := callback(start.Add(-8*time.Hour), 32, scheduled); len(got.Conflicts) != 1 {
+					t.Fatalf("alternation: %+v", got)
+				}
+			}
 			if got := callback(start, 0, early); len(got.Conflicts) != 0 || len(got.Windows) != 1 || got.Windows[0].UsedPercent != 0 {
 				t.Fatalf("early reset: %+v", got)
 			}
@@ -565,10 +573,12 @@ func TestOwnedStatuslineSerializesMigrationAndDiscardsOldGeneration(t *testing.T
 	if next, err := callbackAt(4, 1800018000); err != nil || len(next.Conflicts) != 0 || len(next.Windows) != 1 || next.Windows[0].UsedPercent != 4 {
 		t.Fatalf("a later reset inherited an older conflict: %+v %v", next, err)
 	}
-	if late, err := callback(89); err != nil || len(late.Conflicts) != 0 || len(late.Windows) != 1 || late.Windows[0].UsedPercent != 4 {
+	// The disputed reset is still open, so a late callback for it is a rewind:
+	// a conflict on the later reset rather than the disputed value.
+	if late, err := callback(89); err != nil || len(late.Conflicts) != 1 || !late.Conflicts[0].ResetsAt.Equal(time.Unix(1800018000, 0)) || len(late.Windows) != 0 {
 		t.Fatalf("a late callback revived the disputed reset: %+v %v", late, err)
 	}
-	if reading, ok := (Claude{}).LocalStatuslineUsage(dir, dest.Owner, dest.Generation, start); !ok || len(reading.Windows) != 1 || reading.Windows[0].UsedPercent != 4 {
+	if reading, ok := (Claude{}).LocalStatuslineUsage(dir, dest.Owner, dest.Generation, start); !ok || len(reading.Windows) != 0 || len(reading.Conflicts) != 1 {
 		t.Fatalf("stored statusline revived the disputed reset: %+v", reading)
 	}
 	dest.Generation = start

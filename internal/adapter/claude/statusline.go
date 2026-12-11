@@ -94,6 +94,11 @@ func (p *statuslinePeriod) observe(next *usageExactWindow, now time.Time, publis
 				return p, nil
 			}
 		}
+		// A rewind to an earlier, still-open reset is a conflict even within
+		// a disputed span (PRODUCT.md § Early provider resets).
+		if p != nil && reset > current && reset < p.Reset-1 {
+			return p.update(next, now), next
+		}
 		if p != nil && p.DisputedThrough != 0 && reset <= p.DisputedThrough {
 			if p.Last == nil {
 				return p, nil

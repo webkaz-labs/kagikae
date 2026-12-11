@@ -444,13 +444,14 @@ func TestQuotaPeriodDecodeAcceptsAnInterruptedPreviousPeriod(t *testing.T) {
 	point := func(at string, used float64) map[string]any {
 		return map[string]any{"observed_at": at, "used_percent": used}
 	}
+	tool := "claude"
 	report := func(previousPoints ...map[string]any) []byte {
 		segments := []any{}
 		for _, p := range previousPoints {
 			segments = append(segments, map[string]any{"source": "managed_sdk", "points": []any{p}})
 		}
 		raw, err := json.Marshal(map[string]any{
-			"schema_version": 1, "tool": "claude", "account": "main", "quota_generation": "2026-12-01T00:00:00Z",
+			"schema_version": 1, "tool": tool, "account": "main", "quota_generation": "2026-12-01T00:00:00Z",
 			"periods": []any{map[string]any{
 				"id": "seven_day", "minutes": 10080,
 				"current": map[string]any{"resets_at": "2026-12-18T02:00:00Z", "segments": []any{map[string]any{
@@ -470,5 +471,11 @@ func TestQuotaPeriodDecodeAcceptsAnInterruptedPreviousPeriod(t *testing.T) {
 	}
 	if _, _, err := decodeQuotaPeriods(report(point("2026-12-10T17:05:15Z", 32), point("2026-12-11T02:55:00Z", 33)), "claude", "main", now); err == nil {
 		t.Fatal("a previous period observed after the current one began was accepted")
+	}
+	// Codex relative resets move with each read, so only Claude has
+	// interrupted periods.
+	tool = "codex"
+	if _, _, err := decodeQuotaPeriods(report(point("2026-12-10T17:05:15Z", 32)), "codex", "main", now); err == nil {
+		t.Fatal("a Codex previous period after the current start was accepted")
 	}
 }

@@ -3501,9 +3501,10 @@ An empty inventory produces `"explanations": []`. The field is
 omitted by default.
 
 Only `exhausted` and `missing_reset` depend on a reset time. The other
-reasons, such as `blocked`, `statusline_conflict`, `early_reset_unconfirmed`, `stale`,
+reasons, such as `blocked`, `statusline_conflict`, `stale`,
 `missing_required_window` and `ordinary_usage_denied`, need re-login or a new observation, and a reset
-does not clear them. Without a selection, the report adds `recheck_timing`
+does not clear them. `early_reset_unconfirmed` needs a new provider observation
+or the passing of the stale reading's reset. Without a selection, the report adds `recheck_timing`
 when an account has a time-dependent reason. `known` means every such account
 is `exhausted` with known reset times. `incomplete` means at least one is
 `missing_reset`. When an account is `exhausted`, the report also adds
@@ -5157,25 +5158,30 @@ the original observation time. Older strict readers can use the default
 conflict shape.
 
 A statusline window can indicate an early reset
-([PRODUCT.md](PRODUCT.md#early-provider-resets)): its reset R′ is more than
-one second after the still-open reset R of the latest provider reading of the
-same capture, and R′ minus the window length is before R. When the callback
-is newer than that provider reading and the provider reading predates R′
-minus the window length, the early reset is unconfirmed. The window then
-leaves `usage.windows`, and `usage.window_conflicts` carries it with
-`reason: "early_reset_unconfirmed"`, `resets_at` R′, `stale_reading` with
-the provider's `used_percent`, `resets_at` and UTC `observed_at`, and
-`unconfirmed_reading` with the callback's `used_percent` and `observed_at`.
-Text output shows the stale provider percentage and its reset, labelled as a
-stale reading, followed by the unconfirmed percentage, labelled as a possible
-reset that no provider reading has confirmed yet. The entry blocks picks with
-its reason and supplies no forecast. Listings and watches request a provider
-reading for it within the usual cooldown. A provider reading that reports R′
-confirms the reset. A provider reading of R that is newer than the callback,
-or made at or after R′ minus the window length, rejects it, and the callback's
-window is dropped. Once R has passed, the statusline window is an ordinary
-reading again. A statusline window whose period starts at or after a
-still-open R has not started and is dropped.
+([PRODUCT.md](PRODUCT.md#early-provider-resets)). Let R be the still-open
+reset of the latest provider reading of the same capture, R′ the window's
+reset and L its length. The window indicates an early reset when R′ is more
+than one second after R and R′ − L is before R. It stays unconfirmed when the
+callback is newer than the provider reading and the provider reading
+predates R′ − L.
+
+An unconfirmed window leaves `usage.windows`. `usage.window_conflicts`
+carries it with `reason: "early_reset_unconfirmed"` and `resets_at` R′,
+`stale_reading` with the provider's `used_percent`, `resets_at` and UTC
+`observed_at`, and `unconfirmed_reading` with the callback's
+`used_percent` and `observed_at`. Readers that do not recognize the reason
+keep the window out of current quota. Text output shows the stale provider
+percentage and its reset, labelled as a stale reading, followed by the
+unconfirmed percentage, labelled as a possible reset without a newer provider
+reading. The entry blocks picks with its reason and supplies no forecast.
+Listings and watches request a provider reading for it within the usual
+cooldown.
+
+A provider reading that reports R′ confirms the reset. A provider reading of R
+that is newer than the callback, or made at or after R′ − L, rejects it, and
+the callback's window is dropped. Once R has passed, the statusline window is
+an ordinary reading again. A statusline window whose period starts at or after
+a still-open R has not started and is dropped.
 
 When a provider response or eligible current cache entry covers only
 one window, `usage.windows` contains the provider result. The other usable

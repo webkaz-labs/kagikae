@@ -750,8 +750,12 @@ account period history; Native reads an interrupted previous period. This
 entry is done when Native shows `early_reset_unconfirmed` entries as decided
 and Codex readings follow the same rules. Open:
 
-- Native ignores the `early_reset_unconfirmed` reason today, so the window
-  is absent from Overview while the state lasts.
+- Native accepts `early_reset_unconfirmed` entries and keeps the window out
+  of the current meters, but does not yet show the stale and unconfirmed
+  values as decided.
+- A statusline-only account, with no provider reading of the capture, has no
+  reading to compare a later reset with, so its early reset is shown as
+  current.
 - Codex compares no rollout or cache reading against the App Server reset.
 - Find out what wrote the claude/side statusline record of 2026-12-11,
   whose same-reset alternation in both windows the listing withheld as

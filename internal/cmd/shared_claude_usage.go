@@ -197,11 +197,14 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		fresh := usagelimit.Fresh(reading.Windows, now)
 		rejected := false
 		if refWindows, refAt := claudeProviderReference(previous, provider, acc.CapturedAt, now); len(refWindows) != 0 {
-			kept, early := claudeEarlyResets(fresh, reading.WindowRecordedAt, localAt, refWindows, refAt, now)
-			rejected = len(fresh)-len(kept) > len(early)
+			var kept []usagelimit.Window
+			var early []usagelimit.WindowConflict
+			kept, early, rejected = claudeEarlyResets(fresh, reading.WindowRecordedAt, localAt, refWindows, refAt, now)
 			if len(kept) != len(fresh) {
-				dropped := slices.DeleteFunc(slices.Clone(fresh), func(w usagelimit.Window) bool { return slices.Contains(kept, w) })
-				reading.Windows = slices.DeleteFunc(slices.Clone(reading.Windows), func(w usagelimit.Window) bool { return slices.Contains(dropped, w) })
+				reading.Windows = slices.DeleteFunc(slices.Clone(reading.Windows), func(w usagelimit.Window) bool {
+					return slices.ContainsFunc(fresh, func(f usagelimit.Window) bool { return f.ID == w.ID }) &&
+						!slices.ContainsFunc(kept, func(k usagelimit.Window) bool { return k.ID == w.ID })
+				})
 				fresh = kept
 			}
 			reading.Conflicts = append(reading.Conflicts, early...)
@@ -311,43 +314,40 @@ func claudeProviderReference(current usageView, saved usageEntry, capturedAt, no
 // local record is newer than the provider reading and the provider reading
 // predates the new period, and the provider reading rejects it otherwise. A
 // later reset whose period has not started is discarded. Once the provider's
-// reset has passed, every later reset is an ordinary rollover. The returned
-// windows exclude the unconfirmed and discarded ones.
+// reset has passed, every later reset is an ordinary rollover. kept excludes
+// the unconfirmed and dropped windows; rejected reports a dropped one.
 func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Time, localAt time.Time,
 	provider []usagelimit.Window, providerAt, now time.Time,
-) ([]usagelimit.Window, []usagelimit.WindowConflict) {
+) (kept []usagelimit.Window, conflicts []usagelimit.WindowConflict, rejected bool) {
 	if len(provider) == 0 || providerAt.IsZero() {
-		return local, nil
+		return local, nil, false
 	}
-	var conflicts []usagelimit.WindowConflict
-	kept := slices.DeleteFunc(slices.Clone(local), func(w usagelimit.Window) bool {
+	for _, w := range local {
 		i := slices.IndexFunc(provider, func(p usagelimit.Window) bool { return p.ID == w.ID })
-		if i < 0 || w.ResetsAt.IsZero() || w.Length() <= 0 {
-			return false
+		if i < 0 || w.ResetsAt.IsZero() || !provider[i].ResetsAt.After(now) || !w.ResetsAt.After(provider[i].ResetsAt.Add(time.Second)) {
+			kept = append(kept, w)
+			continue
 		}
-		scheduled := provider[i].ResetsAt
-		if scheduled.IsZero() || !scheduled.After(now) || !w.ResetsAt.After(scheduled.Add(time.Second)) {
-			return false
-		}
-		start := w.ResetsAt.Add(-w.Length())
-		if !start.Before(scheduled.Add(-time.Second)) {
-			return true // The next period has not started yet.
+		scheduled := provider[i]
+		if !scheduled.InterruptedBy(w.ResetsAt, time.Second) {
+			rejected = true // the next period has not started yet
+			continue
 		}
 		at := recordedAt[w.ID]
 		if at.IsZero() {
 			at = localAt
 		}
-		if !at.After(providerAt) || !providerAt.Before(start.Add(-time.Second)) {
-			return true // The provider reading rejects the early reset.
+		if !at.After(providerAt) || !providerAt.Before(w.ResetsAt.Add(-w.Length()-time.Second)) {
+			rejected = true // the provider reading rejects the early reset
+			continue
 		}
 		conflicts = append(conflicts, usagelimit.WindowConflict{
 			ID: w.ID, Reason: constants.QuotaEarlyResetUnconfirmed, ResetsAt: w.ResetsAt,
-			StaleReading: &usagelimit.StaleReading{UsedPercent: provider[i].UsedPercent, ResetsAt: scheduled, ObservedAt: providerAt.UTC()},
+			StaleReading: &usagelimit.StaleReading{UsedPercent: scheduled.UsedPercent, ResetsAt: scheduled.ResetsAt, ObservedAt: providerAt.UTC()},
 			Unconfirmed:  &usagelimit.CallbackReading{UsedPercent: w.UsedPercent, ObservedAt: at.UTC()},
 		})
-		return true
-	})
-	return kept, conflicts
+	}
+	return kept, conflicts, rejected
 }
 
 // The owned local window carries its own record time for display only.
@@ -469,7 +469,7 @@ func claudeProviderWindowApplies(provider usagelimit.Window, local usageView, ve
 		// A provider reading of the earlier, still-open period releases a
 		// rewind conflict only when it is newer than the conflicting record.
 		newer := responseAt.After(local.ObservedAt) && responseAt.After(local.statuslineFileAt)
-		return verified && (matchesStatuslineReset(provider, conflict.ID, conflict.ResetsAt) || newer && earlierOpenPeriod(provider, conflict.ResetsAt))
+		return verified && (matchesStatuslineReset(provider, conflict.ID, conflict.ResetsAt) || newer && provider.InterruptedBy(conflict.ResetsAt, time.Second))
 	}
 	if omitted := local.statuslineOmission; omitted != nil && provider.ID == omitted.ID {
 		return verified && provider.ResetsAt.After(now) && claudeProviderFillsOmission(provider, *omitted, responseAt, now)
@@ -703,14 +703,7 @@ func unresolvedStatuslineConflicts(conflicts []usagelimit.WindowConflict, provid
 	return slices.DeleteFunc(slices.Clone(conflicts), func(conflict usagelimit.WindowConflict) bool {
 		return slices.ContainsFunc(provided, func(w usagelimit.Window) bool {
 			return matchesStatuslineReset(w, conflict.ID, conflict.ResetsAt) ||
-				w.ID == conflict.ID && (conflict.Reason == constants.QuotaEarlyResetUnconfirmed || earlierOpenPeriod(w, conflict.ResetsAt))
+				w.ID == conflict.ID && (conflict.Reason == constants.QuotaEarlyResetUnconfirmed || w.InterruptedBy(conflict.ResetsAt, time.Second))
 		})
 	})
-}
-
-// earlierOpenPeriod reports whether w belongs to a period that a window
-// resetting at later would have interrupted.
-func earlierOpenPeriod(w usagelimit.Window, later time.Time) bool {
-	return !w.ResetsAt.IsZero() && w.Length() > 0 && w.ResetsAt.Before(later.Add(-time.Second)) &&
-		later.Add(-w.Length()).Before(w.ResetsAt.Add(-time.Second))
 }

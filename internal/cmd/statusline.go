@@ -69,14 +69,7 @@ func claudeStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input
 		_, scope = claudeStatuslineScope(p, env)
 	}
 	recordClaudeStatuslineSession(p, env, scope, parsed, now)
-	if warning := claudeStatuslineWarning(ctx, p, env, now); warning != "" {
-		if summary == "" {
-			summary = warning
-		} else {
-			summary += usagelimit.Separator + warning
-		}
-	}
-	return summary, err
+	return withStatuslineWarning(summary, claudeStatuslineWarning(ctx, p, env, now)), err
 }
 
 // claudeStatuslineSummary formats the summary; scope is the attribution's

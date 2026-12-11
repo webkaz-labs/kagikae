@@ -307,7 +307,7 @@ func credentialsPath(env adapter.Env) string {
 // artifact (docs/ADAPTERS.md § Credential storage resolution). It reads no
 // content; an entry kae cannot stat counts as present.
 func PlaintextFallback(env adapter.Env) (string, bool) {
-	if drv, err := driver(env); err != nil || drv != constants.DriverClaudeKeychainPatch {
+	if !UsesKeychain(env) {
 		return "", false
 	}
 	path := credentialsPath(env)

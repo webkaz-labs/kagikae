@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 // checkLoginKeychain is the one Keychain question a Claude launch and the
@@ -25,21 +26,31 @@ const (
 	claudeKeychainCheckTimeout = 2 * time.Second
 	claudeKeychainCacheTTL     = time.Minute
 	claudeKeychainCacheFile    = "claude-keychain-access.json"
-
-	claudeKeychainUsable   = "usable"
-	claudeKeychainUnusable = "unusable"
-	claudeKeychainUnknown  = "unknown"
 )
+
+// claudeKeychainAnswer is the answer of one Keychain check.
+type claudeKeychainAnswer string
+
+const (
+	claudeKeychainUsable   claudeKeychainAnswer = "usable"
+	claudeKeychainUnusable claudeKeychainAnswer = "unusable"
+	claudeKeychainUnknown  claudeKeychainAnswer = "unknown"
+)
+
+// known reports an answer this version writes; anything else is rechecked.
+func (a claudeKeychainAnswer) known() bool {
+	return a == claudeKeychainUsable || a == claudeKeychainUnusable || a == claudeKeychainUnknown
+}
 
 // claudeKeychainAccess is the last answer for one macOS security session.
 type claudeKeychainAccess struct {
-	Session   string    `json:"session"`
-	CheckedAt time.Time `json:"checked_at"`
-	State     string    `json:"state"`
+	Session   string               `json:"session"`
+	CheckedAt time.Time            `json:"checked_at"`
+	State     claudeKeychainAnswer `json:"state"`
 }
 
 // probeClaudeKeychain asks checkLoginKeychain once, bounded.
-func probeClaudeKeychain(ctx context.Context) (string, error) {
+func probeClaudeKeychain(ctx context.Context) (claudeKeychainAnswer, error) {
 	bounded, cancel := context.WithTimeout(ctx, claudeKeychainCheckTimeout)
 	defer cancel()
 	switch err := checkLoginKeychain(bounded); {
@@ -79,7 +90,7 @@ func claudeKeychainCachePath(p paths.Paths) string {
 
 // storeClaudeKeychainAccess keeps the answer for the statusline. A failure
 // to save is silent: it only costs the statusline one more check.
-func storeClaudeKeychainAccess(p paths.Paths, env adapter.Env, state string, now time.Time) {
+func storeClaudeKeychainAccess(p paths.Paths, env adapter.Env, state claudeKeychainAnswer, now time.Time) {
 	data, err := json.Marshal(claudeKeychainAccess{Session: env.Getenv("SECURITYSESSIONID"), CheckedAt: now.UTC(), State: state})
 	if err != nil || os.MkdirAll(p.StateDir, 0o700) != nil {
 		return
@@ -89,10 +100,10 @@ func storeClaudeKeychainAccess(p paths.Paths, env adapter.Env, state string, now
 
 // claudeKeychainState answers from the cache when it is this session's and
 // younger than claudeKeychainCacheTTL, else checks once and saves the answer.
-func claudeKeychainState(ctx context.Context, p paths.Paths, env adapter.Env, now time.Time) string {
+func claudeKeychainState(ctx context.Context, p paths.Paths, env adapter.Env, now time.Time) claudeKeychainAnswer {
 	if data, err := os.ReadFile(claudeKeychainCachePath(p)); err == nil {
 		var cached claudeKeychainAccess
-		if json.Unmarshal(data, &cached) == nil && cached.Session == env.Getenv("SECURITYSESSIONID") &&
+		if json.Unmarshal(data, &cached) == nil && cached.State.known() && cached.Session == env.Getenv("SECURITYSESSIONID") &&
 			!now.Before(cached.CheckedAt) && now.Sub(cached.CheckedAt) < claudeKeychainCacheTTL {
 			return cached.State
 		}
@@ -100,6 +111,18 @@ func claudeKeychainState(ctx context.Context, p paths.Paths, env adapter.Env, no
 	state, _ := probeClaudeKeychain(ctx)
 	storeClaudeKeychainAccess(p, env, state, now)
 	return state
+}
+
+// withStatuslineWarning appends warning to the statusline summary.
+func withStatuslineWarning(summary, warning string) string {
+	switch {
+	case warning == "":
+		return summary
+	case summary == "":
+		return warning
+	default:
+		return summary + usagelimit.Separator + warning
+	}
 }
 
 // claudeStatuslineWarning is the short warning a Claude statusline appends on

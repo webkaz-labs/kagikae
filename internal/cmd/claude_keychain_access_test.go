@@ -53,7 +53,7 @@ func TestRequireClaudeKeychainAccess(t *testing.T) {
 		answer             error
 		wantCalls          int
 		wantExit           int
-		wantState          string
+		wantState          claudeKeychainAnswer
 	}{
 		{name: "usable", goos: "darwin", wantCalls: 1, wantState: claudeKeychainUsable},
 		{name: "exit 36 refuses", goos: "darwin", answer: errKeychainExit36, wantCalls: 1, wantExit: constants.ExitUnsafeRefused, wantState: claudeKeychainUnusable},

@@ -189,6 +189,9 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 			now: earlyCallbackAt.Add(4 * time.Minute), want: &weekly{40, earlyScheduledReset},
 		},
 		{
+			// Guards the listing dropping readings of another capture before
+			// any comparison; TestClaudeProviderReferenceKeepsToItsCapture
+			// guards the reference itself.
 			name: "provider reading of another capture is not compared", providerAt: earlyProviderAt, provider: weekly{32, earlyScheduledReset},
 			otherCapture: true, now: earlyCallbackAt.Add(4 * time.Minute), want: &weekly{0, earlyNewReset},
 		},

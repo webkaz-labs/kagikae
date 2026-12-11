@@ -395,7 +395,7 @@ func rejectedEarlyResetView(provider, local usageView, rejected []string, verifi
 	})
 	view = view.withStatusline(local)
 	view.claudeDisplay, view.statuslineRejected = nil, true
-	view.Windows = slices.Clone(view.Windows)
+	view.statuslineWindowAt = maps.Clone(view.statuslineWindowAt)
 	for _, w := range local.Windows {
 		at := local.statuslineWindowAt[w.ID]
 		if at.IsZero() {
@@ -410,8 +410,6 @@ func rejectedEarlyResetView(provider, local usageView, rejected []string, verifi
 		}
 		if view.statuslineWindowAt == nil {
 			view.statuslineWindowAt = map[string]time.Time{}
-		} else if view.statuslineWindowAt[w.ID].IsZero() {
-			view.statuslineWindowAt = maps.Clone(view.statuslineWindowAt)
 		}
 		view.Windows[i], view.statuslineWindowAt[w.ID] = w, at
 	}

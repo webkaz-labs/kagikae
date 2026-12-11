@@ -317,8 +317,14 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 				}
 				usage := view.report()
 				carried := quotaAccount{Usage: usage}
-				if kept := prior.project(&carried, view, entry, tc.now); kept != *tc.carry || !kept && carried.Usage != usage {
+				kept := prior.project(&carried, view, entry, tc.now)
+				if kept != *tc.carry || !kept && carried.Usage != usage {
 					t.Fatalf("carried = %v, want %v: %+v", kept, *tc.carry, carried.Usage)
+				}
+				if kept && (len(carried.Forecasts) != 1 || !slices.ContainsFunc(carried.Usage.Windows, func(w usagelimit.Window) bool {
+					return w.ID == constants.UsageWindowFiveHour && w.UsedPercent == *tc.wantFiveHour
+				})) {
+					t.Fatalf("carried sample: %+v forecasts %+v", carried.Usage.Windows, carried.Forecasts)
 				}
 			}
 			if tc.wantFiveHour != nil && !slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool {
@@ -667,5 +673,47 @@ func TestClaudeProviderReferenceKeepsToItsCapture(t *testing.T) {
 		if got := !view.empty(); got != tc.want {
 			t.Errorf("%s: reference = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// A watch's sample ends its carry only for a record newer than the sample;
+// an older record beside a rejected early reset leaves the newer sample in
+// place (PRODUCT.md § Early provider resets).
+func TestClaudeRejectedEarlyResetCarryFollowsRecordTime(t *testing.T) {
+	providerAt := earlyCallbackAt.Add(-5 * time.Minute)
+	recordAt := earlyCallbackAt
+	now := recordAt.Add(3 * time.Minute)
+	providerWindows := []usagelimit.Window{
+		{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 10, ResetsAt: earlyFiveHourReset},
+		{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 32, ResetsAt: earlyScheduledReset},
+	}
+	entry := usageEntry{Tool: constants.ToolClaude, Account: "side", Origin: constants.UsageOriginRemote, ObservedAt: providerAt, Windows: providerWindows}
+	local := usageView{
+		Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile, ObservedAt: recordAt, statusline: true,
+		Windows:            []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 90, ResetsAt: earlyFiveHourReset}},
+		statuslineWindowAt: map[string]time.Time{constants.UsageWindowFiveHour: recordAt},
+	}
+	view := rejectedEarlyResetView(cachedUsageView(entry, providerWindows, now), local, []string{constants.UsageWindowSevenDay}, false, providerAt, now)
+	for _, tc := range []struct {
+		name     string
+		sampleAt time.Time
+		want     bool
+	}{
+		{"sample newer than the record", recordAt.Add(time.Minute), true},
+		{"sample older than the record", recordAt.Add(-time.Minute), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sample := slices.Clone(providerWindows)
+			sample[0].UsedPercent = 95
+			prior := quotaSampledRow{
+				snapshotAt: tc.sampleAt, responseAt: tc.sampleAt, usage: usageJSON{Windows: sample},
+				forecasts: []usagelimit.Forecast{{ID: constants.UsageWindowFiveHour, Minutes: 300, ResetsAt: earlyFiveHourReset}},
+			}
+			row := quotaAccount{Tool: constants.ToolClaude}
+			kept := prior.project(&row, view, entry, now)
+			if kept != tc.want || kept && (row.Usage.Windows[0].UsedPercent != 95 || len(row.Forecasts) != 1) {
+				t.Fatalf("carried = %v, want %v: %+v", kept, tc.want, row.Usage)
+			}
+		})
 	}
 }

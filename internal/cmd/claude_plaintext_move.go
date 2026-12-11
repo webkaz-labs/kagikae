@@ -110,6 +110,8 @@ func (app *App) moveClaudePlaintextFallbacks(ctx context.Context, keychainUsable
 		// Without state a restored file cannot be told apart.
 		return nil
 	}
+	// State cleanup, neither a move nor a delete, so it needs no Keychain check.
+	app.forgetAbsentClaudePlaintext(st)
 	candidates := claudeKeychainOnlyPaths(app, accounts, accountToolName)
 	leftovers := claudePlaintextLeftovers(candidates)
 	var results []claudePlaintextResult
@@ -134,8 +136,7 @@ func (app *App) moveClaudePlaintextFallbacks(ctx context.Context, keychainUsable
 	if len(due) == 0 && len(leftovers) == 0 || !keychainUsable(ctx) {
 		return results
 	}
-	// Past the check, as a launch: cleanup of state and renamed files too.
-	app.forgetAbsentClaudePlaintext(st)
+	// Past the check, as a launch: renamed files are deleted only here.
 	results = append(app.removeClaudePlaintextLeftovers(leftovers), results...)
 	if len(due) == 0 {
 		return results

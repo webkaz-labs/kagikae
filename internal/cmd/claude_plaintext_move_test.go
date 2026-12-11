@@ -312,6 +312,23 @@ func TestClaudePlaintextMoveCleansUpAfterAnInterruption(t *testing.T) {
 			t.Fatalf("the mark of a path being restored was dropped: %v", err)
 		}
 	})
+	t.Run("the mark of an absent path is forgotten and a later file moves", func(t *testing.T) {
+		app := plaintextFallbackApp(t, nil)
+		path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+		if _, err := app.markClaudePlaintextRestored(path); err != nil {
+			t.Fatal(err)
+		}
+		// No file and no renamed file: nothing is due, and the mark still goes.
+		launchClaudeOverPlaintext(t, app, nil, 0)
+		if st, err := app.loadState(); err != nil || claudePlaintextRestored(st, path) {
+			t.Fatalf("the mark of an absent path stayed: %v", err)
+		}
+		writeFile(t, path, datedClaudeCredential("zeta-uuid", "org-1", app.Now().Add(-time.Hour)))
+		run := launchClaudeOverPlaintext(t, app, nil, 0)
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) || !strings.Contains(run.stderr, "moved the plaintext Claude credential at") {
+			t.Fatalf("a file Claude wrote after the mark went was not moved: %v, stderr %q", err, run.stderr)
+		}
+	})
 	app := plaintextFallbackApp(t, nil)
 	content := datedClaudeCredential("zeta-uuid", "org-1", app.Now().Add(-time.Hour))
 	path, record := claudePlaintextRecord(t, app, "", content)

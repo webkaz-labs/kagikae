@@ -7652,7 +7652,7 @@ stopped at `SecKeychainItemCopyContent` and reported
      ten-second alarm), `$T/out` and whether a dialog appeared on the desktop.
      `launchctl list kae.convergence.probe` must then fail; if it still finds
      the job, run `launchctl remove kae.convergence.probe` and record that the
-     job did not remove itself. Then `rm -rf "$T"`. Step 4 passes when `rc=0`,
+     job did not remove itself. Then `rm -rf "${T:?}"`. Step 4 passes when `rc=0`,
      `$T/out` holds the object and no dialog appeared. A locked screen and a
      wake from sleep are outside this step; record them as untested, or repeat
      step 4 in that state and record it separately.
@@ -7709,7 +7709,7 @@ provider's profile for the new access token names the registered account.
      `jq -c '[paths | map(tostring) | join(".")]' "$T/profile.json"` before
      concluding; never print the body.
   6. `kae run claude side -- claude -p "say hi" </dev/null` returns a reply.
-     `rm -rf "$T"`, also when a stop condition ends the procedure early: it
+     `rm -rf "${T:?}"`, also when a stop condition ends the procedure early: it
      holds the account's identifiers and profile.
 - **Pass:** `expiresAt` advanced, both identifiers are present and `cmp` finds
   no difference, the profile's account and organization equal them, and step 6
@@ -7718,7 +7718,7 @@ provider's profile for the new access token names the registered account.
   another account or organization. An item unchanged after step 3 is
   inconclusive: the window was outside the production threshold, so repeat
   from step 2 with less time left, such as under four minutes, after
-  `rm -rf "$T"`.
+  `rm -rf "${T:?}"`.
 - **Stop:** an `invalid_grant` renewal empties the token pair; stop and
   relogin. Repeat step 3 only after an unchanged item, never after a renewal.
 - **Approval:** a person runs every step. Steps 1, 2, 4 and 5 read the
@@ -7757,7 +7757,7 @@ replacement written by that launch. This is the shape a converged Pin or
      was observed.
   5. Terminal A completes its next turn.
   6. Record `mdat` again for both items, check that no `.credentials.json`
-     appeared in `G` or `C`, and `rm -rf "$C"`: its `.claude.json` holds
+     appeared in `G` or `C`, and `rm -rf "${C:?}"`: its `.claude.json` holds
      account identifiers.
 - **Pass:** B replies without a dialog, A's next turn completes, no plaintext
   credential appears, and the per-account item's `mdat` is unchanged. With a
@@ -7797,12 +7797,19 @@ the preview neither waits on nor reads Claude's lock.
 
      ```sh
      first=
-     until out=$(command ls -la "${G:?}"; command ls -la "$G/.oauth_refresh.lock" 2>/dev/null || :)
-       [ -n "$first" ] || ! printf %s "$out" | grep -q oauth_refresh || first=$out
-       printf %s "$out" | grep -q 'owner$'
-     do sleep 0.05; done
-     printf '%s\n' "$first" "$out"
+     if { command ls -la "${G:?}"; command ls -la "$G/.oauth_refresh.lock" 2>/dev/null || :; } | grep -q 'owner$'; then
+       echo "an owner record already exists in G; stop"
+     else
+       until out=$(command ls -la "${G:?}"; command ls -la "$G/.oauth_refresh.lock" 2>/dev/null || :)
+         [ -n "$first" ] || ! printf %s "$out" | grep -q oauth_refresh || first=$out
+         printf %s "$out" | grep -q 'owner$'
+       do sleep 0.05; done
+       printf '%s\n' "$first" "$out"
+     fi
      ```
+
+     If it prints `stop`, another client holds or left the lock: stop and
+     record the listing, because a sighting would not belong to B.
 
   2. Inside the window, start Terminal B, also after the derivation block:
      `C="$(mktemp -d)"`, a new one
@@ -7811,7 +7818,7 @@ the preview neither waits on nor reads Claude's lock.
      `env` with no kae process in its ancestry. Claude renews at startup
      inside the window, so the watcher must already run.
   3. After B's renewal, quit B, check that no `.credentials.json` appeared in
-     `G` or `C`, and `rm -rf "$C"`.
+     `G` or `C`, and `rm -rf "${C:?}"`.
 - **Pass:** the watcher shows `.oauth_refresh.lock` and its `.owner` record
   in `G`.
 - **Fail:** the lock appears in another directory or not at all during a
@@ -7896,25 +7903,30 @@ lists it, so the entry neither applies there nor is refused.
      (or remove it if it was absent), then `cmp` each restored file against
      `$T`, or check with `[ ! -e <file> ]` that a file absent before is
      absent again, and
-     `rm -rf "$T"`: the copies can hold MCP server environments and API
+     `rm -rf "${T:?}"`: the copies can hold MCP server environments and API
      keys. The ordinary `claude` is back on its own login until step 6.
   6. In a later renewal window of `G`'s login, since step 3 used the first,
      repeat steps 1 and 2 right before this step, with a new `$T`. Then
      `kae profile set convergence-scratch claude alt`; in a new scratch
      directory outside any repository run `kae pin -s convergence-scratch`.
-     In a mise-activated shell there, before any launch, `mise trust --show`
-     must report the directory's configuration trusted, and
+     kae does not trust the fragment it writes, so trust this procedure's own
+     fragment explicitly there:
+     `mise trust .config/mise/conf.d/kagikae.toml`. In a mise-activated shell
+     there, before any launch, `mise trust --show` must report the
+     directory's configuration trusted, and
      `printenv CLAUDE_CONFIG_DIR CLAUDE_SECURESTORAGE_CONFIG_DIR` must print
      a path ending in `isolation/<pin-id>/claude/shared` and one ending in
      `credstore/claude/alt`; record both and go to step 7 if either differs.
      Then run `claude --no-session-persistence -p "say hi" </dev/null`
      through `env` and record which of the items at `S`, `alt`'s
      per-account item and the default item changed.
-  7. Restore and check as in step 5, and `rm -rf "$T"`. In the scratch
-     directory run `kae unpin --purge` when step 1 found no item for
-     `alt`'s store, so step 6 created it, and plain `kae unpin` otherwise.
-     On a keychain platform the store directory is empty and only its name
-     addresses the item, so its existence decides nothing. Then `kae profile rm convergence-scratch` and move the scratch
+  7. Restore and check as in step 5, and `rm -rf "${T:?}"`. In the scratch
+     directory run `mise trust --untrust .config/mise/conf.d/kagikae.toml`
+     first, while the fragment still exists, then `kae unpin --purge` when
+     step 1 found no item for `alt`'s store, so step 6 created it, and plain
+     `kae unpin` otherwise. On a keychain platform the store directory is
+     empty and only its name addresses the item, so its existence decides
+     nothing. Then `kae profile rm convergence-scratch` and move the scratch
      directory to the Trash. Report what remains: the configuration that
      `kae unpin` keeps under `isolation/<pin-id>/claude/shared/`, and
      `alt`'s login in `credstore/claude/alt` when that store existed
@@ -7932,8 +7944,8 @@ lists it, so the entry neither applies there nor is refused.
   leave the entry in place between renewal windows.
 - **Approval:** a person runs every step. Steps 2 and 6 change a real HOME
   file that every ordinary Claude launch reads, step 6 creates a real binding
-  for `alt`, steps 3 and 6 can spend the managed refresh grant, and step 6
-  can spend `alt`'s.
+  for `alt`, steps 3 and 6 can spend the managed refresh grant, step 4 can
+  spend `side`'s saved login grant, and step 6 can spend `alt`'s.
 
 ## Real-Machine Acceptance (release only)
 

@@ -100,32 +100,6 @@ func (app *App) claudeStoreQuotaProbeWithReason(ctx context.Context, capture acc
 	}, ""
 }
 
-// unavailableReason is the watch's reason for a read whose client did not
-// start; it is empty for the other outcomes.
-func (f claudeStoreQuotaFailure) unavailableReason() string {
-	switch f {
-	case claudeStoreQuotaReadBusy:
-		return constants.QuotaClaudeStoreReadBusy
-	case claudeStoreQuotaLoginBusy:
-		return constants.QuotaClaudeStoreLoginBusy
-	case claudeStoreQuotaOwnerMismatch:
-		return constants.QuotaClaudeStoreOwnerMismatch
-	case claudeStoreQuotaLoginUnavailable:
-		return constants.QuotaClaudeStoreLoginUnavailable
-	case claudeStoreQuotaKeychainUnverified:
-		return constants.QuotaClaudeStoreKeychainUnverified
-	case claudeStoreQuotaClientUnavailable:
-		return constants.QuotaClaudeStoreClientUnavailable
-	case claudeStoreQuotaClientTimeout:
-		return constants.QuotaClaudeStoreClientTimeout
-	case claudeStoreQuotaDeferred:
-		return constants.QuotaClaudeStoreDeferred
-	case claudeStoreQuotaNotStarted:
-		return constants.QuotaClaudeStoreNotStarted
-	}
-	return ""
-}
-
 // claudeStoreLeaseFailure names a lease that could not be taken: busy means
 // another holder, anything else is a failure before the client started.
 func claudeStoreLeaseFailure(err error, busy claudeStoreQuotaFailure) claudeStoreQuotaFailure {

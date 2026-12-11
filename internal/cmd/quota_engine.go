@@ -116,8 +116,11 @@ type quotaProbe struct {
 	savedAccessExpiredAt time.Time
 	savedReadFailed      bool
 	store                *claudeStoreProbe
-	// noRequestReason is the watch's unavailable reason when the probe forms
-	// no request and neither saved expiry nor a read failure explains it.
+	// savedFinding is what the saved read itself established: an unreadable
+	// own credential or a confirmed expiry (docs/CLI.md § Watch stream, rank 2).
+	savedFinding string
+	// noRequestReason is the lower-ranked reason when the probe forms no
+	// request and no saved finding applies.
 	noRequestReason string
 }
 
@@ -626,8 +629,13 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		}
 		if scope == (quotaRequestScope{}) && !live {
 			row.liveFileFailure = probe.liveFileFailure
-			if probe.savedChecked && !probe.savedAccessExpiredAt.IsZero() && !clockReversed {
-				row.UnavailableReason = constants.QuotaSavedAccessExpired
+			var reason string
+			if !gapsOnly && !clockReversed {
+				reason = probe.noRequestReason
+			}
+			if probe.savedFinding == constants.QuotaSavedAccessExpired && !clockReversed {
+				// A gap refresh still names an expiry its own saved read found.
+				reason = constants.QuotaSavedAccessExpired
 				if probe.savedAccessExpiredAt.After(latestEvidenceAt) {
 					latestEvidenceAt = probe.savedAccessExpiredAt
 				}
@@ -647,28 +655,24 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 						}
 					}
 				}
+				// Only a tick that admits a request confirms the failure; otherwise the
+				// lower-ranked reason stands.
 				if !gapsOnly && blocked == "" && !probeAt.Before(now) {
 					// The first read preceded the lease. Confirm that it still names this capture.
 					if captureLease == nil {
 						captureLease, _ = c.app.lockQuotaCapture(ctx, acc)
 					}
-					if captureLease != nil {
-						row.UnavailableReason = constants.QuotaSavedCredentialUnreadable
-						row.QuotaGeneration = generation
+					if captureLease == nil {
+						reason = constants.QuotaCaptureUnverified
+					} else {
+						reason = constants.QuotaSavedCredentialUnreadable
 						if probeAt.After(latestEvidenceAt) {
 							latestEvidenceAt = probeAt
 						}
-					} else {
-						row.UnavailableReason = constants.QuotaCaptureUnverified
 					}
 				}
 			}
-			if row.UnavailableReason == "" && !gapsOnly && !clockReversed {
-				row.UnavailableReason = probe.noRequestReason
-				if row.UnavailableReason == constants.QuotaSavedCredentialUnreadable {
-					row.QuotaGeneration = generation
-				}
-			}
+			row.setUnavailableReason(reason, generation)
 			captureLease.Release()
 			if err := revokeUnavailableSeed(probeAt); err != nil {
 				return report, nil, err
@@ -947,18 +951,15 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			} else {
 				// The store read ended before its client started.
 				row.State = constants.QuotaUnavailable
-				if reason := storeFailure.unavailableReason(); reason != "" && !gapsOnly {
-					// The store was this row's recovery path; its reason is the actionable one.
-					row.UnavailableReason = reason
-				} else {
-					if probe.savedChecked && !probe.savedAccessExpiredAt.IsZero() {
-						row.UnavailableReason = constants.QuotaSavedAccessExpired
-					}
-					if probe.savedReadFailed && !gapsOnly && captureLease != nil {
-						row.UnavailableReason = constants.QuotaSavedCredentialUnreadable
-						row.QuotaGeneration = generation
+				// The store was this row's recovery path; its reason is the actionable one.
+				reason := claudeStoreFailureReasons[storeFailure]
+				if reason == "" || gapsOnly {
+					reason = probe.savedFinding
+					if reason == constants.QuotaSavedCredentialUnreadable && (gapsOnly || captureLease == nil) {
+						reason = ""
 					}
 				}
+				row.setUnavailableReason(reason, generation)
 			}
 			cacheChanged = cacheChanged || attempted
 		}
@@ -1113,21 +1114,6 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		c.app.recordLaunchManagedLogin(observationCtx, &report, row, acc, &c.claudeLogins, gapsOnly)
 	}
 	return report, samples, ctx.Err()
-}
-
-// keepReasonWithState drops an unavailable_reason that no longer describes
-// the row's state: each reason belongs to one state (docs/CLI.md § Watch stream).
-func (row *quotaAccount) keepReasonWithState() {
-	want := constants.QuotaUnavailable
-	switch row.UnavailableReason {
-	case "":
-		return
-	case constants.QuotaClaudeCredentialFallback, constants.QuotaClaudeRevisionChanged, constants.QuotaClaudeWorkerWaitEnded:
-		want = constants.QuotaRequestFailed
-	}
-	if row.State != want {
-		row.UnavailableReason = ""
-	}
 }
 
 func quotaLocalResetChanged(local usageView, cached usageEntry) bool {
@@ -1868,7 +1854,14 @@ func (c *quotaCollector) setQuotaCodexFileSources(selected, managed bool) {
 	}
 }
 
+// quotaCaptureExpiry is an adapter that can tell an expired saved quota
+// credential from an unusable one.
+type quotaCaptureExpiry interface {
+	HasExpiredQuotaCapture([]byte, time.Time) bool
+}
+
 // prepareQuotaProbe reads the capture and defers the live read to the caller.
+
 func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backend, acc account.Account, st *state.State, now func() time.Time, baseline bool) quotaProbe {
 	shared := c.sharedCodexAccount != ""
 	if shared && (!c.watchesAccount(acc) || !quotaSharedSelected(st, acc.Name)) {
@@ -1930,13 +1923,9 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 			if req, ok := prober.ProbeUsage(data, checkedAt); ok {
 				return quotaProbe{prober: prober, saved: req, savedChecked: savedChecked}
 			}
-			if !baseline && acc.Tool == constants.ToolClaude && name == primary &&
-				art.SecretRef == account.SecretRef(acc.Tool, acc.Name, name) &&
-				(claude.Claude{}).HasExpiredQuotaCapture(data, checkedAt) {
-				savedAccessExpiredAt = checkedAt.UTC()
-			}
-			if expiry, ok := ad.(interface{ HasExpiredQuotaCapture([]byte, time.Time) bool }); ok &&
-				!baseline && acc.Tool == constants.ToolCodex && isAuth && expiry.HasExpiredQuotaCapture(data, checkedAt) {
+			ownClaude := acc.Tool == constants.ToolClaude && name == primary && art.SecretRef == account.SecretRef(acc.Tool, acc.Name, name)
+			ownCodex := acc.Tool == constants.ToolCodex && isAuth
+			if expiry, ok := ad.(quotaCaptureExpiry); ok && !baseline && (ownClaude || ownCodex) && expiry.HasExpiredQuotaCapture(data, checkedAt) {
 				savedAccessExpiredAt = checkedAt.UTC()
 			}
 		}
@@ -1944,13 +1933,17 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 			savedAuth = data
 		}
 	}
-	// Precedence (docs/CLI.md § Watch stream): the store's reason outranks a
-	// missing or unusable saved credential; saved expiry and read failure are
-	// reported from their own fields and outrank both, as does an unopened
-	// secret store's saved_credential_unreadable.
-	var noRequestReason string
+	// Precedence: docs/CLI.md § Watch stream.
+	var savedFinding, noRequestReason string
+	switch {
+	case savedReadFailed:
+		savedFinding = constants.QuotaSavedCredentialUnreadable
+	case savedChecked && !savedAccessExpiredAt.IsZero():
+		savedFinding = constants.QuotaSavedAccessExpired
+	}
 	switch {
 	case savedReadFailed || !savedAccessExpiredAt.IsZero():
+		// The saved read decided; only the store can name a lower rank.
 	case be == nil:
 		noRequestReason = constants.QuotaSavedCredentialUnreadable
 	case otherReadFailed, acc.Tool == constants.ToolClaude && !canonicalClaude && acc.Artifacts[primary].Present:
@@ -1964,9 +1957,10 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	if canonicalClaude && !shared {
 		store, storeReason := c.app.claudeStoreQuotaProbeWithReason(ctx, acc)
 		if store != nil {
+			// A store that cannot start falls back only to the saved finding.
 			return quotaProbe{
 				prober: prober, store: store, savedChecked: savedChecked,
-				savedAccessExpiredAt: savedAccessExpiredAt, savedReadFailed: savedReadFailed,
+				savedAccessExpiredAt: savedAccessExpiredAt, savedReadFailed: savedReadFailed, savedFinding: savedFinding,
 			}
 		}
 		if storeReason != "" && noRequestReason != constants.QuotaCaptureUnverified && noRequestReason != constants.QuotaSavedCredentialUnreadable {
@@ -1975,7 +1969,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	}
 	noRequest := quotaProbe{
 		savedChecked: savedChecked, savedAccessExpiredAt: savedAccessExpiredAt, savedReadFailed: savedReadFailed,
-		noRequestReason: noRequestReason,
+		savedFinding: savedFinding, noRequestReason: noRequestReason,
 	}
 	if acc.Tool != constants.ToolCodex || st == nil || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
 		return noRequest
@@ -1989,7 +1983,7 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		return noRequest
 	}
 	liveProber, ok := ad.(interface {
-		HasExpiredQuotaCapture([]byte, time.Time) bool
+		quotaCaptureExpiry
 		ProbeUsageWithLiveCredential([]byte, func() time.Time, func() ([]byte, bool)) (*http.Request, func([]byte) bool)
 	})
 	if !ok {

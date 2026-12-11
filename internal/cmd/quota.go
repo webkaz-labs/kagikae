@@ -14,7 +14,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
@@ -540,53 +539,6 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 	return constants.ExitOK
 }
 
-// quotaUnavailableReasonText is the human watch's short phrase for a reason.
-// The caller shows saved_access_token_expired only while a window is missing
-// or stale, and the snapshot heading already explains an unreadable usage cache.
-func quotaUnavailableReasonText(reason string) string {
-	switch reason {
-	case constants.QuotaSavedCredentialUnreadable:
-		return l10n.Sprintf("could not read saved quota credential")
-	case constants.QuotaClaudeCredentialFallback:
-		return l10n.Render(claude.ErrStoreQuotaCredentialFallback)
-	case constants.QuotaClaudeRevisionChanged:
-		return l10n.Sprintf("Claude login changed during the quota read")
-	case constants.QuotaClaudeWorkerWaitEnded:
-		return l10n.Sprintf("stopped waiting for the quota read; it may finish separately")
-	case constants.QuotaSavedCredentialMissing:
-		return l10n.Sprintf("no saved quota credential")
-	case constants.QuotaSavedCredentialUnusable:
-		return l10n.Sprintf("saved quota credential formed no request")
-	case constants.QuotaCaptureUnverified:
-		return l10n.Sprintf("could not confirm the saved login")
-	case constants.QuotaSourceUnsupported:
-		return l10n.Sprintf("no quota source for this tool")
-	case constants.QuotaNoWindows:
-		return l10n.Sprintf("provider returned no quota windows")
-	case constants.QuotaClaudeStoreDisabled:
-		return l10n.Sprintf("managed Claude login source is off")
-	case constants.QuotaClaudeStoreLoginUnavailable:
-		return l10n.Sprintf("no verified managed Claude login")
-	case constants.QuotaClaudeStoreReadBusy:
-		return l10n.Sprintf("an earlier quota read is still running")
-	case constants.QuotaClaudeStoreLoginBusy:
-		return l10n.Sprintf("re-login or restore in progress")
-	case constants.QuotaClaudeStoreOwnerMismatch:
-		return l10n.Sprintf("managed Claude login belongs to another account")
-	case constants.QuotaClaudeStoreKeychainUnverified:
-		return l10n.Sprintf("could not verify the login Keychain item")
-	case constants.QuotaClaudeStoreClientUnavailable:
-		return l10n.Sprintf("Claude Code unavailable or unsupported")
-	case constants.QuotaClaudeStoreClientTimeout:
-		return l10n.Sprintf("Claude Code did not answer in time")
-	case constants.QuotaClaudeStoreDeferred:
-		return l10n.Sprintf("deferred to the next tick")
-	case constants.QuotaClaudeStoreNotStarted:
-		return l10n.Sprintf("managed Claude quota read could not start")
-	}
-	return ""
-}
-
 func printQuotaSnapshot(report quotaSnapshot) {
 	fmt.Println(report.ObservedAt.Format(time.RFC3339))
 	if report.cacheUnreadable && report.Phase != constants.QuotaPhaseBaseline {
@@ -609,11 +561,11 @@ func printQuotaSnapshot(report quotaSnapshot) {
 		if row.State == constants.QuotaUnavailable && retainedReading != "" {
 			state = retainedReading
 		}
-		// A file-trial diagnosis below already implies the expired saved capture.
-		if row.UnavailableReason == constants.QuotaSavedAccessExpired && row.liveFileFailure == "" && quotaClaudeReadingIncomplete(row.Usage, report.ObservedAt) {
-			state += "; " + l10n.Sprintf("saved access token expired")
-		}
-		if phrase := quotaUnavailableReasonText(row.UnavailableReason); phrase != "" {
+		// An expiry matters only while a window is missing or stale, and a
+		// file-trial diagnosis below already implies the expired saved capture.
+		showReason := row.UnavailableReason != constants.QuotaSavedAccessExpired ||
+			row.liveFileFailure == "" && quotaClaudeReadingIncomplete(row.Usage, report.ObservedAt)
+		if phrase := quotaUnavailableReasonText(row.UnavailableReason); showReason && phrase != "" {
 			state += "; " + phrase
 		}
 		switch row.liveFileFailure {

@@ -287,7 +287,7 @@ func listingHistoryForecasts(item accountItem, recordedWindows []usagelimit.Wind
 			// These endpoints are for a human historical estimate. They never
 			// seed the live watch or cross from the saved-token source.
 			allows = func(s quotaHistorySample) bool { return s.ClaudeSource == constants.QuotaHistoryClaudeManaged }
-			resetTolerance, lineage = time.Second, nil
+			resetTolerance, lineage = usagelimit.ResetTolerance, nil
 		}
 		// A chain starts no earlier than the oldest capture it may use; lineage
 		// spans bound each earlier generation's samples.

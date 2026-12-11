@@ -329,7 +329,7 @@ func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Tim
 		case w.InterruptedBy(scheduled.ResetsAt, usagelimit.ResetTolerance):
 			rejected = append(rejected, w.ID) // a period the provider's reset already ended
 			continue
-		case !w.ResetsAt.After(scheduled.ResetsAt.Add(usagelimit.ResetTolerance)):
+		case !w.ResetsLaterThan(scheduled.ResetsAt, usagelimit.ResetTolerance):
 			kept = append(kept, w)
 			continue
 		case !scheduled.InterruptedBy(w.ResetsAt, usagelimit.ResetTolerance):
@@ -468,7 +468,7 @@ func sameClaudeStatuslinePeriod(provider, local usagelimit.Window, now time.Time
 }
 
 func matchesStatuslineReset(provider usagelimit.Window, id string, reset time.Time) bool {
-	return provider.ID == id && !reset.IsZero() && !provider.ResetsAt.IsZero() && reset.Sub(provider.ResetsAt).Abs() <= time.Second
+	return provider.ID == id && !reset.IsZero() && !provider.ResetsAt.IsZero() && reset.Sub(provider.ResetsAt).Abs() <= usagelimit.ResetTolerance
 }
 
 func claudeProviderFillsOmission(provider usagelimit.Window, omitted statuslineFallback, responseAt, now time.Time) bool {

@@ -71,14 +71,11 @@ func (entry usageEntry) claudeAcquisitionFrontier(capturedAt time.Time) time.Tim
 }
 
 func claudeQuotaPeriod(id string) (slot, minutes int) {
-	switch id {
-	case constants.UsageWindowFiveHour:
-		return 0, 300
-	case constants.UsageWindowSevenDay:
-		return 1, 10080
-	default:
-		return 0, 0
+	minutes = int(usagelimit.Window{ID: id}.Length() / time.Minute)
+	if id == constants.UsageWindowSevenDay {
+		slot = 1
 	}
+	return slot, minutes
 }
 
 func (p *quotaPreviousPeriod) usableAt(now time.Time) bool {
@@ -506,10 +503,7 @@ func overviewQuotaHistory(samples []quotaHistorySample, now time.Time) map[quota
 			continue
 		}
 		if w.Minutes == 0 {
-			w.Minutes = 300
-			if w.ID == constants.UsageWindowSevenDay {
-				w.Minutes = 10080
-			}
+			w.Minutes = int(w.Length() / time.Minute)
 			point.Window = w
 		}
 		owner := quotaHistoryOwner{toolAccount{point.Tool, point.Account}, point.AccountGeneration}
@@ -552,7 +546,7 @@ func historicalQuotaForecast(tool string, points []usagelimit.Sample) usagelimit
 	start := len(points) - 1
 	var tolerance time.Duration
 	if tool == constants.ToolClaude {
-		tolerance = time.Second
+		tolerance = usagelimit.ResetTolerance
 	}
 	for i := start - 1; i >= 0 && len(points)-i <= quotaForecastTrendMaxPoints && !last.Window.ResetsAt.IsZero(); i-- {
 		point, next := points[i], points[i+1]

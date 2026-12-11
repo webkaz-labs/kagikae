@@ -321,6 +321,11 @@ func (w Window) Length() time.Duration {
 // differ.
 const ResetTolerance = time.Second
 
+// ResetsLaterThan reports whether w resets after r beyond tolerance.
+func (w Window) ResetsLaterThan(r time.Time, tolerance time.Duration) bool {
+	return w.ResetsAt.After(r.Add(tolerance))
+}
+
 // InterruptedBy reports whether a period of w's window that resets at later
 // would have started before w's reset, beyond tolerance: an early reset
 // (PRODUCT.md § Early provider resets).

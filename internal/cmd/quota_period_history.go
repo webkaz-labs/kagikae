@@ -120,7 +120,7 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 	windows := []quotaPeriodWindow{}
 	var tolerance time.Duration // Native's attachment uses the same tolerance
 	if key.tool == constants.ToolClaude {
-		tolerance = time.Second
+		tolerance = usagelimit.ResetTolerance
 	}
 	var accountSamples []quotaHistorySample
 	for _, s := range samples {

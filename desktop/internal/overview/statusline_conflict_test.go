@@ -400,7 +400,7 @@ func TestEarlyResetConflictKeepsTheOverviewReadable(t *testing.T) {
 	const unconfirmed = "リセットされた可能性 0%（未確認: 提供元の新しい値を未取得）"
 	if hint := a.statuslineConflictHint(a.Accounts[0], "five_hour", testNow); !tt.HasText("古い値 89%") ||
 		!strings.Contains(hint, "古い値 89%") || !strings.Contains(hint, unconfirmed) {
-		t.Fatalf("decision B display: texts=%v hint=%q", tt.Texts(), hint)
+		t.Fatalf("early-reset display: texts=%v hint=%q", tt.Texts(), hint)
 	}
 	staleReset := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
 	if status := a.MenuBarQuota(); status.Periods[0].Known || !strings.Contains(status.Description, "リセットされた可能性") {

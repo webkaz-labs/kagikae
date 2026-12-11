@@ -71,6 +71,8 @@ func TestDecodeUnavailableReasonTable(t *testing.T) {
 }
 
 func TestUnavailableReasonDisplay(t *testing.T) {
+	a := testApp()
+	t.Cleanup(a.Close)
 	for _, tc := range unavailableReasonCases {
 		if tc.en == "" {
 			continue
@@ -81,8 +83,6 @@ func TestUnavailableReasonDisplay(t *testing.T) {
 			if err != nil {
 				t.Fatal(tc.reason, err)
 			}
-			a := testApp()
-			t.Cleanup(a.Close)
 			a.Japanese = japanese
 			a.Now = func() time.Time { return snapshot.ObservedAt }
 			a.applyQuota(snapshot)

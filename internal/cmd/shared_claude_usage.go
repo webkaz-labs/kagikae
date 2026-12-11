@@ -234,8 +234,8 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		}
 		// A rejected statusline window leaves the provider reading in place,
 		// with the record's other window beside it.
-		if len(rejected) != 0 && !conflicted {
-			views[key] = rejectedEarlyResetView(reference, local, rejected)
+		if len(rejected) != 0 {
+			views[key] = rejectedEarlyResetView(reference, local, rejected, refAt)
 			continue
 		}
 
@@ -355,16 +355,45 @@ func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Tim
 	return kept, conflicts, rejected
 }
 
-// rejectedEarlyResetView keeps the provider reading for each rejected
-// statusline window and for windows the record lacks; the record's other
-// window stays beside it as the statusline fallback.
-func rejectedEarlyResetView(provider, local usageView, rejected []string) usageView {
-	local.claudeDisplay = nil // a display of the record alone would hide the kept provider window
-	provider.Windows = slices.DeleteFunc(slices.Clone(provider.Windows), func(w usagelimit.Window) bool {
-		return !slices.Contains(rejected, w.ID) && slices.ContainsFunc(local.Windows, func(l usagelimit.Window) bool { return l.ID == w.ID })
+// rejectedEarlyResetView keeps every open provider window as the primary
+// reading when a statusline window was rejected, except a window the record
+// disputes; the record's other windows stay beside it as before. The display
+// takes the record's value of a provider window, with its own record time,
+// only when the record is newer than providerAt (PRODUCT.md § Early provider
+// resets).
+func rejectedEarlyResetView(provider, local usageView, rejected []string, providerAt time.Time) usageView {
+	disputed := func(id string) bool {
+		return slices.ContainsFunc(local.Conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == id })
+	}
+	view := provider
+	view.Windows = slices.DeleteFunc(slices.Clone(provider.Windows), func(w usagelimit.Window) bool {
+		return !slices.Contains(rejected, w.ID) && disputed(w.ID)
 	})
-	view := provider.withStatusline(local)
-	view.statuslineRejected = true
+	view = view.withStatusline(local)
+	view.claudeDisplay, view.statuslineRejected = nil, true
+	var display *usageView
+	for _, w := range local.Windows {
+		at := local.statuslineWindowAt[w.ID]
+		if at.IsZero() {
+			at = local.ObservedAt
+		}
+		i := slices.IndexFunc(view.Windows, func(p usagelimit.Window) bool { return p.ID == w.ID })
+		if i < 0 && view.statuslineFallback == nil && !slices.Contains(rejected, w.ID) {
+			view.statuslineFallback = &statuslineFallback{Window: w, ObservedAt: at, currentOnly: true}
+		}
+		if i < 0 || slices.Contains(rejected, w.ID) || !at.After(providerAt) {
+			continue
+		}
+		if display == nil {
+			copied := view
+			copied.Windows, copied.statuslineWindowAt = slices.Clone(view.Windows), map[string]time.Time{}
+			display = &copied
+		}
+		display.Windows[i], display.statuslineWindowAt[w.ID] = w, at
+	}
+	if display != nil {
+		view.claudeDisplay = &claudeQuotaDisplay{reading: *display}
+	}
 	return view
 }
 

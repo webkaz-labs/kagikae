@@ -108,8 +108,10 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 		providerFiveHour *float64
 		callbackFiveHour int
 		// wantFallback is the callback's five-hour value kept beside a
-		// provider reading.
-		wantFallback *float64
+		// provider reading; wantFiveHour is the current five-hour value.
+		wantFallback, wantFiveHour *float64
+		// wantSelected: the provider windows support a pick.
+		wantSelected bool
 	}{
 		{
 			name: "statusline early reset stays unconfirmed", providerAt: earlyProviderAt, provider: weekly{32, earlyScheduledReset},
@@ -129,7 +131,14 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 			name:       "rejected early reset keeps the provider window beside the callback's other window",
 			providerAt: earlyNewReset.Add(-7*24*time.Hour + 5*time.Minute), provider: weekly{32, earlyScheduledReset},
 			providerFiveHour: new(float64(10)), callbackFiveHour: 40, now: earlyCallbackAt.Add(4 * time.Minute),
-			want: &weekly{32, earlyScheduledReset}, wantFallback: new(float64(40)),
+			want: &weekly{32, earlyScheduledReset}, wantFiveHour: new(float64(40)), wantSelected: true,
+		},
+		{
+			// A provider five-hour reading newer than the callback stays.
+			name:       "rejected early reset keeps a newer provider five-hour reading",
+			providerAt: earlyCallbackAt.Add(2 * time.Minute), provider: weekly{32, earlyScheduledReset},
+			providerFiveHour: new(float64(60)), callbackFiveHour: 40, now: earlyCallbackAt.Add(4 * time.Minute),
+			want: &weekly{32, earlyScheduledReset}, wantFiveHour: new(float64(60)), wantSelected: true,
 		},
 		{
 			name:       "rejected early reset keeps an old provider reading",
@@ -205,6 +214,14 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 					!strings.Contains(text, "possibly reset to 0% (unconfirmed: no newer provider reading)") {
 					t.Fatalf("watch text: %q", text)
 				}
+			}
+			if tc.wantFiveHour != nil && !slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool {
+				return w.ID == constants.UsageWindowFiveHour && w.UsedPercent == *tc.wantFiveHour
+			}) {
+				t.Fatalf("five-hour window: %+v", row)
+			}
+			if pick := list.pick(true); tc.wantSelected && pick.Selected == nil {
+				t.Fatalf("the kept provider windows did not support a pick: %+v", pick.Explanations)
 			}
 			if tc.wantFallback != nil && (row.StatuslineFallback == nil || row.StatuslineFallback.ID != constants.UsageWindowFiveHour ||
 				row.StatuslineFallback.UsedPercent != *tc.wantFallback) {
@@ -386,5 +403,28 @@ func TestClaudeConfirmedEarlyResetRejectsALateScheduledCallback(t *testing.T) {
 		return w.ID == constants.UsageWindowSevenDay && w.UsedPercent == 50 && w.ResetsAt.Equal(earlyNewReset)
 	}) || slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool { return w.UsedPercent == 33 }) {
 		t.Fatalf("a callback of the ended period became current: %+v", row)
+	}
+}
+
+// A rejected early reset keeps the provider window even while the record's
+// other window is in conflict and the provider reading has aged.
+func TestClaudeRejectedEarlyResetBesideAConflict(t *testing.T) {
+	f := newEarlyResetFixture(t)
+	providerAt := earlyNewReset.Add(-7*24*time.Hour + 5*time.Minute)
+	f.providerWindows(providerAt,
+		usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 10, ResetsAt: earlyFiveHourReset},
+		usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 32, ResetsAt: earlyScheduledReset})
+	f.callbackWith(t, earlyCallbackAt.Add(-2*time.Minute), 30, earlyFiveHourReset.Add(time.Hour), 0, earlyNewReset)
+	f.callbackWith(t, earlyCallbackAt, 40, earlyFiveHourReset, 0, earlyNewReset)
+	*f.now = earlyCallbackAt.Add(20 * time.Minute)
+	list, err := f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
+	if err != nil || len(list.Accounts) != 1 {
+		t.Fatalf("list=%+v err=%v", list, err)
+	}
+	row := list.Accounts[0]
+	if !slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool {
+		return w.ID == constants.UsageWindowSevenDay && w.UsedPercent == 32 && w.ResetsAt.Equal(earlyScheduledReset)
+	}) || !slices.ContainsFunc(row.Conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == constants.UsageWindowFiveHour }) {
+		t.Fatalf("the rejected window or the conflict was lost: %+v", row)
 	}
 }

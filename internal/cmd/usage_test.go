@@ -344,6 +344,8 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 	laterReset.ResetsAt = start.Add(3 * time.Minute)
 	previousWeek := weekly
 	previousWeek.ResetsAt = receivedAt.Add(-15 * time.Second)
+	laterPeriod := weekly
+	laterPeriod.UsedPercent, laterPeriod.ResetsAt = 3, weekly.ResetsAt.Add(time.Hour)
 
 	for _, tc := range []struct {
 		name        string
@@ -408,6 +410,18 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 			local: []usagelimit.Window{laterReset}, received: []usagelimit.Window{five, laterReset},
 			wantCurrent: []usagelimit.Window{five},
 			wantPeriod:  &quotaPreviousPeriod{Window: laterReset, ObservedAt: receivedAt},
+		},
+		{
+			// PRODUCT.md § Early provider resets: a receipt made after the new
+			// period began rejects it, and the newer five-hour value stays.
+			name: "receipt after the new period began rejects a local early reset", localAt: start.Add(4 * time.Minute),
+			local:    []usagelimit.Window{five, {ID: constants.UsageWindowSevenDay, Minutes: 10080, ResetsAt: start.Add(7*24*time.Hour + time.Minute)}},
+			received: []usagelimit.Window{weekly}, wantCurrent: []usagelimit.Window{weekly}, wantSibling: &five,
+		},
+		{
+			name: "receipt of a later period rejects a local reading of the ended one", localAt: start.Add(4 * time.Minute),
+			local:    []usagelimit.Window{five, weekly},
+			received: []usagelimit.Window{laterPeriod}, wantCurrent: []usagelimit.Window{laterPeriod}, wantSibling: &five,
 		},
 		{
 			// PRODUCT.md § Early provider resets.

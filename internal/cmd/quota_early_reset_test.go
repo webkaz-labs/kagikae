@@ -118,6 +118,11 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 		wantFiveHour *float64
 		// wantSelected: the provider windows support a pick.
 		wantSelected bool
+		// callback replaces the callback's weekly reading (0% at the early
+		// reset); wantConflict: the weekly usage is unknown because the record
+		// is newer and higher than a provider reading it disagrees with.
+		callback     *weekly
+		wantConflict bool
 	}{
 		{
 			name: "statusline early reset stays unconfirmed", providerAt: earlyProviderAt, provider: weekly{32, earlyScheduledReset},
@@ -153,6 +158,24 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 			want: &weekly{32, earlyScheduledReset},
 		},
 		{
+			// Showing less remaining quota is the safe direction (PRODUCT.md §
+			// Early provider resets): an older, lower provider reading does
+			// not override a newer, higher record.
+			name: "newer higher record two seconds before the provider's reset", providerAt: earlyCallbackAt.Add(-time.Hour),
+			provider: weekly{10, earlyScheduledReset.Add(2 * time.Second)}, callback: &weekly{40, earlyScheduledReset},
+			now: earlyCallbackAt.Add(4 * time.Minute), wantConflict: true,
+		},
+		{
+			name: "newer higher record two seconds after the provider's reset", providerAt: earlyCallbackAt.Add(-time.Hour),
+			provider: weekly{10, earlyScheduledReset.Add(-2 * time.Second)}, callback: &weekly{40, earlyScheduledReset},
+			now: earlyCallbackAt.Add(4 * time.Minute), wantConflict: true,
+		},
+		{
+			name: "newer higher record within the reset tolerance", providerAt: earlyCallbackAt.Add(-time.Hour),
+			provider: weekly{10, earlyScheduledReset.Add(time.Second)}, callback: &weekly{40, earlyScheduledReset},
+			now: earlyCallbackAt.Add(4 * time.Minute), want: &weekly{40, earlyScheduledReset},
+		},
+		{
 			name: "provider confirms the early reset", providerAt: earlyCallbackAt.Add(2 * time.Minute), provider: weekly{0, earlyNewReset},
 			now: earlyCallbackAt.Add(4 * time.Minute), want: &weekly{0, earlyNewReset},
 		},
@@ -176,7 +199,11 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 			if fiveHour == 0 {
 				fiveHour = 1
 			}
-			f.callbackWith(t, earlyCallbackAt, fiveHour, earlyFiveHourReset, 0, earlyNewReset)
+			callback := weekly{0, earlyNewReset}
+			if tc.callback != nil {
+				callback = *tc.callback
+			}
+			f.callbackWith(t, earlyCallbackAt, fiveHour, earlyFiveHourReset, int(callback.used), callback.reset)
 			*f.now = tc.now
 			list, err := f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
 			if err != nil || len(list.Accounts) != 1 {
@@ -189,8 +216,16 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 					current = &row.Windows[i]
 				}
 			}
-			unconfirmed := tc.want == nil
-			if want := tc.want; want != nil {
+			unconfirmed := tc.want == nil && !tc.wantConflict
+			if tc.wantConflict {
+				if current != nil || len(row.Conflicts) != 1 || row.Conflicts[0].ID != constants.UsageWindowSevenDay ||
+					row.Conflicts[0].Reason != constants.QuotaStatuslineConflict {
+					t.Fatalf("a lower provider reading overrode a newer higher record: %+v", row)
+				}
+				if pick := list.pick(true); pick.Selected != nil {
+					t.Fatalf("pick=%+v", pick)
+				}
+			} else if want := tc.want; want != nil {
 				if current == nil || current.UsedPercent != want.used || !current.ResetsAt.Equal(want.reset) || len(row.Conflicts) != 0 {
 					t.Fatalf("weekly window: %+v", row)
 				}

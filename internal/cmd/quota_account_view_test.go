@@ -736,8 +736,9 @@ func TestListingRefreshesStaleClaudeStatuslineWithBothWindows(t *testing.T) {
 		{2 * usageReadingTTL, http.StatusOK, 2, "5h 56%", true, false},
 		{2*usageReadingTTL + time.Minute, http.StatusOK, 2, "5h 56%", true, false},
 		// The provider read the five-hour period after the later reset's period
-		// would have started, so it rejects that reset.
-		{2*usageReadingTTL + 2*time.Minute, http.StatusOK, 2, "5h 56%", true, true},
+		// would have started, but the record is newer and higher, so the
+		// five-hour usage is unknown until the next provider reading.
+		{2*usageReadingTTL + 2*time.Minute, http.StatusOK, 2, "7d 35%", false, true},
 		{3 * usageReadingTTL, http.StatusOK, 3, "5h 56% · 7d 64%", false, false},
 	} {
 		now, status, partial = observed.Add(tc.elapsed), tc.status, tc.partial

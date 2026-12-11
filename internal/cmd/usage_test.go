@@ -345,7 +345,7 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 	previousWeek := weekly
 	previousWeek.ResetsAt = receivedAt.Add(-15 * time.Second)
 	laterPeriod := weekly
-	laterPeriod.UsedPercent, laterPeriod.ResetsAt = 3, weekly.ResetsAt.Add(time.Hour)
+	laterPeriod.UsedPercent, laterPeriod.ResetsAt = 50, weekly.ResetsAt.Add(time.Hour)
 
 	for _, tc := range []struct {
 		name        string

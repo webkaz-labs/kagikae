@@ -306,8 +306,10 @@ func claudeProviderReference(saved usageEntry, capturedAt, now time.Time) (usage
 // predates the new period, and the provider reading rejects it otherwise. A
 // later reset whose period has not started, and an earlier reset whose period
 // the provider's reset interrupted, are rejected. Once the provider's reset has
-// passed, every later reset is an ordinary rollover. kept excludes the
-// unconfirmed and rejected windows; rejected names the rejected window IDs.
+// passed, every later reset is an ordinary rollover. A rejection that would
+// show an older provider reading with less usage than a newer record leaves
+// the window in conflict instead. kept excludes the unconfirmed, conflicting
+// and rejected windows; rejected names the rejected window IDs.
 func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Time, localAt time.Time,
 	provider []usagelimit.Window, providerAt, now time.Time,
 ) (kept []usagelimit.Window, conflicts []usagelimit.WindowConflict, rejected []string) {
@@ -321,23 +323,32 @@ func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Tim
 			continue
 		}
 		scheduled := provider[i]
+		at := recordedAt[w.ID]
+		if at.IsZero() {
+			at = localAt
+		}
+		// A provider reading rejects a record only toward more usage: an older,
+		// lower provider reading leaves a newer, higher record's window unknown.
+		reject := func() {
+			if at.After(providerAt) && w.UsedPercent > scheduled.UsedPercent {
+				conflicts = append(conflicts, usagelimit.WindowConflict{ID: w.ID, Reason: constants.QuotaStatuslineConflict, ResetsAt: w.ResetsAt, Compared: true})
+				return
+			}
+			rejected = append(rejected, w.ID)
+		}
 		switch {
 		case w.InterruptedBy(scheduled.ResetsAt, usagelimit.ResetTolerance):
-			rejected = append(rejected, w.ID) // a period the provider's reset already ended
+			reject() // a period the provider's reset already ended
 			continue
 		case !w.ResetsLaterThan(scheduled.ResetsAt, usagelimit.ResetTolerance):
 			kept = append(kept, w)
 			continue
 		case !scheduled.InterruptedBy(w.ResetsAt, usagelimit.ResetTolerance):
-			rejected = append(rejected, w.ID) // the next period has not started yet
+			reject() // the next period has not started yet
 			continue
 		}
-		at := recordedAt[w.ID]
-		if at.IsZero() {
-			at = localAt
-		}
 		if !at.After(providerAt) || !providerAt.Before(w.ResetsAt.Add(-w.Length()-usagelimit.ResetTolerance)) {
-			rejected = append(rejected, w.ID) // the provider reading rejects the early reset
+			reject() // the provider reading rejects the early reset
 			continue
 		}
 		conflicts = append(conflicts, usagelimit.WindowConflict{
@@ -441,10 +452,21 @@ func (u *usageJSON) withCurrentStatuslineFallback(now time.Time) *usageJSON {
 }
 
 func (provider usageView) withStatusline(local usageView) usageView {
-	// A provider window kept beside an unconfirmed early reset confirmed or
-	// rejected it.
+	// A provider window kept beside an unconfirmed early reset confirms it
+	// (the same reset) or rejects it (an earlier, interrupted one); one kept
+	// beside a compared conflict is newer than the record.
 	provider.Conflicts = slices.DeleteFunc(slices.Clone(local.Conflicts), func(c usagelimit.WindowConflict) bool {
-		return c.Reason == constants.QuotaEarlyResetUnconfirmed && slices.ContainsFunc(provider.Windows, func(w usagelimit.Window) bool { return w.ID == c.ID })
+		return slices.ContainsFunc(provider.Windows, func(w usagelimit.Window) bool {
+			switch {
+			case w.ID != c.ID:
+				return false
+			case c.Compared:
+				return true
+			case c.Reason == constants.QuotaEarlyResetUnconfirmed:
+				return matchesStatuslineReset(w, c.ID, c.ResetsAt) || w.InterruptedBy(c.ResetsAt, usagelimit.ResetTolerance)
+			}
+			return false
+		})
 	})
 	provider.statuslineFallback = local.fallbackFor(provider.Windows)
 	provider.statuslineOmitted = local.statuslineOmitted
@@ -523,6 +545,10 @@ func claudeProviderWindowApplies(provider usagelimit.Window, local usageView, ve
 		}
 		if !provider.ResetsAt.After(now) || !conflict.ResetsAt.After(now) {
 			return false
+		}
+		if conflict.Compared {
+			return matchesStatuslineReset(provider, conflict.ID, conflict.ResetsAt) ||
+				responseAt.After(local.ObservedAt) && responseAt.After(local.statuslineFileAt)
 		}
 		if conflict.Reason == constants.QuotaEarlyResetUnconfirmed {
 			// A newer provider reading confirms or rejects the early reset.

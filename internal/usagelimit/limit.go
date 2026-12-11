@@ -74,6 +74,10 @@ type WindowConflict struct {
 	// reading of the period that ends at ResetsAt.
 	StaleReading *StaleReading    `json:"stale_reading,omitempty"`
 	Unconfirmed  *CallbackReading `json:"unconfirmed_reading,omitempty"`
+	// Compared marks a conflict found by comparing a record with an older
+	// provider reading rather than by the record itself; any newer provider
+	// reading settles it.
+	Compared bool `json:"-"`
 }
 
 // StaleReading is a provider reading kept for display after a newer local

@@ -116,13 +116,18 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 		callbackFiveHour int
 		// wantFiveHour is the current five-hour value.
 		wantFiveHour *float64
-		// wantSelected: the provider windows support a pick.
-		wantSelected bool
+		// wantSelected: the provider windows support a pick, whose least
+		// remaining percentage is wantPickRemaining when set.
+		wantSelected      bool
+		wantPickRemaining *float64
 		// callback replaces the callback's weekly reading (0% at the early
 		// reset); wantConflict: the weekly usage is unknown because the record
 		// is newer and higher than a provider reading it disagrees with.
 		callback     *weekly
 		wantConflict bool
+		// otherCapture saves the provider reading under another capture, which
+		// the record is never compared with.
+		otherCapture bool
 	}{
 		{
 			name: "statusline early reset stays unconfirmed", providerAt: earlyProviderAt, provider: weekly{32, earlyScheduledReset},
@@ -142,7 +147,15 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 			name:       "rejected early reset keeps the provider window beside the callback's other window",
 			providerAt: earlyNewReset.Add(-7*24*time.Hour + 5*time.Minute), provider: weekly{32, earlyScheduledReset},
 			providerFiveHour: new(float64(10)), callbackFiveHour: 40, now: earlyCallbackAt.Add(4 * time.Minute),
-			want: &weekly{32, earlyScheduledReset}, wantFiveHour: new(float64(40)), wantSelected: true,
+			want: &weekly{32, earlyScheduledReset}, wantFiveHour: new(float64(40)), wantSelected: true, wantPickRemaining: new(float64(60)),
+		},
+		{
+			// The pick uses the newer record's five-hour value, not the older,
+			// lower provider value.
+			name:       "rejected early reset picks with the newer record's other window",
+			providerAt: earlyCallbackAt.Add(-5 * time.Minute), provider: weekly{32, earlyScheduledReset},
+			providerFiveHour: new(float64(10)), callbackFiveHour: 90, now: earlyCallbackAt.Add(4 * time.Minute),
+			want: &weekly{32, earlyScheduledReset}, wantFiveHour: new(float64(90)), wantSelected: true, wantPickRemaining: new(float64(10)),
 		},
 		{
 			// A provider five-hour reading newer than the callback stays.
@@ -169,6 +182,15 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 			name: "newer higher record two seconds after the provider's reset", providerAt: earlyCallbackAt.Add(-time.Hour),
 			provider: weekly{10, earlyScheduledReset.Add(-2 * time.Second)}, callback: &weekly{40, earlyScheduledReset},
 			now: earlyCallbackAt.Add(4 * time.Minute), wantConflict: true,
+		},
+		{
+			name: "newer higher record one second after the provider's reset", providerAt: earlyCallbackAt.Add(-time.Hour),
+			provider: weekly{10, earlyScheduledReset.Add(-time.Second)}, callback: &weekly{40, earlyScheduledReset},
+			now: earlyCallbackAt.Add(4 * time.Minute), want: &weekly{40, earlyScheduledReset},
+		},
+		{
+			name: "provider reading of another capture is not compared", providerAt: earlyProviderAt, provider: weekly{32, earlyScheduledReset},
+			otherCapture: true, now: earlyCallbackAt.Add(4 * time.Minute), want: &weekly{0, earlyNewReset},
 		},
 		{
 			name: "newer higher record within the reset tolerance", providerAt: earlyCallbackAt.Add(-time.Hour),
@@ -198,6 +220,11 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 			fiveHour := tc.callbackFiveHour
 			if fiveHour == 0 {
 				fiveHour = 1
+			}
+			if tc.otherCapture {
+				cache, _ := loadUsageCache(f.app.Paths.UsageCacheFile())
+				cache.Entries[0].CapturedAt = f.acc.CapturedAt.Add(-time.Hour)
+				saveUsageCache(f.app.Paths.UsageCacheFile(), cache)
 			}
 			callback := weekly{0, earlyNewReset}
 			if tc.callback != nil {
@@ -269,8 +296,15 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 			}) {
 				t.Fatalf("five-hour window: %+v", row)
 			}
-			if pick := list.pick(true); tc.wantSelected && pick.Selected == nil {
-				t.Fatalf("the kept provider windows did not support a pick: %+v", pick.Explanations)
+			if tc.wantSelected {
+				pickList, err := f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				pick := pickList.pick(true)
+				if pick.Selected == nil || tc.wantPickRemaining != nil && (pick.MinRemainingPercent == nil || *pick.MinRemainingPercent != *tc.wantPickRemaining) {
+					t.Fatalf("pick: %+v %+v", pick.MinRemainingPercent, pick.Explanations)
+				}
 			}
 			if unconfirmed && !slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool { return w.ID == constants.UsageWindowFiveHour && w.UsedPercent == 1 }) {
 				t.Fatalf("five-hour window lost: %+v", row.Windows)
@@ -580,4 +614,28 @@ func TestClaudeListingResponseSettlesAConflict(t *testing.T) {
 type weeklyReading struct {
 	used  float64
 	reset time.Time
+}
+
+// The reference is the saved provider reading of the record's own capture;
+// listings already drop readings of another capture, and the reference does
+// not depend on that.
+func TestClaudeProviderReferenceKeepsToItsCapture(t *testing.T) {
+	captured := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	saved := usageEntry{
+		Tool: constants.ToolClaude, Account: "side", Origin: constants.UsageOriginRemote, CapturedAt: captured,
+		ObservedAt: earlyProviderAt, Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 32, ResetsAt: earlyScheduledReset}},
+	}
+	for _, tc := range []struct {
+		name     string
+		captured time.Time
+		want     bool
+	}{
+		{"same capture", captured, true},
+		{"another capture", captured.Add(time.Hour), false},
+	} {
+		view, _, _ := claudeProviderReference(saved, tc.captured, earlyCallbackAt)
+		if got := !view.empty(); got != tc.want {
+			t.Errorf("%s: reference = %v, want %v", tc.name, got, tc.want)
+		}
+	}
 }

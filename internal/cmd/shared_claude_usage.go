@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"maps"
 	"os"
 	"slices"
 	"syscall"
@@ -381,9 +382,9 @@ func withoutWindowIDs(windows []usagelimit.Window, ids []string) []usagelimit.Wi
 // rejectedEarlyResetView keeps every open provider window as the primary
 // reading when a statusline window was rejected, except a window the record
 // disputes and the provider reading does not settle; the record's other
-// windows stay beside it as before. The display takes the record's value of a
-// provider window, with its own record time, only when the record is newer
-// than providerAt (PRODUCT.md § Early provider resets).
+// windows stay beside it as before. A provider window whose record is newer
+// than providerAt takes the record's value and record time, for picks as well
+// as the display (PRODUCT.md § Early provider resets).
 func rejectedEarlyResetView(provider, local usageView, rejected []string, verified bool, providerAt, now time.Time) usageView {
 	disputed := func(id string) bool {
 		return slices.ContainsFunc(local.Conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == id })
@@ -394,7 +395,7 @@ func rejectedEarlyResetView(provider, local usageView, rejected []string, verifi
 	})
 	view = view.withStatusline(local)
 	view.claudeDisplay, view.statuslineRejected = nil, true
-	var display *usageView
+	view.Windows = slices.Clone(view.Windows)
 	for _, w := range local.Windows {
 		at := local.statuslineWindowAt[w.ID]
 		if at.IsZero() {
@@ -407,15 +408,12 @@ func rejectedEarlyResetView(provider, local usageView, rejected []string, verifi
 		if i < 0 || slices.Contains(rejected, w.ID) || !at.After(providerAt) {
 			continue
 		}
-		if display == nil {
-			copied := view
-			copied.Windows, copied.statuslineWindowAt = slices.Clone(view.Windows), map[string]time.Time{}
-			display = &copied
+		if view.statuslineWindowAt == nil {
+			view.statuslineWindowAt = map[string]time.Time{}
+		} else if view.statuslineWindowAt[w.ID].IsZero() {
+			view.statuslineWindowAt = maps.Clone(view.statuslineWindowAt)
 		}
-		display.Windows[i], display.statuslineWindowAt[w.ID] = w, at
-	}
-	if display != nil {
-		view.claudeDisplay = &claudeQuotaDisplay{reading: *display}
+		view.Windows[i], view.statuslineWindowAt[w.ID] = w, at
 	}
 	return view
 }

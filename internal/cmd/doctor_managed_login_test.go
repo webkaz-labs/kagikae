@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -22,12 +24,15 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 		name     string
 		managed  time.Duration // offset of the managed deadline; zero: no observation
 		isolated bool
+		slowRead bool // the saved login's read outlasts the probe limit
 		want     bool
 	}{
-		{"managed login valid", 25 * 24 * time.Hour, false, true},
-		{"managed deadline unknown", 0, false, true},
-		{"managed login past its deadline", -time.Hour, false, false},
-		{"isolated home reads the saved login", 25 * 24 * time.Hour, true, false},
+		{"managed login valid", 25 * 24 * time.Hour, false, false, true},
+		{"managed deadline unknown", 0, false, false, true},
+		{"managed login past its deadline", -time.Hour, false, false, false},
+		{"isolated home reads the saved login", 25 * 24 * time.Hour, true, false, false},
+		{"slow saved read, managed login past its deadline", -time.Hour, false, true, false},
+		{"slow saved read, managed login valid", 25 * 24 * time.Hour, false, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -47,7 +52,12 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			checks, _ := app.credentialHealthChecks(ctx, app.backendForTest, constants.ToolClaude)
+			be := app.backendForTest
+			if tc.slowRead {
+				app.residentProbeTimeout = 50 * time.Millisecond
+				be = slowGetBackend{Backend: be, delay: 200 * time.Millisecond}
+			}
+			checks, _ := app.credentialHealthChecks(ctx, be, constants.ToolClaude)
 			check, ok := findCheckMessage(checks, constants.CheckCredentialStale)
 			if !ok {
 				t.Fatalf("no credential_stale check: %+v", checks)
@@ -65,4 +75,15 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 			}
 		})
 	}
+}
+
+// slowGetBackend delays every read, as a Keychain prompt or a slow subprocess does.
+type slowGetBackend struct {
+	secret.Backend
+	delay time.Duration
+}
+
+func (b slowGetBackend) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	time.Sleep(b.delay)
+	return b.Backend.Get(ctx, key)
 }

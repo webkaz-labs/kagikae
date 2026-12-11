@@ -386,8 +386,15 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 	st, stErr := app.loadState()
 	active := activeOf(st, stErr)
 	accounts, err := account.List(app.Paths.AccountsDir())
-	observationCtx, cancelObservation := context.WithTimeout(ctx, app.residentProbeLimit())
-	defer cancelObservation()
+	// Stale rows wait for the managed-login check, which starts its timeout
+	// only after every saved login is read (quota list and ls do the same).
+	type staleRow struct {
+		index  int
+		acc    account.Account
+		detail message
+		now    time.Time
+	}
+	var stale []staleRow
 	if err == nil {
 		for _, acc := range accounts {
 			if toolFilter != "" && acc.Tool != toolFilter {
@@ -404,15 +411,8 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 			}
 			switch cred.State {
 			case constants.CredentialStale:
-				detail := staleCredentialDetail(info, acc.Tool, acc.Name, isActive(active, acc))
-				if stErr == nil && app.managedLaunchesUsable(ctx, observationCtx, acc, st.Synced, now) {
-					detail = msgf("%s; %s", detail, msgf("managed launches through kae run %s %s still work: they use the account's managed login", acc.Tool, acc.Name))
-				}
-				checks = append(checks, adapter.Check{
-					Tool: acc.Tool, Code: constants.CheckCredentialStale,
-					Status:  constants.StatusWarn,
-					Message: msgf("snapshot %q is stale: %s", acc.Name, detail),
-				})
+				stale = append(stale, staleRow{len(checks), acc, staleCredentialDetail(info, acc.Tool, acc.Name, isActive(active, acc)), now})
+				checks = append(checks, adapter.Check{})
 			case constants.CredentialExpiring:
 				// Ahead of the deadline, so this is the window in which a re-login is
 				// still a choice rather than an interruption — which is the whole
@@ -423,6 +423,21 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 					Message: msgf("snapshot %q %s",
 						acc.Name, expiringCredentialDetail(cred.ReloginBy, now, acc.Tool, acc.Name, isActive(active, acc))),
 				})
+			}
+		}
+	}
+	if len(stale) > 0 {
+		observationCtx, cancelObservation := context.WithTimeout(ctx, app.residentProbeLimit())
+		defer cancelObservation()
+		for _, row := range stale {
+			detail := row.detail
+			if stErr == nil && app.managedLaunchesUsable(ctx, observationCtx, row.acc, st.Synced, row.now) {
+				detail = msgf("%s; %s", detail, msgf("managed launches through kae run %s %s still work: they use the account's managed login", row.acc.Tool, row.acc.Name))
+			}
+			checks[row.index] = adapter.Check{
+				Tool: row.acc.Tool, Code: constants.CheckCredentialStale,
+				Status:  constants.StatusWarn,
+				Message: msgf("snapshot %q is stale: %s", row.acc.Name, detail),
 			}
 		}
 	}

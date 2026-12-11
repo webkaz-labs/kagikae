@@ -14,6 +14,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 // errKeychainExit36 is what keychain.CheckInteraction returns for exit 36.
@@ -207,6 +208,31 @@ func TestClaudeStatuslineWarning(t *testing.T) {
 				t.Fatalf("warning %q after %d checks, want %q after %d", got, *checks, tc.want, tc.wantCalls)
 			}
 		})
+	}
+}
+
+func TestWithStatuslineWarning(t *testing.T) {
+	for _, tc := range []struct{ summary, warning, want string }{
+		{"5h 12%", "", "5h 12%"},
+		{"", "warn", "warn"},
+		{"", "", ""},
+		{"5h 12%", "warn", "5h 12%" + usagelimit.Separator + "warn"},
+	} {
+		if got := withStatuslineWarning(tc.summary, tc.warning); got != tc.want {
+			t.Errorf("withStatuslineWarning(%q, %q) = %q, want %q", tc.summary, tc.warning, got, tc.want)
+		}
+	}
+}
+
+// Input without usage still shows the warning alone.
+func TestClaudeStatuslineWarnsWithoutUsage(t *testing.T) {
+	app := testApp(t, nil)
+	stubLoginKeychain(t, errKeychainExit36)
+	env := app.Env
+	env.GOOS = "darwin"
+	summary, err := claudeStatusline(context.Background(), app.Paths, env, []byte(`{}`), time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC))
+	if err != nil || summary != "no Keychain access in this session; run kae doctor" {
+		t.Fatalf("summary %q, err %v", summary, err)
 	}
 }
 

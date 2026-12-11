@@ -153,6 +153,9 @@ func TestDoctorPlaintextFallbackNamesOnlyTheMatchingAccount(t *testing.T) {
 				app.Env.GOOS = "linux"
 			}
 			if tc.statErr {
+				if os.Geteuid() == 0 {
+					t.Skip("root reads a mode-0 directory")
+				}
 				// An entry kae cannot stat counts as present and cannot be read.
 				dir := filepath.Dir(path)
 				if err := os.Chmod(dir, 0); err != nil {
@@ -229,6 +232,48 @@ func TestDoctorPlaintextFallbackScansEveryKeychainOnlyStore(t *testing.T) {
 	if len(got) != 2 || !strings.Contains(got[0], want[0]) || !strings.Contains(got[0], want[1]) ||
 		!strings.Contains(got[1], want[2]) || !strings.Contains(got[1], want[3]) {
 		t.Fatalf("expected the real home's and side's files, in that order: %q", got)
+	}
+}
+
+// Two files attribute against the same accounts, and each payload is read once.
+func TestDoctorPlaintextFallbackReadsEachPayloadOnce(t *testing.T) {
+	app := plaintextFallbackApp(t, nil)
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), plaintextClaudeCredential("zeta-uuid", "org-1"))
+	writeFile(t, filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, "side"), ".credentials.json"), plaintextClaudeCredential("zeta-uuid", "org-1"))
+	be, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	counting := &countingBackend{Backend: be, gets: map[string]int{}}
+	if checks := app.claudePlaintextFallbackChecks(context.Background(), counting, nil, ""); len(checks) != 2 {
+		t.Fatalf("expected two findings, got %+v", checks)
+	}
+	if len(counting.gets) == 0 {
+		t.Fatal("no payload was read")
+	}
+	for key, n := range counting.gets {
+		if n != 1 {
+			t.Errorf("%s read %d times", key, n)
+		}
+	}
+}
+
+// An unreadable account list leaves a file unattributed, never unmatched.
+func TestDoctorPlaintextFallbackWithoutTheAccountList(t *testing.T) {
+	app := plaintextFallbackApp(t, nil)
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), plaintextClaudeCredential("main-uuid", "org-1"))
+	accounts := app.Paths.AccountsDir()
+	if err := os.RemoveAll(accounts); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, accounts, "not a directory")
+	be, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks := app.claudePlaintextFallbackChecks(context.Background(), be, nil, "")
+	if len(checks) != 1 || !strings.Contains(checks[0].Message.Error(), "kae cannot attribute it to an account") {
+		t.Fatalf("expected one unattributed finding, got %+v", checks)
 	}
 }
 

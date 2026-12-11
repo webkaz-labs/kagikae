@@ -922,6 +922,10 @@ when reviewing an account choice. Keep unknown windows out of available
 capacity. Use the [read-only launch diagnostic](CLI.md#claude-statusline-input)
 to inspect the local account match or missing evidence. Herdr account labels
 still require evidence that binds a login to the selected running session.
+The 2026-12-11 case of a Claude process started after the selection still
+answering as `main` has no identified cause yet. Without a verified provider
+window that is still open, such a callback can still be attributed to the
+selected account.
 
 ### Required — automatic quota credential acquisition
 

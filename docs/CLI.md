@@ -5041,7 +5041,8 @@ preserves the previous record.
 An ordinary Claude process launched or still running during a temporary shared
 `run -s` keeps its windows local to the terminal: a running Claude can take up
 the stored login (§ Session adoption after a switch) and keep answering with the
-temporary login after the store is restored.
+temporary login after the store is restored. Such a process records nothing for
+any account until Claude is started again; its status line keeps displaying.
 Before writing, the command compares each window's reset time with the
 account's verified provider response for the same capture. When that response
 still has the window open and the callback names a reset more than one second
@@ -5138,7 +5139,8 @@ They do not enter the quota history or seed predictions.
 
 Run `kae statusline claude --diagnose` from the same Claude callback or launch
 scope to see the local attribution decision without reading stdin, requesting
-quota, or saving a record. An ordinary terminal without a Claude ancestor
+quota, or saving a record. Because it reads no stdin, it does not include the
+comparison with the provider's reset times. An ordinary terminal without a Claude ancestor
 cannot verify a direct shared launch. A managed account store or temporary
 shared launch uses the inherited scope. A match checks the saved account
 against the local login record. The report applies only to the caller's scope.
@@ -5163,7 +5165,7 @@ exits 0 with `ok: true` even when the evidence is unavailable.
 | `unavailable` | `authentication_override` | A known authentication override is set |
 | `unavailable` | `unmanaged_credential_store` | The inherited credential directory cannot name a managed account |
 | `unavailable` | `shared_selection_unavailable` | The selection for the shared scope is missing, changed, or cannot be read under its existing lock |
-| `unavailable` | `launch_start_unverified` | The calling Claude process cannot be shown to have started under that selection |
+| `unavailable` | `launch_start_unverified` | The calling Claude process cannot be shown to have started under that selection, or was running during a later temporary `run -s` |
 | `unavailable` | `saved_identity_unavailable` | The account or its saved identity cannot be read |
 | `unavailable` | `local_identity_unavailable` | The local login record cannot be read |
 | `unavailable` | `identity_mismatch` | The local and saved login records disagree |

@@ -7957,8 +7957,11 @@ stopped without starting Claude. In a pane of a terminal server started from a
 desktop terminal and reached over the same mosh connection, the check returned
 exit 0 and the same command started Claude, although `launchctl managername`
 reported `Background` there. The Keychain answer, not the session manager
-name, decided the result. The statusline warning was not observed, because
-it needs a Claude process started without kae under an unusable Keychain.
+name, decided the result. The statusline warning did not appear in that
+Claude, because the operator's custom statusline script called
+`kae statusline claude` only when rate limits were present and discarded its
+output. Run by hand while the plaintext file existed, the command printed its
+plaintext warning.
 
 ## Real-Machine Acceptance (release only)
 

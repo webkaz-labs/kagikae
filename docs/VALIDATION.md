@@ -125,11 +125,16 @@ responses. Installed App Server compatibility requires separate acceptance.
 
 The `internal/cmd` package's `TestMain` is a process boundary as well as a test
 entrypoint. It refuses a `TMPDIR` or `GOTMPDIR` inside a Git worktree before tests can append to that
-repository's common exclude file, and it installs fail-loud defaults for every
-runner seam so an unstubbed credential command cannot fall through to the machine.
+repository's common exclude file, installs fail-loud defaults for every
+runner seam so an unstubbed credential command cannot fall through to the machine,
+and points `HOME` at a process-wide temporary directory while unsetting every XDG
+root, so each root derives from that `HOME` and a test that sets only some
+variables cannot reach the operator's real state. A re-executed test binary that
+carries its own fixture `HOME` keeps its environment unless any of those
+variables points under the account's real home.
 `TestTMPDIRGuardRejectsAWorktreeBeforeTestsRun` and
-`TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads` keep those two
-properties, including redaction of credential-bearing diagnostics.
+`TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads` keep the first
+two properties, including redaction of credential-bearing diagnostics.
 
 ### Output language in tests
 
@@ -275,7 +280,7 @@ platform.
   and the adapters rely on each test stubbing the runner, and some codex tests inject
   `GOOS: "darwin"`: a missed stub there finds no `security` on Linux but reaches the
   real one on macOS. `TestAppTerminalSeam` calls `newApp("")`, which resolves the
-  real home and reads its config file without writing. The macOS job therefore puts
+  home that `TestMain` isolated and reads its config file without writing. The macOS job therefore puts
   a recording `security` shim first on `PATH`, checks before the tests that it
   resolves, refuses and records, and fails after the tests if anything invoked it.
   The log path is written into the shim, so a subprocess started with an emptied

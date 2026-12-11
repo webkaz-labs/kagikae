@@ -708,6 +708,10 @@ kae が切り替えるのはキーチェーン項目と `/oauthAccount` だけ�
 アカウントで動くことがあります。実ホームの既定の保存先と登録済みの各アカウントの認証ストアについて、`kae doctor` は（固定したディレクトリの中で実行した場合も）このファイルを `plaintext_fallback` として、
 登録済みのどのアカウントと一致するか（一致・不一致・判定不能）だけを示します。
 kae はこのファイルを自動では消しません。
+macOS でキーチェーンに認証を置いている場合、`kae use claude` は切り替えの前に、実ホームの
+`~/.claude` と切り替え先のアカウントの認証ストアにこのファイルがあるかを標準エラーに警告します
+（`--dry-run` と `--json` の `warnings` にも出ます。mise の `--auto` のフックでは出しません）。
+中身は読まず、終了コードも変わりません。
 
 macOS でキーチェーンに認証を置いている場合、kae から Claude を起動するとき
 （`kae run claude` の各方式、管理ログインの起動、`kae mise shared-login` の
@@ -716,8 +720,10 @@ macOS でキーチェーンに認証を置いている場合、kae から Claude
 `kae relogin claude <account> --scope shared-config` の管理ログインは、この端末から
 ログインキーチェーンを使わないため、確かめません。
 使えない場合（ssh や mosh から起動したセッションなど）は起動せず、理由
-`keychain_unavailable` で終了コード 10 を返します。macOS のログインセッションの端末から
-起動し直してください。`kae statusline claude` も、平文の認証ファイルがあるときや
+`keychain_unavailable` で終了コード 10 を返します。macOS のログインセッションの端末
+（デスクトップで起動した terminal server の中の端末など）から起動し直してください。
+あわせて、`kae mise shared-login` のエイリアスを通して `claude` を起動すると、
+起動のたびにこの確認を通ります。`kae statusline claude` も、平文の認証ファイルがあるときや
 キーチェーンを使えないときに、Claude の画面のステータスラインに短い警告を表示します。
 独自の statusline スクリプトから警告だけを表示するには、同じ入力で
 `kae statusline claude --warning-only` を実行します。記録は通常と同じで、警告がなければ何も出力しません。

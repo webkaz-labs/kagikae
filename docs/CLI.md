@@ -271,7 +271,15 @@ matches.
   `--quiet` (which suppresses the success report, never a warning), and a switch of
   several tools closes with one roll-up line naming those that need a re-login. The
   exit code stays `0` — the switch itself succeeded. The same warnings also ride in
-  each result's `warnings` array for `--json`. Only `kae use` / bare `use`
+  each result's `warnings` array for `--json`. A Claude switch on macOS under the
+  Keychain driver also warns when a plaintext `.credentials.json` exists in the real
+  home's `~/.claude` or the target account's credential store: Claude started
+  without Keychain access runs on that file, not on the account the switch selects
+  (§ Recovery guidance, **Plaintext Claude credential**). The check is the existence
+  test of `plaintext_fallback` (§ `kae doctor --json`): a stat that reads no content
+  and starts no process, with one warning per file naming its path and never a token,
+  id or email. A dry-run reports it too. The `--auto` hook form leaves it out, since
+  it would repeat at every directory change; kae does not remove or move the file. Only `kae use` / bare `use`
   recapture *the real store*; `use -i` / `pin` / `run -i` write kae-owned isolation
   dirs and never touch it — but they do write the account snapshot when they harvest
   a newer credential out of a directory's own store (§ kae pin).
@@ -595,7 +603,9 @@ session cannot use the Keychain — one started from ssh or mosh, for example �
 and Claude would run on a plaintext fallback instead
 ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution). Kae then starts
 nothing and exits `10` with reason `keychain_unavailable`, asking for a
-terminal in the macOS login session. Any other failure of the check, a timeout
+terminal in the macOS login session, such as one inside a terminal server started
+from the desktop, and for launching Claude through a `kae mise shared-login`
+alias, which makes every ordinary `claude` pass this check first. Any other failure of the check, a timeout
 included, is reported on stderr and the launch proceeds: it does not prove the
 Keychain unusable. Such a failure is kept for this session as long as the
 statusline's answer (§ Claude statusline input), so a launch within that time
@@ -1086,7 +1096,7 @@ a `reason` token. The existing exit code retains its class.
 | `launch_environment_mismatch` | The active app-server and requested launch have different effective environments. For terminal-local launches, the message lists the changed variable names when the comparison can establish them. |
 | `codex_shared_refresh_conflict` | Exit `3`. The expired shared-config login has the captured refresh token, and the global file has a newer login for the same user and workspace with a different refresh token. Renew the shared-config login. |
 | `codex_shared_login_required` | Exit `3`. A managed login is missing or expired without a refresh token. |
-| `keychain_unavailable` | Exit `10`. A Claude launch on macOS found that this session cannot use the login Keychain (§ kae run Semantics). |
+| `keychain_unavailable` | Exit `10`. A Claude launch on macOS found that this session cannot use the login Keychain (§ kae run Semantics). The message points to a terminal in the macOS login session and to the `kae mise shared-login` alias. |
 | `lock_busy` | A Codex shared-config launch exits `4` (`lock_busy`) without a more specific reason, such as when an account, setup, or lifecycle lock is busy or a previous server's cleanup is pending. |
 
 ## kae uninstall Semantics

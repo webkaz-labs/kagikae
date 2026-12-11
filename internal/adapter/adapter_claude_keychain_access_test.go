@@ -4,7 +4,6 @@ package adapter_test
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -49,8 +48,8 @@ func TestClaudeDoctorNamesAKeychainWithoutUserInteraction(t *testing.T) {
 		}
 		msg := check.Message.Error()
 		if check.Status != constants.StatusWarn || !strings.Contains(msg, "exit 36") ||
-			!strings.Contains(msg, filepath.Join(env.Home, ".claude", ".credentials.json")) {
-			t.Fatalf("keychain_interaction should be a warning naming exit 36 and the fallback path: %+v", check)
+			!strings.Contains(msg, "~/.claude/.credentials.json") || strings.Contains(msg, env.Home) {
+			t.Fatalf("keychain_interaction should be a warning naming exit 36 and the fallback path as ~/...: %+v", check)
 		}
 	}
 }

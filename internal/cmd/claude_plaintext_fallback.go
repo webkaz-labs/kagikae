@@ -15,12 +15,14 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
-// claudePlaintextFallbackChecks reports a plaintext Claude credential in a
-// Keychain-only store (claudeKeychainOnlyStore) on macOS under the Keychain
-// driver (docs/CLI.md § `kae doctor --json`). The message carries the path and
-// the names of the registered accounts the file's account matches, never a token,
-// id or email. A nil backend, or one that fails a read, leaves the file
-// unattributed. kae does not remove the file.
+// claudePlaintextFallbackChecks reports each plaintext Claude credential in a
+// store kae keeps in the Keychain alone — the real home's ~/.claude and every
+// registered account's credential store, wherever doctor runs — on macOS under
+// the Keychain driver (docs/CLI.md § `kae doctor --json`). It stats those paths
+// and starts no process. The message carries the path and the names of the
+// registered accounts the file's account matches, never a token, id or email.
+// An unavailable backend (be nil or beErr set), or one that fails a read, leaves
+// the file unattributed. kae does not remove the file.
 func (app *App) claudePlaintextFallbackChecks(ctx context.Context, be secret.Backend, beErr error, toolFilter string) []adapter.Check {
 	if toolFilter != "" && toolFilter != constants.ToolClaude || !slices.Contains(app.enabledTools(), constants.ToolClaude) {
 		return nil
@@ -28,35 +30,76 @@ func (app *App) claudePlaintextFallbackChecks(ctx context.Context, be secret.Bac
 	if beErr != nil {
 		be = nil
 	}
-	path, present := claude.PlaintextFallback(app.Env)
-	if !present || !claudeKeychainOnlyStore(app.Paths, app.Env.Home, path) {
-		return nil
+	if be != nil {
+		// One pass reads each account's payloads once for every file, a failed
+		// read included, so a refused Keychain is not asked again per file.
+		ctx = secret.WithReadAttemptCache(ctx)
+		be = secret.Cached(be)
 	}
-	tail := l10n.Msgf("kae cannot attribute it to an account")
-	if fileAccount, attributed := claude.ReadPlaintextAttribution(path); attributed {
-		if matches, complete := app.claudeAccountsOwning(ctx, be, fileAccount); len(matches) > 0 {
-			tail = l10n.Msgf("it matches registered account %s", l10n.List(matches))
-		} else if complete {
-			tail = l10n.Msgf("it matches no registered account")
+	accounts, listErr := account.List(app.Paths.AccountsDir())
+	var claudeAccounts []account.Account
+	stores := []string{""}
+	for _, acc := range accounts {
+		if acc.Tool == constants.ToolClaude {
+			claudeAccounts = append(claudeAccounts, acc)
+			stores = append(stores, app.Paths.CredStoreDir(constants.ToolClaude, acc.Name))
 		}
 	}
-	return []adapter.Check{{
-		Tool: constants.ToolClaude, Code: constants.CheckPlaintextFallback, Status: constants.StatusWarn,
-		Message: l10n.Msgf("a plaintext Claude credential is at %s while the Keychain is the primary store;"+
-			" Claude started without Keychain access runs on it; %s", app.displayPath(path), l10n.Unstopped(tail)),
-	}}
+	checks := []adapter.Check{}
+	seen := map[string]bool{}
+	for _, store := range stores {
+		path, present := claude.PlaintextFallback(claudeCredentialStoreEnv(app.Env, store))
+		if !present || seen[path] || !claudeKeychainOnlyStore(app.Paths, app.Env.Home, path) {
+			continue
+		}
+		seen[path] = true
+		tail := l10n.Msgf("kae cannot attribute it to an account")
+		if fileAccount, attributed := claude.ReadPlaintextAttribution(path); attributed && listErr == nil {
+			if matches, complete := claudeAccountsOwning(ctx, be, claudeAccounts, fileAccount); len(matches) > 0 {
+				tail = l10n.Msgf("it matches registered account %s", l10n.List(matches))
+			} else if complete {
+				tail = l10n.Msgf("it matches no registered account")
+			}
+		}
+		checks = append(checks, adapter.Check{
+			Tool: constants.ToolClaude, Code: constants.CheckPlaintextFallback, Status: constants.StatusWarn,
+			Message: l10n.Msgf("a plaintext Claude credential is at %s while the Keychain is the primary store;"+
+				" Claude started without Keychain access runs on it; %s", app.displayPath(path), l10n.Unstopped(tail)),
+		})
+	}
+	return checks
 }
 
-// claudeAccountsOwning names the registered Claude accounts whose recorded
+// claudeCredentialStoreEnv is env with Claude's credential base dir set to store
+// alone, or left to the real home's default when store is empty.
+func claudeCredentialStoreEnv(env adapter.Env, store string) adapter.Env {
+	keys := map[string]string{isolationEnvVar(constants.ToolClaude): "", credentialEnvVar(constants.ToolClaude): store}
+	getenv, lookup := env.Getenv, env.LookupEnv
+	env.Getenv = func(key string) string {
+		if value, ok := keys[key]; ok {
+			return value
+		}
+		return getenv(key)
+	}
+	env.LookupEnv = func(key string) (string, bool) {
+		if value, ok := keys[key]; ok {
+			return value, value != ""
+		}
+		if lookup == nil {
+			value := getenv(key)
+			return value, value != ""
+		}
+		return lookup(key)
+	}
+	return env
+}
+
+// claudeAccountsOwning names the registered Claude accounts in accounts whose recorded
 // identity, or saved credential, carries the file account's provider user and
 // organization. complete is false when a payload could not be read, since an
 // unread account may be the owner: "no match" then would be a guess.
-func (app *App) claudeAccountsOwning(ctx context.Context, be secret.Backend, fileAccount claude.OAuthCredentialAttribution) (names []string, complete bool) {
+func claudeAccountsOwning(ctx context.Context, be secret.Backend, accounts []account.Account, fileAccount claude.OAuthCredentialAttribution) (names []string, complete bool) {
 	if be == nil {
-		return nil, false
-	}
-	accounts, err := account.List(app.Paths.AccountsDir())
-	if err != nil {
 		return nil, false
 	}
 	complete = true
@@ -74,9 +117,6 @@ func (app *App) claudeAccountsOwning(ctx context.Context, be secret.Backend, fil
 		return data
 	}
 	for _, acc := range accounts {
-		if acc.Tool != constants.ToolClaude {
-			continue
-		}
 		identity := claude.ParseOAuthAccountIdentity(read(acc, claude.OAuthIdentityArtifact))
 		if identity.User == fileAccount.User && (identity.Organization == "" || identity.Organization == fileAccount.Organization) {
 			names = append(names, acc.Name)

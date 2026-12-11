@@ -202,6 +202,36 @@ func TestDoctorPlaintextFallbackNamesOnlyTheMatchingAccount(t *testing.T) {
 	}
 }
 
+// Doctor run from a bound directory still finds the real home's fallback and
+// every registered account's store, each as its own finding, and nothing in a
+// store outside kae's layout.
+func TestDoctorPlaintextFallbackScansEveryKeychainOnlyStore(t *testing.T) {
+	app := plaintextFallbackApp(t, nil)
+	mainStore := app.Paths.CredStoreDir(constants.ToolClaude, "main")
+	app.Env.Getenv = envWith(envWith(app.Env.Getenv, "CLAUDE_CONFIG_DIR", filepath.Join(app.Env.Home, "pinned", "config")),
+		"CLAUDE_SECURESTORAGE_CONFIG_DIR", mainStore)
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), plaintextClaudeCredential("main-uuid", "org-1"))
+	writeFile(t, filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, "side"), ".credentials.json"), plaintextClaudeCredential("side-uuid", "org-1"))
+	writeFile(t, filepath.Join(app.Env.Home, "external-store", ".credentials.json"), plaintextClaudeCredential("main-uuid", "org-1"))
+	be, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks := app.claudePlaintextFallbackChecks(context.Background(), be, nil, "")
+	var got []string
+	for _, check := range checks {
+		got = append(got, check.Message.Error())
+	}
+	want := []string{
+		"~/.claude/.credentials.json", "registered account main",
+		app.displayPath(filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, "side"), ".credentials.json")), "registered account side",
+	}
+	if len(got) != 2 || !strings.Contains(got[0], want[0]) || !strings.Contains(got[0], want[1]) ||
+		!strings.Contains(got[1], want[2]) || !strings.Contains(got[1], want[3]) {
+		t.Fatalf("expected the real home's and side's files, in that order: %q", got)
+	}
+}
+
 // The full report carries the warning without changing its verdict, and the JSON
 // encoding carries no secret either.
 func TestDoctorPlaintextFallbackLeavesTheVerdict(t *testing.T) {

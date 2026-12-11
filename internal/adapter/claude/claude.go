@@ -746,7 +746,7 @@ func (c Claude) Doctor(ctx context.Context, env adapter.Env) []adapter.Check {
 				Tool: tool, Code: constants.CheckKeychainInteraction, Status: constants.StatusWarn,
 				Message: l10n.Msgf("the login Keychain refused access without user interaction (security exit 36):"+
 					" this process is outside the macOS login session, for example under ssh or mosh,"+
-					" so a Claude started from it cannot read the Keychain either and uses %s instead", credentialsPath(env)),
+					" so a Claude started from it cannot read the Keychain either and uses %s instead", adapter.DisplayPath(env.Home, credentialsPath(env))),
 			})
 		}
 	case info.AuthPresent:

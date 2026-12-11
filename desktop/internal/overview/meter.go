@@ -109,30 +109,32 @@ func (update quotaUpdate) text() string {
 	return update.reason + " · " + update.recordingTime
 }
 
-// quotaReasonShown reports whether the row carries a reason from quotaReasons
-// whose rule has the given state and display. Only a saved access token
-// expiry on an incomplete Claude reading is shown; a complete one falls
-// through to the generic rows.
-func (a *App) quotaReasonShown(row Account, state string, now time.Time) bool {
+// quotaReasonUpdate is the indicator and text of the row's reason when its
+// rule has the given state. An unavailable reason also needs an unavailable
+// row; a request_failed reason does not look at the row state. A saved
+// access token expiry shows only on an incomplete reading.
+func (a *App) quotaReasonUpdate(row Account, state string, now time.Time) (quotaUpdate, bool) {
 	rule, known := quotaReasons[row.UnavailableReason]
-	if !known || rule.icon == "" || rule.state != state || row.QuotaState != state && state == "unavailable" {
-		return false
+	if !known || rule.state != state || (state == "unavailable" && row.QuotaState != state) ||
+		row.UnavailableReason == quotaSavedAccessExpired && !a.claudeQuotaIncomplete(row, now) {
+		return quotaUpdate{}, false
 	}
-	return row.UnavailableReason != quotaSavedAccessExpired || a.claudeQuotaIncomplete(row, now)
-}
-
-func (a *App) quotaReasonUpdate(reason string) quotaUpdate {
-	rule := quotaReasons[reason]
 	key := rule.textKey
 	if key == "" {
-		key = "quotaReason_" + reason
+		key = "quotaReason_" + row.UnavailableReason
 	}
-	return quotaUpdate{icon: rule.icon, reason: a.text(key)}
+	return quotaUpdate{icon: rule.icon, reason: a.text(key)}, true
 }
 
 // Snapshot publication and client response times describe different events,
 // especially when a collector replays a cache.
 func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
+	var reasonShown quotaUpdate
+	reasonUpdate := func(state string) bool {
+		var ok bool
+		reasonShown, ok = a.quotaReasonUpdate(row, state, now)
+		return ok
+	}
 	if !a.live {
 		return quotaUpdate{}
 	}
@@ -154,12 +156,12 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 		return update
 	case a.awaitingWatchQuota(row):
 		update = quotaUpdate{icon: "refresh", reason: a.text("quotaRowAwaitingWatch")}
-	case providerWatch && a.quotaReasonShown(row, "unavailable", now):
-		update = a.quotaReasonUpdate(row.UnavailableReason)
+	case providerWatch && reasonUpdate("unavailable"):
+		update = reasonShown
 	case row.QuotaState == "pending" && !a.failed && !a.loading && (a.collectionState == "starting" || a.collectionState == "collecting"):
 		update = quotaUpdate{icon: "refresh", reason: a.text("quotaRowPending")}
-	case providerWatch && a.quotaReasonShown(row, "request_failed", now):
-		update = a.quotaReasonUpdate(row.UnavailableReason)
+	case providerWatch && reasonUpdate("request_failed"):
+		update = reasonShown
 	case row.QuotaState == "request_failed":
 		update = quotaUpdate{icon: "warning", reason: a.text("quotaRowFailed")}
 	case providerWatch && row.QuotaState == "credential_changed":

@@ -1861,7 +1861,6 @@ type quotaCaptureExpiry interface {
 }
 
 // prepareQuotaProbe reads the capture and defers the live read to the caller.
-
 func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backend, acc account.Account, st *state.State, now func() time.Time, baseline bool) quotaProbe {
 	shared := c.sharedCodexAccount != ""
 	if shared && (!c.watchesAccount(acc) || !quotaSharedSelected(st, acc.Name)) {

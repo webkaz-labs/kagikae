@@ -22,7 +22,8 @@ func TestClaudePlaintextMovedNotice(t *testing.T) {
 	}{
 		{"absent from an older CLI", "", nil},
 		{"moved", "[" + moved(path, id) + "]", []string{id}},
-		{"other outcomes", `[{"path":"` + path + `","outcome":"kept_newer","accounts":["main"]},{"path":"` + path + `","outcome":"failed"}]`, nil},
+		{"other outcomes", `[{"path":"` + path + `","outcome":"changed","preservation_id":"` + id + `"},{"path":"` + path + `","outcome":"kept_newer","accounts":["main"]}]`, nil},
+		{"another file name dropped", "[" + moved("/fixture-home/.claude/.credentials.json.kae-"+id, id) + "]", nil},
 		{"a relative path dropped", "[" + moved(".claude/.credentials.json", id) + "," + moved(other, otherID) + "]", []string{otherID}},
 		{"a malformed record ID dropped", "[" + moved(path, "../"+id) + "]", nil},
 		{"a repeated path dropped", "[" + moved(path, id) + "," + moved(path, otherID) + "]", []string{id}},

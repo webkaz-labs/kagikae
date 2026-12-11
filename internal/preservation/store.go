@@ -207,6 +207,7 @@ func secretRef(id string) string { return secret.NSPreservation + "/" + id + "/p
 
 // Digest is the digest a record keeps of its payload.
 func Digest(data []byte) string { v := sha256.Sum256(data); return hex.EncodeToString(v[:]) }
+
 func (s Store) payload(ctx context.Context, r Record) ([]byte, error) {
 	if s.Backend == nil {
 		return nil, errors.New("preservation secret backend is required")

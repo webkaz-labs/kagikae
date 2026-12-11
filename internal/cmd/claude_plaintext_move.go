@@ -110,9 +110,9 @@ func (app *App) moveClaudePlaintextFallbacks(ctx context.Context, keychainUsable
 		// Without state a restored file cannot be told apart.
 		return nil
 	}
-	app.forgetAbsentClaudePlaintext(st)
 	candidates := claudeKeychainOnlyPaths(app, accounts, accountToolName)
-	results := app.removeClaudePlaintextLeftovers(candidates)
+	leftovers := claudePlaintextLeftovers(candidates)
+	var results []claudePlaintextResult
 	// Before any lock, the cheap conditions: what is at the path, a recent
 	// decision about that same file, and whether it is still in use. The checks
 	// under the lock decide; these only spare it.
@@ -131,7 +131,13 @@ func (app *App) moveClaudePlaintextFallbacks(ctx context.Context, keychainUsable
 		}
 		due = append(due, path)
 	}
-	if len(due) == 0 || !keychainUsable(ctx) {
+	if len(due) == 0 && len(leftovers) == 0 || !keychainUsable(ctx) {
+		return results
+	}
+	// Past the check, as a launch: cleanup of state and renamed files too.
+	app.forgetAbsentClaudePlaintext(st)
+	results = append(app.removeClaudePlaintextLeftovers(leftovers), results...)
+	if len(due) == 0 {
 		return results
 	}
 	be, err := app.secretBackend()
@@ -278,25 +284,40 @@ func restoreClaudePlaintextAside(aside, path string, preserved bool) {
 	_ = patch.SyncDir(filepath.Dir(path))
 }
 
+// claudePlaintextReported holds the outcomes a launch warns about and a watch
+// reports, with the JSON token (docs/CLI.md § Watch plaintext moves) and the
+// warning. A file a condition left in place has none. Each warning names a
+// path, a record ID or account names, never a token, id or email.
+var claudePlaintextReported = map[claudePlaintextOutcome]struct {
+	token string
+	warn  func(path string, r claudePlaintextResult)
+}{
+	claudePlaintextMoved: {constants.ClaudePlaintextMoveMoved, func(path string, r claudePlaintextResult) {
+		warnf("moved the plaintext Claude credential at %s into preservation %s; Claude with Keychain access does not read it; to put it back, run: kae preservation restore %s", path, r.id, r.id)
+	}},
+	claudePlaintextKeptNewer: {constants.ClaudePlaintextMoveKeptNewer, func(path string, r claudePlaintextResult) {
+		warnf("the plaintext Claude credential at %s holds a login of %s newer than kae's snapshot; kae keeps the file until it can import that login; see docs/CLI.md Recovery guidance", path, l10n.List(r.accounts))
+	}},
+	claudePlaintextChanged: {constants.ClaudePlaintextMoveChanged, func(path string, r claudePlaintextResult) {
+		warnf("the plaintext Claude credential at %s changed while kae was moving it, so kae left it in place; preservation %s keeps the copy kae read", path, r.id)
+	}},
+	claudePlaintextRenewing: {constants.ClaudePlaintextMoveRenewing, func(path string, r claudePlaintextResult) {
+		warnf("Claude started renewing the plaintext credential at %s while kae was moving it, so kae left it in place; preservation %s keeps the copy kae read", path, r.id)
+	}},
+	claudePlaintextFailed: {constants.ClaudePlaintextMoveFailed, func(path string, _ claudePlaintextResult) {
+		warnf("kae could not move the plaintext Claude credential at %s, so it is left in place", path)
+	}},
+	claudePlaintextLeftoverKept: {constants.ClaudePlaintextMoveLeftoverKept, func(path string, _ claudePlaintextResult) {
+		warnf("a plaintext Claude credential kae was moving is still at %s; compare it with kae preservation list before removing it", path)
+	}},
+}
+
 // reportClaudePlaintextMoves warns once per moved file and on every launch
-// that keeps a newer login. Each line names a path, a record ID or account
-// names, never a token, id or email.
+// that keeps a newer login.
 func (app *App) reportClaudePlaintextMoves(results []claudePlaintextResult) {
 	for _, r := range results {
-		path := app.displayPath(r.path)
-		switch r.outcome {
-		case claudePlaintextMoved:
-			warnf("moved the plaintext Claude credential at %s into preservation %s; Claude with Keychain access does not read it; to put it back, run: kae preservation restore %s", path, r.id, r.id)
-		case claudePlaintextKeptNewer:
-			warnf("the plaintext Claude credential at %s holds a login of %s newer than kae's snapshot; kae keeps the file until it can import that login; see docs/CLI.md Recovery guidance", path, l10n.List(r.accounts))
-		case claudePlaintextChanged:
-			warnf("the plaintext Claude credential at %s changed while kae was moving it, so kae left it in place; preservation %s keeps the copy kae read", path, r.id)
-		case claudePlaintextRenewing:
-			warnf("Claude started renewing the plaintext credential at %s while kae was moving it, so kae left it in place; preservation %s keeps the copy kae read", path, r.id)
-		case claudePlaintextFailed:
-			warnf("kae could not move the plaintext Claude credential at %s, so it is left in place", path)
-		case claudePlaintextLeftoverKept:
-			warnf("a plaintext Claude credential kae was moving is still at %s; compare it with kae preservation list before removing it", path)
+		if reported, ok := claudePlaintextReported[r.outcome]; ok {
+			reported.warn(app.displayPath(r.path), r)
 		}
 	}
 }

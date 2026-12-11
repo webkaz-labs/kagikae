@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
@@ -16,24 +17,13 @@ type claudePlaintextMove struct {
 	Accounts       []string `json:"accounts,omitempty"`
 }
 
-// claudePlaintextMoveOutcomes holds the outcomes a launch warns about; a file
-// a condition left in place has none.
-var claudePlaintextMoveOutcomes = map[claudePlaintextOutcome]string{
-	claudePlaintextMoved:        constants.ClaudePlaintextMoveMoved,
-	claudePlaintextKeptNewer:    constants.ClaudePlaintextMoveKeptNewer,
-	claudePlaintextChanged:      constants.ClaudePlaintextMoveChanged,
-	claudePlaintextRenewing:     constants.ClaudePlaintextMoveRenewing,
-	claudePlaintextFailed:       constants.ClaudePlaintextMoveFailed,
-	claudePlaintextLeftoverKept: constants.ClaudePlaintextMoveLeftoverKept,
-}
-
 // watchClaudePlaintextMoves is the move a launch makes, run by a quota watch
 // tick with its own Keychain check, as the entries the snapshot reports.
 func (app *App) watchClaudePlaintextMoves(ctx context.Context) []claudePlaintextMove {
 	var moves []claudePlaintextMove
 	for _, r := range app.moveClaudePlaintextFallbacks(ctx, app.claudeKeychainUsableNow) {
-		if outcome, ok := claudePlaintextMoveOutcomes[r.outcome]; ok {
-			moves = append(moves, claudePlaintextMove{Path: r.path, Outcome: outcome, PreservationID: r.id, Accounts: r.accounts})
+		if reported, ok := claudePlaintextReported[r.outcome]; ok {
+			moves = append(moves, claudePlaintextMove{Path: r.path, Outcome: reported.token, PreservationID: r.id, Accounts: r.accounts})
 		}
 	}
 	return moves
@@ -42,7 +32,21 @@ func (app *App) watchClaudePlaintextMoves(ctx context.Context) []claudePlaintext
 // claudeKeychainUsableNow runs the launch's Keychain check without its cache
 // and keeps the answer for the statusline: a cached answer never leads to a move.
 func (app *App) claudeKeychainUsableNow(ctx context.Context) bool {
-	answer, _ := probeClaudeKeychain(ctx)
-	storeClaudeKeychainAccess(app.Paths, app.Env, answer, app.Now())
+	answer, _ := probeAndStoreClaudeKeychain(ctx, app.Paths, app.Env, app.Now())
 	return answer == claudeKeychainUsable
+}
+
+// recordClaudePlaintextMoves sets the entries on a collected snapshot and
+// leaves each moved file out of its claude_plaintext_fallback.
+func (s *quotaSnapshot) recordClaudePlaintextMoves(moves []claudePlaintextMove) {
+	s.ClaudePlaintextMoves = moves
+	if s.ClaudePlaintextFallback == nil {
+		return
+	}
+	remaining := slices.DeleteFunc(slices.Clone(*s.ClaudePlaintextFallback), func(path string) bool {
+		return slices.ContainsFunc(moves, func(m claudePlaintextMove) bool {
+			return m.Outcome == constants.ClaudePlaintextMoveMoved && m.Path == path
+		})
+	})
+	s.ClaudePlaintextFallback = &remaining
 }

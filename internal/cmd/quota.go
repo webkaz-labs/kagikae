@@ -278,11 +278,6 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 				return writeBaseline(baseline)
 			}
 		}
-		// The move runs before the inventory lists claude_plaintext_fallback.
-		var plaintextMoves []claudePlaintextMove
-		if movePlaintext && !gapsOnly {
-			plaintextMoves = app.watchClaudePlaintextMoves(ctx)
-		}
 		var commitClaudeCache func()
 		report, samples, err := collector.collectUsageWithAcquisition(ctx, mode.includeLocalUsage, gapsOnly, publish, acquisition, func(commit func()) {
 			commitClaudeCache = commit
@@ -332,8 +327,12 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 		if timer != nil && !gapsOnly {
 			timer.Reset(time.Until(collector.scheduleFrom.Add(usageReadingTTL)))
 		}
+		// The move runs once nothing left can fail the tick, so a moved file is
+		// reported in the snapshot this tick prints.
+		if movePlaintext && !gapsOnly && ctx.Err() == nil {
+			report.recordClaudePlaintextMoves(app.watchClaudePlaintextMoves(ctx))
+		}
 		display.apply(&report, history.Samples, true)
-		report.ClaudePlaintextMoves = plaintextMoves
 		if collector.reportClaudeDeadline && !gapsOnly {
 			now := app.Now().UTC()
 			timing := app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"

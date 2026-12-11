@@ -12,13 +12,16 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/preservation"
 )
 
-// removeClaudePlaintextLeftovers deletes each renamed file an interrupted move
-// left beside a candidate path once its bytes match the ready record its name
-// carries, and reports the others.
-func (app *App) removeClaudePlaintextLeftovers(candidates []string) []claudePlaintextResult {
-	var results []claudePlaintextResult
-	var records []preservation.Record
-	listed := false
+// claudePlaintextLeftover is a renamed file an interrupted move left beside
+// path, with the record ID its name carries.
+type claudePlaintextLeftover struct {
+	path, aside, id string
+}
+
+// claudePlaintextLeftovers lists the renamed files beside the candidate paths.
+// It reads directories only.
+func claudePlaintextLeftovers(candidates []string) []claudePlaintextLeftover {
+	var leftovers []claudePlaintextLeftover
 	for _, path := range candidates {
 		entries, err := os.ReadDir(filepath.Dir(path))
 		if err != nil {
@@ -26,19 +29,25 @@ func (app *App) removeClaudePlaintextLeftovers(candidates []string) []claudePlai
 		}
 		prefix := filepath.Base(path) + claudePlaintextAside
 		for _, entry := range entries {
-			id, found := strings.CutPrefix(entry.Name(), prefix)
-			if !found {
-				continue
+			if id, found := strings.CutPrefix(entry.Name(), prefix); found {
+				leftovers = append(leftovers, claudePlaintextLeftover{path: path, aside: filepath.Join(filepath.Dir(path), entry.Name()), id: id})
 			}
-			if !listed {
-				records, _ = preservation.ListRecords(app.Paths.PreservationsDir())
-				listed = true
-			}
-			aside := filepath.Join(filepath.Dir(path), entry.Name())
-			if app.removeClaudePlaintextLeftover(records, path, aside, id) {
-				continue
-			}
-			results = append(results, claudePlaintextResult{path: aside, outcome: claudePlaintextLeftoverKept})
+		}
+	}
+	return leftovers
+}
+
+// removeClaudePlaintextLeftovers deletes each renamed file once its bytes match
+// the ready record its name carries, and reports the others.
+func (app *App) removeClaudePlaintextLeftovers(leftovers []claudePlaintextLeftover) []claudePlaintextResult {
+	if len(leftovers) == 0 {
+		return nil
+	}
+	records, _ := preservation.ListRecords(app.Paths.PreservationsDir())
+	var results []claudePlaintextResult
+	for _, l := range leftovers {
+		if !app.removeClaudePlaintextLeftover(records, l.path, l.aside, l.id) {
+			results = append(results, claudePlaintextResult{path: l.aside, outcome: claudePlaintextLeftoverKept})
 		}
 	}
 	return results

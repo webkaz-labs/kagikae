@@ -85,8 +85,7 @@ func (app *App) checkClaudeKeychainAccess(ctx context.Context, tool string) (cla
 		warnf("kae could not check the login Keychain in the last minute; starting Claude anyway")
 		return "", nil
 	}
-	state, err := probeClaudeKeychain(ctx)
-	storeClaudeKeychainAccess(app.Paths, app.Env, state, app.Now())
+	state, err := probeAndStoreClaudeKeychain(ctx, app.Paths, app.Env, app.Now())
 	switch state {
 	case claudeKeychainUnusable:
 		return state, errf(constants.ExitUnsafeRefused,
@@ -142,9 +141,16 @@ func claudeKeychainState(ctx context.Context, p paths.Paths, env adapter.Env, no
 	if cached, ok := cachedClaudeKeychainAccess(p, env, now); ok {
 		return cached
 	}
-	state, _ := probeClaudeKeychain(ctx)
-	storeClaudeKeychainAccess(p, env, state, now)
+	state, _ := probeAndStoreClaudeKeychain(ctx, p, env, now)
 	return state
+}
+
+// probeAndStoreClaudeKeychain checks once, without the cache, and saves the
+// answer for the statusline.
+func probeAndStoreClaudeKeychain(ctx context.Context, p paths.Paths, env adapter.Env, now time.Time) (claudeKeychainAnswer, error) {
+	state, err := probeClaudeKeychain(ctx)
+	storeClaudeKeychainAccess(p, env, state, now)
+	return state, err
 }
 
 // cachedClaudeKeychainAccess is this session's saved answer while it is younger

@@ -370,23 +370,27 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 	}
 }
 
-// An unconfirmed early reset from the CLI is valid statusline evidence and a
-// known launch reason, so the overview stays readable and the window stays out
-// of the current meters like a statusline conflict (PRODUCT.md § Early
-// provider resets).
-func TestEarlyResetConflictIsValidEvidence(t *testing.T) {
-	now := time.Date(2026, 12, 11, 2, 50, 0, 0, time.UTC)
-	for _, reason := range []string{"statusline_conflict", "early_reset_unconfirmed"} {
-		r := Reading{
-			Source: "local", ObservedAt: time.Date(2026, 12, 11, 2, 45, 55, 0, time.UTC),
-			Windows:         []Window{{ID: "five_hour", Minutes: 300, Used: 1, ResetsAt: time.Date(2026, 12, 11, 6, 30, 0, 0, time.UTC)}},
-			WindowConflicts: []windowConflict{{ID: "seven_day", Reason: reason, ResetsAt: time.Date(2026, 12, 18, 2, 0, 0, 0, time.UTC)}},
-		}
-		if !r.validStatuslineEvidence("claude", now) {
-			t.Errorf("%s rejected", reason)
-		}
-		if _, ok := messages["launchReason_"+reason]; !ok {
-			t.Errorf("%s has no launch reason text", reason)
-		}
+// An unconfirmed early reset in the CLI's shape keeps the watch snapshot and
+// the inventory readable; the window stays out of the current meters like a
+// statusline conflict (PRODUCT.md § Early provider resets).
+func TestEarlyResetConflictKeepsTheOverviewReadable(t *testing.T) {
+	const week = `{"id":"seven_day","minutes":10080,"used_percent":34,"resets_at":"2026-11-20T00:00:00Z"}`
+	const history = `"quota_history":[{"id":"five_hour","minutes":300,"latest_resets_at":"2026-11-16T10:00:00Z","trend":[{"observed_at":"2026-11-16T08:58:00Z","used_percent":89}]}],`
+	const early = `,"window_conflicts":[{"id":"five_hour","reason":"early_reset_unconfirmed","resets_at":"2026-11-16T12:00:00Z",` +
+		`"stale_reading":{"used_percent":89,"resets_at":"2026-11-16T10:00:00Z","observed_at":"2026-11-16T08:12:00Z"},` +
+		`"unconfirmed_reading":{"used_percent":0,"observed_at":"2026-11-16T08:58:00Z"}}]`
+	row := `{"tool":"claude","account":"main","active":true,"quota_generation":"2026-11-01T00:00:00Z",` + history +
+		`"state":"unavailable","forecasts":[],"usage":{"source":"local","observed_at":"2026-11-16T09:00:00Z",` +
+		`"observation":{"delivery":"local_file","time_basis":"unknown"},"windows":[` + week + `]` + early + `}}`
+	raw := []byte(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","global_isolated":[],"selection_state":"known","accounts":[` + row + `]}`)
+	snapshot, err := decodeQuota(cliJSON(t, raw))
+	if err != nil || len(snapshot.Accounts) != 1 {
+		t.Fatalf("watch snapshot: %+v %v", snapshot, err)
+	}
+	if _, err := decodeAccountInventory(cliJSON(t, raw)); err != nil {
+		t.Fatalf("inventory: %v", err)
+	}
+	if _, ok := messages["launchReason_early_reset_unconfirmed"]; !ok {
+		t.Fatal("the reason has no launch text")
 	}
 }

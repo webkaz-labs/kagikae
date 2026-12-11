@@ -25,6 +25,17 @@ type windowConflict struct {
 	Reason       string           `json:"reason"`
 	ResetsAt     time.Time        `json:"resets_at"`
 	LastCallback *callbackReading `json:"last_callback"`
+	// An unconfirmed early reset's stale provider reading and unconfirmed
+	// value (CLI.md § Claude statusline input). The overview keeps the window
+	// out of the current meters and does not show them yet.
+	StaleReading *staleReading    `json:"stale_reading"`
+	Unconfirmed  *callbackReading `json:"unconfirmed_reading"`
+}
+
+type staleReading struct {
+	UsedPercent *float64  `json:"used_percent"`
+	ResetsAt    time.Time `json:"resets_at"`
+	ObservedAt  time.Time `json:"observed_at"`
 }
 
 type callbackReading struct {
@@ -272,7 +283,7 @@ func (r *Reading) validStatuslineEvidence(tool string, now time.Time) bool {
 		if recent := conflict.LastCallback; recent != nil && recent.ObservedAt.After(now) {
 			r.WindowConflicts[i].LastCallback = nil
 		}
-		if tool != "claude" || conflict.Reason != "statusline_conflict" && conflict.Reason != "early_reset_unconfirmed" || conflict.ResetsAt.IsZero() ||
+		if tool != "claude" || (conflict.Reason != "statusline_conflict" && conflict.Reason != "early_reset_unconfirmed") || conflict.ResetsAt.IsZero() ||
 			(conflict.ID != "five_hour" && conflict.ID != "seven_day") ||
 			slices.ContainsFunc(r.WindowConflicts[:i], func(other windowConflict) bool { return other.ID == conflict.ID }) ||
 			slices.ContainsFunc(r.Windows, func(w Window) bool { return w.ID == conflict.ID }) {

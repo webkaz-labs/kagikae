@@ -744,8 +744,8 @@ accepted and does not block this entry.
 
 The target behavior is [PRODUCT.md § Early provider resets](PRODUCT.md#early-provider-resets).
 The CLI implements it for Claude listings, watches, picks, forecasts and the
-account period history, and Native shows unconfirmed early resets as decided
-and reads an interrupted previous period. This entry is done when the open
+account period history, and Native shows unconfirmed early resets and reads an
+interrupted previous period. This entry is done when the open
 items below are closed. Open:
 
 - Accept the Native display on the real machine.

@@ -349,20 +349,21 @@ is the safe direction.
   early reset; it stays unconfirmed, and a provider reading before R rejects
   it. After R, or without an open provider reading to compare with, such a
   record is an attribution error that these rules cannot detect.
-- For a window of length L, a reading whose reset R′ is later than the open
-  period's scheduled reset R by more than the reset tolerance, while R′ − L is
-  before R, indicates an early reset. Reset times can be rounded, so R′ − L only
-  approximates the start of the new period. The tolerances are the one-second
-  Claude reset tolerance until the
+- The reset tolerance is one second for Claude until the
   [measurements](ROADMAP.md#early-provider-resets-and-reset-tickets) set
-  others.
+  others. For a window of length L, a reading whose reset R′ is later than the
+  open period's scheduled reset R by more than the reset tolerance, while R′ − L
+  is before R, indicates an early reset. Reset times can be rounded, so R′ − L
+  only approximates the start of the new period.
 - A Claude statusline record is not kept when its reset differs by more than
   the reset tolerance from a still-open window of the account's own verified
   provider response for the same capture. While such a window is open, the
   statusline cannot indicate an early reset, and the next provider reading
   confirms one. The unconfirmed state below therefore arises only for an R′
-  that arrives without such a window, for example when the provider cannot be
-  read or its reading is not verified.
+  compared with an open provider reading of the capture that is not verified.
+  Without any provider reading of the capture there is nothing to compare, and
+  the record is shown as current
+  ([ROADMAP](ROADMAP.md#early-provider-resets-and-reset-tickets)).
 - A provider response made with the registration's own login confirms R′: the
   Claude managed SDK or saved-login request, or the Codex App Server or
   saved-login request, attributed to the current capture. The confirmed
@@ -392,7 +393,7 @@ is the safe direction.
 - After a window's local record has moved to R′, confirmed or not, a local
   callback for an earlier, still-open reset makes that window a conflict,
   whatever its value. A callback cannot restore the earlier period. A provider
-  reading that still reports the earlier, open period releases the conflict.
+  reading that reports the earlier, open period or R′ releases the conflict.
   Without such a reading it lasts until R′ passes or a later reset arrives. A
   lower percentage at the same reset keeps the existing statusline rules.
 - A local reading with a later reset replaces a provider reading only as a

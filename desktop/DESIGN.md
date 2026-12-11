@@ -1073,7 +1073,7 @@ available pre-conflict callback with its original receipt time in details and
 tooltips. An unconfirmed early reset (`early_reset_unconfirmed`) keeps the
 stale provider reading in the period's place, labelled stale, with a countdown
 to its own reset. Below the empty track, the row always shows the unconfirmed
-value as a possible reset, in the muted treatment of a previous reading.
+value as a possible reset in a small muted line.
 Details, tooltips and the menu bar add the stale reading's observation and
 reset times and the unconfirmed value's record time
 ([PRODUCT.md](../docs/PRODUCT.md#early-provider-resets)). Codex meters use the

@@ -5147,8 +5147,8 @@ After the record has moved to a later reset, a callback for a still-open
 reset more than one second earlier makes that window ambiguous in the same
 way, whatever its value, and cannot restore the earlier period. A verified
 provider receipt of that earlier, still-open period that is newer than the
-record also releases the conflict; without one, the conflict lasts until the
-later reset passes or a still later reset arrives. A correction to a later
+record, like one of the later reset, also releases the conflict; without one,
+the conflict lasts until the later reset passes or a still later reset arrives. A correction to a later
 reset follows the early-reset rules below.
 Cached account JSON and watch JSON
 can include `usage.window_conflicts` with the window `id`,
@@ -5168,9 +5168,8 @@ An early reset that stays unconfirmed
 with the record's `used_percent` and `observed_at`. Because the window is
 absent from `usage.windows`, a reader that ignores the reason still keeps it
 out of current quota; a reader that rejects unknown fields must accept the two
-added ones. The entry blocks picks with its reason and supplies no forecast,
-and text output shows the stale reading and the unconfirmed value with the
-labels PRODUCT.md names.
+added ones. PRODUCT.md states how picks, forecasts and text output treat the
+entry.
 
 When a provider response or eligible current cache entry covers only
 one window, `usage.windows` contains the provider result. The other usable

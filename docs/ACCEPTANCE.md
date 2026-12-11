@@ -7526,18 +7526,35 @@ Code 2.1.339 or later, `jq`, and the candidate kae build installed. Use a
 second or throwaway registered Claude account (`side` below) that already has
 a managed login selected by `kae relogin claude side --scope shared-config`,
 under the account precondition in § Real-Machine Acceptance (release only).
-Stop every `kae run claude side` session first unless a step opens one. Use a
+Stop every `kae run claude side` session first unless a step opens one.
+Keep kae's own renewals out of the run, because a Claude pass of the automatic
+job reads the official login status, which can renew `G` first and change
+`G` and `S` under a procedure. Record
+`kae relogin --automatic status claude --json | jq -c '{status, reason, running}'`.
+Unless `status` is `disabled`, `unconfigured` or `unsupported`, run
+`kae relogin --automatic disable claude` and read the status again until it
+reports `disabled` with `running` false; after the last procedure, run
+`kae relogin --automatic enable claude` to restore the job you disabled. Do not run
+`kae relogin --watch` during the procedures. Use a
 shell where `env | cut -d= -f1 | grep -E '^(ANTHROPIC_|CLAUDE_)'` prints nothing, and start
 Claude through `env` as written so a `kae mise shared-login` alias does not
 apply. Derive the selected generation directory `G` and its Keychain service
 `S` once; `XDG_DATA_HOME` must be unset or absolute:
 
 ```sh
+unset G S
 D="$(cd "${XDG_DATA_HOME:-$HOME/.local/share}/kagikae/isolation/global/claude/side/.shared-run/.native-login" && pwd -P)"
-[ -n "$D" ] && [ -s "$D/active" ] || { echo "no managed login selected for side; stop"; false; }
-G="$D/$(tr -d '\n' < "$D/active")"
-S="Claude Code-credentials-$(printf %s "$G" | shasum -a 256 | cut -c1-8)"
+if [ -n "$D" ] && [ -s "$D/active" ]; then
+  G="$D/$(tr -d '\n' < "$D/active")"
+  S="Claude Code-credentials-$(printf %s "$G" | shasum -a 256 | cut -c1-8)"
+  printf 'G=%s\nS=%s\n' "$G" "$S"
+else
+  echo "no managed login selected for side; stop"
+fi
 ```
+
+If the block prints `stop`, stop there: `G` and `S` stay unset, and an
+interactive shell does not stop on its own.
 
 `pwd -P` matches the canonical data directory kae uses for the selection. The
 hash matches [ADAPTERS.md](ADAPTERS.md) § Credential storage resolution for an
@@ -7553,7 +7570,9 @@ because allowing changes the item's access list. Also stop when `claude` reports
 that it is not logged in, when a kae command returns `relogin_needed` or
 `managed_refresh_unconfirmed`, or when a step would need a Keychain setting
 change. Recovery is the official
-`kae relogin claude side --scope shared-config`.
+`kae relogin claude side --scope shared-config`; it can select a new
+generation, so derive `G` and `S` again with the block above before any
+further step.
 
 **Premises already established without the live store.** These parts are
 excluded from the live procedures:
@@ -7595,26 +7614,38 @@ stopped at `SecKeychainItemCopyContent` and reported
      a failed read is not hidden by `jq`:
      `time security find-generic-password -s "$S" -a "$USER" -w ~/Library/Keychains/login.keychain-db | jq -c '.claudeAiOauth | {expiresAt, user: (.accountUuid != null), org: (.organizationUuid != null)}'`
   4. The unattended case, from a one-shot LaunchAgent in the same login
-     session. launchd supplies neither `S` nor a usable `PATH`, so write a
-     script with both filled in, then submit it:
+     session, with the screen unlocked and awake. launchd supplies neither
+     `S` nor a usable `PATH`, so write a script with both filled in and with
+     the real `jq` executable rather than a mise shim. `launchctl submit`
+     starts the job again whenever it exits, so the script removes its own job
+     as its last command. If the `case` line prints `stop`, stop:
 
      ```sh
+     J="$(mise which jq 2>/dev/null || command -v jq)"
+     case "$J" in */shims/*|'') echo "no real jq path; stop" ;; *) echo "jq=$J" ;; esac
      T="$(mktemp -d)"
      cat > "$T/probe.sh" <<EOF
      #!/bin/sh
-     { /usr/bin/perl -e 'alarm 10; exec @ARGV' /usr/bin/security find-generic-password -s '$S' -a '$USER' -w "$HOME/Library/Keychains/login.keychain-db"; echo "rc=\$?" >&2; } 2>"$T/rc" | $(command -v jq) -c '.claudeAiOauth | {expiresAt, user: (.accountUuid != null), org: (.organizationUuid != null)}' > "$T/out"
+     { /usr/bin/perl -e 'alarm 10; exec @ARGV' /usr/bin/security find-generic-password -s '$S' -a '$USER' -w "$HOME/Library/Keychains/login.keychain-db"; echo "rc=\$?" >&2; } 2>"$T/rc" | '$J' -c '.claudeAiOauth | {expiresAt, user: (.accountUuid != null), org: (.organizationUuid != null)}' > "$T/out"
+     /bin/launchctl remove kae.convergence.probe
      EOF
      chmod 700 "$T/probe.sh"
      launchctl submit -l kae.convergence.probe -- "$T/probe.sh"
      ```
 
      Wait ten seconds, record `$T/rc` (the `security` status; 142 is the
-     ten-second alarm), `$T/out` and whether a dialog appeared on the desktop,
-     then `launchctl remove kae.convergence.probe` and move `$T` to the Trash.
+     ten-second alarm), `$T/out` and whether a dialog appeared on the desktop.
+     `launchctl list kae.convergence.probe` must then fail; if it still finds
+     the job, run `launchctl remove kae.convergence.probe` and record that the
+     job did not remove itself. Then `rm -rf "$T"`. Step 4 passes when `rc=0`,
+     `$T/out` holds the object and no dialog appeared. A locked screen and a
+     wake from sleep are outside this step; record them as untested, or repeat
+     step 4 in that state and record it separately.
 - **Pass:** step 1 exits 0 and no dialog appears, and either step 2 exits 10
   with `managed_namespace_unverified` (normal builds report it only after a
   verified read by kae's reader) or step 3 prints the object. Record which
-  route passed, step 3's duration, and step 4's result: the duration sets the
+  route passed, step 3's duration, and step 4's result under its own pass
+  definition: the duration sets the
   owner check's time limit, and step 4 decides whether watches and scheduled
   checks can use the route or must report unverified.
 - **Fail:** step 1 exits 44, or neither step 2 nor step 3 reads the item
@@ -7650,22 +7681,29 @@ provider's profile for the new access token names the registered account.
   4. Repeat the step 2 read into `$T/after`, check
      `jq -e 'all(. != null)' "$T/after"` and `cmp "$T/before" "$T/after"`, and
      check with the step 1 command that `expiresAt` advanced.
-  5. Query the profile without putting the token on the command line:
-     `security find-generic-password -s "$S" -a "$USER" -w ~/Library/Keychains/login.keychain-db | jq -r '"Authorization: Bearer " + .claudeAiOauth.accessToken' | curl -s -H @- https://api.anthropic.com/api/oauth/profile | jq -c '{account: .account.uuid, organization: .organization.uuid}' > "$T/profile"`,
-     then run `jq -e -s '.[0] == [.[1].account, .[1].organization]' "$T/after" "$T/profile"`.
-     Stop if the read finds no `accessToken`. If either profile value
-     is null, list the response's keys with `jq 'paths | map(tostring) | join(".")'`
-     before concluding.
+  5. Check that the item holds an access token, and stop if it does not:
+     `security find-generic-password -s "$S" -a "$USER" -w ~/Library/Keychains/login.keychain-db | jq -e '.claudeAiOauth.accessToken | type == "string"' >/dev/null`.
+     Query the profile without putting the token on the command line, keeping
+     the response body in `$T` (`mktemp -d` creates it `0700`):
+     `security find-generic-password -s "$S" -a "$USER" -w ~/Library/Keychains/login.keychain-db | jq -r '"Authorization: Bearer " + .claudeAiOauth.accessToken' | curl -s -o "$T/profile.json" -w '%{http_code}\n' -H @- https://api.anthropic.com/api/oauth/profile`
+     prints only the HTTP status. Then
+     `jq -c '{account: .account.uuid, organization: .organization.uuid}' "$T/profile.json" > "$T/profile"`
+     and `jq -e -s '.[0] == [.[1].account, .[1].organization]' "$T/after" "$T/profile"`.
+     If either profile value is null, list only the response's key paths with
+     `jq -c '[paths | map(tostring) | join(".")]' "$T/profile.json"` before
+     concluding; never print the body.
   6. `kae run claude side -- claude -p "say hi" </dev/null` returns a reply.
-     Move `$T` to the Trash, also when a stop condition ends the procedure
-     early.
+     `rm -rf "$T"`, also when a stop condition ends the procedure early: it
+     holds the account's identifiers and profile.
 - **Pass:** `expiresAt` advanced, both identifiers are present and `cmp` finds
   no difference, the profile's account and organization equal them, and step 6
   replies.
-- **Fail:** either identifier is missing or changed, the profile names another
-  account or organization, or the item is unchanged after step 3.
+- **Fail:** either identifier is missing or changed, or the profile names
+  another account or organization. An item unchanged after step 3 is
+  inconclusive: the window was outside the production threshold, so repeat
+  from step 2 with less time left, such as under four minutes.
 - **Stop:** an `invalid_grant` renewal empties the token pair; stop and
-  relogin. Do not repeat step 3 inside the same window.
+  relogin. Repeat step 3 only after an unchanged item, never after a renewal.
 - **Approval:** a person runs every step. Steps 1, 2, 4 and 5 read the
   production secret, step 3 spends the production refresh grant, and step 5 sends the
   access token to the provider.
@@ -7715,30 +7753,39 @@ replacement written by that launch. This is the shape a converged Pin or
 
 Premise: a launch from an activated Pin or `use -i` shell holds no kae
 lease, so Claude's own `.oauth_refresh.lock` is the only coordination it
-carries. This procedure checks only where that lock appears and that kae's
-lease check does not see the launch. Whether kae's non-preview renewal or a
-selection change can race such a launch stays open: normal builds stop the
-renewal at `managed_namespace_unverified`, and the preview neither waits on
-nor reads Claude's lock.
+carries. That the launch holds no lease follows from its structure: kae takes
+leases only in its own launcher processes, and this launch has none in its
+ancestry. A renewal preview cannot show it either, because the preview takes
+the lease shared and does not report `lock_busy` beside a shared holder.
+This procedure therefore checks only where Claude's lock appears. Whether
+kae's non-preview renewal or a selection change can race such a launch stays
+open: normal builds stop the renewal at `managed_namespace_unverified`, and
+the preview neither waits on nor reads Claude's lock.
 
-- **Reads:** the entries of `G`; kae's renewal preview.
-- **Writes:** Claude Code's refresh lock and item replacement only. No
-  relogin, selection change or renewal `--yes` runs.
+- **Reads:** the entries of `G` and of the lock when it is a directory.
+- **Writes:** Claude Code's refresh lock and item replacement only. A new
+  private configuration directory `C` receives Claude's own configuration
+  files. No relogin, selection change or renewal `--yes` runs.
 - **Steps:**
-  1. Terminal B as in the binding procedure, interactive, started through
-     `env` with no kae process in its ancestry.
-  2. `kae relogin claude side --renew-managed --dry-run --json; echo $?`;
-     record `error_code`, `reason` and the exit code.
-  3. Before B renews inside the window, start a watcher that records the first
-     sighting, since the lock can last under a second:
-     `while ! ls -la "$G" | grep -q oauth_refresh; do sleep 0.05; done; ls -la "$G"`.
-- **Pass:** step 2 reports something other than `lock_busy`, which confirms
-  that kae's lease check does not see a lease-less launch, and step 3 shows
-  `.oauth_refresh.lock` and its `.owner` record in `G`.
+  1. `C="$(mktemp -d)"`, a new one because the binding procedure removed its
+     own. Terminal B as in the binding procedure's step 3 with this `C`,
+     interactive, started through `env` with no kae process in its ancestry.
+  2. Before B renews inside the window, start a watcher that keeps the listing
+     it matched, since the lock can last under a second and the `.owner`
+     record can sit beside the lock or inside it:
+
+     ```sh
+     until out=$(ls -la "$G"; ls -la "$G/.oauth_refresh.lock" 2>/dev/null || :) && printf %s "$out" | grep -q oauth_refresh; do sleep 0.05; done; printf '%s\n' "$out"
+     ```
+
+  3. After B's renewal, quit B, check that no `.credentials.json` appeared in
+     `G` or `C`, and move `C` to the Trash.
+- **Pass:** step 2 shows `.oauth_refresh.lock` and its `.owner` record in
+  `G`.
 - **Fail:** the lock appears in another directory or not at all during a
-  renewal that step 3 observed.
-- **Approval:** a person runs every step. Step 3 needs a renewal window and
-  spends the refresh grant.
+  renewal that B performed.
+- **Approval:** a person runs every step. Step 2 needs a renewal window and
+  B's renewal spends the refresh grant.
 
 ### Managed login named in Claude's user settings
 
@@ -7756,31 +7803,45 @@ file, so the entry would apply there over the binding's own variable. `kae run -
 uses the isolated home's own `settings.json` unless `isolated_shared_items`
 lists it, so the entry neither applies there nor is refused.
 
-- **Additional precondition:** no Claude process runs for the whole
-  procedure (`pgrep -x claude` prints nothing), because step 6 restores
-  `~/.claude.json` from a copy and would discard another process's writes.
-  `isolated_shared_items` does not list `settings.json`. The ordinary login (the default item
+- **Additional precondition:** no Claude process runs while the entry is in
+  place, from step 1 to step 5 and from step 6 to step 7 (`pgrep -x claude`
+  prints nothing), because the restore puts `~/.claude.json` back from a copy
+  and would discard another process's writes. `isolated_shared_items` does not
+  list `settings.json`. The ordinary login (the default item
   `Claude Code-credentials`) belongs to a different account than `side`, so
   the two logins can be told apart. The access expiry of `G`'s login must
   enter Claude's renewal window during step 3, as in the managed renewal
-  procedure.
+  procedure. Step 6 binds a throwaway third registered account, `alt`
+  below, that differs from `side` and from the ordinary login's account and
+  that no work uses. Do not bind `main` or any account in use there: if the
+  entry does not route the launch, Claude renews that account's per-account
+  copy, and the rotation can sign out every other copy of that login,
+  including the ordinary login. Without such an account, skip steps 6 and 7
+  and record the bound-directory effect as untested.
 - **Reads:** `~/.claude/settings.json` and `~/.claude.json`; attributes of the
-  item at `S`, of the default item and of `main`'s per-account item (derive
-  its service as in the binding procedure's step 1); exit codes.
-- **Writes:** `~/.claude/settings.json` gains one `env` key and is restored
-  byte for byte; `~/.claude.json` may change and is restored the same way.
-  Claude Code may replace the item at `S`. Step 5 creates a profile, a scratch
-  directory and its binding (fragment, `isolation/<pin-id>/claude/shared/`,
-  credential copy for `main`), which step 6 removes except the store that
-  `kae unpin` keeps.
+  item at `S`, of the default item and of `alt`'s per-account item (derive
+  its service as in the binding procedure's step 1); the bound directory's
+  mise trust status and its two Claude variables; exit codes.
+- **Writes:** `~/.claude/settings.json` gains one `env` key twice, each time
+  restored byte for byte; `~/.claude.json` may change and is restored the
+  same way. Claude Code may replace the item at `S`. Step 4's `kae run -i`
+  may write `side`'s global isolated home and its per-account store
+  `credstore/claude/side`, and harvests a newer login there back into
+  `side`'s saved login. Step 6 creates a profile, a scratch directory and its
+  binding (fragment, `isolation/<pin-id>/claude/shared/`, and `alt`'s
+  credential in `credstore/claude/alt`), which step 7 removes as it
+  describes.
 - **Steps:**
-  1. `T="$(mktemp -d)"`. Copy `~/.claude/settings.json` and `~/.claude.json`
-     there with `cp -p`, recording any file that is absent; if `settings.json`
-     is absent, use
-     `echo '{}' > "$T/settings.json"` as the base. If it contains JSONC
-     comments, stop: the `jq` edit below cannot preserve them. If it is a
-     symlink, note that the edit writes through to its target. Record `mdat` of
-     the three items.
+  1. `T="$(mktemp -d)"`. If `~/.claude/settings.json` is a symlink, stop and
+     ask the person: the edit would write through to its target. Running
+     steps 2 and 3 with a scratch `CLAUDE_CONFIG_DIR` that holds a copy is the
+     alternative to offer. Copy `~/.claude/settings.json` and
+     `~/.claude.json` into `$T` with `cp -p`, recording any file that is
+     absent; if `settings.json` is absent, use `echo '{}' > "$T/settings.json"`
+     as the base. If it contains JSONC comments, stop: the `jq` edit below
+     cannot preserve them. Record `mdat` of the three items, whether
+     `${XDG_DATA_HOME:-$HOME/.local/share}/kagikae/credstore/claude/alt`
+     exists, and whether its item exists.
   2. Add the entry:
      `jq --arg g "$G" '.env = ((.env // {}) + {CLAUDE_SECURESTORAGE_CONFIG_DIR: $g})' "$T/settings.json" > "$T/new" && cat "$T/new" > ~/.claude/settings.json`.
   3. Inside `G`'s renewal window, from a shell outside any bound directory:
@@ -7791,32 +7852,52 @@ lists it, so the entry neither applies there nor is refused.
      `kae run claude side -- claude --no-session-persistence -p "say hi" </dev/null`
      (shared-config) and of
      `kae run -i claude side -- claude --no-session-persistence -p "say hi" </dev/null`.
-  5. In a later renewal window of `G`'s login, since step 3 used the first:
-     `kae profile set convergence-scratch claude main`; in a new scratch
-     directory outside any repository run `kae pin -s convergence-scratch`,
-     then in a mise-activated shell there
-     `claude --no-session-persistence -p "say hi" </dev/null` through
-     `env`. Record which of the items at `S` and `main`'s per-account item
-     changed.
-  6. Restore: `cat "$T/settings.json" > ~/.claude/settings.json` (or remove the
-     file if it was absent) and `cat "$T/.claude.json" > ~/.claude.json` (or
-     remove it if it was absent), then `cmp` both against `$T`. In the scratch
-     directory run `kae unpin`, then `kae profile rm convergence-scratch`, and
-     move the scratch directory and `$T` to the Trash. Report the store
-     `kae unpin` keeps under `isolation/<pin-id>/claude/shared/`: it holds a
-     copy of `main`'s login.
-- **Pass:** the observations are recorded and both `cmp` checks find no
-  difference. Routing to `G` is shown only when step 3 or step 5 advanced
+     `side`'s saved login can have expired; if `run -i` reports not logged
+     in, record that as its result and do not sign in there. The shared stop
+     condition on a not-logged-in client does not apply to this one command,
+     because it does not read `G`; recovering `side`'s saved login is
+     outside this procedure.
+  5. Restore: `cat "$T/settings.json" > ~/.claude/settings.json` (or remove
+     the file if it was absent) and `cat "$T/.claude.json" > ~/.claude.json`
+     (or remove it if it was absent), then `cmp` both against `$T` and
+     `rm -rf "$T"`: the copies can hold MCP server environments and API
+     keys. The ordinary `claude` is back on its own login until step 6.
+  6. In a later renewal window of `G`'s login, since step 3 used the first,
+     repeat steps 1 and 2 right before this step, with a new `$T`. Then
+     `kae profile set convergence-scratch claude alt`; in a new scratch
+     directory outside any repository run `kae pin -s convergence-scratch`.
+     In a mise-activated shell there, before any launch, `mise trust --show`
+     must report the directory's configuration trusted, and
+     `printenv CLAUDE_CONFIG_DIR CLAUDE_SECURESTORAGE_CONFIG_DIR` must print
+     a path ending in `isolation/<pin-id>/claude/shared` and one ending in
+     `credstore/claude/alt`; record both and go to step 7 if either differs.
+     Then run `claude --no-session-persistence -p "say hi" </dev/null`
+     through `env` and record which of the items at `S`, `alt`'s
+     per-account item and the default item changed.
+  7. Restore and `cmp` as in step 5, and `rm -rf "$T"`. In the scratch
+     directory run `kae unpin --purge` when step 1 found no
+     `credstore/claude/alt`, so step 6 created it, and plain `kae unpin`
+     otherwise. Then `kae profile rm convergence-scratch` and move the scratch
+     directory to the Trash. Report what remains: the configuration that
+     `kae unpin` keeps under `isolation/<pin-id>/claude/shared/`, and
+     `alt`'s login in `credstore/claude/alt` when that store existed
+     before, when `--purge` kept it because other bindings still refer to it
+     (kae prints how many), or when it kept it because the account lease was
+     busy.
+- **Pass:** the observations are recorded and every `cmp` check finds no
+  difference. Routing to `G` is shown only when step 3 or step 6 advanced
   `expiresAt` at `S` and left the other item unchanged; without an observed
   renewal, record routing as unproven. A reply alone does not show routing.
   The expected step 4 results are a refusal (`unsafe_refused`, exit 10) for
   shared-config and a launch for `run -i`; record any difference.
-- **Stop:** restore immediately when step 3 reports not logged in or shows a
-  dialog. Start no Claude process other than the steps' own while the entry
-  is in place.
-- **Approval:** a person runs every step. Step 2 changes a real HOME file that
-  every ordinary Claude launch reads, step 5 creates a real binding, and steps
-  3 and 5 can spend the managed refresh grant.
+- **Stop:** restore immediately when step 3 or step 6 reports not logged in
+  or shows a dialog, and when step 6 changes the default item. Start no Claude
+  process other than the steps' own while the entry is in place, and never
+  leave the entry in place between renewal windows.
+- **Approval:** a person runs every step. Steps 2 and 6 change a real HOME
+  file that every ordinary Claude launch reads, step 6 creates a real binding
+  for `alt`, steps 3 and 6 can spend the managed refresh grant, and step 6
+  can spend `alt`'s.
 
 ## Real-Machine Acceptance (release only)
 

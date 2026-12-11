@@ -87,3 +87,27 @@ func TestFormatDistinguishesNearLimitFromReached(t *testing.T) {
 		t.Fatalf("FormatAt = %q, want %q", got, want)
 	}
 }
+
+// A later reset interrupts a period only when its window would have started
+// before that period's reset beyond the tolerance (PRODUCT.md § Early
+// provider resets).
+func TestWindowInterruptedByUsesTheResetTolerance(t *testing.T) {
+	reset := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	w := Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, ResetsAt: reset}
+	week := 7 * 24 * time.Hour
+	for _, tc := range []struct {
+		name  string
+		later time.Time
+		want  bool
+	}{
+		{"next period starting at the reset", reset.Add(week), false},
+		{"next period starting within the tolerance before the reset", reset.Add(week - 500*time.Millisecond), false},
+		{"next period starting beyond the tolerance before the reset", reset.Add(week - 2*time.Second), true},
+		{"later reset within the tolerance", reset.Add(500 * time.Millisecond), false},
+		{"earlier reset", reset.Add(-time.Hour), false},
+	} {
+		if got := w.InterruptedBy(tc.later, ResetTolerance); got != tc.want {
+			t.Errorf("%s: InterruptedBy = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

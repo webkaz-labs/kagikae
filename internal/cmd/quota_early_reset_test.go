@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -448,5 +450,30 @@ func TestClaudeRejectedEarlyResetBesideAConflict(t *testing.T) {
 				t.Fatalf("an unreleased conflict allowed a pick: %+v", pick.Explanations)
 			}
 		})
+	}
+}
+
+// A listing's own provider response takes the place of a record's early reset,
+// even when the record disputes the other window.
+func TestClaudeListingResponseRejectsAnEarlyReset(t *testing.T) {
+	f := newEarlyResetFixture(t)
+	f.callbackWith(t, earlyCallbackAt.Add(-2*time.Minute), 30, earlyFiveHourReset.Add(time.Hour), 0, earlyNewReset)
+	f.callbackWith(t, earlyCallbackAt, 40, earlyFiveHourReset, 0, earlyNewReset)
+	*f.now = earlyCallbackAt.Add(4 * time.Minute)
+	f.app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		body := fmt.Sprintf(`{"five_hour":{"utilization":45,"resets_at":%q},"seven_day":{"utilization":32,"resets_at":%q}}`,
+			earlyFiveHourReset.Format(time.RFC3339), earlyScheduledReset.Format(time.RFC3339))
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	items, _, _, err := buildAccountItemsWithUsage(t.Context(), f.app, constants.ToolClaude, f.app.readState(), false, false)
+	if err != nil || len(items) != 1 || items[0].Usage == nil {
+		t.Fatalf("listing: %+v %v", items, err)
+	}
+	usage := items[0].Usage
+	if slices.ContainsFunc(usage.Windows, func(w usagelimit.Window) bool { return w.ID == constants.UsageWindowSevenDay && w.UsedPercent == 0 }) ||
+		!slices.ContainsFunc(usage.Windows, func(w usagelimit.Window) bool {
+			return w.ID == constants.UsageWindowSevenDay && w.UsedPercent == 32 && w.ResetsAt.Equal(earlyScheduledReset)
+		}) {
+		t.Fatalf("the listing's own response did not reject the early reset: %+v", usage)
 	}
 }

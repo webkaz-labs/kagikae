@@ -377,7 +377,7 @@ func TestEarlyResetConflictKeepsTheOverviewReadable(t *testing.T) {
 	const week = `{"id":"seven_day","minutes":10080,"used_percent":34,"resets_at":"2026-11-20T00:00:00Z"}`
 	const history = `"quota_history":[{"id":"five_hour","minutes":300,"latest_resets_at":"2026-11-16T10:00:00Z","trend":[{"observed_at":"2026-11-16T08:58:00Z","used_percent":89}]}],`
 	const early = `,"window_conflicts":[{"id":"five_hour","reason":"early_reset_unconfirmed","resets_at":"2026-11-16T12:00:00Z",` +
-		`"stale_reading":{"used_percent":89,"resets_at":"2026-11-16T10:00:00Z","observed_at":"2026-11-16T08:12:00Z"},` +
+		`"stale_reading":{"used_percent":89,"resets_at":"2026-11-16T09:00:30Z","observed_at":"2026-11-16T08:12:00Z"},` +
 		`"unconfirmed_reading":{"used_percent":0,"observed_at":"2026-11-16T08:58:00Z"}}]`
 	row := `{"tool":"claude","account":"main","active":true,"quota_generation":"2026-11-01T00:00:00Z",` + history +
 		`"state":"unavailable","forecasts":[],"usage":{"source":"local","observed_at":"2026-11-16T09:00:00Z",` +
@@ -402,9 +402,15 @@ func TestEarlyResetConflictKeepsTheOverviewReadable(t *testing.T) {
 		!strings.Contains(hint, "古い値 89%") || !strings.Contains(hint, unconfirmed) {
 		t.Fatalf("early-reset display: texts=%v hint=%q", tt.Texts(), hint)
 	}
-	staleReset := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
-	if status := a.MenuBarQuota(); status.Periods[0].Known || !strings.Contains(status.Description, "リセットされた可能性") {
+	// The stale reading resets before every other deadline of the row, so
+	// the menu bar and the overview frame change first at that reset.
+	staleReset := time.Date(2026, 11, 16, 9, 0, 30, 0, time.UTC)
+	if status := a.MenuBarQuota(); status.Periods[0].Known || !strings.Contains(status.Description, "リセットされた可能性") ||
+		!status.NextChange.Equal(staleReset) {
 		t.Fatalf("menu bar: %+v", status)
+	}
+	if delay := a.overviewFrameDelay(testNow); delay != staleReset.Sub(testNow) {
+		t.Fatalf("overview frame delay = %v, want %v", delay, staleReset.Sub(testNow))
 	}
 	if p := a.overviewPeriod(a.Accounts[0], Window{ID: "five_hour", Minutes: 300}, false, false, testNow); p.value != "古い値 89%" ||
 		p.countdown != staleReset.Sub(testNow) || p.secondary != "リセットされた可能性 0%（未確認）" || !tt.HasText(p.secondary) {

@@ -475,21 +475,40 @@ func TestQuotaPeriodWindowsTreatAnInterruptedPeriodAsPrevious(t *testing.T) {
 			t.Fatalf("a moving Codex reset became an interrupted previous period: %+v", got)
 		}
 	})
+	// A current period longer than the point bound keeps its first
+	// observation for the comparison even after the bound drops it.
+	var long []quotaHistorySample
+	longStart := time.Date(2026, 12, 21, 4, 0, 0, 0, time.UTC)
+	for i := range quotaPeriodMaxPoints + 52 {
+		long = append(long, sample(longStart.Add(time.Duration(i)*2*time.Minute), early, float64(i)/100))
+	}
+	longNow := longStart.Add(time.Duration(len(long)) * 2 * time.Minute)
 	for _, tc := range []struct {
-		name         string
-		late         bool
+		name string
+		// current replaces the two current observations; late adds an
+		// observation of the scheduled reset at that time.
+		current      []quotaHistorySample
+		late         time.Time
+		now          time.Time
 		wantPrevious bool
 	}{
-		{"interrupted period", false, true},
-		{"old period observed after the new one began", true, false},
+		{name: "interrupted period", now: now, wantPrevious: true},
+		{name: "old period observed after the new one began", late: time.Date(2026, 12, 21, 4, 55, 0, 0, time.UTC), now: now},
+		{name: "old period observed with the new one's first observation", late: time.Date(2026, 12, 21, 4, 50, 0, 0, time.UTC), now: now},
+		{name: "old period observed among dropped points of a long new period", current: long, late: longStart.Add(21 * time.Minute), now: longNow},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := slices.Clone(samples)
-			if tc.late {
-				input = append(input, sample(time.Date(2026, 12, 21, 4, 55, 0, 0, time.UTC), scheduled, 33))
+			wantPoints := 2
+			if tc.current != nil {
+				input = append(input[:3], tc.current...)
+				wantPoints = quotaPeriodMaxPoints
 			}
-			got := quotaPeriodWindows(input, toolAccount{constants.ToolClaude, "main"}, periodGenerations, now)
-			if len(got) != 1 || !got[0].Current.ResetsAt.Equal(early) || got[0].Current.points != 2 {
+			if !tc.late.IsZero() {
+				input = append(input, sample(tc.late, scheduled, 33))
+			}
+			got := quotaPeriodWindows(input, toolAccount{constants.ToolClaude, "main"}, periodGenerations, tc.now)
+			if len(got) != 1 || !got[0].Current.ResetsAt.Equal(early) || got[0].Current.points != wantPoints {
 				t.Fatalf("periods = %+v", got)
 			}
 			previous := got[0].Previous

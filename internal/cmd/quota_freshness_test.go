@@ -284,12 +284,18 @@ func TestSubscriptionWindowAgesUseTheReadingDeadlineClass(t *testing.T) {
 		return usagelimit.Window{ID: id, Minutes: minutes, UsedPercent: 10, ResetsAt: now.Add(time.Hour)}
 	}
 	for _, tc := range []struct {
-		name      string
-		verified  bool
-		conflict  bool
-		wantAge   string
-		wantShown bool
+		name     string
+		verified bool
+		conflict bool
+		// early: an unconfirmed early reset whose stale reading resets at
+		// now+staleReset (PRODUCT.md § Early provider resets).
+		early      bool
+		staleReset time.Duration
+		wantAge    string
+		wantShown  bool
 	}{
+		{name: "early reset's stale reading", early: true, staleReset: time.Hour, wantAge: "3h", wantShown: true},
+		{name: "early reset after the stale reading's reset", early: true, staleReset: -time.Minute, wantAge: "3h"},
 		{name: "verified replay after the recheck deadline", verified: true, wantAge: "14m", wantShown: true},
 		{name: "ordinary reading within the display deadline", wantAge: "14m"},
 		{name: "conflict callback with a future reset", conflict: true, wantAge: "30m"},
@@ -303,11 +309,20 @@ func TestSubscriptionWindowAgesUseTheReadingDeadlineClass(t *testing.T) {
 				verifiedReplay: tc.verified,
 			}
 			var conflicts []usagelimit.WindowConflict
-			if !tc.conflict {
+			switch {
+			case tc.early:
+				conflicts = []usagelimit.WindowConflict{{
+					ID: constants.UsageWindowSevenDay, Reason: constants.QuotaEarlyResetUnconfirmed, ResetsAt: now.Add(48 * time.Hour),
+					StaleReading: &usagelimit.StaleReading{
+						CallbackReading: usagelimit.CallbackReading{UsedPercent: 32, ObservedAt: now.Add(-3 * time.Hour)}, ResetsAt: now.Add(tc.staleReset),
+					},
+					Unconfirmed: &usagelimit.CallbackReading{UsedPercent: 0, ObservedAt: now.Add(-20 * time.Minute)},
+				}}
+			case !tc.conflict:
 				// A recent second window makes each window carry its own label.
 				usage.Windows = append(usage.Windows, window(constants.UsageWindowSevenDay, 10080))
 				usage.windowRecordedAt = map[string]time.Time{constants.UsageWindowSevenDay: now.Add(-2 * time.Minute)}
-			} else {
+			default:
 				conflicts = []usagelimit.WindowConflict{{
 					ID: constants.UsageWindowSevenDay, ResetsAt: now.Add(48 * time.Hour),
 					LastCallback: &usagelimit.CallbackReading{UsedPercent: 5, ObservedAt: now.Add(-30 * time.Minute)},

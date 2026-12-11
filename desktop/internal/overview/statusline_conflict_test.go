@@ -402,8 +402,7 @@ func TestEarlyResetConflictKeepsTheOverviewReadable(t *testing.T) {
 		t.Fatalf("decision B display: texts=%v hint=%q", tt.Texts(), hint)
 	}
 	staleReset := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
-	if status := a.MenuBarQuota(); status.Periods[0].Known || !strings.Contains(status.Description, "リセットされた可能性") ||
-		status.NextChange.IsZero() || status.NextChange.After(staleReset) {
+	if status := a.MenuBarQuota(); status.Periods[0].Known || !strings.Contains(status.Description, "リセットされた可能性") {
 		t.Fatalf("menu bar: %+v", status)
 	}
 	if p := a.overviewPeriod(a.Accounts[0], Window{ID: "five_hour", Minutes: 300}, false, false, testNow); p.value != "古い値 89%" ||
@@ -447,5 +446,14 @@ func TestEarlyResetConflictRejectsUnusableReadings(t *testing.T) {
 		if _, _, ok := c.earlyReset(now); ok != (name == "valid") {
 			t.Errorf("%s: ok=%v", name, ok)
 		}
+	}
+	// The display changes first at the stale reading's reset, then at the
+	// conflict's own.
+	c := valid()
+	if next := c.nextChange(now); !next.Equal(c.StaleReading.ResetsAt) {
+		t.Errorf("next change before the stale reset = %v", next)
+	}
+	if next := c.nextChange(c.StaleReading.ResetsAt); !next.Equal(c.ResetsAt) {
+		t.Errorf("next change after the stale reset = %v", next)
 	}
 }

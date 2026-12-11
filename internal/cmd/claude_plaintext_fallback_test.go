@@ -1,0 +1,220 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+)
+
+const (
+	plaintextAccessCanary  = "sk-ant-oat01-PLAINTEXT-ACCESS-CANARY"
+	plaintextRefreshCanary = "sk-ant-ort01-PLAINTEXT-REFRESH-CANARY"
+)
+
+func removeIfPresent(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
+
+func plaintextClaudeCredential(uuid, organization string) string {
+	return `{"claudeAiOauth":{"accessToken":"` + plaintextAccessCanary + `","refreshToken":"` + plaintextRefreshCanary +
+		`","expiresAt":1893456000000,"scopes":["user:inference","user:profile"],"accountUuid":"` + uuid +
+		`","organizationUuid":"` + organization + `"}}`
+}
+
+// plaintextFallbackApp captures main and side on linux, where the credential file
+// is the primary store, then reads the same home as macOS under the Keychain
+// driver, where a file at that path is Claude Code's own fallback.
+func plaintextFallbackApp(t *testing.T, envVars map[string]string) *App {
+	t.Helper()
+	app := testApp(t, envVars)
+	ctx := context.Background()
+	for _, name := range []string{"main", "side"} {
+		seedClaude(t, app, name+"-token", name+"-uuid")
+		code, out := captureStdout(t, func() int {
+			return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, name)
+		})
+		mustExit(t, constants.ExitOK, code, out)
+	}
+	app.Env.GOOS = "darwin"
+	return app
+}
+
+func TestDoctorPlaintextFallbackNamesOnlyTheMatchingAccount(t *testing.T) {
+	const noAttribution = "kae cannot attribute it to an account"
+	for _, tc := range []struct {
+		name, content, filter, want string
+		envVars                     map[string]string
+		linux, noBackend, absent    bool
+	}{
+		{name: "matches main", content: plaintextClaudeCredential("main-uuid", "org-1"), want: "it matches registered account main"},
+		{name: "matches side", content: plaintextClaudeCredential("side-uuid", "org-1"), want: "it matches registered account side"},
+		{name: "another organization", content: plaintextClaudeCredential("main-uuid", "org-2"), want: "it matches no registered account"},
+		{name: "unregistered account", content: plaintextClaudeCredential("beta-uuid", "org-1"), want: "it matches no registered account"},
+		{name: "no account fields", content: `{"claudeAiOauth":{"accessToken":"` + plaintextAccessCanary + `"}}`, want: noAttribution},
+		{name: "not JSON", content: plaintextAccessCanary, want: noAttribution},
+		{name: "no secret backend", content: plaintextClaudeCredential("main-uuid", "org-1"), noBackend: true, want: noAttribution},
+		{name: "claude filter", content: plaintextClaudeCredential("main-uuid", "org-1"), filter: "claude", want: "it matches registered account main"},
+		{name: "other tool filter", content: plaintextClaudeCredential("main-uuid", "org-1"), filter: "codex"},
+		{name: "no file", absent: true},
+		{name: "file is the primary store on linux", content: plaintextClaudeCredential("main-uuid", "org-1"), linux: true},
+		{
+			name: "file driver", content: plaintextClaudeCredential("main-uuid", "org-1"),
+			envVars: map[string]string{constants.EnvKaeClaudeDriver: constants.DriverValueFile},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := plaintextFallbackApp(t, tc.envVars)
+			path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+			if tc.absent {
+				removeIfPresent(t, path)
+			} else {
+				writeFile(t, path, tc.content)
+			}
+			if tc.linux {
+				app.Env.GOOS = "linux"
+			}
+			var be secret.Backend
+			if !tc.noBackend {
+				var err error
+				if be, err = app.secretBackend(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			checks := app.claudePlaintextFallbackChecks(context.Background(), be, tc.filter)
+			if tc.want == "" {
+				if len(checks) != 0 {
+					t.Fatalf("expected no plaintext_fallback check, got %+v", checks)
+				}
+				return
+			}
+			if len(checks) != 1 || checks[0].Code != constants.CheckPlaintextFallback ||
+				checks[0].Status != constants.StatusWarn || checks[0].Tool != constants.ToolClaude {
+				t.Fatalf("expected one plaintext_fallback warning, got %+v", checks)
+			}
+			msg := checks[0].Message.Error()
+			if !strings.Contains(msg, tc.want) || !strings.Contains(msg, "~/.claude/.credentials.json") {
+				t.Fatalf("message should name the displayed path and %q: %q", tc.want, msg)
+			}
+			// Redaction: the file's tokens and identity never reach the output.
+			for _, secretValue := range []string{
+				plaintextAccessCanary, plaintextRefreshCanary, "main-uuid", "side-uuid", "beta-uuid",
+				"org-1", "org-2", "@example.com", app.Env.Home,
+			} {
+				if strings.Contains(msg, secretValue) {
+					t.Errorf("plaintext_fallback message leaked %q: %q", secretValue, msg)
+				}
+			}
+		})
+	}
+}
+
+// The full report carries the warning without changing its verdict, and the JSON
+// encoding carries no secret either.
+func TestDoctorPlaintextFallbackLeavesTheVerdict(t *testing.T) {
+	app := plaintextFallbackApp(t, nil)
+	path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+	removeIfPresent(t, path)
+	fake := &runnertest.Fake{Stderr: "security: The specified item could not be found in the keychain.\n", Code: 44}
+	var without, with *doctorReport
+	runner.With(fake, func() { without = buildDoctor(context.Background(), app, "", doctorOptIns{}) })
+	writeFile(t, path, plaintextClaudeCredential("main-uuid", "org-1"))
+	runner.With(fake, func() { with = buildDoctor(context.Background(), app, "", doctorOptIns{}) })
+	if _, found := findCheck(without, constants.CheckPlaintextFallback); found {
+		t.Fatalf("no file, yet plaintext_fallback: %+v", without.Checks)
+	}
+	msg, found := findCheck(with, constants.CheckPlaintextFallback)
+	if !found || !strings.Contains(msg, "registered account main") {
+		t.Fatalf("expected plaintext_fallback naming main: %+v", with.Checks)
+	}
+	if with.OK != without.OK {
+		t.Fatalf("the warning changed the verdict: ok %v -> %v", without.OK, with.OK)
+	}
+	code, out := captureStdout(t, func() int { return encodeJSON(with) })
+	mustExit(t, constants.ExitOK, code, out)
+	for _, secretValue := range []string{plaintextAccessCanary, plaintextRefreshCanary, "main-uuid", "org-1"} {
+		if strings.Contains(out, secretValue) {
+			t.Errorf("doctor JSON leaked %q", secretValue)
+		}
+	}
+}
+
+// A plaintext credential in the launch's credential base dir leaves every
+// attributable scope unattributed on macOS under the Keychain driver, and only
+// there.
+func TestClaudeStatuslineLeavesAPlaintextFallbackUnattributed(t *testing.T) {
+	home := t.TempDir()
+	p := paths.Resolve(func(string) string { return "" }, home)
+	identity := claudeOAuthAccount("fixture-main", "you@example.com")
+	if err := account.Save(p.AccountDir("claude", "main"), account.Account{
+		Tool: "claude", Name: "main",
+		ClaudeIdentityDigest: claudeadapter.OAuthIdentityDigest([]byte(identity)),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pinHome := p.SharedDir("0000000000000000", "claude")
+	store := p.CredStoreDir("claude", "main")
+	for _, tc := range []struct {
+		name, goos, configDir, credDir, runAccount, fileDir, config, driverEnv, wantScope, wantReason string
+	}{
+		{"run -s", "darwin", "", "", "main", filepath.Join(home, ".claude"), "", "", "temporary_shared", "plaintext_credential_present"},
+		{"run -s without a file", "darwin", "", "", "main", "", "", "", "temporary_shared", "identity_matches"},
+		{"pin -s store", "darwin", pinHome, store, "", store, "", "", "account_store", "plaintext_credential_present"},
+		{"file outside the store", "darwin", pinHome, store, "", filepath.Join(home, ".claude"), "", "", "account_store", "identity_matches"},
+		{"direct shared launch", "darwin", "", "", "", filepath.Join(home, ".claude"), "", "", "direct_shared", "plaintext_credential_present"},
+		{"linux file store", "linux", "", "", "main", filepath.Join(home, ".claude"), "", "", "temporary_shared", "identity_matches"},
+		{"file driver from the environment", "darwin", "", "", "main", filepath.Join(home, ".claude"), "", "file", "temporary_shared", "identity_matches"},
+		{"file driver from the configuration", "darwin", "", "", "main", filepath.Join(home, ".claude"), "[tools.claude]\ndriver = \"file\"\n", "", "temporary_shared", "identity_matches"},
+		{"unreadable configuration", "darwin", "", "", "main", filepath.Join(home, ".claude"), "[tools.claude\n", "", "temporary_shared", "plaintext_credential_present"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			identityDir := tc.configDir
+			if identityDir == "" {
+				identityDir = home
+			}
+			writeFile(t, filepath.Join(identityDir, ".claude.json"), `{"oauthAccount":`+identity+`}`)
+			for _, dir := range []string{filepath.Join(home, ".claude"), store} {
+				removeIfPresent(t, filepath.Join(dir, ".credentials.json"))
+			}
+			if tc.fileDir != "" {
+				writeFile(t, filepath.Join(tc.fileDir, ".credentials.json"), plaintextClaudeCredential("fixture-main", "org-1"))
+			}
+			removeIfPresent(t, p.ConfigFile())
+			if tc.config != "" {
+				writeFile(t, p.ConfigFile(), tc.config)
+			}
+			values := map[string]string{
+				"CLAUDE_CONFIG_DIR": tc.configDir, "CLAUDE_SECURESTORAGE_CONFIG_DIR": tc.credDir,
+				constants.EnvKaeClaudeDriver: tc.driverEnv,
+			}
+			env := adapter.Env{GOOS: tc.goos, Home: home, Getenv: func(key string) string { return values[key] }}
+			if tc.runAccount != "" {
+				values[constants.EnvKaeClaudeRunAccount] = claudeRunScope(tc.runAccount, env.Getenv)
+			}
+			report, held := claudeLaunchAttribution(t.Context(), p, env, "", 0, time.Now(), nil)
+			defer held.Release()
+			if report.Scope != tc.wantScope || report.Reason != tc.wantReason {
+				t.Fatalf("scope = %q, reason = %q, want %q, %q", report.Scope, report.Reason, tc.wantScope, tc.wantReason)
+			}
+			if tc.wantReason == "plaintext_credential_present" && (report.Status != "unavailable" || report.Account != "" || report.dir != "") {
+				t.Fatalf("a plaintext fallback must leave the callback unattributed: %+v", report)
+			}
+		})
+	}
+}

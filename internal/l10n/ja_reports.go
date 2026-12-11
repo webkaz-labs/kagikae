@@ -69,6 +69,7 @@ var jaReports = map[string]string{
 	"The Claude process start does not confirm the shared selection.":                 "Claude のプロセス開始時刻から共有環境の選択を確認できません。",
 	"The saved login record is unavailable.":                                          "保存済みのアカウント記録を確認できません。",
 	"The local login record is unavailable.":                                          "端末内のアカウント記録を確認できません。",
+	"A plaintext Claude credential exists beside the Keychain store.":                 "キーチェーンの保存先とは別に、平文の Claude の認証情報があります。",
 	"The local and saved login records disagree.":                                     "端末内のアカウント記録と保存済みのアカウント記録が一致しません。",
 	"Claude account unavailable (%s). %s":                                             "Claude アカウントを確認できません（%s）。%s",
 	"Default Claude Code login":                                                       "Claude Code の既定のログイン",

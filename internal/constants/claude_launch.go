@@ -18,4 +18,5 @@ const (
 	ClaudeLaunchReasonLiveIdentityMissing  = "local_identity_unavailable"
 	ClaudeLaunchReasonIdentityMismatch     = "identity_mismatch"
 	ClaudeLaunchReasonIdentityMatches      = "identity_matches"
+	ClaudeLaunchReasonPlaintextCredential  = "plaintext_credential_present"
 )

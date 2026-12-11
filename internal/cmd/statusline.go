@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -46,7 +47,7 @@ func CmdStatusline(ctx context.Context, args []string) int {
 	if err != nil {
 		return finish(commonOpts{}, l10n.Errorf("cannot find the home directory"))
 	}
-	env := adapter.Env{Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv}
+	env := adapter.Env{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv}
 	summary, err := claudeStatusline(ctx, paths.Resolve(env.Getenv, home), env, input, time.Now())
 	if err != nil {
 		return finish(commonOpts{}, err)

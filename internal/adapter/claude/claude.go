@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -298,6 +299,42 @@ func credentialsPath(env adapter.Env) string {
 		dir = configDir(env)
 	}
 	return filepath.Join(dir, ".credentials.json")
+}
+
+// PlaintextFallback returns the plaintext credential file Claude Code reads and
+// writes when it cannot use the Keychain, and whether an entry exists there. It
+// answers on macOS under the Keychain driver only, where the file is never a kae
+// artifact (docs/ADAPTERS.md § Credential storage resolution). It reads no
+// content; an entry kae cannot stat counts as present.
+func PlaintextFallback(env adapter.Env) (string, bool) {
+	if drv, err := driver(env); err != nil || drv != constants.DriverClaudeKeychainPatch {
+		return "", false
+	}
+	path := credentialsPath(env)
+	_, err := os.Lstat(path)
+	return path, !errors.Is(err, fs.ErrNotExist)
+}
+
+// ReadPlaintextAttribution reads the account a plaintext credential file names,
+// as ParseOAuthCredentialAttribution does, from a bounded regular file without
+// following a symlink. Nothing else leaves this function.
+func ReadPlaintextAttribution(path string) (OAuthCredentialAttribution, bool) {
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return OAuthCredentialAttribution{}, false
+	}
+	f := os.NewFile(uintptr(fd), path)
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > BrowserLoginIdentityLimit {
+		return OAuthCredentialAttribution{}, false
+	}
+	data, err := io.ReadAll(io.LimitReader(f, BrowserLoginIdentityLimit+1))
+	defer clear(data)
+	if err != nil || len(data) > BrowserLoginIdentityLimit {
+		return OAuthCredentialAttribution{}, false
+	}
+	return ParseOAuthCredentialAttribution(data)
 }
 
 // CanAttributeLocalLogin checks that the environment uses a known Claude login namespace.

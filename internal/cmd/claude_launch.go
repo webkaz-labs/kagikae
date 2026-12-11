@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -43,7 +44,7 @@ func cmdClaudeLaunchDiagnostic(ctx context.Context, args []string) int {
 	if err != nil {
 		return finish(opts, l10n.Errorf("cannot find the home directory"))
 	}
-	env := adapter.Env{Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv}
+	env := adapter.Env{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv}
 	report, held := claudeLaunchAttribution(ctx, paths.Resolve(env.Getenv, home), env, opts.ConfigPath, os.Getppid(), time.Now(), claudeAncestorStartedAt)
 	held.Release()
 	if opts.Format == formatJSON {
@@ -68,6 +69,12 @@ func claudeLaunchAttribution(ctx context.Context, p paths.Paths, env adapter.Env
 	}
 	if scope == constants.ClaudeLaunchScopeUnmanaged {
 		report.Reason = constants.ClaudeLaunchReasonUnmanagedStore
+		return report, nil
+	}
+	if claudeStatuslinePlaintextFallback(p, env, configPath) {
+		// Claude without Keychain access runs on that file, whatever the
+		// selection or the identity cache names.
+		report.Reason = constants.ClaudeLaunchReasonPlaintextCredential
 		return report, nil
 	}
 	var dir, digest string
@@ -134,6 +141,8 @@ func formatClaudeLaunchReport(report claudeLaunchReport) string {
 		reason = l10n.Sprintf("The local login record is unavailable.")
 	case constants.ClaudeLaunchReasonIdentityMismatch:
 		reason = l10n.Sprintf("The local and saved login records disagree.")
+	case constants.ClaudeLaunchReasonPlaintextCredential:
+		reason = l10n.Sprintf("A plaintext Claude credential exists beside the Keychain store.")
 	}
 	return l10n.Sprintf("Claude account unavailable (%s). %s", scope, reason)
 }

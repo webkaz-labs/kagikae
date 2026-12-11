@@ -31,10 +31,14 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 		wantChecks    int
 		want          []claudePlaintextMove // path and preservation_id are checked apart
 	}{
-		{name: "moved", content: datedClaudeCredential("zeta-uuid", "org-1", expired), wantChecks: 1,
-			want: []claudePlaintextMove{{Outcome: constants.ClaudePlaintextMoveMoved}}},
-		{name: "a newer login stays", content: datedClaudeCredential("main-uuid", "org-1", expired), wantChecks: 1,
-			want: []claudePlaintextMove{{Outcome: constants.ClaudePlaintextMoveKeptNewer, Accounts: []string{"main"}}}},
+		{
+			name: "moved", content: datedClaudeCredential("zeta-uuid", "org-1", expired), wantChecks: 1,
+			want: []claudePlaintextMove{{Outcome: constants.ClaudePlaintextMoveMoved}},
+		},
+		{
+			name: "a newer login stays", content: datedClaudeCredential("main-uuid", "org-1", expired), wantChecks: 1,
+			want: []claudePlaintextMove{{Outcome: constants.ClaudePlaintextMoveKeptNewer, Accounts: []string{"main"}}},
+		},
 		{name: "not opted in", content: datedClaudeCredential("zeta-uuid", "org-1", expired), optOut: true},
 		{name: "still in use", content: datedClaudeCredential("zeta-uuid", "org-1", now.Add(time.Hour))},
 		{name: "a session without Keychain access", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errKeychainExit36, wantChecks: 1},

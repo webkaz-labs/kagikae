@@ -960,25 +960,17 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 			if !slices.Equal(primary, entry.Windows) {
 				t.Fatalf("the display changed primary evidence: %+v", primary)
 			}
-			prior := quotaSampledRow{responseAt: entry.ResponseAt, snapshotAt: entry.SnapshotAt, usage: usageJSON{Windows: entry.Windows}}
-			row := quotaAccount{Usage: usage}
-			if prior.project(&row, view, entry, at) || row.Usage != usage {
-				t.Fatalf("a retained sample replaced the reconciled display: %+v", row.Usage)
+			// The provider's weekly period interrupts the callback's, so the
+			// callback's weekly value is rejected and the provider reading stays
+			// (PRODUCT.md § Early provider resets).
+			weekly := entry.Windows[len(entry.Windows)-1]
+			if usage == nil || !slices.Contains(usage.Windows, weekly) ||
+				slices.ContainsFunc(usage.Windows, func(w usagelimit.Window) bool { return w.UsedPercent == 29 }) ||
+				usage.StatuslineFallback != nil && usage.StatuslineFallback.UsedPercent == 29 {
+				t.Fatalf("an interrupted weekly callback stayed current: %+v", usage)
 			}
-			if usage == nil || len(usage.Windows) != 1 {
-				t.Fatalf("weekly receipt from a different reset replaced a healthy sibling: %+v", usage)
-			}
-			if withDisputedPeriod {
-				fallback := usage.StatuslineFallback
-				if usage.Windows[0] != entry.Windows[0] || len(usage.Conflicts) != 0 || !usage.PreviousVerified ||
-					fallback == nil || fallback.ID != constants.UsageWindowSevenDay || fallback.UsedPercent != 29 ||
-					!fallback.ResetsAt.Equal(weeklyReset) || !fallback.ObservedAt.Equal(weeklyObservedAt) {
-					t.Fatalf("dispute resolution lost the healthy weekly callback: %+v", usage)
-				}
-			} else if usage.Windows[0].ID != constants.UsageWindowSevenDay || usage.Windows[0].UsedPercent != 29 ||
-				!usage.Windows[0].ResetsAt.Equal(weeklyReset) || len(usage.Conflicts) != 1 ||
-				usage.Conflicts[0].ID != constants.UsageWindowFiveHour {
-				t.Fatalf("mismatched weekly receipt changed the conflict or callback: %+v", usage)
+			if withDisputedPeriod != (len(usage.Conflicts) == 0) {
+				t.Fatalf("the five-hour dispute changed: %+v", usage.Conflicts)
 			}
 		})
 	}
@@ -1597,6 +1589,8 @@ func TestClaudeListingUsesNewerReceiptForAnUnchangedStatuslineWindow(t *testing.
 		withShort   bool
 		weeklyUsed  float64
 		shortUsed   float64
+		// rejects: the provider's open period interrupts the callback's.
+		rejects bool
 	}{
 		{
 			name: "weekly only even when the request started before the callback", start: first.Add(-time.Second), received: response,
@@ -1615,8 +1609,8 @@ func TestClaudeListingUsesNewerReceiptForAnUnchangedStatuslineWindow(t *testing.
 			weeklyReset: weeklyReset, withShort: true, weeklyUsed: 64, shortUsed: 56,
 		},
 		{
-			name: "different period remains local", start: first.Add(-time.Second), received: response,
-			weeklyReset: weeklyReset.Add(2 * time.Second), weeklyUsed: 35, shortUsed: 29,
+			name: "later provider period rejects the callback", start: first.Add(-time.Second), received: response,
+			weeklyReset: weeklyReset.Add(2 * time.Second), weeklyUsed: 64, shortUsed: 29, rejects: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1656,9 +1650,13 @@ func TestClaudeListingUsesNewerReceiptForAnUnchangedStatuslineWindow(t *testing.
 					t.Fatalf("cached-only=%v: rows=%+v err=%v", cachedOnly, items, err)
 				}
 				usage := items[0].Usage
-				if tc.weeklyUsed == 35 {
-					if len(usage.Windows) != 2 || usage.Windows[0].UsedPercent != tc.shortUsed || usage.Windows[1].UsedPercent != tc.weeklyUsed {
-						t.Fatalf("receipt from a different reset displaced the callback: %+v", usage)
+				if tc.rejects {
+					// The provider's open period interrupts the callback's
+					// earlier one, so the callback cannot stay current
+					// (PRODUCT.md § Early provider resets).
+					if slices.ContainsFunc(usage.Windows, func(w usagelimit.Window) bool { return w.UsedPercent == 35 }) ||
+						!slices.Contains(usage.Windows, weekly) {
+						t.Fatalf("an interrupted weekly callback stayed current: %+v", usage)
 					}
 					continue
 				}
@@ -1833,6 +1831,8 @@ func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing
 		name   string
 		change func(*usageEntry)
 		replay bool
+		// rejects: the provider's open period interrupts the local one.
+		rejects bool
 	}{
 		{name: "newer provider", replay: true},
 		{name: "same percentage", replay: true, change: func(e *usageEntry) { e.Windows[1].UsedPercent = 97 }},
@@ -1840,7 +1840,7 @@ func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing
 			e.ObservedAt, e.ResponseAt = localAt.Add(-time.Minute), localAt.Add(-time.Second)
 		}},
 		{name: "same time", change: func(e *usageEntry) { e.ResponseAt, e.ObservedAt = localAt, localAt }},
-		{name: "different reset", change: func(e *usageEntry) { e.Windows[1].ResetsAt = weeklyReset.Add(2 * time.Second) }},
+		{name: "later provider period", rejects: true, change: func(e *usageEntry) { e.Windows[1].ResetsAt = weeklyReset.Add(2 * time.Second) }},
 		{name: "missing window", change: func(e *usageEntry) { e.Windows = e.Windows[:1] }},
 		{name: "other capture", change: func(e *usageEntry) { e.CapturedAt = e.CapturedAt.Add(-time.Second) }},
 		{name: "missing response", change: func(e *usageEntry) { e.ResponseAt = time.Time{} }},
@@ -1857,6 +1857,13 @@ func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing
 				t.Fatalf("local quota: %+v %v", report, err)
 			}
 			view := report.Accounts[0].Usage
+			if tc.rejects {
+				if slices.ContainsFunc(view.Windows, func(w usagelimit.Window) bool { return w.UsedPercent == 97 }) ||
+					!slices.ContainsFunc(view.Windows, func(w usagelimit.Window) bool { return w.UsedPercent == 99 }) {
+					t.Fatalf("an interrupted local period stayed current: %+v", view)
+				}
+				return
+			}
 			if !tc.replay {
 				if view.PreviousVerified || view.Source != constants.UsageSourceLocal || len(view.Windows) != 2 || view.Windows[1].UsedPercent != 97 {
 					t.Fatalf("unmatched provider reading displaced the local record: %+v", view)

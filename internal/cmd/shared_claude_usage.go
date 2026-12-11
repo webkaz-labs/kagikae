@@ -195,18 +195,17 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 			continue
 		}
 		fresh := usagelimit.Fresh(reading.Windows, now)
-		rejected := false
-		if refWindows, refAt := claudeProviderReference(previous, provider, acc.CapturedAt, now); len(refWindows) != 0 {
+		var rejected []string
+		reference, refAt := claudeProviderReference(previous, provider, acc.CapturedAt, now)
+		if !reference.empty() {
 			var kept []usagelimit.Window
 			var early []usagelimit.WindowConflict
-			kept, early, rejected = claudeEarlyResets(fresh, reading.WindowRecordedAt, localAt, refWindows, refAt, now)
-			if len(kept) != len(fresh) {
-				reading.Windows = slices.DeleteFunc(slices.Clone(reading.Windows), func(w usagelimit.Window) bool {
-					return slices.ContainsFunc(fresh, func(f usagelimit.Window) bool { return f.ID == w.ID }) &&
-						!slices.ContainsFunc(kept, func(k usagelimit.Window) bool { return k.ID == w.ID })
-				})
-				fresh = kept
-			}
+			kept, early, rejected = claudeEarlyResets(fresh, reading.WindowRecordedAt, localAt, reference.Windows, refAt, now)
+			excluded := slices.DeleteFunc(slices.Clone(fresh), func(f usagelimit.Window) bool { return slices.Contains(kept, f) })
+			reading.Windows = slices.DeleteFunc(slices.Clone(reading.Windows), func(w usagelimit.Window) bool {
+				return slices.ContainsFunc(excluded, func(x usagelimit.Window) bool { return x.ID == w.ID })
+			})
+			fresh = kept
 			reading.Conflicts = append(reading.Conflicts, early...)
 			conflicted = conflicted || len(early) != 0
 		}
@@ -235,15 +234,9 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		}
 		// A rejected statusline window leaves the provider reading in place,
 		// with the record's other window beside it.
-		if rejected && !conflicted {
-			base := previous
-			if base.empty() && cached.CapturedAt.Equal(acc.CapturedAt) && quotaRemoteCacheCurrent(cached, now) {
-				base = cachedUsageView(cached, usagelimit.Fresh(cached.Windows, now), now)
-			}
-			if !base.empty() && base.Source != constants.UsageSourceLocal {
-				views[key] = base.withStatusline(local)
-				continue
-			}
+		if len(rejected) != 0 && !conflicted {
+			views[key] = rejectedEarlyResetView(reference, local, rejected)
+			continue
 		}
 
 		if reading.Omitted == nil && !conflicted && !acc.CapturedAt.IsZero() &&
@@ -293,18 +286,20 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 }
 
 // claudeProviderReference is the latest provider reading of the account's
-// current capture: this listing's own response, else the saved one.
-func claudeProviderReference(current usageView, saved usageEntry, capturedAt, now time.Time) ([]usagelimit.Window, time.Time) {
+// current capture, at any age: this listing's own response, else the saved
+// one. It returns the reading's still-open windows and its receipt time.
+func claudeProviderReference(current usageView, saved usageEntry, capturedAt, now time.Time) (usageView, time.Time) {
 	if current.Delivery == constants.UsageDeliveryRemoteResponse && !current.ResponseAt.IsZero() {
-		return current.Windows, current.ResponseAt
+		return current, current.ResponseAt
 	}
 	if capturedAt.IsZero() || saved.Origin != constants.UsageOriginRemote || !saved.CapturedAt.Equal(capturedAt) {
-		return nil, time.Time{}
+		return usageView{}, time.Time{}
 	}
-	if at := saved.claudeProviderReceiptAt(now); !at.IsZero() {
-		return saved.Windows, at
+	at := saved.claudeProviderReceiptAt(now)
+	if at.IsZero() {
+		at = saved.ObservedAt
 	}
-	return saved.Windows, saved.ObservedAt
+	return cachedUsageView(saved, usagelimit.Fresh(saved.Windows, now), now), at
 }
 
 // claudeEarlyResets compares each still-open statusline window with the
@@ -313,33 +308,40 @@ func claudeProviderReference(current usageView, saved usageEntry, capturedAt, no
 // provider's still-open reset is an early reset: it stays unconfirmed when the
 // local record is newer than the provider reading and the provider reading
 // predates the new period, and the provider reading rejects it otherwise. A
-// later reset whose period has not started is discarded. Once the provider's
-// reset has passed, every later reset is an ordinary rollover. kept excludes
-// the unconfirmed and dropped windows; rejected reports a dropped one.
+// later reset whose period has not started, and an earlier reset whose period
+// the provider's reset interrupted, are rejected. Once the provider's reset has
+// passed, every later reset is an ordinary rollover. kept excludes the
+// unconfirmed and rejected windows; rejected names the rejected window IDs.
 func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Time, localAt time.Time,
 	provider []usagelimit.Window, providerAt, now time.Time,
-) (kept []usagelimit.Window, conflicts []usagelimit.WindowConflict, rejected bool) {
+) (kept []usagelimit.Window, conflicts []usagelimit.WindowConflict, rejected []string) {
 	if len(provider) == 0 || providerAt.IsZero() {
-		return local, nil, false
+		return local, nil, nil
 	}
 	for _, w := range local {
 		i := slices.IndexFunc(provider, func(p usagelimit.Window) bool { return p.ID == w.ID })
-		if i < 0 || w.ResetsAt.IsZero() || w.Length() <= 0 || provider[i].Length() != w.Length() ||
-			!provider[i].ResetsAt.After(now) || !w.ResetsAt.After(provider[i].ResetsAt.Add(time.Second)) {
+		if i < 0 || w.ResetsAt.IsZero() || w.Length() <= 0 || provider[i].Length() != w.Length() || !provider[i].ResetsAt.After(now) {
 			kept = append(kept, w)
 			continue
 		}
 		scheduled := provider[i]
-		if !scheduled.InterruptedBy(w.ResetsAt, time.Second) {
-			rejected = true // the next period has not started yet
+		switch {
+		case w.InterruptedBy(scheduled.ResetsAt, usagelimit.ResetTolerance):
+			rejected = append(rejected, w.ID) // a period the provider's reset already ended
+			continue
+		case !w.ResetsAt.After(scheduled.ResetsAt.Add(usagelimit.ResetTolerance)):
+			kept = append(kept, w)
+			continue
+		case !scheduled.InterruptedBy(w.ResetsAt, usagelimit.ResetTolerance):
+			rejected = append(rejected, w.ID) // the next period has not started yet
 			continue
 		}
 		at := recordedAt[w.ID]
 		if at.IsZero() {
 			at = localAt
 		}
-		if !at.After(providerAt) || !providerAt.Before(w.ResetsAt.Add(-w.Length()-time.Second)) {
-			rejected = true // the provider reading rejects the early reset
+		if !at.After(providerAt) || !providerAt.Before(w.ResetsAt.Add(-w.Length()-usagelimit.ResetTolerance)) {
+			rejected = append(rejected, w.ID) // the provider reading rejects the early reset
 			continue
 		}
 		conflicts = append(conflicts, usagelimit.WindowConflict{
@@ -349,6 +351,19 @@ func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Tim
 		})
 	}
 	return kept, conflicts, rejected
+}
+
+// rejectedEarlyResetView keeps the provider reading for each rejected
+// statusline window and for windows the record lacks; the record's other
+// window stays beside it as the statusline fallback.
+func rejectedEarlyResetView(provider, local usageView, rejected []string) usageView {
+	local.claudeDisplay = nil // a display of the record alone would hide the kept provider window
+	provider.Windows = slices.DeleteFunc(slices.Clone(provider.Windows), func(w usagelimit.Window) bool {
+		return !slices.Contains(rejected, w.ID) && slices.ContainsFunc(local.Windows, func(l usagelimit.Window) bool { return l.ID == w.ID })
+	})
+	view := provider.withStatusline(local)
+	view.statuslineRejected = true
+	return view
 }
 
 // The owned local window carries its own record time for display only.
@@ -383,7 +398,11 @@ func (u *usageJSON) withCurrentStatuslineFallback(now time.Time) *usageJSON {
 }
 
 func (provider usageView) withStatusline(local usageView) usageView {
-	provider.Conflicts = local.Conflicts
+	// A provider window kept beside an unconfirmed early reset confirmed or
+	// rejected it.
+	provider.Conflicts = slices.DeleteFunc(slices.Clone(local.Conflicts), func(c usagelimit.WindowConflict) bool {
+		return c.Reason == constants.QuotaEarlyResetUnconfirmed && slices.ContainsFunc(provider.Windows, func(w usagelimit.Window) bool { return w.ID == c.ID })
+	})
 	provider.statuslineFallback = local.fallbackFor(provider.Windows)
 	provider.statuslineOmitted = local.statuslineOmitted
 	provider.statuslineResets = local.statuslineResets
@@ -470,7 +489,7 @@ func claudeProviderWindowApplies(provider usagelimit.Window, local usageView, ve
 		// A provider reading of the earlier, still-open period releases a
 		// rewind conflict only when it is newer than the conflicting record.
 		newer := responseAt.After(local.ObservedAt) && responseAt.After(local.statuslineFileAt)
-		return verified && (matchesStatuslineReset(provider, conflict.ID, conflict.ResetsAt) || newer && provider.InterruptedBy(conflict.ResetsAt, time.Second))
+		return verified && (matchesStatuslineReset(provider, conflict.ID, conflict.ResetsAt) || newer && provider.InterruptedBy(conflict.ResetsAt, usagelimit.ResetTolerance))
 	}
 	if omitted := local.statuslineOmission; omitted != nil && provider.ID == omitted.ID {
 		return verified && provider.ResetsAt.After(now) && claudeProviderFillsOmission(provider, *omitted, responseAt, now)
@@ -696,15 +715,14 @@ func quotaConflictsThrough(conflicts []usagelimit.WindowConflict, now time.Time)
 }
 
 // unresolvedStatuslineConflicts drops the conflicts a provided window
-// settles: one with the conflict's reset, a provider reading of the earlier,
-// still-open period a statusline rewind came from, or any window that kept
-// its place beside an unconfirmed early reset (PRODUCT.md § Early provider
-// resets).
+// settles: one with the conflict's reset, or a provider reading of the
+// earlier, still-open period a statusline rewind came from (PRODUCT.md § Early
+// provider resets).
 func unresolvedStatuslineConflicts(conflicts []usagelimit.WindowConflict, provided []usagelimit.Window) []usagelimit.WindowConflict {
 	return slices.DeleteFunc(slices.Clone(conflicts), func(conflict usagelimit.WindowConflict) bool {
 		return slices.ContainsFunc(provided, func(w usagelimit.Window) bool {
 			return matchesStatuslineReset(w, conflict.ID, conflict.ResetsAt) ||
-				w.ID == conflict.ID && (conflict.Reason == constants.QuotaEarlyResetUnconfirmed || w.InterruptedBy(conflict.ResetsAt, time.Second))
+				w.ID == conflict.ID && w.InterruptedBy(conflict.ResetsAt, usagelimit.ResetTolerance)
 		})
 	})
 }

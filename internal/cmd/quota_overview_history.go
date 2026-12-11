@@ -192,7 +192,20 @@ func (entry *usageEntry) setClaudePreviousPeriods(periods [2]quotaPreviousPeriod
 // account-owned config reading, keeping each complementary window's timestamp.
 func (entry usageEntry) projectClaudeConfigReceipt(acc account.Account, local, provider usageView, observedAt, now time.Time) (usageView, bool) {
 	if observedAt.After(entry.ResponseAt) {
-		return local, false
+		// A newer config reading follows the early-reset rules against the
+		// receipt (PRODUCT.md § Early provider resets); a rejected window
+		// leaves the receipt in place.
+		kept, early, rejected := claudeEarlyResets(local.Windows, nil, observedAt, entry.Windows, entry.ResponseAt, now)
+		if len(kept) != len(local.Windows) {
+			local.displayWindows = slices.DeleteFunc(slices.Clone(local.displayWindows), func(w usagelimit.Window) bool {
+				return slices.ContainsFunc(local.Windows, func(l usagelimit.Window) bool { return l.ID == w.ID && !slices.Contains(kept, l) })
+			})
+			local.Windows, local.claudeDisplay = kept, nil
+		}
+		local.Conflicts = append(slices.Clone(local.Conflicts), early...)
+		if len(rejected) == 0 {
+			return local, len(early) != 0 // keep the receipt the unconfirmed reset is compared with
+		}
 	}
 	beforeCapture := observedAt.Before(acc.CapturedAt)
 	previous := entry.previousClaudePeriods(acc.CapturedAt, now)

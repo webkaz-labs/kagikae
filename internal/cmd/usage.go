@@ -70,6 +70,9 @@ type usageView struct {
 	claudeReplay          claudeReceiptReplay
 	claudeDisplay         *claudeQuotaDisplay
 	statuslineLaterReset  bool
+	// statuslineRejected marks a provider reading kept in place of a rejected
+	// statusline window; an old one still asks for a new provider reading.
+	statuslineRejected    bool
 	hasElapsedCodexWindow bool
 	elapsedCodexFiveHour  bool
 	displayWindows        []usagelimit.Window
@@ -446,14 +449,14 @@ func (app *App) accountUsagesProjected(ctx context.Context, captured []account.A
 		}
 		local := views[key]
 		if acc.Tool == constants.ToolClaude && claudeMode == claudeUsageOwned && writable && app.usageClient != nil &&
-			!acquisition.blocked(acc.Tool) && (local.statusline || local.Delivery == constants.UsageDeliveryLocalFile && canonicalClaudeQuotaCapture(acc)) &&
+			!acquisition.blocked(acc.Tool) && (local.statusline || local.statuslineRejected || local.Delivery == constants.UsageDeliveryLocalFile && canonicalClaudeQuotaCapture(acc)) &&
 			!acc.CapturedAt.IsZero() && !acc.CapturedAt.After(now) &&
 			(listingClaudeWindowGap(local, now) || usageOld(local.ObservedAt, now)) {
 			switch {
 			case prior.ProbedAt != nil && !prior.ProbedAt.Before(acc.CapturedAt) && !prior.ProbedAt.After(now) && !usageOld(*prior.ProbedAt, now):
 				cache.markFailedProbe(key, acc.CapturedAt, *prior.ProbedAt)
 			case prior.CapturedAt.Equal(acc.CapturedAt) && prior.Origin == constants.UsageOriginRemote &&
-				(verifiedClaudeReceipt(prior, now) && quotaRemoteCacheCurrent(prior, now) || local.statusline &&
+				(verifiedClaudeReceipt(prior, now) && quotaRemoteCacheCurrent(prior, now) || (local.statusline || local.statuslineRejected) &&
 					(!usageOld(prior.ObservedAt, now) || !prior.ResponseAt.After(now) && !usageOld(prior.ResponseAt, now))):
 				cache.upsert(prior)
 			default:

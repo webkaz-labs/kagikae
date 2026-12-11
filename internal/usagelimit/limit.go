@@ -307,6 +307,10 @@ func (w Window) Length() time.Duration {
 	return time.Duration(minutes) * time.Minute
 }
 
+// ResetTolerance is how far two reported resets of one Claude period can
+// differ.
+const ResetTolerance = time.Second
+
 // InterruptedBy reports whether a period of w's window that resets at later
 // would have started before w's reset, beyond tolerance: an early reset
 // (PRODUCT.md § Early provider resets).

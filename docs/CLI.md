@@ -3500,11 +3500,12 @@ windows. The evaluation ignores a window whose reset is not after
 An empty inventory produces `"explanations": []`. The field is
 omitted by default.
 
-Only `exhausted` and `missing_reset` depend on a reset time. The other
+Only `exhausted` and `missing_reset` give a recheck time. The other
 reasons, such as `blocked`, `statusline_conflict`, `stale`,
 `missing_required_window` and `ordinary_usage_denied`, need re-login or a new observation, and a reset
 does not clear them. `early_reset_unconfirmed` needs a new provider observation
-or the passing of the stale reading's reset. Without a selection, the report adds `recheck_timing`
+and clears at the latest when the stale reading's reset passes, without a
+`recheck_at`. Without a selection, the report adds `recheck_timing`
 when an account has a time-dependent reason. `known` means every such account
 is `exhausted` with known reset times. `incomplete` means at least one is
 `missing_reset`. When an account is `exhausted`, the report also adds

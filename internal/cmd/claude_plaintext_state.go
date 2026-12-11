@@ -11,22 +11,46 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
-// claudePlaintextKeptRecheck is how long launches repeat a decision to leave
-// an unchanged file in place before they look up the item and the accounts again.
-const claudePlaintextKeptRecheck = time.Hour
-
-var claudePlaintextKeptTokens = map[claudePlaintextOutcome]string{
-	claudePlaintextKeptNewer: constants.ClaudePlaintextKeptNewer,
-	claudePlaintextLeft:      constants.ClaudePlaintextKeptUnconfirmed,
-	claudePlaintextFailed:    constants.ClaudePlaintextKeptFailed,
-}
-
 // This file owns what state.json keeps about plaintext Claude credentials
 // (docs/DATA-MODEL.md § State): the paths kae preservation restore put back,
 // and the files a launch left in place by their identity.
 // Each read a decision rests on, each change and each removal happens under
 // the path's lock (acquireClaudePlaintextLock), which a restore holds from its
 // mark to its write (docs/ARCHITECTURE.md § Locking).
+
+// claudePlaintextKeptRecheck is how long launches repeat a decision to leave
+// an unchanged file in place before they look up the item and the accounts again.
+const claudePlaintextKeptRecheck = time.Hour
+
+// claudePlaintextKeptTokens is the state token of each outcome a launch
+// remembers; claudePlaintextKeptOutcomes is its inverse.
+var (
+	claudePlaintextKeptTokens = map[claudePlaintextOutcome]string{
+		claudePlaintextKeptNewer: constants.ClaudePlaintextKeptNewer,
+		claudePlaintextLeft:      constants.ClaudePlaintextKeptUnconfirmed,
+		claudePlaintextFailed:    constants.ClaudePlaintextKeptFailed,
+	}
+	claudePlaintextKeptOutcomes = func() map[string]claudePlaintextOutcome {
+		outcomes := make(map[string]claudePlaintextOutcome, len(claudePlaintextKeptTokens))
+		for outcome, token := range claudePlaintextKeptTokens {
+			outcomes[token] = outcome
+		}
+		return outcomes
+	}()
+)
+
+// errClaudePlaintextNoEntry skips a state save that would change nothing.
+var errClaudePlaintextNoEntry = errors.New("no plaintext Claude entry")
+
+// keptIdentity and newClaudePlaintextKept convert between the adapter's file
+// identity and the fields state keeps of it.
+func keptIdentity(kept state.ClaudePlaintextKept) claude.FileIdentity {
+	return claude.FileIdentity{Device: kept.Device, Inode: kept.Inode, Size: kept.Size, Modified: kept.ModifiedAt}
+}
+
+func newClaudePlaintextKept(identity claude.FileIdentity) state.ClaudePlaintextKept {
+	return state.ClaudePlaintextKept{Device: identity.Device, Inode: identity.Inode, Size: identity.Size, ModifiedAt: identity.Modified.UTC()}
+}
 
 // claudePlaintextRestored reports that kae preservation restore put the file
 // at path back. Call it under the path's lock with state read under it.
@@ -98,16 +122,14 @@ func (app *App) forgetClaudePlaintext(path string) {
 // the file still has identity and the decision is recent.
 func claudePlaintextKeptResult(st *state.State, path string, identity claude.FileIdentity, now time.Time) (claudePlaintextResult, bool) {
 	kept, ok := st.ClaudePlaintextKept[path]
-	if !ok || now.Sub(kept.CheckedAt) >= claudePlaintextKeptRecheck || kept.CheckedAt.After(now) ||
-		!identity.Equal(claude.FileIdentity{Device: kept.Device, Inode: kept.Inode, Size: kept.Size, Modified: kept.ModifiedAt}) {
+	if !ok || now.Sub(kept.CheckedAt) >= claudePlaintextKeptRecheck || kept.CheckedAt.After(now) || !identity.Equal(keptIdentity(kept)) {
 		return claudePlaintextResult{}, false
 	}
-	for outcome, token := range claudePlaintextKeptTokens {
-		if token == kept.Outcome {
-			return claudePlaintextResult{path: path, outcome: outcome, accounts: kept.Accounts}, true
-		}
+	outcome, ok := claudePlaintextKeptOutcomes[kept.Outcome]
+	if !ok {
+		return claudePlaintextResult{}, false
 	}
-	return claudePlaintextResult{}, false
+	return claudePlaintextResult{path: path, outcome: outcome, accounts: kept.Accounts}, true
 }
 
 // recordClaudePlaintextKept keeps result, a decision to leave the file read
@@ -122,20 +144,22 @@ func (app *App) recordClaudePlaintextKept(result claudePlaintextResult, identity
 		if st.ClaudePlaintextKept == nil {
 			st.ClaudePlaintextKept = map[string]state.ClaudePlaintextKept{}
 		}
-		st.ClaudePlaintextKept[result.path] = state.ClaudePlaintextKept{
-			Device: identity.Device, Inode: identity.Inode, Size: identity.Size, ModifiedAt: identity.Modified.UTC(),
-			Outcome: token, Accounts: result.accounts, CheckedAt: app.Now().UTC(),
-		}
+		kept := newClaudePlaintextKept(identity)
+		kept.Outcome, kept.Accounts, kept.CheckedAt = token, result.accounts, app.Now().UTC()
+		st.ClaudePlaintextKept[result.path] = kept
 	})
 }
 
-// dropClaudePlaintextKept removes the kept decision of a file the launch moved.
-// The caller holds the path's lock.
-func (app *App) dropClaudePlaintextKept(st *state.State, path string) {
-	if _, ok := st.ClaudePlaintextKept[path]; !ok {
-		return
-	}
-	_, _ = app.mutateState(func(st *state.State) { delete(st.ClaudePlaintextKept, path) })
+// dropClaudePlaintextKept removes the kept decision of a file the launch moved,
+// saving state only when it had one. The caller holds the path's lock.
+func (app *App) dropClaudePlaintextKept(path string) {
+	_, _ = app.mutateStateChecked(func(st *state.State) error {
+		if _, ok := st.ClaudePlaintextKept[path]; !ok {
+			return errClaudePlaintextNoEntry
+		}
+		delete(st.ClaudePlaintextKept, path)
+		return nil
+	})
 }
 
 func claudePlaintextAbsent(path string) bool {

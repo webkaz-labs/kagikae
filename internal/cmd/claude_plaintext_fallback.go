@@ -2,9 +2,6 @@ package cmd
 
 import (
 	"context"
-	"errors"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -92,10 +89,7 @@ func (app *App) claudePlaintextSwitchWarnings(tool, accountName string) []messag
 // Semantics). It is empty, never nil, when Claude is not an enabled tool or no
 // such file exists.
 func claudeKeychainOnlyFallbacks[T any](app *App, rows []T, key func(T) (tool, name string)) []string {
-	return slices.DeleteFunc(claudeKeychainOnlyPaths(app, rows, key), func(path string) bool {
-		_, err := os.Lstat(path)
-		return errors.Is(err, fs.ErrNotExist)
-	})
+	return slices.DeleteFunc(claudeKeychainOnlyPaths(app, rows, key), claudePlaintextAbsent)
 }
 
 // claudeKeychainOnlyPaths is the path of the plaintext Claude credential of

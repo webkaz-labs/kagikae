@@ -248,7 +248,7 @@ func (app *App) moveClaudePlaintextFallback(ctx context.Context, be secret.Backe
 			return result
 		}
 		_ = patch.SyncDir(dir)
-		app.dropClaudePlaintextKept(st, path)
+		app.dropClaudePlaintextKept(path)
 		result.outcome = claudePlaintextMoved
 		return result
 	}

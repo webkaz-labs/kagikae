@@ -321,10 +321,10 @@ The live procedures for these premises are in
 [ACCEPTANCE.md](ACCEPTANCE.md#per-account-credential-store-convergence--live-premises).
 Two consequences follow from the approved target. An account with no managed
 login stops at launch and names `kae relogin claude <account> --scope shared-config`;
-kae does not fall back to a saved login. How an existing binding that still
-exports the legacy per-account store moves to the managed login is undecided.
-After convergence every route of one account reads one login, so
-that login's sign-in deadline ends all of them at the same time.
+kae does not fall back to a saved login. After convergence every route of one
+account reads one login, so that login's sign-in deadline ends all of them at
+the same time. How an existing binding that still exports the legacy
+per-account store moves to the managed login is undecided.
 
 The acceptance includes the case that a Claude account's saved login has
 expired while its selected managed login remains valid, as observed on

@@ -4135,13 +4135,17 @@ Set `KAE_QUOTA_CLAUDE_PLAINTEXT_MOVE=1` on the regular
 `kae quota watch --include-local-usage --json` stream to move each plaintext
 Claude credential that is no longer in use into a preservation record at every
 scheduled tick, under the conditions of a launch (§ kae run Semantics). The
-menu-bar app sets it. The tick moves before it lists the
-`claude_plaintext_fallback` paths, so a moved file is gone from the same
-snapshot. Only when a file is due does the tick check that its own session can
-use the login Keychain (`security show-keychain-info`, bounded to one second).
-A watch started from ssh or mosh therefore moves nothing, and a cached answer
-never leads to a move. Baseline snapshots, stdin refreshes, other watch modes
-and human output do not move.
+menu-bar app sets it. The tick moves after it has collected the rest of its
+complete snapshot and leaves a moved file out of that snapshot's
+`claude_plaintext_fallback`. A tick that fails or is stopped before then moves
+nothing. Only when a file is due, or a renamed file of an interrupted move is
+present, does the tick check that its own session can use the login Keychain
+(`security show-keychain-info`, bounded to one second), and only after that
+check does it delete such a renamed file. A watch started from ssh or mosh
+therefore moves and deletes nothing, and a cached answer never leads to a move.
+A watch stopped while it moves can exit before it prints the snapshot; the
+record stays in `kae preservation list`. Baseline snapshots, stdin refreshes,
+other watch modes and human output do not move.
 
 The complete snapshot of a tick that decided about a file carries
 `claude_plaintext_moves`, one entry per file. Each entry has `path`, an absolute

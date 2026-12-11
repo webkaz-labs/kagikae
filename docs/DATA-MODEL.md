@@ -541,8 +541,8 @@ The optional `claude_plaintext_restored` maps the path of a plaintext Claude
 credential to the time `kae preservation restore` put it back. A launch does not
 move a listed path ([CLI.md](CLI.md) § kae run Semantics) and removes the entry
 once it finds the path absent. A quota watch tick that moves files
-([CLI.md](CLI.md) § Watch plaintext moves) counts as a launch for this entry
-and the next.
+([CLI.md](CLI.md) § Watch plaintext moves) reads and updates this entry and
+`claude_plaintext_kept` the way a launch does.
 
 The optional `claude_plaintext_kept` maps the path of a plaintext Claude
 credential a launch left in place after the file passed its own conditions to

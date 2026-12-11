@@ -144,10 +144,12 @@ provider exchange or a Keychain write.
 
 The quota watch's move of a plaintext Claude credential
 ([CLI.md](CLI.md) § Watch plaintext moves) is not an ordinary observation and
-needs no such consent. Like a launch, it confirms the default item from its
-attributes alone (`security find-generic-password` without `-w`) and reads
-no item's secret. The secrets it reads are kae's own snapshot payloads in the
-configured backend, which every quota watch reads for its requests.
+needs no such consent. Like a launch, it reads the plaintext file itself and
+copies it into a preservation record in kae's configured backend. From the
+Keychain it reads only kae's own snapshot payloads, which every quota watch
+reads for its requests, and it confirms the default item from its attributes
+alone (`security find-generic-password` without `-w`) without reading its
+secret.
 
 The consented status read can also run the registered executable's official
 `auth status` for the ordinary default store. The bounded child output

@@ -767,8 +767,10 @@ Claude login into kae's preservation." (「平文の Claude のログインを k
 Its tooltip and accessibility description name each moved path with the
 `kae preservation restore <id>` command that puts it back. A Dismiss button
 (「閉じる」) clears the notice; otherwise it stays until the app quits, and a
-later move adds its path to the same notice. The other outcomes add no notice,
-because a file that stays is still listed in `claude_plaintext_fallback`. A
+later move adds its path to the same notice. The other outcomes add no notice. A
+file that stays at its path is still listed in `claude_plaintext_fallback`; a
+`leftover_kept` renamed file is not, and the next kae launch of Claude warns
+about it. A
 `moved` entry needs a distinct absolute `.credentials.json` path and a
 lowercase hexadecimal preservation ID; an entry that fails, or a field that does
 not decode as a list of such objects, is dropped and the rest of the snapshot is

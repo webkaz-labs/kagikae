@@ -7949,7 +7949,7 @@ lists it, so the entry neither applies there nor is refused.
 
 ## Keychain preflight outside the login session (2026-12-11)
 
-On one Mac with kae v0.25.0 (`dd8f5232`) installed by `mise run install`,
+On one Mac with a kae build at `dd8f5232` (v0.25.0-2395-gdd8f5232, installed by `mise run install`),
 the operator ran the [launch preflight](CLI.md#kae-run-semantics) from two terminals.
 In a shell that mosh-server started directly, outside the terminal server,
 `security show-keychain-info` returned exit 36 and `kae run claude main`

@@ -196,7 +196,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		}
 		fresh := usagelimit.Fresh(reading.Windows, now)
 		var rejected []string
-		reference, refAt, refVerified := claudeProviderReference(previous, provider, acc.CapturedAt, now)
+		reference, refAt, refVerified := claudeProviderReference(provider, acc.CapturedAt, now)
 		if !reference.empty() {
 			var kept []usagelimit.Window
 			var early []usagelimit.WindowConflict
@@ -285,14 +285,11 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 	}
 }
 
-// claudeProviderReference is the latest provider reading of the account's
-// current capture, at any age: this listing's own response, else the saved
-// one. It returns the reading's still-open windows, its receipt time and
-// whether the receipt is verified.
-func claudeProviderReference(current usageView, saved usageEntry, capturedAt, now time.Time) (usageView, time.Time, bool) {
-	if current.Delivery == constants.UsageDeliveryRemoteResponse && !current.ResponseAt.IsZero() {
-		return current, current.ResponseAt, current.savedClaudeResponse
-	}
+// claudeProviderReference is the saved provider reading of the account's
+// current capture, at any age. It returns the reading's still-open windows,
+// its receipt time and whether the receipt is verified. A listing's own
+// response needs no reference: the listing shows it in place of the record.
+func claudeProviderReference(saved usageEntry, capturedAt, now time.Time) (usageView, time.Time, bool) {
 	if capturedAt.IsZero() || saved.Origin != constants.UsageOriginRemote || !saved.CapturedAt.Equal(capturedAt) {
 		return usageView{}, time.Time{}, false
 	}

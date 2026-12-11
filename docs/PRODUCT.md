@@ -394,9 +394,9 @@ is the safe direction.
   still-open R cannot become current: the early reset ended that period.
 - A provider reading older than the local record rejects it only toward more
   usage. When the local record is newer than the provider reading it would
-  reject and reports more usage, the window is a conflict with its usage
-  unknown instead, and any newer provider reading settles it. Showing an older, lower provider value
-  would overstate the remaining quota.
+  reject and reports more usage, the window is a conflict with its usage unknown
+  instead, and any newer provider reading settles it. Showing an older, lower
+  provider value would overstate the remaining quota.
 - After a window's local record has moved to R′, confirmed or not, a local
   callback for an earlier, still-open reset makes that window a conflict,
   whatever its value. A callback cannot restore the earlier period. A verified

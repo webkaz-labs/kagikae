@@ -56,8 +56,7 @@ func TestQuotaWatchExplainsManagedStoreThatCouldNotStart(t *testing.T) {
 			if tc.noClient {
 				app.Env.LookPath = func(string) (string, error) { return "", os.ErrNotExist }
 			}
-			revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
-			stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, tc.revisionErr })
+			stubSettledClaudeRevision(t, now, tc.revisionErr)
 			stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) { return claude.StoreQuota{}, tc.readErr })
 			if tc.readerBusy || tc.loginBusy {
 				pinned, err := app.withCanonicalClaudeData(t.Context())
@@ -133,8 +132,7 @@ func TestClaudeStoreQuotaReadReportsWhyItDidNotStart(t *testing.T) {
 	t.Run("another account selected", func(t *testing.T) {
 		app, capture, home := claudeStoreQuotaFixture(t, true)
 		now := app.Now()
-		revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
-		stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
+		stubSettledClaudeRevision(t, now, nil)
 		stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
 			t.Fatal("client started for another owner")
 			return claude.StoreQuota{}, nil
@@ -320,8 +318,7 @@ func TestQuotaWatchTextExplainsReasonWithoutLeaks(t *testing.T) {
 	app, capture, home := claudeStoreQuotaFixture(t, true)
 	now := app.Now()
 	app.Now = func() time.Time { return now }
-	revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
-	stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
+	stubSettledClaudeRevision(t, now, nil)
 	stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
 		return claude.StoreQuota{}, errors.New("PRIVATE-STORE-ERROR " + home)
 	})
@@ -384,4 +381,54 @@ func TestQuotaReasonFollowsTheRowState(t *testing.T) {
 			t.Fatalf("state=%q reason=%q", row.State, row.UnavailableReason)
 		}
 	})
+}
+
+// stubSettledClaudeRevision answers every login revision probe with one
+// revision settled an hour before now, or with err.
+func stubSettledClaudeRevision(t *testing.T, now time.Time, err error) {
+	t.Helper()
+	revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
+	stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, err })
+}
+
+// Every reason has its state, and every reason except the one the snapshot
+// heading explains has a human phrase.
+func TestQuotaReasonRulesCoverEveryReason(t *testing.T) {
+	reasons := []string{
+		constants.QuotaSavedAccessExpired, constants.QuotaSavedCredentialUnreadable, constants.QuotaSavedCredentialMissing,
+		constants.QuotaSavedCredentialUnusable, constants.QuotaCaptureUnverified, constants.QuotaUsageCacheUnreadable,
+		constants.QuotaSourceUnsupported, constants.QuotaNoWindows, constants.QuotaClaudeStoreDisabled,
+		constants.QuotaClaudeStoreLoginUnavailable, constants.QuotaClaudeStoreReadBusy, constants.QuotaClaudeStoreLoginBusy,
+		constants.QuotaClaudeStoreOwnerMismatch, constants.QuotaClaudeStoreKeychainUnverified, constants.QuotaClaudeStoreClientUnavailable,
+		constants.QuotaClaudeStoreClientTimeout, constants.QuotaClaudeStoreDeferred, constants.QuotaClaudeStoreNotStarted,
+		constants.QuotaClaudeCredentialFallback, constants.QuotaClaudeRevisionChanged, constants.QuotaClaudeWorkerWaitEnded,
+	}
+	if len(quotaReasonRules) != len(reasons) {
+		t.Errorf("rules name %d reasons, the contract %d", len(quotaReasonRules), len(reasons))
+	}
+	for _, reason := range reasons {
+		rule, ok := quotaReasonRules[reason]
+		if !ok || rule.state != constants.QuotaUnavailable && rule.state != constants.QuotaRequestFailed {
+			t.Errorf("%s has no state rule", reason)
+			continue
+		}
+		if phrase := quotaUnavailableReasonText(reason); (phrase == "") != (reason == constants.QuotaUsageCacheUnreadable) ||
+			strings.Contains(phrase, reason) {
+			t.Errorf("%s phrase = %q", reason, phrase)
+		}
+	}
+	// A reason stays only on a row in its own state.
+	for reason, rule := range quotaReasonRules {
+		for _, state := range []string{constants.QuotaUnavailable, constants.QuotaRequestFailed, constants.QuotaCredentialChanged, constants.QuotaSampled} {
+			row := quotaAccount{State: state, UnavailableReason: reason}
+			if row.keepReasonWithState(); (row.UnavailableReason == reason) != (state == rule.state) {
+				t.Errorf("%s on a %s row kept=%v", reason, state, row.UnavailableReason == reason)
+			}
+		}
+	}
+	for failure, reason := range claudeStoreFailureReasons {
+		if quotaReasonRules[reason].state != constants.QuotaUnavailable {
+			t.Errorf("store failure %d names %q outside the unavailable rules", failure, reason)
+		}
+	}
 }

@@ -754,7 +754,11 @@ implement the target behavior. Open:
   the secondary slot with the provider value kept as stale, or neither value.
 - The target replaces the statusline rule in [CLI.md](CLI.md) § Claude
   statusline input that lets a correction to a different, still-future reset
-  replace the window: a correction to an earlier reset becomes a conflict.
+  replace the window: a correction to an earlier reset becomes a conflict, and
+  a correction to a later reset that indicates an early reset stays
+  unconfirmed. A provider response that rejects an early reset also releases
+  the resulting conflict for picks, which the current release conditions in
+  that section do not cover.
 - Use the claude/side readings of 2026-12-11 as test cases. The weekly window
   read 32% with reset 2026-12-14T13:00:00Z through the managed SDK at
   2026-12-10T17:05:15Z. The statusline then read 0% with reset

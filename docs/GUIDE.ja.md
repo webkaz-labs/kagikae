@@ -719,6 +719,8 @@ macOS でキーチェーンに認証を置いている場合、kae から Claude
 `keychain_unavailable` で終了コード 10 を返します。macOS のログインセッションの端末から
 起動し直してください。`kae statusline claude` も、平文の認証ファイルがあるときや
 キーチェーンを使えないときに、Claude の画面のステータスラインに短い警告を表示します。
+独自の statusline スクリプトから警告だけを表示するには、同じ入力で
+`kae statusline claude --warning-only` を実行します。記録は通常と同じで、警告がなければ何も出力しません。
 
 1. キーチェーンを使えない環境で起動した Claude を終了し、macOS のログインセッションの
    端末から Claude を使います。`kae doctor` の `keychain_interaction` は、その環境が

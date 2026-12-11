@@ -103,6 +103,7 @@ kae quota codex [--json]             # read the signed-in Codex quota once
 kae quota claude [--json]            # read the default Claude Code login's quota once
 kae statusline claude               # accept Claude's statusline JSON on stdin, save local quota windows
 kae statusline claude --diagnose [--json]  # explain local Claude launch attribution
+kae statusline claude --warning-only  # print only the statusline warning, for a custom statusline script
 kae quota list --tool <claude|codex> --json # list account quota from saved and local readings
 kae quota pick --tool <claude|codex> --json [--explain] # recommend one account from available quota
 kae quota history [--json]           # read seven days of usage samples
@@ -5120,6 +5121,12 @@ keeps the file and its modification time.
 It prints a compact summary for the status line. No settings or hooks
 are installed or edited by kae. If a custom statusline command already exists,
 compose it with this reader yourself so its current display is preserved.
+A custom script that keeps its own display and wants only kae's warning
+runs `kae statusline claude --warning-only` with the same stdin. The command
+records exactly as it does without the flag and prints the warning alone: no
+summary, and nothing at all when there is no warning. Its output ends in one
+newline like the summary, and its exit code is the same. The flag does not
+combine with `--diagnose`, which is a usage error.
 For a real-home shared session, the command also keeps the session's last
 window value for § Session adoption after a switch. It records only when the
 launch scope is direct shared, no authentication override or credential

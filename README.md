@@ -623,6 +623,7 @@ that come from separate readings.
 | `kae quota watch / history / clear --yes` | Collect conditional quota forecasts, read retained statistics, or delete them after stopping the collector. Watch `--json` is an NDJSON stream. |
 | `kae statusline claude` | Opt in to Claude's local statusline usage input; reads JSON from stdin and writes only the 5-hour / 7-day windows. |
 | `kae statusline claude --diagnose [--json]` | Explain local launch attribution without recording usage. |
+| `kae statusline claude --warning-only` | Record as above but print only the statusline warning, for a custom statusline script. |
 | `kae open [<target>]` | Open a place in the file manager (`open` on macOS, `xdg-open` on Linux; without one, print the path): the current place, `--at N`, or `--pick` (the picker), with `kae ls`'s targets and selectors. |
 | `kae cd [<target>]` | Move the shell to a place, chosen as `kae open` chooses (including `--pick`); needs the kae shell function that sourcing `kae completion <shell>` defines. |
 | `kae account rm\|rename` | Delete or rename a captured account. Both refuse while the account is selected by global isolation and print the safe teardown-and-retry sequence; `--force` on removal permits only the active-account case. |
@@ -715,7 +716,9 @@ recent, continuous history.
 To use Claude Code's documented statusline input as a local usage source, set
 `statusLine.command` to `kae statusline claude` in the intended Claude settings
 file. This is opt in; kae never edits settings or hooks. If you already have a
-custom statusline, compose it yourself so its existing display remains. The
+custom statusline, compose it yourself so its existing display remains; its
+script can run `kae statusline claude --warning-only` to show only kae's
+warning. The
 command does not use session metadata to match accounts and ignores transcript
 paths; for real-home shared sessions it keeps only the session ID and window
 reset times for session adoption. It records usage when it can match the launch

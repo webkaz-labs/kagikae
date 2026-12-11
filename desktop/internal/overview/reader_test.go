@@ -126,20 +126,17 @@ func TestAccountListingIgnoresInvalidGlobalSelection(t *testing.T) {
 }
 
 // The listing and the watch both report claude_plaintext_fallback; the latest
-// report replaces the paths, and only a valid, non-empty list warns.
+// report replaces the paths, and only a non-empty list warns.
 func TestClaudePlaintextFallbackWarning(t *testing.T) {
 	const path = "/fixture-home/.claude/.credentials.json"
 	for _, test := range []struct {
 		name, field string
 		want        []string
-		invalid     bool
 	}{
-		{"absent from an older CLI", "", nil, false},
-		{"no plaintext file", "[]", nil, false},
-		{"plaintext file", `["` + path + `"]`, []string{path}, false},
-		{"relative path", `[".claude/.credentials.json"]`, nil, true},
-		{"another file name", `["/fixture-home/.claude/settings.json"]`, nil, true},
-		{"duplicate path", `["` + path + `","` + path + `"]`, nil, true},
+		{"absent from an older CLI", "", nil},
+		{"no plaintext file", "[]", nil},
+		{"plaintext file", `["` + path + `"]`, []string{path}},
+		{"invalid list dropped", `[".claude/.credentials.json"]`, nil},
 	} {
 		for _, ingress := range []string{"listing", "watch"} {
 			t.Run(test.name+"/"+ingress, func(t *testing.T) {
@@ -152,18 +149,11 @@ func TestClaudePlaintextFallbackWarning(t *testing.T) {
 				}
 				if ingress == "watch" {
 					snapshot, err := decodeQuota(cliJSON(t, []byte(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","global_isolated":[],"selection_state":"known","accounts":[]`+field+"}")))
-					if test.invalid {
-						if err == nil {
-							t.Fatal("the strict watch decoder accepted an invalid path list")
-						}
-						return
-					}
 					if err != nil {
 						t.Fatal(err)
 					}
 					a.applyQuota(snapshot)
 				} else {
-					// The listing drops an invalid list like other optional evidence.
 					result, err := decodeAccountInventory([]byte(`{"schema_version":1,"accounts":[]` + field + "}"))
 					if err != nil {
 						t.Fatal(err)
@@ -173,13 +163,16 @@ func TestClaudePlaintextFallbackWarning(t *testing.T) {
 				if !slices.Equal(a.claudePlaintext, test.want) {
 					t.Fatalf("paths = %q, want %q", a.claudePlaintext, test.want)
 				}
-				label := a.text("claudePlaintextFallback")
-				if got := a.ClaudePlaintextNotice(); (got == label) != (len(test.want) != 0) || got != "" && got != label {
-					t.Fatalf("menu bar notice = %q", got)
+				label, want := a.text("claudePlaintextFallback"), ""
+				if len(test.want) != 0 {
+					want = label
+				}
+				if got := a.ClaudePlaintextNotice(); got != want {
+					t.Fatalf("menu bar notice = %q, want %q", got, want)
 				}
 				view := ui.NewTester(a.View, 450, 620)
 				info, shown := view.AccessByRole(ui.RoleStatus, label)
-				if shown != (len(test.want) != 0) || shown && (!strings.Contains(info.Description, path) || !strings.Contains(info.Description, "kae doctor")) {
+				if shown != (want != "") || shown && (!strings.Contains(info.Description, path) || !strings.Contains(info.Description, "kae doctor")) {
 					t.Fatalf("overview warning shown=%t: %+v", shown, info)
 				}
 				a.live = false
@@ -188,6 +181,27 @@ func TestClaudePlaintextFallbackWarning(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestClaudePlaintextPathsDropsAnInvalidList(t *testing.T) {
+	const path = "/fixture-home/.claude/.credentials.json"
+	for _, test := range []struct {
+		name  string
+		field *[]string
+		want  []string
+	}{
+		{"missing", nil, nil},
+		{"valid", &[]string{path, "/fixture-home/store/.credentials.json"}, []string{path, "/fixture-home/store/.credentials.json"}},
+		{"relative path", &[]string{".claude/.credentials.json"}, nil},
+		{"another file name", &[]string{"/fixture-home/.claude/settings.json"}, nil},
+		{"duplicate path", &[]string{path, path}, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := claudePlaintextPaths(test.field); !slices.Equal(got, test.want) {
+				t.Fatalf("paths = %q, want %q", got, test.want)
+			}
+		})
 	}
 }
 

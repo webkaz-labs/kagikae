@@ -194,7 +194,6 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 	a.replaceOverviewRows(result.accounts)
 	a.sharedClaudeUsage = result.sharedClaudeUsage
 	a.isolatedSelections = result.isolatedSelections
-	a.setClaudePlaintext(result.claudePlaintext)
 	a.accountPartial = result.partial
 	if !watchRunning || a.accountObservedAt.IsZero() {
 		a.accountObservedAt = observedAt
@@ -212,6 +211,7 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 	a.live = true
 	a.managementCLI = true
 	a.reconcile()
+	a.setClaudePlaintext(result.claudePlaintext)
 	if refreshWatch && a.requestWatchRefresh() {
 		a.watchHoldRefresh = holdFor
 	}

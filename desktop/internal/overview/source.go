@@ -118,10 +118,7 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 		}
 	}
 	result := accountResult{accounts: report.Accounts, isolatedSelections: isolated}
-	// An invalid list is dropped like other optional evidence: it shows no warning.
-	if report.Plaintext != nil && validClaudePlaintext(*report.Plaintext) {
-		result.claudePlaintext = *report.Plaintext
-	}
+	result.claudePlaintext = claudePlaintextPaths(report.Plaintext)
 	if len(report.Shared) != 0 {
 		var reading Reading
 		var fields quotaPercentages

@@ -280,9 +280,6 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			return quotaSnapshot{}, errRead
 		}
 	}
-	if v.ClaudePlaintext != nil && !validClaudePlaintext(*v.ClaudePlaintext) {
-		return quotaSnapshot{}, errRead
-	}
 	if _, ok := v.selections(); !ok || v.Selection != nil && v.SelectionState != "known" {
 		return quotaSnapshot{}, errRead
 	}

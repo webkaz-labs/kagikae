@@ -13,18 +13,22 @@ import (
 // claude_plaintext_fallback reports (docs/CLI.md § kae ls Semantics).
 const claudePlaintextFile = ".credentials.json"
 
-// validClaudePlaintext reports whether paths is a claude_plaintext_fallback
-// list: distinct absolute paths of the plaintext credential file.
-func validClaudePlaintext(paths []string) bool {
-	if len(paths) > 64 {
-		return false
+// claudePlaintextPaths is a reported claude_plaintext_fallback list, or nil
+// when the field is missing or not distinct absolute paths of the plaintext
+// credential file. Both reports drop an invalid list alone, like other
+// optional evidence, so it never stops the account listing or quota watch.
+func claudePlaintextPaths(field *[]string) []string {
+	if field == nil {
+		return nil
 	}
-	for i, path := range paths {
-		if !absolutePath(path) || filepath.Base(path) != claudePlaintextFile || slices.Contains(paths[:i], path) {
-			return false
+	seen := make(map[string]bool, len(*field))
+	for _, path := range *field {
+		if !absolutePath(path) || filepath.Base(path) != claudePlaintextFile || seen[path] {
+			return nil
 		}
+		seen[path] = true
 	}
-	return true
+	return *field
 }
 
 // setClaudePlaintext replaces the reported paths with the latest listing or

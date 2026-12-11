@@ -738,6 +738,34 @@ The offline demo keeps its own copy of the ten-minute and one-hour deadlines
 (`demoFreshFor`, `demoDisplayFor`) because it has no CLI; that copy is
 accepted and does not block this entry.
 
+### Early provider resets and reset tickets
+
+**人の要件（2026-12-11）:** Claude や Codex は、キャンペーンなどで予定より前に利用枠をリセットすることがあり、利用者が好きな時にリセットできるリセットチケットを配ることもある。kae はこれを考慮した作りにする。
+
+The target behavior is [PRODUCT.md § Early provider resets](PRODUCT.md#early-provider-resets).
+Today the CLI and Native treat any reset change as a new period: a stale
+callback for the earlier reset can restore it, a provider reading with a single
+window yields to any later local reset, and an interrupted period never
+becomes a previous period. This entry is done when CLI.md, the CLI and Native
+implement the target behavior. Open:
+
+- Decide how listings and Overview show an unconfirmed early reset: the local
+  value marked unconfirmed in place of the provider value, the local value in
+  the secondary slot with the provider value kept as stale, or neither value.
+- Use the claude/side readings of 2026-12-11 as test cases. The weekly window
+  read 32% with reset 2026-12-14T13:00:00Z through the managed SDK at
+  2026-12-10T17:05:15Z. The statusline then read 0% with reset
+  2026-12-18T02:00:00Z at 2026-12-11T02:45:55Z, with the five-hour window at
+  1% and reset 2026-12-11T06:30:00Z. That record showed a same-reset
+  alternation in both windows, so the listing withheld them as
+  `statusline_conflict`; whether another session or another account wrote it
+  is unverified.
+- Measure before fixing tolerances: how providers round reset times, whether
+  a window starts at first use or a fixed anchor, whether idle Claude sessions
+  resend older `rate_limits` to the statusline, how soon the managed SDK
+  reports the new reset, and whether a reset ticket moves the reset or only
+  lowers usage.
+
 ### Desktop delivery order
 
 1. Verify the Desktop build, test and local install baseline on the pinned

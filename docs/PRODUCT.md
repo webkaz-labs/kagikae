@@ -309,7 +309,10 @@ Keep the Overview rows compact. See the [Native detail design](../desktop/DESIGN
 
 In Native account details, compare the current period with the latest recorded
 earlier period of the same registration and quota window. Its reset must fall
-within one window length before the current period's start. Compare observations
+within one window length before the current period's start, unless a confirmed
+[early reset](#early-provider-resets) interrupted it. The interrupted period is
+the latest earlier reset whose observations all precede the current period's
+first observation. Compare observations
 from a verified source also present in the current period. Align samples by
 elapsed time from the start of each period.
 Use a solid line for current observations, a dashed line for the previous
@@ -330,6 +333,44 @@ launch recommendation based on current evidence. Keep the default CLI
 listings compact. Provide the same current and previous evidence, with a
 separate scenario result, in the account-scoped CLI detail and JSON. The
 Native chart uses the CLI's projection.
+
+### Early provider resets
+
+A provider can reset a window before its scheduled reset, for example during a
+campaign or when the user redeems a reset ticket. The CLI and Overview accept
+such a reset without letting a misattributed, stale or replayed record overstate
+the remaining quota. While a reset is unconfirmed, showing less remaining quota
+is the safe direction.
+
+- Attribute a reading only through the route that recorded it: the
+  registration and its capture. Reset times do not identify an account; a
+  campaign can move many accounts to the same reset.
+- For a window of length L, a reading whose reset R′ is later than the open
+  period's scheduled reset R, while R′ − L is before R, indicates an early
+  reset. Reset times can be rounded, so R′ − L only bounds the start of the new
+  period. An observation of the old period made at or after R′ − L contradicts
+  the early reset.
+- A verified provider response for the registration that reports R′ confirms
+  the early reset. It is the current reading for listings, watches, picks and
+  forecasts. The interrupted period becomes the previous period of R′.
+- An account-owned local record, such as the Claude statusline or a Codex
+  rollout, that reports an early reset leaves it unconfirmed. The superseded
+  provider reading for R is then stale: it supplies no pick eligibility and no
+  forecast, and the watch requests a new provider reading within the usual
+  cooldown. The local value enters no current meter, pick or forecast. How
+  listings and Overview show the unconfirmed value is an open decision in
+  [ROADMAP](ROADMAP.md#early-provider-resets-and-reset-tickets).
+- A local reading with a later reset replaces a provider reading only as a
+  normal rollover, where R′ − L is at or after R.
+- After a window has moved to R′, a callback for an earlier, still-open reset
+  makes that window a conflict, whatever its value. It cannot restore the
+  earlier period. A lower percentage at the same reset keeps the existing
+  statusline rules.
+- Forecasts start again from provider responses for R′. Points of the
+  interrupted period never join the new series.
+- Codex follows the same rules, with its App Server response as the verified
+  source. Its relative resets move with each read, so the comparison tolerance
+  for Codex scales with the window length.
 
 ### Quota candidates for the next launch
 

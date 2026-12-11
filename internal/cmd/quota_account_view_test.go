@@ -1177,7 +1177,9 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 			t.Fatalf("undated callback authorized a quota pick: %s, %v", output, err)
 		}
 	})
-	entry.ObservedAt, entry.ResponseAt = at.Add(-time.Minute), at.Add(-time.Minute)
+	// An unverified provider reading: with a verified one the statusline
+	// would leave the callback of another five-hour reset unattributed.
+	entry.ObservedAt, entry.ResponseAt, entry.ClaudeCaptureVerified = at.Add(-time.Minute), at.Add(-time.Minute), false
 	disk.upsert(entry)
 	saveUsageCache(app.Paths.UsageCacheFile(), disk)
 	next := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":4,"resets_at":%d},"seven_day":{"used_percentage":29,"resets_at":%d}}}`, nextReset.Unix(), weeklyReset.Unix())

@@ -242,9 +242,10 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 // releases it (PRODUCT.md § Early provider resets).
 func TestClaudeStatuslineRewindAfterEarlyReset(t *testing.T) {
 	f := newEarlyResetFixture(t)
-	*f.unverified = true
-	f.provider(earlyProviderAt, 32, earlyScheduledReset)
+	// The record moves to the early reset before a verified reading arrives;
+	// that older verified reading must not release the later rewind.
 	f.callback(t, earlyCallbackAt, 0, earlyNewReset)
+	f.provider(earlyCallbackAt.Add(30*time.Second), 32, earlyScheduledReset)
 	f.callback(t, earlyCallbackAt.Add(time.Minute), 32, earlyScheduledReset)
 	*f.now = earlyCallbackAt.Add(2 * time.Minute)
 	list, err := f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
@@ -256,7 +257,6 @@ func TestClaudeStatuslineRewindAfterEarlyReset(t *testing.T) {
 		slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool { return w.ID == constants.UsageWindowSevenDay }) {
 		t.Fatalf("rewind restored the scheduled period: %+v", row)
 	}
-	*f.unverified = false
 	f.provider(earlyCallbackAt.Add(3*time.Minute), 33, earlyScheduledReset)
 	*f.now = earlyCallbackAt.Add(4 * time.Minute)
 	list, err = f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
@@ -435,14 +435,10 @@ func TestClaudeRejectedEarlyResetBesideAConflict(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newEarlyResetFixture(t)
+			*f.unverified = tc.unverified
 			f.providerWindows(tc.providerAt,
 				usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 10, ResetsAt: earlyFiveHourReset},
 				usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 32, ResetsAt: earlyScheduledReset})
-			if tc.unverified {
-				cache, _ := loadUsageCache(f.app.Paths.UsageCacheFile())
-				cache.Entries[0].ClaudeCaptureVerified, cache.Entries[0].ResponseAt, cache.Entries[0].SnapshotAt = false, time.Time{}, time.Time{}
-				saveUsageCache(f.app.Paths.UsageCacheFile(), cache)
-			}
 			f.callbackWith(t, earlyCallbackAt.Add(-2*time.Minute), 30, earlyFiveHourReset.Add(time.Hour), 0, earlyNewReset)
 			f.callbackWith(t, earlyCallbackAt, 40, earlyFiveHourReset, 0, earlyNewReset)
 			*f.now = tc.now
@@ -467,9 +463,10 @@ func TestClaudeRejectedEarlyResetBesideAConflict(t *testing.T) {
 	}
 }
 
-// A listing's own provider response takes the place of a record's early reset,
-// even when the record disputes the other window.
-func TestClaudeListingResponseRejectsAnEarlyReset(t *testing.T) {
+// Without a saved provider reading the record is current (ROADMAP's intended
+// limit); a listing's own provider response then takes its place, even when
+// the record disputes the other window.
+func TestClaudeListingResponseReplacesARecordWithoutAReference(t *testing.T) {
 	f := newEarlyResetFixture(t)
 	f.callbackWith(t, earlyCallbackAt.Add(-2*time.Minute), 30, earlyFiveHourReset.Add(time.Hour), 0, earlyNewReset)
 	f.callbackWith(t, earlyCallbackAt, 40, earlyFiveHourReset, 0, earlyNewReset)

@@ -189,7 +189,7 @@ type App struct {
 	claudeTimelineSelection      *claudeTimelineSelection
 	claudeFixtureObservation     *claudeSessionObservation
 	claudeSessionSnapshot        claudeSessionObservation
-	claudeLive                   claudeLiveReading
+	claudeLive                   claudeSessionsReading
 	claudeFixtureStep            claudeFixtureStep
 	claudeSessionListDetailsOpen bool
 	claudeSessionFilter          string
@@ -202,7 +202,7 @@ type App struct {
 	managementRevalidate         bool
 	managementProjectEditing     bool
 	sessions                     *sessionReport
-	adoption                     adoptionReading
+	adoption                     claudeSessionsReading
 	switchResultAt               time.Time
 	herdrSessions                *herdrSessionReport
 	sessionSource                string

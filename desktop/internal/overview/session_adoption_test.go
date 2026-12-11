@@ -335,7 +335,7 @@ func TestClaudeResultPublishedIntoOpenDetailIsReadOnce(t *testing.T) {
 		t.Fatal("applying from review closed the detail")
 	}
 	deadline := time.After(3 * time.Second)
-	for a.adoption.claude == nil {
+	for a.adoption.report == nil {
 		select {
 		case update := <-updates:
 			update()
@@ -383,7 +383,7 @@ func TestClaudeAdoptionRejectsSupersededAndMismatchedReadings(t *testing.T) {
 		a.switchResult = adoptionResult("claude", "unverified")
 		close(release)
 		receiveUpdate(t, updates)()
-		if a.adoption.claude != nil || a.adoption.failed {
+		if a.adoption.report != nil || a.adoption.failed {
 			t.Fatal("a callback for a replaced result published")
 		}
 	})
@@ -394,7 +394,7 @@ func TestClaudeAdoptionRejectsSupersededAndMismatchedReadings(t *testing.T) {
 		a.adoption.generation++
 		close(release)
 		receiveUpdate(t, updates)()
-		if a.adoption.claude != nil || a.adoption.failed {
+		if a.adoption.report != nil || a.adoption.failed {
 			t.Fatal("a callback of an older generation published")
 		}
 	})
@@ -402,10 +402,10 @@ func TestClaudeAdoptionRejectsSupersededAndMismatchedReadings(t *testing.T) {
 		release := make(chan struct{})
 		a, updates := newApp(&side, release)
 		a.readClaudeAdoption()
-		a.resetAdoption()
+		a.adoption.reset()
 		close(release)
 		receiveUpdate(t, updates)()
-		if a.adoption.claude != nil || adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
+		if a.adoption.report != nil || adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
 			t.Fatal("a reset read published rows")
 		}
 	})
@@ -414,7 +414,7 @@ func TestClaudeAdoptionRejectsSupersededAndMismatchedReadings(t *testing.T) {
 		a, updates := newApp(&other, nil)
 		a.readClaudeAdoption()
 		receiveUpdate(t, updates)()
-		if a.adoption.claude == nil || adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
+		if a.adoption.report == nil || adoptionDetail(a).HasText(a.text("adoptionRow:pending")) {
 			t.Fatal("rows of another account's switch were shown")
 		}
 	})
@@ -491,7 +491,7 @@ func TestClaudeAdoptionReadFailureAndBoundary(t *testing.T) {
 				}
 				return runner.ReadResult{Stdout: []byte(tc.raw)}, nil
 			})
-			report, err := r.claudeAdoption(t.Context())
+			report, err := r.claudeSessions(t.Context())
 			if (err == nil) != tc.ok {
 				t.Fatalf("error %v, report %+v", err, report)
 			}

@@ -348,7 +348,7 @@ func (a *App) applySwitchPlan(inline bool) {
 	a.switchStage = 0
 	a.switchTurnWaitSince = time.Time{}
 	a.switchResult = nil
-	a.resetAdoption()
+	a.adoption.reset()
 	a.invalidateSwitchPreview()
 	if a.quickSwitchTarget != nil && !inline {
 		a.focusTarget = quickSwitchBackKey

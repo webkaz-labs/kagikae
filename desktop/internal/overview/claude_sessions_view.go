@@ -116,7 +116,7 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			}
 			matched = true
 			if report.supplied || report.live {
-				a.suppliedClaudeRow(c.Key("snapshot-row-"+strconv.Itoa(index)), row, headingLevel+1, report.supplied)
+				a.suppliedClaudeRow(c.Key("snapshot-row-"+strconv.Itoa(index)), row, headingLevel+1)
 			} else {
 				a.claudeSessionRowView(c, *row, report, details, headingLevel+1)
 			}
@@ -231,9 +231,9 @@ func numberedClaudeLocation(location string, ordinal int) string {
 	return strconv.Itoa(ordinal) + " · " + location
 }
 
-// suppliedClaudeRow is a supplied or live row; kind is shown for a supplied
-// row, since a live registry row reports none.
-func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, headingLevel int, kind bool) {
+// suppliedClaudeRow is a supplied or live row. A live registry row reports no
+// kind.
+func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, headingLevel int) {
 	t := c.Theme()
 	location := a.text("sessionCWDUnknown")
 	if row.CWD != "" {
@@ -246,7 +246,7 @@ func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, hea
 		ui.Divider(c)
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, location).Bold().Grow(1).MinWidth(t.Rem(5)).SingleLine().Role(ui.RoleHeading).Level(headingLevel)
-			if kind {
+			if row.Kind != "" {
 				ui.Text(c, a.text(claudeKindLabel(row.Kind))).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 			}
 			a.claudeSessionStatusView(c, row.Status)

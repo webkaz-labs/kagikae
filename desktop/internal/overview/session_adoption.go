@@ -81,12 +81,12 @@ type adoptionConversation struct {
 	adoptionRow
 }
 
-// claudeAdoptionReport is the projection of `kae sessions claude --json` the
+// claudeSessionsReport is the projection of `kae sessions claude --json` the
 // switch detail and the Claude session list consume. Rows the switch receipt
 // does not cover carry no adoption and are not in Rows. Running holds the
 // sessions the registry lists as running; RegistryState is "" for a CLI that
 // reports no registry.
-type claudeAdoptionReport struct {
+type claudeSessionsReport struct {
 	State             string
 	ObservedAt        time.Time
 	Adoption          *adoptionSummary
@@ -101,19 +101,55 @@ type claudeRunningSession struct {
 	ID, Status, CWD string
 }
 
-type adoptionReading struct {
-	claude     *claudeAdoptionReport
+// claudeSessionsReading is one in-memory read of the offline
+// `kae sessions claude --json`: the switch detail's or the Claude tab's.
+type claudeSessionsReading struct {
+	report     *claudeSessionsReport
 	failed     bool
 	generation uint64
 	cancel     context.CancelFunc
 }
 
-func (r *Reader) claudeAdoption(ctx context.Context) (claudeAdoptionReport, error) {
+// reset drops the reading and cancels a read in flight. A callback of the
+// cancelled read is then rejected by its generation.
+func (r *claudeSessionsReading) reset() {
+	if r.cancel != nil {
+		r.cancel()
+	}
+	*r = claudeSessionsReading{generation: r.generation + 1}
+}
+
+// readClaudeSessions starts one read into r and keeps r's report until the
+// answer. current rejects an answer that no longer applies; usable decides
+// whether a report replaces the kept one or marks the read failed.
+func (a *App) readClaudeSessions(r *claudeSessionsReading, current func() bool, usable func(claudeSessionsReport) bool) {
+	previous := r.report
+	r.reset()
+	r.report = previous
+	ctx, cancel := context.WithCancel(context.Background())
+	r.cancel = cancel
+	generation, reader, publish := r.generation, a.Reader, a.Publish
+	go func() {
+		report, err := reader.claudeSessions(ctx)
+		publish(func() {
+			if a.closed || ctx.Err() != nil || generation != r.generation || !current() {
+				return
+			}
+			cancel()
+			r.cancel = nil
+			if r.failed = err != nil || !usable(report); !r.failed {
+				r.report = &report
+			}
+		})
+	}()
+}
+
+func (r *Reader) claudeSessions(ctx context.Context) (claudeSessionsReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	raw, err := r.read(ctx, r.dir, "sessions", "claude", "--json")
 	if err != nil || !utf8.Valid(raw.Stdout) {
-		return claudeAdoptionReport{}, errRead
+		return claudeSessionsReport{}, errRead
 	}
 	var wire struct {
 		Schema     int       `json:"schema_version"`
@@ -148,9 +184,9 @@ func (r *Reader) claudeAdoption(ctx context.Context) (claudeAdoptionReport, erro
 		!slices.Contains([]string{"available", "unavailable"}, wire.State) ||
 		wire.Registry != nil && (wire.Registry.Truncated == nil || !slices.Contains([]string{"available", "unavailable", "unsupported"}, wire.Registry.State)) ||
 		len(wire.Sessions) > 2*sessionRowLimit {
-		return claudeAdoptionReport{}, errRead
+		return claudeSessionsReport{}, errRead
 	}
-	report := claudeAdoptionReport{State: wire.State, ObservedAt: wire.ObservedAt, Adoption: wire.Adoption}
+	report := claudeSessionsReport{State: wire.State, ObservedAt: wire.ObservedAt, Adoption: wire.Adoption}
 	if wire.Registry != nil {
 		report.RegistryState, report.RegistryTruncated = wire.Registry.State, *wire.Registry.Truncated
 	}
@@ -162,7 +198,7 @@ func (r *Reader) claudeAdoption(ctx context.Context) (claudeAdoptionReport, erro
 		if !safeName.MatchString(row.SessionID) || seen[row.SessionID] || row.SeenAt != nil && !recorded ||
 			!recorded && row.Registry == nil || row.Registry != nil && (report.RegistryState != "available" || row.Registry.StartedAt.IsZero() ||
 			row.Registry.CWD != "" && !absolutePath(row.Registry.CWD)) {
-			return claudeAdoptionReport{}, errRead
+			return claudeSessionsReport{}, errRead
 		}
 		seen[row.SessionID] = true
 		if row.Adoption != nil {
@@ -179,16 +215,6 @@ func (r *Reader) claudeAdoption(ctx context.Context) (claudeAdoptionReport, erro
 	return report, nil
 }
 
-// resetAdoption drops the Claude reading and cancels a read in flight. A
-// callback of the cancelled read is then rejected by its generation.
-func (a *App) resetAdoption() {
-	if a.adoption.cancel != nil {
-		a.adoption.cancel()
-	}
-	generation := a.adoption.generation + 1
-	a.adoption = adoptionReading{generation: generation}
-}
-
 func (a *App) canReadAdoption() bool {
 	result := a.switchResult
 	return !a.closed && !a.mutationRunning() && a.Reader != nil && a.Publish != nil && result != nil && result.Confirmed &&
@@ -203,25 +229,10 @@ func (a *App) readClaudeAdoption() {
 	if !a.canReadAdoption() || a.adoption.cancel != nil {
 		return
 	}
-	a.resetAdoption()
-	ctx, cancel := context.WithCancel(context.Background())
-	a.adoption.cancel = cancel
-	generation, result, reader, publish := a.adoption.generation, a.switchResult, a.Reader, a.Publish
-	go func() {
-		report, err := reader.claudeAdoption(ctx)
-		publish(func() {
-			if a.closed || ctx.Err() != nil || generation != a.adoption.generation || a.switchResult != result {
-				return
-			}
-			cancel()
-			a.adoption.cancel = nil
-			if err != nil || report.State != "available" {
-				a.adoption.failed = true
-				return
-			}
-			a.adoption.claude = &report
-		})
-	}()
+	a.adoption.reset()
+	result := a.switchResult
+	a.readClaudeSessions(&a.adoption, func() bool { return a.switchResult == result },
+		func(report claudeSessionsReport) bool { return report.State == "available" })
 }
 
 // adoptionConversations returns the rows to show for the switch result and the
@@ -232,7 +243,7 @@ func (a *App) adoptionConversations(result *switchOutcome) (rows []adoptionConve
 	var summary *adoptionSummary
 	switch result.Target.Tool {
 	case "claude":
-		if report := a.adoption.claude; report != nil {
+		if report := a.adoption.report; report != nil {
 			summary, observedAt, rows = report.Adoption, report.ObservedAt, report.Rows
 		}
 	case "codex":

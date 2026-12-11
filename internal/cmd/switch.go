@@ -433,8 +433,10 @@ func printSwitchReport(report *switchReport) {
 		switch result.SessionAdoption {
 		case constants.SwitchSessionAdoptionUnverified:
 			reportf("  New login in open sessions unverified")
-			if result.OpenSessions != nil {
-				reportf("  Claude sessions running before the switch: %d; whether they use the new login is not observed", *result.OpenSessions)
+			if n := result.OpenSessions; n != nil && *n == 0 {
+				reportf("  Claude sessions running before the switch: %d", *n)
+			} else if n != nil {
+				reportf("  Claude sessions running before the switch: %d; whether they use the new login is not observed", *n)
 			}
 		case constants.SwitchSessionAdoptionPending:
 			reportf("  New login in open sessions waits for each session's next request; check with: kae sessions %s", result.Tool)

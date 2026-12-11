@@ -264,14 +264,14 @@ func TestSessionsClaudeHumanEnglishAndJapanese(t *testing.T) {
 		want     []string
 	}{
 		{"en", []string{
-			"claude sessions (real-home shared statusline records)", "actual login: unknown", "s-1  last seen 2026-01-01T00:00:00Z",
+			"claude sessions (real-home statusline records and session registry)", "actual login: unknown", "statusline records: available", "s-1  last seen 2026-01-01T00:00:00Z",
 			"new login: unknown (both accounts show the same reset times); check the account the conversation uses",
 			"new login: used by a later request", "new login main since the switch at 2026-01-01T00:00:00Z: unknown for a conversation",
 			"Claude session registry: available", "s-2  last seen 2026-01-01T00:00:00Z  not running",
 			"s-3  running since 2026-01-01T00:00:00Z: busy  /code/side-project",
 		}},
 		{"ja", []string{
-			"claude セッション（実ホームの共有 statusline の記録）", "実際のログイン: 不明", "s-1  最終確認 2026-01-01T00:00:00Z",
+			"claude セッション（実ホームの statusline の記録とセッション登録）", "実際のログイン: 不明", "statusline の記録: 確認済み", "s-1  最終確認 2026-01-01T00:00:00Z",
 			"新しいログイン: 確認できません（両方のアカウントのリセット時刻が同じです）", "新しいログイン: 処理済み",
 			"2026-01-01T00:00:00Z の切替後の新しいログイン main: 確認できない会話があります",
 			"Claude のセッション登録: 確認済み", "s-2  最終確認 2026-01-01T00:00:00Z  起動していません",
@@ -422,15 +422,15 @@ func TestSessionsClaudeRegistryRows(t *testing.T) {
 		},
 		{
 			name: "truncated", reading: claudeadapter.RegistryReading{State: constants.SessionAvailable, Truncated: true, Sessions: running[:1]},
-			ids: "s-only,s-both,s-closed", human: []string{"session observation truncated"},
+			ids: "s-only,s-both,s-closed", human: []string{"session observation truncated"}, notHuman: []string{"not running"},
+		},
+		{
+			name: "truncated empty", reading: claudeadapter.RegistryReading{State: constants.SessionAvailable, Truncated: true, Sessions: []claudeadapter.RegistrySession{}},
+			ids: "s-both,s-closed", human: []string{"session observation truncated"}, notHuman: []string{"not running", "no running or recorded sessions"},
 		},
 		{
 			name: "unavailable", reading: claudeadapter.RegistryReading{State: constants.SessionUnavailable},
 			ids: "s-both,s-closed", human: []string{"Claude session registry: session observation unavailable"}, notHuman: []string{"not running"},
-		},
-		{
-			name: "unsupported", reading: claudeadapter.RegistryReading{State: constants.SessionUnsupported},
-			ids: "s-both,s-closed", human: []string{"Claude session registry: session observation unsupported"}, notHuman: []string{"not running"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

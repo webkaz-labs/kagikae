@@ -86,6 +86,16 @@ func useReportCases() []useReportCase {
 			ja: "切り替えました: claude -> main\n  起動中のセッションへの反映は未確認です\n  切替の前から起動している Claude のセッション: 2 件。新しいログインを使っているかは観測していません\n",
 		},
 		{
+			name: "applied switch report with no running sessions",
+			run: stdout(func() {
+				printSwitchReport(&switchReport{
+					Results: []switchResult{{Tool: "claude", Account: "main", Applied: true, SessionAdoption: constants.SwitchSessionAdoptionUnverified, OpenSessions: new(0)}},
+				})
+			}),
+			en: "Switched claude -> main\n  New login in open sessions unverified\n  Claude sessions running before the switch: 0\n",
+			ja: "切り替えました: claude -> main\n  起動中のセッションへの反映は未確認です\n  切替の前から起動している Claude のセッション: 0 件\n",
+		},
+		{
 			name: "applied switch report with observed sessions",
 			run: stdout(func() {
 				printSwitchReport(&switchReport{

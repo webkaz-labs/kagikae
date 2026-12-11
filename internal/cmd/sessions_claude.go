@@ -122,10 +122,12 @@ func claudeSessionRows(records []claudeadapter.SessionRecord, running []claudead
 }
 
 func printClaudeSessions(report claudeSessionsReport) {
-	reportf("claude sessions (real-home shared statusline records), observed %s: %s; actual login: unknown",
-		report.ObservedAt.Format(time.RFC3339Nano), sessionStateText(report.State))
+	reportf("claude sessions (real-home statusline records and session registry), observed %s; actual login: unknown",
+		report.ObservedAt.Format(time.RFC3339Nano))
+	reportf("statusline records: %s", sessionStateText(report.State))
 	reportf("Claude session registry: %s", sessionStateText(report.Registry.State))
-	registryRead := report.Registry.State == constants.SessionAvailable
+	// A truncated reading omits running sessions: it cannot show one closed.
+	registryRead := report.Registry.State == constants.SessionAvailable && !report.Registry.Truncated
 	for _, row := range report.Sessions {
 		fmt.Printf("  %s", row.SessionID)
 		if r := row.Registry; r != nil {

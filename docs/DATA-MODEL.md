@@ -542,6 +542,15 @@ credential to the time `kae preservation restore` put it back. A launch does not
 move a listed path ([CLI.md](CLI.md) § kae run Semantics) and removes the entry
 once it finds the path absent.
 
+The optional `claude_plaintext_kept` maps the path of a plaintext Claude
+credential a launch left in place after the file passed its own conditions to
+that file's identity (`device`, `inode`, `size`, `modified_at`), the outcome
+(`newer`, `unconfirmed` or `failed`), the names of the registered accounts
+whose newer login it holds (`accounts`) and when kae decided (`checked_at`).
+While the file keeps that identity, a launch within an hour of `checked_at`
+repeats the outcome instead of deciding again. A launch replaces the entry when it
+decides again and removes it once it finds the path absent or moves the file.
+
 The optional `claude_renewal_rejections` keeps, per Claude account name, the
 latest managed renewal the provider rejected: when kae saw it (`at`), the access
 expiry and sign-in deadline read before the attempt (`access_expires_at`,

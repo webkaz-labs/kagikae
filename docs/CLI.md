@@ -635,20 +635,29 @@ file is moved into a preservation record when all of these hold:
   ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Moving Claude's plaintext fallback into preservation),
   and each such launch warns that the file is kept and why.
 
+kae checks the cheap conditions — the file's size, type and dates — before it
+takes the lock, and all of them again under it. A file that passed them and was
+still left in place — a newer login, a missing Keychain item, a comparison or a
+copy that failed — is remembered by its device, inode, size and modification
+time. While the file keeps that identity, launches within an hour repeat the
+earlier outcome and its warning without looking up the item or reading any
+account's payloads again.
+
 The move saves the whole file and reads the copy back. It then renames the file
 to `.credentials.json.kae-<id>` in the same directory, compares the renamed bytes
-with the copy and deletes it. A file that changed after the copy stays in place.
-A file written to the path after the rename stays for a later launch. A renamed
+with the copy and deletes it. A file that changed after the copy, or whose
+directory shows Claude's renewal lock after the copy, stays in place, and the
+warning says which. A file written to the path after the rename stays for a later launch. A renamed
 file left by an interrupted move is deleted by a later launch when its bytes match
 its record, and kept with a warning otherwise. One warning names the path, the
 record and `kae preservation restore <id>`. A failure is a warning too: the
-launch proceeds and the exit code stays the child's. A launch has no `--dry-run`,
-so `kae doctor` is the preview. kae never writes Claude's Keychain item. A Claude
+launch proceeds and the exit code stays the child's. A launch has no `--dry-run`.
+`kae doctor` lists the files a launch looks at, but not whether a launch would
+move one. A Claude
 process started later without Keychain access finds no file and asks for
 `/login`. Such a session cannot restore the record either, because kae's secret
 store is the Keychain. `--env` launches, the file driver, other platforms and the
-login flows of `kae add` and `kae relogin` do not move the file, and neither does
-the Desktop app yet ([ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity).
+login flows of `kae add` and `kae relogin` do not move the file.
 
 Shared-config changes the home variables of the newly launched process and its
 descendants. It leaves the calling shell's login selection in place. To change
@@ -3394,11 +3403,15 @@ real home's `~/.claude`. Neither says whose login the file is. Restore writes
 the file back to the same path, atomically and with mode `0600`, only while that
 path is still in a store kae keeps in the Keychain alone, the account of an
 account store is still registered, and the path is not a symlink. A file already
-at the path is preserved first. Restore never writes Claude's Keychain item. It
-records that you put the file back, so launches leave that path alone until one
-finds it absent. It takes the lock the move takes, and for an account store the
-account's exclusive lease too; either one held elsewhere causes `lock_busy`
-(exit `4`). An older kae lists such a record and refuses to restore it.
+at the path is preserved first. Restore never writes Claude's Keychain item
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Moving Claude's plaintext fallback into preservation).
+It records that you put the file back, so launches leave that path alone until
+one finds it absent. A restore that fails leaves no such record. It takes the
+lock the move takes, for an account store the account's exclusive lease too,
+and the state lock for that record; any of them held elsewhere causes
+`lock_busy` (exit `4`). Such a record is subject to the history retention below,
+so restore can put back only a copy retention still keeps. An older kae lists
+such a record and refuses to restore it.
 
 Identical bytes with identical original-store and mapping evidence reuse a record.
 Distinct captures share a latest-three history when their credential locator and

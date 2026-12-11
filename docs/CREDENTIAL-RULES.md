@@ -330,7 +330,8 @@ that consistent with the rest of this file.
   [ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity tracks the
   import. The file is ordered against each matching snapshot with `supersedes`,
   and a comparison kae cannot complete also keeps the file.
-- **kae never writes Claude's Keychain item for this.** The move is safe because
+- **kae never writes Claude's Keychain item for this**, neither when it moves the
+  file nor when `kae preservation restore` puts it back. The move is safe because
   the item exists: Claude reads the Keychain first, so a Claude process with
   Keychain access does not read the file while the item is there. kae confirms the
   item from its attributes alone and never reads its secret, so an item holding a

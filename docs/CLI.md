@@ -278,9 +278,9 @@ matches.
   (§ Recovery guidance, **Plaintext Claude credential**). The check is the existence
   test of `plaintext_fallback` (§ `kae doctor --json`): a stat that reads no content
   and starts no process, with one warning per file naming its path and never a token,
-  id or email. A dry-run reports it too. The `--auto` hook form leaves it out, since
-  it would repeat at every directory change; kae does not remove or move the file. Only `kae use` / bare `use`
-  recapture *the real store*; `use -i` / `pin` / `run -i` write kae-owned isolation
+  id or email. A dry-run reports it too, and so does the `--auto` hook form, like
+  every other switch warning. kae does not remove or move the file.
+  Only `kae use` / bare `use` recapture *the real store*; `use -i` / `pin` / `run -i` write kae-owned isolation
   dirs and never touch it — but they do write the account snapshot when they harvest
   a newer credential out of a directory's own store (§ kae pin).
 - `--isolated` / `-i`: point every terminal at a per-account private home
@@ -605,8 +605,8 @@ and Claude would run on a plaintext fallback instead
 nothing and exits `10` with reason `keychain_unavailable`, asking for a
 terminal in the macOS login session, such as one inside a terminal server started
 from the desktop, and for launching Claude through a `kae mise shared-login`
-alias, which makes every ordinary `claude` pass this check first. Any other failure of the check, a timeout
-included, is reported on stderr and the launch proceeds: it does not prove the
+alias, which makes every ordinary `claude` pass this check first.
+Any other failure of the check, a timeout included, is reported on stderr and the launch proceeds: it does not prove the
 Keychain unusable. Such a failure is kept for this session as long as the
 statusline's answer (§ Claude statusline input), so a launch within that time
 repeats the warning without asking again. `--env` launches, the file driver

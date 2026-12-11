@@ -343,7 +343,7 @@ runs as that account while `/oauthAccount`, `/status` and kae name the selected
 one. kae never removes the file itself, and it does not start Claude from a
 session that cannot use the Keychain ([CLI.md](CLI.md) § kae run Semantics).
 What kae reports about it, and where, is owned by [CLI.md](CLI.md) § `kae doctor --json` (`plaintext_fallback`,
-`keychain_interaction`) and § Claude statusline input; the observed case is in
+`keychain_interaction`), § Claude statusline input and § kae use Semantics (the switch warning); the observed case is in
 [ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity.
 
 **Neither this formula nor codex's ports to the other tool.** codex hashes

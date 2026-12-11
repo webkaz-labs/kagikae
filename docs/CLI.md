@@ -5161,8 +5161,9 @@ value with a previous-reading label in the same slot. The tooltip includes
 the original observation time. Older strict readers can use the default
 `statusline_conflict` shape.
 
-An early reset that stays unconfirmed
-([PRODUCT.md](PRODUCT.md#early-provider-resets)) leaves `usage.windows`.
+Without such a verified window, a recorded callback can still indicate an
+early reset ([PRODUCT.md](PRODUCT.md#early-provider-resets)); one that stays
+unconfirmed leaves `usage.windows`.
 `usage.window_conflicts` carries it with `reason: "early_reset_unconfirmed"`,
 `resets_at` for the unconfirmed reset, `stale_reading` with the provider's
 `used_percent`, `resets_at` and UTC `observed_at`, and `unconfirmed_reading`

@@ -483,7 +483,10 @@ Preservation is independent of global backup history. Each record describes the
 original store mapping and adapter-resolved credential locator, together with
 creation order, payload size, digest and persistence state. For a bound-store
 record, the directory identifies the binding. For Codex `shared-config`, the
-directory identifies the managed account store. The account label records the
+directory identifies the managed account store. For a plaintext Claude credential
+that a launch moved, the mode is `claude-plaintext`, the directory is the
+credential base dir, the locator is the file and the account label is the name of
+the account store that held it, or `-` for the real home. The account label records the
 mapping. It does not establish ownership of the bytes. Secret references are derived
 from the record ID; record metadata must not redirect reads or deletion to arbitrary
 backend keys. Payloads use the configured secret backend.
@@ -533,6 +536,11 @@ profile-wide `use` and cleared when a single-tool switch makes the active set
 diverge from that profile's mapping. Bare `kae use` (no positional, idempotent
 apply) decides its no-op by comparing the target profile against `active`
 (belief only — external drift is neither verified nor repaired).
+
+The optional `claude_plaintext_restored` maps the path of a plaintext Claude
+credential to the time `kae preservation restore` put it back. A launch does not
+move a listed path ([CLI.md](CLI.md) § kae run Semantics) and removes the entry
+once it finds the path absent.
 
 The optional `claude_renewal_rejections` keeps, per Claude account name, the
 latest managed renewal the provider rejected: when kae saw it (`at`), the access

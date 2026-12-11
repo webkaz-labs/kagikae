@@ -279,7 +279,8 @@ matches.
   test of `plaintext_fallback` (§ `kae doctor --json`): a stat that reads no content
   and starts no process, with one warning per file naming its path and never a token,
   id or email. A dry-run reports it too, and so does the `--auto` hook form, like
-  every other switch warning. kae does not remove or move the file.
+  every other switch warning. The switch does not remove or move the file; a kae
+  launch of Claude does (§ kae run Semantics).
   Only `kae use` / bare `use` recapture *the real store*; `use -i` / `pin` / `run -i` write kae-owned isolation
   dirs and never touch it — but they do write the account snapshot when they harvest
   a newer credential out of a directory's own store (§ kae pin).
@@ -612,6 +613,42 @@ statusline's answer (§ Claude statusline input), so a launch within that time
 repeats the warning without asking again. `--env` launches, the file driver
 and other platforms skip the check. The result also refreshes the cached answer
 the statusline warning reads.
+
+**Moving the plaintext fallback.** When the check of that launch answers that the
+Keychain is usable, the launch then looks at each file the `plaintext_fallback`
+check of § `kae doctor --json` reports. A cached answer never leads to a move. A
+file is moved into a preservation record when all of these hold:
+
+- `kae preservation restore` has not put it back (§ kae preservation Semantics).
+- No other kae process is moving or restoring that file, and Claude's own renewal
+  lock in its directory is not held.
+- The Keychain item Claude reads for that store exists. kae looks it up by its
+  attributes alone (`security find-generic-password` without `-w`).
+- It is a regular file of at most 1 MiB, not a symlink.
+- It is not in use: its access token expired at least 15 minutes ago and the file
+  was not rewritten, or, without a date kae can read, it was last modified at least
+  9 hours ago. A Claude process running on the file renews it before it expires,
+  so a move can wait up to the access token's life, about 8 hours.
+- It is not a registered account's login newer than kae's snapshot of that
+  account, and kae could compare it with every registered account. kae keeps a
+  newer login until it can import it
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Moving Claude's plaintext fallback into preservation),
+  and each such launch warns that the file is kept and why.
+
+The move saves the whole file and reads the copy back. It then renames the file
+to `.credentials.json.kae-<id>` in the same directory, compares the renamed bytes
+with the copy and deletes it. A file that changed after the copy stays in place.
+A file written to the path after the rename stays for a later launch. A renamed
+file left by an interrupted move is deleted by a later launch when its bytes match
+its record, and kept with a warning otherwise. One warning names the path, the
+record and `kae preservation restore <id>`. A failure is a warning too: the
+launch proceeds and the exit code stays the child's. A launch has no `--dry-run`,
+so `kae doctor` is the preview. kae never writes Claude's Keychain item. A Claude
+process started later without Keychain access finds no file and asks for
+`/login`. Such a session cannot restore the record either, because kae's secret
+store is the Keychain. `--env` launches, the file driver, other platforms and the
+login flows of `kae add` and `kae relogin` do not move the file, and neither does
+the Desktop app yet ([ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity).
 
 Shared-config changes the home variables of the newly launched process and its
 descendants. It leaves the calling shell's login selection in place. To change
@@ -1330,8 +1367,13 @@ verify both in the tool and its environment before login or capture.
 **Plaintext Claude credential.** On macOS, `plaintext_fallback` names a
 `.credentials.json` in Claude's credential base dir that Claude Code itself wrote
 without Keychain access ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution).
-kae does not remove it: the file may hold the newest copy of a login, and one kae
-cannot attribute must be kept
+A kae launch of Claude from a terminal in the macOS login session moves the file
+into a preservation record once it is no longer in use (§ kae run Semantics), and
+`kae preservation restore <id>` from such a terminal puts it back. The steps below
+are for a file kae keeps: one you restored, a registered account's login newer
+than kae's snapshot of that account, or one in a store whose Keychain item is
+missing. Such a file may hold the newest copy of a login, and one kae cannot
+attribute must be kept until you know whose it is
 ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Never harvest a copy you cannot attribute).
 1. Quit the Claude processes started without Keychain access — under ssh or mosh,
    or under a terminal server started from one. Use Claude from a terminal in the
@@ -3344,6 +3386,19 @@ restores an identity cache. The destination's different current credential is
 preserved before writing the selected copy. If that preservation fails,
 restoration does not start. The selected source record is protected during
 the operation.
+
+A plaintext Claude credential moved by a launch (§ kae run Semantics) has a record
+whose `directory` is the credential base dir that held the file and whose
+`bound_account` is the account whose credential store it was, or `-` for the
+real home's `~/.claude`. Neither says whose login the file is. Restore writes
+the file back to the same path, atomically and with mode `0600`, only while that
+path is still in a store kae keeps in the Keychain alone, the account of an
+account store is still registered, and the path is not a symlink. A file already
+at the path is preserved first. Restore never writes Claude's Keychain item. It
+records that you put the file back, so launches leave that path alone until one
+finds it absent. It takes the lock the move takes, and for an account store the
+account's exclusive lease too; either one held elsewhere causes `lock_busy`
+(exit `4`). An older kae lists such a record and refuses to restore it.
 
 Identical bytes with identical original-store and mapping evidence reuse a record.
 Distinct captures share a latest-three history when their credential locator and
@@ -5922,8 +5977,9 @@ honoring the tool filter):
   `organizationUuid` when the record has one, or both equal to the attribution
   saved with the account's credential. An unavailable secret backend, or a read
   it fails, leaves the file unattributed rather than unmatched. No token, id or
-  email reaches the output. § Recovery guidance gives the cleanup; kae does not
-  remove the file.
+  email reaches the output. A kae launch of Claude moves the file into a
+  preservation record under the conditions of § kae run Semantics; § Recovery
+  guidance covers a file kae keeps.
 - `keychain_interaction`: kae's own `security` read of Claude's Keychain item
   returned exit 36 ("User interaction is not allowed"). The process is outside the
   macOS login session — under ssh or mosh, for example — so neither kae nor a

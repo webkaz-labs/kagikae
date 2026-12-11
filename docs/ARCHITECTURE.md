@@ -460,6 +460,11 @@ through selected-record load, current-copy preservation and the live write.
 The command rechecks the relevant mapping and destination before mutation. See
 [SECURITY.md](SECURITY.md) § Concurrency for the upstream writer boundaries.
 
+The launch-time move of a plaintext Claude credential try-locks a lock named
+from that path, skips the file while the lock is busy, and then takes the
+preservation lock. Restore of such a record takes the same lock before the
+exclusive Claude account lease of an account store.
+
 Claude account-store purge takes the pin lock, the isolation lifecycle writer,
 then the exclusive account lease before reading or removing the credential.
 

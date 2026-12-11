@@ -337,11 +337,14 @@ fallback file, and its Keychain write fails, so a renewed or new login is writte
 to the file instead (a fixture that refused the write caused that fallback:
 [ACCEPTANCE.md](ACCEPTANCE.md) § Bound-directory credential store (macOS, no login needed)).
 Under `claude-keychain-patch` the file is not a kae artifact: kae switches the
-item and `/oauthAccount`, and neither writes nor deletes the file, so it keeps
-whichever account last wrote it across switches. Claude in such a session then
+item and `/oauthAccount`, and the switch neither writes nor deletes the file, so it
+keeps whichever account last wrote it across switches. Claude in such a session then
 runs as that account while `/oauthAccount`, `/status` and kae name the selected
-one. kae never removes the file itself, and it does not start Claude from a
-session that cannot use the Keychain ([CLI.md](CLI.md) § kae run Semantics).
+one. kae does not start Claude from a session that cannot use the Keychain. A kae
+launch of Claude from a session that can use it moves the file into a preservation
+record once the file is no longer in use, and kae never writes Claude's Keychain
+item for that ([CLI.md](CLI.md) § kae run Semantics;
+[CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Moving Claude's plaintext fallback into preservation).
 What kae reports about it, and where, is owned by [CLI.md](CLI.md) § `kae doctor --json` (`plaintext_fallback`,
 `keychain_interaction`), § Claude statusline input and § kae use Semantics (the switch warning); the observed case is in
 [ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity.

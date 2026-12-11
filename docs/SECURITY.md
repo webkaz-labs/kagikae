@@ -771,9 +771,11 @@ request usage, acquire the writer lock or change storage, even with `--yes`.
   warns if it is not `0600`.
 - `doctor` warns when live credential files are group/world readable.
 - On macOS a `.credentials.json` beside Claude's Keychain store is Claude Code's
-  own fallback, never a kae write; `doctor` reports it as `plaintext_fallback`
-  and kae leaves its removal to the user
-  (docs/ADAPTERS.md § "Credential storage resolution").
+  own fallback; `doctor` reports it as `plaintext_fallback`
+  (docs/ADAPTERS.md § "Credential storage resolution"). A kae launch of Claude
+  moves it into a preservation record after reading the copy back, and kae writes
+  it only when `kae preservation restore` puts back a record you name
+  (docs/CLI.md § "kae run Semantics", § "kae preservation Semantics").
 - Isolated homes (`isolation/global/<tool>/<account>/`) are created `0700`
   and treated as credential-bearing. Credential files within them (e.g.
   `.credentials.json`, `auth.json`) are written `0600`. The real

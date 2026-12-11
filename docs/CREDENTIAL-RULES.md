@@ -1,10 +1,10 @@
 # Credential rules
 
-Thirteen rules about a credential **copy** — where one lives, and who may
+Fourteen rules about a credential **copy** — where one lives, and who may
 overwrite, harvest, attribute, order or delete one, in what order. Read this file
 before touching any of that. Do not trust a list of the call sites; find them:
 `git grep -ln 'dirCredential\|supersedes\|harvest\|Attribut\|unintendedLinks\|buildLsPins\|EnvConflict' internal/`
-— checked against all thirteen rules: each has a call site in the result, and
+— checked against all fourteen rules: each has a call site in the result, and
 `EnvConflict` is the only term that reaches `internal/adapter/`, so a rule about
 adapter-level code is silently missing without it.
 
@@ -304,6 +304,38 @@ unattributed bytes under an original-store record and restore only through
 [CLI.md](CLI.md) § kae preservation Semantics. Its approved latest-three retention
 uses capture history, not token expiry or an inferred credential owner. These
 records do not relax the account-harvest attribution rules above.
+
+## Moving Claude's plaintext fallback into preservation
+
+**kae deletes Claude Code's own plaintext fallback only after preserving it, and
+keeps a newer login of a registered account.** On macOS under the
+Keychain driver, a Claude process without Keychain access (under ssh or mosh)
+writes `.credentials.json` in a store kae keeps in the Keychain alone
+([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution). A kae launch of
+Claude from a session that can use the Keychain copies the whole file into an
+independent preservation record, reads the copy back, and only then deletes the
+file; [CLI.md](CLI.md) § kae run Semantics owns the conditions. Three rules keep
+that consistent with the rest of this file.
+
+- **It is not a harvest.** The record is independent preservation (§ Never
+  harvest a copy you cannot attribute), so an unattributed file is moved without
+  being filed under any account, and `kae preservation restore` puts the bytes
+  back at the same path.
+- **A registered account's login newer than kae's snapshot of that account is
+  kept** (§ Harvesting before a write or a delete). Deleting it would leave the
+  snapshot on a refresh token the file's chain may already have spent. kae does
+  not import it yet: whether the file holds the bytes in the Keychain item's
+  format is unmeasured, and Claude rejects a re-serialized item
+  ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution).
+  [ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity tracks the
+  import. The file is ordered against each matching snapshot with `supersedes`,
+  and a comparison kae cannot complete also keeps the file.
+- **kae never writes Claude's Keychain item for this.** The move is safe because
+  the item exists: Claude reads the Keychain first, so a Claude process with
+  Keychain access does not read the file while the item is there. kae confirms the
+  item from its attributes alone and never reads its secret, so an item holding a
+  tombstone or a damaged payload counts as present. Whether Claude then falls back
+  to the file is unmeasured.
 
 ## Ordering two copies of one credential
 

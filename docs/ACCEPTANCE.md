@@ -7947,6 +7947,19 @@ lists it, so the entry neither applies there nor is refused.
   for `alt`, steps 3 and 6 can spend the managed refresh grant, step 4 can
   spend `side`'s saved login grant, and step 6 can spend `alt`'s.
 
+## Keychain preflight outside the login session (2026-12-11)
+
+On one Mac with kae v0.25.0 (`dd8f5232`) installed by `mise run install`,
+the operator ran the [launch preflight](CLI.md#kae-run-semantics) from two terminals.
+In a shell that mosh-server started directly, outside the terminal server,
+`security show-keychain-info` returned exit 36 and `kae run claude main`
+stopped without starting Claude. In a pane of a terminal server started from a
+desktop terminal and reached over the same mosh connection, the check returned
+exit 0 and the same command started Claude, although `launchctl managername`
+reported `Background` there. The Keychain answer, not the session manager
+name, decided the result. The statusline warning was not observed, because
+it needs a Claude process started without kae under an unusable Keychain.
+
 ## Real-Machine Acceptance (release only)
 
 This run doubles as the re-verification pass for the **Upstream Behaviour

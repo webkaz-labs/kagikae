@@ -369,3 +369,24 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 		})
 	}
 }
+
+// An unconfirmed early reset from the CLI is valid statusline evidence and a
+// known launch reason, so the overview stays readable and the window stays out
+// of the current meters like a statusline conflict (PRODUCT.md § Early
+// provider resets).
+func TestEarlyResetConflictIsValidEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 11, 2, 50, 0, 0, time.UTC)
+	for _, reason := range []string{"statusline_conflict", "early_reset_unconfirmed"} {
+		r := Reading{
+			Source: "local", ObservedAt: time.Date(2026, 12, 11, 2, 45, 55, 0, time.UTC),
+			Windows:         []Window{{ID: "five_hour", Minutes: 300, Used: 1, ResetsAt: time.Date(2026, 12, 11, 6, 30, 0, 0, time.UTC)}},
+			WindowConflicts: []windowConflict{{ID: "seven_day", Reason: reason, ResetsAt: time.Date(2026, 12, 18, 2, 0, 0, 0, time.UTC)}},
+		}
+		if !r.validStatuslineEvidence("claude", now) {
+			t.Errorf("%s rejected", reason)
+		}
+		if _, ok := messages["launchReason_"+reason]; !ok {
+			t.Errorf("%s has no launch reason text", reason)
+		}
+	}
+}

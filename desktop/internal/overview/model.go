@@ -272,7 +272,7 @@ func (r *Reading) validStatuslineEvidence(tool string, now time.Time) bool {
 		if recent := conflict.LastCallback; recent != nil && recent.ObservedAt.After(now) {
 			r.WindowConflicts[i].LastCallback = nil
 		}
-		if tool != "claude" || conflict.Reason != "statusline_conflict" || conflict.ResetsAt.IsZero() ||
+		if tool != "claude" || conflict.Reason != "statusline_conflict" && conflict.Reason != "early_reset_unconfirmed" || conflict.ResetsAt.IsZero() ||
 			(conflict.ID != "five_hour" && conflict.ID != "seven_day") ||
 			slices.ContainsFunc(r.WindowConflicts[:i], func(other windowConflict) bool { return other.ID == conflict.ID }) ||
 			slices.ContainsFunc(r.Windows, func(w Window) bool { return w.ID == conflict.ID }) {

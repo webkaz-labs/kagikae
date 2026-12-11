@@ -18,6 +18,7 @@ var messages = map[string][2]string{
 	"launchReason_account_name_tiebreak":   {"Eligible with equal remaining quota", "利用枠あり: 候補と残りが同じ"},
 	"launchReason_blocked":                 {"Next launch requires re-login", "次の起動には再ログインが必要"},
 	"launchReason_statusline_conflict":     {"Quota readings disagree", "利用枠の記録が不一致"},
+	"launchReason_early_reset_unconfirmed": {"Quota may have reset early; unconfirmed", "早期リセットの可能性（未確認）"},
 	"launchReason_stale":                   {"Quota reading is stale", "利用枠の記録が古い"},
 	"launchReason_unknown":                 {"Quota eligibility is unknown", "起動に必要な利用枠は未確認"},
 	"launchReason_unavailable":             {"Quota reading unavailable", "利用枠の記録なし"},

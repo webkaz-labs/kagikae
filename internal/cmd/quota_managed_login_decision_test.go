@@ -247,6 +247,24 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 	check("gaps-only tick after a new observation", tick(true), 6, constants.ClaudeLoginDated, second)
 	check("refresh after the gaps-only read", refresh(), 6, constants.ClaudeLoginDated, second)
 
+	// A receipt that can no longer be read drops the kept check, so the
+	// restored bytes are verified again rather than reused.
+	receiptPath := filepath.Join(filepath.Dir(home), claudeDeadlineFile)
+	receiptBytes, err := os.ReadFile(receiptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(receiptPath, []byte("invalid receipt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := refresh().Accounts[0].launchEvidence.managedLogin; *probes != 6 || got == nil || got.State != constants.ClaudeLoginUnverified {
+		t.Fatalf("refresh with an unreadable receipt read %d times: %+v, want an unverified observation", *probes, got)
+	}
+	if err := os.WriteFile(receiptPath, receiptBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("refresh after the receipt was restored", refresh(), 7, constants.ClaudeLoginDated, second)
+
 	// Another tool's account of the same name keeps no check and leaves this
 	// one in place.
 	other := capture
@@ -254,7 +272,7 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 	if got := collector.claudeLogins.observe(ctx, app, other, now, false); got != nil {
 		t.Fatalf("a Codex account got a Claude login observation: %+v", got)
 	}
-	if got := collector.claudeLogins.observe(ctx, app, capture, now, true); *probes != 6 || got == nil || !got.LatestExpiresAt.Equal(second) {
+	if got := collector.claudeLogins.observe(ctx, app, capture, now, true); *probes != 7 || got == nil || !got.LatestExpiresAt.Equal(second) {
 		t.Fatalf("check after a same-name Codex account read %d times: %+v", *probes, got)
 	}
 
@@ -272,11 +290,11 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 		}
 	}
 	setIsolated(capture.Name)
-	if report := tick(false); *probes != 6 || report.Accounts[0].launchEvidence.managedLogin != nil {
+	if report := tick(false); *probes != 7 || report.Accounts[0].launchEvidence.managedLogin != nil {
 		t.Fatalf("scheduled tick for the isolated home read %d times: %+v", *probes, report.Accounts[0].launchEvidence.managedLogin)
 	}
 	setIsolated("")
-	check("gaps-only tick after an unchecked scheduled tick", tick(true), 7, constants.ClaudeLoginDated, second)
+	check("gaps-only tick after an unchecked scheduled tick", tick(true), 8, constants.ClaudeLoginDated, second)
 
 	// Reselecting the store changes the binding, so the stored observation no
 	// longer matches it.
@@ -286,7 +304,7 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	report = refresh()
-	if got := report.Accounts[0].launchEvidence.managedLogin; *probes != 8 || got == nil || got.State != constants.ClaudeLoginUnverified {
+	if got := report.Accounts[0].launchEvidence.managedLogin; *probes != 9 || got == nil || got.State != constants.ClaudeLoginUnverified {
 		t.Fatalf("refresh after reselection read %d times: %+v, want an unverified observation", *probes, got)
 	}
 }

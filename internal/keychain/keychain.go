@@ -44,6 +44,19 @@ func commandFailed(code int, msg *l10n.Error) error {
 	return msg
 }
 
+// CheckInteraction asks once whether the default (login) Keychain can be used
+// from this process without a dialog. `security show-keychain-info` reads the
+// keychain's settings, never an item. nil means usable; an error wrapping
+// ErrInteractionNotAllowed means exit 36; any other error means the check
+// itself failed, which proves nothing about the Keychain.
+func CheckInteraction(ctx context.Context) error {
+	_, stderr, code := runner.Run(ctx, "security", "show-keychain-info")
+	if code == 0 {
+		return nil
+	}
+	return commandFailed(code, l10n.Errorf("security show-keychain-info failed (exit %d): %s", code, runner.Snippet(stderr)))
+}
+
 // NotFoundMarker is the stable substring the security CLI prints on stderr
 // when a generic-password item does not exist. internal/secret reuses it.
 const NotFoundMarker = "could not be found"

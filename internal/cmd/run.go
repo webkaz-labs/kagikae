@@ -428,6 +428,11 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 			return finish(opts, err)
 		}
 	}
+	if runMode != runModeEnv && slices.ContainsFunc(targets, func(t runTarget) bool { return t.Tool == constants.ToolClaude }) {
+		if err := app.requireClaudeKeychainAccess(ctx); err != nil {
+			return finish(opts, err)
+		}
+	}
 	switch runMode {
 	case runModeShared:
 		code, err := app.runAuthTransaction(ctx, targets, childCmd)

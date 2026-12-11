@@ -50,6 +50,9 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 	}
+	// A Claude launch on macOS asks the real login Keychain otherwise; a test that
+	// covers that check replaces this stub itself.
+	checkLoginKeychain = func(context.Context) error { return nil }
 	// Assertions on human text assert the English rendering; neither KAE_LANG nor
 	// the developer's locale may reach them (docs/VALIDATION.md § Output language
 	// in tests). A test that renders Japanese calls l10ntest.UseJapanese.

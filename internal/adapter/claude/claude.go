@@ -315,6 +315,13 @@ func PlaintextFallback(env adapter.Env) (string, bool) {
 	return path, !errors.Is(err, fs.ErrNotExist)
 }
 
+// UsesKeychain reports whether Claude's credential lives in the Keychain for env:
+// macOS under the Keychain driver.
+func UsesKeychain(env adapter.Env) bool {
+	drv, err := driver(env)
+	return err == nil && drv == constants.DriverClaudeKeychainPatch
+}
+
 // ReadPlaintextAttribution reads the account a plaintext credential file names,
 // as ParseOAuthCredentialAttribution does, from a bounded regular file without
 // following a symlink. Nothing else leaves this function.

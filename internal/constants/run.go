@@ -32,6 +32,7 @@ const (
 	RunReasonCodexSharedRefreshConflict = "codex_shared_refresh_conflict"
 	RunReasonCodexSharedLoginRequired   = "codex_shared_login_required"
 	RunReasonLockBusy                   = CodeLockBusy
+	RunReasonKeychainUnavailable        = "keychain_unavailable"
 	RunReasonCodexStartupFailed         = "codex_startup_failed"
 	RunReasonCodexStartupExited         = "codex_startup_exited"
 	RunReasonCodexStartupTimeout        = "codex_startup_timeout"

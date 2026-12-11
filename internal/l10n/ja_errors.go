@@ -787,7 +787,9 @@ var jaErrors = map[string]string{
 
 	// internal/keychain: the `security` command and its exit code stay verbatim,
 	// and so does its stderr snippet.
-	"the login Keychain does not allow user interaction":              "ログインキーチェーンがユーザー操作を許可していません",
+	"the login Keychain does not allow user interaction": "ログインキーチェーンがユーザー操作を許可していません",
+	"this terminal cannot use the login Keychain (a session started from ssh or mosh, for example), so Claude would run on a plaintext fallback instead of the selected account; start Claude from a terminal in the macOS login session": "この端末はログインキーチェーンを使えません（ssh や mosh から起動したセッションなど）。このままでは Claude が選んだアカウントではなく平文の予備の認証情報で動きます。macOS のログインセッションの端末から Claude を起動してください",
+	"security show-keychain-info failed (exit %d): %s":                "security show-keychain-info が失敗しました（終了コード %d）: %s",
 	"security find-generic-password %q failed (exit %d)":              "security find-generic-password %q が失敗しました（終了コード %d）",
 	"security find-generic-password %q (account %q) failed (exit %d)": "security find-generic-password %q（アカウント %q）が失敗しました（終了コード %d）",
 	"invalid exact Keychain address":                                  "指定されたキーチェーン項目の特定に必要な情報が無効です",

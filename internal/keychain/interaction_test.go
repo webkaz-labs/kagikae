@@ -23,6 +23,7 @@ func TestSecurityExit36IsInteractionNotAllowed(t *testing.T) {
 		"item account":       func() error { _, _, err := ItemAccount(ctx, "svc"); return err },
 		"write":              func() error { return WriteItem(ctx, "svc", "main", []byte("x")) },
 		"delete":             func() error { return DeleteItem(ctx, "svc") },
+		"check interaction":  func() error { return CheckInteraction(ctx) },
 	}
 	for name, call := range calls {
 		for _, tc := range []struct {
@@ -40,5 +41,16 @@ func TestSecurityExit36IsInteractionNotAllowed(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// CheckInteraction reads the default keychain's settings only, and a usable
+// Keychain answers nil.
+func TestCheckInteractionAsksForKeychainSettingsOnly(t *testing.T) {
+	fake := &runnertest.Fake{}
+	var err error
+	runner.With(fake, func() { err = CheckInteraction(context.Background()) })
+	if err != nil || fake.Name != "security" || len(fake.Args) != 1 || fake.Args[0] != "show-keychain-info" {
+		t.Fatalf("CheckInteraction = %v, ran %s %v", err, fake.Name, fake.Args)
 	}
 }

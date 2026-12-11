@@ -759,7 +759,9 @@ func (app *App) projectLocalReadings(ctx context.Context, captured []account.Acc
 			continue
 		}
 		local, ok := views[key]
-		if local.statuslineLaterReset {
+		// A rejected early reset's view already compared the record with the
+		// provider reading.
+		if local.statuslineLaterReset || local.statuslineRejected {
 			continue
 		}
 		projected, hasFile := display.newest[key]

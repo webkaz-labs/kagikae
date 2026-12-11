@@ -235,7 +235,8 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 		// A rejected statusline window leaves the provider reading in place,
 		// with the record's other window beside it.
 		if len(rejected) != 0 {
-			views[key] = rejectedEarlyResetView(reference, local, rejected, refAt)
+			verified := reference.savedClaudeResponse || reference.Delivery != constants.UsageDeliveryRemoteResponse && verifiedClaudeReceipt(provider, now)
+			views[key] = rejectedEarlyResetView(reference, local, rejected, verified, refAt, now)
 			continue
 		}
 
@@ -357,17 +358,18 @@ func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Tim
 
 // rejectedEarlyResetView keeps every open provider window as the primary
 // reading when a statusline window was rejected, except a window the record
-// disputes; the record's other windows stay beside it as before. The display
+// disputes and the provider reading does not settle; the record's other
+// windows stay beside it as before. The display
 // takes the record's value of a provider window, with its own record time,
 // only when the record is newer than providerAt (PRODUCT.md § Early provider
 // resets).
-func rejectedEarlyResetView(provider, local usageView, rejected []string, providerAt time.Time) usageView {
+func rejectedEarlyResetView(provider, local usageView, rejected []string, verified bool, providerAt, now time.Time) usageView {
 	disputed := func(id string) bool {
 		return slices.ContainsFunc(local.Conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == id })
 	}
 	view := provider
 	view.Windows = slices.DeleteFunc(slices.Clone(provider.Windows), func(w usagelimit.Window) bool {
-		return !slices.Contains(rejected, w.ID) && disputed(w.ID)
+		return !slices.Contains(rejected, w.ID) && disputed(w.ID) && !claudeProviderWindowApplies(w, local, verified, providerAt, now)
 	})
 	view = view.withStatusline(local)
 	view.claudeDisplay, view.statuslineRejected = nil, true

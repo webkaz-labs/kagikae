@@ -204,7 +204,7 @@ func (entry usageEntry) projectClaudeConfigReceipt(acc account.Account, local, p
 			return local, len(early) != 0 // keep the receipt the unconfirmed reset is compared with
 		}
 		provider.ObservedAt = entry.ResponseAt
-		return rejectedEarlyResetView(provider, local, rejected, entry.ResponseAt), true
+		return rejectedEarlyResetView(provider, local, rejected, true, entry.ResponseAt, now), true
 	}
 	beforeCapture := observedAt.Before(acc.CapturedAt)
 	previous := entry.previousClaudePeriods(acc.CapturedAt, now)

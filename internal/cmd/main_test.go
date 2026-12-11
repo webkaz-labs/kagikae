@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,6 +77,32 @@ func TestMain(m *testing.M) {
 				"kae tests: refusing %s %q inside git worktree %q; tests can append to that repository's .git/info/exclude\n",
 				base.name, base.dir, root)
 			os.Exit(1)
+		}
+	}
+
+	// HOME and every XDG root kae reads (internal/paths) start in a process-wide
+	// temp tree, so a test that sets only some of them (statusline session
+	// records resolve StateDir from the environment) cannot reach the operator's
+	// real state. A test that needs its own layout still overrides with t.Setenv.
+	isolatedRoot, err := os.MkdirTemp("", "kae-cmd-test-home-")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "kae tests: cannot create isolated HOME: %v\n", err)
+		os.Exit(1)
+	}
+	if !isReexecutedFixtureChild() {
+		for key, dir := range map[string]string{
+			"HOME": "home", "XDG_CONFIG_HOME": "config", "XDG_DATA_HOME": "data",
+			"XDG_STATE_HOME": "state", "XDG_CACHE_HOME": "cache", "XDG_RUNTIME_DIR": "runtime",
+		} {
+			path := filepath.Join(isolatedRoot, dir)
+			if err := os.MkdirAll(path, 0o700); err != nil {
+				fmt.Fprintf(os.Stderr, "kae tests: cannot create isolated %s: %v\n", key, err)
+				os.Exit(1)
+			}
+			if err := os.Setenv(key, path); err != nil {
+				fmt.Fprintf(os.Stderr, "kae tests: cannot isolate %s: %v\n", key, err)
+				os.Exit(1)
+			}
 		}
 	}
 
@@ -163,7 +190,25 @@ func TestMain(m *testing.M) {
 	runner.RunLeasedStdioToCompletion = savedLeasedStdioToCompletion
 	foregroundDedicatedChrome = savedChromeForeground
 	patch.SyncFile, patch.SyncDir = savedSyncFile, savedSyncDir
+	_ = os.RemoveAll(isolatedRoot)
 	os.Exit(code)
+}
+
+// isReexecutedFixtureChild reports whether this process is a test binary that a
+// test re-executed with an explicit environment: it was not started by go test
+// (which always passes -test.paniconexit0) and its HOME is not the account's real
+// home (from the user database, not the environment). Such a child keeps the
+// fixture layout it was given. Everything else, including a developer's own HOME,
+// is isolated; if the real home cannot be determined the answer is false.
+func isReexecutedFixtureChild() bool {
+	for _, arg := range os.Args[1:] {
+		if strings.HasPrefix(arg, "-test.paniconexit0") {
+			return false
+		}
+	}
+	home := os.Getenv("HOME")
+	current, err := user.Current()
+	return err == nil && home != "" && current.HomeDir != "" && filepath.Clean(home) != filepath.Clean(current.HomeDir)
 }
 
 func stubChromeForeground(t *testing.T, focus func(context.Context, string, string, func(context.Context) bool) bool) {

@@ -22,8 +22,11 @@ import (
 )
 
 func (app *App) acquirePreservationOriginLease(origin preservation.Origin) (func(), error) {
-	if origin.Mode == constants.ReloginScopeSharedRun {
+	switch origin.Mode {
+	case constants.ReloginScopeSharedRun:
 		return app.acquireCodexSharedCredentialLease(origin.BoundAccount)
+	case constants.PreservationModeClaudePlaintext:
+		return app.acquireClaudePlaintextLock(origin.Locator.Target)
 	}
 	pinLock, err := app.acquirePinLock(origin.Directory)
 	if err != nil {
@@ -94,8 +97,11 @@ func checkCodexSharedCredentialIdleAt(root *os.Root, home string) error {
 }
 
 func (app *App) resolvePreservationOrigin(ctx context.Context, recorded preservation.Origin) (preservation.Origin, artifact.Spec, error) {
-	if recorded.Mode == constants.ReloginScopeSharedRun {
+	switch recorded.Mode {
+	case constants.ReloginScopeSharedRun:
 		return app.codexSharedPreservationOrigin(ctx, recorded.BoundAccount)
+	case constants.PreservationModeClaudePlaintext:
+		return app.claudePlaintextOrigin(recorded.Locator.Target)
 	}
 	return app.preservationOrigin(ctx, recorded.Directory, recorded.Tool)
 }

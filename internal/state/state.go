@@ -27,6 +27,10 @@ type State struct {
 	// ClaudeRenewalRejections keeps, per Claude account, the latest renewal
 	// that the provider rejected.
 	ClaudeRenewalRejections map[string]ClaudeRenewalRejection `json:"claude_renewal_rejections,omitempty"`
+	// ClaudePlaintextRestored maps the path of a plaintext Claude credential to
+	// the time kae preservation restore put it back; a launch leaves a listed
+	// path in place (docs/DATA-MODEL.md § State).
+	ClaudePlaintextRestored map[string]time.Time `json:"claude_plaintext_restored,omitempty"`
 	// SessionAdoption keeps one receipt per tool from the last applied shared
 	// switch of Claude or Codex (docs/DATA-MODEL.md § State); the next switch
 	// of the tool replaces it.

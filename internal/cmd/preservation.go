@@ -290,6 +290,13 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 					return err
 				}
 			}
+			// Before the write: a launch between the write and the mark would move
+			// the file straight back. The move's lock is held here, so none can.
+			if current.Mode == constants.PreservationModeClaudePlaintext {
+				if err := app.markClaudePlaintextRestored(current.Locator.Target); err != nil {
+					return errf(constants.ExitError, "kae could not record that the plaintext Claude credential is being put back; no credential was restored")
+				}
+			}
 			// Recheck immediately before the write. A bound upstream process can
 			// refresh without holding a kae lock.
 			if err := app.recheckPreservationObservation(ctx, observed); err != nil {

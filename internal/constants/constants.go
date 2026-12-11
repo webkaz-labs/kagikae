@@ -521,6 +521,12 @@ const (
 	PreservationStateReady      = "ready"
 	PreservationStateDeleting   = "deleting"
 	PreservationIdentityUnknown = "unknown"
+	// PreservationModeClaudePlaintext is the origin mode of a plaintext Claude
+	// credential a launch moved (docs/DATA-MODEL.md § Preservation records).
+	PreservationModeClaudePlaintext = "claude-plaintext"
+	// PreservationRealHomeAccount is the account label of a record from the real
+	// home's ~/.claude, which no account store owns.
+	PreservationRealHomeAccount = "-"
 )
 
 // Metadata-list diagnostics describe enumeration only, never payload validity.

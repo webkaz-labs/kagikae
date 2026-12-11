@@ -491,6 +491,9 @@ func (a *App) overviewPeriodView(c *ui.Context, p overviewPeriod) {
 				track = t.Text
 			}
 			overviewEmptyTrack(c, track).FillWidth()
+			if p.secondary != "" {
+				ui.Text(c, p.secondary).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(p.description).Tooltip(p.description)
+			}
 			return
 		}
 		a.meterBar(c, p.owner, p.window, p.old, p.held).Height(t.Space(.75)).Radius(t.Space(.375)).Tooltip(p.description)

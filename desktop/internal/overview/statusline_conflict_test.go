@@ -406,7 +406,7 @@ func TestEarlyResetConflictKeepsTheOverviewReadable(t *testing.T) {
 		t.Fatalf("menu bar: %+v", status)
 	}
 	if p := a.overviewPeriod(a.Accounts[0], Window{ID: "five_hour", Minutes: 300}, false, false, testNow); p.value != "古い値 89%" ||
-		p.countdown != staleReset.Sub(testNow) {
+		p.countdown != staleReset.Sub(testNow) || p.secondary != "リセットされた可能性 0%（未確認）" || !tt.HasText(p.secondary) {
 		t.Fatalf("the stale reading did not count down to its own reset: %+v", p)
 	}
 	afterStale := staleReset.Add(time.Minute)

@@ -1,6 +1,9 @@
 package overview
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // overviewPeriodKind は概要行の 1 枠を描く形。
 type overviewPeriodKind int
@@ -31,6 +34,8 @@ type overviewPeriod struct {
 	reset, hint string
 	// tooltip は過去記録の枠全体に付ける説明。
 	tooltip string
+	// secondary は枠の下に常に出す副の値（未確認の早期リセットの値）。
+	secondary string
 }
 
 // overviewPeriods は概要行に並べる枠を順に返す。枠が無いときは空の表示と案内を返す。
@@ -83,10 +88,11 @@ func (a *App) overviewPeriod(row Account, w Window, present, old bool, now time.
 		if conflict := row.Usage.windowConflict(w.ID); conflict.ResetsAt.After(now) {
 			deadline = conflict.ResetsAt
 			p.description = a.statuslineConflictHint(row, w.ID, now)
-			if stale, _, ok := conflict.earlyReset(now); ok {
+			if stale, unconfirmed, ok := conflict.earlyReset(now); ok {
 				// The stale provider reading keeps the period's place until a
 				// provider reading confirms or rejects the early reset.
 				deadline, p.value = stale.ResetsAt, a.text("earlyResetStale")+" "+usagePercent(stale.Used)
+				p.secondary = fmt.Sprintf(a.text("earlyResetUnconfirmedShort"), usagePercent(unconfirmed.Used))
 			} else if previous := a.lastStatuslineReading(row, conflict, now, false); previous != "" {
 				p.value = previous
 			}

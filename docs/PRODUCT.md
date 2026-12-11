@@ -361,8 +361,8 @@ is the safe direction.
   statusline cannot indicate an early reset, and the next provider reading
   confirms one. For a statusline record, the unconfirmed state below therefore
   arises only for an R′ compared with an open provider reading of the capture
-  that is not verified; other local records, such as a Claude configuration
-  directory's, can also be unconfirmed beside a verified one. Without any
+  that is not verified; a Claude configuration directory's record can also be
+  unconfirmed beside a verified one. Without any
   provider reading of the capture there is nothing to compare, and the record
   is shown as current
   ([ROADMAP](ROADMAP.md#early-provider-resets-and-reset-tickets)).

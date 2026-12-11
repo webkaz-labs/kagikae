@@ -1314,13 +1314,7 @@ func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapsho
 	if err != nil {
 		return report, nil, nil, l10n.Errorf("cannot read quota accounts")
 	}
-	var claudeNames []string
-	for _, acc := range captured {
-		if acc.Tool == constants.ToolClaude {
-			claudeNames = append(claudeNames, acc.Name)
-		}
-	}
-	plaintext := app.claudeKeychainOnlyFallbacks(claudeNames)
+	plaintext := claudeKeychainOnlyFallbacks(app, captured, accountToolName)
 	report.ClaudePlaintextFallback = &plaintext
 	st, err := app.loadState()
 	report.SelectionState = constants.QuotaSelectionUnknown

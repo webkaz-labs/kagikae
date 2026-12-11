@@ -244,7 +244,6 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 	}{
 		{name: "denied canonical Keychain item", wantReason: true},
 		// The reason does not depend on KAE_QUOTA_SAVED_CREDENTIAL_REASON.
-		{name: "variable unset", wantReason: true},
 		{name: "variable set", optIn: "1", wantReason: true},
 		{name: "human watch", human: true, wantReason: true},
 		{name: "alias Keychain item", refAccount: "side", otherReason: constants.QuotaCaptureUnverified},

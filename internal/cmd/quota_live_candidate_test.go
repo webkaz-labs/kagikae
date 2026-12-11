@@ -479,6 +479,10 @@ func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 			if requests == 1 && !collector.scheduleFrom.Equal(clock) {
 				t.Fatal("next tick cadence started before the actual usage request")
 			}
+			// A capture the file cannot replace formed no request.
+			if row := report.Accounts[index]; tc.liveFile && tc.invalidCapture && row.UnavailableReason != constants.QuotaSavedCredentialUnusable {
+				t.Fatalf("unusable capture reason = %q", row.UnavailableReason)
+			}
 		})
 	}
 }

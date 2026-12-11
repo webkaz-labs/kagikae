@@ -40,6 +40,9 @@ const officialQuotaOutputLimit = 1 << 20
 
 var errOfficialQuota = l10n.Errorf("quota unavailable")
 
+// storeQuotaPreflightLimit bounds the version check of a store read. Test seam.
+var storeQuotaPreflightLimit = 6 * time.Second
+
 // ErrQuotaClientTimeout reports a version check that did not answer before
 // its own deadline, while the caller's deadline still allowed it.
 var ErrQuotaClientTimeout = l10n.Errorf("Claude Code did not answer the version check in time")
@@ -174,7 +177,7 @@ func (c Claude) ReadStoreQuota(ctx context.Context, env adapter.Env, binary, wor
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	preflight, cancelPreflight := context.WithTimeout(ctx, 6*time.Second)
+	preflight, cancelPreflight := context.WithTimeout(ctx, storeQuotaPreflightLimit)
 	defer cancelPreflight()
 	release, err := q.release(preflight)
 	switch {

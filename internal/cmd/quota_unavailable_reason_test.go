@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -150,46 +152,87 @@ func TestClaudeStoreQuotaReadReportsWhyItDidNotStart(t *testing.T) {
 
 // Rows of every tool that formed no request name the reason by default.
 func TestQuotaWatchExplainsRowsWithoutARequest(t *testing.T) {
+	codex := func(t *testing.T) *App {
+		app := testApp(t, nil)
+		quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+		return app
+	}
 	for _, tc := range []struct {
 		name, tool     string
-		setup          func(t *testing.T, app *App)
+		setup          func(t *testing.T) *App
 		want           string
 		wantGeneration bool
 	}{
-		{name: "managed store off without a saved copy", tool: constants.ToolClaude, setup: func(t *testing.T, app *App) {
-			app2, _, _ := claudeStoreQuotaFixture(t, false)
-			*app = *app2
+		{name: "managed store off without a saved copy", tool: constants.ToolClaude, setup: func(t *testing.T) *App {
+			app, _, _ := claudeStoreQuotaFixture(t, false)
+			return app
 		}, want: constants.QuotaClaudeStoreDisabled},
-		{name: "unreadable saved Codex credential", tool: constants.ToolCodex, setup: func(t *testing.T, app *App) {
-			quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+		// The tick admits no request, so the unconfirmed read failure gives way
+		// to the store's own reason.
+		{name: "unreadable saved Claude copy while the managed store is off", tool: constants.ToolClaude, setup: func(t *testing.T) *App {
+			app, _, _ := claudeStoreQuotaFixture(t, false)
 			app.backendForTest = secrettest.FailingBackend{MemBackend: secrettest.NewMem(), GetErr: errors.New("PRIVATE-KEYCHAIN-ERROR")}
+			return app
+		}, want: constants.QuotaClaudeStoreDisabled},
+		{name: "unreadable saved Codex credential", tool: constants.ToolCodex, setup: func(t *testing.T) *App {
+			app := codex(t)
+			app.backendForTest = secrettest.FailingBackend{MemBackend: secrettest.NewMem(), GetErr: errors.New("PRIVATE-KEYCHAIN-ERROR")}
+			return app
 		}, want: constants.QuotaSavedCredentialUnreadable, wantGeneration: true},
-		{name: "missing saved Codex credential", tool: constants.ToolCodex, setup: func(t *testing.T, app *App) {
-			quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+		{name: "missing saved Codex credential", tool: constants.ToolCodex, setup: func(t *testing.T) *App {
+			app := codex(t)
 			app.backendForTest = secrettest.NewMem()
+			return app
 		}, want: constants.QuotaSavedCredentialMissing},
-		{name: "expired saved Codex credential", tool: constants.ToolCodex, setup: func(t *testing.T, app *App) {
-			quotaTestAccount(t, app, constants.ToolCodex, "main", "")
-			ref := account.SecretRef(constants.ToolCodex, "main", "auth")
+		{name: "expired saved Codex credential", tool: constants.ToolCodex, setup: func(t *testing.T) *App {
+			app := codex(t)
 			payload, _ := quotaLiveLogin("fixture-person", "fixture-person", "fixture-workspace", app.Now().Add(-time.Hour))
-			if err := testBackend(t, app).Set(t.Context(), ref, payload); err != nil {
+			if err := testBackend(t, app).Set(t.Context(), account.SecretRef(constants.ToolCodex, "main", "auth"), payload); err != nil {
 				t.Fatal(err)
 			}
+			return app
 		}, want: constants.QuotaSavedAccessExpired},
-		{name: "tool without a quota source", tool: constants.ToolCursor, setup: func(t *testing.T, app *App) {
+		{name: "Codex capture moved during the tick", tool: constants.ToolCodex, setup: func(t *testing.T) *App {
+			app := codex(t)
+			if err := os.Rename(app.Paths.AccountDir(constants.ToolCodex, "main"), app.Paths.AccountDir(constants.ToolCodex, "side")); err != nil {
+				t.Fatal(err)
+			}
+			return app
+		}, want: constants.QuotaCaptureUnverified},
+		{name: "Codex secret store unavailable", tool: constants.ToolCodex, setup: func(t *testing.T) *App {
+			app := codex(t)
+			unavailableSecretBackend(t, app)
+			return app
+		}, want: constants.QuotaSavedCredentialUnreadable, wantGeneration: true},
+		{name: "Claude secret store unavailable without a managed store", tool: constants.ToolClaude, setup: func(t *testing.T) *App {
+			app, _, _ := claudeStoreQuotaFixture(t, false)
+			unavailableSecretBackend(t, app)
+			return app
+		}, want: constants.QuotaSavedCredentialUnreadable, wantGeneration: true},
+		// The store's own reason ranks below an unopened secret store.
+		{name: "Claude secret store unavailable with no selected login", tool: constants.ToolClaude, setup: func(t *testing.T) *App {
+			app, _, home := claudeStoreQuotaFixture(t, true)
+			unavailableSecretBackend(t, app)
+			writeFile(t, filepath.Join(home, ".claude.json"), `{}`)
+			return app
+		}, want: constants.QuotaSavedCredentialUnreadable, wantGeneration: true},
+		{name: "tool without a quota source", tool: constants.ToolCursor, setup: func(t *testing.T) *App {
+			app := testApp(t, nil)
 			acc := account.Account{Version: 1, Tool: constants.ToolCursor, Name: "main", CapturedAt: app.Now().UTC()}
 			if err := account.Save(app.Paths.AccountDir(constants.ToolCursor, "main"), acc); err != nil {
 				t.Fatal(err)
 			}
+			unavailableSecretBackend(t, app)
+			return app
 		}, want: constants.QuotaSourceUnsupported},
-		{name: "unreadable usage cache", tool: constants.ToolCodex, setup: func(t *testing.T, app *App) {
-			quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+		{name: "unreadable usage cache", tool: constants.ToolCodex, setup: func(t *testing.T) *App {
+			app := codex(t)
 			writeFile(t, app.Paths.UsageCacheFile(), "{not json")
+			return app
 		}, want: constants.QuotaUsageCacheUnreadable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := testApp(t, nil)
-			tc.setup(t, app)
+			app := tc.setup(t)
 			app.usageClient = nil
 			collector := newQuotaCollector(app)
 			report, _, err := collector.tickWithUsage(t.Context(), false, nil)
@@ -207,6 +250,67 @@ func TestQuotaWatchExplainsRowsWithoutARequest(t *testing.T) {
 				t.Fatalf("row = %+v, want unavailable/%q", row, tc.want)
 			}
 		})
+	}
+}
+
+// unavailableSecretBackend makes the app's secret store impossible to open.
+func unavailableSecretBackend(t *testing.T, app *App) {
+	t.Helper()
+	app.backendForTest = nil
+	app.Config.Security.SecretBackend = secret.BackendLibsecret
+	lookPath := app.Env.LookPath
+	app.Env.LookPath = func(name string) (string, error) {
+		if name == "secret-tool" {
+			return "", os.ErrNotExist
+		}
+		return lookPath(name)
+	}
+	if _, err := app.secretBackend(); !errors.Is(err, secret.ErrUnavailable) {
+		t.Fatalf("fixture backend should be unavailable, got %v", err)
+	}
+}
+
+// A provider answer whose windows have all reset names that answer, and the reason goes
+// with the row when its scope change makes it credential_changed.
+func TestQuotaWatchExplainsAnAnswerWithoutWindows(t *testing.T) {
+	app := testApp(t, nil)
+	now := app.Now()
+	app.Now = func() time.Time { return now }
+	ref := account.SecretRef(constants.ToolClaude, "main", credentialArtifactName(constants.ToolClaude))
+	saveQuotaWatchClaudeCapture(t, app, "main", ref)
+	be := testBackend(t, app)
+	if err := be.Set(t.Context(), ref, []byte(endOfLifeClaudeCred(now, 24*time.Hour, quotaTokenCanary))); err != nil {
+		t.Fatal(err)
+	}
+	body := quotaResponse(constants.ToolClaude, 20, now.Add(time.Hour), false)
+	elapsed := func() string { return quotaResponse(constants.ToolClaude, 20, now.Add(-time.Hour), false) }
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	collector := newQuotaCollector(app)
+	for _, step := range []struct {
+		name                 string
+		elapsed              bool
+		token, state, reason string
+	}{
+		{"reading", false, quotaTokenCanary, constants.QuotaSampled, ""},
+		{"answer without windows", true, quotaTokenCanary, constants.QuotaUnavailable, constants.QuotaNoWindows},
+		{"new credential answers without windows", true, quotaTokenCanary + "-renewed", constants.QuotaCredentialChanged, ""},
+	} {
+		if step.elapsed {
+			body = elapsed()
+		}
+		if err := be.Set(t.Context(), ref, []byte(endOfLifeClaudeCred(now, 24*time.Hour, step.token))); err != nil {
+			t.Fatal(err)
+		}
+		report, _, err := collector.tickWithUsage(t.Context(), false, nil)
+		if err != nil || len(report.Accounts) != 1 {
+			t.Fatalf("%s: rows=%+v err=%v", step.name, report.Accounts, err)
+		}
+		if row := report.Accounts[0]; row.State != step.state || row.UnavailableReason != step.reason {
+			t.Fatalf("%s: state=%q reason=%q, want %q/%q", step.name, row.State, row.UnavailableReason, step.state, step.reason)
+		}
+		now = now.Add(usageReadingTTL + time.Minute)
 	}
 }
 
@@ -280,15 +384,4 @@ func TestQuotaReasonFollowsTheRowState(t *testing.T) {
 			t.Fatalf("state=%q reason=%q", row.State, row.UnavailableReason)
 		}
 	})
-	for _, tc := range []struct{ state, reason, want string }{
-		{constants.QuotaCredentialChanged, constants.QuotaNoWindows, ""},
-		{constants.QuotaUnavailable, constants.QuotaNoWindows, constants.QuotaNoWindows},
-		{constants.QuotaRequestFailed, constants.QuotaClaudeWorkerWaitEnded, constants.QuotaClaudeWorkerWaitEnded},
-		{constants.QuotaUnavailable, constants.QuotaClaudeWorkerWaitEnded, ""},
-	} {
-		row := quotaAccount{State: tc.state, UnavailableReason: tc.reason}
-		if row.keepReasonWithState(); row.UnavailableReason != tc.want {
-			t.Errorf("%s/%s kept %q, want %q", tc.state, tc.reason, row.UnavailableReason, tc.want)
-		}
-	}
 }

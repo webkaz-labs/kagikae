@@ -290,19 +290,30 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 					return err
 				}
 			}
-			// Before the write: a launch between the write and the mark would move
-			// the file straight back. The move's lock is held here, so none can.
+			// The mark goes on before the write and comes off when the write fails.
+			// The path's lock, held since acquirePreservationOriginLease, keeps a
+			// launch from reading the mark in between.
+			undoMark := func() error { return nil }
 			if current.Mode == constants.PreservationModeClaudePlaintext {
-				if err := app.markClaudePlaintextRestored(current.Locator.Target); err != nil {
+				undo, err := app.markClaudePlaintextRestored(current.Locator.Target)
+				if err != nil {
+					if exitOf(err) == constants.ExitLockBusy {
+						return err
+					}
 					return errf(constants.ExitError, "kae could not record that the plaintext Claude credential is being put back; no credential was restored")
 				}
+				undoMark = undo
 			}
 			// Recheck immediately before the write. A bound upstream process can
 			// refresh without holding a kae lock.
-			if err := app.recheckPreservationObservation(ctx, observed); err != nil {
-				return preservationRestoreWriteError(err)
+			err = app.recheckPreservationObservation(ctx, observed)
+			if err == nil {
+				err = app.writePreservationCredential(ctx, observed, session.Payload)
 			}
-			if err := app.writePreservationCredential(ctx, observed, session.Payload); err != nil {
+			if err != nil {
+				if undoMark() != nil {
+					warnf("kae could not take back its record that the plaintext Claude credential at %s was put back; launches leave that file in place until it is gone", app.displayPath(current.Locator.Target))
+				}
 				return preservationRestoreWriteError(err)
 			}
 			return nil

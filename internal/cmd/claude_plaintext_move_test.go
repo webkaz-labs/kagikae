@@ -91,6 +91,7 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 		itemCode             int
 		refreshHeld, busy    bool
 		restored, symlink    bool
+		restoredMeanwhile    bool
 		failingGet, noRoom   bool
 		wantMoved            bool
 		wantWarning          string
@@ -108,6 +109,7 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 		{name: "Claude is renewing", content: datedClaudeCredential("zeta-uuid", "org-1", expired), refreshHeld: true},
 		{name: "another kae is moving it", content: datedClaudeCredential("zeta-uuid", "org-1", expired), busy: true},
 		{name: "restored by the user", content: datedClaudeCredential("zeta-uuid", "org-1", expired), restored: true},
+		{name: "restored while the launch waited for the lock", content: datedClaudeCredential("zeta-uuid", "org-1", expired), restoredMeanwhile: true},
 		{name: "a symlink", content: datedClaudeCredential("zeta-uuid", "org-1", expired), symlink: true},
 		{name: "larger than the bound", content: strings.Repeat("x", claude.PlaintextFileLimit+1), age: 10 * time.Hour},
 		{name: "a session without Keychain access", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errKeychainExit36},
@@ -149,8 +151,18 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 				defer held.Release()
 			}
 			if tc.restored {
-				if err := app.markClaudePlaintextRestored(path); err != nil {
+				if _, err := app.markClaudePlaintextRestored(path); err != nil {
 					t.Fatal(err)
+				}
+			}
+			if tc.restoredMeanwhile {
+				// A restore finishes between the launch's first look and its lock.
+				app.claudePlaintextMoveHook = func(stage, hooked string) {
+					if stage == claudePlaintextBeforeLock && hooked == path {
+						if _, err := app.markClaudePlaintextRestored(path); err != nil {
+							t.Fatal(err)
+						}
+					}
 				}
 			}
 			if tc.failingGet {
@@ -209,15 +221,18 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 }
 
 // A file Claude rewrites after kae copied it stays with the new bytes; a file
-// written to the path after the rename stays for a later launch while the
-// copied one moves. Either way the bytes kae read are in a record.
+// Claude starts renewing after the copy stays as it was; a file written to the
+// path after the rename stays for a later launch while the copied one moves.
+// Each way the bytes kae read are in a record.
 func TestClaudePlaintextMoveRaces(t *testing.T) {
 	const rewritten = "rewritten by Claude"
 	for _, tc := range []struct {
 		name, stage string
+		renew       bool // Claude takes its renewal lock instead of rewriting
 		wantWarning string
 	}{
 		{name: "rewritten after the copy", stage: claudePlaintextAfterCopy, wantWarning: "changed while kae was moving it"},
+		{name: "renewing after the copy", stage: claudePlaintextAfterCopy, renew: true, wantWarning: "Claude started renewing the plaintext credential"},
 		{name: "written after the rename", stage: claudePlaintextAfterRename, wantWarning: "moved the plaintext Claude credential at"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -226,21 +241,32 @@ func TestClaudePlaintextMoveRaces(t *testing.T) {
 			content := datedClaudeCredential("zeta-uuid", "org-1", app.Now().Add(-time.Hour))
 			writeFile(t, path, content)
 			app.claudePlaintextMoveHook = func(stage, hooked string) {
-				if stage == tc.stage && hooked == path {
-					// Claude writes a new file and renames it over the path.
-					next := filepath.Join(filepath.Dir(path), ".credentials.json.next")
-					writeFile(t, next, rewritten)
-					if err := os.Rename(next, path); err != nil {
+				if stage != tc.stage || hooked != path {
+					return
+				}
+				if tc.renew {
+					if err := os.Mkdir(filepath.Join(filepath.Dir(path), ".oauth_refresh.lock"), 0o700); err != nil {
 						t.Fatal(err)
 					}
+					return
+				}
+				// Claude writes a new file and renames it over the path.
+				next := filepath.Join(filepath.Dir(path), ".credentials.json.next")
+				writeFile(t, next, rewritten)
+				if err := os.Rename(next, path); err != nil {
+					t.Fatal(err)
 				}
 			}
 			run := launchClaudeOverPlaintext(t, app, nil, 0)
 			if run.err != nil || !strings.Contains(run.stderr, tc.wantWarning) {
 				t.Fatalf("err %v, stderr %q", run.err, run.stderr)
 			}
-			if got := readFile(t, path); got != rewritten {
-				t.Fatalf("the path holds %q, want Claude's new file", got)
+			want := rewritten
+			if tc.renew {
+				want = content
+			}
+			if got := readFile(t, path); got != want {
+				t.Fatalf("the path holds %q, want %q", got, want)
 			}
 			records := plaintextRecords(t, app)
 			if len(records) != 1 {
@@ -258,8 +284,24 @@ func TestClaudePlaintextMoveRaces(t *testing.T) {
 
 // A renamed file an interrupted move left is deleted once its bytes match the
 // record its name carries and reported otherwise; a restored mark is dropped
-// once its path is absent.
+// once its path is absent, but not while a restore holds the path's lock.
 func TestClaudePlaintextMoveCleansUpAfterAnInterruption(t *testing.T) {
+	t.Run("a restore in progress keeps its mark", func(t *testing.T) {
+		app := plaintextFallbackApp(t, nil)
+		path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+		if _, err := app.markClaudePlaintextRestored(path); err != nil {
+			t.Fatal(err)
+		}
+		held, err := lock.Acquire(app.Paths.LocksDir(), claudePlaintextLockName(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer held.Release()
+		launchClaudeOverPlaintext(t, app, nil, 0)
+		if st, err := app.loadState(); err != nil || !claudePlaintextRestored(st, path) {
+			t.Fatalf("the mark of a path being restored was dropped: %v", err)
+		}
+	})
 	app := plaintextFallbackApp(t, nil)
 	content := datedClaudeCredential("zeta-uuid", "org-1", app.Now().Add(-time.Hour))
 	path, record := claudePlaintextRecord(t, app, "", content)
@@ -267,7 +309,7 @@ func TestClaudePlaintextMoveCleansUpAfterAnInterruption(t *testing.T) {
 	writeFile(t, matching, content)
 	unknown := path + claudePlaintextAside + strings.Repeat("0", 32)
 	writeFile(t, unknown, content)
-	if err := app.markClaudePlaintextRestored(path); err != nil {
+	if _, err := app.markClaudePlaintextRestored(path); err != nil {
 		t.Fatal(err)
 	}
 	run := launchClaudeOverPlaintext(t, app, nil, 0)

@@ -34,6 +34,7 @@ const (
 
 // The stages at which App.claudePlaintextMoveHook runs.
 const (
+	claudePlaintextBeforeLock  = "before-lock"
 	claudePlaintextAfterCopy   = "after-copy"
 	claudePlaintextAfterRename = "after-rename"
 )
@@ -53,6 +54,7 @@ const (
 	claudePlaintextMoved
 	claudePlaintextKeptNewer
 	claudePlaintextChanged
+	claudePlaintextRenewing
 	claudePlaintextFailed
 	claudePlaintextLeftoverKept
 )
@@ -101,15 +103,18 @@ func (app *App) moveClaudePlaintextFallbacks(ctx context.Context) []claudePlaint
 		return nil
 	}
 	accounts = slices.DeleteFunc(accounts, func(acc account.Account) bool { return acc.Tool != constants.ToolClaude })
-	restored, ok := app.claudePlaintextRestored()
-	if !ok {
+	st, err := app.loadState()
+	if err != nil {
+		// Without state a restored file cannot be told apart.
 		return nil
 	}
+	app.forgetAbsentClaudePlaintext(st)
 	candidates := claudeKeychainOnlyPaths(app, accounts, accountToolName)
 	results := app.removeClaudePlaintextLeftovers(candidates)
 	var present []string
 	for _, path := range candidates {
-		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) && !restored[path] {
+		// The lock-held check in the move decides; this one only spares a lock.
+		if !claudePlaintextAbsent(path) && !claudePlaintextRestored(st, path) {
 			present = append(present, path)
 		}
 	}
@@ -137,11 +142,17 @@ func (app *App) moveClaudePlaintextFallbacks(ctx context.Context) []claudePlaint
 // renames the file aside, compares the renamed bytes and only then deletes it.
 func (app *App) moveClaudePlaintextFallback(ctx context.Context, be secret.Backend, accounts []account.Account, path string) claudePlaintextResult {
 	result := claudePlaintextResult{path: path}
+	app.runClaudePlaintextMoveHook(claudePlaintextBeforeLock, path)
 	release, err := app.acquireClaudePlaintextLock(path)
 	if err != nil {
 		return result
 	}
 	defer release()
+	// State read under the lock: a restore marks the path under it before it
+	// writes, so a mark read earlier may already be stale.
+	if st, err := app.loadState(); err != nil || claudePlaintextRestored(st, path) {
+		return result
+	}
 	dir := filepath.Dir(path)
 	if claude.UpstreamRefreshHeld(dir, time.Now()) {
 		return result
@@ -187,8 +198,12 @@ func (app *App) moveClaudePlaintextFallback(ctx context.Context, be secret.Backe
 	}
 	result.id = saved.Record.ID
 	app.runClaudePlaintextMoveHook(claudePlaintextAfterCopy, path)
-	if !read.Unchanged(path) || claude.UpstreamRefreshHeld(dir, time.Now()) {
+	if !read.Unchanged(path) {
 		result.outcome = claudePlaintextChanged
+		return result
+	}
+	if claude.UpstreamRefreshHeld(dir, time.Now()) {
+		result.outcome = claudePlaintextRenewing
 		return result
 	}
 	aside := path + claudePlaintextAside + result.id
@@ -245,6 +260,8 @@ func (app *App) reportClaudePlaintextMoves(results []claudePlaintextResult) {
 			warnf("the plaintext Claude credential at %s holds a login of %s newer than kae's snapshot; kae keeps the file until it can import that login; see docs/CLI.md Recovery guidance", path, l10n.List(r.accounts))
 		case claudePlaintextChanged:
 			warnf("the plaintext Claude credential at %s changed while kae was moving it, so kae left it in place; preservation %s keeps the copy kae read", path, r.id)
+		case claudePlaintextRenewing:
+			warnf("Claude started renewing the plaintext credential at %s while kae was moving it, so kae left it in place; preservation %s keeps the copy kae read", path, r.id)
 		case claudePlaintextFailed:
 			warnf("kae could not move the plaintext Claude credential at %s, so it is left in place", path)
 		case claudePlaintextLeftoverKept:

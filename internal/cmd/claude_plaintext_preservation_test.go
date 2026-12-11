@@ -73,6 +73,7 @@ func TestClaudePlaintextRestore(t *testing.T) {
 		name, store, existing string
 		symlink, unregister   bool
 		dryRun, busy          bool
+		stateBusy, readOnly   bool
 		wantExit              int
 	}{
 		{name: "real home round trip"},
@@ -82,6 +83,8 @@ func TestClaudePlaintextRestore(t *testing.T) {
 		{name: "a symlink at the path refuses", symlink: true, wantExit: constants.ExitUnsafeRefused},
 		{name: "an account no longer registered refuses", store: "side", unregister: true, wantExit: constants.ExitUnsafeRefused},
 		{name: "a move or restore in progress", busy: true, wantExit: constants.ExitLockBusy},
+		{name: "state in use elsewhere", stateBusy: true, wantExit: constants.ExitLockBusy},
+		{name: "a failed write leaves no mark", readOnly: true, wantExit: constants.ExitSecretStore},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := plaintextFallbackApp(t, nil)
@@ -114,6 +117,20 @@ func TestClaudePlaintextRestore(t *testing.T) {
 				}
 				defer held.Release()
 			}
+			if tc.stateBusy {
+				held, err := lock.Acquire(app.Paths.LocksDir(), lockNameState)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer held.Release()
+			}
+			if tc.readOnly {
+				dir := filepath.Dir(path)
+				if err := os.Chmod(dir, 0o500); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			}
 			security := &recordingSecurity{Fake: runnertest.Fake{Code: 1}}
 			var code int
 			var out string
@@ -131,7 +148,7 @@ func TestClaudePlaintextRestore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, marked := st.ClaudePlaintextRestored[path]
+			marked := claudePlaintextRestored(st, path)
 			restored := tc.wantExit == constants.ExitOK && !tc.dryRun
 			if marked != restored {
 				t.Fatalf("restored mark = %v, want %v", marked, restored)

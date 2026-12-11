@@ -319,22 +319,33 @@ func PlaintextFallback(env adapter.Env) (string, bool) {
 // as ParseOAuthCredentialAttribution does, from a bounded regular file without
 // following a symlink. Nothing else leaves this function.
 func ReadPlaintextAttribution(path string) (OAuthCredentialAttribution, bool) {
+	data, ok := readBoundedRegularFile(path)
+	defer clear(data)
+	if !ok {
+		return OAuthCredentialAttribution{}, false
+	}
+	return ParseOAuthCredentialAttribution(data)
+}
+
+// readBoundedRegularFile reads a regular file of at most
+// BrowserLoginIdentityLimit bytes without following a symlink at path.
+func readBoundedRegularFile(path string) ([]byte, bool) {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
-		return OAuthCredentialAttribution{}, false
+		return nil, false
 	}
 	f := os.NewFile(uintptr(fd), path)
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > BrowserLoginIdentityLimit {
-		return OAuthCredentialAttribution{}, false
+		return nil, false
 	}
 	data, err := io.ReadAll(io.LimitReader(f, BrowserLoginIdentityLimit+1))
-	defer clear(data)
 	if err != nil || len(data) > BrowserLoginIdentityLimit {
-		return OAuthCredentialAttribution{}, false
+		clear(data)
+		return nil, false
 	}
-	return ParseOAuthCredentialAttribution(data)
+	return data, true
 }
 
 // CanAttributeLocalLogin checks that the environment uses a known Claude login namespace.
@@ -507,18 +518,8 @@ func LiveOAuthIdentityRecord(env adapter.Env) (digest string, organizationKnown 
 // ReadOAuthIdentityArtifact reads the profile value from a bounded regular
 // file without following a symlink at the profile path.
 func ReadOAuthIdentityArtifact(spec artifact.Spec) artifact.Value {
-	fd, err := unix.Open(spec.Target, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
-	if err != nil {
-		return artifact.Value{}
-	}
-	f := os.NewFile(uintptr(fd), spec.Target)
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > BrowserLoginIdentityLimit {
-		return artifact.Value{}
-	}
-	data, err := io.ReadAll(io.LimitReader(f, BrowserLoginIdentityLimit+1))
-	if err != nil || len(data) > BrowserLoginIdentityLimit {
+	data, ok := readBoundedRegularFile(spec.Target)
+	if !ok {
 		return artifact.Value{}
 	}
 	value, found, err := patch.GetPointer(data, spec.Pointer)

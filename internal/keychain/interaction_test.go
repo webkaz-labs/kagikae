@@ -3,6 +3,7 @@ package keychain
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -28,14 +29,16 @@ func TestSecurityExit36IsInteractionNotAllowed(t *testing.T) {
 			code int
 			want bool
 		}{{36, true}, {1, false}, {51, false}} {
-			var err error
-			runner.With(&runnertest.Fake{Stderr: "User interaction is not allowed.\n", Code: tc.code}, func() { err = call() })
-			if err == nil {
-				t.Fatalf("%s exit %d: no error", name, tc.code)
-			}
-			if got := errors.Is(err, ErrInteractionNotAllowed); got != tc.want {
-				t.Errorf("%s exit %d: errors.Is(ErrInteractionNotAllowed) = %v, want %v (%v)", name, tc.code, got, tc.want, err)
-			}
+			t.Run(fmt.Sprintf("%s exit %d", name, tc.code), func(t *testing.T) {
+				var err error
+				runner.With(&runnertest.Fake{Stderr: "User interaction is not allowed.\n", Code: tc.code}, func() { err = call() })
+				if err == nil {
+					t.Fatal("no error")
+				}
+				if got := errors.Is(err, ErrInteractionNotAllowed); got != tc.want {
+					t.Errorf("errors.Is(ErrInteractionNotAllowed) = %v, want %v (%v)", got, tc.want, err)
+				}
+			})
 		}
 	}
 }

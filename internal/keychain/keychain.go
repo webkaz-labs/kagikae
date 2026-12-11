@@ -32,7 +32,9 @@ type commandError struct {
 	code int
 }
 
-func (e *commandError) Error() string                              { return e.msg.Error() }
+func (e *commandError) Error() string { return e.msg.Error() }
+
+// MessageFormat keeps the message localized: l10n.Render reads it.
 func (e *commandError) MessageFormat() (format string, args []any) { return e.msg.MessageFormat() }
 func (e *commandError) Unwrap() error                              { return e.msg }
 func (e *commandError) Is(target error) bool {

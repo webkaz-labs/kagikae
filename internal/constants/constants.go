@@ -293,12 +293,9 @@ const (
 	// one account's tokens under another account's record (codex today). Offline:
 	// it reads the payload, never the network.
 	CheckCredentialAccountConflict = "credential_account_conflict"
-	// CheckPlaintextFallback: on macOS under the Keychain driver, a plaintext
-	// .credentials.json sits in Claude's credential base dir, which Claude Code
-	// started without Keychain access runs on instead of the selected login.
+	// CheckPlaintextFallback: Claude's plaintext fallback beside its Keychain store.
 	CheckPlaintextFallback = "plaintext_fallback"
-	// CheckKeychainInteraction: kae's own read of Claude's Keychain item got
-	// security exit 36, so this process is outside the macOS login session.
+	// CheckKeychainInteraction: kae's read of Claude's Keychain item got exit 36.
 	CheckKeychainInteraction = "keychain_interaction"
 )
 

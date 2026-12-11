@@ -201,10 +201,7 @@ func (app *App) addClaudeStatuslineUsage(ctx context.Context, views map[toolAcco
 			var kept []usagelimit.Window
 			var early []usagelimit.WindowConflict
 			kept, early, rejected = claudeEarlyResets(fresh, reading.WindowRecordedAt, localAt, reference.Windows, refAt, now)
-			excluded := slices.DeleteFunc(slices.Clone(fresh), func(f usagelimit.Window) bool { return slices.Contains(kept, f) })
-			reading.Windows = slices.DeleteFunc(slices.Clone(reading.Windows), func(w usagelimit.Window) bool {
-				return slices.ContainsFunc(excluded, func(x usagelimit.Window) bool { return x.ID == w.ID })
-			})
+			reading.Windows = withoutWindowIDs(reading.Windows, droppedWindowIDs(fresh, kept))
 			fresh = kept
 			reading.Conflicts = append(reading.Conflicts, early...)
 			conflicted = conflicted || len(early) != 0
@@ -354,13 +351,28 @@ func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Tim
 	return kept, conflicts, rejected
 }
 
+// droppedWindowIDs names the windows of all that kept lacks.
+func droppedWindowIDs(all, kept []usagelimit.Window) []string {
+	var ids []string
+	for _, w := range all {
+		if !slices.ContainsFunc(kept, func(k usagelimit.Window) bool { return k.ID == w.ID }) {
+			ids = append(ids, w.ID)
+		}
+	}
+	return ids
+}
+
+// withoutWindowIDs is windows without those named by ids.
+func withoutWindowIDs(windows []usagelimit.Window, ids []string) []usagelimit.Window {
+	return slices.DeleteFunc(slices.Clone(windows), func(w usagelimit.Window) bool { return slices.Contains(ids, w.ID) })
+}
+
 // rejectedEarlyResetView keeps every open provider window as the primary
 // reading when a statusline window was rejected, except a window the record
 // disputes and the provider reading does not settle; the record's other
-// windows stay beside it as before. The display
-// takes the record's value of a provider window, with its own record time,
-// only when the record is newer than providerAt (PRODUCT.md § Early provider
-// resets).
+// windows stay beside it as before. The display takes the record's value of a
+// provider window, with its own record time, only when the record is newer
+// than providerAt (PRODUCT.md § Early provider resets).
 func rejectedEarlyResetView(provider, local usageView, rejected []string, verified bool, providerAt, now time.Time) usageView {
 	disputed := func(id string) bool {
 		return slices.ContainsFunc(local.Conflicts, func(c usagelimit.WindowConflict) bool { return c.ID == id })

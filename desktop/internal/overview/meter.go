@@ -389,9 +389,10 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 
 func (a *App) statuslineConflictHint(row Account, id string, now time.Time) string {
 	conflict := row.Usage.windowConflict(id)
-	if hint := a.earlyResetHint(conflict, now); hint != "" {
-		return hint
-	} else if conflict.isEarlyReset() {
+	if conflict.isEarlyReset() {
+		if hint := a.earlyResetHint(conflict, now); hint != "" {
+			return hint
+		}
 		if s := conflict.StaleReading; s != nil && !s.ResetsAt.IsZero() && !s.ResetsAt.After(now) {
 			return a.text("earlyResetEnded") + " · " + a.recordedResetDescription(conflict.ResetsAt)
 		}

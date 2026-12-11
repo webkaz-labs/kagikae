@@ -194,9 +194,7 @@ func (entry usageEntry) projectClaudeConfigReceipt(acc account.Account, local, p
 		// leaves the receipt in place.
 		kept, early, rejected := claudeEarlyResets(local.Windows, nil, observedAt, entry.Windows, entry.ResponseAt, now)
 		if len(kept) != len(local.Windows) {
-			local.displayWindows = slices.DeleteFunc(slices.Clone(local.displayWindows), func(w usagelimit.Window) bool {
-				return slices.ContainsFunc(local.Windows, func(l usagelimit.Window) bool { return l.ID == w.ID && !slices.Contains(kept, l) })
-			})
+			local.displayWindows = withoutWindowIDs(local.displayWindows, droppedWindowIDs(local.Windows, kept))
 			local.Windows, local.claudeDisplay = kept, nil
 		}
 		local.Conflicts = append(slices.Clone(local.Conflicts), early...)

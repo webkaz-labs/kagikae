@@ -30,7 +30,7 @@ func identityOf(info os.FileInfo) (FileIdentity, bool) {
 	if !ok {
 		return FileIdentity{}, false
 	}
-	return FileIdentity{Device: uint64(st.Dev), Inode: st.Ino, Size: info.Size(), Modified: info.ModTime()}, true //nolint:gosec,unconvert // Dev is int32 on darwin
+	return FileIdentity{Device: uint64(st.Dev), Inode: st.Ino, Size: info.Size(), Modified: info.ModTime()}, true
 }
 
 // LstatPlaintextFile is the identity of the entry at path itself, a symlink

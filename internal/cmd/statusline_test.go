@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -479,5 +480,71 @@ func TestClaudeStatuslineRefusesWindowsThatContradictTheProvider(t *testing.T) {
 				t.Fatalf("recorded = %v, want %v (stat error %v)", recorded, tc.recorded, err)
 			}
 		})
+	}
+}
+
+// --warning-only records exactly as the plain callback does and prints the
+// warning alone; --diagnose and --json do not combine with it.
+func TestClaudeStatuslineWarningOnlyThroughRoot(t *testing.T) {
+	chdirTemp(t)
+	app := testApp(t, nil)
+	isolateProcessEnv(t, app)
+	const tool = constants.ToolClaude
+	dir := app.Paths.AccountDir(tool, "main")
+	identity := claudeOAuthAccount("IDENTITY-CANARY", "you@example.com")
+	digest := claudeadapter.OAuthIdentityDigest([]byte(identity))
+	if err := account.Save(dir, account.Account{Tool: tool, Name: "main", ClaudeIdentityDigest: digest}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), fmt.Sprintf(`{"oauthAccount":%s}`, identity))
+	t.Setenv("CLAUDE_SECURESTORAGE_CONFIG_DIR", app.Paths.CredStoreDir(tool, "main"))
+	stubLoginKeychain(t, errKeychainExit36)
+	input := filepath.Join(t.TempDir(), "input.json")
+	writeFile(t, input, `{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":1893456000}}}`)
+	receivedAt := regexp.MustCompile(`"receivedAt":"[^"]*"`) // the callback's own time
+	run := func(args ...string) (int, string, string) {
+		f, err := os.Open(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		stdin := os.Stdin
+		os.Stdin = f
+		defer func() { os.Stdin = stdin }()
+		code, stdout := captureStdout(t, func() int { return Root(append([]string{"statusline", tool}, args...)) })
+		return code, stdout, receivedAt.ReplaceAllString(readFile(t, filepath.Join(dir, "usage-exact.json")), "")
+	}
+	env := claudeProcessEnv(app.Env.Home)
+	warning := claudeStatuslineWarning(context.Background(), paths.Resolve(env.Getenv, env.Home), env, time.Now())
+	plainCode, plain, plainRecord := run()
+	if err := os.Remove(filepath.Join(dir, "usage-exact.json")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string // stdout of the recorded callback
+	}{
+		{"warning only", []string{"--warning-only"}, warning},
+	} {
+		code, stdout, record := run(tc.args...)
+		wantOut := ""
+		if tc.want != "" {
+			wantOut = tc.want + "\n"
+		}
+		if code != plainCode || stdout != wantOut || record != plainRecord {
+			t.Fatalf("%s: exit %d stdout %q record %q, want exit %d stdout %q record %q", tc.name, code, stdout, record, plainCode, wantOut, plainRecord)
+		}
+		if strings.Contains(stdout, "12%") || (warning != "" && !strings.HasSuffix(plain, warning+"\n")) {
+			t.Fatalf("%s: stdout %q, plain %q", tc.name, stdout, plain)
+		}
+	}
+	for _, args := range [][]string{{"--warning-only", "--diagnose"}, {"--warning-only", "--json"}} {
+		if code, stdout := captureStdout(t, func() int { return Root(append([]string{"statusline", tool}, args...)) }); code != constants.ExitUsage || stdout != "" {
+			t.Fatalf("%v: exit %d stdout %q, want usage error", args, code, stdout)
+		}
+	}
+	if !slices.Contains(flagCompletions("statusline"), "--warning-only") {
+		t.Fatal("statusline completion omits --warning-only")
 	}
 }

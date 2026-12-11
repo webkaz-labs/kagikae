@@ -79,8 +79,9 @@ func (f quotaFlags) normalOverview() bool {
 	return f.includeLocalUsage && !f.codexLiveFile && f.codexSharedFile == ""
 }
 
-func registerStatuslineFlags(fs *flag.FlagSet, diagnose *bool) {
+func registerStatuslineFlags(fs *flag.FlagSet, diagnose, warningOnly *bool) {
 	fs.BoolVar(diagnose, "diagnose", false, "explain local Claude launch attribution without recording usage")
+	fs.BoolVar(warningOnly, "warning-only", false, "record as usual but print only the statusline warning")
 }
 
 func registerQuotaFlags(fs *flag.FlagSet, f *quotaFlags) {
@@ -262,7 +263,7 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 	"add":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerAddFlags(fs, new(bool), new(bool), new(bool), new(string)) }},
 	"use":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerUseFlags(fs, new(useFlagValues)) }},
 	"status":     {extra: func(fs *flag.FlagSet) { registerFullFlag(fs, new(bool)) }},
-	"statusline": {extra: func(fs *flag.FlagSet) { registerStatuslineFlags(fs, new(bool)) }},
+	"statusline": {extra: func(fs *flag.FlagSet) { registerStatuslineFlags(fs, new(bool), new(bool)) }},
 	"accounts":   {extra: func(fs *flag.FlagSet) { registerFullFlag(fs, new(bool)) }},
 	"ls":         {extra: func(fs *flag.FlagSet) { registerLsFlags(fs, new(lsFlags)) }},
 	"open":       {extra: func(fs *flag.FlagSet) { registerNavigateFlags(fs, new(lsFlags)) }},

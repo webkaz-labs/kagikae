@@ -6,6 +6,7 @@ package l10n
 var jaFlags = map[string]string{
 	"show or change automatic login maintenance":                                               "認証の自動更新の設定を表示または変更",
 	"open a dedicated Chrome profile for this account on macOS":                                "macOS でこのアカウント専用の Chrome プロファイルを開く",
+	"record as usual but print only the statusline warning":                                    "通常どおり記録し、statusline の警告だけを表示",
 	"explain local Claude launch attribution without recording usage":                          "利用枠を記録せずに Claude の起動環境とアカウントの照合結果を表示",
 	"store scope for preview or named relogin":                                                 "プレビューまたはアカウント名を指定した再ログインのストアの範囲",
 	"refresh due managed Codex logins and watch saved Claude login deadlines":                  "期限が近い管理下の Codex ログインをリフレッシュし、保存した Claude ログインの期限を監視",

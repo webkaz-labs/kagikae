@@ -219,6 +219,38 @@ func TestClaudeStatuslineWarning(t *testing.T) {
 	}
 }
 
+func TestStatuslineOutput(t *testing.T) {
+	for _, tc := range []struct {
+		summary, warning string
+		warningOnly      bool
+		want             string
+	}{
+		{"5h 12%", "warn", true, "warn"},
+		{"5h 12%", "", true, ""},
+		{"", "warn", true, "warn"},
+		{"5h 12%", "warn", false, "5h 12%" + usagelimit.Separator + "warn"},
+		{"5h 12%", "", false, "5h 12%"},
+	} {
+		if got := statuslineOutput(tc.summary, tc.warning, tc.warningOnly); got != tc.want {
+			t.Errorf("statuslineOutput(%q, %q, %v) = %q, want %q", tc.summary, tc.warning, tc.warningOnly, got, tc.want)
+		}
+	}
+}
+
+// The warning stays apart from a summary that contains its own separator.
+func TestClaudeStatuslinePartsKeepTheWarningApart(t *testing.T) {
+	app := testApp(t, nil)
+	stubLoginKeychain(t, errKeychainExit36)
+	env := app.Env
+	env.GOOS = "darwin"
+	input := []byte(`{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":1893456000},"seven_day":{"used_percentage":30,"resets_at":1893556000}}}`)
+	summary, warning, err := claudeStatuslineParts(context.Background(), app.Paths, env, input, time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC))
+	if err != nil || warning != "no Keychain access in this session; run kae doctor" ||
+		!strings.Contains(summary, usagelimit.Separator) || strings.Contains(summary, "Keychain") {
+		t.Fatalf("summary %q, warning %q, err %v", summary, warning, err)
+	}
+}
+
 func TestWithStatuslineWarning(t *testing.T) {
 	for _, tc := range []struct{ summary, warning, want string }{
 		{"5h 12%", "", "5h 12%"},

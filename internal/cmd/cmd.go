@@ -422,6 +422,8 @@ const helpUsage = `Usage:
   kae statusline claude               read Claude statusline JSON, save quota windows and print them
   kae statusline claude --diagnose [--json]
                                       explain local Claude account attribution
+  kae statusline claude --warning-only
+                                      save quota windows and print only the warning
   kae rollback [--to <backup-id>]      restore a backup
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the

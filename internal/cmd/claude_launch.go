@@ -29,15 +29,20 @@ type claudeLaunchReport struct {
 
 func cmdClaudeLaunchDiagnostic(ctx context.Context, args []string) int {
 	flags, positionals := splitArgs(args)
-	var diagnose bool
+	var diagnose, warningOnly bool
 	opts, ok := parseCommon("statusline", flags, false, func(fs *flag.FlagSet) {
-		registerStatuslineFlags(fs, &diagnose)
+		registerStatuslineFlags(fs, &diagnose, &warningOnly)
 	})
 	if !ok {
 		return constants.ExitUsage
 	}
-	if len(positionals) != 1 || positionals[0] != constants.ToolClaude || !diagnose {
-		return usageLine("statusline claude [--diagnose [--json]]")
+	// Exactly one mode applies: the two flags do not combine, and --json
+	// belongs to --diagnose.
+	if len(positionals) != 1 || positionals[0] != constants.ToolClaude || diagnose == warningOnly || (warningOnly && opts.Format == formatJSON) {
+		return usageLine("statusline claude [--diagnose [--json] | --warning-only]")
+	}
+	if warningOnly {
+		return runClaudeStatusline(ctx, true)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

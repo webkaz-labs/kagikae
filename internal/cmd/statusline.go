@@ -36,6 +36,13 @@ func CmdStatusline(ctx context.Context, args []string) int {
 	if len(args) != 1 || args[0] != constants.ToolClaude {
 		return cmdClaudeLaunchDiagnostic(ctx, args)
 	}
+	return runClaudeStatusline(ctx, false)
+}
+
+// runClaudeStatusline answers one Claude statusline callback from stdin. With
+// warningOnly it prints the warning alone; the record and exit code are the
+// same.
+func runClaudeStatusline(ctx context.Context, warningOnly bool) int {
 	input, err := io.ReadAll(io.LimitReader(os.Stdin, statuslineInputByteLimit+1))
 	if err != nil {
 		return finish(commonOpts{}, err)
@@ -48,20 +55,36 @@ func CmdStatusline(ctx context.Context, args []string) int {
 		return finish(commonOpts{}, l10n.Errorf("cannot find the home directory"))
 	}
 	env := claudeProcessEnv(home)
-	summary, err := claudeStatusline(ctx, paths.Resolve(env.Getenv, home), env, input, time.Now())
+	summary, warning, err := claudeStatuslineParts(ctx, paths.Resolve(env.Getenv, home), env, input, time.Now())
 	if err != nil {
 		return finish(commonOpts{}, err)
 	}
-	if summary != "" {
-		fmt.Fprintln(os.Stdout, summary)
+	if out := statuslineOutput(summary, warning, warningOnly); out != "" {
+		fmt.Fprintln(os.Stdout, out)
 	}
 	return constants.ExitOK
+}
+
+// statuslineOutput is the callback's stdout: the summary and the warning, or
+// the warning alone.
+func statuslineOutput(summary, warning string, warningOnly bool) string {
+	if warningOnly {
+		return warning
+	}
+	return withStatuslineWarning(summary, warning)
 }
 
 // claudeStatusline is the statusline summary of one callback. After the
 // summary is decided it records the session (recordClaudeStatuslineSession),
 // which changes neither the summary nor the error.
 func claudeStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input []byte, now time.Time) (string, error) {
+	summary, warning, err := claudeStatuslineParts(ctx, p, env, input, now)
+	return withStatuslineWarning(summary, warning), err
+}
+
+// claudeStatuslineParts is claudeStatusline with the summary and the warning
+// kept apart.
+func claudeStatuslineParts(ctx context.Context, p paths.Paths, env adapter.Env, input []byte, now time.Time) (summary, warning string, err error) {
 	parsed := claudeadapter.ParseStatuslineInput(input)
 	summary, scope, err := claudeStatuslineSummary(ctx, p, env, parsed, now)
 	if scope == "" && parsed.SessionID != "" {
@@ -69,7 +92,7 @@ func claudeStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input
 		_, scope = claudeStatuslineScope(p, env)
 	}
 	recordClaudeStatuslineSession(p, env, scope, parsed, now)
-	return withStatuslineWarning(summary, claudeStatuslineWarning(ctx, p, env, now)), err
+	return summary, claudeStatuslineWarning(ctx, p, env, now), err
 }
 
 // claudeStatuslineSummary formats the summary; scope is the attribution's

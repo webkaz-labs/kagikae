@@ -3776,12 +3776,12 @@ On a row with state `unavailable`:
 | `saved_credential_unreadable` | Reading the current registration's saved credential failed, or the secret store could not be opened, before a quota request. It carries `quota_generation` to bind it to the registration. |
 | `saved_credential_missing` | The registration has no saved credential to form a quota request. |
 | `saved_credential_unusable` | The saved credential was read but formed no quota request, and expiry was not established. |
-| `capture_unverified` | The registration's capture could not be confirmed under the capture lock, for example because it changed during the tick. |
+| `capture_unverified` | The registration's own credential could not be confirmed: its capture could not be confirmed under the capture lock (for example because it changed during the tick), its saved read failed before that confirmation, or it names a credential that is not its own. |
 | `usage_cache_unreadable` | The usage cache could not be read, so scheduled requests are paused until the next tick. |
 | `quota_source_unsupported` | kae has no provider quota request for this tool. |
 | `no_quota_windows` | Claude answered the quota request without any quota window. |
 | `claude_store_disabled` | On macOS, `KAE_QUOTA_CLAUDE_STORE=0` turned the managed-store source off. |
-| `claude_store_login_unavailable` | No verified managed login belongs to this registration. |
+| `claude_store_login_unavailable` | No verified managed login belongs to this registration, including when the selection names no login or another account. |
 | `claude_store_read_busy` | An earlier managed-store read still holds this account's read lease. |
 | `claude_store_login_busy` | Re-login or restore holds this account's managed-login lease. |
 | `claude_store_owner_mismatch` | The selected managed login no longer names this registration's owner. |
@@ -3792,12 +3792,15 @@ On a row with state `unavailable`:
 | `claude_store_not_started` | The managed-store read failed before the client started for another reason. |
 
 The `claude_store_*` reasons above leave the cooldown untouched, because no
-SDK exchange started. A row has one reason. A managed-store reason for a read
-that could not start takes precedence over `saved_access_token_expired` and
-`saved_credential_unreadable`. These saved-credential reasons take precedence
-over `claude_store_disabled`, `claude_store_login_unavailable` and a
-`claude_store_not_started` found before any read began. Those
-take precedence over `saved_credential_missing` and `saved_credential_unusable`.
+SDK exchange started. A row has one reason, the first that applies:
+
+1. A managed-store reason for a read that could not start.
+2. `saved_credential_unreadable`, then `saved_access_token_expired`.
+3. `capture_unverified`.
+4. `claude_store_disabled`, `claude_store_login_unavailable` or a
+   `claude_store_not_started` found before any read began.
+5. `saved_credential_missing` or `saved_credential_unusable`.
+
 After HTTP 401 the row reports `request_authentication` instead of a
 managed-store reason.
 

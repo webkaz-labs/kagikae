@@ -66,8 +66,8 @@
 - macOS listings and the menu-bar watch can use a registered account's managed
   Claude login to obtain quota when the saved credential cannot make a
   request or receives HTTP 401. Claude Code can renew its own login. Quota retains previous
-  readings when renewal overlaps a read and JSON watches can opt in to the
-  corresponding reason with `KAE_QUOTA_CLAUDE_REVISION_REASON=1`.
+  readings when renewal overlaps a read, and the watch reports the
+  corresponding reason `claude_store_revision_changed`.
 
 - A failed `kae relogin claude <account> --scope global` leaves the registered
   snapshot in place. If the current credential passes the existing checks,

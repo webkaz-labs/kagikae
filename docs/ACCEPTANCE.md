@@ -7748,7 +7748,8 @@ replacement written by that launch. This is the shape a converged Pin or
      attribute of both items from
      `security find-generic-password -s "<service>" -a "$USER" ~/Library/Keychains/login.keychain-db`.
   2. Terminal A: `kae run claude side` and complete one turn.
-  3. Terminal B: `env CLAUDE_CONFIG_DIR="$C" CLAUDE_SECURESTORAGE_CONFIG_DIR="${G:?}" claude -p "say hi" </dev/null`.
+  3. Terminal B, after the derivation block and with `C` set to step 1's
+     path: `env CLAUDE_CONFIG_DIR="$C" CLAUDE_SECURESTORAGE_CONFIG_DIR="${G:?}" claude -p "say hi" </dev/null`.
      An onboarding or trust prompt in `C` is not a failure; complete it and
      repeat.
   4. If the access expiry is inside Claude's renewal window, start step 3
@@ -7785,22 +7786,26 @@ the preview neither waits on nor reads Claude's lock.
   private configuration directory `C` receives Claude's own configuration
   files. No relogin, selection change or renewal `--yes` runs.
 - **Steps:**
-  1. Before the window, in a terminal of its own, start a watcher. It keeps
+  1. Before the window, in a terminal of its own, run the derivation block
+     above first, since `G` exists only in the shell that ran it, then start
+     a watcher. It keeps
      the first listing that shows the lock and runs until an `.owner` record
      appears, since the lock can last under a second and the record can
      appear after the lock, beside it or inside it. Stop it with Ctrl-C when
-     nothing appears during a renewal:
+     no `.owner` record appears during a renewal, then record
+     `printf '%s\n' "$first"`:
 
      ```sh
      first=
-     until out=$(ls -la "${G:?}"; ls -la "$G/.oauth_refresh.lock" 2>/dev/null || :)
+     until out=$(command ls -la "${G:?}"; command ls -la "$G/.oauth_refresh.lock" 2>/dev/null || :)
        [ -n "$first" ] || ! printf %s "$out" | grep -q oauth_refresh || first=$out
        printf %s "$out" | grep -q 'owner$'
      do sleep 0.05; done
      printf '%s\n' "$first" "$out"
      ```
 
-  2. Inside the window, start Terminal B: `C="$(mktemp -d)"`, a new one
+  2. Inside the window, start Terminal B, also after the derivation block:
+     `C="$(mktemp -d)"`, a new one
      because the binding procedure removed its own, then the binding
      procedure's step 3 command with this `C`, interactive, started through
      `env` with no kae process in its ancestry. Claude renews at startup
@@ -7810,7 +7815,8 @@ the preview neither waits on nor reads Claude's lock.
 - **Pass:** the watcher shows `.oauth_refresh.lock` and its `.owner` record
   in `G`.
 - **Fail:** the lock appears in another directory or not at all during a
-  renewal that B performed.
+  renewal that B performed. A lock seen without an `.owner` record is
+  inconclusive; record `$first` and repeat in a later window.
 - **Approval:** a person runs every step. Step 2 needs a renewal window and
   B's renewal spends the refresh grant.
 

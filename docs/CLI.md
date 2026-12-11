@@ -5125,8 +5125,8 @@ A custom script that keeps its own display and wants only kae's warning
 runs `kae statusline claude --warning-only` with the same stdin. The command
 records exactly as it does without the flag and prints the warning alone: no
 summary, and nothing at all when there is no warning. Its output ends in one
-newline like the summary, and its exit code is the same. The flag does not
-combine with `--diagnose`, which is a usage error.
+newline like the summary, with the same exit code. Combining the flag with
+`--diagnose`, `--json` or `--config` is a usage error.
 For a real-home shared session, the command also keeps the session's last
 window value for § Session adoption after a switch. It records only when the
 launch scope is direct shared, no authentication override or credential

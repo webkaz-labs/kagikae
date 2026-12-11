@@ -36,9 +36,10 @@ func cmdClaudeLaunchDiagnostic(ctx context.Context, args []string) int {
 	if !ok {
 		return constants.ExitUsage
 	}
-	// Exactly one mode applies: the two flags do not combine, and --json
-	// belongs to --diagnose.
-	if len(positionals) != 1 || positionals[0] != constants.ToolClaude || diagnose == warningOnly || (warningOnly && opts.Format == formatJSON) {
+	// Exactly one mode applies: the two flags do not combine, and --json and
+	// --config belong to --diagnose (a plain callback takes neither).
+	if len(positionals) != 1 || positionals[0] != constants.ToolClaude || diagnose == warningOnly ||
+		(warningOnly && (opts.Format == formatJSON || opts.ConfigPath != "")) {
 		return usageLine("statusline claude [--diagnose [--json] | --warning-only]")
 	}
 	if warningOnly {

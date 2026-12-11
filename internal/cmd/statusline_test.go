@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -484,11 +485,16 @@ func TestClaudeStatuslineRefusesWindowsThatContradictTheProvider(t *testing.T) {
 }
 
 // --warning-only records exactly as the plain callback does and prints the
-// warning alone; --diagnose and --json do not combine with it.
+// warning alone; --diagnose, --json and --config do not combine with it.
 func TestClaudeStatuslineWarningOnlyThroughRoot(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the production environment selects the Keychain driver on macOS only")
+	}
+	const warning = "no Keychain access in this session; run kae doctor"
 	chdirTemp(t)
 	app := testApp(t, nil)
 	isolateProcessEnv(t, app)
+	t.Setenv(constants.EnvKaeClaudeDriver, "")
 	const tool = constants.ToolClaude
 	dir := app.Paths.AccountDir(tool, "main")
 	identity := claudeOAuthAccount("IDENTITY-CANARY", "you@example.com")
@@ -514,32 +520,18 @@ func TestClaudeStatuslineWarningOnlyThroughRoot(t *testing.T) {
 		code, stdout := captureStdout(t, func() int { return Root(append([]string{"statusline", tool}, args...)) })
 		return code, stdout, receivedAt.ReplaceAllString(readFile(t, filepath.Join(dir, "usage-exact.json")), "")
 	}
-	env := claudeProcessEnv(app.Env.Home)
-	warning := claudeStatuslineWarning(context.Background(), paths.Resolve(env.Getenv, env.Home), env, time.Now())
 	plainCode, plain, plainRecord := run()
+	if !strings.HasSuffix(plain, warning+"\n") {
+		t.Fatalf("plain callback printed %q, want it to end with the warning", plain)
+	}
 	if err := os.Remove(filepath.Join(dir, "usage-exact.json")); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		name string
-		args []string
-		want string // stdout of the recorded callback
-	}{
-		{"warning only", []string{"--warning-only"}, warning},
-	} {
-		code, stdout, record := run(tc.args...)
-		wantOut := ""
-		if tc.want != "" {
-			wantOut = tc.want + "\n"
-		}
-		if code != plainCode || stdout != wantOut || record != plainRecord {
-			t.Fatalf("%s: exit %d stdout %q record %q, want exit %d stdout %q record %q", tc.name, code, stdout, record, plainCode, wantOut, plainRecord)
-		}
-		if strings.Contains(stdout, "12%") || (warning != "" && !strings.HasSuffix(plain, warning+"\n")) {
-			t.Fatalf("%s: stdout %q, plain %q", tc.name, stdout, plain)
-		}
+	code, stdout, record := run("--warning-only")
+	if code != plainCode || stdout != warning+"\n" || record != plainRecord {
+		t.Fatalf("exit %d stdout %q record %q, want exit %d stdout %q record %q", code, stdout, record, plainCode, warning+"\n", plainRecord)
 	}
-	for _, args := range [][]string{{"--warning-only", "--diagnose"}, {"--warning-only", "--json"}} {
+	for _, args := range [][]string{{"--warning-only", "--diagnose"}, {"--warning-only", "--json"}, {"--warning-only", "--config", filepath.Join(t.TempDir(), "config.toml")}} {
 		if code, stdout := captureStdout(t, func() int { return Root(append([]string{"statusline", tool}, args...)) }); code != constants.ExitUsage || stdout != "" {
 			t.Fatalf("%v: exit %d stdout %q, want usage error", args, code, stdout)
 		}

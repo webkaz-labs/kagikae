@@ -69,6 +69,43 @@ func indexIsolatedSelections(rows []isolatedSelection) map[string]string {
 	return byTool
 }
 
+// quotaReasonRule is where the strict decoder accepts an unavailable_reason
+// (docs/CLI.md § Watch stream) and, for an unavailable row without its own
+// display rule, which indicator shows its text "quotaReason_<reason>".
+// A nil tools list means any tool.
+type quotaReasonRule struct {
+	state, icon string
+	tools       []string
+}
+
+var (
+	quotaReasonToolsClaude = []string{"claude"}
+	quotaReasonToolsSaved  = []string{"claude", "codex"}
+	quotaReasons           = map[string]quotaReasonRule{
+		quotaSavedAccessExpired:            {"unavailable", "", quotaReasonToolsSaved},
+		quotaSavedCredentialUnreadable:     {"unavailable", "", quotaReasonToolsSaved},
+		"saved_credential_missing":         {"unavailable", "info", quotaReasonToolsSaved},
+		"saved_credential_unusable":        {"unavailable", "info", quotaReasonToolsSaved},
+		"capture_unverified":               {"unavailable", "info", nil},
+		"usage_cache_unreadable":           {"unavailable", "info", nil},
+		"quota_source_unsupported":         {"unavailable", "info", nil},
+		"no_quota_windows":                 {"unavailable", "info", quotaReasonToolsClaude},
+		"claude_store_disabled":            {"unavailable", "info", quotaReasonToolsClaude},
+		"claude_store_login_unavailable":   {"unavailable", "info", quotaReasonToolsClaude},
+		"claude_store_read_busy":           {"unavailable", "refresh", quotaReasonToolsClaude},
+		"claude_store_login_busy":          {"unavailable", "refresh", quotaReasonToolsClaude},
+		"claude_store_owner_mismatch":      {"unavailable", "info", quotaReasonToolsClaude},
+		"claude_store_keychain_unverified": {"unavailable", "info", quotaReasonToolsClaude},
+		"claude_store_client_unavailable":  {"unavailable", "info", quotaReasonToolsClaude},
+		"claude_store_client_timeout":      {"unavailable", "info", quotaReasonToolsClaude},
+		"claude_store_deferred":            {"unavailable", "refresh", quotaReasonToolsClaude},
+		"claude_store_not_started":         {"unavailable", "info", quotaReasonToolsClaude},
+		quotaClaudeCredentialFallback:      {"request_failed", "", quotaReasonToolsClaude},
+		quotaClaudeRevisionChanged:         {"request_failed", "", quotaReasonToolsClaude},
+		quotaClaudeWorkerWaitEnded:         {"request_failed", "", quotaReasonToolsClaude},
+	}
+)
+
 const (
 	quotaRequestAuthRejected       = "rejected"
 	quotaSavedAccessExpired        = "saved_access_token_expired"
@@ -200,13 +237,12 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 			return quotaSnapshot{}, errRead
 		}
 		if len(account.UnavailableReason) > 0 {
-			validState := decoded.State == "unavailable" &&
-				(decoded.UnavailableReason == quotaSavedAccessExpired || decoded.UnavailableReason == quotaSavedCredentialUnreadable)
-			if decoded.UnavailableReason == quotaClaudeCredentialFallback || decoded.UnavailableReason == quotaClaudeRevisionChanged ||
-				decoded.UnavailableReason == quotaClaudeWorkerWaitEnded {
-				validState = decoded.State == "request_failed" && v.Phase == "complete" && !v.RefreshProjection
+			rule, known := quotaReasons[decoded.UnavailableReason]
+			validState := known && decoded.State == rule.state && (rule.tools == nil || slices.Contains(rule.tools, decoded.Tool))
+			if rule.state == "request_failed" {
+				validState = validState && v.Phase == "complete" && !v.RefreshProjection
 			}
-			if !validState || decoded.Tool != "claude" || v.Phase == "baseline" ||
+			if !validState || v.Phase == "baseline" ||
 				decoded.RequestAuthentication != "" ||
 				decoded.Usage != nil && decoded.Usage.Observation != nil && decoded.Usage.Observation.Delivery == "remote_response" {
 				return quotaSnapshot{}, errRead

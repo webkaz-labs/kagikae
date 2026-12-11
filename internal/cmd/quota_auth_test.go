@@ -42,21 +42,21 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 		{name: "HTTP 401", state: constants.QuotaRequestFailed, credential: constants.CredentialExpiring, status: http.StatusUnauthorized, reads: 2, requests: 1, deadline: true},
 		{name: "HTTP 403", state: constants.QuotaRequestFailed, credential: constants.CredentialExpiring, status: http.StatusForbidden, reads: 2, requests: 1, deadline: true},
 		{name: "expired access known refresh expiry", state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, reason: constants.QuotaSavedAccessExpired, payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
-		{name: "expired access at unverified address", state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, refAccount: "side", payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
-		{name: "stale marker no deadline", state: constants.QuotaUnavailable, credential: constants.CredentialStale, payload: func(time.Time) string { return `{"expiresAt":0,"accessToken":"","refreshToken":""}` }, reads: 1},
+		{name: "expired access at unverified address", state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, refAccount: "side", reason: constants.QuotaCaptureUnverified, payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
+		{name: "stale marker no deadline", state: constants.QuotaUnavailable, credential: constants.CredentialStale, reason: constants.QuotaSavedCredentialUnusable, payload: func(time.Time) string { return `{"expiresAt":0,"accessToken":"","refreshToken":""}` }, reads: 1},
 		{name: "Codex unpublished refresh expiry", tool: constants.ToolCodex, state: constants.QuotaSampled, payload: func(now time.Time) string {
 			return fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"access_token":%q,"refresh_token":%q,"account_id":%q}}`, jwtWithExp(now.Add(3*24*time.Hour)), quotaTokenCanary, quotaIdentityCanary)
 		}, reads: 2, requests: 1},
 		{name: "Codex usage scope missing workspace", tool: constants.ToolCodex, state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, deadline: true, payload: func(now time.Time) string {
 			return fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"access_token":%q}}`, jwtWithExp(now.Add(3*24*time.Hour)))
 		}, reads: 2, checkRevocation: true, revoke: true},
-		{name: "Codex API key unknown", tool: constants.ToolCodex, state: constants.QuotaUnavailable, payload: func(time.Time) string { return fmt.Sprintf(`{"OPENAI_API_KEY":%q}`, quotaTokenCanary) }, reads: 2},
-		{name: "missing backend value", state: constants.QuotaUnavailable, missing: true, reads: 1, checkRevocation: true, revoke: true},
-		{name: "backend read error", state: constants.QuotaUnavailable, backendError: true, reads: 2, checkRevocation: true},
-		{name: "dateable without UsageProber", tool: constants.ToolOpencode, state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, payload: func(now time.Time) string {
+		{name: "Codex API key unknown", tool: constants.ToolCodex, state: constants.QuotaUnavailable, reason: constants.QuotaSavedCredentialUnusable, payload: func(time.Time) string { return fmt.Sprintf(`{"OPENAI_API_KEY":%q}`, quotaTokenCanary) }, reads: 2},
+		{name: "missing backend value", state: constants.QuotaUnavailable, reason: constants.QuotaSavedCredentialMissing, missing: true, reads: 1, checkRevocation: true, revoke: true},
+		{name: "backend read error", state: constants.QuotaUnavailable, reason: constants.QuotaSavedCredentialUnreadable, backendError: true, reads: 2, checkRevocation: true},
+		{name: "dateable without UsageProber", tool: constants.ToolOpencode, state: constants.QuotaUnavailable, reason: constants.QuotaSourceUnsupported, credential: constants.CredentialExpiring, payload: func(now time.Time) string {
 			return fmt.Sprintf(`{"access":%q,"expires":%d}`, quotaTokenCanary, now.Add(3*24*time.Hour).UnixMilli())
 		}, reads: 1, deadline: true},
-		{name: "undateable without UsageProber", tool: constants.ToolCopilot, state: constants.QuotaUnavailable, reads: 0},
+		{name: "undateable without UsageProber", tool: constants.ToolCopilot, state: constants.QuotaUnavailable, reason: constants.QuotaSourceUnsupported, reads: 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -234,29 +234,33 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 	const env = "KAE_QUOTA_SAVED_CREDENTIAL_REASON"
 	const reason = "saved_credential_unreadable"
 	for _, tc := range []struct {
-		name, optIn, refAccount, trial            string
+		name, optIn, refAccount, trial            string // optIn sets KAE_QUOTA_SAVED_CREDENTIAL_REASON
 		localOnly, gaps, human, absent, misplaced bool
 		savedReading, cooldown, wantReason        bool
-		rollbackRead                              int
-		rollbackWithinReceipt                     bool
+		// otherReason is the reason a published row gives instead.
+		otherReason           string
+		rollbackRead          int
+		rollbackWithinReceipt bool
 	}{
-		{name: "denied canonical Keychain item", optIn: "1", wantReason: true},
-		{name: "legacy JSON consumer"},
+		{name: "denied canonical Keychain item", wantReason: true},
+		// The reason does not depend on KAE_QUOTA_SAVED_CREDENTIAL_REASON.
+		{name: "variable unset", wantReason: true},
+		{name: "variable set", optIn: "1", wantReason: true},
 		{name: "human watch", human: true, wantReason: true},
-		{name: "alias Keychain item", optIn: "1", refAccount: "side"},
-		{name: "canonical-looking item from misplaced registration", optIn: "1", misplaced: true},
-		{name: "canonical item absent", optIn: "1", absent: true},
-		{name: "saved reading survives the read failure", optIn: "1", savedReading: true, wantReason: true},
-		{name: "cooldown omits the read failure", optIn: "1", savedReading: true, cooldown: true},
-		{name: "rollback before publication withholds future cache replay", optIn: "1", savedReading: true, rollbackRead: 5},
-		{name: "rollback before tick completion withholds future cache replay without opt-in", savedReading: true, rollbackRead: 4},
-		{name: "rollback between admission and response withholds cached receipt", optIn: "1", savedReading: true, rollbackRead: 5, rollbackWithinReceipt: true},
-		{name: "local-only watch", optIn: "1", localOnly: true},
+		{name: "alias Keychain item", refAccount: "side", otherReason: constants.QuotaCaptureUnverified},
+		{name: "canonical-looking item from misplaced registration", misplaced: true, otherReason: constants.QuotaCaptureUnverified},
+		{name: "canonical item absent", absent: true, otherReason: constants.QuotaSavedCredentialMissing},
+		{name: "saved reading survives the read failure", savedReading: true, wantReason: true},
+		{name: "cooldown omits the read failure", savedReading: true, cooldown: true},
+		{name: "rollback before publication withholds future cache replay", savedReading: true, rollbackRead: 5},
+		{name: "rollback before tick completion withholds future cache replay", savedReading: true, rollbackRead: 4},
+		{name: "rollback between admission and response withholds cached receipt", savedReading: true, rollbackRead: 5, rollbackWithinReceipt: true},
+		{name: "local-only watch", localOnly: true},
 		// The projection repeats no saved-credential read, so the watch carries
 		// the scheduled row's diagnosis (docs/CLI.md § kae quota Semantics).
-		{name: "provider gap refresh carries the scheduled reason", optIn: "1", gaps: true, wantReason: true},
+		{name: "provider gap refresh carries the scheduled reason", gaps: true, wantReason: true},
 		// The Codex file trials verify their own login and carry nothing.
-		{name: "live-file trial", optIn: "1", trial: "live-file", wantReason: true},
+		{name: "live-file trial", trial: "live-file", wantReason: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			values := map[string]string{env: tc.optIn, constants.QuotaRefreshProjectionEnv: "1"}
@@ -374,6 +378,12 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 				normalOverview := !tc.savedReading && tc.trial == ""
 				want := tc.wantReason && (published || normalOverview && report.RefreshProjection)
 				row := report.Accounts[0]
+				if tc.otherReason != "" {
+					if published && row.UnavailableReason != tc.otherReason || !published && row.UnavailableReason != "" {
+						t.Fatalf("unexpected reason, want %q when published: %s", tc.otherReason, line)
+					}
+					continue
+				}
 				if (row.UnavailableReason == reason) != want || want && (row.State != constants.QuotaUnavailable ||
 					row.QuotaGeneration != accountGeneration(capturedAt) || row.RequestAuthentication != "" ||
 					row.Credential != "" || row.ReloginBy != "" || len(row.Forecasts) != 0) {
@@ -595,7 +605,7 @@ func TestQuotaWatchClaudeAccessExpiryKeepsAccountReadings(t *testing.T) {
 	}{
 		{"seed verified reading", valid, "", 1},
 		{"expired with recoverable refresh", []byte(refreshBackedClaudeCred(start, 3*24*time.Hour)), constants.QuotaSavedAccessExpired, 0},
-		{"unknown expiry", []byte(`{"accessToken":"a","expiresAt":"unknown"}`), "", 0},
+		{"unknown expiry", []byte(`{"accessToken":"a","expiresAt":"unknown"}`), constants.QuotaSavedCredentialUnusable, 0},
 		{"successful new reading", valid, "", 1},
 	} {
 		t.Run(step.name, func(t *testing.T) {
@@ -618,7 +628,7 @@ func TestQuotaWatchClaudeAccessExpiryKeepsAccountReadings(t *testing.T) {
 			if alt.Usage == nil || alt.Usage.Windows[0].UsedPercent != 23 {
 				t.Fatal("lost the account-attributed value")
 			}
-			if step.wantReason != "" {
+			if step.wantReason == constants.QuotaSavedAccessExpired {
 				if alt.Credential != constants.CredentialExpiring || alt.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay ||
 					!alt.Usage.readingAt().Equal(start) {
 					t.Fatal("expiry changed login freshness or replay provenance", alt)

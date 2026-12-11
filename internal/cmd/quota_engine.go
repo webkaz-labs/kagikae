@@ -116,6 +116,9 @@ type quotaProbe struct {
 	savedAccessExpiredAt time.Time
 	savedReadFailed      bool
 	store                *claudeStoreProbe
+	// noRequestReason is the watch's unavailable reason when the probe forms
+	// no request and neither saved expiry nor a read failure explains it.
+	noRequestReason string
 }
 
 // requestScope identifies the credential a saved or store probe would use.
@@ -132,10 +135,6 @@ type quotaAttempt struct {
 }
 
 type quotaCollector struct {
-	reportSavedReadFailure bool
-	reportClaudeFallback   bool
-	reportClaudeRevision   bool
-	reportClaudeWorker     bool
 	reportClaudeDeadline   bool
 	reportManagedLogin     bool
 	replayManagedCodex     bool
@@ -539,6 +538,10 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				if probe.saved == nil {
 					captureLease.Release()
 				}
+			} else if backendErr == nil {
+				probe.noRequestReason = constants.QuotaCaptureUnverified
+			} else {
+				probe.noRequestReason = constants.QuotaSavedCredentialUnreadable
 			}
 		} else {
 			probe = c.prepareQuotaProbe(ctx, be, acc, st, c.app.Now, false)
@@ -574,6 +577,12 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			return ""
 		}
 		blocked := admissionBlock()
+		blockedReason := func(blocked string) string {
+			if blocked == constants.QuotaUnavailable && !writable && !gapsOnly {
+				return constants.QuotaUsageCacheUnreadable
+			}
+			return ""
+		}
 		if canonicalClaude && scope != (quotaRequestScope{}) && blocked == "" {
 			var busy bool
 			captureLease, busy = c.app.lockQuotaCapture(ctx, acc)
@@ -582,7 +591,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				keepDeferred()
 				continue
 			case captureLease == nil:
-				probe = quotaProbe{}
+				probe = quotaProbe{noRequestReason: constants.QuotaCaptureUnverified}
 				req, scope = nil, quotaRequestScope{}
 				if row.launchEvidence != nil {
 					row.launchEvidence.capturedAt = time.Time{}
@@ -638,7 +647,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 						}
 					}
 				}
-				if c.reportSavedReadFailure && !gapsOnly && blocked == "" && !probeAt.Before(now) {
+				if !gapsOnly && blocked == "" && !probeAt.Before(now) {
 					// The first read preceded the lease. Confirm that it still names this capture.
 					if captureLease == nil {
 						captureLease, _ = c.app.lockQuotaCapture(ctx, acc)
@@ -649,7 +658,15 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 						if probeAt.After(latestEvidenceAt) {
 							latestEvidenceAt = probeAt
 						}
+					} else {
+						row.UnavailableReason = constants.QuotaCaptureUnverified
 					}
+				}
+			}
+			if row.UnavailableReason == "" && !gapsOnly && !clockReversed {
+				row.UnavailableReason = probe.noRequestReason
+				if row.UnavailableReason == constants.QuotaSavedCredentialUnreadable {
+					row.QuotaGeneration = generation
 				}
 			}
 			captureLease.Release()
@@ -688,6 +705,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 					row.Usage = view.report()
 				}
 				row.State = blocked
+				row.UnavailableReason = blockedReason(blocked)
 				if prior, ok := previous[key]; gapsOnly && ok && writable && !clockReversed && !localReset[key] &&
 					c.retainProjectedQuota(key, probe, generation, &prior, &row, local, entry, probeAt) {
 					c.retained[key] = prior
@@ -713,6 +731,10 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 						return report, nil, err
 					}
 				}
+				if !attemptedRead && !gapsOnly && row.State == constants.QuotaUnavailable {
+					// The saved capture was not an expired one the file could replace.
+					row.UnavailableReason = constants.QuotaSavedCredentialUnusable
+				}
 				if row.State == constants.QuotaUnavailable && attemptedRead {
 					checkedAt := c.app.Now().UTC()
 					if checkedAt.Before(probeAt) {
@@ -720,6 +742,10 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 						row.State = constants.ForecastClockReversed
 					} else {
 						row.liveFileFailure = quotaLiveFileUnverified
+						if !gapsOnly {
+							// The file trial applies only to an expired capture.
+							row.UnavailableReason = constants.QuotaSavedAccessExpired
+						}
 						if checkedAt.After(latestEvidenceAt) {
 							latestEvidenceAt = checkedAt
 						}
@@ -776,6 +802,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		switch {
 		case blocked != "":
 			row.State = blocked
+			row.UnavailableReason = blockedReason(blocked)
 		default:
 			savedReceipt := !live && (acc.Tool != constants.ToolClaude || captureLease != nil)
 			var reading usagelimit.Reading
@@ -845,7 +872,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 					row.RequestAuthentication = ""
 				}
 			}
-			showStoreFallback := status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaCredentialFallback && c.reportClaudeFallback && !gapsOnly
+			showStoreFallback := status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaCredentialFallback && !gapsOnly
 			if ok && len(windows) > 0 {
 				if row.launchEvidence != nil {
 					row.launchEvidence.acceptedResponse = true
@@ -893,6 +920,9 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				row.claudePreviousPeriods = updated.previousClaudePeriods(acc.CapturedAt, completed)
 				savedClaudeResponses[key] = updated
 				row.State = constants.QuotaUnavailable
+				if !gapsOnly {
+					row.UnavailableReason = constants.QuotaNoWindows
+				}
 				view = usageView{}
 				if fallback != nil { // a provider-only watch projects no local usage
 					fallback[key] = local.withoutClaudeProviderReplay()
@@ -904,10 +934,10 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				if showStoreFallback {
 					row.UnavailableReason = constants.QuotaClaudeCredentialFallback
 				}
-				if status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaCredentialChanged && c.reportClaudeRevision && !gapsOnly {
+				if status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaCredentialChanged && !gapsOnly {
 					row.UnavailableReason = constants.QuotaClaudeRevisionChanged
 				}
-				if status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaWorkerWaitEnded && c.reportClaudeWorker && !gapsOnly {
+				if status != http.StatusUnauthorized && storeFailure == claudeStoreQuotaWorkerWaitEnded && !gapsOnly {
 					row.UnavailableReason = constants.QuotaClaudeWorkerWaitEnded
 				}
 				if attempted {
@@ -915,19 +945,26 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 					cache.markFailedProbe(key, acc.CapturedAt, probeAt)
 				}
 			} else {
+				// The store read ended before its client started.
 				row.State = constants.QuotaUnavailable
-				if probe.savedChecked && !probe.savedAccessExpiredAt.IsZero() {
-					row.UnavailableReason = constants.QuotaSavedAccessExpired
-				}
-				if probe.savedReadFailed && c.reportSavedReadFailure && !gapsOnly && captureLease != nil {
-					row.UnavailableReason = constants.QuotaSavedCredentialUnreadable
-					row.QuotaGeneration = generation
+				if reason := storeFailure.unavailableReason(); reason != "" && !gapsOnly {
+					// The store was this row's recovery path; its reason is the actionable one.
+					row.UnavailableReason = reason
+				} else {
+					if probe.savedChecked && !probe.savedAccessExpiredAt.IsZero() {
+						row.UnavailableReason = constants.QuotaSavedAccessExpired
+					}
+					if probe.savedReadFailed && !gapsOnly && captureLease != nil {
+						row.UnavailableReason = constants.QuotaSavedCredentialUnreadable
+						row.QuotaGeneration = generation
+					}
 				}
 			}
 			cacheChanged = cacheChanged || attempted
 		}
 		if changed && (probe.store == nil || row.State == constants.QuotaSampled) && (row.State != constants.QuotaSampled || !series.continued) {
 			row.State = constants.QuotaCredentialChanged
+			row.keepReasonWithState()
 		}
 		displayProjection := includeLocalUsage && view.Delivery != constants.UsageDeliveryRemoteResponse
 		if displayProjection {
@@ -1076,6 +1113,21 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		c.app.recordLaunchManagedLogin(observationCtx, &report, row, acc, &c.claudeLogins, gapsOnly)
 	}
 	return report, samples, ctx.Err()
+}
+
+// keepReasonWithState drops an unavailable_reason that no longer describes
+// the row's state: each reason belongs to one state (docs/CLI.md § Watch stream).
+func (row *quotaAccount) keepReasonWithState() {
+	want := constants.QuotaUnavailable
+	switch row.UnavailableReason {
+	case "":
+		return
+	case constants.QuotaClaudeCredentialFallback, constants.QuotaClaudeRevisionChanged, constants.QuotaClaudeWorkerWaitEnded:
+		want = constants.QuotaRequestFailed
+	}
+	if row.State != want {
+		row.UnavailableReason = ""
+	}
 }
 
 func quotaLocalResetChanged(local usageView, cached usageEntry) bool {
@@ -1822,20 +1874,21 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	if shared && (!c.watchesAccount(acc) || !quotaSharedSelected(st, acc.Name)) {
 		return quotaProbe{}
 	}
-	if be == nil && (shared || !c.app.claudeStoreQuotaEnabled() || !claudeStoreQuotaCandidate(acc)) {
-		return quotaProbe{}
-	}
 	ad, err := adapter.ForTool(acc.Tool)
 	if err != nil {
-		return quotaProbe{}
+		return quotaProbe{noRequestReason: constants.QuotaSourceUnsupported}
 	}
 	prober, ok := ad.(adapter.UsageProber)
 	if !ok {
-		return quotaProbe{}
+		return quotaProbe{noRequestReason: constants.QuotaSourceUnsupported}
+	}
+	if be == nil && (shared || !c.app.claudeStoreQuotaEnabled() || !claudeStoreQuotaCandidate(acc)) {
+		// The secret store could not be opened, so no saved credential was read.
+		return quotaProbe{noRequestReason: constants.QuotaSavedCredentialUnreadable}
 	}
 	var savedAuth []byte
 	var savedAccessExpiredAt time.Time
-	var savedReadFailed bool
+	var savedReadFailed, savedFound, otherReadFailed bool
 	savedChecked := be != nil
 	primary := credentialArtifactName(acc.Tool)
 	canonicalClaude := acc.Tool == constants.ToolClaude && canonicalClaudeQuotaCapture(acc)
@@ -1862,12 +1915,16 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		data, found, err := be.Get(ctx, art.SecretRef)
 		if err != nil {
 			savedChecked = false
-			savedReadFailed = canonicalClaude && name == primary && !baseline
+			// A registration's own credential: Claude's canonical item or Codex's auth.
+			readFailed := canonicalClaude && name == primary || acc.Tool == constants.ToolCodex && isAuth
+			savedReadFailed = savedReadFailed || readFailed && !baseline
+			otherReadFailed = otherReadFailed || !readFailed
 			continue
 		}
 		if !found {
 			continue
 		}
+		savedFound = true
 		if !shared {
 			checkedAt := now()
 			if req, ok := prober.ProbeUsage(data, checkedAt); ok {
@@ -1878,21 +1935,50 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 				(claude.Claude{}).HasExpiredQuotaCapture(data, checkedAt) {
 				savedAccessExpiredAt = checkedAt.UTC()
 			}
+			if expiry, ok := ad.(interface{ HasExpiredQuotaCapture([]byte, time.Time) bool }); ok &&
+				!baseline && acc.Tool == constants.ToolCodex && isAuth && expiry.HasExpiredQuotaCapture(data, checkedAt) {
+				savedAccessExpiredAt = checkedAt.UTC()
+			}
 		}
 		if isAuth {
 			savedAuth = data
 		}
 	}
+	// Precedence (docs/CLI.md § Watch stream): the store's reason outranks a
+	// missing or unusable saved credential; saved expiry and read failure are
+	// reported from their own fields and outrank both, as does an unopened
+	// secret store's saved_credential_unreadable.
+	var noRequestReason string
+	switch {
+	case savedReadFailed || !savedAccessExpiredAt.IsZero():
+	case be == nil:
+		noRequestReason = constants.QuotaSavedCredentialUnreadable
+	case otherReadFailed, acc.Tool == constants.ToolClaude && !canonicalClaude && acc.Artifacts[primary].Present:
+		// The registration names a credential that is not its own.
+		noRequestReason = constants.QuotaCaptureUnverified
+	case !savedFound:
+		noRequestReason = constants.QuotaSavedCredentialMissing
+	default:
+		noRequestReason = constants.QuotaSavedCredentialUnusable
+	}
 	if canonicalClaude && !shared {
-		if store := c.app.claudeStoreQuotaProbe(ctx, acc); store != nil {
+		store, storeReason := c.app.claudeStoreQuotaProbeWithReason(ctx, acc)
+		if store != nil {
 			return quotaProbe{
 				prober: prober, store: store, savedChecked: savedChecked,
 				savedAccessExpiredAt: savedAccessExpiredAt, savedReadFailed: savedReadFailed,
 			}
 		}
+		if storeReason != "" && noRequestReason != constants.QuotaCaptureUnverified && noRequestReason != constants.QuotaSavedCredentialUnreadable {
+			noRequestReason = storeReason
+		}
+	}
+	noRequest := quotaProbe{
+		savedChecked: savedChecked, savedAccessExpiredAt: savedAccessExpiredAt, savedReadFailed: savedReadFailed,
+		noRequestReason: noRequestReason,
 	}
 	if acc.Tool != constants.ToolCodex || st == nil || acc.CapturedAt.IsZero() || len(savedAuth) == 0 {
-		return quotaProbe{savedChecked: savedChecked, savedAccessExpiredAt: savedAccessExpiredAt, savedReadFailed: savedReadFailed}
+		return noRequest
 	}
 	readLive := c.readLiveQuota
 	managed := c.readManagedCodexQuota != nil && quotaManagedCodexInactive(st, acc.Name) && codexSharedAuthAllowed(savedAuth)
@@ -1900,22 +1986,23 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		readLive = c.readManagedCodexQuota
 	}
 	if readLive == nil {
-		return quotaProbe{savedChecked: savedChecked}
+		return noRequest
 	}
 	liveProber, ok := ad.(interface {
 		HasExpiredQuotaCapture([]byte, time.Time) bool
 		ProbeUsageWithLiveCredential([]byte, func() time.Time, func() ([]byte, bool)) (*http.Request, func([]byte) bool)
 	})
 	if !ok {
-		return quotaProbe{savedChecked: savedChecked}
+		return noRequest
 	}
 	selectedFile := st.Synced[constants.ToolCodex] == acc.Name ||
 		(c.selectedCodexFile && quotaSharedSelected(st, acc.Name))
 	if !shared && !selectedFile && !managed {
-		if !baseline && liveProber.HasExpiredQuotaCapture(savedAuth, now()) {
-			return quotaProbe{liveFileFailure: quotaLiveFileNotSelected}
+		if checkedAt := now(); !baseline && liveProber.HasExpiredQuotaCapture(savedAuth, checkedAt) {
+			// The file trial applies only to an expired capture.
+			return quotaProbe{liveFileFailure: quotaLiveFileNotSelected, savedChecked: savedChecked, savedAccessExpiredAt: checkedAt.UTC()}
 		}
-		return quotaProbe{savedChecked: savedChecked}
+		return noRequest
 	}
 	if baseline {
 		return quotaProbe{liveCandidate: liveProber.HasExpiredQuotaCapture(savedAuth, now())}

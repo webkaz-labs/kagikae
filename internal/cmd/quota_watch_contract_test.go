@@ -37,8 +37,6 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 		constants.QuotaAppServerReceiptEnv, constants.QuotaClaudeProviderReceiptEnv, constants.QuotaOverviewHistoryEnv,
 		constants.ClaudeStatuslineLineageEnv, constants.ClaudePreviousVerifiedEnv, constants.ClaudeStatuslineHistoryEnv,
 		constants.QuotaForecastTrendEnv, constants.QuotaManagedLoginEnv,
-		constants.QuotaSavedCredentialReasonEnv, constants.QuotaClaudeStoreReasonEnv,
-		constants.QuotaClaudeRevisionReasonEnv, constants.QuotaClaudeWorkerReasonEnv,
 		constants.QuotaLaunchCandidatesEnv, constants.ClaudeLoginReasonEnv,
 		constants.QuotaSelectedCodexFileEnv, constants.QuotaManagedCodexFileEnv, constants.QuotaManagedCodexServerEnv,
 		constants.QuotaLiveFileStatusEnv, constants.QuotaLiveFileUsedEnv,

@@ -658,6 +658,13 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	}
 	check(first, constants.QuotaSampled, "")
 	checkReasons(first, true, false, true)
+	// The trial applies only to an expired capture, so its row names that expiry
+	// whether or not live_file_status is requested.
+	for _, row := range first.Accounts {
+		if row.Account == "side" && (row.State != constants.QuotaUnavailable || row.UnavailableReason != constants.QuotaSavedAccessExpired) {
+			t.Fatalf("file-trial row without its expiry reason: %+v", row)
+		}
+	}
 	clock = start.Add(time.Minute)
 	projected, err := app.projectQuotaSnapshot(t.Context(), nil, collector)
 	if err != nil || reads != 1 || requests != 1 {

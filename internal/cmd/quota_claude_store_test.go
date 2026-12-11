@@ -209,6 +209,15 @@ func TestClaudeStoreQuotaBindsTheReadingToTheRegistration(t *testing.T) {
 			}
 			reading, ok, started, failure := probe.read(t.Context())
 			wantFailure := claudeStoreQuotaNoDiagnostic
+			// Contract: a read that ends before its client starts names why.
+			switch {
+			case tc.revisionErr != nil, tc.sameSecond:
+				wantFailure = claudeStoreQuotaKeychainUnverified
+			case tc.leaseBusy && !tc.sharedLease:
+				wantFailure = claudeStoreQuotaLoginBusy
+			case tc.readerBusy:
+				wantFailure = claudeStoreQuotaReadBusy
+			}
 			if tc.changed && !tc.reselect {
 				wantFailure = claudeStoreQuotaCredentialChanged
 			}
@@ -333,7 +342,6 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 				return claude.StoreQuota{Windows: reading, IdentityDigest: identity, Started: started}, readErr
 			})
 			collector := newQuotaCollector(app)
-			collector.reportSavedReadFailure = true
 			firstAt := now.UTC()
 			if tc.watchFirst {
 				report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
@@ -375,7 +383,7 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 					if series := collector.series[key]; series != nil {
 						series.scope = quotaRequestScope{endpoint: "https://example.com/old-source", authorization: "fixture"}
 					}
-				}, constants.QuotaUnavailable, "", false},
+				}, constants.QuotaUnavailable, constants.QuotaClaudeStoreNotStarted, false},
 				{func() {
 					identity = claude.OAuthIdentityDigest([]byte(claudeOAuthAccount("fixture-side", "you@example.com")))
 					readErr, started = nil, true
@@ -383,9 +391,6 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 				{func() {
 					identity, readErr, started = capture.ClaudeIdentityDigest, claude.ErrStoreQuotaCredentialFallback, false
 					now = now.Add(usageReadingTTL + time.Minute)
-				}, constants.QuotaUnavailable, "", false},
-				{func() {
-					collector.reportClaudeFallback = true
 				}, constants.QuotaRequestFailed, constants.QuotaClaudeCredentialFallback, false},
 				{func() {
 					started = true
@@ -394,17 +399,12 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 				{func() {
 					readErr, rotateOnRead = nil, true
 					now = now.Add(usageReadingTTL + time.Minute)
-					collector.reportClaudeRevision = true
 				}, constants.QuotaRequestFailed, constants.QuotaClaudeRevisionChanged, false},
 				// Contract: a started worker whose wait ended reports its typed
-				// reason only to an opted-in JSON reader of a scheduled tick.
+				// reason on a scheduled tick.
 				{func() {
 					waitEnded = true
 					now = now.Add(usageReadingTTL + time.Minute)
-				}, constants.QuotaRequestFailed, "", false},
-				{func() {
-					now = now.Add(usageReadingTTL + time.Minute)
-					collector.reportClaudeWorker = true
 				}, constants.QuotaRequestFailed, constants.QuotaClaudeWorkerWaitEnded, false},
 				{func() {
 					now = now.Add(usageReadingTTL + time.Minute)
@@ -468,7 +468,6 @@ func TestClaudeStoreQuotaKeepsTrendAcrossRenewal(t *testing.T) {
 		return claude.StoreQuota{Windows: []usagelimit.Window{window}, Started: true, IdentityDigest: capture.ClaudeIdentityDigest}, nil
 	})
 	collector := newQuotaCollector(app)
-	collector.reportClaudeRevision = true
 	collector.reportForecastTrend = true
 	var forecasts []usagelimit.Forecast
 	for _, tc := range []struct {
@@ -571,7 +570,6 @@ func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
 				revoked = true
 				return nil
 			}
-			collector.reportClaudeFallback = true
 			collector.reportForecastTrend = true
 			if name == "watch with SDK preflight failure" {
 				report, samples, err := collector.tickWithUsage(t.Context(), true, nil)

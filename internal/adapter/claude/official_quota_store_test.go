@@ -52,8 +52,8 @@ func TestReadStoreQuotaUsesProfileFetchedInTheRead(t *testing.T) {
 		{name: "helper starts but SDK does not", version: "2.1.339", failedLaunch: true, wantErr: errOfficialQuota, calls: 2},
 		{name: "default home plaintext stays outside the client", version: "2.1.339", account: selected, defaultFile: true, wantDigest: OAuthIdentityDigest([]byte(selected)), calls: 2},
 		{name: "plaintext credential in the private home", version: "2.1.339", account: selected, homePlaintext: true, wantErr: ErrStoreQuotaCredentialFallback, calls: 2},
-		{name: "home is not the login user's", version: "2.1.339", account: selected, otherHome: true, wantErr: errOfficialQuota, calls: 1},
-		{name: "login item unverified before the start", version: "2.1.339", account: selected, unverified: 1, wantErr: errOfficialQuota, calls: 1},
+		{name: "home is not the login user's", version: "2.1.339", account: selected, otherHome: true, wantErr: ErrStoreQuotaKeychainUnverified, calls: 1},
+		{name: "login item unverified before the start", version: "2.1.339", account: selected, unverified: 1, wantErr: ErrStoreQuotaKeychainUnverified, calls: 1},
 		{name: "login item unverified after the exit", version: "2.1.339", account: selected, unverified: 2, wantErr: errOfficialQuota, calls: 2},
 		{name: "login link replaced during the read", version: "2.1.339", account: selected, relinked: true, wantErr: errOfficialQuota, calls: 2},
 	} {

@@ -1267,7 +1267,6 @@ func TestClaudeDisputedPeriodSurvivesSiblingResetAcrossListingsAndWatch(t *testi
 	}
 	saveUsageCache(app.Paths.UsageCacheFile(), cache)
 	collector := newQuotaCollector(app)
-	collector.reportSavedReadFailure = true
 	for _, now := range []time.Time{providerShortReset.Add(time.Second), receivedAt.Add(usageReadingTTL)} {
 		app.Now = func() time.Time { return now }
 		check := func(surface, name string, usage *usageJSON) {

@@ -55,6 +55,7 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, repl
 			row.State = constants.QuotaCacheReplay
 		}
 	}
+	row.keepReasonWithState()
 	row.Usage = view.report()
 	row.Forecasts, row.SampledSnapshotAt = []usagelimit.Forecast{}, ""
 	if sampled && forecasts {

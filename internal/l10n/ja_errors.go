@@ -6,6 +6,8 @@ package l10n
 var jaErrors = map[string]string{
 	"could not create a temporary directory for the Claude quota check": "Claude の利用枠を確認するための一時ディレクトリを作成できません",
 	"could not verify the Claude Code executable and version":           "Claude Code の実行ファイルとバージョンを確認できません",
+	"Claude Code did not answer the version check in time":              "Claude Code がバージョンの確認に時間内に応答しませんでした",
+	"could not verify the selected login Keychain item":                 "選択中のログインのキーチェーン項目を確認できません",
 	"Claude quota requires Claude Code %d.%d.%d or later, or one of %s": "Claude の利用枠の確認には Claude Code %d.%d.%d 以降、または %s のいずれかが必要です",
 	"could not confirm a Claude subscription login":                     "Claude の購読ログインを確認できません",
 	"could not read current Claude quota windows":                       "Claude の現在の利用枠を取得できません",

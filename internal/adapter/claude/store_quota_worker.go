@@ -194,11 +194,15 @@ type storeQuotaReceipt struct {
 	IdentityDigest string              `json:",omitempty"`
 	Started        bool                `json:",omitzero"`
 	// Rejected names why the worker discarded the reading; empty on success.
-	// Only storeQuotaRejectedCredentialFallback has a meaning for the caller.
+	// Only storeQuotaRejectedCredentialFallback and
+	// storeQuotaRejectedKeychainUnverified have a meaning for the caller.
 	Rejected string `json:",omitempty"`
 }
 
-const storeQuotaRejectedCredentialFallback = "private_credential_path_found"
+const (
+	storeQuotaRejectedCredentialFallback = "private_credential_path_found"
+	storeQuotaRejectedKeychainUnverified = "login_keychain_unverified"
+)
 
 // Timing seams. storeRefreshSettle is how long the worker looks for a
 // renewal lock after the quota reply before it closes the client's input. An
@@ -406,7 +410,7 @@ func serveStoreQuota(request storeQuotaRequest, work string) (storeQuotaReceipt,
 	}
 	login := storeQuotaLoginKeychain(request.Home)
 	if !storeLoginRouteVerified(request.Home, request.Store, request.Session) {
-		return storeQuotaReceipt{Rejected: "the selected login Keychain item could not be verified"}, 0
+		return storeQuotaReceipt{Rejected: storeQuotaRejectedKeychainUnverified}, 0
 	}
 	home, err := prepareStoreQuotaHome(work, login)
 	if err != nil {

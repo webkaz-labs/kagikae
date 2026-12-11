@@ -40,6 +40,14 @@ const officialQuotaOutputLimit = 1 << 20
 
 var errOfficialQuota = l10n.Errorf("quota unavailable")
 
+// ErrQuotaClientTimeout reports a version check that did not answer before
+// its own deadline, while the caller's deadline still allowed it.
+var ErrQuotaClientTimeout = l10n.Errorf("Claude Code did not answer the version check in time")
+
+// ErrStoreQuotaKeychainUnverified reports a worker that could not verify the
+// selected login Keychain item, so the client did not start.
+var ErrStoreQuotaKeychainUnverified = l10n.Errorf("could not verify the selected login Keychain item")
+
 // ReadOfficialQuota uses Claude's default login in a neutral private
 // directory. A client still running when the read returns keeps it; a later
 // read removes it once stale.
@@ -169,7 +177,16 @@ func (c Claude) ReadStoreQuota(ctx context.Context, env adapter.Env, binary, wor
 	preflight, cancelPreflight := context.WithTimeout(ctx, 6*time.Second)
 	defer cancelPreflight()
 	release, err := q.release(preflight)
-	if err != nil {
+	switch {
+	case err == nil:
+	case errors.Is(err, runner.ErrOwnedGroupStillRunning):
+		return StoreQuota{}, err
+	case ctx.Err() != nil:
+		// The caller's deadline, not the version check, ended the wait.
+		return StoreQuota{}, ctx.Err()
+	case errors.Is(preflight.Err(), context.DeadlineExceeded):
+		return StoreQuota{}, ErrQuotaClientTimeout
+	default:
 		return StoreQuota{}, err
 	}
 	if !supportsClaudeRelease(release) {
@@ -204,6 +221,9 @@ func (c Claude) ReadStoreQuota(ctx context.Context, env adapter.Env, binary, wor
 	result := StoreQuota{Started: receipt.Started}
 	if receipt.Rejected == storeQuotaRejectedCredentialFallback {
 		return result, ErrStoreQuotaCredentialFallback
+	}
+	if receipt.Rejected == storeQuotaRejectedKeychainUnverified && !receipt.Started {
+		return result, ErrStoreQuotaKeychainUnverified
 	}
 	if receipt.Rejected != "" {
 		return result, errOfficialQuota

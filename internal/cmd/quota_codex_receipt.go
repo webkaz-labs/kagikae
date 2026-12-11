@@ -264,6 +264,7 @@ func (report *quotaSnapshot) projectManagedCodexFallback() {
 			}
 			if row.LiveFileStatus == "" && (row.State == constants.QuotaUnavailable || row.State == constants.QuotaSampled) {
 				row.State = constants.QuotaCacheReplay
+				row.keepReasonWithState()
 			}
 		}
 	}

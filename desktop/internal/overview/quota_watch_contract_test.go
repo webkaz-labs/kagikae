@@ -90,7 +90,7 @@ func TestQuotaWatchContractMatchesCLI(t *testing.T) {
 			{{id: "five_hour", state: "reset_first", trend: 3}, {id: "seven_day", state: "numeric", seconds: 670 * 60, trend: 3}},
 		}[k]
 		rows := []watchContractRow{
-			{tool: "claude", name: "alt", state: "unavailable", rowReason: "quotaRowUnavailable", advice: watchContractAdvice{reason: "unavailable"}},
+			{tool: "claude", name: "alt", state: "unavailable", rowReason: "quotaReason_saved_credential_missing", advice: watchContractAdvice{reason: "unavailable"}},
 			{
 				tool: "claude", name: "main", active: true, state: "sampled", observedAt: at(k), response: at(k),
 				windows:   []watchContractWindow{{"five_hour", 10 + 4*f, claudeShort}, {"seven_day", 30 + f, claudeWeek}},

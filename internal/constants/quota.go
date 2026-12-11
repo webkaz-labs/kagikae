@@ -22,7 +22,6 @@ const (
 	UsageRecordedAtEnv             = "KAE_LOCAL_USAGE_RECORDED_AT"
 	QuotaPastWindowsEnv            = "KAE_QUOTA_PAST_WINDOWS"
 	QuotaManagedLoginEnv           = "KAE_QUOTA_MANAGED_LOGIN"
-	QuotaSavedCredentialReasonEnv  = "KAE_QUOTA_SAVED_CREDENTIAL_REASON"
 	QuotaManagedLoginSignedIn      = "signed_in"
 	QuotaManagedLoginRequired      = "login_required"
 	QuotaLiveFileStatusEnv         = "KAE_QUOTA_LIVE_FILE_STATUS"
@@ -39,9 +38,6 @@ const (
 	QuotaFreshnessEnv              = "KAE_QUOTA_FRESHNESS"
 	QuotaManagedCodexFileEnv       = "KAE_QUOTA_MANAGED_CODEX_FILE"
 	QuotaClaudeStoreEnv            = "KAE_QUOTA_CLAUDE_STORE"
-	QuotaClaudeStoreReasonEnv      = "KAE_QUOTA_CLAUDE_STORE_REASON"
-	QuotaClaudeRevisionReasonEnv   = "KAE_QUOTA_CLAUDE_REVISION_REASON"
-	QuotaClaudeWorkerReasonEnv     = "KAE_QUOTA_CLAUDE_WORKER_REASON"
 	QuotaLiveFileSampled           = "file_login_sampled"
 	QuotaLiveFileNotSelected       = "outside_isolated_selection"
 	QuotaLiveFileUnverified        = "file_login_unverified"
@@ -110,4 +106,24 @@ const (
 	QuotaClaudeLoginUnavailable   = "claude_quota_login_unavailable"
 	QuotaClaudeReadingUnavailable = "claude_quota_reading_unavailable"
 	QuotaClaudeSetupFailed        = "claude_quota_setup_failed"
+)
+
+// Watch unavailable reasons (docs/CLI.md § Watch stream).
+const (
+	QuotaSavedCredentialMissing        = "saved_credential_missing"
+	QuotaSavedCredentialUnusable       = "saved_credential_unusable"
+	QuotaCaptureUnverified             = "capture_unverified"
+	QuotaUsageCacheUnreadable          = "usage_cache_unreadable"
+	QuotaSourceUnsupported             = "quota_source_unsupported"
+	QuotaNoWindows                     = "no_quota_windows"
+	QuotaClaudeStoreDisabled           = "claude_store_disabled"
+	QuotaClaudeStoreLoginUnavailable   = "claude_store_login_unavailable"
+	QuotaClaudeStoreReadBusy           = "claude_store_read_busy"
+	QuotaClaudeStoreLoginBusy          = "claude_store_login_busy"
+	QuotaClaudeStoreOwnerMismatch      = "claude_store_owner_mismatch"
+	QuotaClaudeStoreKeychainUnverified = "claude_store_keychain_unverified"
+	QuotaClaudeStoreClientUnavailable  = "claude_store_client_unavailable"
+	QuotaClaudeStoreClientTimeout      = "claude_store_client_timeout"
+	QuotaClaudeStoreDeferred           = "claude_store_deferred"
+	QuotaClaudeStoreNotStarted         = "claude_store_not_started"
 )

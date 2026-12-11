@@ -1,0 +1,277 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
+	"github.com/webkaz-labs/kagikae/internal/usagelimit"
+)
+
+// Contract: docs/CLI.md § Watch stream. A completed scheduled tick names why
+// a managed-store read could not start, without any opt-in, and keeps the
+// cooldown untouched so the next tick tries again.
+func TestQuotaWatchExplainsManagedStoreThatCouldNotStart(t *testing.T) {
+	for _, tc := range []struct {
+		name                            string
+		readErr, revisionErr            error
+		noClient, readerBusy, loginBusy bool
+		savedExpired                    bool
+		want                            string
+	}{
+		{name: "client could not be verified", readErr: claude.ErrQuotaClientUnavailable, want: constants.QuotaClaudeStoreClientUnavailable},
+		{name: "unsupported client version", readErr: claude.ErrQuotaVersionUnsupported, want: constants.QuotaClaudeStoreClientUnavailable},
+		{name: "version check timed out", readErr: claude.ErrQuotaClientTimeout, want: constants.QuotaClaudeStoreClientTimeout},
+		{name: "worker refused the login Keychain item", readErr: claude.ErrStoreQuotaKeychainUnverified, want: constants.QuotaClaudeStoreKeychainUnverified},
+		{name: "other failure before the client started", readErr: errors.New("quota unavailable /private/canary-path"), want: constants.QuotaClaudeStoreNotStarted},
+		{name: "store read outranks an expired saved token", readErr: errors.New("quota unavailable"), savedExpired: true, want: constants.QuotaClaudeStoreNotStarted},
+		{name: "executable not found", noClient: true, want: constants.QuotaClaudeStoreClientUnavailable},
+		{name: "login Keychain revision unreadable", revisionErr: errors.New("item not found"), want: constants.QuotaClaudeStoreKeychainUnverified},
+		{name: "earlier worker holds the read lease", readerBusy: true, want: constants.QuotaClaudeStoreReadBusy},
+		{name: "re-login holds the managed-login lease", loginBusy: true, want: constants.QuotaClaudeStoreLoginBusy},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, capture, _ := claudeStoreQuotaFixture(t, true)
+			now := app.Now()
+			app.Now = func() time.Time { return now }
+			if tc.savedExpired {
+				ref := account.SecretRef(constants.ToolClaude, capture.Name, credentialArtifactName(constants.ToolClaude))
+				payload := endOfLifeClaudeCred(now.Add(-48*time.Hour), time.Hour, quotaTokenCanary)
+				if err := testBackend(t, app).Set(t.Context(), ref, []byte(payload)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.noClient {
+				app.Env.LookPath = func(string) (string, error) { return "", os.ErrNotExist }
+			}
+			revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
+			stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, tc.revisionErr })
+			stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) { return claude.StoreQuota{}, tc.readErr })
+			if tc.readerBusy || tc.loginBusy {
+				pinned, err := app.withCanonicalClaudeData(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				kind := claude.NativeLeasePrefix
+				if tc.readerBusy {
+					kind = claude.StoreQuotaLeasePrefix
+				}
+				held, err := pinned.acquireClaudeDataLease(t.Context(), kind, capture.Name, false, false)
+				if err != nil || held == nil {
+					t.Fatalf("could not hold the lease: %v", err)
+				}
+				t.Cleanup(held.Release)
+			}
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				t.Error("store route sent a direct provider request")
+				return nil, errors.New("unexpected request")
+			})}
+			collector := newQuotaCollector(app)
+			for tick := range 2 {
+				report, samples, err := collector.tickWithUsage(t.Context(), false, nil)
+				if err != nil || len(report.Accounts) != 1 || len(samples) != 0 {
+					t.Fatalf("tick %d: rows=%+v samples=%d err=%v", tick, report.Accounts, len(samples), err)
+				}
+				row := report.Accounts[0]
+				if row.State != constants.QuotaUnavailable || row.UnavailableReason != tc.want || row.RequestAuthentication != "" {
+					t.Fatalf("tick %d: state=%q reason=%q, want unavailable/%q", tick, row.State, row.UnavailableReason, tc.want)
+				}
+				now = now.Add(time.Minute)
+			}
+		})
+	}
+}
+
+// The store read itself reports why it did not start when the tick's budget
+// had run out or the selected login changed owner before the client started.
+func TestClaudeStoreQuotaReadReportsWhyItDidNotStart(t *testing.T) {
+	t.Run("budget used", func(t *testing.T) {
+		app, capture, _ := claudeStoreQuotaFixture(t, true)
+		stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+			t.Fatal("client started after the budget ran out")
+			return claude.StoreQuota{}, nil
+		})
+		probe := app.claudeStoreQuotaProbe(t.Context(), capture)
+		if probe == nil {
+			t.Fatal("eligible registration has no store probe")
+		}
+		ended, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+		defer cancel()
+		if _, ok, started, failure := probe.read(ended); ok || started || failure != claudeStoreQuotaDeferred {
+			t.Fatalf("ok=%v started=%v failure=%d", ok, started, failure)
+		}
+	})
+	t.Run("owner changed", func(t *testing.T) {
+		app, capture, home := claudeStoreQuotaFixture(t, true)
+		now := app.Now()
+		revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
+		stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
+		stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+			t.Fatal("client started for another owner")
+			return claude.StoreQuota{}, nil
+		})
+		probe := app.claudeStoreQuotaProbe(t.Context(), capture)
+		if probe == nil {
+			t.Fatal("eligible registration has no store probe")
+		}
+		writeFile(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":`+claudeOAuthAccount("fixture-side", "you@example.com")+`}`)
+		if _, ok, started, failure := probe.read(t.Context()); ok || started || failure != claudeStoreQuotaOwnerMismatch {
+			t.Fatalf("ok=%v started=%v failure=%d", ok, started, failure)
+		}
+	})
+}
+
+// Rows of every tool that formed no request name the reason by default.
+func TestQuotaWatchExplainsRowsWithoutARequest(t *testing.T) {
+	for _, tc := range []struct {
+		name, tool     string
+		setup          func(t *testing.T, app *App)
+		want           string
+		wantGeneration bool
+	}{
+		{name: "managed store off without a saved copy", tool: constants.ToolClaude, setup: func(t *testing.T, app *App) {
+			app2, _, _ := claudeStoreQuotaFixture(t, false)
+			*app = *app2
+		}, want: constants.QuotaClaudeStoreDisabled},
+		{name: "unreadable saved Codex credential", tool: constants.ToolCodex, setup: func(t *testing.T, app *App) {
+			quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+			app.backendForTest = secrettest.FailingBackend{MemBackend: secrettest.NewMem(), GetErr: errors.New("PRIVATE-KEYCHAIN-ERROR")}
+		}, want: constants.QuotaSavedCredentialUnreadable, wantGeneration: true},
+		{name: "missing saved Codex credential", tool: constants.ToolCodex, setup: func(t *testing.T, app *App) {
+			quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+			app.backendForTest = secrettest.NewMem()
+		}, want: constants.QuotaSavedCredentialMissing},
+		{name: "expired saved Codex credential", tool: constants.ToolCodex, setup: func(t *testing.T, app *App) {
+			quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+			ref := account.SecretRef(constants.ToolCodex, "main", "auth")
+			payload, _ := quotaLiveLogin("fixture-person", "fixture-person", "fixture-workspace", app.Now().Add(-time.Hour))
+			if err := testBackend(t, app).Set(t.Context(), ref, payload); err != nil {
+				t.Fatal(err)
+			}
+		}, want: constants.QuotaSavedAccessExpired},
+		{name: "tool without a quota source", tool: constants.ToolCursor, setup: func(t *testing.T, app *App) {
+			acc := account.Account{Version: 1, Tool: constants.ToolCursor, Name: "main", CapturedAt: app.Now().UTC()}
+			if err := account.Save(app.Paths.AccountDir(constants.ToolCursor, "main"), acc); err != nil {
+				t.Fatal(err)
+			}
+		}, want: constants.QuotaSourceUnsupported},
+		{name: "unreadable usage cache", tool: constants.ToolCodex, setup: func(t *testing.T, app *App) {
+			quotaTestAccount(t, app, constants.ToolCodex, "main", "")
+			writeFile(t, app.Paths.UsageCacheFile(), "{not json")
+		}, want: constants.QuotaUsageCacheUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			tc.setup(t, app)
+			app.usageClient = nil
+			collector := newQuotaCollector(app)
+			report, _, err := collector.tickWithUsage(t.Context(), false, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var row *quotaAccount
+			for i := range report.Accounts {
+				if report.Accounts[i].Tool == tc.tool {
+					row = &report.Accounts[i]
+				}
+			}
+			if row == nil || row.State != constants.QuotaUnavailable || row.UnavailableReason != tc.want ||
+				tc.wantGeneration != (row.QuotaGeneration != "") {
+				t.Fatalf("row = %+v, want unavailable/%q", row, tc.want)
+			}
+		})
+	}
+}
+
+// The human watch explains the reason in a short phrase and leaks neither the
+// failure text nor the managed store path.
+func TestQuotaWatchTextExplainsReasonWithoutLeaks(t *testing.T) {
+	app, capture, home := claudeStoreQuotaFixture(t, true)
+	now := app.Now()
+	app.Now = func() time.Time { return now }
+	revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
+	stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
+	stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+		return claude.StoreQuota{}, errors.New("PRIVATE-STORE-ERROR " + home)
+	})
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("unexpected request")
+	})}
+	collector := newQuotaCollector(app)
+	report, _, err := collector.tickWithUsage(t.Context(), false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, out := captureStdout(t, func() int {
+		printQuotaSnapshot(report)
+		return 0
+	})
+	if !strings.Contains(out, "claude/"+capture.Name+": ") || !strings.Contains(out, "managed Claude quota read could not start") {
+		t.Fatalf("missing reason phrase: %s", out)
+	}
+	if strings.Contains(out, "PRIVATE-STORE-ERROR") || strings.Contains(out, home) || strings.Contains(out, constants.QuotaClaudeStoreNotStarted) {
+		t.Fatalf("text watch leaked the failure: %s", out)
+	}
+}
+
+// A reason describes the unavailable outcome; a later projection that
+// replays or samples the row drops it, or a strict consumer would reject the
+// snapshot (docs/CLI.md § Watch stream).
+func TestQuotaReasonFollowsTheRowState(t *testing.T) {
+	received := time.Date(2026, time.June, 12, 1, 0, 0, 0, time.UTC)
+	key := toolAccount{constants.ToolCodex, "main"}
+	receipt := managedCodexReceipt{
+		CapturedAt: received.Add(-time.Hour), ReceivedAt: received,
+		Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 51}},
+	}
+	generation := accountGeneration(receipt.CapturedAt)
+	unavailable := func() quotaAccount {
+		return quotaAccount{
+			Tool: key.tool, Account: key.account, generation: generation,
+			State: constants.QuotaUnavailable, UnavailableReason: constants.QuotaSavedCredentialUnreadable,
+		}
+	}
+	t.Run("managed receipt replay", func(t *testing.T) {
+		report := quotaSnapshot{
+			ObservedAt:      received.Add(time.Minute),
+			managedFallback: map[toolAccount]managedCodexReceipt{key: receipt},
+			Accounts:        []quotaAccount{unavailable()},
+		}
+		report.projectManagedCodexFallback()
+		if row := report.Accounts[0]; row.State != constants.QuotaCacheReplay || row.UnavailableReason != "" {
+			t.Fatalf("state=%q reason=%q", row.State, row.UnavailableReason)
+		}
+	})
+	t.Run("managed App Server reading", func(t *testing.T) {
+		r := managedCodexQuotaReading{generation: generation, view: usageView{
+			Source: constants.UsageSourceAppServer, ObservedAt: received, ResponseAt: received,
+			Delivery: constants.UsageDeliveryRemoteResponse, Windows: receipt.Windows,
+		}}
+		row := unavailable()
+		r.project(&row, received.Add(time.Second), false, true)
+		if row.State != constants.QuotaSampled || row.UnavailableReason != "" {
+			t.Fatalf("state=%q reason=%q", row.State, row.UnavailableReason)
+		}
+	})
+	for _, tc := range []struct{ state, reason, want string }{
+		{constants.QuotaCredentialChanged, constants.QuotaNoWindows, ""},
+		{constants.QuotaUnavailable, constants.QuotaNoWindows, constants.QuotaNoWindows},
+		{constants.QuotaRequestFailed, constants.QuotaClaudeWorkerWaitEnded, constants.QuotaClaudeWorkerWaitEnded},
+		{constants.QuotaUnavailable, constants.QuotaClaudeWorkerWaitEnded, ""},
+	} {
+		row := quotaAccount{State: tc.state, UnavailableReason: tc.reason}
+		if row.keepReasonWithState(); row.UnavailableReason != tc.want {
+			t.Errorf("%s/%s kept %q, want %q", tc.state, tc.reason, row.UnavailableReason, tc.want)
+		}
+	}
+}

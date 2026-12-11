@@ -27,10 +27,6 @@ const (
 	claudeLoginObservationEnv     = "KAE_CLAUDE_LOGIN_OBSERVATION"
 	claudeLoginReasonEnv          = "KAE_CLAUDE_LOGIN_OBSERVATION_REASON"
 	quotaManagedLoginEnv          = "KAE_QUOTA_MANAGED_LOGIN"
-	quotaSavedCredentialReasonEnv = "KAE_QUOTA_SAVED_CREDENTIAL_REASON"
-	quotaClaudeStoreReasonEnv     = "KAE_QUOTA_CLAUDE_STORE_REASON"
-	quotaClaudeRevisionReasonEnv  = "KAE_QUOTA_CLAUDE_REVISION_REASON"
-	quotaClaudeWorkerReasonEnv    = "KAE_QUOTA_CLAUDE_WORKER_REASON"
 	quotaForecastTrendEnv         = "KAE_QUOTA_FORECAST_TREND"
 )
 
@@ -102,7 +98,6 @@ func (h *QuotaHandoff) startWatch(binary, scope string, options ...string) (Watc
 		return strings.EqualFold(name, quotaLiveFileStatusEnv) || strings.EqualFold(name, quotaLiveFileUsedEnv) ||
 			strings.EqualFold(name, quotaProjectionEnv) || strings.EqualFold(name, quotaRefreshGapsEnv) || strings.EqualFold(name, quotaSelectedCodexEnv) ||
 			strings.EqualFold(name, quotaLaunchCandidatesEnv) || strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaOverviewHistoryEnv) ||
-			strings.EqualFold(name, quotaSavedCredentialReasonEnv) || strings.EqualFold(name, quotaClaudeStoreReasonEnv) || strings.EqualFold(name, quotaClaudeRevisionReasonEnv) || strings.EqualFold(name, quotaClaudeWorkerReasonEnv) ||
 			strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeLoginReasonEnv) ||
 			strings.EqualFold(name, claudeStatuslineLineageEnv) || strings.EqualFold(name, claudeStatuslineHistoryEnv) || strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, quotaManagedServerEnv) ||
 			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv) ||
@@ -119,9 +114,6 @@ func (h *QuotaHandoff) startWatch(binary, scope string, options ...string) (Watc
 		cmd.Env = append(cmd.Env, quotaForecastTrendEnv+"=1", quotaManagedLoginEnv+"=1")
 	}
 	shared := slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--codex-shared-file=") })
-	if !shared && !slices.Contains(args, "--local-only") {
-		cmd.Env = append(cmd.Env, quotaSavedCredentialReasonEnv+"=1", quotaClaudeStoreReasonEnv+"=1", quotaClaudeRevisionReasonEnv+"=1", quotaClaudeWorkerReasonEnv+"=1")
-	}
 	if !shared && !slices.Contains(args, "--codex-live-file") && slices.Contains(args, "--include-local-usage") {
 		cmd.Env = append(cmd.Env, quotaLaunchCandidatesEnv+"=1", claudeLoginObservationEnv+"=2", claudeLoginReasonEnv+"=1")
 	}

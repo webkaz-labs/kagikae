@@ -286,7 +286,7 @@ func TestQuotaSavedCredentialUnavailableReasonContract(t *testing.T) {
 		{"unknown", `"saved_access_token_expired"`, `"CANARY"`},
 		{"empty", `"saved_access_token_expired"`, `""`},
 		{"null", `"saved_access_token_expired"`, `null`},
-		{"other provider", `"claude"`, `"codex"`},
+		{"unsupported provider", `"claude"`, `"cursor"`},
 		{"with sample", `"state":"unavailable"`, `"state":"sampled"`},
 		{"with rejection", marker, marker + `,"request_authentication":"rejected"`},
 		{"baseline", `"complete"`, `"baseline"`},

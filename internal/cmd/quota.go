@@ -229,6 +229,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	display := app.quotaWatchDisplay(opts, mode.includeLocalUsage, normalOverview)
 	collector.replayManagedCodex = normalOverview
 	collector.reportLaunchCandidates = normalOverview && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaLaunchCandidatesEnv) == "1"
+	movePlaintext := normalOverview && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaClaudePlaintextMoveEnv) == "1"
 	selectedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaSelectedCodexFileEnv) == "1"
 	managedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaManagedCodexFileEnv) == "1"
 	collector.setQuotaCodexFileSources(selectedCodexFile, managedCodexFile)
@@ -276,6 +277,11 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 				display.apply(&baseline, history.Samples, true)
 				return writeBaseline(baseline)
 			}
+		}
+		// The move runs before the inventory lists claude_plaintext_fallback.
+		var plaintextMoves []claudePlaintextMove
+		if movePlaintext && !gapsOnly {
+			plaintextMoves = app.watchClaudePlaintextMoves(ctx)
 		}
 		var commitClaudeCache func()
 		report, samples, err := collector.collectUsageWithAcquisition(ctx, mode.includeLocalUsage, gapsOnly, publish, acquisition, func(commit func()) {
@@ -327,6 +333,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 			timer.Reset(time.Until(collector.scheduleFrom.Add(usageReadingTTL)))
 		}
 		display.apply(&report, history.Samples, true)
+		report.ClaudePlaintextMoves = plaintextMoves
 		if collector.reportClaudeDeadline && !gapsOnly {
 			now := app.Now().UTC()
 			timing := app.Env.Getenv(constants.ClaudeLoginObservationEnv) == "2"

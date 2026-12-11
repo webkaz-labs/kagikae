@@ -86,14 +86,16 @@ func (app *App) prepareClaudeLaunch(ctx context.Context, tool string) error {
 		return err
 	}
 	if answer == claudeKeychainUsable {
-		app.reportClaudePlaintextMoves(app.moveClaudePlaintextFallbacks(ctx))
+		app.reportClaudePlaintextMoves(app.moveClaudePlaintextFallbacks(ctx, func(context.Context) bool { return true }))
 	}
 	return nil
 }
 
 // moveClaudePlaintextFallbacks runs the move over every store kae keeps in
-// the Keychain alone. Stores with no file cost an lstat each.
-func (app *App) moveClaudePlaintextFallbacks(ctx context.Context) []claudePlaintextResult {
+// the Keychain alone. Stores with no file cost an lstat each. keychainUsable
+// answers, only once a file is due, whether this session can use the login
+// Keychain; without it nothing is moved.
+func (app *App) moveClaudePlaintextFallbacks(ctx context.Context, keychainUsable func(context.Context) bool) []claudePlaintextResult {
 	if !claude.UsesKeychain(app.Env) || !slices.Contains(app.enabledTools(), constants.ToolClaude) {
 		return nil
 	}
@@ -129,7 +131,7 @@ func (app *App) moveClaudePlaintextFallbacks(ctx context.Context) []claudePlaint
 		}
 		due = append(due, path)
 	}
-	if len(due) == 0 {
+	if len(due) == 0 || !keychainUsable(ctx) {
 		return results
 	}
 	be, err := app.secretBackend()

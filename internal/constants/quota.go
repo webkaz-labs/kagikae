@@ -30,6 +30,7 @@ const (
 	QuotaForecastTrendEnv         = "KAE_QUOTA_FORECAST_TREND"
 	QuotaOverviewHistoryEnv       = "KAE_QUOTA_OVERVIEW_HISTORY"
 	QuotaLaunchCandidatesEnv      = "KAE_QUOTA_LAUNCH_CANDIDATES"
+	QuotaClaudePlaintextMoveEnv   = "KAE_QUOTA_CLAUDE_PLAINTEXT_MOVE"
 	QuotaRefreshProjectionEnv     = "KAE_QUOTA_REFRESH_PROJECTION"
 	QuotaRefreshGapsEnv           = "KAE_QUOTA_REFRESH_GAPS"
 	QuotaSelectedCodexFileEnv     = "KAE_QUOTA_SELECTED_CODEX_FILE"

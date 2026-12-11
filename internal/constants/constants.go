@@ -541,6 +541,17 @@ const (
 	ClaudePlaintextKeptFailed = "failed"
 )
 
+// The outcome of each claude_plaintext_moves entry a quota watch reports
+// (docs/CLI.md § Watch plaintext moves).
+const (
+	ClaudePlaintextMoveMoved        = "moved"
+	ClaudePlaintextMoveKeptNewer    = "kept_newer"
+	ClaudePlaintextMoveChanged      = "changed"
+	ClaudePlaintextMoveRenewing     = "renewing"
+	ClaudePlaintextMoveFailed       = "failed"
+	ClaudePlaintextMoveLeftoverKept = "leftover_kept"
+)
+
 // Metadata-list diagnostics describe enumeration only, never payload validity.
 const (
 	ListIssueEnumeration = "enumeration_failed"

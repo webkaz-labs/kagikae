@@ -34,6 +34,9 @@ type quotaSnapshot struct {
 	// ClaudePlaintextFallback is set by quotaInventory for every snapshot
 	// (claudeKeychainOnlyFallbacks).
 	ClaudePlaintextFallback *[]string `json:"claude_plaintext_fallback,omitempty"`
+	// ClaudePlaintextMoves is set on the complete snapshot of a scheduled tick
+	// that decided about a plaintext Claude credential (watchClaudePlaintextMoves).
+	ClaudePlaintextMoves []claudePlaintextMove `json:"claude_plaintext_moves,omitempty"`
 
 	cacheUnreadable      bool
 	clockReversed        bool

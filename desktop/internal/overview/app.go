@@ -40,35 +40,36 @@ type App struct {
 	// last asked the watch for a stdin refresh. Another listing with the same
 	// inventory does not ask again; a scheduled snapshot and a new watch
 	// generation forget it.
-	watchHoldRefresh     holdRefresh
-	watchAccountReadback bool
-	watchMarksRefresh    bool
-	trayQuotaPending     bool
-	detailQuotaPending   bool
-	switchUsageAfter     time.Time
-	quotaSwitchVersion   uint64
-	switchFutureUsage    map[switchUsageObservation]struct{}
-	foregroundAttempt    time.Time
-	previousOverview     *PreviousOverviewSnapshot
-	previousOpen         bool
-	Collector            *Collector
-	collectionPrefs      CollectionPreferences
-	confirmClearHistory  bool
-	collectionEnabled    bool
-	collectionGeneration uint64
-	collectionBusy       bool
-	collectionState      string
-	sharedClaudeUsage    *Reading
-	sharedClaudeOpen     bool
-	isolatedSelections   map[string]string
-	claudePlaintext      []string
-	collectionWarning    bool
-	collectionCancel     context.CancelFunc
-	collectionDone       chan struct{}
-	automaticRenewal     automaticRenewal
-	claudeRenewal        automaticRenewal
-	renewalPresented     bool
-	renewalReadAt        time.Time
+	watchHoldRefresh          holdRefresh
+	watchAccountReadback      bool
+	watchMarksRefresh         bool
+	trayQuotaPending          bool
+	detailQuotaPending        bool
+	switchUsageAfter          time.Time
+	quotaSwitchVersion        uint64
+	switchFutureUsage         map[switchUsageObservation]struct{}
+	foregroundAttempt         time.Time
+	previousOverview          *PreviousOverviewSnapshot
+	previousOpen              bool
+	Collector                 *Collector
+	collectionPrefs           CollectionPreferences
+	confirmClearHistory       bool
+	collectionEnabled         bool
+	collectionGeneration      uint64
+	collectionBusy            bool
+	collectionState           string
+	sharedClaudeUsage         *Reading
+	sharedClaudeOpen          bool
+	isolatedSelections        map[string]string
+	claudePlaintext           []string
+	claudePlaintextMovedFiles []claudePlaintextMovedFile
+	collectionWarning         bool
+	collectionCancel          context.CancelFunc
+	collectionDone            chan struct{}
+	automaticRenewal          automaticRenewal
+	claudeRenewal             automaticRenewal
+	renewalPresented          bool
+	renewalReadAt             time.Time
 
 	Japanese                         bool
 	Accounts                         []Account

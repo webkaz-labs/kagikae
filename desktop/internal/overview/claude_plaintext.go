@@ -1,8 +1,10 @@
 package overview
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -66,5 +68,73 @@ func (a *App) claudePlaintextWarning(c *ui.Context) {
 		Role(ui.RoleStatus).Label(label).Description(help).Tooltip(help).Children(func() {
 		ui.Icon(c, actionIcons["warning"]).Size(size, size).Shrink(0).AccessHidden(true)
 		ui.Text(c, label).FillWidth().FontSize(t.Rem(.82))
+	})
+}
+
+// claudePlaintextMovedFile is a plaintext Claude credential the watch moved and
+// the preservation record that puts it back (docs/CLI.md § Watch plaintext moves).
+type claudePlaintextMovedFile struct {
+	path, id string
+}
+
+// preservationID is the form of a record ID kae prints: 16 random bytes in hex.
+var preservationID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// claudePlaintextMoved returns the moved entries of a reported
+// claude_plaintext_moves list. A field that does not decode as a list of
+// objects is dropped whole, and an entry without a distinct absolute path of
+// the credential file or a record ID alone; the snapshot is still used.
+func claudePlaintextMoved(field json.RawMessage) []claudePlaintextMovedFile {
+	var entries []struct {
+		Path    string `json:"path"`
+		Outcome string `json:"outcome"`
+		ID      string `json:"preservation_id"`
+	}
+	if len(field) == 0 || json.Unmarshal(field, &entries) != nil {
+		return nil
+	}
+	var moved []claudePlaintextMovedFile
+	for _, entry := range entries {
+		if entry.Outcome != "moved" || !absolutePath(entry.Path) || filepath.Base(entry.Path) != claudePlaintextFile ||
+			!preservationID.MatchString(entry.ID) ||
+			slices.ContainsFunc(moved, func(m claudePlaintextMovedFile) bool { return m.path == entry.Path }) {
+			continue
+		}
+		moved = append(moved, claudePlaintextMovedFile{path: entry.Path, id: entry.ID})
+	}
+	return moved
+}
+
+// addClaudePlaintextMoved keeps each newly moved file for the notice until it
+// is dismissed or the app quits.
+func (a *App) addClaudePlaintextMoved(moved []claudePlaintextMovedFile) {
+	for _, m := range moved {
+		if !slices.Contains(a.claudePlaintextMovedFiles, m) {
+			a.claudePlaintextMovedFiles = append(a.claudePlaintextMovedFiles, m)
+		}
+	}
+}
+
+// claudePlaintextMovedNotice shows that the watch moved plaintext Claude
+// logins, each with the command that puts it back, until it is dismissed.
+func (a *App) claudePlaintextMovedNotice(c *ui.Context) {
+	if len(a.claudePlaintextMovedFiles) == 0 {
+		return
+	}
+	t := c.Theme()
+	size := t.Rem(1)
+	label := a.text("claudePlaintextMoved")
+	lines := make([]string, 0, len(a.claudePlaintextMovedFiles))
+	for _, m := range a.claudePlaintextMovedFiles {
+		lines = append(lines, m.path+"\n  kae preservation restore "+m.id)
+	}
+	help := fmt.Sprintf(a.text("claudePlaintextMovedHelp"), strings.Join(lines, "\n"))
+	ui.Row(c.Key("claude-plaintext-moved")).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).
+		Padding(t.Space(.5), t.Space(2)).
+		Role(ui.RoleStatus).Label(label).Description(help).Tooltip(help).Children(func() {
+		ui.Icon(c, actionIcons["info"]).Size(size, size).Shrink(0).AccessHidden(true)
+		ui.Text(c, label).FillWidth().FontSize(t.Rem(.82))
+		ui.Button(c.Key("claude-plaintext-moved-dismiss"), a.text("claudePlaintextMovedDismiss")).FontSize(t.Rem(.8)).
+			OnClick(func() { a.claudePlaintextMovedFiles = nil })
 	})
 }

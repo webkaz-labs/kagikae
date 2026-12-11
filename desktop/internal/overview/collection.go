@@ -156,6 +156,9 @@ type quotaSnapshot struct {
 	Isolated          *[]isolatedSelection `json:"global_isolated,omitempty"`
 	Selection         *[]globalSelection   `json:"global_selection,omitempty"`
 	ClaudePlaintext   *[]string            `json:"claude_plaintext_fallback,omitempty"`
+	// ClaudePlaintextMoves is read by claudePlaintextMoved, which drops an
+	// invalid list without failing the snapshot.
+	ClaudePlaintextMoves json.RawMessage `json:"claude_plaintext_moves,omitempty"`
 }
 
 func (v quotaSnapshot) selections() (map[string]cliSelection, bool) {

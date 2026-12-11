@@ -32,7 +32,10 @@ const (
 
 const (
 	quotaLaunchCandidatesEnv = "KAE_QUOTA_LAUNCH_CANDIDATES"
-	quotaOverviewHistoryEnv  = "KAE_QUOTA_OVERVIEW_HISTORY"
+	// quotaClaudePlaintextMoveEnv lets the overview watch move a plaintext
+	// Claude credential (docs/CLI.md § Watch plaintext moves).
+	quotaClaudePlaintextMoveEnv = "KAE_QUOTA_CLAUDE_PLAINTEXT_MOVE"
+	quotaOverviewHistoryEnv     = "KAE_QUOTA_OVERVIEW_HISTORY"
 )
 
 type WatchResult struct {
@@ -97,7 +100,7 @@ func (h *QuotaHandoff) startWatch(binary, scope string, options ...string) (Watc
 		name, _, _ := strings.Cut(value, "=")
 		return strings.EqualFold(name, quotaLiveFileStatusEnv) || strings.EqualFold(name, quotaLiveFileUsedEnv) ||
 			strings.EqualFold(name, quotaProjectionEnv) || strings.EqualFold(name, quotaRefreshGapsEnv) || strings.EqualFold(name, quotaSelectedCodexEnv) ||
-			strings.EqualFold(name, quotaLaunchCandidatesEnv) || strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaOverviewHistoryEnv) ||
+			strings.EqualFold(name, quotaLaunchCandidatesEnv) || strings.EqualFold(name, quotaClaudePlaintextMoveEnv) || strings.EqualFold(name, quotaForecastTrendEnv) || strings.EqualFold(name, quotaOverviewHistoryEnv) ||
 			strings.EqualFold(name, claudeLoginObservationEnv) || strings.EqualFold(name, claudeLoginReasonEnv) ||
 			strings.EqualFold(name, claudeStatuslineLineageEnv) || strings.EqualFold(name, claudeStatuslineHistoryEnv) || strings.EqualFold(name, claudePreviousVerifiedEnv) || strings.EqualFold(name, quotaManagedServerEnv) ||
 			strings.EqualFold(name, quotaManagedLoginEnv) || strings.EqualFold(name, quotaManagedCodexEnv) ||
@@ -115,7 +118,7 @@ func (h *QuotaHandoff) startWatch(binary, scope string, options ...string) (Watc
 	}
 	shared := slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--codex-shared-file=") })
 	if !shared && !slices.Contains(args, "--codex-live-file") && slices.Contains(args, "--include-local-usage") {
-		cmd.Env = append(cmd.Env, quotaLaunchCandidatesEnv+"=1", claudeLoginObservationEnv+"=2", claudeLoginReasonEnv+"=1")
+		cmd.Env = append(cmd.Env, quotaLaunchCandidatesEnv+"=1", quotaClaudePlaintextMoveEnv+"=1", claudeLoginObservationEnv+"=2", claudeLoginReasonEnv+"=1")
 	}
 	if shared || slices.Contains(args, "--codex-live-file") {
 		cmd.Env = append(cmd.Env, quotaLiveFileStatusEnv+"=1", quotaLiveFileUsedEnv+"=1")

@@ -89,7 +89,7 @@ func TestMain(m *testing.M) {
 	}
 	if mode := os.Getenv("KAE_INERT_WATCH_HELPER"); mode != "" {
 		var args []string
-		if (mode == "overview") != (os.Getenv(quotaLaunchCandidatesEnv) == "1") {
+		if (mode == "overview") != (os.Getenv(quotaLaunchCandidatesEnv) == "1") || (mode == "overview") != (os.Getenv(quotaClaudePlaintextMoveEnv) == "1") {
 			os.Exit(3)
 		}
 		if mode == "overview" {
@@ -244,6 +244,7 @@ func TestOwnedWatchFixedArgsSignalWaitAndCaps(t *testing.T) {
 	t.Setenv("KAE_QUOTA_LIVE_FILE_STATUS", "0")
 	t.Setenv("KAE_QUOTA_LIVE_FILE_USED", "1")
 	t.Setenv(quotaLaunchCandidatesEnv, "1")
+	t.Setenv(quotaClaudePlaintextMoveEnv, "1")
 	t.Setenv("KAE_QUOTA_REFRESH_PROJECTION", "0")
 	t.Setenv("KAE_QUOTA_REFRESH_GAPS", "1")
 	t.Setenv("KAE_QUOTA_SELECTED_CODEX_FILE", "0")

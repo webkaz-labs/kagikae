@@ -208,6 +208,7 @@ func (a *App) View(c *ui.Context) {
 		} else if a.forecastOpen {
 			a.forecastPanel(c, now, forecastEvents)
 		} else {
+			a.claudePlaintextMovedNotice(c)
 			a.claudePlaintextWarning(c)
 			ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				a.virtualAccounts(c, now, shared)

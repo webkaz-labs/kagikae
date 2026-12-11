@@ -217,6 +217,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	// The paths describe files now, not the inventory, so a conflicting
 	// inventory does not hold them back.
 	a.setClaudePlaintext(claudePlaintextPaths(snapshot.ClaudePlaintext))
+	a.addClaudePlaintextMoved(claudePlaintextMoved(snapshot.ClaudePlaintextMoves))
 	if confirmInventory {
 		a.requestWatchInventoryConfirmation()
 	}

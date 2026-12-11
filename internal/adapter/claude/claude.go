@@ -344,11 +344,11 @@ func readBoundedRegularFile(path string, limit int64) ([]byte, os.FileInfo, bool
 	f := os.NewFile(uintptr(fd), path)
 	defer f.Close()
 	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
 		return nil, nil, false
 	}
-	// The limited read is the bound: it reads one byte past the limit to see an
-	// oversized file, including one that grew after the stat.
+	// The limited read is the bound for a file that grew after the stat: it
+	// reads one byte past the limit to see it.
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil || int64(len(data)) > limit {
 		clear(data)

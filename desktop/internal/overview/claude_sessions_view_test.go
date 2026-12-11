@@ -206,7 +206,7 @@ func TestConnectedClaudeSnapshotHasNoLiveReadOrSavedActivity(t *testing.T) {
 		t.Fatal("dismissal retained the list or query")
 	}
 	tt.Frame()
-	if tt.HasText("side-project") || tt.HasText(title) || !tt.HasText(a.text("claudeSessionsUnavailable")) {
+	if tt.HasText("side-project") || tt.HasText(title) || !tt.HasText(a.text("claudeSessionsReadHint")) {
 		t.Fatal("dismissed snapshot stayed visible", tt.Texts())
 	}
 }
@@ -284,7 +284,7 @@ func TestClaudeSessionManagementNavigation(t *testing.T) {
 	a.setManagementTool("claude")
 	a.setManagementSection(managementTool)
 	tt := ui.NewTester(a.ManagementView, 360, 500)
-	for _, label := range []string{"Claude セッション", "実際のセッションは取得できません。", "実際のログイン先・取得対象の範囲は不明です。"} {
+	for _, label := range []string{"Claude セッション", "実ホームで Claude Code が起動中として記録しているセッションを取得します。statusline の設定は不要です。", "実際のログイン先・取得対象の範囲は不明です。"} {
 		bounds, ok := tt.Find(label)
 		if !ok || bounds.X < 0 || bounds.X+bounds.W > 361 || bounds.Y < 0 || bounds.Y+bounds.H > 500 {
 			t.Fatalf("Claude metadata entry fell outside the initial viewport: %q %+v", label, bounds)
@@ -509,7 +509,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	a.Reader = &Reader{}
 	a.live = true
 	tt.Frame()
-	if a.claudeTimelineSelection != nil || tt.HasText(savedTab) || !tt.HasText(a.text("claudeSessionsUnavailable")) {
+	if a.claudeTimelineSelection != nil || tt.HasText(savedTab) || !tt.HasText(a.text("claudeSessionsReadHint")) {
 		t.Fatal("connected Claude still shows a fictional session")
 	}
 }

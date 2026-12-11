@@ -10,12 +10,14 @@ import (
 )
 
 type claudeSessionObservation struct {
-	Preview         bool
-	State           string
-	ObservedAt      time.Time
-	Truncated       bool
-	Rows            []claudeSessionDisplayRow
-	supplied        bool
+	Preview    bool
+	State      string
+	ObservedAt time.Time
+	Truncated  bool
+	Rows       []claudeSessionDisplayRow
+	supplied   bool
+	// live is the connected tab's registry reading (claudeLiveObservation).
+	live            bool
 	cliUnavailable  bool
 	fixtureActivity func(bool) claudeFixtureActivity
 }
@@ -56,6 +58,8 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 		if a.Reader == nil {
 			headingLevel = 1
 		}
+	} else if report.live {
+		source = "claudeRegistrySource"
 	}
 	ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
@@ -111,8 +115,8 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 				continue
 			}
 			matched = true
-			if report.supplied {
-				a.suppliedClaudeRow(c.Key("snapshot-row-"+strconv.Itoa(index)), row, headingLevel+1)
+			if report.supplied || report.live {
+				a.suppliedClaudeRow(c.Key("snapshot-row-"+strconv.Itoa(index)), row, headingLevel+1, report.supplied)
 			} else {
 				a.claudeSessionRowView(c, *row, report, details, headingLevel+1)
 			}
@@ -227,7 +231,9 @@ func numberedClaudeLocation(location string, ordinal int) string {
 	return strconv.Itoa(ordinal) + " · " + location
 }
 
-func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, headingLevel int) {
+// suppliedClaudeRow is a supplied or live row; kind is shown for a supplied
+// row, since a live registry row reports none.
+func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, headingLevel int, kind bool) {
 	t := c.Theme()
 	location := a.text("sessionCWDUnknown")
 	if row.CWD != "" {
@@ -240,7 +246,9 @@ func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, hea
 		ui.Divider(c)
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, location).Bold().Grow(1).MinWidth(t.Rem(5)).SingleLine().Role(ui.RoleHeading).Level(headingLevel)
-			ui.Text(c, a.text(claudeKindLabel(row.Kind))).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			if kind {
+				ui.Text(c, a.text(claudeKindLabel(row.Kind))).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			}
 			a.claudeSessionStatusView(c, row.Status)
 			a.claudeWaitingReason(c, row.Status, row.WaitingFor, t.Warning)
 			if row.Kind == "background" && row.Lifecycle != "" {

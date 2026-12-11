@@ -621,7 +621,7 @@ func (a *App) managementToolView(c *ui.Context) {
 		if a.claudeSessionSnapshot.supplied {
 			a.claudeSessionsView(c, a.claudeSessionSnapshot)
 		} else if !hasParent {
-			a.claudeSessionsView(c, claudeSessionObservation{})
+			a.claudeLiveSessionsView(c)
 		}
 		if a.managementSessionsEntry() {
 			a.managementGlobalView(c)

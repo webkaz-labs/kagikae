@@ -54,8 +54,10 @@ func (a *App) ConfigureClaudeSessionSnapshot(report claudemetadata.Report) {
 	a.claudeSessionFilter = ""
 }
 
-// DismissClaudeSessionSnapshot releases the supplied list and its query.
+// DismissClaudeSessionSnapshot releases the supplied list and its query, and
+// the connected tab's live list.
 func (a *App) DismissClaudeSessionSnapshot() {
+	a.resetClaudeLive()
 	if !a.claudeSessionSnapshot.supplied {
 		return
 	}

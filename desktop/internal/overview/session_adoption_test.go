@@ -441,6 +441,16 @@ func TestClaudeAdoptionReadFailureAndBoundary(t *testing.T) {
 		}
 		return strings.Join(rows, ",")
 	}
+	registryRow := func(id, status, cwd string) string {
+		place := ""
+		if cwd != "" {
+			place = `,"cwd":"` + cwd + `"`
+		}
+		return `{"session_id":"` + id + `","registry":{"status":"` + status + `","started_at":"2026-12-10T00:00:00Z"` + place + `}}`
+	}
+	withRegistry := func(raw string) string {
+		return strings.Replace(raw, `"truncated":false,"sessions"`, `"truncated":false,"registry":{"state":"available","truncated":false},"sessions"`, 1)
+	}
 	for _, tc := range []struct {
 		name, raw string
 		fail, ok  bool
@@ -461,8 +471,15 @@ func TestClaudeAdoptionReadFailureAndBoundary(t *testing.T) {
 		{"unknown row field", claudeAdoptionJSON("side", strings.Replace(row("a"), `"session_id"`, `"prompt":"CANARY","session_id"`, 1)), false, false, 0},
 		{"missing truncated", strings.Replace(claudeAdoptionJSON("side", ""), `"truncated":false,`, "", 1), false, false, 0},
 		{"trailing data", claudeAdoptionJSON("side", "") + ` {"CANARY":true}`, false, false, 0},
-		{"max rows", claudeAdoptionJSON("side", manyRows(sessionRowLimit)), false, true, sessionRowLimit},
-		{"excess rows", claudeAdoptionJSON("side", manyRows(sessionRowLimit+1)), false, false, 0},
+		{"max rows", claudeAdoptionJSON("side", manyRows(2*sessionRowLimit)), false, true, 2 * sessionRowLimit},
+		{"excess rows", claudeAdoptionJSON("side", manyRows(2*sessionRowLimit+1)), false, false, 0},
+		{"registry rows", withRegistry(claudeAdoptionJSON("side", row("a")+","+registryRow("b", "idle", "/code/side-project"))), false, true, 1},
+		{"registry row without a registry reading", claudeAdoptionJSON("side", registryRow("b", "idle", "")), false, false, 0},
+		{"unknown registry state", strings.Replace(withRegistry(claudeAdoptionJSON("side", "")), `"state":"available","truncated":false}`, `"state":"maybe","truncated":false}`, 1), false, false, 0},
+		{"registry without truncated", strings.Replace(withRegistry(claudeAdoptionJSON("side", "")), `,"truncated":false}`, `}`, 1), false, false, 0},
+		{"row from no source", withRegistry(claudeAdoptionJSON("side", `{"session_id":"a"}`)), false, false, 0},
+		{"relative registry cwd", withRegistry(claudeAdoptionJSON("side", registryRow("b", "idle", "code/side-project"))), false, false, 0},
+		{"unknown registry row field", withRegistry(claudeAdoptionJSON("side", strings.Replace(registryRow("b", "idle", ""), `"status"`, `"name":"CANARY","status"`, 1))), false, false, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, _ := NewReader(binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {

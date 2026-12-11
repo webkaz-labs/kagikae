@@ -81,14 +81,24 @@ type adoptionConversation struct {
 	adoptionRow
 }
 
-// claudeAdoptionReport is the projection of `kae sessions claude --json` this
-// view consumes. Rows the switch receipt does not cover carry no adoption and
-// are not shown.
+// claudeAdoptionReport is the projection of `kae sessions claude --json` the
+// switch detail and the Claude session list consume. Rows the switch receipt
+// does not cover carry no adoption and are not in Rows. Running holds the
+// sessions the registry lists as running; RegistryState is "" for a CLI that
+// reports no registry.
 type claudeAdoptionReport struct {
-	State      string
-	ObservedAt time.Time
-	Adoption   *adoptionSummary
-	Rows       []adoptionConversation
+	State             string
+	ObservedAt        time.Time
+	Adoption          *adoptionSummary
+	Rows              []adoptionConversation
+	RegistryState     string
+	RegistryTruncated bool
+	Running           []claudeRunningSession
+}
+
+// claudeRunningSession is one session the registry lists as running.
+type claudeRunningSession struct {
+	ID, Status, CWD string
 }
 
 type adoptionReading struct {
@@ -114,10 +124,19 @@ func (r *Reader) claudeAdoption(ctx context.Context) (claudeAdoptionReport, erro
 		ObservedAt time.Time `json:"observed_at"`
 		ActualAuth string    `json:"actual_auth"`
 		Truncated  *bool     `json:"truncated"`
-		Sessions   []struct {
-			SessionID string       `json:"session_id"`
-			SeenAt    time.Time    `json:"seen_at"`
-			Adoption  *adoptionRow `json:"adoption"`
+		Registry   *struct {
+			State     string `json:"state"`
+			Truncated *bool  `json:"truncated"`
+		} `json:"registry"`
+		Sessions []struct {
+			SessionID string     `json:"session_id"`
+			SeenAt    *time.Time `json:"seen_at"`
+			Registry  *struct {
+				Status    string    `json:"status"`
+				StartedAt time.Time `json:"started_at"`
+				CWD       string    `json:"cwd"`
+			} `json:"registry"`
+			Adoption *adoptionRow `json:"adoption"`
 		} `json:"sessions"`
 		Adoption *adoptionSummary `json:"adoption"`
 	}
@@ -125,19 +144,36 @@ func (r *Reader) claudeAdoption(ctx context.Context) (claudeAdoptionReport, erro
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&wire) != nil || decoder.Decode(new(any)) != io.EOF || wire.Schema != 1 || wire.Tool != "claude" ||
 		wire.Source != "statusline" || wire.Scope != "real_home_shared" || wire.ActualAuth != "unknown" || wire.Truncated == nil ||
-		wire.ObservedAt.IsZero() || wire.Sessions == nil || len(wire.Sessions) > sessionRowLimit ||
-		!slices.Contains([]string{"available", "unavailable"}, wire.State) {
+		wire.ObservedAt.IsZero() || wire.Sessions == nil ||
+		!slices.Contains([]string{"available", "unavailable"}, wire.State) ||
+		wire.Registry != nil && (wire.Registry.Truncated == nil || !slices.Contains([]string{"available", "unavailable", "unsupported"}, wire.Registry.State)) ||
+		len(wire.Sessions) > 2*sessionRowLimit {
 		return claudeAdoptionReport{}, errRead
 	}
 	report := claudeAdoptionReport{State: wire.State, ObservedAt: wire.ObservedAt, Adoption: wire.Adoption}
+	if wire.Registry != nil {
+		report.RegistryState, report.RegistryTruncated = wire.Registry.State, *wire.Registry.Truncated
+	}
 	seen := map[string]bool{}
 	for _, row := range wire.Sessions {
-		if !safeName.MatchString(row.SessionID) || seen[row.SessionID] || row.SeenAt.IsZero() {
+		// A row comes from a statusline record (seen_at), a running registry
+		// session, or both.
+		recorded := row.SeenAt != nil && !row.SeenAt.IsZero()
+		if !safeName.MatchString(row.SessionID) || seen[row.SessionID] || row.SeenAt != nil && !recorded ||
+			!recorded && row.Registry == nil || row.Registry != nil && (report.RegistryState != "available" || row.Registry.StartedAt.IsZero() ||
+			row.Registry.CWD != "" && !absolutePath(row.Registry.CWD)) {
 			return claudeAdoptionReport{}, errRead
 		}
 		seen[row.SessionID] = true
 		if row.Adoption != nil {
 			report.Rows = append(report.Rows, adoptionConversation{row.SessionID, row.Adoption.normalized()})
+		}
+		if r := row.Registry; r != nil {
+			status := r.Status
+			if status != "busy" && status != "idle" {
+				status = ""
+			}
+			report.Running = append(report.Running, claudeRunningSession{ID: row.SessionID, Status: status, CWD: r.CWD})
 		}
 	}
 	return report, nil

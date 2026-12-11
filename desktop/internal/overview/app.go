@@ -189,6 +189,7 @@ type App struct {
 	claudeTimelineSelection      *claudeTimelineSelection
 	claudeFixtureObservation     *claudeSessionObservation
 	claudeSessionSnapshot        claudeSessionObservation
+	claudeLive                   claudeLiveReading
 	claudeFixtureStep            claudeFixtureStep
 	claudeSessionListDetailsOpen bool
 	claudeSessionFilter          string

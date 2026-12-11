@@ -59,19 +59,13 @@ func runClaudeStatusline(ctx context.Context, warningOnly bool) int {
 	if err != nil {
 		return finish(commonOpts{}, err)
 	}
-	if out := statuslineOutput(summary, warning, warningOnly); out != "" {
+	if warningOnly {
+		summary = ""
+	}
+	if out := withStatuslineWarning(summary, warning); out != "" {
 		fmt.Fprintln(os.Stdout, out)
 	}
 	return constants.ExitOK
-}
-
-// statuslineOutput is the callback's stdout: the summary and the warning, or
-// the warning alone.
-func statuslineOutput(summary, warning string, warningOnly bool) string {
-	if warningOnly {
-		return warning
-	}
-	return withStatuslineWarning(summary, warning)
 }
 
 // claudeStatusline is the statusline summary of one callback. After the

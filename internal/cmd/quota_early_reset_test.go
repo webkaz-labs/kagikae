@@ -32,6 +32,11 @@ type earlyResetFixture struct {
 	app *App
 	acc account.Account
 	now *time.Time
+	// unverified saves provider readings without a verified receipt. The
+	// statusline keeps a record whose reset differs from an open window of a
+	// verified reading out of the account (CLI.md § Claude statusline input),
+	// so a record beside an older provider reading comes from an unverified one.
+	unverified *bool
 }
 
 func newEarlyResetFixture(t *testing.T) earlyResetFixture {
@@ -56,7 +61,7 @@ func newEarlyResetFixture(t *testing.T) earlyResetFixture {
 	if err := account.Save(dir, acc); err != nil {
 		t.Fatal(err)
 	}
-	return earlyResetFixture{app: app, acc: acc, now: &now}
+	return earlyResetFixture{app: app, acc: acc, now: &now, unverified: new(bool)}
 }
 
 func (f earlyResetFixture) callback(t *testing.T, at time.Time, weekly int, weeklyReset time.Time) {
@@ -87,7 +92,7 @@ func (f earlyResetFixture) provider(at time.Time, weekly float64, weeklyReset ti
 func (f earlyResetFixture) providerWindows(at time.Time, windows ...usagelimit.Window) {
 	saveUsageCache(f.app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
 		Tool: constants.ToolClaude, Account: "side", Origin: constants.UsageOriginRemote, CapturedAt: f.acc.CapturedAt,
-		ObservedAt: at.Add(-time.Second), ResponseAt: at, SnapshotAt: at, ClaudeCaptureVerified: true,
+		ObservedAt: at.Add(-time.Second), ResponseAt: at, SnapshotAt: at, ClaudeCaptureVerified: !*f.unverified,
 		Windows: windows,
 	}}})
 }
@@ -158,6 +163,7 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newEarlyResetFixture(t)
+			*f.unverified = tc.providerAt.Before(earlyCallbackAt)
 			weeklyWindow := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: tc.provider.used, ResetsAt: tc.provider.reset}
 			if tc.providerFiveHour != nil {
 				f.providerWindows(tc.providerAt, usagelimit.Window{
@@ -195,7 +201,7 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 				c := row.Conflicts[0]
 				if c.ID != constants.UsageWindowSevenDay || c.Reason != constants.QuotaEarlyResetUnconfirmed || !c.ResetsAt.Equal(earlyNewReset) ||
 					c.StaleReading == nil || c.StaleReading.UsedPercent != 32 || !c.StaleReading.ResetsAt.Equal(earlyScheduledReset) ||
-					!c.StaleReading.ObservedAt.Equal(earlyProviderAt) || c.Unconfirmed == nil || c.Unconfirmed.UsedPercent != 0 ||
+					!c.StaleReading.ObservedAt.Equal(earlyProviderAt.Add(-time.Second)) || c.Unconfirmed == nil || c.Unconfirmed.UsedPercent != 0 ||
 					!c.Unconfirmed.ObservedAt.Equal(earlyCallbackAt) {
 					t.Fatalf("conflict: %+v", c)
 				}
@@ -236,6 +242,7 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 // releases it (PRODUCT.md § Early provider resets).
 func TestClaudeStatuslineRewindAfterEarlyReset(t *testing.T) {
 	f := newEarlyResetFixture(t)
+	*f.unverified = true
 	f.provider(earlyProviderAt, 32, earlyScheduledReset)
 	f.callback(t, earlyCallbackAt, 0, earlyNewReset)
 	f.callback(t, earlyCallbackAt.Add(time.Minute), 32, earlyScheduledReset)
@@ -249,6 +256,7 @@ func TestClaudeStatuslineRewindAfterEarlyReset(t *testing.T) {
 		slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool { return w.ID == constants.UsageWindowSevenDay }) {
 		t.Fatalf("rewind restored the scheduled period: %+v", row)
 	}
+	*f.unverified = false
 	f.provider(earlyCallbackAt.Add(3*time.Minute), 33, earlyScheduledReset)
 	*f.now = earlyCallbackAt.Add(4 * time.Minute)
 	list, err = f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
@@ -267,6 +275,7 @@ func TestClaudeStatuslineRewindAfterEarlyReset(t *testing.T) {
 // still-open reset is discarded rather than replacing the provider reading.
 func TestClaudeStatuslineReadingOfAnUnstartedPeriodIsDiscarded(t *testing.T) {
 	f := newEarlyResetFixture(t)
+	*f.unverified = true
 	f.provider(earlyProviderAt, 32, earlyScheduledReset)
 	f.callback(t, earlyCallbackAt, 0, earlyScheduledReset.Add(7*24*time.Hour))
 	*f.now = earlyCallbackAt.Add(time.Minute)
@@ -356,6 +365,9 @@ func TestClaudeMisattributedStatuslineIsNotAcceptedAsAnEarlyReset(t *testing.T) 
 		sideWeeklyReset    = time.Date(2026, 12, 14, 12, 59, 59, 0, time.UTC)
 	)
 	f := newEarlyResetFixture(t)
+	// With a verified reading the statusline would not have kept the record;
+	// an unverified one leaves only these rules to keep it out.
+	*f.unverified = true
 	f.provider(sideProviderAt, 32, sideScheduledReset)
 	f.callbackWith(t, mainCallbackAt, 1, mainFiveHourReset, 0, mainWeeklyReset)
 	list := func(at time.Time) quotaAccountView {
@@ -373,6 +385,7 @@ func TestClaudeMisattributedStatuslineIsNotAcceptedAsAnEarlyReset(t *testing.T) 
 		row.Conflicts[0].StaleReading == nil || row.Conflicts[0].StaleReading.UsedPercent != 32 {
 		t.Fatalf("the misattributed early reset was not held unconfirmed: %+v", row)
 	}
+	*f.unverified = false
 	f.providerWindows(sideNextAt,
 		usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 0, ResetsAt: sideFiveHourReset},
 		usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 33, ResetsAt: sideWeeklyReset})
@@ -388,6 +401,7 @@ func TestClaudeMisattributedStatuslineIsNotAcceptedAsAnEarlyReset(t *testing.T) 
 // scheduled reset, whose period the early reset ended, cannot become current.
 func TestClaudeConfirmedEarlyResetRejectsALateScheduledCallback(t *testing.T) {
 	f := newEarlyResetFixture(t)
+	*f.unverified = true
 	f.provider(earlyCallbackAt.Add(2*time.Minute), 50, earlyNewReset)
 	f.callback(t, earlyCallbackAt.Add(3*time.Minute), 33, earlyScheduledReset)
 	*f.now = earlyCallbackAt.Add(4 * time.Minute)
@@ -414,8 +428,8 @@ func TestClaudeRejectedEarlyResetBesideAConflict(t *testing.T) {
 		unverified bool
 		released   bool
 	}{
-		{"aged provider reading", earlyNewReset.Add(-7*24*time.Hour + 5*time.Minute), earlyCallbackAt.Add(20 * time.Minute), false, false},
-		{"current provider reading older than the record", earlyCallbackAt.Add(-time.Minute), earlyCallbackAt.Add(4 * time.Minute), false, false},
+		{"aged provider reading", earlyNewReset.Add(-7*24*time.Hour + 5*time.Minute), earlyCallbackAt.Add(20 * time.Minute), true, false},
+		{"current provider reading older than the record", earlyCallbackAt.Add(-time.Minute), earlyCallbackAt.Add(4 * time.Minute), true, false},
 		{"provider reading newer than the record", earlyCallbackAt.Add(time.Minute), earlyCallbackAt.Add(4 * time.Minute), false, true},
 		{"unverified provider reading newer than the record", earlyCallbackAt.Add(time.Minute), earlyCallbackAt.Add(4 * time.Minute), true, false},
 	} {

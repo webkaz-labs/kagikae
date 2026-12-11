@@ -392,10 +392,10 @@ is the safe direction.
   value is dropped while that provider reading is the latest one.
 - Once a provider reading reports R′, a local reading of the earlier,
   still-open R cannot become current: the early reset ended that period.
-- A provider reading rejects a local reading only toward more usage. When the
-  local record is newer than the provider reading it would reject and reports
-  more usage, the window is a conflict with its usage unknown instead, and any
-  newer provider reading settles it. Showing an older, lower provider value
+- A provider reading older than the local record rejects it only toward more
+  usage. When the local record is newer than the provider reading it would
+  reject and reports more usage, the window is a conflict with its usage
+  unknown instead, and any newer provider reading settles it. Showing an older, lower provider value
   would overstate the remaining quota.
 - After a window's local record has moved to R′, confirmed or not, a local
   callback for an earlier, still-open reset makes that window a conflict,

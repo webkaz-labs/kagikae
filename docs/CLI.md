@@ -5175,7 +5175,9 @@ out of current quota; a reader that rejects unknown fields must accept the two
 added ones. PRODUCT.md states how picks, forecasts and text output treat the
 entry. When the provider reading that would reject a newer record reports less
 usage than the record, the window is a `statusline_conflict` instead, and any
-newer provider reading settles it.
+newer provider reading settles it; such a `statusline_conflict` comes from this
+comparison rather than from callbacks alternating at one reset, and can also
+arise for a Claude configuration directory's record.
 
 When a provider response or eligible current cache entry covers only
 one window, `usage.windows` contains the provider result. The other usable

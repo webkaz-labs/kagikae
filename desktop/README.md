@@ -221,6 +221,26 @@ is supplied.
 If the panel has a current Codex approval or input wait count, the shortcut can
 focus the count. Press Enter or Space to open the existing observations.
 
+### Keep macOS awake for a test session
+
+Use [Apple's `caffeinate`][awake-caffeinate] for the duration of a test session:
+
+```sh
+caffeinate -diu -t 3600   # live menu-bar checks: keep the display and Mac awake for one hour
+caffeinate -i -t 28800    # background CLI and UI tests: keep only the Mac awake for eight hours
+```
+
+The assertions are released when `caffeinate` exits, including after Ctrl+C.
+Use the first command with an unlocked desktop. The second lets the display
+sleep, so use it only for tests that do not need the live screen.
+
+テスト中に Mac をスリープさせないには [Apple の `caffeinate`][awake-caffeinate] を使います。
+メニューバーの実画面を確認するときは、ロックを解除して `caffeinate -diu -t 3600`（画面と Mac を 1 時間起こしておく）を実行します。
+実画面が要らない CLI や表示のテストでは `caffeinate -i -t 28800`（Mac だけを 8 時間起こしておき、画面は消灯できる）を使います。
+`caffeinate` が終わると、Ctrl+C で止めた場合も含めて設定は解除されます。
+
+[awake-caffeinate]: https://github.com/apple-oss-distributions/PowerManagement/blob/main/caffeinate/caffeinate.8
+
 ## Stage a release bundle
 
 To stage a release-shaped app for packaging checks, pass a release version and

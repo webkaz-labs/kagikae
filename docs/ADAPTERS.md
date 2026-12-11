@@ -347,7 +347,8 @@ the default item and `/oauthAccount`. How that account's login reached the
 process was not established ([ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity).
 `kae doctor` reports such a file as `plaintext_fallback` and kae's own exit 36
 as `keychain_interaction`, and the statusline leaves usage unattributed while
-the file exists ([CLI.md](CLI.md) § Claude statusline input).
+the file exists — both only in a store kae keeps in the Keychain alone, the real
+home's default or an account's credential store ([CLI.md](CLI.md) § Claude statusline input).
 [CLI.md](CLI.md) § Recovery guidance gives the cleanup; kae never removes the
 file itself.
 

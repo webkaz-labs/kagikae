@@ -58,6 +58,7 @@ func (app *App) claudeAccountsOwning(ctx context.Context, be secret.Backend, fil
 		return nil, false
 	}
 	complete = true
+	// Not storedPayload: a failed read must stay distinguishable from no payload.
 	read := func(acc account.Account, name string) []byte {
 		art, ok := acc.Artifacts[name]
 		if !ok || !art.Present {
@@ -116,6 +117,7 @@ func claudeStatuslinePlaintextFallback(p paths.Paths, env adapter.Env, configPat
 		// An unreadable configuration cannot show the file is the primary store.
 		return true
 	}
+	// Re-check with the configured driver.
 	env.Getenv = claudeDriverGetenv(env.Getenv, cfg)
 	_, present := claude.PlaintextFallback(env)
 	return present

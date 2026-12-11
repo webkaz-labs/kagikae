@@ -745,13 +745,12 @@ accepted and does not block this entry.
 The target behavior is [PRODUCT.md § Early provider resets](PRODUCT.md#early-provider-resets).
 The CLI implements it for Claude listings, watches, picks, forecasts and the
 account period history, and Native shows unconfirmed early resets and reads an
-interrupted previous period. This entry is done when the open
-items below are closed. Open:
+interrupted previous period. As an intended limit, an account with no provider
+reading of the capture has nothing to compare a statusline record with, so its
+value is taken as the current reading. This entry is done when the open items
+below are closed. Open:
 
 - Accept the Native display on the real machine.
-- A statusline-only account, with no provider reading of the capture, has no
-  reading to compare a later reset with, so its early reset is shown as
-  current.
 - Codex compares no rollout or cache reading against the App Server reset.
 - Measure before fixing tolerances, which use the one-second Claude reset
   tolerance until then: how providers round reset times, whether

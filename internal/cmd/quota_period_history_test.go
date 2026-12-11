@@ -446,24 +446,23 @@ func checkContractFixture(t *testing.T, path, updateEnv string, want []byte) {
 	}
 }
 
-// The 2026-12-11 claude/side weekly readings: once a provider reading
-// confirms the early reset, the interrupted period is the previous period
-// when all its observations precede the new period's first one (PRODUCT.md
-// § Early provider resets).
+// Once a provider reading confirms an early weekly reset, the interrupted
+// period is the previous period when all its observations precede the new
+// period's first one (PRODUCT.md § Early provider resets).
 func TestQuotaPeriodWindowsTreatAnInterruptedPeriodAsPrevious(t *testing.T) {
-	scheduled := time.Date(2026, 12, 14, 13, 0, 0, 0, time.UTC)
-	early := time.Date(2026, 12, 18, 2, 0, 0, 0, time.UTC)
-	now := time.Date(2026, 12, 11, 3, 5, 0, 0, time.UTC)
+	scheduled := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	early := time.Date(2026, 12, 28, 4, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 21, 5, 5, 0, 0, time.UTC)
 	const managed = constants.QuotaHistoryClaudeManaged
 	sample := func(at time.Time, reset time.Time, used float64) quotaHistorySample {
 		return periodSample(constants.ToolClaude, periodGeneration, managed, constants.UsageWindowSevenDay, at, reset, used)
 	}
 	samples := []quotaHistorySample{
-		sample(time.Date(2026, 12, 10, 16, 45, 15, 0, time.UTC), scheduled, 30),
-		sample(time.Date(2026, 12, 10, 16, 55, 15, 0, time.UTC), scheduled, 31),
-		sample(time.Date(2026, 12, 10, 17, 5, 15, 0, time.UTC), scheduled, 32),
-		sample(time.Date(2026, 12, 11, 2, 50, 0, 0, time.UTC), early, 0),
-		sample(time.Date(2026, 12, 11, 3, 0, 0, 0, time.UTC), early, 1),
+		sample(time.Date(2026, 12, 20, 8, 50, 0, 0, time.UTC), scheduled, 30),
+		sample(time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC), scheduled, 31),
+		sample(time.Date(2026, 12, 20, 9, 10, 0, 0, time.UTC), scheduled, 32),
+		sample(time.Date(2026, 12, 21, 4, 50, 0, 0, time.UTC), early, 0),
+		sample(time.Date(2026, 12, 21, 5, 0, 0, 0, time.UTC), early, 1),
 	}
 	t.Run("Codex relative reset moving between reads", func(t *testing.T) {
 		reset := time.Date(2026, 6, 11, 15, 0, 0, 0, time.UTC)
@@ -487,7 +486,7 @@ func TestQuotaPeriodWindowsTreatAnInterruptedPeriodAsPrevious(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			input := slices.Clone(samples)
 			if tc.late {
-				input = append(input, sample(time.Date(2026, 12, 11, 2, 55, 0, 0, time.UTC), scheduled, 33))
+				input = append(input, sample(time.Date(2026, 12, 21, 4, 55, 0, 0, time.UTC), scheduled, 33))
 			}
 			got := quotaPeriodWindows(input, toolAccount{constants.ToolClaude, "main"}, periodGenerations, now)
 			if len(got) != 1 || !got[0].Current.ResetsAt.Equal(early) || got[0].Current.points != 2 {

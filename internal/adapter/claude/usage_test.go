@@ -416,9 +416,10 @@ func TestOwnedStatuslinePreservesOpenPeriodOnElapsedReplay(t *testing.T) {
 	}
 }
 
-// The 2026-12-11 claude/side weekly readings: after the record moved to the
-// early reset, a callback for the earlier, still-open reset is a conflict and
-// cannot restore that period (PRODUCT.md § Early provider resets).
+// The 2026-12-11 weekly readings attributed to claude/side, where a session of
+// another account wrote the later reset: once the record moved to it, a
+// callback for the earlier, still-open reset is a conflict and cannot restore
+// that period (PRODUCT.md § Early provider resets).
 func TestOwnedStatuslineRewindToAnEarlierOpenResetIsAConflict(t *testing.T) {
 	scheduled := time.Date(2026, 12, 14, 13, 0, 0, 0, time.UTC)
 	early := time.Date(2026, 12, 18, 2, 0, 0, 0, time.UTC)

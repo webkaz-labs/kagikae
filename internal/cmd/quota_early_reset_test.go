@@ -15,16 +15,15 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-// The 2026-12-11 claude/side readings (PRODUCT.md § Early provider resets):
-// the managed SDK read the weekly window at 32% before the scheduled reset,
-// and the statusline later read it at 0% with a reset seven days after an
-// early reset.
+// An early weekly reset (PRODUCT.md § Early provider resets): the provider
+// read the window at 32% before its scheduled reset, and the statusline later
+// read it at 0% with a reset seven days after the early reset at 04:00.
 var (
-	sideProviderAt     = time.Date(2026, 12, 10, 17, 5, 15, 0, time.UTC)
-	sideScheduledReset = time.Date(2026, 12, 14, 13, 0, 0, 0, time.UTC)
-	sideCallbackAt     = time.Date(2026, 12, 11, 2, 45, 55, 0, time.UTC)
-	sideEarlyReset     = time.Date(2026, 12, 18, 2, 0, 0, 0, time.UTC)
-	sideFiveHourReset  = time.Date(2026, 12, 11, 6, 30, 0, 0, time.UTC)
+	earlyProviderAt     = time.Date(2026, 12, 20, 9, 10, 0, 0, time.UTC)
+	earlyScheduledReset = time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	earlyCallbackAt     = time.Date(2026, 12, 21, 4, 10, 0, 0, time.UTC)
+	earlyNewReset       = time.Date(2026, 12, 28, 4, 0, 0, 0, time.UTC)
+	earlyFiveHourReset  = time.Date(2026, 12, 21, 8, 30, 0, 0, time.UTC)
 )
 
 type earlyResetFixture struct {
@@ -37,7 +36,7 @@ func newEarlyResetFixture(t *testing.T) earlyResetFixture {
 	t.Helper()
 	chdirTemp(t)
 	app := testApp(t, nil)
-	now := sideCallbackAt
+	now := earlyCallbackAt
 	app.Now = func() time.Time { return now }
 	const tool = constants.ToolClaude
 	ref := account.SecretRef(tool, "side", credentialArtifactName(tool))
@@ -60,12 +59,17 @@ func newEarlyResetFixture(t *testing.T) earlyResetFixture {
 
 func (f earlyResetFixture) callback(t *testing.T, at time.Time, weekly int, weeklyReset time.Time) {
 	t.Helper()
+	f.callbackWith(t, at, 1, earlyFiveHourReset, weekly, weeklyReset)
+}
+
+func (f earlyResetFixture) callbackWith(t *testing.T, at time.Time, fiveHour int, fiveHourReset time.Time, weekly int, weeklyReset time.Time) {
+	t.Helper()
 	dir := f.app.Paths.AccountDir(constants.ToolClaude, "side")
 	destination := func() claudeadapter.StatuslineDestination {
 		return claudeadapter.StatuslineDestination{Dir: dir, Owner: f.acc.ClaudeIdentityDigest, Generation: f.acc.CapturedAt}
 	}
-	input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":1,"resets_at":%d},"seven_day":{"used_percentage":%d,"resets_at":%d}}}`,
-		sideFiveHourReset.Unix(), weekly, weeklyReset.Unix())
+	input := fmt.Appendf(nil, `{"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":%d,"resets_at":%d}}}`,
+		fiveHour, fiveHourReset.Unix(), weekly, weeklyReset.Unix())
 	if _, err := formatStatuslineInput(claudeadapter.ParseStatuslineInput(input), at, destination); err != nil {
 		t.Fatal(err)
 	}
@@ -75,10 +79,14 @@ func (f earlyResetFixture) callback(t *testing.T, at time.Time, weekly int, week
 }
 
 func (f earlyResetFixture) provider(at time.Time, weekly float64, weeklyReset time.Time) {
+	f.providerWindows(at, usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: weekly, ResetsAt: weeklyReset})
+}
+
+func (f earlyResetFixture) providerWindows(at time.Time, windows ...usagelimit.Window) {
 	saveUsageCache(f.app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
 		Tool: constants.ToolClaude, Account: "side", Origin: constants.UsageOriginRemote, CapturedAt: f.acc.CapturedAt,
 		ObservedAt: at.Add(-time.Second), ResponseAt: at, SnapshotAt: at, ClaudeCaptureVerified: true,
-		Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: weekly, ResetsAt: weeklyReset}},
+		Windows: windows,
 	}}})
 }
 
@@ -93,35 +101,35 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 		provider   weekly
 		now        time.Time
 		// want is the current weekly window; without it the weekly window is
-		// either the unconfirmed early reset or dropped.
+		// the unconfirmed early reset.
 		want        *weekly
 		unconfirmed bool
 	}{
 		{
-			name: "statusline early reset stays unconfirmed", providerAt: sideProviderAt, provider: weekly{32, sideScheduledReset},
-			now: sideCallbackAt.Add(4 * time.Minute), unconfirmed: true,
+			name: "statusline early reset stays unconfirmed", providerAt: earlyProviderAt, provider: weekly{32, earlyScheduledReset},
+			now: earlyCallbackAt.Add(4 * time.Minute), unconfirmed: true,
 		},
 		{
-			name: "newer provider reading of the scheduled reset rejects it", providerAt: sideCallbackAt.Add(2 * time.Minute),
-			provider: weekly{32, sideScheduledReset}, now: sideCallbackAt.Add(4 * time.Minute), want: &weekly{32, sideScheduledReset},
+			name: "newer provider reading of the scheduled reset rejects it", providerAt: earlyCallbackAt.Add(2 * time.Minute),
+			provider: weekly{32, earlyScheduledReset}, now: earlyCallbackAt.Add(4 * time.Minute), want: &weekly{32, earlyScheduledReset},
 		},
 		{
-			name: "provider observation after the new period started rejects it", providerAt: sideEarlyReset.Add(-7*24*time.Hour + 30*time.Minute),
-			provider: weekly{32, sideScheduledReset}, now: sideCallbackAt.Add(4 * time.Minute),
+			name: "provider observation after the new period started rejects it", providerAt: earlyNewReset.Add(-7*24*time.Hour + 5*time.Minute),
+			provider: weekly{32, earlyScheduledReset}, now: earlyCallbackAt.Add(4 * time.Minute), want: &weekly{32, earlyScheduledReset},
 		},
 		{
-			name: "provider confirms the early reset", providerAt: sideCallbackAt.Add(2 * time.Minute), provider: weekly{0, sideEarlyReset},
-			now: sideCallbackAt.Add(4 * time.Minute), want: &weekly{0, sideEarlyReset},
+			name: "provider confirms the early reset", providerAt: earlyCallbackAt.Add(2 * time.Minute), provider: weekly{0, earlyNewReset},
+			now: earlyCallbackAt.Add(4 * time.Minute), want: &weekly{0, earlyNewReset},
 		},
 		{
-			name: "scheduled reset elapsed", providerAt: sideProviderAt, provider: weekly{32, sideScheduledReset},
-			now: sideScheduledReset.Add(time.Second), want: &weekly{0, sideEarlyReset},
+			name: "scheduled reset elapsed", providerAt: earlyProviderAt, provider: weekly{32, earlyScheduledReset},
+			now: earlyScheduledReset.Add(time.Second), want: &weekly{0, earlyNewReset},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newEarlyResetFixture(t)
 			f.provider(tc.providerAt, tc.provider.used, tc.provider.reset)
-			f.callback(t, sideCallbackAt, 0, sideEarlyReset)
+			f.callback(t, earlyCallbackAt, 0, earlyNewReset)
 			*f.now = tc.now
 			list, err := f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
 			if err != nil || len(list.Accounts) != 1 {
@@ -145,10 +153,10 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 					t.Fatalf("unconfirmed early reset entered current quota: %+v", row)
 				}
 				c := row.Conflicts[0]
-				if c.ID != constants.UsageWindowSevenDay || c.Reason != constants.QuotaEarlyResetUnconfirmed || !c.ResetsAt.Equal(sideEarlyReset) ||
-					c.StaleReading == nil || c.StaleReading.UsedPercent != 32 || !c.StaleReading.ResetsAt.Equal(sideScheduledReset) ||
-					!c.StaleReading.ObservedAt.Equal(sideProviderAt) || c.Unconfirmed == nil || c.Unconfirmed.UsedPercent != 0 ||
-					!c.Unconfirmed.ObservedAt.Equal(sideCallbackAt) {
+				if c.ID != constants.UsageWindowSevenDay || c.Reason != constants.QuotaEarlyResetUnconfirmed || !c.ResetsAt.Equal(earlyNewReset) ||
+					c.StaleReading == nil || c.StaleReading.UsedPercent != 32 || !c.StaleReading.ResetsAt.Equal(earlyScheduledReset) ||
+					!c.StaleReading.ObservedAt.Equal(earlyProviderAt) || c.Unconfirmed == nil || c.Unconfirmed.UsedPercent != 0 ||
+					!c.Unconfirmed.ObservedAt.Equal(earlyCallbackAt) {
 					t.Fatalf("conflict: %+v", c)
 				}
 				if pick := list.pick(true); pick.Selected != nil || pick.Explanations[0].Reason != constants.QuotaEarlyResetUnconfirmed {
@@ -168,11 +176,7 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 					t.Fatalf("watch text: %q", text)
 				}
 			default:
-				// The provider reading is too old to be current, so nothing
-				// shows the weekly window.
-				if current != nil || len(row.Conflicts) != 0 {
-					t.Fatalf("a contradicted early reset was shown: %+v", row)
-				}
+				t.Fatal("a case needs want or unconfirmed")
 			}
 			if unconfirmed && !slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool { return w.ID == constants.UsageWindowFiveHour && w.UsedPercent == 1 }) {
 				t.Fatalf("five-hour window lost: %+v", row.Windows)
@@ -186,28 +190,28 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 // releases it (PRODUCT.md § Early provider resets).
 func TestClaudeStatuslineRewindAfterEarlyReset(t *testing.T) {
 	f := newEarlyResetFixture(t)
-	f.provider(sideProviderAt, 32, sideScheduledReset)
-	f.callback(t, sideCallbackAt, 0, sideEarlyReset)
-	f.callback(t, sideCallbackAt.Add(time.Minute), 32, sideScheduledReset)
-	*f.now = sideCallbackAt.Add(2 * time.Minute)
+	f.provider(earlyProviderAt, 32, earlyScheduledReset)
+	f.callback(t, earlyCallbackAt, 0, earlyNewReset)
+	f.callback(t, earlyCallbackAt.Add(time.Minute), 32, earlyScheduledReset)
+	*f.now = earlyCallbackAt.Add(2 * time.Minute)
 	list, err := f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
 	if err != nil || len(list.Accounts) != 1 {
 		t.Fatalf("list=%+v err=%v", list, err)
 	}
 	row := list.Accounts[0]
-	if len(row.Conflicts) != 1 || row.Conflicts[0].Reason != constants.QuotaStatuslineConflict || !row.Conflicts[0].ResetsAt.Equal(sideEarlyReset) ||
+	if len(row.Conflicts) != 1 || row.Conflicts[0].Reason != constants.QuotaStatuslineConflict || !row.Conflicts[0].ResetsAt.Equal(earlyNewReset) ||
 		slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool { return w.ID == constants.UsageWindowSevenDay }) {
 		t.Fatalf("rewind restored the scheduled period: %+v", row)
 	}
-	f.provider(sideCallbackAt.Add(3*time.Minute), 33, sideScheduledReset)
-	*f.now = sideCallbackAt.Add(4 * time.Minute)
+	f.provider(earlyCallbackAt.Add(3*time.Minute), 33, earlyScheduledReset)
+	*f.now = earlyCallbackAt.Add(4 * time.Minute)
 	list, err = f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
 	if err != nil || len(list.Accounts) != 1 {
 		t.Fatalf("list=%+v err=%v", list, err)
 	}
 	row = list.Accounts[0]
 	if len(row.Conflicts) != 0 || !slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool {
-		return w.ID == constants.UsageWindowSevenDay && w.UsedPercent == 33 && w.ResetsAt.Equal(sideScheduledReset)
+		return w.ID == constants.UsageWindowSevenDay && w.UsedPercent == 33 && w.ResetsAt.Equal(earlyScheduledReset)
 	}) {
 		t.Fatalf("a provider reading of the open period did not release the conflict: %+v", row)
 	}
@@ -217,9 +221,9 @@ func TestClaudeStatuslineRewindAfterEarlyReset(t *testing.T) {
 // still-open reset is discarded rather than replacing the provider reading.
 func TestClaudeStatuslineReadingOfAnUnstartedPeriodIsDiscarded(t *testing.T) {
 	f := newEarlyResetFixture(t)
-	f.provider(sideProviderAt, 32, sideScheduledReset)
-	f.callback(t, sideCallbackAt, 0, sideScheduledReset.Add(7*24*time.Hour))
-	*f.now = sideCallbackAt.Add(time.Minute)
+	f.provider(earlyProviderAt, 32, earlyScheduledReset)
+	f.callback(t, earlyCallbackAt, 0, earlyScheduledReset.Add(7*24*time.Hour))
+	*f.now = earlyCallbackAt.Add(time.Minute)
 	list, err := f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
 	if err != nil || len(list.Accounts) != 1 {
 		t.Fatalf("list=%+v err=%v", list, err)
@@ -234,15 +238,15 @@ func TestClaudeStatuslineReadingOfAnUnstartedPeriodIsDiscarded(t *testing.T) {
 // that reports the early reset confirms it, and a newer one that still reports
 // the scheduled reset rejects it.
 func TestClaudeProviderResponseSettlesAnUnconfirmedEarlyReset(t *testing.T) {
-	now := sideCallbackAt.Add(10 * time.Minute)
+	now := earlyCallbackAt.Add(10 * time.Minute)
 	conflict := usagelimit.WindowConflict{
-		ID: constants.UsageWindowSevenDay, Reason: constants.QuotaEarlyResetUnconfirmed, ResetsAt: sideEarlyReset,
-		StaleReading: &usagelimit.StaleReading{UsedPercent: 32, ResetsAt: sideScheduledReset, ObservedAt: sideProviderAt},
-		Unconfirmed:  &usagelimit.CallbackReading{UsedPercent: 0, ObservedAt: sideCallbackAt},
+		ID: constants.UsageWindowSevenDay, Reason: constants.QuotaEarlyResetUnconfirmed, ResetsAt: earlyNewReset,
+		StaleReading: &usagelimit.StaleReading{UsedPercent: 32, ResetsAt: earlyScheduledReset, ObservedAt: earlyProviderAt},
+		Unconfirmed:  &usagelimit.CallbackReading{UsedPercent: 0, ObservedAt: earlyCallbackAt},
 	}
 	local := usageView{
-		Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile, ObservedAt: sideCallbackAt, statusline: true,
-		Windows:   []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 1, ResetsAt: sideFiveHourReset}},
+		Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile, ObservedAt: earlyCallbackAt, statusline: true,
+		Windows:   []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 1, ResetsAt: earlyFiveHourReset}},
 		Conflicts: []usagelimit.WindowConflict{conflict},
 	}
 	for _, tc := range []struct {
@@ -252,9 +256,9 @@ func TestClaudeProviderResponseSettlesAnUnconfirmedEarlyReset(t *testing.T) {
 		used       float64
 		settled    bool
 	}{
-		{"confirming response", now, sideEarlyReset, 0, true},
-		{"newer response of the scheduled reset", now, sideScheduledReset, 33, true},
-		{"older response of the scheduled reset", sideCallbackAt.Add(-time.Minute), sideScheduledReset, 32, false},
+		{"confirming response", now, earlyNewReset, 0, true},
+		{"newer response of the scheduled reset", now, earlyScheduledReset, 33, true},
+		{"older response of the scheduled reset", earlyCallbackAt.Add(-time.Minute), earlyScheduledReset, 32, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			provider := usageView{
@@ -277,11 +281,62 @@ func TestClaudeProviderResponseSettlesAnUnconfirmedEarlyReset(t *testing.T) {
 
 // Only windows of a known, matching length can indicate an early reset.
 func TestClaudeEarlyResetsKeepWindowsOfUnknownLength(t *testing.T) {
-	now := sideCallbackAt.Add(time.Minute)
-	local := []usagelimit.Window{{ID: "window_1", UsedPercent: 0, ResetsAt: sideEarlyReset}}
-	provider := []usagelimit.Window{{ID: "window_1", UsedPercent: 32, ResetsAt: sideScheduledReset}}
-	kept, conflicts, rejected := claudeEarlyResets(local, nil, sideCallbackAt, provider, sideProviderAt, now)
+	now := earlyCallbackAt.Add(time.Minute)
+	local := []usagelimit.Window{{ID: "window_1", UsedPercent: 0, ResetsAt: earlyNewReset}}
+	provider := []usagelimit.Window{{ID: "window_1", UsedPercent: 32, ResetsAt: earlyScheduledReset}}
+	kept, conflicts, rejected := claudeEarlyResets(local, nil, earlyCallbackAt, provider, earlyProviderAt, now)
 	if len(kept) != 1 || len(conflicts) != 0 || rejected {
 		t.Fatalf("kept=%+v conflicts=%+v rejected=%v", kept, conflicts, rejected)
+	}
+}
+
+// The 2026-12-11 readings: the statusline record attributed to claude/side
+// was written by a session of claude/main, whose weekly window had just reset
+// on schedule. The route misattributed it, and reset times cannot tell the
+// accounts apart, so the early-reset rules must keep it out of side's current
+// quota: unconfirmed beside side's stale provider reading, then rejected by
+// side's next provider reading (PRODUCT.md § Early provider resets).
+func TestClaudeMisattributedStatuslineIsNotAcceptedAsAnEarlyReset(t *testing.T) {
+	var (
+		sideProviderAt     = time.Date(2026, 12, 10, 17, 5, 15, 0, time.UTC)
+		sideScheduledReset = time.Date(2026, 12, 14, 13, 0, 0, 0, time.UTC)
+		mainCallbackAt     = time.Date(2026, 12, 11, 2, 45, 55, 0, time.UTC)
+		mainWeeklyReset    = time.Date(2026, 12, 18, 2, 0, 0, 0, time.UTC)
+		mainFiveHourReset  = time.Date(2026, 12, 11, 6, 30, 0, 0, time.UTC)
+		sideNextAt         = time.Date(2026, 12, 11, 4, 22, 28, 0, time.UTC)
+		sideFiveHourReset  = time.Date(2026, 12, 11, 6, 19, 59, 0, time.UTC)
+		sideWeeklyReset    = time.Date(2026, 12, 14, 12, 59, 59, 0, time.UTC)
+	)
+	f := newEarlyResetFixture(t)
+	f.provider(sideProviderAt, 32, sideScheduledReset)
+	f.callbackWith(t, mainCallbackAt, 1, mainFiveHourReset, 0, mainWeeklyReset)
+	list := func(at time.Time) quotaAccountView {
+		t.Helper()
+		*f.now = at
+		list, err := f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
+		if err != nil || len(list.Accounts) != 1 {
+			t.Fatalf("list=%+v err=%v", list, err)
+		}
+		if pick := list.pick(true); pick.Selected != nil && slices.ContainsFunc(list.Accounts[0].Windows, func(w quotaAccountWindow) bool {
+			return w.ID == constants.UsageWindowSevenDay && w.UsedPercent == 0
+		}) {
+			t.Fatalf("the misattributed weekly value authorized a pick: %+v", pick)
+		}
+		return list.Accounts[0]
+	}
+	row := list(mainCallbackAt.Add(4 * time.Minute))
+	if slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool { return w.ID == constants.UsageWindowSevenDay }) ||
+		len(row.Conflicts) != 1 || row.Conflicts[0].Reason != constants.QuotaEarlyResetUnconfirmed ||
+		row.Conflicts[0].StaleReading == nil || row.Conflicts[0].StaleReading.UsedPercent != 32 {
+		t.Fatalf("the misattributed early reset was not held unconfirmed: %+v", row)
+	}
+	f.providerWindows(sideNextAt,
+		usagelimit.Window{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 0, ResetsAt: sideFiveHourReset},
+		usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 33, ResetsAt: sideWeeklyReset})
+	row = list(sideNextAt.Add(2 * time.Minute))
+	if len(row.Conflicts) != 0 || len(row.Windows) != 2 ||
+		row.Windows[0].ID != constants.UsageWindowFiveHour || row.Windows[0].UsedPercent != 0 || !row.Windows[0].ResetsAt.Equal(sideFiveHourReset) ||
+		row.Windows[1].ID != constants.UsageWindowSevenDay || row.Windows[1].UsedPercent != 33 || !row.Windows[1].ResetsAt.Equal(sideWeeklyReset) {
+		t.Fatalf("side's provider reading did not reject the misattributed record: %+v", row)
 	}
 }

@@ -757,10 +757,11 @@ and Codex readings follow the same rules. Open:
   reading to compare a later reset with, so its early reset is shown as
   current.
 - Codex compares no rollout or cache reading against the App Server reset.
-- Find out what wrote the claude/side statusline record of 2026-12-11,
-  whose same-reset alternation in both windows the listing withheld as
-  `statusline_conflict`: another session or another account. Its readings
-  are the test cases of the early-reset rules.
+- The claude/side statusline record of 2026-12-11 was written by a session
+  of claude/main, whose weekly window had reset on schedule; side's provider
+  reading at 04:22:28Z still showed 33% until 2026-12-14T12:59:59Z. Correcting
+  that attribution is separate work. Its readings are the misattribution case
+  that the early-reset rules must not accept.
 - Measure before fixing tolerances: how providers round reset times, whether
   a window starts at first use or a fixed anchor, whether idle Claude sessions
   resend older `rate_limits` to the statusline, how soon the managed SDK

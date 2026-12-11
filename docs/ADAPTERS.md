@@ -2054,8 +2054,8 @@ of an identical canonical record when the latest file is a user-owned regular
 file with mode `0600` and one hard link, in a user-owned config directory with no
 group or other write bits set. It opens the directory and file without following
 their final symlinks and checks that they still match before skipping the write. See
-[CLI.md](CLI.md) § Claude statusline input for the shared-home scope and equal
-window ambiguity. Account-owned bridge records can include private per-window
+[CLI.md](CLI.md) § Claude statusline input for the shared-home scope, the
+attribution checks and equal window ambiguity. Account-owned bridge records can include private per-window
 lineage tied to the registered capture generation. A repeated alternation for
 one reset is exported as a conflict for that window only. The read can
 include the last accepted callback and its original time for that capture

@@ -5038,8 +5038,17 @@ selection for that scope if the calling Claude process started after the
 selection and the live login identity agrees. A pre-existing or unrecognised
 process still displays its windows in Claude. Input with no valid windows
 preserves the previous record.
-An unrelated Claude process launched during a temporary shared `run -s`
-keeps its windows local to the terminal.
+An ordinary Claude process launched or still running during a temporary shared
+`run -s` keeps its windows local to the terminal: a running Claude can take up
+the stored login (§ Session adoption after a switch) and keep answering with the
+temporary login after the store is restored.
+Before writing, the command compares each window's reset time with the
+account's verified provider response for the same capture. When that response
+still has the window open and the callback names a reset more than one second
+apart, the callback is left unattributed: Claude still displays its windows
+and the account record is not written. Another account's session that reaches
+this account's scope produces such a callback. An early provider reset leaves
+callbacks display-only until the next verified provider response.
 Input with one valid window records that window only. When the latest private
 record is safe to read and its bytes match the normalized input, the command
 keeps the file and its modification time.

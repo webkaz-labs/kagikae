@@ -543,9 +543,9 @@ no token. Reports carry the same values without the digest.
 The optional `claude_shared_selection` records the time of the last Claude
 shared selection and a scope identifier derived from its account and environment.
 The statusline uses it for later direct launches. It also records recent
-temporary shared `run -s` intervals, during which unrelated launches cannot
-claim the shared account. Linux uses the boot-time clock and boot identifier
-for these comparisons. Account-owned statusline
+temporary shared `run -s` intervals. An ordinary Claude process launched or
+running during one cannot claim the shared account. Linux uses the boot-time
+clock and boot identifier for these comparisons. Account-owned statusline
 windows are stored at `accounts/claude/<account>/usage-exact.json` with an
 opaque owner tag tied to Claude's account and organization identity. A token
 refresh leaves that identity unchanged. New captures keep a digest of the

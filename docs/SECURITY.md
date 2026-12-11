@@ -555,8 +555,11 @@ The command never edits Claude settings or hooks. The user opts in by configurin
 their statusline and must compose an existing custom statusline themselves. The
 payload carries no account identity. For direct launches, the bridge takes a
 shared lock on the Claude store and checks the calling process's local ancestry
-and start time against the latest Claude selection for that scope. Process
-metadata is discarded after the check. When launch scope cannot establish an
+and start time against the latest Claude selection for that scope and its
+temporary runs. Process metadata is discarded after the check. Before writing,
+it reads the account's saved provider reset times from the usage cache and
+leaves a callback unattributed when it names another reset for a still-open
+provider window. When launch scope cannot establish an
 account, the bridge displays the windows without updating an account file.
 Existing statusline files in Claude config directories retain their legacy
 read rules. The new files are local display data.

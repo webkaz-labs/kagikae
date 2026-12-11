@@ -39,9 +39,6 @@ var (
 	}()
 )
 
-// errClaudePlaintextNoEntry skips a state save that would change nothing.
-var errClaudePlaintextNoEntry = errors.New("no plaintext Claude entry")
-
 // keptIdentity and newClaudePlaintextKept convert between the adapter's file
 // identity and the fields state keeps of it.
 func keptIdentity(kept state.ClaudePlaintextKept) claude.FileIdentity {
@@ -151,15 +148,17 @@ func (app *App) recordClaudePlaintextKept(result claudePlaintextResult, identity
 }
 
 // dropClaudePlaintextKept removes the kept decision of a file the launch moved,
-// saving state only when it had one. The caller holds the path's lock.
+// saving state only when it had one. The caller holds the path's lock, which
+// every writer of that path's entry holds, so the read below stays current.
 func (app *App) dropClaudePlaintextKept(path string) {
-	_, _ = app.mutateStateChecked(func(st *state.State) error {
-		if _, ok := st.ClaudePlaintextKept[path]; !ok {
-			return errClaudePlaintextNoEntry
-		}
-		delete(st.ClaudePlaintextKept, path)
-		return nil
-	})
+	st, err := app.loadState()
+	if err != nil {
+		return
+	}
+	if _, ok := st.ClaudePlaintextKept[path]; !ok {
+		return
+	}
+	_, _ = app.mutateState(func(st *state.State) { delete(st.ClaudePlaintextKept, path) })
 }
 
 func claudePlaintextAbsent(path string) bool {

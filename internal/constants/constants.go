@@ -529,6 +529,18 @@ const (
 	PreservationRealHomeAccount = "-"
 )
 
+// The outcomes state.json keeps for a plaintext Claude credential a launch left
+// in place (docs/DATA-MODEL.md § State, claude_plaintext_kept).
+const (
+	// ClaudePlaintextKeptNewer holds a registered account's newer login.
+	ClaudePlaintextKeptNewer = "newer"
+	// ClaudePlaintextKeptUnconfirmed is a file kae could not confirm it may
+	// move: no Keychain item, or a comparison it could not complete.
+	ClaudePlaintextKeptUnconfirmed = "unconfirmed"
+	// ClaudePlaintextKeptFailed is a file kae could not copy.
+	ClaudePlaintextKeptFailed = "failed"
+)
+
 // Metadata-list diagnostics describe enumeration only, never payload validity.
 const (
 	ListIssueEnumeration = "enumeration_failed"

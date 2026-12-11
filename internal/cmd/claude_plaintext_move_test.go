@@ -16,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
@@ -354,5 +355,71 @@ func TestClaudePlaintextMoveAndRestoreRoundTrip(t *testing.T) {
 	var st *state.State
 	if st, err = app.loadState(); err != nil || st.ClaudePlaintextRestored[path].IsZero() {
 		t.Fatalf("restored mark: %+v %v", st, err)
+	}
+}
+
+// countingGetBackend counts the payload reads of the attribution.
+type countingGetBackend struct {
+	secret.Backend
+	gets *int
+}
+
+func (b countingGetBackend) Get(ctx context.Context, ref string) ([]byte, bool, error) {
+	*b.gets++
+	return b.Backend.Get(ctx, ref)
+}
+
+// A file a launch left in place after looking up the item and the accounts is
+// not looked up again while it is the same file and the decision is recent;
+// each launch still repeats the decision's warning.
+func TestClaudePlaintextKeptDecisionIsRemembered(t *testing.T) {
+	const kept = "holds a login of main newer than kae's snapshot"
+	for _, tc := range []struct {
+		name        string
+		itemCode    int
+		change      func(t *testing.T, app *App, path string)
+		wantLookup  bool
+		wantWarning string
+	}{
+		{name: "a newer login, unchanged", wantWarning: kept},
+		{name: "no Keychain item, unchanged", itemCode: 44},
+		{name: "a newer login, rewritten", wantLookup: true, wantWarning: kept, change: func(t *testing.T, app *App, path string) {
+			if err := os.Chtimes(path, app.Now().Add(-time.Minute), app.Now().Add(-time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "a newer login, an hour later", wantLookup: true, wantWarning: kept, change: func(t *testing.T, app *App, _ string) {
+			later := app.Now().Add(claudePlaintextKeptRecheck)
+			app.Now = func() time.Time { return later }
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := plaintextFallbackApp(t, nil)
+			path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+			writeFile(t, path, datedClaudeCredential("main-uuid", "org-1", app.Now().Add(-time.Hour)))
+			be, err := app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var gets int
+			app.backendForTest = countingGetBackend{Backend: be, gets: &gets}
+			if first := launchClaudeOverPlaintext(t, app, nil, tc.itemCode); len(first.security.calls) == 0 {
+				t.Fatalf("the first launch did not look up the item: %q", first.stderr)
+			}
+			if tc.change != nil {
+				tc.change(t, app, path)
+			}
+			gets = 0
+			again := launchClaudeOverPlaintext(t, app, nil, tc.itemCode)
+			if looked := len(again.security.calls) > 0 || gets > 0; looked != tc.wantLookup {
+				t.Fatalf("looked up again = %v (calls %q, %d reads), want %v", looked, again.security.calls, gets, tc.wantLookup)
+			}
+			if tc.wantWarning == "" && again.stderr != "" || tc.wantWarning != "" && strings.Count(again.stderr, tc.wantWarning) != 1 {
+				t.Fatalf("stderr %q, want %q", again.stderr, tc.wantWarning)
+			}
+			if _, err := os.Lstat(path); err != nil {
+				t.Fatalf("the kept file moved: %v", err)
+			}
+		})
 	}
 }

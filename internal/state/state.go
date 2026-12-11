@@ -31,6 +31,11 @@ type State struct {
 	// the time kae preservation restore put it back; a launch leaves a listed
 	// path in place (docs/DATA-MODEL.md § State).
 	ClaudePlaintextRestored map[string]time.Time `json:"claude_plaintext_restored,omitempty"`
+	// ClaudePlaintextKept maps the path of a plaintext Claude credential a
+	// launch left in place after the file passed its own conditions to that
+	// decision, so launches repeat it while the file is unchanged
+	// (docs/DATA-MODEL.md § State).
+	ClaudePlaintextKept map[string]ClaudePlaintextKept `json:"claude_plaintext_kept,omitempty"`
 	// SessionAdoption keeps one receipt per tool from the last applied shared
 	// switch of Claude or Codex (docs/DATA-MODEL.md § State); the next switch
 	// of the tool replaces it.
@@ -43,6 +48,20 @@ type ClaudeSharedSelection struct {
 	At        time.Time            `json:"at"`
 	BootID    string               `json:"boot_id,omitempty"`
 	Temporary []ClaudeTemporaryRun `json:"temporary_runs,omitempty"`
+}
+
+// ClaudePlaintextKept is one launch's decision to leave a plaintext Claude
+// credential in place, with the identity of the file it decided on.
+type ClaudePlaintextKept struct {
+	Device     uint64    `json:"device"`
+	Inode      uint64    `json:"inode"`
+	Size       int64     `json:"size"`
+	ModifiedAt time.Time `json:"modified_at"`
+	// Outcome is a constants.ClaudePlaintextKept* token.
+	Outcome string `json:"outcome"`
+	// Accounts names the registered accounts whose newer login the file holds.
+	Accounts  []string  `json:"accounts,omitempty"`
+	CheckedAt time.Time `json:"checked_at"`
 }
 
 // ClaudeRenewalRejection is what kae read before starting a renewal that the

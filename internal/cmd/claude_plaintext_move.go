@@ -111,19 +111,30 @@ func (app *App) moveClaudePlaintextFallbacks(ctx context.Context) []claudePlaint
 	app.forgetAbsentClaudePlaintext(st)
 	candidates := claudeKeychainOnlyPaths(app, accounts, accountToolName)
 	results := app.removeClaudePlaintextLeftovers(candidates)
-	var present []string
+	// Before any lock, the cheap conditions: what is at the path, a recent
+	// decision about that same file, and whether it is still in use. The checks
+	// under the lock decide; these only spare it.
+	var due []string
 	for _, path := range candidates {
-		// The lock-held check in the move decides; this one only spares a lock.
-		if !claudePlaintextAbsent(path) && !claudePlaintextRestored(st, path) {
-			present = append(present, path)
+		identity, err := claude.LstatPlaintextFile(path)
+		if err != nil || claudePlaintextRestored(st, path) {
+			continue
 		}
+		if kept, ok := claudePlaintextKeptResult(st, path, identity, app.Now()); ok {
+			results = append(results, kept)
+			continue
+		}
+		if app.claudePlaintextInUse(path) {
+			continue
+		}
+		due = append(due, path)
 	}
-	if len(present) == 0 {
+	if len(due) == 0 {
 		return results
 	}
 	be, err := app.secretBackend()
 	if err != nil {
-		for _, path := range present {
+		for _, path := range due {
 			results = append(results, claudePlaintextResult{path: path, outcome: claudePlaintextFailed})
 		}
 		return results
@@ -131,10 +142,21 @@ func (app *App) moveClaudePlaintextFallbacks(ctx context.Context) []claudePlaint
 	// The attribution reads each account's payloads once for every file.
 	ctx = secret.WithReadAttemptCache(ctx)
 	be = secret.Cached(be)
-	for _, path := range present {
+	for _, path := range due {
 		results = append(results, app.moveClaudePlaintextFallback(ctx, be, accounts, path))
 	}
 	return results
+}
+
+// claudePlaintextInUse reports a file a launch leaves without taking its lock:
+// one it cannot read as a bounded regular file, or one still in use.
+func (app *App) claudePlaintextInUse(path string) bool {
+	read, err := claude.ReadPlaintextFile(path)
+	if err != nil {
+		return true
+	}
+	defer read.Clear()
+	return !claudePlaintextUnused(freshnessOf(constants.ToolClaude, read.Data), read.Identity.Modified, app.Now())
 }
 
 // moveClaudePlaintextFallback moves the file at path when every condition
@@ -150,7 +172,8 @@ func (app *App) moveClaudePlaintextFallback(ctx context.Context, be secret.Backe
 	defer release()
 	// State read under the lock: a restore marks the path under it before it
 	// writes, so a mark read earlier may already be stale.
-	if st, err := app.loadState(); err != nil || claudePlaintextRestored(st, path) {
+	st, err := app.loadState()
+	if err != nil || claudePlaintextRestored(st, path) {
 		return result
 	}
 	dir := filepath.Dir(path)
@@ -167,18 +190,24 @@ func (app *App) moveClaudePlaintextFallback(ctx context.Context, be secret.Backe
 	if !claudePlaintextUnused(file, read.Identity.Modified, app.Now()) {
 		return result
 	}
-	origin, _, err := app.claudePlaintextOrigin(path)
-	if err != nil {
-		result.outcome = claudePlaintextFailed
+	// From here a file left in place is remembered by the identity read, so
+	// launches do not repeat the lookups below while it stays that file.
+	keep := func(outcome claudePlaintextOutcome) claudePlaintextResult {
+		result.outcome = outcome
+		app.recordClaudePlaintextKept(result, read.Identity)
 		return result
 	}
+	origin, _, err := app.claudePlaintextOrigin(path)
+	if err != nil {
+		return keep(claudePlaintextFailed)
+	}
 	if !claudeKeychainItemPresent(ctx, claudeCredentialStoreEnv(app.Env, claudePlaintextStore(origin))) {
-		return result
+		return keep(claudePlaintextLeft)
 	}
 	if attribution, ok := claude.ParseOAuthCredentialAttribution(read.Data); ok {
 		names, complete := claudeAccountsOwning(ctx, be, accounts, attribution)
 		if !complete {
-			return result
+			return keep(claudePlaintextLeft)
 		}
 		for _, name := range names {
 			if supersedes(file, app.snapshotCredentialFreshness(ctx, be, constants.ToolClaude, name)) {
@@ -186,16 +215,15 @@ func (app *App) moveClaudePlaintextFallback(ctx context.Context, be secret.Backe
 			}
 		}
 		if len(result.accounts) > 0 {
-			result.outcome = claudePlaintextKeptNewer
-			return result
+			return keep(claudePlaintextKeptNewer)
 		}
 	}
-	result.outcome = claudePlaintextFailed
 	records := app.preservationStore(be)
 	saved, err := records.Save(ctx, origin, read.Data, "")
 	if err != nil {
-		return result
+		return keep(claudePlaintextFailed)
 	}
+	result.outcome = claudePlaintextFailed
 	result.id = saved.Record.ID
 	app.runClaudePlaintextMoveHook(claudePlaintextAfterCopy, path)
 	if !read.Unchanged(path) {
@@ -220,6 +248,7 @@ func (app *App) moveClaudePlaintextFallback(ctx context.Context, be secret.Backe
 			return result
 		}
 		_ = patch.SyncDir(dir)
+		app.dropClaudePlaintextKept(st, path)
 		result.outcome = claudePlaintextMoved
 		return result
 	}

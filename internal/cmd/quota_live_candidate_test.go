@@ -587,6 +587,15 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	}
 	collector := newQuotaCollector(app)
 	collector.retained = map[toolAccount]quotaSampledRow{}
+	// The file-trial diagnosis of an unselected expired capture leaves its
+	// restart history alone.
+	sideRevocations := 0
+	collector.revokeHistorySeed = func(key toolAccount, _ string) error {
+		if key.account == "side" {
+			sideRevocations++
+		}
+		return nil
+	}
 	live, liveToken := quotaLiveLogin(owner, owner, workspace, start.Add(time.Hour))
 	firstLiveToken := liveToken
 	reads, requests := 0, 0
@@ -664,6 +673,9 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		if row.Account == "side" && (row.State != constants.QuotaUnavailable || row.UnavailableReason != constants.QuotaSavedAccessExpired) {
 			t.Fatalf("file-trial row without its expiry reason: %+v", row)
 		}
+	}
+	if sideRevocations != 0 {
+		t.Fatalf("file-trial diagnosis revoked restart history %d times", sideRevocations)
 	}
 	clock = start.Add(time.Minute)
 	projected, err := app.projectQuotaSnapshot(t.Context(), nil, collector)

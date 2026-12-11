@@ -1999,8 +1999,9 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 		(c.selectedCodexFile && quotaSharedSelected(st, acc.Name))
 	if !shared && !selectedFile && !managed {
 		if checkedAt := now(); !baseline && liveProber.HasExpiredQuotaCapture(savedAuth, checkedAt) {
-			// The file trial applies only to an expired capture.
-			return quotaProbe{liveFileFailure: quotaLiveFileNotSelected, savedChecked: savedChecked, savedAccessExpiredAt: checkedAt.UTC()}
+			// The file trial applies only to an expired capture. The reason alone
+			// names it: the saved read stays unchecked for history and clock evidence.
+			return quotaProbe{liveFileFailure: quotaLiveFileNotSelected, noRequestReason: constants.QuotaSavedAccessExpired}
 		}
 		return noRequest
 	}

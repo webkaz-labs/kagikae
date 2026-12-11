@@ -880,8 +880,9 @@ func (app *App) prepareClaudeSharedDirs(home, credentialDir, realHome, dataRoot 
 }
 
 // claudeSharedSettingNames are the items linked from the real home. The
-// history item holds transcripts; "sessions" holds Claude's process records.
-var claudeSharedSettingNames = []string{"settings.json", "settings.local.json", "CLAUDE.md", "keybindings.json", claudeadapter.HistoryItem, "sessions", "commands", "agents", "skills", "plugins", "rules"}
+// history item holds transcripts; the session registry item holds Claude's
+// process records.
+var claudeSharedSettingNames = []string{"settings.json", "settings.local.json", "CLAUDE.md", "keybindings.json", claudeadapter.HistoryItem, claudeadapter.SessionRegistryItem, "commands", "agents", "skills", "plugins", "rules"}
 
 func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action claudeLinkAction) (claudeRelinkReport, error) {
 	denied := app.bondDenylistItems(constants.ToolClaude)

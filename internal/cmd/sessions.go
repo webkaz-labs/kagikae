@@ -188,6 +188,8 @@ func sessionStatusText(status string) string {
 	switch status {
 	case constants.SessionIdle:
 		return l10n.Sprintf("idle")
+	case constants.SessionBusy:
+		return l10n.Sprintf("busy")
 	case constants.SessionActive:
 		return l10n.Sprintf("session active")
 	case constants.SessionNotLoaded:

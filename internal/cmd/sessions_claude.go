@@ -60,23 +60,22 @@ func runClaudeSessions(app *App, jsonOutput bool) int {
 		SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Source: constants.SessionSourceStatusline,
 		Scope: constants.SessionScopeRealHomeShared, State: constants.SessionAvailable, ObservedAt: app.Now().UTC(),
 		ActualAuth: constants.SessionUnknown,
-	}, Registry: claudeRegistryState{State: registry.State, Truncated: registry.Truncated}, Sessions: claudeSessionRows(records, registry.Sessions)}
+	}, Registry: claudeRegistryState{State: registry.State, Truncated: registry.Truncated}}
 	if !ok {
 		report.State = constants.SessionUnavailable
 	}
-	if receipt := app.applicableReceipts().Claude; receipt != nil {
+	var adopt func(claudeadapter.SessionRecord) *sessionadoption.Row
+	receipt := app.applicableReceipts().Claude
+	if receipt != nil {
 		target := app.claudeTargetWindows(receipt.Account).Open(receipt.SwitchedAt)
-		index := map[string]int{}
-		for i, row := range report.Sessions {
-			index[row.SessionID] = i
+		adopt = func(record claudeadapter.SessionRecord) *sessionadoption.Row {
+			return claudeSessionAdoption(receipt, record, target)
 		}
-		var rows []*sessionadoption.Row
-		for _, record := range records {
-			row := &report.Sessions[index[record.SessionID]]
-			row.Adoption = claudeSessionAdoption(receipt, record, target)
-			rows = append(rows, row.Adoption)
-		}
-		report.Adoption = summaryOf(receipt.Account, receipt.SwitchedAt, rows)
+	}
+	var adoptions []*sessionadoption.Row
+	report.Sessions, adoptions = claudeSessionRows(records, registry.Sessions, adopt)
+	if receipt != nil {
+		report.Adoption = summaryOf(receipt.Account, receipt.SwitchedAt, adoptions)
 	}
 	if jsonOutput {
 		return encodeJSON(report)
@@ -87,27 +86,39 @@ func runClaudeSessions(app *App, jsonOutput bool) int {
 
 // claudeSessionRows joins the records (newest seen first) and the running
 // sessions (newest started first) by session ID: running sessions first, then
-// the other records.
-func claudeSessionRows(records []claudeadapter.SessionRecord, running []claudeadapter.RegistrySession) []claudeSessionRow {
-	seen := map[string]*time.Time{}
+// the other records. adopt, when set, gives each record's adoption row; the
+// adoption rows return in record order.
+func claudeSessionRows(records []claudeadapter.SessionRecord, running []claudeadapter.RegistrySession,
+	adopt func(claudeadapter.SessionRecord) *sessionadoption.Row,
+) ([]claudeSessionRow, []*sessionadoption.Row) {
+	recorded := make(map[string]claudeSessionRow, len(records))
+	var adoptions []*sessionadoption.Row
 	for _, record := range records {
 		at := record.SeenAt.UTC()
-		seen[record.SessionID] = &at
+		row := claudeSessionRow{SessionID: record.SessionID, SeenAt: &at}
+		if adopt != nil {
+			row.Adoption = adopt(record)
+			adoptions = append(adoptions, row.Adoption)
+		}
+		recorded[record.SessionID] = row
 	}
 	rows := make([]claudeSessionRow, 0, len(records)+len(running))
-	listed := map[string]bool{}
 	for _, s := range running {
-		listed[s.SessionID] = true
-		rows = append(rows, claudeSessionRow{SessionID: s.SessionID, SeenAt: seen[s.SessionID], Registry: &claudeRegistryRow{
-			Status: s.Status, StartedAt: s.StartedAt.UTC(), CWD: s.CWD,
-		}})
+		row, ok := recorded[s.SessionID]
+		if !ok {
+			row = claudeSessionRow{SessionID: s.SessionID}
+		}
+		delete(recorded, s.SessionID)
+		row.Registry = &claudeRegistryRow{Status: s.Status, StartedAt: s.StartedAt.UTC(), CWD: s.CWD}
+		rows = append(rows, row)
 	}
 	for _, record := range records {
-		if !listed[record.SessionID] {
-			rows = append(rows, claudeSessionRow{SessionID: record.SessionID, SeenAt: seen[record.SessionID]})
+		if row, ok := recorded[record.SessionID]; ok {
+			delete(recorded, record.SessionID)
+			rows = append(rows, row)
 		}
 	}
-	return rows
+	return rows, adoptions
 }
 
 func printClaudeSessions(report claudeSessionsReport) {
@@ -118,7 +129,7 @@ func printClaudeSessions(report claudeSessionsReport) {
 	for _, row := range report.Sessions {
 		fmt.Printf("  %s", row.SessionID)
 		if r := row.Registry; r != nil {
-			fmt.Printf("  %s", l10n.Sprintf("running since %s: %s", r.StartedAt.Format(time.RFC3339), claudeRegistryStatusText(r.Status)))
+			fmt.Printf("  %s", l10n.Sprintf("running since %s: %s", r.StartedAt.Format(time.RFC3339), sessionStatusText(r.Status)))
 			if r.CWD != "" {
 				fmt.Printf("  %s", r.CWD)
 			}
@@ -143,11 +154,4 @@ func printClaudeSessions(report claudeSessionsReport) {
 	} else if report.State == constants.SessionAvailable && !registryRead && len(report.Sessions) == 0 {
 		reportf("no recorded sessions; the statusline bridge records real-home shared sessions")
 	}
-}
-
-func claudeRegistryStatusText(status string) string {
-	if status == constants.SessionBusy {
-		return l10n.Sprintf("busy")
-	}
-	return sessionStatusText(status)
 }

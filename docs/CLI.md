@@ -5192,7 +5192,7 @@ exits 0 with `ok: true` even when the evidence is unavailable.
 | `unavailable` | `saved_identity_unavailable` | The account or its saved identity cannot be read |
 | `unavailable` | `local_identity_unavailable` | The local login record cannot be read |
 | `unavailable` | `identity_mismatch` | The local and saved login records disagree |
-| `unavailable` | `plaintext_credential_present` | On macOS under the Keychain driver, a `.credentials.json` exists in the launch's credential base dir, so the process may run on it instead of the selected login |
+| `unavailable` | `plaintext_credential_present` | On macOS under the Keychain driver, a `.credentials.json` exists in the launch's credential base dir — the real home's default or an account's credential store — so the process may run on it instead of the selected login |
 
 For `launch_start_unverified` from a Claude callback, open a new ordinary
 Claude session after selecting the intended account. For `identity_mismatch`,
@@ -5201,8 +5201,11 @@ with the registered account. For `authentication_override` or
 `unmanaged_credential_store`, check the launching environment for an
 authentication override or a custom Claude configuration directory.
 For `plaintext_credential_present`, follow the plaintext Claude credential
-steps in § Recovery guidance; the check applies to every scope but
-`unknown` and `unmanaged_store`, and it reads only whether the file exists.
+steps in § Recovery guidance. The check applies to every scope but `unknown`
+and `unmanaged_store`, and only where kae keeps the credential in the Keychain
+alone: another configuration directory, such as a managed launch's home, may
+hold its login in that file on purpose. It reads whether the file exists, and
+the configured driver only when it does, never the file's content.
 An unattributed callback still shows the usage in the terminal status line.
 
 Set `KAE_CLAUDE_SHARED_QUOTA=1` on `kae ls`, `kae ls account`,
@@ -5776,12 +5779,17 @@ Claude Keychain fallback checks (warn-level, macOS under the Keychain driver,
 honoring the tool filter):
 - `plaintext_fallback`: a `.credentials.json` exists in Claude's credential base
   dir ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution), which Claude
-  Code started without Keychain access runs on instead of the selected login. The
-  message names the path and says whether the file's account matches a registered
-  Claude account (by name), matches none, or cannot be attributed. It compares the
-  file's `accountUuid` and `organizationUuid` with each account's recorded
-  identity, so an unavailable secret backend leaves it unattributed. No token, id
-  or email reaches the output. § Recovery guidance gives the cleanup; kae does not
+  Code started without Keychain access runs on instead of the selected login.
+  Checked where kae keeps the credential in the Keychain alone — the real home's
+  default and an account's credential store — and not in another configuration
+  directory, which may hold its login in that file on purpose. The message names
+  the path and says whether the file's account matches a registered Claude
+  account (by name), matches none, or cannot be attributed. A match is the file's
+  `accountUuid` equal to an account's recorded identity, with its
+  `organizationUuid` when the record has one, or both equal to the attribution
+  saved with the account's credential. An unavailable secret backend, or a read
+  it fails, leaves the file unattributed rather than unmatched. No token, id or
+  email reaches the output. § Recovery guidance gives the cleanup; kae does not
   remove the file.
 - `keychain_interaction`: kae's own `security` read of Claude's Keychain item
   returned exit 36 ("User interaction is not allowed"). The process is outside the

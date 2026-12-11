@@ -697,24 +697,24 @@ Claude のローカルのログイン記録が、そのアカウントの保存�
 | グローバル切替前の内容を戻したい | `kae backup list` で対象を確認し、`kae rollback --to <backup-id>` |
 | 元のストアに保全した認証を戻したい | `kae preservation list` の記録を確認し、`kae preservation restore <id>` |
 
-**Claude の平文の認証ファイル。** macOS で Claude Code がログイン Keychain を
+**Claude の平文の認証ファイル。** macOS で Claude Code がログインキーチェーンを
 使えないとき（ssh や mosh の配下、またはそこから起動した端末サーバーの配下）、
 Claude Code は資格情報の基準ディレクトリの `.credentials.json` を読み書きします。
-kae が切り替えるのは Keychain の項目と `/oauthAccount` だけなので、このファイルは
+kae が切り替えるのはキーチェーン項目と `/oauthAccount` だけなので、このファイルは
 切替後も前のアカウントのまま残り、その環境の Claude は選んだアカウントと別の
 アカウントで動くことがあります。`kae doctor` はこのファイルを `plaintext_fallback` として、
 登録済みのどのアカウントと一致するか（一致・不一致・判定不能）だけを示します。
 kae はこのファイルを自動では消しません。
 
-1. Keychain を使えない環境で起動した Claude を終了し、macOS のログインセッションの
+1. キーチェーンを使えない環境で起動した Claude を終了し、macOS のログインセッションの
    端末から Claude を使います。`kae doctor` の `keychain_interaction` は、その環境が
-   Keychain を使えないことを示します。
+   キーチェーンを使えないことを示します。
 2. `kae doctor` で一致したアカウントを確認します。一致した場合は、そのアカウントの
    ログインが使えること（`kae status` で失効がないこと、管理ログインを選んだ Claude
    アカウントでは管理起動）を確かめます。どのアカウントとも一致しない場合や判定
    できない場合は、誰のログインか分かるまでファイルを残します。
 3. ファイルは削除せず、基準ディレクトリの外の非公開（`0700`）のディレクトリへ
-   移します。`kae add --no-login` で登録しないでください。登録が読むのは Keychain の
+   移します。`kae add --no-login` で登録しないでください。登録が読むのはキーチェーン
    項目で、このファイルではありません。
 4. `kae doctor` を再度実行して `plaintext_fallback` が消えたことを確認し、ログイン
    セッションの端末で `claude auth status` が選んだアカウントを示すことを確認します。

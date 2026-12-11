@@ -41,6 +41,7 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 		optOut        bool
 		answers       []error // the Keychain checks in order; the last repeats
 		cachedUsable  bool    // the remembered answer of the last check is yes
+		historyFails  bool    // the tick cannot write quota history after it collected
 		wantChecks    int
 		want          []claudePlaintextMove // Path "" is the file's path; preservation_id is checked apart
 	}{
@@ -64,6 +65,7 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 		// The first tick finds no usable Keychain; a refresh would find one.
 		{name: "a stdin refresh", content: unused, mode: plaintextWatchRefresh, answers: []error{errKeychainExit36, nil}, wantChecks: 1},
 		{name: "human output", content: unused, mode: plaintextWatchHuman},
+		{name: "a tick whose quota history cannot be written", content: unused, historyFails: true},
 		{name: "without local usage", content: unused, mode: plaintextWatchNoLocalUsage},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -75,7 +77,15 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 				env[constants.QuotaRefreshGapsEnv] = "1"
 			}
 			app := plaintextFallbackApp(t, env)
+			historyDir := filepath.Dir(app.quotaHistoryFile())
 			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				if tc.historyFails {
+					// The watch read its history before collecting; a symlinked
+					// directory now refuses the write.
+					if err := os.RemoveAll(historyDir); err != nil || os.Symlink(t.TempDir(), historyDir) != nil {
+						t.Error("cannot make the quota history unwritable")
+					}
+				}
 				return nil, errors.New("no provider in this test")
 			})}
 			path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
@@ -132,7 +142,7 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 					t.Errorf("output carries %q", secretValue)
 				}
 			}
-			if code != constants.ExitOK {
+			if (code != constants.ExitOK) != tc.historyFails {
 				t.Fatalf("exit %d, output %s", code, raw)
 			}
 			if checks != tc.wantChecks {
@@ -152,6 +162,12 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 				}
 			}
 			lines := strings.Split(strings.TrimSpace(raw), "\n")
+			if tc.historyFails {
+				if strings.Contains(raw, "claude_plaintext_moves") {
+					t.Fatalf("a failed tick reported a move: %s", raw)
+				}
+				return
+			}
 			if opts.Format != formatJSON {
 				if strings.Contains(raw, "claude_plaintext_moves") || len(tc.want) != 0 {
 					t.Fatalf("human output carries moves: %s", raw)

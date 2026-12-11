@@ -635,13 +635,14 @@ file is moved into a preservation record when all of these hold:
   ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Moving Claude's plaintext fallback into preservation),
   and each such launch warns that the file is kept and why.
 
-kae checks the cheap conditions — the file's size, type and dates — before it
-takes the lock, and all of them again under it. A file that passed them and was
-still left in place — a newer login, a missing Keychain item, a comparison or a
-copy that failed — is remembered by its device, inode, size and modification
-time. While the file keeps that identity, launches within an hour repeat the
-earlier outcome and its warning without looking up the item or reading any
-account's payloads again.
+Before it takes the lock, kae reads the file to check the conditions that need
+no process — its type and size, the access token's expiry it reads from the file,
+and its modification time — and it checks all of them again under the lock. A
+file that passed them and was still left in place — a newer login, a missing
+Keychain item, a comparison or a copy that failed — is remembered
+([DATA-MODEL.md](DATA-MODEL.md) § State, `claude_plaintext_kept`). While it is
+the same file, launches within an hour repeat the earlier outcome and its warning
+without looking up the item or reading any account's payloads again.
 
 The move saves the whole file and reads the copy back. It then renames the file
 to `.credentials.json.kae-<id>` in the same directory, compares the renamed bytes
@@ -3406,7 +3407,8 @@ account store is still registered, and the path is not a symlink. A file already
 at the path is preserved first. Restore never writes Claude's Keychain item
 ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Moving Claude's plaintext fallback into preservation).
 It records that you put the file back, so launches leave that path alone until
-one finds it absent. A restore that fails leaves no such record. It takes the
+one finds it absent. The record is made before the write; when the write fails,
+restore takes the record back, and warns when it cannot. It takes the
 lock the move takes, for an account store the account's exclusive lease too,
 and the state lock for that record; any of them held elsewhere causes
 `lock_busy` (exit `4`). Such a record is subject to the history retention below,

@@ -550,6 +550,9 @@ whose newer login it holds (`accounts`) and when kae decided (`checked_at`).
 While the file keeps that identity, a launch within an hour of `checked_at`
 repeats the outcome instead of deciding again. A launch replaces the entry when it
 decides again and removes it once it finds the path absent or moves the file.
+An older kae that rewrites `state.json` drops both `claude_plaintext_restored`
+and `claude_plaintext_kept`, so a file you put back may be moved again by the
+next launch of a newer kae.
 
 The optional `claude_renewal_rejections` keeps, per Claude account name, the
 latest managed renewal the provider rejected: when kae saw it (`at`), the access

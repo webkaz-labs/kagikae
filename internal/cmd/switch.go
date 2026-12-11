@@ -226,9 +226,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 			Applied: !opts.DryRun, Actions: app.actionsOf(plan.Specs),
 			Warnings: plan.Warnings,
 		}
-		if !opts.ResidentHook {
-			res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
-		}
+		res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
 		if beErr == nil {
 			if w, state, err := app.snapshotFreshnessWarning(ctx, be, plan.Meta,
 				!opts.DryRun || isActive(active, plan.Meta)); err == nil && !w.Empty() {

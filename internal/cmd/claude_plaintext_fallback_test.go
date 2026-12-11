@@ -439,8 +439,8 @@ func TestClaudeStatuslineLeavesAPlaintextFallbackUnattributed(t *testing.T) {
 
 // kae use claude warns of a plaintext Claude credential before it applies the
 // switch, from an lstat alone (docs/CLI.md § kae use): on stderr for a real
-// switch, in the dry-run report, and in the JSON warnings; never in the --auto
-// hook form; and it never changes the exit code or names a secret.
+// switch, in the dry-run report, and in the JSON warnings; also in the --auto
+// hook form, like every switch warning; and it never changes the exit code or names a secret.
 func TestSwitchWarnsOfPlaintextClaudeCredential(t *testing.T) {
 	const warning = "a plaintext Claude credential is at %s; Claude started without Keychain access runs on it instead of the selected account"
 	for _, tc := range []struct {
@@ -456,7 +456,7 @@ func TestSwitchWarnsOfPlaintextClaudeCredential(t *testing.T) {
 		{name: "no file", absent: true, opts: commonOpts{Format: formatText}},
 		{name: "dry-run", opts: commonOpts{Format: formatText, DryRun: true}, wantOut: true},
 		{name: "json", opts: commonOpts{Format: formatJSON}, wantErr: true, wantOut: true},
-		{name: "auto hook", opts: commonOpts{Format: formatText, ResidentHook: true}},
+		{name: "auto hook", opts: commonOpts{Format: formatText, ResidentHook: true}, wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sim := &keychainSim{present: true, account: "me", payload: `{"claudeAiOauth":{"accessToken":"` + mainToken + `"}}`}

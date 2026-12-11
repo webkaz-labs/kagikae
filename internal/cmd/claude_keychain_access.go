@@ -85,8 +85,8 @@ func (app *App) requireClaudeKeychainAccess(ctx context.Context, tool string) er
 		return errf(constants.ExitUnsafeRefused,
 			"this terminal cannot use the login Keychain (a session started from ssh or mosh, for example),"+
 				" so Claude would run on a plaintext fallback instead of the selected account;"+
-				" start Claude from a terminal in the macOS login session (inside a terminal server started from the desktop, for example),"+
-				" and through a kae mise shared-login alias, which checks the Keychain before every launch").withReason(constants.RunReasonKeychainUnavailable)
+				" start Claude again from a terminal in the macOS login session (inside a terminal server started from the desktop, for example);"+
+				" from then on, start it through a kae mise shared-login alias, which checks the Keychain before every launch").withReason(constants.RunReasonKeychainUnavailable)
 	case claudeKeychainUnknown:
 		home := app.Env.Home + string(os.PathSeparator)
 		warnf("kae could not check the login Keychain (%s); starting Claude anyway",

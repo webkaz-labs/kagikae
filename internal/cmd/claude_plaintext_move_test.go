@@ -92,6 +92,7 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 		refreshHeld, busy    bool
 		restored, symlink    bool
 		restoredMeanwhile    bool
+		cachedUnknown        bool // the remembered answer of the last check is unknown
 		failingGet, noRoom   bool
 		wantMoved            bool
 		wantWarning          string
@@ -113,6 +114,8 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 		{name: "a symlink", content: datedClaudeCredential("zeta-uuid", "org-1", expired), symlink: true},
 		{name: "larger than the bound", content: strings.Repeat("x", claude.PlaintextFileLimit+1), age: 10 * time.Hour},
 		{name: "a session without Keychain access", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errKeychainExit36},
+		{name: "a failed check", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errors.New("security show-keychain-info failed (exit 51)")},
+		{name: "a check that failed in the last minute", content: datedClaudeCredential("zeta-uuid", "org-1", expired), cachedUnknown: true},
 		{name: "a copy that cannot be saved only warns", content: datedClaudeCredential("zeta-uuid", "org-1", expired), noRoom: true, wantWarning: failed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -170,6 +173,9 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 					t.Fatal(err)
 				}
 				app.backendForTest = failingGetBackend{be}
+			}
+			if tc.cachedUnknown {
+				storeClaudeKeychainAccess(app.Paths, app.Env, claudeKeychainUnknown, app.Now())
 			}
 			if tc.noRoom {
 				app.Config.Security.PreservationMaxBytes = 1

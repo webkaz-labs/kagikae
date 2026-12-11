@@ -1260,6 +1260,10 @@ interaction and acceptance checks.
 
 **承認（2026-12-10）:** 突き合わせは watch 1 か所に集め、Native の突き合わせは消す。切替や再ログインの直後に変わった行が一時的に「確認中」になることは受け入れ、その表示は短く理由が分かる文言にする。端末向けの `kae ls` の表示も JSON の鮮度の判定と同じ規則に揃え、JSON の値は変えない（人の「揃えた方が便利なら揃えたい」という答えを受けて採った範囲）。
 
+### Approval — default quota unavailable reasons (2026-12-11)
+
+**承認（2026-12-11）:** `kae quota watch` は既定の出力（JSON と text）で、取得できなかった行の理由を区別して出す。資格情報を読めない、SDK を開始できない、lease を待っている、Keychain の経路を確かめられない、claude 実行ファイルが無い・遅い、owner が一致しない、などを分け、Codex など他のツールの行も含める。理由の値と優先順位は [Watch stream](CLI.md#watch-stream) が持つ。これまでの opt-in の環境変数は受け付けて何もしない。
+
 ### Approval — external conversation resume (2026-12-10)
 
 **Approved (2026-12-10):** kae adds a read that checks whether the destination's

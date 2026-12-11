@@ -907,7 +907,7 @@ quota details. In the default Overview, the watch's stdin refresh projection
 carries the reason and the original scheduled snapshot time while the
 snapshot is recent and the registered account and saved authentication state
 still match.
-For Claude's `unavailable_reason: "saved_access_token_expired"`, show the
+For `unavailable_reason: "saved_access_token_expired"`, show the
 reason in the compact update tooltip, accessibility description and expanded
 reading details when a standard window is missing or stale. Keep the window
 values and their evidence visible under the usual rules. The reason describes
@@ -930,6 +930,11 @@ indicator with the short reason in the same locations, and add in the reading
 details that the read may finish separately without its result being used.
 Mention the previous quota only while a reading is shown. It claims no running
 worker or renewal.
+For the other `unavailable` reasons of the watch stream, show the short reason
+in the same update and detail locations. `claude_store_read_busy`,
+`claude_store_login_busy` and `claude_store_deferred` use the refresh
+indicator because a later tick can proceed on its own; the others use the
+information indicator.
 The fields and collection side effects are defined by
 [the watch stream contract](../docs/CLI.md#watch-stream).
 

@@ -62,7 +62,9 @@ The quota version check applies to this read alone. The
 adapter's other upstream assumptions.
 
 The adapter distinguishes an unavailable client, an unsupported verified
-version, an unverified subscription login, and an unavailable usage result.
+version, a version check that did not answer in time, a login Keychain item
+the store-read worker could not verify before starting the client, an
+unverified subscription login, and an unavailable usage result.
 These failures omit subprocess output.
 
 The quota watch uses the saved access token's deadline when deciding whether

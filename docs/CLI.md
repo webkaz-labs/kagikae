@@ -3623,7 +3623,8 @@ When a refresh row's reading is equivalent to the row of the last complete
 scheduled snapshot, for the same registration, selection, credential and
 re-login deadline and while that snapshot is under ten minutes old, the
 refresh carries that row's `unavailable_reason`
-`saved_credential_unreadable` or `live_file_status` `file_login_unverified`,
+`saved_credential_unreadable` or `live_file_status` `file_login_unverified`
+(with that row's `saved_access_token_expired`),
 its `state` and `sampled_snapshot_at`, so a consumer does not compare
 the two snapshots itself. The comparison uses `quota_generation`, which this
 watch reports on every row with `KAE_QUOTA_OVERVIEW_HISTORY=1`, except in a
@@ -3759,43 +3760,60 @@ When the saved rejection remains, it takes precedence over an SDK failure
 reason. The authentication field is independent of `state`, which may remain
 `credential_changed` when the request scope changed.
 
-A provider-enabled watch can emit `unavailable_reason: "saved_access_token_expired"`
-on a Claude row with state `unavailable`. The existing read of that account's
-saved credential confirmed its access token had expired at request admission,
-so the collector could send no authenticated quota request. This describes the
-saved access token; the saved re-login deadline and HTTP 401 report their own
-evidence. The reason is omitted when expiry is unknown, the credential check
-was skipped, or the snapshot is a baseline or request-free projection. It is
-stream-only and adds no history sample.
+A completed scheduled watch snapshot explains each provider outcome that
+obtained no new reading with `unavailable_reason`, in JSON and text alike.
+The human watch shows a short phrase for the same reason. Baselines and stdin
+refreshes omit the reasons, except the carried saved-credential diagnosis
+described above and `saved_access_token_expired`, which a provider gap
+refresh can also report. Reasons are stream-only and add no history sample. Rows keep
+their prior readings under the usual retention rules.
 
-`KAE_QUOTA_SAVED_CREDENTIAL_REASON=1` lets completed scheduled watch JSON
-also report `unavailable_reason: "saved_credential_unreadable"` for a Claude
-account. It means the existing read of the current registration's saved
-credential failed before sending a quota request. An absent credential,
-an unreadable registration, or a skipped lookup supplies no such reason.
-This reason carries `quota_generation` to bind it to the registration. The
-text watch can report it without the flag. It leaves prior readings available
-and supplies no credential expiry or live login verdict.
-`KAE_QUOTA_CLAUDE_STORE_REASON=1` lets the JSON watch report
-`unavailable_reason: "claude_store_credential_fallback"` with a completed
-Claude `request_failed` row from the managed-store SDK read. This means the
-worker found an entry at a temporary credential path. The text watch also
-reports it. The report omits file contents and paths and keeps prior readings
-available. Set `KAE_QUOTA_CLAUDE_REVISION_REASON=1` to receive
-`unavailable_reason: "claude_store_revision_changed"` when the same selected
-login's Keychain revision changed during the read. The row is `request_failed`
-and leaves previous observations and forecast history available.
-Set `KAE_QUOTA_CLAUDE_WORKER_REASON=1` to receive
-`unavailable_reason: "claude_store_worker_wait_ended"` when that account's
-read stopped waiting at its time budget after the detached SDK worker had
-started. The worker keeps its own leases and may finish the read separately,
-but its only output is a receipt to the caller that stopped waiting, so kae
-records no quota from it. The reason claims neither a running worker nor a
-renewal. The row is
-`request_failed`, keeps previous readings available and sends no further
-request in that tick. The text watch reports it without the flag. A canceled
-watch emits no row for it. These reasons are omitted from baselines and all
-stdin refreshes.
+On a row with state `unavailable`:
+
+| Reason | Meaning |
+|---|---|
+| `saved_access_token_expired` | The read of the saved Claude or Codex credential confirmed at request admission that its access token had expired, so no authenticated quota request could be sent. On a Codex file-trial row, `live_file_status` can add why the file login was not used. |
+| `saved_credential_unreadable` | Reading the current registration's saved credential failed, or the secret store could not be opened, before a quota request. It carries `quota_generation` to bind it to the registration. |
+| `saved_credential_missing` | The registration has no saved credential to form a quota request. |
+| `saved_credential_unusable` | The saved credential was read but formed no quota request, and expiry was not established. |
+| `capture_unverified` | The registration's capture could not be confirmed under the capture lock, for example because it changed during the tick. |
+| `usage_cache_unreadable` | The usage cache could not be read, so scheduled requests are paused until the next tick. |
+| `quota_source_unsupported` | kae has no provider quota request for this tool. |
+| `no_quota_windows` | Claude answered the quota request without any quota window. |
+| `claude_store_disabled` | On macOS, `KAE_QUOTA_CLAUDE_STORE=0` turned the managed-store source off. |
+| `claude_store_login_unavailable` | No verified managed login belongs to this registration. |
+| `claude_store_read_busy` | An earlier managed-store read still holds this account's read lease. |
+| `claude_store_login_busy` | Re-login or restore holds this account's managed-login lease. |
+| `claude_store_owner_mismatch` | The selected managed login no longer names this registration's owner. |
+| `claude_store_keychain_unverified` | The worker could not verify the selected login Keychain item. |
+| `claude_store_client_unavailable` | The Claude Code executable could not be found or verified, or its version is unsupported. |
+| `claude_store_client_timeout` | The Claude Code version check did not answer in time. |
+| `claude_store_deferred` | Earlier accounts used this tick's managed-store time budget; the next tick starts with another account. |
+| `claude_store_not_started` | The managed-store read failed before the client started for another reason. |
+
+The `claude_store_*` reasons above leave the cooldown untouched, because no
+SDK exchange started. A row has one reason. A managed-store reason for a read
+that could not start takes precedence over `saved_access_token_expired` and
+`saved_credential_unreadable`. These saved-credential reasons take precedence
+over `claude_store_disabled`, `claude_store_login_unavailable` and a
+`claude_store_not_started` found before any read began. Those
+take precedence over `saved_credential_missing` and `saved_credential_unusable`.
+After HTTP 401 the row reports `request_authentication` instead of a
+managed-store reason.
+
+On a row with state `request_failed` from the managed-store SDK read:
+
+| Reason | Meaning |
+|---|---|
+| `claude_store_credential_fallback` | The worker found an entry at a temporary credential path. The report omits file contents and paths. |
+| `claude_store_revision_changed` | The same selected login's Keychain revision changed during the read. |
+| `claude_store_worker_wait_ended` | The read stopped waiting at its time budget after the detached SDK worker had started. The worker keeps its own leases and may finish separately, but its only output is a receipt to the caller that stopped waiting, so kae records no quota from it. The reason claims neither a running worker nor a renewal. No further request is sent for the account in that tick. |
+
+A canceled watch emits no row. The former opt-in variables
+`KAE_QUOTA_SAVED_CREDENTIAL_REASON`, `KAE_QUOTA_CLAUDE_STORE_REASON`,
+`KAE_QUOTA_CLAUDE_REVISION_REASON` and `KAE_QUOTA_CLAUDE_WORKER_REASON` are
+still accepted and have no effect. A strict consumer that predates these
+reasons must be updated together with the CLI.
 
 `selection_state` is `known` when the tick loads recorded state successfully;
 a missing `state.json` uses the existing known-empty default.
@@ -3901,12 +3919,12 @@ recorded like a saved-credential response for that capture, including its
 receipt time and forecast sample. The official client can renew the login.
 When the selected login's Keychain revision changes during a read, the
 collector keeps the previous reading at its original time. The next eligible
-collection checks the new revision. The text watch explains the change, and
-the JSON stream can include the opt-in reason described under
-[Watch stream](#watch-stream). A failed SDK exchange
+collection checks the new revision. The watch reports the change with the
+reason described under [Watch stream](#watch-stream). A failed SDK exchange
 consumes the cooldown, reports `request_failed` and also keeps previous
 readings. If the SDK exchange cannot start and no saved request was sent,
-the watch reports `unavailable` and leaves the cooldown untouched. An
+the watch reports `unavailable` with a `claude_store_*` reason and leaves the
+cooldown untouched. An
 unsuccessful retry after HTTP 401 keeps the saved request's failure and
 cooldown. The worker uses a private home with a link to
 the verified login Keychain so the managed client can read its selected item

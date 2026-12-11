@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `kae quota watch` explains by default, in JSON and text, why a row obtained
+  no new reading: an unreadable, missing or expired saved credential, a
+  managed Claude read that could not start (lease held, Keychain item not
+  verified, Claude Code missing or slow, owner mismatch, time budget used), an
+  unreadable usage cache or a tool without a quota source. Codex, Cursor and
+  Copilot rows are included. The former `KAE_QUOTA_*_REASON` opt-in variables
+  have no effect. Update Native together with the CLI.
+
 - After a shared Claude or Codex switch, `kae use --json` reports
   `session_adoption` as `pending`, `unknown` or `unverified` instead of always
   `unverified`. The new `kae sessions claude [--json]` lists the real-home

@@ -329,6 +329,28 @@ from a file kae wrote — until the first token refresh, after which only the
 per-directory item is read. That is why kae writes the item, not the file, and
 removes the superseded copy (see "Per-directory credential store").
 
+**A session without Keychain access runs on the plaintext fallback.** A process
+outside the macOS login session — under ssh or mosh, or a server started from
+one — gets `security` exit 36 ("User interaction is not allowed") for the login
+Keychain. Claude Code started there cannot read its item, so it reads the
+fallback file, and its Keychain write fails, so a renewed or new login is written
+to the file instead (a fixture that refused the write caused that fallback:
+[ACCEPTANCE.md](ACCEPTANCE.md) § Bound-directory credential store (macOS, no login needed)).
+Under `claude-keychain-patch` the file is not a kae artifact: kae switches the
+item and `/oauthAccount`, and neither writes nor deletes the file, so it keeps
+whichever account last wrote it across switches. Claude in such a session then
+runs as that account while `/oauthAccount`, `/status` and kae name the selected
+one. Observed 2026-12-11 on one Mac: under a mosh-started terminal server
+`security` returned exit 36, a new `~/.claude/.credentials.json` appeared four
+seconds after a Claude process started there, and it held another account than
+the default item and `/oauthAccount`. How that account's login reached the
+process was not established ([ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity).
+`kae doctor` reports such a file as `plaintext_fallback` and kae's own exit 36
+as `keychain_interaction`, and the statusline leaves usage unattributed while
+the file exists ([CLI.md](CLI.md) § Claude statusline input).
+[CLI.md](CLI.md) § Recovery guidance gives the cleanup; kae never removes the
+file itself.
+
 **Neither this formula nor codex's ports to the other tool.** codex hashes
 a canonicalized `CODEX_HOME` into the item's **account** under one shared service
 (§ Keyring item contract); claude hashes this variable, uncleaned and unresolved, into

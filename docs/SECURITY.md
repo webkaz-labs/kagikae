@@ -770,6 +770,10 @@ request usage, acquire the writer lock or change storage, even with `--yes`.
   owned by copilot (kae only patches its `/lastLoggedInUser` pointer); `doctor`
   warns if it is not `0600`.
 - `doctor` warns when live credential files are group/world readable.
+- On macOS a `.credentials.json` beside Claude's Keychain store is Claude Code's
+  own fallback, never a kae write; `doctor` reports it as `plaintext_fallback`
+  and kae leaves its removal to the user
+  (docs/ADAPTERS.md § "Credential storage resolution").
 - Isolated homes (`isolation/global/<tool>/<account>/`) are created `0700`
   and treated as credential-bearing. Credential files within them (e.g.
   `.credentials.json`, `auth.json`) are written `0600`. The real

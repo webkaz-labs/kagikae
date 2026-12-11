@@ -1290,7 +1290,30 @@ verify both in the tool and its environment before login or capture.
 | Global snapshot stale or expiring, account not active | The same prerequisites, then `kae add --restore <tool> <account>`. Select that account in the official login flow; kae captures it and restores the previous live state. |
 | Snapshot, payload or recorded identity missing/invalid | Verify that the live tool is logged into the intended account in the global store before `kae add --no-login <tool> <account>`. Capture records that login; it does not renew expired authentication. If logged out, first take the login path above. |
 | Bound-directory credential needs login | Check the bound account with `kae status` there, stop other sessions using its credential, then run `kae relogin <tool>` in that directory and select the bound account. It selects the bound store itself and retains its attribution/refusal checks. |
+| `kae doctor` reports `plaintext_fallback` (macOS Claude) | Follow the plaintext Claude credential steps below the table. |
 | Tool has no kae-driven login | For global recovery, log into that account through the tool first, then verify the global store and capture with `--no-login`. Before manual bound-directory login, verify mise activation, trust and the effective tool environment select the bound store; changing directory alone is insufficient. See § kae add Semantics and § kae relogin Semantics for supported flows. |
+
+**Plaintext Claude credential.** On macOS, `plaintext_fallback` names a
+`.credentials.json` in Claude's credential base dir that Claude Code itself wrote
+without Keychain access ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution).
+kae does not remove it: the file may hold the newest copy of a login, and one kae
+cannot attribute must be kept ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Never harvest a copy you cannot attribute).
+1. Quit the Claude processes started without Keychain access — under ssh or mosh,
+   or under a terminal server started from one. Use Claude from a terminal in the
+   macOS login session; `keychain_interaction` in `kae doctor` identifies a
+   session without that access.
+2. Read which registered account the file matches in `kae doctor`. For a match,
+   confirm that account's own login still works — `kae status` without a stale
+   credential, or its managed launch for a Claude account with a managed login —
+   before treating the file as redundant. When it matches no registered account or
+   cannot be attributed, keep the file until you know whose login it is.
+3. Move the file into a private (`0700`) directory outside the credential base
+   dir instead of deleting it. Do not capture it with `kae add --no-login`: capture
+   reads the Keychain item, not this file.
+4. Run `kae doctor` again and confirm `plaintext_fallback` is gone, then run
+   `claude auth status` from a login-session terminal and confirm the selected
+   account. Delete the moved copy only after the matched account's login is
+   confirmed.
 
 codex's resident processes — the ChatGPT app, the managed daemon
 (`codex app-server daemon`) and long-running codex sessions — keep running after a
@@ -5169,6 +5192,7 @@ exits 0 with `ok: true` even when the evidence is unavailable.
 | `unavailable` | `saved_identity_unavailable` | The account or its saved identity cannot be read |
 | `unavailable` | `local_identity_unavailable` | The local login record cannot be read |
 | `unavailable` | `identity_mismatch` | The local and saved login records disagree |
+| `unavailable` | `plaintext_credential_present` | On macOS under the Keychain driver, a `.credentials.json` exists in the launch's credential base dir, so the process may run on it instead of the selected login |
 
 For `launch_start_unverified` from a Claude callback, open a new ordinary
 Claude session after selecting the intended account. For `identity_mismatch`,
@@ -5176,6 +5200,9 @@ check the login in that launch scope with `claude auth status` and compare it
 with the registered account. For `authentication_override` or
 `unmanaged_credential_store`, check the launching environment for an
 authentication override or a custom Claude configuration directory.
+For `plaintext_credential_present`, follow the plaintext Claude credential
+steps in § Recovery guidance; the check applies to every scope but
+`unknown` and `unmanaged_store`, and it reads only whether the file exists.
 An unattributed callback still shows the usage in the terminal status line.
 
 Set `KAE_CLAUDE_SHARED_QUOTA=1` on `kae ls`, `kae ls account`,
@@ -5550,7 +5577,8 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `companion_missing`, `companion_binary`, `companion_drift`,
 `companion_token_drift`, `identity_drift`, `upstream_version`, `pin_stale`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
-`resident_drift`, `credential_account_conflict`.
+`resident_drift`, `credential_account_conflict`, `plaintext_fallback`,
+`keychain_interaction`.
 
 A `(tool, code)` pair is **not** unique in one report: a code is emitted per subject,
 and several subjects can share a tool. `credential_stale` is reported once per account
@@ -5743,6 +5771,23 @@ Credential-health checks (warn-level):
   it. The message names the tool, or the snapshot and its relogin remedy, and no id or
   email. The live finding tells the user to log in again as the account they mean to
   use; kae repairs neither.
+
+Claude Keychain fallback checks (warn-level, macOS under the Keychain driver,
+honoring the tool filter):
+- `plaintext_fallback`: a `.credentials.json` exists in Claude's credential base
+  dir ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution), which Claude
+  Code started without Keychain access runs on instead of the selected login. The
+  message names the path and says whether the file's account matches a registered
+  Claude account (by name), matches none, or cannot be attributed. It compares the
+  file's `accountUuid` and `organizationUuid` with each account's recorded
+  identity, so an unavailable secret backend leaves it unattributed. No token, id
+  or email reaches the output. § Recovery guidance gives the cleanup; kae does not
+  remove the file.
+- `keychain_interaction`: kae's own `security` read of Claude's Keychain item
+  returned exit 36 ("User interaction is not allowed"). The process is outside the
+  macOS login session — under ssh or mosh, for example — so neither kae nor a
+  Claude process started from it can read the login Keychain. `auth_present`
+  still reports the failed read itself.
 
 Bound-directory checks (warn-level, unfiltered like the companion ones — a
 binding is a property of the directory, not of one tool):

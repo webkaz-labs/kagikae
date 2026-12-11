@@ -922,10 +922,14 @@ when reviewing an account choice. Keep unknown windows out of available
 capacity. Use the [read-only launch diagnostic](CLI.md#claude-statusline-input)
 to inspect the local account match or missing evidence. Herdr account labels
 still require evidence that binds a login to the selected running session.
-The 2026-12-11 case of a Claude process started after the selection still
-answering as `main` has no identified cause yet. Without a verified provider
-window that is still open, such a callback can still be attributed to the
-selected account.
+In the 2026-12-11 case of a Claude process started after the selection still
+answering as `main`, Claude ran under a mosh-started terminal server on a
+plaintext fallback that held `main`
+([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution). The statusline
+now leaves callbacks unattributed while such a file exists. How `main`'s login
+reached that file is still unidentified. Without such a file and without a
+verified provider window that is still open, a callback started after the
+selection can still be attributed to the selected account.
 
 ### Required — automatic quota credential acquisition
 

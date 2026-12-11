@@ -586,11 +586,12 @@ lives in the Keychain (the default driver), every kae launch of Claude — `-s`,
 `kae mise shared-login` aliases call for an ordinary `claude`, and the login
 flows of `kae add`, `kae add --restore` and `kae relogin` — first checks
 once whether the login Keychain can be used without a dialog:
-`security show-keychain-info`, bounded to one second, before any lock, backup
-or state change. Exit 36 ("User
-interaction is not allowed") means this terminal's session cannot use the
-Keychain — one started from ssh or mosh, for example — and Claude would run on
-a plaintext fallback instead
+`security show-keychain-info`, bounded to one second, before any backup or
+state change. `kae relogin claude <account> --scope shared-config`, whose
+managed login does not use the login Keychain from this terminal, is not
+checked. Exit 36 ("User interaction is not allowed") means this terminal's
+session cannot use the Keychain — one started from ssh or mosh, for example —
+and Claude would run on a plaintext fallback instead
 ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution). Kae then starts
 nothing and exits `10` with reason `keychain_unavailable`, asking for a
 terminal in the macOS login session. Any other failure of the check, a timeout
@@ -1319,7 +1320,8 @@ verify both in the tool and its environment before login or capture.
 `.credentials.json` in Claude's credential base dir that Claude Code itself wrote
 without Keychain access ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution).
 kae does not remove it: the file may hold the newest copy of a login, and one kae
-cannot attribute must be kept ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Never harvest a copy you cannot attribute).
+cannot attribute must be kept
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Never harvest a copy you cannot attribute).
 1. Quit the Claude processes started without Keychain access — under ssh or mosh,
    or under a terminal server started from one. Use Claude from a terminal in the
    macOS login session; `keychain_interaction` in `kae doctor` identifies a
@@ -5080,7 +5082,9 @@ check of § kae run Semantics, kept for 60 seconds in a state-directory file
 named after a hash of the macOS security session, so parallel sessions keep
 separate answers and a callback starts `security` at most once a minute per
 session. A check that fails without exit 36 adds no warning. The warning
-changes neither the exit code nor what is recorded. When the process carries a managed per-account
+changes neither the exit code nor what is recorded.
+
+When the process carries a managed per-account
 credential path or a `kae run -s` account and its local login identity agrees,
 the command writes those windows atomically to
 `accounts/claude/<account>/usage-exact.json` under the kagikae data directory.

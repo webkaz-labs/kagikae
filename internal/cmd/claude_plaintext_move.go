@@ -93,8 +93,8 @@ func (app *App) prepareClaudeLaunch(ctx context.Context, tool string) error {
 
 // moveClaudePlaintextFallbacks runs the move over every store kae keeps in
 // the Keychain alone. Stores with no file cost an lstat each. keychainUsable
-// answers, only once a file is due, whether this session can use the login
-// Keychain; without it nothing is moved.
+// answers, only once a file is due or a renamed leftover is present, whether
+// this session can use the login Keychain; without it nothing is moved.
 func (app *App) moveClaudePlaintextFallbacks(ctx context.Context, keychainUsable func(context.Context) bool) []claudePlaintextResult {
 	if !claude.UsesKeychain(app.Env) || !slices.Contains(app.enabledTools(), constants.ToolClaude) {
 		return nil

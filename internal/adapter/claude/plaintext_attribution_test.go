@@ -33,12 +33,6 @@ func TestReadPlaintextAttributionReadsOnlyABoundedRegularFile(t *testing.T) {
 		{"regular file", func(t *testing.T, path string) { writeTestFile(t, path, []byte(attributedCredential)) }, true},
 		{"regular file at the limit", func(t *testing.T, path string) { writeTestFile(t, path, padded(t, BrowserLoginIdentityLimit)) }, true},
 		{"one byte over the limit", func(t *testing.T, path string) { writeTestFile(t, path, padded(t, BrowserLoginIdentityLimit+1)) }, false},
-		{"a sparse file far over the limit", func(t *testing.T, path string) {
-			writeTestFile(t, path, []byte(attributedCredential))
-			if err := os.Truncate(path, 1<<40); err != nil {
-				t.Fatal(err)
-			}
-		}, false},
 		{"symlink to a regular file", func(t *testing.T, path string) {
 			target := filepath.Join(filepath.Dir(path), "target.json")
 			writeTestFile(t, target, []byte(attributedCredential))

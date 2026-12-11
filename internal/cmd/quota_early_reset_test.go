@@ -128,6 +128,9 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 		// otherCapture saves the provider reading under another capture, which
 		// the record is never compared with.
 		otherCapture bool
+		// wantNoCarry: a watch does not carry its sample of the provider
+		// reading over the newer record's values.
+		wantNoCarry bool
 	}{
 		{
 			name: "statusline early reset stays unconfirmed", providerAt: earlyProviderAt, provider: weekly{32, earlyScheduledReset},
@@ -156,6 +159,7 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 			providerAt: earlyCallbackAt.Add(-5 * time.Minute), provider: weekly{32, earlyScheduledReset},
 			providerFiveHour: new(float64(10)), callbackFiveHour: 90, now: earlyCallbackAt.Add(4 * time.Minute),
 			want: &weekly{32, earlyScheduledReset}, wantFiveHour: new(float64(90)), wantSelected: true, wantPickRemaining: new(float64(10)),
+			wantNoCarry: true,
 		},
 		{
 			// A provider five-hour reading newer than the callback stays.
@@ -292,6 +296,21 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 				if !strings.Contains(text, "7d 32%") || !strings.Contains(text, "stale reading") ||
 					!strings.Contains(text, "possibly reset to 0% (unconfirmed: no newer provider reading)") {
 					t.Fatalf("watch text: %q", text)
+				}
+			}
+			if tc.wantNoCarry {
+				cache, _ := loadUsageCache(f.app.Paths.UsageCacheFile())
+				entry, _ := cache.byAccount(constants.ToolClaude, "side")
+				views, _ := f.app.projectQuotaLocalUsage(t.Context(), []account.Account{f.acc}, nil, tc.now, &cache, nil, nil, claudeUsageOwned)
+				view := views[toolAccount{constants.ToolClaude, "side"}]
+				prior := quotaSampledRow{
+					responseAt: tc.providerAt, snapshotAt: tc.providerAt, usage: usageJSON{Windows: slices.Clone(entry.Windows)},
+					forecasts: []usagelimit.Forecast{{ID: constants.UsageWindowFiveHour, Minutes: 300, ResetsAt: earlyFiveHourReset}},
+				}
+				usage := view.report()
+				carried := quotaAccount{Usage: usage}
+				if prior.project(&carried, view, entry, tc.now) || carried.Usage != usage {
+					t.Fatalf("a watch carried the provider sample over the newer record: %+v", carried.Usage)
 				}
 			}
 			if tc.wantFiveHour != nil && !slices.ContainsFunc(row.Windows, func(w quotaAccountWindow) bool {

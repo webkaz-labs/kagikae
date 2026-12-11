@@ -1734,6 +1734,16 @@ func (prior *quotaSampledRow) project(row *quotaAccount, view usageView, entry u
 		(entry.ProbedAt != nil && !entry.ProbedAt.Before(prior.responseAt)) {
 		return false
 	}
+	// A window whose record is newer than the retained response and disagrees
+	// with it ends the carry: the view's reading time is the provider's, so
+	// quotaProjectionContradicts would not compare it.
+	if slices.ContainsFunc(view.Windows, func(w usagelimit.Window) bool {
+		return view.statuslineWindowAt[w.ID].After(prior.responseAt) && slices.ContainsFunc(prior.usage.Windows, func(p usagelimit.Window) bool {
+			return p.ID == w.ID && (p.UsedPercent != w.UsedPercent || !p.ResetsAt.Equal(w.ResetsAt))
+		})
+	}) {
+		return false
+	}
 	if view.claudeReplay != noClaudeReplay {
 		view.Windows = nil
 	}

@@ -1420,7 +1420,8 @@ The same report includes `claude_plaintext_fallback`, the path of each file
 the `plaintext_fallback` check of § `kae doctor --json` would report, in its
 order: the real home's `~/.claude` first, then the registered Claude accounts'
 credential stores. Each path is found by an `lstat` alone; the field carries no
-attribution and nothing read from the file. It is `[]` when there is none,
+attribution and nothing read from the file. Each path is absolute, ends in
+`.credentials.json` and appears once. It is `[]` when there is none,
 including off macOS, outside the Keychain driver and with Claude disabled.
 `kae doctor` names whose login a file holds, and § Recovery guidance gives the
 cleanup.

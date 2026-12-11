@@ -340,7 +340,8 @@ Under `claude-keychain-patch` the file is not a kae artifact: kae switches the
 item and `/oauthAccount`, and neither writes nor deletes the file, so it keeps
 whichever account last wrote it across switches. Claude in such a session then
 runs as that account while `/oauthAccount`, `/status` and kae name the selected
-one. kae never removes the file itself. What kae reports about it, and where,
+one. kae never removes the file itself, and it does not start Claude from a
+session that cannot use the Keychain ([CLI.md](CLI.md) § kae run Semantics). What kae reports about it, and where,
 is owned by [CLI.md](CLI.md) § `kae doctor --json` (`plaintext_fallback`,
 `keychain_interaction`) and § Claude statusline input; the observed case is in
 [ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity.

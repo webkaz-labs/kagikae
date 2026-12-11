@@ -580,6 +580,22 @@ For a Codex shared-config launch, `CODEX_HOME` names the canonical private
 home. See [Codex shared-config relogin](#codex-shared-config-relogin) for how
 kae verifies both variables before using them to select a login target.
 
+**Keychain access before a Claude launch.** On macOS, when Claude's credential
+lives in the Keychain (the default driver), every kae launch of Claude — `-s`,
+`-i`, `--shared-config` including a managed login, and `--current`, which the
+`kae mise shared-login` aliases call for an ordinary `claude` — first checks
+once whether the login Keychain can be used without a dialog:
+`security show-keychain-info`, bounded to two seconds. Exit 36 ("User
+interaction is not allowed") means this terminal's session cannot use the
+Keychain — one started from ssh or mosh, for example — and Claude would run on
+a plaintext fallback instead ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution).
+Kae then starts nothing and exits `10` with reason `keychain_unavailable`,
+asking for a terminal in the macOS login session. Any other failure of the
+check, a timeout included, is reported on stderr and the launch proceeds: it
+does not prove the Keychain unusable. `--env` launches, the file driver and
+other platforms skip the check. The result also refreshes the cached answer the
+statusline warning reads (§ Claude statusline input).
+
 Shared-config changes the home variables of the newly launched process and its
 descendants. It leaves the calling shell's login selection in place. To change
 a saved session's account, see [Resume a conversation under another account](#resume-a-conversation-under-another-account).
@@ -1063,6 +1079,7 @@ a `reason` token. The existing exit code retains its class.
 | `launch_environment_mismatch` | The active app-server and requested launch have different effective environments. For terminal-local launches, the message lists the changed variable names when the comparison can establish them. |
 | `codex_shared_refresh_conflict` | Exit `3`. The expired shared-config login has the captured refresh token, and the global file has a newer login for the same user and workspace with a different refresh token. Renew the shared-config login. |
 | `codex_shared_login_required` | Exit `3`. A managed login is missing or expired without a refresh token. |
+| `keychain_unavailable` | Exit `10`. A Claude launch on macOS found that this session cannot use the login Keychain (§ kae run Semantics). |
 | `lock_busy` | A Codex shared-config launch exits `4` (`lock_busy`) without a more specific reason, such as when an account, setup, or lifecycle lock is busy or a previous server's cleanup is pending. |
 
 ## kae uninstall Semantics
@@ -5049,7 +5066,14 @@ the settings file for the intended config directory. For example:
 ```
 
 This command reads Claude Code's JSON from stdin and prints valid 5-hour and
-7-day rate-limit windows. When the process carries a managed per-account
+7-day rate-limit windows. On macOS under the Keychain driver it appends a short
+warning when a `plaintext_fallback` file exists for the launch
+(§ `kae doctor --json`) or when this session cannot use the login Keychain.
+The file is checked by `lstat` alone. The Keychain answer is the
+`security show-keychain-info` check of § kae run Semantics, kept for 60
+seconds per macOS security session in the state directory, so a callback starts
+`security` at most once a minute; a check that fails without exit 36 adds no
+warning. The warning changes neither the exit code nor what is recorded. When the process carries a managed per-account
 credential path or a `kae run -s` account and its local login identity agrees,
 the command writes those windows atomically to
 `accounts/claude/<account>/usage-exact.json` under the kagikae data directory.

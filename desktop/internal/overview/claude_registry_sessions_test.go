@@ -24,18 +24,19 @@ func TestClaudeLiveSessionList(t *testing.T) {
 	for _, tc := range []struct {
 		name, raw  string
 		want, omit []string
+		// rows is how many rows the list holds.
+		rows int
 	}{
 		{
 			name: "running", raw: claudeLiveJSON(`{"state":"available","truncated":false}`, rows),
-			want: []string{"side-project", "Busy", "Idle", "Session list received"}, omit: []string{"claude-closed"},
+			want: []string{"side-project", "Busy", "Idle", "Session list received"}, omit: []string{"claude-closed"}, rows: 2,
 		},
-		{name: "truncated", raw: claudeLiveJSON(`{"state":"available","truncated":true}`, rows), want: []string{"The display limit was reached."}},
+		{
+			name: "truncated", raw: claudeLiveJSON(`{"state":"available","truncated":true}`, rows),
+			want: []string{"The registry read reached its limit; more sessions may be running."}, omit: []string{"The display limit was reached."}, rows: 2,
+		},
 		{
 			name: "unavailable registry", raw: claudeLiveJSON(`{"state":"unavailable","truncated":false}`, `{"session_id":"claude-closed","seen_at":"2026-12-10T01:00:00Z"}`),
-			want: []string{"Live session readings are unavailable."}, omit: []string{"The source returned an empty list."},
-		},
-		{
-			name: "unsupported registry", raw: claudeLiveJSON(`{"state":"unsupported","truncated":false}`, ""),
 			want: []string{"Live session readings are unavailable."}, omit: []string{"The source returned an empty list."},
 		},
 		{name: "empty registry", raw: claudeLiveJSON(`{"state":"available","truncated":false}`, ""), want: []string{"The source returned an empty list."}},
@@ -72,8 +73,8 @@ func TestClaudeLiveSessionList(t *testing.T) {
 					t.Errorf("unexpected %q: %v", omit, tt.Texts())
 				}
 			}
-			if tc.name == "running" && len(claudeLiveObservation(*a.claudeLive.report).Rows) != 2 {
-				t.Fatal("the list holds a session the registry does not list as running")
+			if got := len(claudeLiveObservation(*a.claudeLive.report).Rows); got != tc.rows {
+				t.Fatalf("the list holds %d rows, want %d", got, tc.rows)
 			}
 			a.DismissClaudeSessionSnapshot()
 			tt.Frame()

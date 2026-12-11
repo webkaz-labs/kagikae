@@ -101,7 +101,11 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			ui.Text(c, a.text(timestamp)+"  "+report.ObservedAt.Local().Format(localDateTimeSeconds)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		}
 		if report.Truncated {
-			ui.Text(c, a.text("claudeSessionsTruncated")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+			truncated := "claudeSessionsTruncated"
+			if report.live {
+				truncated = "claudeRegistryTruncated"
+			}
+			ui.Text(c, a.text(truncated)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
 		}
 		hint := "claudeSessionFilterHint"
 		if report.supplied {

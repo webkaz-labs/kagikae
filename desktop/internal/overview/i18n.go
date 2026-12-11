@@ -312,6 +312,7 @@ var messages = map[string][2]string{
 	"claudeSessionsPreview":              {"Fictional data", "架空データ"},
 	"claudeSessionsSource":               {"Candidate source · claude agents --json", "取得元の候補 · claude agents --json"},
 	"claudeRegistrySource":               {"Source · Claude session registry (kae sessions claude)", "取得元 · Claude のセッション登録（kae sessions claude）"},
+	"claudeRegistryTruncated":            {"The registry read reached its limit; more sessions may be running.", "セッション登録の読み取りが上限に達しました。ほかにも起動中のセッションがある可能性があります。"},
 	"claudeSessionsRead":                 {"Read running sessions", "起動中のセッションを取得"},
 	"claudeSessionsReading":              {"Reading sessions...", "セッションを取得中です。"},
 	"claudeSessionsReadFailed":           {"Could not read sessions.", "セッションを取得できませんでした。"},

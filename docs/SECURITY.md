@@ -1496,10 +1496,12 @@ count.
 
 A record counts as running only when one `kern.proc.pid` sysctl for its PID
 finds a live process owned by the current user whose start second equals
-`procStart`, read as UTC. The check starts no `ps` or other process. Other
-platforms report `unsupported` without reading. Bound the scan to 1024
-directory entries and 64 candidate records, and the output to 32 running
-sessions; hitting a bound marks the reading truncated. Nothing read is cached
+`procStart`, read as UTC. The check starts no `ps` or other process and runs
+on the PID of the file name before the file is opened, so a record left by an
+exited process is dropped unread. Other platforms report `unsupported` without
+reading. Bound the scan to 1024 directory entries and 64 records whose PID is
+live, and the output to 32 running sessions; hitting a bound marks the reading
+truncated. Nothing read is cached
 or persisted; a switch keeps only the count in its report. The registry's
 shape is undocumented: [ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions
 records the observed key set.

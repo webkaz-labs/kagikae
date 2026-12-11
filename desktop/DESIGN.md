@@ -1663,8 +1663,10 @@ and the same action again to refresh; navigation does not read. List the
 sessions the report shows running in the registry with the reported working
 directory name, status (busy, idle or unknown) and observation source. A
 statusline is not required. Recorded sessions that are not running stay with
-the switch detail. Keep the observation time visible. Show an unavailable,
-unsupported or truncated registry reading as such, never as an empty list.
+the switch detail. Keep the observation time visible. Show an unavailable or
+truncated registry reading as such, never as an empty list; a truncated reading
+says the registry read hit its bound, so more sessions may be running. Native
+runs on macOS only, so an unsupported reading shows as unavailable.
 Keep the list in memory only; hiding or closing the management window
 discards it.
 

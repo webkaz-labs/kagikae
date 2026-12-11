@@ -1722,10 +1722,10 @@ result must not establish a running session's login. Verify the installed versio
 configuration-root scope, current-task coverage and service/configuration side
 effects in isolation before activating a live source. Discard names and content;
 keep only bounded, validated session metadata with explicit provenance.
-Since 2026-12-11 `kae sessions claude` and the Native Claude list read the
-real-home session registry directly instead
-([CLI.md](CLI.md) § Claude sessions), matching each record's PID and process
-start. That covers running real-home sessions without starting Claude.
+`kae sessions claude` and the Native Claude list read the real-home session
+registry directly ([CLI.md](CLI.md) § Claude sessions), matching each record's
+PID and process start. That covers running real-home sessions without starting
+Claude.
 `claude agents --json` remains the candidate for background jobs, other
 configuration roots, and a registry shape that the direct read no longer
 accepts.

@@ -4299,7 +4299,8 @@ auth API. It ignores inherited `CODEX_HOME` when selecting the server. While a
 Codex switch receipt applies, the same manual run also reads turn times and
 states and makes that second account probe (§ Session adoption after a switch). `kae sessions claude [--json]` reads
 Claude's session registry and recorded statusline sessions without any
-connection (§ Claude sessions). Other tools, `--source` with `claude`, and `--dry-run` are usage
+connection (§ Claude sessions).
+Other tools, `--source` with `claude`, and `--dry-run` are usage
 errors before connection. Common `--yes` has no confirmation to bypass and
 does not broaden this operation. No ordinary listing, collection tick or native
 window opening calls this command. Initialization can cause Codex-side network
@@ -4380,7 +4381,8 @@ object with `status` (`busy`, `idle`, or `unknown` when the record names
 neither), `started_at` and an optional valid absolute `cwd`. A row the
 statusline bridge recorded has `seen_at`, the latest callback time. A recorded
 session that is not running in the registry keeps its row without `registry`;
-while the registry is `available`, human output marks it as not running. Rows
+while the registry is `available` and not truncated, human output marks it as
+not running. Rows
 of running sessions come first, newest `started_at` first, then the other
 recorded rows, newest `seen_at` first. A session ID is Claude's conversation
 identifier, not login evidence. Rate-window values, session names and
@@ -4418,7 +4420,8 @@ Rows never name an account, email or plan.
 
 Claude rows cover the up to 32 sessions the bridge saw in the 24 hours before
 the switch. A session the registry lists without such a record carries no
-`adoption`: kae does not observe whether it moved to the new login. Windows match by reset time
+`adoption`: kae does not observe whether it moved to the new login.
+Windows match by reset time
 within two seconds, comparing only the windows both accounts have; percentages
 are ignored because they move with use. The
 previous login's windows are the session's own last value before the switch.
@@ -6200,7 +6203,8 @@ running in the registry (§ Claude sessions) when the switch started, read
 before the switch writes anything. Whether they moved to the new login is not
 observed. The count can include `kae run` launches, which a shared switch does
 not change. Without a readable registry, or when a resource bound truncated
-it, the field is absent, which differs from `0`. Human output adds a line with the count under the same condition.
+it, the field is absent, which differs from `0`.
+Human output adds a line with the count under the same condition.
 A `pending` result is decided by the statusline records alone and has no
 `open_sessions`.
 

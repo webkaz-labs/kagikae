@@ -659,7 +659,8 @@ used the new login: `pending`, `adopted`, `not_adopted` or `unknown`. Claude
 needs the opt-in `kae statusline claude` bridge and compares rate-window reset
 times only. Without it, an `unverified` Claude switch reports how many sessions
 were running, and `kae sessions claude` still lists them from Claude's session
-registry, without telling whether they use the new login. Codex reads turn times and states, never their content. See
+registry, without telling whether they use the new login.
+Codex reads turn times and states, never their content. See
 [session adoption](docs/CLI.md#session-adoption-after-a-switch).
 
 From a Codex task running inside Herdr, `kae sessions codex --source herdr --json`

@@ -753,7 +753,7 @@ Its tooltip and accessibility description name each path and say that
 private folder ([Recovery guidance](../docs/CLI.md#recovery-guidance)). The menu
 bar tooltip adds the same short line; the menu bar icon is unchanged. The app
 does not read, move or delete the file. Each listing or snapshot replaces the
-paths, and a report without the field shows no warning. A list that is not
+paths, and a report without the field shows no warning. A string list that is not
 distinct absolute paths of `.credentials.json` is dropped the same way; the rest
 of the listing or snapshot is still used. A session without Keychain access gets
 no warning, because the app itself runs in the macOS login session.

@@ -15,8 +15,9 @@ const claudePlaintextFile = ".credentials.json"
 
 // claudePlaintextPaths is a reported claude_plaintext_fallback list, or nil
 // when the field is missing or not distinct absolute paths of the plaintext
-// credential file. Both reports drop an invalid list alone, like other
-// optional evidence, so it never stops the account listing or quota watch.
+// credential file. Both reports drop a string list that fails these checks
+// alone, so such a list never stops the account listing or quota watch; a
+// value that does not decode as a string list still fails its report.
 func claudePlaintextPaths(field *[]string) []string {
 	if field == nil {
 		return nil

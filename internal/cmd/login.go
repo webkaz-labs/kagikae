@@ -212,11 +212,9 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		return finish(opts, errf(constants.ExitUnsupported,
 			"the kae add login flow does not support %s yet (see docs/CLI.md)", tool)), nil, message{}
 	}
-	if tool == constants.ToolClaude {
-		// Before any lock, backup or state read: a refusal changes nothing.
-		if err := app.requireClaudeKeychainAccess(ctx); err != nil {
-			return finish(opts, err), nil, message{}
-		}
+	// Before any backup or state change: a refusal changes nothing.
+	if err := app.requireClaudeKeychainAccess(ctx, tool); err != nil {
+		return finish(opts, err), nil, message{}
 	}
 	// The login runs with the shell's environment, which kae cannot strip a
 	// variable from: under kae's isolation the tool would write the login into the

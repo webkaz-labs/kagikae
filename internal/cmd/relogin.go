@@ -342,10 +342,8 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 				"to re-bind it at its current path, run: kae pin %s %s",
 			tool, app.displayPath(storeDir), tool, accountName))
 	}
-	if tool == constants.ToolClaude {
-		if err := app.requireClaudeKeychainAccess(ctx); err != nil {
-			return finish(opts, err)
-		}
+	if err := app.requireClaudeKeychainAccess(ctx, tool); err != nil {
+		return finish(opts, err)
 	}
 
 	be, err := app.secretBackend()

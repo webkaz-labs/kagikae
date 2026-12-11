@@ -68,8 +68,8 @@ func probeClaudeKeychain(ctx context.Context) (claudeKeychainAnswer, error) {
 // requireClaudeKeychainAccess refuses a Claude launch from a session that
 // cannot use the login Keychain, where Claude would run on a plaintext fallback.
 // A check that fails otherwise is reported and the launch proceeds.
-func (app *App) requireClaudeKeychainAccess(ctx context.Context) error {
-	if !claude.UsesKeychain(app.Env) {
+func (app *App) requireClaudeKeychainAccess(ctx context.Context, tool string) error {
+	if tool != constants.ToolClaude || !claude.UsesKeychain(app.Env) {
 		return nil
 	}
 	if cached, ok := cachedClaudeKeychainAccess(app.Paths, app.Env, app.Now()); ok && cached == claudeKeychainUnknown {
@@ -110,6 +110,22 @@ func storeClaudeKeychainAccess(p paths.Paths, env adapter.Env, state claudeKeych
 		return
 	}
 	_ = patch.WriteFileAtomic(claudeKeychainCachePath(p, session), data, 0o600)
+	pruneClaudeKeychainAccess(p, now)
+}
+
+// pruneClaudeKeychainAccess removes the answers of other sessions that are past
+// claudeKeychainCacheTTL or unreadable, so ended sessions leave no file behind.
+func pruneClaudeKeychainAccess(p paths.Paths, now time.Time) {
+	stale, _ := filepath.Glob(filepath.Join(p.StateDir, "claude-keychain-access-*.json"))
+	for _, path := range stale {
+		data, err := os.ReadFile(path)
+		var cached claudeKeychainAccess
+		if err == nil && json.Unmarshal(data, &cached) == nil && cached.State.known() &&
+			!now.Before(cached.CheckedAt) && now.Sub(cached.CheckedAt) < claudeKeychainCacheTTL {
+			continue
+		}
+		_ = os.Remove(path)
+	}
 }
 
 // claudeKeychainState answers from the cache when it is this session's and
@@ -163,7 +179,7 @@ func claudeStatuslineWarning(ctx context.Context, p paths.Paths, env adapter.Env
 	if env = claudeStatuslineConfigEnv(p, env, ""); !claude.UsesKeychain(env) {
 		return ""
 	}
-	if claudeStatuslinePlaintextFallback(p, env, "") {
+	if claudeKeychainOnlyFallback(p, env) {
 		return l10n.Sprintf("plaintext Claude login found; run kae doctor")
 	}
 	if claudeKeychainState(ctx, p, env, now) == claudeKeychainUnusable {

@@ -20,8 +20,9 @@ import (
 // registered account's credential store, wherever doctor runs — on macOS under
 // the Keychain driver (docs/CLI.md § `kae doctor --json`). The existence check
 // is a stat alone and starts no process; for a file it finds, the attribution
-// reads each registered account's saved identity and credential once. The message carries the path and the names of the
-// registered accounts the file's account matches, never a token, id or email.
+// reads each registered account's saved identity and credential once. The
+// message carries the path and the names of the registered accounts the file's
+// account matches, never a token, id or email.
 // An unavailable backend (be nil or beErr set), or one that fails a read, leaves
 // the file unattributed. kae does not remove the file.
 func (app *App) claudePlaintextFallbackChecks(ctx context.Context, be secret.Backend, beErr error, toolFilter string) []adapter.Check {
@@ -146,12 +147,19 @@ func claudeKeychainOnlyStore(p paths.Paths, home, path string) bool {
 // launch may run on (docs/CLI.md § Claude statusline input).
 func claudeStatuslinePlaintextFallback(p paths.Paths, env adapter.Env, configPath string) bool {
 	// An existence check first, so the configuration is read only when a file is there.
-	if path, present := claude.PlaintextFallback(env); !present || !claudeKeychainOnlyStore(p, env.Home, path) {
+	if !claudeKeychainOnlyFallback(p, env) {
 		return false
 	}
 	// Re-check with the configured driver.
-	_, present := claude.PlaintextFallback(claudeStatuslineConfigEnv(p, env, configPath))
-	return present
+	return claudeKeychainOnlyFallback(p, claudeStatuslineConfigEnv(p, env, configPath))
+}
+
+// claudeKeychainOnlyFallback reports a plaintext Claude credential for env, an
+// environment the configured driver already applies to, in a store kae keeps
+// in the Keychain alone.
+func claudeKeychainOnlyFallback(p paths.Paths, env adapter.Env) bool {
+	path, present := claude.PlaintextFallback(env)
+	return present && claudeKeychainOnlyStore(p, env.Home, path)
 }
 
 // claudeStatuslineConfigEnv applies the configured Claude driver to env. An

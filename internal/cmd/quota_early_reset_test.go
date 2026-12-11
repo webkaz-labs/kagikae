@@ -225,6 +225,13 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 				if pick := list.pick(true); pick.Selected != nil {
 					t.Fatalf("pick=%+v", pick)
 				}
+				watch, err := f.app.localQuotaSnapshot(t.Context(), nil)
+				if err != nil || len(watch.Accounts) != 1 || watch.Accounts[0].Usage == nil || len(watch.Accounts[0].Usage.Conflicts) != 1 ||
+					len(watch.Accounts[0].Forecasts) != 0 || slices.ContainsFunc(watch.Accounts[0].Usage.Windows, func(w usagelimit.Window) bool {
+					return w.ID == constants.UsageWindowSevenDay
+				}) {
+					t.Fatalf("watch=%+v err=%v", watch, err)
+				}
 			} else if want := tc.want; want != nil {
 				if current == nil || current.UsedPercent != want.used || !current.ResetsAt.Equal(want.reset) || len(row.Conflicts) != 0 {
 					t.Fatalf("weekly window: %+v", row)
@@ -522,4 +529,55 @@ func TestClaudeListingResponseReplacesARecordWithoutAReference(t *testing.T) {
 		}) {
 		t.Fatalf("the listing's own response did not reject the early reset: %+v", usage)
 	}
+}
+
+// A listing's own provider reading, newer than the record, settles a conflict
+// the record left: a compared conflict and an unconfirmed early reset alike,
+// whatever reset the new reading reports.
+func TestClaudeListingResponseSettlesAConflict(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		provider usagelimit.Window
+		callback weeklyReading
+		response weeklyReading
+	}{
+		{
+			name:     "compared conflict",
+			provider: usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 10, ResetsAt: earlyScheduledReset.Add(2 * time.Second)},
+			callback: weeklyReading{40, earlyScheduledReset}, response: weeklyReading{12, earlyScheduledReset.Add(2 * time.Second)},
+		},
+		{
+			name:     "unconfirmed early reset with a later new reset",
+			provider: usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 32, ResetsAt: earlyScheduledReset},
+			callback: weeklyReading{0, earlyNewReset}, response: weeklyReading{5, earlyNewReset.Add(time.Hour)},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newEarlyResetFixture(t)
+			*f.unverified = true
+			f.providerWindows(earlyCallbackAt.Add(-time.Hour), tc.provider)
+			f.callbackWith(t, earlyCallbackAt, 1, earlyFiveHourReset, int(tc.callback.used), tc.callback.reset)
+			*f.now = earlyCallbackAt.Add(4 * time.Minute)
+			f.app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				body := fmt.Sprintf(`{"five_hour":{"utilization":3,"resets_at":%q},"seven_day":{"utilization":%g,"resets_at":%q}}`,
+					earlyFiveHourReset.Format(time.RFC3339), tc.response.used, tc.response.reset.Format(time.RFC3339))
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			items, _, _, err := buildAccountItemsWithUsage(t.Context(), f.app, constants.ToolClaude, f.app.readState(), false, false)
+			if err != nil || len(items) != 1 || items[0].Usage == nil {
+				t.Fatalf("listing: %+v %v", items, err)
+			}
+			usage := items[0].Usage
+			if len(usage.Conflicts) != 0 || !slices.ContainsFunc(usage.Windows, func(w usagelimit.Window) bool {
+				return w.ID == constants.UsageWindowSevenDay && w.UsedPercent == tc.response.used && w.ResetsAt.Equal(tc.response.reset)
+			}) {
+				t.Fatalf("the newer provider reading did not settle the conflict: %+v", usage)
+			}
+		})
+	}
+}
+
+type weeklyReading struct {
+	used  float64
+	reset time.Time
 }

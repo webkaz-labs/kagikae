@@ -346,6 +346,8 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 	previousWeek.ResetsAt = receivedAt.Add(-15 * time.Second)
 	laterPeriod := weekly
 	laterPeriod.UsedPercent, laterPeriod.ResetsAt = 50, weekly.ResetsAt.Add(time.Hour)
+	lowerLaterPeriod := laterPeriod
+	lowerLaterPeriod.UsedPercent = 3
 
 	for _, tc := range []struct {
 		name        string
@@ -356,8 +358,9 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 		wantPeriod  *quotaPreviousPeriod
 		wantSibling *usagelimit.Window
 		priorWeekly *usagelimit.Window
-		// wantEarly: the local weekly reading is an unconfirmed early reset.
-		wantEarly bool
+		// wantEarly: the local weekly reading is an unconfirmed early reset;
+		// wantCompared: it is a statusline_conflict from that comparison.
+		wantEarly, wantCompared bool
 	}{
 		{
 			name: "newer verified week replaces only the weekly slot of a complete local reading", localAt: start.Add(time.Minute),
@@ -417,6 +420,13 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 			name: "receipt after the new period began rejects a local early reset", localAt: start.Add(4 * time.Minute),
 			local:    []usagelimit.Window{five, {ID: constants.UsageWindowSevenDay, Minutes: 10080, ResetsAt: start.Add(7*24*time.Hour + time.Minute)}},
 			received: []usagelimit.Window{weekly}, wantCurrent: []usagelimit.Window{weekly}, wantSibling: &five,
+		},
+		{
+			// An older receipt with less usage than the newer local reading
+			// leaves the window unknown (PRODUCT.md § Early provider resets).
+			name: "older lower receipt of a later period leaves the newer higher reading unknown", localAt: start.Add(4 * time.Minute),
+			local:    []usagelimit.Window{five, weekly},
+			received: []usagelimit.Window{lowerLaterPeriod}, wantCurrent: []usagelimit.Window{five}, wantCompared: true,
 		},
 		{
 			name: "receipt of a later period rejects a local reading of the ended one", localAt: start.Add(4 * time.Minute),
@@ -480,6 +490,11 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 					return c.Reason == constants.QuotaEarlyResetUnconfirmed
 				}); early != tc.wantEarly {
 					t.Fatalf("cached-only=%v: early reset %v, want %v: %+v", cachedOnly, early, tc.wantEarly, row.Usage)
+				}
+				if compared := row.Usage != nil && slices.ContainsFunc(row.Usage.Conflicts, func(c usagelimit.WindowConflict) bool {
+					return c.Reason == constants.QuotaStatuslineConflict && c.ID == constants.UsageWindowSevenDay
+				}); compared != tc.wantCompared {
+					t.Fatalf("cached-only=%v: compared conflict %v, want %v: %+v", cachedOnly, compared, tc.wantCompared, row.Usage)
 				}
 				var current []usagelimit.Window
 				var sibling *statuslineFallback

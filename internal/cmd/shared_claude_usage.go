@@ -452,21 +452,13 @@ func (u *usageJSON) withCurrentStatuslineFallback(now time.Time) *usageJSON {
 }
 
 func (provider usageView) withStatusline(local usageView) usageView {
-	// A provider window kept beside an unconfirmed early reset confirms it
-	// (the same reset) or rejects it (an earlier, interrupted one); one kept
-	// beside a compared conflict is newer than the record.
+	// Callers keep a provider window beside an unconfirmed early reset or a
+	// compared conflict only when it settles it: a newer provider reading or
+	// one of the same reset (claudeProviderWindowApplies), so such a window
+	// replaces the conflict whatever its reset.
 	provider.Conflicts = slices.DeleteFunc(slices.Clone(local.Conflicts), func(c usagelimit.WindowConflict) bool {
-		return slices.ContainsFunc(provider.Windows, func(w usagelimit.Window) bool {
-			switch {
-			case w.ID != c.ID:
-				return false
-			case c.Compared:
-				return true
-			case c.Reason == constants.QuotaEarlyResetUnconfirmed:
-				return matchesStatuslineReset(w, c.ID, c.ResetsAt) || w.InterruptedBy(c.ResetsAt, usagelimit.ResetTolerance)
-			}
-			return false
-		})
+		return (c.Compared || c.Reason == constants.QuotaEarlyResetUnconfirmed) &&
+			slices.ContainsFunc(provider.Windows, func(w usagelimit.Window) bool { return w.ID == c.ID })
 	})
 	provider.statuslineFallback = local.fallbackFor(provider.Windows)
 	provider.statuslineOmitted = local.statuslineOmitted

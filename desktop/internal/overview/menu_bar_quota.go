@@ -257,8 +257,8 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 		if reset := reading.conflictReset(id); reset.After(now) {
 			missing = true
 			omissions = append(omissions, periodLabels[i]+" · "+a.statuslineConflictHint(row, id, now))
-			if status.NextChange.IsZero() || reset.Before(status.NextChange) {
-				status.NextChange = reset
+			if next := reading.windowConflict(id).nextChange(now); status.NextChange.IsZero() || next.Before(status.NextChange) {
+				status.NextChange = next
 			}
 			continue
 		}

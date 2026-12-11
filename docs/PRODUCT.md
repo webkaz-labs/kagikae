@@ -346,7 +346,9 @@ is the safe direction.
   registration and its capture. Reset times do not identify an account; a
   campaign can move many accounts to the same reset. A record that the route
   misattributed, such as another account's ordinary reset, can look like an
-  early reset; it stays unconfirmed, and the next provider reading rejects it.
+  early reset; it stays unconfirmed, and a provider reading before R rejects
+  it. After R, or without an open provider reading to compare with, such a
+  record is an attribution error that these rules cannot detect.
 - For a window of length L, a reading whose reset R′ is later than the open
   period's scheduled reset R by more than the existing reset tolerance, while
   R′ − L is before R, indicates an early reset. Reset times can be rounded, so

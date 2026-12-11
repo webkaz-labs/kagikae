@@ -401,13 +401,51 @@ func TestEarlyResetConflictKeepsTheOverviewReadable(t *testing.T) {
 		!strings.Contains(hint, "古い値 89%") || !strings.Contains(hint, unconfirmed) {
 		t.Fatalf("decision B display: texts=%v hint=%q", tt.Texts(), hint)
 	}
-	if status := a.MenuBarQuota(); status.Periods[0].Known || !strings.Contains(status.Description, "リセットされた可能性") {
+	staleReset := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
+	if status := a.MenuBarQuota(); status.Periods[0].Known || !strings.Contains(status.Description, "リセットされた可能性") ||
+		status.NextChange.IsZero() || status.NextChange.After(staleReset) {
 		t.Fatalf("menu bar: %+v", status)
+	}
+	if p := a.overviewPeriod(a.Accounts[0], Window{ID: "five_hour", Minutes: 300}, false, false, testNow); p.value != "古い値 89%" ||
+		p.countdown != staleReset.Sub(testNow) {
+		t.Fatalf("the stale reading did not count down to its own reset: %+v", p)
+	}
+	afterStale := staleReset.Add(time.Minute)
+	if p := a.overviewPeriod(a.Accounts[0], Window{ID: "five_hour", Minutes: 300}, false, false, afterStale); p.value == "古い値 89%" ||
+		!strings.Contains(p.description, "古い値のリセット日時を過ぎました") {
+		t.Fatalf("the stale reading outlived its reset: %+v", p)
 	}
 	if _, err := decodeAccountInventory(cliJSON(t, raw)); err != nil {
 		t.Fatalf("inventory: %v", err)
 	}
 	if _, ok := messages["launchReason_early_reset_unconfirmed"]; !ok {
 		t.Fatal("the reason has no launch text")
+	}
+}
+
+func TestEarlyResetConflictRejectsUnusableReadings(t *testing.T) {
+	now := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	used := func(v float64) *float64 { return &v }
+	valid := func() windowConflict {
+		return windowConflict{
+			ID: "five_hour", Reason: "early_reset_unconfirmed", ResetsAt: now.Add(3 * time.Hour),
+			StaleReading: &staleReading{UsedPercent: used(89), ResetsAt: now.Add(time.Hour), ObservedAt: now.Add(-time.Hour)},
+			Unconfirmed:  &callbackReading{UsedPercent: used(0), ObservedAt: now.Add(-time.Minute)},
+		}
+	}
+	for name, edit := range map[string]func(*windowConflict){
+		"valid":                     func(*windowConflict) {},
+		"other reason":              func(c *windowConflict) { c.Reason = "statusline_conflict" },
+		"stale reset passed":        func(c *windowConflict) { c.StaleReading.ResetsAt = now },
+		"stale reset not earlier":   func(c *windowConflict) { c.StaleReading.ResetsAt = c.ResetsAt },
+		"future stale observation":  func(c *windowConflict) { c.StaleReading.ObservedAt = now.Add(time.Second) },
+		"missing unconfirmed value": func(c *windowConflict) { c.Unconfirmed.UsedPercent = nil },
+		"percentage out of range":   func(c *windowConflict) { c.StaleReading.UsedPercent = used(101) },
+	} {
+		c := valid()
+		edit(&c)
+		if _, _, ok := c.earlyReset(now); ok != (name == "valid") {
+			t.Errorf("%s: ok=%v", name, ok)
+		}
 	}
 }

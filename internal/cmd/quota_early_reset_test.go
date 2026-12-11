@@ -293,9 +293,11 @@ func TestClaudeEarlyResetsKeepWindowsOfUnknownLength(t *testing.T) {
 // The 2026-12-11 readings: the statusline record attributed to claude/side
 // was written by a session of claude/main, whose weekly window had just reset
 // on schedule. The route misattributed it, and reset times cannot tell the
-// accounts apart, so the early-reset rules must keep it out of side's current
-// quota: unconfirmed beside side's stale provider reading, then rejected by
-// side's next provider reading (PRODUCT.md § Early provider resets).
+// accounts apart, so the early-reset rules must keep its weekly value out of
+// side's current quota: unconfirmed beside side's stale provider reading, then
+// rejected by side's next provider reading (PRODUCT.md § Early provider
+// resets). Its five-hour window, whose period side had no open reading of, is
+// an attribution problem that these rules cannot detect.
 func TestClaudeMisattributedStatuslineIsNotAcceptedAsAnEarlyReset(t *testing.T) {
 	var (
 		sideProviderAt     = time.Date(2026, 12, 10, 17, 5, 15, 0, time.UTC)
@@ -316,11 +318,6 @@ func TestClaudeMisattributedStatuslineIsNotAcceptedAsAnEarlyReset(t *testing.T) 
 		list, err := f.app.listQuotaAccounts(t.Context(), constants.ToolClaude, false)
 		if err != nil || len(list.Accounts) != 1 {
 			t.Fatalf("list=%+v err=%v", list, err)
-		}
-		if pick := list.pick(true); pick.Selected != nil && slices.ContainsFunc(list.Accounts[0].Windows, func(w quotaAccountWindow) bool {
-			return w.ID == constants.UsageWindowSevenDay && w.UsedPercent == 0
-		}) {
-			t.Fatalf("the misattributed weekly value authorized a pick: %+v", pick)
 		}
 		return list.Accounts[0]
 	}

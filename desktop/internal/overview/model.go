@@ -26,8 +26,8 @@ type windowConflict struct {
 	ResetsAt     time.Time        `json:"resets_at"`
 	LastCallback *callbackReading `json:"last_callback"`
 	// An unconfirmed early reset's stale provider reading and unconfirmed
-	// value (CLI.md § Claude statusline input). The overview keeps the window
-	// out of the current meters and does not show them yet.
+	// value (CLI.md § Claude statusline input). The overview shows the stale
+	// reading in the period's place, never in the current meters.
 	StaleReading *staleReading    `json:"stale_reading"`
 	Unconfirmed  *callbackReading `json:"unconfirmed_reading"`
 }
@@ -245,6 +245,16 @@ func (c windowConflict) earlyReset(now time.Time) (stale, unconfirmed Window, ok
 	stale = Window{ID: c.ID, Used: *s.UsedPercent, ResetsAt: s.ResetsAt}
 	unconfirmed = Window{ID: c.ID, Used: *u.UsedPercent, ResetsAt: c.ResetsAt}
 	return stale, unconfirmed, validQuotaWindow(stale) && validQuotaWindow(unconfirmed)
+}
+
+// nextChange is the earliest time the conflict's display can change: its own
+// reset or, for an unconfirmed early reset, the stale reading's reset.
+func (c windowConflict) nextChange(now time.Time) time.Time {
+	next := c.ResetsAt
+	if s := c.StaleReading; s != nil && s.ResetsAt.After(now) && s.ResetsAt.Before(next) {
+		next = s.ResetsAt
+	}
+	return next
 }
 
 func (r *Reading) conflictReset(id string) time.Time {

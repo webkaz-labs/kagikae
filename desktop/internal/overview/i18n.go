@@ -199,6 +199,7 @@ var messages = map[string][2]string{
 	"statuslineConflictHint":             {"Claude statusline readings disagree for this reset. Usage is unknown.", "同じリセット日時のステータスライン記録で使用率が一致しません。"},
 	"previousReading":                    {"Previous", "前回の記録"},
 	"earlyResetStale":                    {"Stale", "古い値"},
+	"earlyResetEnded":                    {"The stale reading's reset has passed. Waiting for the next reading.", "古い値のリセット日時を過ぎました。次の記録を待っています。"},
 	"earlyResetUnconfirmed":              {"Possibly reset to %s (unconfirmed: no newer provider reading)", "リセットされた可能性 %s（未確認: 提供元の新しい値を未取得）"},
 	"previousScope":                      {"Recorded names and usage only; current login and capacity are unknown.", "記録時の名前と使用率です。現在のログイン先や残量は不明です。"},
 	"quickSwitchDirect":                  {"Make active globally", "全体で有効にする"},

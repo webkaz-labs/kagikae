@@ -463,7 +463,7 @@ func (a *App) overviewFrameDelay(now time.Time) time.Duration {
 			}
 		}
 		for _, conflict := range row.Usage.WindowConflicts {
-			if untilReset := conflict.ResetsAt.Sub(now); untilReset > 0 {
+			if untilReset := conflict.nextChange(now).Sub(now); untilReset > 0 {
 				delay = min(delay, untilReset)
 			}
 		}

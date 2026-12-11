@@ -391,6 +391,8 @@ func (a *App) statuslineConflictHint(row Account, id string, now time.Time) stri
 	conflict := row.Usage.windowConflict(id)
 	if hint := a.earlyResetHint(conflict, now); hint != "" {
 		return hint
+	} else if conflict.Reason == "early_reset_unconfirmed" {
+		return a.text("earlyResetEnded") + " · " + a.recordedResetDescription(conflict.ResetsAt)
 	}
 	hint := a.text("statuslineConflictHint") + " · " + a.recordedResetDescription(conflict.ResetsAt)
 	if previous := a.lastStatuslineReading(row, conflict, now, true); previous != "" {

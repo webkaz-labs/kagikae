@@ -312,7 +312,8 @@ keeps a newer login of a registered account.** On macOS under the
 Keychain driver, a Claude process without Keychain access (under ssh or mosh)
 writes `.credentials.json` in a store kae keeps in the Keychain alone
 ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution). A kae launch of
-Claude from a session that can use the Keychain copies the whole file into an
+Claude, or a quota watch tick of the menu-bar app, from a session that can use
+the Keychain copies the whole file into an
 independent preservation record, reads the copy back, and only then deletes the
 file; [CLI.md](CLI.md) § kae run Semantics owns the conditions. Three rules keep
 that consistent with the rest of this file.

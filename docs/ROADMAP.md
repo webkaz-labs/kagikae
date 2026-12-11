@@ -957,18 +957,15 @@ verified provider window that is still open, a callback started after the
 selection can still be attributed to the selected account.
 
 A kae launch of Claude moves a plaintext fallback that is no longer in use into
-a preservation record ([CLI.md](CLI.md) § kae run Semantics). Two parts remain.
+a preservation record ([CLI.md](CLI.md) § kae run Semantics), and the menu-bar
+app's quota watch does the same ([CLI.md](CLI.md) § Watch plaintext moves). One
+part remains.
 
 - **Import a newer login.** A file holding a registered account's login newer than
   kae's snapshot of that account is kept, because whether the file holds the bytes
   in the Keychain item's format is unmeasured and Claude rejects a re-serialized
   item. Compare both formats on one Claude version. If they match, import such a
   file through the ordinary harvest and then move it.
-- **Move from the Desktop app.** The quota watch tick is the only path that runs
-  without the user. Move the file there, report the move as a watch event, and
-  have the Desktop app notify. First decide whether looking up the default item's
-  attributes there needs the ordinary-observation consent
-  ([SECURITY.md](SECURITY.md) § Unattended Keychain reads).
 
 ### Required — automatic quota credential acquisition
 

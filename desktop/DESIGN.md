@@ -748,15 +748,31 @@ When the latest account listing or watch snapshot reports a
 [`claude_plaintext_fallback`](../docs/CLI.md#kae-ls-semantics) path, show one
 compact warning above the account list: "Plaintext Claude login found. Check
 kae doctor." (「平文の Claude のログインがあります。kae doctor を確認してください。」).
-Its tooltip and accessibility description name each path and say that
+Its tooltip and accessibility description name each path, say that kae moves
+the file into a preservation record once no Claude uses it, and say that
 `kae doctor` identifies the login and gives the steps to move the file into a
 private folder ([Recovery guidance](../docs/CLI.md#recovery-guidance)). The menu
 bar tooltip adds the same short line; the menu bar icon is unchanged. The app
-does not read, move or delete the file. Each listing or snapshot replaces the
+itself does not read, move or delete the file. Its quota watch asks the CLI to
+move a file that is no longer in use
+([Watch plaintext moves](../docs/CLI.md#watch-plaintext-moves)). Each listing or snapshot replaces the
 paths, and a report without the field shows no warning. A string list that is not
 distinct absolute paths of `.credentials.json` is dropped the same way; the rest
 of the listing or snapshot is still used. A session without Keychain access gets
 no warning, because the app itself runs in the macOS login session.
+
+When a watch snapshot reports a `claude_plaintext_moves` entry with outcome
+`moved`, show one compact notice above the account list: "Moved a plaintext
+Claude login into kae's preservation." (「平文の Claude のログインを kae の保全記録へ移しました。」).
+Its tooltip and accessibility description name each moved path with the
+`kae preservation restore <id>` command that puts it back. A Dismiss button
+(「閉じる」) clears the notice; otherwise it stays until the app quits, and a
+later move adds its path to the same notice. The other outcomes add no notice,
+because a file that stays is still listed in `claude_plaintext_fallback`. A
+`moved` entry needs a distinct absolute `.credentials.json` path and a
+lowercase hexadecimal preservation ID; an entry that fails, or a field that does
+not decode as a list of such objects, is dropped and the rest of the snapshot is
+still used.
 
 Keep the sequential re-login demo in disconnected Account management.
 Its fictional selection, simulated confirmation and results stay in memory

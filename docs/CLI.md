@@ -659,6 +659,9 @@ process started later without Keychain access finds no file and asks for
 `/login`. Such a session cannot restore the record either, because kae's secret
 store is the Keychain. `--env` launches, the file driver, other platforms and the
 login flows of `kae add` and `kae relogin` do not move the file.
+A quota watch that the menu-bar app runs makes the same move at each scheduled
+tick, under these conditions and with its own Keychain check
+(§ Watch plaintext moves). Its decisions and the launches' share one memory.
 
 Shared-config changes the home variables of the newly launched process and its
 descendants. It leaves the calling shell's login selection in place. To change
@@ -3397,7 +3400,8 @@ preserved before writing the selected copy. If that preservation fails,
 restoration does not start. The selected source record is protected during
 the operation.
 
-A plaintext Claude credential moved by a launch (§ kae run Semantics) has a record
+A plaintext Claude credential moved by a launch (§ kae run Semantics) or a quota
+watch (§ Watch plaintext moves) has a record
 whose `directory` is the credential base dir that held the file and whose
 `bound_account` is the account whose credential store it was, or `-` for the
 real home's `~/.claude`. Neither says whose login the file is. Restore writes
@@ -4124,6 +4128,40 @@ and cooldowns in the same registration and request scope. Fresh accepted
 quota evidence or a verified change of registration or request scope clears
 this blocker. The `selected` reason identifies the advisory default. All accounts with
 `eligible: true` remain available for the caller's own policy.
+
+### Watch plaintext moves
+
+Set `KAE_QUOTA_CLAUDE_PLAINTEXT_MOVE=1` on the regular
+`kae quota watch --include-local-usage --json` stream to move each plaintext
+Claude credential that is no longer in use into a preservation record at every
+scheduled tick, under the conditions of a launch (§ kae run Semantics). The
+menu-bar app sets it. The tick moves before it lists the
+`claude_plaintext_fallback` paths, so a moved file is gone from the same
+snapshot. Only when a file is due does the tick check that its own session can
+use the login Keychain (`security show-keychain-info`, bounded to one second).
+A watch started from ssh or mosh therefore moves nothing, and a cached answer
+never leads to a move. Baseline snapshots, stdin refreshes, other watch modes
+and human output do not move.
+
+The complete snapshot of a tick that decided about a file carries
+`claude_plaintext_moves`, one entry per file. Each entry has `path`, an absolute
+path, and `outcome`. `preservation_id` names the record that holds a copy, and
+`accounts` lists registered account names, when they apply.
+
+| `outcome` | Meaning |
+|---|---|
+| `moved` | the file is gone; `kae preservation restore <preservation_id>` puts it back |
+| `kept_newer` | the file holds a login of `accounts` newer than kae's snapshot and stays |
+| `changed` | the file changed during the move and stays; the record keeps the copy kae read |
+| `renewing` | Claude started renewing the file during the move; it stays; the record keeps the copy kae read |
+| `failed` | kae could not move the file; it stays |
+| `leftover_kept` | `path` is a renamed file an interrupted move left whose bytes do not match its record |
+
+A file that a condition left in place, such as one still in use, has no entry.
+`kept_newer` repeats while kae remembers that decision
+([DATA-MODEL.md](DATA-MODEL.md) § State, `claude_plaintext_kept`). The move
+needs no ordinary-observation consent
+([SECURITY.md](SECURITY.md) § Unattended Keychain reads).
 
 ### Conditional forecasts
 

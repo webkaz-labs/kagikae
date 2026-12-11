@@ -142,6 +142,13 @@ repeat the consented silent read if the receipt is unavailable.
 The ordinary observation triggers a manual re-login reminder without a
 provider exchange or a Keychain write.
 
+The quota watch's move of a plaintext Claude credential
+([CLI.md](CLI.md) § Watch plaintext moves) is not an ordinary observation and
+needs no such consent. Like a launch, it confirms the default item from its
+attributes alone (`security find-generic-password` without `-w`) and reads
+no item's secret. The secrets it reads are kae's own snapshot payloads in the
+configured backend, which every quota watch reads for its requests.
+
 The consented status read can also run the registered executable's official
 `auth status` for the ordinary default store. The bounded child output
 contributes only the estimate on a matching first-party configuration and

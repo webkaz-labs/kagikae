@@ -151,8 +151,10 @@ app checks local records shortly. Hover over the icon to see the target,
 values by window and reading time.
 When Claude Code has saved a plaintext login outside the Keychain, the Overview
 shows a warning above the accounts and the icon's tooltip adds the same line.
-Run `kae doctor` and follow its plaintext Claude credential steps; the app does
-not move or delete the file.
+Once no Claude uses the file, the app's quota watch has kae move it into a
+preservation record, and the Overview says so with the `kae preservation restore`
+command that puts it back. To act sooner, run `kae doctor` and follow its
+plaintext Claude credential steps.
 These settings persist across restarts.
 
 The All filter shows the registered account count. Scroll the Overview to see

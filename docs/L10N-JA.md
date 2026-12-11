@@ -69,6 +69,7 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | capture back | 取り込み直し | 決定 | `kae relogin` が再ログイン後に行う harvest 1 回。harvest（退避）の同義語ではないので訳語を分ける |
 | preservation record | 保全記録 | 確定 | コマンド `kae preservation restore <id>` は訳さない |
 | backup | バックアップ | 確定 | 保全記録とは別の復元経路。混ぜない |
+| plaintext fallback (Claude) | 平文の認証ファイル | 提案 | Claude Code がキーチェーンを使えないときに書く `.credentials.json`。Native の短い行では「平文の Claude のログイン」 |
 | restore / rollback | 復元 / `kae rollback` | 確定 | rollback はコマンド名なので訳さない。「復旧」は障害対応の見出し語（「認証の復旧」）として復元と区別する |
 | tombstone | 失効マーカー | 決定 | ツール自身が、自分のログインが失効したと記録するために上書きした認証情報 |
 | identity cache | ログイン中アカウントの記録 | 決定 | credential ではなく account の証拠であることが読める。短縮は「アカウント記録」 |

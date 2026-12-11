@@ -28,6 +28,9 @@ type lsReport struct {
 	Profiles        []profileStatus        `json:"profiles"`
 	GlobalIsolated  []globalIsolatedStatus `json:"global_isolated"`
 	GlobalSelection []globalSelection      `json:"global_selection"`
+	// ClaudePlaintextFallback is set by `kae ls account --json` alone
+	// (claudeKeychainOnlyFallbacks).
+	ClaudePlaintextFallback *[]string `json:"claude_plaintext_fallback,omitempty"`
 }
 
 func finishClaudeLoginObservations(items []accountItem, now time.Time, timing bool) {

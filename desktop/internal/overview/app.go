@@ -61,6 +61,7 @@ type App struct {
 	sharedClaudeUsage    *Reading
 	sharedClaudeOpen     bool
 	isolatedSelections   map[string]string
+	claudePlaintext      []string
 	collectionWarning    bool
 	collectionCancel     context.CancelFunc
 	collectionDone       chan struct{}
@@ -437,6 +438,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 		var err error
 		var sharedClaudeUsage *Reading
 		var isolatedSelections map[string]string
+		var claudePlaintext []string
 		partial := false
 		if live && reader != nil {
 			read := reader.accounts
@@ -447,6 +449,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 			rows, err, partial = result.accounts, readErr, result.partial
 			sharedClaudeUsage = result.sharedClaudeUsage
 			isolatedSelections = result.isolatedSelections
+			claudePlaintext = result.claudePlaintext
 		} else {
 			rows, err = source(ctx)
 		}
@@ -488,6 +491,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 					a.focusProjectRead()
 				}
 				a.reconcile()
+				a.setClaudePlaintext(claudePlaintext)
 			}
 			cancel()
 		})

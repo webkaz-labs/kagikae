@@ -31,6 +31,9 @@ type quotaSnapshot struct {
 	GlobalIsolated    *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
 	GlobalSelection   *[]globalSelection      `json:"global_selection,omitempty"`
 	LaunchCandidates  *quotaLaunchCandidates  `json:"launch_candidates,omitempty"`
+	// ClaudePlaintextFallback is set by quotaInventory for every snapshot
+	// (claudeKeychainOnlyFallbacks).
+	ClaudePlaintextFallback *[]string `json:"claude_plaintext_fallback,omitempty"`
 
 	cacheUnreadable      bool
 	clockReversed        bool
@@ -1311,6 +1314,14 @@ func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapsho
 	if err != nil {
 		return report, nil, nil, l10n.Errorf("cannot read quota accounts")
 	}
+	var claudeNames []string
+	for _, acc := range captured {
+		if acc.Tool == constants.ToolClaude {
+			claudeNames = append(claudeNames, acc.Name)
+		}
+	}
+	plaintext := app.claudeKeychainOnlyFallbacks(claudeNames)
+	report.ClaudePlaintextFallback = &plaintext
 	st, err := app.loadState()
 	report.SelectionState = constants.QuotaSelectionUnknown
 	if err == nil {

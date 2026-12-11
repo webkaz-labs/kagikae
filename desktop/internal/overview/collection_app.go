@@ -214,6 +214,13 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	a.failed = false
 	read.watchAuthIncomplete = incompleteAuth
 	a.reconcile()
+	// The paths describe files now, not the inventory, so a conflicting
+	// inventory does not hold them back.
+	var plaintext []string
+	if snapshot.ClaudePlaintext != nil {
+		plaintext = *snapshot.ClaudePlaintext
+	}
+	a.setClaudePlaintext(plaintext)
 	if confirmInventory {
 		a.requestWatchInventoryConfirmation()
 	}

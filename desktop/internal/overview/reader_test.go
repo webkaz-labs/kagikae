@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -121,6 +122,72 @@ func TestAccountListingIgnoresInvalidGlobalSelection(t *testing.T) {
 				t.Fatal("empty inventory lost the known or unknown selection state", err)
 			}
 		})
+	}
+}
+
+// The listing and the watch both report claude_plaintext_fallback; the latest
+// report replaces the paths, and only a valid, non-empty list warns.
+func TestClaudePlaintextFallbackWarning(t *testing.T) {
+	const path = "/fixture-home/.claude/.credentials.json"
+	for _, test := range []struct {
+		name, field string
+		want        []string
+		invalid     bool
+	}{
+		{"absent from an older CLI", "", nil, false},
+		{"no plaintext file", "[]", nil, false},
+		{"plaintext file", `["` + path + `"]`, []string{path}, false},
+		{"relative path", `[".claude/.credentials.json"]`, nil, true},
+		{"another file name", `["/fixture-home/.claude/settings.json"]`, nil, true},
+		{"duplicate path", `["` + path + `","` + path + `"]`, nil, true},
+	} {
+		for _, ingress := range []string{"listing", "watch"} {
+			t.Run(test.name+"/"+ingress, func(t *testing.T) {
+				a := testApp()
+				a.live = true
+				a.claudePlaintext = []string{"/fixture-home/stale/.credentials.json"}
+				field := ""
+				if test.field != "" {
+					field = `,"claude_plaintext_fallback":` + test.field
+				}
+				if ingress == "watch" {
+					snapshot, err := decodeQuota(cliJSON(t, []byte(`{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-16T09:00:00Z","global_isolated":[],"selection_state":"known","accounts":[]`+field+"}")))
+					if test.invalid {
+						if err == nil {
+							t.Fatal("the strict watch decoder accepted an invalid path list")
+						}
+						return
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					a.applyQuota(snapshot)
+				} else {
+					// The listing drops an invalid list like other optional evidence.
+					result, err := decodeAccountInventory([]byte(`{"schema_version":1,"accounts":[]` + field + "}"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					a.applyAccountInventory(result, testNow)
+				}
+				if !slices.Equal(a.claudePlaintext, test.want) {
+					t.Fatalf("paths = %q, want %q", a.claudePlaintext, test.want)
+				}
+				label := a.text("claudePlaintextFallback")
+				if got := a.ClaudePlaintextNotice(); (got == label) != (len(test.want) != 0) || got != "" && got != label {
+					t.Fatalf("menu bar notice = %q", got)
+				}
+				view := ui.NewTester(a.View, 450, 620)
+				info, shown := view.AccessByRole(ui.RoleStatus, label)
+				if shown != (len(test.want) != 0) || shown && (!strings.Contains(info.Description, path) || !strings.Contains(info.Description, "kae doctor")) {
+					t.Fatalf("overview warning shown=%t: %+v", shown, info)
+				}
+				a.live = false
+				if a.ClaudePlaintextNotice() != "" {
+					t.Fatal("a disconnected overview kept the warning")
+				}
+			})
+		}
 	}
 }
 

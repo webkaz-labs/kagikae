@@ -24,6 +24,7 @@ type accountResult struct {
 	partial            bool
 	sharedClaudeUsage  *Reading
 	isolatedSelections map[string]string
+	claudePlaintext    []string
 }
 type (
 	managementScope  struct{ Account, Tool, Project string }

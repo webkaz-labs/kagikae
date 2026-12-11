@@ -46,6 +46,7 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 		Isolated  json.RawMessage    `json:"global_isolated"`
 		Selection *[]globalSelection `json:"global_selection"`
 		Shared    json.RawMessage    `json:"shared_claude_usage"`
+		Plaintext *[]string          `json:"claude_plaintext_fallback"`
 	}
 	if len(raw) > 1<<20 || json.Unmarshal(raw, &report) != nil || report.Schema != 1 || report.Accounts == nil {
 		return accountResult{}, errRead
@@ -117,6 +118,10 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 		}
 	}
 	result := accountResult{accounts: report.Accounts, isolatedSelections: isolated}
+	// An invalid list is dropped like other optional evidence: it shows no warning.
+	if report.Plaintext != nil && validClaudePlaintext(*report.Plaintext) {
+		result.claudePlaintext = *report.Plaintext
+	}
 	if len(report.Shared) != 0 {
 		var reading Reading
 		var fields quotaPercentages

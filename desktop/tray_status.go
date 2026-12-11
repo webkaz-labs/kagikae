@@ -49,13 +49,11 @@ func (s *desktopTrayStatus) update() {
 			s.icon = icon
 		}
 	}
-	tip := s.defaultTip
-	if quota.Description != "" {
-		tip += "\n" + quota.Description
-	}
+	waiting := ""
 	if s.waiting {
-		tip += "\n" + s.waitingTip
+		waiting = s.waitingTip
 	}
+	tip := trayTooltip(s.defaultTip, s.app.ClaudePlaintextNotice(), quota.Description, waiting)
 	if tip != s.lastTooltip {
 		s.tray.SetToolTip(tip)
 		s.lastTooltip = tip
@@ -65,6 +63,18 @@ func (s *desktopTrayStatus) update() {
 		next = readAt
 	}
 	s.updateDeadline(next)
+}
+
+// trayTooltip is the app line followed by each non-empty status line: the
+// plaintext Claude login warning, the quota description and the wait notice.
+func trayTooltip(app string, lines ...string) string {
+	tip := app
+	for _, line := range lines {
+		if line != "" {
+			tip += "\n" + line
+		}
+	}
+	return tip
 }
 
 type trayQuotaRead struct {

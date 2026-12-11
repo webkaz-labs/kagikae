@@ -155,6 +155,7 @@ type quotaSnapshot struct {
 	SelectionState    string               `json:"selection_state"`
 	Isolated          *[]isolatedSelection `json:"global_isolated,omitempty"`
 	Selection         *[]globalSelection   `json:"global_selection,omitempty"`
+	ClaudePlaintext   *[]string            `json:"claude_plaintext_fallback,omitempty"`
 }
 
 func (v quotaSnapshot) selections() (map[string]cliSelection, bool) {
@@ -278,6 +279,9 @@ func decodeQuota(raw []byte) (quotaSnapshot, error) {
 		if indexIsolatedSelections(*v.Isolated) == nil {
 			return quotaSnapshot{}, errRead
 		}
+	}
+	if v.ClaudePlaintext != nil && !validClaudePlaintext(*v.ClaudePlaintext) {
+		return quotaSnapshot{}, errRead
 	}
 	if _, ok := v.selections(); !ok || v.Selection != nil && v.SelectionState != "known" {
 		return quotaSnapshot{}, errRead

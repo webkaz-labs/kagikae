@@ -26,7 +26,20 @@ import (
 // An unavailable backend (be nil or beErr set), or one that fails a read, leaves
 // the file unattributed. kae does not remove the file.
 func (app *App) claudePlaintextFallbackChecks(ctx context.Context, be secret.Backend, beErr error, toolFilter string) []adapter.Check {
-	if toolFilter != "" && toolFilter != constants.ToolClaude || !slices.Contains(app.enabledTools(), constants.ToolClaude) {
+	if toolFilter != "" && toolFilter != constants.ToolClaude {
+		return nil
+	}
+	accounts, listErr := account.List(app.Paths.AccountsDir())
+	var claudeAccounts []account.Account
+	var names []string
+	for _, acc := range accounts {
+		if acc.Tool == constants.ToolClaude {
+			claudeAccounts = append(claudeAccounts, acc)
+			names = append(names, acc.Name)
+		}
+	}
+	paths := app.claudeKeychainOnlyFallbacks(names)
+	if len(paths) == 0 {
 		return nil
 	}
 	if beErr != nil {
@@ -38,23 +51,8 @@ func (app *App) claudePlaintextFallbackChecks(ctx context.Context, be secret.Bac
 		ctx = secret.WithReadAttemptCache(ctx)
 		be = secret.Cached(be)
 	}
-	accounts, listErr := account.List(app.Paths.AccountsDir())
-	var claudeAccounts []account.Account
-	stores := []string{""}
-	for _, acc := range accounts {
-		if acc.Tool == constants.ToolClaude {
-			claudeAccounts = append(claudeAccounts, acc)
-			stores = append(stores, app.Paths.CredStoreDir(constants.ToolClaude, acc.Name))
-		}
-	}
-	checks := []adapter.Check{}
-	seen := map[string]bool{}
-	for _, store := range stores {
-		path, present := claude.PlaintextFallback(claudeCredentialStoreEnv(app.Env, store))
-		if !present || seen[path] || !claudeKeychainOnlyStore(app.Paths, app.Env.Home, path) {
-			continue
-		}
-		seen[path] = true
+	checks := make([]adapter.Check, 0, len(paths))
+	for _, path := range paths {
 		tail := l10n.Msgf("kae cannot attribute it to an account")
 		if fileAccount, attributed := claude.ReadPlaintextAttribution(path); attributed && listErr == nil {
 			if matches, complete := claudeAccountsOwning(ctx, be, claudeAccounts, fileAccount); len(matches) > 0 {
@@ -70,6 +68,29 @@ func (app *App) claudePlaintextFallbackChecks(ctx context.Context, be secret.Bac
 		})
 	}
 	return checks
+}
+
+// claudeKeychainOnlyFallbacks is the path of each plaintext Claude credential
+// in a store kae keeps in the Keychain alone — the real home's ~/.claude, then
+// the credential store of each named Claude account — found by an lstat alone
+// and never read (docs/CLI.md § kae ls Semantics). It is empty, never nil, when
+// Claude is not an enabled tool or no such file exists.
+func (app *App) claudeKeychainOnlyFallbacks(claudeAccounts []string) []string {
+	paths := []string{}
+	if !slices.Contains(app.enabledTools(), constants.ToolClaude) {
+		return paths
+	}
+	stores := []string{""}
+	for _, name := range claudeAccounts {
+		stores = append(stores, app.Paths.CredStoreDir(constants.ToolClaude, name))
+	}
+	for _, store := range stores {
+		path, present := claude.PlaintextFallback(claudeCredentialStoreEnv(app.Env, store))
+		if present && !slices.Contains(paths, path) && claudeKeychainOnlyStore(app.Paths, app.Env.Home, path) {
+			paths = append(paths, path)
+		}
+	}
+	return paths
 }
 
 // claudeCredentialStoreEnv is env with Claude's credential base dir set to store

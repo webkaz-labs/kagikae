@@ -676,6 +676,8 @@ var messages = map[string][2]string{
 	"reloginAdvanced":                 {"Advanced options in Management", "管理画面で詳細を開く"},
 	"closeReloginPanel":               {"Close re-login panel", "再ログイン画面を閉じる"},
 	"reloginInlineScope":              {"Shared login for this account", "このアカウントの共有ログイン"},
+	"claudePlaintextFallback":         {"Plaintext Claude login found. Check kae doctor.", "平文の Claude のログインがあります。kae doctor を確認してください。"},
+	"claudePlaintextFallbackHelp":     {"Claude Code saved a login outside the Keychain:\n%s\nkae doctor shows whose login it is and how to move the file into a private directory. This app does not read, move or delete it.", "Claude Code がキーチェーンの外にログインを保存しました:\n%s\nkae doctor で誰のログインかと、ファイルを非公開のディレクトリへ移す手順を確認してください。このアプリはファイルの読み取り、移動、削除をしません。"},
 	"reloginRequestRejected":          {"The usage request rejected this account’s sign-in.", "このアカウントの利用枠取得で認証が拒否されました"},
 	"reloginBrowserClaudeReady":       {"Claude shared-config login", "Claudeの共有実行用認証"},
 	"reloginBrowserClaudeInUse":       {"Claude shared-config login · in use", "Claudeの共有実行用認証・使用中"},

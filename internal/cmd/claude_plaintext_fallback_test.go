@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -304,6 +306,71 @@ func TestDoctorPlaintextFallbackLeavesTheVerdict(t *testing.T) {
 		if strings.Contains(out, secretValue) {
 			t.Errorf("doctor JSON leaked %q", secretValue)
 		}
+	}
+}
+
+// The account listing and every watch snapshot carry the paths of the doctor's
+// plaintext_fallback files, found by lstat alone: nothing read from a file
+// reaches either JSON report.
+func TestClaudePlaintextFallbackPathsInListingAndWatch(t *testing.T) {
+	app := plaintextFallbackApp(t, nil)
+	home := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+	side := filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, "side"), ".credentials.json")
+	external := filepath.Join(app.Env.Home, "external-store", ".credentials.json")
+	fake := &runnertest.Fake{Stderr: "security: The specified item could not be found in the keychain.\n", Code: 44}
+	for _, tc := range []struct {
+		name  string
+		files []string
+		goos  string
+		want  []string
+	}{
+		{name: "no plaintext file", want: []string{}},
+		{name: "real home first, then an account store", files: []string{side, home, external}, want: []string{home, side}},
+		{name: "off macOS the file is the primary store", files: []string{home}, goos: "linux", want: []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, path := range []string{home, side, external} {
+				removeIfPresent(t, path)
+			}
+			for _, path := range tc.files {
+				writeFile(t, path, plaintextClaudeCredential("zeta-uuid", "org-9"))
+			}
+			app.Env.GOOS = "darwin"
+			if tc.goos != "" {
+				app.Env.GOOS = tc.goos
+			}
+			var listing string
+			var snapshot quotaSnapshot
+			runner.With(fake, func() {
+				var code int
+				code, listing = captureStdout(t, func() int {
+					return runLsAccountWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, true)
+				})
+				mustExit(t, constants.ExitOK, code, listing)
+				var err error
+				if snapshot, err = app.localQuotaSnapshot(t.Context(), &sharedUsageOwners{}); err != nil {
+					t.Fatal(err)
+				}
+			})
+			var report struct {
+				Paths *[]string `json:"claude_plaintext_fallback"`
+			}
+			if err := json.Unmarshal([]byte(listing), &report); err != nil || report.Paths == nil || !slices.Equal(*report.Paths, tc.want) {
+				t.Fatalf("listing paths = %v (%v), want %q", report.Paths, err, tc.want)
+			}
+			if got := snapshot.ClaudePlaintextFallback; got == nil || !slices.Equal(*got, tc.want) {
+				t.Fatalf("watch snapshot paths = %v, want %q", got, tc.want)
+			}
+			encoded, err := json.Marshal(snapshot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, secretValue := range []string{plaintextAccessCanary, plaintextRefreshCanary, "zeta-uuid", "org-9"} {
+				if strings.Contains(listing, secretValue) || strings.Contains(string(encoded), secretValue) {
+					t.Errorf("a report leaked %q", secretValue)
+				}
+			}
+		})
 	}
 }
 

@@ -232,6 +232,21 @@ func currentWindows(a Account, now time.Time) []Window {
 	return out
 }
 
+// earlyReset returns the stale provider reading and the unconfirmed value of
+// an unconfirmed early reset when both are usable at now (CLI.md § Claude
+// statusline input).
+func (c windowConflict) earlyReset(now time.Time) (stale, unconfirmed Window, ok bool) {
+	s, u := c.StaleReading, c.Unconfirmed
+	if c.Reason != "early_reset_unconfirmed" || s == nil || u == nil || s.UsedPercent == nil || u.UsedPercent == nil ||
+		!c.ResetsAt.After(now) || !s.ResetsAt.After(now) || !s.ResetsAt.Before(c.ResetsAt) ||
+		s.ObservedAt.IsZero() || s.ObservedAt.After(now) || u.ObservedAt.IsZero() || u.ObservedAt.After(now) {
+		return Window{}, Window{}, false
+	}
+	stale = Window{ID: c.ID, Used: *s.UsedPercent, ResetsAt: s.ResetsAt}
+	unconfirmed = Window{ID: c.ID, Used: *u.UsedPercent, ResetsAt: c.ResetsAt}
+	return stale, unconfirmed, validQuotaWindow(stale) && validQuotaWindow(unconfirmed)
+}
+
 func (r *Reading) conflictReset(id string) time.Time {
 	return r.windowConflict(id).ResetsAt
 }

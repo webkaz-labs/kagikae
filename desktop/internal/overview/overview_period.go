@@ -83,7 +83,11 @@ func (a *App) overviewPeriod(row Account, w Window, present, old bool, now time.
 		if conflict := row.Usage.windowConflict(w.ID); conflict.ResetsAt.After(now) {
 			deadline = conflict.ResetsAt
 			p.description = a.statuslineConflictHint(row, w.ID, now)
-			if previous := a.lastStatuslineReading(row, conflict, now, false); previous != "" {
+			if stale, _, ok := conflict.earlyReset(now); ok {
+				// The stale provider reading keeps the period's place until a
+				// provider reading confirms or rejects the early reset.
+				deadline, p.value = stale.ResetsAt, a.text("earlyResetStale")+" "+usagePercent(stale.Used)
+			} else if previous := a.lastStatuslineReading(row, conflict, now, false); previous != "" {
 				p.value = previous
 			}
 		}

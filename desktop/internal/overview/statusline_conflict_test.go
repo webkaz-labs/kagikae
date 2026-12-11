@@ -387,6 +387,23 @@ func TestEarlyResetConflictKeepsTheOverviewReadable(t *testing.T) {
 	if err != nil || len(snapshot.Accounts) != 1 {
 		t.Fatalf("watch snapshot: %+v %v", snapshot, err)
 	}
+	// Decision B: the stale provider reading keeps the period's place, and the
+	// unconfirmed value and its reason are in the details.
+	a := testApp()
+	a.Japanese, a.live, a.managementCLI = true, true, true
+	a.Accounts = nil
+	a.menuBarQuotaPrefs = &MenuBarQuotaPreferences{}
+	a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "claude", Account: "main"}
+	a.applyQuota(snapshot)
+	tt := ui.NewTesterWith(a.View, 360, 620, ui.TesterOptions{Now: testNow})
+	const unconfirmed = "リセットされた可能性 0%（未確認: 提供元の新しい値を未取得）"
+	if hint := a.statuslineConflictHint(a.Accounts[0], "five_hour", testNow); !tt.HasText("古い値 89%") ||
+		!strings.Contains(hint, "古い値 89%") || !strings.Contains(hint, unconfirmed) {
+		t.Fatalf("decision B display: texts=%v hint=%q", tt.Texts(), hint)
+	}
+	if status := a.MenuBarQuota(); status.Periods[0].Known || !strings.Contains(status.Description, "リセットされた可能性") {
+		t.Fatalf("menu bar: %+v", status)
+	}
 	if _, err := decodeAccountInventory(cliJSON(t, raw)); err != nil {
 		t.Fatalf("inventory: %v", err)
 	}

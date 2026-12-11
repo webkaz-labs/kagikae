@@ -389,11 +389,28 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 
 func (a *App) statuslineConflictHint(row Account, id string, now time.Time) string {
 	conflict := row.Usage.windowConflict(id)
+	if hint := a.earlyResetHint(conflict, now); hint != "" {
+		return hint
+	}
 	hint := a.text("statuslineConflictHint") + " · " + a.recordedResetDescription(conflict.ResetsAt)
 	if previous := a.lastStatuslineReading(row, conflict, now, true); previous != "" {
 		hint += " · " + previous
 	}
 	return hint
+}
+
+// earlyResetHint describes an unconfirmed early reset: the stale provider
+// reading with its observation and reset times, then the unconfirmed value and
+// why it is unconfirmed (PRODUCT.md § Early provider resets).
+func (a *App) earlyResetHint(conflict windowConflict, now time.Time) string {
+	stale, unconfirmed, ok := conflict.earlyReset(now)
+	if !ok {
+		return ""
+	}
+	return a.text("earlyResetStale") + " " + usagePercent(stale.Used) + " · " + a.text("observed") + " " +
+		a.fullResetTime(conflict.StaleReading.ObservedAt) + " · " + a.recordedResetDescription(stale.ResetsAt) + "\n" +
+		fmt.Sprintf(a.text("earlyResetUnconfirmed"), usagePercent(unconfirmed.Used)) + " · " + a.text("observed") + " " +
+		a.fullResetTime(conflict.Unconfirmed.ObservedAt)
 }
 
 func (a *App) lastStatuslineReading(row Account, conflict windowConflict, now time.Time, includeObservedAt bool) string {

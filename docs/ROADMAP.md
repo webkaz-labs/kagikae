@@ -746,13 +746,11 @@ accepted and does not block this entry.
 
 The target behavior is [PRODUCT.md § Early provider resets](PRODUCT.md#early-provider-resets).
 The CLI implements it for Claude listings, watches, picks, forecasts and the
-account period history; Native reads an interrupted previous period. This
-entry is done when Native shows `early_reset_unconfirmed` entries as decided
-and Codex readings follow the same rules. Open:
+account period history, and Native shows unconfirmed early resets as decided
+and reads an interrupted previous period. This entry is done when the open
+items below are closed. Open:
 
-- Native accepts `early_reset_unconfirmed` entries and keeps the window out
-  of the current meters, but does not yet show the stale and unconfirmed
-  values as decided.
+- Accept the Native display on the real machine.
 - A statusline-only account, with no provider reading of the capture, has no
   reading to compare a later reset with, so its early reset is shown as
   current.

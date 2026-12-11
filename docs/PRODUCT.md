@@ -359,10 +359,12 @@ is the safe direction.
   the reset tolerance from a still-open window of the account's own verified
   provider response for the same capture. While such a window is open, the
   statusline cannot indicate an early reset, and the next provider reading
-  confirms one. The unconfirmed state below therefore arises only for an R′
-  compared with an open provider reading of the capture that is not verified.
-  Without any provider reading of the capture there is nothing to compare, and
-  the record is shown as current
+  confirms one. For a statusline record, the unconfirmed state below therefore
+  arises only for an R′ compared with an open provider reading of the capture
+  that is not verified; other local records, such as a Claude configuration
+  directory's, can also be unconfirmed beside a verified one. Without any
+  provider reading of the capture there is nothing to compare, and the record
+  is shown as current
   ([ROADMAP](ROADMAP.md#early-provider-resets-and-reset-tickets)).
 - A provider response made with the registration's own login confirms R′: the
   Claude managed SDK or saved-login request, or the Codex App Server or

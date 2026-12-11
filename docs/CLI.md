@@ -5147,9 +5147,10 @@ After the record has moved to a later reset, a callback for a still-open
 reset more than one second earlier makes that window ambiguous in the same
 way, whatever its value, and cannot restore the earlier period. A verified
 provider receipt of that earlier, still-open period that is newer than the
-record, like one of the later reset, also releases the conflict; without one,
-the conflict lasts until the later reset passes or a still later reset arrives. A correction to a later
-reset follows the early-reset rules below.
+record, or any verified receipt of the later reset, also releases the conflict;
+without one, the conflict lasts until the later reset passes or a still later
+reset arrives.
+A correction to a later reset follows the early-reset rules below.
 Cached account JSON and watch JSON
 can include `usage.window_conflicts` with the window `id`,
 `reason: "statusline_conflict"`, and `resets_at`, including when `usage.windows`

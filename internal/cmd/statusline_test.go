@@ -433,10 +433,10 @@ func TestClaudeStatuslineRefusesWindowsThatContradictTheProvider(t *testing.T) {
 	sevenDay := func(used float64, reset string) usagelimit.Window {
 		return usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: used, ResetsAt: at(reset)}
 	}
-	saveUsageCache(p.UsageCacheFile(), usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{
-		receipt("side", "2026-12-11T04:22:28Z", fiveHour(0, "2026-12-11T06:19:59Z"), sevenDay(33, "2026-12-14T12:59:59Z")),
-		receipt("main", "2026-12-11T04:22:24Z", fiveHour(75, "2026-12-11T06:29:59Z"), sevenDay(13, "2026-12-18T01:59:59Z")),
-	}})
+	sideReceipt := receipt("side", "2026-12-11T04:22:28Z", fiveHour(0, "2026-12-11T06:19:59Z"), sevenDay(33, "2026-12-14T12:59:59Z"))
+	mainReceipt := receipt("main", "2026-12-11T04:22:24Z", fiveHour(75, "2026-12-11T06:29:59Z"), sevenDay(13, "2026-12-18T01:59:59Z"))
+	unverifiedSide := sideReceipt
+	unverifiedSide.ClaudeCaptureVerified = false
 	callback := func(windows ...string) []byte {
 		return fmt.Appendf(nil, `{"session_id":"7d3c9a52-0b7e-4c41-9a51-2f1d0e6c8b11","rate_limits":{%s}}`, strings.Join(windows, ","))
 	}
@@ -447,17 +447,21 @@ func TestClaudeStatuslineRefusesWindowsThatContradictTheProvider(t *testing.T) {
 	now := at("2026-12-11T04:22:30Z")
 	for _, tc := range []struct {
 		name, account string
+		side          usageEntry
 		input         []byte
 		now           time.Time
 		recorded      bool
 	}{
-		{"main callback on side", "side", mainCallback, now, false},
-		{"main weekly window alone on side", "side", callback(window("seven_day", 0, "2026-12-18T02:00:00Z")), now, false},
-		{"main callback on main", "main", mainCallback, now, true},
-		{"side callback on side", "side", callback(window("five_hour", 0, "2026-12-11T06:20:00Z"), window("seven_day", 33, "2026-12-14T13:00:00Z")), now, true},
-		{"side callback after its five-hour reset", "side", callback(window("five_hour", 2, "2026-12-11T11:20:00Z")), at("2026-12-11T06:20:30Z"), true},
+		{"main callback on side", "side", sideReceipt, mainCallback, now, false},
+		{"main weekly window alone on side", "side", sideReceipt, callback(window("seven_day", 0, "2026-12-18T02:00:00Z")), now, false},
+		{"main callback on main", "main", sideReceipt, mainCallback, now, true},
+		{"side callback on side", "side", sideReceipt, callback(window("five_hour", 0, "2026-12-11T06:20:00Z"), window("seven_day", 33, "2026-12-14T13:00:00Z")), now, true},
+		{"side callback after its five-hour reset", "side", sideReceipt, callback(window("five_hour", 2, "2026-12-11T11:20:00Z")), at("2026-12-11T06:20:30Z"), true},
+		{"main callback on side with an unverified provider entry", "side", unverifiedSide, mainCallback, now, true},
+		{"callback without reset times on side", "side", sideReceipt, callback(`"five_hour":{"used_percentage":1}`, `"seven_day":{"used_percentage":0}`), now, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			saveUsageCache(p.UsageCacheFile(), usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{tc.side, mainReceipt}})
 			isolated := p.GlobalIsolatedHomeDir("claude", tc.account)
 			writeFile(t, filepath.Join(isolated, ".claude.json"), fmt.Sprintf(`{"oauthAccount":%s}`, identities[tc.account]))
 			values := map[string]string{"CLAUDE_CONFIG_DIR": isolated, "CLAUDE_SECURESTORAGE_CONFIG_DIR": p.CredStoreDir("claude", tc.account)}

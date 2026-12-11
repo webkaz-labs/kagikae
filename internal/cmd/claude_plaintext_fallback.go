@@ -18,8 +18,9 @@ import (
 // claudePlaintextFallbackChecks reports each plaintext Claude credential in a
 // store kae keeps in the Keychain alone — the real home's ~/.claude and every
 // registered account's credential store, wherever doctor runs — on macOS under
-// the Keychain driver (docs/CLI.md § `kae doctor --json`). It stats those paths
-// and starts no process. The message carries the path and the names of the
+// the Keychain driver (docs/CLI.md § `kae doctor --json`). The existence check
+// is a stat alone and starts no process; for a file it finds, the attribution
+// reads each registered account's saved identity and credential once. The message carries the path and the names of the
 // registered accounts the file's account matches, never a token, id or email.
 // An unavailable backend (be nil or beErr set), or one that fails a read, leaves
 // the file unattributed. kae does not remove the file.

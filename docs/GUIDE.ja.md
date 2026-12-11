@@ -708,7 +708,8 @@ kae はこのファイルを自動では消しません。
 
 macOS でキーチェーンに認証を置いている場合、kae から Claude を起動するとき
 （`kae run claude` の各方式、管理ログインの起動、`kae mise shared-login` の
-エイリアスから使う `claude`）は、先にこの端末でキーチェーンを使えるかを確かめます。
+エイリアスから使う `claude`、`kae add` と `kae add --restore` と `kae relogin` のログイン）は、
+ロックやバックアップの前に、この端末でキーチェーンを使えるかを確かめます。
 使えない場合（ssh や mosh から起動したセッションなど）は起動せず、理由
 `keychain_unavailable` で終了コード 10 を返します。macOS のログインセッションの端末から
 起動し直してください。`kae statusline claude` も、平文の認証ファイルがあるときや

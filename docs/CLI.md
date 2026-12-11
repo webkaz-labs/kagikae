@@ -582,19 +582,24 @@ kae verifies both variables before using them to select a login target.
 
 **Keychain access before a Claude launch.** On macOS, when Claude's credential
 lives in the Keychain (the default driver), every kae launch of Claude — `-s`,
-`-i`, `--shared-config` including a managed login, and `--current`, which the
-`kae mise shared-login` aliases call for an ordinary `claude` — first checks
+`-i`, `--shared-config` including a managed login, `--current`, which the
+`kae mise shared-login` aliases call for an ordinary `claude`, and the login
+flows of `kae add`, `kae add --restore` and `kae relogin` — first checks
 once whether the login Keychain can be used without a dialog:
-`security show-keychain-info`, bounded to two seconds. Exit 36 ("User
+`security show-keychain-info`, bounded to one second, before any lock, backup
+or state change. Exit 36 ("User
 interaction is not allowed") means this terminal's session cannot use the
 Keychain — one started from ssh or mosh, for example — and Claude would run on
-a plaintext fallback instead ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution).
-Kae then starts nothing and exits `10` with reason `keychain_unavailable`,
-asking for a terminal in the macOS login session. Any other failure of the
-check, a timeout included, is reported on stderr and the launch proceeds: it
-does not prove the Keychain unusable. `--env` launches, the file driver and
-other platforms skip the check. The result also refreshes the cached answer the
-statusline warning reads (§ Claude statusline input).
+a plaintext fallback instead
+([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution). Kae then starts
+nothing and exits `10` with reason `keychain_unavailable`, asking for a
+terminal in the macOS login session. Any other failure of the check, a timeout
+included, is reported on stderr and the launch proceeds: it does not prove the
+Keychain unusable. Such a failure is kept for this session as long as the
+statusline's answer (§ Claude statusline input), so a launch within that time
+repeats the warning without asking again. `--env` launches, the file driver
+and other platforms skip the check. The result also refreshes the cached answer
+the statusline warning reads.
 
 Shared-config changes the home variables of the newly launched process and its
 descendants. It leaves the calling shell's login selection in place. To change
@@ -5066,14 +5071,16 @@ the settings file for the intended config directory. For example:
 ```
 
 This command reads Claude Code's JSON from stdin and prints valid 5-hour and
-7-day rate-limit windows. On macOS under the Keychain driver it appends a short
-warning when a `plaintext_fallback` file exists for the launch
-(§ `kae doctor --json`) or when this session cannot use the login Keychain.
-The file is checked by `lstat` alone. The Keychain answer is the
-`security show-keychain-info` check of § kae run Semantics, kept for 60
-seconds per macOS security session in the state directory, so a callback starts
-`security` at most once a minute; a check that fails without exit 36 adds no
-warning. The warning changes neither the exit code nor what is recorded. When the process carries a managed per-account
+7-day rate-limit windows. On macOS under the Keychain driver, including a
+driver chosen in the configuration, it appends a short warning when a
+`plaintext_fallback` file exists for the launch (§ `kae doctor --json`) or
+when this session cannot use the login Keychain. The file is checked by
+`lstat` alone. The Keychain answer is the `security show-keychain-info`
+check of § kae run Semantics, kept for 60 seconds in a state-directory file
+named after a hash of the macOS security session, so parallel sessions keep
+separate answers and a callback starts `security` at most once a minute per
+session. A check that fails without exit 36 adds no warning. The warning
+changes neither the exit code nor what is recorded. When the process carries a managed per-account
 credential path or a `kae run -s` account and its local login identity agrees,
 the command writes those windows atomically to
 `accounts/claude/<account>/usage-exact.json` under the kagikae data directory.
@@ -5808,7 +5815,9 @@ honoring the tool filter):
   default `~/.claude` and every registered Claude account's credential store,
   wherever doctor runs, a bound directory included — and not in another
   configuration directory, which may hold its login in that file on purpose. The
-  check stats those paths only and starts no process. One finding per file. The message names
+  existence check is a stat alone and starts no process; for a file it finds,
+  the attribution reads each registered account's saved identity and credential
+  once. One finding per file. The message names
   the path and says whether the file's account matches a registered Claude
   account (by name), matches none, or cannot be attributed. A match is the file's
   `accountUuid` equal to an account's recorded identity, with its

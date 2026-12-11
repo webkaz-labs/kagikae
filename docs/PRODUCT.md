@@ -350,10 +350,19 @@ is the safe direction.
   it. After R, or without an open provider reading to compare with, such a
   record is an attribution error that these rules cannot detect.
 - For a window of length L, a reading whose reset R′ is later than the open
-  period's scheduled reset R by more than the existing reset tolerance, while
-  R′ − L is before R, indicates an early reset. Reset times can be rounded, so
-  R′ − L only approximates the start of the new period; the rounding
-  tolerance is set once it is measured.
+  period's scheduled reset R by more than the reset tolerance, while R′ − L is
+  before R, indicates an early reset. Reset times can be rounded, so R′ − L only
+  approximates the start of the new period. The tolerances are the one-second
+  Claude reset tolerance until the
+  [measurements](ROADMAP.md#early-provider-resets-and-reset-tickets) set
+  others.
+- A Claude statusline record is not kept when its reset differs by more than
+  the reset tolerance from a still-open window of the account's own verified
+  provider response for the same capture. While such a window is open, the
+  statusline cannot indicate an early reset, and the next provider reading
+  confirms one. The unconfirmed state below therefore arises only for an R′
+  that arrives without such a window, for example when the provider cannot be
+  read or its reading is not verified.
 - A provider response made with the registration's own login confirms R′: the
   Claude managed SDK or saved-login request, or the Codex App Server or
   saved-login request, attributed to the current capture. The confirmed
@@ -376,22 +385,22 @@ is the safe direction.
   reading is a normal rollover.
 - A provider response for R that is newer than the unconfirmed record, or a
   provider observation of R made at or after R′ − L, rejects the unconfirmed
-  early reset. The provider reading is current again and the local value is
-  dropped. A local record of R′ newer than the rejecting provider response
-  starts the check again.
+  early reset. The provider reading stays in the window's place, and the local
+  value is dropped while that provider reading is the latest one.
+- Once a provider reading reports R′, a local reading of the earlier,
+  still-open R cannot become current: the early reset ended that period.
 - After a window's local record has moved to R′, confirmed or not, a local
   callback for an earlier, still-open reset makes that window a conflict,
   whatever its value. A callback cannot restore the earlier period. A provider
   reading that still reports the earlier, open period releases the conflict.
-  A lower percentage at the same reset keeps the existing statusline rules.
+  Without such a reading it lasts until R′ passes or a later reset arrives. A
+  lower percentage at the same reset keeps the existing statusline rules.
 - A local reading with a later reset replaces a provider reading only as a
   normal rollover: R′ − L is at or after R and the reading was observed at or
-  after R, within the rounding tolerance above, or once R has passed. A reading
-  of a period that has not started is discarded.
+  after R, within the reset tolerance, or once R has passed. A reading of a
+  period that has not started is discarded.
 - Forecasts start again from provider responses for R′. Points of the
   interrupted period never join the new series.
-- Codex relative resets move with each read, so the comparison tolerance for
-  Codex depends on that movement, which is measured first.
 
 ### Quota candidates for the next launch
 

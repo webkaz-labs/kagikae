@@ -742,8 +742,6 @@ accepted and does not block this entry.
 
 **人の要件（2026-12-11）:** Claude や Codex は、キャンペーンなどで予定より前に利用枠をリセットすることがあり、利用者が好きな時にリセットできるリセットチケットを配ることもある。kae はこれを考慮した作りにする。
 
-**人の決定（2026-12-11）:** 確かめられない早期リセットは、主の表示に提供元の値を「古い」の印で残し、未確認の値を副の枠に「リセットされた可能性（未確認）」の印で出す。予定のリセット R を過ぎたら、前の期間は終わったものとし、未確認の値を通常の切り替わりと同じに扱う。
-
 The target behavior is [PRODUCT.md § Early provider resets](PRODUCT.md#early-provider-resets).
 The CLI implements it for Claude listings, watches, picks, forecasts and the
 account period history, and Native shows unconfirmed early resets as decided
@@ -755,12 +753,8 @@ items below are closed. Open:
   reading to compare a later reset with, so its early reset is shown as
   current.
 - Codex compares no rollout or cache reading against the App Server reset.
-- The claude/side statusline record of 2026-12-11 was written by a session
-  of claude/main, whose weekly window had reset on schedule; side's provider
-  reading at 04:22:28Z still showed 33% until 2026-12-14T12:59:59Z. Correcting
-  that attribution is separate work. Its readings are the misattribution case
-  that the early-reset rules must not accept.
-- Measure before fixing tolerances: how providers round reset times, whether
+- Measure before fixing tolerances, which use the one-second Claude reset
+  tolerance until then: how providers round reset times, whether
   a window starts at first use or a fixed anchor, whether idle Claude sessions
   resend older `rate_limits` to the statusline, how soon the managed SDK
   reports the new reset, whether a reset ticket moves the reset or only

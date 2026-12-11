@@ -4219,8 +4219,9 @@ the next capture, [DATA-MODEL.md](DATA-MODEL.md) § Quota history), an entry has
 observation of the newest reset period. `previous` holds comparable sources
 from the latest earlier period of the same window and generations. Its reset
 must be at the current period's start or less than one window length earlier,
-unless an early reset interrupted it: then it is earlier than the current reset
-and every observation of it precedes the current period's first observation.
+unless, for Claude, an early reset interrupted it: then it is earlier than the
+current reset and every observation of it precedes the current period's first
+observation.
 The one-second Claude tolerance applies at the period boundaries. Each period has `resets_at`, `segments` and `truncated: true`
 when it keeps only its newest 2048 points. Each segment has `source` (the
 route that observed it, such as `managed_sdk` or `app_server`; absent when
@@ -5146,8 +5147,9 @@ After the record has moved to a later reset, a callback for a still-open
 reset more than one second earlier makes that window ambiguous in the same
 way, whatever its value, and cannot restore the earlier period. A verified
 provider receipt of that earlier, still-open period that is newer than the
-record also releases the conflict. A correction to a later reset follows the
-early-reset rules below.
+record also releases the conflict; without one, the conflict lasts until the
+later reset passes or a still later reset arrives. A correction to a later
+reset follows the early-reset rules below.
 Cached account JSON and watch JSON
 can include `usage.window_conflicts` with the window `id`,
 `reason: "statusline_conflict"`, and `resets_at`, including when `usage.windows`
@@ -5158,31 +5160,17 @@ value with a previous-reading label in the same slot. The tooltip includes
 the original observation time. Older strict readers can use the default
 `statusline_conflict` shape.
 
-A statusline window can indicate an early reset
-([PRODUCT.md](PRODUCT.md#early-provider-resets)). Let R be the still-open
-reset of the latest provider reading of the same capture, R′ the window's
-reset and L its length. The window indicates an early reset when R′ is more
-than one second after R and R′ − L is before R. It stays unconfirmed when the
-callback is newer than the provider reading and the provider reading
-predates R′ − L.
-
-An unconfirmed window leaves `usage.windows`. `usage.window_conflicts`
-carries it with `reason: "early_reset_unconfirmed"` and `resets_at` R′,
-`stale_reading` with the provider's `used_percent`, `resets_at` and UTC
-`observed_at`, and `unconfirmed_reading` with the callback's
-`used_percent` and `observed_at`. Readers that do not recognize the reason
-keep the window out of current quota. Text output shows the stale provider
-percentage and its reset, labelled as a stale reading, followed by the
-unconfirmed percentage, labelled as a possible reset without a newer provider
-reading. The entry blocks picks with its reason and supplies no forecast.
-Listings and watches request a provider reading for it within the usual
-cooldown.
-
-A provider reading that reports R′ confirms the reset. A provider reading of R
-that is newer than the callback, or made at or after R′ − L, rejects it, and
-the callback's window is dropped. Once R has passed, the statusline window is
-an ordinary reading again. A statusline window whose period starts at or after
-a still-open R has not started and is dropped.
+An early reset that stays unconfirmed
+([PRODUCT.md](PRODUCT.md#early-provider-resets)) leaves `usage.windows`.
+`usage.window_conflicts` carries it with `reason: "early_reset_unconfirmed"`,
+`resets_at` for the unconfirmed reset, `stale_reading` with the provider's
+`used_percent`, `resets_at` and UTC `observed_at`, and `unconfirmed_reading`
+with the record's `used_percent` and `observed_at`. Because the window is
+absent from `usage.windows`, a reader that ignores the reason still keeps it
+out of current quota; a reader that rejects unknown fields must accept the two
+added ones. The entry blocks picks with its reason and supplies no forecast,
+and text output shows the stale reading and the unconfirmed value with the
+labels PRODUCT.md names.
 
 When a provider response or eligible current cache entry covers only
 one window, `usage.windows` contains the provider result. The other usable

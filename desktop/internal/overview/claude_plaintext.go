@@ -26,12 +26,18 @@ func claudePlaintextPaths(field *[]string) []string {
 	}
 	seen := make(map[string]bool, len(*field))
 	for _, path := range *field {
-		if !absolutePath(path) || filepath.Base(path) != claudePlaintextFile || seen[path] {
+		if !claudePlaintextPath(path) || seen[path] {
 			return nil
 		}
 		seen[path] = true
 	}
 	return *field
+}
+
+// claudePlaintextPath reports an absolute path of the plaintext credential file,
+// the form both claude_plaintext_fallback and claude_plaintext_moves report.
+func claudePlaintextPath(path string) bool {
+	return absolutePath(path) && filepath.Base(path) == claudePlaintextFile
 }
 
 // setClaudePlaintext replaces the reported paths with the latest listing or
@@ -60,14 +66,24 @@ func (a *App) claudePlaintextWarning(c *ui.Context) {
 	if label == "" {
 		return
 	}
+	help := fmt.Sprintf(a.text("claudePlaintextFallbackHelp"), strings.Join(a.claudePlaintext, "\n"))
+	claudePlaintextRow(c, "claude-plaintext-fallback", "warning", c.Theme().Warning, label, help, nil)
+}
+
+// claudePlaintextRow is the compact status row above the account list that the
+// plaintext warning and the moved notice share; trailing adds controls after
+// the text.
+func claudePlaintextRow(c *ui.Context, key, icon string, color ui.Color, label, help string, trailing func()) {
 	t := c.Theme()
 	size := t.Rem(1)
-	help := fmt.Sprintf(a.text("claudePlaintextFallbackHelp"), strings.Join(a.claudePlaintext, "\n"))
-	ui.Row(c.Key("claude-plaintext-fallback")).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).
-		Padding(t.Space(.5), t.Space(2)).TextColor(t.Warning).
+	ui.Row(c.Key(key)).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).
+		Padding(t.Space(.5), t.Space(2)).TextColor(color).
 		Role(ui.RoleStatus).Label(label).Description(help).Tooltip(help).Children(func() {
-		ui.Icon(c, actionIcons["warning"]).Size(size, size).Shrink(0).AccessHidden(true)
+		ui.Icon(c, actionIcons[icon]).Size(size, size).Shrink(0).AccessHidden(true)
 		ui.Text(c, label).FillWidth().FontSize(t.Rem(.82))
+		if trailing != nil {
+			trailing()
+		}
 	})
 }
 
@@ -95,8 +111,7 @@ func claudePlaintextMoved(field json.RawMessage) []claudePlaintextMovedFile {
 	}
 	var moved []claudePlaintextMovedFile
 	for _, entry := range entries {
-		if entry.Outcome != "moved" || !absolutePath(entry.Path) || filepath.Base(entry.Path) != claudePlaintextFile ||
-			!preservationID.MatchString(entry.ID) ||
+		if entry.Outcome != "moved" || !claudePlaintextPath(entry.Path) || !preservationID.MatchString(entry.ID) ||
 			slices.ContainsFunc(moved, func(m claudePlaintextMovedFile) bool { return m.path == entry.Path }) {
 			continue
 		}
@@ -121,19 +136,14 @@ func (a *App) claudePlaintextMovedNotice(c *ui.Context) {
 	if len(a.claudePlaintextMovedFiles) == 0 {
 		return
 	}
-	t := c.Theme()
-	size := t.Rem(1)
 	label := a.text("claudePlaintextMoved")
 	lines := make([]string, 0, len(a.claudePlaintextMovedFiles))
 	for _, m := range a.claudePlaintextMovedFiles {
 		lines = append(lines, m.path+"\n  kae preservation restore "+m.id)
 	}
 	help := fmt.Sprintf(a.text("claudePlaintextMovedHelp"), strings.Join(lines, "\n"))
-	ui.Row(c.Key("claude-plaintext-moved")).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).
-		Padding(t.Space(.5), t.Space(2)).
-		Role(ui.RoleStatus).Label(label).Description(help).Tooltip(help).Children(func() {
-		ui.Icon(c, actionIcons["info"]).Size(size, size).Shrink(0).AccessHidden(true)
-		ui.Text(c, label).FillWidth().FontSize(t.Rem(.82))
+	t := c.Theme()
+	claudePlaintextRow(c, "claude-plaintext-moved", "info", t.Text, label, help, func() {
 		ui.Button(c.Key("claude-plaintext-moved-dismiss"), a.text("claudePlaintextMovedDismiss")).FontSize(t.Rem(.8)).
 			OnClick(func() { a.claudePlaintextMovedFiles = nil })
 	})

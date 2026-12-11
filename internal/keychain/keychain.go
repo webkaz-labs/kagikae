@@ -16,6 +16,33 @@ import (
 
 var acctRE = regexp.MustCompile(`"acct"<blob>="((?:[^"\\]|\\.)*)"`)
 
+// ErrInteractionNotAllowed matches a failed `security` call that exited 36
+// (errSecInteractionNotAllowed, "User interaction is not allowed"): the process
+// is outside the macOS login session, under ssh or mosh for example, so the login
+// Keychain cannot be used from it (docs/ADAPTERS.md § Credential storage
+// resolution). Test it with errors.Is; the error text is unchanged.
+var ErrInteractionNotAllowed = l10n.Errorf("the login Keychain does not allow user interaction")
+
+const exitInteractionNotAllowed = 36
+
+// commandError is a failed `security` call: its localized message and the exit
+// status, which only errors.Is reads.
+type commandError struct {
+	msg  *l10n.Error
+	code int
+}
+
+func (e *commandError) Error() string                              { return e.msg.Error() }
+func (e *commandError) MessageFormat() (format string, args []any) { return e.msg.MessageFormat() }
+func (e *commandError) Unwrap() error                              { return e.msg }
+func (e *commandError) Is(target error) bool {
+	return target == ErrInteractionNotAllowed && e.code == exitInteractionNotAllowed
+}
+
+func commandFailed(code int, msg *l10n.Error) error {
+	return &commandError{msg: msg, code: code}
+}
+
 // NotFoundMarker is the stable substring the security CLI prints on stderr
 // when a generic-password item does not exist. internal/secret reuses it.
 const NotFoundMarker = "could not be found"
@@ -68,7 +95,7 @@ func readItem(ctx context.Context, service, account string) (payload []byte, fou
 			}
 			return nil, false, nil
 		}
-		return nil, false, l10n.Errorf("security find-generic-password %q failed (exit %d)", service, code)
+		return nil, false, commandFailed(code, l10n.Errorf("security find-generic-password %q failed (exit %d)", service, code))
 	}
 	raw := strings.TrimRight(stdout, "\n")
 	payload = []byte(raw)
@@ -156,8 +183,8 @@ func itemExists(ctx context.Context, service, account string) (bool, error) {
 	if strings.Contains(stderr, NotFoundMarker) {
 		return false, nil
 	}
-	return false, l10n.Errorf("security find-generic-password %q (account %q) failed (exit %d)",
-		service, account, code)
+	return false, commandFailed(code, l10n.Errorf("security find-generic-password %q (account %q) failed (exit %d)",
+		service, account, code))
 }
 
 // ItemAccount returns the account attribute of the service's item.
@@ -176,7 +203,7 @@ func ItemAccount(ctx context.Context, service string) (string, bool, error) {
 			}
 			return "", false, nil
 		}
-		return "", false, l10n.Errorf("security find-generic-password %q failed (exit %d)", service, code)
+		return "", false, commandFailed(code, l10n.Errorf("security find-generic-password %q failed (exit %d)", service, code))
 	}
 	account := ""
 	if m := acctRE.FindStringSubmatch(stdout); m != nil {
@@ -202,7 +229,7 @@ func WriteItem(ctx context.Context, service, account string, payload []byte) err
 	_, stderr, code := runner.Run(ctx, "security",
 		"add-generic-password", "-U", "-s", service, "-a", account, "-w", string(payload))
 	if code != 0 {
-		return l10n.Errorf("security add-generic-password %q failed (exit %d): %s", service, code, runner.Snippet(stderr))
+		return commandFailed(code, l10n.Errorf("security add-generic-password %q failed (exit %d): %s", service, code, runner.Snippet(stderr)))
 	}
 	if c := cacheFrom(ctx); c != nil {
 		c.invalidate(service)
@@ -237,7 +264,7 @@ func deleteItem(ctx context.Context, service, account string) error {
 			}
 			return nil
 		}
-		return l10n.Errorf("security delete-generic-password %q failed (exit %d): %s", service, code, runner.Snippet(stderr))
+		return commandFailed(code, l10n.Errorf("security delete-generic-password %q failed (exit %d): %s", service, code, runner.Snippet(stderr)))
 	}
 	if c := cacheFrom(ctx); c != nil {
 		c.invalidate(service)

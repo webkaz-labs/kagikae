@@ -787,6 +787,7 @@ var jaErrors = map[string]string{
 
 	// internal/keychain: the `security` command and its exit code stay verbatim,
 	// and so does its stderr snippet.
+	"the login Keychain does not allow user interaction":              "ログインキーチェーンがユーザー操作を許可していません",
 	"security find-generic-password %q failed (exit %d)":              "security find-generic-password %q が失敗しました（終了コード %d）",
 	"security find-generic-password %q (account %q) failed (exit %d)": "security find-generic-password %q（アカウント %q）が失敗しました（終了コード %d）",
 	"invalid exact Keychain address":                                  "指定されたキーチェーン項目の特定に必要な情報が無効です",

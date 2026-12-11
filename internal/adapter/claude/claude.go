@@ -23,6 +23,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -38,6 +39,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
@@ -696,6 +698,17 @@ func (c Claude) Doctor(ctx context.Context, env adapter.Env) []adapter.Check {
 			Tool: tool, Code: constants.CheckAuthPresent,
 			Status: constants.StatusError, Message: l10n.Of(err),
 		})
+		if errors.Is(err, keychain.ErrInteractionNotAllowed) {
+			// The read failed for a reason the process, not the item, decides; a
+			// Claude started from here falls back to the plaintext file
+			// (docs/ADAPTERS.md § Credential storage resolution).
+			checks = append(checks, adapter.Check{
+				Tool: tool, Code: constants.CheckKeychainInteraction, Status: constants.StatusWarn,
+				Message: l10n.Msgf("the login Keychain refused access without user interaction (security exit 36):"+
+					" this process is outside the macOS login session, for example under ssh or mosh,"+
+					" so a Claude started from it cannot read the Keychain either and uses %s instead", credentialsPath(env)),
+			})
+		}
 	case info.AuthPresent:
 		checks = append(checks, adapter.Check{
 			Tool: tool, Code: constants.CheckAuthPresent,

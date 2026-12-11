@@ -112,7 +112,8 @@ var jaChecks = map[string]string{
 	// claude.go.
 	"CLAUDE_CONFIG_DIR is relative: claude resolves it against its own working directory, so kae writes the identity cache (and, under the file driver, the credential) where claude does not read it — set an absolute path. The keychain item is unaffected: its service name hashes the variable's raw value, not a resolved path.": "CLAUDE_CONFIG_DIR が相対パスです。claude は自身の作業ディレクトリを基準に解決するため、kae はログイン中アカウントの記録（ファイルドライバーでは認証情報も）を、claude が読まない場所に書きます。絶対パスを設定してください。キーチェーン項目は影響を受けません。サービス名は、解決後のパスではなく変数の値そのものから作られるためです。",
 	"CLAUDE_SECURESTORAGE_CONFIG_DIR is relative: claude resolves it against its own working directory, so under the file driver kae writes the credential where claude does not read it — set an absolute path. The keychain item is unaffected: its service name hashes the variable's raw value, not a resolved path.":              "CLAUDE_SECURESTORAGE_CONFIG_DIR が相対パスです。claude は自身の作業ディレクトリを基準に解決するため、ファイルドライバーでは kae が認証情報を、claude が読まない場所に書きます。絶対パスを設定してください。キーチェーン項目は影響を受けません。サービス名は、解決後のパスではなく変数の値そのものから作られるためです。",
-	"live subscription credential found":                         "現在のサブスクリプションの認証情報があります。",
+	"live subscription credential found": "現在のサブスクリプションの認証情報があります。",
+	"the login Keychain refused access without user interaction (security exit 36): this process is outside the macOS login session, for example under ssh or mosh, so a Claude started from it cannot read the Keychain either and uses %s instead": "ログインキーチェーンが、ユーザー操作なしのアクセスを拒否しました（security の終了コード 36）。このプロセスは macOS のログインセッションの外（ssh や mosh の配下など）にあるため、ここから起動した Claude もキーチェーンを読めず、代わりに %s を使います",
 	"no live subscription credential (log in with claude first)": "現在のサブスクリプションの認証情報がありません（先に claude でログインしてください）。",
 
 	// codex.go.

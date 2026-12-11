@@ -321,8 +321,9 @@ func TestClaudeEarlyResetAcrossQuotaViews(t *testing.T) {
 				if kept != *tc.carry || !kept && carried.Usage != usage {
 					t.Fatalf("carried = %v, want %v: %+v", kept, *tc.carry, carried.Usage)
 				}
+				// The carried sample is the provider's reading, not the display.
 				if kept && (len(carried.Forecasts) != 1 || !slices.ContainsFunc(carried.Usage.Windows, func(w usagelimit.Window) bool {
-					return w.ID == constants.UsageWindowFiveHour && w.UsedPercent == *tc.wantFiveHour
+					return w.ID == constants.UsageWindowFiveHour && tc.providerFiveHour != nil && w.UsedPercent == *tc.providerFiveHour
 				})) {
 					t.Fatalf("carried sample: %+v forecasts %+v", carried.Usage.Windows, carried.Forecasts)
 				}
@@ -711,7 +712,9 @@ func TestClaudeRejectedEarlyResetCarryFollowsRecordTime(t *testing.T) {
 			}
 			row := quotaAccount{Tool: constants.ToolClaude}
 			kept := prior.project(&row, view, entry, now)
-			if kept != tc.want || kept && (row.Usage.Windows[0].UsedPercent != 95 || len(row.Forecasts) != 1) {
+			if kept != tc.want || kept && (len(row.Forecasts) != 1 || !slices.ContainsFunc(row.Usage.Windows, func(w usagelimit.Window) bool {
+				return w.ID == constants.UsageWindowFiveHour && w.UsedPercent == 95
+			})) {
 				t.Fatalf("carried = %v, want %v: %+v", kept, tc.want, row.Usage)
 			}
 		})

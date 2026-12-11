@@ -149,16 +149,20 @@ func claudeStatuslinePlaintextFallback(p paths.Paths, env adapter.Env, configPat
 	if path, present := claude.PlaintextFallback(env); !present || !claudeKeychainOnlyStore(p, env.Home, path) {
 		return false
 	}
+	// Re-check with the configured driver.
+	_, present := claude.PlaintextFallback(claudeStatuslineConfigEnv(p, env, configPath))
+	return present
+}
+
+// claudeStatuslineConfigEnv applies the configured Claude driver to env. An
+// unreadable configuration leaves env as it is: it cannot show that the file
+// is the primary store.
+func claudeStatuslineConfigEnv(p paths.Paths, env adapter.Env, configPath string) adapter.Env {
 	if configPath == "" {
 		configPath = p.ConfigFile()
 	}
-	cfg, _, err := config.Load(configPath)
-	if err != nil {
-		// An unreadable configuration cannot show the file is the primary store.
-		return true
+	if cfg, _, err := config.Load(configPath); err == nil {
+		env.Getenv = claudeDriverGetenv(env.Getenv, cfg)
 	}
-	// Re-check with the configured driver.
-	env.Getenv = claudeDriverGetenv(env.Getenv, cfg)
-	_, present := claude.PlaintextFallback(env)
-	return present
+	return env
 }

@@ -2,10 +2,13 @@ package cmd
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -23,9 +26,8 @@ import (
 var checkLoginKeychain = keychain.CheckInteraction
 
 const (
-	claudeKeychainCheckTimeout = 2 * time.Second
+	claudeKeychainCheckTimeout = time.Second
 	claudeKeychainCacheTTL     = time.Minute
-	claudeKeychainCacheFile    = "claude-keychain-access.json"
 )
 
 // claudeKeychainAnswer is the answer of one Keychain check.
@@ -70,6 +72,12 @@ func (app *App) requireClaudeKeychainAccess(ctx context.Context) error {
 	if !claude.UsesKeychain(app.Env) {
 		return nil
 	}
+	if cached, ok := cachedClaudeKeychainAccess(app.Paths, app.Env, app.Now()); ok && cached == claudeKeychainUnknown {
+		// A check that just failed would most likely fail again, at the cost of
+		// its whole timeout.
+		warnf("kae could not check the login Keychain in the last minute; starting Claude anyway")
+		return nil
+	}
 	state, err := probeClaudeKeychain(ctx)
 	storeClaudeKeychainAccess(app.Paths, app.Env, state, app.Now())
 	switch state {
@@ -79,38 +87,56 @@ func (app *App) requireClaudeKeychainAccess(ctx context.Context) error {
 				" so Claude would run on a plaintext fallback instead of the selected account;"+
 				" start Claude from a terminal in the macOS login session").withReason(constants.RunReasonKeychainUnavailable)
 	case claudeKeychainUnknown:
-		warnf("kae could not check the login Keychain (%s); starting Claude anyway", l10n.Render(err))
+		home := app.Env.Home + string(os.PathSeparator)
+		warnf("kae could not check the login Keychain (%s); starting Claude anyway",
+			strings.ReplaceAll(l10n.Render(err), home, "~"+string(os.PathSeparator)))
 	}
 	return nil
 }
 
-func claudeKeychainCachePath(p paths.Paths) string {
-	return filepath.Join(p.StateDir, claudeKeychainCacheFile)
+// claudeKeychainCachePath names one file per macOS security session, so
+// parallel sessions never overwrite each other's answer.
+func claudeKeychainCachePath(p paths.Paths, session string) string {
+	sum := sha256.Sum256([]byte(session))
+	return filepath.Join(p.StateDir, "claude-keychain-access-"+hex.EncodeToString(sum[:8])+".json")
 }
 
 // storeClaudeKeychainAccess keeps the answer for the statusline. A failure
 // to save is silent: it only costs the statusline one more check.
 func storeClaudeKeychainAccess(p paths.Paths, env adapter.Env, state claudeKeychainAnswer, now time.Time) {
-	data, err := json.Marshal(claudeKeychainAccess{Session: env.Getenv("SECURITYSESSIONID"), CheckedAt: now.UTC(), State: state})
+	session := env.Getenv("SECURITYSESSIONID")
+	data, err := json.Marshal(claudeKeychainAccess{Session: session, CheckedAt: now.UTC(), State: state})
 	if err != nil || os.MkdirAll(p.StateDir, 0o700) != nil {
 		return
 	}
-	_ = patch.WriteFileAtomic(claudeKeychainCachePath(p), data, 0o600)
+	_ = patch.WriteFileAtomic(claudeKeychainCachePath(p, session), data, 0o600)
 }
 
 // claudeKeychainState answers from the cache when it is this session's and
 // younger than claudeKeychainCacheTTL, else checks once and saves the answer.
 func claudeKeychainState(ctx context.Context, p paths.Paths, env adapter.Env, now time.Time) claudeKeychainAnswer {
-	if data, err := os.ReadFile(claudeKeychainCachePath(p)); err == nil {
-		var cached claudeKeychainAccess
-		if json.Unmarshal(data, &cached) == nil && cached.State.known() && cached.Session == env.Getenv("SECURITYSESSIONID") &&
-			!now.Before(cached.CheckedAt) && now.Sub(cached.CheckedAt) < claudeKeychainCacheTTL {
-			return cached.State
-		}
+	if cached, ok := cachedClaudeKeychainAccess(p, env, now); ok {
+		return cached
 	}
 	state, _ := probeClaudeKeychain(ctx)
 	storeClaudeKeychainAccess(p, env, state, now)
 	return state
+}
+
+// cachedClaudeKeychainAccess is this session's saved answer while it is younger
+// than claudeKeychainCacheTTL; an unknown value or another session's is ignored.
+func cachedClaudeKeychainAccess(p paths.Paths, env adapter.Env, now time.Time) (claudeKeychainAnswer, bool) {
+	session := env.Getenv("SECURITYSESSIONID")
+	data, err := os.ReadFile(claudeKeychainCachePath(p, session))
+	if err != nil {
+		return "", false
+	}
+	var cached claudeKeychainAccess
+	if json.Unmarshal(data, &cached) != nil || !cached.State.known() || cached.Session != session ||
+		now.Before(cached.CheckedAt) || now.Sub(cached.CheckedAt) >= claudeKeychainCacheTTL {
+		return "", false
+	}
+	return cached.State, true
 }
 
 // withStatuslineWarning appends warning to the statusline summary.
@@ -129,7 +155,12 @@ func withStatuslineWarning(summary, warning string) string {
 // macOS under the Keychain driver: a plaintext fallback for this launch, or a
 // session without Keychain access. "" when neither applies.
 func claudeStatuslineWarning(ctx context.Context, p paths.Paths, env adapter.Env, now time.Time) string {
+	// The configuration can only move the credential to the file driver, so it
+	// is read only when the environment alone selects the Keychain.
 	if !claude.UsesKeychain(env) {
+		return ""
+	}
+	if env = claudeStatuslineConfigEnv(p, env, ""); !claude.UsesKeychain(env) {
 		return ""
 	}
 	if claudeStatuslinePlaintextFallback(p, env, "") {

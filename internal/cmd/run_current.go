@@ -23,12 +23,13 @@ func runCurrentArgs(ctx context.Context, opts commonOpts, flags runFlagValues, m
 		return finish(opts, err)
 	}
 	child := append([]string{tool}, args...)
-	if tool == constants.ToolClaude {
-		if err := app.requireClaudeKeychainAccess(ctx); err != nil {
-			return finish(opts, err)
-		}
-	}
 	if name == "" {
+		// A named launch asks in runRun; this one starts the tool directly.
+		if tool == constants.ToolClaude {
+			if err := app.requireClaudeKeychainAccess(ctx); err != nil {
+				return finish(opts, err)
+			}
+		}
 		return launchSharedConfigChild(ctx, opts, nil, nil, child)
 	}
 	opts.RunExistingLogin = true

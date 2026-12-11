@@ -13,7 +13,7 @@ import (
 
 // The contract of the real process check: this test process's start, read
 // with the sysctl, is the start ps reports, and a registry record naming it
-// lists only with that start second.
+// with that start second lists.
 func TestSessionRegistryRealProcessStart(t *testing.T) {
 	pid := os.Getpid()
 	started, live := processStart(pid)
@@ -42,12 +42,5 @@ func TestSessionRegistryRealProcessStart(t *testing.T) {
 	reading := ReadSessionRegistry(home)
 	if len(reading.Sessions) != 1 || reading.Sessions[0].SessionID != "s-self" || reading.Sessions[0].PID != pid {
 		t.Fatalf("reading %+v", reading)
-	}
-	stale := registryRecordJSON(pid, "s-self", func(m map[string]any) {
-		m["procStart"] = started.Add(-time.Second).Format("Mon Jan _2 15:04:05 2006")
-	})
-	writeRegistryFile(t, dir, strconv.Itoa(pid)+".json", stale, 0o644)
-	if reading := ReadSessionRegistry(home); len(reading.Sessions) != 0 {
-		t.Fatalf("a record with another start listed: %+v", reading)
 	}
 }

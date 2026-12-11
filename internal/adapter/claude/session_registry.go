@@ -37,6 +37,17 @@ const (
 // files are private and never opened.
 var registryRecordName = regexp.MustCompile(`^[1-9][0-9]{0,9}\.json$`)
 
+// registryRecordPID is the PID a record's file name names; false for any
+// other name.
+func registryRecordPID(name string) (int, bool) {
+	if !registryRecordName.MatchString(name) {
+		return 0, false
+	}
+	digits, _, _ := strings.Cut(name, ".")
+	pid, err := strconv.Atoi(digits)
+	return pid, err == nil
+}
+
 // RegistrySession is one running session of the registry.
 type RegistrySession struct {
 	SessionID string
@@ -90,16 +101,23 @@ func readSessionRegistry(dir string, start processStartFunc) RegistryReading {
 	}
 	// The directory order is arbitrary; read the names in a fixed order.
 	slices.SortFunc(entries, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
-	candidates := 0
+	live := 0
 	for _, entry := range entries {
-		if !registryRecordName.MatchString(entry.Name()) || !entry.Type().IsRegular() {
+		pid, ok := registryRecordPID(entry.Name())
+		if !ok || !entry.Type().IsRegular() {
 			continue
 		}
-		if candidates++; candidates > registryRecordLimit {
+		// A record outlives its process: one left by an exited process is
+		// dropped unopened and does not count toward the bound.
+		started, running := start(pid)
+		if !running {
+			continue
+		}
+		if live++; live > registryRecordLimit {
 			reading.Truncated = true
 			break
 		}
-		if session, ok := readRegistryRecord(fd, entry.Name(), start); ok {
+		if session, ok := readRegistryRecord(fd, entry.Name(), pid, started); ok {
 			reading.Sessions = append(reading.Sessions, session)
 		}
 	}
@@ -123,10 +141,10 @@ type registryRecord struct {
 	PIDDomain *string `json:"pidDomain"`
 }
 
-// readRegistryRecord is the running session of one record, false for a
-// record that is unreadable, malformed, or whose process is not the one it
-// names.
-func readRegistryRecord(dir int, name string, start processStartFunc) (RegistrySession, bool) {
+// readRegistryRecord is the running session of the record of pid, a live
+// process that started at started; false for a record that is unreadable,
+// malformed, or whose process is not the one it names.
+func readRegistryRecord(dir int, name string, pid int, started time.Time) (RegistrySession, bool) {
 	body, ok := readRegistryFile(dir, name)
 	if !ok {
 		return RegistrySession{}, false
@@ -135,7 +153,6 @@ func readRegistryRecord(dir int, name string, start processStartFunc) (RegistryS
 	if json.Unmarshal(body, &rec) != nil {
 		return RegistrySession{}, false
 	}
-	pid, _ := strconv.Atoi(strings.TrimSuffix(name, ".json"))
 	if rec.PID == nil || *rec.PID != int64(pid) || rec.SessionID == nil || !statuslineSessionID.MatchString(*rec.SessionID) ||
 		rec.StartedAt == nil || *rec.StartedAt <= 0 || *rec.StartedAt >= 1e14 || rec.ProcStart == nil ||
 		rec.PIDDomain != nil && *rec.PIDDomain != registryPIDDomain || rec.CWD != nil && !adapter.ValidSessionPath(*rec.CWD) {
@@ -145,8 +162,8 @@ func readRegistryRecord(dir int, name string, start processStartFunc) (RegistryS
 	if !ok {
 		return RegistrySession{}, false
 	}
-	// A record outlives its process, and the PID can name a later process.
-	if started, live := start(pid); !live || started.Unix() != procStart.Unix() {
+	// The PID can name a later process than the record's.
+	if started.Unix() != procStart.Unix() {
 		return RegistrySession{}, false
 	}
 	session := RegistrySession{SessionID: *rec.SessionID, PID: pid, StartedAt: time.UnixMilli(*rec.StartedAt).UTC(), Status: constants.SessionUnknown}

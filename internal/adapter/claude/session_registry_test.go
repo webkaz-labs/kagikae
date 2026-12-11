@@ -63,6 +63,8 @@ func TestReadSessionRegistry(t *testing.T) {
 		start processStartFunc
 		state string
 		ids   []string
+		// count replaces ids when only the number of sessions is fixed.
+		count int
 		trunc bool
 	}{
 		{name: "running session", setup: func(t *testing.T, dir string) {
@@ -132,19 +134,27 @@ func TestReadSessionRegistry(t *testing.T) {
 				m["status"] = "idle"
 			}), 0o644)
 		}, ids: []string{"s-dup"}},
-		{name: "too many candidates", setup: func(t *testing.T, dir string) {
+		{name: "too many live records", setup: func(t *testing.T, dir string) {
 			for pid := 1000; pid < 1000+registryRecordLimit+1; pid++ {
+				writeRegistryFile(t, dir, fmt.Sprintf("%d.json", pid), registryRecordJSON(pid, "s-same", nil), 0o644)
+			}
+		}, start: func(int) (time.Time, bool) { return registryStart, true }, ids: []string{"s-same"}, trunc: true},
+		{name: "exited records do not count toward the bound", setup: func(t *testing.T, dir string) {
+			for pid := 3000; pid < 3000+registryRecordLimit+1; pid++ {
 				writeRegistryFile(t, dir, fmt.Sprintf("%d.json", pid), registryRecordJSON(pid, fmt.Sprintf("s-%d", pid), nil), 0o644)
 			}
-		}, trunc: true},
+			writeRegistryFile(t, dir, "4000.json", registryRecordJSON(4000, "s-live", nil), 0o644)
+		}, start: liveAt(map[int]time.Time{4000: registryStart}), ids: []string{"s-live"}},
 		{name: "too many running sessions", setup: func(t *testing.T, dir string) {
 			for pid := 2000; pid < 2000+RegistrySessionLimit+1; pid++ {
 				writeRegistryFile(t, dir, fmt.Sprintf("%d.json", pid), registryRecordJSON(pid, fmt.Sprintf("s-%d", pid), nil), 0o644)
 			}
-		}, start: func(int) (time.Time, bool) { return registryStart, true }, trunc: true},
+		}, start: func(int) (time.Time, bool) { return registryStart, true }, count: RegistrySessionLimit, trunc: true},
 		{name: "too many entries", setup: func(t *testing.T, dir string) {
 			for i := range registryEntryLimit + 1 {
-				writeRegistryFile(t, dir, fmt.Sprintf("x%d", i), nil, 0o644)
+				if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("x%d", i)), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}, trunc: true},
 		{name: "missing directory", setup: func(t *testing.T, dir string) {
@@ -188,11 +198,11 @@ func TestReadSessionRegistry(t *testing.T) {
 			for _, s := range reading.Sessions {
 				ids = append(ids, s.SessionID)
 			}
-			if tc.trunc && tc.name == "too many running sessions" {
-				if len(ids) != RegistrySessionLimit {
-					t.Fatalf("%d sessions, want %d", len(ids), RegistrySessionLimit)
+			if tc.count > 0 {
+				if len(ids) != tc.count {
+					t.Fatalf("%d sessions, want %d", len(ids), tc.count)
 				}
-			} else if !tc.trunc && !slices.Equal(ids, tc.ids) {
+			} else if !slices.Equal(ids, tc.ids) {
 				t.Fatalf("sessions %v, want %v", ids, tc.ids)
 			}
 			if dump := fmt.Sprintf("%+v", reading); strings.Contains(dump, "CANARY") {

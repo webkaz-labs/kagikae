@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -345,7 +344,7 @@ func projectSession(raw []byte, want string) (Session, bool) {
 		row.SessionID = *t.SessionID
 	}
 	if t.CWD != nil {
-		if len(*t.CWD) > 4096 || !filepath.IsAbs(*t.CWD) || filepath.Clean(*t.CWD) != *t.CWD || !safeSessionText(*t.CWD) {
+		if !adapter.ValidSessionPath(*t.CWD) {
 			return Session{}, false
 		}
 		row.CWD = *t.CWD

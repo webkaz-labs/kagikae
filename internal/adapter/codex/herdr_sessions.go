@@ -3,11 +3,11 @@ package codex
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
@@ -47,7 +47,7 @@ func HerdrCallerContext(getenv func(string) string) (expectedID, socket string, 
 		return "", "", false
 	}
 	expectedID, socket = getenv("CODEX_SESSION_ID"), getenv("HERDR_SOCKET_PATH")
-	if !safeSessionID(expectedID) || len(socket) > 4096 || !filepath.IsAbs(socket) || filepath.Clean(socket) != socket || !safeSessionText(socket) {
+	if !safeSessionID(expectedID) || !adapter.ValidSessionPath(socket) {
 		return "", "", false
 	}
 	return expectedID, socket, true
@@ -88,7 +88,7 @@ func ObserveHerdrSessions(ctx context.Context, query func(context.Context, strin
 	}
 	row := HerdrSession{SessionRef: *ref, HerdrStatus: *pane.Status}
 	if pane.CWD != nil {
-		if len(*pane.CWD) > 4096 || !filepath.IsAbs(*pane.CWD) || filepath.Clean(*pane.CWD) != *pane.CWD || !safeSessionText(*pane.CWD) {
+		if !adapter.ValidSessionPath(*pane.CWD) {
 			return report
 		}
 		row.CWD = *pane.CWD

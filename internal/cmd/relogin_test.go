@@ -752,6 +752,45 @@ func TestReloginLogsIntoTheBoundStoreAndCapturesItBack(t *testing.T) {
 	}
 }
 
+func TestReloginDoesNotReportCaptureWhenSnapshotIsUnchanged(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		extension  time.Duration
+		writeFails bool
+	}{
+		{name: "equal expiry"},
+		{name: "snapshot write fails", extension: time.Hour, writeFails: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := overlayTestApp(t)
+			expiry := app.Now().Add(time.Hour)
+			captureClaudeAt(t, app, "main", mainToken, expiry)
+			_, _, store := boundStoreForClaudeMain(t, app)
+			backend := testBackend(t, app)
+			if tc.writeFails {
+				app.backendForTest = setFailBackend{Backend: backend, failFor: "main"}
+			}
+
+			const newToken = "sk-ant-oat01-RELOGGED-aaaa"
+			var seen []string
+			withInteractive(t, loginInto(t, constants.ToolClaude, newToken, "main-uuid", expiry.Add(tc.extension), &seen))
+			code, out, stderr := captureBoth(t, func() int {
+				return runRelogin(context.Background(), app, commonOpts{Format: formatText}, "")
+			})
+			mustExit(t, constants.ExitOK, code, stderr)
+			if out != "Ran the claude login flow in this directory\n" {
+				t.Fatalf("reported a capture without saving the credential: %q", out)
+			}
+			if got := snapshotPayload(t, app, backend, constants.ToolClaude, "main"); !strings.Contains(got, mainToken) {
+				t.Fatal("expected the original snapshot")
+			}
+			if !strings.Contains(readFile(t, store), newToken) {
+				t.Fatal("login did not write the directory credential")
+			}
+		})
+	}
+}
+
 // A sibling can refresh the shared store while this directory's login flow fails.
 // The capture is attributable to main, but its cause is not the failed login flow.
 func TestReloginReportsCaptureWhenASiblingRefreshesDuringFailedFlow(t *testing.T) {

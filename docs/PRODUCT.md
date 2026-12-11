@@ -346,31 +346,38 @@ is the safe direction.
   registration and its capture. Reset times do not identify an account; a
   campaign can move many accounts to the same reset.
 - For a window of length L, a reading whose reset R′ is later than the open
-  period's scheduled reset R, while R′ − L is before R, indicates an early
-  reset. Reset times can be rounded, so R′ − L only bounds the start of the new
-  period. An observation of the old period made at or after R′ − L contradicts
-  the early reset.
-- A verified provider response for the registration that reports R′ confirms
-  the early reset. It is the current reading for listings, watches, picks and
-  forecasts. The interrupted period becomes the previous period of R′.
-- An account-owned local record, such as the Claude statusline or a Codex
-  rollout, that reports an early reset leaves it unconfirmed. The superseded
-  provider reading for R is then stale: it supplies no pick eligibility and no
-  forecast, and the watch requests a new provider reading within the usual
-  cooldown. The local value enters no current meter, pick or forecast. How
-  listings and Overview show the unconfirmed value is an open decision in
+  period's scheduled reset R by more than the existing reset tolerance, while
+  R′ − L is before R, indicates an early reset. Reset times can be rounded, so
+  R′ − L only approximates the start of the new period; the rounding
+  tolerance is set once it is measured.
+- A provider response made with the registration's own login confirms R′: the
+  Claude managed SDK or saved-login request, or the Codex App Server or
+  saved-login request, attributed to the current capture. The confirmed
+  reading is current for listings, watches, picks and forecasts. The
+  interrupted period becomes the previous period of R′. A cache replay
+  confirms nothing new.
+- Any other reading of R′, such as the Claude statusline or a Codex rollout,
+  leaves the early reset unconfirmed. That window's earlier reading for R,
+  from the provider or a local record, is then stale: it supplies no pick
+  eligibility and no forecast, and the watch requests a new provider reading
+  within the usual cooldown. The unconfirmed value enters no current meter,
+  pick or forecast. How listings and Overview show it is an open decision in
   [ROADMAP](ROADMAP.md#early-provider-resets-and-reset-tickets).
+- A provider response for R that is newer than the unconfirmed record, or a
+  provider observation of R made at or after R′ − L, rejects the unconfirmed
+  early reset. The provider reading is current again and the local window is
+  a conflict until the conflict rules release it.
+- After a window's local record has moved to R′, confirmed or not, a local
+  callback for an earlier, still-open reset makes that window a conflict,
+  whatever its value. A callback cannot restore the earlier period. A lower
+  percentage at the same reset keeps the existing statusline rules.
 - A local reading with a later reset replaces a provider reading only as a
-  normal rollover, where R′ − L is at or after R.
-- After a window has moved to R′, a callback for an earlier, still-open reset
-  makes that window a conflict, whatever its value. It cannot restore the
-  earlier period. A lower percentage at the same reset keeps the existing
-  statusline rules.
+  normal rollover: R′ − L is at or after R and the reading was observed at or
+  after R. A reading of a period that has not started is discarded.
 - Forecasts start again from provider responses for R′. Points of the
   interrupted period never join the new series.
-- Codex follows the same rules, with its App Server response as the verified
-  source. Its relative resets move with each read, so the comparison tolerance
-  for Codex scales with the window length.
+- Codex relative resets move with each read, so the comparison tolerance for
+  Codex depends on that movement, which is measured first.
 
 ### Quota candidates for the next launch
 

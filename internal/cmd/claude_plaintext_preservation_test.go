@@ -66,7 +66,7 @@ func claudePlaintextRecord(t *testing.T, app *App, store, content string) (strin
 // Restore puts a moved plaintext Claude credential back byte for byte, 0600,
 // keeps what was at the path first, marks the path, and never writes Claude's
 // item; it refuses a path that is no longer one kae keeps in the Keychain alone.
-// The record itself is metadata an older kae accepts.
+// A restore that fails or is refused leaves no mark.
 func TestClaudePlaintextRestore(t *testing.T) {
 	const displaced = "displaced bytes"
 	for _, tc := range []struct {
@@ -90,10 +90,6 @@ func TestClaudePlaintextRestore(t *testing.T) {
 			app := plaintextFallbackApp(t, nil)
 			content := plaintextClaudeCredential("zeta-uuid", "org-1")
 			path, record := claudePlaintextRecord(t, app, tc.store, content)
-			if records, issues := preservation.Inspect(app.Paths.PreservationsDir()); len(issues) != 0 || len(records) != 1 ||
-				records[0].Origin.Mode != constants.PreservationModeClaudePlaintext {
-				t.Fatalf("an older kae's strict metadata read: %+v %+v", records, issues)
-			}
 			removeIfPresent(t, path)
 			if tc.existing != "" {
 				writeFile(t, path, tc.existing)

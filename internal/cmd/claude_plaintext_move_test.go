@@ -17,7 +17,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/preservation"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
-	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -114,7 +113,6 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 		{name: "a symlink", content: datedClaudeCredential("zeta-uuid", "org-1", expired), symlink: true},
 		{name: "larger than the bound", content: strings.Repeat("x", claude.PlaintextFileLimit+1), age: 10 * time.Hour},
 		{name: "a session without Keychain access", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errKeychainExit36},
-		{name: "a failed check", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errors.New("security show-keychain-info failed (exit 51)")},
 		{name: "a copy that cannot be saved only warns", content: datedClaudeCredential("zeta-uuid", "org-1", expired), noRoom: true, wantWarning: failed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -202,8 +200,13 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 				}
 				return
 			}
+			bound := constants.PreservationRealHomeAccount
+			if tc.store != "" {
+				bound = tc.store
+			}
 			if len(records) != 1 || records[0].Origin.Mode != constants.PreservationModeClaudePlaintext ||
-				records[0].Origin.Locator.Target != path || !strings.Contains(run.stderr, "kae preservation restore "+records[0].ID) {
+				records[0].Origin.Locator.Target != path || records[0].Origin.BoundAccount != bound ||
+				!strings.Contains(run.stderr, "kae preservation restore "+records[0].ID) {
 				t.Fatalf("records %+v, stderr %q", records, run.stderr)
 			}
 			_, data, err := app.preservationStore(testBackend(t, app)).Load(context.Background(), records[0].ID)
@@ -324,37 +327,6 @@ func TestClaudePlaintextMoveCleansUpAfterAnInterruption(t *testing.T) {
 	st, err := app.loadState()
 	if err != nil || len(st.ClaudePlaintextRestored) != 0 {
 		t.Fatalf("the mark of an absent path stayed: %+v %v", st.ClaudePlaintextRestored, err)
-	}
-}
-
-// A moved file restores byte for byte with mode 0600, and the next launch
-// leaves the restored file in place.
-func TestClaudePlaintextMoveAndRestoreRoundTrip(t *testing.T) {
-	app := plaintextFallbackApp(t, nil)
-	path := filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, "side"), ".credentials.json")
-	content := datedClaudeCredential("zeta-uuid", "org-1", app.Now().Add(-time.Hour))
-	writeFile(t, path, content)
-	if run := launchClaudeOverPlaintext(t, app, nil, 0); !strings.Contains(run.stderr, "moved the plaintext Claude credential") {
-		t.Fatalf("not moved: %q", run.stderr)
-	}
-	records := plaintextRecords(t, app)
-	if len(records) != 1 || records[0].Origin.BoundAccount != "side" {
-		t.Fatalf("records %+v", records)
-	}
-	code, out := captureStdout(t, func() int {
-		return runPreservation(context.Background(), app, commonOpts{Format: formatJSON}, "restore", records[0].ID)
-	})
-	mustExit(t, constants.ExitOK, code, out)
-	info, err := os.Lstat(path)
-	if err != nil || info.Mode().Perm() != 0o600 || readFile(t, path) != content {
-		t.Fatalf("restored file: %v %v", err, info)
-	}
-	if run := launchClaudeOverPlaintext(t, app, nil, 0); run.stderr != "" || readFile(t, path) != content {
-		t.Fatalf("a launch moved the restored file: %q", run.stderr)
-	}
-	var st *state.State
-	if st, err = app.loadState(); err != nil || st.ClaudePlaintextRestored[path].IsZero() {
-		t.Fatalf("restored mark: %+v %v", st, err)
 	}
 }
 

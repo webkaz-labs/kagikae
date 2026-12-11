@@ -735,7 +735,9 @@ func TestListingRefreshesStaleClaudeStatuslineWithBothWindows(t *testing.T) {
 		{usageReadingTTL + time.Minute, http.StatusOK, 1, "5h 28% · 7d 35%", false, false},
 		{2 * usageReadingTTL, http.StatusOK, 2, "5h 56%", true, false},
 		{2*usageReadingTTL + time.Minute, http.StatusOK, 2, "5h 56%", true, false},
-		{2*usageReadingTTL + 2*time.Minute, http.StatusOK, 2, "5h 78% · 7d 35%", false, true},
+		// The provider read the five-hour period after the later reset's period
+		// would have started, so it rejects that reset.
+		{2*usageReadingTTL + 2*time.Minute, http.StatusOK, 2, "5h 56%", true, true},
 		{3 * usageReadingTTL, http.StatusOK, 3, "5h 56% · 7d 64%", false, false},
 	} {
 		now, status, partial = observed.Add(tc.elapsed), tc.status, tc.partial
@@ -1197,10 +1199,13 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The provider's five-hour period is still open, so the newer local reset
+	// is an unconfirmed early reset beside the provider reading.
 	updated := newPeriod.Accounts[0].Usage
-	if updated == nil || len(updated.Windows) != 2 || updated.Windows[0].UsedPercent != 4 ||
-		!updated.Windows[0].ResetsAt.Equal(nextReset) || updated.Windows[1].UsedPercent != 29 {
-		t.Fatalf("prior provider period displaced the newer local reset: %+v", updated)
+	if updated == nil || len(updated.Windows) != 1 || updated.Windows[0].UsedPercent != 29 || len(updated.Conflicts) != 1 ||
+		updated.Conflicts[0].Reason != constants.QuotaEarlyResetUnconfirmed || !updated.Conflicts[0].ResetsAt.Equal(nextReset) ||
+		updated.Conflicts[0].Unconfirmed == nil || updated.Conflicts[0].Unconfirmed.UsedPercent != 4 {
+		t.Fatalf("the newer local reset did not stay unconfirmed: %+v", updated)
 	}
 }
 
@@ -1918,6 +1923,11 @@ func TestClaudeNewerHistoricalReceiptDisplaysMatchingStatuslinePeriod(t *testing
 		if err := os.Chtimes(filepath.Join(dir, "usage-exact.json"), now, now); err != nil {
 			t.Fatal(err)
 		}
+		// The provider's five-hour period has ended, so the statusline's later
+		// reset is the next period rather than an early reset.
+		entry := entry
+		entry.Windows = slices.Clone(entry.Windows)
+		entry.Windows[0].ResetsAt = now.Add(-time.Minute)
 		saveUsageCache(cacheFile, usageCache{Entries: []usageEntry{entry}})
 		report, err := app.localQuotaSnapshot(t.Context(), nil)
 		if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil {

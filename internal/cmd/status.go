@@ -830,6 +830,9 @@ func subscriptionWindowAges(tool string, usage *usageJSON, conflicts []usagelimi
 				window := usagelimit.Window{ID: conflict.ID, ResetsAt: conflict.ResetsAt}
 				windows = append(windows, window)
 				observations[window.ID] = prev.ObservedAt
+			} else if _, ok := earlyResetPart(conflict, now); ok {
+				windows = append(windows, usagelimit.Window{ID: conflict.ID, ResetsAt: conflict.StaleReading.ResetsAt})
+				observations[conflict.ID] = conflict.StaleReading.ObservedAt
 			}
 		}
 		if showFallback {
@@ -923,6 +926,10 @@ func conflictParts(conflicts []usagelimit.WindowConflict, now time.Time, showPre
 			continue
 		}
 		window := usagelimit.Window{ID: conflict.ID, ResetsAt: conflict.ResetsAt}
+		if part, ok := earlyResetPart(conflict, now); ok {
+			parts = append(parts, part)
+			continue
+		}
 		part := usagelimit.Part{
 			ID: conflict.ID, Label: window.Label(), Percent: "-",
 			ResetsAt: conflict.ResetsAt, Reset: usagelimit.CompactDuration(conflict.ResetsAt.Sub(now)),
@@ -937,6 +944,26 @@ func conflictParts(conflicts []usagelimit.WindowConflict, now time.Time, showPre
 		parts = append(parts, part)
 	}
 	return parts
+}
+
+// earlyResetPart shows an unconfirmed early reset in the window's place: the
+// stale provider reading with its own reset, then the unconfirmed value and
+// why it is unconfirmed (PRODUCT.md § Early provider resets).
+func earlyResetPart(conflict usagelimit.WindowConflict, now time.Time) (usagelimit.Part, bool) {
+	stale, unconfirmed := conflict.StaleReading, conflict.Unconfirmed
+	if conflict.Reason != constants.QuotaEarlyResetUnconfirmed || stale == nil || unconfirmed == nil || !stale.ResetsAt.After(now) {
+		return usagelimit.Part{}, false
+	}
+	parts := usagelimit.Parts([]usagelimit.Window{
+		{ID: conflict.ID, UsedPercent: stale.UsedPercent, ResetsAt: stale.ResetsAt},
+		{ID: conflict.ID, UsedPercent: unconfirmed.UsedPercent, ResetsAt: conflict.ResetsAt},
+	}, now)
+	if len(parts) != 2 {
+		return usagelimit.Part{}, false
+	}
+	part := parts[0]
+	part.Percent += " · " + l10n.Sprintf("stale reading") + " · " + l10n.Sprintf("possibly reset to %s (unconfirmed: no provider reading yet)", parts[1].Percent)
+	return part, true
 }
 
 func subscriptionWindowCell(part usagelimit.Part, color, full bool) string {

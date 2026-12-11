@@ -373,10 +373,10 @@ func TestOwnedStatuslinePreservesOpenPeriodOnElapsedReplay(t *testing.T) {
 	}{
 		{89, 1, 89, 1, 0},
 		{4, 1000, 4, 1000, 1},
-		{89, 1, 4, 1000, 1}, // Delayed callback from the elapsed period.
-		{7, 500, 7, 500, 3}, // Earlier deadline that is still open.
-		{omitted, 0, omitted, 500, 3},
-		{89, 1, omitted, 500, 3}, // Delayed callback cannot republish the omitted window.
+		{89, 1, 4, 1000, 1},     // Delayed callback from the elapsed period.
+		{7, 19000, 7, 19000, 3}, // The next period.
+		{omitted, 0, omitted, 19000, 3},
+		{89, 1, omitted, 19000, 3}, // Delayed callback cannot republish the omitted window.
 	} {
 		now := start.Add(time.Duration(i) * time.Second)
 		weekly := 30 + i
@@ -413,6 +413,53 @@ func TestOwnedStatuslinePreservesOpenPeriodOnElapsedReplay(t *testing.T) {
 			!stored.WindowRecordedAt[constants.UsageWindowSevenDay].Equal(now) {
 			t.Fatalf("step %d: receipts %+v", i, stored.WindowRecordedAt)
 		}
+	}
+}
+
+// The 2026-12-11 claude/side weekly readings: after the record moved to the
+// early reset, a callback for the earlier, still-open reset is a conflict and
+// cannot restore that period (PRODUCT.md § Early provider resets).
+func TestOwnedStatuslineRewindToAnEarlierOpenResetIsAConflict(t *testing.T) {
+	scheduled := time.Date(2026, 12, 14, 13, 0, 0, 0, time.UTC)
+	early := time.Date(2026, 12, 18, 2, 0, 0, 0, time.UTC)
+	start := time.Date(2026, 12, 11, 2, 45, 55, 0, time.UTC)
+	for _, tc := range []struct {
+		name         string
+		rewind       time.Time
+		wantConflict bool
+	}{
+		{"earlier open reset", scheduled, true},
+		{"one-second reset tolerance", early.Add(-time.Second), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dest := StatuslineDestination{Dir: t.TempDir(), Owner: "side", Generation: start.Add(-24 * time.Hour)}
+			callback := func(at time.Time, percent int, reset time.Time) usagelimit.Reading {
+				t.Helper()
+				input := fmt.Appendf(nil, `{"rate_limits":{"seven_day":{"used_percentage":%d,"resets_at":%d}}}`, percent, reset.Unix())
+				got, err := ParseStatuslineInput(input).CaptureUsage(at, func() StatuslineDestination { return dest })
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			callback(start.Add(-10*time.Hour), 32, scheduled)
+			if got := callback(start, 0, early); len(got.Conflicts) != 0 || len(got.Windows) != 1 || got.Windows[0].UsedPercent != 0 {
+				t.Fatalf("early reset: %+v", got)
+			}
+			got := callback(start.Add(time.Minute), 32, tc.rewind)
+			if tc.wantConflict {
+				if len(got.Windows) != 0 || len(got.Conflicts) != 1 || !got.Conflicts[0].ResetsAt.Equal(early) {
+					t.Fatalf("rewind restored the earlier period: %+v", got)
+				}
+				if later := callback(start.Add(2*time.Minute), 32, scheduled); len(later.Windows) != 0 || len(later.Conflicts) != 1 {
+					t.Fatalf("a repeated rewind released the conflict: %+v", later)
+				}
+				return
+			}
+			if len(got.Conflicts) != 0 || len(got.Windows) != 1 || got.Windows[0].UsedPercent != 32 {
+				t.Fatalf("tolerance: %+v", got)
+			}
+		})
 	}
 }
 

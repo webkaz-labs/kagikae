@@ -49,6 +49,13 @@ func (p *statuslinePeriod) update(next *usageExactWindow, now time.Time) *status
 		return nil
 	}
 	reset := int64(next.ResetsAt)
+	// A callback for an earlier reset that is still open cannot restore that
+	// period once the record has moved past it (PRODUCT.md § Early provider
+	// resets); a difference within the one-second reset tolerance can.
+	if p != nil && reset < p.Reset-1 && reset > now.Unix() {
+		p.Conflict = true
+		return p
+	}
 	if p == nil || p.Reset != reset {
 		last := next.UsedPercent
 		period := &statuslinePeriod{Reset: reset, Last: &last, ReceivedAt: now.UTC()}

@@ -185,6 +185,8 @@ var jaReports = map[string]string{
 	"saved reading; no new observation":       "保存済みの値",
 	"local usage reading":                     "端末内の利用枠の記録",
 	"previous reading":                        "前回",
+	"stale reading":                           "古い値",
+	"possibly reset to %s (unconfirmed: no provider reading yet)": "リセットされた可能性 %s（未確認: 提供元から未取得）",
 	"quota window reset":                      "リセット済み",
 	"Codex App Server receipt at %s":          "Codex App Server の記録 %s",
 	"credentials changed":                     "認証情報の変更を検出",

@@ -69,6 +69,19 @@ type WindowConflict struct {
 	Reason       string           `json:"reason"`
 	ResetsAt     time.Time        `json:"resets_at"`
 	LastCallback *CallbackReading `json:"last_callback,omitempty"`
+	// StaleReading and Unconfirmed describe an unconfirmed early reset: the
+	// provider reading of the earlier period it would end, and the local
+	// reading of the period that ends at ResetsAt.
+	StaleReading *StaleReading    `json:"stale_reading,omitempty"`
+	Unconfirmed  *CallbackReading `json:"unconfirmed_reading,omitempty"`
+}
+
+// StaleReading is a provider reading kept for display after a newer local
+// record suggests that its period ended early.
+type StaleReading struct {
+	UsedPercent float64   `json:"used_percent"`
+	ResetsAt    time.Time `json:"resets_at"`
+	ObservedAt  time.Time `json:"observed_at"`
 }
 
 type CallbackReading struct {
@@ -277,6 +290,21 @@ func percent(p float64) string {
 		return "<100%"
 	}
 	return fmt.Sprintf("%.0f%%", p)
+}
+
+// Length is the window's duration: its reported minutes, or the standard
+// length of a named window; zero when neither is known.
+func (w Window) Length() time.Duration {
+	minutes := w.Minutes
+	if minutes <= 0 {
+		switch w.ID {
+		case constants.UsageWindowFiveHour:
+			minutes = 300
+		case constants.UsageWindowSevenDay:
+			minutes = 10080
+		}
+	}
+	return time.Duration(minutes) * time.Minute
 }
 
 // IDForMinutes maps a window length onto the contract id when the length is

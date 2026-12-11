@@ -332,7 +332,7 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 // does, so a recheck time is always in the future.
 func (row quotaAccountView) pickDecision(tool string, now time.Time) quotaPickFinding {
 	if len(row.Conflicts) != 0 {
-		return quotaPickFinding{Reason: constants.QuotaStatuslineConflict}
+		return quotaPickFinding{Reason: row.Conflicts[0].Reason}
 	}
 	// Re-login remains the first action; a denial outranks reading quality.
 	if !row.ordinaryUsageDeniedAt.IsZero() && row.Status != constants.QuotaBlocked {

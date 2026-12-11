@@ -3485,7 +3485,8 @@ windows were evaluated adds `required_windows` and `limiting_window`.
 evaluation order. It states the requirement and does not report which windows
 apply to the account. `limiting_window` sets the minimum remaining percentage
 for an eligible or exhausted row. A tie names the earlier window.
-`ordinary_usage_denied` follows only `statusline_conflict` and `blocked`, so
+`ordinary_usage_denied` follows only `statusline_conflict`,
+`early_reset_unconfirmed` and `blocked`, so
 spare percentages cannot make that row eligible. The row includes
 `permission_observed_at` for the App Server response that denied ordinary
 usage. The observation time of any quota window stays separate. Otherwise
@@ -3500,7 +3501,7 @@ An empty inventory produces `"explanations": []`. The field is
 omitted by default.
 
 Only `exhausted` and `missing_reset` depend on a reset time. The other
-reasons, such as `blocked`, `statusline_conflict`, `stale`,
+reasons, such as `blocked`, `statusline_conflict`, `early_reset_unconfirmed`, `stale`,
 `missing_required_window` and `ordinary_usage_denied`, need re-login or a new observation, and a reset
 does not clear them. Without a selection, the report adds `recheck_timing`
 when an account has a time-dependent reason. `known` means every such account
@@ -5137,7 +5138,12 @@ cannot restore the disputed percentage. Other windows remain eligible.
 An account-owned callback for an already elapsed reset does not replace a
 still-open window of the same registration. The retained window keeps its
 original receipt time and stays omitted if the preceding callback omitted it.
-A correction to a different, still-future reset can replace the window.
+After the record has moved to a later reset, a callback for a still-open
+reset more than one second earlier makes that window ambiguous in the same
+way, whatever its value, and cannot restore the earlier period. A verified
+provider receipt of that earlier, still-open period that is newer than the
+record also releases the conflict. A correction to a later reset follows the
+early-reset rules below.
 Cached account JSON and watch JSON
 can include `usage.window_conflicts` with the window `id`,
 `reason: "statusline_conflict"`, and `resets_at`, including when `usage.windows`
@@ -5146,7 +5152,30 @@ is empty. Set `KAE_CLAUDE_STATUSLINE_HISTORY=1` to include an optional
 for the same registration and reset. The native overview can display this
 value with a previous-reading label in the same slot. The tooltip includes
 the original observation time. Older strict readers can use the default
-conflict shape. When a provider response or eligible current cache entry covers only
+conflict shape.
+
+A statusline window can indicate an early reset
+([PRODUCT.md](PRODUCT.md#early-provider-resets)): its reset R′ is more than
+one second after the still-open reset R of the latest provider reading of the
+same capture, and R′ minus the window length is before R. When the callback
+is newer than that provider reading and the provider reading predates R′
+minus the window length, the early reset is unconfirmed. The window then
+leaves `usage.windows`, and `usage.window_conflicts` carries it with
+`reason: "early_reset_unconfirmed"`, `resets_at` R′, `stale_reading` with
+the provider's `used_percent`, `resets_at` and UTC `observed_at`, and
+`unconfirmed_reading` with the callback's `used_percent` and `observed_at`.
+Text output shows the stale provider percentage and its reset, labelled as a
+stale reading, followed by the unconfirmed percentage, labelled as a possible
+reset that no provider reading has confirmed yet. The entry blocks picks with
+its reason and supplies no forecast. Listings and watches request a provider
+reading for it within the usual cooldown. A provider reading that reports R′
+confirms the reset. A provider reading of R that is newer than the callback,
+or made at or after R′ minus the window length, rejects it, and the callback's
+window is dropped. Once R has passed, the statusline window is an ordinary
+reading again. A statusline window whose period starts at or after a
+still-open R has not started and is dropped.
+
+When a provider response or eligible current cache entry covers only
 one window, `usage.windows` contains the provider result. The other usable
 window from the same account's statusline can appear in
 `usage.statusline_fallback` with its original `window` and `observed_at`.

@@ -40,6 +40,7 @@ const (
 	claudeStoreQuotaReadBusy
 	claudeStoreQuotaLoginBusy
 	claudeStoreQuotaOwnerMismatch
+	claudeStoreQuotaLoginUnavailable
 	claudeStoreQuotaKeychainUnverified
 	claudeStoreQuotaClientUnavailable
 	claudeStoreQuotaClientTimeout
@@ -109,6 +110,8 @@ func (f claudeStoreQuotaFailure) unavailableReason() string {
 		return constants.QuotaClaudeStoreLoginBusy
 	case claudeStoreQuotaOwnerMismatch:
 		return constants.QuotaClaudeStoreOwnerMismatch
+	case claudeStoreQuotaLoginUnavailable:
+		return constants.QuotaClaudeStoreLoginUnavailable
 	case claudeStoreQuotaKeychainUnverified:
 		return constants.QuotaClaudeStoreKeychainUnverified
 	case claudeStoreQuotaClientUnavailable:
@@ -181,13 +184,19 @@ func (app *App) readClaudeStoreQuota(ctx context.Context, configured string, cap
 	case err != nil:
 		return reading, false, false, claudeStoreQuotaClientUnavailable
 	}
-	proof := app.beginClaudeSelectedLogin(ctx, configured, home, capture)
+	selected := app.claudeDeadlineOwner(ctx, capture, home)
+	switch {
+	case ctx.Err() != nil:
+		return reading, false, false, claudeStoreQuotaDeferred
+	case selected == "":
+		return reading, false, false, claudeStoreQuotaLoginUnavailable
+	case selected != owner:
+		return reading, false, false, claudeStoreQuotaOwnerMismatch
+	}
+	proof := app.beginClaudeSelectedLoginAs(ctx, configured, capture, selected)
 	switch {
 	case proof == nil && ctx.Err() != nil:
 		return reading, false, false, claudeStoreQuotaDeferred
-	case proof == nil && app.claudeDeadlineOwner(ctx, capture, home) != owner,
-		proof != nil && proof.owner != owner:
-		return reading, false, false, claudeStoreQuotaOwnerMismatch
 	case proof == nil:
 		// The selected login's Keychain revision was unreadable or unsettled.
 		return reading, false, false, claudeStoreQuotaKeychainUnverified

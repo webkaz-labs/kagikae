@@ -93,7 +93,7 @@ func TestQuotaWatchExplainsManagedStoreThatCouldNotStart(t *testing.T) {
 }
 
 // The store read itself reports why it did not start when the tick's budget
-// had run out or the selected login changed owner before the client started.
+// had run out or the selected login changed before the client started.
 func TestClaudeStoreQuotaReadReportsWhyItDidNotStart(t *testing.T) {
 	t.Run("budget used", func(t *testing.T) {
 		app, capture, _ := claudeStoreQuotaFixture(t, true)
@@ -111,7 +111,24 @@ func TestClaudeStoreQuotaReadReportsWhyItDidNotStart(t *testing.T) {
 			t.Fatalf("ok=%v started=%v failure=%d", ok, started, failure)
 		}
 	})
-	t.Run("owner changed", func(t *testing.T) {
+	t.Run("login removed", func(t *testing.T) {
+		app, capture, home := claudeStoreQuotaFixture(t, true)
+		stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+			t.Fatal("client started without a selected login")
+			return claude.StoreQuota{}, nil
+		})
+		probe := app.claudeStoreQuotaProbe(t.Context(), capture)
+		if probe == nil {
+			t.Fatal("eligible registration has no store probe")
+		}
+		writeFile(t, filepath.Join(home, ".claude.json"), `{}`)
+		if _, ok, started, failure := probe.read(t.Context()); ok || started || failure != claudeStoreQuotaLoginUnavailable {
+			t.Fatalf("ok=%v started=%v failure=%d", ok, started, failure)
+		}
+	})
+	// The selection now names another account, so no verified managed login
+	// belongs to the registration.
+	t.Run("another account selected", func(t *testing.T) {
 		app, capture, home := claudeStoreQuotaFixture(t, true)
 		now := app.Now()
 		revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
@@ -125,7 +142,7 @@ func TestClaudeStoreQuotaReadReportsWhyItDidNotStart(t *testing.T) {
 			t.Fatal("eligible registration has no store probe")
 		}
 		writeFile(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":`+claudeOAuthAccount("fixture-side", "you@example.com")+`}`)
-		if _, ok, started, failure := probe.read(t.Context()); ok || started || failure != claudeStoreQuotaOwnerMismatch {
+		if _, ok, started, failure := probe.read(t.Context()); ok || started || failure != claudeStoreQuotaLoginUnavailable {
 			t.Fatalf("ok=%v started=%v failure=%d", ok, started, failure)
 		}
 	})

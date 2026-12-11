@@ -192,7 +192,12 @@ func (app *App) beginClaudeLaunchDeadline(ctx context.Context, configured, name,
 }
 
 func (app *App) beginClaudeSelectedLogin(ctx context.Context, configured, home string, capture account.Account) *claudeSelectedLogin {
-	owner := app.claudeDeadlineOwner(ctx, capture, home)
+	return app.beginClaudeSelectedLoginAs(ctx, configured, capture, app.claudeDeadlineOwner(ctx, capture, home))
+}
+
+// beginClaudeSelectedLoginAs records the selected login's revision for an
+// owner the caller has already resolved.
+func (app *App) beginClaudeSelectedLoginAs(ctx context.Context, configured string, capture account.Account, owner string) *claudeSelectedLogin {
 	if owner == "" {
 		return nil
 	}

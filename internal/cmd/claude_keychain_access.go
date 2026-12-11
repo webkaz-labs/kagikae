@@ -69,20 +69,27 @@ func probeClaudeKeychain(ctx context.Context) (claudeKeychainAnswer, error) {
 // cannot use the login Keychain, where Claude would run on a plaintext fallback.
 // A check that fails otherwise is reported and the launch proceeds.
 func (app *App) requireClaudeKeychainAccess(ctx context.Context, tool string) error {
+	_, err := app.checkClaudeKeychainAccess(ctx, tool)
+	return err
+}
+
+// checkClaudeKeychainAccess is requireClaudeKeychainAccess with the answer of
+// the check it ran; "" when it ran none.
+func (app *App) checkClaudeKeychainAccess(ctx context.Context, tool string) (claudeKeychainAnswer, error) {
 	if tool != constants.ToolClaude || !claude.UsesKeychain(app.Env) {
-		return nil
+		return "", nil
 	}
 	if cached, ok := cachedClaudeKeychainAccess(app.Paths, app.Env, app.Now()); ok && cached == claudeKeychainUnknown {
 		// A check that just failed would most likely fail again, at the cost of
 		// its whole timeout.
 		warnf("kae could not check the login Keychain in the last minute; starting Claude anyway")
-		return nil
+		return "", nil
 	}
 	state, err := probeClaudeKeychain(ctx)
 	storeClaudeKeychainAccess(app.Paths, app.Env, state, app.Now())
 	switch state {
 	case claudeKeychainUnusable:
-		return errf(constants.ExitUnsafeRefused,
+		return state, errf(constants.ExitUnsafeRefused,
 			"this terminal cannot use the login Keychain (a session started from ssh or mosh, for example),"+
 				" so Claude would run on a plaintext fallback instead of the selected account;"+
 				" start Claude again from a terminal in the macOS login session (inside a terminal server started from the desktop, for example);"+
@@ -92,7 +99,7 @@ func (app *App) requireClaudeKeychainAccess(ctx context.Context, tool string) er
 		warnf("kae could not check the login Keychain (%s); starting Claude anyway",
 			strings.ReplaceAll(l10n.Render(err), home, "~"+string(os.PathSeparator)))
 	}
-	return nil
+	return state, nil
 }
 
 // claudeKeychainCachePath names one file per macOS security session, so

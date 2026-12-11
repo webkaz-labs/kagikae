@@ -7,6 +7,12 @@ var jaWarnings = map[string]string{
 	"could not record the post-switch check of this switch; kae sessions codex reports its sessions unverified": "この切替の後の確認を記録できません。kae sessions codex ではこの切替のセッションを未確認と表示します",
 	"Codex: the turn check set the managed daemon's client name until its next restart.":                        "Codex: ターンの確認で管理デーモンのクライアント名が設定されました。次にデーモンを再起動するまで保持されます。",
 	"Waiting for active Codex turns (%d seconds elapsed).":                                                      "実行中の Codex ターンが終わるのを待っています（%d 秒経過）。",
+	// claude_plaintext_move.go.
+	"moved the plaintext Claude credential at %s into preservation %s; Claude with Keychain access does not read it; to put it back, run: kae preservation restore %s":          "平文の Claude 認証情報 %s を保全記録 %s に移しました。キーチェーンを使える Claude はこのファイルを読みません。戻す場合は kae preservation restore %s を実行してください",
+	"the plaintext Claude credential at %s holds a login of %s newer than kae's snapshot; kae keeps the file until it can import that login; see docs/CLI.md Recovery guidance": "平文の Claude 認証情報 %s には、kae のスナップショットより新しい %s のログインがあります。kae はこのログインを取り込めるようになるまでファイルを残します。docs/CLI.md の Recovery guidance を参照してください",
+	"the plaintext Claude credential at %s changed while kae was moving it, so kae left it in place; preservation %s keeps the copy kae read":                                   "平文の Claude 認証情報 %s は kae が移している間に変わったため、そのまま残しました。kae が読んだ内容は保全記録 %s にあります",
+	"kae could not move the plaintext Claude credential at %s, so it is left in place":                                                                                          "平文の Claude 認証情報 %s を移せなかったため、そのまま残しました",
+	"a plaintext Claude credential kae was moving is still at %s; compare it with kae preservation list before removing it":                                                     "kae が移している途中だった平文の Claude 認証情報が %s に残っています。削除する前に kae preservation list と照らし合わせてください",
 	// claude_keychain_access.go.
 	"kae could not check the login Keychain (%s); starting Claude anyway":               "kae はログインキーチェーンを確認できませんでした（%s）。このまま Claude を起動します",
 	"kae could not check the login Keychain in the last minute; starting Claude anyway": "kae は直前の 1 分以内にログインキーチェーンを確認できませんでした。このまま Claude を起動します",

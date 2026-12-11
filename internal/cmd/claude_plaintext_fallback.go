@@ -24,7 +24,8 @@ import (
 // message carries the path and the names of the registered accounts the file's
 // account matches, never a token, id or email.
 // An unavailable backend (be nil or beErr set), or one that fails a read, leaves
-// the file unattributed. kae does not remove the file.
+// the file unattributed. A kae launch of Claude moves the file
+// (moveClaudePlaintextFallbacks); doctor only reports it.
 func (app *App) claudePlaintextFallbackChecks(ctx context.Context, be secret.Backend, beErr error, toolFilter string) []adapter.Check {
 	if toolFilter != "" && toolFilter != constants.ToolClaude || !slices.Contains(app.enabledTools(), constants.ToolClaude) {
 		return nil
@@ -88,6 +89,13 @@ func (app *App) claudePlaintextSwitchWarnings(tool, accountName string) []messag
 // Semantics). It is empty, never nil, when Claude is not an enabled tool or no
 // such file exists.
 func claudeKeychainOnlyFallbacks[T any](app *App, rows []T, key func(T) (tool, name string)) []string {
+	return claudeKeychainOnlyPaths(app, rows, key, true)
+}
+
+// claudeKeychainOnlyPaths is claudeKeychainOnlyFallbacks with presentOnly
+// false as well: the path of each such store's plaintext credential whether
+// or not a file is there.
+func claudeKeychainOnlyPaths[T any](app *App, rows []T, key func(T) (tool, name string), presentOnly bool) []string {
 	paths := []string{}
 	if !slices.Contains(app.enabledTools(), constants.ToolClaude) {
 		return paths
@@ -100,7 +108,7 @@ func claudeKeychainOnlyFallbacks[T any](app *App, rows []T, key func(T) (tool, n
 	}
 	for _, store := range stores {
 		path, present := claude.PlaintextFallback(claudeCredentialStoreEnv(app.Env, store))
-		if present && !slices.Contains(paths, path) && claudeKeychainOnlyStore(app.Paths, app.Env.Home, path) {
+		if (present || !presentOnly) && path != "" && !slices.Contains(paths, path) && claudeKeychainOnlyStore(app.Paths, app.Env.Home, path) {
 			paths = append(paths, path)
 		}
 	}

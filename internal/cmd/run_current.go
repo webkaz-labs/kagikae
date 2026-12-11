@@ -25,7 +25,7 @@ func runCurrentArgs(ctx context.Context, opts commonOpts, flags runFlagValues, m
 	child := append([]string{tool}, args...)
 	if name == "" {
 		// A named launch asks in runRun; this one starts the tool directly.
-		if err := app.requireClaudeKeychainAccess(ctx, tool); err != nil {
+		if err := app.prepareClaudeLaunch(ctx, tool); err != nil {
 			return finish(opts, err)
 		}
 		return launchSharedConfigChild(ctx, opts, nil, nil, child)

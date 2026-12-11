@@ -1,0 +1,317 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/preservation"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+)
+
+const keychainItemMissing = "security: The specified item could not be found in the keychain.\n"
+
+// datedClaudeCredential is plaintextClaudeCredential with its access token
+// expiring at expires.
+func datedClaudeCredential(uuid, organization string, expires time.Time) string {
+	return strings.Replace(plaintextClaudeCredential(uuid, organization), "1893456000000", fmt.Sprint(expires.UnixMilli()), 1)
+}
+
+// undatedClaudeCredential carries a token and nothing kae can date or attribute.
+const undatedClaudeCredential = `{"claudeAiOauth":{"accessToken":"` + plaintextAccessCanary + `"}}`
+
+type plaintextMoveRun struct {
+	err      error
+	stderr   string
+	security *recordingSecurity
+}
+
+// launchClaudeOverPlaintext runs a launch's Keychain check, answering answer,
+// with security answering the item lookup as itemCode.
+func launchClaudeOverPlaintext(t *testing.T, app *App, answer error, itemCode int) plaintextMoveRun {
+	t.Helper()
+	stubLoginKeychain(t, answer)
+	security := &recordingSecurity{Fake: runnertest.Fake{Code: itemCode}}
+	if itemCode != 0 {
+		security.Stderr = keychainItemMissing
+	}
+	var run plaintextMoveRun
+	runner.With(security, func() {
+		_, run.stderr = captureStderr(t, func() int {
+			run.err = app.prepareClaudeLaunch(context.Background(), constants.ToolClaude)
+			return 0
+		})
+	})
+	run.security = security
+	return run
+}
+
+// assertPlaintextOutputRedacted checks that nothing read from a file reaches out.
+func assertPlaintextOutputRedacted(t *testing.T, app *App, out string) {
+	t.Helper()
+	for _, secretValue := range []string{plaintextAccessCanary, plaintextRefreshCanary, "main-uuid", "zeta-uuid", "alt-uuid", "org-1", app.Env.Home} {
+		if strings.Contains(out, secretValue) {
+			t.Errorf("output carries %q: %q", secretValue, out)
+		}
+	}
+}
+
+func plaintextRecords(t *testing.T, app *App) []preservation.Record {
+	t.Helper()
+	records, issues := preservation.Inspect(app.Paths.PreservationsDir())
+	if len(issues) != 0 {
+		t.Fatalf("an older kae's strict metadata read reports %+v", issues)
+	}
+	return records
+}
+
+// A launch whose own check found the Keychain usable moves a plaintext Claude
+// credential only when every condition of docs/CLI.md § kae run Semantics
+// holds, warns once with the record ID, never writes Claude's item and never
+// changes the launch's outcome.
+func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
+	now := time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC)
+	expired := now.Add(-time.Hour)
+	const moved, kept, failed = "moved the plaintext Claude credential at", "holds a login of main newer than kae's snapshot", "kae could not move"
+	for _, tc := range []struct {
+		name, store, content string
+		age                  time.Duration // file age; 0 is written just now
+		answer               error
+		itemCode             int
+		refreshHeld, busy    bool
+		restored, symlink    bool
+		failingGet, noRoom   bool
+		wantMoved            bool
+		wantWarning          string
+	}{
+		{name: "expired and unattributed", content: datedClaudeCredential("zeta-uuid", "org-1", expired), wantMoved: true, wantWarning: moved},
+		{name: "an account credential store", store: "side", content: datedClaudeCredential("zeta-uuid", "org-1", expired), wantMoved: true, wantWarning: moved},
+		{name: "older than the matching snapshot", content: datedClaudeCredential("alt-uuid", "org-1", expired), wantMoved: true, wantWarning: moved},
+		{name: "newer than the matching snapshot", content: datedClaudeCredential("main-uuid", "org-1", expired), wantWarning: kept},
+		{name: "a snapshot kae cannot read", content: datedClaudeCredential("main-uuid", "org-1", expired), failingGet: true},
+		{name: "still in use", content: datedClaudeCredential("zeta-uuid", "org-1", now.Add(time.Hour))},
+		{name: "expired within the grace", content: datedClaudeCredential("zeta-uuid", "org-1", now.Add(-5*time.Minute))},
+		{name: "undated and recent", content: undatedClaudeCredential, age: time.Hour},
+		{name: "undated and old", content: undatedClaudeCredential, age: 10 * time.Hour, wantMoved: true, wantWarning: moved},
+		{name: "no Keychain item", content: datedClaudeCredential("zeta-uuid", "org-1", expired), itemCode: 44},
+		{name: "Claude is renewing", content: datedClaudeCredential("zeta-uuid", "org-1", expired), refreshHeld: true},
+		{name: "another kae is moving it", content: datedClaudeCredential("zeta-uuid", "org-1", expired), busy: true},
+		{name: "restored by the user", content: datedClaudeCredential("zeta-uuid", "org-1", expired), restored: true},
+		{name: "a symlink", content: datedClaudeCredential("zeta-uuid", "org-1", expired), symlink: true},
+		{name: "larger than the bound", content: strings.Repeat("x", claudePlaintextMoveLimit+1), age: 10 * time.Hour},
+		{name: "a session without Keychain access", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errKeychainExit36},
+		{name: "a failed check", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errors.New("security show-keychain-info failed (exit 51)")},
+		{name: "a copy that cannot be saved only warns", content: datedClaudeCredential("zeta-uuid", "org-1", expired), noRoom: true, wantWarning: failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := plaintextFallbackApp(t, map[string]string{"SECURITYSESSIONID": "1a2b"})
+			if !app.Now().Equal(now) {
+				t.Fatalf("the fixture clock moved: %v", app.Now())
+			}
+			dir := filepath.Join(app.Env.Home, ".claude")
+			if tc.store != "" {
+				dir = app.Paths.CredStoreDir(constants.ToolClaude, tc.store)
+			}
+			path := filepath.Join(dir, ".credentials.json")
+			if tc.symlink {
+				target := filepath.Join(app.Env.Home, "elsewhere")
+				writeFile(t, target, tc.content)
+				if err := os.Symlink(target, path); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				writeFile(t, path, tc.content)
+				if err := os.Chtimes(path, now.Add(-tc.age), now.Add(-tc.age)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.refreshHeld {
+				if err := os.Mkdir(filepath.Join(dir, ".oauth_refresh.lock"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.busy {
+				held, err := lock.Acquire(app.Paths.LocksDir(), claudePlaintextLockName(path))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer held.Release()
+			}
+			if tc.restored {
+				if err := app.markClaudePlaintextRestored(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.failingGet {
+				be, err := app.secretBackend()
+				if err != nil {
+					t.Fatal(err)
+				}
+				app.backendForTest = failingGetBackend{be}
+			}
+			if tc.noRoom {
+				app.Config.Security.PreservationMaxBytes = 1
+			}
+			run := launchClaudeOverPlaintext(t, app, tc.answer, tc.itemCode)
+			if errors.Is(tc.answer, errKeychainExit36) != (run.err != nil) {
+				t.Fatalf("launch error %v", run.err)
+			}
+			assertNoClaudeItemWrite(t, run.security)
+			for _, call := range run.security.calls {
+				if slices.Contains(call, "-w") {
+					t.Errorf("kae read a secret from security: %q", call)
+				}
+			}
+			assertPlaintextOutputRedacted(t, app, run.stderr)
+			_, statErr := os.Lstat(path)
+			if gone := errors.Is(statErr, os.ErrNotExist); gone != tc.wantMoved {
+				t.Fatalf("file removed = %v, want %v; stderr %q", gone, tc.wantMoved, run.stderr)
+			}
+			if tc.wantWarning == "" && strings.Contains(run.stderr, "plaintext Claude credential") ||
+				tc.wantWarning != "" && strings.Count(run.stderr, tc.wantWarning) != 1 {
+				t.Fatalf("stderr %q, want one %q", run.stderr, tc.wantWarning)
+			}
+			records := plaintextRecords(t, app)
+			if !tc.wantMoved {
+				if len(records) != 0 {
+					t.Fatalf("a file left in place still made records: %+v", records)
+				}
+				return
+			}
+			if len(records) != 1 || records[0].Origin.Mode != constants.PreservationModeClaudePlaintext ||
+				records[0].Origin.Locator.Target != path || !strings.Contains(run.stderr, "kae preservation restore "+records[0].ID) {
+				t.Fatalf("records %+v, stderr %q", records, run.stderr)
+			}
+			_, data, err := app.preservationStore(testBackend(t, app)).Load(context.Background(), records[0].ID)
+			if err != nil || string(data) != tc.content {
+				t.Fatalf("the record does not hold the file's bytes: %v", err)
+			}
+			if leftovers, _ := filepath.Glob(path + claudePlaintextAside + "*"); len(leftovers) != 0 {
+				t.Fatalf("the renamed file stayed: %q", leftovers)
+			}
+			// A later launch finds nothing to move and says nothing.
+			if again := launchClaudeOverPlaintext(t, app, nil, 0); again.stderr != "" {
+				t.Fatalf("a second launch warned: %q", again.stderr)
+			}
+		})
+	}
+}
+
+// A file Claude rewrites after kae copied it stays with the new bytes; a file
+// written to the path after the rename stays for a later launch while the
+// copied one moves. Either way the bytes kae read are in a record.
+func TestClaudePlaintextMoveRaces(t *testing.T) {
+	const rewritten = "rewritten by Claude"
+	for _, tc := range []struct {
+		name, stage string
+		wantWarning string
+	}{
+		{name: "rewritten after the copy", stage: claudePlaintextAfterCopy, wantWarning: "changed while kae was moving it"},
+		{name: "written after the rename", stage: claudePlaintextAfterRename, wantWarning: "moved the plaintext Claude credential at"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := plaintextFallbackApp(t, nil)
+			path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+			content := datedClaudeCredential("zeta-uuid", "org-1", app.Now().Add(-time.Hour))
+			writeFile(t, path, content)
+			saved := claudePlaintextMoveHook
+			claudePlaintextMoveHook = func(stage, hooked string) {
+				if stage == tc.stage && hooked == path {
+					// Claude writes a new file and renames it over the path.
+					next := filepath.Join(filepath.Dir(path), ".credentials.json.next")
+					writeFile(t, next, rewritten)
+					if err := os.Rename(next, path); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			t.Cleanup(func() { claudePlaintextMoveHook = saved })
+			run := launchClaudeOverPlaintext(t, app, nil, 0)
+			if run.err != nil || !strings.Contains(run.stderr, tc.wantWarning) {
+				t.Fatalf("err %v, stderr %q", run.err, run.stderr)
+			}
+			if got := readFile(t, path); got != rewritten {
+				t.Fatalf("the path holds %q, want Claude's new file", got)
+			}
+			records := plaintextRecords(t, app)
+			if len(records) != 1 {
+				t.Fatalf("records %+v", records)
+			}
+			if _, data, err := app.preservationStore(testBackend(t, app)).Load(context.Background(), records[0].ID); err != nil || string(data) != content {
+				t.Fatalf("the copied bytes are not kept: %v", err)
+			}
+			if leftovers, _ := filepath.Glob(path + claudePlaintextAside + "*"); len(leftovers) != 0 {
+				t.Fatalf("a renamed file stayed: %q", leftovers)
+			}
+		})
+	}
+}
+
+// A renamed file an interrupted move left is deleted once its bytes match the
+// record its name carries and reported otherwise; a restored mark is dropped
+// once its path is absent.
+func TestClaudePlaintextMoveCleansUpAfterAnInterruption(t *testing.T) {
+	app := plaintextFallbackApp(t, nil)
+	content := datedClaudeCredential("zeta-uuid", "org-1", app.Now().Add(-time.Hour))
+	path, record := claudePlaintextRecord(t, app, "", content)
+	matching := path + claudePlaintextAside + record.ID
+	writeFile(t, matching, content)
+	unknown := path + claudePlaintextAside + strings.Repeat("0", 32)
+	writeFile(t, unknown, content)
+	if err := app.markClaudePlaintextRestored(path); err != nil {
+		t.Fatal(err)
+	}
+	run := launchClaudeOverPlaintext(t, app, nil, 0)
+	if _, err := os.Lstat(matching); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the matching renamed file stayed: %v", err)
+	}
+	if _, err := os.Lstat(unknown); err != nil || !strings.Contains(run.stderr, "kae was moving is still at") {
+		t.Fatalf("the unmatched renamed file: %v, stderr %q", err, run.stderr)
+	}
+	assertPlaintextOutputRedacted(t, app, run.stderr)
+	st, err := app.loadState()
+	if err != nil || len(st.ClaudePlaintextRestored) != 0 {
+		t.Fatalf("the mark of an absent path stayed: %+v %v", st.ClaudePlaintextRestored, err)
+	}
+}
+
+// A moved file restores byte for byte with mode 0600, and the next launch
+// leaves the restored file in place.
+func TestClaudePlaintextMoveAndRestoreRoundTrip(t *testing.T) {
+	app := plaintextFallbackApp(t, nil)
+	path := filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, "side"), ".credentials.json")
+	content := datedClaudeCredential("zeta-uuid", "org-1", app.Now().Add(-time.Hour))
+	writeFile(t, path, content)
+	if run := launchClaudeOverPlaintext(t, app, nil, 0); !strings.Contains(run.stderr, "moved the plaintext Claude credential") {
+		t.Fatalf("not moved: %q", run.stderr)
+	}
+	records := plaintextRecords(t, app)
+	if len(records) != 1 || records[0].Origin.BoundAccount != "side" {
+		t.Fatalf("records %+v", records)
+	}
+	code, out := captureStdout(t, func() int {
+		return runPreservation(context.Background(), app, commonOpts{Format: formatJSON}, "restore", records[0].ID)
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode().Perm() != 0o600 || readFile(t, path) != content {
+		t.Fatalf("restored file: %v %v", err, info)
+	}
+	if run := launchClaudeOverPlaintext(t, app, nil, 0); run.stderr != "" || readFile(t, path) != content {
+		t.Fatalf("a launch moved the restored file: %q", run.stderr)
+	}
+	var st *state.State
+	if st, err = app.loadState(); err != nil || st.ClaudePlaintextRestored[path].IsZero() {
+		t.Fatalf("restored mark: %+v %v", st, err)
+	}
+}

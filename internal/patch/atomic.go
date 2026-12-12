@@ -35,7 +35,7 @@ func WriteFileAtomicNew(path string, data []byte, mode fs.FileMode) error {
 
 func writeFileAtomic(path string, data []byte, mode fs.FileMode, publish func(string, string) error) error {
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	tmp, err := os.CreateTemp(dir, pathTempPrefix(path)+"*")
 	if err != nil {
 		return l10n.Errorf("create temp file: %w", err)
 	}
@@ -47,7 +47,7 @@ func writeFileAtomic(path string, data []byte, mode fs.FileMode, publish func(st
 	if err := publish(tmpName, path); err != nil {
 		return l10n.Errorf("rename temp file: %w", err)
 	}
-	sweepStaleTemps(os.DirFS(dir), tmpPrefix(path), func(name string) error {
+	sweepStaleTemps(os.DirFS(dir), []string{pathTempPrefix(path)}, func(name string) error {
 		return os.Remove(filepath.Join(dir, name))
 	})
 	return nil
@@ -58,20 +58,24 @@ func writeFileAtomic(path string, data []byte, mode fs.FileMode, publish func(st
 // stalled fsync.
 const staleTempAge = time.Hour
 
-func tmpPrefix(path string) string { return "." + filepath.Base(path) + ".tmp-" }
+// secretTempPrefix names the temp files of the held-directory writers.
+const secretTempPrefix = ".kae-secret-"
 
-// sweepStaleTemps removes regular files named prefix* older than staleTempAge
-// from dir. A writer killed between create and rename (SIGKILL, or SIGTERM
+// pathTempPrefix is the temp-file name prefix of the path-form writer for path.
+func pathTempPrefix(path string) string { return "." + filepath.Base(path) + ".tmp-" }
+
+// sweepStaleTemps removes regular files named with any prefix, older than
+// staleTempAge, from dir. A writer killed between create and rename (SIGKILL, or SIGTERM
 // without a handler) cannot run its deferred remove; this is the only cleanup
 // for that case. Errors are ignored: the write that triggered the sweep has
 // already succeeded.
-func sweepStaleTemps(dir fs.FS, prefix string, remove func(name string) error) {
+func sweepStaleTemps(dir fs.FS, prefixes []string, remove func(name string) error) {
 	entries, err := fs.ReadDir(dir, ".")
 	if err != nil {
 		return
 	}
 	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), prefix) || !e.Type().IsRegular() {
+		if !hasAnyPrefix(e.Name(), prefixes) || !e.Type().IsRegular() {
 			continue
 		}
 		info, err := e.Info()
@@ -115,11 +119,18 @@ func writeFileAtomicRoot(root *os.Root, leaf string, data []byte, mode fs.FileMo
 	if err := publish(name, leaf); err != nil {
 		return err
 	}
-	sweepStaleTemps(root.FS(), secretTempPrefix, root.Remove)
+	sweepStaleTemps(root.FS(), []string{secretTempPrefix, pathTempPrefix(leaf)}, root.Remove)
 	return nil
 }
 
-const secretTempPrefix = ".kae-secret-"
+func hasAnyPrefix(name string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
 
 func flushAtomicFile(tmp *os.File, data []byte, mode fs.FileMode) error {
 	if err := tmp.Chmod(mode); err != nil {

@@ -22,6 +22,9 @@ var machineOutput = map[string]bool{
 // messages are composed"). Keyed "file" or "file:function", with the reason;
 // an entry that matches no `fmt.Errorf` or `errors.New` call fails the test.
 var notLocalized = map[string]string{
+	"internal/cmd/run_claude_managed_isolated.go": "errClaudeManagedCredentialUnreadable stays inside readCredential's caller: bind " +
+		"reports every read failure as the localized unverified-login error and never prints the sentinel; " +
+		"drop this entry if the sentinel is ever displayed",
 	"internal/adapter/codex/sessions.go": "ObserveSessions exports only an allowlisted SessionObservation and reduces every internal error to " +
 		"unavailable, partial or unsupported without printing it; errSessionShape is matched by identity and carries no peer data; " +
 		"drop this entry if an error ever escapes the observer or is displayed",

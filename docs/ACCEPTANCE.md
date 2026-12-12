@@ -7726,17 +7726,18 @@ stopped at `SecKeychainItemCopyContent` and reported
   and 4 read the production secret; approve them separately from steps 1 and
   2.
 
-On 2026-12-13, the person ran every step for `side` with installed kae
-v0.25.0 at `e61e5c86` and stock Claude Code 2.1.339, the automatic job
-disabled and the menu-bar app closed. Step 1 exited 0 with no dialog. Step 2
-exited 10 with `unsafe_refused` and `managed_keychain_unverified`, as in the
-earlier results: kae's in-process reader still cannot read the password
-silently. Step 3 printed the object with both identifiers present in 0.019 s
-and exited 0. Step 4 from the one-shot LaunchAgent recorded `rc=0` and the
-same object, and the job removed itself. No dialog was reported for any step.
-The premise passes through the `/usr/bin/security` route, attended and
-unattended with the screen unlocked; a locked screen and a wake from sleep
-are untested.
+On 2026-12-13, the person ran every step for `side` with the installed kae
+`e61e5c86` (reporting v0.25.0) and stock Claude Code 2.1.339, the automatic
+job disabled and the menu-bar app closed. Step 1 exited 0 and the person
+reported no dialog. Step 2 exited 10 with `unsafe_refused` and
+`managed_keychain_unverified`, as in the earlier results: kae's in-process
+reader again did not verify a silent read. Step 3 printed the object with
+both identifiers present in 0.019 s and exited 0. Step 4 from the one-shot
+LaunchAgent recorded `rc=0` and the same object, and the job removed itself.
+The person reported no dialog for steps 1 and 2 when asked, and none for
+steps 3 and 4, about which they were not asked. On that report the premise
+passes through the `/usr/bin/security` route, attended and from the
+LaunchAgent; a locked screen and a wake from sleep are untested.
 
 ### User and organization across a managed renewal
 
@@ -7760,7 +7761,9 @@ provider's profile for the new access token names the registered account.
   3. `env -u CLAUDE_SECURESTORAGE_CONFIG_DIR CLAUDE_CONFIG_DIR="${G:?}" claude auth status --json`
      once. In the 2.1.339 loopback fixture this command renewed at startup
      with 240 seconds left; the production threshold is part of what this
-     step observes.
+     step observes. When the access token has already expired and the item
+     stays unchanged, the status read is not renewing it: use the request in
+     the 2026-12-13 result below instead, which also sends one model request.
   4. Repeat the step 2 read into `$T/after`, check
      `jq -e 'all(. != null)' "$T/after"` and `cmp "$T/before" "$T/after"`, and
      check with the step 1 command that `expiresAt` advanced.
@@ -7795,14 +7798,15 @@ provider's profile for the new access token names the registered account.
 
 On 2026-12-13, the person ran the procedure for `side` with the same build,
 starting with an access token that had expired about 90 minutes earlier.
-Step 3's `claude auth status --json` exited 0 and left the item unchanged,
-so in production an expired access token is not renewed by the status read,
-unlike the loopback fixture. The run was repeated with step 3 replaced by one
-request, `claude -p "say hi"` with `CLAUDE_CONFIG_DIR` set to `G`, which
-renewed the login: `expiresAt` advanced, both identifiers stayed present and
-equal, the profile endpoint answered 200 and named the same account and
-organization, and step 6 replied. The premise passes; a renewal from a status
-read is not available as a trigger.
+Step 3's `claude auth status --json` exited 0 and left `expiresAt` unchanged:
+in that one run the status read did not renew an expired access token. The
+loopback fixture's `auth status` renewed with 240 seconds left; it was not
+tried there with an expired token. The run was repeated with step 3 replaced
+by `env -u CLAUDE_SECURESTORAGE_CONFIG_DIR CLAUDE_CONFIG_DIR="${G:?}" claude -p "say hi"`,
+which exited 0 and renewed the login: `expiresAt` advanced, both identifiers
+stayed present and equal, the profile endpoint answered 200 and named the
+same account and organization, and step 6 replied. The premise passes; the
+status read did not trigger a renewal in this run.
 
 ### Binding on every reuse
 

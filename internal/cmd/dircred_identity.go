@@ -112,9 +112,10 @@ func classifyLiveCredential(tool string, live artifact.Value, err error) ([]byte
 // since it is the one in daily use. Harvesting that would file account B's token
 // under account A's name and identity, after which nothing offline can tell: the
 // token is opaque, so live, snapshot and doctor all agree on a label that is
-// simply wrong. The two global recaptures refuse on the same evidence
-// (keepSnapshotIdentity), through the same pair of predicates — compareIdentityRecords
-// asks them in the order it explains.
+// simply wrong. The switch-away and `run -s` recaptures refuse on the same evidence
+// (keepSnapshotIdentity), and the switch's target recapture confirms on it
+// (liveIdentityConfirms), through the same pair of predicates —
+// compareIdentityRecords asks them in the order it explains.
 //
 // Positive evidence is required — both sides readable, and agreeing. Absence is
 // not evidence of a match, and insisting is cheap: a copy worth harvesting is one

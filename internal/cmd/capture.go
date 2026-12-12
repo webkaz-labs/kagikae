@@ -229,7 +229,10 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 			SecretRef: ref, Present: values[i].Present,
 		}
 	}
-	return acc, account.Save(app.Paths.AccountDir(plan.Tool, plan.Account), acc)
+	if err := account.Save(app.Paths.AccountDir(plan.Tool, plan.Account), acc); err != nil {
+		return account.Account{}, err
+	}
+	return acc, nil
 }
 
 func printCaptureReport(app *App, report *captureReport) {

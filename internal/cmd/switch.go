@@ -222,10 +222,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	if beErr == nil {
 		be = secret.Cached(be)
 	}
-	// freshness[i] is plans[i]'s snapshot freshness warning. It joins the result's
-	// warnings only once the snapshot to apply is final (withFreshness): under the
-	// locks the switch can refresh a target's snapshot (recaptureTargetBeforeSwitch).
-	freshness := make([]switchFreshness, len(plans))
+	// snapFresh[i] is plans[i]'s snapshot freshness warning. It joins the result's
+	// warnings only once the snapshot to apply is final (withFreshness): a real switch
+	// computes it after the recaptures under the locks, which can rewrite a target's
+	// snapshot; a dry-run, which runs neither, computes it here.
+	snapFresh := make([]switchFreshness, len(plans))
 	active := app.activeAccounts()
 	for i, plan := range plans {
 		res := switchResult{
@@ -234,8 +235,8 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 			Warnings: plan.Warnings,
 		}
 		res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
-		if beErr == nil {
-			freshness[i] = app.switchFreshnessOf(ctx, be, plan.Meta, !opts.DryRun || isActive(active, plan.Meta))
+		if opts.DryRun && beErr == nil {
+			snapFresh[i] = app.switchFreshnessOf(ctx, be, plan.Meta, isActive(active, plan.Meta))
 		}
 		report.Results = append(report.Results, res)
 	}
@@ -251,7 +252,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 				}
 			}
 		}
-		withFreshness(report.Results, freshness)
+		withFreshness(report.Results, snapFresh)
 	} else if beErr != nil {
 		return nil, beErr
 	}
@@ -320,14 +321,12 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// alone: the login is not the active account's, and kae has just kept it.
 	refreshed := app.recaptureTargetBeforeSwitch(ctx, be, st, plans)
 	app.recaptureActiveBeforeSwitch(ctx, be, st, plans, meta.ID, refreshed)
-	// The warnings are printed here, still before the first credential write, so a
-	// refreshed target is warned about the snapshot it will now apply.
+	// The warnings are printed here, after the lock and the backup but before the
+	// first live-store write, so each describes the snapshot the switch now applies.
 	for i, plan := range plans {
-		if refreshed[plan.Tool] {
-			freshness[i] = app.switchFreshnessOf(ctx, be, plan.Meta, true)
-		}
+		snapFresh[i] = app.switchFreshnessOf(ctx, be, plan.Meta, true)
 	}
-	warnBeforeApply(report.Results, withFreshness(report.Results, freshness))
+	warnBeforeApply(report.Results, withFreshness(report.Results, snapFresh))
 	app.recordSharedUsage(ctx, st, switchTargetsOf(plans))
 	adoption := app.adoptionBeforeSwitch(ctx, be, plans, mode)
 	// The adoption lower bound: before the first credential store write.

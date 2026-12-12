@@ -830,9 +830,10 @@ func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, pla
 // older chain because it sets the field to now plus the access token's life. What
 // the field cannot do is compare two *different* accounts, so every caller owes an
 // attribution guard of its own before acting on the answer (the harvest's is
-// dirIdentityConfirms, a backup restore's is liveLoginMatchesBackup, and the
-// two recaptures' are keepSnapshotIdentity and liveOwnerDiffers, applied by each
-// caller).
+// dirIdentityConfirms, a backup restore's is liveLoginMatchesBackup, the
+// switch-away and `run -s` recaptures' are keepSnapshotIdentity and
+// liveOwnerDiffers, applied by each caller, and the switch's target recapture's are
+// liveIdentityConfirms and liveClaudeCredentialAgrees).
 //
 // The a-side guard is `orderable`, the one docs/ADAPTERS.md prescribes. b degrading to
 // the zero cutoff is deliberate and *not* the same test: a copy kae cannot order has no

@@ -115,6 +115,12 @@ func claudeKeychainOnlyPaths[T any](app *App, rows []T, key func(T) (tool, name 
 	return paths
 }
 
+// claudeRealHomePlaintextExists reports whether claudeKeychainOnlyFallbacks finds a
+// plaintext Claude credential in the real home's ~/.claude, looking at no account store.
+func (app *App) claudeRealHomePlaintextExists() bool {
+	return len(claudeKeychainOnlyFallbacks(app, []account.Account{}, accountToolName)) > 0
+}
+
 // accountToolName is a registered account's tool and name, the key of
 // claudeKeychainOnlyFallbacks.
 func accountToolName(acc account.Account) (tool, name string) { return acc.Tool, acc.Name }

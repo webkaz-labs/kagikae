@@ -134,6 +134,18 @@ func TestUseRecapturesOnlyTheTargetsOwnLaterLiveLogin(t *testing.T) {
 			recaptured: true,
 		},
 		{
+			// recaptureWouldDowngrade's first refusal: the later live copy is dead and
+			// the snapshot can still refresh.
+			name: "live later but needs a re-login, snapshot usable",
+			snapshot: func(f fixture) string {
+				return liveClaude(targetOldToken, "main-uuid", in(f, -10*time.Hour), in(f, 20*24*time.Hour))
+			},
+			live: func(f fixture, e targetRecaptureEnv) {
+				e.setLive(liveClaude(targetFreshToken, "main-uuid", in(f, -5*time.Hour), in(f, -time.Hour)), "main-uuid")
+			},
+			applied: targetOldToken, declined: true,
+		},
+		{
 			// A rollback-shaped copy: main's own login, but older than the snapshot.
 			name: "older than the target's snapshot",
 			snapshot: func(f fixture) string {
@@ -145,10 +157,14 @@ func TestUseRecapturesOnlyTheTargetsOwnLaterLiveLogin(t *testing.T) {
 			applied: targetOldToken, declined: true,
 		},
 		{
+			// An id-less target snapshot, so the identity records alone must refuse.
 			name:     "identity and credential name a third account",
 			snapshot: func(f fixture) string { return dead(f, "main-uuid") },
-			live:     func(f fixture, e targetRecaptureEnv) { e.setLive(fresh(f, "alt-uuid"), "alt-uuid") },
-			applied:  targetOldToken, declined: true,
+			override: func(f fixture) string {
+				return attributedClaudeOAuth(targetOldToken, "", in(f, -72*time.Hour), in(f, -73*time.Hour))
+			},
+			live:    func(f fixture, e targetRecaptureEnv) { e.setLive(fresh(f, "alt-uuid"), "alt-uuid") },
+			applied: targetOldToken, declined: true,
 		},
 		{
 			// Absence is not agreement. The switch-away recapture files this copy under
@@ -171,10 +187,15 @@ func TestUseRecapturesOnlyTheTargetsOwnLaterLiveLogin(t *testing.T) {
 		{
 			// A login as main without Keychain access (ssh, mosh) rewrote the identity
 			// record while the Keychain item still holds side's refreshed chain.
+			// An id-less target snapshot, so the credential-owner comparison alone
+			// must refuse.
 			name:     "identity names the target, credential is another account's",
 			snapshot: func(f fixture) string { return dead(f, "main-uuid") },
-			live:     func(f fixture, e targetRecaptureEnv) { e.setLive(fresh(f, "side-uuid"), "main-uuid") },
-			applied:  targetOldToken, declined: true,
+			override: func(f fixture) string {
+				return attributedClaudeOAuth(targetOldToken, "", in(f, -72*time.Hour), in(f, -73*time.Hour))
+			},
+			live:    func(f fixture, e targetRecaptureEnv) { e.setLive(fresh(f, "side-uuid"), "main-uuid") },
+			applied: targetOldToken, declined: true,
 		},
 		{
 			name:     "credential carries no account ids",
@@ -264,7 +285,7 @@ func TestUseRecapturesOnlyTheTargetsOwnLaterLiveLogin(t *testing.T) {
 				if !strings.Contains(stderr, targetRefreshed) {
 					t.Errorf("the switch must say it refreshed the target's snapshot: %q", stderr)
 				}
-				for _, unwanted := range []string{"preserved only in backup", "outside kae", "re-login"} {
+				for _, unwanted := range []string{"preserved only in backup", "outside kae", "snapshot credential is stale"} {
 					if strings.Contains(stderr, unwanted) {
 						t.Errorf("a recaptured target must not also be reported as %q: %q", unwanted, stderr)
 					}

@@ -17,9 +17,9 @@ import (
 // leaves those out of the switch-away recapture, whose refusal would otherwise
 // name a backup and a remedy for a login kae has just kept.
 //
-// It writes each refreshed snapshot back into plans, because applySnapshot
-// resolves the payloads through plan.Meta's artifact records and the write can
-// change which of them are present.
+// It keeps each refreshed plan's Meta the account just saved: the apply and the
+// freshness warning read the snapshot through it, and an older record can lack an
+// artifact the new one has.
 //
 // Best-effort like the switch-away recapture: a failed write warns and leaves the
 // switch to apply the snapshot as before. The switch's backup, taken before this
@@ -55,30 +55,32 @@ func (app *App) recaptureTargetBeforeSwitch(ctx context.Context, be secret.Backe
 // the conditions; in the order checked here:
 //   - **claude only**, as the harvest of a rotating credential is (rotatesSingleUse),
 //     and not the active account, which is the switch-away recapture's case.
+//   - **no real-home plaintext fallback**: Claude without Keychain access logs in to
+//     that file, so the identity record can name a login the Keychain item is not.
 //   - **a judgeable snapshot**: known to the parser, and a tombstone or dated. This
 //     overwrites the one copy nothing backs up, and an undated snapshot is the shape
 //     an upstream expiresAt type change leaves, where kae cannot tell which is newer.
-//   - **no real-home plaintext fallback**: Claude without Keychain access logs in to
-//     that file, so the identity record can name a login the Keychain item is not.
 //   - **attributable**: the identity records confirm the target (liveIdentityConfirms)
 //     and the credential's own ids agree (liveClaudeCredentialAgrees). The identity
 //     record is a separate file from the credential, so it alone is not evidence of
 //     whose credential is live.
 //   - **not also the active account's**: an identity that confirms both accounts
 //     cannot say which of the two the login belongs to.
+//   - **not a downgrade**: the live copy does not need a re-login while the
+//     snapshot still holds a usable one (recaptureWouldDowngrade's first refusal).
 //   - **later**: supersedes with the live copy as the newer side.
 //
-// Read-only. The snapshot-side checks come first, so a switch that cannot recapture
-// reads nothing live.
+// Read-only. The plaintext lstat and the snapshot-side checks come first, so a
+// switch that cannot recapture reads nothing live.
 func (app *App) targetRecaptureValues(ctx context.Context, be secret.Backend, plan toolPlan, activeAccount string) []artifact.Value {
 	if !rotatesSingleUse(plan.Tool) || activeAccount == plan.Account {
 		return nil
 	}
-	stored, err := app.accountFreshness(ctx, be, plan.Meta)
-	if err != nil || !stored.Known || (!stored.Revoked && stored.ExpiresAt.IsZero()) {
+	if app.claudeRealHomePlaintextExists() {
 		return nil
 	}
-	if len(claudeKeychainOnlyFallbacks(app, []account.Account(nil), accountToolName)) > 0 {
+	stored, err := app.accountFreshness(ctx, be, plan.Meta)
+	if err != nil || !stored.Known || (!stored.Revoked && stored.ExpiresAt.IsZero()) {
 		return nil
 	}
 	values, anyPresent, err := readLiveValues(ctx, plan.Specs)
@@ -94,7 +96,8 @@ func (app *App) targetRecaptureValues(ctx context.Context, be secret.Backend, pl
 			return nil
 		}
 	}
-	if !supersedes(liveValuesFreshness(plan.Tool, values), stored) {
+	live, now := liveValuesFreshness(plan.Tool, values), app.Now()
+	if needsRelogin(live, now) && !needsRelogin(stored, now) || !supersedes(live, stored) {
 		return nil
 	}
 	return values

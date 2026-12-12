@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
@@ -45,7 +47,39 @@ func writeFileAtomic(path string, data []byte, mode fs.FileMode, publish func(st
 	if err := publish(tmpName, path); err != nil {
 		return l10n.Errorf("rename temp file: %w", err)
 	}
+	sweepStaleTemps(os.DirFS(dir), tmpPrefix(path), func(name string) error {
+		return os.Remove(filepath.Join(dir, name))
+	})
 	return nil
+}
+
+// staleTempAge is how old an orphaned temp file must be before a later write
+// removes it. A live writer renames within milliseconds; the margin covers a
+// stalled fsync.
+const staleTempAge = time.Hour
+
+func tmpPrefix(path string) string { return "." + filepath.Base(path) + ".tmp-" }
+
+// sweepStaleTemps removes regular files named prefix* older than staleTempAge
+// from dir. A writer killed between create and rename (SIGKILL, or SIGTERM
+// without a handler) cannot run its deferred remove; this is the only cleanup
+// for that case. Errors are ignored: the write that triggered the sweep has
+// already succeeded.
+func sweepStaleTemps(dir fs.FS, prefix string, remove func(name string) error) {
+	entries, err := fs.ReadDir(dir, ".")
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), prefix) || !e.Type().IsRegular() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || time.Since(info.ModTime()) < staleTempAge {
+			continue
+		}
+		_ = remove(e.Name())
+	}
 }
 
 // WriteFileAtomicRoot replaces a leaf through the held directory during the entire write.
@@ -69,7 +103,7 @@ func writeFileAtomicRoot(root *os.Root, leaf string, data []byte, mode fs.FileMo
 	if filepath.Base(leaf) != leaf || !filepath.IsLocal(leaf) || leaf == "." {
 		return fs.ErrInvalid
 	}
-	name := ".kae-secret-" + rand.Text()
+	name := secretTempPrefix + rand.Text()
 	tmp, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -78,8 +112,14 @@ func writeFileAtomicRoot(root *os.Root, leaf string, data []byte, mode fs.FileMo
 	if err := flushAtomicFile(tmp, data, mode); err != nil {
 		return err
 	}
-	return publish(name, leaf)
+	if err := publish(name, leaf); err != nil {
+		return err
+	}
+	sweepStaleTemps(root.FS(), secretTempPrefix, root.Remove)
+	return nil
 }
+
+const secretTempPrefix = ".kae-secret-"
 
 func flushAtomicFile(tmp *os.File, data []byte, mode fs.FileMode) error {
 	if err := tmp.Chmod(mode); err != nil {

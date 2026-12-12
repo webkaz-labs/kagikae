@@ -15,7 +15,7 @@ import (
 var completionCommands = []string{
 	"init", "edit", "doctor", "add", "use", "pin", "unpin", "uninstall", "relogin", "run", "env",
 	"companion", "mise", "accounts", "ls", "open", "cd", "account", "profile", "status",
-	"backup", "preservation", "sessions", "quota", "statusline", "rollback", "completion", "version", "help",
+	"backup", "preservation", "sessions", "quota", "statusline", "rollback", "completion", "schema", "version", "help",
 }
 
 // completionCommandAliases are the one-letter command aliases Root() routes

@@ -258,6 +258,7 @@ var positionalCommands = map[string]bool{
 	"statusline":   true,  // claude
 	"rollback":     false, // the backup id is --to's value, not a positional
 	"completion":   true,  // <bash|zsh|fish>
+	"schema":       false,
 	"version":      false,
 	"help":         false,
 }

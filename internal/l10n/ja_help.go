@@ -171,6 +171,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        completion alone, for a completion file)
   kae completion <shell> --shared-login
                                        route plain claude and codex through kae run
+  kae schema --json                    print the JSON Schema of the --json reports
   kae version | --version | -v
   kae help | --help | -h
 `: `使い方:
@@ -321,6 +322,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        表示（--no-function: 補完だけ。補完ファイル用）
   kae completion <shell> --shared-login
                                        普段の claude と codex を共有設定で起動
+  kae schema --json                    --json の報告の JSON Schema を表示
   kae version | --version | -v
   kae help | --help | -h
 `,

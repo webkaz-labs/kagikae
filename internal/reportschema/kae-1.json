@@ -1,0 +1,1906 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/webkaz-labs/kagikae/blob/main/internal/reportschema/kae-1.json",
+  "title": "kae JSON reports, schema_version 1",
+  "description": "Closed shapes of kae's --json reports. Every object rejects unknown keys here; readers must still decode tolerantly, because a later kae may add a key without changing schema_version. Each report is a $defs entry whose description names its command.",
+  "$defs": {
+    "account_row": {
+      "description": "A captured account, as kae accounts and kae ls list it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "driver",
+        "active",
+        "captured_at"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "account": {
+          "type": "string"
+        },
+        "identity": {
+          "type": "string"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "captured_at": {
+          "type": "string"
+        },
+        "credential": {
+          "$ref": "#/$defs/credential"
+        },
+        "relogin_by": {
+          "type": "string"
+        },
+        "shared_config_login_observation": {
+          "$ref": "#/$defs/login_observation"
+        },
+        "shared_config_login_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "relogin_warning_store": {
+          "$ref": "#/$defs/relogin_warning_store"
+        },
+        "usage": {
+          "$ref": "#/$defs/usage"
+        },
+        "quota_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/forecast"
+          }
+        },
+        "quota_generation": {
+          "type": "string"
+        },
+        "quota_previous_periods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/previous_period"
+          }
+        }
+      }
+    },
+    "bound_directory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "directory",
+        "profile",
+        "mode",
+        "accounts",
+        "current",
+        "governing"
+      ],
+      "properties": {
+        "directory": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "shared",
+            "isolated",
+            "tree"
+          ]
+        },
+        "accounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "stores": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "governing": {
+          "type": "boolean"
+        }
+      }
+    },
+    "callback_reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "used_percent",
+        "observed_at"
+      ],
+      "properties": {
+        "used_percent": {
+          "type": "number"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "codex_startup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage"
+      ],
+      "properties": {
+        "stage": {
+          "type": "string"
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "signal": {
+          "type": "integer"
+        },
+        "diagnostic": {
+          "type": "string"
+        }
+      }
+    },
+    "credential": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "expiring",
+        "stale"
+      ]
+    },
+    "error_report": {
+      "description": "The JSON error object of every command: on stdout, with the matching exit code.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "error_code",
+        "message"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": false
+        },
+        "error_code": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "invalid_config",
+            "auth_missing",
+            "lock_busy",
+            "unsupported",
+            "cli_missing",
+            "not_found",
+            "permission",
+            "secret_store",
+            "unsafe_refused",
+            "auth_unchanged",
+            "usage",
+            "cancelled"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "preservation_id": {
+          "type": "string"
+        },
+        "codex_startup": {
+          "$ref": "#/$defs/codex_startup"
+        }
+      }
+    },
+    "forecast": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "state",
+        "basis",
+        "resets_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/window_id"
+        },
+        "minutes": {
+          "type": "integer"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "numeric",
+            "reached",
+            "insufficient_history",
+            "flat",
+            "stale",
+            "missing_reset",
+            "reset_continuity_unknown",
+            "reset_first",
+            "unstable",
+            "clock_reversed"
+          ]
+        },
+        "basis": {
+          "$ref": "#/$defs/time_basis"
+        },
+        "seconds_to_limit": {
+          "type": "integer"
+        },
+        "resets_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "latest_resets_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "trend": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/forecast_point"
+          }
+        },
+        "rough": {
+          "$ref": "#/$defs/rough_forecast"
+        }
+      }
+    },
+    "forecast_point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "observed_at",
+        "used_percent"
+      ],
+      "properties": {
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "used_percent": {
+          "type": "number"
+        }
+      }
+    },
+    "global_isolated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "home"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "account": {
+          "type": "string"
+        },
+        "home": {
+          "type": "string"
+        }
+      }
+    },
+    "global_selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "mode"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "shared",
+            "isolated",
+            "unknown"
+          ]
+        },
+        "account": {
+          "type": "string"
+        }
+      }
+    },
+    "launch_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account",
+        "eligible",
+        "source",
+        "windows",
+        "reason"
+      ],
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "quota_generation": {
+          "type": "string"
+        },
+        "eligible": {
+          "type": "boolean"
+        },
+        "valid_until": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "source": {
+          "type": "string"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/quota_account_window"
+          }
+        },
+        "reason": {
+          "type": "string"
+        },
+        "min_remaining_percent": {
+          "type": "number"
+        },
+        "required_windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/window_id"
+          }
+        },
+        "limiting_window": {
+          "$ref": "#/$defs/window_id"
+        },
+        "recheck_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "permission_observed_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "launch_candidates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evaluated_at",
+        "tools"
+      ],
+      "properties": {
+        "evaluated_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/launch_tool_pick"
+          }
+        }
+      }
+    },
+    "launch_tool_pick": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "status",
+        "accounts"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/quota_tool"
+        },
+        "status": {
+          "type": "string"
+        },
+        "recheck_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "recheck_timing": {
+          "type": "string",
+          "enum": [
+            "known",
+            "incomplete"
+          ]
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/launch_account"
+          }
+        }
+      }
+    },
+    "login_observation": {
+      "description": "A managed Claude login's observed deadline.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "check_started_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "checked_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "dated",
+            "date_not_reported",
+            "not_observed",
+            "unverified"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "shared_selection_unverified",
+            "observation_unusable",
+            "login_metadata_unavailable",
+            "observation_binding_unverified"
+          ]
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "latest_expires_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "ls_account_report": {
+      "description": "kae ls account [--cached-only] --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "accounts",
+        "profiles",
+        "global_isolated",
+        "global_selection"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/account_row"
+          }
+        },
+        "shared_claude_usage": {
+          "$ref": "#/$defs/usage"
+        },
+        "ordinary_store_deadline": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "ordinary_store_account": {
+          "type": "string"
+        },
+        "ordinary_store_generation": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/profile_row"
+          }
+        },
+        "global_isolated": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/global_isolated"
+          }
+        },
+        "global_selection": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/global_selection"
+          }
+        },
+        "claude_plaintext_fallback": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ls_group_report": {
+      "description": "kae ls repo|kae --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "group",
+        "places"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "group": {
+          "type": "string",
+          "enum": [
+            "repo",
+            "kae"
+          ]
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/place_row"
+          }
+        }
+      }
+    },
+    "ls_pins_report": {
+      "description": "kae ls pin --json (alias: kae ls --pins --json)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "bound_directories"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "bound_directories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/bound_directory"
+          }
+        }
+      }
+    },
+    "ls_place_report": {
+      "description": "kae ls <target> --current|--at N --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "path",
+        "place"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "path": {
+          "type": "string"
+        },
+        "place": {
+          "$ref": "#/$defs/place_row"
+        }
+      }
+    },
+    "ls_report": {
+      "description": "kae ls --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "accounts",
+        "profiles",
+        "places"
+      ],
+      "properties": {
+        "shared_claude_usage": {
+          "$ref": "#/$defs/usage"
+        },
+        "ordinary_store_deadline": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "ordinary_store_account": {
+          "type": "string"
+        },
+        "ordinary_store_generation": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/account_row"
+          }
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/profile_row"
+          }
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/place_row"
+          }
+        }
+      }
+    },
+    "ls_tool_places_report": {
+      "description": "kae ls <tool> --places-only --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "places"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/place_row"
+          }
+        }
+      }
+    },
+    "ls_tool_report": {
+      "description": "kae ls <tool> --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "accounts",
+        "places"
+      ],
+      "properties": {
+        "shared_claude_usage": {
+          "$ref": "#/$defs/usage"
+        },
+        "ordinary_store_deadline": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "ordinary_store_account": {
+          "type": "string"
+        },
+        "ordinary_store_generation": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/account_row"
+          }
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/place_row"
+          }
+        }
+      }
+    },
+    "period_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resets_at",
+        "segments"
+      ],
+      "properties": {
+        "resets_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/period_segment"
+          }
+        }
+      }
+    },
+    "period_segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "points"
+      ],
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/forecast_point"
+          }
+        }
+      }
+    },
+    "period_window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "minutes",
+        "current"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/window_id"
+        },
+        "minutes": {
+          "type": "integer"
+        },
+        "current": {
+          "$ref": "#/$defs/period_record"
+        },
+        "previous": {
+          "$ref": "#/$defs/period_record"
+        },
+        "if_previous_period_repeats": {
+          "$ref": "#/$defs/previous_scenario"
+        }
+      }
+    },
+    "place_row": {
+      "description": "A place: a directory kae ls lists and numbers.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "number",
+        "kind",
+        "path",
+        "exists",
+        "in_effect"
+      ],
+      "properties": {
+        "group": {
+          "type": "string",
+          "enum": [
+            "pin",
+            "repo",
+            "kae",
+            "claude",
+            "codex",
+            "agy",
+            "opencode",
+            "cursor",
+            "copilot"
+          ]
+        },
+        "number": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "user",
+            "project",
+            "below",
+            "home",
+            "session",
+            "bound-directory",
+            "repository-root",
+            "config",
+            "data",
+            "state"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "exists": {
+          "type": "boolean"
+        },
+        "in_effect": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "pin",
+            "global",
+            "explicit"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "shared",
+            "isolated",
+            "tree",
+            "sync",
+            "auth"
+          ]
+        },
+        "account": {
+          "type": "string"
+        },
+        "applies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "settings",
+              "local-settings",
+              "skills-agents",
+              "instructions"
+            ]
+          }
+        }
+      }
+    },
+    "plaintext_move": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "outcome"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "moved",
+            "kept_newer",
+            "changed",
+            "renewing",
+            "failed",
+            "leftover_kept"
+          ]
+        },
+        "preservation_id": {
+          "type": "string"
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "previous_period": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window",
+        "observed_at"
+      ],
+      "properties": {
+        "window": {
+          "$ref": "#/$defs/window"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "supersedes": {
+          "type": "string"
+        }
+      }
+    },
+    "previous_scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "anchor_at",
+        "anchor_used_percent"
+      ],
+      "properties": {
+        "anchor_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "anchor_used_percent": {
+          "type": "number"
+        },
+        "limit_after": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "limit_by": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "through_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "through_used_percent": {
+          "type": "number"
+        }
+      }
+    },
+    "profile_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "accounts",
+        "active"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "accounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "quota_account_credential": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "expiring",
+        "stale",
+        "unknown"
+      ]
+    },
+    "quota_account_history_report": {
+      "description": "kae quota history --account TOOL/ACCOUNT --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "account",
+        "evaluated_at",
+        "periods"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "$ref": "#/$defs/quota_tool"
+        },
+        "account": {
+          "type": "string"
+        },
+        "evaluated_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "quota_generation": {
+          "type": "string"
+        },
+        "periods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/period_window"
+          }
+        }
+      }
+    },
+    "quota_account_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account",
+        "status",
+        "credential",
+        "source",
+        "windows"
+      ],
+      "properties": {
+        "statusline_fallback": {
+          "$ref": "#/$defs/statusline_fallback"
+        },
+        "window_conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/window_conflict"
+          }
+        },
+        "account": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/quota_account_status"
+        },
+        "credential": {
+          "$ref": "#/$defs/quota_account_credential"
+        },
+        "relogin_by": {
+          "type": "string"
+        },
+        "relogin_warning_store": {
+          "$ref": "#/$defs/relogin_warning_store"
+        },
+        "shared_config_login_observation": {
+          "$ref": "#/$defs/login_observation"
+        },
+        "source": {
+          "$ref": "#/$defs/quota_account_source"
+        },
+        "delivery": {
+          "$ref": "#/$defs/usage_delivery"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "app_server_received_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "file_updated_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/quota_account_window"
+          }
+        },
+        "quota_generation": {
+          "type": "string"
+        },
+        "quota_previous_periods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/previous_period"
+          }
+        }
+      }
+    },
+    "quota_account_source": {
+      "type": "string",
+      "enum": [
+        "unknown",
+        "remote",
+        "claude_statusline",
+        "codex_rollout"
+      ]
+    },
+    "quota_account_status": {
+      "type": "string",
+      "enum": [
+        "available",
+        "blocked",
+        "stale",
+        "unavailable",
+        "unknown"
+      ]
+    },
+    "quota_account_window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "used_percent",
+        "remaining_percent"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/window_id"
+        },
+        "minutes": {
+          "type": "integer"
+        },
+        "used_percent": {
+          "type": "number"
+        },
+        "remaining_percent": {
+          "type": "number"
+        },
+        "resets_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "quota_claude_report": {
+      "description": "kae quota claude --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "received_at",
+        "windows"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "const": "claude"
+        },
+        "received_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/quota_claude_window"
+          }
+        }
+      }
+    },
+    "quota_claude_window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "used_percent",
+        "minutes"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/window_id"
+        },
+        "used_percent": {
+          "type": "number"
+        },
+        "resets_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "minutes": {
+          "type": "integer"
+        }
+      }
+    },
+    "quota_codex_report": {
+      "description": "kae quota codex --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "account",
+        "received_at",
+        "windows"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "const": "codex"
+        },
+        "account": {
+          "type": "string"
+        },
+        "received_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/window"
+          }
+        },
+        "ordinary_usage_allowed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "quota_history_clear_report": {
+      "description": "kae quota clear --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        }
+      }
+    },
+    "quota_history_report": {
+      "description": "kae quota history --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "samples"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/quota_history_sample"
+          }
+        }
+      }
+    },
+    "quota_history_sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "observed_at",
+        "window"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/quota_tool"
+        },
+        "account": {
+          "type": "string"
+        },
+        "account_generation": {
+          "type": "string"
+        },
+        "claude_source": {
+          "type": "string"
+        },
+        "codex_source": {
+          "type": "string"
+        },
+        "continued_from": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "window": {
+          "$ref": "#/$defs/window"
+        }
+      }
+    },
+    "quota_list_report": {
+      "description": "kae quota list --tool <claude|codex> --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "evaluated_at",
+        "accounts"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "$ref": "#/$defs/quota_tool"
+        },
+        "evaluated_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/quota_account_row"
+          }
+        }
+      }
+    },
+    "quota_pick_explanation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account",
+        "status",
+        "credential",
+        "source",
+        "windows",
+        "reason"
+      ],
+      "properties": {
+        "statusline_fallback": {
+          "$ref": "#/$defs/statusline_fallback"
+        },
+        "window_conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/window_conflict"
+          }
+        },
+        "account": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/quota_account_status"
+        },
+        "credential": {
+          "$ref": "#/$defs/quota_account_credential"
+        },
+        "relogin_by": {
+          "type": "string"
+        },
+        "relogin_warning_store": {
+          "$ref": "#/$defs/relogin_warning_store"
+        },
+        "shared_config_login_observation": {
+          "$ref": "#/$defs/login_observation"
+        },
+        "source": {
+          "$ref": "#/$defs/quota_account_source"
+        },
+        "delivery": {
+          "$ref": "#/$defs/usage_delivery"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "app_server_received_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "file_updated_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/quota_account_window"
+          }
+        },
+        "quota_generation": {
+          "type": "string"
+        },
+        "quota_previous_periods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/previous_period"
+          }
+        },
+        "reason": {
+          "type": "string"
+        },
+        "min_remaining_percent": {
+          "type": "number"
+        },
+        "required_windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/window_id"
+          }
+        },
+        "limiting_window": {
+          "$ref": "#/$defs/window_id"
+        },
+        "recheck_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "permission_observed_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "quota_pick_report": {
+      "description": "kae quota pick --tool <claude|codex> --json [--explain]",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "evaluated_at",
+        "status",
+        "selected"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "$ref": "#/$defs/quota_tool"
+        },
+        "evaluated_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "selected",
+            "no_eligible_account"
+          ]
+        },
+        "selected": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/quota_account_row"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "min_remaining_percent": {
+          "type": "number"
+        },
+        "recheck_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "recheck_timing": {
+          "type": "string",
+          "enum": [
+            "known",
+            "incomplete"
+          ]
+        },
+        "explanations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/quota_pick_explanation"
+          }
+        }
+      }
+    },
+    "quota_tool": {
+      "type": "string",
+      "enum": [
+        "claude",
+        "codex"
+      ]
+    },
+    "quota_watch_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "state",
+        "forecasts"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "account": {
+          "type": "string"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "credential": {
+          "$ref": "#/$defs/credential"
+        },
+        "relogin_by": {
+          "type": "string"
+        },
+        "shared_config_login_observation": {
+          "$ref": "#/$defs/login_observation"
+        },
+        "shared_config_login_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "relogin_warning_store": {
+          "$ref": "#/$defs/relogin_warning_store"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "sampled",
+            "cache_replay",
+            "cooldown",
+            "unavailable",
+            "request_failed",
+            "credential_changed",
+            "clock_reversed"
+          ]
+        },
+        "unavailable_reason": {
+          "type": "string"
+        },
+        "request_authentication": {
+          "type": "string",
+          "enum": [
+            "rejected"
+          ]
+        },
+        "managed_login": {
+          "type": "string",
+          "enum": [
+            "signed_in",
+            "login_required"
+          ]
+        },
+        "live_file_status": {
+          "type": "string",
+          "enum": [
+            "file_login_sampled",
+            "outside_isolated_selection",
+            "file_login_unverified"
+          ]
+        },
+        "sampled_snapshot_at": {
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/usage"
+        },
+        "forecasts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/forecast"
+          }
+        },
+        "quota_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/forecast"
+          }
+        },
+        "quota_generation": {
+          "type": "string"
+        },
+        "quota_previous_periods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/previous_period"
+          }
+        }
+      }
+    },
+    "quota_watch_snapshot": {
+      "description": "One line of kae quota watch --json: a snapshot event.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "event",
+        "observed_at",
+        "accounts",
+        "selection_state"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "baseline",
+            "complete"
+          ]
+        },
+        "refresh_projection": {
+          "type": "boolean"
+        },
+        "event": {
+          "type": "string",
+          "enum": [
+            "snapshot"
+          ]
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/quota_watch_account"
+          }
+        },
+        "shared_claude_usage": {
+          "$ref": "#/$defs/usage"
+        },
+        "selection_state": {
+          "type": "string",
+          "enum": [
+            "known",
+            "unknown"
+          ]
+        },
+        "global_isolated": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/global_isolated"
+          }
+        },
+        "global_selection": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/global_selection"
+          }
+        },
+        "launch_candidates": {
+          "$ref": "#/$defs/launch_candidates"
+        },
+        "claude_plaintext_fallback": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "claude_plaintext_moves": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/plaintext_move"
+          }
+        }
+      }
+    },
+    "relogin_warning_store": {
+      "type": "string",
+      "enum": [
+        "saved_credential",
+        "managed_login"
+      ]
+    },
+    "rough_forecast": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "reset_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "limit_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "schema_version": {
+      "description": "The report contract version; this document describes version 1.",
+      "const": 1
+    },
+    "stale_reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "used_percent",
+        "observed_at",
+        "resets_at"
+      ],
+      "properties": {
+        "used_percent": {
+          "type": "number"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "resets_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "statusline_fallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window",
+        "observed_at"
+      ],
+      "properties": {
+        "window": {
+          "$ref": "#/$defs/window"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "prior_callback": {
+          "type": "boolean"
+        },
+        "fresh_until": {
+          "type": "string"
+        },
+        "display_fresh_until": {
+          "type": "string"
+        }
+      }
+    },
+    "time_basis": {
+      "type": "string",
+      "enum": [
+        "unknown",
+        "client_response"
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tool": {
+      "type": "string",
+      "enum": [
+        "claude",
+        "codex",
+        "agy",
+        "opencode",
+        "cursor",
+        "copilot"
+      ]
+    },
+    "usage": {
+      "description": "An account's subscription windows; absent means no reading.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "windows"
+      ],
+      "properties": {
+        "statusline_fallback": {
+          "$ref": "#/$defs/statusline_fallback"
+        },
+        "previous_verified": {
+          "type": "boolean"
+        },
+        "window_conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/window_conflict"
+          }
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "local",
+            "cache",
+            "app_server"
+          ]
+        },
+        "observed_at": {
+          "type": "string"
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/window"
+          }
+        },
+        "observation": {
+          "$ref": "#/$defs/usage_observation"
+        },
+        "fresh_until": {
+          "type": "string"
+        },
+        "display_fresh_until": {
+          "type": "string"
+        }
+      }
+    },
+    "usage_delivery": {
+      "type": "string",
+      "enum": [
+        "local_file",
+        "cache_replay",
+        "remote_response"
+      ]
+    },
+    "usage_observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "delivery",
+        "time_basis"
+      ],
+      "properties": {
+        "delivery": {
+          "$ref": "#/$defs/usage_delivery"
+        },
+        "time_basis": {
+          "$ref": "#/$defs/time_basis"
+        },
+        "at": {
+          "type": "string"
+        },
+        "recorded_at": {
+          "type": "string"
+        },
+        "app_server_received_at": {
+          "type": "string"
+        },
+        "claude_provider_received_at": {
+          "type": "string"
+        }
+      }
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "used_percent"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/window_id"
+        },
+        "used_percent": {
+          "type": "number"
+        },
+        "resets_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "minutes": {
+          "type": "integer"
+        }
+      }
+    },
+    "window_conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "reason",
+        "resets_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/window_id"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "resets_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "last_callback": {
+          "$ref": "#/$defs/callback_reading"
+        },
+        "stale_reading": {
+          "$ref": "#/$defs/stale_reading"
+        },
+        "unconfirmed_reading": {
+          "$ref": "#/$defs/callback_reading"
+        }
+      }
+    },
+    "window_id": {
+      "type": "string",
+      "pattern": "^(five_hour|seven_day|window_[0-9]+)$"
+    }
+  }
+}

@@ -148,6 +148,7 @@ Usage:
                                        completion alone, for a completion file)
   kae completion <shell> --shared-login
                                        route plain claude and codex through kae run
+  kae schema --json                    print the JSON Schema of the --json reports
   kae version | --version | -v
   kae help | --help | -h
 

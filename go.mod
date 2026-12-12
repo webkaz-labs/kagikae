@@ -12,6 +12,7 @@ require (
 	github.com/creachadair/tomledit v0.0.29
 	github.com/ebitengine/purego v0.11.3
 	github.com/mattn/go-runewidth v0.0.31
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/tailscale/hujson v0.0.0-20261128205455-cb690bbf4833
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0

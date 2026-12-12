@@ -494,6 +494,13 @@ func runQuotaStream(ctx context.Context, opts commonOpts, ticks <-chan time.Time
 	}
 }
 
+// quotaClearReport is `kae quota clear --json`.
+type quotaClearReport struct {
+	SchemaVersion int  `json:"schema_version"`
+	OK            bool `json:"ok"`
+	DryRun        bool `json:"dry_run,omitempty"`
+}
+
 func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 	if clear {
 		if !opts.DryRun {
@@ -512,11 +519,7 @@ func runQuotaHistory(app *App, opts commonOpts, clear bool) int {
 			}
 		}
 		if opts.Format == formatJSON {
-			return encodeJSON(struct {
-				SchemaVersion int  `json:"schema_version"`
-				OK            bool `json:"ok"`
-				DryRun        bool `json:"dry_run,omitempty"`
-			}{constants.SchemaVersion, true, opts.DryRun})
+			return encodeJSON(quotaClearReport{constants.SchemaVersion, true, opts.DryRun})
 		}
 		if opts.DryRun {
 			reportf("Would clear quota history")

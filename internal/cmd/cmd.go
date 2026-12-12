@@ -173,6 +173,8 @@ func Root(args []string) int {
 	// resolve a token at env-eval time (companion.go). Not in `kae help`.
 	case "__companion-token":
 		return CmdCompanionToken(ctx, args[1:])
+	case "schema":
+		return CmdSchema(args[1:])
 	case "version":
 		return CmdVersion(args[1:])
 	case "help":
@@ -442,6 +444,7 @@ const helpUsage = `Usage:
                                        completion alone, for a completion file)
   kae completion <shell> --shared-login
                                        route plain claude and codex through kae run
+  kae schema --json                    print the JSON Schema of the --json reports
   kae version | --version | -v
   kae help | --help | -h
 `

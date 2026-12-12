@@ -3,6 +3,12 @@
 Config schema, on-disk layout, state, backups, secret references, and status
 vocabulary for `kae`.
 
+Persistent files have no JSON Schema: `TestPersistentKeySets` pins the key set
+of the Go type behind state, the usage caches, quota history, the installation
+receipt, backup and preservation metadata and the TOML config, account and env
+files as `internal/cmd/testdata/persistent-keys.golden`, so a renamed, removed
+or retyped key shows in review.
+
 ## Directory Layout (XDG)
 
 `kagikae` itself is XDG-compliant on every platform, including macOS:

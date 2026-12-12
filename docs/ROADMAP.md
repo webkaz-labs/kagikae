@@ -152,6 +152,10 @@ reproducible upgrade inputs and the existing-check workflow before adding anothe
 detector. Continue to maintain the current release if no bounded improvement
 qualifies; this ordering does not relax the research gates below.
 
+Preparing kae for the shared subprocess library runs alongside these priorities
+under § Shared subprocess library (extern); its later slices wait on the dotfiles
+side.
+
 After the current priorities, the remaining lanes follow in this order.
 Each entry retains its own prerequisites.
 
@@ -2116,6 +2120,53 @@ idempotent and self-healing; `run --env` fails loud on a missing env profile. Th
 `security -w` argv exposure is a real but unavoidable macOS CLI constraint,
 already accepted in [SECURITY.md](SECURITY.md), and kae uses stdin wherever an
 alternative exists (`secret-tool`).
+
+## Shared subprocess library (extern)
+
+The dotfiles repository builds `extern`, a library whose `proc` package runs an
+external program from one `Request` (name, arguments, an explicit working
+directory, the whole environment and stdin). Its roadmap's stage 7 bundles the
+production packages kae needs into `internal/extern` and moves kae's ordinary
+child runs onto `proc.Runner`. This section tracks the kagikae side.
+
+**Ownership.** The kagikae session owns stages 6 and 7 as far as they concern
+kagikae: the bundle in this repository, its checks and the moves of kae's call
+sites. The dotfiles side owns the `extern` core and the bundling generator, and
+notifies kagikae when a bundled file changes upstream.
+
+**Dependencies.** K3 and later wait for the rest of the dotfiles stage 2, then
+for the stage 6 generator and its manifest format. K0–K2 need neither.
+
+Slices, in order:
+
+1. **K0** — this entry and the decisions below.
+2. **K1 — request shape.** `internal/runner` gains a `Request` whose `Check`
+   refuses an empty or relative `Dir`, as `proc` does; every call site passes an
+   absolute `Dir` and the whole environment, with no inherited working directory.
+3. **K2 — fake and conformance table.** A sequential expectation fake in
+   `internal/testutil/runnertest` that checks name, arguments, `Dir`, an
+   environment subset and stdin, and a conformance table that the local runner
+   and the fake both pass. The canned-response fake stays until the adapters move.
+4. **K3 — bundle.** Copy the generator's output into `internal/extern`; describe
+   it in [ARCHITECTURE.md](ARCHITECTURE.md) § Package Layout then.
+5. **K4 — CI manifest check.** CI fails when the bundled tree differs from its
+   manifest.
+6. **K5 — distribution scan.** Scan the bundled tree for secrets, private paths
+   and personal information before each sync is committed.
+7. **K6 — sync procedure.** Document how a maintainer takes an upstream update.
+8. **K7 and later — move adapters onto `proc.Runner`, one at a time:** `secret`,
+   `keychain`, `desktopapp`, `adapter/cursor`, the `cmd` git and mise calls, the
+   `RunWithEnv` probes, `kae open`'s `Launch`, and the owned stdio through
+   `proc.Opener`. The exec guard, the lock and lease stdio, the terminal guard,
+   the Codex connection policy, `LaunchWithEnv` and `QueryWithEnv` stay kae's.
+
+**承認（2026-12-13）:** 作業ディレクトリに意味のないツール（`security`、`secret-tool`、`osascript`、`launchctl`、`open -b`）には `Dir` として `/` を渡す。
+
+**承認（2026-12-13）:** extern の kagikae 側の作業はこの台帳で追い、dotfiles の段 2 を待たずに K0〜K2 の準備を進める。
+
+**承認（2026-12-13）:** 束ねたファイルの更新の知らせは dotfiles の中に閉じる（dotfiles の push 前の警告と、dotfiles の台帳の row）。GitHub の issue は作らない。
+
+**承認（2026-12-13）:** 作業ディレクトリの継承は、人が求めた「使いやすさを保つ良い設計」として、kagikae では明示の継承を一切使わない。`kae open` は開く場所（存在する絶対パス）をどのセレクタでも `Dir` に渡す。
 
 ## Hardening backlog — daily-use robustness
 

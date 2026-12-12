@@ -1553,15 +1553,14 @@ cause of that divergence is not an upstream regression but a shell where only
 #### Managed login source
 
 A Claude binding's credential variable has one of two sources. The default is
-the account's credential store above, which every existing binding and launch
-uses. A binding that opts into the managed source exports the generation of
-the account's [managed login](CLI.md#claude-shared-config-relogin) that its
-selector names, as the exact path. Claude derives the Keychain service from a
-hash of that path, so a stable link cannot stand in for the generation. An
-account with no selected managed login refuses the opt-in with
-`managed_login_required` and is not given its credential store instead. No
-command offers the opt-in yet; [ROADMAP.md](ROADMAP.md#per-account-credential-store-convergence)
-tracks the switch.
+the account's credential store above. A binding that opts into the managed
+source exports the generation of the account's
+[managed login](CLI.md#claude-shared-config-relogin) that its selector names,
+as the exact path. Claude derives the Keychain service from a hash of that
+path, so a stable link cannot stand in for the generation. An account with no
+selected managed login refuses the opt-in with `managed_login_required` and is
+not given its credential store instead. Which commands offer the opt-in is
+tracked in [ROADMAP.md](ROADMAP.md#per-account-credential-store-convergence).
 
 `state.json` records each opted-in binding with the generation its fragment
 names ([DATA-MODEL.md](DATA-MODEL.md) § State). The global fragment remains
@@ -1572,24 +1571,30 @@ account, so a later `kae use -i` of the earlier account does not re-apply it.
 A selection change from `kae relogin claude <account> --scope shared-config`
 or from scheduled browser renewal re-renders every opted-in binding of that
 account before it releases the account leases. Other accounts' bindings and
-store-source bindings stay as they are. A binding whose directory has no
-fragment, or whose fragment no longer names a generation of that account,
-has left the managed source, and its record is dropped. A busy pin lock, an
-unreadable fragment or a failed write leaves the binding on the earlier
-generation, and kae names it in a warning without changing the exit code. A
-later adoption of that binding moves it to the selected generation. Managed
-renewal replaces the item of the selected generation in place and re-renders
-nothing.
+store-source bindings stay as they are. A binding whose directory exists
+without a fragment, or whose fragment no longer names a generation of that
+account, has left the managed source, and its record is dropped. A missing
+directory may be an unmounted volume or a temporary rename, so its record is
+kept. A missing directory, a busy pin lock, an unreadable fragment or a
+failed fragment write leaves the binding on the earlier generation, and kae
+names it in a warning without changing the exit code. When only the record
+cannot be written, the fragment already names the selected generation while
+the record still names the earlier one, and kae warns that the record lags. A
+later adoption of that binding brings fragment and record to the selected
+generation. Managed renewal replaces the item of the selected generation in
+place and re-renders nothing.
 
 A generation other than the selected one stays referenced while a binding
-record names it, a bound directory's fragment or the global fragment exports
-it, or a process holds the account's native lease. Fragments are read as well
-as records because an older kae drops the record when it rewrites
-`state.json`. A fragment kae cannot read, or a bound directory kae cannot
-name, counts as a reference. A moved directory takes its fragment where the
-index cannot find it, the limit `credStoreRefs` also has. The check takes the
-account's exclusive native lease and hands it to a remover, which keeps it
-through removal. Kae currently removes no generation.
+record names it, or a bound directory's fragment or the global fragment
+exports it. Fragments are read as well as records because an older kae drops
+the record when it rewrites `state.json`. A fragment kae cannot read, or a
+bound directory kae cannot name, counts as a reference. A moved directory
+takes its fragment where the index cannot find it, the limit `credStoreRefs`
+also has. The check sees records and fragments, not processes. A shared-config
+launch holds the account's native lease, but `claude` started directly in a
+bound directory through the fragment's environment holds no kae lease, and a
+`kae run -i` child holds the account's credential lease rather than the native
+lease. Either can still use a generation the check reports as unreferenced.
 
 ### Per-directory shared bind (`kae pin -s`)
 

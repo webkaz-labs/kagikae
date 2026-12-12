@@ -388,15 +388,29 @@ renewal remain acceptance cases for this route.
 The shared mechanism for the default switch is in place:
 [Managed login source](ADAPTERS.md#managed-login-source) resolves a binding's
 credential source, records the bindings that opt in, re-renders them when the
-selection changes and defines which generations stay referenced. Nothing opts
-in yet. Before Pin, `use -i` and `run -i` refer to the managed login by
-default, every reader of rendered fragments must recognize a managed line:
-the managed renewal comparison, uninstall's fragment reconstruction, the
-store reference and attribution checks behind harvest, prune, purge and
-`kae doctor`, global-scope masking of a kae-set credential directory and the
-isolated quota file source. Re-running `kae pin` and `kae use -i` must also
-adopt the selected generation, and the re-render warning should then name
-that remedy.
+selection changes and defines which generations stay referenced. No command
+offers the opt-in yet, and kae removes no generation. Before Pin, `use -i` and
+`run -i` refer to the managed login by default:
+
+- every reader of rendered fragments must recognize a managed line: the
+  managed renewal comparison, uninstall's fragment reconstruction, the store
+  reference and attribution checks behind harvest, prune, purge and
+  `kae doctor`, global-scope masking of a kae-set credential directory and
+  the isolated quota file source;
+- re-running `kae pin` and `kae use -i` must adopt the selected generation,
+  and the re-render warning should then name that remedy;
+- define what `kae account rename` does to a global managed opt-in; today the
+  record is dropped and the fragment returns to the credential store;
+- decide how a mixed install behaves: an older kae drops the record, which
+  leaves the global fragment out of step with state until the next write of
+  `synced`, and its Codex quota reads stop as unsafe on the unknown field
+  ([DATA-MODEL.md](DATA-MODEL.md) § State).
+
+Before any generation is removed, resolve use of a previous generation that
+holds no native lease: `claude` started directly in a bound directory and
+`kae run -i` children under a global binding. Candidates are keeping the
+previous generation in the record for a grace period, or counting a
+generation as referenced for a time window after a selection change.
 
 Codex's managed launches and App Server already use the same account home.
 Test whether the other managed entry points can use that engine while

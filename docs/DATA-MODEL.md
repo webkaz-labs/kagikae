@@ -572,7 +572,15 @@ is `global` for the global isolated binding and the pin id for a bound
 directory. A record has the Claude `account`, the `login_dir` its fragment
 exports, and the bound `dir` for a directory. The global record applies only
 while `synced` names its account. An older kae that rewrites `state.json`
-drops this field; the fragments still name the generation.
+drops this field, and the bound directories' fragments still name the
+generation. For the global binding, an older kae's write of `synced`
+regenerates the fragment with the credential store line. Any other older-kae
+state write leaves the fragment naming the generation, so the global fragment
+no longer matches state: commands that require that match, such as
+`kae use --auto`, `kae account rm`, `kae account rename` and the relogin
+preview, refuse until the next write of `synced` regenerates the fragment.
+An older kae also reads this field as an unknown member, and its Codex quota
+reads that reject unknown state members stop as unsafe.
 
 The optional `claude_shared_selection` records the time of the last Claude
 shared selection and a scope identifier derived from its account and environment.

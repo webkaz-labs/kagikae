@@ -168,15 +168,13 @@ func (app *App) inspectUninstallGlobal(p *uninstallPlan) {
 		if len(st.Synced) == 0 {
 			// After state was cleared but before the derived file was removed,
 			// infer only account paths the generator itself can reproduce.
-			var parsed struct {
-				Env map[string]string `toml:"env"`
-			}
-			if _, err := toml.Decode(isolated, &parsed); err != nil {
+			env, err := globalMiseEnv(isolated)
+			if err != nil {
 				return nil, false
 			}
 			inferred := map[string]string{}
 			for _, tool := range constants.Tools {
-				value := parsed.Env[isolationEnvVar(tool)]
+				value := env[isolationEnvVar(tool)]
 				if value == "" {
 					continue
 				}

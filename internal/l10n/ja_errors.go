@@ -5,6 +5,7 @@ package l10n
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
 	// claude_credential_source.go.
+	"the managed Claude binding record %s is invalid":                                       "管理対象の Claude ログインを指す固定の内容の記録 %s が不正です",
 	"only a Claude account can use a managed login as its credential source":                "管理対象のログインを認証情報の参照先にできるのは Claude のアカウントだけです",
 	"%s is not bound to %s/%s; run kae pin there first":                                     "%s は %s/%s に固定されていません。先にそのディレクトリで kae pin を実行してください",
 	"the global isolated Claude home is not selected for %s/%s; run kae use -i %s %s first": "グローバル独立環境の Claude ホームは %s/%s を選んでいません。先に kae use -i %s %s を実行してください",

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -214,8 +215,8 @@ func TestClaudeSelectionChangeRerendersOnlyOptedInBindings(t *testing.T) {
 	optedA, optedB := seedClaudePin(t, app, "main"), seedClaudePin(t, app, "main")
 	legacy := seedClaudePin(t, app, "main")
 	side := seedClaudePin(t, app, "side")
-	repinned, removed := seedClaudePin(t, app, "main"), seedClaudePin(t, app, "main")
-	for _, dir := range []string{optedA, optedB, repinned, removed} {
+	repinned, removed, unmounted := seedClaudePin(t, app, "main"), seedClaudePin(t, app, "main"), seedClaudePin(t, app, "main")
+	for _, dir := range []string{optedA, optedB, repinned, removed, unmounted} {
 		if err := app.adoptClaudeManagedPin(ctx, dir, "main"); err != nil {
 			t.Fatal(err)
 		}
@@ -235,11 +236,15 @@ func TestClaudeSelectionChangeRerendersOnlyOptedInBindings(t *testing.T) {
 	if err := os.Remove(filepath.Join(removed, fragmentRelPath)); err != nil {
 		t.Fatal(err)
 	}
+	// A directory on an unmounted volume is absent as a whole.
+	if err := os.Rename(unmounted, unmounted+"-away"); err != nil {
+		t.Fatal(err)
+	}
 
 	second := seedClaudeGeneration(t, app, "main", managedSourceSecond, true)
 	stale, err := app.rerenderClaudeManagedBindings("main", second)
-	if err != nil || len(stale) != 0 {
-		t.Fatalf("stale = %v, err = %v", stale, err)
+	if err != nil || len(stale) != 1 || stale[0] != (claudeManagedStale{binding: unmounted}) {
+		t.Fatalf("stale = %v, err = %v; want only the missing directory", stale, err)
 	}
 	for _, dir := range []string{optedA, optedB} {
 		if got := fragmentCredDir(t, dir); got != second {
@@ -261,8 +266,11 @@ func TestClaudeSelectionChangeRerendersOnlyOptedInBindings(t *testing.T) {
 	}
 	for key, record := range st.ClaudeManagedBindings {
 		want := second
-		if record.Account == "side" {
+		switch {
+		case record.Account == "side":
 			want = sideLogin
+		case record.Dir == unmounted:
+			want = first
 		}
 		if record.LoginDir != want {
 			t.Fatalf("record %s = %+v, want login %s", key, record, want)
@@ -273,8 +281,11 @@ func TestClaudeSelectionChangeRerendersOnlyOptedInBindings(t *testing.T) {
 			t.Fatalf("the record of %s survived its binding", dir)
 		}
 	}
-	if len(st.ClaudeManagedBindings) != 4 {
+	if len(st.ClaudeManagedBindings) != 5 {
 		t.Fatalf("records = %+v", st.ClaudeManagedBindings)
+	}
+	if !retained(t, app, "main", first) {
+		t.Fatal("the generation a missing directory's record names is not retained")
 	}
 	global, err := readGlobalMiseFile(app.Paths.MiseGlobalFragmentFile())
 	if err != nil || !strings.Contains(global.content, `CLAUDE_SECURESTORAGE_CONFIG_DIR = "`+second+`"`) {
@@ -353,7 +364,6 @@ func TestClaudeManagedPinAndSelectionChangeDoNotInterleave(t *testing.T) {
 
 func TestClaudeGenerationRetention(t *testing.T) {
 	app := managedSourceApp(t)
-	ctx := t.Context()
 	first := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
 	if !retained(t, app, "main", first) {
 		t.Fatal("the selected generation is not retained")
@@ -410,42 +420,12 @@ func TestClaudeGenerationRetention(t *testing.T) {
 	if retained(t, app, "main", first) || !retained(t, app, "main", second) {
 		t.Fatal("retention does not follow the references")
 	}
-
-	// A launch holds the shared native lease, so even an unreferenced
-	// generation is kept until it exits.
-	canonical, err := app.canonicalClaudeApp(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	launch, err := canonical.acquireClaudeNativeLease(ctx, "main", true, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !retained(t, app, "main", first) {
-		t.Fatal("a generation was released to a remover while a launch held the lease")
-	}
-	launch.Release()
-
-	// The remover receives the exclusive lease and keeps it through removal.
-	held := app.lockUnreferencedClaudeGeneration(ctx, "main", first)
-	if held == nil {
-		t.Fatal("an unreferenced generation was not handed to the remover")
-	}
-	defer held.Release()
-	if _, err := canonical.acquireClaudeNativeLease(ctx, "main", true, false); exitOf(err) != constants.ExitLockBusy {
-		t.Fatalf("a launch could start while a remover held the generation: %v", err)
-	}
 }
 
-// retained reports whether a remover would be refused loginDir.
+// retained reports whether loginDir must be kept.
 func retained(t *testing.T, app *App, account, loginDir string) bool {
 	t.Helper()
-	held := app.lockUnreferencedClaudeGeneration(t.Context(), account, loginDir)
-	if held == nil {
-		return true
-	}
-	held.Release()
-	return false
+	return app.claudeGenerationReferenced(t.Context(), account, loginDir)
 }
 
 // A global record belongs to the synced account: switching the global home to
@@ -471,5 +451,94 @@ func TestGlobalManagedRecordFollowsTheSyncedAccount(t *testing.T) {
 	}
 	if !slices.Contains(strings.Split(global.content, "\n"), want) {
 		t.Fatal("unexpected global fragment shape")
+	}
+}
+
+// Only the record write fails: the fragment already names the selected
+// generation, the record still names the earlier one, and the warning says so.
+func TestClaudeManagedRerenderReportsALaggingRecord(t *testing.T) {
+	app := managedSourceApp(t)
+	ctx := t.Context()
+	first := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	dir := seedClaudePin(t, app, "main")
+	if err := app.adoptClaudeManagedPin(ctx, dir, "main"); err != nil {
+		t.Fatal(err)
+	}
+	second := seedClaudeGeneration(t, app, "main", managedSourceSecond, true)
+	busy, err := lock.Acquire(app.Paths.LocksDir(), lockNameState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, err := app.rerenderClaudeManagedBindings("main", second)
+	busy.Release()
+	if err != nil || len(stale) != 1 || stale[0] != (claudeManagedStale{binding: dir, recordLag: true}) {
+		t.Fatalf("stale = %+v, %v", stale, err)
+	}
+	st, err := app.loadState()
+	if err != nil || fragmentCredDir(t, dir) != second || st.ClaudeManagedBindings[paths.PinID(dir)].LoginDir != first {
+		t.Fatalf("fragment %s, record %+v, %v", fragmentCredDir(t, dir), st.ClaudeManagedBindings, err)
+	}
+	if !retained(t, app, "main", first) {
+		t.Fatal("the generation a lagging record names is not retained")
+	}
+	if err := app.adoptClaudeManagedPin(ctx, dir, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := app.loadState(); err != nil || st.ClaudeManagedBindings[paths.PinID(dir)].LoginDir != second {
+		t.Fatalf("the record did not catch up: %+v, %v", st, err)
+	}
+}
+
+// A data directory reached through an alias: the selection change runs on the
+// canonical App, the global fragment keeps the configured spelling of the home
+// and the canonical generation path, and it stays derived from state.
+func TestClaudeManagedRerenderKeepsTheConfiguredDataSpelling(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := testAppAtHome(home, nil)
+	real := filepath.Join(home, "real-data")
+	alias := filepath.Join(home, "alias-data")
+	if err := os.MkdirAll(real, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, alias); err != nil {
+		t.Fatal(err)
+	}
+	app.Paths.DataDir = alias
+	ctx := t.Context()
+	seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	syncClaude(t, app, "main")
+	if err := app.adoptClaudeManagedGlobal(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	seedClaudeGeneration(t, app, "main", managedSourceSecond, true)
+	canonical, err := app.canonicalClaudeApp(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := canonical.selectedClaudeNativeHome(canonical.Paths.ClaudeSharedRunDir("main"))
+	if err != nil || !strings.HasPrefix(selected, real) {
+		t.Fatalf("selected = %q, %v", selected, err)
+	}
+	_, stderr := captureStderr(t, func() int {
+		canonical.withConfiguredData(alias).warnClaudeManagedRerender("main", selected)
+		return 0
+	})
+	if stderr != "" {
+		t.Fatalf("unexpected warning: %q", stderr)
+	}
+	st, err := app.loadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := app.globalFragmentConsistent(st); err != nil || !ok {
+		t.Fatalf("global fragment inconsistent after an aliased re-render: %t, %v", ok, err)
+	}
+	global, err := readGlobalMiseFile(app.Paths.MiseGlobalFragmentFile())
+	if err != nil || !strings.Contains(global.content, `CLAUDE_CONFIG_DIR = "`+filepath.Join(alias, "isolation", "global", "claude", "main")+`"`) ||
+		!strings.Contains(global.content, `CLAUDE_SECURESTORAGE_CONFIG_DIR = "`+selected+`"`) {
+		t.Fatalf("global fragment = %q, %v", global.content, err)
 	}
 }

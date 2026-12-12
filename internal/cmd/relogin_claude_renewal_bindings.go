@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/BurntSushi/toml"
-
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
@@ -148,15 +146,13 @@ func (app *App) claudeRenewalGlobalDir(ctx context.Context, configured paths.Pat
 	if err != nil {
 		return "", err
 	}
-	var doc struct {
-		Env map[string]string `toml:"env"`
-	}
-	if _, err := toml.Decode(isolated, &doc); err != nil {
+	env, err := globalMiseEnv(isolated)
+	if err != nil {
 		return "", err
 	}
 	name, synced := recorded.Synced[tool]
-	home, hasHome := doc.Env[isolationEnvVar(tool)]
-	cred, hasCred := doc.Env[credentialEnvVar(tool)]
+	home, hasHome := env[isolationEnvVar(tool)]
+	cred, hasCred := env[credentialEnvVar(tool)]
 	if !synced && !hasHome && !hasCred {
 		return "", nil
 	}

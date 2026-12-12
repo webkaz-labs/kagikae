@@ -378,7 +378,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			// A bound directory that opted into the managed login follows a
 			// successful selection change and keeps the previous one otherwise.
 			var optedIn string
-			if tc.rotate && tc.scheduled == "" {
+			if tc.rotate {
 				optedIn = seedClaudePin(t, app, name)
 				if err := app.adoptClaudeManagedPin(t.Context(), optedIn, name); err != nil {
 					t.Fatal(err)

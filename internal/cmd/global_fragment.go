@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/BurntSushi/toml"
+
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -136,4 +138,16 @@ func (app *App) globalExportFallback(st *state.State) string {
 		fmt.Fprintf(&b, "export %s=%s\n", e.envVar, shellSingleQuote(e.dir))
 	}
 	return b.String()
+}
+
+// globalMiseEnv decodes the [env] table of the global fragment's isolated
+// portion, as splitGlobalMise returns it.
+func globalMiseEnv(isolated string) (map[string]string, error) {
+	var doc struct {
+		Env map[string]string `toml:"env"`
+	}
+	if _, err := toml.Decode(isolated, &doc); err != nil {
+		return nil, err
+	}
+	return doc.Env, nil
 }

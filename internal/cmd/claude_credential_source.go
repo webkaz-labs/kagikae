@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,11 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BurntSushi/toml"
-
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -31,8 +27,7 @@ const (
 	// the source of every existing binding and launch.
 	credentialSourceStore credentialSource = iota
 	// credentialSourceManaged is the generation of the account's managed Claude
-	// login that its selector names. Only an explicit opt-in reaches it; no
-	// command offers one yet.
+	// login that its selector names. Only an explicit opt-in reaches it.
 	credentialSourceManaged
 )
 
@@ -60,10 +55,18 @@ func (app *App) resolveCredentialEntry(ctx context.Context, tool, account string
 		return envDir{}, false, err
 	}
 	if generation.path == "" {
-		return envDir{}, false, errf(constants.ExitUnsafeRefused, "no managed Claude login is selected; run kae relogin claude %s --scope shared-config to enroll one", account).
-			withReason(constants.ReloginReasonManagedLoginRequired)
+		return envDir{}, false, claudeManagedLoginRequired(account)
 	}
 	return envDir{credentialEnvVar(tool), generation.path}, true, nil
+}
+
+func claudeManagedLoginRequired(account string) error {
+	return errf(constants.ExitUnsafeRefused, "no managed Claude login is selected; run kae relogin claude %s --scope shared-config to enroll one", account).
+		withReason(constants.ReloginReasonManagedLoginRequired)
+}
+
+func claudeNotBound(dir, account string) error {
+	return errf(constants.ExitUnsafeRefused, "%s is not bound to %s/%s; run kae pin there first", dir, constants.ToolClaude, account)
 }
 
 func (app *App) canonicalClaudeApp(ctx context.Context) (*App, error) {
@@ -98,10 +101,7 @@ func dropStaleGlobalManagedBinding(st *state.State) bool {
 	if !ok || st.Synced[constants.ToolClaude] == record.Account {
 		return false
 	}
-	delete(st.ClaudeManagedBindings, constants.ClaudeManagedBindingGlobal)
-	if len(st.ClaudeManagedBindings) == 0 {
-		st.ClaudeManagedBindings = nil
-	}
+	deleteClaudeManagedBinding(st, constants.ClaudeManagedBindingGlobal)
 	return true
 }
 
@@ -112,34 +112,55 @@ func setClaudeManagedBinding(st *state.State, key string, record state.ClaudeMan
 	st.ClaudeManagedBindings[key] = record
 }
 
+func deleteClaudeManagedBinding(st *state.State, key string) {
+	delete(st.ClaudeManagedBindings, key)
+	if len(st.ClaudeManagedBindings) == 0 {
+		st.ClaudeManagedBindings = nil
+	}
+}
+
+// claudeManagedAdoption is the shared start of an opt-in: it takes the
+// account's native lease shared, which a selection change holds exclusively,
+// and resolves the selected generation under it. The caller releases the lease.
+func (app *App) claudeManagedAdoption(ctx context.Context, account string) (envDir, func(), error) {
+	canonical, err := app.canonicalClaudeApp(ctx)
+	if errors.Is(err, fs.ErrNotExist) {
+		return envDir{}, nil, claudeManagedLoginRequired(account)
+	}
+	if err != nil {
+		return envDir{}, nil, err
+	}
+	lease, err := canonical.acquireClaudeNativeLease(ctx, account, true, false)
+	if err != nil {
+		return envDir{}, nil, err
+	}
+	entry, _, err := canonical.resolveCredentialEntry(ctx, constants.ToolClaude, account, credentialSourceManaged)
+	if err != nil {
+		lease.Release()
+		return envDir{}, nil, err
+	}
+	return entry, func() { lease.Release() }, nil
+}
+
 // adoptClaudeManagedPin is the opt-in of a bound directory: it points the
 // directory's Claude credential line at the account's selected managed login
 // and records the binding. The caller holds the directory's pin lock. The
-// shared native lease excludes a selection change, which holds it exclusively.
-// The fragment is written before the record, so a failed record write leaves a
+// fragment is written before the record, so a failed record write leaves a
 // fragment the retention check still reads.
 func (app *App) adoptClaudeManagedPin(ctx context.Context, absDir, account string) error {
 	const tool = constants.ToolClaude
 	if !filepath.IsAbs(absDir) || filepath.Clean(absDir) != absDir {
-		return errf(constants.ExitUnsafeRefused, "%s is not bound to %s/%s; run kae pin there first", absDir, tool, account)
+		return claudeNotBound(absDir, account)
 	}
-	canonical, err := app.canonicalClaudeApp(ctx)
+	entry, release, err := app.claudeManagedAdoption(ctx, account)
 	if err != nil {
 		return err
 	}
-	lease, err := canonical.acquireClaudeNativeLease(ctx, account, true, false)
-	if err != nil {
-		return err
-	}
-	defer lease.Release()
-	entry, _, err := canonical.resolveCredentialEntry(ctx, tool, account, credentialSourceManaged)
-	if err != nil {
-		return err
-	}
+	defer release()
 	path := filepath.Join(absDir, fragmentRelPath)
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return errf(constants.ExitUnsafeRefused, "%s is not bound to %s/%s; run kae pin there first", absDir, tool, account)
+		return claudeNotBound(absDir, account)
 	}
 	if err != nil {
 		return err
@@ -147,7 +168,7 @@ func (app *App) adoptClaudeManagedPin(ctx context.Context, absDir, account strin
 	info := parseDirFragment(string(data))
 	current := info.CredDirs[tool]
 	if info.Accounts[tool] != account || current == "" {
-		return errf(constants.ExitUnsafeRefused, "%s is not bound to %s/%s; run kae pin there first", absDir, tool, account)
+		return claudeNotBound(absDir, account)
 	}
 	if err := writeCredentialLine(path, string(data), current, entry.dir); err != nil {
 		return err
@@ -163,19 +184,11 @@ func (app *App) adoptClaudeManagedPin(ctx context.Context, absDir, account strin
 // in the same state critical section.
 func (app *App) adoptClaudeManagedGlobal(ctx context.Context, account string) error {
 	const tool = constants.ToolClaude
-	canonical, err := app.canonicalClaudeApp(ctx)
+	entry, release, err := app.claudeManagedAdoption(ctx, account)
 	if err != nil {
 		return err
 	}
-	lease, err := canonical.acquireClaudeNativeLease(ctx, account, true, false)
-	if err != nil {
-		return err
-	}
-	defer lease.Release()
-	entry, _, err := canonical.resolveCredentialEntry(ctx, tool, account, credentialSourceManaged)
-	if err != nil {
-		return err
-	}
+	defer release()
 	var refused error
 	_, err = app.mutateSyncedAndFragment(nil, func(st *state.State) bool {
 		if st.Synced[tool] != account {
@@ -195,6 +208,22 @@ func (app *App) adoptClaudeManagedGlobal(ctx context.Context, account string) er
 	return err
 }
 
+// claudeManagedStale is a binding a re-render left behind: its bound directory
+// or constants.ClaudeManagedBindingGlobal, and whether only its record lags a
+// fragment that already names the selected generation.
+type claudeManagedStale struct {
+	binding   string
+	recordLag bool
+}
+
+// claudeManagedRecordLag wraps the state write that failed after a fragment
+// was rewritten to the selected generation, so the record still names the
+// earlier one.
+type claudeManagedRecordLag struct{ err error }
+
+func (e claudeManagedRecordLag) Error() string { return e.err.Error() }
+func (e claudeManagedRecordLag) Unwrap() error { return e.err }
+
 // rerenderClaudeManagedBindings moves every binding of account that opted into
 // the managed login to selected, the generation a selection change has just
 // published. The caller holds the account's exclusive native lease, so no
@@ -202,38 +231,37 @@ func (app *App) adoptClaudeManagedGlobal(ctx context.Context, account string) er
 // this on an App with the configured data directory. Lock order: native lease,
 // then each pin lock (tried, never waited for), then the state lock.
 //
-// It returns the bindings left on an earlier generation, by bound directory or
-// constants.ClaudeManagedBindingGlobal. A busy pin lock, an unreadable fragment
-// or a failed write leaves that binding's fragment and record as they were, so
-// the earlier generation stays referenced. An empty selected leaves every
-// binding as it was.
-func (app *App) rerenderClaudeManagedBindings(account, selected string) ([]string, error) {
+// It returns the bindings left behind. A missing directory, a busy pin lock,
+// an unreadable fragment or a failed fragment write leaves that binding's
+// fragment and record as they were, so the earlier generation stays
+// referenced. An empty selected leaves every binding as it was.
+func (app *App) rerenderClaudeManagedBindings(account, selected string) ([]claudeManagedStale, error) {
 	st, err := app.loadState()
 	if err != nil {
 		return nil, err
 	}
-	var stale []string
+	var stale []claudeManagedStale
 	for _, key := range slices.Sorted(maps.Keys(st.ClaudeManagedBindings)) {
 		record := st.ClaudeManagedBindings[key]
 		if record.Account != account {
 			continue
 		}
-		label := cmp.Or(record.Dir, key)
-		if key == constants.ClaudeManagedBindingGlobal {
+		label := record.Dir
+		if label == "" {
 			label = key
 		}
 		if selected == "" {
-			stale = append(stale, label)
+			stale = append(stale, claudeManagedStale{binding: label})
 			continue
 		}
-		var err error
+		var rerr error
 		if key == constants.ClaudeManagedBindingGlobal {
-			err = app.rerenderClaudeManagedGlobal(account, selected)
+			rerr = app.rerenderClaudeManagedGlobal(account, selected)
 		} else {
-			err = app.rerenderClaudeManagedPin(key, record, selected)
+			rerr = app.rerenderClaudeManagedPin(key, record, selected)
 		}
-		if err != nil {
-			stale = append(stale, label)
+		if rerr != nil {
+			stale = append(stale, claudeManagedStale{binding: label, recordLag: errors.As(rerr, new(claudeManagedRecordLag))})
 		}
 	}
 	return stale, nil
@@ -253,12 +281,18 @@ func (app *App) rerenderClaudeManagedGlobal(account, selected string) error {
 }
 
 // rerenderClaudeManagedPin rewrites one bound directory under its pin lock. A
-// fragment that is gone, or that no longer names a generation of this
-// account's login, has left the managed source, and its record is forgotten.
+// directory that exists without a fragment, or whose fragment no longer names
+// a generation of this account's login, has left the managed source, and its
+// record is forgotten. A missing directory keeps its record: an unmounted
+// volume or a temporary rename returns with the fragment still naming the
+// earlier generation.
 func (app *App) rerenderClaudeManagedPin(key string, record state.ClaudeManagedBinding, selected string) error {
 	const tool = constants.ToolClaude
 	if !filepath.IsAbs(record.Dir) || filepath.Clean(record.Dir) != record.Dir || paths.PinID(record.Dir) != key {
-		return errf(constants.ExitUnsafeRefused, "%s is not bound to %s/%s; run kae pin there first", record.Dir, tool, record.Account)
+		return errf(constants.ExitUnsafeRefused, "the managed Claude binding record %s is invalid", key)
+	}
+	if info, err := os.Stat(record.Dir); err != nil || !info.IsDir() {
+		return claudeNotBound(record.Dir, record.Account)
 	}
 	pin, err := app.acquirePinLock(record.Dir)
 	if err != nil {
@@ -281,22 +315,21 @@ func (app *App) rerenderClaudeManagedPin(key string, record state.ClaudeManagedB
 	if err := writeCredentialLine(path, string(data), current, selected); err != nil {
 		return err
 	}
-	_, err = app.mutateState(func(st *state.State) {
+	if _, err := app.mutateState(func(st *state.State) {
 		if st.ClaudeManagedBindings[key] == record {
 			record.LoginDir = selected
 			setClaudeManagedBinding(st, key, record)
 		}
-	})
-	return err
+	}); err != nil {
+		return claudeManagedRecordLag{err}
+	}
+	return nil
 }
 
 func (app *App) forgetClaudeManagedBinding(key string, record state.ClaudeManagedBinding) error {
 	_, err := app.mutateState(func(st *state.State) {
 		if st.ClaudeManagedBindings[key] == record {
-			delete(st.ClaudeManagedBindings, key)
-			if len(st.ClaudeManagedBindings) == 0 {
-				st.ClaudeManagedBindings = nil
-			}
+			deleteClaudeManagedBinding(st, key)
 		}
 	})
 	return err
@@ -309,8 +342,11 @@ func sameClaudeLoginRoot(dir, selected string) bool {
 }
 
 // writeCredentialLine replaces the one Claude credential line of a
-// per-directory fragment, which must name from, and writes the result. A
-// fragment with any other credential line is left alone.
+// per-directory fragment, which must name from, and writes the result.
+//
+// It is deliberately stricter than renderRebindFragment: it matches the exact
+// line writeEnvEntries renders and refuses a fragment with a different or a
+// second credential line, because a hand-edited line is not kae's to move.
 func writeCredentialLine(path, content, from, to string) error {
 	if from == to {
 		return nil
@@ -340,44 +376,32 @@ func writeCredentialLine(path, content, from, to string) error {
 func (app *App) warnClaudeManagedRerender(account, selected string) {
 	stale, err := app.rerenderClaudeManagedBindings(account, selected)
 	if err != nil {
-		warnf("kae could not update the bindings that use the managed Claude login of claude/%s: %v", account, err)
+		warnf("could not update the bindings that use the managed Claude login of claude/%s: %v", account, err)
 		return
 	}
-	for _, binding := range stale {
-		if binding == constants.ClaudeManagedBindingGlobal {
+	for _, s := range stale {
+		switch {
+		case s.recordLag:
+			warnf("%s now names the selected managed Claude login of claude/%s, but kae could not record it; the previous login stays referenced", s.binding, account)
+		case s.binding == constants.ClaudeManagedBindingGlobal:
 			warnf("the global isolated Claude home still names the previous managed login of claude/%s; kae could not update it", account)
-			continue
+		default:
+			warnf("%s still names the previous managed Claude login of claude/%s; kae could not update it", s.binding, account)
 		}
-		warnf("%s still names the previous managed Claude login of claude/%s; kae could not update it", binding, account)
 	}
-}
-
-// lockUnreferencedClaudeGeneration returns the account's exclusive native
-// lease, held, when nothing refers to loginDir, and nil otherwise. A launch,
-// an adoption or a selection change holds that lease, so a remover that keeps
-// it through removal cannot race one of them.
-func (app *App) lockUnreferencedClaudeGeneration(ctx context.Context, account, loginDir string) *lock.Lock {
-	canonical, err := app.canonicalClaudeApp(ctx)
-	if err != nil {
-		return nil
-	}
-	lease, err := canonical.acquireClaudeNativeLease(ctx, account, false, false)
-	if err != nil {
-		return nil
-	}
-	if app.claudeGenerationReferenced(ctx, canonical, account, loginDir) {
-		lease.Release()
-		return nil
-	}
-	return lease
 }
 
 // claudeGenerationReferenced reports whether a generation of account's
 // managed login must be kept: it is selected, a binding record names it, or a
 // bound directory's fragment or the global fragment exports it. Anything kae
-// cannot read counts as a reference.
-func (app *App) claudeGenerationReferenced(ctx context.Context, canonical *App, account, loginDir string) bool {
+// cannot read counts as a reference. It sees no process that uses a
+// generation without the native lease (docs/ADAPTERS.md § Managed login source).
+func (app *App) claudeGenerationReferenced(ctx context.Context, account, loginDir string) bool {
 	const tool = constants.ToolClaude
+	canonical, err := app.canonicalClaudeApp(ctx)
+	if err != nil {
+		return true
+	}
 	selected, err := canonical.selectedClaudeNativeHome(canonical.Paths.ClaudeSharedRunDir(account))
 	if err != nil || selected == loginDir {
 		return true
@@ -417,11 +441,6 @@ func (app *App) claudeGenerationReferenced(ctx context.Context, canonical *App, 
 	if err != nil {
 		return true
 	}
-	var doc struct {
-		Env map[string]string `toml:"env"`
-	}
-	if _, err := toml.Decode(isolated, &doc); err != nil {
-		return true
-	}
-	return doc.Env[credentialEnvVar(tool)] == loginDir
+	env, err := globalMiseEnv(isolated)
+	return err != nil || env[credentialEnvVar(tool)] == loginDir
 }

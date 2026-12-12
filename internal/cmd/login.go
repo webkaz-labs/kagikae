@@ -472,14 +472,14 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 				}
 			}
 		}
-		var mismatch bool
-		savedProfile, mismatch = claudeReloginProfile(ctx, be, plan, captureValues, registered)
+		var mismatch, ownerCheckedAgainstProfile bool
+		savedProfile, mismatch, ownerCheckedAgainstProfile = claudeReloginProfile(ctx, be, plan, captureValues, registered)
 		if mismatch {
 			return finish(opts, app.restoreUnverifiedClaudeLogin(ctx, be, meta, plan, constants.ReloginReasonOwnershipMismatch)), nil, message{}
 		}
 		plan.Identity = identity
 		if found && anyPresent {
-			refusal = app.captureValuesRefusal(ctx, be, plan, accountName == active, registered, captureValues, true)
+			refusal = app.captureValuesRefusal(ctx, be, plan, accountName == active, registered, captureValues, ownerCheckedAgainstProfile)
 		}
 		if refusal == nil {
 			if err := capturableValuesError(plan, captureValues, anyPresent); err != nil {
@@ -585,43 +585,52 @@ func claudeCaptureProfile(plan toolPlan, values []artifact.Value) []byte {
 	return nil
 }
 
-func claudeReloginProfile(ctx context.Context, be secret.Backend, plan toolPlan, values []artifact.Value, registered account.Account) (savedProfile []byte, mismatch bool) {
+// claudeReloginProfile checks the live claude credential's owner against the live
+// profile, or against the verified registered profile when the live one is
+// incomplete. mismatch reports another account. verified reports a confirmation
+// against the registration: a complete live profile whose digest is the
+// registered one, or the verified registered profile naming the credential's
+// owner. Only then may the capture skip comparing the snapshot's saved credential
+// (captureValuesRefusal). savedProfile is the registered profile that confirmed.
+func claudeReloginProfile(ctx context.Context, be secret.Backend, plan toolPlan, values []artifact.Value,
+	registered account.Account,
+) (savedProfile []byte, mismatch, verified bool) {
 	for i, spec := range plan.Specs {
 		if spec.Name != credentialArtifactName(constants.ToolClaude) || !values[i].Present {
 			continue
 		}
 		owner, known := claude.ParseOAuthCredentialAttribution(values[i].Data)
 		if !known {
-			return nil, false
+			return nil, false, false
 		}
 		live := claude.ParseOAuthAccountIdentity(claudeCaptureProfile(plan, values))
 		if live.User != "" && live.User != owner.User ||
 			live.Organization != "" && live.Organization != owner.Organization {
-			return nil, true
+			return nil, true, false
 		}
 		if live.User != "" && live.Organization != "" && live.Digest == registered.ClaudeIdentityDigest {
-			return nil, false
+			return nil, false, registered.ClaudeIdentityDigest != ""
 		}
 		// When the live profile is incomplete, compare with the registered
 		// profile rather than assuming its saved credential has the right owner.
 		ref := registered.Artifacts[claude.OAuthIdentityArtifact].SecretRef
 		if registered.Tool != plan.Tool || registered.Name != plan.Account ||
 			ref != account.SecretRef(plan.Tool, plan.Account, claude.OAuthIdentityArtifact) {
-			return nil, false
+			return nil, false, false
 		}
 		recorded, _ := storedPayload(ctx, be, registered, claude.OAuthIdentityArtifact)
 		profile := claude.ParseOAuthAccountIdentity(recorded)
 		if profile.Digest == "" || profile.Digest != registered.ClaudeIdentityDigest {
-			return nil, false
+			return nil, false, false
 		}
 		if profile.User != owner.User || profile.Organization != "" && profile.Organization != owner.Organization {
-			return nil, true
+			return nil, true, false
 		}
 		// Keep the verified saved profile when it established ownership.
 		// Capture must not discard the evidence for the next re-login.
-		return recorded, false
+		return recorded, false, true
 	}
-	return nil, false
+	return nil, false, false
 }
 
 func (app *App) restoreUnverifiedClaudeLogin(ctx context.Context, be secret.Backend, meta backup.Meta, plan toolPlan, reason string) error {

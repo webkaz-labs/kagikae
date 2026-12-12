@@ -1010,9 +1010,9 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	// so anywhere.
 	//
 	// One run can decline two tools with different reasons and remedies (claude through
-	// the two guards above, codex through liveOwnerDiffers or credentialConflicted), so
-	// each warning is kept with its own plan; TestRunSharedDeclinesTwoToolsAtOnce holds
-	// that.
+	// its identity record or liveOwnerDiffers, codex through liveOwnerDiffers or
+	// credentialConflicted), so each warning is kept with its own plan;
+	// TestRunSharedDeclinesTwoToolsAtOnce holds that.
 	type declinedRecapture struct {
 		plan toolPlan
 		why  message

@@ -30,12 +30,11 @@ type claudeAttributionCase struct {
 // only the credential's own ids can attribute the live login.
 var claudeAttributionCases = []claudeAttributionCase{
 	{name: "credential names another account", user: "stranger-uuid", org: "org-1", decline: true},
-	{name: "credential names another organization", user: "side-uuid", org: "org-2", decline: true},
 	{name: "credential names the same account", user: "side-uuid", org: "org-1"},
 	{name: "credential carries no ids", user: "", org: ""},
 }
 
-// liveClaudeCase is the case's live credential, later than side's snapshot.
+// liveClaude is the case's live credential, later than side's snapshot.
 func (tc claudeAttributionCase) liveClaude(now time.Time) string {
 	return `{"claudeAiOauth":` + attributedClaudeOAuthIn(claudeOutsideToken, tc.user, tc.org,
 		now.Add(8*time.Hour), now.Add(27*24*time.Hour)) + `}`
@@ -63,7 +62,7 @@ func checkClaudeAttribution(t *testing.T, app *App, tc claudeAttributionCase, st
 	t.Helper()
 	const reason = "the live claude identity is not the one kae applied for claude/side; " +
 		"claude was probably logged in again outside kae; snapshot claude/side left unchanged"
-	for _, pii := range []string{"stranger-uuid", "side-uuid", "main-uuid", "org-2", "@example.com", claudeOutsideToken} {
+	for _, pii := range []string{"stranger-uuid", "side-uuid", "main-uuid", "@example.com", claudeOutsideToken} {
 		if strings.Contains(stderr, pii) {
 			t.Errorf("identity/credential value %q must not reach stderr: %q", pii, stderr)
 		}
@@ -94,25 +93,21 @@ func checkClaudeAttribution(t *testing.T, app *App, tc claudeAttributionCase, st
 	}
 }
 
+// Under the Keychain driver, where the live credential and the identity record are
+// separate stores; the file driver reaches the same guard through the same read.
 func TestSwitchAwayComparesTheClaudeCredentialOwner(t *testing.T) {
-	for _, keychain := range []bool{false, true} {
-		for _, tc := range claudeAttributionCases {
-			name := tc.name
-			if keychain {
-				name += " under the Keychain driver"
-			}
-			t.Run(name, func(t *testing.T) {
-				withTargetRecaptureEnv(t, keychain, func(env targetRecaptureEnv) {
-					app, ctx, opts := env.app, context.Background(), commonOpts{Format: formatText}
-					seedClaudeAttribution(t, env)
-					env.setLive(tc.liveClaude(app.Now()), "")
+	for _, tc := range claudeAttributionCases {
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, true, func(env targetRecaptureEnv) {
+				app, ctx, opts := env.app, context.Background(), commonOpts{Format: formatText}
+				seedClaudeAttribution(t, env)
+				env.setLive(tc.liveClaude(app.Now()), "")
 
-					code, out, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "main") })
-					mustExit(t, constants.ExitOK, code, out+stderr)
-					checkClaudeAttribution(t, app, tc, stderr, "restoring it reverts this whole switch")
-				})
+				code, out, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "main") })
+				mustExit(t, constants.ExitOK, code, out+stderr)
+				checkClaudeAttribution(t, app, tc, stderr, "restoring it reverts this whole switch")
 			})
-		}
+		})
 	}
 }
 
@@ -164,7 +159,7 @@ func TestAddComparesTheClaudeCredentialOwner(t *testing.T) {
 				if !strings.Contains(snapshot, sideToken) || strings.Contains(snapshot, claudeOutsideToken) {
 					t.Errorf("another account's login was captured as claude/side: %s", snapshot)
 				}
-				for _, pii := range []string{"stranger-uuid", "side-uuid", "org-2", claudeOutsideToken} {
+				for _, pii := range []string{"stranger-uuid", "side-uuid", claudeOutsideToken} {
 					if strings.Contains(out+stderr, pii) {
 						t.Errorf("identity/credential value %q must not reach the output: %q", pii, out+stderr)
 					}

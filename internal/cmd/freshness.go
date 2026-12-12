@@ -440,8 +440,8 @@ func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backe
 		if liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
 			// The same refusal from the credential's own owner (claude, codex): another
 			// account's login, so declined and kept in this switch's backup like the one
-			// above. It comes before the ordering guard, which
-			// cannot compare two accounts (see supersedes).
+			// above. It comes before the ordering guard, which cannot compare two
+			// accounts (see supersedes).
 			warnRecaptureDeclined(plan.Tool, active, outsideLoginReason(plan.Tool, active),
 				backupID, declinedByUse, declinedOneAccount)
 			continue
@@ -710,8 +710,8 @@ func keepSnapshotIdentity(ctx context.Context, be secret.Backend, specs []artifa
 
 // outsideLoginReason is why a recapture declined a live login that provably
 // belongs to another account than the snapshot it would overwrite: claude's
-// identity record (keepSnapshotIdentity) and codex's owner comparison
-// (liveOwnerDiffers) give the same reason.
+// identity record (keepSnapshotIdentity) and the credential owner comparison of
+// claude and codex (liveOwnerDiffers) give the same reason.
 func outsideLoginReason(tool, accountName string) message {
 	return msgf(
 		"the live %s identity is not the one kae applied for %s/%s; %s was probably logged in "+
@@ -783,9 +783,9 @@ func (r *captureRefusal) err(outcome message, afterLogin bool) *cmdError {
 //
 // It asks the switch-away recapture's questions, through the same guards:
 //   - **another login**: recordedIdentityDiffers for an identity record beside the
-//     credential, liveOwnerDiffers for the owner the credential names. An account never
-//     captured, a recorded identity that is absent or not a record and an absent
-//     live identity all allow the capture.
+//     credential, liveOwnerDiffers for the owner the credential names. An account
+//     never captured, a recorded identity that is absent or not a record and an
+//     absent live identity allow the capture unless the owner comparison refuses.
 //   - **a worse copy**: recaptureWouldDowngrade, which orders the two through
 //     supersedes. Nothing backs up an account snapshot (docs/CREDENTIAL-RULES.md),
 //     so overwriting a usable or later copy with a dead or older one is
@@ -806,19 +806,19 @@ func (app *App) captureIntoExistingRefusal(ctx context.Context, be secret.Backen
 }
 
 // captureValuesRefusal is captureIntoExistingRefusal for values already read.
-// ownerVerified skips liveOwnerDiffers: the named global claude re-login has
-// already checked the live credential's owner against the account profile
-// (claudeReloginProfile), and that check may replace a saved credential that names
-// another account (docs/CLI.md § Named Claude relogin).
+// ownerCheckedAgainstProfile skips liveOwnerDiffers. The named global claude
+// re-login sets it only when claudeReloginProfile confirmed the credential's owner
+// against the registered profile; that confirmation may replace a saved credential
+// that names another account (docs/CLI.md § Named Claude relogin).
 func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, plan toolPlan, active bool,
-	acc account.Account, values []artifact.Value, ownerVerified bool,
+	acc account.Account, values []artifact.Value, ownerCheckedAgainstProfile bool,
 ) *captureRefusal {
 	// The three guards read the same snapshot payloads; read each once.
 	ctx = secret.WithReadCache(ctx)
 	be = secret.Cached(be)
 	refusal := &captureRefusal{tool: plan.Tool, account: plan.Account, active: active}
 	if recordedIdentityDiffers(ctx, be, plan.Specs, acc, values) ||
-		!ownerVerified && liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
+		!ownerCheckedAgainstProfile && liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
 		return refusal
 	}
 	if why, _ := app.recaptureWouldDowngrade(ctx, be, plan.Tool, plan.Account, acc, values); !why.Empty() {

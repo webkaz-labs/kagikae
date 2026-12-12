@@ -47,9 +47,9 @@ func credentialConflicted(tool string, specs []artifact.Spec, values []artifact.
 // holds for it (adapter.OwnerComparer's OwnerDifferent): the attribution guard of
 // a tool whose credential names its own owner, which keepSnapshotIdentity cannot
 // compare — codex has no identity record, and claude's may be absent while its
-// credential still names another account. Only positive evidence counts — a tool without the comparison,
-// an absent live value, a snapshot payload kae cannot read and an Unknown verdict
-// all decline nothing, as before the guard existed.
+// credential still names another account. Only positive evidence counts — a tool
+// without the comparison, an absent live value, a snapshot payload kae cannot read
+// and an Unknown verdict all decline nothing, as before the guard existed.
 func liveOwnerDiffers(ctx context.Context, be secret.Backend, tool string, specs []artifact.Spec,
 	acc account.Account, values []artifact.Value,
 ) bool {

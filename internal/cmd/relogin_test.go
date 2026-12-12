@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -317,11 +319,19 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 		misbound, continued           bool
 		wantRefusal                   bool
 		dropProfile, staleSavedOwner  bool
+		// unregistered drops the registered profile and its digest, so nothing
+		// confirms the credential and the saved credential's owner decides.
+		unregistered bool
+		refusal      string // what the refusal's JSON says; ownership_mismatch when empty
 	}{
 		{name: "verified same registration", credentialUser: "main-uuid", credentialOrg: "org-1", continued: true},
 		{name: "another credential despite the cached profile", credentialUser: "side-uuid", credentialOrg: "org-2", wantRefusal: true},
 		{name: "another credential without a live profile", credentialUser: "side-uuid", credentialOrg: "org-2", dropProfile: true, wantRefusal: true},
 		{name: "correct credential repairs earlier capture without a live profile", credentialUser: "main-uuid", credentialOrg: "org-1", dropProfile: true, staleSavedOwner: true},
+		{
+			name: "another credential without a live or registered profile", credentialUser: "side-uuid", credentialOrg: "org-2",
+			dropProfile: true, unregistered: true, wantRefusal: true, refusal: "kae cannot confirm it is the account that snapshot records",
+		},
 		{name: "predecessor with a different account's credential reference", credentialUser: "main-uuid", credentialOrg: "org-1", misbound: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -340,6 +350,12 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 			if tc.misbound {
 				artifact.SecretRef = account.SecretRef(constants.ToolClaude, "side", primary)
 				replaced.Artifacts[primary] = artifact
+			}
+			if tc.unregistered {
+				delete(replaced.Artifacts, claude.OAuthIdentityArtifact)
+				replaced.ClaudeIdentityDigest = ""
+			}
+			if tc.misbound || tc.unregistered {
 				if err := account.Save(dir, replaced); err != nil {
 					t.Fatal(err)
 				}
@@ -390,7 +406,7 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 			})
 			if tc.wantRefusal {
 				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-				if !strings.Contains(out, constants.ReloginReasonOwnershipMismatch) {
+				if !strings.Contains(out, cmp.Or(tc.refusal, constants.ReloginReasonOwnershipMismatch)) {
 					t.Fatalf("unexpected re-login failure: %s", out)
 				}
 				current, _, err := account.Load(dir)

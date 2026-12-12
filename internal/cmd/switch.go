@@ -231,7 +231,10 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 			Warnings: plan.Warnings,
 		}
 		res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
-		if beErr == nil {
+		// A target whose snapshot the switch will replace with its own later live login
+		// (adoptTargetLiveLogins) is not about to be applied stale, so it gets no
+		// stale-snapshot warning; the adoption reports itself under the locks.
+		if beErr == nil && app.targetLiveAdoption(ctx, be, plan, active[plan.Tool]) == nil {
 			if w, state, err := app.snapshotFreshnessWarning(ctx, be, plan.Meta,
 				!opts.DryRun || isActive(active, plan.Meta)); err == nil && !w.Empty() {
 				res.Warnings = append(res.Warnings, w)
@@ -322,7 +325,13 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// account's snapshot from the live store (only when they diverge), so a
 	// later switch back applies a live token. Must run before applySnapshot
 	// overwrites the live credential. Best-effort; never aborts the switch.
-	app.recaptureActiveBeforeSwitch(ctx, be, st, plans, meta.ID)
+	//
+	// A live login that is the switch target's own and later than its snapshot is
+	// filed into the target instead, and the recapture leaves that tool alone: the
+	// login is not the active account's, and kae has just kept it.
+	adopted := app.adoptTargetLiveLogins(ctx, be, st, plans)
+	app.recaptureActiveBeforeSwitch(ctx, be, st,
+		slices.DeleteFunc(slices.Clone(plans), func(plan toolPlan) bool { return adopted[plan.Tool] }), meta.ID)
 	app.recordSharedUsage(ctx, st, switchTargetsOf(plans))
 	adoption := app.adoptionBeforeSwitch(ctx, be, plans, mode)
 	// The adoption lower bound: before the first credential store write.

@@ -15,9 +15,9 @@ run = "bash scripts/test-shards.sh -count1"
 
 [tasks.vet]
 hide = true
-description = "Run Go vet"
+description = "Run Go vet, also on the Go programs under testdata that ./... skips (a smoke fixture such as claude-managed-cli)"
 shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
-run = "go vet ./..."
+run = "go vet ./... && git ls-files -z '*/testdata/*.go' | xargs -0 -n1 dirname | sort -u | sed 's|^|./|' | xargs go vet"
 
 [tasks.fmt-check]
 hide = true

@@ -2159,8 +2159,34 @@ Slices, in order:
    `RunWithEnv` probes, `kae open`'s `Launch`, and the owned stdio through
    `proc.Opener`. The exec guard, the lock and lease stdio, the terminal guard,
    the Codex connection policy, `LaunchWithEnv` and `QueryWithEnv` stay kae's.
+   K7 also owns these K1–K2 leftovers:
+   - **Positional seams.** `QueryBounded` and the owned and leased stdio entry
+     points still take `dir` apart from a `Request`, and `ExecInteractive` (the
+     exec guard) takes no directory; move each when its adapter moves.
+   - **The legacy fakes.** `runnertest.Fake` (canned reply) and
+     `runnertest.Answer` (adapts a fake written as `(stdout, stderr, code)`
+     answers) check no `Dir` or `Env`; new tests use `runnertest.Expect`. Delete
+     both once no test uses them.
+   - **Structural test blind spots.** `TestEveryRunnerCallNamesItsDir` reads
+     syntax only: a seam passed as a function value (the Herdr query), a dir
+     built at run time, and a call through an injected `runner.Runner` are not
+     checked beyond `Request.Check`.
+   - **Divergences from `proc` to settle at the swap.** kae's `Result` lacks
+     `Signaled`, `TimedOut`, `Stopped`, `PipesCut`, `StdinCut`, `Overflow` and
+     `Elapsed`; its `Request` lacks `Stdout`/`Stderr` writers, `Timeout`,
+     `OutputLimit`, `Group` and `ExtraFiles`, and has no `DirInherit`. Its
+     refusals are its own errors, not `proc`'s (`errors.Is` does not cross),
+     and a missing program is the start's error rather than `proc.ErrNotFound`.
+     `Local` adds `PWD=Dir` to the environment, which `proc.Local` does not.
+     `runner.Environ` stays a kae policy over `proc.FilterEnv` (kae's
+     environment with entries replaced or removed). `Launch` and
+     `LaunchWithEnv` have no `proc.Runner` counterpart: they return before the
+     program's descendants and do not capture output.
 
 **承認（2026-12-13）:** 作業ディレクトリに意味のないツール（`security`、`secret-tool`、`osascript`、`launchctl`、`open -b`）には `Dir` として `/` を渡す。
+
+The same rule covers the other system tools kae runs for itself, not only the
+five named; `runner.SystemDir`'s comment keeps the one list.
 
 **承認（2026-12-13）:** extern の kagikae 側の作業はこの台帳で追い、dotfiles の段 2 を待たずに K0〜K2 の準備を進める。
 

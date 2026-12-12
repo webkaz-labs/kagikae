@@ -71,6 +71,12 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "recorded global alias grant", want: constants.ExitUnsafeRefused, preview: true},
 		{name: "incomplete pin attribution", want: constants.ExitUnsafeRefused, preview: true},
 		{name: "incomplete global attribution", want: constants.ExitUnsafeRefused, preview: true},
+		// A binding that opted into the managed login shares the renewed
+		// generation; one naming another generation is compared like a store.
+		{name: "managed pin shares the selected login", want: constants.ExitOK, status: "renewal_due", preview: true},
+		{name: "managed global shares the selected login", want: constants.ExitOK, status: "renewal_due", preview: true},
+		{name: "managed pin earlier generation grant", want: constants.ExitUnsafeRefused, preview: true},
+		{name: "managed pin names another account", want: constants.ExitUnsafeRefused, preview: true},
 		{name: "unverified lock-free writers", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonUnavailable, preview: true},
 		{name: "lock-free writer may run", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonUnavailable},
 		{name: "preview", want: constants.ExitOK, status: "renewal_due", preview: true},
@@ -329,6 +335,40 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					content = "[env]\nCLAUDE_CONFIG_DIR = 42\n"
 				}
 				write(fragment, content)
+			case "managed pin shares the selected login", "managed pin earlier generation grant", "managed pin names another account":
+				project := t.TempDir()
+				pin := paths.PinID(project)
+				if err := app.recordPinnedDir(pin, project); err != nil {
+					t.Fatal(err)
+				}
+				cred := home
+				switch tc.name {
+				case "managed pin earlier generation grant":
+					cred = filepath.Join(root, alternative)
+					mustClaudeRenewalMkdir(t, cred)
+					bindingService = claude.NativeConfigKeychainNamespace(cred)
+				case "managed pin names another account":
+					cred = filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("side")), alternative)
+				}
+				entry := isolationEntry{
+					Tool: constants.ToolClaude, Account: name, EnvVar: "CLAUDE_CONFIG_DIR", Dir: app.Paths.SharedDir(pin, constants.ToolClaude),
+					CredEnvVar: claude.EnvSecureStorageDir, CredDir: cred,
+				}
+				fragment := filepath.Join(project, fragmentRelPath)
+				mustClaudeRenewalMkdir(t, filepath.Dir(fragment))
+				write(fragment, renderDirFragment("", "shared", []isolationEntry{entry}, nil, nil))
+			case "managed global shares the selected login":
+				st := state.New()
+				st.Synced = map[string]string{constants.ToolClaude: name}
+				st.ClaudeManagedBindings = map[string]state.ClaudeManagedBinding{
+					constants.ClaudeManagedBindingGlobal: {Account: name, LoginDir: home},
+				}
+				if err := state.Save(app.Paths.StateFile(), st); err != nil {
+					t.Fatal(err)
+				}
+				if err := app.regenGlobalFragment(st); err != nil {
+					t.Fatal(err)
+				}
 			case "recorded global alias grant", "incomplete global attribution":
 				recorded := *app
 				recorded.Paths.DataDir = filepath.Join(t.TempDir(), "recorded")
@@ -940,7 +980,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				if !configuredRead {
 					t.Fatal("legacy lookup missed the configured spelling")
 				}
-			case "pre-split pin grant", "recorded pin alias grant", "recorded global alias grant":
+			case "pre-split pin grant", "recorded pin alias grant", "recorded global alias grant", "managed pin earlier generation grant":
 				if !bindingRead {
 					t.Fatal("legacy lookup missed the recorded binding spelling")
 				}

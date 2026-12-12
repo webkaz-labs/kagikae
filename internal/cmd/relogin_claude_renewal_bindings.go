@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/config"
@@ -15,7 +16,11 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
-func (app *App) claudeRenewalComparisonDirs(ctx context.Context, configured paths.Paths, name string) ([]string, error) {
+// claudeRenewalComparisonDirs lists the credential bases whose items the
+// renewed grant of name's selected generation, selected, must be independent
+// of. A binding that exports selected itself shares the renewed login and is
+// not a comparison base (docs/ADAPTERS.md § Managed login source).
+func (app *App) claudeRenewalComparisonDirs(ctx context.Context, configured paths.Paths, name, selected string) ([]string, error) {
 	const tool = constants.ToolClaude
 	// Resolve to validate the root, but keep every literal spelling for
 	// Claude's Keychain hash. Bindings can retain a third spelling.
@@ -34,7 +39,8 @@ func (app *App) claudeRenewalComparisonDirs(ctx context.Context, configured path
 	if global != "" {
 		dirs = append(dirs, global)
 	}
-	return append(dirs, pins...), nil
+	dirs = append(dirs, pins...)
+	return slices.DeleteFunc(dirs, func(dir string) bool { return dir == selected }), nil
 }
 
 func (app *App) claudeRenewalPinDirs(ctx context.Context) ([]string, error) {
@@ -106,7 +112,7 @@ func (app *App) claudeRenewalPinDirs(ctx context.Context) ([]string, error) {
 		}
 		if cred == "" { // pre-split binding
 			cred = binding.HomeDirs[tool]
-		} else if !app.claudeRenewalBindingPath(cred, app.Paths.CredStoreDir(tool, name)) {
+		} else if !app.claudeRenewalCredentialLine(cred, name) {
 			return nil, quotaSourceUnsafe
 		}
 		dirs = append(dirs, cred)
@@ -162,10 +168,23 @@ func (app *App) claudeRenewalGlobalDir(ctx context.Context, configured paths.Pat
 	if !hasCred {
 		return home, nil
 	}
-	if !app.claudeRenewalBindingPath(cred, app.Paths.CredStoreDir(tool, name)) {
+	if !app.claudeRenewalCredentialLine(cred, name) {
 		return "", quotaSourceUnsafe
 	}
 	return cred, nil
+}
+
+// claudeRenewalCredentialLine reports whether cred, a binding's credential
+// line, names name's credential store or a generation of name's managed login,
+// under any spelling of the verified data root.
+func (app *App) claudeRenewalCredentialLine(cred, name string) bool {
+	const tool = constants.ToolClaude
+	if app.claudeRenewalBindingPath(cred, app.Paths.CredStoreDir(tool, name)) {
+		return true
+	}
+	generation := filepath.Base(cred)
+	return validClaudeNativeStoreName(generation) &&
+		app.claudeRenewalBindingPath(cred, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(name)), generation))
 }
 
 func resolveClaudeMiseFragment(ctx context.Context, path string) (string, error) {

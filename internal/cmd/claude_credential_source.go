@@ -335,6 +335,25 @@ func (app *App) forgetClaudeManagedBinding(key string, record state.ClaudeManage
 	return err
 }
 
+// claudeManagedLineAccount returns the account whose managed login generation
+// dir names, or "" when dir is not a managed line: the credential value a
+// binding that opted into the managed source exports. kae renders it with the
+// canonical data directory, and the configured spelling is accepted as well.
+// Readers of rendered fragments classify a credential value through this
+// (docs/ADAPTERS.md § Managed login source).
+func claudeManagedLineAccount(p paths.Paths, dir string) string {
+	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !validClaudeNativeStoreName(filepath.Base(dir)) {
+		return ""
+	}
+	return claudeSharedRunAccount(p, dir)
+}
+
+// isClaudeManagedLine reports whether dir is a managed line naming a generation
+// of account's own managed login.
+func (app *App) isClaudeManagedLine(account, dir string) bool {
+	return account != "" && claudeManagedLineAccount(app.Paths, dir) == account
+}
+
 // sameClaudeLoginRoot reports whether dir is a generation beside selected, that
 // is, a generation of the same account's managed login.
 func sameClaudeLoginRoot(dir, selected string) bool {

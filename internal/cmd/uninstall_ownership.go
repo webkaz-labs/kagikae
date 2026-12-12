@@ -40,8 +40,15 @@ func (app *App) ownedUninstallFragment(dir, content string) bool {
 	}
 	entries := app.modeIsolationEntries(mode, targets, paths.PinID(dir))
 	for i := range entries {
-		if _, present := info.CredDirs[entries[i].Tool]; !present {
+		tool := entries[i].Tool
+		cred, present := info.CredDirs[tool]
+		switch {
+		case !present:
 			entries[i].CredEnvVar, entries[i].CredDir = "", ""
+		case tool == constants.ToolClaude && app.isClaudeManagedLine(info.Accounts[tool], cred):
+			// A binding that opted into the managed login exports a generation
+			// of its own account's login in place of the store.
+			entries[i].CredDir = cred
 		}
 	}
 	companions, redactions, _, err := app.companionPlan(info.Profile)
@@ -184,7 +191,15 @@ func (app *App) inspectUninstallGlobal(p *uninstallPlan) {
 				}
 				inferred[tool] = account
 			}
-			expected = app.renderGlobalFragment(&state.State{Synced: inferred})
+			derived := &state.State{Synced: inferred}
+			// The global managed record is dropped with synced, so a managed
+			// line of the inferred account is inferred with it.
+			if account, cred := inferred[constants.ToolClaude], env[credentialEnvVar(constants.ToolClaude)]; app.isClaudeManagedLine(account, cred) {
+				derived.ClaudeManagedBindings = map[string]state.ClaudeManagedBinding{
+					constants.ClaudeManagedBindingGlobal: {Account: account, LoginDir: cred},
+				}
+			}
+			expected = app.renderGlobalFragment(derived)
 		}
 		isolated = strings.Replace(isolated, legacyGlobalIsolatedOwnershipLine, globalIsolatedOwnershipLine, 1)
 		return nil, isolated == expected

@@ -271,13 +271,14 @@ func (app *App) credentialEntry(tool, account string) (envDir, bool) {
 }
 
 // isKaeManagedCredStore reports whether dir lies inside kae's per-account
-// credential store root. The sibling of isKaeManagedHomeOverride, for the second
+// credential store root or is a managed line, a generation of an account's
+// managed Claude login. The sibling of isKaeManagedHomeOverride, for the second
 // variable: applyGlobalScope has to hide a kae-set credential dir exactly as it
 // hides a kae-set config dir, or a global command run inside a bound directory
 // resolves the *directory's* credential and switches the account there instead
 // of in the real home.
 func (app *App) isKaeManagedCredStore(dir string) bool {
-	return managedRootRelative(dir, app.Paths.CredStoreRoot()) != ""
+	return managedRootRelative(dir, app.Paths.CredStoreRoot()) != "" || claudeManagedLineAccount(app.Paths, dir) != ""
 }
 
 // realToolHome resolves the tool's live home directory for per-directory shared

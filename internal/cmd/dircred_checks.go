@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"context"
+	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -54,7 +55,7 @@ func (app *App) pinCredentialChecks(ctx context.Context, stores []boundDirStore)
 	reported := map[string]bool{}
 	for _, bound := range stores {
 		where := bound.Tool + "\x00" + bound.dirs().credDirOrConfig()
-		if reported[where] {
+		if bound.Managed || reported[where] {
 			continue
 		}
 		info, ok := app.dirCredentialFreshness(ctx, bound.store())
@@ -148,6 +149,7 @@ func (app *App) pinSupersededChecks(ctx context.Context, be secret.Backend, stor
 	ctx = secret.WithReadCache(ctx)
 	be = secret.Cached(be)
 	checks := []adapter.Check{}
+	stores = slices.DeleteFunc(slices.Clone(stores), func(s boundDirStore) bool { return s.Managed })
 	for _, group := range groupBoundStoresByAccount(stores) {
 		checks = append(checks, app.supersededChecksFor(ctx, be, group)...)
 	}
@@ -548,6 +550,12 @@ type boundDirStore struct {
 	// stays inside StoreDir — the layout of every directory bound before the
 	// credential split, and the state `credential_unsplit` reports.
 	CredDir string
+	// Managed says CredDir is a managed line: a generation of the account's
+	// managed Claude login rather than its credential store. That login is not
+	// a copy of the store's credential, and kae reads its item only through the
+	// managed renewal's verified silent read, so the bound-credential checks
+	// leave it out (docs/ADAPTERS.md § Managed login source).
+	Managed bool
 }
 
 // dirs is the pair dirSpecs resolves this binding's artifacts against.
@@ -611,9 +619,10 @@ func (app *App) boundDirStores() []boundDirStore {
 			if !bound || !dirExists(credDir) {
 				continue
 			}
+			account, cred := fragment.Accounts[tool], fragment.CredDirs[tool]
 			stores = append(stores, boundDirStore{
-				Dir: pin.Dir, Tool: tool, Account: fragment.Accounts[tool], StoreDir: credDir,
-				CredDir: fragment.CredDirs[tool],
+				Dir: pin.Dir, Tool: tool, Account: account, StoreDir: credDir, CredDir: cred,
+				Managed: tool == constants.ToolClaude && app.isClaudeManagedLine(account, cred),
 			})
 		}
 	}

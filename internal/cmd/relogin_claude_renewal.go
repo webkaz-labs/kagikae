@@ -242,7 +242,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		grant, valid := claude.ReadNativeRenewalGrant(raw)
 		if err != nil || !found || !valid || grant.LoginExpired(app.Now()) ||
 			claude.NativeConfigCredentialOwner(home, expectedIdentity, raw) != adapter.OwnerSame || !stillSelected(ctx) ||
-			!app.claudeRenewalIndependent(ctx, capture, expectedIdentity, grant, keyAccount, service, configured) || !stillSelected(ctx) {
+			!app.claudeRenewalIndependent(ctx, capture, expectedIdentity, grant, keyAccount, home, service, configured) || !stillSelected(ctx) {
 			return false
 		}
 		if !replaced {
@@ -473,7 +473,7 @@ func (app *App) claudeRenewalRouting(ctx context.Context, home string) bool {
 }
 
 func (app *App) claudeRenewalIndependent(ctx context.Context, capture account.Account, expectedIdentity string, grant claude.NativeRenewalGrant,
-	keyAccount, selectedService string, configured paths.Paths,
+	keyAccount, selectedHome, selectedService string, configured paths.Paths,
 ) bool {
 	if app.claudeRenewalCaptureIdentity(ctx, capture) != expectedIdentity {
 		return false
@@ -485,7 +485,7 @@ func (app *App) claudeRenewalIndependent(ctx context.Context, capture account.Ac
 		!grant.IndependentOf(raw, kind == constants.KindKeychain) {
 		return false
 	}
-	dirs, err := app.claudeRenewalComparisonDirs(ctx, configured, capture.Name)
+	dirs, err := app.claudeRenewalComparisonDirs(ctx, configured, capture.Name, selectedHome)
 	if err != nil {
 		return false
 	}

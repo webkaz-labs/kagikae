@@ -779,6 +779,8 @@ Codex の `shared-config` で保全した認証を戻すときは、同じアカ
 悪いログインを登録せず、ログインの前の状態に戻します。そのログインを別の名前で登録するには
 `kae add <tool> <account>` を、意図してその名前を使うには先に `kae account rename` か
 `kae account rm` を実行してください。詳細は [CLI.md](CLI.md#kae-add-semantics) にあります。
+Claude のスナップショットに保存済みの認証が別アカウントの ID を持っている場合は、そのアカウント自身のログインも
+同じように取り込まれません。`kae relogin claude <account> --scope global` で置き換えてください。
 
 codex は、ChatGPT アプリ、管理デーモン（`codex app-server daemon`）、長時間のセッションが
 切替やログインの後も常駐し、前のアカウントを使い続ける場合があります。`kae use`、`kae add`、
@@ -916,6 +918,8 @@ Team・Enterprise も含めて、ブラウザ承認後に `claude auth login --c
 グローバルの再ログインでは、Claude.ai の認証に入っている利用者 ID と組織 ID を、
 取り込むプロファイル、または照合済みの登録プロファイルと確認します。
 別アカウントと確認できた場合は元の認証を復元し、`ownership_mismatch` を返します。
+登録プロファイルで確認できた場合は、スナップショットに保存済みの認証が別アカウントの ID を持っていても置き換えます。
+確認できない場合は `kae add` と同じく保存済みの認証と比べ、別アカウントの認証は取り込みません。
 あわせて、ログイン前と取り込み後に読んだ Claude の公式 status から `login_deadline` を返します。kae が status を読むのは、
 通常の保存先を登録と照合でき、既定の Keychain の項目が前の秒までに更新を終えている場合だけです。
 `extended` は照合できた 2 回の読み取りで期限が延びたこと、`not_extended` は期限が延びていないことを示します。

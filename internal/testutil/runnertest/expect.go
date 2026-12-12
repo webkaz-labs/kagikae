@@ -42,8 +42,9 @@ type Reply struct {
 
 // Expect is a runner.Runner that answers the calls given to NewExpect in that
 // order. It refuses as Local does, without taking a call: what Check refuses,
-// and a Dir that does not exist (Local's start cannot enter it). A call other than the next expected one, a call after the last, and a
-// call left unused when the test ends are errors of the test.
+// and a Dir that does not exist (Local's start cannot enter it). A call other
+// than the next expected one, a call after the last, and a call left unused
+// when the test ends are errors of the test.
 type Expect struct {
 	t     testing.TB
 	mu    sync.Mutex

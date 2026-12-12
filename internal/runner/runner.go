@@ -150,14 +150,6 @@ func ResolveWorkingDir() (string, error) {
 	return dir, nil
 }
 
-// WorkingDir is ResolveWorkingDir's directory, or "" when it cannot be
-// resolved, which Check refuses. It is for tests and tools outside a kae
-// command; a command uses the directory it resolved at its entry.
-func WorkingDir() string {
-	dir, _ := ResolveWorkingDir()
-	return dir
-}
-
 func tuple(res Result) (string, string, int) {
 	if res.Err != nil {
 		return res.Stdout, res.Err.Error(), 1
@@ -366,15 +358,6 @@ var LaunchWithEnv = func(ctx context.Context, req Request) (stdout string, code 
 		default:
 			return "", -1, ErrStillRunning
 		}
-	}
-}
-
-// setExtraEnv gives cmd Environ(extraEnv...) when extraEnv has entries and
-// leaves it on kae's environment otherwise; the guards that start kae itself
-// (terminal and TUI) still take extra entries apart from a Request.
-func setExtraEnv(cmd *exec.Cmd, extraEnv []string) {
-	if len(extraEnv) > 0 {
-		cmd.Env = Environ(extraEnv...)
 	}
 }
 

@@ -62,7 +62,9 @@ func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, 
 		guard.ExtraFiles = append(guard.ExtraFiles, lease.GuardFile())
 	}
 	guard.ExtraFiles = append(guard.ExtraFiles, home, ref, report)
-	setExtraEnv(guard, env)
+	if len(env) > 0 {
+		guard.Env = Environ(env...)
+	}
 	if err := guard.Start(); err != nil {
 		_ = status.Close()
 		return nil, err

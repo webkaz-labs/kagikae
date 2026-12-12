@@ -232,7 +232,7 @@ func TestEnsureGitExcludedDerivesTargetAndEntry(t *testing.T) {
 			fake := &runnertest.Fake{Stdout: reported + "\n" + tc.prefix + "\n", Code: tc.code}
 			var got string
 			runner.With(fake, func() {
-				got = ensureGitExcluded(context.Background(), runner.WorkingDir(), fragmentRelPath)
+				got = ensureGitExcluded(context.Background(), callerDir(), fragmentRelPath)
 			})
 			// Assert the invocation, not only the reply. Every case here fabricates
 			// git's output, so without this the whole table keeps passing if
@@ -298,7 +298,7 @@ func TestEnsureGitExcludedNeverFailsThePin(t *testing.T) {
 	fake := &runnertest.Fake{Stdout: ".git\n\n"}
 	var got string
 	_, stderr := captureStderr(t, func() int {
-		runner.With(fake, func() { got = ensureGitExcluded(context.Background(), runner.WorkingDir(), fragmentRelPath) })
+		runner.With(fake, func() { got = ensureGitExcluded(context.Background(), callerDir(), fragmentRelPath) })
 		return constants.ExitOK
 	})
 	if got != "" {
@@ -337,7 +337,7 @@ func TestEnsureGitExcludedAppendsWithoutDisturbingTheFile(t *testing.T) {
 	var file string
 	runner.With(fake, func() {
 		for range 3 {
-			file = ensureGitExcluded(context.Background(), runner.WorkingDir(), fragmentRelPath)
+			file = ensureGitExcluded(context.Background(), callerDir(), fragmentRelPath)
 		}
 	})
 	if file != excludeFile {
@@ -418,7 +418,7 @@ func TestEnsureGitExcludedLeavesEveryWorktreeClean(t *testing.T) {
 	if err := os.Chdir(main); err != nil {
 		t.Fatal(err)
 	}
-	file := ensureGitExcluded(context.Background(), runner.WorkingDir(), fragmentRelPath)
+	file := ensureGitExcluded(context.Background(), callerDir(), fragmentRelPath)
 	if file == "" {
 		t.Fatal("ensureGitExcluded reported no exclude file inside a real repository")
 	}
@@ -434,7 +434,7 @@ func TestEnsureGitExcludedLeavesEveryWorktreeClean(t *testing.T) {
 	if err := os.Chdir(nested); err != nil {
 		t.Fatal(err)
 	}
-	if got := ensureGitExcluded(context.Background(), runner.WorkingDir(), fragmentRelPath); got != file {
+	if got := ensureGitExcluded(context.Background(), callerDir(), fragmentRelPath); got != file {
 		t.Fatalf("a subdirectory must record into the same common exclude file: got %q want %q", got, file)
 	}
 	// Against real git: the entry is anchored at the repository root, so it must

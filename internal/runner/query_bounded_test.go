@@ -28,13 +28,13 @@ func TestQueryBoundedCaptureAndFailures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			defer cancel()
-			out, code := QueryBounded(ctx, WorkingDir(), "/bin/sh", "-c", tc.script)
+			out, code := QueryBounded(ctx, testWorkingDir(t), "/bin/sh", "-c", tc.script)
 			if out != tc.want || (tc.name == "over limit" && code == 0) || (tc.name != "over limit" && code != tc.code) {
 				t.Fatalf("output length %d, code %d; want length %d, code %d", len(out), code, len(tc.want), tc.code)
 			}
 		})
 	}
-	if out, code := QueryBounded(t.Context(), WorkingDir(), filepath.Join(t.TempDir(), "missing")); out != "" || code == 0 {
+	if out, code := QueryBounded(t.Context(), testWorkingDir(t), filepath.Join(t.TempDir(), "missing")); out != "" || code == 0 {
 		t.Fatal("launch failure retained output or succeeded")
 	}
 }
@@ -46,7 +46,7 @@ func TestQueryBoundedCancellationAndInheritedPipe(t *testing.T) {
 	marker := filepath.Join(dir, "ran")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if out, code := QueryBounded(ctx, WorkingDir(), "/bin/sh", "-c", `echo ran > "$1"`, "query", marker); out != "" || code == 0 {
+	if out, code := QueryBounded(ctx, testWorkingDir(t), "/bin/sh", "-c", `echo ran > "$1"`, "query", marker); out != "" || code == 0 {
 		t.Fatal("canceled query succeeded")
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
@@ -63,7 +63,7 @@ func TestQueryBoundedCancellationAndInheritedPipe(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 			defer cancel()
 			start := time.Now()
-			out, code := QueryBounded(ctx, WorkingDir(), "/bin/sh", "-c", script, "query", pidFile)
+			out, code := QueryBounded(ctx, testWorkingDir(t), "/bin/sh", "-c", script, "query", pidFile)
 			if elapsed := time.Since(start); elapsed > time.Second {
 				t.Fatalf("query ignored deadline/pipe cleanup: %v", elapsed)
 			}
@@ -98,7 +98,7 @@ func TestQueryBoundedDoesNotCreateFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, code := QueryBounded(t.Context(), WorkingDir(), sh, "-c", "printf main"); out != "main" || code != 0 {
+	if out, code := QueryBounded(t.Context(), testWorkingDir(t), sh, "-c", "printf main"); out != "main" || code != 0 {
 		t.Fatal("query failed")
 	}
 	entries, err := os.ReadDir(dir)

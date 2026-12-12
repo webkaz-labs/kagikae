@@ -71,7 +71,9 @@ func StartCodexTerminal(ctx context.Context, binary string, env []string, config
 	guard := exec.Command(self, codexTerminalArg, strconv.Itoa(os.Getpid()), binary)
 	guard.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	guard.Stdin = bytes.NewReader(settings)
-	setExtraEnv(guard, env)
+	if len(env) > 0 {
+		guard.Env = Environ(env...)
+	}
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		return "", nil, err

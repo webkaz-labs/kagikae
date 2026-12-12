@@ -421,7 +421,7 @@ func TestTMPDIRGuardChild(t *testing.T) {
 		t.Skip("helper process only")
 	}
 	if os.Getenv(testGitOverrideEnv) != "" {
-		if got := ensureGitExcluded(context.Background(), runner.WorkingDir(), ".config/mise/conf.d/kagikae.toml"); got != "" {
+		if got := ensureGitExcluded(context.Background(), callerDir(), ".config/mise/conf.d/kagikae.toml"); got != "" {
 			t.Fatalf("outside cwd unexpectedly resolved a git exclude: %s", got)
 		}
 	}
@@ -457,7 +457,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "interactive",
 			run: func() {
-				runner.RunInteractive(context.Background(), runner.Request{Name: "claude", Args: []string{"login"}, Dir: runner.WorkingDir(), Env: runner.Environ("TOKEN=" + secretValue)})
+				runner.RunInteractive(context.Background(), runner.Request{Name: "claude", Args: []string{"login"}, Dir: callerDir(), Env: runner.Environ("TOKEN=" + secretValue)})
 			},
 			wantSeam: "runner.RunInteractive",
 			wantArg:  "login",
@@ -465,7 +465,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "with env",
 			run: func() {
-				runner.RunWithEnv(context.Background(), runner.Request{Name: "gh", Args: []string{"api", "user"}, Dir: runner.WorkingDir(), Env: runner.Environ("TOKEN=" + secretValue)})
+				runner.RunWithEnv(context.Background(), runner.Request{Name: "gh", Args: []string{"api", "user"}, Dir: callerDir(), Env: runner.Environ("TOKEN=" + secretValue)})
 			},
 			wantSeam: "runner.RunWithEnv",
 			wantArg:  "user",
@@ -473,7 +473,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "query bounded",
 			run: func() {
-				runner.QueryBounded(context.Background(), runner.WorkingDir(), "herdr", "pane", "current", "--current")
+				runner.QueryBounded(context.Background(), callerDir(), "herdr", "pane", "current", "--current")
 			},
 			wantSeam: "runner.QueryBounded",
 			wantArg:  "current",
@@ -481,7 +481,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "query with env",
 			run: func() {
-				runner.QueryWithEnv(context.Background(), runner.Request{Name: "codex", Args: []string{"app-server", "daemon", "version"}, Dir: runner.WorkingDir(), Env: runner.Environ("TOKEN=" + secretValue)})
+				runner.QueryWithEnv(context.Background(), runner.Request{Name: "codex", Args: []string{"app-server", "daemon", "version"}, Dir: callerDir(), Env: runner.Environ("TOKEN=" + secretValue)})
 			},
 			wantSeam: "runner.QueryWithEnv",
 			wantArg:  "version",
@@ -539,12 +539,12 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 func TestRunnerGuardDelegatesNonCredentialCommands(t *testing.T) {
 	fake := &runnertest.Fake{Stdout: "ok", Code: 0}
 	guard := cmdTestRunnerGuard{next: fake}
-	res := guard.Run(context.Background(), runner.Command(runner.WorkingDir(), "git", "rev-parse", "--show-toplevel"))
+	res := guard.Run(context.Background(), runner.Command(callerDir(), "git", "rev-parse", "--show-toplevel"))
 	if out, code := res.Stdout, res.Code; out != "ok" || code != 0 || fake.Name != "git" {
 		t.Fatalf("non-credential command was not delegated: out=%q code=%d call=%s %v", out, code, fake.Name, fake.Args)
 	}
 
-	input := runner.Command(runner.WorkingDir(), "cat")
+	input := runner.Command(callerDir(), "cat")
 	input.Stdin = strings.NewReader("input")
 	guard.Run(context.Background(), input)
 	if fake.Name != "cat" || fake.Stdin != "input" {

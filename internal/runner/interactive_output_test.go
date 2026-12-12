@@ -32,7 +32,7 @@ func TestRunInteractiveCanWithholdChildOutput(t *testing.T) {
 		if withheld {
 			ctx = WithInteractiveOutputWithheld(ctx)
 		}
-		code, runErr := RunInteractive(ctx, Request{Name: "/bin/sh", Args: []string{"-c", "printf stdout-sentinel; printf stderr-sentinel >&2"}, Dir: WorkingDir(), Env: Environ()})
+		code, runErr := RunInteractive(ctx, Request{Name: "/bin/sh", Args: []string{"-c", "printf stdout-sentinel; printf stderr-sentinel >&2"}, Dir: testWorkingDir(t), Env: Environ()})
 		os.Stdout, os.Stderr = savedOut, savedErr
 		_ = stdoutWrite.Close()
 		_ = stderrWrite.Close()
@@ -117,7 +117,7 @@ func TestRunInteractiveWithheldOutputDoesNotWaitForDescendants(t *testing.T) {
 	}
 	returned := make(chan error, 1)
 	go func() {
-		code, err := RunInteractive(WithInteractiveOutputWithheld(context.Background()), Request{Name: os.Args[0], Args: []string{withheldOutputLauncher, control}, Dir: WorkingDir(), Env: Environ()})
+		code, err := RunInteractive(WithInteractiveOutputWithheld(context.Background()), Request{Name: os.Args[0], Args: []string{withheldOutputLauncher, control}, Dir: testWorkingDir(t), Env: Environ()})
 		if err == nil && code != 0 {
 			err = fmt.Errorf("exit %d", code)
 		}

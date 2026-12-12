@@ -186,7 +186,7 @@ func f(ctx, dir any) {
 	kr.RunLeasedStdio(ctx)
 	kr.Run(ctx, kr.Request{Name: "git", Dir: dir, Env: kr.Environ()})
 	kr.Run(ctx, kr.Command(kr.SystemDir, "security"))
-	kr.QueryBounded(ctx, kr.WorkingDir(), "/bin/sh")
+	kr.QueryBounded(ctx, dir, "/bin/sh")
 }
 `
 	fset := token.NewFileSet()

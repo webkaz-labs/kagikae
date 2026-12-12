@@ -1836,10 +1836,11 @@ user and organization stored beside the grant at the address Claude reads
 must equal those the selected directory records. Kae reads the Keychain item
 only through `/usr/bin/security`
 ([SECURITY.md](SECURITY.md#unattended-keychain-reads)); each read ends after
-three seconds, so the two reads before launch can add about six seconds. A
-dialog, timeout or failed read, a credential without those identifiers, or a
-macOS item beside the selected file, which stock Claude reads first, is
-unverified. The profile and status cannot attest the credential
+three seconds, so these two reads before launch can add about six seconds
+beyond the store lookups and sign-in status. A dialog, timeout or failed read,
+an absent item under the Keychain driver, a credential without those
+identifiers, or a macOS item beside the selected file, which stock Claude
+reads first, is unverified. The profile and status cannot attest the credential
 ([ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)).
 Preparation writes only the isolated home's identity file, from the selected
 profile, and never reads or writes the account store or a legacy copy in the

@@ -368,9 +368,12 @@ item without a dialog through `/usr/bin/security`, as the
 [silent-read result](ACCEPTANCE.md#silent-read-of-the-selected-managed-login-item)
 showed. One production renewal kept the grant's user and organization
 ([result](ACCEPTANCE.md#user-and-organization-across-a-managed-renewal),
-observed once). Keep separate-profile launches off the selected generation
-until live proof shows that every reuse binds the credential, including open
-shared-config processes. Pin activation and `use -i` also have no process
+observed once). Keep the default separate-profile launches off the selected
+generation until live proof shows that every reuse binds the credential,
+including open shared-config processes. The opt-in `kae run -i --managed-login`
+is the exception: a `/login` inside its session replaces the credential other
+sessions read, and kae detects that only with the warning after the session
+exits. Pin activation and `use -i` also have no process
 to hold the generation's lease. Verify that the deadline
 observation from a normal launch is visible in the installed CLI and panel
 for the selected generation.

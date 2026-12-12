@@ -547,8 +547,8 @@ exclusive, and carries all three into the launch guard. Its preparation writes
 only the isolated home and needs only the exclusive runtime lease.
 Enrollment takes the runtime and native account leases in that order and
 holds both exclusively through staging and publication. Renewal
-takes the lifecycle reader, Claude tool lock, runtime account lease and
-exclusive native lease in that order. The detached exchange guard inherits
+takes the lifecycle reader, Claude tool lock, and the shared runtime account
+and native leases in that order. The detached exchange guard inherits
 all four descriptors. Preview opens existing lock files without creating them.
 A managed-store quota read takes the shared native lease and an
 exclusive `claude-store-quota-<account>.lock` in the same directory, through the

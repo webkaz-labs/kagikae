@@ -841,8 +841,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   before sign-in status. The selected profile, the home's identity file and
   the credential itself must name the saved account; a credential without its
   user and organization exits `3`. On macOS kae reads the selected Keychain
-  item through `/usr/bin/security` with a three-second limit, so the checks
-  before launch can wait about six seconds; a dialog or timeout exits `3`.
+  item through `/usr/bin/security` with a three-second limit, so its two reads
+  before launch can add about six seconds; a dialog, timeout or absent item
+  exits `3`.
   Preparation writes only the home's identity file from the selected profile
   and leaves the account store and any legacy copy untouched. If the session
   signs the shared credential out or into another account, kae warns after

@@ -781,6 +781,8 @@ Codex の `shared-config` で保全した認証を戻すときは、同じアカ
 `kae account rm` を実行してください。詳細は [CLI.md](CLI.md#kae-add-semantics) にあります。
 Claude のスナップショットに保存済みの認証が別アカウントの ID を持っている場合は、そのアカウント自身のログインも
 同じように取り込まれません。`kae relogin claude <account> --scope global` で置き換えてください。
+`kae doctor` はこの状態を `credential_owner_mismatch` として警告します。有効でないアカウントは、
+先に `kae use claude <account>` で切り替えてから実行してください。
 
 codex は、ChatGPT アプリ、管理デーモン（`codex app-server daemon`）、長時間のセッションが
 切替やログインの後も常駐し、前のアカウントを使い続ける場合があります。`kae use`、`kae add`、

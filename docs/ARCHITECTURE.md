@@ -541,6 +541,10 @@ the lease and selecting or creating a generation.
 Shared-config launches take it after the existing runtime lease
 and carry both into the launch guard. Preparation requires both exclusive
 sides. Parallel launches revalidate the selection after any downgrade.
+`kae run -i --managed-login` takes the native lease after the lifecycle reader
+and runtime lease, shared unless the macOS explicit file driver keeps launches
+exclusive, and carries all three into the launch guard. Its preparation writes
+only the isolated home and needs only the exclusive runtime lease.
 Enrollment takes the runtime and native account leases in that order and
 holds both exclusively through staging and publication. Renewal
 takes the lifecycle reader, Claude tool lock, runtime account lease and

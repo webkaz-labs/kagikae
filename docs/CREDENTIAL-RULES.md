@@ -61,13 +61,15 @@ the exact path. The link is the client's route alone. Kae's own reader
 still requires the canonical path and refuses the link as an alias.
 
 Every read of the selected managed login item that the managed renewal
-decision makes uses
+decision makes, and the owner check of that item for a person-started
+`kae run -i --managed-login` launch, uses
 `/usr/bin/security find-generic-password -s <service> -a <account> -w <path>`
 at this same address, after the in-process metadata search verified the
 route and a unique match ([SECURITY.md](SECURITY.md#unattended-keychain-reads)).
 The item revision must match before and after the command. The owner check
 passes only when the stored provider user and organization equal those the
-selected directory records in the same read of its identity.
+selected directory records in the same read of its identity, and that
+identity names the saved account.
 
 A search of that one store must yield exactly one matching generic password
 before any payload is read. An empty legacy search can also indicate a

@@ -1817,6 +1817,42 @@ The account lease coordinates selection with foreground launches. These
 checks establish local routing and sign-in evidence. Attribution of a live
 model request is tracked in [ROADMAP.md](ROADMAP.md#authentication-maintenance).
 
+The opt-in `kae run -i --managed-login claude <account>` shares that selected
+login with the account's global isolated home until Pin, `use -i` and `run -i`
+use it by default
+([ROADMAP.md](ROADMAP.md#per-account-credential-store-convergence)). Its
+`CLAUDE_CONFIG_DIR` stays the isolated home, and
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` carries the exact selected path spelling,
+which Claude resolves to the same Keychain service or file as the
+shared-config launch (§ Credential storage resolution). After the run lease,
+kae takes the managed login's account lease in the order renewal uses. It
+holds that lease shared through child exit, so managed renewal can proceed
+while a browser relogin or store selection returns `lock_busy`; under the
+explicit macOS file driver it holds the lease exclusively. Before official
+sign-in status kae checks the selected directory's and the project's
+settings, requires the selected profile to name the saved account's user and
+organization, and checks the credential's owner as managed renewal does: the
+user and organization stored beside the grant at the address Claude reads
+must equal those the selected directory records. Kae reads the Keychain item
+only through `/usr/bin/security`
+([SECURITY.md](SECURITY.md#unattended-keychain-reads)); each read ends after
+three seconds, so the two reads before launch can add about six seconds. A
+dialog, timeout or failed read, a credential without those identifiers, or a
+macOS item beside the selected file, which stock Claude reads first, is
+unverified. The profile and status cannot attest the credential
+([ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)).
+Preparation writes only the isolated home's identity file, from the selected
+profile, and never reads or writes the account store or a legacy copy in the
+home. Before launch kae rechecks the selection, that the home and generation
+stay inside the data directory, the home's settings and identity, and the
+credential's owner. A failed check stops the launch without falling back to
+the account store or a saved login. After Claude exits, still under the
+leases, kae checks the owner again. A session can sign the shared credential
+out or into another account, for example with `/login`, and other sessions of
+the account then pair it with their own profile, so kae warns and names the
+shared-config relogin. The next launch through this route is refused until
+the credential matches. Plain `run -i` and bindings keep the account store.
+
 Cached account listings and watch reports can expose the last matching
 managed selection update using local metadata. See
 [Claude shared-config relogin](CLI.md#claude-shared-config-relogin).

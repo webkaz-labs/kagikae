@@ -7739,6 +7739,10 @@ steps. On that report the premise
 passes through the `/usr/bin/security` route, attended and from the
 LaunchAgent; a locked screen and a wake from sleep are untested.
 
+On 2026-12-13, step 2 for `side` with kae `d1265d4f`, which reads the item
+through `/usr/bin/security`, exited 10 with `managed_namespace_unverified`,
+past `managed_keychain_unverified`, and the person reported no dialog.
+
 ### User and organization across a managed renewal
 
 Premise: when Claude Code renews the selected login against the production

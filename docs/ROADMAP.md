@@ -378,12 +378,13 @@ The [split-store fixture](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-
 verified provider identity for a fresh launch with a separate settings directory
 and credential store. Managed renewal checks the credential owner, the stored
 user and organization, separately from the configuration identity that
-`claude auth status` reads; launches do not read the item yet. Prove that the launcher
-can hold the selected generation's lease in an explicitly isolated run and
-preserve its settings; the opt-in `kae run -i --managed-login` prototype on
-branch `feat/opus-claude-managed-store-convergence` (`e873a2c7`) is the
-starting point to port onto main. Real Keychain selection and overlapping
-renewal remain acceptance cases for this route.
+`claude auth status` reads. The opt-in `kae run -i --managed-login` route
+holds the selected generation's lease in an explicitly isolated run, keeps the
+isolated settings and makes the same owner check of the item before launch and
+after the session exits
+([Claude shared-config launch](ADAPTERS.md#claude-shared-config-launch));
+other launches do not read the item yet. Real Keychain selection and
+overlapping renewal remain acceptance cases for this route.
 
 The shared mechanism for the default switch is in place:
 [Managed login source](ADAPTERS.md#managed-login-source) resolves a binding's

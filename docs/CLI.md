@@ -828,6 +828,27 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   invisible. claude and codex only; a profile including an unsupported tool
   skips it with a warning, an explicit unsupported tool exits `5`. (This is the
   former `home` mode, reusing the global-isolated store.)
+- `-i --managed-login claude <account>` (opt-in) keeps that isolated home's
+  settings, identity file and history and reads the credential from the
+  account's selected provider-owned login instead of the account store. It
+  requires a [shared-config relogin](#claude-shared-config-relogin) selection;
+  without one it exits `3` with the relogin command and does not fall back to
+  the account store or a saved login. The launch shares the managed login's
+  account lease, so a shared-config relogin of that account returns
+  `lock_busy` until Claude exits. It applies the shared-config launcher's
+  checks for authentication overrides, the foreground Claude Code session and
+  `--settings`, and checks the selected directory's and the project's settings
+  before sign-in status. The selected profile, the home's identity file and
+  the credential itself must name the saved account; a credential without its
+  user and organization exits `3`. On macOS kae reads the selected Keychain
+  item through `/usr/bin/security` with a three-second limit, so the checks
+  before launch can wait about six seconds; a dialog or timeout exits `3`.
+  Preparation writes only the home's identity file from the selected profile
+  and leaves the account store and any legacy copy untouched. If the session
+  signs the shared credential out or into another account, kae warns after
+  Claude exits and the next launch is refused until a shared-config relogin.
+  Profiles, other tools and the other run modes refuse the flag with exit `64`.
+  [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch describes the route.
 - `--env`: injects the tool/account env profile (`kae env set`) into the child
   only; no home redirect, no lock. (This is the former `--mode env`.)
 - `--shared-config` is the default for `kae run claude <account> [-- <cmd...>]`.

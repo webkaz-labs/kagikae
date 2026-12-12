@@ -139,8 +139,7 @@ func (app *App) matchingClaudeLoginSelection(ctx context.Context, capture accoun
 	if err != nil || selection.generation.path == "" {
 		return claudeNativeStoreSelection{}
 	}
-	identity := quotaSourceFile{root: &selection.generation, maxBytes: claudeadapter.BrowserLoginIdentityLimit}
-	data, err := identity.readInParent(ctx, filepath.Join(selection.generation.path, claudeRunConfigName), false, &selection.generation.dir)
+	data, identity, err := readClaudeGenerationConfig(ctx, &selection.generation)
 	if err != nil || claudeadapter.NativeConfigWorkspaceDigestFromJSON(data) != capture.ClaudeIdentityDigest {
 		return claudeNativeStoreSelection{}
 	}
@@ -155,6 +154,15 @@ func (app *App) matchingClaudeLoginSelection(ctx context.Context, capture accoun
 		return claudeNativeStoreSelection{}
 	}
 	return selection
+}
+
+// readClaudeGenerationConfig reads a selected generation's configuration file
+// through its verified root. The returned source rechecks the file with
+// current.
+func readClaudeGenerationConfig(ctx context.Context, generation *guardedSourceRoot) ([]byte, quotaSourceFile, error) {
+	source := quotaSourceFile{root: generation, maxBytes: claudeadapter.BrowserLoginIdentityLimit}
+	data, err := source.readInParent(ctx, filepath.Join(generation.path, claudeRunConfigName), false, &generation.dir)
+	return data, source, err
 }
 
 func validClaudeNativeStoreName(name string) bool {
@@ -292,12 +300,18 @@ func (app *App) verifyClaudeHomeOwner(ctx context.Context, name, home string) er
 	if err != nil {
 		return err
 	}
+	return claudeHomeNames(name, home, expected)
+}
+
+// claudeHomeNames compares the identity file in a Claude configuration
+// directory with the saved account's digest.
+func claudeHomeNames(name, home, expected string) error {
 	actual := claudeadapter.NativeConfigWorkspaceDigest(home)
 	if actual == "" {
 		return claudeRunLoginError(constants.RunAuthUnverified)
 	}
 	if actual != expected {
-		return claudeCredentialUnconfirmed(name)
+		return credentialUnconfirmed(constants.ToolClaude, name)
 	}
 	return nil
 }
@@ -388,10 +402,7 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 		}
 	}
 	if prepare && parallel {
-		if err := downgradeClaudeRunLeases(leases); err != nil {
-			if errors.Is(err, lock.ErrBusy) {
-				return finish(opts, errf(constants.ExitLockBusy, claudePreparationBusy, target.Account))
-			}
+		if err := downgradeClaudeRunLeases(target.Account, leases...); err != nil {
 			return finish(opts, err)
 		}
 		current, err := app.selectedClaudeNativeHome(sharedHome)

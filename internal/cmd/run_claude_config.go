@@ -118,10 +118,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		}
 	}
 	if prepare && parallel {
-		if err := downgradeClaudeRunLeases(runLeases); err != nil {
-			if errors.Is(err, lock.ErrBusy) {
-				return finish(opts, errf(constants.ExitLockBusy, claudePreparationBusy, target.Account))
-			}
+		if err := downgradeClaudeRunLeases(target.Account, runLeases...); err != nil {
 			return finish(opts, err)
 		}
 		selected, err := nativeApp.selectedClaudeNativeHome(nativeShared)
@@ -417,9 +414,14 @@ func (app *App) acquireClaudeStorePreparation(ctx context.Context, targets ...ru
 
 const claudeSharedRunBusy = "another Claude run is using the credential store for %s; retry after it exits"
 
-func downgradeClaudeRunLeases(leases []*lock.Lock) error {
+// downgradeClaudeRunLeases keeps the shared side of each lease after
+// preparation. Another writer that wins the conversion makes it lock_busy.
+func downgradeClaudeRunLeases(account string, leases ...*lock.Lock) error {
 	for _, lease := range leases {
 		if err := lease.Downgrade(); err != nil {
+			if errors.Is(err, lock.ErrBusy) {
+				return errf(constants.ExitLockBusy, claudePreparationBusy, account)
+			}
 			return err
 		}
 	}
@@ -466,10 +468,7 @@ func (app *App) prepareClaudeIsolatedRun(ctx context.Context, be secret.Backend,
 		if !parallel || !app.claudeIsolatedHomeReady(ctx, be, entry) {
 			return entry.Dir, nil
 		}
-		if err := lease.Downgrade(); err != nil {
-			if errors.Is(err, lock.ErrBusy) {
-				return "", errf(constants.ExitLockBusy, claudePreparationBusy, target.Account)
-			}
+		if err := downgradeClaudeRunLeases(target.Account, lease); err != nil {
 			return "", err
 		}
 	}
@@ -577,7 +576,7 @@ func (app *App) verifyRunningClaudeLogin(ctx context.Context, be secret.Backend,
 	sameCopy := bytes.Equal(live, captured)
 	if dirIdentityConfirms(ctx, be, specs, acc, dirs.Config).Conflicting ||
 		(!sameCopy && !app.sharedStoreAttribution(ctx, be, tool, dirs.Cred, acc, attributionSource{Dir: dirs.Config}).Why.Empty()) {
-		return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, name)
+		return credentialUnconfirmed(tool, name)
 	}
 	if !sameCopy && (ownerCheck == claudeVerifyCurrent || ownerCheck == claudeVerifyPrepared) {
 		liveInfo, capturedInfo := freshnessOf(tool, live), freshnessOf(tool, captured)
@@ -587,6 +586,12 @@ func (app *App) verifyRunningClaudeLogin(ctx context.Context, be secret.Backend,
 		}
 	}
 	return nil
+}
+
+// credentialUnconfirmed refuses a launch whose existing credential kae cannot
+// attribute to the account.
+func credentialUnconfirmed(tool, account string) *cmdError {
+	return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, account)
 }
 
 func claudeRunLoginError(reason string) *cmdError {

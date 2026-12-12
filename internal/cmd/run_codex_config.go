@@ -754,7 +754,7 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 	credential := saved
 	if private != nil {
 		if !bytes.Equal(private, saved) && ad.CompareOwner(saved, private) != adapter.OwnerSame {
-			return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", constants.ToolCodex, accountName)
+			return credentialUnconfirmed(constants.ToolCodex, accountName)
 		}
 		credential = private
 	}

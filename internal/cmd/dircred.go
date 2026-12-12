@@ -178,7 +178,7 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 		guard = &claudeLaunchHarvestBackend{Backend: be, account: accountName, spec: sp, readSplit: readSplit}
 		before, err = readSplit(ctx)
 		if err != nil {
-			return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+			return credentialUnconfirmed(tool, accountName)
 		}
 		if err := checkClaudeLaunchCredentialTie(accountName, sp, before, data); err != nil {
 			return err
@@ -199,7 +199,7 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 			}
 			before, err = readSplit(ctx)
 			if err != nil {
-				return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+				return credentialUnconfirmed(tool, accountName)
 			}
 			if err := checkClaudeLaunchCredentialTie(accountName, sp, before, data); err != nil {
 				return err
@@ -263,7 +263,7 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 	// spend, and the bind is what the user asked for.
 	keepLiveCopy := keepsUnattributedCopy(refused, dirs)
 	if requireAttributed && !refused.Why.Empty() {
-		return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+		return credentialUnconfirmed(tool, accountName)
 	}
 	// The backstop, not the primary voice — for either wording. A bound directory's
 	// pin-level pass says this better, because it knows the account and the bound
@@ -333,18 +333,18 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 			current, err := guard.readSplit(ctx)
 			if err != nil ||
 				current.Present != before.Present || !bytes.Equal(current.Data, before.Data) {
-				return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+				return credentialUnconfirmed(tool, accountName)
 			}
 			_, saved, _, err := app.snapshotCredential(ctx, be, tool, accountName, artName)
 			if err != nil || (!bytes.Equal(saved, snapshotBeforeHarvest) && !bytes.Equal(saved, data)) {
-				return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+				return credentialUnconfirmed(tool, accountName)
 			}
 			if requireAttributed {
 				same = current.Present && bytes.Equal(current.Data, data)
 				if current.Present && !same {
 					owner := app.sharedStoreAttribution(ctx, be, tool, dirs.Cred, acc, attributionSource{Dir: dirs.Config})
 					if !owner.Why.Empty() {
-						return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+						return credentialUnconfirmed(tool, accountName)
 					}
 				}
 			}
@@ -481,7 +481,7 @@ func (be *claudeLaunchHarvestBackend) check(ctx context.Context, key string, can
 	current, liveErr := be.readSplit(ctx)
 	saved, found, savedErr := be.Get(ctx, key)
 	if liveErr != nil || savedErr != nil || !found {
-		return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, be.account)
+		return credentialUnconfirmed(tool, be.account)
 	}
 	if err := checkClaudeLaunchCredentialTie(be.account, be.spec, current, saved); err != nil {
 		return err
@@ -490,7 +490,7 @@ func (be *claudeLaunchHarvestBackend) check(ctx context.Context, key string, can
 		return err
 	}
 	if !bytes.Equal(saved, candidate) && !supersedes(freshnessOf(tool, candidate), freshnessOf(tool, saved)) {
-		return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, be.account)
+		return credentialUnconfirmed(tool, be.account)
 	}
 	return nil
 }
@@ -520,7 +520,7 @@ func (app *App) checkAttributedDirLayout(spec artifact.Spec, tool, accountName s
 	for _, dir := range dirs {
 		for _, name := range app.pinCredItems(tool) {
 			if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
-				return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, accountName)
+				return credentialUnconfirmed(tool, accountName)
 			}
 		}
 	}

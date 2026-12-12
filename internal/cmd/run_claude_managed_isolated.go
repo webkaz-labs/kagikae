@@ -27,30 +27,23 @@ type claudeManagedCredential struct {
 	sharedRunDir string
 	generation   guardedSourceRoot
 	dir          string
-	// profile is the selected generation's /oauthAccount, verified against the
-	// saved account; identity holds the user and organization it names.
-	profile  json.RawMessage
-	identity claudeadapter.OAuthAccountIdentity
-	lease    *lock.Lock
+	// expected is the saved account's identity digest, read once per launch.
+	expected string
+	// profile is the selected generation's /oauthAccount, verified against
+	// expected.
+	profile json.RawMessage
+	lease   *lock.Lock
 }
 
-func (managed claudeManagedCredential) active() bool { return managed.dir != "" }
+func (managed *claudeManagedCredential) active() bool { return managed.dir != "" }
 
 // scopeEnv scopes the launch to the account, so the statusline attributes it,
 // and keeps the agent view off as the shared-config launch does. The caller
 // exports the credential variable from credentialEntry with dir in place of
 // the account store.
-func (managed claudeManagedCredential) scopeEnv(account, home string) []string {
-	credVar := credentialEnvVar(constants.ToolClaude)
-	scope := claudeRunScope(account, func(key string) string {
-		switch key {
-		case isolationEnvVar(constants.ToolClaude):
-			return home
-		case credVar:
-			return managed.dir
-		}
-		return ""
-	})
+func (managed *claudeManagedCredential) scopeEnv(account, home string) []string {
+	env := map[string]string{isolationEnvVar(constants.ToolClaude): home, credentialEnvVar(constants.ToolClaude): managed.dir}
+	scope := claudeRunScope(account, func(key string) string { return env[key] })
 	return []string{constants.EnvKaeClaudeRunAccount + "=" + scope, "CLAUDE_CODE_DISABLE_AGENT_VIEW=1"}
 }
 
@@ -105,7 +98,10 @@ func (app *App) beginClaudeManagedCredential(ctx context.Context, account string
 		err = validateClaudeAuthSettings(ctx, managed.dir, app.Env.Home, claudeAuthNative)
 	}
 	if err == nil {
-		err = managed.readProfile(ctx, app, account)
+		managed.expected, err = app.savedClaudeIdentityDigest(ctx, account)
+	}
+	if err == nil {
+		err = managed.readProfile(ctx, account)
 	}
 	if err == nil {
 		err = managed.bind(ctx, app, account)
@@ -122,14 +118,9 @@ func (app *App) beginClaudeManagedCredential(ctx context.Context, account string
 
 // readProfile reads the selected generation's profile and requires it to name
 // the saved account's user and organization.
-func (managed *claudeManagedCredential) readProfile(ctx context.Context, app *App, account string) error {
-	expected, err := app.savedClaudeIdentityDigest(ctx, account)
-	if err != nil {
-		return err
-	}
+func (managed *claudeManagedCredential) readProfile(ctx context.Context, account string) error {
 	unverified := claudeRunLoginError(constants.RunAuthUnverified)
-	source := quotaSourceFile{root: &managed.generation, maxBytes: claudeadapter.BrowserLoginIdentityLimit}
-	data, err := source.readInParent(ctx, filepath.Join(managed.dir, claudeRunConfigName), false, &managed.generation.dir)
+	data, _, err := readClaudeGenerationConfig(ctx, &managed.generation)
 	if err != nil {
 		return unverified
 	}
@@ -138,10 +129,10 @@ func (managed *claudeManagedCredential) readProfile(ctx context.Context, app *Ap
 	if err != nil || !found || identity.User == "" || identity.Organization == "" {
 		return unverified
 	}
-	if identity.Digest != expected {
-		return claudeCredentialUnconfirmed(account)
+	if identity.Digest != managed.expected {
+		return credentialUnconfirmed(constants.ToolClaude, account)
 	}
-	managed.profile, managed.identity = profile, identity
+	managed.profile = profile
 	return nil
 }
 
@@ -151,27 +142,25 @@ func (managed *claudeManagedCredential) readProfile(ctx context.Context, app *Ap
 // must name the saved account (claudeadapter.NativeConfigCredentialOwner, as
 // managed renewal checks). A cached profile or official status cannot attest
 // this (ACCEPTANCE.md § Claude same-store relogin with ordinary launches).
-func (managed claudeManagedCredential) bind(ctx context.Context, app *App, account string) error {
-	expected, err := app.savedClaudeIdentityDigest(ctx, account)
-	if err != nil {
-		return err
-	}
+func (managed *claudeManagedCredential) bind(ctx context.Context, app *App, account string) error {
 	raw, err := managed.readCredential(ctx, app)
 	defer clear(raw)
 	if err != nil {
 		return claudeRunLoginError(constants.RunAuthUnverified)
 	}
-	switch claudeadapter.NativeConfigCredentialOwner(managed.dir, expected, raw) {
+	switch claudeadapter.NativeConfigCredentialOwner(managed.dir, managed.expected, raw) {
 	case adapter.OwnerSame:
 		return nil
 	case adapter.OwnerDifferent:
-		return claudeCredentialUnconfirmed(account)
+		return credentialUnconfirmed(constants.ToolClaude, account)
 	default:
 		return claudeRunLoginError(constants.RunAuthUnverified)
 	}
 }
 
-var errClaudeManagedCredentialUnreadable = l10n.Errorf("the selected Claude credential cannot be read silently")
+// errClaudeManagedCredentialUnreadable never reaches output: bind reports it
+// as an unverified login.
+var errClaudeManagedCredentialUnreadable = errors.New("the selected Claude credential cannot be read")
 
 // readCredential follows Claude's own order: the Keychain item named by the
 // directory, then its credential file. The item is read only through the
@@ -179,8 +168,10 @@ var errClaudeManagedCredentialUnreadable = l10n.Errorf("the selected Claude cred
 // dialog or timeout unverified (SECURITY.md § Unattended Keychain reads).
 // Stock Claude reads the item first on macOS whatever kae's driver, so the
 // store check first refuses an item beside the file, which a file read could
-// not see.
-func (managed claudeManagedCredential) readCredential(ctx context.Context, app *App) ([]byte, error) {
+// not see. The store check stays although the sign-in status check that
+// follows it in beginClaudeManagedCredential repeats it: confirm and
+// afterExit call bind without that status check.
+func (managed *claudeManagedCredential) readCredential(ctx context.Context, app *App) ([]byte, error) {
 	if err := claudeadapter.CheckNativeConfigStore(ctx, app.Env, managed.dir); err != nil {
 		return nil, errClaudeManagedCredentialUnreadable
 	}
@@ -189,7 +180,7 @@ func (managed claudeManagedCredential) readCredential(ctx context.Context, app *
 	if err != nil || !found {
 		return nil, errClaudeManagedCredentialUnreadable
 	}
-	path := filepath.Join(managed.dir, claudeCredentialFileName)
+	path := filepath.Join(managed.dir, ".credentials.json")
 	switch sp.Kind {
 	case constants.KindKeychain:
 		if app.claudeRenewal == nil || app.claudeRenewal.managedLogin == nil {
@@ -217,9 +208,9 @@ func (managed claudeManagedCredential) readCredential(ctx context.Context, app *
 // verified profile, and only when the home does not already name that
 // account. Writing needs the exclusive run lease; a parallel launch then
 // keeps the shared side.
-func (managed claudeManagedCredential) prepareHome(ctx context.Context, app *App, account string, lease *lock.Lock, prepare, parallel bool) (string, error) {
+func (managed *claudeManagedCredential) prepareHome(ctx context.Context, app *App, account string, lease *lock.Lock, prepare, parallel bool) (string, error) {
 	home := app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, account)
-	if claudeadapter.NativeConfigWorkspaceDigest(home) != managed.identity.Digest {
+	if claudeadapter.NativeConfigWorkspaceDigest(home) != managed.expected {
 		if !prepare {
 			return "", errf(constants.ExitLockBusy, claudeStoreNeedsPrep, account)
 		}
@@ -228,18 +219,14 @@ func (managed claudeManagedCredential) prepareHome(ctx context.Context, app *App
 		}
 	}
 	if prepare && parallel {
-		if err := lease.Downgrade(); err != nil {
-			if errors.Is(err, lock.ErrBusy) {
-				return "", errf(constants.ExitLockBusy, claudePreparationBusy, account)
-			}
+		if err := downgradeClaudeRunLeases(account, lease); err != nil {
 			return "", err
 		}
 	}
-	// confirm rechecks the home under the lease that protects the child.
 	return home, nil
 }
 
-func (managed claudeManagedCredential) writeHomeIdentity(ctx context.Context, app *App, account, home string) error {
+func (managed *claudeManagedCredential) writeHomeIdentity(ctx context.Context, app *App, account, home string) error {
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return l10n.Errorf("create global isolated home: %w", err)
 	}
@@ -250,10 +237,10 @@ func (managed claudeManagedCredential) writeHomeIdentity(ctx context.Context, ap
 	// Never write through a link out of the home (writeDirIdentity's rule).
 	sp, ok := specByName(specs, claudeadapter.OAuthIdentityArtifact)
 	if !ok || !sp.IdentityOnly {
-		return claudeCredentialUnconfirmed(account)
+		return credentialUnconfirmed(constants.ToolClaude, account)
 	}
 	if outside, err := identityTargetEscapes(sp.Target, home); err != nil || outside {
-		return claudeCredentialUnconfirmed(account)
+		return credentialUnconfirmed(constants.ToolClaude, account)
 	}
 	if err := artifact.ApplyLive(ctx, sp, artifact.Value{Data: managed.profile, Present: true}); err != nil {
 		return l10n.Errorf("write %s identity for account %s: %w", constants.ToolClaude, account, err)
@@ -266,7 +253,7 @@ func (managed claudeManagedCredential) writeHomeIdentity(ctx context.Context, ap
 // its identity file names the saved account, that the selection did not
 // change during preparation and that the credential still belongs to the
 // account. The home and generation must stay inside the data directory.
-func (managed claudeManagedCredential) confirm(ctx context.Context, app *App, account, home string) error {
+func (managed *claudeManagedCredential) confirm(ctx context.Context, app *App, account, home string) error {
 	current, err := managed.native.selectedClaudeNativeGeneration(managed.sharedRunDir)
 	if err != nil {
 		return err
@@ -284,7 +271,7 @@ func (managed claudeManagedCredential) confirm(ctx context.Context, app *App, ac
 	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative); err != nil {
 		return err
 	}
-	if err := app.verifyClaudeHomeOwner(ctx, account, home); err != nil {
+	if err := claudeHomeNames(account, home, managed.expected); err != nil {
 		return err
 	}
 	return managed.bind(ctx, app, account)
@@ -294,18 +281,10 @@ func (managed claudeManagedCredential) confirm(ctx context.Context, app *App, ac
 // account or without one, for example through /login or /logout. Other
 // sessions of the account share that credential under their own profile.
 // The check runs even when an interrupt that ended the child cancelled ctx.
-func (managed claudeManagedCredential) afterExit(ctx context.Context, app *App, account string) {
+func (managed *claudeManagedCredential) afterExit(ctx context.Context, app *App, account string) {
 	if managed.bind(context.WithoutCancel(ctx), app, account) != nil {
 		warnf(claudeManagedLoginChanged, account, account)
 	}
 }
 
 const claudeManagedLoginChanged = "kae cannot confirm that the managed login of %s still belongs to that account after Claude exited; before other sessions use it, run: kae relogin claude %s --scope shared-config"
-
-// claudeCredentialFileName is the credential file Claude keeps in a credential
-// directory without a Keychain item.
-const claudeCredentialFileName = ".credentials.json"
-
-func claudeCredentialUnconfirmed(account string) *cmdError {
-	return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", constants.ToolClaude, account)
-}

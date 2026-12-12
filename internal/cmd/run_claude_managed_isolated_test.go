@@ -522,7 +522,7 @@ func TestClaudeManagedCredentialConfirm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity := claude.ParseOAuthAccountIdentity([]byte(claudeOAuthAccount("main-uuid", "main-uuid@example.com")))
+	expected := claude.OAuthIdentityDigest([]byte(claudeOAuthAccount("main-uuid", "main-uuid@example.com")))
 	for _, tc := range []struct {
 		name       string
 		owner      string
@@ -544,7 +544,7 @@ func TestClaudeManagedCredentialConfirm(t *testing.T) {
 				home = t.TempDir()
 				writeFile(t, filepath.Join(home, ".claude.json"), claudeIdentityFile(tc.owner))
 			}
-			managed := claudeManagedCredential{native: native, sharedRunDir: shared, generation: base, dir: tc.selected, identity: identity}
+			managed := claudeManagedCredential{native: native, sharedRunDir: shared, generation: base, dir: tc.selected, expected: expected}
 			err := managed.confirm(ctx, app, "main", home)
 			if got := exitOf(err); err != nil && got != tc.want || err == nil && tc.want != constants.ExitOK {
 				t.Fatalf("confirm = %v, want exit %d", err, tc.want)

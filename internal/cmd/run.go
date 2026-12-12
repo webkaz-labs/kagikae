@@ -104,8 +104,10 @@ func CmdRun(ctx context.Context, args []string) int {
 	if err != nil {
 		return finish(opts, err)
 	}
+	// --current, --connection-status and --resume return before runRun, which
+	// checks the target.
 	if v.managedLogin && (runMode != runModeIsolated || v.current || v.status || v.resume != nil) {
-		return finish(opts, errf(constants.ExitUsage, managedLoginUsage).withReason(constants.RunReasonUnsupportedOption))
+		return finish(opts, managedLoginUsageError())
 	}
 	if v.current {
 		return runCurrentArgs(ctx, opts, v, runMode, positionals, childCmd)
@@ -144,6 +146,10 @@ func CmdRun(ctx context.Context, args []string) int {
 }
 
 const managedLoginUsage = "run --managed-login requires -i and an explicit Claude account"
+
+func managedLoginUsageError() *cmdError {
+	return errf(constants.ExitUsage, managedLoginUsage).withReason(constants.RunReasonUnsupportedOption)
+}
 
 func runResumeChild(v runFlagValues, runMode, target, account string, child []string) ([]string, error) {
 	id := *v.resume
@@ -420,7 +426,7 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 		return finish(opts, errf(constants.ExitUsage, "run --exec requires a shared-config launch"))
 	}
 	if opts.RunManagedLogin && (runMode != runModeIsolated || !explicitAccount || targets[0].Tool != constants.ToolClaude) {
-		return finish(opts, errf(constants.ExitUsage, managedLoginUsage).withReason(constants.RunReasonUnsupportedOption))
+		return finish(opts, managedLoginUsageError())
 	}
 	if runMode == runModeSharedConfig && !claudeSharedConfig && !codexSharedConfig {
 		return finish(opts, errf(constants.ExitUnsupported, "run --shared-config requires an explicit Claude or Codex account"))

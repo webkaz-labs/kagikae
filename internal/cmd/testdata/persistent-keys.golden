@@ -1,34 +1,34 @@
 # state.json (state.State, json)
 schema_version integer
 active_profile? string
-active map
-synced? map
+active map{string}
+synced? map{string}
 claude_shared_selection? object
 claude_shared_selection.scope string
 claude_shared_selection.at time
 claude_shared_selection.boot_id? string
-claude_shared_selection.temporary_runs? array
+claude_shared_selection.temporary_runs? array[object]
 claude_shared_selection.temporary_runs[].from time
 claude_shared_selection.temporary_runs[].to? time
-claude_renewal_rejections? map
+claude_renewal_rejections? map{object}
 claude_renewal_rejections{}.at time
 claude_renewal_rejections{}.access_expires_at time
 claude_renewal_rejections{}.login_ends_at? time
 claude_renewal_rejections{}.identity_digest string
-claude_plaintext_restored? map
-claude_plaintext_kept? map
+claude_plaintext_restored? map{time}
+claude_plaintext_kept? map{object}
 claude_plaintext_kept{}.device integer
 claude_plaintext_kept{}.inode integer
 claude_plaintext_kept{}.size integer
 claude_plaintext_kept{}.modified_at time
 claude_plaintext_kept{}.outcome string
-claude_plaintext_kept{}.accounts? array
+claude_plaintext_kept{}.accounts? array[string]
 claude_plaintext_kept{}.checked_at time
 session_adoption? object
 session_adoption.claude? object
 session_adoption.claude.switched_at time
 session_adoption.claude.account string
-session_adoption.claude.sessions array
+session_adoption.claude.sessions array[object]
 session_adoption.claude.sessions[].session_id string
 session_adoption.claude.sessions[].five_hour_resets_at? integer
 session_adoption.claude.sessions[].seven_day_resets_at? integer
@@ -40,7 +40,7 @@ session_adoption.codex.probe? object
 session_adoption.codex.probe.at time
 session_adoption.codex.probe.generation string
 session_adoption.codex.probe.login? string
-claude_managed_bindings? map
+claude_managed_bindings? map{object}
 claude_managed_bindings{}.account string
 claude_managed_bindings{}.login_dir string
 claude_managed_bindings{}.dir? string
@@ -48,7 +48,7 @@ updated_at time
 
 # usage-cache.json (cmd.usageCache, json)
 schema_version integer
-entries array
+entries array[object]
 entries[].tool string
 entries[].account string
 entries[].origin string
@@ -59,7 +59,7 @@ entries[].recorded_at? string
 entries[].captured_at? time
 entries[].response_at? time
 entries[].snapshot_at? time
-entries[].windows array
+entries[].windows array[object]
 entries[].windows[].id string
 entries[].windows[].used_percent number
 entries[].windows[].resets_at? time
@@ -75,7 +75,7 @@ entries[].claude_previous_period.window.minutes? integer
 entries[].claude_previous_period.observed_at time
 entries[].claude_previous_period.supersedes? string
 entries[].claude_previous_period.captured_at time
-entries[].claude_previous_periods? array
+entries[].claude_previous_periods? array[object]
 entries[].claude_previous_periods[].window object
 entries[].claude_previous_periods[].window.id string
 entries[].claude_previous_periods[].window.used_percent number
@@ -88,15 +88,15 @@ entries[].claude_history_cutoff? object
 entries[].claude_history_cutoff.captured_at time
 entries[].claude_history_cutoff.observed_at time
 entries[].claude_history_cutoff.latest_response_at? time
-entries[].probed_at? custom
+entries[].probed_at? time
 entries[].probe_captured_at? time
 
 # managed-codex-usage.json (cmd.managedCodexUsageFile, json)
 schema_version integer
-accounts map
+accounts map{object}
 accounts{}.captured_at time
 accounts{}.received_at? time
-accounts{}.windows? array
+accounts{}.windows? array[object]
 accounts{}.windows[].id string
 accounts{}.windows[].used_percent number
 accounts{}.windows[].resets_at? time
@@ -107,7 +107,7 @@ accounts{}.ordinary_usage.allowed bool
 
 # quota history (cmd.quotaHistory, json)
 schema_version integer
-samples array
+samples array[object]
 samples[].tool string
 samples[].account string
 samples[].account_generation? string
@@ -120,6 +120,17 @@ samples[].window.id string
 samples[].window.used_percent number
 samples[].window.resets_at? time
 samples[].window.minutes? integer
+
+# relogin-watch-retry.json and relogin-watch-browser.json (cmd.codexWatchRetries, json)
+schema_version integer
+attempted_at map{time}
+browser_target? map{string}
+claude_browser_target? map{string}
+
+# claude-keychain-access-<session>.json (cmd.claudeKeychainAccess, json)
+session string
+checked_at time
+state string
 
 # installation receipt (installation.Receipt, json)
 schema_version integer
@@ -139,9 +150,9 @@ schema_version integer
 id string
 created_at time
 reason string
-tools array
-active_before map
-artifacts array
+tools array[string]
+active_before map{string}
+artifacts array[object]
 artifacts[].tool string
 artifacts[].name string
 artifacts[].kind string
@@ -187,21 +198,21 @@ security object
 security.secret_backend string
 security.backup_keep integer
 security.preservation_max_bytes integer
-tools map
+tools map{object}
 tools{}.enabled bool
-tools{}.shared_denylist_extra array
-tools{}.isolated_shared_items array
+tools{}.shared_denylist_extra array[string]
+tools{}.isolated_shared_items array[string]
 tools{}.driver string
 tools{}.terminal_local string
-tools{}.terminal_local_env array
-profiles map
+tools{}.terminal_local_env array[string]
+profiles map{object}
 profiles{}.label string
-profiles{}.accounts map
-profiles{}.companions map
+profiles{}.accounts map{string}
+profiles{}.companions map{map{string}}
 browser? object
-browser.profiles map
+browser.profiles map{object}
 browser.profiles{}.directory string
-browser.accounts map
+browser.accounts map{map{string}}
 
 # account.toml (account.Account, toml)
 version integer
@@ -211,17 +222,17 @@ driver string
 identity? string
 claude_identity_digest? string
 captured_at time
-artifacts map
+artifacts map{object}
 artifacts{}.kind string
 artifacts{}.target string
 artifacts{}.pointer? string
 artifacts{}.secret_ref string
 artifacts{}.present bool
-quota_lineage? array
+quota_lineage? array[time]
 
 # env profile (envprofile.Profile, toml)
 version integer
 tool string
 account string
 updated_at time
-vars array
+vars array[string]

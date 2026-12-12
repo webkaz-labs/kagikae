@@ -1,0 +1,38 @@
+# statusline sessions (claude.sessionRecords, json)
+schema_version integer
+sessions array[object]
+sessions[].session_id string
+sessions[].five_hour_resets_at? integer
+sessions[].seven_day_resets_at? integer
+sessions[].changed_at time
+sessions[].previous? object
+sessions[].previous.five_hour_resets_at? integer
+sessions[].previous.seven_day_resets_at? integer
+sessions[].previous.changed_at time
+sessions[].seen_at time
+
+# usage-exact.json (claude.usageExactSnapshot, json)
+schemaVersion integer
+owner? string
+statusline? object
+statusline.generation? time
+statusline.fiveHour? object
+statusline.fiveHour.reset integer
+statusline.fiveHour.last number
+statusline.fiveHour.previous? number
+statusline.fiveHour.receivedAt time
+statusline.fiveHour.conflict? bool
+statusline.fiveHour.disputedThrough? integer
+statusline.sevenDay? object
+statusline.sevenDay.reset integer
+statusline.sevenDay.last number
+statusline.sevenDay.previous? number
+statusline.sevenDay.receivedAt time
+statusline.sevenDay.conflict? bool
+statusline.sevenDay.disputedThrough? integer
+fiveHour? object
+fiveHour.usedPercent number
+fiveHour.resetsAt number
+sevenDay? object
+sevenDay.usedPercent number
+sevenDay.resetsAt number

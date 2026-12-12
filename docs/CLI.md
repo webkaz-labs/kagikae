@@ -179,11 +179,15 @@ A command reads its working directory once, when it starts, and uses that
 directory for everything it does in "the current directory": the binding it
 resolves, the programs it runs there (git, mise, `kae run` children and login
 flows) and the paths it derives. When the directory no longer exists (it was
-deleted after the shell entered it), every command except `--help` and
-`--version` refuses before it reads or changes anything, with `the current
-directory no longer exists; change to an existing directory and run the command
-again` (with `--json`, as the `message` of the error report). Change to an
-existing directory and run it again.
+deleted, or deleted and made again at the same path, after the shell entered
+it), every command except `--help` and `--version` refuses before it reads or
+changes anything, with `the current directory no longer exists; change to an
+existing directory and run the command again` (in JSON mode, as the `message`
+of the error report). Change to an existing directory and run it again. Any
+other failure to resolve the directory (a parent that cannot be read, for
+example) is not refused at the start: each command handles it as its own
+contract says. `kae unpin` then still removes the fragment, without the pin
+lock and with a warning, and refuses `--purge`, which needs the absolute path.
 
 ## kae use Semantics
 
